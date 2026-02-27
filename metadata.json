@@ -1,0 +1,5 @@
+{
+  "name": "WhatsApp Chat Simulator",
+  "description": "Create high-retention viral chat videos for Instagram Reels and YouTube Shorts with AI voiceovers, dynamic pacing, and custom backgrounds.",
+  "requestFramePermissions": ["microphone"]
+}

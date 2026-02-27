@@ -1,0 +1,39 @@
+export interface Message {
+  id: string;
+  sender: 'A' | 'B';
+  text: string;
+  imageUrl?: string;     // Optional image URL
+  audioUrl?: string;     // Optional audio URL for voice messages
+  duration?: number;     // Duration in seconds for voice messages
+  timestamp: string;     // HH:MM format
+  isRead: boolean;
+  delayMs: number;       // Milliseconds before message appears
+  reaction?: string;     // Optional emoji reaction
+}
+
+export interface Person {
+  name: string;
+  avatar: string;        // 1-3 character initials or image URL
+  avatarColor: string;   // Hex color
+  voiceName?: 'Puck' | 'Charon' | 'Kore' | 'Fenrir' | 'Zephyr'; // For TTS
+}
+
+export interface ChatConfig {
+  personA: Person;
+  personB: Person;
+  background?: string;
+  backgroundImage?: string;
+  backgroundVideo?: string; // URL or base64
+  isBackgroundVideoActive?: boolean;
+  platform: 'whatsapp' | 'instagram' | 'imessage';
+  wpm?: number;           // Words per minute for pacing
+  speedMultiplier?: number; // 1x, 1.5x, 2x
+  soundEnabled?: boolean;
+  ttsEnabled?: boolean;
+  bubbleOpacity?: number; // Default 0.9
+}
+
+export interface ChatState {
+  messages: Message[];
+  config: ChatConfig;
+}
