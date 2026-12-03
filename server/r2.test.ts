@@ -102,7 +102,7 @@ test('signs R2 DELETE requests so object removal is retry-safe', async () => {
 
   assert.equal(capturedMethod, 'DELETE');
   assert.ok(capturedHeaders);
-  assert.match(capturedHeaders.get('authorization') ?? '', /^AWS4-HMAC-SHA256 Credential=test-access-key\\//);
+  assert.ok((capturedHeaders.get('authorization') ?? '').startsWith('AWS4-HMAC-SHA256 Credential=test-access-key/'));
   assert.equal(capturedHeaders.get('x-amz-content-sha256'), 'UNSIGNED-PAYLOAD');
   assert.ok(capturedHeaders.get('x-amz-date'));
 });
