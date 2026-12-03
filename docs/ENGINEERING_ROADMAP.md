@@ -93,10 +93,20 @@
 
 - [x] Product identity confirmed: universal creative studio.
 - [x] Initial delivery target confirmed: web.
-- [x] Static source/configuration audit completed to the extent possible through connected GitHub source access.
-- [x] Product blueprint documented.
-- [ ] Reproducible local baseline and runtime verification.
-- [x] Remove Vite's direct Gemini key injection.\n- [ ] Replace legacy direct browser AI/TTS SDK modules with authenticated server API calls.
-- [ ] Versioned project/timeline architecture.
-- [ ] Premium editor UX and production export.
-- [x] Provider architecture and free-tier caveats documented.
+- [x] Product blueprint, technical audit and infrastructure architecture documented.
+- [x] Approved studio visual direction implemented as the active React workspace/editor.
+- [x] Local project persistence, message editing/reordering, JSON import/export and PNG capture implemented.
+- [x] Project import validation and schema boundary tests added.
+- [x] Vite no longer injects Gemini secrets; legacy direct browser provider calls removed.
+- [x] Firebase email/password Authentication and Firestore REST project sync implemented.
+- [x] Owner-scoped Firestore rules and local emulator configuration added.
+- [x] Authenticated Gemini conversation-generation API and client integration implemented.
+- [x] Private R2 image upload/download signing, metadata checks and file-signature validation implemented.
+- [ ] Configure actual Firebase and R2 projects, secrets, Firestore rules deployment and R2 CORS.
+- [ ] Verify npm install, typecheck, schema tests and production build in a real runner.
+- [ ] Run browser/mobile, Auth/Firestore emulator, R2 upload, refresh persistence and PNG export tests.
+- [ ] Complete R2 asset registry, storage quotas, deletion and lifecycle cleanup.
+- [ ] Implement deterministic shared timeline and reliable WebM/animated GIF exports.
+- [ ] Complete accessibility, security, performance and launch-readiness gates.
+
+**Verification caveat:** GitHub Actions jobs are currently failing before runner allocation (runner ID 0 and no executed steps). No application build or test result is marked as passing until a runner or local checkout executes the commands.
