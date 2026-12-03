@@ -165,28 +165,41 @@ export async function listCloudProjects(session: FirebaseSession): Promise<Cloud
   });
 }
 
-export async function saveCloudProject(session: FirebaseSession, project: CloudProject): Promise<void> {
+const saveQueues = new Map<string, Promise<void>>();
+
+async function writeCloudProject(session: FirebaseSession, project: CloudProject): Promise<void> {
   const payloadJson = JSON.stringify(project.state);
   if (new Blob([payloadJson]).size > MAX_DOCUMENT_BYTES) {
     throw new Error('This project is too large for Firestore. Upload media to cloud storage before saving it.');
   }
+  const now = new Date().toISOString();
   const fields = {
     ownerUid: { stringValue: session.uid },
     title: { stringValue: project.title.slice(0, 120) },
     schemaVersion: { integerValue: '1' },
     status: { stringValue: 'draft' },
     payloadJson: { stringValue: payloadJson },
-    updatedAt: { timestampValue: new Date().toISOString() },
-    lastOpenedAt: { timestampValue: new Date().toISOString() },
+    updatedAt: { timestampValue: now },
+    lastOpenedAt: { timestampValue: now },
   };
-  const url = documentsUrl(session, `/${encodeURIComponent(project.id)}`);
+  const url = documentsUrl(session, '/' + encodeURIComponent(project.id));
   const body = JSON.stringify({ fields });
   try {
     await firestoreFetch(session, url, { method: 'PATCH', body });
   } catch (error) {
     if (!(error instanceof Error) || !/404|not found/i.test(error.message)) throw error;
-    await firestoreFetch(session, documentsUrl(session, `?documentId=${encodeURIComponent(project.id)}`), { method: 'POST', body });
+    await firestoreFetch(session, documentsUrl(session, '?documentId=' + encodeURIComponent(project.id)), { method: 'POST', body });
   }
+}
+
+export function saveCloudProject(session: FirebaseSession, project: CloudProject): Promise<void> {
+  const queueKey = session.uid + ':' + project.id;
+  const previous = saveQueues.get(queueKey) ?? Promise.resolve();
+  const queued = previous.catch(() => undefined).then(() => writeCloudProject(session, project));
+  saveQueues.set(queueKey, queued);
+  return queued.finally(() => {
+    if (saveQueues.get(queueKey) === queued) saveQueues.delete(queueKey);
+  });
 }
 
 export async function deleteCloudProject(session: FirebaseSession, projectId: string): Promise<void> {
