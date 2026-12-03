@@ -8,27 +8,37 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { ChatStateSchema } from '../src/lib/projectSchema';
 import { createR2PresignedUrl, inspectR2Object } from './r2';
+import { isValidMediaSignature } from './mediaValidation';
 
 type AuthenticatedRequest = Request & { userId?: string };
 type FirebaseCerts = { keys: Record<string, string>; expiresAt: number };
 
 const app = express();
 const expressPromptSchema = z.object({ prompt: z.string().trim().min(10).max(4000) });
-const imageUploadSchema = z.object({
+const supportedMediaTypes = [
+  'image/jpeg', 'image/png', 'image/webp', 'image/gif',
+  'audio/webm', 'audio/ogg', 'audio/wav', 'audio/mpeg', 'audio/mp4',
+] as const;
+const mediaUploadSchema = z.object({
   filename: z.string().trim().min(1).max(128),
-  mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'image/gif']),
+  mimeType: z.enum(supportedMediaTypes),
   size: z.number().int().min(1).max(25 * 1024 * 1024),
 });
-const imageConfirmSchema = z.object({
+const mediaConfirmSchema = z.object({
   objectKey: z.string().min(1).max(300),
-  mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'image/gif']),
+  mimeType: z.enum(supportedMediaTypes),
   size: z.number().int().min(1).max(25 * 1024 * 1024),
 });
-const imageExtensions: Record<string, string> = {
+const mediaExtensions: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
   'image/webp': 'webp',
   'image/gif': 'gif',
+  'audio/webm': 'webm',
+  'audio/ogg': 'ogg',
+  'audio/wav': 'wav',
+  'audio/mpeg': 'mp3',
+  'audio/mp4': 'm4a',
 };
 const oauthClient = new OAuth2Client();
 const allowedOrigins = new Set(
@@ -132,13 +142,13 @@ function enforceAssetUploadLimit(userId: string): boolean {
 }
 
 app.post('/api/assets/upload-url', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-  const parsed = imageUploadSchema.safeParse(req.body);
-  if (!parsed.success) { res.status(400).json({ error: 'INVALID_UPLOAD', message: 'Use a supported image format up to 25 MB.' }); return; }
+  const parsed = mediaUploadSchema.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: 'INVALID_UPLOAD', message: 'Use a supported image or audio format up to 25 MB.' }); return; }
   const userId = req.userId;
   if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
-  if (!enforceAssetUploadLimit(userId)) { res.status(429).json({ error: 'UPLOAD_RATE_LIMITED', message: 'Please wait before uploading more images.' }); return; }
+  if (!enforceAssetUploadLimit(userId)) { res.status(429).json({ error: 'UPLOAD_RATE_LIMITED', message: 'Please wait before uploading more media.' }); return; }
   try {
-    const extension = imageExtensions[parsed.data.mimeType];
+    const extension = mediaExtensions[parsed.data.mimeType];
     const objectKey = 'users/' + userId + '/' + randomUUID() + '.' + extension;
     const uploadUrl = createR2PresignedUrl('PUT', objectKey, 600);
     res.status(200).json({ objectKey, uploadUrl, expiresIn: 600, headers: { 'Content-Type': parsed.data.mimeType } });
@@ -147,19 +157,14 @@ app.post('/api/assets/upload-url', requireFirebaseUser, async (req: Authenticate
   }
 });
 
-async function hasValidImageSignature(objectKey: string, mimeType: string): Promise<boolean> {
+async function hasValidMediaSignature(objectKey: string, mimeType: string): Promise<boolean> {
   const response = await fetch(createR2PresignedUrl('GET', objectKey, 120), { headers: { Range: 'bytes=0-15' } });
   if (response.status !== 206) return false;
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (mimeType === 'image/jpeg') return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-  if (mimeType === 'image/png') return [137, 80, 78, 71, 13, 10, 26, 10].every((value, index) => bytes[index] === value);
-  if (mimeType === 'image/gif') return String.fromCharCode(...bytes.slice(0, 6)) === 'GIF87a' || String.fromCharCode(...bytes.slice(0, 6)) === 'GIF89a';
-  if (mimeType === 'image/webp') return String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP';
-  return false;
+  return isValidMediaSignature(new Uint8Array(await response.arrayBuffer()), mimeType);
 }
 
 app.post('/api/assets/confirm', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-  const parsed = imageConfirmSchema.safeParse(req.body);
+  const parsed = mediaConfirmSchema.safeParse(req.body);
   const userId = req.userId;
   if (!parsed.success || !userId || !parsed.data.objectKey.startsWith('users/' + userId + '/') || parsed.data.objectKey.includes('..')) {
     res.status(400).json({ error: 'INVALID_ASSET' }); return;
@@ -172,8 +177,8 @@ app.post('/api/assets/confirm', requireFirebaseUser, async (req: AuthenticatedRe
     if (actualSize !== parsed.data.size || actualType !== parsed.data.mimeType) {
       res.status(422).json({ error: 'ASSET_METADATA_MISMATCH' }); return;
     }
-    if (!(await hasValidImageSignature(parsed.data.objectKey, parsed.data.mimeType))) {
-      res.status(422).json({ error: 'INVALID_IMAGE_CONTENT' }); return;
+    if (!(await hasValidMediaSignature(parsed.data.objectKey, parsed.data.mimeType))) {
+      res.status(422).json({ error: 'INVALID_MEDIA_CONTENT' }); return;
     }
     res.status(200).json({ objectKey: parsed.data.objectKey, size: actualSize, mimeType: actualType });
   } catch {
