@@ -1,100 +1,206 @@
-import React, { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import html2canvas from 'html2canvas';
+import { ArrowDown, ArrowLeft, ArrowUp, Check, CheckCheck, Download, FileImage, Film, FolderOpen, ImagePlus, LayoutDashboard, Menu, MessageCircle, Mic, MoreHorizontal, Pause, Play, Plus, RotateCcw, Search, Send, Settings2, Smile, Sparkles, Trash2, X } from 'lucide-react';
 import { useChat } from './lib/useChat';
-import ChatBuilder from './components/ChatBuilder';
-import ChatPreview from './components/ChatPreview';
-import VideoExporter from './components/VideoExporter';
-import { MessageSquare, RefreshCw, Github } from 'lucide-react';
-import { Button } from './components/ui';
+import type { ChatState, Message } from './types';
+import './studio.css';
+
+type Project = { id: string; title: string; state: ChatState; updatedAt: string };
+type View = 'overview' | 'projects' | 'editor';
+const STORAGE_KEY = 'conversation-studio.projects.v1';
+const demoState: ChatState = {
+  config: { personA: { name: 'Alex Morgan', avatar: 'A', avatarColor: '#d8e9dc', voiceName: 'Zephyr' }, personB: { name: 'Jamie Lee', avatar: 'J', avatarColor: '#e8e0f7', voiceName: 'Kore' }, background: '#edf2ed', platform: 'whatsapp', wpm: 180, speedMultiplier: 1, soundEnabled: true, ttsEnabled: false, bubbleOpacity: .9, isBackgroundVideoActive: false },
+  messages: [
+    { id: 'demo-1', sender: 'B', text: 'Are we still on for today?', timestamp: '09:41', isRead: true, delayMs: 4200 },
+    { id: 'demo-2', sender: 'A', text: "Wouldn't miss it.", timestamp: '09:42', isRead: true, delayMs: 3600 },
+    { id: 'demo-3', sender: 'B', text: 'I have something to tell you...', timestamp: '09:42', isRead: true, delayMs: 5100 },
+    { id: 'demo-4', sender: 'A', text: "Now I'm curious 👀", timestamp: '09:43', isRead: true, delayMs: 3000 },
+    { id: 'demo-5', sender: 'B', text: 'I got the job. The one in London.', timestamp: '09:44', isRead: true, delayMs: 6200 }
+  ]
+};
+const uid = () => crypto.randomUUID();
+const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() ?? '').join('') || '?';
+const dateLabel = (date: string) => new Date(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
 export default function App() {
   const chat = useChat();
-  const [previewKey, setPreviewKey] = useState(0);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [activeId, setActiveId] = useState('');
+  const [view, setView] = useState<View>('overview');
+  const [modal, setModal] = useState<'create' | 'ai' | null>(null);
+  const [choice, setChoice] = useState<'blank' | 'template' | 'ai' | 'import'>('blank');
+  const [selectedId, setSelectedId] = useState('demo-1');
+  const [search, setSearch] = useState('');
+  const [toast, setToast] = useState('');
+  const [prompt, setPrompt] = useState('');
+  const [playing, setPlaying] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(5);
+  const [speed, setSpeed] = useState(1);
+  const [mobileNav, setMobileNav] = useState(false);
+  const importRef = useRef<HTMLInputElement>(null);
+  const toastTimer = useRef<number | undefined>(undefined);
+  const active = projects.find(project => project.id === activeId);
+  const selected = chat.state.messages.find(message => message.id === selectedId) ?? chat.state.messages[0];
+  const personA = chat.state.config.personA;
+  const personB = chat.state.config.personB;
+  const filtered = useMemo(() => projects.filter(project => project.title.toLowerCase().includes(search.toLowerCase())), [projects, search]);
+  const notify = (message: string) => { setToast(message); if (toastTimer.current) clearTimeout(toastTimer.current); toastTimer.current = window.setTimeout(() => setToast(''), 2300); };
 
-  const handleRestartPreview = () => {
-    setPreviewKey(prev => prev + 1);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      const records = saved ? JSON.parse(saved) as Project[] : [];
+      if (Array.isArray(records) && records.length) {
+        setProjects(records); setActiveId(records[0].id); chat.setFullState(records[0].state);
+        setSelectedId(records[0].state.messages[0]?.id ?? ''); setVisibleCount(records[0].state.messages.length);
+      } else {
+        const initial: Project = { id: uid(), title: 'The London offer', state: demoState, updatedAt: new Date().toISOString() };
+        setProjects([initial]); setActiveId(initial.id); chat.setFullState(demoState);
+      }
+    } catch {
+      const initial: Project = { id: uid(), title: 'The London offer', state: demoState, updatedAt: new Date().toISOString() };
+      setProjects([initial]); setActiveId(initial.id); chat.setFullState(demoState);
+    }
+    // Initial hydration is intentionally one-shot.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!activeId || !projects.length) return;
+    setProjects(current => current.map(project => project.id === activeId ? { ...project, state: chat.state, updatedAt: new Date().toISOString() } : project));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chat.state, activeId]);
+
+  useEffect(() => { if (projects.length) localStorage.setItem(STORAGE_KEY, JSON.stringify(projects)); }, [projects]);
+  useEffect(() => {
+    if (!playing) return;
+    const timer = window.setInterval(() => setVisibleCount(count => Math.min(count + 1, chat.state.messages.length)), 1500 / speed);
+    return () => window.clearInterval(timer);
+  }, [playing, speed, chat.state.messages.length]);
+  useEffect(() => { if (playing && visibleCount >= chat.state.messages.length) setPlaying(false); }, [playing, visibleCount, chat.state.messages.length]);
+  useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
+
+  const openProject = (project: Project) => {
+    setActiveId(project.id); chat.setFullState(project.state); setSelectedId(project.state.messages[0]?.id ?? '');
+    setVisibleCount(project.state.messages.length); setPlaying(false); setView('editor');
   };
+  const createProject = (template = false) => {
+    const id = uid();
+    const state: ChatState = template ? demoState : { ...demoState, messages: [] };
+    const project = { id, title: template ? 'Untitled story template' : 'Untitled conversation', state, updatedAt: new Date().toISOString() };
+    setProjects(current => [project, ...current]); setActiveId(id); chat.setFullState(state); setSelectedId('');
+    setVisibleCount(state.messages.length); setPlaying(false); setModal(null); setView('editor'); notify('New project created');
+  };
+  const addMessage = () => {
+    const message: Message = { id: uid(), sender: 'A', text: 'Write your next message...', timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }), isRead: true, delayMs: 4000 };
+    chat.setFullState({ ...chat.state, messages: [...chat.state.messages, message] });
+    setSelectedId(message.id); setVisibleCount(chat.state.messages.length + 1); notify('Message added');
+  };
+  const updateSelected = (updates: Partial<Message>) => { if (selected) chat.updateMessage(selected.id, updates); };
+  const moveMessage = (direction: -1 | 1) => {
+    if (!selected) return;
+    const index = chat.state.messages.findIndex(message => message.id === selected.id);
+    const target = index + direction;
+    if (target < 0 || target >= chat.state.messages.length) return;
+    const messages = [...chat.state.messages]; [messages[index], messages[target]] = [messages[target], messages[index]];
+    chat.setFullState({ ...chat.state, messages });
+  };
+  const downloadJson = () => {
+    const blob = new Blob([JSON.stringify(chat.state, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob); const anchor = document.createElement('a');
+    anchor.href = url; anchor.download = `${(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`;
+    anchor.click(); URL.revokeObjectURL(url); notify('Project JSON exported');
+  };
+  const exportPng = async () => {
+    const phone = document.querySelector('.phone') as HTMLElement | null; if (!phone) return;
+    try {
+      const canvas = await html2canvas(phone, { scale: 3, backgroundColor: null, useCORS: true });
+      const anchor = document.createElement('a'); anchor.href = canvas.toDataURL('image/png');
+      anchor.download = `${(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`; anchor.click(); notify('PNG export ready');
+    } catch { notify('PNG export failed. Please try again.'); }
+  };
+  const importProject = async (file?: File) => {
+    if (!file) return;
+    try {
+      if (file.size > 2 * 1024 * 1024) throw new Error('Project file exceeds the 2 MB limit');
+      const parsed = JSON.parse(await file.text()) as ChatState;
+      if (!parsed?.config || !Array.isArray(parsed.messages) || parsed.messages.length > 500) throw new Error('Invalid project structure');
+      const project = { id: uid(), title: file.name.replace(/\.json$/i, '') || 'Imported project', state: parsed, updatedAt: new Date().toISOString() };
+      setProjects(current => [project, ...current]); setActiveId(project.id); chat.setFullState(parsed);
+      setSelectedId(parsed.messages[0]?.id ?? ''); setVisibleCount(parsed.messages.length); setView('editor'); notify('Project imported');
+    } catch (error) { notify(error instanceof Error ? error.message : 'Could not import project'); }
+  };
+  const startCreate = () => {
+    if (choice === 'import') { setModal(null); importRef.current?.click(); }
+    else if (choice === 'ai') setModal('ai');
+    else createProject(choice === 'template');
+  };
+  const navigate = (next: View) => { setView(next); setMobileNav(false); };
+  const title = active?.title ?? 'Untitled conversation';
+  const shown = playing ? chat.state.messages.slice(0, visibleCount) : chat.state.messages;
 
-  return (
-    <div className="min-h-screen bg-zinc-50 text-zinc-900 font-sans selection:bg-emerald-100 selection:text-emerald-900">
-      {/* Header */}
-      <header className="h-16 border-b border-zinc-200 bg-white flex items-center justify-between px-4 sm:px-6 sticky top-0 z-50 shadow-sm">
-        <div className="flex items-center gap-2 sm:gap-3">
-          <div className="w-8 h-8 sm:w-10 sm:h-10 bg-emerald-600 rounded-lg sm:rounded-xl flex items-center justify-center text-white shadow-lg shadow-emerald-200 shrink-0">
-            <MessageSquare className="w-5 h-5 sm:w-6 sm:h-6" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-sm sm:text-lg font-bold tracking-tight truncate">WhatsApp Simulator</h1>
-            <p className="hidden sm:block text-xs text-zinc-500 font-medium">Create & Export Chat Animations</p>
-          </div>
-        </div>
-        
-        <div className="flex items-center gap-2 sm:gap-4">
-          <Button variant="outline" size="sm" className="gap-1 sm:gap-2 h-8 sm:h-10 px-2 sm:px-4" onClick={handleRestartPreview}>
-            <RefreshCw className="w-3 h-3 sm:w-4 h-4" /> 
-            <span className="text-xs sm:text-sm">Restart</span>
-          </Button>
-          <div className="h-6 w-[1px] bg-zinc-200 mx-1 sm:mx-2" />
-          <a href="#" className="text-zinc-400 hover:text-zinc-900 transition-colors shrink-0">
-            <Github className="w-4 h-4 sm:w-5 h-5" />
-          </a>
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <main className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          
-          {/* Left Panel: Builder */}
-          <div className="lg:col-span-7 xl:col-span-8 flex flex-col gap-6">
-            <div className="flex items-center justify-between px-1">
-              <div>
-                <h2 className="text-2xl font-bold text-zinc-900 tracking-tight">Chat Builder</h2>
-                <p className="text-zinc-500 text-sm">Design and script your conversation</p>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="px-3 py-1 bg-emerald-50 text-emerald-600 rounded-full text-xs font-bold border border-emerald-100">
-                  {chat.state.messages.length} Messages
-                </div>
-              </div>
+  return <div className="app-shell">
+    <aside className={`sidebar ${mobileNav ? 'sidebar-open' : ''}`}>
+      <div className="brand"><div className="brand-mark"><MessageCircle size={19}/></div><div><div className="brand-name">conversation studio</div><div className="brand-sub">CREATE · TELL · SHARE</div></div></div>
+      <div className="nav-group"><div className="nav-label">Workspace</div><nav className="nav">
+        <button className={view === 'overview' ? 'active' : ''} onClick={() => navigate('overview')}><LayoutDashboard size={17}/><span className="nav-text">Overview</span></button>
+        <button className={view !== 'overview' ? 'active' : ''} onClick={() => navigate('projects')}><FolderOpen size={17}/><span className="nav-text">My projects</span><span className="nav-count">{projects.length}</span></button>
+        <button onClick={() => { setChoice('template'); setModal('create'); }}><Sparkles size={17}/><span className="nav-text">Templates</span></button>
+      </nav></div>
+      <div className="nav-group"><div className="nav-label">Studio</div><nav className="nav">
+        <button onClick={() => { setChoice('ai'); setModal('create'); }}><Sparkles size={17}/><span className="nav-text">AI assistant</span></button>
+        <button onClick={() => notify('Settings will be available with account setup.')}><Settings2 size={17}/><span className="nav-text">Settings</span></button>
+      </nav></div>
+      <div className="side-bottom"><div className="usage"><strong>Studio workspace</strong><p>Your projects are saved in this browser for now.</p><div className="meter"><span/></div><small>Local storage · No account connected</small></div><div className="profile"><div className="profile-avatar">M</div><div><b>My workspace</b><small>Free workspace</small></div><MoreHorizontal size={17}/></div></div>
+    </aside>
+    <main className="main-area">
+      <header className="topbar"><div className="topbar-left"><button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label="Toggle navigation"><Menu size={19}/></button><div className="crumb">Workspace <span>/</span> <b>{view === 'editor' ? 'Editor' : view === 'projects' ? 'My projects' : 'Overview'}</b></div></div><div className="top-actions"><span className="save-state"><span/> Saved locally</span><button className="btn" onClick={downloadJson}><Download size={14}/> Export JSON</button><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> New project</button></div></header>
+      {view !== 'editor' ? <div className="workspace">
+        <section className="page-head"><div><div className="eyebrow">YOUR CREATIVE WORKSPACE</div><h1>{view === 'projects' ? 'Your projects' : 'Bring your conversations to life.'}</h1><p>{view === 'projects' ? 'Pick up where you left off, or start something new.' : 'A creative space for stories, scenes and conversations worth sharing.'}</p></div><div className="head-actions"><button className="btn" onClick={() => { setChoice('template'); setModal('create'); }}>Explore templates</button><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> Create project</button></div></section>
+        <section className="stats">
+          <div className="stat"><div className="stat-top">Total projects <span className="stat-icon"><FolderOpen size={15}/></span></div><strong>{projects.length.toString().padStart(2, '0')}</strong><small>In your workspace</small></div>
+          <div className="stat"><div className="stat-top">Conversations <span className="stat-icon"><MessageCircle size={15}/></span></div><strong>{projects.reduce((sum, project) => sum + project.state.messages.length, 0)}</strong><small>Across all projects</small></div>
+          <div className="stat"><div className="stat-top">Media assets <span className="stat-icon"><ImagePlus size={15}/></span></div><strong>{projects.reduce((sum, project) => sum + project.state.messages.filter(message => message.imageUrl || message.audioUrl).length, 0)}</strong><small>Images and voice notes</small></div>
+          <div className="stat"><div className="stat-top">Exports <span className="stat-icon"><Film size={15}/></span></div><strong>—</strong><small>Ready when you are</small></div>
+        </section>
+        <div className="section-head"><div><h2>{view === 'projects' ? 'Project library' : 'Recent projects'}</h2><span>{view === 'projects' ? `${filtered.length} projects` : 'Your latest creative work'}</span></div><div className="library-tools"><label className="search-box"><Search size={14}/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search projects"/></label><button className="btn" onClick={() => navigate('projects')}>View all <ArrowUp size={13}/></button></div></div>
+        <section className="project-grid">
+          <button className="project create-card" onClick={() => { setChoice('blank'); setModal('create'); }}><div className="create-plus"><Plus size={23}/></div><b>Create a new project</b><span>Start with a blank conversation</span></button>
+          {filtered.map((project, index) => <article className="project" key={project.id} onClick={() => openProject(project)} tabIndex={0} onKeyDown={event => { if (event.key === 'Enter') openProject(project); }}>
+            <div className={`project-art art-${index % 3}`}><span className="art-tag">{project.state.config.platform.toUpperCase()} SIMULATION</span><div className="mini-phone"><div className="mini-bar"/>{project.state.messages.slice(0, 3).map(message => <div key={message.id} className={`mini-bubble ${message.sender === 'A' ? 'right' : ''}`}>{message.text.slice(0, 34)}</div>)}</div></div>
+            <div className="project-body"><div className="project-title"><b>{project.title}</b><button className="dots" aria-label="Project options" onClick={event => { event.stopPropagation(); openProject(project); }}><MoreHorizontal size={17}/></button></div><div className="project-meta"><span>{project.state.messages.length} messages</span><span>Edited {dateLabel(project.updatedAt)}</span></div><div className="project-foot"><span className="pill">Draft</span><span className="people"><i>{initials(project.state.config.personA.name)}</i><i>{initials(project.state.config.personB.name)}</i></span></div></div>
+          </article>)}
+        </section>
+        {!filtered.length && <div className="empty-state"><FolderOpen size={25}/><b>No projects found</b><span>Try another search or create a new conversation.</span></div>}
+      </div> : <div className="workspace editor-workspace">
+        <div className="editor-head"><button className="back" onClick={() => navigate('projects')}><ArrowLeft size={15}/> Projects</button><div className="editor-title"><input aria-label="Project title" value={title} onChange={event => setProjects(current => current.map(project => project.id === activeId ? { ...project, title: event.target.value } : project))}/><p>Saved locally · Fictional conversation simulation</p></div><div className="editor-head-actions"><button className="btn" onClick={downloadJson}><Download size={14}/> Save copy</button><button className="btn primary" onClick={exportPng}><FileImage size={14}/> Export PNG</button></div></div>
+        <div className="editor-layout">
+          <section className="panel messages-panel"><div className="panel-head"><div><b>Conversation</b><small>{chat.state.messages.length} messages · Select to edit</small></div><MoreHorizontal size={17}/></div><div className="panel-content">
+            <div className="timeline-label"><span>Today</span><span>{chat.state.messages.length} items</span></div>
+            <div className="message-list">{chat.state.messages.map((message, index) => { const person = message.sender === 'A' ? personA : personB; return <button key={message.id} className={`message ${selected?.id === message.id ? 'selected' : ''}`} onClick={() => setSelectedId(message.id)}><div className="msg-avatar" style={{ background: person.avatarColor }}>{initials(person.name)}</div><div className="msg-info"><b>{person.name} <span>· {message.imageUrl ? 'Image' : message.audioUrl ? 'Voice note' : 'Text'}</span></b><p>{message.text || 'Media message'}</p></div><span className="msg-time">{message.timestamp}</span><span className="message-index">{index + 1}</span></button>; })}</div>
+            <button className="add-message" onClick={addMessage}><Plus size={15}/> Add a message</button>
+            {selected && <div className="message-editor"><div className="editor-subhead"><b>Edit selected message</b><div><button onClick={() => moveMessage(-1)} title="Move up"><ArrowUp size={14}/></button><button onClick={() => moveMessage(1)} title="Move down"><ArrowDown size={14}/></button><button onClick={() => { chat.removeMessage(selected.id); setSelectedId(chat.state.messages.find(message => message.id !== selected.id)?.id ?? ''); notify('Message removed'); }} title="Delete message"><Trash2 size={14}/></button></div></div>
+              <div className="field"><label>MESSAGE TEXT</label><textarea rows={3} value={selected.text} onChange={event => updateSelected({ text: event.target.value })}/></div>
+              <div className="field-row"><div className="field"><label>SENDER</label><select value={selected.sender} onChange={event => updateSelected({ sender: event.target.value as 'A' | 'B' })}><option value="A">{personA.name}</option><option value="B">{personB.name}</option></select></div><div className="field"><label>TIME</label><input value={selected.timestamp} onChange={event => updateSelected({ timestamp: event.target.value })}/></div></div>
+              <div className="field"><label>MESSAGE DELAY · {(selected.delayMs / 1000).toFixed(1)}s</label><input type="range" min="1000" max="12000" step="500" value={selected.delayMs} onChange={event => updateSelected({ delayMs: Number(event.target.value) })}/></div>
+            </div>}
+          </div></section>
+          <section className="preview-column"><div className="preview-label"><div><b>Live preview</b><span>Updates as you edit</span></div><span className="live-dot">● LIVE</span></div><div className="phone-stage"><div className="phone"><div className="phone-top"><div className="notch"/></div><div className="chat-head"><div className="contact" style={{ background: personB.avatarColor }}>{initials(personB.name)}</div><div><b>{personB.name}</b><small>online</small></div><div className="chat-head-actions">⌕　⋮</div></div><div className="chat-body"><div className="chat-date">TODAY</div>{shown.map(message => <div key={message.id} className={`chat-bubble ${message.sender === 'A' ? 'mine' : 'theirs'}`}>{message.text}<small>{message.timestamp} {message.sender === 'A' ? <CheckCheck size={9}/> : null}</small></div>)}{!chat.state.messages.length && <div className="phone-empty">Your conversation will appear here as you create it.</div>}</div><div className="chat-input"><span>Message</span><i><Send size={10}/></i></div></div></div>
+            <div className="preview-controls"><button onClick={() => { setPlaying(false); setVisibleCount(0); notify('Preview restarted'); }}><RotateCcw size={13}/> Restart</button><button className="play" onClick={() => { if (!playing) { if (visibleCount >= chat.state.messages.length) setVisibleCount(0); setPlaying(true); } else setPlaying(false); }}>{playing ? <Pause size={13}/> : <Play size={13}/>} {playing ? 'Pause' : 'Preview'}</button><button onClick={() => setSpeed(current => current === 1 ? 1.5 : current === 1.5 ? 2 : 1)}>{speed}×</button></div><div className="preview-foot"><span>Preview · {chat.state.messages.length} messages</span><span>Simulation mode</span></div>
+          </section>
+          <section className="panel right-panel"><div className="panel-head"><div><b>Story settings</b><small>Shape the look and feel</small></div><Settings2 size={16}/></div><div className="panel-content">
+            <div><div className="section-head compact"><h2>Participants</h2><span>2 people</span></div>
+              <div className="avatar-row"><div className="avatar-lg" style={{ background: personA.avatarColor }}>{initials(personA.name)}</div><div className="person-fields"><input aria-label="Participant A name" value={personA.name} onChange={event => chat.updatePerson('personA', { name: event.target.value, avatar: initials(event.target.value) })}/><small>Participant A · You</small></div></div>
+              <div className="avatar-row"><div className="avatar-lg" style={{ background: personB.avatarColor }}>{initials(personB.name)}</div><div className="person-fields"><input aria-label="Participant B name" value={personB.name} onChange={event => chat.updatePerson('personB', { name: event.target.value, avatar: initials(event.target.value) })}/><small>Participant B · Contact</small></div></div>
             </div>
-            <div className="h-[calc(100vh-220px)] min-h-[600px]">
-              <ChatBuilder chat={chat} />
-            </div>
-          </div>
-
-          {/* Right Panel: Preview & Exporter */}
-          <div className="lg:col-span-5 xl:col-span-4 flex flex-col items-center">
-            <div className="w-full max-w-[432px] sticky top-24 space-y-8">
-              <div className="space-y-4">
-                <div className="flex items-center justify-between px-2">
-                  <h2 className="text-sm font-bold text-zinc-900 uppercase tracking-wider">Live Preview</h2>
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
-                    <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-widest">432 x 932 px</span>
-                  </div>
-                </div>
-                <div className="bg-white rounded-[2.5rem] shadow-[0_32px_64px_-12px_rgba(0,0,0,0.14)] border border-zinc-200 overflow-hidden ring-1 ring-zinc-900/5">
-                  <ChatPreview key={previewKey} state={chat.state} />
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                <div className="px-2">
-                  <h3 className="text-sm font-bold text-zinc-900 uppercase tracking-wider">Export Video</h3>
-                  <p className="text-[11px] text-zinc-500">Render your chat as a high-quality MP4/GIF</p>
-                </div>
-                <VideoExporter state={chat.state} />
-              </div>
-            </div>
-          </div>
-
+            <div><div className="section-head compact"><h2>Add content</h2></div><div className="tool-grid"><button className="tool" onClick={() => notify('Image uploads will be connected to R2 in the asset milestone.')}><ImagePlus/><b>Image</b><small>Photo or screenshot</small></button><button className="tool" onClick={() => notify('Voice note uploads are coming with media storage.')}><Mic/><b>Voice note</b><small>Audio message</small></button><button className="tool" onClick={() => selected && updateSelected({ reaction: '❤️' })}><Smile/><b>Reaction</b><small>Emoji response</small></button><button className="tool" onClick={() => notify('File attachments will use secure R2 uploads.')}><Film/><b>Attachment</b><small>Shared file</small></button></div></div>
+            <div><div className="section-head compact"><h2>Export settings</h2></div><div className="field"><label>OUTPUT FORMAT</label><select defaultValue="png"><option value="png">PNG image</option><option value="webm" disabled>WebM video · In progress</option><option value="gif" disabled>Animated GIF · Coming soon</option></select></div><div className="field"><label>CANVAS</label><select defaultValue="9:16"><option>9:16 · Vertical</option><option>1:1 · Square</option><option>16:9 · Landscape</option></select></div><button className="btn primary export-button" onClick={exportPng}><Download size={14}/> Export conversation</button><div className="hint">This project is a fictional simulation. Keep the simulation context clear when sharing.</div></div>
+          </div></section>
         </div>
-      </main>
-
-      {/* Footer */}
-      <footer className="py-8 border-t border-zinc-200 text-center text-zinc-400 text-sm mt-12">
-        <p>© 2026 WhatsApp Chat Simulator • Built with React & FFmpeg.wasm</p>
-      </footer>
-    </div>
-  );
+      </div>}
+    </main>
+    <input ref={importRef} type="file" accept="application/json,.json" hidden onChange={event => importProject(event.target.files?.[0])}/>
+    {modal && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setModal(null); }}><div className="modal"><button className="modal-close" onClick={() => setModal(null)}><X size={17}/></button>{modal === 'create' ? <><div className="eyebrow">New project</div><h2>How do you want to begin?</h2><p>Choose a starting point. You can change every detail later.</p><div className="choice-grid">{([['blank','✳','Start from scratch','A clean canvas for your idea.'],['ai','✧','Generate with AI','Describe a scene and get a first draft.'],['template','▦','Choose a template','Use a story structure that works.'],['import','⇧','Import a project','Continue from a saved JSON file.']] as const).map(([value, icon, heading, description]) => <button key={value} className={`choice ${choice === value ? 'active' : ''}`} onClick={() => setChoice(value)}><span>{icon}</span><b>{heading}</b><small>{description}</small></button>)}</div><div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" onClick={startCreate}>Continue <ArrowUp size={14}/></button></div></> : <><div className="eyebrow">AI story assistant</div><h2>What's the conversation about?</h2><p>Describe the scene, the people involved, and the feeling you want to create.</p><div className="field"><label>YOUR IDEA</label><textarea rows={5} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Two friends discover that one of them has been accepted into their dream university..."/></div><div className="hint">AI generation is being moved behind a secure server-side API. Your prompt won't be sent until that integration is ready.</div><div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" disabled={!prompt.trim()} onClick={() => { setModal(null); notify('AI generation will be enabled after secure API setup.'); }}>Save prompt <Sparkles size={14}/></button></div></>}</div></div>}
+    {toast && <div className="toast"><Check size={15}/>{toast}</div>}
+  </div>;
 }
