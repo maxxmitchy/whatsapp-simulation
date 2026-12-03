@@ -38,6 +38,17 @@ test('creates an editable project from a named template', async ({ page }) => {
   await expect(exportedVideo).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => exportedVideo.evaluate(video => (video as HTMLVideoElement).videoWidth), { timeout: 15_000 }).toBe(1080);
   await expect.poll(() => exportedVideo.evaluate(video => (video as HTMLVideoElement).videoHeight), { timeout: 15_000 }).toBe(1080);
+
+  await page.getByRole('button', { name: 'Export GIF', exact: true }).click();
+  const exportedGif = page.locator('.gif-export-result img');
+  await expect(exportedGif).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => exportedGif.evaluate(image => (image as HTMLImageElement).naturalWidth), { timeout: 15_000 }).toBe(540);
+  const gifSignature = await exportedGif.evaluate(async image => {
+    const response = await fetch((image as HTMLImageElement).src);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    return String.fromCharCode(...bytes.slice(0, 6));
+  });
+  expect(gifSignature).toBe('GIF89a');
 });
 
 test('opens the asset library from the mobile navigation', async ({ page }) => {
