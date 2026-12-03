@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test src/lib/projectSchema.test.ts src/lib/timeline.test.ts server/r2.test.ts server/mediaValidation.test.ts",
     "start": "tsx server/start.ts",
-    "server:dev": "tsx watch server/index.ts"
+    "server:dev": "tsx watch server/index.ts",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@ffmpeg/ffmpeg": "^0.12.15",
@@ -47,7 +48,8 @@
     "tailwindcss": "^4.1.14",
     "tsx": "^4.23.15",
     "typescript": "~5.8.2",
-    "vite": "^6.2.0"
+    "vite": "^6.2.0",
+    "@playwright/test": "^1.65.2"
   },
   "overrides": {
     "express": {
