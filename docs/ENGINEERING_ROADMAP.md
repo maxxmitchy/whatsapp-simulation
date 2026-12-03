@@ -222,7 +222,8 @@
 - [x] Added Node tests for GIF signature/trailer, multiple frames, invalid dimensions and finalization safety.
 - [x] Dependency remediation run #12 reconciled the `gifenc@1.0.3` lockfile, passed TypeScript, all Node tests, production build and a zero-vulnerability audit.
 - [ ] Complete the normal main-branch CI run including the new Chromium GIF export journey and verify the downloaded animation dimensions.
-- [x] Optimized browser encoding to a 64-color RGB444 palette and one-third PNG/WebM output dimensions after the first browser run exposed a long-running GIF encode on the main thread.
+- [x] Reduced GIF encoding workload to a 64-color RGB444 palette and one-third PNG/WebM output dimensions.
+- [x] Corrected ESM/CJS interop so the encoder factory is resolved from the module's named export when available, rather than destructuring it from a default function.
 - [ ] Re-run the full browser suite and verify GIF generation completes within the test budget.
 - [x] Dependency-remediation run #12 reconciled `package.json` and `package-lock.json`; `npm ci`, TypeScript, Node tests, production build and zero-vulnerability audit passed.
 - [ ] Confirm the full CI/browser suite on the post-remediation main commit before marking animated GIF complete.
