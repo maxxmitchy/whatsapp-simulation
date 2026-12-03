@@ -6,7 +6,7 @@ import type { ChatState, Message } from './types';
 import { ChatStateSchema } from './lib/projectSchema';
 import { buildConversationTimeline } from './lib/timeline';
 import { TEMPLATES } from './lib/templates';
-import { authenticateWithFirebase, clearFirebaseSession, listCloudProjects, restoreFirebaseSession, saveCloudProject } from './services/firebaseRest';
+import { authenticateWithFirebase, clearFirebaseSession, deleteCloudProject, listCloudProjects, restoreFirebaseSession, saveCloudProject } from './services/firebaseRest';
 import type { FirebaseSession } from './services/firebaseRest';
 import { generateConversationDraft } from './services/aiService';
 import { getR2DownloadUrl, uploadImageToR2 } from './services/r2Service';
@@ -39,6 +39,7 @@ export default function App() {
   const [templateKey, setTemplateKey] = useState(Object.keys(TEMPLATES)[0] ?? '');
   const [selectedId, setSelectedId] = useState('demo-1');
   const [search, setSearch] = useState('');
+  const [projectMenuId, setProjectMenuId] = useState<string | null>(null);
   const [toast, setToast] = useState('');
   const [prompt, setPrompt] = useState('');
   const [playing, setPlaying] = useState(false);
@@ -229,6 +230,55 @@ export default function App() {
   const openProject = (project: Project) => {
     setActiveId(project.id); chat.setFullState(project.state); setSelectedId(project.state.messages[0]?.id ?? '');
     setVisibleCount(project.state.messages.length); setPlaying(false); setView('editor');
+  };
+
+  const duplicateProject = (project: Project) => {
+    const copy: Project = {
+      ...project,
+      id: uid(),
+      title: (project.title + ' copy').slice(0, 120),
+      state: {
+        ...project.state,
+        config: {
+          ...project.state.config,
+          personA: { ...project.state.config.personA },
+          personB: { ...project.state.config.personB },
+        },
+        messages: project.state.messages.map(message => ({ ...message, id: uid() })),
+      },
+      updatedAt: new Date().toISOString(),
+    };
+    setProjects(current => [copy, ...current]);
+    setProjectMenuId(null);
+    openProject(copy);
+    notify('Project duplicated');
+  };
+
+  const removeProject = async (project: Project) => {
+    if (!window.confirm('Delete "' + project.title + '"? This cannot be undone.')) return;
+    if (firebaseSession) {
+      try {
+        await deleteCloudProject(firebaseSession, project.id);
+      } catch (error) {
+        notify(error instanceof Error ? error.message : 'Could not delete the cloud project.');
+        return;
+      }
+    }
+    const remaining = projects.filter(item => item.id !== project.id);
+    setProjects(remaining);
+    setProjectMenuId(null);
+    if (activeId === project.id) {
+      if (remaining[0]) openProject(remaining[0]);
+      else {
+        setActiveId('');
+        chat.setFullState({ ...demoState, messages: [] });
+        setSelectedId('');
+        setVisibleCount(0);
+        setPlaying(false);
+        setView('overview');
+      }
+    }
+    notify('Project deleted');
   };
   const createProject = (template?: ChatState, templateName?: string) => {
     const id = uid();
@@ -488,7 +538,7 @@ export default function App() {
           <button className="project create-card" onClick={() => { setChoice('blank'); setModal('create'); }}><div className="create-plus"><Plus size={23}/></div><b>Create a new project</b><span>Start with a blank conversation</span></button>
           {filtered.map((project, index) => <article className="project" key={project.id} onClick={() => openProject(project)} tabIndex={0} onKeyDown={event => { if (event.key === 'Enter') openProject(project); }}>
             <div className={`project-art art-${index % 3}`}><span className="art-tag">{project.state.config.platform.toUpperCase()} SIMULATION</span><div className="mini-phone"><div className="mini-bar"/>{project.state.messages.slice(0, 3).map(message => <div key={message.id} className={`mini-bubble ${message.sender === 'A' ? 'right' : ''}`}>{message.text.slice(0, 34)}</div>)}</div></div>
-            <div className="project-body"><div className="project-title"><b>{project.title}</b><button className="dots" aria-label="Project options" onClick={event => { event.stopPropagation(); openProject(project); }}><MoreHorizontal size={17}/></button></div><div className="project-meta"><span>{project.state.messages.length} messages</span><span>Edited {dateLabel(project.updatedAt)}</span></div><div className="project-foot"><span className="pill">Draft</span><span className="people"><i>{initials(project.state.config.personA.name)}</i><i>{initials(project.state.config.personB.name)}</i></span></div></div>
+            <div className="project-body"><div className="project-title"><b>{project.title}</b><button className="dots" aria-label="Project options" aria-expanded={projectMenuId === project.id} onClick={event => { event.stopPropagation(); setProjectMenuId(current => current === project.id ? null : project.id); }}><MoreHorizontal size={17}/></button></div>{projectMenuId === project.id && <div className="project-menu" onClick={event => event.stopPropagation()}><button onClick={() => duplicateProject(project)}>Duplicate project</button><button className="danger" onClick={() => void removeProject(project)}>Delete project</button></div>}<div className="project-meta"><span>{project.state.messages.length} messages</span><span>Edited {dateLabel(project.updatedAt)}</span></div><div className="project-foot"><span className="pill">Draft</span><span className="people"><i>{initials(project.state.config.personA.name)}</i><i>{initials(project.state.config.personB.name)}</i></span></div></div>
           </article>)}
         </section>
         {!filtered.length && <div className="empty-state"><FolderOpen size={25}/><b>No projects found</b><span>Try another search or create a new conversation.</span></div>}
