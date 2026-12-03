@@ -290,6 +290,7 @@ test('authenticates and restores cloud projects through Firebase emulators', asy
       body: JSON.stringify({ prompt: 'Two friends plan a surprise celebration.' }),
     });
     return {
+      uid: session.uid,
       registryStatus: registryResponse.status,
       registry,
       status: uploadResponse.status,
@@ -310,7 +311,7 @@ test('authenticates and restores cloud projects through Firebase emulators', asy
   expect(apiAuth.registry.assets).toEqual([]);
   expect(apiAuth.status).toBe(200);
   expect(apiAuth.body.assetId).toBeTruthy();
-  expect(apiAuth.body.objectKey).toMatch(/^users\\/.+\\/);
+  expect(apiAuth.body.objectKey).toBe('users/' + apiAuth.uid + '/' + apiAuth.body.assetId + '.pdf');
   expect(apiAuth.pendingStatus).toBe(200);
   expect(apiAuth.pendingRegistry.assets).toHaveLength(1);
   expect(apiAuth.pendingRegistry.assets[0].status).toBe('pending');
