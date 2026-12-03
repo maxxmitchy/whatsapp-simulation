@@ -17,9 +17,9 @@
 | Firebase Authentication | User identity and sign-in | Identity, provider IDs, session lifecycle |
 | Cloud Firestore | Application metadata and project documents | User profiles, projects, project versions, usage counters, entitlements |
 | Cloudflare R2 Standard | Binary object storage | Uploaded images/audio/video, generated media, export artifacts |
-| Google Cloud Run | Private API and trusted server workloads | Gemini provider calls, R2 signed upload/download URLs, validation, usage enforcement |
+| Google Cloud Run | Initial single-origin application host and trusted API runtime | Serves the built React app and handles Gemini provider calls, R2 signed upload/download URLs, validation and usage enforcement |
 | Google Secret Manager or Cloud Run secrets | Server-only credentials | Gemini API key, R2 access key/secret, Firebase service identity if needed |
-| Cloudflare Pages (deployment candidate) | Static frontend hosting and CDN | Built React/Vite application |
+| Cloudflare Pages (optional alternative) | Not used in the initial topology; may host the static frontend later if API origin/CORS is deliberately separated | Built React/Vite application |
 
 Do not use Firebase Storage for the media pipeline when R2 is the selected object store. Do not store base64 media blobs in Firestore. Firestore stores metadata and object keys only.
 
