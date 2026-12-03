@@ -151,3 +151,28 @@ test('retries a conflicting Firestore quota reservation transaction', async () =
   assert.equal(transactions, 2);
   assert.equal(commits, 2);
 });
+
+
+test('refuses to send production Firestore credentials to an emulator endpoint', async () => {
+  const originalEmulator = process.env.FIRESTORE_EMULATOR_HOST;
+  const originalNodeEnv = process.env.NODE_ENV;
+  const originalFetch = globalThis.fetch;
+  process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8085';
+  process.env.NODE_ENV = 'production';
+  globalThis.fetch = async () => {
+    throw new Error('Firestore fetch must not be reached in production emulator guard test.');
+  };
+
+  try {
+    await assert.rejects(
+      () => import('./firestore').then(({ listAssets }) => listAssets('user-123')),
+      /FIRESTORE_EMULATOR_FORBIDDEN_IN_PRODUCTION/,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalEmulator === undefined) delete process.env.FIRESTORE_EMULATOR_HOST;
+    else process.env.FIRESTORE_EMULATOR_HOST = originalEmulator;
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = originalNodeEnv;
+  }
+});
