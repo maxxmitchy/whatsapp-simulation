@@ -648,7 +648,7 @@ export default function App() {
         <section className="page-head"><div><div className="eyebrow">YOUR CREATIVE WORKSPACE</div><h1>{view === 'projects' ? 'Your projects' : view === 'assets' ? 'Your media library' : 'Bring your conversations to life.'}</h1><p>{view === 'projects' ? 'Pick up where you left off, or start something new.' : view === 'assets' ? 'Every image attached to your conversations, collected in one place.' : 'A creative space for stories, scenes and conversations worth sharing.'}</p></div><div className="head-actions"><button className="btn" onClick={() => { setChoice('template'); setModal('create'); }}>Explore templates</button><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> Create project</button></div></section>
         {view === 'assets' ? (
           <section className="asset-library">
-            <div className="section-head"><div><h2>Saved images</h2><span>{libraryAssets.length} images across your projects</span></div><span>Private project media</span></div>
+            <div className="section-head"><div><h2>Media library</h2><span>{libraryAssets.length} images and voice notes across your projects</span></div><span>Private project media</span></div>
             {libraryAssets.length ? <div className="asset-grid">{libraryAssets.map(asset => {
               const source = asset.key.startsWith('users/') ? assetUrls[asset.key] : asset.key;
               return <article className="asset-card" key={asset.id}>
