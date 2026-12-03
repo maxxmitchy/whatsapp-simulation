@@ -46,3 +46,23 @@ test('merges local and account projects without allowing stale copies to overwri
   assert.ok(merged.some(item => item.id === 'local'));
   assert.ok(merged.some(item => item.id === 'cloud'));
 });
+
+
+test('deduplicates repeated project IDs and prefers the newest valid revision', () => {
+  const parsed = parseProjectRecords(JSON.stringify([
+    project('same', '2026-12-03T12:00:00.000Z', 'Older copy'),
+    project('same', '2026-12-03T14:00:00.000Z', 'Newest copy'),
+  ]));
+  assert.equal(parsed.records.length, 1);
+  assert.equal(parsed.records[0].title, 'Newest copy');
+  assert.equal(parsed.skipped, true);
+});
+
+test('uses deterministic ordering when legacy timestamps are malformed', () => {
+  const merged = mergeProjectRecords(
+    [project('shared', 'not-a-date', 'Local legacy copy')],
+    [project('shared', 'also-not-a-date', 'Account legacy copy'), project('valid', '2026-12-03T12:00:00.000Z')],
+  );
+  assert.equal(merged.find(item => item.id === 'shared')?.title, 'Account legacy copy');
+  assert.equal(merged[0].id, 'valid');
+});
