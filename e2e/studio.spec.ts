@@ -442,3 +442,23 @@ test('keeps every primary workspace view inside common mobile and tablet widths'
     await page.locator('.modal-close').click();
   }
 });
+
+
+test('exposes accessible modal semantics and supports Escape dismissal', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New project', exact: true }).click();
+
+  const createDialog = page.getByRole('dialog', { name: 'How do you want to begin?' });
+  await expect(createDialog).toBeVisible();
+  await expect(createDialog).toHaveAttribute('aria-modal', 'true');
+  await expect(createDialog.getByRole('button', { name: 'Close dialog' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(createDialog).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'My workspace' }).click();
+  const authDialog = page.getByRole('dialog', { name: 'Welcome back.' });
+  await expect(authDialog).toBeVisible();
+  await expect(authDialog).toHaveAttribute('aria-modal', 'true');
+  await page.keyboard.press('Escape');
+  await expect(authDialog).toHaveCount(0);
+});
