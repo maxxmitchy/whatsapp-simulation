@@ -773,21 +773,23 @@ export default function App() {
       const { createConversationGifEncoder } = await import('./lib/gifEncoder');
       const dimensions = getExportCanvasDimensions(canvasRatio);
       const canvas = document.createElement('canvas');
-      canvas.width = Math.round(dimensions.width / 2);
-      canvas.height = Math.round(dimensions.height / 2);
+      canvas.width = Math.round(dimensions.width / 3);
+      canvas.height = Math.round(dimensions.height / 3);
       const context = canvas.getContext('2d');
       if (!context) throw new Error('Could not create the GIF canvas.');
       const encoder = createConversationGifEncoder(canvas.width, canvas.height);
       const waitForPaint = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
       await waitForPaint();
+      setGifProgress(5);
       for (let index = 1; index <= timeline.length; index += 1) {
         setVisibleCount(index);
         await waitForPaint();
         const frame = await html2canvas(phone, { scale: 1.5, backgroundColor: null, useCORS: true, logging: false });
+        setGifProgress(10 + Math.round((index - 1) / timeline.length * 20));
         drawExportFrame(frame, canvas, context);
         encoder.addFrame(context.getImageData(0, 0, canvas.width, canvas.height).data, timeline[index - 1].holdMs);
-        setGifProgress(Math.round((index / timeline.length) * 100));
+        setGifProgress(30 + Math.round((index / timeline.length) * 70));
       }
 
       const bytes = encoder.finish();
