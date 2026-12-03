@@ -472,7 +472,13 @@ test('exposes accessible modal semantics and supports Escape dismissal', async (
   const createDialog = page.getByRole('dialog', { name: 'How do you want to begin?' });
   await expect(createDialog).toBeVisible();
   await expect(createDialog).toHaveAttribute('aria-modal', 'true');
-  await expect(createDialog.getByRole('button', { name: 'Close dialog' })).toBeVisible();
+  const createCloseButton = createDialog.getByRole('button', { name: 'Close dialog' });
+  const continueButton = createDialog.getByRole('button', { name: 'Continue', exact: true });
+  await expect(createCloseButton).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(continueButton).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(createCloseButton).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(createDialog).toHaveCount(0);
 
