@@ -6,12 +6,29 @@ import { OAuth2Client } from 'google-auth-library';
 import { resolve, join } from 'node:path';
 import { z } from 'zod';
 import { ChatStateSchema } from '../src/lib/projectSchema';
+import { createR2PresignedUrl, inspectR2Object } from './r2';
 
 type AuthenticatedRequest = Request & { userId?: string };
 type FirebaseCerts = { keys: Record<string, string>; expiresAt: number };
 
 const app = express();
 const expressPromptSchema = z.object({ prompt: z.string().trim().min(10).max(4000) });
+const imageUploadSchema = z.object({
+  filename: z.string().trim().min(1).max(128).regex(/^[a-zA-Z0-9 ._()-]+$/),
+  mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'image/gif']),
+  size: z.number().int().min(1).max(25 * 1024 * 1024),
+});
+const imageConfirmSchema = z.object({
+  objectKey: z.string().min(1).max(300),
+  mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'image/gif']),
+  size: z.number().int().min(1).max(25 * 1024 * 1024),
+});
+const imageExtensions: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};
 const oauthClient = new OAuth2Client();
 const allowedOrigins = new Set(
   (process.env.ALLOWED_ORIGINS ?? 'http://localhost:3000')
@@ -99,6 +116,54 @@ function enforceGenerationLimit(userId: string): boolean {
   generationWindows.set(userId, recent);
   return true;
 }
+
+app.post('/api/assets/upload-url', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  const parsed = imageUploadSchema.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: 'INVALID_UPLOAD', message: 'Use a supported image format up to 25 MB.' }); return; }
+  const userId = req.userId;
+  if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
+  try {
+    const extension = imageExtensions[parsed.data.mimeType];
+    const objectKey = 'users/' + userId + '/' + randomUUID() + '.' + extension;
+    const uploadUrl = createR2PresignedUrl('PUT', objectKey, 600);
+    res.status(200).json({ objectKey, uploadUrl, expiresIn: 600, headers: { 'Content-Type': parsed.data.mimeType } });
+  } catch {
+    res.status(503).json({ error: 'R2_NOT_CONFIGURED', message: 'Media storage is not configured yet.' });
+  }
+});
+
+app.post('/api/assets/confirm', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  const parsed = imageConfirmSchema.safeParse(req.body);
+  const userId = req.userId;
+  if (!parsed.success || !userId || !parsed.data.objectKey.startsWith('users/' + userId + '/') || parsed.data.objectKey.includes('..')) {
+    res.status(400).json({ error: 'INVALID_ASSET' }); return;
+  }
+  try {
+    const object = await inspectR2Object(parsed.data.objectKey);
+    if (!object.ok) { res.status(404).json({ error: 'UPLOAD_NOT_FOUND' }); return; }
+    const actualSize = Number(object.headers.get('content-length') ?? 0);
+    const actualType = (object.headers.get('content-type') ?? '').split(';')[0].trim();
+    if (actualSize !== parsed.data.size || actualType !== parsed.data.mimeType) {
+      res.status(422).json({ error: 'ASSET_METADATA_MISMATCH' }); return;
+    }
+    res.status(200).json({ objectKey: parsed.data.objectKey, size: actualSize, mimeType: actualType });
+  } catch {
+    res.status(503).json({ error: 'R2_NOT_CONFIGURED', message: 'Could not verify the uploaded media.' });
+  }
+});
+
+app.get('/api/assets/download-url', requireFirebaseUser, (req: AuthenticatedRequest, res: Response): void => {
+  const userId = req.userId;
+  const objectKey = req.query.key;
+  if (!userId || typeof objectKey !== 'string' || !objectKey.startsWith('users/' + userId + '/') || objectKey.includes('..')) {
+    res.status(400).json({ error: 'INVALID_ASSET_KEY' }); return;
+  }
+  try {
+    res.status(200).json({ downloadUrl: createR2PresignedUrl('GET', objectKey, 600), expiresIn: 600 });
+  } catch {
+    res.status(503).json({ error: 'R2_NOT_CONFIGURED', message: 'Media storage is not configured yet.' });
+  }
+});
 
 app.get('/healthz', (_req, res) => res.status(200).json({ status: 'ok' }));
 
