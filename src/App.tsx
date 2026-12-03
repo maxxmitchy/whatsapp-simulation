@@ -13,7 +13,7 @@ import { getR2DownloadUrl, uploadImageToR2 } from './services/r2Service';
 import './studio.css';
 
 type Project = { id: string; title: string; state: ChatState; updatedAt: string };
-type View = 'overview' | 'projects' | 'editor';
+type View = 'overview' | 'projects' | 'assets' | 'editor';
 const STORAGE_KEY = 'conversation-studio.projects.v1';
 const demoState: ChatState = {
   config: { personA: { name: 'Alex Morgan', avatar: 'A', avatarColor: '#d8e9dc', voiceName: 'Zephyr' }, personB: { name: 'Jamie Lee', avatar: 'J', avatarColor: '#e8e0f7', voiceName: 'Kore' }, background: '#edf2ed', platform: 'whatsapp', wpm: 180, speedMultiplier: 1, soundEnabled: true, ttsEnabled: false, bubbleOpacity: .9, isBackgroundVideoActive: false },
@@ -73,6 +73,16 @@ export default function App() {
   const personA = chat.state.config.personA;
   const personB = chat.state.config.personB;
   const filtered = useMemo(() => projects.filter(project => project.title.toLowerCase().includes(search.toLowerCase())), [projects, search]);
+  const libraryAssets = useMemo(() => projects.flatMap(project => project.state.messages.flatMap(message => {
+    if (!message.imageUrl) return [];
+    return [{
+      id: project.id + ':' + message.id,
+      projectId: project.id,
+      projectTitle: project.title,
+      key: message.imageUrl,
+      description: message.text || 'Conversation image',
+    }];
+  })), [projects]);
   const timeline = useMemo(() => buildConversationTimeline(chat.state.messages, speed), [chat.state.messages, speed]);
   const notify = (message: string) => { setToast(message); if (toastTimer.current) clearTimeout(toastTimer.current); toastTimer.current = window.setTimeout(() => setToast(''), 2300); };
 
@@ -203,10 +213,11 @@ export default function App() {
 
   useEffect(() => {
     if (!firebaseSession) return;
-    const keys: string[] = Array.from(new Set<string>(chat.state.messages.flatMap(message => {
+    const ownerPrefix = 'users/' + firebaseSession.uid + '/';
+    const keys: string[] = Array.from(new Set<string>(projects.flatMap(project => project.state.messages.flatMap(message => {
       const key = message.imageUrl;
-      return key?.startsWith('users/') ? [key] : [];
-    })));
+      return key?.startsWith(ownerPrefix) ? [key] : [];
+    }))));
     const missing: string[] = keys.filter(key => !assetUrls[key]);
     if (!missing.length) return;
     let cancelled = false;
@@ -218,7 +229,7 @@ export default function App() {
         if (!cancelled) notify(error instanceof Error ? error.message : 'Could not load a stored image.');
       });
     return () => { cancelled = true; };
-  }, [chat.state.messages, firebaseSession, assetUrls]);
+  }, [projects, firebaseSession, assetUrls]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -531,19 +542,33 @@ export default function App() {
       <div className="brand"><div className="brand-mark"><MessageCircle size={19}/></div><div><div className="brand-name">conversation studio</div><div className="brand-sub">CREATE · TELL · SHARE</div></div></div>
       <div className="nav-group"><div className="nav-label">Workspace</div><nav className="nav">
         <button className={view === 'overview' ? 'active' : ''} onClick={() => navigate('overview')}><LayoutDashboard size={17}/><span className="nav-text">Overview</span></button>
-        <button className={view !== 'overview' ? 'active' : ''} onClick={() => navigate('projects')}><FolderOpen size={17}/><span className="nav-text">My projects</span><span className="nav-count">{projects.length}</span></button>
+        <button className={view === 'projects' ? 'active' : ''} onClick={() => navigate('projects')}><FolderOpen size={17}/><span className="nav-text">My projects</span><span className="nav-count">{projects.length}</span></button>
         <button onClick={() => { setChoice('template'); setModal('create'); }}><Sparkles size={17}/><span className="nav-text">Templates</span></button>
       </nav></div>
       <div className="nav-group"><div className="nav-label">Studio</div><nav className="nav">
+        <button className={view === 'assets' ? 'active' : ''} onClick={() => navigate('assets')}><ImagePlus size={17}/><span className="nav-text">Asset library</span><span className="nav-count">{libraryAssets.length}</span></button>
         <button onClick={() => { setChoice('ai'); setModal('create'); }}><Sparkles size={17}/><span className="nav-text">AI assistant</span></button>
         <button onClick={() => notify('Settings will be available with account setup.')}><Settings2 size={17}/><span className="nav-text">Settings</span></button>
       </nav></div>
       <div className="side-bottom"><div className="usage"><strong>{firebaseSession ? 'Cloud workspace' : 'Studio workspace'}</strong><p>{firebaseSession ? 'Your projects sync to your Firebase account.' : 'Sign in to back up projects across devices.'}</p><div className="meter"><span/></div><small>{firebaseSession ? 'Firebase · Connected' : 'Browser storage · Local only'}</small></div><button className="profile profile-action" onClick={() => { if (firebaseSession) signOut(); else { setAuthError(''); setAuthOpen(true); } }}><div className="profile-avatar">{firebaseSession ? initials(firebaseSession.email) : 'M'}</div><div><b>{firebaseSession ? firebaseSession.email : 'My workspace'}</b><small>{firebaseSession ? 'Sign out' : 'Sign in / Create account'}</small></div><MoreHorizontal size={17}/></button></div>
     </aside>
     <main className="main-area">
-      <header className="topbar"><div className="topbar-left"><button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label="Toggle navigation"><Menu size={19}/></button><div className="crumb">Workspace <span>/</span> <b>{view === 'editor' ? 'Editor' : view === 'projects' ? 'My projects' : 'Overview'}</b></div></div><div className="top-actions"><span className="save-state"><span className={syncState === 'error' ? 'sync-error' : ''}/>{firebaseSession ? (syncState === 'saving' ? 'Syncing…' : syncState === 'error' ? 'Sync issue' : 'Cloud synced') : 'Saved locally'}</span><button className="btn" onClick={downloadJson}><Download size={14}/> Export JSON</button><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> New project</button></div></header>
+      <header className="topbar"><div className="topbar-left"><button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label="Toggle navigation"><Menu size={19}/></button><div className="crumb">Workspace <span>/</span> <b>{view === 'editor' ? 'Editor' : view === 'projects' ? 'My projects' : view === 'assets' ? 'Asset library' : 'Overview'}</b></div></div><div className="top-actions"><span className="save-state"><span className={syncState === 'error' ? 'sync-error' : ''}/>{firebaseSession ? (syncState === 'saving' ? 'Syncing…' : syncState === 'error' ? 'Sync issue' : 'Cloud synced') : 'Saved locally'}</span><button className="btn" onClick={downloadJson}><Download size={14}/> Export JSON</button><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> New project</button></div></header>
       {view !== 'editor' ? <div className="workspace">
-        <section className="page-head"><div><div className="eyebrow">YOUR CREATIVE WORKSPACE</div><h1>{view === 'projects' ? 'Your projects' : 'Bring your conversations to life.'}</h1><p>{view === 'projects' ? 'Pick up where you left off, or start something new.' : 'A creative space for stories, scenes and conversations worth sharing.'}</p></div><div className="head-actions"><button className="btn" onClick={() => { setChoice('template'); setModal('create'); }}>Explore templates</button><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> Create project</button></div></section>
+        <section className="page-head"><div><div className="eyebrow">YOUR CREATIVE WORKSPACE</div><h1>{view === 'projects' ? 'Your projects' : view === 'assets' ? 'Your media library' : 'Bring your conversations to life.'}</h1><p>{view === 'projects' ? 'Pick up where you left off, or start something new.' : view === 'assets' ? 'Every image attached to your conversations, collected in one place.' : 'A creative space for stories, scenes and conversations worth sharing.'}</p></div><div className="head-actions"><button className="btn" onClick={() => { setChoice('template'); setModal('create'); }}>Explore templates</button><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> Create project</button></div></section>
+        {view === 'assets' ? (
+          <section className="asset-library">
+            <div className="section-head"><div><h2>Saved images</h2><span>{libraryAssets.length} images across your projects</span></div><span>Private project media</span></div>
+            {libraryAssets.length ? <div className="asset-grid">{libraryAssets.map(asset => {
+              const source = asset.key.startsWith('users/') ? assetUrls[asset.key] : asset.key;
+              return <article className="asset-card" key={asset.id}>
+                <div className="asset-preview">{source ? <img src={source} alt={asset.description} loading="lazy"/> : <div className="asset-placeholder"><ImagePlus size={22}/><span>{firebaseSession ? 'Loading private image…' : 'Sign in to load private media'}</span></div>}</div>
+                <div className="asset-card-body"><b>{asset.projectTitle}</b><span>{asset.description}</span><button className="btn" onClick={() => { const project = projects.find(item => item.id === asset.projectId); if (project) openProject(project); }}>Open project <ArrowUp size={12}/></button></div>
+              </article>;
+            })}</div> : <div className="empty-state"><ImagePlus size={25}/><b>Your asset library is empty</b><span>Images you attach to conversations will appear here, ready to reuse and review.</span><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}>Create a project</button></div>}
+          </section>
+        ) : (
+          <>
         <section className="stats">
           <div className="stat"><div className="stat-top">Total projects <span className="stat-icon"><FolderOpen size={15}/></span></div><strong>{projects.length.toString().padStart(2, '0')}</strong><small>In your workspace</small></div>
           <div className="stat"><div className="stat-top">Conversations <span className="stat-icon"><MessageCircle size={15}/></span></div><strong>{projects.reduce((sum, project) => sum + project.state.messages.length, 0)}</strong><small>Across all projects</small></div>
@@ -559,6 +584,8 @@ export default function App() {
           </article>)}
         </section>
         {!filtered.length && <div className="empty-state"><FolderOpen size={25}/><b>No projects found</b><span>Try another search or create a new conversation.</span></div>}
+          </>
+        )}
       </div> : <div className="workspace editor-workspace">
         <div className="editor-head"><button className="back" onClick={() => navigate('projects')}><ArrowLeft size={15}/> Projects</button><div className="editor-title"><input aria-label="Project title" maxLength={120} value={title} onChange={event => setProjects(current => current.map(project => project.id === activeId ? { ...project, title: event.target.value } : project))}/><p>{firebaseSession ? (syncState === 'saving' ? 'Syncing to Firebase…' : syncState === 'error' ? 'Cloud sync needs attention · Local copy retained' : 'Synced to Firebase') : 'Saved locally'} · Fictional conversation simulation</p></div><div className="editor-head-actions"><button className="btn" onClick={downloadJson}><Download size={14}/> Save copy</button><button className="btn primary" onClick={exportPng}><FileImage size={14}/> Export PNG</button></div></div>
         <div className="editor-layout">
