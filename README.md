@@ -29,7 +29,7 @@ The React application implements the approved Conversation Studio direction:
 - The default per-user storage allowance is 250 MiB; override it with `R2_USER_STORAGE_QUOTA_BYTES`.
 - Cloud project saves reconcile media references before project persistence. Deletion is rejected while a project still references an asset.
 - R2 object deletion is signed and retry-safe. Existing owner-scoped media created before the registry migration retains temporary read compatibility.
-- Pending uploads older than 24 hours are cleaned up on the owner's next upload attempt. A scheduled global cleanup sweep remains a deployment follow-up.
+- Pending uploads older than 24 hours are cleaned up on the owner's next upload attempt. A separate OIDC-protected Cloud Scheduler endpoint now supports a daily global sweep; configure the Scheduler identity and job after deployment.
 
 The implementation and Firebase emulator flows are covered in CI. A real private R2 bucket, production CORS and live provider credentials have not been verified in this environment. Opt-in provider tests are available and require explicit flags so ordinary test runs never make paid external calls.
 
