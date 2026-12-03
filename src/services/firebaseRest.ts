@@ -6,7 +6,7 @@ const PROJECT_ID = import.meta.env.VITE_FIREBASE_PROJECT_ID as string | undefine
 const SESSION_KEY = 'conversation-studio.firebase-session.v1';
 const AUTH_EMULATOR_URL = import.meta.env.VITE_FIREBASE_AUTH_EMULATOR_URL as string | undefined;
 const FIRESTORE_EMULATOR_URL = import.meta.env.VITE_FIRESTORE_EMULATOR_URL as string | undefined;
-const authApiBase = AUTH_EMULATOR_URL ? `${AUTH_EMULATOR_URL.replace(/\\/$/, '')}/identitytoolkit.googleapis.com/v1` : 'https://identitytoolkit.googleapis.com/v1';
+const authApiBase = AUTH_EMULATOR_URL ? `${AUTH_EMULATOR_URL.replace(/\/+$/, '')}/identitytoolkit.googleapis.com/v1` : 'https://identitytoolkit.googleapis.com/v1';
 const tokenApiBase = AUTH_EMULATOR_URL ? `${AUTH_EMULATOR_URL.replace(/\\/$/, '')}/securetoken.googleapis.com/v1` : 'https://securetoken.googleapis.com/v1';
 const MAX_DOCUMENT_BYTES = 700_000;
 
@@ -72,7 +72,7 @@ export async function restoreFirebaseSession(): Promise<FirebaseSession | null> 
 
 async function refreshFirebaseSession(session: FirebaseSession): Promise<FirebaseSession> {
   const { apiKey } = requireFirebaseConfig();
-  const response = await fetch(`\${tokenApiBase}/token?key=${encodeURIComponent(apiKey)}`, {
+  const response = await fetch(`${tokenApiBase}/token?key=${encodeURIComponent(apiKey)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: session.refreshToken }),
@@ -99,7 +99,7 @@ export async function getFreshIdToken(session: FirebaseSession): Promise<string>
 export async function authenticateWithFirebase(email: string, password: string, mode: 'signin' | 'signup'): Promise<FirebaseSession> {
   const { apiKey } = requireFirebaseConfig();
   const operation = mode === 'signup' ? 'signUp' : 'signInWithPassword';
-  const response = await fetch(`\${authApiBase}/accounts:${operation}?key=${encodeURIComponent(apiKey)}`, {
+  const response = await fetch(`${authApiBase}/accounts:${operation}?key=${encodeURIComponent(apiKey)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: email.trim(), password, returnSecureToken: true }),
