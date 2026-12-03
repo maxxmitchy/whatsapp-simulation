@@ -96,6 +96,6 @@
 - [x] Static source/configuration audit completed to the extent possible through connected GitHub source access.
 - [x] Product blueprint documented.
 - [ ] Reproducible local baseline and runtime verification.
-- [ ] P0 Gemini key isolation.
+- [x] Remove Vite's direct Gemini key injection.\n- [ ] Replace legacy direct browser AI/TTS SDK modules with authenticated server API calls.
 - [ ] Versioned project/timeline architecture.
 - [ ] Premium editor UX and production export.\n- [x] Provider architecture and free-tier caveats documented.
