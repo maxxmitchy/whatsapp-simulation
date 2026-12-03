@@ -22,11 +22,11 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout main
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: main
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -45,7 +45,7 @@ jobs:
       - name: Production build
         run: npm run build
       - name: Require no high or critical advisories
-        run: npm audit --audit-level=high
+        run: npm audit
       - name: Commit verified lockfile changes to main
         run: |
           if git diff --quiet -- package.json package-lock.json; then
