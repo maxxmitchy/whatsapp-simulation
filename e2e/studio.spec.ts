@@ -265,6 +265,15 @@ test('authenticates and restores cloud projects through Firebase emulators', asy
       headers,
       body: JSON.stringify({ filename: 'auth-check.pdf', mimeType: 'application/pdf', size: 100 }),
     });
+    const uploadBody = await uploadResponse.json();
+    const pendingResponse = await fetch('/api/assets', { headers });
+    const pendingRegistry = await pendingResponse.json();
+    const quotaResponse = await fetch('/api/assets/upload-url', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ filename: 'over-quota.pdf', mimeType: 'application/pdf', size: 1 }),
+    });
+    const quotaBody = await quotaResponse.json();
     const aiResponse = await fetch('/api/ai/conversations/generate', {
       method: 'POST',
       headers,
@@ -284,7 +293,11 @@ test('authenticates and restores cloud projects through Firebase emulators', asy
       registryStatus: registryResponse.status,
       registry,
       status: uploadResponse.status,
-      body: await uploadResponse.json(),
+      body: uploadBody,
+      pendingStatus: pendingResponse.status,
+      pendingRegistry,
+      quotaStatus: quotaResponse.status,
+      quotaBody,
       aiStatus: aiResponse.status,
       aiBody: await aiResponse.json(),
       forgedStatus: forgedResponse.status,
@@ -295,8 +308,15 @@ test('authenticates and restores cloud projects through Firebase emulators', asy
   });
   expect(apiAuth.registryStatus).toBe(200);
   expect(apiAuth.registry.assets).toEqual([]);
-  expect(apiAuth.status).toBe(503);
-  expect(apiAuth.body.error).toBe('R2_NOT_CONFIGURED');
+  expect(apiAuth.status).toBe(200);
+  expect(apiAuth.body.assetId).toBeTruthy();
+  expect(apiAuth.body.objectKey).toMatch(/^users\\/.+\\/);
+  expect(apiAuth.pendingStatus).toBe(200);
+  expect(apiAuth.pendingRegistry.assets).toHaveLength(1);
+  expect(apiAuth.pendingRegistry.assets[0].status).toBe('pending');
+  expect(apiAuth.pendingRegistry.assets[0].byteSize).toBe(100);
+  expect(apiAuth.quotaStatus).toBe(413);
+  expect(apiAuth.quotaBody.error).toBe('STORAGE_QUOTA_EXCEEDED');
   expect(apiAuth.aiStatus).toBe(503);
   expect(apiAuth.aiBody.error).toBe('AI_NOT_CONFIGURED');
   expect(apiAuth.forgedStatus).toBe(401);
