@@ -272,3 +272,8 @@ Run #220 passed at `0794e7a03d4c83c14ca38a66e853f4768a892d3c`: zero npm vulnerab
 The app now supports silent animated GIF output. The encoder is loaded dynamically on demand, uses a single shared 256-color palette, writes one frame per conversation message with the timeline's hold duration, and applies the selected output ratio at half the PNG/WebM dimensions. Exports are capped at 60 messages and show progress. Voice-note audio is intentionally excluded; WebM remains the audio-capable output.
 
 The GIF encoder has unit tests for valid GIF headers/trailers, multiple frames, dimension validation and finalization. Dependency remediation run #12 passed TypeScript, Node tests, production build and zero-vulnerability audit with `gifenc@1.0.3`. The normal main-branch CI and Chromium GIF export journey are still pending at this revision.
+
+
+## GIF dependency lockfile correction — 2026-12-03
+
+The first main-branch CI attempt after introducing `gifenc` failed at `npm ci` because the package manifest had changed before the lockfile. This was a dependency synchronization failure, not a GIF test or application build failure. Dependency-remediation workflow run #12 ran `npm install --package-lock-only`, reconciled `package-lock.json`, then passed `npm ci`, TypeScript validation, Node/domain tests, Vite production build and `npm audit` with zero vulnerabilities. The normal main-branch browser workflow still needs to pass against the reconciled commit before the GIF feature is marked fully verified.

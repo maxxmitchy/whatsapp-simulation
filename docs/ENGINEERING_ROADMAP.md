@@ -222,3 +222,5 @@
 - [x] Added Node tests for GIF signature/trailer, multiple frames, invalid dimensions and finalization safety.
 - [x] Dependency remediation run #12 reconciled the `gifenc@1.0.3` lockfile, passed TypeScript, all Node tests, production build and a zero-vulnerability audit.
 - [ ] Complete the normal main-branch CI run including the new Chromium GIF export journey and verify the downloaded animation dimensions.
+- [x] Dependency-remediation run #12 reconciled `package.json` and `package-lock.json`; `npm ci`, TypeScript, Node tests, production build and zero-vulnerability audit passed.
+- [ ] Confirm the full CI/browser suite on the post-remediation main commit before marking animated GIF complete.

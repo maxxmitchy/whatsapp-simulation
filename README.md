@@ -72,7 +72,7 @@ Cloudflare R2 is the private image object store. Configure bucket CORS using doc
 
 ## Quality gates
 
-GitHub Actions runs a blocking dependency audit, TypeScript validation, the Node test suite, a Vite production build, Chromium installation, and Playwright browser journeys on pushes to main. Run #220 passed all gates at commit `0794e7a03d4c83c14ca38a66e853f4768a892d3c`: zero npm vulnerabilities, 29 Node tests and seven Chromium journeys, including Firebase Auth sign-up, Firestore persistence/recovery, server-side emulator-token verification, media filtering, PDF reuse and sign-out account isolation. This does not certify real Firebase, R2 bucket/CORS, Gemini provider calls, Firefox/WebKit behaviour or Cloud Run deployment; those remain explicit integration gates.
+GitHub Actions runs a blocking dependency audit, TypeScript validation, the Node test suite, a Vite production build, Chromium installation, and Playwright browser journeys on pushes to main. The last complete main-branch baseline, run #221, passed at `882b31e792c1735a086a9c457ea56084035b7e17`: zero npm vulnerabilities, 29 Node tests and seven Chromium journeys. The subsequent GIF-export dependency was reconciled by dependency-remediation run #12, which passed TypeScript, Node tests, production build and zero-vulnerability audit. The full browser suite for GIF export is being re-run now. This does not certify real Firebase, R2 bucket/CORS, Gemini provider calls, Firefox/WebKit behaviour or Cloud Run deployment; those remain explicit integration gates.
 
 ## Product and engineering principles
 
