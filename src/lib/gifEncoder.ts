@@ -1,4 +1,8 @@
-import { applyPalette, GIFEncoder, quantize } from 'gifenc';
+import * as gifencModule from 'gifenc';
+
+type GifencApi = Pick<typeof gifencModule, 'applyPalette' | 'GIFEncoder' | 'quantize'>;
+const gifenc = ((gifencModule as unknown as { default?: GifencApi }).default ?? gifencModule) as GifencApi;
+const { applyPalette, GIFEncoder, quantize } = gifenc;
 
 export type ConversationGifEncoder = {
   addFrame(rgba: Uint8Array | Uint8ClampedArray, delayMs: number): void;
