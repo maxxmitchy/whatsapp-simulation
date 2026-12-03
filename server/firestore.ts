@@ -1,0 +1,207 @@
+import { randomUUID } from 'node:crypto';
+
+type FirestoreFields = Record<string, unknown>;
+type AssetStatus = 'pending' | 'ready';
+
+export type AssetRecord = {
+  id: string;
+  ownerUid: string;
+  bucketKey: string;
+  mediaType: string;
+  byteSize: number;
+  status: AssetStatus;
+  createdAt: string;
+  projectRefs: string[];
+};
+
+type FirestoreDocument = {
+  name: string;
+  fields?: Record<string, Record<string, unknown>>;
+};
+
+function projectId() {
+  const value = process.env.FIREBASE_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT;
+  if (!value) throw new Error('FIREBASE_NOT_CONFIGURED');
+  return value;
+}
+
+function firestoreBase() {
+  const base = process.env.FIRESTORE_EMULATOR_HOST
+    ? (process.env.FIRESTORE_EMULATOR_HOST.startsWith('http://') ? process.env.FIRESTORE_EMULATOR_HOST : 'http://' + process.env.FIRESTORE_EMULATOR_HOST)
+    : 'https://firestore.googleapis.com';
+  return base.replace(/\/+$/, '') + '/v1/projects/' + encodeURIComponent(projectId()) + '/databases/(default)/documents';
+}
+
+function userPath(uid: string) {
+  return '/users/' + encodeURIComponent(uid);
+}
+
+function assetPath(uid: string, assetId: string) {
+  return userPath(uid) + '/assets/' + encodeURIComponent(assetId);
+}
+
+function authHeaders(idToken: string) {
+  return { Authorization: 'Bearer ' + idToken, 'Content-Type': 'application/json' };
+}
+
+async function firestoreRequest<T>(idToken: string, path: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(firestoreBase() + path, {
+    ...init,
+    headers: { ...authHeaders(idToken), ...init.headers },
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({})) as { error?: { message?: string; status?: string } };
+    const error = new Error(body.error?.message ?? 'Firestore request failed (' + response.status + ').');
+    Object.assign(error, { status: response.status, code: body.error?.status });
+    throw error;
+  }
+  if (response.status === 204 || init.method === 'DELETE') return null as T;
+  const body = await response.text();
+  return (body ? JSON.parse(body) : null) as T;
+}
+
+function encodeAsset(asset: AssetRecord) {
+  return {
+    ownerUid: { stringValue: asset.ownerUid },
+    bucketKey: { stringValue: asset.bucketKey },
+    mediaType: { stringValue: asset.mediaType },
+    byteSize: { integerValue: String(asset.byteSize) },
+    status: { stringValue: asset.status },
+    createdAt: { timestampValue: asset.createdAt },
+    projectRefs: { arrayValue: { values: asset.projectRefs.map(value => ({ stringValue: value })) } },
+  };
+}
+
+function decodeAsset(document: FirestoreDocument): AssetRecord | null {
+  const fields = document.fields ?? {};
+  const id = document.name.split('/').pop();
+  const ownerUid = fields.ownerUid?.stringValue;
+  const bucketKey = fields.bucketKey?.stringValue;
+  const mediaType = fields.mediaType?.stringValue;
+  const byteSize = Number(fields.byteSize?.integerValue ?? fields.byteSize?.doubleValue ?? 0);
+  const status = fields.status?.stringValue;
+  const createdAt = fields.createdAt?.timestampValue;
+  const projectRefs = (fields.projectRefs?.arrayValue as { values?: Array<{ stringValue?: string }> } | undefined)?.values ?? [];
+  if (!id || typeof ownerUid !== 'string' || typeof bucketKey !== 'string' ||
+      typeof mediaType !== 'string' || !Number.isSafeInteger(byteSize) || byteSize < 1 ||
+      (status !== 'pending' && status !== 'ready') || typeof createdAt !== 'string') return null;
+  return { id, ownerUid, bucketKey, mediaType, byteSize, status, createdAt, projectRefs: projectRefs.flatMap(value => typeof value.stringValue === 'string' ? [value.stringValue] : []) };
+}
+
+export function createAssetId() {
+  return randomUUID();
+}
+
+export async function getAsset(idToken: string, uid: string, assetId: string): Promise<AssetRecord | null> {
+  try {
+    const document = await firestoreRequest<FirestoreDocument>(idToken, assetPath(uid, assetId));
+    return decodeAsset(document);
+  } catch (error) {
+    if (error instanceof Error && (error as Error & { status?: number }).status === 404) return null;
+    throw error;
+  }
+}
+
+export async function listAssets(idToken: string, uid: string): Promise<AssetRecord[]> {
+  let pageToken: string | undefined;
+  let pages = 0;
+  const assets: AssetRecord[] = [];
+  do {
+    const params = new URLSearchParams({ pageSize: '1000' });
+    if (pageToken) params.set('pageToken', pageToken);
+    const result = await firestoreRequest<{ documents?: FirestoreDocument[]; nextPageToken?: string }>(
+      idToken, userPath(uid) + '/assets?' + params.toString(),
+    );
+    assets.push(...(result.documents ?? []).flatMap(document => {
+      const asset = decodeAsset(document);
+      return asset ? [asset] : [];
+    }));
+    pageToken = result.nextPageToken;
+    pages += 1;
+    if (pageToken && pages >= 100) throw new Error('ASSET_REGISTRY_LIMIT_EXCEEDED');
+  } while (pageToken);
+  return assets;
+}
+
+export async function createAssetReservation(
+  idToken: string,
+  asset: AssetRecord,
+  quotaBytes: number,
+): Promise<{ created: boolean; usedBytes: number }> {
+  const base = firestoreBase();
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const started = await firestoreRequest<{ transaction: string }>(idToken, ':beginTransaction', {
+      method: 'POST', body: JSON.stringify({ options: { readWrite: {} } }),
+    });
+    try {
+      const query = await firestoreRequest<Array<{ document?: FirestoreDocument }>>(
+        idToken, userPath(asset.ownerUid) + ':runQuery',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            structuredQuery: { from: [{ collectionId: 'assets' }] },
+            transaction: started.transaction,
+          }),
+        },
+      );
+      const records = query.flatMap(item => {
+        if (!item.document) return [];
+        const decoded = decodeAsset(item.document);
+        return decoded ? [decoded] : [];
+      });
+      const usedBytes = records.reduce((total, record) => total + (record.status === 'pending' || record.status === 'ready' ? record.byteSize : 0), 0);
+      if (usedBytes + asset.byteSize > quotaBytes) {
+        await firestoreRequest(idToken, ':rollback', { method: 'POST', body: JSON.stringify({ transaction: started.transaction }) }).catch(() => undefined);
+        return { created: false, usedBytes };
+      }
+      const name = 'projects/' + projectId() + '/databases/(default)/documents' + assetPath(asset.ownerUid, asset.id);
+      await firestoreRequest(idToken, ':commit', {
+        method: 'POST',
+        body: JSON.stringify({
+          transaction: started.transaction,
+          writes: [{ update: { name, fields: encodeAsset(asset) }, currentDocument: { exists: false } }],
+        }),
+      });
+      return { created: true, usedBytes };
+    } catch (error) {
+      await firestoreRequest(idToken, ':rollback', { method: 'POST', body: JSON.stringify({ transaction: started.transaction }) }).catch(() => undefined);
+      const status = error instanceof Error ? (error as Error & { status?: number }).status : undefined;
+      if (status === 409 && attempt < 2) continue;
+      throw error;
+    }
+  }
+  throw new Error('ASSET_QUOTA_RESERVATION_CONFLICT');
+}
+
+export async function saveAsset(idToken: string, asset: AssetRecord): Promise<void> {
+  const name = 'projects/' + projectId() + '/databases/(default)/documents' + assetPath(asset.ownerUid, asset.id);
+  await firestoreRequest(idToken, assetPath(asset.ownerUid, asset.id), {
+    method: 'PATCH', body: JSON.stringify({ name, fields: encodeAsset(asset) }),
+  });
+}
+
+export async function deleteAssetRecord(idToken: string, uid: string, assetId: string): Promise<void> {
+  await firestoreRequest(idToken, assetPath(uid, assetId), { method: 'DELETE' });
+}
+
+export async function listProjectPayloads(idToken: string, uid: string): Promise<Array<{ id: string; payloadJson: string }>> {
+  let pageToken: string | undefined;
+  let pages = 0;
+  const projects: Array<{ id: string; payloadJson: string }> = [];
+  do {
+    const params = new URLSearchParams({ pageSize: '1000' });
+    if (pageToken) params.set('pageToken', pageToken);
+    const result = await firestoreRequest<{ documents?: FirestoreDocument[]; nextPageToken?: string }>(
+      idToken, userPath(uid) + '/projects?' + params.toString(),
+    );
+    for (const document of result.documents ?? []) {
+      const id = document.name.split('/').pop();
+      const payloadJson = document.fields?.payloadJson?.stringValue;
+      if (id && typeof payloadJson === 'string') projects.push({ id, payloadJson });
+    }
+    pageToken = result.nextPageToken;
+    pages += 1;
+    if (pageToken && pages >= 100) throw new Error('PROJECT_REGISTRY_LIMIT_EXCEEDED');
+  } while (pageToken);
+  return projects;
+}
