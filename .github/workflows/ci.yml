@@ -55,6 +55,28 @@ jobs:
             echo 'A server credential pattern was found in the browser build.'
             exit 1
           fi
+      - name: Build production container
+        run: docker build --tag conversation-studio:ci .
+      - name: Verify non-root container startup and health
+        run: |
+          docker run --detach --name conversation-studio-ci --publish 8080:8080 \
+            --env PORT=8080 \
+            --env FIREBASE_PROJECT_ID=demo-conversation-studio \
+            --env FIREBASE_WEB_API_KEY=test-public-key \
+            conversation-studio:ci
+          trap 'docker rm --force conversation-studio-ci >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8080/healthz; then
+              echo
+              break
+            fi
+            if [ "$attempt" -eq 30 ]; then
+              docker logs conversation-studio-ci
+              exit 1
+            fi
+            sleep 1
+          done
+          test "$(docker inspect --format '{{.Config.User}}' conversation-studio-ci)" = "node"
       - name: Set up Java for Firebase emulators
         uses: actions/setup-java@v4
         with:
