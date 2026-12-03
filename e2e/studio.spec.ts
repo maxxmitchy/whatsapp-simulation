@@ -287,10 +287,52 @@ test('authenticates and restores cloud projects through Firebase emulators', asy
   await page.getByRole('button', { name: /My projects/ }).click();
   await expect(page.getByText('Firebase emulator round-trip', { exact: true })).toBeVisible();
 
+  const firstAccountUid = await page.evaluate(() => {
+    const session = JSON.parse(sessionStorage.getItem('conversation-studio.firebase-session.v1') || 'null');
+    return session?.uid as string;
+  });
   await page.getByRole('button', { name: /Sign out/ }).click();
   await expect(page.getByRole('button', { name: /My workspace/ })).toBeVisible();
   await expect(page.getByText('Firebase emulator round-trip', { exact: true })).toHaveCount(0);
   await expect(page.getByText('The London offer', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: /My workspace/ }).click();
+  await page.getByRole('button', { name: 'New here? Create an account' }).click();
+  const secondEmail = 'studio-second-' + Date.now() + '@example.com';
+  await page.locator('.auth-modal input[type="email"]').fill(secondEmail);
+  await page.locator('.auth-modal input[type="password"]').fill('StudioTestPass123!');
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await expect(page.locator('.save-state')).toHaveAttribute('data-cloud-ready', 'true', { timeout: 30_000 });
+
+  const secondSession = await page.evaluate(() => {
+    const session = JSON.parse(sessionStorage.getItem('conversation-studio.firebase-session.v1') || 'null');
+    if (!session?.idToken || !session?.uid) throw new Error('Second Firebase session was not stored.');
+    return { uid: session.uid as string, idToken: session.idToken as string };
+  });
+  const firestoreBase = 'http://127.0.0.1:8085/v1/projects/demo-conversation-studio/databases/(default)/documents';
+  const crossAccountRead = await page.request.get(firestoreBase + '/users/' + firstAccountUid + '/projects', {
+    headers: { Authorization: 'Bearer ' + secondSession.idToken },
+  });
+  expect(crossAccountRead.status()).toBe(403);
+
+  const browserAssetWrite = await page.request.post(
+    firestoreBase + '/users/' + secondSession.uid + '/assets?documentId=browser-forbidden-asset',
+    {
+      headers: { Authorization: 'Bearer ' + secondSession.idToken, 'Content-Type': 'application/json' },
+      data: {
+        fields: {
+          ownerUid: { stringValue: secondSession.uid },
+          bucketKey: { stringValue: 'users/' + secondSession.uid + '/browser-forbidden-asset.png' },
+          mediaType: { stringValue: 'image/png' },
+          byteSize: { integerValue: '100' },
+          status: { stringValue: 'ready' },
+          createdAt: { timestampValue: new Date().toISOString() },
+          projectRefs: { arrayValue: { values: [] } },
+        },
+      },
+    },
+  );
+  expect(browserAssetWrite.status()).toBe(403);
 });
 
 test('keeps every primary workspace view inside common mobile and tablet widths', async ({ page }) => {
