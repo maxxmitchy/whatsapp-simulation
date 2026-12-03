@@ -25,7 +25,7 @@ Cloud media uploads to R2, voice generation, WebM rendering, animated GIF export
 Prerequisites: Node.js 22 LTS or later and npm.
 
 1. Create a Firebase project, enable **Email/Password** in Authentication, and create a Cloud Firestore database.
-2. Copy .env.example to .env.local and set the Firebase web API key, Firebase project ID, server Firebase project ID and Gemini API key.
+2. Copy .env.example to .env and set the Firebase web API key, Firebase project ID, server Firebase project ID and Gemini API key.
 3. Start the API in one terminal with **npm ci** followed by **npm run server:dev**.
 4. Start the web application in another terminal with **npm run dev**.
 
