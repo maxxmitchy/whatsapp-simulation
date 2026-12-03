@@ -494,6 +494,7 @@ test('exposes accessible modal semantics and supports Escape dismissal', async (
   await page.getByRole('button', { name: 'New project', exact: true }).click();
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: /Add a message/ }).click();
   await expect(page.getByLabel('MESSAGE TEXT')).toBeVisible();
   await expect(page.getByLabel('SENDER')).toBeVisible();
   await expect(page.getByLabel('TIME')).toBeVisible();
