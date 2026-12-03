@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { Message } from '../types';
+import { buildConversationTimeline, getTimelineDuration, messageHoldMs } from './timeline';
+
+const message = (id: string, delayMs: number): Message => ({
+  id,
+  sender: 'A',
+  text: id,
+  timestamp: '09:41',
+  isRead: true,
+  delayMs,
+});
+
+test('clamps message pacing and applies the selected speed multiplier', () => {
+  assert.equal(messageHoldMs(message('short', 100)), 900);
+  assert.equal(messageHoldMs(message('long', 60_000)), 2_400);
+  assert.equal(messageHoldMs(message('normal', 3_000), 2), 1_500);
+  assert.equal(messageHoldMs(message('invalid', 0)), 1_500);
+  assert.equal(messageHoldMs(message('normal', 3_000), 0), 2_400);
+});
+
+test('builds sequential timeline offsets from message order and pacing', () => {
+  const timeline = buildConversationTimeline([
+    message('first', 2_000),
+    message('second', 4_000),
+    message('third', 1_000),
+  ], 2);
+
+  assert.deepEqual(timeline, [
+    { messageId: 'first', index: 0, startMs: 0, endMs: 1_000, holdMs: 1_000 },
+    { messageId: 'second', index: 1, startMs: 1_000, endMs: 3_000, holdMs: 2_000 },
+    { messageId: 'third', index: 2, startMs: 3_000, endMs: 3_900, holdMs: 900 },
+  ]);
+  assert.equal(getTimelineDuration(timeline), 3_900);
+});
+
+test('returns an empty timeline with zero duration for a blank conversation', () => {
+  const timeline = buildConversationTimeline([]);
+  assert.deepEqual(timeline, []);
+  assert.equal(getTimelineDuration(timeline), 0);
+});
