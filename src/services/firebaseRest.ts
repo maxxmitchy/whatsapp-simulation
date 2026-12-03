@@ -1,11 +1,12 @@
 import { ChatStateSchema } from '../lib/projectSchema';
 import type { ChatState } from '../types';
 
-const API_KEY = import.meta.env.VITE_FIREBASE_API_KEY as string | undefined;
-const PROJECT_ID = import.meta.env.VITE_FIREBASE_PROJECT_ID as string | undefined;
+const runtimeConfig = typeof window !== 'undefined' ? window.__APP_CONFIG__ : undefined;
+const API_KEY = runtimeConfig?.firebaseApiKey || import.meta.env.VITE_FIREBASE_API_KEY;
+const PROJECT_ID = runtimeConfig?.firebaseProjectId || import.meta.env.VITE_FIREBASE_PROJECT_ID;
 const SESSION_KEY = 'conversation-studio.firebase-session.v1';
-const AUTH_EMULATOR_URL = import.meta.env.VITE_FIREBASE_AUTH_EMULATOR_URL as string | undefined;
-const FIRESTORE_EMULATOR_URL = import.meta.env.VITE_FIRESTORE_EMULATOR_URL as string | undefined;
+const AUTH_EMULATOR_URL = runtimeConfig?.authEmulatorUrl || import.meta.env.VITE_FIREBASE_AUTH_EMULATOR_URL;
+const FIRESTORE_EMULATOR_URL = runtimeConfig?.firestoreEmulatorUrl || import.meta.env.VITE_FIRESTORE_EMULATOR_URL;
 const authApiBase = AUTH_EMULATOR_URL ? `${AUTH_EMULATOR_URL.replace(/\/+$/, '')}/identitytoolkit.googleapis.com/v1` : 'https://identitytoolkit.googleapis.com/v1';
 const tokenApiBase = AUTH_EMULATOR_URL ? `${AUTH_EMULATOR_URL.replace(/\/+$/, '')}/securetoken.googleapis.com/v1` : 'https://securetoken.googleapis.com/v1';
 const MAX_DOCUMENT_BYTES = 700_000;
