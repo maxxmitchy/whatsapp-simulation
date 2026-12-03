@@ -121,7 +121,18 @@ The first private image pipeline is now implemented:
 
 Before testing browser uploads, create a private R2 Standard bucket, create an API token/key pair with only the required object read/write permissions for that bucket, set the R2 environment variables, and apply the example CORS policy in docs/R2_CORS_POLICY.json. Replace the production-origin placeholder with the exact deployed frontend origin. CORS is required for browser PUT and GET requests.
 
-The current implementation does not yet maintain a durable asset registry, enforce per-user cumulative storage quotas, delete unreferenced objects when projects change, or run abandoned-upload lifecycle cleanup. Those remain launch gates. Do not expose the bucket publicly as a shortcut.
+The asset lifecycle is now implemented around a server-managed Firestore registry:
+- Upload intents reserve a durable `pending` asset record before the browser receives a presigned PUT URL. Object keys are UUID-based and owner-scoped.
+- Upload reservations use a Firestore transaction to total the owner's pending and ready asset bytes before admitting a new upload. The default per-user allowance is 250 MiB; override it with `R2_USER_STORAGE_QUOTA_BYTES`.
+- Confirmation requires an existing matching reservation and verifies R2 object size, content type and file signature before changing the record to `ready`. Confirmation is idempotent for already-ready assets.
+- Project saves reconcile owner-scoped media keys into each asset's `projectRefs` before writing the project. Project deletion clears those references after removing the project.
+- Destructive deletion checks both persisted project references and a fresh scan of the owner's project payloads. Referenced assets return `ASSET_IN_USE`; unreferenced objects are deleted from R2 before their registry records are removed. A missing R2 object is treated as an already-completed delete, making retries safe.
+- Download signing now requires a ready registry record for new uploads. A read-only compatibility path temporarily supports existing owner-scoped objects created before the registry migration.
+- Pending reservations older than 24 hours are cleaned up on the owner's next upload attempt. This is lazy cleanup, not yet a scheduled global sweep.
+- Firestore asset metadata writes are denied to browser clients. Cloud Run uses its dedicated service identity with the Firestore Datastore User role; local emulator mode uses the emulator's owner token.
+- The API exposes a per-account asset listing, explicit reference reconciliation and retry-safe deletion endpoints.
+
+Do not expose the bucket publicly as a shortcut. The quota transaction and registry logic have automated tests, but a real private R2 bucket, production Firestore IAM, CORS and live upload/delete cycle still require provider configuration and integration verification.
 
 ## Firestore data shape (initial proposal)
 
@@ -166,8 +177,9 @@ Server-only variables/secrets:
 - `R2_S3_ENDPOINT`
 - `FIREBASE_PROJECT_ID`
 - `ALLOWED_ORIGINS`
+- `R2_USER_STORAGE_QUOTA_BYTES` (optional; defaults to 262,144,000 bytes / 250 MiB)
 
-Never prefix server secrets with `VITE_`. Never inject them using Vite's `define`. Commit only an `.env.example` with empty placeholders. Rotate any Gemini key previously embedded in a client build.
+Never prefix server secrets with `VITE_`. Never inject them using Vite's `define`. Commit only an `.env.example` with empty placeholders. Cloud Run's runtime service account must have `roles/datastore.user` on the Firebase/Google Cloud project; use Application Default Credentials locally rather than committing a service-account key. Rotate any Gemini key previously embedded in a client build.
 
 ## Rollout sequence
 
