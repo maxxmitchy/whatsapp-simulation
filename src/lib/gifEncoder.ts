@@ -1,8 +1,20 @@
 import * as gifencModule from 'gifenc';
 
 type GifencApi = Pick<typeof gifencModule, 'applyPalette' | 'GIFEncoder' | 'quantize'>;
-const gifenc = ((gifencModule as unknown as { default?: GifencApi }).default ?? gifencModule) as GifencApi;
-const { applyPalette, GIFEncoder, quantize } = gifenc;
+type GifencDefault = GifencApi | GifencApi['GIFEncoder'];
+const gifencNamespace = gifencModule as unknown as Partial<GifencApi> & { default?: GifencDefault };
+const gifencDefault = gifencNamespace.default;
+const gifencDefaultApi = typeof gifencDefault === 'object' && gifencDefault !== null
+  ? gifencDefault as GifencApi
+  : undefined;
+const GIFEncoder = gifencNamespace.GIFEncoder
+  ?? (typeof gifencDefault === 'function' ? gifencDefault : gifencDefaultApi?.GIFEncoder);
+const quantize = gifencNamespace.quantize ?? gifencDefaultApi?.quantize;
+const applyPalette = gifencNamespace.applyPalette ?? gifencDefaultApi?.applyPalette;
+
+if (typeof GIFEncoder !== 'function' || typeof quantize !== 'function' || typeof applyPalette !== 'function') {
+  throw new Error('The GIF encoder module did not expose its required functions.');
+}
 
 export type ConversationGifEncoder = {
   addFrame(rgba: Uint8Array | Uint8ClampedArray, delayMs: number): void;
