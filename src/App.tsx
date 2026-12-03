@@ -343,7 +343,7 @@ export default function App() {
   };
   const navigate = (next: View) => { setView(next); setMobileNav(false); };
   const title = active?.title ?? 'Untitled conversation';
-  const shown = playing ? chat.state.messages.slice(0, visibleCount) : chat.state.messages;
+  const shown = chat.state.messages.slice(0, visibleCount === 0 ? 0 : playing ? visibleCount : chat.state.messages.length);
 
   return <div className="app-shell">
     <aside className={`sidebar ${mobileNav ? 'sidebar-open' : ''}`}>
