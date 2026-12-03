@@ -60,7 +60,7 @@ export function createR2PresignedUrl(method: 'GET' | 'PUT', key: string, expires
 
 async function signedR2Request(method: 'HEAD' | 'DELETE', key: string) {
   const settings = config();
-  const amzDate = new Date().toISOString().replace(/[:-]|\.\\d{3}/g, '');
+  const amzDate = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '');
   const shortDate = amzDate.slice(0, 8);
   const scope = shortDate + '/auto/s3/aws4_request';
   const uri = objectPath(settings.bucket, key);
