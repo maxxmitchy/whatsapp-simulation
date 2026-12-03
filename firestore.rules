@@ -35,13 +35,9 @@ service cloud.firestore {
 
       match /assets/{assetId} {
         allow read: if signedInAs(userId);
-        allow create, update: if signedInAs(userId)
-          && request.resource.data.ownerUid == userId
-          && request.resource.data.keys().hasOnly([
-            'ownerUid', 'bucketKey', 'mediaType', 'byteSize', 'checksum',
-            'status', 'createdAt', 'projectRefs'
-          ]);
-        allow delete: if signedInAs(userId);
+        // Asset metadata is server-managed; clients may only read their own records.
+        // Cloud Run uses its dedicated Firestore service identity for registry mutations.
+        allow create, update, delete: if false;
       }
 
       match /usage/{periodId} {
