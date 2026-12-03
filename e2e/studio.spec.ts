@@ -168,3 +168,57 @@ test('renders private PDF attachments in the conversation and asset library', as
   await expect(page.getByText('PDF · project-brief.pdf')).toBeVisible();
   await expect(page.getByRole('link', { name: /Open PDF/ })).toBeVisible();
 });
+
+
+test('filters the media library and reuses a PDF in another message', async ({ page }) => {
+  await page.addInitScript(() => {
+    const pdfUrl = 'data:application/pdf;base64,JVBERi0xLjQK';
+    const project = {
+      id: 'media-reuse-project',
+      title: 'Media reuse project',
+      updatedAt: new Date().toISOString(),
+      state: {
+        config: {
+          personA: { name: 'Alex', avatar: 'A', avatarColor: '#128C7E' },
+          personB: { name: 'Jordan', avatar: 'J', avatarColor: '#34B7F1' },
+          platform: 'whatsapp',
+        },
+        messages: [
+          {
+            id: 'pdf-source',
+            sender: 'A',
+            text: 'Original attachment',
+            fileUrl: pdfUrl,
+            fileName: 'reusable-brief.pdf',
+            fileMimeType: 'application/pdf',
+            fileSize: 24_000,
+            timestamp: '09:41',
+            isRead: true,
+            delayMs: 1_000,
+          },
+          {
+            id: 'target-message',
+            sender: 'B',
+            text: 'Second message for the same file.',
+            timestamp: '09:42',
+            isRead: true,
+            delayMs: 1_000,
+          },
+        ],
+      },
+    };
+    localStorage.setItem('conversation-studio.projects.local.v2', JSON.stringify([project]));
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: /My projects/ }).click();
+  await page.getByText('Media reuse project', { exact: true }).click();
+  await page.locator('.message-list .message').filter({ hasText: 'Second message for the same file.' }).click();
+  await page.getByRole('button', { name: /Asset library/ }).click();
+  await page.getByRole('button', { name: 'PDFs', exact: true }).click();
+  await expect(page.getByText('PDF · reusable-brief.pdf')).toBeVisible();
+  await page.getByRole('button', { name: 'Attach to selected message' }).click();
+
+  const reusedAttachment = page.locator('.phone .chat-bubble').filter({ hasText: 'Second message for the same file.' }).locator('.chat-file');
+  await expect(reusedAttachment).toContainText('reusable-brief.pdf');
+});
