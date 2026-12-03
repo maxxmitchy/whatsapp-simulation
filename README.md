@@ -25,7 +25,7 @@ Private R2 image uploads for JPEG, PNG, WebP and GIF (up to 25 MB per file) are 
 Prerequisites: Node.js 22 LTS or later and npm.
 
 1. Create a Firebase project, enable **Email/Password** in Authentication, and create a Cloud Firestore database.
-2. Copy .env.example to .env and set the Firebase web API key, Firebase project ID, server Firebase project ID and Gemini API key.
+2. Copy .env.example to .env and set VITE_FIREBASE_API_KEY, VITE_FIREBASE_PROJECT_ID, FIREBASE_PROJECT_ID, FIREBASE_WEB_API_KEY and the Gemini API key. The public Firebase values are injected at Cloud Run startup so the production bundle does not depend on build-time secrets.
 3. Start the API in one terminal with **npm ci** followed by **npm run server:dev**.
 4. Start the web application in another terminal with **npm run dev**.
 
@@ -51,7 +51,7 @@ The initial in-memory rate guard is a per-instance burst limiter, not a durable 
 
 ## Cloud deployment
 
-The repository includes a Cloud Run-compatible Dockerfile. Build and deploy only after setting FIREBASE_PROJECT_ID, GEMINI_API_KEY through Secret Manager, and ALLOWED_ORIGINS to the exact production frontend origin.
+The repository includes a Cloud Run-compatible Dockerfile. Build and deploy only after setting FIREBASE_PROJECT_ID, FIREBASE_WEB_API_KEY (public web configuration), GEMINI_API_KEY through Secret Manager, and ALLOWED_ORIGINS to the exact production frontend origin.
 
 Cloudflare R2 is the private image object store. Configure bucket CORS using docs/R2_CORS_POLICY.json; replace its production-origin placeholder before deployment. Per-user cumulative quotas, asset registry and lifecycle cleanup remain pending. See the Infrastructure Architecture document for provider planning, trust boundaries and free-tier caveats.
 
