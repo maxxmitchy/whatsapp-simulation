@@ -129,8 +129,21 @@
 - [x] Template creation now offers the existing Casual Catchup and Work Discussion starters and gives each new project fresh message IDs.
 - [x] Added CI concurrency cancellation so rapid successive commits do not leave redundant main-branch validation runs running simultaneously.
 - [ ] Run the full CI suite against the latest timeline/concurrency commits and record the exact green SHA.
-- [ ] Add a dependency audit and triage the 24 advisories reported by `npm ci` (2 low, 7 moderate, 12 high, 3 critical). Do not blindly run `npm audit fix` without reviewing breaking changes.
+- [x] Triage and remediate all 24 npm dependency advisories; final `npm audit` reported zero vulnerabilities after compatible package updates and targeted overrides.
 - [ ] Browser-test template creation, message edits during playback, preview restart/pause, PNG export and WebM export.
 - [ ] Verify the R2 upload-confirmation path against an actual private bucket after configuring credentials and CORS.
 
 **Current verification boundary:** run #124 and run #125 completed all configured checks successfully. The newer deterministic-timeline and CI-concurrency commits were pushed afterward; their own final CI result is still pending. Passing CI does not certify browser playback, media capture, Firebase, R2 or deployment.
+
+
+## Progress update — 2026-12-03 (dependency security closure)
+
+- [x] Reconciled the package manifest and lockfile after updating the TypeScript runner and Express query-parser resolution.
+- [x] Updated vulnerable transitive packages, including esbuild, qs, Vite, Zod, uuid, ws, proxy-addr, protobufjs, body-parser and related transitive dependencies.
+- [x] Added a scoped Express → qs override to resolve the remaining vulnerable Express query-parser range without moving to a new Express major.
+- [x] Dependency remediation workflow completed TypeScript validation, all Node tests, production build and a full `npm audit`.
+- [x] Final dependency audit result: **0 vulnerabilities**.
+- [x] The normal CI workflow now enforces a clean `npm audit` result instead of only reporting advisories.
+- [x] Updated GitHub Actions checkout/setup-node actions to current supported major versions.
+- [ ] Run the normal CI workflow against the final dependency-lock commit and the updated action versions; record the exact green SHA.
+- [ ] Add browser automation for the key project, editor, playback and export journeys.
