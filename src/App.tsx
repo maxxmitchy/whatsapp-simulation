@@ -4,6 +4,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, Check, CheckCheck, Download, FileImage, 
 import { useChat } from './lib/useChat';
 import type { ChatState, Message } from './types';
 import { ChatStateSchema } from './lib/projectSchema';
+import { buildConversationTimeline } from './lib/timeline';
 import { TEMPLATES } from './lib/templates';
 import { authenticateWithFirebase, clearFirebaseSession, listCloudProjects, restoreFirebaseSession, saveCloudProject } from './services/firebaseRest';
 import type { FirebaseSession } from './services/firebaseRest';
@@ -27,7 +28,6 @@ const demoState: ChatState = {
 const uid = () => crypto.randomUUID();
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() ?? '').join('') || '?';
 const dateLabel = (date: string) => new Date(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-const messageHoldMs = (message: Message, multiplier: number) => Math.min(2400, Math.max(900, (message.delayMs || 1500) / multiplier));
 
 export default function App() {
   const chat = useChat();
@@ -72,6 +72,7 @@ export default function App() {
   const personA = chat.state.config.personA;
   const personB = chat.state.config.personB;
   const filtered = useMemo(() => projects.filter(project => project.title.toLowerCase().includes(search.toLowerCase())), [projects, search]);
+  const timeline = useMemo(() => buildConversationTimeline(chat.state.messages, speed), [chat.state.messages, speed]);
   const notify = (message: string) => { setToast(message); if (toastTimer.current) clearTimeout(toastTimer.current); toastTimer.current = window.setTimeout(() => setToast(''), 2300); };
 
   useEffect(() => {
@@ -218,11 +219,11 @@ export default function App() {
   useEffect(() => {
     if (!playing) return;
     if (visibleCount >= chat.state.messages.length) { setPlaying(false); return; }
-    const currentMessage = chat.state.messages[visibleCount];
-    if (!currentMessage) { setPlaying(false); return; }
-    const timer = window.setTimeout(() => setVisibleCount(count => Math.min(count + 1, chat.state.messages.length)), messageHoldMs(currentMessage, speed));
+    const currentEntry = timeline[visibleCount];
+    if (!currentEntry) { setPlaying(false); return; }
+    const timer = window.setTimeout(() => setVisibleCount(count => Math.min(count + 1, timeline.length)), currentEntry.holdMs);
     return () => window.clearTimeout(timer);
-  }, [playing, visibleCount, speed, chat.state.messages]);
+  }, [playing, visibleCount, timeline]);
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
   const openProject = (project: Project) => {
@@ -345,16 +346,15 @@ export default function App() {
       recorder.start(250);
       await new Promise(resolve => window.setTimeout(resolve, 450));
 
-      for (let index = 1; index <= chat.state.messages.length; index++) {
+      for (let index = 1; index <= timeline.length; index++) {
         setVisibleCount(index);
         await waitForPaint();
         const frame = await html2canvas(phone, { scale: 2, backgroundColor: null, useCORS: true, logging: false });
         context.clearRect(0, 0, canvas.width, canvas.height);
         context.drawImage(frame, 0, 0, canvas.width, canvas.height);
-        const message = chat.state.messages[index - 1];
-        const holdMs = messageHoldMs(message, speed);
+        const holdMs = timeline[index - 1].holdMs;
         await new Promise(resolve => window.setTimeout(resolve, holdMs));
-        setWebmProgress(Math.round((index / chat.state.messages.length) * 100));
+        setWebmProgress(Math.round((index / timeline.length) * 100));
       }
 
       await new Promise(resolve => window.setTimeout(resolve, 500));
