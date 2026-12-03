@@ -30,7 +30,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Install current lockfile
+      - name: Reconcile lockfile with declared dependency constraints
+        run: npm install --package-lock-only
+      - name: Install reconciled lockfile
         run: npm ci
       - name: Apply available non-major security fixes
         run: |
