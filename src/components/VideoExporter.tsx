@@ -15,7 +15,7 @@ export default function VideoExporter({ state }: { state: ChatState }) {
   const [isExporting, setIsExporting] = useState(false);
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState('');
-  const [format, setFormat] = useState<'webm' | 'gif'>('webm');
+  const [format, setFormat] = useState<'webm' | 'png'>('webm');
   const [soundtrack, setSoundtrack] = useState(SOUNDTRACKS[0].url);
   const [aspectRatio, setAspectRatio] = useState<'9:16' | '1:1' | '16:9'>('9:16');
   const [resolution, setResolution] = useState<'720p' | '1080p'>('720p');
@@ -936,8 +936,8 @@ export default function VideoExporter({ state }: { state: ChatState }) {
         setIsExporting(false);
       }
     } else {
-      // GIF Export (Simplified for browser)
-      setStatus('Generating GIF preview...');
+      // PNG Export (Static image)
+      setStatus('Generating PNG preview...');
       drawChatFrame(ctx, state, state.messages, false);
       const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
       if (blob) {
@@ -1023,7 +1023,7 @@ export default function VideoExporter({ state }: { state: ChatState }) {
                 onChange={(e) => setFormat(e.target.value as any)}
               >
                 <option value="webm">WebM Video</option>
-                <option value="gif">Static Preview (PNG)</option>
+                <option value="png">Static Preview (PNG)</option>
               </Select>
             </div>
           </div>
@@ -1108,11 +1108,11 @@ export default function VideoExporter({ state }: { state: ChatState }) {
             <label className="text-xs font-medium text-zinc-500">Output Format</label>
             <Select 
               value={format} 
-              onChange={(e) => setFormat(e.target.value as 'webm' | 'gif')}
+              onChange={(e) => setFormat(e.target.value as 'webm' | 'png')}
               className="text-xs h-8"
             >
               <option value="webm">WebM (High Quality Video)</option>
-              <option value="gif">PNG (Static Preview)</option>
+              <option value="png">PNG (Static Preview)</option>
             </Select>
           </div>
         </CardContent>
