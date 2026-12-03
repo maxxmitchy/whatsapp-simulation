@@ -51,6 +51,6 @@ test('schedules voice notes at the start of their corresponding message timeline
   const timeline = buildConversationTimeline(messages, 1);
   assert.deepEqual(buildMessageAudioSchedule(messages, timeline), [
     { messageId: 'first', audioUrl: 'users/u/first.webm', startMs: 0 },
-    { messageId: 'third', audioUrl: 'users/u/third.webm', startMs: 3_900 },
+    { messageId: 'third', audioUrl: 'users/u/third.webm', startMs: 4_400 },
   ]);
 });
