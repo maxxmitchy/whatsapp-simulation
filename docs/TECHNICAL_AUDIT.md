@@ -1,0 +1,155 @@
+# Technical Audit — WhatsApp Conversation Studio
+
+**Repository:** `maxxmitchy/whatsapp-simulation`  
+**Audit baseline:** `main` at `832ea2a8104c30fa2bdba94f8a2dc9d8fdb2fe47`  
+**Audit type:** Static source/configuration review through GitHub. Runtime, browser, build and deployment checks have not yet been executed in a local checkout.
+
+## Executive assessment
+
+The repository is a promising React/TypeScript prototype, not yet a production SaaS foundation. It already contains a two-person conversation editor, animated phone preview, Gemini-powered conversation/media generation, templates, voice features and a canvas/MediaRecorder export path. The central product direction is viable, but the current implementation needs a security boundary, a deterministic document/timeline model, reliable rendering semantics, persistence, tests and a clearer application shell before public launch.
+
+**Recommendation:** preserve the working prototype as a reference, then harden it in small increments directly on `main`. Do not begin subscription or collaboration work until the editor, AI boundary and render pipeline are reliable.
+
+## Repository baseline
+
+- Private repository; default branch is `main`.
+- The branch search returned only `main`.
+- The visible commit history contained the initial repository commit and the application initialisation commit; no pull requests were returned by the repository PR search.
+- The inspected package manifest is still named `react-example`, version `0.0.0`.
+- Scripts currently include `dev`, `build`, `preview`, `clean` and `lint` (`tsc --noEmit`). There is no test script in the manifest inspected.
+- No `.github/workflows/ci.yml` or `.github/workflows/build.yml` was found at the inspected paths. Workflow inventory remains to be confirmed from the GitHub Actions interface.
+- The source is a Vite + React 19 + TypeScript app with Tailwind 4, Motion, Gemini SDK, FFmpeg packages, Express and better-sqlite3 dependencies.
+
+## Existing capabilities confirmed in source
+
+| Area | Evidence | Current assessment |
+|---|---|---|
+| Main application | `src/App.tsx` | Single-page builder/preview/export layout |
+| Conversation editor | `src/components/ChatBuilder.tsx` | Two participants, text/image/voice messages, templates, import/export and settings |
+| Live preview | `src/components/ChatPreview.tsx` | Animated message sequence, typing state, auto-scroll and TTS |
+| Rendering | `src/components/VideoExporter.tsx` | Canvas drawing, canvas capture and MediaRecorder WebM recording |
+| AI generation | `src/components/AIChatGenerator.tsx` | Gemini-generated structured conversation plus image and speech generation |
+| State | `src/lib/useChat.ts` | React local state; no durable project persistence |
+| Data model | `src/types.ts` | Message, Person, ChatConfig and ChatState interfaces |
+| Templates | `src/lib/templates.ts` | Two starter templates |
+| Audio service | `src/services/audioService.ts` | Gemini TTS, in-memory cache and remote sound effects |
+
+## Findings and priorities
+
+### P0 — API credentials are compiled into the browser bundle
+
+**Evidence:** `vite.config.ts` loads all environment variables and defines `process.env.GEMINI_API_KEY` as a build-time replacement. Both `AIChatGenerator.tsx` and `audioService.ts` instantiate `GoogleGenAI` in browser-executed modules using that value.
+
+**Impact:** a deployed client can expose the Gemini credential to every user. This enables unauthorised quota consumption and billing abuse. A private repository does not mitigate a key shipped to browsers.
+
+**Required remediation:**
+1. Remove the Gemini key from Vite `define` and all client bundles.
+2. Add a server-side AI service/API boundary; browser clients call only our authenticated application API.
+3. Store credentials in deployment secret management, never in source control or public build variables.
+4. Add authentication, request validation, per-user quotas, rate limiting, payload limits, timeouts and structured error handling before enabling paid AI usage.
+5. Rotate any real key that may already have been used in a client build or shared artifact. Verify the deployed bundle and network requests contain no provider key.
+
+### P1 — Export UI promises formats that are not implemented
+
+**Evidence:** `VideoExporter.tsx` exposes `webm` and `gif`; the WebM path uses `canvas.captureStream()` and `MediaRecorder`. The alternate path draws one frame and calls `canvas.toBlob(..., 'image/png')`, producing a static PNG rather than an animated GIF. The UI labels that option as a static PNG preview, but the state value remains `gif`; download naming must be corrected to match the actual MIME type.
+
+**Impact:** users can receive a PNG with a GIF extension and believe they exported an animation. The current path is also browser/codec dependent and has no production render queue or retry/recovery contract.
+
+**Required remediation:**
+1. Make export format, encoder, MIME type and filename derive from one validated export specification.
+2. Ship WebM as the only video format until verified; label still-image export as PNG.
+3. Implement true animated GIF only with a real frame encoder and duration/frame-rate controls.
+4. Add capability detection, stream/track cleanup, cancellation, progress stages, failure recovery and object-URL revocation.
+5. Add golden-frame and browser export tests for every supported ratio, resolution and media type.
+6. Decide whether production rendering remains client-side or moves to a server worker after measuring representative jobs. Do not add server rendering before a measured need.
+
+### P1 — AI generation is tightly coupled to the UI and insufficiently bounded
+
+**Evidence:** `AIChatGenerator.tsx` performs Gemini text, image and TTS calls directly from a React component. It accepts multiple uploaded images as base64 without an evident file-size/count validation in the inspected handler, asks the model for placeholder image URLs, and hydrates media inline. The prompt hardcodes WhatsApp assumptions and default settings even though the data model supports multiple visual skins.
+
+**Impact:** secrets are exposed; provider logic is difficult to test; large base64 payloads and generated media can exhaust browser memory; partial generation failures are hard to recover; the generated document is trusted via a TypeScript cast/JSON parse rather than a shared runtime validation boundary.
+
+**Required remediation:** move provider calls to server services; define versioned Zod schemas for generated projects; validate and normalise all model output; add upload limits, supported MIME checks, per-step status, cancellation, retry and partial-success handling; generate against the selected platform and project intent rather than forcing WhatsApp defaults.
+
+### P1 — Playback and TTS lifecycle can race or outlive the active preview
+
+**Evidence:** `ChatPreview.tsx` prefetches TTS sequentially when `isPlaying` is true, then separately starts the message animation. The animation effect schedules nested asynchronous timeouts and starts audio playback, while cleanup clears only the currently stored timeout. The prefetch loop has no cancellation guard.
+
+**Impact:** unnecessary API calls on initial render (the component defaults `isPlaying` to true), stale async work after edits/unmount, overlapping speech and inconsistent replay/stop behaviour.
+
+**Required remediation:** introduce a single playback controller with an explicit lifecycle, cancellable scheduler, deterministic clock, per-message audio state and one audio playback owner. Preview should be paused by default until the user starts playback. Add tests for pause, resume, restart, edits during playback, unmount and failed TTS.
+
+### P1 — Project state is ephemeral and import validation is too permissive
+
+**Evidence:** `src/lib/useChat.ts` stores state in React `useState`; import parses JSON and checks only for `config` and an array of `messages` before accepting it. Export serialises the current state.
+
+**Impact:** refresh loses work; malformed or oversized imports can enter the editor; the current state shape cannot safely evolve as a durable SaaS document.
+
+**Required remediation:** establish a versioned project schema and migration path; validate imports with Zod and limits; add local draft recovery first, then authenticated cloud project persistence; add autosave status, undo/redo and explicit project lifecycle.
+
+### P2 — Two participants are embedded in the domain model
+
+**Evidence:** `ChatState` has `personA` and `personB`; message sender is restricted to `A | B`.
+
+**Impact:** group chats, business support teams, classroom simulations and multi-party roleplay require a breaking data-model change.
+
+**Required remediation:** move to participants keyed by stable IDs and messages referencing `participantId`. Keep an import migration for existing A/B projects. Add group-chat layout only after the two-person experience is stable.
+
+### P2 — Timeline and conversation timing are not a single source of truth
+
+**Evidence:** message `delayMs` exists, but preview pacing is derived from word count/WPM and speed multiplier; the exporter has its own timing/render loop and separate typing/hold calculations.
+
+**Impact:** preview and exported video may not match. Editing timing in one surface may not produce the same result in another.
+
+**Required remediation:** define a canonical timeline with absolute/relative event times, typing intervals, message visibility, media playback and scene boundaries. Preview and render must consume the same timeline engine.
+
+### P2 — Asset lifecycle, CORS and memory management need hardening
+
+**Evidence:** uploads are read into base64 or object URLs; some object URLs are created for local video and exports; remote images/audio/video are loaded from third-party hosts; the export canvas sets `crossOrigin` on images.
+
+**Impact:** large media can inflate project JSON and memory use; object URLs can leak; cross-origin assets can taint canvases or fail; externally hosted assets can disappear or change.
+
+**Required remediation:** introduce an asset abstraction (metadata, MIME, byte size, dimensions, duration, storage key); revoke object URLs; enforce upload quotas; use owned/approved storage; handle CORS failures explicitly; avoid embedding large binary payloads in project JSON.
+
+### P2 — Product shell and responsive workspace need a deliberate redesign
+
+**Evidence:** `src/App.tsx` is a single builder/preview/export layout with a fixed-size 432 × 932 phone preview and sticky side panel; `ChatBuilder` is a long vertically scrolling settings/editor surface.
+
+**Impact:** the editor becomes difficult to navigate on small screens and the current screen does not scale naturally to a multi-project SaaS product.
+
+**Required remediation:** introduce a workspace shell with project navigation, focused editor, preview stage and contextual inspector. Desktop can use a multi-pane layout; mobile should use dedicated editor/preview modes rather than compressing every panel into one column.
+
+### P2 — Automated quality gates are not established
+
+**Evidence:** the package manifest exposes only TypeScript checking as `lint`; no test command is declared. The inspected workflow paths were not found.
+
+**Impact:** regressions in playback, AI output, media handling and export can reach users without automated detection.
+
+**Required remediation:** add Vitest unit/integration tests, Playwright critical-path tests, lint/format checks, production build checks and GitHub Actions on pushes to `main`. Add visual/export smoke tests and dependency/security review.
+
+### P3 — Product and repository hygiene
+
+- Replace generic package name `react-example` and version `0.0.0` with a real product identity and release strategy.
+- Replace the AI Studio starter README with product setup, architecture, environment, scripts and contribution guidance.
+- Audit dependencies: Express and better-sqlite3 are present but no backend entrypoint was found among inspected paths; FFmpeg packages are installed while the inspected exporter uses MediaRecorder and PNG output. Confirm actual usage before retaining/removing them.
+- Add a licence and asset provenance policy; verify usage rights for remote stock video, music and sound-effect URLs.
+- Add accessibility checks, keyboard navigation, reduced-motion support and user-facing error states.
+- Ensure all external URLs are validated and all uploaded/generated media has a clear retention/deletion policy.
+
+## Architecture target
+
+Adopt a modular monolith initially. Avoid premature microservices.
+
+- **Web app:** React + TypeScript; workspace shell, editor, preview, timeline and project library.
+- **Domain packages:** project schema, conversation model, timeline engine, asset metadata and export specification. Keep these independent of React and provider SDKs.
+- **Application API:** Node.js + TypeScript service for authentication, projects, AI orchestration, uploads, usage metering and render-job coordination.
+- **Persistence:** PostgreSQL for users, projects, memberships, usage and job metadata; S3-compatible object storage for media and renders.
+- **AI adapters:** provider-neutral interfaces for dialogue, image and speech generation; Gemini is the first adapter, not a dependency throughout the UI.
+- **Rendering:** shared deterministic timeline specification. Start with browser WebM/PNG only after correcting format semantics; add a managed worker/FFmpeg renderer when load, fidelity or MP4 requirements justify it.
+- **Observability:** structured logs, error reporting, usage/cost telemetry and job metrics with privacy-aware redaction.
+
+## Audit limitations and next verification
+
+This is a source-level audit, not a completed runtime certification. The connected GitHub interface allowed repository metadata and source inspection but did not provide a local execution environment. The following remain **not run / not verified**: dependency installation, `npm run lint`, `npm run build`, browser rendering, actual Gemini calls, microphone recording, cross-origin media, mobile responsiveness, export playback in target browsers, and deployment configuration.
+
+The first implementation increment must create a reproducible local checkout and baseline these commands before any broad refactor. Record exact Node/npm versions, command output and browser matrix in the engineering log.
