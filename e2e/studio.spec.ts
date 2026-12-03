@@ -257,16 +257,23 @@ test('authenticates and restores cloud projects through Firebase emulators', asy
   const apiAuth = await page.evaluate(async () => {
     const session = JSON.parse(sessionStorage.getItem('conversation-studio.firebase-session.v1') || 'null');
     if (!session?.idToken) throw new Error('Firebase session was not stored.');
-    const response = await fetch('/api/assets/upload-url', {
+    const headers = { Authorization: 'Bearer ' + session.idToken, 'Content-Type': 'application/json' };
+    const registryResponse = await fetch('/api/assets', { headers });
+    const registry = await registryResponse.json();
+    const uploadResponse = await fetch('/api/assets/upload-url', {
       method: 'POST',
-      headers: {
-        Authorization: 'Bearer ' + session.idToken,
-        'Content-Type': 'application/json',
-      },
+      headers,
       body: JSON.stringify({ filename: 'auth-check.pdf', mimeType: 'application/pdf', size: 100 }),
     });
-    return { status: response.status, body: await response.json() };
+    return {
+      registryStatus: registryResponse.status,
+      registry,
+      status: uploadResponse.status,
+      body: await uploadResponse.json(),
+    };
   });
+  expect(apiAuth.registryStatus).toBe(200);
+  expect(apiAuth.registry.assets).toEqual([]);
   expect(apiAuth.status).toBe(503);
   expect(apiAuth.body.error).toBe('R2_NOT_CONFIGURED');
 
