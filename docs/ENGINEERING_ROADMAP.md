@@ -237,3 +237,27 @@
 - [ ] Next: complete the R2 asset lifecycle design and implementation (owner-scoped asset registry, reference-aware deletion, quota accounting and lifecycle cleanup) before enabling destructive object deletion.
 - [ ] Configure and verify a real private R2 bucket, production CORS, signed upload/download and Firebase production rules; emulator coverage is not a substitute for provider integration.
 - [ ] Continue launch-readiness work: durable shared usage limits, accessibility, performance, recovery and Cloud Run deployment verification.
+
+
+## Progress update — 2026-12-04 (responsive acceptance and R2 lifecycle implementation)
+
+- [x] Completed the responsive audit across the dashboard, editor, phone preview, export controls, media library, modal surfaces and mobile navigation.
+- [x] Added automated viewport coverage at 320×568, 360×740, 390×844, 768×900 and 1024×768, including horizontal-overflow assertions and mobile navigation dismissal.
+- [x] Corrected the backdrop test to tap the exposed area outside the sidebar rather than the sidebar-covered centre of the overlay.
+- [x] Run #243 passed the responsive browser journey, Firebase emulator-backed journeys, typecheck, project tests, dependency audit and production build.
+- [x] Added a Firestore-backed owner-scoped asset registry with pending/ready lifecycle states and server-managed writes.
+- [x] Added transactional storage quota reservations; default allowance is 250 MiB per account and counts both pending reservations and confirmed assets.
+- [x] Upload confirmation now requires a matching reservation and validates object metadata and file signature before marking an asset ready.
+- [x] Added project-to-asset reference reconciliation before cloud project saves, and reference cleanup after project deletion.
+- [x] Added reference-aware deletion, signed R2 DELETE requests, 404-safe retry semantics, asset listing and registry-gated download signing.
+- [x] Added lazy cleanup of pending uploads older than 24 hours on the owner's next upload attempt.
+- [x] Restricted direct browser writes to the Firestore asset registry; Cloud Run must use a service identity with `roles/datastore.user`.
+- [x] Added unit coverage for Firestore quota reservation and signed R2 deletion.
+- [ ] Complete the current R2 lifecycle CI run and fix any failures before marking this milestone verified.
+- [ ] Configure a real private R2 bucket, production Firestore service identity/IAM and exact CORS origins; run real upload, confirmation, download, cross-project reuse, referenced-delete rejection and unreferenced-delete retry tests.
+- [ ] Verify the legacy-media compatibility path and plan removal after old projects have been migrated or retired.
+- [ ] Add a scheduled cleanup sweep once a Cloud Scheduler identity and production deployment exist; current cleanup is lazy and per-owner.
+- [ ] Complete live Firebase production rules and Auth verification.
+- [ ] Verify Gemini provider configuration and failure/quota behaviour with a real server-side key.
+- [ ] Deploy Cloud Run with scale-to-zero, request/concurrency limits, budget alerts, secrets and service identity.
+- [ ] Complete accessibility, performance, security and launch-readiness checks.
