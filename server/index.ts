@@ -15,7 +15,7 @@ type FirebaseCerts = { keys: Record<string, string>; expiresAt: number };
 const app = express();
 const expressPromptSchema = z.object({ prompt: z.string().trim().min(10).max(4000) });
 const imageUploadSchema = z.object({
-  filename: z.string().trim().min(1).max(128).regex(/^[a-zA-Z0-9 ._()-]+$/),
+  filename: z.string().trim().min(1).max(128),
   mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'image/gif']),
   size: z.number().int().min(1).max(25 * 1024 * 1024),
 });
