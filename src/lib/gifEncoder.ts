@@ -26,8 +26,8 @@ export function createConversationGifEncoder(width: number, height: number): Con
         throw new Error('GIF frame pixel data does not match the configured dimensions.');
       }
       if (!Number.isFinite(delayMs)) throw new Error('GIF frame delay must be a finite number.');
-      if (!palette) palette = quantize(rgba, 256, { format: 'rgb565' });
-      const indexed = applyPalette(rgba, palette, 'rgb565');
+      if (!palette) palette = quantize(rgba, 64, { format: 'rgb444' });
+      const indexed = applyPalette(rgba, palette, 'rgb444');
       gif.writeFrame(indexed, width, height, {
         ...(frameCount === 0 ? { palette, repeat: 0 } : {}),
         delay: Math.max(20, Math.min(65_535, Math.round(delayMs))),
