@@ -23,7 +23,7 @@ test('creates an editable project from a named template', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Templates' }).click();
   await page.getByRole('button', { name: /Choose a template/ }).click();
-  await page.getByLabel('STARTER TEMPLATE').selectOption('Casual Catchup');
+  await page.locator('.modal .field select').selectOption('Casual Catchup');
   await page.getByRole('button', { name: /Continue/ }).click();
 
   await expect(page.getByRole('textbox', { name: 'Project title' })).toHaveValue('Casual Catchup template');
