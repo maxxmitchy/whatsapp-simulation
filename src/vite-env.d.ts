@@ -13,3 +13,12 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+interface Window {
+  __APP_CONFIG__?: {
+    firebaseApiKey?: string;
+    firebaseProjectId?: string;
+    authEmulatorUrl?: string;
+    firestoreEmulatorUrl?: string;
+  };
+}
