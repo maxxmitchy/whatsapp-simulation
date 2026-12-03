@@ -4,6 +4,8 @@ import { ArrowDown, ArrowLeft, ArrowUp, Check, CheckCheck, Download, FileImage, 
 import { useChat } from './lib/useChat';
 import type { ChatState, Message } from './types';
 import { ChatStateSchema } from './lib/projectSchema';
+import { authenticateWithFirebase, clearFirebaseSession, listCloudProjects, restoreFirebaseSession, saveCloudProject } from './services/firebaseRest';
+import type { FirebaseSession } from './services/firebaseRest';
 import './studio.css';
 
 type Project = { id: string; title: string; state: ChatState; updatedAt: string };
@@ -38,6 +40,15 @@ export default function App() {
   const [visibleCount, setVisibleCount] = useState(5);
   const [speed, setSpeed] = useState(1);
   const [mobileNav, setMobileNav] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+  const [firebaseSession, setFirebaseSession] = useState<FirebaseSession | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [syncState, setSyncState] = useState<'local' | 'saving' | 'saved' | 'error'>('local');
   const importRef = useRef<HTMLInputElement>(null);
   const toastTimer = useRef<number | undefined>(undefined);
   const active = projects.find(project => project.id === activeId);
@@ -62,6 +73,7 @@ export default function App() {
       const initial: Project = { id: uid(), title: 'The London offer', state: demoState, updatedAt: new Date().toISOString() };
       setProjects([initial]); setActiveId(initial.id); chat.setFullState(demoState);
     }
+    setHydrated(true);
     // Initial hydration is intentionally one-shot.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -71,6 +83,68 @@ export default function App() {
     setProjects(current => current.map(project => project.id === activeId ? { ...project, state: chat.state, updatedAt: new Date().toISOString() } : project));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat.state, activeId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    restoreFirebaseSession().then(session => {
+      if (!cancelled && session) setFirebaseSession(session);
+    }).catch(() => {
+      clearFirebaseSession();
+      if (!cancelled) notify('Your cloud session expired. Please sign in again.');
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!firebaseSession || !hydrated) return;
+    let cancelled = false;
+    (async () => {
+      const cloudProjects = await listCloudProjects(firebaseSession);
+      if (cancelled) return;
+      if (cloudProjects.length) {
+        setProjects(cloudProjects);
+        setActiveId(cloudProjects[0].id);
+        chat.setFullState(cloudProjects[0].state);
+        setSelectedId(cloudProjects[0].state.messages[0]?.id ?? '');
+        setVisibleCount(cloudProjects[0].state.messages.length);
+        setSyncState('saved');
+      } else {
+        for (const project of projects) {
+          if (cancelled) return;
+          await saveCloudProject(firebaseSession, project);
+        }
+        setSyncState('saved');
+        notify('Your local projects are now backed up to Firebase.');
+      }
+    })().catch(error => {
+      if (!cancelled) {
+        setSyncState('error');
+        notify(error instanceof Error ? error.message : 'Could not load cloud projects.');
+      }
+    });
+    return () => { cancelled = true; };
+    // Load the remote library once per authenticated session.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firebaseSession, hydrated]);
+
+  useEffect(() => {
+    if (!firebaseSession || !hydrated || !activeId) return;
+    const project = projects.find(item => item.id === activeId);
+    if (!project) return;
+    const snapshot = { ...project, state: chat.state, updatedAt: new Date().toISOString() };
+    setSyncState('saving');
+    const timer = window.setTimeout(() => {
+      saveCloudProject(firebaseSession, snapshot)
+        .then(() => setSyncState('saved'))
+        .catch(error => {
+          setSyncState('error');
+          notify(error instanceof Error ? error.message : 'Cloud save failed. Your local copy is safe.');
+        });
+    }, 800);
+    return () => window.clearTimeout(timer);
+    // Debounce project writes; the browser-local copy remains available offline.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chat.state, activeId, firebaseSession, hydrated, active?.title]);
 
   useEffect(() => { if (projects.length) localStorage.setItem(STORAGE_KEY, JSON.stringify(projects)); }, [projects]);
   useEffect(() => {
@@ -138,6 +212,27 @@ export default function App() {
     else if (choice === 'ai') setModal('ai');
     else createProject(choice === 'template');
   };
+  const submitAuth = async () => {
+    setAuthBusy(true);
+    setAuthError('');
+    try {
+      const session = await authenticateWithFirebase(authEmail, authPassword, authMode);
+      setFirebaseSession(session);
+      setAuthOpen(false);
+      setAuthPassword('');
+      notify(authMode === 'signup' ? 'Your studio account is ready.' : 'Welcome back.');
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'Could not authenticate.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+  const signOut = () => {
+    clearFirebaseSession();
+    setFirebaseSession(null);
+    setSyncState('local');
+    notify('Signed out. Your browser-local projects are still available.');
+  };
   const navigate = (next: View) => { setView(next); setMobileNav(false); };
   const title = active?.title ?? 'Untitled conversation';
   const shown = playing ? chat.state.messages.slice(0, visibleCount) : chat.state.messages;
@@ -154,10 +249,10 @@ export default function App() {
         <button onClick={() => { setChoice('ai'); setModal('create'); }}><Sparkles size={17}/><span className="nav-text">AI assistant</span></button>
         <button onClick={() => notify('Settings will be available with account setup.')}><Settings2 size={17}/><span className="nav-text">Settings</span></button>
       </nav></div>
-      <div className="side-bottom"><div className="usage"><strong>Studio workspace</strong><p>Your projects are saved in this browser for now.</p><div className="meter"><span/></div><small>Local storage · No account connected</small></div><div className="profile"><div className="profile-avatar">M</div><div><b>My workspace</b><small>Free workspace</small></div><MoreHorizontal size={17}/></div></div>
+      <div className="side-bottom"><div className="usage"><strong>{firebaseSession ? 'Cloud workspace' : 'Studio workspace'}</strong><p>{firebaseSession ? 'Your projects sync to your Firebase account.' : 'Sign in to back up projects across devices.'}</p><div className="meter"><span/></div><small>{firebaseSession ? 'Firebase · Connected' : 'Browser storage · Local only'}</small></div><button className="profile profile-action" onClick={() => { if (firebaseSession) signOut(); else { setAuthError(''); setAuthOpen(true); } }}><div className="profile-avatar">{firebaseSession ? initials(firebaseSession.email) : 'M'}</div><div><b>{firebaseSession ? firebaseSession.email : 'My workspace'}</b><small>{firebaseSession ? 'Sign out' : 'Sign in / Create account'}</small></div><MoreHorizontal size={17}/></button></div>
     </aside>
     <main className="main-area">
-      <header className="topbar"><div className="topbar-left"><button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label="Toggle navigation"><Menu size={19}/></button><div className="crumb">Workspace <span>/</span> <b>{view === 'editor' ? 'Editor' : view === 'projects' ? 'My projects' : 'Overview'}</b></div></div><div className="top-actions"><span className="save-state"><span/> Saved locally</span><button className="btn" onClick={downloadJson}><Download size={14}/> Export JSON</button><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> New project</button></div></header>
+      <header className="topbar"><div className="topbar-left"><button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label="Toggle navigation"><Menu size={19}/></button><div className="crumb">Workspace <span>/</span> <b>{view === 'editor' ? 'Editor' : view === 'projects' ? 'My projects' : 'Overview'}</b></div></div><div className="top-actions"><span className="save-state"><span className={syncState === 'error' ? 'sync-error' : ''}/>{firebaseSession ? (syncState === 'saving' ? 'Syncing…' : syncState === 'error' ? 'Sync issue' : 'Cloud synced') : 'Saved locally'}</span><button className="btn" onClick={downloadJson}><Download size={14}/> Export JSON</button><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> New project</button></div></header>
       {view !== 'editor' ? <div className="workspace">
         <section className="page-head"><div><div className="eyebrow">YOUR CREATIVE WORKSPACE</div><h1>{view === 'projects' ? 'Your projects' : 'Bring your conversations to life.'}</h1><p>{view === 'projects' ? 'Pick up where you left off, or start something new.' : 'A creative space for stories, scenes and conversations worth sharing.'}</p></div><div className="head-actions"><button className="btn" onClick={() => { setChoice('template'); setModal('create'); }}>Explore templates</button><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> Create project</button></div></section>
         <section className="stats">
@@ -176,7 +271,7 @@ export default function App() {
         </section>
         {!filtered.length && <div className="empty-state"><FolderOpen size={25}/><b>No projects found</b><span>Try another search or create a new conversation.</span></div>}
       </div> : <div className="workspace editor-workspace">
-        <div className="editor-head"><button className="back" onClick={() => navigate('projects')}><ArrowLeft size={15}/> Projects</button><div className="editor-title"><input aria-label="Project title" value={title} onChange={event => setProjects(current => current.map(project => project.id === activeId ? { ...project, title: event.target.value } : project))}/><p>Saved locally · Fictional conversation simulation</p></div><div className="editor-head-actions"><button className="btn" onClick={downloadJson}><Download size={14}/> Save copy</button><button className="btn primary" onClick={exportPng}><FileImage size={14}/> Export PNG</button></div></div>
+        <div className="editor-head"><button className="back" onClick={() => navigate('projects')}><ArrowLeft size={15}/> Projects</button><div className="editor-title"><input aria-label="Project title" value={title} onChange={event => setProjects(current => current.map(project => project.id === activeId ? { ...project, title: event.target.value } : project))}/><p>{firebaseSession ? (syncState === 'saving' ? 'Syncing to Firebase…' : syncState === 'error' ? 'Cloud sync needs attention · Local copy retained' : 'Synced to Firebase') : 'Saved locally'} · Fictional conversation simulation</p></div><div className="editor-head-actions"><button className="btn" onClick={downloadJson}><Download size={14}/> Save copy</button><button className="btn primary" onClick={exportPng}><FileImage size={14}/> Export PNG</button></div></div>
         <div className="editor-layout">
           <section className="panel messages-panel"><div className="panel-head"><div><b>Conversation</b><small>{chat.state.messages.length} messages · Select to edit</small></div><MoreHorizontal size={17}/></div><div className="panel-content">
             <div className="timeline-label"><span>Today</span><span>{chat.state.messages.length} items</span></div>
@@ -204,6 +299,7 @@ export default function App() {
     </main>
     <input ref={importRef} type="file" accept="application/json,.json" hidden onChange={event => importProject(event.target.files?.[0])}/>
     {modal && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setModal(null); }}><div className="modal"><button className="modal-close" onClick={() => setModal(null)}><X size={17}/></button>{modal === 'create' ? <><div className="eyebrow">New project</div><h2>How do you want to begin?</h2><p>Choose a starting point. You can change every detail later.</p><div className="choice-grid">{([['blank','✳','Start from scratch','A clean canvas for your idea.'],['ai','✧','Generate with AI','Describe a scene and get a first draft.'],['template','▦','Choose a template','Use a story structure that works.'],['import','⇧','Import a project','Continue from a saved JSON file.']] as const).map(([value, icon, heading, description]) => <button key={value} className={`choice ${choice === value ? 'active' : ''}`} onClick={() => setChoice(value)}><span>{icon}</span><b>{heading}</b><small>{description}</small></button>)}</div><div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" onClick={startCreate}>Continue <ArrowUp size={14}/></button></div></> : <><div className="eyebrow">AI story assistant</div><h2>What's the conversation about?</h2><p>Describe the scene, the people involved, and the feeling you want to create.</p><div className="field"><label>YOUR IDEA</label><textarea rows={5} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Two friends discover that one of them has been accepted into their dream university..."/></div><div className="hint">AI generation is being moved behind a secure server-side API. Your prompt won't be sent until that integration is ready.</div><div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" disabled={!prompt.trim()} onClick={() => { setModal(null); notify('AI generation will be enabled after secure API setup.'); }}>Save prompt <Sparkles size={14}/></button></div></>}</div></div>}
+    {authOpen && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setAuthOpen(false); }}><div className="modal auth-modal"><button className="modal-close" onClick={() => setAuthOpen(false)}><X size={17}/></button><div className="eyebrow">YOUR CREATIVE WORKSPACE</div><h2>{authMode === 'signin' ? 'Welcome back.' : 'Create your studio account.'}</h2><p>Sign in to sync your projects securely with Firebase.</p><form onSubmit={event => { event.preventDefault(); void submitAuth(); }}><div className="field"><label>EMAIL ADDRESS</label><input type="email" required autoComplete="email" value={authEmail} onChange={event => setAuthEmail(event.target.value)} placeholder="you@example.com"/></div><div className="field"><label>PASSWORD</label><input type="password" required minLength={6} autoComplete={authMode === 'signin' ? 'current-password' : 'new-password'} value={authPassword} onChange={event => setAuthPassword(event.target.value)} placeholder="At least 6 characters"/></div>{authError && <div className="auth-error">{authError}</div>}<div className="modal-actions"><button type="button" className="btn" onClick={() => setAuthOpen(false)}>Cancel</button><button type="submit" className="btn primary" disabled={authBusy}>{authBusy ? 'Please wait…' : authMode === 'signin' ? 'Sign in' : 'Create account'}</button></div></form><button className="auth-switch" onClick={() => { setAuthMode(current => current === 'signin' ? 'signup' : 'signin'); setAuthError(''); }}>{authMode === 'signin' ? 'New here? Create an account' : 'Already registered? Sign in'}</button></div></div>}
     {toast && <div className="toast"><Check size={15}/>{toast}</div>}
   </div>;
 }
