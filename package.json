@@ -10,7 +10,7 @@
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test src/lib/projectSchema.test.ts src/lib/timeline.test.ts server/r2.test.ts server/mediaValidation.test.ts src/lib/projectStorage.test.ts src/lib/exportCanvas.test.ts src/lib/gifEncoder.test.ts",
+    "test": "node --import tsx --test src/lib/projectSchema.test.ts src/lib/timeline.test.ts server/r2.test.ts server/firestore.test.ts server/mediaValidation.test.ts src/lib/projectStorage.test.ts src/lib/exportCanvas.test.ts src/lib/gifEncoder.test.ts",
     "start": "tsx server/start.ts",
     "server:dev": "tsx watch server/index.ts",
     "test:e2e": "playwright test"
