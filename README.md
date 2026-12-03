@@ -57,7 +57,7 @@ Cloudflare R2 is the private image object store. Configure bucket CORS using doc
 
 ## Quality gates
 
-GitHub Actions is configured to run TypeScript validation, project schema tests and a production build on pushes to main. Current Actions jobs have been reported as failing before runner allocation (runner ID 0, no executed steps); this is an Actions execution-environment blocker, not evidence that application checks passed. Local install, browser, emulator, export and production deployment checks still need to be run in a real environment.
+GitHub Actions is configured to run TypeScript validation, project schema and R2 signing tests, followed by a production build on pushes to main. Current Actions jobs have been reported as failing before runner allocation (runner ID 0, no executed steps); this is an Actions execution-environment blocker, not evidence that application checks passed. Local install, browser, emulator, export and production deployment checks still need to be run in a real environment.
 
 ## Product and engineering principles
 
