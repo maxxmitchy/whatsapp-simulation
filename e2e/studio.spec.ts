@@ -49,3 +49,80 @@ test('opens the asset library from the mobile navigation', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Your media library' })).toBeVisible();
   await expect(page.getByText('Your asset library is empty')).toBeVisible();
 });
+
+
+test('includes an attached voice note as an audio track in WebM export', async ({ page }) => {
+  await page.addInitScript(() => {
+    const sampleRate = 8_000;
+    const sampleCount = sampleRate;
+    const dataBytes = sampleCount * 2;
+    const buffer = new ArrayBuffer(44 + dataBytes);
+    const view = new DataView(buffer);
+    const writeText = (offset: number, value: string) => {
+      for (let index = 0; index < value.length; index += 1) {
+        view.setUint8(offset + index, value.charCodeAt(index));
+      }
+    };
+
+    writeText(0, 'RIFF');
+    view.setUint32(4, 36 + dataBytes, true);
+    writeText(8, 'WAVE');
+    writeText(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeText(36, 'data');
+    view.setUint32(40, dataBytes, true);
+    for (let index = 0; index < sampleCount; index += 1) {
+      const sample = Math.sin((index / sampleRate) * 2 * Math.PI * 440) * 4_000;
+      view.setInt16(44 + index * 2, sample, true);
+    }
+
+    let binary = '';
+    for (const byte of new Uint8Array(buffer)) binary += String.fromCharCode(byte);
+    const audioUrl = 'data:audio/wav;base64,' + btoa(binary);
+    const project = {
+      id: 'voice-export-project',
+      title: 'Voice export project',
+      updatedAt: new Date().toISOString(),
+      state: {
+        config: {
+          personA: { name: 'Alex', avatar: 'A', avatarColor: '#128C7E' },
+          personB: { name: 'Jordan', avatar: 'J', avatarColor: '#34B7F1' },
+          platform: 'whatsapp',
+        },
+        messages: [{
+          id: 'voice-message',
+          sender: 'A',
+          text: 'A short attached voice note.',
+          audioUrl,
+          duration: 1,
+          timestamp: '09:41',
+          isRead: true,
+          delayMs: 1_000,
+        }],
+      },
+    };
+    localStorage.setItem('conversation-studio.projects.local.v2', JSON.stringify([project]));
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: /My projects/ }).click();
+  await page.getByText('Voice export project', { exact: true }).click();
+  await page.getByRole('button', { name: 'Export WebM', exact: true }).click();
+
+  const exportedVideo = page.locator('.video-export-result video');
+  await expect(exportedVideo).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => exportedVideo.evaluate(video => (video as HTMLVideoElement).readyState), { timeout: 15_000 }).toBeGreaterThan(0);
+  const audioTrackCount = await exportedVideo.evaluate(video => {
+    const stream = (video as HTMLVideoElement).captureStream();
+    const count = stream.getAudioTracks().length;
+    stream.getTracks().forEach(track => track.stop());
+    return count;
+  });
+  expect(audioTrackCount).toBe(1);
+});
