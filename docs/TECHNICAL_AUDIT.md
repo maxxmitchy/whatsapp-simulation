@@ -284,3 +284,37 @@ The first main-branch CI attempt after introducing `gifenc` failed at `npm ci` b
 The first full Chromium run after GIF support passed six journeys but failed the GIF preview journey. The captured browser toast identified the actual runtime error: `GIFEncoder is not a function`. The module's default export was a function, while the implementation incorrectly treated it as an object containing `GIFEncoder`, `quantize` and `applyPalette`. The browser trace also showed the GIF job remaining at 0% until the error was handled.
 
 The encoder interop now prefers the named module exports and falls back to a default function or default API object only when appropriate. The implementation also uses a smaller 64-color RGB444 shared palette and renders GIF frames at one-third of PNG/WebM dimensions (360 × 640 portrait, 360 × 360 square, 640 × 360 landscape) to keep browser encoding responsive. Progress exposes capture and encode phases separately. PNG and WebM retain full-resolution output. The next main-branch Chromium run must verify GIF preview generation and output dimensions before this path is considered verified.
+
+
+## Current engineering status — 2026-12-04
+
+The initial audit above is a historical baseline. Several findings have since been addressed; use this section and `docs/ENGINEERING_ROADMAP.md` for current status.
+
+### Findings superseded by implementation
+
+- **Browser credential exposure:** Gemini generation now runs behind an authenticated server API. The browser build has an enforced scan for Gemini/R2 credential patterns.
+- **Project persistence and ownership:** Firebase Authentication and Firestore project sync are implemented. Emulator-backed browser tests verify a project survives reload, another account cannot read its project collection, and browser clients cannot mutate asset-registry records.
+- **Asset lifecycle:** private R2 uploads now use owner-scoped pending/ready registry records, Firestore transaction-backed quota reservations, metadata/signature confirmation, project reference reconciliation, registry-gated new downloads, reference-aware deletion and retry-safe signed R2 DELETE.
+- **Playback/export:** deterministic timeline, WebM audio-track support and animated GIF export have browser coverage.
+- **Responsive behaviour:** mobile/tablet layouts have automated overflow coverage at 320, 360, 390, 768 and 1024 CSS pixels.
+- **Accessibility:** modal semantics, accessible close controls, Escape dismissal, focus trapping/restoration, associated editor/auth labels, status announcements and reduced-motion handling have been added.
+- **Performance/security gates:** CI enforces an initial JavaScript/CSS budget and scans the browser bundle for server-only credential patterns.
+- **Deployment image:** Docker build and container health are verified in CI; the container runs as the non-root `node` user.
+
+### Latest verified quality gate
+
+- Run #243 passed the responsive browser journey and the five viewport widths.
+- Run #267 passed Firestore cross-account read isolation and denial of browser asset-registry writes.
+- Run #268 passed the Gemini API authentication and missing-provider checks.
+- Run #291 passed TypeScript validation, schema/unit tests, dependency audit, production build, initial asset budgets, browser secret scan, Docker image build, non-root container health check and Firebase emulator-backed browser tests. The emulator browser flow also reserves an asset transactionally and verifies the storage quota rejects an over-limit upload.
+
+### Production verification still outstanding
+
+- A real private R2 bucket has not yet been exercised in this verification session. The opt-in integration test now verifies signed PUT/HEAD/GET/DELETE when restricted R2 credentials are deliberately supplied.
+- Production Firebase project settings, Firestore rules deployment, Cloud Run service identity/IAM and live project persistence still require the actual provisioned project.
+- Gemini's provider boundary is tested, but a real provider call requires a configured server-side key. An opt-in provider smoke test is available.
+- Cloud Run has a documented deployment template and a verified container, but no live service deployment has been performed.
+- Pending R2 upload cleanup is currently lazy (on the owner's next upload attempt); a scheduled global sweep remains a post-deployment task.
+- Accessibility and performance checks are automated but do not replace a deployed-origin audit with real devices, assistive technology and production network conditions.
+
+Do not interpret passing emulator/CI checks as evidence that external production resources are configured. Keep those gates open until the real provider and deployment tests have been executed.
