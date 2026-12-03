@@ -546,6 +546,7 @@ export default function App() {
           throw new Error('This browser cannot mix voice-note audio into a video export.');
         }
         audioContext = new AudioContext();
+        const audioContextReady = audioContext.resume();
         for (const entry of audioSchedule) {
           const sourceUrl = entry.audioUrl.startsWith('users/') ? assetUrls[entry.audioUrl] : entry.audioUrl;
           if (!sourceUrl) throw new Error('Wait for all voice notes to finish loading before exporting.');
@@ -554,7 +555,7 @@ export default function App() {
           const buffer = await audioContext.decodeAudioData(await response.arrayBuffer());
           decodedAudio.push({ buffer, startMs: entry.startMs });
         }
-        await audioContext.resume();
+        await audioContextReady;
       }
 
       await waitForPaint();
@@ -577,7 +578,7 @@ export default function App() {
         stream = canvasStream;
       }
 
-      recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 4_000_000 });
+      recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 4_000_000, audioBitsPerSecond: 128_000 });
       const chunks: Blob[] = [];
       const completed = new Promise<Blob>((resolve, reject) => {
         recorder!.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
