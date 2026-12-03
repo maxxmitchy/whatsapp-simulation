@@ -61,6 +61,7 @@ export default function App() {
   const [webmProgress, setWebmProgress] = useState(0);
   const [webmUrl, setWebmUrl] = useState<string | null>(null);
   const phoneRef = useRef<HTMLDivElement>(null);
+  const phoneMessagesRef = useRef<HTMLDivElement>(null);
   const [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
   const toastTimer = useRef<number | undefined>(undefined);
   const saveSequence = useRef(0);
@@ -204,6 +205,11 @@ export default function App() {
   }, [chat.state.messages, firebaseSession, assetUrls]);
 
   useEffect(() => { if (projects.length) localStorage.setItem(STORAGE_KEY, JSON.stringify(projects)); }, [projects]);
+  useEffect(() => {
+    const container = phoneMessagesRef.current;
+    if (container) container.scrollTop = container.scrollHeight;
+  }, [visibleCount, chat.state.messages]);
+
   useEffect(() => {
     if (!playing) return;
     if (visibleCount >= chat.state.messages.length) { setPlaying(false); return; }
@@ -473,7 +479,7 @@ export default function App() {
               <div className="field"><label>MESSAGE DELAY · {(selected.delayMs / 1000).toFixed(1)}s</label><input type="range" min="1000" max="12000" step="500" value={selected.delayMs} onChange={event => updateSelected({ delayMs: Number(event.target.value) })}/></div>
             </div>}
           </div></section>
-          <section className="preview-column"><div className="preview-label"><div><b>Live preview</b><span>Updates as you edit</span></div><span className="live-dot">● LIVE</span></div><div className="phone-stage"><div className="phone" ref={phoneRef}><div className="phone-top"><div className="notch"/></div><div className="chat-head"><div className="contact" style={{ background: personB.avatarColor }}>{initials(personB.name)}</div><div><b>{personB.name}</b><small>online</small></div><div className="chat-head-actions">⌕　⋮</div></div><div className="chat-body"><div className="chat-date">TODAY</div>{shown.map(message => <div key={message.id} className={`chat-bubble ${message.sender === 'A' ? 'mine' : 'theirs'}`}>{message.text}{message.imageUrl && (message.imageUrl.startsWith('users/') ? (assetUrls[message.imageUrl] ? <img className="chat-image" crossOrigin="anonymous" src={assetUrls[message.imageUrl]} alt="Shared conversation media"/> : <span className="image-loading">Loading image…</span>) : <img className="chat-image" crossOrigin="anonymous" src={message.imageUrl} alt="Shared conversation media"/>)}<small>{message.timestamp} {message.sender === 'A' ? <CheckCheck size={9}/> : null}</small></div>)}{!chat.state.messages.length && <div className="phone-empty">Your conversation will appear here as you create it.</div>}</div><div className="chat-input"><span>Message</span><i><Send size={10}/></i></div></div></div>
+          <section className="preview-column"><div className="preview-label"><div><b>Live preview</b><span>Updates as you edit</span></div><span className="live-dot">● LIVE</span></div><div className="phone-stage"><div className="phone" ref={phoneRef}><div className="phone-top"><div className="notch"/></div><div className="chat-head"><div className="contact" style={{ background: personB.avatarColor }}>{initials(personB.name)}</div><div><b>{personB.name}</b><small>online</small></div><div className="chat-head-actions">⌕　⋮</div></div><div className="chat-body" ref={phoneMessagesRef}><div className="chat-date">TODAY</div>{shown.map(message => <div key={message.id} className={`chat-bubble ${message.sender === 'A' ? 'mine' : 'theirs'}`}>{message.text}{message.imageUrl && (message.imageUrl.startsWith('users/') ? (assetUrls[message.imageUrl] ? <img className="chat-image" crossOrigin="anonymous" src={assetUrls[message.imageUrl]} alt="Shared conversation media"/> : <span className="image-loading">Loading image…</span>) : <img className="chat-image" crossOrigin="anonymous" src={message.imageUrl} alt="Shared conversation media"/>)}<small>{message.timestamp} {message.sender === 'A' ? <CheckCheck size={9}/> : null}</small></div>)}{!chat.state.messages.length && <div className="phone-empty">Your conversation will appear here as you create it.</div>}</div><div className="chat-input"><span>Message</span><i><Send size={10}/></i></div></div></div>
             <div className="preview-controls"><button onClick={() => { setPlaying(false); setVisibleCount(0); notify('Preview restarted'); }}><RotateCcw size={13}/> Restart</button><button className="play" onClick={() => { if (!playing) { if (visibleCount >= chat.state.messages.length) setVisibleCount(0); setPlaying(true); } else setPlaying(false); }}>{playing ? <Pause size={13}/> : <Play size={13}/>} {playing ? 'Pause' : 'Preview'}</button><button onClick={() => setSpeed(current => current === 1 ? 1.5 : current === 1.5 ? 2 : 1)}>{speed}×</button></div><div className="preview-foot"><span>Preview · {chat.state.messages.length} messages</span><span>Simulation mode</span></div>
           </section>
           <section className="panel right-panel"><div className="panel-head"><div><b>Story settings</b><small>Shape the look and feel</small></div><Settings2 size={16}/></div><div className="panel-content">
