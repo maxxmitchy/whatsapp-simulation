@@ -151,3 +151,4 @@ button,a,input,textarea,select{min-width:0}
   .modal{margin:0 auto}
   .sidebar.sidebar-open{overflow-y:auto;overscroll-behavior:contain}
 }
+@media(max-width:650px){.mobile-nav-backdrop{position:fixed;inset:0 0 60px;border:0;padding:0;background:#10251e66;z-index:9;cursor:pointer}.sidebar.sidebar-open{z-index:10}}
