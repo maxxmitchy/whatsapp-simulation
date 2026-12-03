@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { GoogleAuth } from 'google-auth-library';
 
 type FirestoreFields = Record<string, unknown>;
 type AssetStatus = 'pending' | 'ready';
@@ -40,14 +41,21 @@ function assetPath(uid: string, assetId: string) {
   return userPath(uid) + '/assets/' + encodeURIComponent(assetId);
 }
 
-function authHeaders(idToken: string) {
-  return { Authorization: 'Bearer ' + idToken, 'Content-Type': 'application/json' };
+const googleAuth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/datastore'] });
+
+async function firestoreAuthorization() {
+  if (process.env.FIRESTORE_EMULATOR_HOST && process.env.NODE_ENV !== 'production') return 'Bearer owner';
+  const client = await googleAuth.getClient();
+  const token = await client.getAccessToken();
+  if (!token.token) throw new Error('FIRESTORE_SERVICE_IDENTITY_UNAVAILABLE');
+  return 'Bearer ' + token.token;
 }
 
-async function firestoreRequest<T>(idToken: string, path: string, init: RequestInit = {}): Promise<T> {
+async function firestoreRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const authorization = await firestoreAuthorization();
   const response = await fetch(firestoreBase() + path, {
     ...init,
-    headers: { ...authHeaders(idToken), ...init.headers },
+    headers: { Authorization: authorization, 'Content-Type': 'application/json', ...init.headers },
   });
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as { error?: { message?: string; status?: string } };
@@ -92,9 +100,9 @@ export function createAssetId() {
   return randomUUID();
 }
 
-export async function getAsset(idToken: string, uid: string, assetId: string): Promise<AssetRecord | null> {
+export async function getAsset(uid: string, assetId: string): Promise<AssetRecord | null> {
   try {
-    const document = await firestoreRequest<FirestoreDocument>(idToken, assetPath(uid, assetId));
+    const document = await firestoreRequest<FirestoreDocument>(assetPath(uid, assetId));
     return decodeAsset(document);
   } catch (error) {
     if (error instanceof Error && (error as Error & { status?: number }).status === 404) return null;
@@ -102,7 +110,7 @@ export async function getAsset(idToken: string, uid: string, assetId: string): P
   }
 }
 
-export async function listAssets(idToken: string, uid: string): Promise<AssetRecord[]> {
+export async function listAssets(uid: string): Promise<AssetRecord[]> {
   let pageToken: string | undefined;
   let pages = 0;
   const assets: AssetRecord[] = [];
@@ -110,7 +118,7 @@ export async function listAssets(idToken: string, uid: string): Promise<AssetRec
     const params = new URLSearchParams({ pageSize: '1000' });
     if (pageToken) params.set('pageToken', pageToken);
     const result = await firestoreRequest<{ documents?: FirestoreDocument[]; nextPageToken?: string }>(
-      idToken, userPath(uid) + '/assets?' + params.toString(),
+      userPath(uid) + '/assets?' + params.toString(),
     );
     assets.push(...(result.documents ?? []).flatMap(document => {
       const asset = decodeAsset(document);
@@ -124,18 +132,17 @@ export async function listAssets(idToken: string, uid: string): Promise<AssetRec
 }
 
 export async function createAssetReservation(
-  idToken: string,
   asset: AssetRecord,
   quotaBytes: number,
 ): Promise<{ created: boolean; usedBytes: number }> {
   const base = firestoreBase();
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const started = await firestoreRequest<{ transaction: string }>(idToken, ':beginTransaction', {
+    const started = await firestoreRequest<{ transaction: string }>(':beginTransaction', {
       method: 'POST', body: JSON.stringify({ options: { readWrite: {} } }),
     });
     try {
       const query = await firestoreRequest<Array<{ document?: FirestoreDocument }>>(
-        idToken, userPath(asset.ownerUid) + ':runQuery',
+        userPath(asset.ownerUid) + ':runQuery',
         {
           method: 'POST',
           body: JSON.stringify({
@@ -151,11 +158,11 @@ export async function createAssetReservation(
       });
       const usedBytes = records.reduce((total, record) => total + (record.status === 'pending' || record.status === 'ready' ? record.byteSize : 0), 0);
       if (usedBytes + asset.byteSize > quotaBytes) {
-        await firestoreRequest(idToken, ':rollback', { method: 'POST', body: JSON.stringify({ transaction: started.transaction }) }).catch(() => undefined);
+        await firestoreRequest(':rollback', { method: 'POST', body: JSON.stringify({ transaction: started.transaction }) }).catch(() => undefined);
         return { created: false, usedBytes };
       }
       const name = 'projects/' + projectId() + '/databases/(default)/documents' + assetPath(asset.ownerUid, asset.id);
-      await firestoreRequest(idToken, ':commit', {
+      await firestoreRequest(':commit', {
         method: 'POST',
         body: JSON.stringify({
           transaction: started.transaction,
@@ -164,7 +171,7 @@ export async function createAssetReservation(
       });
       return { created: true, usedBytes };
     } catch (error) {
-      await firestoreRequest(idToken, ':rollback', { method: 'POST', body: JSON.stringify({ transaction: started.transaction }) }).catch(() => undefined);
+      await firestoreRequest(':rollback', { method: 'POST', body: JSON.stringify({ transaction: started.transaction }) }).catch(() => undefined);
       const status = error instanceof Error ? (error as Error & { status?: number }).status : undefined;
       if (status === 409 && attempt < 2) continue;
       throw error;
@@ -173,18 +180,18 @@ export async function createAssetReservation(
   throw new Error('ASSET_QUOTA_RESERVATION_CONFLICT');
 }
 
-export async function saveAsset(idToken: string, asset: AssetRecord): Promise<void> {
+export async function saveAsset(asset: AssetRecord): Promise<void> {
   const name = 'projects/' + projectId() + '/databases/(default)/documents' + assetPath(asset.ownerUid, asset.id);
-  await firestoreRequest(idToken, assetPath(asset.ownerUid, asset.id), {
+  await firestoreRequest(assetPath(asset.ownerUid, asset.id), {
     method: 'PATCH', body: JSON.stringify({ name, fields: encodeAsset(asset) }),
   });
 }
 
-export async function deleteAssetRecord(idToken: string, uid: string, assetId: string): Promise<void> {
-  await firestoreRequest(idToken, assetPath(uid, assetId), { method: 'DELETE' });
+export async function deleteAssetRecord(uid: string, assetId: string): Promise<void> {
+  await firestoreRequest(assetPath(uid, assetId), { method: 'DELETE' });
 }
 
-export async function listProjectPayloads(idToken: string, uid: string): Promise<Array<{ id: string; payloadJson: string }>> {
+export async function listProjectPayloads(uid: string): Promise<Array<{ id: string; payloadJson: string }>> {
   let pageToken: string | undefined;
   let pages = 0;
   const projects: Array<{ id: string; payloadJson: string }> = [];
@@ -192,7 +199,7 @@ export async function listProjectPayloads(idToken: string, uid: string): Promise
     const params = new URLSearchParams({ pageSize: '1000' });
     if (pageToken) params.set('pageToken', pageToken);
     const result = await firestoreRequest<{ documents?: FirestoreDocument[]; nextPageToken?: string }>(
-      idToken, userPath(uid) + '/projects?' + params.toString(),
+      userPath(uid) + '/projects?' + params.toString(),
     );
     for (const document of result.documents ?? []) {
       const id = document.name.split('/').pop();
