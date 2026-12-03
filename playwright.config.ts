@@ -18,10 +18,18 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     },
   ],
-  webServer: {
-    command: 'npm run dev -- --host 127.0.0.1 --port 4173 --strictPort',
-    url: 'http://127.0.0.1:4173',
-    reuseExistingServer: !process.env.CI,
-    timeout: 30_000,
-  },
+  webServer: [
+    ...(process.env.PLAYWRIGHT_FIREBASE_EMULATOR === 'true' ? [{
+      command: 'npm run server:dev',
+      url: 'http://127.0.0.1:8080/healthz',
+      reuseExistingServer: !process.env.CI,
+      timeout: 30_000,
+    }] : []),
+    {
+      command: 'npm run dev -- --host 127.0.0.1 --port 4173 --strictPort',
+      url: 'http://127.0.0.1:4173',
+      reuseExistingServer: !process.env.CI,
+      timeout: 30_000,
+    },
+  ],
 });

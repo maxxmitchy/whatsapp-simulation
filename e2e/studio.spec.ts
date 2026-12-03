@@ -223,3 +223,49 @@ test('filters the media library and reuses a PDF in another message', async ({ p
   const reusedAttachment = page.locator('.phone .chat-bubble').filter({ hasText: 'Second message for the same file.' }).locator('.chat-file');
   await expect(reusedAttachment).toContainText('reusable-brief.pdf');
 });
+
+
+test('authenticates and restores cloud projects through Firebase emulators', async ({ page }) => {
+  test.skip(process.env.PLAYWRIGHT_FIREBASE_EMULATOR !== 'true', 'Requires the Firebase Auth and Firestore emulators.');
+
+  await page.goto('/');
+  await page.getByRole('button', { name: /My projects/ }).click();
+  await page.getByText('The London offer', { exact: true }).click();
+  await page.getByRole('textbox', { name: 'Project title' }).fill('Firebase emulator round-trip');
+
+  await page.getByRole('button', { name: /My workspace/ }).click();
+  await page.getByRole('button', { name: 'New here? Create an account' }).click();
+  const email = 'studio-' + Date.now() + '@example.com';
+  await page.locator('.auth-modal input[type="email"]').fill(email);
+  await page.locator('.auth-modal input[type="password"]').fill('StudioTestPass123!');
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+
+  await expect(page.getByText('Your local projects are now backed up to Firebase.')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(email)).toBeVisible();
+
+  const apiAuth = await page.evaluate(async () => {
+    const session = JSON.parse(sessionStorage.getItem('conversation-studio.firebase-session.v1') || 'null');
+    if (!session?.idToken) throw new Error('Firebase session was not stored.');
+    const response = await fetch('/api/assets/upload-url', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + session.idToken,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ filename: 'auth-check.pdf', mimeType: 'application/pdf', size: 100 }),
+    });
+    return { status: response.status, body: await response.json() };
+  });
+  expect(apiAuth.status).toBe(503);
+  expect(apiAuth.body.error).toBe('R2_NOT_CONFIGURED');
+
+  await page.evaluate(() => {
+    const session = JSON.parse(sessionStorage.getItem('conversation-studio.firebase-session.v1') || 'null');
+    if (session?.uid) localStorage.removeItem('conversation-studio.projects.user.' + session.uid + '.v2');
+    localStorage.removeItem('conversation-studio.projects.local.v2');
+  });
+  await page.reload();
+  await expect(page.getByText('Local and cloud projects have been safely combined.')).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: /My projects/ }).click();
+  await expect(page.getByText('Firebase emulator round-trip', { exact: true })).toBeVisible();
+});

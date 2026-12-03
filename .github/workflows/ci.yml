@@ -47,10 +47,27 @@ jobs:
         run: npm test
       - name: Production build
         run: npm run build
+      - name: Set up Java for Firebase emulators
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
       - name: Install Chromium for browser tests
         run: npx playwright install chromium
-      - name: Browser end-to-end tests
-        run: npm run test:e2e
+      - name: Browser end-to-end tests with Firebase emulators
+        env:
+          PLAYWRIGHT_FIREBASE_EMULATOR: 'true'
+          NODE_ENV: test
+          PORT: '8080'
+          FIREBASE_PROJECT_ID: demo-conversation-studio
+          FIREBASE_WEB_API_KEY: demo-api-key
+          FIREBASE_AUTH_EMULATOR_HOST: 127.0.0.1:9099
+          ALLOWED_ORIGINS: http://127.0.0.1:4173
+          VITE_FIREBASE_API_KEY: demo-api-key
+          VITE_FIREBASE_PROJECT_ID: demo-conversation-studio
+          VITE_FIREBASE_AUTH_EMULATOR_URL: http://127.0.0.1:9099
+          VITE_FIRESTORE_EMULATOR_URL: http://127.0.0.1:8085
+        run: npx --yes firebase-tools emulators:exec --project demo-conversation-studio --only auth,firestore "npm run test:e2e"
       - name: Upload browser test diagnostics
         if: always()
         uses: actions/upload-artifact@v4
