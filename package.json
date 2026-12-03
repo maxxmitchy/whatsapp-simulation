@@ -11,7 +11,7 @@
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test src/lib/projectSchema.test.ts server/r2.test.ts",
-    "start": "tsx server/index.ts",
+    "start": "tsx server/start.ts",
     "server:dev": "tsx watch server/index.ts"
   },
   "dependencies": {
