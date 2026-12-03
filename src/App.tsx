@@ -313,6 +313,7 @@ export default function App() {
           ? resolve(new Blob(chunks, { type: mimeType }))
           : reject(new Error('The video recorder produced no data.'));
       });
+      void completed.catch(() => undefined);
       recorder.start(250);
       await new Promise(resolve => window.setTimeout(resolve, 450));
 
