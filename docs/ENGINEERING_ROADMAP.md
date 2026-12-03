@@ -227,3 +227,13 @@
 - [ ] Re-run the full browser suite and verify GIF generation completes within the test budget.
 - [x] Dependency-remediation run #12 reconciled `package.json` and `package-lock.json`; `npm ci`, TypeScript, Node tests, production build and zero-vulnerability audit passed.
 - [ ] Confirm the full CI/browser suite on the post-remediation main commit before marking animated GIF complete.
+
+## Progress update — 2026-12-03 (full GIF browser verification)
+
+- [x] Normal `main` CI completed on `d577ce3edf44cbb57db6d9fe5387fdba47fed099` (run #235).
+- [x] GitHub Actions run #235 passed dependency audit enforcement, TypeScript validation, project schema tests, production build and the Firebase-emulator-backed Chromium/Playwright suite.
+- [x] The browser suite completed after the GIF encoder ESM/CJS interop correction and reduced frame/palette workload; the GIF export workstream is now verified by CI rather than remaining pending.
+- [x] Updated CI concurrency to isolate runs by commit SHA and allow each main commit's verification to finish without cancelling an earlier commit.
+- [ ] Next: complete the R2 asset lifecycle design and implementation (owner-scoped asset registry, reference-aware deletion, quota accounting and lifecycle cleanup) before enabling destructive object deletion.
+- [ ] Configure and verify a real private R2 bucket, production CORS, signed upload/download and Firebase production rules; emulator coverage is not a substitute for provider integration.
+- [ ] Continue launch-readiness work: durable shared usage limits, accessibility, performance, recovery and Cloud Run deployment verification.
