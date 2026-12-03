@@ -204,14 +204,12 @@ function collectAssetKeys(value: unknown, uid: string, keys: Set<string>): void 
   }
 }
 
-async function reconcileCloudAssetReferences(session: FirebaseSession, projectId: string, state: ChatState): Promise<void> {
-  const objectKeys = new Set<string>();
-  collectAssetKeys(state, session.uid, objectKeys);
+async function reconcileCloudAssetReferences(session: FirebaseSession, projectId: string, objectKeys: string[]): Promise<void> {
   const token = await getFreshIdToken(session);
   const response = await fetch('/api/assets/reconcile', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ projectId, objectKeys: [...objectKeys] }),
+    body: JSON.stringify({ projectId, objectKeys }),
   });
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as { message?: string; error?: string };
@@ -224,7 +222,9 @@ async function writeCloudProject(session: FirebaseSession, project: CloudProject
   if (new Blob([payloadJson]).size > MAX_DOCUMENT_BYTES) {
     throw new Error('This project is too large for Firestore. Upload media to cloud storage before saving it.');
   }
-  await reconcileCloudAssetReferences(session, project.id, project.state);
+  const assetKeys = new Set<string>();
+  collectAssetKeys(project.state, session.uid, assetKeys);
+  await reconcileCloudAssetReferences(session, project.id, [...assetKeys]);
   const now = new Date().toISOString();
   const fields = {
     ownerUid: { stringValue: session.uid },
@@ -257,5 +257,5 @@ export function saveCloudProject(session: FirebaseSession, project: CloudProject
 
 export async function deleteCloudProject(session: FirebaseSession, projectId: string): Promise<void> {
   await firestoreFetch(session, documentsUrl(session, `/${encodeURIComponent(projectId)}`), { method: 'DELETE' });
-  await reconcileCloudAssetReferences(session, projectId, { config: { personA: { name: '', avatar: '', avatarColor: '#000000' }, personB: { name: '', avatar: '', avatarColor: '#000000' }, platform: 'whatsapp' }, messages: [] });
+  await reconcileCloudAssetReferences(session, projectId, []);
 }
