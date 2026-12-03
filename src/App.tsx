@@ -9,7 +9,7 @@ import { TEMPLATES } from './lib/templates';
 import { authenticateWithFirebase, clearFirebaseSession, deleteCloudProject, listCloudProjects, restoreFirebaseSession, saveCloudProject } from './services/firebaseRest';
 import type { FirebaseSession } from './services/firebaseRest';
 import { generateConversationDraft } from './services/aiService';
-import { getR2DownloadUrl, uploadImageToR2 } from './services/r2Service';
+import { getR2DownloadUrl, uploadImageToR2, uploadMediaToR2 } from './services/r2Service';
 import './studio.css';
 
 type Project = { id: string; title: string; state: ChatState; updatedAt: string };
@@ -60,6 +60,9 @@ export default function App() {
   const importRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [uploadBusy, setUploadBusy] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recordingStreamRef = useRef<MediaStream | null>(null);
   const [webmBusy, setWebmBusy] = useState(false);
   const [webmProgress, setWebmProgress] = useState(0);
   const [webmUrl, setWebmUrl] = useState<string | null>(null);
@@ -74,14 +77,24 @@ export default function App() {
   const personB = chat.state.config.personB;
   const filtered = useMemo(() => projects.filter(project => project.title.toLowerCase().includes(search.toLowerCase())), [projects, search]);
   const libraryAssets = useMemo(() => projects.flatMap(project => project.state.messages.flatMap(message => {
-    if (!message.imageUrl) return [];
-    return [{
-      id: project.id + ':' + message.id,
+    const assets: { id: string; projectId: string; projectTitle: string; key: string; description: string; kind: 'image' | 'audio' }[] = [];
+    if (message.imageUrl) assets.push({
+      id: project.id + ':' + message.id + ':image',
       projectId: project.id,
       projectTitle: project.title,
       key: message.imageUrl,
       description: message.text || 'Conversation image',
-    }];
+      kind: 'image',
+    });
+    if (message.audioUrl) assets.push({
+      id: project.id + ':' + message.id + ':audio',
+      projectId: project.id,
+      projectTitle: project.title,
+      key: message.audioUrl,
+      description: message.text || 'Voice note',
+      kind: 'audio',
+    });
+    return assets;
   })), [projects]);
   const timeline = useMemo(() => buildConversationTimeline(chat.state.messages, speed), [chat.state.messages, speed]);
   const notify = (message: string) => { setToast(message); if (toastTimer.current) clearTimeout(toastTimer.current); toastTimer.current = window.setTimeout(() => setToast(''), 2300); };
@@ -210,13 +223,23 @@ export default function App() {
   }, [chat.state, activeId, firebaseSession, hydrated, cloudReady, active?.title]);
 
   useEffect(() => () => { if (webmUrl) URL.revokeObjectURL(webmUrl); }, [webmUrl]);
+  useEffect(() => () => {
+    const recorder = recorderRef.current;
+    if (recorder) {
+      recorder.onstop = null;
+      if (recorder.state !== 'inactive') recorder.stop();
+    }
+    recordingStreamRef.current?.getTracks().forEach(track => track.stop());
+  }, []);
 
   useEffect(() => {
     if (!firebaseSession) return;
     const ownerPrefix = 'users/' + firebaseSession.uid + '/';
     const keys: string[] = Array.from(new Set<string>(projects.flatMap(project => project.state.messages.flatMap(message => {
-      const key = message.imageUrl;
-      return key?.startsWith(ownerPrefix) ? [key] : [];
+      const keys: string[] = [];
+      if (message.imageUrl?.startsWith(ownerPrefix)) keys.push(message.imageUrl);
+      if (message.audioUrl?.startsWith(ownerPrefix)) keys.push(message.audioUrl);
+      return keys;
     }))));
     const missing: string[] = keys.filter(key => !assetUrls[key]);
     if (!missing.length) return;
@@ -355,6 +378,73 @@ export default function App() {
       notify(error instanceof Error ? error.message : 'Image upload failed.');
     } finally {
       setUploadBusy(false);
+    }
+  };
+
+  const stopVoiceRecording = () => {
+    const recorder = recorderRef.current;
+    if (recorder && recorder.state !== 'inactive') recorder.stop();
+  };
+
+  const startVoiceRecording = async () => {
+    if (!selected) { notify('Select a message before recording a voice note.'); return; }
+    if (!firebaseSession) {
+      setAuthError('Sign in to save voice notes to your private media library.');
+      setAuthOpen(true);
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      notify('Voice recording is not supported in this browser.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm', 'audio/ogg', 'audio/mp4']
+        .find(type => MediaRecorder.isTypeSupported(type));
+      if (!mimeType) {
+        stream.getTracks().forEach(track => track.stop());
+        notify('This browser does not support a compatible voice recording format.');
+        return;
+      }
+      const recorder = new MediaRecorder(stream, { mimeType });
+      const chunks: BlobPart[] = [];
+      const targetMessageId = selected.id;
+      const startedAt = Date.now();
+      recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+      recorder.onerror = () => notify('Voice recording failed. Please try again.');
+      recorder.onstop = async () => {
+        stream.getTracks().forEach(track => track.stop());
+        recordingStreamRef.current = null;
+        recorderRef.current = null;
+        setRecording(false);
+        if (!chunks.length) { notify('No audio was captured. Try recording again.'); return; }
+        setUploadBusy(true);
+        try {
+          const normalizedType = recorder.mimeType.split(';')[0] || 'audio/webm';
+          const extension = normalizedType === 'audio/ogg' ? 'ogg' : normalizedType === 'audio/mp4' ? 'm4a' : 'webm';
+          const blob = new Blob(chunks, { type: normalizedType });
+          const file = new File([blob], 'voice-note-' + Date.now() + '.' + extension, { type: normalizedType });
+          const objectKey = await uploadMediaToR2(file, firebaseSession);
+          chat.updateMessage(targetMessageId, {
+            audioUrl: objectKey,
+            duration: Math.max(1, Math.round((Date.now() - startedAt) / 1000)),
+          });
+          notify('Voice note saved to your media library.');
+        } catch (error) {
+          notify(error instanceof Error ? error.message : 'Voice note upload failed.');
+        } finally {
+          setUploadBusy(false);
+        }
+      };
+      recorderRef.current = recorder;
+      recordingStreamRef.current = stream;
+      recorder.start(250);
+      setRecording(true);
+      notify('Recording started. Stop when your voice note is ready.');
+    } catch (error) {
+      recordingStreamRef.current?.getTracks().forEach(track => track.stop());
+      recordingStreamRef.current = null;
+      notify(error instanceof Error ? error.message : 'Microphone access was not available.');
     }
   };
 
@@ -562,8 +652,8 @@ export default function App() {
             {libraryAssets.length ? <div className="asset-grid">{libraryAssets.map(asset => {
               const source = asset.key.startsWith('users/') ? assetUrls[asset.key] : asset.key;
               return <article className="asset-card" key={asset.id}>
-                <div className="asset-preview">{source ? <img src={source} alt={asset.description} loading="lazy"/> : <div className="asset-placeholder"><ImagePlus size={22}/><span>{firebaseSession ? 'Loading private image…' : 'Sign in to load private media'}</span></div>}</div>
-                <div className="asset-card-body"><b>{asset.projectTitle}</b><span>{asset.description}</span><button className="btn" onClick={() => { const project = projects.find(item => item.id === asset.projectId); if (project) openProject(project); }}>Open project <ArrowUp size={12}/></button></div>
+                <div className="asset-preview">{source ? (asset.kind === 'audio' ? <audio className="asset-audio" src={source} controls preload="metadata"/> : <img src={source} alt={asset.description} loading="lazy"/>) : <div className="asset-placeholder">{asset.kind === 'audio' ? <Mic size={22}/> : <ImagePlus size={22}/>}<span>{firebaseSession ? 'Loading private media…' : 'Sign in to load private media'}</span></div>}</div>
+                <div className="asset-card-body"><b>{asset.projectTitle}</b><span>{asset.kind === 'audio' ? 'Voice note · ' : 'Image · '}{asset.description}</span><button className="btn" onClick={() => { const project = projects.find(item => item.id === asset.projectId); if (project) openProject(project); }}>Open project <ArrowUp size={12}/></button></div>
               </article>;
             })}</div> : <div className="empty-state"><ImagePlus size={25}/><b>Your asset library is empty</b><span>Images you attach to conversations will appear here, ready to reuse and review.</span><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}>Create a project</button></div>}
           </section>
@@ -599,7 +689,16 @@ export default function App() {
               <div className="field"><label>MESSAGE DELAY · {(selected.delayMs / 1000).toFixed(1)}s</label><input type="range" min="1000" max="12000" step="500" value={selected.delayMs} onChange={event => updateSelected({ delayMs: Number(event.target.value) })}/></div>
             </div>}
           </div></section>
-          <section className="preview-column"><div className="preview-label"><div><b>Live preview</b><span>Updates as you edit</span></div><span className="live-dot">● LIVE</span></div><div className="phone-stage"><div className={`phone platform-${chat.state.config.platform}`} ref={phoneRef}><div className="phone-top"><div className="notch"/></div><div className="chat-head"><div className="contact" style={{ background: personB.avatarColor }}>{initials(personB.name)}</div><div><b>{personB.name}</b><small>online</small></div><div className="chat-head-actions">⌕　⋮</div></div><div className="chat-body" ref={phoneMessagesRef}><div className="chat-date">TODAY</div>{shown.map(message => <div key={message.id} className={`chat-bubble ${message.sender === 'A' ? 'mine' : 'theirs'}`}>{message.text}{message.imageUrl && (message.imageUrl.startsWith('users/') ? (assetUrls[message.imageUrl] ? <img className="chat-image" crossOrigin="anonymous" src={assetUrls[message.imageUrl]} alt="Shared conversation media"/> : <span className="image-loading">Loading image…</span>) : <img className="chat-image" crossOrigin="anonymous" src={message.imageUrl} alt="Shared conversation media"/>)}<small>{message.timestamp} {message.sender === 'A' ? <CheckCheck size={9}/> : null}</small></div>)}{!chat.state.messages.length && <div className="phone-empty">Your conversation will appear here as you create it.</div>}</div><div className="chat-input"><span>Message</span><i><Send size={10}/></i></div></div></div>
+          <section className="preview-column"><div className="preview-label"><div><b>Live preview</b><span>Updates as you edit</span></div><span className="live-dot">● LIVE</span></div><div className="phone-stage"><div className={`phone platform-${chat.state.config.platform}`} ref={phoneRef}><div className="phone-top"><div className="notch"/></div><div className="chat-head"><div className="contact" style={{ background: personB.avatarColor }}>{initials(personB.name)}</div><div><b>{personB.name}</b><small>online</small></div><div className="chat-head-actions">⌕　⋮</div></div><div className="chat-body" ref={phoneMessagesRef}><div className="chat-date">TODAY</div>{shown.map(message => {
+                const imageSource = message.imageUrl ? (message.imageUrl.startsWith('users/') ? assetUrls[message.imageUrl] : message.imageUrl) : undefined;
+                const audioSource = message.audioUrl ? (message.audioUrl.startsWith('users/') ? assetUrls[message.audioUrl] : message.audioUrl) : undefined;
+                return <div key={message.id} className={`chat-bubble ${message.sender === 'A' ? 'mine' : 'theirs'}`}>
+                  {message.text}
+                  {message.imageUrl && (imageSource ? <img className="chat-image" crossOrigin="anonymous" src={imageSource} alt="Shared conversation media"/> : <span className="image-loading">Loading image…</span>)}
+                  {message.audioUrl && (audioSource ? <audio className="chat-audio" controls preload="none" src={audioSource}/> : <span className="image-loading">Loading voice note…</span>)}
+                  <small>{message.duration ? message.duration + 's · ' : ''}{message.timestamp} {message.sender === 'A' ? <CheckCheck size={9}/> : null}</small>
+                </div>;
+              })}{!chat.state.messages.length && <div className="phone-empty">Your conversation will appear here as you create it.</div>}</div><div className="chat-input"><span>Message</span><i><Send size={10}/></i></div></div></div>
             <div className="preview-controls"><button onClick={() => { setPlaying(false); setVisibleCount(0); notify('Preview restarted'); }}><RotateCcw size={13}/> Restart</button><button className="play" onClick={() => { if (!playing) { if (visibleCount >= chat.state.messages.length) setVisibleCount(0); setPlaying(true); } else setPlaying(false); }}>{playing ? <Pause size={13}/> : <Play size={13}/>} {playing ? 'Pause' : 'Preview'}</button><button onClick={() => setSpeed(current => current === 1 ? 1.5 : current === 1.5 ? 2 : 1)}>{speed}×</button></div><div className="preview-foot"><span>Preview · {chat.state.messages.length} messages</span><span>Simulation mode</span></div>
           </section>
           <section className="panel right-panel"><div className="panel-head"><div><b>Story settings</b><small>Shape the look and feel</small></div><Settings2 size={16}/></div><div className="panel-content">
@@ -608,7 +707,7 @@ export default function App() {
               <div className="avatar-row"><div className="avatar-lg" style={{ background: personB.avatarColor }}>{initials(personB.name)}</div><div className="person-fields"><input aria-label="Participant B name" value={personB.name} onChange={event => chat.updatePerson('personB', { name: event.target.value, avatar: initials(event.target.value) })}/><small>Participant B · Contact</small></div></div>
             </div>
             <div className="style-select-block"><div className="section-head compact"><h2>Messaging style</h2><span>Preview skin</span></div><select aria-label="Messaging style" value={chat.state.config.platform} onChange={event => chat.updateConfig({ platform: event.target.value as ChatState['config']['platform'] })}><option value="whatsapp">WhatsApp</option><option value="instagram">Instagram DM</option><option value="imessage">iMessage</option></select><p>The selected style is reflected in your live preview and exports.</p></div>
-            <div><div className="section-head compact"><h2>Add content</h2></div><div className="tool-grid"><button className="tool" onClick={() => { if (!selected) notify('Select a message first.'); else if (!firebaseSession) { setAuthError('Sign in to upload images to your private R2 media library.'); setAuthOpen(true); } else imageInputRef.current?.click(); }} disabled={uploadBusy}><ImagePlus/><b>{uploadBusy ? 'Uploading…' : 'Image'}</b><small>Private R2 media</small></button><button className="tool" onClick={() => notify('Voice note uploads are coming with media storage.')}><Mic/><b>Voice note</b><small>Audio message</small></button><button className="tool" onClick={() => selected && updateSelected({ reaction: '❤️' })}><Smile/><b>Reaction</b><small>Emoji response</small></button><button className="tool" onClick={() => notify('File attachments will use secure R2 uploads.')}><Film/><b>Attachment</b><small>Shared file</small></button></div></div>
+            <div><div className="section-head compact"><h2>Add content</h2></div><div className="tool-grid"><button className="tool" onClick={() => { if (!selected) notify('Select a message first.'); else if (!firebaseSession) { setAuthError('Sign in to upload images to your private R2 media library.'); setAuthOpen(true); } else imageInputRef.current?.click(); }} disabled={uploadBusy}><ImagePlus/><b>{uploadBusy ? 'Uploading…' : 'Image'}</b><small>Private R2 media</small></button><button className={recording ? 'tool recording' : 'tool'} onClick={() => recording ? stopVoiceRecording() : void startVoiceRecording()} disabled={uploadBusy}><Mic/><b>{recording ? 'Stop recording' : uploadBusy ? 'Saving media…' : 'Voice note'}</b><small>{recording ? 'Tap to stop and upload' : 'Record an audio message'}</small></button><button className="tool" onClick={() => selected && updateSelected({ reaction: '❤️' })}><Smile/><b>Reaction</b><small>Emoji response</small></button><button className="tool" onClick={() => notify('File attachments will use secure R2 uploads.')}><Film/><b>Attachment</b><small>Shared file</small></button></div></div>
             <div><div className="section-head compact"><h2>Export settings</h2></div><div className="field"><label>OUTPUT FORMAT</label><select defaultValue="png"><option value="png">PNG image</option><option value="webm" disabled>WebM video · In progress</option><option value="gif" disabled>Animated GIF · Coming soon</option></select></div><div className="field"><label>CANVAS</label><select defaultValue="9:16"><option>9:16 · Vertical</option><option>1:1 · Square</option><option>16:9 · Landscape</option></select></div><div className="export-actions"><button className="btn primary export-button" onClick={exportPng} disabled={webmBusy}><FileImage size={14}/> Export PNG</button><button className="btn export-button" onClick={() => void exportWebm()} disabled={webmBusy || uploadBusy}>{webmBusy ? 'Rendering ' + webmProgress + '%' : <><Film size={14}/> Export WebM</>}</button></div>{webmBusy && <div className="export-progress"><span style={{ width: webmProgress + '%' }}/></div>}{webmUrl && <div className="video-export-result"><video src={webmUrl} controls/><a className="btn" href={webmUrl} download={(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.webm'}><Download size={13}/> Download WebM</a></div>}<div className="hint">This project is a fictional simulation. Keep the simulation context clear when sharing.</div></div>
           </div></section>
         </div>
