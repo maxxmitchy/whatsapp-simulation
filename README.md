@@ -18,7 +18,7 @@ The React application now includes the first implementation of the approved stud
 - Firebase email/password sign-in and Firestore REST project synchronisation.
 - Authenticated server-side Gemini conversation generation with runtime schema validation.
 
-Cloud media uploads to R2, voice generation, WebM rendering, animated GIF export, account recovery and billing are not yet implemented. The application retains a local project copy; Firestore sync failures are surfaced rather than silently discarding local work.
+Private R2 image uploads for JPEG, PNG, WebP and GIF (up to 25 MB per file) are now connected through short-lived owner-scoped signed URLs. Voice generation, audio/video uploads, object lifecycle cleanup, WebM rendering, animated GIF export, account recovery and billing are not yet implemented. The application retains a local project copy; Firestore sync failures are surfaced rather than silently discarding local work.
 
 ## Local development
 
@@ -53,7 +53,7 @@ The initial in-memory rate guard is a per-instance burst limiter, not a durable 
 
 The repository includes a Cloud Run-compatible Dockerfile. Build and deploy only after setting FIREBASE_PROJECT_ID, GEMINI_API_KEY through Secret Manager, and ALLOWED_ORIGINS to the exact production frontend origin.
 
-Cloudflare R2 is the selected object store for media, but the signed upload API and lifecycle controls are still pending. See the Infrastructure Architecture document for provider planning, trust boundaries and free-tier caveats.
+Cloudflare R2 is the private image object store. Configure bucket CORS using docs/R2_CORS_POLICY.json; replace its production-origin placeholder before deployment. Per-user cumulative quotas, asset registry and lifecycle cleanup remain pending. See the Infrastructure Architecture document for provider planning, trust boundaries and free-tier caveats.
 
 ## Quality gates
 
