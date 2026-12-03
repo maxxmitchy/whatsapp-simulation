@@ -99,6 +99,8 @@ jobs:
           R2_SECRET_ACCESS_KEY: test-secret-key
           R2_S3_ENDPOINT: https://test-account.r2.cloudflarestorage.com
           R2_USER_STORAGE_QUOTA_BYTES: '100'
+          ASSET_CLEANUP_AUDIENCE: https://cleanup.test
+          ASSET_CLEANUP_INVOKER_EMAIL: cleanup@demo-conversation-studio.iam.gserviceaccount.com
           ALLOWED_ORIGINS: http://127.0.0.1:4173
           VITE_FIREBASE_API_KEY: demo-api-key
           VITE_FIREBASE_PROJECT_ID: demo-conversation-studio
