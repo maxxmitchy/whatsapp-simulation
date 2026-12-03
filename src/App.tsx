@@ -212,7 +212,6 @@ export default function App() {
     const timer = window.setTimeout(() => setVisibleCount(count => Math.min(count + 1, chat.state.messages.length)), messageHoldMs(currentMessage, speed));
     return () => window.clearTimeout(timer);
   }, [playing, visibleCount, speed, chat.state.messages]);
-  useEffect(() => { if (playing && visibleCount >= chat.state.messages.length) setPlaying(false); }, [playing, visibleCount, chat.state.messages.length]);
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
   const openProject = (project: Project) => {
