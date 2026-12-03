@@ -39,3 +39,11 @@ export const ChatStateSchema = z.object({
 });
 
 export type ValidatedChatState = z.infer<typeof ChatStateSchema>;
+
+
+export const ProjectRecordSchema = z.object({
+  id: z.string().min(1).max(128),
+  title: z.string().max(120),
+  state: ChatStateSchema,
+  updatedAt: z.string().min(1).max(40),
+});
