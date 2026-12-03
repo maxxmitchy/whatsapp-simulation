@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { createHash, createHmac } from 'node:crypto';
 import test from 'node:test';
-import { createR2PresignedUrl } from './r2';
+import { createR2PresignedUrl, inspectR2Object } from './r2';
 
 process.env.R2_ACCOUNT_ID = 'test-account';
 process.env.R2_BUCKET_NAME = 'studio-private';
@@ -30,4 +31,52 @@ test('refuses to sign URLs when required R2 credentials are missing', () => {
   delete process.env.R2_SECRET_ACCESS_KEY;
   assert.throws(() => createR2PresignedUrl('GET', 'users/user-123/file.png'), /R2_NOT_CONFIGURED/);
   process.env.R2_SECRET_ACCESS_KEY = previous;
+});
+
+
+test('signs the R2 HEAD verification request with canonical headers in the correct order', async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedUrl = '';
+  let capturedHeaders: Headers | undefined;
+  globalThis.fetch = async (input, init) => {
+    capturedUrl = String(input);
+    capturedHeaders = new Headers(init?.headers);
+    return new Response(null, { status: 200, headers: { 'content-length': '42', 'content-type': 'image/png' } });
+  };
+
+  try {
+    const response = await inspectR2Object('users/user-123/image.png');
+    assert.equal(response.ok, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.ok(capturedHeaders);
+  const url = new URL(capturedUrl);
+  const amzDate = capturedHeaders.get('x-amz-date');
+  assert.ok(amzDate);
+  const shortDate = amzDate.slice(0, 8);
+  const scope = shortDate + '/auto/s3/aws4_request';
+  const payloadHash = 'UNSIGNED-PAYLOAD';
+  const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
+  const canonicalHeaders =
+    'host:' + url.host + '\\n' +
+    'x-amz-content-sha256:' + payloadHash + '\\n' +
+    'x-amz-date:' + amzDate + '\\n';
+  const canonicalRequest =
+    'HEAD\\n' + url.pathname + '\\n\\n' + canonicalHeaders +
+    signedHeaders + '\\n' + payloadHash;
+  const hash = (value: string) => createHash('sha256').update(value).digest('hex');
+  const hmac = (key: Buffer | string, value: string) => createHmac('sha256', key).update(value).digest();
+  const dateKey = hmac('AWS4test-secret-key', shortDate);
+  const regionKey = hmac(dateKey, 'auto');
+  const serviceKey = hmac(regionKey, 's3');
+  const signingKey = hmac(serviceKey, 'aws4_request');
+  const stringToSign = 'AWS4-HMAC-SHA256\\n' + amzDate + '\\n' + scope + '\\n' + hash(canonicalRequest);
+  const expectedSignature = createHmac('sha256', signingKey).update(stringToSign).digest('hex');
+  assert.equal(
+    capturedHeaders.get('authorization'),
+    'AWS4-HMAC-SHA256 Credential=test-access-key/' + scope +
+      ', SignedHeaders=' + signedHeaders + ', Signature=' + expectedSignature
+  );
 });
