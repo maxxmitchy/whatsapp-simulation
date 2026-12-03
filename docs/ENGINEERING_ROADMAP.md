@@ -40,7 +40,7 @@
 - [x] Documented trust boundaries, free-tier caveats, data shape and rollout in `docs/INFRASTRUCTURE_ARCHITECTURE.md`.
 - [x] Ported the first responsive workspace/editor implementation into React on `main`.
 - [ ] Verify the React implementation with CI and browser testing.
-- [ ] Connect Firebase, R2 and the authenticated AI API.
+- [x] Connect Firebase Authentication and Firestore project sync.\n- [x] Add the authenticated Gemini generation API.\n- [ ] Implement Cloudflare R2 signed media uploads and lifecycle controls.
 
 ## First implementation increment — baseline verification
 
