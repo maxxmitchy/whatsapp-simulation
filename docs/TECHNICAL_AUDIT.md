@@ -265,3 +265,10 @@ Run #218 passed at `814524a316013dfdea38c65c2bf1d58ffac377bb`: zero npm vulnerab
 The Firebase emulator browser journey now verifies the sign-out boundary as well as the cloud round trip. After creating an account, persisting a project to Firestore, clearing local/account caches and reloading to restore the cloud project, the test signs out and confirms that the account-only project is no longer visible while the browser-local workspace remains.
 
 Run #220 passed at `0794e7a03d4c83c14ca38a66e853f4768a892d3c`: zero npm vulnerabilities, 29 Node tests, production build and seven Chromium journeys. This verifies account isolation in the emulator/browser environment; it does not certify production identity configuration or a real Firebase project.
+
+
+## Animated GIF export implementation note — 2026-12-03
+
+The app now supports silent animated GIF output. The encoder is loaded dynamically on demand, uses a single shared 256-color palette, writes one frame per conversation message with the timeline's hold duration, and applies the selected output ratio at half the PNG/WebM dimensions. Exports are capped at 60 messages and show progress. Voice-note audio is intentionally excluded; WebM remains the audio-capable output.
+
+The GIF encoder has unit tests for valid GIF headers/trailers, multiple frames, dimension validation and finalization. Dependency remediation run #12 passed TypeScript, Node tests, production build and zero-vulnerability audit with `gifenc@1.0.3`. The normal main-branch CI and Chromium GIF export journey are still pending at this revision.

@@ -18,10 +18,11 @@ The React application now implements the approved Conversation Studio direction:
 - Private Cloudflare R2 uploads for supported images and audio, with owner-scoped signed URLs and server-side content-signature validation.
 - Browser microphone recording and voice-note playback in the conversation preview.
 - PNG and WebM export with 9:16, 1:1 and 16:9 output canvases. WebM export schedules attached voice notes at their corresponding message positions.
+- Silent animated GIF export with the same aspect ratios, timeline-based frame delays and a 60-message safety limit.
 - Authenticated server-side Gemini conversation generation with runtime schema validation.
 - Chromium/Playwright coverage for project creation, editing, persistence, templates, mobile navigation, canvas sizing, WebM export and embedded audio tracks.
 
-The R2 media API accepts supported image, audio and PDF types up to 25 MB per file. PDF attachments are owner-scoped, signature-checked and rendered as links in the conversation and media library. The browser tests use generated WAV/PDF fixtures; real private-bucket upload/download round trips and production CORS configuration remain to be verified. Other generic document formats, video uploads, TTS generation, animated GIF export, account recovery, billing, cumulative storage quotas, asset deletion and object lifecycle cleanup are not yet implemented.
+The R2 media API accepts supported image, audio and PDF types up to 25 MB per file. PDF attachments are owner-scoped, signature-checked and rendered as links in the conversation and media library. The browser tests use generated WAV/PDF fixtures; real private-bucket upload/download round trips and production CORS configuration remain to be verified. Other generic document formats, video uploads, TTS generation, account recovery, billing, cumulative storage quotas, asset deletion and object lifecycle cleanup are not yet implemented. GIF export is silent; WebM remains the audio-capable format.
 
 ## Local development
 

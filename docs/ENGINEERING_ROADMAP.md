@@ -210,3 +210,15 @@
 - [x] Extended the Firebase emulator journey to verify that account-only cloud projects disappear from the visible workspace after sign-out, while the browser-local workspace remains available.
 - [x] Verified the user can sign back into the account later and restore its Firestore projects; sign-out does not merge or expose those account projects in the local workspace.
 - [x] Run #220 passed at `0794e7a03d4c83c14ca38a66e853f4768a892d3c`: zero npm vulnerabilities, 29 Node tests, production build and seven Chromium journeys, including Firebase Auth/Firestore persistence, cache clearing, remote restore and sign-out isolation.
+
+
+## Progress update — 2026-12-03 (animated GIF export)
+
+- [x] Added a dynamically loaded GIF encoder so the GIF library does not increase the initial application bundle.
+- [x] GIF output uses the selected 9:16, 1:1 or 16:9 canvas at a size suited to GIF delivery (540 × 960, 540 × 540 or 960 × 540).
+- [x] Encodes one frame per conversation message with the deterministic timeline delay and a shared palette.
+- [x] GIF exports are explicitly silent; WebM remains the format that includes voice-note audio.
+- [x] Added a 60-message export limit and progress feedback to protect browser memory and responsiveness.
+- [x] Added Node tests for GIF signature/trailer, multiple frames, invalid dimensions and finalization safety.
+- [x] Dependency remediation run #12 reconciled the `gifenc@1.0.3` lockfile, passed TypeScript, all Node tests, production build and a zero-vulnerability audit.
+- [ ] Complete the normal main-branch CI run including the new Chromium GIF export journey and verify the downloaded animation dimensions.
