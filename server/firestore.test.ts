@@ -109,3 +109,45 @@ test('rejects an upload reservation when existing assets would exceed the owner 
   assert.ok(requests.some(url => url.endsWith(':rollback')));
   assert.ok(!requests.some(url => url.endsWith(':commit')));
 });
+
+
+test('retries a conflicting Firestore quota reservation transaction', async () => {
+  process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8085';
+  process.env.FIREBASE_PROJECT_ID = 'demo-conversation-studio';
+  process.env.NODE_ENV = 'test';
+  let transactions = 0;
+  let commits = 0;
+  globalThis.fetch = async input => {
+    const url = String(input);
+    if (url.endsWith(':beginTransaction')) {
+      transactions += 1;
+      return new Response(JSON.stringify({ transaction: 'transaction-' + transactions }), { status: 200 });
+    }
+    if (url.endsWith(':runQuery')) return new Response('[]', { status: 200 });
+    if (url.endsWith(':commit')) {
+      commits += 1;
+      if (commits === 1) {
+        return new Response(JSON.stringify({ error: { status: 'ABORTED', message: 'Transaction conflict' } }), { status: 409 });
+      }
+      return new Response('{}', { status: 200 });
+    }
+    if (url.endsWith(':rollback')) return new Response('{}', { status: 200 });
+    throw new Error('Unexpected Firestore request: ' + url);
+  };
+
+  try {
+    const result = await createAssetReservation(asset('asset-retry', 1024), 4096);
+    assert.deepEqual(result, { created: true, usedBytes: 0 });
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalEmulator === undefined) delete process.env.FIRESTORE_EMULATOR_HOST;
+    else process.env.FIRESTORE_EMULATOR_HOST = originalEmulator;
+    if (originalProject === undefined) delete process.env.FIREBASE_PROJECT_ID;
+    else process.env.FIREBASE_PROJECT_ID = originalProject;
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = originalNodeEnv;
+  }
+
+  assert.equal(transactions, 2);
+  assert.equal(commits, 2);
+});
