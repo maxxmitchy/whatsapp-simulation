@@ -58,6 +58,7 @@ export default function App() {
   const [uploadBusy, setUploadBusy] = useState(false);
   const [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
   const toastTimer = useRef<number | undefined>(undefined);
+  const saveSequence = useRef(0);
   const active = projects.find(project => project.id === activeId);
   const selected = chat.state.messages.find(message => message.id === selectedId) ?? chat.state.messages[0];
   const personA = chat.state.config.personA;
@@ -143,11 +144,13 @@ export default function App() {
     const project = projects.find(item => item.id === activeId);
     if (!project) return;
     const snapshot = { ...project, state: chat.state, updatedAt: new Date().toISOString() };
+    const sequence = ++saveSequence.current;
     setSyncState('saving');
     const timer = window.setTimeout(() => {
       saveCloudProject(firebaseSession, snapshot)
-        .then(() => setSyncState('saved'))
+        .then(() => { if (sequence === saveSequence.current) setSyncState('saved'); })
         .catch(error => {
+          if (sequence !== saveSequence.current) return;
           setSyncState('error');
           notify(error instanceof Error ? error.message : 'Cloud save failed. Your local copy is safe.');
         });
@@ -311,6 +314,7 @@ export default function App() {
     }
   };
   const signOut = () => {
+    saveSequence.current += 1;
     clearFirebaseSession();
     setFirebaseSession(null);
     setCloudReady(false);
