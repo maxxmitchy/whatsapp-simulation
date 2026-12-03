@@ -106,7 +106,8 @@
 - [ ] Verify npm install, typecheck, schema tests and production build in a real runner.
 - [ ] Run browser/mobile, Auth/Firestore emulator, R2 upload, refresh persistence and PNG export tests.
 - [ ] Complete R2 asset registry, storage quotas, deletion and lifecycle cleanup.
-- [x] Add initial browser-side WebM capture alongside PNG export.\n- [ ] Unify preview and export under one deterministic timeline; cross-browser harden WebM.\n- [ ] Implement true animated GIF export.
+- [x] Add initial browser-side WebM capture alongside PNG export.
+- [ ] Unify preview and export under one deterministic timeline; cross-browser harden WebM.\n- [ ] Implement true animated GIF export.
 - [ ] Complete accessibility, security, performance and launch-readiness gates.
 
 **Verification caveat:** GitHub Actions jobs are currently failing before runner allocation (runner ID 0 and no executed steps). No application build or test result is marked as passing until a runner or local checkout executes the commands.
