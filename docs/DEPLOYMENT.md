@@ -15,9 +15,8 @@ This guide provisions the external resources needed by the current web MVP. No F
 6. Confirm the deployed rules are active before testing cloud project sync.
 
 Environment:
-- VITE_FIREBASE_API_KEY
-- VITE_FIREBASE_PROJECT_ID
-- FIREBASE_PROJECT_ID
+- VITE_FIREBASE_API_KEY and VITE_FIREBASE_PROJECT_ID for local Vite development
+- FIREBASE_WEB_API_KEY and FIREBASE_PROJECT_ID for the Cloud Run runtime-config.js bootstrap
 
 The web API key is public application configuration, not a privileged server credential. Firestore Security Rules are the access-control boundary.
 
@@ -66,7 +65,7 @@ Create or select a Google Cloud project and billing account. Enable Cloud Run an
 1. Create a Secret Manager secret for GEMINI_API_KEY and another for R2_SECRET_ACCESS_KEY. Store R2_ACCESS_KEY_ID as a secret too.
 2. Build the container from the repository Dockerfile; the image build runs typecheck, schema tests and the Vite production build.
 3. Deploy the container to Cloud Run with minimum instances set to zero.
-4. Set PORT=8080, FIREBASE_PROJECT_ID, R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_S3_ENDPOINT and ALLOWED_ORIGINS.
+4. Set PORT=8080, FIREBASE_PROJECT_ID, FIREBASE_WEB_API_KEY, R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_S3_ENDPOINT and ALLOWED_ORIGINS.
 5. Bind Gemini and R2 credentials from Secret Manager. Do not place secrets in build arguments or frontend VITE variables.
 6. Set ALLOWED_ORIGINS to the exact production application origin.
 7. Configure budget alerts and review actual billing and usage before making the service public.
