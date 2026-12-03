@@ -7,7 +7,7 @@ const SESSION_KEY = 'conversation-studio.firebase-session.v1';
 const AUTH_EMULATOR_URL = import.meta.env.VITE_FIREBASE_AUTH_EMULATOR_URL as string | undefined;
 const FIRESTORE_EMULATOR_URL = import.meta.env.VITE_FIRESTORE_EMULATOR_URL as string | undefined;
 const authApiBase = AUTH_EMULATOR_URL ? `${AUTH_EMULATOR_URL.replace(/\/+$/, '')}/identitytoolkit.googleapis.com/v1` : 'https://identitytoolkit.googleapis.com/v1';
-const tokenApiBase = AUTH_EMULATOR_URL ? `${AUTH_EMULATOR_URL.replace(/\\/$/, '')}/securetoken.googleapis.com/v1` : 'https://securetoken.googleapis.com/v1';
+const tokenApiBase = AUTH_EMULATOR_URL ? `${AUTH_EMULATOR_URL.replace(/\/+$/, '')}/securetoken.googleapis.com/v1` : 'https://securetoken.googleapis.com/v1';
 const MAX_DOCUMENT_BYTES = 700_000;
 
 export type FirebaseSession = {
@@ -125,7 +125,7 @@ export async function authenticateWithFirebase(email: string, password: string, 
 
 function documentsUrl(session: FirebaseSession, suffix = '') {
   const { projectId } = requireFirebaseConfig();
-  const base = FIRESTORE_EMULATOR_URL ? FIRESTORE_EMULATOR_URL.replace(/\\/$/, '') : 'https://firestore.googleapis.com';
+  const base = FIRESTORE_EMULATOR_URL ? FIRESTORE_EMULATOR_URL.replace(/\/+$/, '') : 'https://firestore.googleapis.com';
   return `${base}/v1/projects/${projectId}/databases/(default)/documents/users/${encodeURIComponent(session.uid)}/projects${suffix}`;
 }
 
