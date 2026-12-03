@@ -62,6 +62,7 @@ jobs:
           FIREBASE_PROJECT_ID: demo-conversation-studio
           FIREBASE_WEB_API_KEY: demo-api-key
           FIREBASE_AUTH_EMULATOR_HOST: 127.0.0.1:9099
+          FIRESTORE_EMULATOR_HOST: 127.0.0.1:8085
           ALLOWED_ORIGINS: http://127.0.0.1:4173
           VITE_FIREBASE_API_KEY: demo-api-key
           VITE_FIREBASE_PROJECT_ID: demo-conversation-studio
