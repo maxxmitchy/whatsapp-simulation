@@ -85,9 +85,12 @@ gcloud projects add-iam-policy-binding "$FIREBASE_PROJECT_ID" \
   --member="serviceAccount:conversation-studio-runtime@$PROJECT_ID.iam.gserviceaccount.com" \
   --role="roles/datastore.user"
 
-gcloud projects add-iam-policy-binding "$PROJECT_ID" \
-  --member="serviceAccount:conversation-studio-runtime@$PROJECT_ID.iam.gserviceaccount.com" \
-  --role="roles/secretmanager.secretAccessor"
+for secret in gemini-api-key r2-access-key-id r2-secret-access-key; do
+  gcloud secrets add-iam-policy-binding "$secret" \
+    --project "$PROJECT_ID" \
+    --member="serviceAccount:conversation-studio-runtime@$PROJECT_ID.iam.gserviceaccount.com" \
+    --role="roles/secretmanager.secretAccessor"
+done
 
 gcloud run deploy conversation-studio \
   --source . \
