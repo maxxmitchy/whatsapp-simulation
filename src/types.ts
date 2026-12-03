@@ -2,7 +2,7 @@ export interface Message {
   id: string;
   sender: 'A' | 'B';
   text: string;
-  imageUrl?: string;     // Optional image URL
+  imageUrl?: string;     // Remote image URL or owner-scoped private R2 object key
   audioUrl?: string;     // Optional audio URL for voice messages
   duration?: number;     // Duration in seconds for voice messages
   timestamp: string;     // HH:MM format
