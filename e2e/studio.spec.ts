@@ -268,4 +268,9 @@ test('authenticates and restores cloud projects through Firebase emulators', asy
   await expect(page.locator('.save-state')).toHaveAttribute('data-cloud-ready', 'true', { timeout: 30_000 });
   await page.getByRole('button', { name: /My projects/ }).click();
   await expect(page.getByText('Firebase emulator round-trip', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: /Sign out/ }).click();
+  await expect(page.getByRole('button', { name: /My workspace/ })).toBeVisible();
+  await expect(page.getByText('Firebase emulator round-trip', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('The London offer', { exact: true })).toBeVisible();
 });
