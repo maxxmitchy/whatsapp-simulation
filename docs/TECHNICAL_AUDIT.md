@@ -179,3 +179,6 @@ Cloudflare R2 signing utilities and authenticated API routes now support private
 A Cloud Run Dockerfile, environment example, provider deployment guide, R2 CORS example, schema tests and R2 URL-signing tests have been added. The Docker build runs typecheck, tests and production build.
 
 **Verification remains incomplete:** GitHub Actions currently reports jobs failing before runner allocation (runner ID 0 and no executed steps). No successful TypeScript check, test run, Vite build, browser session, Firebase emulator session, real R2 upload or Cloud Run deployment has been observed. These are mandatory next verification gates, not presumed successes.
+
+
+A first browser-side WebM export path has now been added. It records the same phone preview DOM through canvas capture and MediaRecorder, with per-message progression, progress feedback and a downloadable WebM result. It is currently a visual-only capture (no soundtrack or voice track), uses the current preview progression rather than a separately persisted canonical timeline, and has not been exercised in a real browser. Cross-browser codec support, image/CORS behaviour, export dimensions, cancellation and long-conversation performance remain verification work. True animated GIF export is still not implemented.
