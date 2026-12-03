@@ -265,17 +265,44 @@ test('authenticates and restores cloud projects through Firebase emulators', asy
       headers,
       body: JSON.stringify({ filename: 'auth-check.pdf', mimeType: 'application/pdf', size: 100 }),
     });
+    const aiResponse = await fetch('/api/ai/conversations/generate', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ prompt: 'Two friends plan a surprise celebration.' }),
+    });
+    const forgedResponse = await fetch('/api/ai/conversations/generate', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer forged.token.value', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: 'Two friends plan a surprise celebration.' }),
+    });
+    const anonymousResponse = await fetch('/api/ai/conversations/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: 'Two friends plan a surprise celebration.' }),
+    });
     return {
       registryStatus: registryResponse.status,
       registry,
       status: uploadResponse.status,
       body: await uploadResponse.json(),
+      aiStatus: aiResponse.status,
+      aiBody: await aiResponse.json(),
+      forgedStatus: forgedResponse.status,
+      forgedBody: await forgedResponse.json(),
+      anonymousStatus: anonymousResponse.status,
+      anonymousBody: await anonymousResponse.json(),
     };
   });
   expect(apiAuth.registryStatus).toBe(200);
   expect(apiAuth.registry.assets).toEqual([]);
   expect(apiAuth.status).toBe(503);
   expect(apiAuth.body.error).toBe('R2_NOT_CONFIGURED');
+  expect(apiAuth.aiStatus).toBe(503);
+  expect(apiAuth.aiBody.error).toBe('AI_NOT_CONFIGURED');
+  expect(apiAuth.forgedStatus).toBe(401);
+  expect(apiAuth.forgedBody.error).toBe('INVALID_EMULATOR_TOKEN');
+  expect(apiAuth.anonymousStatus).toBe(401);
+  expect(apiAuth.anonymousBody.error).toBe('UNAUTHENTICATED');
 
   await page.evaluate(() => {
     const session = JSON.parse(sessionStorage.getItem('conversation-studio.firebase-session.v1') || 'null');
