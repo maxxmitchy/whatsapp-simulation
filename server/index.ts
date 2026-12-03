@@ -4,7 +4,6 @@ import type { NextFunction, Request, Response } from 'express';
 import { GoogleGenAI } from '@google/genai';
 import { OAuth2Client } from 'google-auth-library';
 import { resolve, join } from 'node:path';
-import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { ChatStateSchema } from '../src/lib/projectSchema';
 import { createR2PresignedUrl, deleteR2Object, inspectR2Object } from './r2';
@@ -252,10 +251,18 @@ app.get('/api/assets/download-url', requireFirebaseUser, async (req: Authenticat
   try {
     const assetId = objectKey.slice(('users/' + userId + '/').length).split('.')[0];
     const asset = await getAsset(userId, assetId);
-    if (!asset || asset.bucketKey !== objectKey || asset.status !== 'ready') {
-      res.status(404).json({ error: 'ASSET_NOT_AVAILABLE' }); return;
+    if (asset) {
+      if (asset.bucketKey !== objectKey || asset.status !== 'ready') {
+        res.status(404).json({ error: 'ASSET_NOT_AVAILABLE' }); return;
+      }
+      res.status(200).json({ downloadUrl: createR2PresignedUrl('GET', asset.bucketKey, 3600), expiresIn: 3600 });
+      return;
     }
-    res.status(200).json({ downloadUrl: createR2PresignedUrl('GET', asset.bucketKey, 3600), expiresIn: 3600 });
+    // Existing projects may contain owner-scoped objects created before the asset registry existed.
+    // Preserve read access during migration; all newly uploaded objects require a ready registry record.
+    const legacyObject = await inspectR2Object(objectKey);
+    if (!legacyObject.ok) { res.status(404).json({ error: 'ASSET_NOT_AVAILABLE' }); return; }
+    res.status(200).json({ downloadUrl: createR2PresignedUrl('GET', objectKey, 3600), expiresIn: 3600 });
   } catch {
     res.status(503).json({ error: 'ASSET_REGISTRY_UNAVAILABLE', message: 'Media storage is temporarily unavailable.' });
   }
