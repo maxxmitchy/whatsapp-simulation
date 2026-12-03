@@ -277,3 +277,10 @@ The GIF encoder has unit tests for valid GIF headers/trailers, multiple frames, 
 ## GIF dependency lockfile correction — 2026-12-03
 
 The first main-branch CI attempt after introducing `gifenc` failed at `npm ci` because the package manifest had changed before the lockfile. This was a dependency synchronization failure, not a GIF test or application build failure. Dependency-remediation workflow run #12 ran `npm install --package-lock-only`, reconciled `package-lock.json`, then passed `npm ci`, TypeScript validation, Node/domain tests, Vite production build and `npm audit` with zero vulnerabilities. The normal main-branch browser workflow still needs to pass against the reconciled commit before the GIF feature is marked fully verified.
+
+
+## GIF browser performance correction — 2026-12-03
+
+The first full Chromium run after GIF support passed six journeys but timed out waiting for the GIF preview in the template/export journey. The trace showed the GIF action remained in its rendering state at 0% and never produced an image. The issue was isolated to the browser encoding path, not dependency installation, TypeScript, Node tests or Vite build.
+
+The encoder now uses a smaller 64-color RGB444 shared palette and renders GIF frames at one-third of the PNG/WebM dimensions (360 × 640 portrait, 360 × 360 square, 640 × 360 landscape). Progress now exposes capture and encode phases separately. This is a deliberate performance/quality trade-off for lightweight shareable GIFs; PNG and WebM retain their full-resolution output. The next main-branch Chromium run must verify that the GIF preview is produced and that its dimensions are correct before this path is considered verified.
