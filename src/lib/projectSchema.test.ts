@@ -102,3 +102,16 @@ test('rejects unsupported attachment MIME types and oversized PDFs', () => {
     messages: [{ ...base, fileUrl: 'users/user-1/large.pdf', fileMimeType: 'application/pdf', fileSize: 26 * 1024 * 1024 }],
   }).success, false);
 });
+
+
+test('rejects executable URL schemes for PDF attachments', () => {
+  const base = validProject.messages[0];
+  assert.equal(ChatStateSchema.safeParse({
+    ...validProject,
+    messages: [{ ...base, fileUrl: 'javascript:alert(1)', fileMimeType: 'application/pdf', fileSize: 100 }],
+  }).success, false);
+  assert.equal(ChatStateSchema.safeParse({
+    ...validProject,
+    messages: [{ ...base, fileUrl: 'data:application/pdf;base64,JVBERi0xLjQK', fileMimeType: 'application/pdf', fileSize: 100 }],
+  }).success, true);
+});
