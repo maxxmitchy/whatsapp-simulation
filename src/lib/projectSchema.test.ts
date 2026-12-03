@@ -75,3 +75,30 @@ test('rejects persisted records with an invalid conversation payload', () => {
   });
   assert.equal(result.success, false);
 });
+
+
+test('accepts a private PDF attachment with bounded metadata', () => {
+  const state = {
+    ...validProject,
+    messages: [{
+      ...validProject.messages[0],
+      fileUrl: 'users/user-1/document.pdf',
+      fileName: 'brief.pdf',
+      fileMimeType: 'application/pdf',
+      fileSize: 24_000,
+    }],
+  };
+  assert.equal(ChatStateSchema.safeParse(state).success, true);
+});
+
+test('rejects unsupported attachment MIME types and oversized PDFs', () => {
+  const base = validProject.messages[0];
+  assert.equal(ChatStateSchema.safeParse({
+    ...validProject,
+    messages: [{ ...base, fileUrl: 'users/user-1/file.bin', fileMimeType: 'application/octet-stream' }],
+  }).success, false);
+  assert.equal(ChatStateSchema.safeParse({
+    ...validProject,
+    messages: [{ ...base, fileUrl: 'users/user-1/large.pdf', fileMimeType: 'application/pdf', fileSize: 26 * 1024 * 1024 }],
+  }).success, false);
+});

@@ -21,5 +21,7 @@ test('rejects MIME types that do not match the actual file signature', () => {
   assert.equal(isValidMediaSignature(new TextEncoder().encode('OggS000000000000'), 'audio/webm'), false);
   assert.equal(isValidMediaSignature(new TextEncoder().encode('not an image'), 'image/png'), false);
   assert.equal(isValidMediaSignature(new TextEncoder().encode('RIFF0000WAVE'), 'audio/mpeg'), false);
+  assert.equal(isValidMediaSignature(new TextEncoder().encode('%PDF-1.7'), 'application/pdf'), true);
+  assert.equal(isValidMediaSignature(new TextEncoder().encode('%PNG-1.0'), 'application/pdf'), false);
   assert.equal(isValidMediaSignature(new Uint8Array(), 'application/pdf'), false);
 });

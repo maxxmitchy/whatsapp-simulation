@@ -17,7 +17,7 @@ const app = express();
 const expressPromptSchema = z.object({ prompt: z.string().trim().min(10).max(4000) });
 const supportedMediaTypes = [
   'image/jpeg', 'image/png', 'image/webp', 'image/gif',
-  'audio/webm', 'audio/ogg', 'audio/wav', 'audio/mpeg', 'audio/mp4',
+  'audio/webm', 'audio/ogg', 'audio/wav', 'audio/mpeg', 'audio/mp4', 'application/pdf',
 ] as const;
 const mediaUploadSchema = z.object({
   filename: z.string().trim().min(1).max(128),
@@ -39,6 +39,7 @@ const mediaExtensions: Record<string, string> = {
   'audio/wav': 'wav',
   'audio/mpeg': 'mp3',
   'audio/mp4': 'm4a',
+  'application/pdf': 'pdf',
 };
 const oauthClient = new OAuth2Client();
 const allowedOrigins = new Set(

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, Check, CheckCheck, Download, FileImage, Film, FolderOpen, ImagePlus, LayoutDashboard, Menu, MessageCircle, Mic, MoreHorizontal, Pause, Play, Plus, RotateCcw, Search, Send, Settings2, Smile, Sparkles, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Check, CheckCheck, Download, FileImage, Film, FolderOpen, ImagePlus, FileText, LayoutDashboard, Menu, MessageCircle, Mic, MoreHorizontal, Pause, Play, Plus, RotateCcw, Search, Send, Settings2, Smile, Sparkles, Trash2, X } from 'lucide-react';
 import { useChat } from './lib/useChat';
 import type { ChatState, Message } from './types';
 import { ChatStateSchema } from './lib/projectSchema';
@@ -28,6 +28,7 @@ const demoState: ChatState = {
 const uid = () => crypto.randomUUID();
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() ?? '').join('') || '?';
 const dateLabel = (date: string) => new Date(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+const formatFileSize = (bytes: number) => bytes < 1024 * 1024 ? Math.max(1, Math.round(bytes / 1024)) + ' KB' : (bytes / (1024 * 1024)).toFixed(1) + ' MB';
 
 function drawExportFrame(source: HTMLCanvasElement, canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
   context.fillStyle = '#f3f6f3';
@@ -73,6 +74,7 @@ export default function App() {
   const [syncState, setSyncState] = useState<'local' | 'saving' | 'saved' | 'error'>('local');
   const importRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadBusy, setUploadBusy] = useState(false);
   const [recording, setRecording] = useState(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -93,7 +95,7 @@ export default function App() {
   const personB = chat.state.config.personB;
   const filtered = useMemo(() => projects.filter(project => project.title.toLowerCase().includes(search.toLowerCase())), [projects, search]);
   const libraryAssets = useMemo(() => projects.flatMap(project => project.state.messages.flatMap(message => {
-    const assets: { id: string; projectId: string; projectTitle: string; key: string; description: string; kind: 'image' | 'audio' }[] = [];
+    const assets: { id: string; projectId: string; projectTitle: string; key: string; description: string; kind: 'image' | 'audio' | 'file' }[] = [];
     if (message.imageUrl) assets.push({
       id: project.id + ':' + message.id + ':image',
       projectId: project.id,
@@ -109,6 +111,14 @@ export default function App() {
       key: message.audioUrl,
       description: message.text || 'Voice note',
       kind: 'audio',
+    });
+    if (message.fileUrl) assets.push({
+      id: project.id + ':' + message.id + ':file',
+      projectId: project.id,
+      projectTitle: project.title,
+      key: message.fileUrl,
+      description: message.fileName || 'PDF attachment',
+      kind: 'file',
     });
     return assets;
   })), [projects]);
@@ -275,6 +285,7 @@ export default function App() {
       const keys: string[] = [];
       if (message.imageUrl?.startsWith(ownerPrefix)) keys.push(message.imageUrl);
       if (message.audioUrl?.startsWith(ownerPrefix)) keys.push(message.audioUrl);
+      if (message.fileUrl?.startsWith(ownerPrefix)) keys.push(message.fileUrl);
       return keys;
     }))));
     const missing: string[] = keys.filter(key => !assetUrls[key]);
@@ -437,6 +448,42 @@ export default function App() {
     } finally {
       setUploadBusy(false);
     }
+  };
+
+  const uploadSelectedFile = async (file?: File) => {
+    if (!file) return;
+    if (!selected) { notify('Select a message before attaching a PDF.'); return; }
+    if (!firebaseSession) {
+      setAuthError('Sign in to upload PDF attachments to your private media library.');
+      setAuthOpen(true);
+      return;
+    }
+    if (file.type !== 'application/pdf') { notify('Only PDF attachments are supported right now.'); return; }
+    setUploadBusy(true);
+    try {
+      const objectKey = await uploadMediaToR2(file, firebaseSession);
+      updateSelected({
+        fileUrl: objectKey,
+        fileName: file.name.slice(0, 200),
+        fileMimeType: 'application/pdf',
+        fileSize: file.size,
+      });
+      notify('PDF uploaded securely to your media library.');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'PDF upload failed.');
+    } finally {
+      setUploadBusy(false);
+    }
+  };
+
+  const chooseFileAttachment = () => {
+    if (!selected) { notify('Select a message before attaching a PDF.'); return; }
+    if (!firebaseSession) {
+      setAuthError('Sign in to upload PDF attachments to your private media library.');
+      setAuthOpen(true);
+      return;
+    }
+    fileInputRef.current?.click();
   };
 
   const stopVoiceRecording = () => {
@@ -790,12 +837,12 @@ export default function App() {
         <section className="page-head"><div><div className="eyebrow">YOUR CREATIVE WORKSPACE</div><h1>{view === 'projects' ? 'Your projects' : view === 'assets' ? 'Your media library' : 'Bring your conversations to life.'}</h1><p>{view === 'projects' ? 'Pick up where you left off, or start something new.' : view === 'assets' ? 'Every image attached to your conversations, collected in one place.' : 'A creative space for stories, scenes and conversations worth sharing.'}</p></div><div className="head-actions"><button className="btn" onClick={() => { setChoice('template'); setModal('create'); }}>Explore templates</button><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> Create project</button></div></section>
         {view === 'assets' ? (
           <section className="asset-library">
-            <div className="section-head"><div><h2>Media library</h2><span>{libraryAssets.length} images and voice notes across your projects</span></div><span>Private project media</span></div>
+            <div className="section-head"><div><h2>Media library</h2><span>{libraryAssets.length} images, voice notes and PDFs across your projects</span></div><span>Private project media</span></div>
             {libraryAssets.length ? <div className="asset-grid">{libraryAssets.map(asset => {
               const source = asset.key.startsWith('users/') ? assetUrls[asset.key] : asset.key;
               return <article className="asset-card" key={asset.id}>
-                <div className="asset-preview">{source ? (asset.kind === 'audio' ? <audio className="asset-audio" src={source} controls preload="metadata"/> : <img src={source} alt={asset.description} loading="lazy"/>) : <div className="asset-placeholder">{asset.kind === 'audio' ? <Mic size={22}/> : <ImagePlus size={22}/>}<span>{firebaseSession ? 'Loading private media…' : 'Sign in to load private media'}</span></div>}</div>
-                <div className="asset-card-body"><b>{asset.projectTitle}</b><span>{asset.kind === 'audio' ? 'Voice note · ' : 'Image · '}{asset.description}</span><button className="btn" onClick={() => { const project = projects.find(item => item.id === asset.projectId); if (project) openProject(project); }}>Open project <ArrowUp size={12}/></button></div>
+                <div className="asset-preview">{source ? (asset.kind === 'audio' ? <audio className="asset-audio" src={source} controls preload="metadata"/> : asset.kind === 'file' ? <a className="asset-file-preview" href={source} target="_blank" rel="noreferrer"><FileText size={30}/><span>{asset.description}</span><small>Open PDF</small></a> : <img src={source} alt={asset.description} loading="lazy"/>) : <div className="asset-placeholder">{asset.kind === 'audio' ? <Mic size={22}/> : asset.kind === 'file' ? <FileText size={22}/> : <ImagePlus size={22}/>}<span>{firebaseSession ? 'Loading private media…' : 'Sign in to load private media'}</span></div>}</div>
+                <div className="asset-card-body"><b>{asset.projectTitle}</b><span>{asset.kind === 'audio' ? 'Voice note · ' : asset.kind === 'file' ? 'PDF · ' : 'Image · '}{asset.description}</span><button className="btn" onClick={() => { const project = projects.find(item => item.id === asset.projectId); if (project) openProject(project); }}>Open project <ArrowUp size={12}/></button></div>
               </article>;
             })}</div> : <div className="empty-state"><ImagePlus size={25}/><b>Your asset library is empty</b><span>Images you attach to conversations will appear here, ready to reuse and review.</span><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}>Create a project</button></div>}
           </section>
@@ -823,7 +870,7 @@ export default function App() {
         <div className="editor-layout">
           <section className="panel messages-panel"><div className="panel-head"><div><b>Conversation</b><small>{chat.state.messages.length} messages · Select to edit</small></div><MoreHorizontal size={17}/></div><div className="panel-content">
             <div className="timeline-label"><span>Today</span><span>{chat.state.messages.length} items</span></div>
-            <div className="message-list">{chat.state.messages.map((message, index) => { const person = message.sender === 'A' ? personA : personB; return <button key={message.id} className={`message ${selected?.id === message.id ? 'selected' : ''}`} onClick={() => setSelectedId(message.id)}><div className="msg-avatar" style={{ background: person.avatarColor }}>{initials(person.name)}</div><div className="msg-info"><b>{person.name} <span>· {message.imageUrl ? 'Image' : message.audioUrl ? 'Voice note' : 'Text'}</span></b><p>{message.text || 'Media message'}</p></div><span className="msg-time">{message.timestamp}</span><span className="message-index">{index + 1}</span></button>; })}</div>
+            <div className="message-list">{chat.state.messages.map((message, index) => { const person = message.sender === 'A' ? personA : personB; return <button key={message.id} className={`message ${selected?.id === message.id ? 'selected' : ''}`} onClick={() => setSelectedId(message.id)}><div className="msg-avatar" style={{ background: person.avatarColor }}>{initials(person.name)}</div><div className="msg-info"><b>{person.name} <span>· {message.imageUrl ? 'Image' : message.audioUrl ? 'Voice note' : message.fileUrl ? 'PDF' : 'Text'}</span></b><p>{message.text || 'Media message'}</p></div><span className="msg-time">{message.timestamp}</span><span className="message-index">{index + 1}</span></button>; })}</div>
             <button className="add-message" onClick={addMessage}><Plus size={15}/> Add a message</button>
             {selected && <div className="message-editor"><div className="editor-subhead"><b>Edit selected message</b><div><button onClick={() => moveMessage(-1)} title="Move up"><ArrowUp size={14}/></button><button onClick={() => moveMessage(1)} title="Move down"><ArrowDown size={14}/></button><button onClick={() => { chat.removeMessage(selected.id); setSelectedId(chat.state.messages.find(message => message.id !== selected.id)?.id ?? ''); notify('Message removed'); }} title="Delete message"><Trash2 size={14}/></button></div></div>
               <div className="field"><label>MESSAGE TEXT</label><textarea rows={3} value={selected.text} onChange={event => updateSelected({ text: event.target.value })}/></div>
@@ -838,6 +885,12 @@ export default function App() {
                   {message.text}
                   {message.imageUrl && (imageSource ? <img className="chat-image" crossOrigin="anonymous" src={imageSource} alt="Shared conversation media"/> : <span className="image-loading">Loading image…</span>)}
                   {message.audioUrl && (audioSource ? <audio className="chat-audio" controls preload="none" crossOrigin="anonymous" src={audioSource}/> : <span className="image-loading">Loading voice note…</span>)}
+                  {message.fileUrl && (() => {
+                    const fileSource = message.fileUrl.startsWith('users/') ? assetUrls[message.fileUrl] : message.fileUrl;
+                    return fileSource
+                      ? <a className="chat-file" href={fileSource} target="_blank" rel="noreferrer"><FileText size={17}/><span>{message.fileName || 'PDF attachment'}</span><small>{message.fileSize ? formatFileSize(message.fileSize) : 'PDF'}</small></a>
+                      : <span className="image-loading">Loading PDF attachment…</span>;
+                  })()}
                   {message.reaction && <span className="chat-reaction">{message.reaction}</span>}
                   <small>{message.duration ? message.duration + 's · ' : ''}{message.timestamp} {message.sender === 'A' ? <CheckCheck size={9}/> : null}</small>
                 </div>;
@@ -850,7 +903,7 @@ export default function App() {
               <div className="avatar-row"><div className="avatar-lg" style={{ background: personB.avatarColor }}>{initials(personB.name)}</div><div className="person-fields"><input aria-label="Participant B name" value={personB.name} onChange={event => chat.updatePerson('personB', { name: event.target.value, avatar: initials(event.target.value) })}/><small>Participant B · Contact</small></div></div>
             </div>
             <div className="style-select-block"><div className="section-head compact"><h2>Messaging style</h2><span>Preview skin</span></div><select aria-label="Messaging style" value={chat.state.config.platform} onChange={event => chat.updateConfig({ platform: event.target.value as ChatState['config']['platform'] })}><option value="whatsapp">WhatsApp</option><option value="instagram">Instagram DM</option><option value="imessage">iMessage</option></select><p>The selected style is reflected in your live preview and exports.</p></div>
-            <div><div className="section-head compact"><h2>Add content</h2></div><div className="tool-grid"><button className="tool" onClick={() => { if (!selected) notify('Select a message first.'); else if (!firebaseSession) { setAuthError('Sign in to upload images to your private R2 media library.'); setAuthOpen(true); } else imageInputRef.current?.click(); }} disabled={uploadBusy}><ImagePlus/><b>{uploadBusy ? 'Uploading…' : 'Image'}</b><small>Private R2 media</small></button><button className={recording ? 'tool recording' : 'tool'} onClick={() => recording ? stopVoiceRecording() : void startVoiceRecording()} disabled={uploadBusy}><Mic/><b>{recording ? 'Stop recording' : uploadBusy ? 'Saving media…' : 'Voice note'}</b><small>{recording ? 'Tap to stop and upload' : 'Record an audio message'}</small></button><button className="tool" onClick={() => selected && updateSelected({ reaction: selected.reaction ? undefined : '❤️' })}><Smile/><b>Reaction</b><small>Emoji response</small></button><button className="tool" onClick={() => notify('File attachments will use secure R2 uploads.')}><Film/><b>Attachment</b><small>Shared file</small></button></div></div>
+            <div><div className="section-head compact"><h2>Add content</h2></div><div className="tool-grid"><button className="tool" onClick={() => { if (!selected) notify('Select a message first.'); else if (!firebaseSession) { setAuthError('Sign in to upload images to your private R2 media library.'); setAuthOpen(true); } else imageInputRef.current?.click(); }} disabled={uploadBusy}><ImagePlus/><b>{uploadBusy ? 'Uploading…' : 'Image'}</b><small>Private R2 media</small></button><button className={recording ? 'tool recording' : 'tool'} onClick={() => recording ? stopVoiceRecording() : void startVoiceRecording()} disabled={uploadBusy}><Mic/><b>{recording ? 'Stop recording' : uploadBusy ? 'Saving media…' : 'Voice note'}</b><small>{recording ? 'Tap to stop and upload' : 'Record an audio message'}</small></button><button className="tool" onClick={() => selected && updateSelected({ reaction: selected.reaction ? undefined : '❤️' })}><Smile/><b>Reaction</b><small>Emoji response</small></button><button className="tool" onClick={chooseFileAttachment} disabled={uploadBusy}><FileText/><b>{uploadBusy ? 'Uploading…' : 'PDF attachment'}</b><small>Private R2 file</small></button></div></div>
             <div><div className="section-head compact"><h2>Export settings</h2></div><div className="field"><label>CANVAS RATIO</label><select value={canvasRatio} onChange={event => setCanvasRatio(event.target.value as CanvasRatio)}><option value="9:16">9:16 · Vertical · 1080 × 1920</option><option value="1:1">1:1 · Square · 1080 × 1080</option><option value="16:9">16:9 · Landscape · 1920 × 1080</option></select><small>Exports keep the full phone preview visible without cropping.</small></div><div className="export-actions"><button className="btn primary export-button" onClick={() => void exportPng()} disabled={webmBusy || pngBusy}>{pngBusy ? 'Rendering PNG…' : <><FileImage size={14}/> Export PNG</>}</button><button className="btn export-button" onClick={() => void exportWebm()} disabled={webmBusy || uploadBusy || pngBusy}>{webmBusy ? 'Rendering ' + webmProgress + '%' : <><Film size={14}/> Export WebM</>}</button></div>{webmBusy && <div className="export-progress"><span style={{ width: webmProgress + '%' }}/></div>}{webmUrl && <div className="video-export-result"><video src={webmUrl} controls/><a className="btn" href={webmUrl} download={(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.webm'}><Download size={13}/> Download WebM</a></div>}<div className="hint">This project is a fictional simulation. Keep the simulation context clear when sharing. Attached voice notes are mixed into WebM exports at their message positions.</div></div>
           </div></section>
         </div>
@@ -858,6 +911,7 @@ export default function App() {
     </main>
     <input ref={importRef} type="file" accept="application/json,.json" hidden onChange={event => importProject(event.target.files?.[0])}/>
     <input ref={imageInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={event => { void uploadSelectedImage(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
+    <input ref={fileInputRef} type="file" accept="application/pdf,.pdf" hidden onChange={event => { void uploadSelectedFile(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
     {modal && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setModal(null); }}><div className="modal"><button className="modal-close" onClick={() => setModal(null)}><X size={17}/></button>{modal === 'create' ? <><div className="eyebrow">New project</div><h2>How do you want to begin?</h2><p>Choose a starting point. You can change every detail later.</p><div className="choice-grid">{([['blank','✳','Start from scratch','A clean canvas for your idea.'],['ai','✧','Generate with AI','Describe a scene and get a first draft.'],['template','▦','Choose a template','Use a story structure that works.'],['import','⇧','Import a project','Continue from a saved JSON file.']] as const).map(([value, icon, heading, description]) => <button key={value} className={`choice ${choice === value ? 'active' : ''}`} onClick={() => setChoice(value)}><span>{icon}</span><b>{heading}</b><small>{description}</small></button>)}</div>{choice === 'template' && <div className="field" style={{ marginTop: 15 }}><label>STARTER TEMPLATE</label><select value={templateKey} onChange={event => setTemplateKey(event.target.value)}>{Object.keys(TEMPLATES).map(name => <option key={name} value={name}>{name}</option>)}</select><small style={{ display: 'block', marginTop: 6, color: 'var(--muted)' }}>Your own editable copy will be created with fresh message IDs.</small></div>}<div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" onClick={startCreate}>Continue <ArrowUp size={14}/></button></div></> : <><div className="eyebrow">AI story assistant</div><h2>What's the conversation about?</h2><p>Describe the scene, the people involved, and the feeling you want to create.</p><div className="field"><label>YOUR IDEA</label><textarea rows={5} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Two friends discover that one of them has been accepted into their dream university..."/></div><div className="hint">{firebaseSession ? 'AI generation runs on the secure server. Your prompt is validated before a draft enters the editor.' : 'Sign in to use AI generation. Your Gemini API key stays on the server and is never sent to the browser.'}</div><div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" disabled={aiBusy || prompt.trim().length < 10} onClick={() => void generateAiDraft()}>{aiBusy ? 'Generating…' : 'Generate draft'} <Sparkles size={14}/></button></div></>}</div></div>}
     {authOpen && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setAuthOpen(false); }}><div className="modal auth-modal"><button className="modal-close" onClick={() => setAuthOpen(false)}><X size={17}/></button><div className="eyebrow">YOUR CREATIVE WORKSPACE</div><h2>{authMode === 'signin' ? 'Welcome back.' : 'Create your studio account.'}</h2><p>Sign in to sync your projects securely with Firebase.</p><form onSubmit={event => { event.preventDefault(); void submitAuth(); }}><div className="field"><label>EMAIL ADDRESS</label><input type="email" required autoComplete="email" value={authEmail} onChange={event => setAuthEmail(event.target.value)} placeholder="you@example.com"/></div><div className="field"><label>PASSWORD</label><input type="password" required minLength={6} autoComplete={authMode === 'signin' ? 'current-password' : 'new-password'} value={authPassword} onChange={event => setAuthPassword(event.target.value)} placeholder="At least 6 characters"/></div>{authError && <div className="auth-error">{authError}</div>}<div className="modal-actions"><button type="button" className="btn" onClick={() => setAuthOpen(false)}>Cancel</button><button type="submit" className="btn primary" disabled={authBusy}>{authBusy ? 'Please wait…' : authMode === 'signin' ? 'Sign in' : 'Create account'}</button></div></form><button className="auth-switch" onClick={() => { setAuthMode(current => current === 'signin' ? 'signup' : 'signin'); setAuthError(''); }}>{authMode === 'signin' ? 'New here? Create an account' : 'Already registered? Sign in'}</button></div></div>}
     {toast && <div className="toast"><Check size={15}/>{toast}</div>}

@@ -26,7 +26,7 @@ export async function uploadMediaToR2(file: File, session: FirebaseSession): Pro
   const mimeType = file.type.split(';')[0].trim();
   const allowedTypes = [
     'image/jpeg', 'image/png', 'image/webp', 'image/gif',
-    'audio/webm', 'audio/ogg', 'audio/wav', 'audio/mpeg', 'audio/mp4',
+    'audio/webm', 'audio/ogg', 'audio/wav', 'audio/mpeg', 'audio/mp4', 'application/pdf',
   ];
   if (!allowedTypes.includes(mimeType)) throw new Error('Choose a supported image or audio file.');
   if (file.size < 1 || file.size > 25 * 1024 * 1024) throw new Error('Media files must be smaller than 25 MB.');

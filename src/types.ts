@@ -4,6 +4,10 @@ export interface Message {
   text: string;
   imageUrl?: string;     // Remote image URL or owner-scoped private R2 object key
   audioUrl?: string;     // Optional audio URL for voice messages
+  fileUrl?: string;      // Owner-scoped private PDF object key
+  fileName?: string;     // Original PDF filename for display
+  fileMimeType?: 'application/pdf';
+  fileSize?: number;     // Attachment size in bytes
   duration?: number;     // Duration in seconds for voice messages
   timestamp: string;     // HH:MM format
   isRead: boolean;
