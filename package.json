@@ -10,7 +10,7 @@
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/lib/projectSchema.test.ts",
+    "test": "node --import tsx --test src/lib/projectSchema.test.ts",
     "start": "tsx server/index.ts",
     "server:dev": "tsx watch server/index.ts"
   },
