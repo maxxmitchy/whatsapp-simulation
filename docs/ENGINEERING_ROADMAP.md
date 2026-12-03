@@ -31,7 +31,18 @@
 | 9 | Billing and usage | Monetise sustainably | Entitlements, usage accounting, subscription lifecycle and webhook tests |
 | 10 | Launch readiness | Protect trust and reliability | Accessibility, security, performance, legal/asset and operational gates pass |
 
-## Approved visual direction and infrastructure decisions\n\n- [x] Approved the generated Conversation Studio HTML preview as the visual source of truth.\n- [x] Confirmed Firebase for Authentication and Firestore.\n- [x] Confirmed Cloudflare R2 Standard for binary media storage.\n- [x] Selected Google Cloud Run as the candidate private API runtime, subject to billing-aware deployment controls.\n- [x] Documented trust boundaries, free-tier caveats, data shape and rollout in `docs/INFRASTRUCTURE_ARCHITECTURE.md`.\n- [ ] Port the reference dashboard and editor into the React component system without losing existing chat functionality.\n\n## First implementation increment — baseline verification
+## Approved visual direction and infrastructure decisions
+
+- [x] Approved the generated Conversation Studio HTML preview as the visual source of truth.
+- [x] Confirmed Firebase for Authentication and Firestore.
+- [x] Confirmed Cloudflare R2 Standard for binary media storage.
+- [x] Selected Google Cloud Run as the candidate private API runtime, subject to billing-aware deployment controls.
+- [x] Documented trust boundaries, free-tier caveats, data shape and rollout in `docs/INFRASTRUCTURE_ARCHITECTURE.md`.
+- [x] Ported the first responsive workspace/editor implementation into React on `main`.
+- [ ] Verify the React implementation with CI and browser testing.
+- [ ] Connect Firebase, R2 and the authenticated AI API.
+
+## First implementation increment — baseline verification
 
 - [ ] Obtain a reproducible local checkout of `main`.
 - [ ] Record Node and package-manager versions.
