@@ -88,6 +88,7 @@ async function refreshFirebaseSession(session: FirebaseSession): Promise<Firebas
 
 export async function getFreshIdToken(session: FirebaseSession): Promise<string> {
   const fresh = session.expiresAt > Date.now() + 60_000 ? session : await refreshFirebaseSession(session);
+  Object.assign(session, fresh);
   return fresh.idToken;
 }
 
@@ -133,8 +134,9 @@ async function firestoreFetch(session: FirebaseSession, url: string, init: Reque
     const body = await response.json().catch(() => ({})) as { error?: { message?: string } };
     throw new Error(body.error?.message ?? `Cloud project request failed (${response.status}).`);
   }
-  if (response.status === 204) return null;
-  return response.json() as Promise<Record<string, unknown>>;
+  if (response.status === 204 || init.method === 'DELETE') return null;
+  const text = await response.text();
+  return text ? JSON.parse(text) as Record<string, unknown> : null;
 }
 
 export async function listCloudProjects(session: FirebaseSession): Promise<CloudProject[]> {
