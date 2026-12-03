@@ -96,7 +96,7 @@
 - [x] Product blueprint, technical audit and infrastructure architecture documented.
 - [x] Approved studio visual direction implemented as the active React workspace/editor.
 - [x] Local project persistence, message editing/reordering, JSON import/export and PNG capture implemented.
-- [x] Project import validation and schema boundary tests added.
+- [x] Project import validation, schema boundary tests and R2 URL-signing tests added.
 - [x] Vite no longer injects Gemini secrets; legacy direct browser provider calls removed.
 - [x] Firebase email/password Authentication and Firestore REST project sync implemented.
 - [x] Owner-scoped Firestore rules and local emulator configuration added.
