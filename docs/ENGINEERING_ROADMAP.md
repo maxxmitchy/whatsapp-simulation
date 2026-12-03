@@ -261,3 +261,29 @@
 - [ ] Verify Gemini provider configuration and failure/quota behaviour with a real server-side key.
 - [ ] Deploy Cloud Run with scale-to-zero, request/concurrency limits, budget alerts, secrets and service identity.
 - [ ] Complete accessibility, performance, security and launch-readiness checks.
+
+
+## Six-milestone programme — verification update (2026-12-04)
+
+| # | Milestone | Implementation status | Remaining external gate |
+|---:|---|---|---|
+| 1 | Responsive/mobile experience | **Complete** — viewport and mobile-navigation browser coverage passed in run #243 | Physical-device spot checks |
+| 2 | R2 asset lifecycle | **Code and emulator gates complete** — transactional quota reservation, owner registry, reference reconciliation, confirmation checks, signed deletion and retry handling | Run opt-in R2 integration test against the provisioned private bucket; verify browser CORS and scheduled cleanup |
+| 3 | Firebase identity and persistence | **Emulator security gates complete** — authenticated project round-trip, cross-user read denial, client asset-registry write denial, server registry access | Configure and verify the actual production Firebase project and deployed rules |
+| 4 | Gemini generation | **API boundary complete** — authenticated generation route, forged/anonymous-token rejection, missing-key handling and schema validation | Set a server-side key and run the opt-in provider smoke test against the configured model |
+| 5 | Cloud Run | **Container and deployment path prepared** — non-root image, successful container health check and documented bounded deployment command | Provision GCP service identity/IAM, secrets, budgets and deploy the service |
+| 6 | Accessibility and performance | **Implementation and CI gates added** — labelled controls, named dialogs, focus trap/restoration, Escape handling, reduced motion, initial asset budgets and client-bundle secret scan | Complete the final accessibility/performance review on the deployed production origin |
+
+### Verified evidence
+
+- [x] Run #243 passed the five-viewport responsive journey and mobile navigation dismissal.
+- [x] Run #267 passed Firestore cross-account read denial and browser-side asset-registry write denial.
+- [x] Run #268 passed authenticated/anonymous/forged Gemini API boundary checks and the missing-provider response.
+- [x] Run #264 passed the authenticated asset-registry API read through the Firestore emulator.
+- [x] Run #291 passed typecheck, dependency audit, unit/schema tests, production build, initial asset budget, browser credential scan, Docker build, non-root container health check and Firebase emulator-backed browser journeys. Its browser journey exercises a transactional asset reservation and verifies quota rejection.
+- [x] Added opt-in private R2 and Gemini provider integration tests. They are intentionally skipped unless explicit credentials and opt-in flags are supplied; no fake provider credentials are treated as a live integration test.
+- [ ] Confirm the latest main-head CI run after the newest model, integration-test and accessibility refinements.
+- [ ] Execute the R2 and Gemini provider smoke tests with restricted test credentials.
+- [ ] Complete production Firebase and Cloud Run provisioning/deployment, then run the live end-to-end checks.
+
+**Important boundary:** code and emulator verification do not prove that production Firebase, R2, Gemini or Cloud Run resources have been provisioned. The final four external gates require the actual project, bucket, secret and billing configuration. Do not mark the six-milestone programme fully complete until those gates are evidenced.
