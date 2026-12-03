@@ -34,10 +34,11 @@ Environment:
 - R2_ACCESS_KEY_ID
 - R2_SECRET_ACCESS_KEY
 - R2_S3_ENDPOINT (optional; defaults to the account's R2 S3 endpoint)
+- R2_USER_STORAGE_QUOTA_BYTES (optional; defaults to 262144000 bytes / 250 MiB)
 
 The current API signs 10-minute PUT URLs and one-hour GET URLs. It accepts JPEG, PNG, WebP and GIF up to 25 MB, confirms metadata and checks the file signature. Project messages persist the private object key, not a public URL or base64 blob.
 
-Before a public launch, add durable per-user storage quotas, asset metadata records, delete/unreference workflows and abandoned-upload lifecycle cleanup.
+The asset registry, transactional per-user quota reservations (250 MiB default), project-reference reconciliation, reference-aware deletion and retry-safe object cleanup are implemented. Pending uploads older than 24 hours are removed lazily on that owner's next upload attempt. A scheduled global cleanup sweep remains a deployment follow-up.
 
 ## 3. Local Firebase emulators
 
@@ -49,6 +50,7 @@ Copy .env.example to .env and configure demo values:
 - VITE_FIRESTORE_EMULATOR_URL=http://127.0.0.1:8085
 - FIREBASE_PROJECT_ID=demo-conversation-studio
 - FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099
+- FIRESTORE_EMULATOR_HOST=127.0.0.1:8085
 
 Start emulators with:
 
@@ -56,7 +58,7 @@ Start emulators with:
 
 Start the API in a second terminal with `npm run server:dev`, and the Vite client in a third terminal with `npm run dev`.
 
-The server's emulator-token signature bypass is enabled only when FIREBASE_AUTH_EMULATOR_HOST is explicitly set. Never set it in staging or production.
+The server's emulator-token signature bypass is enabled only when FIREBASE_AUTH_EMULATOR_HOST is explicitly set. Firestore registry access uses the Firestore emulator's owner token only when FIRESTORE_EMULATOR_HOST is set and NODE_ENV is not production. Never set either emulator variable in staging or production.
 
 ## 4. Google Cloud Run
 
@@ -64,24 +66,27 @@ Create or select a Google Cloud project and billing account. Enable Cloud Run an
 
 1. Create a Secret Manager secret for GEMINI_API_KEY and another for R2_SECRET_ACCESS_KEY. Store R2_ACCESS_KEY_ID as a secret too.
 2. Build the container from the repository Dockerfile; the image build runs typecheck, schema tests and the Vite production build.
-3. Deploy the container to Cloud Run with minimum instances set to zero.
-4. Set PORT=8080, FIREBASE_PROJECT_ID, FIREBASE_WEB_API_KEY, R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_S3_ENDPOINT and ALLOWED_ORIGINS.
-5. Bind Gemini and R2 credentials from Secret Manager. Do not place secrets in build arguments or frontend VITE variables.
-6. Set ALLOWED_ORIGINS to the exact production application origin.
-7. Configure budget alerts and review actual billing and usage before making the service public.
+3. Create a dedicated Cloud Run runtime service account and grant it `roles/datastore.user` on the Firebase/Google Cloud project. The API uses Application Default Credentials for trusted asset-registry mutations; end-user Firebase ID tokens are still verified independently before any user-scoped operation.
+4. Deploy the container to Cloud Run with minimum instances set to zero.
+5. Set PORT=8080, FIREBASE_PROJECT_ID, FIREBASE_WEB_API_KEY, R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_S3_ENDPOINT, R2_USER_STORAGE_QUOTA_BYTES and ALLOWED_ORIGINS.
+6. Bind Gemini and R2 credentials from Secret Manager. Do not place secrets in build arguments or frontend VITE variables.
+7. Set ALLOWED_ORIGINS to the exact production application origin.
+8. Configure request/concurrency limits, budget alerts and billing notifications; review actual billing and usage before making the service public.
 
 The Express service serves the built React app and the authenticated API from one origin. The browser never receives the Gemini key or R2 secret.
 
 ## 5. Production verification checklist
 
 - [ ] Firebase Email/Password sign-up and sign-in work.
-- [ ] Firestore rules deny cross-user reads and writes.
+- [ ] Firestore rules deny cross-user reads and writes and deny browser-side asset-registry mutations.
 - [ ] Project create/edit/refresh/reopen syncs correctly.
 - [ ] Gemini API rejects missing, expired, malformed and wrong-project ID tokens.
 - [ ] AI output is schema-validated and rate-limited.
 - [ ] R2 bucket remains private.
 - [ ] Presigned uploads reject oversized, unsupported and signature-mismatched files.
-- [ ] Presigned downloads are owner-scoped and expire.
+- [ ] Presigned downloads are owner-scoped, require a ready registry record for new uploads and expire.
+- [ ] Quota reservations are enforced transactionally; referenced assets cannot be deleted; failed deletions can be retried safely.
+- [ ] Cloud Run's runtime service account has only the required Firestore IAM role and no emulator variables are configured.
 - [ ] Browser CORS works only for the approved origins.
 - [ ] Local copy survives cloud errors.
 - [ ] Typecheck, schema tests, production build, browser/mobile and export checks pass.
