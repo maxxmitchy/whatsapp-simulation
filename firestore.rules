@@ -1,0 +1,56 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedInAs(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    match /users/{userId} {
+      allow read: if signedInAs(userId);
+      allow create, update: if signedInAs(userId)
+        && request.resource.data.keys().hasOnly(['displayName', 'createdAt', 'updatedAt', 'plan']);
+      allow delete: if false;
+
+      match /projects/{projectId} {
+        allow read, delete: if signedInAs(userId);
+        allow create, update: if signedInAs(userId)
+          && request.resource.data.ownerUid == userId
+          && request.resource.data.schemaVersion == 1
+          && request.resource.data.keys().hasOnly([
+            'ownerUid', 'title', 'schemaVersion', 'status', 'participants',
+            'messages', 'renderSettings', 'assetRefs', 'createdAt', 'updatedAt',
+            'lastOpenedAt'
+          ]);
+      }
+
+      match /projects/{projectId}/versions/{versionId} {
+        allow read: if signedInAs(userId);
+        allow create: if signedInAs(userId)
+          && request.resource.data.schemaVersion == 1
+          && request.resource.data.keys().hasOnly(['schemaVersion', 'snapshot', 'createdAt', 'reason']);
+        allow update, delete: if false;
+      }
+
+      match /assets/{assetId} {
+        allow read: if signedInAs(userId);
+        allow create, update: if signedInAs(userId)
+          && request.resource.data.ownerUid == userId
+          && request.resource.data.keys().hasOnly([
+            'ownerUid', 'bucketKey', 'mediaType', 'byteSize', 'checksum',
+            'status', 'createdAt', 'projectRefs'
+          ]);
+        allow delete: if signedInAs(userId);
+      }
+
+      match /usage/{periodId} {
+        allow read: if signedInAs(userId);
+        allow write: if false;
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
