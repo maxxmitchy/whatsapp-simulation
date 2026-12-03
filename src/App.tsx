@@ -5,7 +5,7 @@ import { useChat } from './lib/useChat';
 import type { ChatState, Message } from './types';
 import { ChatStateSchema } from './lib/projectSchema';
 import { accountProjectsKey, LEGACY_PROJECTS_KEY, LOCAL_PROJECTS_KEY, mergeProjectRecords, parseProjectRecords, type ProjectRecord } from './lib/projectStorage';
-import { buildConversationTimeline } from './lib/timeline';
+import { buildConversationTimeline, buildMessageAudioSchedule } from './lib/timeline';
 import { TEMPLATES } from './lib/templates';
 import { authenticateWithFirebase, clearFirebaseSession, deleteCloudProject, listCloudProjects, restoreFirebaseSession, saveCloudProject } from './services/firebaseRest';
 import type { FirebaseSession } from './services/firebaseRest';
@@ -521,10 +521,11 @@ export default function App() {
       notify('WebM recording is not supported in this browser.');
       return;
     }
-    const mimeType = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(type => MediaRecorder.isTypeSupported(type));
+    const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(type => MediaRecorder.isTypeSupported(type));
     if (!mimeType) { notify('This browser does not support WebM encoding.'); return; }
 
     const previousCount = visibleCount;
+    const audioSchedule = buildMessageAudioSchedule(chat.state.messages, timeline);
     setWebmBusy(true);
     setWebmProgress(0);
     setPlaying(false);
@@ -534,8 +535,28 @@ export default function App() {
 
     let stream: MediaStream | null = null;
     let recorder: MediaRecorder | null = null;
+    let audioContext: AudioContext | null = null;
+    const audioSources: AudioBufferSourceNode[] = [];
     try {
       const waitForPaint = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      const decodedAudio: Array<{ buffer: AudioBuffer; startMs: number }> = [];
+
+      if (audioSchedule.length) {
+        if (typeof window.AudioContext === 'undefined') {
+          throw new Error('This browser cannot mix voice-note audio into a video export.');
+        }
+        audioContext = new AudioContext();
+        for (const entry of audioSchedule) {
+          const sourceUrl = entry.audioUrl.startsWith('users/') ? assetUrls[entry.audioUrl] : entry.audioUrl;
+          if (!sourceUrl) throw new Error('Wait for all voice notes to finish loading before exporting.');
+          const response = await fetch(sourceUrl);
+          if (!response.ok) throw new Error('A voice note could not be loaded for video export.');
+          const buffer = await audioContext.decodeAudioData(await response.arrayBuffer());
+          decodedAudio.push({ buffer, startMs: entry.startMs });
+        }
+        await audioContext.resume();
+      }
+
       await waitForPaint();
       const firstFrame = await html2canvas(phone, { scale: 2, backgroundColor: null, useCORS: true, logging: false });
       const canvas = document.createElement('canvas');
@@ -544,7 +565,18 @@ export default function App() {
       const context = canvas.getContext('2d');
       if (!context) throw new Error('Could not create the video canvas.');
       context.drawImage(firstFrame, 0, 0);
-      stream = canvas.captureStream(30);
+
+      const canvasStream = canvas.captureStream(30);
+      const audioDestination = audioContext?.createMediaStreamDestination();
+      if (audioDestination) {
+        stream = new MediaStream([
+          ...canvasStream.getVideoTracks(),
+          ...audioDestination.stream.getAudioTracks(),
+        ]);
+      } else {
+        stream = canvasStream;
+      }
+
       recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 4_000_000 });
       const chunks: Blob[] = [];
       const completed = new Promise<Blob>((resolve, reject) => {
@@ -556,8 +588,19 @@ export default function App() {
       });
       void completed.catch(() => undefined);
       recorder.start(250);
-      await new Promise(resolve => window.setTimeout(resolve, 450));
 
+      if (audioContext && audioDestination && decodedAudio.length) {
+        const audioStartTime = audioContext.currentTime + 0.45;
+        for (const entry of decodedAudio) {
+          const source = audioContext.createBufferSource();
+          source.buffer = entry.buffer;
+          source.connect(audioDestination);
+          source.start(audioStartTime + entry.startMs / 1000);
+          audioSources.push(source);
+        }
+      }
+
+      await new Promise(resolve => window.setTimeout(resolve, 450));
       for (let index = 1; index <= timeline.length; index++) {
         setVisibleCount(index);
         await waitForPaint();
@@ -569,16 +612,21 @@ export default function App() {
         setWebmProgress(Math.round((index / timeline.length) * 100));
       }
 
-      await new Promise(resolve => window.setTimeout(resolve, 500));
+      const timelineEndMs = timeline[timeline.length - 1]?.endMs ?? 0;
+      const latestAudioEndMs = decodedAudio.reduce((latest, entry) => Math.max(latest, entry.startMs + entry.buffer.duration * 1000), 0);
+      const trailingHoldMs = Math.max(500, latestAudioEndMs - timelineEndMs + 500);
+      await new Promise(resolve => window.setTimeout(resolve, trailingHoldMs));
       recorder.stop();
       const blob = await completed;
       setWebmUrl(URL.createObjectURL(blob));
-      notify('WebM export ready to download.');
+      notify(audioSchedule.length ? 'WebM export ready with voice-note audio.' : 'WebM export ready to download.');
     } catch (error) {
       if (recorder && recorder.state !== 'inactive') recorder.stop();
       notify(error instanceof Error ? error.message : 'WebM export failed. Please try again.');
     } finally {
+      audioSources.forEach(source => { try { source.stop(); } catch { /* A completed source is already stopped. */ } });
       stream?.getTracks().forEach(track => track.stop());
+      if (audioContext && audioContext.state !== 'closed') await audioContext.close().catch(() => undefined);
       setVisibleCount(previousCount);
       setPlaying(false);
       setWebmBusy(false);
@@ -764,7 +812,7 @@ export default function App() {
             </div>
             <div className="style-select-block"><div className="section-head compact"><h2>Messaging style</h2><span>Preview skin</span></div><select aria-label="Messaging style" value={chat.state.config.platform} onChange={event => chat.updateConfig({ platform: event.target.value as ChatState['config']['platform'] })}><option value="whatsapp">WhatsApp</option><option value="instagram">Instagram DM</option><option value="imessage">iMessage</option></select><p>The selected style is reflected in your live preview and exports.</p></div>
             <div><div className="section-head compact"><h2>Add content</h2></div><div className="tool-grid"><button className="tool" onClick={() => { if (!selected) notify('Select a message first.'); else if (!firebaseSession) { setAuthError('Sign in to upload images to your private R2 media library.'); setAuthOpen(true); } else imageInputRef.current?.click(); }} disabled={uploadBusy}><ImagePlus/><b>{uploadBusy ? 'Uploading…' : 'Image'}</b><small>Private R2 media</small></button><button className={recording ? 'tool recording' : 'tool'} onClick={() => recording ? stopVoiceRecording() : void startVoiceRecording()} disabled={uploadBusy}><Mic/><b>{recording ? 'Stop recording' : uploadBusy ? 'Saving media…' : 'Voice note'}</b><small>{recording ? 'Tap to stop and upload' : 'Record an audio message'}</small></button><button className="tool" onClick={() => selected && updateSelected({ reaction: selected.reaction ? undefined : '❤️' })}><Smile/><b>Reaction</b><small>Emoji response</small></button><button className="tool" onClick={() => notify('File attachments will use secure R2 uploads.')}><Film/><b>Attachment</b><small>Shared file</small></button></div></div>
-            <div><div className="section-head compact"><h2>Export settings</h2></div><div className="field"><label>OUTPUT FORMAT</label><select defaultValue="png"><option value="png">PNG image</option><option value="webm" disabled>WebM video · In progress</option><option value="gif" disabled>Animated GIF · Coming soon</option></select></div><div className="field"><label>CANVAS</label><select defaultValue="9:16"><option>9:16 · Vertical</option><option>1:1 · Square</option><option>16:9 · Landscape</option></select></div><div className="export-actions"><button className="btn primary export-button" onClick={exportPng} disabled={webmBusy}><FileImage size={14}/> Export PNG</button><button className="btn export-button" onClick={() => void exportWebm()} disabled={webmBusy || uploadBusy}>{webmBusy ? 'Rendering ' + webmProgress + '%' : <><Film size={14}/> Export WebM</>}</button></div>{webmBusy && <div className="export-progress"><span style={{ width: webmProgress + '%' }}/></div>}{webmUrl && <div className="video-export-result"><video src={webmUrl} controls/><a className="btn" href={webmUrl} download={(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.webm'}><Download size={13}/> Download WebM</a></div>}<div className="hint">This project is a fictional simulation. Keep the simulation context clear when sharing. Voice notes play in the preview; WebM export is currently visual-only.</div></div>
+            <div><div className="section-head compact"><h2>Export settings</h2></div><div className="field"><label>OUTPUT FORMAT</label><select defaultValue="png"><option value="png">PNG image</option><option value="webm" disabled>WebM video · In progress</option><option value="gif" disabled>Animated GIF · Coming soon</option></select></div><div className="field"><label>CANVAS</label><select defaultValue="9:16"><option>9:16 · Vertical</option><option>1:1 · Square</option><option>16:9 · Landscape</option></select></div><div className="export-actions"><button className="btn primary export-button" onClick={exportPng} disabled={webmBusy}><FileImage size={14}/> Export PNG</button><button className="btn export-button" onClick={() => void exportWebm()} disabled={webmBusy || uploadBusy}>{webmBusy ? 'Rendering ' + webmProgress + '%' : <><Film size={14}/> Export WebM</>}</button></div>{webmBusy && <div className="export-progress"><span style={{ width: webmProgress + '%' }}/></div>}{webmUrl && <div className="video-export-result"><video src={webmUrl} controls/><a className="btn" href={webmUrl} download={(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.webm'}><Download size={13}/> Download WebM</a></div>}<div className="hint">This project is a fictional simulation. Keep the simulation context clear when sharing. Attached voice notes are mixed into WebM exports at their message positions.</div></div>
           </div></section>
         </div>
       </div>}
