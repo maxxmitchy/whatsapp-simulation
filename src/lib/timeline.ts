@@ -51,3 +51,25 @@ export function buildConversationTimeline(
 export function getTimelineDuration(timeline: readonly TimelineEntry[]): number {
   return timeline.length ? timeline[timeline.length - 1].endMs : 0;
 }
+
+
+export type MessageAudioEntry = {
+  messageId: string;
+  audioUrl: string;
+  startMs: number;
+};
+
+/** Place each voice note at the moment its message becomes visible in the conversation timeline. */
+export function buildMessageAudioSchedule(
+  messages: readonly Message[],
+  timeline: readonly TimelineEntry[],
+): MessageAudioEntry[] {
+  return messages.flatMap((message, index) => {
+    if (!message.audioUrl) return [];
+    return [{
+      messageId: message.id,
+      audioUrl: message.audioUrl,
+      startMs: timeline[index]?.startMs ?? 0,
+    }];
+  });
+}
