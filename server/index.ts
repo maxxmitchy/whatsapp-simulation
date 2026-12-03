@@ -211,11 +211,11 @@ app.post('/api/ai/conversations/generate', requireFirebaseUser, async (req: Auth
       config: { responseMimeType: 'application/json', temperature: 0.8 },
     });
     const text = response.text;
-    if (!text) { res.status(502).json({ error: 'EMPTY_AI_RESPONSE' }); return; }
+    if (!text || text.length > 150_000) { res.status(502).json({ error: 'EMPTY_OR_OVERSIZED_AI_RESPONSE' }); return; }
     let output: unknown;
     try { output = JSON.parse(text); } catch { res.status(502).json({ error: 'INVALID_AI_JSON' }); return; }
     const validated = ChatStateSchema.safeParse(output);
-    if (!validated.success) { res.status(502).json({ error: 'INVALID_AI_PROJECT', message: 'The generated draft did not meet the project requirements.' }); return; }
+    if (!validated.success || validated.data.messages.length < 5 || validated.data.messages.length > 20) { res.status(502).json({ error: 'INVALID_AI_PROJECT', message: 'The generated draft did not meet the project requirements.' }); return; }
     res.status(200).json({ project: validated.data }); return;
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
