@@ -4,6 +4,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { GoogleGenAI } from '@google/genai';
 import { OAuth2Client } from 'google-auth-library';
 import { resolve, join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { ChatStateSchema } from '../src/lib/projectSchema';
 import { createR2PresignedUrl, inspectR2Object } from './r2';
