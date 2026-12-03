@@ -29,3 +29,5 @@
 @media(max-width:650px){.asset-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.asset-card-body{padding:9px}.asset-card-body b{font-size:10px}.asset-card-body>span{font-size:9px}}
 
 .chat-audio{display:block;width:100%;max-width:100%;margin-top:8px;height:34px}.asset-audio{width:calc(100% - 24px);margin:12px;height:42px}.tool.recording{border-color:#d96a59;background:#fff4f1;color:#b64a3b}.tool.recording b{color:#b64a3b}
+
+.chat-reaction{display:inline-grid;place-items:center;min-width:22px;height:20px;padding:0 5px;margin-top:5px;border-radius:10px;background:#fff;border:1px solid #e4ebe6;font-size:11px;box-shadow:0 1px 3px #18261e14}
