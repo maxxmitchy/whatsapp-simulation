@@ -106,7 +106,7 @@ export default function App() {
     const initial: Project = { id: uid(), title: 'The London offer', state: demoState, updatedAt: new Date().toISOString() };
     const initialProjects = localResult.records.length ? localResult.records : [initial];
     setProjects(initialProjects);
-    setLocalWorkspaceProjects(initialProjects);
+    setLocalWorkspaceProjects(localResult.records);
     setActiveId(initialProjects[0].id);
     chat.setFullState(initialProjects[0].state);
     setSelectedId(initialProjects[0].state.messages[0]?.id ?? '');
@@ -129,13 +129,18 @@ export default function App() {
             localStorage.setItem(LOCAL_PROJECTS_KEY, JSON.stringify(legacy.records));
             localStorage.removeItem(LEGACY_PROJECTS_KEY);
             notify('Your previous local projects have been migrated.');
+          } else {
+            setLocalWorkspaceProjects([initial]);
           }
         }
         return;
       }
 
       const accountResult = parseProjectRecords(localStorage.getItem(accountProjectsKey(session.uid)));
-      const merged = mergeProjectRecords(initialProjects, accountResult.records);
+      const merged = localResult.records.length
+        ? mergeProjectRecords(localResult.records, accountResult.records)
+        : accountResult.records.length ? accountResult.records : [initial];
+      setLocalWorkspaceProjects(localResult.records.length ? localResult.records : accountResult.records.length ? [] : [initial]);
       setStorageKey(accountProjectsKey(session.uid));
       setFirebaseSession(session);
       if (accountResult.skipped) notify('Some damaged account project records were skipped.');
