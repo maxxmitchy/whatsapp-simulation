@@ -43,6 +43,9 @@ function assetPath(uid: string, assetId: string) {
 const googleAuth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/datastore'] });
 
 async function firestoreAuthorization() {
+  if (process.env.NODE_ENV === 'production' && process.env.FIRESTORE_EMULATOR_HOST) {
+    throw new Error('FIRESTORE_EMULATOR_FORBIDDEN_IN_PRODUCTION');
+  }
   if (process.env.FIRESTORE_EMULATOR_HOST && process.env.NODE_ENV !== 'production') return 'Bearer owner';
   const client = await googleAuth.getClient();
   const token = await client.getAccessToken();
