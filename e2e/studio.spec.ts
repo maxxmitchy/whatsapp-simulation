@@ -6,7 +6,7 @@ test('creates a conversation, edits a message and restores the project after rel
 
   await page.getByRole('button', { name: /New project/ }).click();
   await page.getByRole('button', { name: /Start from scratch/ }).click();
-  await page.getByRole('button', { name: /Continue/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
   const projectTitle = page.getByRole('textbox', { name: 'Project title' });
   await expect(projectTitle).toHaveValue('Untitled conversation');
@@ -21,7 +21,7 @@ test('creates a conversation, edits a message and restores the project after rel
 
 test('creates an editable project from a named template', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Templates' }).click();
+  await page.getByRole('button', { name: 'Templates', exact: true }).click();
   await page.getByRole('button', { name: /Choose a template/ }).click();
   await page.locator('.modal .field select').selectOption('Casual Catchup');
   await page.getByRole('button', { name: /Continue/ }).click();
