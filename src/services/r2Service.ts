@@ -22,26 +22,35 @@ async function apiRequest<T>(path: string, session: FirebaseSession, init: Reque
   return body;
 }
 
-export async function uploadImageToR2(file: File, session: FirebaseSession): Promise<string> {
-  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-  if (!allowedTypes.includes(file.type)) throw new Error('Choose a JPEG, PNG, WebP or GIF image.');
-  if (file.size < 1 || file.size > 25 * 1024 * 1024) throw new Error('Images must be smaller than 25 MB.');
+export async function uploadMediaToR2(file: File, session: FirebaseSession): Promise<string> {
+  const mimeType = file.type.split(';')[0].trim();
+  const allowedTypes = [
+    'image/jpeg', 'image/png', 'image/webp', 'image/gif',
+    'audio/webm', 'audio/ogg', 'audio/wav', 'audio/mpeg', 'audio/mp4',
+  ];
+  if (!allowedTypes.includes(mimeType)) throw new Error('Choose a supported image or audio file.');
+  if (file.size < 1 || file.size > 25 * 1024 * 1024) throw new Error('Media files must be smaller than 25 MB.');
 
   const intent = await apiRequest<UploadIntent>('/api/assets/upload-url', session, {
     method: 'POST',
-    body: JSON.stringify({ filename: file.name, mimeType: file.type, size: file.size }),
+    body: JSON.stringify({ filename: file.name, mimeType, size: file.size }),
   });
   const uploaded = await fetch(intent.uploadUrl, {
     method: 'PUT',
     headers: intent.headers,
     body: file,
   });
-  if (!uploaded.ok) throw new Error('The image could not be uploaded to R2.');
+  if (!uploaded.ok) throw new Error('The media file could not be uploaded to R2.');
   await apiRequest('/api/assets/confirm', session, {
     method: 'POST',
-    body: JSON.stringify({ objectKey: intent.objectKey, mimeType: file.type, size: file.size }),
+    body: JSON.stringify({ objectKey: intent.objectKey, mimeType, size: file.size }),
   });
   return intent.objectKey;
+}
+
+export async function uploadImageToR2(file: File, session: FirebaseSession): Promise<string> {
+  if (!file.type.startsWith('image/')) throw new Error('Choose an image file.');
+  return uploadMediaToR2(file, session);
 }
 
 export async function getR2DownloadUrl(objectKey: string, session: FirebaseSession): Promise<string> {
