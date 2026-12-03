@@ -52,6 +52,22 @@ async function requireFirebaseUser(req: AuthenticatedRequest, res: Response, nex
   const [scheme, token] = (req.headers.authorization ?? '').split(' ');
   if (scheme !== 'Bearer' || !token) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
 
+  if (process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+    try {
+      // Signature bypass is permitted only for a local Auth Emulator process.
+      const payloadPart = token.split('.')[1];
+      if (!payloadPart) throw new Error('Malformed emulator token');
+      const payload = JSON.parse(Buffer.from(payloadPart, 'base64url').toString('utf8')) as { sub?: string; aud?: string; iss?: string; exp?: number };
+      if (!payload.sub || payload.aud !== projectId || payload.iss !== `https://securetoken.google.com/${projectId}` || !payload.exp || payload.exp <= Date.now() / 1000) {
+        res.status(401).json({ error: 'INVALID_EMULATOR_TOKEN' }); return;
+      }
+      req.userId = payload.sub;
+      next(); return;
+    } catch {
+      res.status(401).json({ error: 'INVALID_EMULATOR_TOKEN' }); return;
+    }
+  }
+
   try {
     const certs = await getFirebaseSigningCerts();
     const ticket = await oauthClient.verifySignedJwtWithCertsAsync(
