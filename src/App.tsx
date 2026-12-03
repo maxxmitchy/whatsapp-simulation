@@ -3,6 +3,7 @@ import html2canvas from 'html2canvas';
 import { ArrowDown, ArrowLeft, ArrowUp, Check, CheckCheck, Download, FileImage, Film, FolderOpen, ImagePlus, LayoutDashboard, Menu, MessageCircle, Mic, MoreHorizontal, Pause, Play, Plus, RotateCcw, Search, Send, Settings2, Smile, Sparkles, Trash2, X } from 'lucide-react';
 import { useChat } from './lib/useChat';
 import type { ChatState, Message } from './types';
+import { ChatStateSchema } from './lib/projectSchema';
 import './studio.css';
 
 type Project = { id: string; title: string; state: ChatState; updatedAt: string };
@@ -123,8 +124,10 @@ export default function App() {
     if (!file) return;
     try {
       if (file.size > 2 * 1024 * 1024) throw new Error('Project file exceeds the 2 MB limit');
-      const parsed = JSON.parse(await file.text()) as ChatState;
-      if (!parsed?.config || !Array.isArray(parsed.messages) || parsed.messages.length > 500) throw new Error('Invalid project structure');
+      const raw: unknown = JSON.parse(await file.text());
+      const validation = ChatStateSchema.safeParse(raw);
+      if (!validation.success) throw new Error('This file is not a valid Conversation Studio project.');
+      const parsed: ChatState = validation.data;
       const project = { id: uid(), title: file.name.replace(/\.json$/i, '') || 'Imported project', state: parsed, updatedAt: new Date().toISOString() };
       setProjects(current => [project, ...current]); setActiveId(project.id); chat.setFullState(parsed);
       setSelectedId(parsed.messages[0]?.id ?? ''); setVisibleCount(parsed.messages.length); setView('editor'); notify('Project imported');
