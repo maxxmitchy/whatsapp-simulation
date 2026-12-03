@@ -47,6 +47,12 @@ jobs:
         run: npm test
       - name: Production build
         run: npm run build
+      - name: Verify no server credentials enter the browser bundle
+        run: |
+          if grep -R -nE 'GEMINI_API_KEY=|R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY|BEGIN PRIVATE KEY' dist; then
+            echo 'A server credential pattern was found in the browser build.'
+            exit 1
+          fi
       - name: Set up Java for Firebase emulators
         uses: actions/setup-java@v4
         with:
