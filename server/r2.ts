@@ -67,7 +67,7 @@ export async function inspectR2Object(key: string) {
   const payloadHash = 'UNSIGNED-PAYLOAD';
   const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
   const canonicalHeaders = 'host:' + settings.host + '\nx-amz-content-sha256:' + payloadHash + '\nx-amz-date:' + amzDate + '\n';
-  const canonicalRequest = 'HEAD\n' + uri + '\n\n' + canonicalHeaders + '\n' + signedHeaders + '\n' + payloadHash;
+  const canonicalRequest = 'HEAD\n' + uri + '\n\n' + canonicalHeaders + signedHeaders + '\n' + payloadHash;
   const stringToSign = 'AWS4-HMAC-SHA256\n' + amzDate + '\n' + scope + '\n' + hash(canonicalRequest);
   const signature = createHmac('sha256', signingKey(settings.secretKey, shortDate)).update(stringToSign).digest('hex');
   const authorization = 'AWS4-HMAC-SHA256 Credential=' + settings.accessKey + '/' + scope + ', SignedHeaders=' + signedHeaders + ', Signature=' + signature;
