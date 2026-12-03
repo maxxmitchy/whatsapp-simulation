@@ -42,6 +42,7 @@ export default function App() {
   const [speed, setSpeed] = useState(1);
   const [mobileNav, setMobileNav] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const [cloudReady, setCloudReady] = useState(false);
   const [firebaseSession, setFirebaseSession] = useState<FirebaseSession | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
@@ -98,8 +99,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!firebaseSession || !hydrated) return;
+    if (!firebaseSession || !hydrated) { setCloudReady(false); return; }
     let cancelled = false;
+    setCloudReady(false);
     (async () => {
       const cloudProjects = await listCloudProjects(firebaseSession);
       if (cancelled) return;
@@ -110,17 +112,20 @@ export default function App() {
         setSelectedId(cloudProjects[0].state.messages[0]?.id ?? '');
         setVisibleCount(cloudProjects[0].state.messages.length);
         setSyncState('saved');
+        setCloudReady(true);
       } else {
         for (const project of projects) {
           if (cancelled) return;
           await saveCloudProject(firebaseSession, project);
         }
         setSyncState('saved');
+        setCloudReady(true);
         notify('Your local projects are now backed up to Firebase.');
       }
     })().catch(error => {
       if (!cancelled) {
         setSyncState('error');
+        setCloudReady(false);
         notify(error instanceof Error ? error.message : 'Could not load cloud projects.');
       }
     });
@@ -130,7 +135,7 @@ export default function App() {
   }, [firebaseSession, hydrated]);
 
   useEffect(() => {
-    if (!firebaseSession || !hydrated || !activeId) return;
+    if (!firebaseSession || !hydrated || !cloudReady || !activeId) return;
     const project = projects.find(item => item.id === activeId);
     if (!project) return;
     const snapshot = { ...project, state: chat.state, updatedAt: new Date().toISOString() };
@@ -146,7 +151,7 @@ export default function App() {
     return () => window.clearTimeout(timer);
     // Debounce project writes; the browser-local copy remains available offline.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chat.state, activeId, firebaseSession, hydrated, active?.title]);
+  }, [chat.state, activeId, firebaseSession, hydrated, cloudReady, active?.title]);
 
   useEffect(() => { if (projects.length) localStorage.setItem(STORAGE_KEY, JSON.stringify(projects)); }, [projects]);
   useEffect(() => {
@@ -268,6 +273,7 @@ export default function App() {
   const signOut = () => {
     clearFirebaseSession();
     setFirebaseSession(null);
+    setCloudReady(false);
     setSyncState('local');
     notify('Signed out. Your browser-local projects are still available.');
   };
