@@ -285,3 +285,80 @@ test('authenticates and restores cloud projects through Firebase emulators', asy
   await expect(page.getByText('Firebase emulator round-trip', { exact: true })).toHaveCount(0);
   await expect(page.getByText('The London offer', { exact: true })).toBeVisible();
 });
+
+test('keeps every primary workspace view inside common mobile and tablet widths', async ({ page }) => {
+  const viewports = [
+    { width: 320, height: 568 },
+    { width: 360, height: 740 },
+    { width: 390, height: 844 },
+    { width: 768, height: 900 },
+    { width: 1024, height: 768 },
+  ];
+
+  const expectNoHorizontalOverflow = async () => {
+    const measurements = await page.evaluate(() => ({
+      viewport: window.innerWidth,
+      document: document.documentElement.scrollWidth,
+      body: document.body.scrollWidth,
+    }));
+    expect(
+      Math.max(measurements.document, measurements.body),
+      `Unexpected horizontal overflow at ${measurements.viewport}px: ${JSON.stringify(measurements)}`,
+    ).toBeLessThanOrEqual(measurements.viewport + 1);
+  };
+
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Bring your conversations to life.' })).toBeVisible();
+    await expectNoHorizontalOverflow();
+
+    if (viewport.width <= 650) {
+      await page.getByRole('button', { name: 'Toggle navigation' }).click();
+      const sidebar = page.locator('.sidebar');
+      const sidebarBox = await sidebar.boundingBox();
+      expect(sidebarBox).not.toBeNull();
+      expect(sidebarBox!.width).toBeLessThanOrEqual(viewport.width);
+    }
+
+    await page.locator('.nav-group').nth(1).locator('button').first().click();
+    await expect(page.getByRole('heading', { name: 'Your media library' })).toBeVisible();
+    await expectNoHorizontalOverflow();
+
+    const assetToolbar = await page.locator('.asset-toolbar').boundingBox();
+    expect(assetToolbar).not.toBeNull();
+    expect(assetToolbar!.x + assetToolbar!.width).toBeLessThanOrEqual(viewport.width + 1);
+
+    await page.getByRole('button', { name: 'Change target' }).click();
+    await expect(page.getByRole('textbox', { name: 'Project title' })).toBeVisible();
+    await expectNoHorizontalOverflow();
+
+    const phoneStage = page.locator('.phone-stage');
+    const phone = page.locator('.phone-stage .phone');
+    const stageBox = await phoneStage.boundingBox();
+    const phoneBox = await phone.boundingBox();
+    expect(stageBox).not.toBeNull();
+    expect(phoneBox).not.toBeNull();
+    expect(phoneBox!.x).toBeGreaterThanOrEqual(stageBox!.x - 1);
+    expect(phoneBox!.x + phoneBox!.width).toBeLessThanOrEqual(stageBox!.x + stageBox!.width + 1);
+
+    const exportActions = await page.locator('.export-actions').boundingBox();
+    expect(exportActions).not.toBeNull();
+    for (const button of await page.locator('.export-actions .btn').all()) {
+      const buttonBox = await button.boundingBox();
+      expect(buttonBox).not.toBeNull();
+      expect(buttonBox!.x).toBeGreaterThanOrEqual(exportActions!.x - 1);
+      expect(buttonBox!.x + buttonBox!.width).toBeLessThanOrEqual(exportActions!.x + exportActions!.width + 1);
+    }
+
+    await page.getByRole('button', { name: 'New project', exact: true }).click();
+    const modal = page.locator('.modal');
+    await expect(modal).toBeVisible();
+    const modalBox = await modal.boundingBox();
+    expect(modalBox).not.toBeNull();
+    expect(modalBox!.x).toBeGreaterThanOrEqual(0);
+    expect(modalBox!.x + modalBox!.width).toBeLessThanOrEqual(viewport.width + 1);
+    await expectNoHorizontalOverflow();
+    await page.locator('.modal-close').click();
+  }
+});
