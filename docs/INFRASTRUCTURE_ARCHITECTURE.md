@@ -128,7 +128,7 @@ The asset lifecycle is now implemented around a server-managed Firestore registr
 - Project saves reconcile owner-scoped media keys into each asset's `projectRefs` before writing the project. Project deletion clears those references after removing the project.
 - Destructive deletion checks both persisted project references and a fresh scan of the owner's project payloads. Referenced assets return `ASSET_IN_USE`; unreferenced objects are deleted from R2 before their registry records are removed. A missing R2 object is treated as an already-completed delete, making retries safe.
 - Download signing now requires a ready registry record for new uploads. A read-only compatibility path temporarily supports existing owner-scoped objects created before the registry migration.
-- Pending reservations older than 24 hours are cleaned up on the owner's next upload attempt. This is lazy cleanup, not yet a scheduled global sweep.
+- Pending reservations older than 24 hours are cleaned up on the owner's next upload attempt. A separate Cloud Scheduler OIDC endpoint can now sweep the Firestore asset collection group daily, preserving any project-referenced object and retrying failed deletions safely.
 - Firestore asset metadata writes are denied to browser clients. Cloud Run uses its dedicated service identity with the Firestore Datastore User role; local emulator mode uses the emulator's owner token.
 - The API exposes a per-account asset listing, explicit reference reconciliation and retry-safe deletion endpoints.
 
