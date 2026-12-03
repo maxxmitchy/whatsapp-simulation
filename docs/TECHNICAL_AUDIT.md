@@ -153,3 +153,14 @@ Adopt a modular monolith initially. Avoid premature microservices.
 This is a source-level audit, not a completed runtime certification. The connected GitHub interface allowed repository metadata and source inspection but did not provide a local execution environment. The following remain **not run / not verified**: dependency installation, `npm run lint`, `npm run build`, browser rendering, actual Gemini calls, microphone recording, cross-origin media, mobile responsiveness, export playback in target browsers, and deployment configuration.
 
 The first implementation increment must create a reproducible local checkout and baseline these commands before any broad refactor. Record exact Node/npm versions, command output and browser matrix in the engineering log.
+
+
+## Follow-up implementation update — 2026-12-03
+
+The first React workspace implementation has now replaced the original single-screen builder as the active application entry point. It includes the approved dashboard/editor visual direction, browser-local project records, message editing/reordering, participant names, preview playback, JSON import/export and PNG capture.
+
+The Vite configuration no longer defines or injects `process.env.GEMINI_API_KEY` into the browser bundle. This closes the direct Vite define-based exposure path. It does **not** complete the AI security work: legacy, currently unused AI/TTS modules still contain direct provider SDK calls and must be removed or replaced with authenticated server API adapters before AI/TTS is re-enabled.
+
+The current UI intentionally labels Firebase, R2 uploads, AI generation and video/GIF export as not yet connected. Project data is currently stored in browser localStorage and is not cloud-synchronised.
+
+A GitHub Actions workflow has been added for TypeScript validation and production build. The first workflow runs have not yet been confirmed green. Local install, typecheck, build, browser/mobile, PNG export and persistence-refresh checks remain outstanding; the connected GitHub source tools cannot execute a local shell or browser session.
