@@ -94,7 +94,7 @@
 - [x] Product identity confirmed: universal creative studio.
 - [x] Initial delivery target confirmed: web.
 - [x] Product blueprint, technical audit and infrastructure architecture documented.
-- [x] Approved studio visual direction implemented as the active React workspace/editor.
+- [x] Approved studio visual direction implemented as the active React workspace/editor.\n- [x] WhatsApp, Instagram DM and iMessage preview skins selectable in the editor.
 - [x] Local project persistence, message editing/reordering, JSON import/export and PNG capture implemented.
 - [x] Project import validation, schema boundary tests and R2 URL-signing tests added.
 - [x] Vite no longer injects Gemini secrets; legacy direct browser provider calls removed.
