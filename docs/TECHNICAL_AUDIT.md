@@ -202,3 +202,10 @@ The original source audit above describes the pre-rebuild application. The follo
 - The green CI result verifies TypeScript validation, the configured Node test suite and Vite production build only. It does not certify browser behaviour, WebM playback, PNG fidelity, Firebase emulator rules, real R2 requests, Gemini provider calls or Cloud Run deployment.
 
 The audit remains an engineering source review with CI evidence. A browser and provider-integration verification pass is still a required milestone before production use.
+
+
+## Dependency security closure — 2026-12-03
+
+The earlier npm audit baseline of 24 advisories has been remediated. The lockfile now resolves patched versions for the affected packages, including the TypeScript runner/esbuild chain and Express query parser. The scoped Express → qs override is deliberate and was validated through the application's TypeScript check, Node test suite and Vite production build.
+
+The dependency-remediation workflow completed successfully and its final `npm audit` output was **`found 0 vulnerabilities`**. The standard CI workflow now runs `npm audit` as a blocking gate. This closes the previously recorded dependency-advisory finding for the current lockfile; it does not replace ongoing dependency monitoring.
