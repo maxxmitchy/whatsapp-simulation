@@ -149,6 +149,11 @@ app.post('/api/assets/upload-url', requireFirebaseUser, async (req: Authenticate
   if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
   if (!enforceAssetUploadLimit(userId)) { res.status(429).json({ error: 'UPLOAD_RATE_LIMITED', message: 'Please wait before uploading more media.' }); return; }
   try {
+    const assetId = createAssetId();
+    const extension = mediaExtensions[parsed.data.mimeType];
+    const objectKey = 'users/' + userId + '/' + assetId + '.' + extension;
+    const uploadUrl = createR2PresignedUrl('PUT', objectKey, 600);
+
     const existingAssets = await listAssets(userId);
     const expirationCutoff = Date.now() - 24 * 60 * 60 * 1000;
     for (const stale of existingAssets) {
@@ -158,9 +163,6 @@ app.post('/api/assets/upload-url', requireFirebaseUser, async (req: Authenticate
       await deleteAssetRecord(userId, stale.id);
     }
 
-    const assetId = createAssetId();
-    const extension = mediaExtensions[parsed.data.mimeType];
-    const objectKey = 'users/' + userId + '/' + assetId + '.' + extension;
     const asset: AssetRecord = {
       id: assetId,
       ownerUid: userId,
@@ -183,12 +185,14 @@ app.post('/api/assets/upload-url', requireFirebaseUser, async (req: Authenticate
       });
       return;
     }
-    const uploadUrl = createR2PresignedUrl('PUT', objectKey, 600);
     res.status(200).json({ assetId, objectKey, uploadUrl, expiresIn: 600, headers: { 'Content-Type': parsed.data.mimeType } });
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
-    res.status(message === 'FIREBASE_NOT_CONFIGURED' || message === 'FIRESTORE_SERVICE_IDENTITY_UNAVAILABLE' ? 503 : 503)
-      .json({ error: 'ASSET_REGISTRY_UNAVAILABLE', message: 'Media storage is temporarily unavailable. Please try again.' });
+    if (message === 'R2_NOT_CONFIGURED') {
+      res.status(503).json({ error: 'R2_NOT_CONFIGURED', message: 'Media storage is not configured yet.' });
+      return;
+    }
+    res.status(503).json({ error: 'ASSET_REGISTRY_UNAVAILABLE', message: 'Media storage is temporarily unavailable. Please try again.' });
   }
 });
 
