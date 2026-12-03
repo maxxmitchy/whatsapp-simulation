@@ -13,7 +13,10 @@ const messageSchema = z.object({
   text: z.string().max(10_000),
   imageUrl: z.string().max(2_000_000).optional(),
   audioUrl: z.string().max(2_000_000).optional(),
-  fileUrl: z.string().max(2_000_000).optional(),
+  fileUrl: z.string().max(2_000_000).refine(
+    value => value.startsWith('users/') || value.startsWith('https://') || value.startsWith('data:application/pdf;base64,'),
+    'PDF attachments must use an owner-scoped key or a safe HTTPS/PDF data URL.',
+  ).optional(),
   fileName: z.string().max(200).optional(),
   fileMimeType: z.literal('application/pdf').optional(),
   fileSize: z.number().int().min(1).max(25 * 1024 * 1024).optional(),
