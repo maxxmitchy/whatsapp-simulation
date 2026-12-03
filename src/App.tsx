@@ -272,7 +272,7 @@ export default function App() {
       const validation = ChatStateSchema.safeParse(raw);
       if (!validation.success) throw new Error('This file is not a valid Conversation Studio project.');
       const parsed: ChatState = validation.data;
-      const project = { id: uid(), title: file.name.replace(/\.json$/i, '') || 'Imported project', state: parsed, updatedAt: new Date().toISOString() };
+      const project = { id: uid(), title: (file.name.replace(/\.json$/i, '') || 'Imported project').slice(0, 120), state: parsed, updatedAt: new Date().toISOString() };
       setProjects(current => [project, ...current]); setActiveId(project.id); chat.setFullState(parsed);
       setSelectedId(parsed.messages[0]?.id ?? ''); setVisibleCount(parsed.messages.length); setView('editor'); notify('Project imported');
     } catch (error) { notify(error instanceof Error ? error.message : 'Could not import project'); }
@@ -379,7 +379,7 @@ export default function App() {
         </section>
         {!filtered.length && <div className="empty-state"><FolderOpen size={25}/><b>No projects found</b><span>Try another search or create a new conversation.</span></div>}
       </div> : <div className="workspace editor-workspace">
-        <div className="editor-head"><button className="back" onClick={() => navigate('projects')}><ArrowLeft size={15}/> Projects</button><div className="editor-title"><input aria-label="Project title" value={title} onChange={event => setProjects(current => current.map(project => project.id === activeId ? { ...project, title: event.target.value } : project))}/><p>{firebaseSession ? (syncState === 'saving' ? 'Syncing to Firebase…' : syncState === 'error' ? 'Cloud sync needs attention · Local copy retained' : 'Synced to Firebase') : 'Saved locally'} · Fictional conversation simulation</p></div><div className="editor-head-actions"><button className="btn" onClick={downloadJson}><Download size={14}/> Save copy</button><button className="btn primary" onClick={exportPng}><FileImage size={14}/> Export PNG</button></div></div>
+        <div className="editor-head"><button className="back" onClick={() => navigate('projects')}><ArrowLeft size={15}/> Projects</button><div className="editor-title"><input aria-label="Project title" maxLength={120} value={title} onChange={event => setProjects(current => current.map(project => project.id === activeId ? { ...project, title: event.target.value } : project))}/><p>{firebaseSession ? (syncState === 'saving' ? 'Syncing to Firebase…' : syncState === 'error' ? 'Cloud sync needs attention · Local copy retained' : 'Synced to Firebase') : 'Saved locally'} · Fictional conversation simulation</p></div><div className="editor-head-actions"><button className="btn" onClick={downloadJson}><Download size={14}/> Save copy</button><button className="btn primary" onClick={exportPng}><FileImage size={14}/> Export PNG</button></div></div>
         <div className="editor-layout">
           <section className="panel messages-panel"><div className="panel-head"><div><b>Conversation</b><small>{chat.state.messages.length} messages · Select to edit</small></div><MoreHorizontal size={17}/></div><div className="panel-content">
             <div className="timeline-label"><span>Today</span><span>{chat.state.messages.length} items</span></div>
