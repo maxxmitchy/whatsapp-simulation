@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ChatStateSchema } from './projectSchema';
+import { ChatStateSchema, ProjectRecordSchema } from './projectSchema';
 
 const validProject = {
   config: {
@@ -56,8 +56,7 @@ test('rejects unbounded message content', () => {
 });
 
 
-test('validates persisted project envelopes without discarding their conversation state', async () => {
-  const { ProjectRecordSchema } = await import('./projectSchema');
+test('validates persisted project envelopes without discarding their conversation state', () => {
   const result = ProjectRecordSchema.safeParse({
     id: 'project-1',
     title: 'A saved conversation',
@@ -67,8 +66,7 @@ test('validates persisted project envelopes without discarding their conversatio
   assert.equal(result.success, true);
 });
 
-test('rejects persisted records with an invalid conversation payload', async () => {
-  const { ProjectRecordSchema } = await import('./projectSchema');
+test('rejects persisted records with an invalid conversation payload', () => {
   const result = ProjectRecordSchema.safeParse({
     id: 'project-1',
     title: 'Broken conversation',
