@@ -217,6 +217,7 @@ test('filters the media library and reuses a PDF in another message', async ({ p
   await page.getByRole('button', { name: /Asset library/ }).click();
   await page.getByRole('button', { name: 'PDFs', exact: true }).click();
   await expect(page.getByText('PDF · reusable-brief.pdf')).toBeVisible();
+  await expect(page.locator('.asset-target')).toContainText('Second message for the same file.');
   await page.getByRole('button', { name: 'Attach to selected message' }).click();
 
   const reusedAttachment = page.locator('.phone .chat-bubble').filter({ hasText: 'Second message for the same file.' }).locator('.chat-file');
