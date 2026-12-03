@@ -240,7 +240,7 @@ test('authenticates and restores cloud projects through Firebase emulators', asy
   await page.locator('.auth-modal input[type="password"]').fill('StudioTestPass123!');
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
 
-  await expect(page.getByText('Your local projects are now backed up to Firebase.')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.save-state')).toHaveAttribute('data-cloud-ready', 'true', { timeout: 30_000 });
   await expect(page.getByText(email)).toBeVisible();
 
   const apiAuth = await page.evaluate(async () => {
@@ -265,7 +265,7 @@ test('authenticates and restores cloud projects through Firebase emulators', asy
     localStorage.removeItem('conversation-studio.projects.local.v2');
   });
   await page.reload();
-  await expect(page.getByText('Local and cloud projects have been safely combined.')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.save-state')).toHaveAttribute('data-cloud-ready', 'true', { timeout: 30_000 });
   await page.getByRole('button', { name: /My projects/ }).click();
   await expect(page.getByText('Firebase emulator round-trip', { exact: true })).toBeVisible();
 });
