@@ -198,6 +198,42 @@ export async function deleteAssetRecord(uid: string, assetId: string): Promise<v
   }
 }
 
+export async function listAllAssets(): Promise<AssetRecord[]> {
+  const pageSize = 1000;
+  const assets: AssetRecord[] = [];
+  let cursor: string | undefined;
+  let pages = 0;
+  while (true) {
+    const structuredQuery: Record<string, unknown> = {
+      from: [{ collectionId: 'assets', allDescendants: true }],
+      orderBy: [{ field: { fieldPath: '__name__' }, direction: 'ASCENDING' }],
+      limit: pageSize,
+    };
+    if (cursor) structuredQuery.startAt = { values: [{ referenceValue: cursor }], before: false };
+    const result = await firestoreRequest<Array<{ document?: FirestoreDocument }>>(':runQuery', {
+      method: 'POST',
+      body: JSON.stringify({ structuredQuery }),
+    });
+    const documents = result.flatMap(item => item.document ? [item.document] : []);
+    for (const document of documents) {
+      const asset = decodeAsset(document);
+      if (asset) {
+        const segments = document.name.split('/');
+        const usersIndex = segments.lastIndexOf('users');
+        if (usersIndex >= 0 && segments[usersIndex + 1] === asset.ownerUid &&
+            segments[usersIndex + 2] === 'assets' && segments[usersIndex + 3] === asset.id) {
+          assets.push(asset);
+        }
+      }
+    }
+    if (documents.length < pageSize) break;
+    cursor = documents[documents.length - 1].name;
+    pages += 1;
+    if (pages >= 1000) throw new Error('ASSET_REGISTRY_SCAN_LIMIT_EXCEEDED');
+  }
+  return assets;
+}
+
 export async function listProjectPayloads(uid: string): Promise<Array<{ id: string; payloadJson: string }>> {
   let pageToken: string | undefined;
   let pages = 0;
