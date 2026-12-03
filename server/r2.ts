@@ -36,7 +36,7 @@ function signingKey(secret: string, date: string) {
 
 export function createR2PresignedUrl(method: 'GET' | 'PUT', key: string, expiresSeconds = 600) {
   const settings = config();
-  const amzDate = new Date().toISOString().replace(/[:-]|\\.\\d{3}/g, '');
+  const amzDate = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '');
   const shortDate = amzDate.slice(0, 8);
   const scope = shortDate + '/auto/s3/aws4_request';
   const uri = objectPath(settings.bucket, key);
@@ -52,23 +52,23 @@ export function createR2PresignedUrl(method: 'GET' | 'PUT', key: string, expires
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([name, value]) => name + '=' + value)
     .join('&');
-  const canonicalRequest = method + '\\n' + uri + '\\n' + query + '\\nhost:' + settings.host + '\\n\\nhost\\nUNSIGNED-PAYLOAD';
-  const stringToSign = 'AWS4-HMAC-SHA256\\n' + amzDate + '\\n' + scope + '\\n' + hash(canonicalRequest);
+  const canonicalRequest = method + '\n' + uri + '\n' + query + '\nhost:' + settings.host + '\n\nhost\nUNSIGNED-PAYLOAD';
+  const stringToSign = 'AWS4-HMAC-SHA256\n' + amzDate + '\n' + scope + '\n' + hash(canonicalRequest);
   const signature = createHmac('sha256', signingKey(settings.secretKey, shortDate)).update(stringToSign).digest('hex');
   return settings.endpoint + uri + '?' + query + '&X-Amz-Signature=' + signature;
 }
 
 export async function inspectR2Object(key: string) {
   const settings = config();
-  const amzDate = new Date().toISOString().replace(/[:-]|\\.\\d{3}/g, '');
+  const amzDate = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '');
   const shortDate = amzDate.slice(0, 8);
   const scope = shortDate + '/auto/s3/aws4_request';
   const uri = objectPath(settings.bucket, key);
   const payloadHash = 'UNSIGNED-PAYLOAD';
   const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
-  const canonicalHeaders = 'host:' + settings.host + '\\nx-amz-content-sha256:' + payloadHash + '\\nx-amz-date:' + amzDate + '\\n';
-  const canonicalRequest = 'HEAD\\n' + uri + '\\n\\n' + canonicalHeaders + '\\n' + signedHeaders + '\\n' + payloadHash;
-  const stringToSign = 'AWS4-HMAC-SHA256\\n' + amzDate + '\\n' + scope + '\\n' + hash(canonicalRequest);
+  const canonicalHeaders = 'host:' + settings.host + '\nx-amz-content-sha256:' + payloadHash + '\nx-amz-date:' + amzDate + '\n';
+  const canonicalRequest = 'HEAD\n' + uri + '\n\n' + canonicalHeaders + '\n' + signedHeaders + '\n' + payloadHash;
+  const stringToSign = 'AWS4-HMAC-SHA256\n' + amzDate + '\n' + scope + '\n' + hash(canonicalRequest);
   const signature = createHmac('sha256', signingKey(settings.secretKey, shortDate)).update(stringToSign).digest('hex');
   const authorization = 'AWS4-HMAC-SHA256 Credential=' + settings.accessKey + '/' + scope + ', SignedHeaders=' + signedHeaders + ', Signature=' + signature;
   return fetch(settings.endpoint + uri, {
