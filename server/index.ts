@@ -24,6 +24,10 @@ const mediaUploadSchema = z.object({
   mimeType: z.enum(supportedMediaTypes),
   size: z.number().int().min(1).max(25 * 1024 * 1024),
 });
+const assetReferenceSchema = z.object({
+  projectId: z.string().trim().min(1).max(128),
+  objectKeys: z.array(z.string().min(1).max(300)).max(500),
+});
 const mediaConfirmSchema = z.object({
   objectKey: z.string().min(1).max(300),
   mimeType: z.enum(supportedMediaTypes),
@@ -236,6 +240,32 @@ app.post('/api/assets/confirm', requireFirebaseUser, async (req: AuthenticatedRe
   }
 });
 
+app.post('/api/assets/reconcile', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  const parsed = assetReferenceSchema.safeParse(req.body);
+  const userId = req.userId;
+  if (!parsed.success || !userId) { res.status(400).json({ error: 'INVALID_ASSET_REFERENCES' }); return; }
+  const allowedPrefix = 'users/' + userId + '/';
+  if (parsed.data.objectKeys.some(key => !key.startsWith(allowedPrefix) || key.includes('..'))) {
+    res.status(400).json({ error: 'INVALID_ASSET_REFERENCES' }); return;
+  }
+  try {
+    const references = new Set(parsed.data.objectKeys);
+    const assets = await listAssets(userId);
+    let updated = 0;
+    for (const asset of assets) {
+      const projectRefs = asset.projectRefs.filter(id => id !== parsed.data.projectId);
+      if (asset.status === 'ready' && references.has(asset.bucketKey)) projectRefs.push(parsed.data.projectId);
+      if (projectRefs.length !== asset.projectRefs.length || projectRefs.some((id, index) => id !== asset.projectRefs[index])) {
+        await saveAsset({ ...asset, projectRefs: [...new Set(projectRefs)] });
+        updated += 1;
+      }
+    }
+    res.status(200).json({ updated });
+  } catch {
+    res.status(503).json({ error: 'ASSET_REGISTRY_UNAVAILABLE', message: 'Asset references could not be synchronized.' });
+  }
+});
+
 app.get('/api/assets', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   if (!req.userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
   try {
@@ -295,9 +325,10 @@ app.delete('/api/assets/:assetId', requireFirebaseUser, async (req: Authenticate
         return project.payloadJson.includes(asset.bucketKey) ? [project.id] : [];
       }
     });
-    if (references.length) {
-      await saveAsset({ ...asset, projectRefs: references });
-      res.status(409).json({ error: 'ASSET_IN_USE', message: 'This file is still used by one or more projects.', projectCount: references.length });
+    const allReferences = [...new Set([...asset.projectRefs, ...references])];
+    if (allReferences.length) {
+      await saveAsset({ ...asset, projectRefs: allReferences });
+      res.status(409).json({ error: 'ASSET_IN_USE', message: 'This file is still used by one or more projects.', projectCount: allReferences.length });
       return;
     }
     const removed = await deleteR2Object(asset.bucketKey);
