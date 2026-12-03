@@ -158,6 +158,8 @@ test('renders private PDF attachments in the conversation and asset library', as
   });
 
   await page.goto('/');
+  await page.getByRole('button', { name: /My projects/ }).click();
+  await page.getByText('PDF preview project', { exact: true }).click();
   const conversationAttachment = page.locator('.phone .chat-file');
   await expect(conversationAttachment).toContainText('project-brief.pdf');
   await expect(conversationAttachment).toHaveAttribute('href', /^data:application\/pdf;base64,/);
