@@ -164,3 +164,18 @@ The Vite configuration no longer defines or injects `process.env.GEMINI_API_KEY`
 The current UI intentionally labels Firebase, R2 uploads, AI generation and video/GIF export as not yet connected. Project data is currently stored in browser localStorage and is not cloud-synchronised.
 
 A GitHub Actions workflow has been added for TypeScript validation and production build. The first workflow runs have not yet been confirmed green. Local install, typecheck, build, browser/mobile, PNG export and persistence-refresh checks remain outstanding; the connected GitHub source tools cannot execute a local shell or browser session.
+
+
+## Follow-up implementation update — Firebase, Gemini API and R2
+
+The active React application now includes Firebase email/password authentication through the Identity Toolkit REST API and Firestore project synchronisation through the Firestore REST API. ID tokens are refreshed through the Secure Token API and attached to Firestore requests. Projects are owner-scoped beneath users/{uid}/projects/{projectId}; local projects are merged with cloud projects at sign-in rather than discarded. Per-project cloud writes are serialised to reduce stale-write races.
+
+Firestore rules and local Auth/Firestore emulator configuration have been added. Each project payload is stored as a bounded JSON string (700 KB maximum); media bytes are not embedded in Firestore. The actual Firebase project, Email/Password provider, Firestore database and deployed rules still require provider-console setup.
+
+The Express API now verifies Firebase ID tokens using Google's Secure Token signing certificates, with an explicit local-emulator-only verification path that is disabled in production mode. Gemini generation runs on the server, applies request and response bounds, uses a per-instance burst limit, and validates model output with the shared Zod project schema. The frontend AI flow requires an authenticated session. The Gemini API key is not injected into the Vite bundle.
+
+Cloudflare R2 signing utilities and authenticated API routes now support private image uploads and downloads. Uploads use owner-scoped object keys and short-lived presigned URLs; confirmation checks object size, content type and file signature. The React editor can upload JPEG, PNG, WebP and GIF images up to 25 MB and resolves signed preview URLs. Bucket creation, credentials and the exact-origin CORS policy still require configuration. Per-user cumulative storage quotas, asset registry, object deletion and lifecycle cleanup remain incomplete.
+
+A Cloud Run Dockerfile, environment example, provider deployment guide, R2 CORS example, schema tests and R2 URL-signing tests have been added. The Docker build runs typecheck, tests and production build.
+
+**Verification remains incomplete:** GitHub Actions currently reports jobs failing before runner allocation (runner ID 0 and no executed steps). No successful TypeScript check, test run, Vite build, browser session, Firebase emulator session, real R2 upload or Cloud Run deployment has been observed. These are mandatory next verification gates, not presumed successes.
