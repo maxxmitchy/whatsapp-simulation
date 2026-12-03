@@ -3,7 +3,7 @@ import html2canvas from 'html2canvas';
 import { ArrowDown, ArrowLeft, ArrowUp, Check, CheckCheck, Download, FileImage, Film, FolderOpen, ImagePlus, LayoutDashboard, Menu, MessageCircle, Mic, MoreHorizontal, Pause, Play, Plus, RotateCcw, Search, Send, Settings2, Smile, Sparkles, Trash2, X } from 'lucide-react';
 import { useChat } from './lib/useChat';
 import type { ChatState, Message } from './types';
-import { ChatStateSchema } from './lib/projectSchema';
+import { ChatStateSchema, ProjectRecordSchema } from './lib/projectSchema';
 import { buildConversationTimeline } from './lib/timeline';
 import { TEMPLATES } from './lib/templates';
 import { authenticateWithFirebase, clearFirebaseSession, deleteCloudProject, listCloudProjects, restoreFirebaseSession, saveCloudProject } from './services/firebaseRest';
@@ -79,8 +79,17 @@ export default function App() {
   useEffect(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      const records = saved ? JSON.parse(saved) as Project[] : [];
-      if (Array.isArray(records) && records.length) {
+      const raw: unknown = saved ? JSON.parse(saved) : [];
+      const records: Project[] = Array.isArray(raw)
+        ? raw.flatMap(record => {
+            const parsed = ProjectRecordSchema.safeParse(record);
+            return parsed.success ? [parsed.data as Project] : [];
+          })
+        : [];
+      if (saved && Array.isArray(raw) && records.length < raw.length) {
+        notify('Some damaged local project records were skipped. Other projects were preserved.');
+      }
+      if (records.length) {
         setProjects(records); setActiveId(records[0].id); chat.setFullState(records[0].state);
         setSelectedId(records[0].state.messages[0]?.id ?? ''); setVisibleCount(records[0].state.messages.length);
       } else {
