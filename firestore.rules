@@ -17,6 +17,8 @@ service cloud.firestore {
         allow create, update: if signedInAs(userId)
           && request.resource.data.ownerUid == userId
           && request.resource.data.schemaVersion == 1
+          && request.resource.data.payloadJson is string
+          && request.resource.data.payloadJson.size() <= 700000
           && request.resource.data.keys().hasOnly([
             'ownerUid', 'title', 'schemaVersion', 'status', 'payloadJson',
             'createdAt', 'updatedAt', 'lastOpenedAt'
