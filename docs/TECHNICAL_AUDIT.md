@@ -238,3 +238,10 @@ Private PDF attachments are now part of the active product implementation:
 - A Chromium Playwright test verifies PDF rendering in both the conversation preview and asset library using a seeded PDF data URL.
 
 Run #207 passed at `0ab090fe9cd24c7fc8bf490a8b1a7f2650d6b077`: zero npm vulnerabilities, TypeScript validation, 29 Node tests, Vite build and five Chromium journeys. The PDF browser test verifies the client display path, not a real R2 upload/download. Live bucket credentials, CORS, Firebase rules and production deployment remain unverified. Non-PDF document formats, video uploads, TTS, animated GIF, storage quotas, asset deletion/lifecycle, account recovery and billing remain incomplete.
+
+
+## Media library reuse verification addendum — 2026-12-03
+
+The media library now supports search and type filters (all, images, voice notes and PDFs), shows the current project/message attachment target, and can attach an existing asset to the selected message. Private R2 keys are reusable only when they belong to the currently authenticated Firebase UID. A Chromium journey verifies filtering, selected-target visibility, PDF reuse and the resulting chat preview.
+
+Run #214 passed at `f022d2121bdde91e9e6a7a8ff2ef26ff13bec857`: zero npm vulnerabilities, 29 Node tests, production build and six Chromium journeys. This is a client-side reuse test with a seeded PDF data URL; it does not substitute for live Firebase/R2 integration testing. Reference-aware asset deletion remains deferred until a registry can safely protect objects referenced by multiple projects/messages.

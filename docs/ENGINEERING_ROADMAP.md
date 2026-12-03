@@ -177,3 +177,16 @@
 - [x] Run #207 passed at `0ab090fe9cd24c7fc8bf490a8b1a7f2650d6b077`: zero npm vulnerabilities, TypeScript validation, **29 Node tests**, production build and **five Chromium journeys**.
 - [ ] Verify PDF upload and signed download against a real private R2 bucket and deployed CORS configuration.
 - [ ] Extend attachments to additional document types only with explicit MIME/signature validation and safe preview handling.
+
+
+## Progress update — 2026-12-03 (media library reuse)
+
+- [x] Added media-type filters for all assets, images, voice notes and PDFs.
+- [x] Added media search across project names and asset descriptions.
+- [x] Added an explicit attachment-target summary showing the active project and selected message before reuse.
+- [x] Added "Attach to selected message" actions for image, voice-note and PDF assets.
+- [x] Enforced owner checks before reusing private R2 object keys; assets from another account cannot be attached through the current session.
+- [x] Added a Chromium journey that filters PDFs, confirms the selected target, reuses the asset and verifies it appears on the target message.
+- [x] Run #214 passed at `f022d2121bdde91e9e6a7a8ff2ef26ff13bec857`: zero npm vulnerabilities, 29 Node tests, production build and **six Chromium journeys**.
+- [ ] Verify cross-project reuse with actual owner-scoped R2 objects and account switching against live Firebase/R2.
+- [ ] Add explicit asset deletion only after a reference-aware registry prevents deleting objects still used by other messages/projects.

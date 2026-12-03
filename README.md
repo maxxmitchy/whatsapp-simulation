@@ -13,7 +13,7 @@ The React application now implements the approved Conversation Studio direction:
 - Live WhatsApp, Instagram DM and iMessage previews with pause, resume, restart and playback speed controls.
 - Local project persistence with separate browser-local and account-scoped caches; damaged records are skipped and duplicate project revisions are reconciled.
 - Firebase email/password sign-in and owner-scoped Firestore REST synchronisation, including paginated project-library reads.
-- JSON project import/export and a media library for attached images, voice notes and PDFs.
+- JSON project import/export and a searchable, filterable media library for images, voice notes and PDFs, with reuse in the currently selected message.
 - Private PDF message attachments with R2 upload, server-side signature checks, safe URL validation, chat preview links and media-library access.
 - Private Cloudflare R2 uploads for supported images and audio, with owner-scoped signed URLs and server-side content-signature validation.
 - Browser microphone recording and voice-note playback in the conversation preview.
@@ -71,7 +71,7 @@ Cloudflare R2 is the private image object store. Configure bucket CORS using doc
 
 ## Quality gates
 
-GitHub Actions runs a blocking dependency audit, TypeScript validation, the Node test suite, a Vite production build, Chromium installation, and Playwright browser journeys on pushes to main. Run #207 passed all gates at commit `0ab090fe9cd24c7fc8bf490a8b1a7f2650d6b077`: zero npm vulnerabilities, 29 Node tests and five Chromium journeys. This does not certify real Firebase, Firestore rules, R2 bucket/CORS, Gemini provider calls, Firefox/WebKit behaviour or Cloud Run deployment; those remain explicit integration gates.
+GitHub Actions runs a blocking dependency audit, TypeScript validation, the Node test suite, a Vite production build, Chromium installation, and Playwright browser journeys on pushes to main. Run #214 passed all gates at commit `f022d2121bdde91e9e6a7a8ff2ef26ff13bec857`: zero npm vulnerabilities, 29 Node tests and six Chromium journeys, including media filtering and PDF reuse. This does not certify real Firebase, Firestore rules, R2 bucket/CORS, Gemini provider calls, Firefox/WebKit behaviour or Cloud Run deployment; those remain explicit integration gates.
 
 ## Product and engineering principles
 
