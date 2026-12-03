@@ -3,7 +3,8 @@ import html2canvas from 'html2canvas';
 import { ArrowDown, ArrowLeft, ArrowUp, Check, CheckCheck, Download, FileImage, Film, FolderOpen, ImagePlus, LayoutDashboard, Menu, MessageCircle, Mic, MoreHorizontal, Pause, Play, Plus, RotateCcw, Search, Send, Settings2, Smile, Sparkles, Trash2, X } from 'lucide-react';
 import { useChat } from './lib/useChat';
 import type { ChatState, Message } from './types';
-import { ChatStateSchema, ProjectRecordSchema } from './lib/projectSchema';
+import { ChatStateSchema } from './lib/projectSchema';
+import { accountProjectsKey, LEGACY_PROJECTS_KEY, LOCAL_PROJECTS_KEY, mergeProjectRecords, parseProjectRecords, type ProjectRecord } from './lib/projectStorage';
 import { buildConversationTimeline } from './lib/timeline';
 import { TEMPLATES } from './lib/templates';
 import { authenticateWithFirebase, clearFirebaseSession, deleteCloudProject, listCloudProjects, restoreFirebaseSession, saveCloudProject } from './services/firebaseRest';
@@ -12,9 +13,8 @@ import { generateConversationDraft } from './services/aiService';
 import { getR2DownloadUrl, uploadImageToR2, uploadMediaToR2 } from './services/r2Service';
 import './studio.css';
 
-type Project = { id: string; title: string; state: ChatState; updatedAt: string };
+type Project = ProjectRecord;
 type View = 'overview' | 'projects' | 'assets' | 'editor';
-const STORAGE_KEY = 'conversation-studio.projects.v1';
 const demoState: ChatState = {
   config: { personA: { name: 'Alex Morgan', avatar: 'A', avatarColor: '#d8e9dc', voiceName: 'Zephyr' }, personB: { name: 'Jamie Lee', avatar: 'J', avatarColor: '#e8e0f7', voiceName: 'Kore' }, background: '#edf2ed', platform: 'whatsapp', wpm: 180, speedMultiplier: 1, soundEnabled: true, ttsEnabled: false, bubbleOpacity: .9, isBackgroundVideoActive: false },
   messages: [
@@ -32,6 +32,8 @@ const dateLabel = (date: string) => new Date(date).toLocaleDateString(undefined,
 export default function App() {
   const chat = useChat();
   const [projects, setProjects] = useState<Project[]>([]);
+  const [localWorkspaceProjects, setLocalWorkspaceProjects] = useState<Project[]>([]);
+  const [storageKey, setStorageKey] = useState(LOCAL_PROJECTS_KEY);
   const [activeId, setActiveId] = useState('');
   const [view, setView] = useState<View>('overview');
   const [modal, setModal] = useState<'create' | 'ai' | null>(null);
@@ -100,31 +102,57 @@ export default function App() {
   const notify = (message: string) => { setToast(message); if (toastTimer.current) clearTimeout(toastTimer.current); toastTimer.current = window.setTimeout(() => setToast(''), 2300); };
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      const raw: unknown = saved ? JSON.parse(saved) : [];
-      const records: Project[] = Array.isArray(raw)
-        ? raw.flatMap(record => {
-            const parsed = ProjectRecordSchema.safeParse(record);
-            return parsed.success ? [parsed.data as Project] : [];
-          })
-        : [];
-      if (saved && Array.isArray(raw) && records.length < raw.length) {
-        notify('Some damaged local project records were skipped. Other projects were preserved.');
-      }
-      if (records.length) {
-        setProjects(records); setActiveId(records[0].id); chat.setFullState(records[0].state);
-        setSelectedId(records[0].state.messages[0]?.id ?? ''); setVisibleCount(records[0].state.messages.length);
-      } else {
-        const initial: Project = { id: uid(), title: 'The London offer', state: demoState, updatedAt: new Date().toISOString() };
-        setProjects([initial]); setActiveId(initial.id); chat.setFullState(demoState);
-      }
-    } catch {
-      const initial: Project = { id: uid(), title: 'The London offer', state: demoState, updatedAt: new Date().toISOString() };
-      setProjects([initial]); setActiveId(initial.id); chat.setFullState(demoState);
-    }
+    const localResult = parseProjectRecords(localStorage.getItem(LOCAL_PROJECTS_KEY));
+    const initial: Project = { id: uid(), title: 'The London offer', state: demoState, updatedAt: new Date().toISOString() };
+    const initialProjects = localResult.records.length ? localResult.records : [initial];
+    setProjects(initialProjects);
+    setLocalWorkspaceProjects(initialProjects);
+    setActiveId(initialProjects[0].id);
+    chat.setFullState(initialProjects[0].state);
+    setSelectedId(initialProjects[0].state.messages[0]?.id ?? '');
+    setVisibleCount(initialProjects[0].state.messages.length);
+    if (localResult.skipped) notify('Some damaged local project records were skipped. Other projects were preserved.');
     setHydrated(true);
-    // Initial hydration is intentionally one-shot.
+
+    let cancelled = false;
+    restoreFirebaseSession().then(session => {
+      if (cancelled || !session) {
+        if (!cancelled && !localResult.records.length) {
+          const legacy = parseProjectRecords(localStorage.getItem(LEGACY_PROJECTS_KEY));
+          if (legacy.records.length) {
+            setProjects(legacy.records);
+            setLocalWorkspaceProjects(legacy.records);
+            setActiveId(legacy.records[0].id);
+            chat.setFullState(legacy.records[0].state);
+            setSelectedId(legacy.records[0].state.messages[0]?.id ?? '');
+            setVisibleCount(legacy.records[0].state.messages.length);
+            localStorage.setItem(LOCAL_PROJECTS_KEY, JSON.stringify(legacy.records));
+            localStorage.removeItem(LEGACY_PROJECTS_KEY);
+            notify('Your previous local projects have been migrated.');
+          }
+        }
+        return;
+      }
+
+      const accountResult = parseProjectRecords(localStorage.getItem(accountProjectsKey(session.uid)));
+      const merged = mergeProjectRecords(initialProjects, accountResult.records);
+      setStorageKey(accountProjectsKey(session.uid));
+      setFirebaseSession(session);
+      if (accountResult.skipped) notify('Some damaged account project records were skipped.');
+      if (accountResult.records.length) {
+        setProjects(merged);
+        setActiveId(merged[0].id);
+        chat.setFullState(merged[0].state);
+        setSelectedId(merged[0].state.messages[0]?.id ?? '');
+        setVisibleCount(merged[0].state.messages.length);
+      }
+    }).catch(() => {
+      clearFirebaseSession();
+      if (!cancelled) notify('Your cloud session expired. Please sign in again.');
+    });
+
+    return () => { cancelled = true; };
+    // Initial local hydration and session restoration are intentionally one-shot.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -133,17 +161,6 @@ export default function App() {
     setProjects(current => current.map(project => project.id === activeId ? { ...project, state: chat.state, updatedAt: new Date().toISOString() } : project));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat.state, activeId]);
-
-  useEffect(() => {
-    let cancelled = false;
-    restoreFirebaseSession().then(session => {
-      if (!cancelled && session) setFirebaseSession(session);
-    }).catch(() => {
-      clearFirebaseSession();
-      if (!cancelled) notify('Your cloud session expired. Please sign in again.');
-    });
-    return () => { cancelled = true; };
-  }, []);
 
   useEffect(() => {
     if (!firebaseSession || !hydrated) { setCloudReady(false); return; }
@@ -257,12 +274,34 @@ export default function App() {
   useEffect(() => {
     if (!hydrated) return;
     try {
-      if (projects.length) localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
-      else localStorage.removeItem(STORAGE_KEY);
+      if (projects.length) localStorage.setItem(storageKey, JSON.stringify(projects));
+      else localStorage.removeItem(storageKey);
     } catch {
       notify('Browser storage is full. Export a backup before continuing.');
     }
-  }, [projects, hydrated]);
+  }, [projects, hydrated, storageKey]);
+
+  useEffect(() => {
+    if (!hydrated || !firebaseSession) return;
+    try {
+      if (localWorkspaceProjects.length) localStorage.setItem(LOCAL_PROJECTS_KEY, JSON.stringify(localWorkspaceProjects));
+      else localStorage.removeItem(LOCAL_PROJECTS_KEY);
+    } catch {
+      notify('Local workspace storage is full. Export a backup before continuing.');
+    }
+  }, [localWorkspaceProjects, hydrated, firebaseSession]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    if (!firebaseSession) {
+      setLocalWorkspaceProjects(projects);
+      return;
+    }
+    setLocalWorkspaceProjects(current => current.flatMap(localProject => {
+      const updated = projects.find(project => project.id === localProject.id);
+      return updated ? [updated] : [];
+    }));
+  }, [projects, firebaseSession, hydrated]);
   useEffect(() => {
     const container = phoneMessagesRef.current;
     if (container) container.scrollTop = container.scrollHeight;
@@ -604,6 +643,7 @@ export default function App() {
     setAuthError('');
     try {
       const session = await authenticateWithFirebase(authEmail, authPassword, authMode);
+      setStorageKey(accountProjectsKey(session.uid));
       setFirebaseSession(session);
       setAuthOpen(false);
       setAuthPassword('');
@@ -617,11 +657,21 @@ export default function App() {
   const signOut = () => {
     saveSequence.current += 1;
     clearFirebaseSession();
+    const localProjects = localWorkspaceProjects.length ? localWorkspaceProjects : [{
+      id: uid(), title: 'The London offer', state: demoState, updatedAt: new Date().toISOString(),
+    }];
+    setProjects(localProjects);
+    setActiveId(localProjects[0].id);
+    chat.setFullState(localProjects[0].state);
+    setSelectedId(localProjects[0].state.messages[0]?.id ?? '');
+    setVisibleCount(localProjects[0].state.messages.length);
+    setPlaying(false);
+    setStorageKey(LOCAL_PROJECTS_KEY);
     setFirebaseSession(null);
     setAssetUrls({});
     setCloudReady(false);
     setSyncState('local');
-    notify('Signed out. Your browser-local projects are still available.');
+    notify('Signed out. Only your browser-local workspace remains visible.');
   };
   const navigate = (next: View) => { setView(next); setMobileNav(false); };
   const title = active?.title ?? 'Untitled conversation';
