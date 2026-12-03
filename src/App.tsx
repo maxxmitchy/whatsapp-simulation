@@ -56,6 +56,10 @@ export default function App() {
   const importRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [uploadBusy, setUploadBusy] = useState(false);
+  const [webmBusy, setWebmBusy] = useState(false);
+  const [webmProgress, setWebmProgress] = useState(0);
+  const [webmUrl, setWebmUrl] = useState<string | null>(null);
+  const phoneRef = useRef<HTMLDivElement>(null);
   const [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
   const toastTimer = useRef<number | undefined>(undefined);
   const saveSequence = useRef(0);
@@ -257,13 +261,84 @@ export default function App() {
     anchor.click(); URL.revokeObjectURL(url); notify('Project JSON exported');
   };
   const exportPng = async () => {
-    const phone = document.querySelector('.phone') as HTMLElement | null; if (!phone) return;
+    const phone = phoneRef.current; if (!phone) return;
     try {
       const canvas = await html2canvas(phone, { scale: 3, backgroundColor: null, useCORS: true });
       const anchor = document.createElement('a'); anchor.href = canvas.toDataURL('image/png');
       anchor.download = `${(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`; anchor.click(); notify('PNG export ready');
     } catch { notify('PNG export failed. Please try again.'); }
   };
+  const exportWebm = async () => {
+    const phone = phoneRef.current;
+    if (!phone || !chat.state.messages.length) { notify('Add messages before exporting a video.'); return; }
+    if (typeof MediaRecorder === 'undefined' || typeof HTMLCanvasElement.prototype.captureStream !== 'function') {
+      notify('WebM recording is not supported in this browser.');
+      return;
+    }
+    const mimeType = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(type => MediaRecorder.isTypeSupported(type));
+    if (!mimeType) { notify('This browser does not support WebM encoding.'); return; }
+
+    const previousCount = visibleCount;
+    setWebmBusy(true);
+    setWebmProgress(0);
+    setPlaying(false);
+    setVisibleCount(0);
+    if (webmUrl) URL.revokeObjectURL(webmUrl);
+    setWebmUrl(null);
+
+    let stream: MediaStream | null = null;
+    let recorder: MediaRecorder | null = null;
+    try {
+      const waitForPaint = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      await waitForPaint();
+      const firstFrame = await html2canvas(phone, { scale: 2, backgroundColor: null, useCORS: true, logging: false });
+      const canvas = document.createElement('canvas');
+      canvas.width = firstFrame.width;
+      canvas.height = firstFrame.height;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Could not create the video canvas.');
+      context.drawImage(firstFrame, 0, 0);
+      stream = canvas.captureStream(30);
+      recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 4_000_000 });
+      const chunks: Blob[] = [];
+      const completed = new Promise<Blob>((resolve, reject) => {
+        recorder!.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+        recorder!.onerror = () => reject(new Error('The browser video recorder failed.'));
+        recorder!.onstop = () => chunks.length
+          ? resolve(new Blob(chunks, { type: mimeType }))
+          : reject(new Error('The video recorder produced no data.'));
+      });
+      recorder.start(250);
+      await new Promise(resolve => window.setTimeout(resolve, 450));
+
+      for (let index = 1; index <= chat.state.messages.length; index++) {
+        setVisibleCount(index);
+        await waitForPaint();
+        const frame = await html2canvas(phone, { scale: 2, backgroundColor: null, useCORS: true, logging: false });
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(frame, 0, 0, canvas.width, canvas.height);
+        const message = chat.state.messages[index - 1];
+        const holdMs = Math.min(2400, Math.max(900, (message.delayMs || 1500) / speed));
+        await new Promise(resolve => window.setTimeout(resolve, holdMs));
+        setWebmProgress(Math.round((index / chat.state.messages.length) * 100));
+      }
+
+      await new Promise(resolve => window.setTimeout(resolve, 500));
+      recorder.stop();
+      const blob = await completed;
+      setWebmUrl(URL.createObjectURL(blob));
+      notify('WebM export ready to download.');
+    } catch (error) {
+      if (recorder && recorder.state !== 'inactive') recorder.stop();
+      notify(error instanceof Error ? error.message : 'WebM export failed. Please try again.');
+    } finally {
+      stream?.getTracks().forEach(track => track.stop());
+      setVisibleCount(previousCount);
+      setPlaying(false);
+      setWebmBusy(false);
+    }
+  };
+
   const importProject = async (file?: File) => {
     if (!file) return;
     try {
@@ -392,7 +467,7 @@ export default function App() {
               <div className="field"><label>MESSAGE DELAY · {(selected.delayMs / 1000).toFixed(1)}s</label><input type="range" min="1000" max="12000" step="500" value={selected.delayMs} onChange={event => updateSelected({ delayMs: Number(event.target.value) })}/></div>
             </div>}
           </div></section>
-          <section className="preview-column"><div className="preview-label"><div><b>Live preview</b><span>Updates as you edit</span></div><span className="live-dot">● LIVE</span></div><div className="phone-stage"><div className="phone"><div className="phone-top"><div className="notch"/></div><div className="chat-head"><div className="contact" style={{ background: personB.avatarColor }}>{initials(personB.name)}</div><div><b>{personB.name}</b><small>online</small></div><div className="chat-head-actions">⌕　⋮</div></div><div className="chat-body"><div className="chat-date">TODAY</div>{shown.map(message => <div key={message.id} className={`chat-bubble ${message.sender === 'A' ? 'mine' : 'theirs'}`}>{message.text}{message.imageUrl && (message.imageUrl.startsWith('users/') ? (assetUrls[message.imageUrl] ? <img className="chat-image" crossOrigin="anonymous" src={assetUrls[message.imageUrl]} alt="Shared conversation media"/> : <span className="image-loading">Loading image…</span>) : <img className="chat-image" crossOrigin="anonymous" src={message.imageUrl} alt="Shared conversation media"/>)}<small>{message.timestamp} {message.sender === 'A' ? <CheckCheck size={9}/> : null}</small></div>)}{!chat.state.messages.length && <div className="phone-empty">Your conversation will appear here as you create it.</div>}</div><div className="chat-input"><span>Message</span><i><Send size={10}/></i></div></div></div>
+          <section className="preview-column"><div className="preview-label"><div><b>Live preview</b><span>Updates as you edit</span></div><span className="live-dot">● LIVE</span></div><div className="phone-stage"><div className="phone" ref={phoneRef}><div className="phone-top"><div className="notch"/></div><div className="chat-head"><div className="contact" style={{ background: personB.avatarColor }}>{initials(personB.name)}</div><div><b>{personB.name}</b><small>online</small></div><div className="chat-head-actions">⌕　⋮</div></div><div className="chat-body"><div className="chat-date">TODAY</div>{shown.map(message => <div key={message.id} className={`chat-bubble ${message.sender === 'A' ? 'mine' : 'theirs'}`}>{message.text}{message.imageUrl && (message.imageUrl.startsWith('users/') ? (assetUrls[message.imageUrl] ? <img className="chat-image" crossOrigin="anonymous" src={assetUrls[message.imageUrl]} alt="Shared conversation media"/> : <span className="image-loading">Loading image…</span>) : <img className="chat-image" crossOrigin="anonymous" src={message.imageUrl} alt="Shared conversation media"/>)}<small>{message.timestamp} {message.sender === 'A' ? <CheckCheck size={9}/> : null}</small></div>)}{!chat.state.messages.length && <div className="phone-empty">Your conversation will appear here as you create it.</div>}</div><div className="chat-input"><span>Message</span><i><Send size={10}/></i></div></div></div>
             <div className="preview-controls"><button onClick={() => { setPlaying(false); setVisibleCount(0); notify('Preview restarted'); }}><RotateCcw size={13}/> Restart</button><button className="play" onClick={() => { if (!playing) { if (visibleCount >= chat.state.messages.length) setVisibleCount(0); setPlaying(true); } else setPlaying(false); }}>{playing ? <Pause size={13}/> : <Play size={13}/>} {playing ? 'Pause' : 'Preview'}</button><button onClick={() => setSpeed(current => current === 1 ? 1.5 : current === 1.5 ? 2 : 1)}>{speed}×</button></div><div className="preview-foot"><span>Preview · {chat.state.messages.length} messages</span><span>Simulation mode</span></div>
           </section>
           <section className="panel right-panel"><div className="panel-head"><div><b>Story settings</b><small>Shape the look and feel</small></div><Settings2 size={16}/></div><div className="panel-content">
@@ -401,7 +476,7 @@ export default function App() {
               <div className="avatar-row"><div className="avatar-lg" style={{ background: personB.avatarColor }}>{initials(personB.name)}</div><div className="person-fields"><input aria-label="Participant B name" value={personB.name} onChange={event => chat.updatePerson('personB', { name: event.target.value, avatar: initials(event.target.value) })}/><small>Participant B · Contact</small></div></div>
             </div>
             <div><div className="section-head compact"><h2>Add content</h2></div><div className="tool-grid"><button className="tool" onClick={() => { if (!selected) notify('Select a message first.'); else if (!firebaseSession) { setAuthError('Sign in to upload images to your private R2 media library.'); setAuthOpen(true); } else imageInputRef.current?.click(); }} disabled={uploadBusy}><ImagePlus/><b>{uploadBusy ? 'Uploading…' : 'Image'}</b><small>Private R2 media</small></button><button className="tool" onClick={() => notify('Voice note uploads are coming with media storage.')}><Mic/><b>Voice note</b><small>Audio message</small></button><button className="tool" onClick={() => selected && updateSelected({ reaction: '❤️' })}><Smile/><b>Reaction</b><small>Emoji response</small></button><button className="tool" onClick={() => notify('File attachments will use secure R2 uploads.')}><Film/><b>Attachment</b><small>Shared file</small></button></div></div>
-            <div><div className="section-head compact"><h2>Export settings</h2></div><div className="field"><label>OUTPUT FORMAT</label><select defaultValue="png"><option value="png">PNG image</option><option value="webm" disabled>WebM video · In progress</option><option value="gif" disabled>Animated GIF · Coming soon</option></select></div><div className="field"><label>CANVAS</label><select defaultValue="9:16"><option>9:16 · Vertical</option><option>1:1 · Square</option><option>16:9 · Landscape</option></select></div><button className="btn primary export-button" onClick={exportPng}><Download size={14}/> Export conversation</button><div className="hint">This project is a fictional simulation. Keep the simulation context clear when sharing.</div></div>
+            <div><div className="section-head compact"><h2>Export settings</h2></div><div className="field"><label>OUTPUT FORMAT</label><select defaultValue="png"><option value="png">PNG image</option><option value="webm" disabled>WebM video · In progress</option><option value="gif" disabled>Animated GIF · Coming soon</option></select></div><div className="field"><label>CANVAS</label><select defaultValue="9:16"><option>9:16 · Vertical</option><option>1:1 · Square</option><option>16:9 · Landscape</option></select></div><div className="export-actions"><button className="btn primary export-button" onClick={exportPng}><FileImage size={14}/> Export PNG</button><button className="btn export-button" onClick={() => void exportWebm()} disabled={webmBusy || uploadBusy}>{webmBusy ? 'Rendering ' + webmProgress + '%' : <><Film size={14}/> Export WebM</>}</button></div>{webmBusy && <div className="export-progress"><span style={{ width: webmProgress + '%' }}/></div>}{webmUrl && <div className="video-export-result"><video src={webmUrl} controls/><a className="btn" href={webmUrl} download={(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.webm'}><Download size={13}/> Download WebM</a></div>}<div className="hint">This project is a fictional simulation. Keep the simulation context clear when sharing.</div></div>
           </div></section>
         </div>
       </div>}
