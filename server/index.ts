@@ -371,7 +371,7 @@ app.post('/api/ai/conversations/generate', requireFirebaseUser, async (req: Auth
           ].join('\n\n'),
         }],
       }],
-      config: { responseMimeType: 'application/json', temperature: 0.8 },
+      config: { responseMimeType: 'application/json', temperature: 0.8, maxOutputTokens: 2048 },
     });
     const text = response.text;
     if (!text || text.length > 150_000) { res.status(502).json({ error: 'EMPTY_OR_OVERSIZED_AI_RESPONSE' }); return; }
