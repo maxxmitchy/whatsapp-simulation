@@ -40,7 +40,9 @@
 - [x] Documented trust boundaries, free-tier caveats, data shape and rollout in `docs/INFRASTRUCTURE_ARCHITECTURE.md`.
 - [x] Ported the first responsive workspace/editor implementation into React on `main`.
 - [ ] Verify the React implementation with CI and browser testing.
-- [x] Connect Firebase Authentication and Firestore project sync.\n- [x] Add the authenticated Gemini generation API.\n- [ ] Implement Cloudflare R2 signed media uploads and lifecycle controls.
+- [x] Connect Firebase Authentication and Firestore project sync.
+- [x] Add the authenticated Gemini generation API.
+- [ ] Implement Cloudflare R2 signed media uploads and lifecycle controls.
 
 ## First implementation increment — baseline verification
 
@@ -94,7 +96,8 @@
 - [x] Product identity confirmed: universal creative studio.
 - [x] Initial delivery target confirmed: web.
 - [x] Product blueprint, technical audit and infrastructure architecture documented.
-- [x] Approved studio visual direction implemented as the active React workspace/editor.\n- [x] WhatsApp, Instagram DM and iMessage preview skins selectable in the editor.
+- [x] Approved studio visual direction implemented as the active React workspace/editor.
+- [x] WhatsApp, Instagram DM and iMessage preview skins selectable in the editor.
 - [x] Local project persistence, message editing/reordering, JSON import/export and PNG capture implemented.
 - [x] Project import validation, schema boundary tests and R2 URL-signing tests added.
 - [x] Vite no longer injects Gemini secrets; legacy direct browser provider calls removed.
@@ -107,7 +110,27 @@
 - [ ] Run browser/mobile, Auth/Firestore emulator, R2 upload, refresh persistence and PNG export tests.
 - [ ] Complete R2 asset registry, storage quotas, deletion and lifecycle cleanup.
 - [x] Add initial browser-side WebM capture alongside PNG export.
-- [ ] Unify preview and export under one deterministic timeline; cross-browser harden WebM.\n- [ ] Implement true animated GIF export.
+- [ ] Unify preview and export under one deterministic timeline; cross-browser harden WebM.
+- [ ] Implement true animated GIF export.
 - [ ] Complete accessibility, security, performance and launch-readiness gates.
 
 **Verification caveat:** GitHub Actions jobs are currently failing before runner allocation (runner ID 0 and no executed steps). No application build or test result is marked as passing until a runner or local checkout executes the commands.
+
+
+## Progress update — 2026-12-03 (runner recovery and timeline hardening)
+
+- [x] GitHub Actions hosted runner allocation recovered; runners are now being assigned normally.
+- [x] TypeScript, schema tests and production build passed on commit `f4832bb1c846ac0780e30a3b44b79842bef2b3b1` (run #124).
+- [x] TypeScript, schema tests and production build passed again after selectable template creation on commit `32c5004a93f13027317c47dc12de172d0b23df15` (run #125).
+- [x] Corrected an AWS Signature V4 canonical-request newline defect in the R2 object metadata verification request.
+- [x] Added a regression test that independently calculates and checks the R2 HEAD request signature.
+- [x] Added a pure deterministic conversation timeline module. Preview playback and WebM frame pacing now consume the same generated timeline entries.
+- [x] Added timeline unit tests for clamping, speed multipliers, sequential offsets and empty conversations.
+- [x] Template creation now offers the existing Casual Catchup and Work Discussion starters and gives each new project fresh message IDs.
+- [x] Added CI concurrency cancellation so rapid successive commits do not leave redundant main-branch validation runs running simultaneously.
+- [ ] Run the full CI suite against the latest timeline/concurrency commits and record the exact green SHA.
+- [ ] Add a dependency audit and triage the 24 advisories reported by `npm ci` (2 low, 7 moderate, 12 high, 3 critical). Do not blindly run `npm audit fix` without reviewing breaking changes.
+- [ ] Browser-test template creation, message edits during playback, preview restart/pause, PNG export and WebM export.
+- [ ] Verify the R2 upload-confirmation path against an actual private bucket after configuring credentials and CORS.
+
+**Current verification boundary:** run #124 and run #125 completed all configured checks successfully. The newer deterministic-timeline and CI-concurrency commits were pushed afterward; their own final CI result is still pending. Passing CI does not certify browser playback, media capture, Firebase, R2 or deployment.
