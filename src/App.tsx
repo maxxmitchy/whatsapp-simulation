@@ -873,6 +873,7 @@ export default function App() {
               </div>
               <label className="search-box"><Search size={14}/><input aria-label="Search media" placeholder="Search media" value={assetSearch} onChange={event => setAssetSearch(event.target.value)}/></label>
             </div>
+            <div className="asset-target"><div><small>ATTACHMENT TARGET</small><b>{active?.title ?? 'No active project'}</b><span>{selected?.text || selected?.fileName || 'Select a message in the editor'}</span></div><button className="btn" onClick={() => navigate('editor')}>Change target</button></div>
             {filteredLibraryAssets.length ? <div className="asset-grid">{filteredLibraryAssets.map(asset => {
               const source = asset.key.startsWith('users/') ? assetUrls[asset.key] : asset.key;
               return <article className="asset-card" key={asset.id}>
