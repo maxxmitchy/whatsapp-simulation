@@ -1,7 +1,7 @@
 # Technical Audit — WhatsApp Conversation Studio
 
 **Repository:** `maxxmitchy/whatsapp-simulation`  
-**Audit baseline:** `main` at `832ea2a8104c30fa2bdba94f8a2dc9d8fdb2fe47`  
+**Audit baseline:** `main` at `90caa08c2334808b0d1740172c7d182d39e77d4f`  
 **Audit type:** Static source/configuration review through GitHub. Runtime, browser, build and deployment checks have not yet been executed in a local checkout.
 
 ## Executive assessment
@@ -12,7 +12,7 @@ The repository is a promising React/TypeScript prototype, not yet a production S
 
 ## Repository baseline
 
-- Private repository; default branch is `main`.
+- Public repository; default branch is `main`.
 - The branch search returned only `main`.
 - The visible commit history contained the initial repository commit and the application initialisation commit; no pull requests were returned by the repository PR search.
 - The inspected package manifest is still named `react-example`, version `0.0.0`.
@@ -185,3 +185,20 @@ A first browser-side WebM export path has now been added. It records the same ph
 
 
 The Cloud Run deployment now generates a small runtime-config.js file at container startup containing only the public Firebase web API key and Firebase project ID. This avoids relying on Vite build-time environment values when Cloud Run runtime variables are injected after the image is built. The file is served with no-store caching; Gemini and R2 credentials remain server-only.
+
+
+## Current implementation and verification addendum — 2026-12-03
+
+The original source audit above describes the pre-rebuild application. The following changes supersede its earlier implementation descriptions:
+
+- The approved Conversation Studio workspace/editor is now the active React application, with responsive navigation, project library, editable message sequence, participants, live phone preview, local persistence, JSON import/export and PNG/WebM export controls.
+- Firebase Authentication and Firestore project synchronisation, server-side authenticated Gemini generation, private R2 image upload/download signing, Cloud Run runtime configuration and owner-scoped Firestore rules have been added. Provider-console provisioning and live integration tests remain outstanding.
+- The R2 metadata-verification HEAD request previously generated an invalid AWS Signature V4 canonical request because of an extra newline. This is corrected, and a regression test independently reconstructs the signature.
+- A deterministic timeline module now produces ordered message start/end offsets and a shared hold duration. Both preview playback and WebM export use the same timeline entries.
+- The create-project flow now lets users choose the existing Casual Catchup or Work Discussion template; each project receives fresh message IDs rather than reusing template IDs.
+- GitHub Actions runner allocation recovered. Runs #124 and #125 completed typecheck, project tests and production build successfully. Runs #126–#129 also completed successfully while the deterministic timeline was introduced; run #129 covers the App integration and expanded test command at commit `1dae92664e88c507e9a66ba9b408e8f4761bf213`.
+- The latest commits after #129 update CI concurrency and documentation. Those changes do not alter application source; the newest workflow attempt is still being observed.
+- `npm ci` completed successfully but reported 24 dependency advisories: 2 low, 7 moderate, 12 high and 3 critical. A full `npm audit` report and dependency-by-dependency remediation plan are still required. Do not apply broad automatic dependency upgrades without checking compatibility.
+- The green CI result verifies TypeScript validation, the configured Node test suite and Vite production build only. It does not certify browser behaviour, WebM playback, PNG fidelity, Firebase emulator rules, real R2 requests, Gemini provider calls or Cloud Run deployment.
+
+The audit remains an engineering source review with CI evidence. A browser and provider-integration verification pass is still a required milestone before production use.
