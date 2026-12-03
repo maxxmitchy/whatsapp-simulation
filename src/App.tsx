@@ -111,13 +111,33 @@ export default function App() {
       const cloudProjects = await listCloudProjects(firebaseSession);
       if (cancelled) return;
       if (cloudProjects.length) {
-        setProjects(cloudProjects);
-        setActiveId(cloudProjects[0].id);
-        chat.setFullState(cloudProjects[0].state);
-        setSelectedId(cloudProjects[0].state.messages[0]?.id ?? '');
-        setVisibleCount(cloudProjects[0].state.messages.length);
+        const cloudById = new Map(cloudProjects.map(project => [project.id, project]));
+        const mergedById = new Map(cloudProjects.map(project => [project.id, project]));
+        for (const localProject of projects) {
+          const cloudProject = cloudById.get(localProject.id);
+          if (!cloudProject || Date.parse(localProject.updatedAt) > Date.parse(cloudProject.updatedAt)) {
+            mergedById.set(localProject.id, localProject);
+          }
+        }
+        const merged = [...mergedById.values()].sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt));
+        const preferred = merged.find(project => project.id === activeId) ?? merged[0];
+        setProjects(merged);
+        if (preferred) {
+          setActiveId(preferred.id);
+          chat.setFullState(preferred.state);
+          setSelectedId(preferred.state.messages[0]?.id ?? '');
+          setVisibleCount(preferred.state.messages.length);
+        }
+        for (const project of merged) {
+          const cloudProject = cloudById.get(project.id);
+          if (cancelled) return;
+          if (!cloudProject || Date.parse(project.updatedAt) > Date.parse(cloudProject.updatedAt)) {
+            await saveCloudProject(firebaseSession, project);
+          }
+        }
         setSyncState('saved');
         setCloudReady(true);
+        if (merged.length > cloudProjects.length) notify('Local and cloud projects have been safely combined.');
       } else {
         for (const project of projects) {
           if (cancelled) return;
