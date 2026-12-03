@@ -7,7 +7,8 @@ import { resolve, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { ChatStateSchema } from '../src/lib/projectSchema';
-import { createR2PresignedUrl, inspectR2Object } from './r2';
+import { createR2PresignedUrl, deleteR2Object, inspectR2Object } from './r2';
+import { createAssetId, createAssetReservation, deleteAssetRecord, getAsset, listAssets, listProjectPayloads, saveAsset, type AssetRecord } from './firestore';
 import { isValidMediaSignature } from './mediaValidation';
 
 type AuthenticatedRequest = Request & { userId?: string };
@@ -59,7 +60,7 @@ app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
   }
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
@@ -149,12 +150,46 @@ app.post('/api/assets/upload-url', requireFirebaseUser, async (req: Authenticate
   if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
   if (!enforceAssetUploadLimit(userId)) { res.status(429).json({ error: 'UPLOAD_RATE_LIMITED', message: 'Please wait before uploading more media.' }); return; }
   try {
+    const existingAssets = await listAssets(userId);
+    const expirationCutoff = Date.now() - 24 * 60 * 60 * 1000;
+    for (const stale of existingAssets) {
+      if (stale.status !== 'pending' || Date.parse(stale.createdAt) > expirationCutoff) continue;
+      const removed = await deleteR2Object(stale.bucketKey);
+      if (!removed.ok && removed.status !== 404) continue;
+      await deleteAssetRecord(userId, stale.id);
+    }
+
+    const assetId = createAssetId();
     const extension = mediaExtensions[parsed.data.mimeType];
-    const objectKey = 'users/' + userId + '/' + randomUUID() + '.' + extension;
+    const objectKey = 'users/' + userId + '/' + assetId + '.' + extension;
+    const asset: AssetRecord = {
+      id: assetId,
+      ownerUid: userId,
+      bucketKey: objectKey,
+      mediaType: parsed.data.mimeType,
+      byteSize: parsed.data.size,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+      projectRefs: [],
+    };
+    const configuredQuota = Number(process.env.R2_USER_STORAGE_QUOTA_BYTES ?? 250 * 1024 * 1024);
+    const quotaBytes = Number.isSafeInteger(configuredQuota) && configuredQuota > 0 ? configuredQuota : 250 * 1024 * 1024;
+    const reservation = await createAssetReservation(asset, quotaBytes);
+    if (!reservation.created) {
+      res.status(413).json({
+        error: 'STORAGE_QUOTA_EXCEEDED',
+        message: 'This upload would exceed your storage allowance.',
+        quotaBytes,
+        usedBytes: reservation.usedBytes,
+      });
+      return;
+    }
     const uploadUrl = createR2PresignedUrl('PUT', objectKey, 600);
-    res.status(200).json({ objectKey, uploadUrl, expiresIn: 600, headers: { 'Content-Type': parsed.data.mimeType } });
-  } catch {
-    res.status(503).json({ error: 'R2_NOT_CONFIGURED', message: 'Media storage is not configured yet.' });
+    res.status(200).json({ assetId, objectKey, uploadUrl, expiresIn: 600, headers: { 'Content-Type': parsed.data.mimeType } });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '';
+    res.status(message === 'FIREBASE_NOT_CONFIGURED' || message === 'FIRESTORE_SERVICE_IDENTITY_UNAVAILABLE' ? 503 : 503)
+      .json({ error: 'ASSET_REGISTRY_UNAVAILABLE', message: 'Media storage is temporarily unavailable. Please try again.' });
   }
 });
 
@@ -171,32 +206,98 @@ app.post('/api/assets/confirm', requireFirebaseUser, async (req: AuthenticatedRe
     res.status(400).json({ error: 'INVALID_ASSET' }); return;
   }
   try {
-    const object = await inspectR2Object(parsed.data.objectKey);
+    const assetId = parsed.data.objectKey.slice(('users/' + userId + '/').length).split('.')[0];
+    const asset = await getAsset(userId, assetId);
+    if (!asset || asset.bucketKey !== parsed.data.objectKey || asset.byteSize !== parsed.data.size || asset.mediaType !== parsed.data.mimeType) {
+      res.status(404).json({ error: 'UPLOAD_RESERVATION_NOT_FOUND' }); return;
+    }
+    if (asset.status === 'ready') {
+      res.status(200).json({ assetId, objectKey: asset.bucketKey, size: asset.byteSize, mimeType: asset.mediaType });
+      return;
+    }
+    const object = await inspectR2Object(asset.bucketKey);
     if (!object.ok) { res.status(404).json({ error: 'UPLOAD_NOT_FOUND' }); return; }
     const actualSize = Number(object.headers.get('content-length') ?? 0);
     const actualType = (object.headers.get('content-type') ?? '').split(';')[0].trim();
-    if (actualSize !== parsed.data.size || actualType !== parsed.data.mimeType) {
+    if (actualSize !== asset.byteSize || actualType !== asset.mediaType) {
       res.status(422).json({ error: 'ASSET_METADATA_MISMATCH' }); return;
     }
-    if (!(await hasValidMediaSignature(parsed.data.objectKey, parsed.data.mimeType))) {
+    if (!(await hasValidMediaSignature(asset.bucketKey, asset.mediaType))) {
       res.status(422).json({ error: 'INVALID_MEDIA_CONTENT' }); return;
     }
-    res.status(200).json({ objectKey: parsed.data.objectKey, size: actualSize, mimeType: actualType });
+    const readyAsset: AssetRecord = { ...asset, status: 'ready' };
+    await saveAsset(readyAsset);
+    res.status(200).json({ assetId, objectKey: asset.bucketKey, size: actualSize, mimeType: actualType });
   } catch {
-    res.status(503).json({ error: 'R2_NOT_CONFIGURED', message: 'Could not verify the uploaded media.' });
+    res.status(503).json({ error: 'ASSET_REGISTRY_UNAVAILABLE', message: 'Could not verify the uploaded media.' });
   }
 });
 
-app.get('/api/assets/download-url', requireFirebaseUser, (req: AuthenticatedRequest, res: Response): void => {
+app.get('/api/assets', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  if (!req.userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
+  try {
+    const assets = await listAssets(req.userId);
+    res.status(200).json({ assets: assets.map(({ id, mediaType, byteSize, status, createdAt, projectRefs }) => ({ id, mediaType, byteSize, status, createdAt, projectRefs })) });
+  } catch {
+    res.status(503).json({ error: 'ASSET_REGISTRY_UNAVAILABLE' });
+  }
+});
+
+app.get('/api/assets/download-url', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const userId = req.userId;
   const objectKey = req.query.key;
   if (!userId || typeof objectKey !== 'string' || !objectKey.startsWith('users/' + userId + '/') || objectKey.includes('..')) {
     res.status(400).json({ error: 'INVALID_ASSET_KEY' }); return;
   }
   try {
-    res.status(200).json({ downloadUrl: createR2PresignedUrl('GET', objectKey, 3600), expiresIn: 3600 });
+    const assetId = objectKey.slice(('users/' + userId + '/').length).split('.')[0];
+    const asset = await getAsset(userId, assetId);
+    if (!asset || asset.bucketKey !== objectKey || asset.status !== 'ready') {
+      res.status(404).json({ error: 'ASSET_NOT_AVAILABLE' }); return;
+    }
+    res.status(200).json({ downloadUrl: createR2PresignedUrl('GET', asset.bucketKey, 3600), expiresIn: 3600 });
   } catch {
-    res.status(503).json({ error: 'R2_NOT_CONFIGURED', message: 'Media storage is not configured yet.' });
+    res.status(503).json({ error: 'ASSET_REGISTRY_UNAVAILABLE', message: 'Media storage is temporarily unavailable.' });
+  }
+});
+
+function projectContainsAsset(value: unknown, objectKey: string): boolean {
+  if (value === objectKey) return true;
+  if (Array.isArray(value)) return value.some(item => projectContainsAsset(item, objectKey));
+  if (value && typeof value === 'object') return Object.values(value as Record<string, unknown>).some(item => projectContainsAsset(item, objectKey));
+  return false;
+}
+
+app.delete('/api/assets/:assetId', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  const userId = req.userId;
+  const assetId = req.params.assetId;
+  if (!userId || !/^[0-9a-f-]{36}$/i.test(assetId)) { res.status(400).json({ error: 'INVALID_ASSET_ID' }); return; }
+  try {
+    const asset = await getAsset(userId, assetId);
+    if (!asset) { res.sendStatus(204); return; }
+    const projects = await listProjectPayloads(userId);
+    const references = projects.flatMap(project => {
+      try {
+        return projectContainsAsset(JSON.parse(project.payloadJson), asset.bucketKey) ? [project.id] : [];
+      } catch {
+        // A project that cannot be parsed is treated conservatively as a reference.
+        return project.payloadJson.includes(asset.bucketKey) ? [project.id] : [];
+      }
+    });
+    if (references.length) {
+      await saveAsset({ ...asset, projectRefs: references });
+      res.status(409).json({ error: 'ASSET_IN_USE', message: 'This file is still used by one or more projects.', projectCount: references.length });
+      return;
+    }
+    const removed = await deleteR2Object(asset.bucketKey);
+    if (!removed.ok && removed.status !== 404) {
+      res.status(502).json({ error: 'ASSET_DELETE_FAILED', message: 'The file could not be removed from storage. You can safely retry.' });
+      return;
+    }
+    await deleteAssetRecord(userId, asset.id);
+    res.sendStatus(204);
+  } catch {
+    res.status(503).json({ error: 'ASSET_LIFECYCLE_UNAVAILABLE', message: 'The asset could not be safely deleted. Please retry.' });
   }
 });
 
