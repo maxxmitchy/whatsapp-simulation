@@ -1015,7 +1015,7 @@ export default function App() {
                 return <div key={message.id} className={`chat-bubble ${message.sender === 'A' ? 'mine' : 'theirs'}`}>
                   {message.text}
                   {message.imageUrl && (imageSource ? <img className="chat-image" crossOrigin="anonymous" src={imageSource} alt="Shared conversation media"/> : <span className="image-loading">Loading image…</span>)}
-                  {message.audioUrl && (audioSource ? <audio className="chat-audio" controls preload="none" crossOrigin="anonymous" aria-label={'Voice note from ' + person.name} src={audioSource}/> : <span className="image-loading">Loading voice note…</span>)}
+                  {message.audioUrl && (audioSource ? <audio className="chat-audio" controls preload="none" crossOrigin="anonymous" aria-label={'Voice note from ' + (message.sender === 'A' ? personA.name : personB.name)} src={audioSource}/> : <span className="image-loading">Loading voice note…</span>)}
                   {message.fileUrl && (() => {
                     const fileSource = message.fileUrl.startsWith('users/') ? assetUrls[message.fileUrl] : message.fileUrl;
                     return fileSource
