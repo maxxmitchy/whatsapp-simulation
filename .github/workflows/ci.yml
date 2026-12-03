@@ -47,6 +47,8 @@ jobs:
         run: npm test
       - name: Production build
         run: npm run build
+      - name: Enforce initial asset bundle budgets
+        run: npm run check:bundle
       - name: Verify no server credentials enter the browser bundle
         run: |
           if grep -R -nE 'GEMINI_API_KEY=|R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY|BEGIN PRIVATE KEY' dist; then
