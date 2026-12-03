@@ -184,6 +184,8 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat.state, activeId, firebaseSession, hydrated, cloudReady, active?.title]);
 
+  useEffect(() => () => { if (webmUrl) URL.revokeObjectURL(webmUrl); }, [webmUrl]);
+
   useEffect(() => {
     if (!firebaseSession) return;
     const keys = [...new Set(chat.state.messages.map(message => message.imageUrl).filter((key): key is string => Boolean(key && key.startsWith('users/'))))];
