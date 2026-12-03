@@ -467,7 +467,8 @@ test('keeps every primary workspace view inside common mobile and tablet widths'
 
 test('exposes accessible modal semantics and supports Escape dismissal', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'New project', exact: true }).click();
+  const newProjectButton = page.getByRole('button', { name: 'New project', exact: true });
+  await newProjectButton.click();
 
   const createDialog = page.getByRole('dialog', { name: 'How do you want to begin?' });
   await expect(createDialog).toBeVisible();
@@ -481,8 +482,10 @@ test('exposes accessible modal semantics and supports Escape dismissal', async (
   await expect(createCloseButton).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(createDialog).toHaveCount(0);
+  await expect(newProjectButton).toBeFocused();
 
-  await page.getByRole('button', { name: 'My workspace' }).click();
+  const workspaceButton = page.getByRole('button', { name: 'My workspace' });
+  await workspaceButton.click();
   const authDialog = page.getByRole('dialog', { name: 'Welcome back.' });
   await expect(authDialog).toBeVisible();
   await expect(authDialog).toHaveAttribute('aria-modal', 'true');
@@ -490,8 +493,9 @@ test('exposes accessible modal semantics and supports Escape dismissal', async (
   await expect(authDialog.getByLabel('PASSWORD')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(authDialog).toHaveCount(0);
+  await expect(workspaceButton).toBeFocused();
 
-  await page.getByRole('button', { name: 'New project', exact: true }).click();
+  await newProjectButton.click();
   await page.getByRole('button', { name: /Choose a template/ }).click();
   await page.locator('.modal .field select').selectOption('Casual Catchup');
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
@@ -500,4 +504,8 @@ test('exposes accessible modal semantics and supports Escape dismissal', async (
   await expect(page.getByLabel('TIME')).toBeVisible();
   await expect(page.getByLabel(/MESSAGE DELAY/)).toBeVisible();
   await expect(page.getByLabel('CANVAS RATIO')).toBeVisible();
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const transitionDuration = await page.locator('.btn.primary').first().evaluate(element => getComputedStyle(element).transitionDuration);
+  expect(Number.parseFloat(transitionDuration)).toBeLessThanOrEqual(0.00001);
 });
