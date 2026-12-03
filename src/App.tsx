@@ -6,6 +6,7 @@ import type { ChatState, Message } from './types';
 import { ChatStateSchema } from './lib/projectSchema';
 import { accountProjectsKey, LEGACY_PROJECTS_KEY, LOCAL_PROJECTS_KEY, mergeProjectRecords, parseProjectRecords, type ProjectRecord } from './lib/projectStorage';
 import { buildConversationTimeline, buildMessageAudioSchedule } from './lib/timeline';
+import { fitFrameIntoCanvas, getExportCanvasDimensions, type CanvasRatio } from './lib/exportCanvas';
 import { TEMPLATES } from './lib/templates';
 import { authenticateWithFirebase, clearFirebaseSession, deleteCloudProject, listCloudProjects, restoreFirebaseSession, saveCloudProject } from './services/firebaseRest';
 import type { FirebaseSession } from './services/firebaseRest';
@@ -28,6 +29,18 @@ const demoState: ChatState = {
 const uid = () => crypto.randomUUID();
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() ?? '').join('') || '?';
 const dateLabel = (date: string) => new Date(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+function drawExportFrame(source: HTMLCanvasElement, canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
+  context.fillStyle = '#f3f6f3';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  const fitted = fitFrameIntoCanvas(source.width, source.height, canvas.width, canvas.height);
+  context.save();
+  context.shadowColor = 'rgba(15, 35, 25, 0.18)';
+  context.shadowBlur = 28;
+  context.shadowOffsetY = 12;
+  context.drawImage(source, fitted.x, fitted.y, fitted.width, fitted.height);
+  context.restore();
+}
 
 export default function App() {
   const chat = useChat();
@@ -65,6 +78,8 @@ export default function App() {
   const [recording, setRecording] = useState(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const recordingStreamRef = useRef<MediaStream | null>(null);
+  const [pngBusy, setPngBusy] = useState(false);
+  const [canvasRatio, setCanvasRatio] = useState<CanvasRatio>('9:16');
   const [webmBusy, setWebmBusy] = useState(false);
   const [webmProgress, setWebmProgress] = useState(0);
   const [webmUrl, setWebmUrl] = useState<string | null>(null);
@@ -507,16 +522,38 @@ export default function App() {
     anchor.click(); URL.revokeObjectURL(url); notify('Project JSON exported');
   };
   const exportPng = async () => {
-    const phone = phoneRef.current; if (!phone) return;
+    const phone = phoneRef.current;
+    if (!phone || pngBusy || webmBusy) return;
+    const previousCount = visibleCount;
+    setPngBusy(true);
+    setPlaying(false);
+    setVisibleCount(chat.state.messages.length);
     try {
-      const canvas = await html2canvas(phone, { scale: 3, backgroundColor: null, useCORS: true });
-      const anchor = document.createElement('a'); anchor.href = canvas.toDataURL('image/png');
-      anchor.download = `${(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`; anchor.click(); notify('PNG export ready');
-    } catch { notify('PNG export failed. Please try again.'); }
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      const frame = await html2canvas(phone, { scale: 2, backgroundColor: null, useCORS: true, logging: false });
+      const dimensions = getExportCanvasDimensions(canvasRatio);
+      const canvas = document.createElement('canvas');
+      canvas.width = dimensions.width;
+      canvas.height = dimensions.height;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Could not create the export canvas.');
+      drawExportFrame(frame, canvas, context);
+      const anchor = document.createElement('a');
+      anchor.href = canvas.toDataURL('image/png');
+      anchor.download = `${(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`;
+      anchor.click();
+      notify('PNG export ready · ' + dimensions.width + ' × ' + dimensions.height);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'PNG export failed. Please try again.');
+    } finally {
+      setVisibleCount(previousCount);
+      setPngBusy(false);
+    }
   };
   const exportWebm = async () => {
     const phone = phoneRef.current;
     if (!phone || !chat.state.messages.length) { notify('Add messages before exporting a video.'); return; }
+    if (pngBusy || webmBusy) return;
     if (typeof MediaRecorder === 'undefined' || typeof HTMLCanvasElement.prototype.captureStream !== 'function') {
       notify('WebM recording is not supported in this browser.');
       return;
@@ -560,12 +597,13 @@ export default function App() {
 
       await waitForPaint();
       const firstFrame = await html2canvas(phone, { scale: 2, backgroundColor: null, useCORS: true, logging: false });
+      const dimensions = getExportCanvasDimensions(canvasRatio);
       const canvas = document.createElement('canvas');
-      canvas.width = firstFrame.width;
-      canvas.height = firstFrame.height;
+      canvas.width = dimensions.width;
+      canvas.height = dimensions.height;
       const context = canvas.getContext('2d');
       if (!context) throw new Error('Could not create the video canvas.');
-      context.drawImage(firstFrame, 0, 0);
+      drawExportFrame(firstFrame, canvas, context);
 
       const canvasStream = canvas.captureStream(30);
       const audioDestination = audioContext?.createMediaStreamDestination();
@@ -606,8 +644,7 @@ export default function App() {
         setVisibleCount(index);
         await waitForPaint();
         const frame = await html2canvas(phone, { scale: 2, backgroundColor: null, useCORS: true, logging: false });
-        context.clearRect(0, 0, canvas.width, canvas.height);
-        context.drawImage(frame, 0, 0, canvas.width, canvas.height);
+        drawExportFrame(frame, canvas, context);
         const holdMs = timeline[index - 1].holdMs;
         await new Promise(resolve => window.setTimeout(resolve, holdMs));
         setWebmProgress(Math.round((index / timeline.length) * 100));
@@ -620,7 +657,7 @@ export default function App() {
       recorder.stop();
       const blob = await completed;
       setWebmUrl(URL.createObjectURL(blob));
-      notify(audioSchedule.length ? 'WebM export ready with voice-note audio.' : 'WebM export ready to download.');
+      notify((audioSchedule.length ? 'WebM export ready with voice-note audio' : 'WebM export ready') + ' · ' + dimensions.width + ' × ' + dimensions.height);
     } catch (error) {
       if (recorder && recorder.state !== 'inactive') recorder.stop();
       notify(error instanceof Error ? error.message : 'WebM export failed. Please try again.');
@@ -813,7 +850,7 @@ export default function App() {
             </div>
             <div className="style-select-block"><div className="section-head compact"><h2>Messaging style</h2><span>Preview skin</span></div><select aria-label="Messaging style" value={chat.state.config.platform} onChange={event => chat.updateConfig({ platform: event.target.value as ChatState['config']['platform'] })}><option value="whatsapp">WhatsApp</option><option value="instagram">Instagram DM</option><option value="imessage">iMessage</option></select><p>The selected style is reflected in your live preview and exports.</p></div>
             <div><div className="section-head compact"><h2>Add content</h2></div><div className="tool-grid"><button className="tool" onClick={() => { if (!selected) notify('Select a message first.'); else if (!firebaseSession) { setAuthError('Sign in to upload images to your private R2 media library.'); setAuthOpen(true); } else imageInputRef.current?.click(); }} disabled={uploadBusy}><ImagePlus/><b>{uploadBusy ? 'Uploading…' : 'Image'}</b><small>Private R2 media</small></button><button className={recording ? 'tool recording' : 'tool'} onClick={() => recording ? stopVoiceRecording() : void startVoiceRecording()} disabled={uploadBusy}><Mic/><b>{recording ? 'Stop recording' : uploadBusy ? 'Saving media…' : 'Voice note'}</b><small>{recording ? 'Tap to stop and upload' : 'Record an audio message'}</small></button><button className="tool" onClick={() => selected && updateSelected({ reaction: selected.reaction ? undefined : '❤️' })}><Smile/><b>Reaction</b><small>Emoji response</small></button><button className="tool" onClick={() => notify('File attachments will use secure R2 uploads.')}><Film/><b>Attachment</b><small>Shared file</small></button></div></div>
-            <div><div className="section-head compact"><h2>Export settings</h2></div><div className="field"><label>OUTPUT FORMAT</label><select defaultValue="png"><option value="png">PNG image</option><option value="webm" disabled>WebM video · In progress</option><option value="gif" disabled>Animated GIF · Coming soon</option></select></div><div className="field"><label>CANVAS</label><select defaultValue="9:16"><option>9:16 · Vertical</option><option>1:1 · Square</option><option>16:9 · Landscape</option></select></div><div className="export-actions"><button className="btn primary export-button" onClick={exportPng} disabled={webmBusy}><FileImage size={14}/> Export PNG</button><button className="btn export-button" onClick={() => void exportWebm()} disabled={webmBusy || uploadBusy}>{webmBusy ? 'Rendering ' + webmProgress + '%' : <><Film size={14}/> Export WebM</>}</button></div>{webmBusy && <div className="export-progress"><span style={{ width: webmProgress + '%' }}/></div>}{webmUrl && <div className="video-export-result"><video src={webmUrl} controls/><a className="btn" href={webmUrl} download={(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.webm'}><Download size={13}/> Download WebM</a></div>}<div className="hint">This project is a fictional simulation. Keep the simulation context clear when sharing. Attached voice notes are mixed into WebM exports at their message positions.</div></div>
+            <div><div className="section-head compact"><h2>Export settings</h2></div><div className="field"><label>CANVAS RATIO</label><select value={canvasRatio} onChange={event => setCanvasRatio(event.target.value as CanvasRatio)}><option value="9:16">9:16 · Vertical · 1080 × 1920</option><option value="1:1">1:1 · Square · 1080 × 1080</option><option value="16:9">16:9 · Landscape · 1920 × 1080</option></select><small>Exports keep the full phone preview visible without cropping.</small></div><div className="export-actions"><button className="btn primary export-button" onClick={() => void exportPng()} disabled={webmBusy || pngBusy}>{pngBusy ? 'Rendering PNG…' : <><FileImage size={14}/> Export PNG</>}</button><button className="btn export-button" onClick={() => void exportWebm()} disabled={webmBusy || uploadBusy || pngBusy}>{webmBusy ? 'Rendering ' + webmProgress + '%' : <><Film size={14}/> Export WebM</>}</button></div>{webmBusy && <div className="export-progress"><span style={{ width: webmProgress + '%' }}/></div>}{webmUrl && <div className="video-export-result"><video src={webmUrl} controls/><a className="btn" href={webmUrl} download={(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.webm'}><Download size={13}/> Download WebM</a></div>}<div className="hint">This project is a fictional simulation. Keep the simulation context clear when sharing. Attached voice notes are mixed into WebM exports at their message positions.</div></div>
           </div></section>
         </div>
       </div>}
