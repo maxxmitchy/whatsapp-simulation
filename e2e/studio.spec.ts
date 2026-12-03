@@ -320,7 +320,7 @@ test('keeps every primary workspace view inside common mobile and tablet widths'
       expect(sidebarBox).not.toBeNull();
       expect(sidebarBox!.width).toBeLessThanOrEqual(viewport.width);
       await expect(page.getByRole('button', { name: 'Close navigation' })).toBeVisible();
-      await page.getByRole('button', { name: 'Close navigation' }).click();
+      await page.getByRole('button', { name: 'Close navigation' }).click({ position: { x: viewport.width - 20, y: Math.min(200, viewport.height / 2) } });
       await expect(page.locator('.sidebar')).not.toHaveClass(/sidebar-open/);
       await page.getByRole('button', { name: 'Toggle navigation' }).click();
     }
