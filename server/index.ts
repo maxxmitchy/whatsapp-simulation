@@ -7,7 +7,7 @@ import { resolve, join } from 'node:path';
 import { z } from 'zod';
 import { ChatStateSchema } from '../src/lib/projectSchema';
 import { createR2PresignedUrl, deleteR2Object, inspectR2Object } from './r2';
-import { createAssetId, createAssetReservation, deleteAssetRecord, getAsset, listAssets, listProjectPayloads, saveAsset, type AssetRecord } from './firestore';
+import { createAssetId, createAssetReservation, deleteAssetRecord, getAsset, listAllAssets, listAssets, listProjectPayloads, saveAsset, type AssetRecord } from './firestore';
 import { isValidMediaSignature } from './mediaValidation';
 
 type AuthenticatedRequest = Request & { userId?: string };
@@ -308,6 +308,77 @@ function projectContainsAsset(value: unknown, objectKey: string): boolean {
   if (value && typeof value === 'object') return Object.values(value as Record<string, unknown>).some(item => projectContainsAsset(item, objectKey));
   return false;
 }
+
+async function cleanupAbandonedAssets() {
+  const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+  const candidates = (await listAllAssets()).filter(asset =>
+    asset.status === 'pending' && Date.parse(asset.createdAt) <= cutoff,
+  );
+  const byOwner = new Map<string, AssetRecord[]>();
+  for (const asset of candidates) byOwner.set(asset.ownerUid, [...(byOwner.get(asset.ownerUid) ?? []), asset]);
+
+  let deleted = 0;
+  let retained = 0;
+  for (const [ownerUid, assets] of byOwner) {
+    const projects = await listProjectPayloads(ownerUid);
+    for (const asset of assets) {
+      const references = projects.flatMap(project => {
+        try {
+          return projectContainsAsset(JSON.parse(project.payloadJson), asset.bucketKey) ? [project.id] : [];
+        } catch {
+          return project.payloadJson.includes(asset.bucketKey) ? [project.id] : [];
+        }
+      });
+      const allReferences = [...new Set([...asset.projectRefs, ...references])];
+      if (allReferences.length) {
+        if (allReferences.length !== asset.projectRefs.length ||
+            allReferences.some((id, index) => id !== asset.projectRefs[index])) {
+          await saveAsset({ ...asset, projectRefs: allReferences });
+        }
+        retained += 1;
+        continue;
+      }
+
+      const removed = await deleteR2Object(asset.bucketKey);
+      if (!removed.ok && removed.status !== 404) {
+        throw new Error('R2_ABANDONED_UPLOAD_DELETE_FAILED');
+      }
+      await deleteAssetRecord(ownerUid, asset.id);
+      deleted += 1;
+    }
+  }
+  return { examined: candidates.length, deleted, retained };
+}
+
+app.post('/api/internal/assets/cleanup', async (req: Request, res: Response): Promise<void> => {
+  const audience = process.env.ASSET_CLEANUP_AUDIENCE;
+  const expectedEmail = process.env.ASSET_CLEANUP_INVOKER_EMAIL?.toLowerCase();
+  const [scheme, token] = (req.headers.authorization ?? '').split(' ');
+  if (!audience || !expectedEmail) {
+    res.status(503).json({ error: 'ASSET_CLEANUP_NOT_CONFIGURED' });
+    return;
+  }
+  if (scheme !== 'Bearer' || !token) {
+    res.status(401).json({ error: 'UNAUTHENTICATED' });
+    return;
+  }
+  try {
+    const ticket = await oauthClient.verifyIdToken({ idToken: token, audience });
+    const payload = ticket.getPayload();
+    if (!payload?.email || payload.email.toLowerCase() !== expectedEmail || payload.email_verified !== true) {
+      res.status(403).json({ error: 'FORBIDDEN' });
+      return;
+    }
+  } catch {
+    res.status(401).json({ error: 'INVALID_CLEANUP_IDENTITY' });
+    return;
+  }
+  try {
+    res.status(200).json(await cleanupAbandonedAssets());
+  } catch {
+    res.status(503).json({ error: 'ASSET_CLEANUP_FAILED', message: 'The cleanup sweep failed and can be retried safely.' });
+  }
+});
 
 app.delete('/api/assets/:assetId', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const userId = req.userId;
