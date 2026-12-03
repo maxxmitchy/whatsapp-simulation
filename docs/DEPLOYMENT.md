@@ -40,6 +40,35 @@ The current API signs 10-minute PUT URLs and one-hour GET URLs. It accepts JPEG,
 
 The asset registry, transactional per-user quota reservations (250 MiB default), project-reference reconciliation, reference-aware deletion and retry-safe object cleanup are implemented. Pending uploads older than 24 hours are removed lazily on that owner's next upload attempt. A scheduled global cleanup sweep remains a deployment follow-up. An opt-in `server/r2.integration.test.ts` now performs a real signed PUT/HEAD/GET/DELETE round-trip only when `RUN_R2_INTEGRATION_TEST=true` and all R2 credentials are present; otherwise it is skipped. Run `npm test` in a secure environment with the target bucket's restricted test credentials and explicit flag to execute it. The opt-in `server/gemini.integration.test.ts` verifies the configured Gemini model and structured JSON response only when `GEMINI_API_KEY` is present and `RUN_GEMINI_INTEGRATION_TEST=true` is explicitly set. Keep both provider tests disabled in ordinary CI until dedicated test credentials and budgets are configured.
 
+### Scheduled abandoned-upload cleanup
+
+The API exposes `POST /api/internal/assets/cleanup`. It verifies a Google-signed OIDC ID token, including its audience and exact service-account email, before scanning the Firestore asset collection group. It removes pending uploads older than 24 hours only when no project references them. The operation is retry-safe.
+
+After deploying the service, create a dedicated Scheduler identity and configure the service with its exact identity and Cloud Run URL:
+
+```bash
+gcloud iam service-accounts create conversation-studio-cleanup --project "$PROJECT_ID"
+CLEANUP_EMAIL="conversation-studio-cleanup@$PROJECT_ID.iam.gserviceaccount.com"
+SERVICE_URL="$(gcloud run services describe conversation-studio --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)')"
+
+gcloud run services add-iam-policy-binding conversation-studio \
+  --project "$PROJECT_ID" --region "$REGION" \
+  --member="serviceAccount:$CLEANUP_EMAIL" --role="roles/run.invoker"
+
+gcloud run services update conversation-studio \
+  --project "$PROJECT_ID" --region "$REGION" \
+  --update-env-vars "ASSET_CLEANUP_AUDIENCE=$SERVICE_URL,ASSET_CLEANUP_INVOKER_EMAIL=$CLEANUP_EMAIL"
+
+gcloud scheduler jobs create http conversation-studio-asset-cleanup \
+  --project "$PROJECT_ID" --location "$REGION" \
+  --schedule="30 3 * * *" --time-zone="Etc/UTC" \
+  --uri="$SERVICE_URL/api/internal/assets/cleanup" --http-method=POST \
+  --oidc-service-account-email="$CLEANUP_EMAIL" \
+  --oidc-token-audience="$SERVICE_URL"
+```
+
+The person creating the Scheduler job must have `roles/iam.serviceAccountUser` on the cleanup service account. Cloud Scheduler's service agent must retain `roles/cloudscheduler.serviceAgent`; Google grants this automatically for normally provisioned projects. The cleanup identity receives no Firestore or R2 credentials.
+
 ## 3. Local Firebase emulators
 
 Copy .env.example to .env and configure demo values:
