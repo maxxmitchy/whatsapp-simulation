@@ -164,3 +164,16 @@
 - [ ] Verify image and voice-note uploads/downloads against a configured private R2 bucket and production CORS policy.
 - [ ] Test WebM voice-note audio with real R2 assets and across Firefox/WebKit; test PNG fidelity on real devices.
 - [ ] Complete generic file attachments, TTS, animated GIF, asset registry/quotas/deletion/lifecycle, account recovery, billing and Cloud Run deployment.
+
+
+## Progress update — 2026-12-03 (PDF attachments)
+
+- [x] Added private PDF attachments to the existing R2 media pipeline (up to 25 MB).
+- [x] Added PDF magic-signature validation, server MIME/extension mapping and client upload validation.
+- [x] Added attachment metadata to the shared message schema with size bounds and safe URL scheme validation.
+- [x] Added PDF attachment rendering in conversation bubbles and the asset library.
+- [x] Added regression coverage for valid/invalid PDF signatures, metadata limits and unsafe URL schemes.
+- [x] Added a Chromium journey that seeds a PDF attachment and verifies both the chat link and asset-library entry.
+- [x] Run #207 passed at `0ab090fe9cd24c7fc8bf490a8b1a7f2650d6b077`: zero npm vulnerabilities, TypeScript validation, **29 Node tests**, production build and **five Chromium journeys**.
+- [ ] Verify PDF upload and signed download against a real private R2 bucket and deployed CORS configuration.
+- [ ] Extend attachments to additional document types only with explicit MIME/signature validation and safe preview handling.

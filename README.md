@@ -13,14 +13,15 @@ The React application now implements the approved Conversation Studio direction:
 - Live WhatsApp, Instagram DM and iMessage previews with pause, resume, restart and playback speed controls.
 - Local project persistence with separate browser-local and account-scoped caches; damaged records are skipped and duplicate project revisions are reconciled.
 - Firebase email/password sign-in and owner-scoped Firestore REST synchronisation, including paginated project-library reads.
-- JSON project import/export and a media library for attached images and voice notes.
+- JSON project import/export and a media library for attached images, voice notes and PDFs.
+- Private PDF message attachments with R2 upload, server-side signature checks, safe URL validation, chat preview links and media-library access.
 - Private Cloudflare R2 uploads for supported images and audio, with owner-scoped signed URLs and server-side content-signature validation.
 - Browser microphone recording and voice-note playback in the conversation preview.
 - PNG and WebM export with 9:16, 1:1 and 16:9 output canvases. WebM export schedules attached voice notes at their corresponding message positions.
 - Authenticated server-side Gemini conversation generation with runtime schema validation.
 - Chromium/Playwright coverage for project creation, editing, persistence, templates, mobile navigation, canvas sizing, WebM export and embedded audio tracks.
 
-The R2 media API accepts supported image and audio types up to 25 MB per file. The current voice-note browser test uses a generated WAV fixture; a real private-bucket upload/download round trip and production CORS configuration remain to be verified. Generic document attachments, video uploads, TTS generation, animated GIF export, account recovery, billing, cumulative storage quotas, asset deletion and object lifecycle cleanup are not yet implemented.
+The R2 media API accepts supported image, audio and PDF types up to 25 MB per file. PDF attachments are owner-scoped, signature-checked and rendered as links in the conversation and media library. The browser tests use generated WAV/PDF fixtures; real private-bucket upload/download round trips and production CORS configuration remain to be verified. Other generic document formats, video uploads, TTS generation, animated GIF export, account recovery, billing, cumulative storage quotas, asset deletion and object lifecycle cleanup are not yet implemented.
 
 ## Local development
 
@@ -70,7 +71,7 @@ Cloudflare R2 is the private image object store. Configure bucket CORS using doc
 
 ## Quality gates
 
-GitHub Actions runs a blocking dependency audit, TypeScript validation, the Node test suite, a Vite production build, Chromium installation, and Playwright browser journeys on pushes to main. Run #198 passed all gates at commit `0bff353b803d640ad4420e21d5eb94eba9b606c2`: zero npm vulnerabilities, 26 Node tests and four Chromium journeys. This does not certify real Firebase, Firestore rules, R2 bucket/CORS, Gemini provider calls, Firefox/WebKit behaviour or Cloud Run deployment; those remain explicit integration gates.
+GitHub Actions runs a blocking dependency audit, TypeScript validation, the Node test suite, a Vite production build, Chromium installation, and Playwright browser journeys on pushes to main. Run #207 passed all gates at commit `0ab090fe9cd24c7fc8bf490a8b1a7f2650d6b077`: zero npm vulnerabilities, 29 Node tests and five Chromium journeys. This does not certify real Firebase, Firestore rules, R2 bucket/CORS, Gemini provider calls, Firefox/WebKit behaviour or Cloud Run deployment; those remain explicit integration gates.
 
 ## Product and engineering principles
 

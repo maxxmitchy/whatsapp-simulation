@@ -224,3 +224,17 @@ The current implementation supersedes the earlier visual-only WebM and runner-al
 - The Inter font is loaded from the document head; the previous PostCSS nested-`@import` warning is gone.
 
 Remaining verification boundaries: actual Firebase/Auth/Firestore provider configuration and rules, real private R2 media round trips and CORS, Gemini provider calls, audio export using signed R2 URLs, Firefox/WebKit and real-device testing, and Cloud Run deployment. TTS, generic document attachments, video uploads, animated GIF, asset quotas/registry/deletion/lifecycle, account recovery and billing are not yet complete.
+
+
+## PDF attachment verification addendum — 2026-12-03
+
+Private PDF attachments are now part of the active product implementation:
+
+- The editor can attach PDF files to a selected message and upload them through the authenticated, owner-scoped R2 media API.
+- The server validates the `%PDF-` file signature before confirming the upload. PDF objects use UUID-based owner-scoped keys and the existing 25 MB limit.
+- The message schema bounds filename and size metadata and rejects unsafe attachment URL schemes.
+- PDF links appear in conversation bubbles and in the project-wide media library.
+- Unit tests cover valid and mismatched PDF signatures, accepted attachment metadata, oversized files and unsafe schemes.
+- A Chromium Playwright test verifies PDF rendering in both the conversation preview and asset library using a seeded PDF data URL.
+
+Run #207 passed at `0ab090fe9cd24c7fc8bf490a8b1a7f2650d6b077`: zero npm vulnerabilities, TypeScript validation, 29 Node tests, Vite build and five Chromium journeys. The PDF browser test verifies the client display path, not a real R2 upload/download. Live bucket credentials, CORS, Firebase rules and production deployment remain unverified. Non-PDF document formats, video uploads, TTS, animated GIF, storage quotas, asset deletion/lifecycle, account recovery and billing remain incomplete.
