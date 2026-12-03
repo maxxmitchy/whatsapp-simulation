@@ -30,7 +30,9 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
       - name: TypeScript validation
-        run: npm run lint
+        run: npm run typecheck
+      - name: Project schema tests
+        run: npm test
       - name: Production build
         run: npm run build
       - name: Upload production bundle
