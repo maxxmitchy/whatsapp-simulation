@@ -182,3 +182,6 @@ A Cloud Run Dockerfile, environment example, provider deployment guide, R2 CORS 
 
 
 A first browser-side WebM export path has now been added. It records the same phone preview DOM through canvas capture and MediaRecorder, with per-message progression, progress feedback and a downloadable WebM result. It is currently a visual-only capture (no soundtrack or voice track), uses the current preview progression rather than a separately persisted canonical timeline, and has not been exercised in a real browser. Cross-browser codec support, image/CORS behaviour, export dimensions, cancellation and long-conversation performance remain verification work. True animated GIF export is still not implemented.
+
+
+The Cloud Run deployment now generates a small runtime-config.js file at container startup containing only the public Firebase web API key and Firebase project ID. This avoids relying on Vite build-time environment values when Cloud Run runtime variables are injected after the image is built. The file is served with no-store caching; Gemini and R2 credentials remain server-only.
