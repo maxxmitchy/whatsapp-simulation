@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { createR2PresignedUrl, deleteR2Object, inspectR2Object } from './r2';
 
+const enabled = process.env.RUN_R2_INTEGRATION_TEST === 'true';
 const configured = Boolean(
   process.env.R2_ACCOUNT_ID &&
   process.env.R2_BUCKET_NAME &&
@@ -10,7 +11,8 @@ const configured = Boolean(
   process.env.R2_SECRET_ACCESS_KEY,
 );
 
-test('round-trips and idempotently deletes an object in the configured private R2 bucket', { skip: !configured }, async () => {
+test('round-trips and idempotently deletes an object in the configured private R2 bucket', { skip: !enabled }, async () => {
+  assert.ok(configured, 'Set all R2 credentials before enabling the R2 integration test.');
   const objectKey = 'users/r2-integration/' + randomUUID() + '.png';
   const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0, 0, 0, 0, 0]);
 
