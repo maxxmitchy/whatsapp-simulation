@@ -109,6 +109,20 @@ Official reference: https://developers.cloudflare.com/r2/pricing/
 
 The browser-side deterministic renderer remains the initial export engine. It consumes the canonical project/timeline model and produces verified PNG/WebM artifacts. R2 may store completed exports when cloud save/share is implemented. Do not move rendering to Cloud Run until browser limits, memory, runtime and cost demonstrate a real need.
 
+## Current R2 image upload implementation
+
+The first private image pipeline is now implemented:
+- Authenticated API issues a short-lived S3-compatible presigned PUT URL.
+- Browser uploads directly to the private R2 bucket; media bytes do not pass through Cloud Run.
+- An authenticated confirmation endpoint checks object size, MIME metadata and image file signature.
+- Object keys are scoped to users/{uid}/ and use unpredictable UUID names.
+- Authenticated download-url requests return short-lived signed GET URLs.
+- The current editor supports JPEG, PNG, WebP and GIF images up to 25 MB per file.
+
+Before testing browser uploads, create a private R2 Standard bucket, create an API token/key pair with only the required object read/write permissions for that bucket, set the R2 environment variables, and apply the example CORS policy in docs/R2_CORS_POLICY.json. Replace the production-origin placeholder with the exact deployed frontend origin. CORS is required for browser PUT and GET requests.
+
+The current implementation does not yet maintain a durable asset registry, enforce per-user cumulative storage quotas, delete unreferenced objects when projects change, or run abandoned-upload lifecycle cleanup. Those remain launch gates. Do not expose the bucket publicly as a shortcut.
+
 ## Firestore data shape (initial proposal)
 
 ```text
