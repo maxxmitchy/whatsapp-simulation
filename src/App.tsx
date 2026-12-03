@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import html2canvas from 'html2canvas';
 import { ArrowDown, ArrowLeft, ArrowUp, Check, CheckCheck, Download, FileImage, Film, FolderOpen, ImagePlus, LayoutDashboard, Menu, MessageCircle, Mic, MoreHorizontal, Pause, Play, Plus, RotateCcw, Search, Send, Settings2, Smile, Sparkles, Trash2, X } from 'lucide-react';
 import { useChat } from './lib/useChat';
 import type { ChatState, Message } from './types';
@@ -529,6 +528,7 @@ export default function App() {
     setPlaying(false);
     setVisibleCount(chat.state.messages.length);
     try {
+      const { default: html2canvas } = await import('html2canvas');
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       const frame = await html2canvas(phone, { scale: 2, backgroundColor: null, useCORS: true, logging: false });
       const dimensions = getExportCanvasDimensions(canvasRatio);
@@ -575,6 +575,7 @@ export default function App() {
     let audioContext: AudioContext | null = null;
     const audioSources: AudioBufferSourceNode[] = [];
     try {
+      const { default: html2canvas } = await import('html2canvas');
       const waitForPaint = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       const decodedAudio: Array<{ buffer: AudioBuffer; startMs: number }> = [];
 
