@@ -54,3 +54,26 @@ test('rejects unbounded message content', () => {
   };
   assert.equal(ChatStateSchema.safeParse(invalid).success, false);
 });
+
+
+test('validates persisted project envelopes without discarding their conversation state', async () => {
+  const { ProjectRecordSchema } = await import('./projectSchema');
+  const result = ProjectRecordSchema.safeParse({
+    id: 'project-1',
+    title: 'A saved conversation',
+    state: validProject,
+    updatedAt: '2026-12-03T20:00:00.000Z',
+  });
+  assert.equal(result.success, true);
+});
+
+test('rejects persisted records with an invalid conversation payload', async () => {
+  const { ProjectRecordSchema } = await import('./projectSchema');
+  const result = ProjectRecordSchema.safeParse({
+    id: 'project-1',
+    title: 'Broken conversation',
+    state: { config: {}, messages: [] },
+    updatedAt: '2026-12-03T20:00:00.000Z',
+  });
+  assert.equal(result.success, false);
+});
