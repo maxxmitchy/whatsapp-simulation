@@ -492,9 +492,9 @@ test('exposes accessible modal semantics and supports Escape dismissal', async (
   await expect(authDialog).toHaveCount(0);
 
   await page.getByRole('button', { name: 'New project', exact: true }).click();
-  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: /Choose a template/ }).click();
+  await page.locator('.modal .field select').selectOption('Casual Catchup');
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await page.getByRole('button', { name: /Add a message/ }).click();
   await expect(page.getByLabel('MESSAGE TEXT')).toBeVisible();
   await expect(page.getByLabel('SENDER')).toBeVisible();
   await expect(page.getByLabel('TIME')).toBeVisible();
