@@ -146,8 +146,30 @@ async function firestoreFetch(session: FirebaseSession, url: string, init: Reque
 }
 
 export async function listCloudProjects(session: FirebaseSession): Promise<CloudProject[]> {
-  const result = await firestoreFetch(session, documentsUrl(session, '?pageSize=100')) as { documents?: Array<{ name: string; fields?: Record<string, { stringValue?: string; timestampValue?: string }> }> } | null;
-  return (result?.documents ?? []).flatMap(document => {
+  type FirestoreDocument = {
+    name: string;
+    fields?: Record<string, { stringValue?: string; timestampValue?: string }>;
+  };
+  let pageToken: string | undefined;
+  const documents: FirestoreDocument[] = [];
+  let pageCount = 0;
+
+  do {
+    const params = new URLSearchParams({ pageSize: '1000' });
+    if (pageToken) params.set('pageToken', pageToken);
+    const result = await firestoreFetch(
+      session,
+      documentsUrl(session, '?' + params.toString()),
+    ) as { documents?: FirestoreDocument[]; nextPageToken?: string } | null;
+    documents.push(...(result?.documents ?? []));
+    pageToken = result?.nextPageToken;
+    pageCount += 1;
+    if (pageToken && pageCount >= 100) {
+      throw new Error('Your cloud library exceeds the current 100,000-project retrieval safety limit.');
+    }
+  } while (pageToken);
+
+  return documents.flatMap(document => {
     try {
       const fields = document.fields ?? {};
       const parsed = ChatStateSchema.safeParse(JSON.parse(fields.payloadJson?.stringValue ?? ''));
