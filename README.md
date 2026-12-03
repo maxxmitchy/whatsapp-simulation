@@ -11,7 +11,7 @@ The React application now includes the first implementation of the approved stud
 - Dark green workspace navigation and responsive dashboard.
 - Project cards, project search and create-project flow.
 - Conversation editor with message selection, editing, sender/time controls, reordering and deletion.
-- Live phone preview with playback controls.
+- Live phone preview with WhatsApp, Instagram DM and iMessage skins, plus playback controls.
 - Participant editing.
 - Browser-local project persistence.
 - JSON project import/export, PNG preview export and browser-recorded WebM export.
