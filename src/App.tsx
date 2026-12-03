@@ -190,8 +190,11 @@ export default function App() {
 
   useEffect(() => {
     if (!firebaseSession) return;
-    const keys = [...new Set(chat.state.messages.map(message => message.imageUrl).filter((key): key is string => Boolean(key && key.startsWith('users/'))))];
-    const missing = keys.filter(key => !assetUrls[key]);
+    const keys: string[] = Array.from(new Set<string>(chat.state.messages.flatMap(message => {
+      const key = message.imageUrl;
+      return key?.startsWith('users/') ? [key] : [];
+    })));
+    const missing: string[] = keys.filter(key => !assetUrls[key]);
     if (!missing.length) return;
     let cancelled = false;
     Promise.all(missing.map(async key => [key, await getR2DownloadUrl(key, firebaseSession)] as const))
