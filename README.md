@@ -6,73 +6,122 @@ The product is web-first and serves creators, educators, healthcare professional
 
 ## Current application
 
-The React application now implements the approved Conversation Studio direction:
+The React application implements the approved Conversation Studio direction:
 
-- Responsive dark-green workspace navigation, dashboard, project search and project cards.
+- Responsive workspace navigation, dashboard, project search and project cards.
 - Conversation editor with message selection, text/sender/time editing, reordering, deletion and participant controls.
 - Live WhatsApp, Instagram DM and iMessage previews with pause, resume, restart and playback speed controls.
-- Local project persistence with separate browser-local and account-scoped caches; damaged records are skipped and duplicate project revisions are reconciled.
-- Firebase email/password sign-in and owner-scoped Firestore REST synchronisation, including paginated project-library reads.
-- JSON project import/export and a searchable, filterable media library for images, voice notes and PDFs, with reuse in the currently selected message.
-- Private PDF message attachments with R2 upload, server-side signature checks, safe URL validation, chat preview links and media-library access.
-- Private Cloudflare R2 uploads for supported images and audio, with owner-scoped signed URLs and server-side content-signature validation.
+- Local project persistence and Firebase email/password authentication with owner-scoped Firestore project sync.
+- JSON project import/export and a searchable, filterable media library for images, voice notes and PDFs, with reuse in selected messages.
+- Private Cloudflare R2 uploads for supported images, audio and PDF files, using owner-scoped signed URLs and server-side file-signature validation.
+- A Firestore-backed asset registry with pending/ready states, transactional per-user storage reservations, project-reference reconciliation and reference-aware deletion.
 - Browser microphone recording and voice-note playback in the conversation preview.
 - PNG and WebM export with 9:16, 1:1 and 16:9 output canvases. WebM export schedules attached voice notes at their corresponding message positions.
-- Silent animated GIF export with the same aspect ratios, timeline-based frame delays and a 60-message safety limit.
-- Authenticated server-side Gemini conversation generation with runtime schema validation.
-- Chromium/Playwright coverage for project creation, editing, persistence, templates, mobile navigation, canvas sizing, WebM export and embedded audio tracks.
+- Silent animated GIF export with timeline-based frame delays and a 60-message safety limit.
+- Authenticated server-side Gemini conversation generation with runtime schema validation. The default model is `gemini-3.8-flash`; configure `GEMINI_MODEL` to select another supported model.
+- Automated Chromium coverage for project creation, persistence, templates, responsive layouts, mobile navigation, asset quota reservations, Firestore account isolation, accessible dialogs and media exports.
 
-The R2 media API accepts supported image, audio and PDF types up to 25 MB per file. PDF attachments are owner-scoped, signature-checked and rendered as links in the conversation and media library. The browser tests use generated WAV/PDF fixtures; real private-bucket upload/download round trips and production CORS configuration remain to be verified. Other generic document formats, video uploads, TTS generation, account recovery, billing, cumulative storage quotas, asset deletion and object lifecycle cleanup are not yet implemented. GIF export is silent; WebM remains the audio-capable format.
+## Media storage and lifecycle
+
+- Supported uploads are limited to approved image, audio and PDF MIME types up to 25 MB per file.
+- Upload intents reserve an owner-scoped asset record before returning a presigned R2 PUT URL.
+- Upload confirmation verifies the registered object, size, content type and file signature before marking it ready.
+- The default per-user storage allowance is 250 MiB; override it with `R2_USER_STORAGE_QUOTA_BYTES`.
+- Cloud project saves reconcile media references before project persistence. Deletion is rejected while a project still references an asset.
+- R2 object deletion is signed and retry-safe. Existing owner-scoped media created before the registry migration retains temporary read compatibility.
+- Pending uploads older than 24 hours are cleaned up on the owner's next upload attempt. A scheduled global cleanup sweep remains a deployment follow-up.
+
+The implementation and Firebase emulator flows are covered in CI. A real private R2 bucket, production CORS and live provider credentials have not been verified in this environment. Opt-in provider tests are available and require explicit flags so ordinary test runs never make paid external calls.
 
 ## Local development
 
 Prerequisites: Node.js 22 LTS or later and npm.
 
 1. Create a Firebase project, enable **Email/Password** in Authentication, and create a Cloud Firestore database.
-2. Copy .env.example to .env and set VITE_FIREBASE_API_KEY, VITE_FIREBASE_PROJECT_ID, FIREBASE_PROJECT_ID, FIREBASE_WEB_API_KEY and the Gemini API key. The public Firebase values are injected at Cloud Run startup so the production bundle does not depend on build-time secrets.
-3. Start the API in one terminal with **npm ci** followed by **npm run server:dev**.
-4. Start the web application in another terminal with **npm run dev**.
+2. Copy `.env.example` to `.env`. Set the public Firebase app values, `FIREBASE_PROJECT_ID`, `FIREBASE_WEB_API_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL` and (when using media storage) the server-only R2 credentials.
+3. For a real Firebase project, configure local Google Application Default Credentials for the trusted Firestore asset registry service. Do not commit service-account keys.
+4. Start the API in one terminal with `npm ci` followed by `npm run server:dev`.
+5. Start the web application in another terminal with `npm run dev`.
 
-The Vite development server runs on port 3000 and proxies /api to the local Express API on port 8080.
+The Vite development server runs on port 3000 and proxies `/api` to the local Express API on port 8080.
 
-For local Firebase emulators, start Auth and Firestore with **npx firebase-tools emulators:start --only auth,firestore**.
+### Firebase emulators
 
-Set VITE_FIREBASE_API_KEY=demo-conversation-studio, VITE_FIREBASE_PROJECT_ID=demo-conversation-studio, VITE_FIREBASE_AUTH_EMULATOR_URL=http://127.0.0.1:9099, VITE_FIRESTORE_EMULATOR_URL=http://127.0.0.1:8085, FIREBASE_PROJECT_ID=demo-conversation-studio and FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 in local environment only. **Never set FIREBASE_AUTH_EMULATOR_HOST in a deployed environment**; it enables emulator-only token verification.
+Start Auth and Firestore:
 
-Available scripts: **npm run typecheck**, **npm test**, **npm run test:e2e**, **npm run build**, **npm run preview**, **npm start** (production server) and **npm run server:dev** (local API watch mode).
+```bash
+npx firebase-tools emulators:start --only auth,firestore
+```
+
+Use these local-only settings:
+
+```bash
+VITE_FIREBASE_API_KEY=demo-conversation-studio
+VITE_FIREBASE_PROJECT_ID=demo-conversation-studio
+VITE_FIREBASE_AUTH_EMULATOR_URL=http://127.0.0.1:9099
+VITE_FIRESTORE_EMULATOR_URL=http://127.0.0.1:8085
+FIREBASE_PROJECT_ID=demo-conversation-studio
+FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8085
+```
+
+The server uses the emulator owner token for trusted registry writes only when the Firestore emulator is explicitly configured outside production. Production startup fails if either Firebase emulator host variable is set.
+
+Available scripts include `npm run typecheck`, `npm test`, `npm run test:e2e`, `npm run build`, `npm run check:bundle`, `npm run preview`, `npm start` and `npm run server:dev`.
+
+## Provider integration tests
+
+Normal tests do not make paid provider calls. Explicitly opt in only in a secure environment with restricted test credentials:
+
+- `RUN_R2_INTEGRATION_TEST=true` plus `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` runs a signed R2 PUT/HEAD/GET/DELETE round-trip.
+- `RUN_GEMINI_INTEGRATION_TEST=true` plus `GEMINI_API_KEY` runs a minimal structured-JSON generation smoke test using `GEMINI_MODEL`.
+
+Then run:
+
+```bash
+npm test
+```
+
+If an opt-in flag is set without its required credentials, the corresponding test fails rather than silently skipping.
 
 ## Browser verification
 
-Install the Chromium browser used by Playwright, then run the critical UI journeys:
+Install Chromium and run the critical UI journeys:
 
 ```bash
 npx playwright install chromium
 npm run test:e2e
 ```
 
-The browser suite covers project creation and reload persistence, editable template creation and playback, mobile asset-library navigation, selected export canvas dimensions, voice-note audio tracks, PDF display/reuse and a Firebase Auth/Firestore emulator round trip. CI runs this suite on Chromium with the Firebase emulators; Firefox, WebKit and real-device coverage remain future work. See [Local emulator testing](docs/LOCAL_EMULATOR_TESTING.md) for the equivalent local setup.
+The browser suite covers project creation and reload persistence, editable templates, playback, media library, mobile navigation, responsive overflow at 320/360/390/768/1024 CSS pixels, export dimensions, voice-note audio, PDF reuse, Firebase emulator persistence, cross-account isolation, server-only asset registry writes, quota reservation/rejection and accessible dialog keyboard behaviour.
+
+CI also builds the production Docker image, starts it as the non-root `node` user and checks its health endpoint. The initial JavaScript and CSS budgets and browser-bundle credential scan are enforced on every main push. Firefox, WebKit and physical-device testing remain future work.
+
+See [Local emulator testing](docs/LOCAL_EMULATOR_TESTING.md) for the equivalent local setup.
 
 ## Firebase and Firestore
 
-The client uses Firebase Authentication and Firestore REST APIs with Firebase ID tokens. Project documents are scoped beneath users/{uid}/projects/{projectId} and contain a versioned JSON project payload. Firestore rules restrict project access to the authenticated owner and cap each project payload below 700 KB. Large media must be stored as R2 objects, not embedded in Firestore.
+Project documents are scoped beneath `users/{uid}/projects/{projectId}` and contain a versioned JSON project payload. Firestore rules restrict project access to the authenticated owner and cap each project payload below 700 KB. Asset registry documents are server-managed; browser clients may read their own records but cannot create, update or delete them.
 
-Deploy firestore.rules and firestore.indexes.json to the selected Firebase project before enabling cloud persistence. The Auth Emulator and Firestore Emulator ports are configured in firebase.json.
+Deploy `firestore.rules` and `firestore.indexes.json` to the selected Firebase project before enabling cloud persistence. The Cloud Run runtime service account needs `roles/datastore.user` on the Firebase project. The Auth Emulator and Firestore Emulator ports are configured in `firebase.json`.
 
 ## Secure AI API
 
-The Express API verifies Firebase ID tokens against Google's Firebase Secure Token signing certificates. It accepts bounded prompts, applies a per-instance request guard, calls Gemini with a server-only GEMINI_API_KEY, and validates the returned project with the shared Zod schema before returning it. The API never trusts a client-supplied owner ID.
+The Express API verifies Firebase ID tokens against Google's Firebase Secure Token signing certificates. It accepts bounded prompts, applies a per-instance request guard, calls Gemini with a server-only `GEMINI_API_KEY`, and validates generated projects with the shared Zod schema. The API never trusts a client-supplied owner ID.
 
-The initial in-memory rate guard is a per-instance burst limiter, not a durable quota system. Replace it with shared usage accounting before a multi-instance public launch. The Gemini API key must be configured as a Cloud Run secret, never as a VITE_ variable.
+The current rate guard is a per-instance burst limiter, not durable shared usage accounting. Replace it with a shared quota store before a multi-instance public launch. The Gemini API key must be configured as a Cloud Run secret, never as a `VITE_` variable.
 
 ## Cloud deployment
 
-The repository includes a Cloud Run-compatible Dockerfile. Build and deploy only after setting FIREBASE_PROJECT_ID, FIREBASE_WEB_API_KEY (public web configuration), GEMINI_API_KEY through Secret Manager, and ALLOWED_ORIGINS to the exact production frontend origin.
+The repository includes a Cloud Run-compatible Dockerfile. The image runs as a non-root user and sets `NODE_ENV=production`. See [Deployment](docs/DEPLOYMENT.md) for the service identity, Secret Manager, R2 CORS, bounded scaling and deployment command template.
 
-Cloudflare R2 is the private image object store. Configure bucket CORS using docs/R2_CORS_POLICY.json; replace its production-origin placeholder before deployment. Per-user cumulative quotas, asset registry and lifecycle cleanup remain pending. See the Infrastructure Architecture document for provider planning, trust boundaries and free-tier caveats.
+The container and health check are verified in CI, but no live Cloud Run service has been deployed from this session. Production Firebase, R2 and Gemini resources must be provisioned and verified before launch.
 
 ## Quality gates
 
-GitHub Actions runs a blocking dependency audit, TypeScript validation, the Node test suite, a Vite production build, Chromium installation, and Playwright browser journeys on pushes to main. The latest full main-branch CI run, #235, passed on `d577ce3edf44cbb57db6d9fe5387fdba47fed099`: dependency audit enforcement, TypeScript validation, project schema tests, production build and the Firebase-emulator-backed Chromium/Playwright suite. The GIF encoder interop and browser performance fixes are therefore covered by the completed CI run. This does not certify real Firebase, R2 bucket/CORS, Gemini provider calls, Firefox/WebKit behaviour or Cloud Run deployment; those remain explicit integration gates.
+GitHub Actions runs dependency audit enforcement, TypeScript validation, project/schema and server tests, production build, bundle budget checks, browser credential scanning, Docker build/health checks and Firebase emulator-backed Playwright journeys on pushes to `main`.
+
+Run #291 passed the complete configured gate on commit `04e18e5`, including the responsive and Firebase emulator journeys, quota reservation, browser secret scan and non-root container health check. Later refinements continue to run through the same main-branch workflow. Passing CI does not certify a real R2 bucket, production Firebase, Gemini provider credentials or a live Cloud Run deployment; these remain explicit integration gates.
 
 ## Product and engineering principles
 
@@ -82,6 +131,6 @@ GitHub Actions runs a blocking dependency audit, TypeScript validation, the Node
 - Make preview and export consume the same deterministic timeline.
 - Preserve user work with local autosave and cloud-sync recovery.
 - Clearly label fictional simulations and respect platform trademarks and media rights.
-- All programme development lands directly on main in focused commits.
+- All programme development lands directly on `main` in focused commits.
 
-Deployment steps: see docs/DEPLOYMENT.md.
+Deployment steps: see `docs/DEPLOYMENT.md`.
