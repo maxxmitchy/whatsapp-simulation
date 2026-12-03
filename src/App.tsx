@@ -337,6 +337,7 @@ export default function App() {
     saveSequence.current += 1;
     clearFirebaseSession();
     setFirebaseSession(null);
+    setAssetUrls({});
     setCloudReady(false);
     setSyncState('local');
     notify('Signed out. Your browser-local projects are still available.');
