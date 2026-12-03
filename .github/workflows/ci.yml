@@ -31,6 +31,7 @@ jobs:
         run: |
           npm audit --json > npm-audit-full.json || true
           npm audit --omit=dev --json > npm-audit-production.json || true
+          npm audit fix --dry-run --json > npm-audit-fix-plan.json || true
       - name: Upload dependency audit report
         uses: actions/upload-artifact@v4
         with:
