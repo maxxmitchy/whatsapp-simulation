@@ -31,6 +31,13 @@ test('creates an editable project from a named template', async ({ page }) => {
   await page.getByRole('button', { name: /Preview/ }).click();
   await expect(page.getByRole('button', { name: /Pause/ })).toBeVisible();
   await page.getByRole('button', { name: /Pause/ }).click();
+
+  await page.locator('.field').filter({ hasText: 'CANVAS RATIO' }).locator('select').selectOption('1:1');
+  await page.getByRole('button', { name: 'Export WebM', exact: true }).click();
+  const exportedVideo = page.locator('.video-export-result video');
+  await expect(exportedVideo).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => exportedVideo.evaluate(video => (video as HTMLVideoElement).videoWidth), { timeout: 15_000 }).toBe(1080);
+  await expect.poll(() => exportedVideo.evaluate(video => (video as HTMLVideoElement).videoHeight), { timeout: 15_000 }).toBe(1080);
 });
 
 test('opens the asset library from the mobile navigation', async ({ page }) => {
