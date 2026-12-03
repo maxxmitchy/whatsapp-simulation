@@ -4,6 +4,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, Check, CheckCheck, Download, FileImage, 
 import { useChat } from './lib/useChat';
 import type { ChatState, Message } from './types';
 import { ChatStateSchema } from './lib/projectSchema';
+import { TEMPLATES } from './lib/templates';
 import { authenticateWithFirebase, clearFirebaseSession, listCloudProjects, restoreFirebaseSession, saveCloudProject } from './services/firebaseRest';
 import type { FirebaseSession } from './services/firebaseRest';
 import { generateConversationDraft } from './services/aiService';
@@ -35,6 +36,7 @@ export default function App() {
   const [view, setView] = useState<View>('overview');
   const [modal, setModal] = useState<'create' | 'ai' | null>(null);
   const [choice, setChoice] = useState<'blank' | 'template' | 'ai' | 'import'>('blank');
+  const [templateKey, setTemplateKey] = useState(Object.keys(TEMPLATES)[0] ?? '');
   const [selectedId, setSelectedId] = useState('demo-1');
   const [search, setSearch] = useState('');
   const [toast, setToast] = useState('');
@@ -227,12 +229,29 @@ export default function App() {
     setActiveId(project.id); chat.setFullState(project.state); setSelectedId(project.state.messages[0]?.id ?? '');
     setVisibleCount(project.state.messages.length); setPlaying(false); setView('editor');
   };
-  const createProject = (template = false) => {
+  const createProject = (template?: ChatState, templateName?: string) => {
     const id = uid();
-    const state: ChatState = template ? demoState : { ...demoState, messages: [] };
-    const project = { id, title: template ? 'Untitled story template' : 'Untitled conversation', state, updatedAt: new Date().toISOString() };
-    setProjects(current => [project, ...current]); setActiveId(id); chat.setFullState(state); setSelectedId('');
-    setVisibleCount(state.messages.length); setPlaying(false); setModal(null); setView('editor'); notify('New project created');
+    const state: ChatState = template
+      ? {
+          ...template,
+          config: {
+            ...template.config,
+            personA: { ...template.config.personA },
+            personB: { ...template.config.personB },
+          },
+          messages: template.messages.map(message => ({ ...message, id: uid() })),
+        }
+      : { ...demoState, messages: [] };
+    const project = {
+      id,
+      title: templateName ? templateName + ' template' : 'Untitled conversation',
+      state,
+      updatedAt: new Date().toISOString(),
+    };
+    setProjects(current => [project, ...current]); setActiveId(id); chat.setFullState(state);
+    setSelectedId(state.messages[0]?.id ?? '');
+    setVisibleCount(state.messages.length); setPlaying(false); setModal(null); setView('editor');
+    notify(templateName ? 'Template added to your projects' : 'New project created');
   };
   const addMessage = () => {
     const message: Message = { id: uid(), sender: 'A', text: 'Write your next message...', timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }), isRead: true, delayMs: 4000 };
@@ -370,7 +389,11 @@ export default function App() {
   const startCreate = () => {
     if (choice === 'import') { setModal(null); importRef.current?.click(); }
     else if (choice === 'ai') setModal('ai');
-    else createProject(choice === 'template');
+    else if (choice === 'template') {
+      const template = TEMPLATES[templateKey];
+      if (!template) { notify('Choose a starter template first.'); return; }
+      createProject(template, templateKey);
+    } else createProject();
   };
   const generateAiDraft = async () => {
     if (!firebaseSession) {
@@ -499,7 +522,7 @@ export default function App() {
     </main>
     <input ref={importRef} type="file" accept="application/json,.json" hidden onChange={event => importProject(event.target.files?.[0])}/>
     <input ref={imageInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={event => { void uploadSelectedImage(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
-    {modal && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setModal(null); }}><div className="modal"><button className="modal-close" onClick={() => setModal(null)}><X size={17}/></button>{modal === 'create' ? <><div className="eyebrow">New project</div><h2>How do you want to begin?</h2><p>Choose a starting point. You can change every detail later.</p><div className="choice-grid">{([['blank','✳','Start from scratch','A clean canvas for your idea.'],['ai','✧','Generate with AI','Describe a scene and get a first draft.'],['template','▦','Choose a template','Use a story structure that works.'],['import','⇧','Import a project','Continue from a saved JSON file.']] as const).map(([value, icon, heading, description]) => <button key={value} className={`choice ${choice === value ? 'active' : ''}`} onClick={() => setChoice(value)}><span>{icon}</span><b>{heading}</b><small>{description}</small></button>)}</div><div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" onClick={startCreate}>Continue <ArrowUp size={14}/></button></div></> : <><div className="eyebrow">AI story assistant</div><h2>What's the conversation about?</h2><p>Describe the scene, the people involved, and the feeling you want to create.</p><div className="field"><label>YOUR IDEA</label><textarea rows={5} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Two friends discover that one of them has been accepted into their dream university..."/></div><div className="hint">{firebaseSession ? 'AI generation runs on the secure server. Your prompt is validated before a draft enters the editor.' : 'Sign in to use AI generation. Your Gemini API key stays on the server and is never sent to the browser.'}</div><div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" disabled={aiBusy || prompt.trim().length < 10} onClick={() => void generateAiDraft()}>{aiBusy ? 'Generating…' : 'Generate draft'} <Sparkles size={14}/></button></div></>}</div></div>}
+    {modal && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setModal(null); }}><div className="modal"><button className="modal-close" onClick={() => setModal(null)}><X size={17}/></button>{modal === 'create' ? <><div className="eyebrow">New project</div><h2>How do you want to begin?</h2><p>Choose a starting point. You can change every detail later.</p><div className="choice-grid">{([['blank','✳','Start from scratch','A clean canvas for your idea.'],['ai','✧','Generate with AI','Describe a scene and get a first draft.'],['template','▦','Choose a template','Use a story structure that works.'],['import','⇧','Import a project','Continue from a saved JSON file.']] as const).map(([value, icon, heading, description]) => <button key={value} className={`choice ${choice === value ? 'active' : ''}`} onClick={() => setChoice(value)}><span>{icon}</span><b>{heading}</b><small>{description}</small></button>)}</div>{choice === 'template' && <div className="field" style={{ marginTop: 15 }}><label>STARTER TEMPLATE</label><select value={templateKey} onChange={event => setTemplateKey(event.target.value)}>{Object.keys(TEMPLATES).map(name => <option key={name} value={name}>{name}</option>)}</select><small style={{ display: 'block', marginTop: 6, color: 'var(--muted)' }}>Your own editable copy will be created with fresh message IDs.</small></div>}<div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" onClick={startCreate}>Continue <ArrowUp size={14}/></button></div></> : <><div className="eyebrow">AI story assistant</div><h2>What's the conversation about?</h2><p>Describe the scene, the people involved, and the feeling you want to create.</p><div className="field"><label>YOUR IDEA</label><textarea rows={5} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Two friends discover that one of them has been accepted into their dream university..."/></div><div className="hint">{firebaseSession ? 'AI generation runs on the secure server. Your prompt is validated before a draft enters the editor.' : 'Sign in to use AI generation. Your Gemini API key stays on the server and is never sent to the browser.'}</div><div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" disabled={aiBusy || prompt.trim().length < 10} onClick={() => void generateAiDraft()}>{aiBusy ? 'Generating…' : 'Generate draft'} <Sparkles size={14}/></button></div></>}</div></div>}
     {authOpen && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setAuthOpen(false); }}><div className="modal auth-modal"><button className="modal-close" onClick={() => setAuthOpen(false)}><X size={17}/></button><div className="eyebrow">YOUR CREATIVE WORKSPACE</div><h2>{authMode === 'signin' ? 'Welcome back.' : 'Create your studio account.'}</h2><p>Sign in to sync your projects securely with Firebase.</p><form onSubmit={event => { event.preventDefault(); void submitAuth(); }}><div className="field"><label>EMAIL ADDRESS</label><input type="email" required autoComplete="email" value={authEmail} onChange={event => setAuthEmail(event.target.value)} placeholder="you@example.com"/></div><div className="field"><label>PASSWORD</label><input type="password" required minLength={6} autoComplete={authMode === 'signin' ? 'current-password' : 'new-password'} value={authPassword} onChange={event => setAuthPassword(event.target.value)} placeholder="At least 6 characters"/></div>{authError && <div className="auth-error">{authError}</div>}<div className="modal-actions"><button type="button" className="btn" onClick={() => setAuthOpen(false)}>Cancel</button><button type="submit" className="btn primary" disabled={authBusy}>{authBusy ? 'Please wait…' : authMode === 'signin' ? 'Sign in' : 'Create account'}</button></div></form><button className="auth-switch" onClick={() => { setAuthMode(current => current === 'signin' ? 'signup' : 'signin'); setAuthError(''); }}>{authMode === 'signin' ? 'New here? Create an account' : 'Already registered? Sign in'}</button></div></div>}
     {toast && <div className="toast"><Check size={15}/>{toast}</div>}
   </div>;
