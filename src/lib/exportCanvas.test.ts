@@ -12,7 +12,7 @@ test('fits a phone preview without cropping or distorting its aspect ratio', () 
   const fitted = fitFrameIntoCanvas(360, 720, 1080, 1920);
   assert.equal(fitted.width / fitted.height, 0.5);
   assert.equal(fitted.x, 96);
-  assert.equal(fitted.y, 240);
+  assert.equal(fitted.y, 72);
   assert.ok(fitted.x >= 72 && fitted.y >= 72);
 });
 
