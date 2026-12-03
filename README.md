@@ -68,3 +68,5 @@ GitHub Actions is configured to run TypeScript validation, project schema tests 
 - Preserve user work with local autosave and cloud-sync recovery.
 - Clearly label fictional simulations and respect platform trademarks and media rights.
 - All programme development lands directly on main in focused commits.
+
+Deployment steps: see docs/DEPLOYMENT.md.
