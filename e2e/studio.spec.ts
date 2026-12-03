@@ -289,6 +289,7 @@ test('authenticates and restores cloud projects through Firebase emulators', asy
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt: 'Two friends plan a surprise celebration.' }),
     });
+    const cleanupResponse = await fetch('/api/internal/assets/cleanup', { method: 'POST' });
     return {
       uid: session.uid,
       registryStatus: registryResponse.status,
@@ -305,6 +306,8 @@ test('authenticates and restores cloud projects through Firebase emulators', asy
       forgedBody: await forgedResponse.json(),
       anonymousStatus: anonymousResponse.status,
       anonymousBody: await anonymousResponse.json(),
+      cleanupStatus: cleanupResponse.status,
+      cleanupBody: await cleanupResponse.json(),
     };
   });
   expect(apiAuth.registryStatus).toBe(200);
@@ -324,6 +327,8 @@ test('authenticates and restores cloud projects through Firebase emulators', asy
   expect(apiAuth.forgedBody.error).toBe('INVALID_EMULATOR_TOKEN');
   expect(apiAuth.anonymousStatus).toBe(401);
   expect(apiAuth.anonymousBody.error).toBe('UNAUTHENTICATED');
+  expect(apiAuth.cleanupStatus).toBe(401);
+  expect(apiAuth.cleanupBody.error).toBe('UNAUTHENTICATED');
 
   await page.evaluate(() => {
     const session = JSON.parse(sessionStorage.getItem('conversation-studio.firebase-session.v1') || 'null');
