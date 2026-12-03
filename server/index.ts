@@ -46,11 +46,11 @@ async function getFirebaseSigningCerts(): Promise<Record<string, string>> {
   return keys;
 }
 
-async function requireFirebaseUser(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+async function requireFirebaseUser(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
   const projectId = process.env.FIREBASE_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT;
-  if (!projectId) return res.status(503).json({ error: 'AUTH_NOT_CONFIGURED', message: 'Authentication is not configured.' });
+  if (!projectId) { res.status(503).json({ error: 'AUTH_NOT_CONFIGURED', message: 'Authentication is not configured.' }); return; }
   const [scheme, token] = (req.headers.authorization ?? '').split(' ');
-  if (scheme !== 'Bearer' || !token) return res.status(401).json({ error: 'UNAUTHENTICATED' });
+  if (scheme !== 'Bearer' || !token) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
 
   try {
     const certs = await getFirebaseSigningCerts();
@@ -62,12 +62,12 @@ async function requireFirebaseUser(req: AuthenticatedRequest, res: Response, nex
     );
     const payload = ticket.getPayload();
     if (!payload?.sub || payload.sub.length > 128 || payload.aud !== projectId) {
-      return res.status(401).json({ error: 'INVALID_ID_TOKEN' });
+      res.status(401).json({ error: 'INVALID_ID_TOKEN' }); return;
     }
     req.userId = payload.sub;
-    return next();
+    next(); return;
   } catch {
-    return res.status(401).json({ error: 'INVALID_ID_TOKEN' });
+    res.status(401).json({ error: 'INVALID_ID_TOKEN' }); return;
   }
 }
 
@@ -85,15 +85,15 @@ function enforceGenerationLimit(userId: string): boolean {
 
 app.get('/healthz', (_req, res) => res.status(200).json({ status: 'ok' }));
 
-app.post('/api/ai/conversations/generate', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response) => {
+app.post('/api/ai/conversations/generate', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const parsed = expressPromptSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: 'INVALID_REQUEST', message: 'Provide a prompt between 10 and 4,000 characters.' });
+  if (!parsed.success) { res.status(400).json({ error: 'INVALID_REQUEST', message: 'Provide a prompt between 10 and 4,000 characters.' }); return; }
   const userId = req.userId;
-  if (!userId) return res.status(401).json({ error: 'UNAUTHENTICATED' });
-  if (!enforceGenerationLimit(userId)) return res.status(429).json({ error: 'RATE_LIMITED', message: 'Please wait before generating another conversation.' });
+  if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
+  if (!enforceGenerationLimit(userId)) { res.status(429).json({ error: 'RATE_LIMITED', message: 'Please wait before generating another conversation.' }); return; }
 
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return res.status(503).json({ error: 'AI_NOT_CONFIGURED', message: 'AI generation is not configured yet.' });
+  if (!apiKey) { res.status(503).json({ error: 'AI_NOT_CONFIGURED', message: 'AI generation is not configured yet.' }); return; }
 
   try {
     const ai = new GoogleGenAI({ apiKey });
@@ -114,20 +114,18 @@ app.post('/api/ai/conversations/generate', requireFirebaseUser, async (req: Auth
       config: { responseMimeType: 'application/json', temperature: 0.8 },
     });
     const text = response.text;
-    if (!text) return res.status(502).json({ error: 'EMPTY_AI_RESPONSE' });
+    if (!text) { res.status(502).json({ error: 'EMPTY_AI_RESPONSE' }); return; }
     let output: unknown;
-    try { output = JSON.parse(text); } catch { return res.status(502).json({ error: 'INVALID_AI_JSON' }); }
+    try { output = JSON.parse(text); } catch { res.status(502).json({ error: 'INVALID_AI_JSON' }); return; }
     const validated = ChatStateSchema.safeParse(output);
-    if (!validated.success) return res.status(502).json({ error: 'INVALID_AI_PROJECT', message: 'The generated draft did not meet the project requirements.' });
-    return res.status(200).json({ project: validated.data });
+    if (!validated.success) { res.status(502).json({ error: 'INVALID_AI_PROJECT', message: 'The generated draft did not meet the project requirements.' }); return; }
+    res.status(200).json({ project: validated.data }); return;
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
     const status = /429|quota|rate limit/i.test(message) ? 429 : 502;
-    return res.status(status).json({ error: status === 429 ? 'PROVIDER_RATE_LIMITED' : 'AI_PROVIDER_ERROR', message: status === 429 ? 'The AI service is busy. Try again shortly.' : 'The AI service could not complete this request.' });
+    res.status(status).json({ error: status === 429 ? 'PROVIDER_RATE_LIMITED' : 'AI_PROVIDER_ERROR', message: status === 429 ? 'The AI service is busy. Try again shortly.' : 'The AI service could not complete this request.' }); return;
   }
 });
-
-const expressPromptSchema = z.object({ prompt: z.string().trim().min(10).max(4000) });
 
 const distDirectory = resolve(process.cwd(), 'dist');
 app.use(express.static(distDirectory, { index: false, maxAge: process.env.NODE_ENV === 'production' ? '1h' : 0 }));
