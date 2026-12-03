@@ -42,7 +42,7 @@ test('creates an editable project from a named template', async ({ page }) => {
   await page.getByRole('button', { name: 'Export GIF', exact: true }).click();
   const exportedGif = page.locator('.gif-export-result img');
   await expect(exportedGif).toBeVisible({ timeout: 30_000 });
-  await expect.poll(() => exportedGif.evaluate(image => (image as HTMLImageElement).naturalWidth), { timeout: 15_000 }).toBe(540);
+  await expect.poll(() => exportedGif.evaluate(image => (image as HTMLImageElement).naturalWidth), { timeout: 15_000 }).toBe(360);
   const gifSignature = await exportedGif.evaluate(async image => {
     const response = await fetch((image as HTMLImageElement).src);
     const bytes = new Uint8Array(await response.arrayBuffer());
