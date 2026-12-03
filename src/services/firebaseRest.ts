@@ -187,7 +187,7 @@ async function writeCloudProject(session: FirebaseSession, project: CloudProject
   try {
     await firestoreFetch(session, url, { method: 'PATCH', body });
   } catch (error) {
-    if (!(error instanceof Error) || !/404|not found/i.test(error.message)) throw error;
+    if (!(error instanceof Error) || !/404|not[_ ]found/i.test(error.message)) throw error;
     await firestoreFetch(session, documentsUrl(session, '?documentId=' + encodeURIComponent(project.id)), { method: 'POST', body });
   }
 }
