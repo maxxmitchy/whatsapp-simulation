@@ -51,6 +51,10 @@ gcloud iam service-accounts create conversation-studio-cleanup --project "$PROJE
 CLEANUP_EMAIL="conversation-studio-cleanup@$PROJECT_ID.iam.gserviceaccount.com"
 SERVICE_URL="$(gcloud run services describe conversation-studio --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)')"
 
+gcloud iam service-accounts add-iam-policy-binding "$CLEANUP_EMAIL" \
+  --project "$PROJECT_ID" --member="user:$DEPLOYER_EMAIL" \
+  --role="roles/iam.serviceAccountUser"
+
 gcloud run services add-iam-policy-binding conversation-studio \
   --project "$PROJECT_ID" --region "$REGION" \
   --member="serviceAccount:$CLEANUP_EMAIL" --role="roles/run.invoker"
