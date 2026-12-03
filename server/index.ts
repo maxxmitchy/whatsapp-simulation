@@ -133,6 +133,17 @@ app.post('/api/assets/upload-url', requireFirebaseUser, async (req: Authenticate
   }
 });
 
+async function hasValidImageSignature(objectKey: string, mimeType: string): Promise<boolean> {
+  const response = await fetch(createR2PresignedUrl('GET', objectKey, 120), { headers: { Range: 'bytes=0-15' } });
+  if (response.status !== 206) return false;
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (mimeType === 'image/jpeg') return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  if (mimeType === 'image/png') return [137, 80, 78, 71, 13, 10, 26, 10].every((value, index) => bytes[index] === value);
+  if (mimeType === 'image/gif') return String.fromCharCode(...bytes.slice(0, 6)) === 'GIF87a' || String.fromCharCode(...bytes.slice(0, 6)) === 'GIF89a';
+  if (mimeType === 'image/webp') return String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP';
+  return false;
+}
+
 app.post('/api/assets/confirm', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const parsed = imageConfirmSchema.safeParse(req.body);
   const userId = req.userId;
@@ -147,6 +158,9 @@ app.post('/api/assets/confirm', requireFirebaseUser, async (req: AuthenticatedRe
     if (actualSize !== parsed.data.size || actualType !== parsed.data.mimeType) {
       res.status(422).json({ error: 'ASSET_METADATA_MISMATCH' }); return;
     }
+    if (!(await hasValidImageSignature(parsed.data.objectKey, parsed.data.mimeType))) {
+      res.status(422).json({ error: 'INVALID_IMAGE_CONTENT' }); return;
+    }
     res.status(200).json({ objectKey: parsed.data.objectKey, size: actualSize, mimeType: actualType });
   } catch {
     res.status(503).json({ error: 'R2_NOT_CONFIGURED', message: 'Could not verify the uploaded media.' });
@@ -160,7 +174,7 @@ app.get('/api/assets/download-url', requireFirebaseUser, (req: AuthenticatedRequ
     res.status(400).json({ error: 'INVALID_ASSET_KEY' }); return;
   }
   try {
-    res.status(200).json({ downloadUrl: createR2PresignedUrl('GET', objectKey, 600), expiresIn: 600 });
+    res.status(200).json({ downloadUrl: createR2PresignedUrl('GET', objectKey, 3600), expiresIn: 3600 });
   } catch {
     res.status(503).json({ error: 'R2_NOT_CONFIGURED', message: 'Media storage is not configured yet.' });
   }
