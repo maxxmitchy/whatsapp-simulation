@@ -80,3 +80,29 @@ test('signs the R2 HEAD verification request with canonical headers in the corre
       ', SignedHeaders=' + signedHeaders + ', Signature=' + expectedSignature
   );
 });
+
+
+test('signs R2 DELETE requests so object removal is retry-safe', async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedMethod = '';
+  let capturedHeaders: Headers | undefined;
+  globalThis.fetch = async (_input, init) => {
+    capturedMethod = init?.method ?? '';
+    capturedHeaders = new Headers(init?.headers);
+    return new Response(null, { status: 204 });
+  };
+
+  try {
+    const { deleteR2Object } = await import('./r2');
+    const response = await deleteR2Object('users/user-123/asset.png');
+    assert.equal(response.status, 204);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.equal(capturedMethod, 'DELETE');
+  assert.ok(capturedHeaders);
+  assert.match(capturedHeaders.get('authorization') ?? '', /^AWS4-HMAC-SHA256 Credential=test-access-key\\//);
+  assert.equal(capturedHeaders.get('x-amz-content-sha256'), 'UNSIGNED-PAYLOAD');
+  assert.ok(capturedHeaders.get('x-amz-date'));
+});
