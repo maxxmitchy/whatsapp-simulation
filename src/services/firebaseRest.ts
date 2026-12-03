@@ -1,0 +1,187 @@
+import { ChatStateSchema } from '../lib/projectSchema';
+import type { ChatState } from '../types';
+
+const API_KEY = import.meta.env.VITE_FIREBASE_API_KEY as string | undefined;
+const PROJECT_ID = import.meta.env.VITE_FIREBASE_PROJECT_ID as string | undefined;
+const SESSION_KEY = 'conversation-studio.firebase-session.v1';
+const MAX_DOCUMENT_BYTES = 700_000;
+
+export type FirebaseSession = {
+  uid: string;
+  email: string;
+  idToken: string;
+  refreshToken: string;
+  expiresAt: number;
+};
+
+export type CloudProject = {
+  id: string;
+  title: string;
+  state: ChatState;
+  updatedAt: string;
+};
+
+type AuthResponse = {
+  localId: string;
+  email: string;
+  idToken: string;
+  refreshToken: string;
+  expiresIn: string;
+};
+
+function requireFirebaseConfig() {
+  if (!API_KEY || !PROJECT_ID) throw new Error('Add the Firebase web API key and project ID to your local environment.');
+  return { apiKey: API_KEY, projectId: PROJECT_ID };
+}
+
+function toSession(response: AuthResponse): FirebaseSession {
+  return {
+    uid: response.localId,
+    email: response.email,
+    idToken: response.idToken,
+    refreshToken: response.refreshToken,
+    expiresAt: Date.now() + Number(response.expiresIn) * 1000,
+  };
+}
+
+function storeSession(session: FirebaseSession) {
+  sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+}
+
+export function clearFirebaseSession() {
+  sessionStorage.removeItem(SESSION_KEY);
+}
+
+export async function restoreFirebaseSession(): Promise<FirebaseSession | null> {
+  const raw = sessionStorage.getItem(SESSION_KEY);
+  if (!raw) return null;
+  try {
+    const session = JSON.parse(raw) as FirebaseSession;
+    if (!session.refreshToken || !session.uid) return null;
+    if (session.expiresAt > Date.now() + 60_000) return session;
+    return await refreshFirebaseSession(session);
+  } catch {
+    clearFirebaseSession();
+    return null;
+  }
+}
+
+async function refreshFirebaseSession(session: FirebaseSession): Promise<FirebaseSession> {
+  const { apiKey } = requireFirebaseConfig();
+  const response = await fetch(`https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(apiKey)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: session.refreshToken }),
+  });
+  const body = await response.json() as { id_token?: string; refresh_token?: string; user_id?: string; expires_in?: string; error?: { message?: string } };
+  if (!response.ok || !body.id_token || !body.refresh_token || !body.user_id) throw new Error(body.error?.message ?? 'Your session has expired. Please sign in again.');
+  const next: FirebaseSession = {
+    uid: body.user_id,
+    email: session.email,
+    idToken: body.id_token,
+    refreshToken: body.refresh_token,
+    expiresAt: Date.now() + Number(body.expires_in ?? 3600) * 1000,
+  };
+  storeSession(next);
+  return next;
+}
+
+export async function getFreshIdToken(session: FirebaseSession): Promise<string> {
+  const fresh = session.expiresAt > Date.now() + 60_000 ? session : await refreshFirebaseSession(session);
+  return fresh.idToken;
+}
+
+export async function authenticateWithFirebase(email: string, password: string, mode: 'signin' | 'signup'): Promise<FirebaseSession> {
+  const { apiKey } = requireFirebaseConfig();
+  const operation = mode === 'signup' ? 'signUp' : 'signInWithPassword';
+  const response = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:${operation}?key=${encodeURIComponent(apiKey)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: email.trim(), password, returnSecureToken: true }),
+  });
+  const body = await response.json() as AuthResponse & { error?: { message?: string } };
+  if (!response.ok) {
+    const code = body.error?.message ?? 'AUTHENTICATION_FAILED';
+    const messages: Record<string, string> = {
+      EMAIL_EXISTS: 'An account with this email already exists.',
+      INVALID_LOGIN_CREDENTIALS: 'Email or password is incorrect.',
+      EMAIL_NOT_FOUND: 'No account was found for this email.',
+      INVALID_PASSWORD: 'Email or password is incorrect.',
+      WEAK_PASSWORD: 'Choose a stronger password (at least 6 characters).',
+      USER_DISABLED: 'This account has been disabled.',
+      OPERATION_NOT_ALLOWED: 'Email and password sign-in is not enabled in Firebase Authentication.',
+    };
+    throw new Error(messages[code] ?? code.replaceAll('_', ' ').toLowerCase());
+  }
+  const session = toSession(body);
+  storeSession(session);
+  return session;
+}
+
+function documentsUrl(session: FirebaseSession, suffix = '') {
+  const { projectId } = requireFirebaseConfig();
+  return `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/users/${encodeURIComponent(session.uid)}/projects${suffix}`;
+}
+
+async function firestoreFetch(session: FirebaseSession, url: string, init: RequestInit = {}) {
+  const token = await getFreshIdToken(session);
+  const response = await fetch(url, {
+    ...init,
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...init.headers },
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({})) as { error?: { message?: string } };
+    throw new Error(body.error?.message ?? `Cloud project request failed (${response.status}).`);
+  }
+  if (response.status === 204) return null;
+  return response.json() as Promise<Record<string, unknown>>;
+}
+
+export async function listCloudProjects(session: FirebaseSession): Promise<CloudProject[]> {
+  const result = await firestoreFetch(session, documentsUrl(session, '?pageSize=100')) as { documents?: Array<{ name: string; fields?: Record<string, { stringValue?: string; timestampValue?: string }> }> } | null;
+  return (result?.documents ?? []).flatMap(document => {
+    try {
+      const fields = document.fields ?? {};
+      const parsed = ChatStateSchema.safeParse(JSON.parse(fields.payloadJson?.stringValue ?? ''));
+      if (!parsed.success) return [];
+      const id = document.name.split('/').pop();
+      if (!id) return [];
+      return [{
+        id,
+        title: fields.title?.stringValue ?? 'Untitled conversation',
+        state: parsed.data,
+        updatedAt: fields.updatedAt?.timestampValue ?? new Date().toISOString(),
+      }];
+    } catch {
+      return [];
+    }
+  });
+}
+
+export async function saveCloudProject(session: FirebaseSession, project: CloudProject): Promise<void> {
+  const payloadJson = JSON.stringify(project.state);
+  if (new Blob([payloadJson]).size > MAX_DOCUMENT_BYTES) {
+    throw new Error('This project is too large for Firestore. Upload media to cloud storage before saving it.');
+  }
+  const fields = {
+    ownerUid: { stringValue: session.uid },
+    title: { stringValue: project.title.slice(0, 120) },
+    schemaVersion: { integerValue: '1' },
+    status: { stringValue: 'draft' },
+    payloadJson: { stringValue: payloadJson },
+    updatedAt: { timestampValue: new Date().toISOString() },
+    lastOpenedAt: { timestampValue: new Date().toISOString() },
+  };
+  const url = documentsUrl(session, `/${encodeURIComponent(project.id)}`);
+  const body = JSON.stringify({ fields });
+  try {
+    await firestoreFetch(session, url, { method: 'PATCH', body });
+  } catch (error) {
+    if (!(error instanceof Error) || !/404|not found/i.test(error.message)) throw error;
+    await firestoreFetch(session, documentsUrl(session, `?documentId=${encodeURIComponent(project.id)}`), { method: 'POST', body });
+  }
+}
+
+export async function deleteCloudProject(session: FirebaseSession, projectId: string): Promise<void> {
+  await firestoreFetch(session, documentsUrl(session, `/${encodeURIComponent(projectId)}`), { method: 'DELETE' });
+}
