@@ -126,3 +126,43 @@ test('includes an attached voice note as an audio track in WebM export', async (
   });
   expect(audioTrackCount).toBe(1);
 });
+
+
+test('renders private PDF attachments in the conversation and asset library', async ({ page }) => {
+  await page.addInitScript(() => {
+    const project = {
+      id: 'pdf-preview-project',
+      title: 'PDF preview project',
+      updatedAt: new Date().toISOString(),
+      state: {
+        config: {
+          personA: { name: 'Alex', avatar: 'A', avatarColor: '#128C7E' },
+          personB: { name: 'Jordan', avatar: 'J', avatarColor: '#34B7F1' },
+          platform: 'whatsapp',
+        },
+        messages: [{
+          id: 'pdf-message',
+          sender: 'A',
+          text: 'Please review the attached brief.',
+          fileUrl: 'data:application/pdf;base64,JVBERi0xLjQK',
+          fileName: 'project-brief.pdf',
+          fileMimeType: 'application/pdf',
+          fileSize: 24_000,
+          timestamp: '09:41',
+          isRead: true,
+          delayMs: 1_000,
+        }],
+      },
+    };
+    localStorage.setItem('conversation-studio.projects.local.v2', JSON.stringify([project]));
+  });
+
+  await page.goto('/');
+  const conversationAttachment = page.locator('.phone .chat-file');
+  await expect(conversationAttachment).toContainText('project-brief.pdf');
+  await expect(conversationAttachment).toHaveAttribute('href', /^data:application\/pdf;base64,/);
+
+  await page.getByRole('button', { name: /Asset library/ }).click();
+  await expect(page.getByText('PDF · project-brief.pdf')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Open PDF/ })).toBeVisible();
+});
