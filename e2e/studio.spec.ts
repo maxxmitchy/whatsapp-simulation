@@ -11,7 +11,7 @@ test('creates a conversation, edits a message and restores the project after rel
   const projectTitle = page.getByRole('textbox', { name: 'Project title' });
   await expect(projectTitle).toHaveValue('Untitled conversation');
   await page.getByRole('button', { name: /Add a message/ }).click();
-  await page.getByLabel('MESSAGE TEXT').fill('The next chapter starts here.');
+  await page.locator('.message-editor textarea').fill('The next chapter starts here.');
   await expect(page.locator('.phone .chat-bubble').last()).toContainText('The next chapter starts here.');
 
   await page.reload();
