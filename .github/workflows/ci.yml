@@ -71,6 +71,12 @@ jobs:
           FIREBASE_WEB_API_KEY: demo-api-key
           FIREBASE_AUTH_EMULATOR_HOST: 127.0.0.1:9099
           FIRESTORE_EMULATOR_HOST: 127.0.0.1:8085
+          R2_ACCOUNT_ID: test-account
+          R2_BUCKET_NAME: studio-private
+          R2_ACCESS_KEY_ID: test-access-key
+          R2_SECRET_ACCESS_KEY: test-secret-key
+          R2_S3_ENDPOINT: https://test-account.r2.cloudflarestorage.com
+          R2_USER_STORAGE_QUOTA_BYTES: '100'
           ALLOWED_ORIGINS: http://127.0.0.1:4173
           VITE_FIREBASE_API_KEY: demo-api-key
           VITE_FIREBASE_PROJECT_ID: demo-conversation-studio
