@@ -19,9 +19,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -32,6 +32,8 @@ jobs:
           npm audit --json > npm-audit-full.json || true
           npm audit --omit=dev --json > npm-audit-production.json || true
           npm audit fix --dry-run --json > npm-audit-fix-plan.json || true
+      - name: Enforce clean dependency audit
+        run: npm audit
       - name: Upload dependency audit report
         uses: actions/upload-artifact@v4
         with:
