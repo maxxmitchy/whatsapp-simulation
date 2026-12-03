@@ -256,7 +256,7 @@
 - [ ] Complete the current R2 lifecycle CI run and fix any failures before marking this milestone verified.
 - [ ] Configure a real private R2 bucket, production Firestore service identity/IAM and exact CORS origins; run real upload, confirmation, download, cross-project reuse, referenced-delete rejection and unreferenced-delete retry tests.
 - [ ] Verify the legacy-media compatibility path and plan removal after old projects have been migrated or retired.
-- [ ] Add a scheduled cleanup sweep once a Cloud Scheduler identity and production deployment exist; current cleanup is lazy and per-owner.
+- [x] Add a Cloud Scheduler OIDC-protected global cleanup endpoint; deployment still needs a dedicated Scheduler identity and daily job.
 - [ ] Complete live Firebase production rules and Auth verification.
 - [ ] Verify Gemini provider configuration and failure/quota behaviour with a real server-side key.
 - [ ] Deploy Cloud Run with scale-to-zero, request/concurrency limits, budget alerts, secrets and service identity.
