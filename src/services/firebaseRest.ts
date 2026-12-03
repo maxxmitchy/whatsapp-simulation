@@ -4,6 +4,10 @@ import type { ChatState } from '../types';
 const API_KEY = import.meta.env.VITE_FIREBASE_API_KEY as string | undefined;
 const PROJECT_ID = import.meta.env.VITE_FIREBASE_PROJECT_ID as string | undefined;
 const SESSION_KEY = 'conversation-studio.firebase-session.v1';
+const AUTH_EMULATOR_URL = import.meta.env.VITE_FIREBASE_AUTH_EMULATOR_URL as string | undefined;
+const FIRESTORE_EMULATOR_URL = import.meta.env.VITE_FIRESTORE_EMULATOR_URL as string | undefined;
+const authApiBase = AUTH_EMULATOR_URL ? `${AUTH_EMULATOR_URL.replace(/\\/$/, '')}/identitytoolkit.googleapis.com/v1` : 'https://identitytoolkit.googleapis.com/v1';
+const tokenApiBase = AUTH_EMULATOR_URL ? `${AUTH_EMULATOR_URL.replace(/\\/$/, '')}/securetoken.googleapis.com/v1` : 'https://securetoken.googleapis.com/v1';
 const MAX_DOCUMENT_BYTES = 700_000;
 
 export type FirebaseSession = {
@@ -68,7 +72,7 @@ export async function restoreFirebaseSession(): Promise<FirebaseSession | null> 
 
 async function refreshFirebaseSession(session: FirebaseSession): Promise<FirebaseSession> {
   const { apiKey } = requireFirebaseConfig();
-  const response = await fetch(`https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(apiKey)}`, {
+  const response = await fetch(`\${tokenApiBase}/token?key=${encodeURIComponent(apiKey)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: session.refreshToken }),
@@ -95,7 +99,7 @@ export async function getFreshIdToken(session: FirebaseSession): Promise<string>
 export async function authenticateWithFirebase(email: string, password: string, mode: 'signin' | 'signup'): Promise<FirebaseSession> {
   const { apiKey } = requireFirebaseConfig();
   const operation = mode === 'signup' ? 'signUp' : 'signInWithPassword';
-  const response = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:${operation}?key=${encodeURIComponent(apiKey)}`, {
+  const response = await fetch(`\${authApiBase}/accounts:${operation}?key=${encodeURIComponent(apiKey)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: email.trim(), password, returnSecureToken: true }),
@@ -121,7 +125,8 @@ export async function authenticateWithFirebase(email: string, password: string, 
 
 function documentsUrl(session: FirebaseSession, suffix = '') {
   const { projectId } = requireFirebaseConfig();
-  return `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/users/${encodeURIComponent(session.uid)}/projects${suffix}`;
+  const base = FIRESTORE_EMULATOR_URL ? FIRESTORE_EMULATOR_URL.replace(/\\/$/, '') : 'https://firestore.googleapis.com';
+  return `${base}/v1/projects/${projectId}/databases/(default)/documents/users/${encodeURIComponent(session.uid)}/projects${suffix}`;
 }
 
 async function firestoreFetch(session: FirebaseSession, url: string, init: RequestInit = {}) {
