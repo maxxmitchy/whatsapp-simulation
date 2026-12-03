@@ -14,11 +14,11 @@ The React application now includes the first implementation of the approved stud
 - Live phone preview with playback controls.
 - Participant editing.
 - Browser-local project persistence.
-- JSON project import/export and PNG preview export.
+- JSON project import/export, PNG preview export and browser-recorded WebM export.
 - Firebase email/password sign-in and Firestore REST project synchronisation.
 - Authenticated server-side Gemini conversation generation with runtime schema validation.
 
-Private R2 image uploads for JPEG, PNG, WebP and GIF (up to 25 MB per file) are now connected through short-lived owner-scoped signed URLs. Voice generation, audio/video uploads, object lifecycle cleanup, WebM rendering, animated GIF export, account recovery and billing are not yet implemented. The application retains a local project copy; Firestore sync failures are surfaced rather than silently discarding local work.
+Private R2 image uploads for JPEG, PNG, WebP and GIF (up to 25 MB per file) are now connected through short-lived owner-scoped signed URLs. Voice generation, audio/video uploads, object lifecycle cleanup, animated GIF export, account recovery and billing are not yet implemented. WebM export is currently a browser-side preview capture and still needs cross-browser verification. The application retains a local project copy; Firestore sync failures are surfaced rather than silently discarding local work.
 
 ## Local development
 
