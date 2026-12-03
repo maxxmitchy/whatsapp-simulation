@@ -209,3 +209,18 @@ The audit remains an engineering source review with CI evidence. A browser and p
 The earlier npm audit baseline of 24 advisories has been remediated. The lockfile now resolves patched versions for the affected packages, including the TypeScript runner/esbuild chain and Express query parser. The scoped Express → qs override is deliberate and was validated through the application's TypeScript check, Node test suite and Vite production build.
 
 The dependency-remediation workflow completed successfully and its final `npm audit` output was **`found 0 vulnerabilities`**. The standard CI workflow now runs `npm audit` as a blocking gate. This closes the previously recorded dependency-advisory finding for the current lockfile; it does not replace ongoing dependency monitoring.
+
+
+## Browser and media export verification addendum — 2026-12-03
+
+The current implementation supersedes the earlier visual-only WebM and runner-allocation caveats above.
+
+- GitHub Actions run #198 passed at `0bff353b803d640ad4420e21d5eb94eba9b606c2`.
+- `npm audit` reported zero vulnerabilities; TypeScript validation passed; all 26 configured Node tests passed; the Vite production build passed.
+- Four Chromium Playwright journeys passed: project creation/editing/reload persistence; editable template creation and playback; mobile asset-library navigation; and voice-note WebM export.
+- The voice-note WebM test seeds a generated one-second WAV file, exports the conversation, then inspects the resulting browser media stream and confirms an audio track is present. This verifies the browser-side audio-mixing path, not the real R2 upload/download path.
+- PNG and WebM exports now share the same tested canvas geometry for 9:16, 1:1 and 16:9 output. The browser suite verifies the square WebM dimensions.
+- `html2canvas` is dynamically imported only when an export is requested. The latest measured main bundle is 353.16 KB; the 202.38 KB html2canvas module is a separate chunk.
+- The Inter font is loaded from the document head; the previous PostCSS nested-`@import` warning is gone.
+
+Remaining verification boundaries: actual Firebase/Auth/Firestore provider configuration and rules, real private R2 media round trips and CORS, Gemini provider calls, audio export using signed R2 URLs, Firefox/WebKit and real-device testing, and Cloud Run deployment. TTS, generic document attachments, video uploads, animated GIF, asset quotas/registry/deletion/lifecycle, account recovery and billing are not yet complete.

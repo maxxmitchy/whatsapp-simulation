@@ -6,19 +6,21 @@ The product is web-first and serves creators, educators, healthcare professional
 
 ## Current application
 
-The React application now includes the first implementation of the approved studio design:
+The React application now implements the approved Conversation Studio direction:
 
-- Dark green workspace navigation and responsive dashboard.
-- Project cards, project search and create-project flow.
-- Conversation editor with message selection, editing, sender/time controls, reordering and deletion.
-- Live phone preview with WhatsApp, Instagram DM and iMessage skins, plus playback controls.
-- Participant editing.
-- Browser-local project persistence.
-- JSON project import/export, PNG preview export and browser-recorded WebM export.
-- Firebase email/password sign-in and Firestore REST project synchronisation.
+- Responsive dark-green workspace navigation, dashboard, project search and project cards.
+- Conversation editor with message selection, text/sender/time editing, reordering, deletion and participant controls.
+- Live WhatsApp, Instagram DM and iMessage previews with pause, resume, restart and playback speed controls.
+- Local project persistence with separate browser-local and account-scoped caches; damaged records are skipped and duplicate project revisions are reconciled.
+- Firebase email/password sign-in and owner-scoped Firestore REST synchronisation, including paginated project-library reads.
+- JSON project import/export and a media library for attached images and voice notes.
+- Private Cloudflare R2 uploads for supported images and audio, with owner-scoped signed URLs and server-side content-signature validation.
+- Browser microphone recording and voice-note playback in the conversation preview.
+- PNG and WebM export with 9:16, 1:1 and 16:9 output canvases. WebM export schedules attached voice notes at their corresponding message positions.
 - Authenticated server-side Gemini conversation generation with runtime schema validation.
+- Chromium/Playwright coverage for project creation, editing, persistence, templates, mobile navigation, canvas sizing, WebM export and embedded audio tracks.
 
-Private R2 image uploads for JPEG, PNG, WebP and GIF (up to 25 MB per file) are now connected through short-lived owner-scoped signed URLs. Voice generation, audio/video uploads, object lifecycle cleanup, animated GIF export, account recovery and billing are not yet implemented. WebM export is currently a browser-side preview capture and still needs cross-browser verification. The application retains a local project copy; Firestore sync failures are surfaced rather than silently discarding local work.
+The R2 media API accepts supported image and audio types up to 25 MB per file. The current voice-note browser test uses a generated WAV fixture; a real private-bucket upload/download round trip and production CORS configuration remain to be verified. Generic document attachments, video uploads, TTS generation, animated GIF export, account recovery, billing, cumulative storage quotas, asset deletion and object lifecycle cleanup are not yet implemented.
 
 ## Local development
 
@@ -35,7 +37,18 @@ For local Firebase emulators, start Auth and Firestore with **npx firebase-tools
 
 Set VITE_FIREBASE_API_KEY=demo-conversation-studio, VITE_FIREBASE_PROJECT_ID=demo-conversation-studio, VITE_FIREBASE_AUTH_EMULATOR_URL=http://127.0.0.1:9099, VITE_FIRESTORE_EMULATOR_URL=http://127.0.0.1:8085, FIREBASE_PROJECT_ID=demo-conversation-studio and FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 in local environment only. **Never set FIREBASE_AUTH_EMULATOR_HOST in a deployed environment**; it enables emulator-only token verification.
 
-Available scripts: **npm run typecheck**, **npm test**, **npm run build**, **npm run preview**, **npm start** (production server) and **npm run server:dev** (local API watch mode).
+Available scripts: **npm run typecheck**, **npm test**, **npm run test:e2e**, **npm run build**, **npm run preview**, **npm start** (production server) and **npm run server:dev** (local API watch mode).
+
+## Browser verification
+
+Install the Chromium browser used by Playwright, then run the critical UI journeys:
+
+```bash
+npx playwright install chromium
+npm run test:e2e
+```
+
+The browser suite covers project creation and reload persistence, editable template creation and playback, mobile asset-library navigation, selected export canvas dimensions, and voice-note audio tracks in WebM output. CI currently runs this suite on Chromium; Firefox, WebKit and real-device coverage remain future work.
 
 ## Firebase and Firestore
 
@@ -57,7 +70,7 @@ Cloudflare R2 is the private image object store. Configure bucket CORS using doc
 
 ## Quality gates
 
-GitHub Actions is configured to run TypeScript validation, project schema and R2 signing tests, followed by a production build on pushes to main. Current Actions jobs have been reported as failing before runner allocation (runner ID 0, no executed steps); this is an Actions execution-environment blocker, not evidence that application checks passed. Local install, browser, emulator, export and production deployment checks still need to be run in a real environment.
+GitHub Actions runs a blocking dependency audit, TypeScript validation, the Node test suite, a Vite production build, Chromium installation, and Playwright browser journeys on pushes to main. Run #198 passed all gates at commit `0bff353b803d640ad4420e21d5eb94eba9b606c2`: zero npm vulnerabilities, 26 Node tests and four Chromium journeys. This does not certify real Firebase, Firestore rules, R2 bucket/CORS, Gemini provider calls, Firefox/WebKit behaviour or Cloud Run deployment; those remain explicit integration gates.
 
 ## Product and engineering principles
 

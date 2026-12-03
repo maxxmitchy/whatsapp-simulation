@@ -147,3 +147,20 @@
 - [x] Updated GitHub Actions checkout/setup-node actions to current supported major versions.
 - [ ] Run the normal CI workflow against the final dependency-lock commit and the updated action versions; record the exact green SHA.
 - [ ] Add browser automation for the key project, editor, playback and export journeys.
+
+
+## Progress update — 2026-12-03 (browser, media export and performance verification)
+
+- [x] Recovered hosted GitHub Actions runner allocation and made the normal CI workflow a reliable blocking gate.
+- [x] Full `npm audit` reports **0 vulnerabilities**; the audit is enforced on every main-branch CI run.
+- [x] Run #198 passed TypeScript validation, all **26 Node tests**, the production build and **four Chromium/Playwright journeys** at commit `0bff353b803d640ad4420e21d5eb94eba9b606c2`.
+- [x] Browser journeys verify blank-project creation, message editing, reload persistence, template creation, playback controls, mobile asset-library navigation, square WebM export dimensions and the presence of a voice-note audio track in WebM output.
+- [x] Added standard 9:16 (1080 × 1920), 1:1 (1080 × 1080) and 16:9 (1920 × 1080) export canvases. PNG and WebM keep the complete phone preview visible without cropping or distortion.
+- [x] Voice-note audio is scheduled against the deterministic message timeline and mixed into the WebM media stream. Chromium integration uses a generated WAV fixture; the real R2 signed-download path still needs an integration test.
+- [x] Moved `html2canvas` behind dynamic imports. The main JavaScript bundle decreased from 554.90 KB to 353.16 KB; the 202.38 KB renderer is now a separate on-demand chunk.
+- [x] Moved the Inter font link into the HTML document head, removing the nested CSS `@import` warning.
+- [x] Separated browser-local project data from per-account cached data, added safe duplicate/timestamp reconciliation, and paginated Firestore project-list reads.
+- [ ] Verify Firebase Authentication and Firestore rules against the real project and emulator.
+- [ ] Verify image and voice-note uploads/downloads against a configured private R2 bucket and production CORS policy.
+- [ ] Test WebM voice-note audio with real R2 assets and across Firefox/WebKit; test PNG fidelity on real devices.
+- [ ] Complete generic file attachments, TTS, animated GIF, asset registry/quotas/deletion/lifecycle, account recovery, billing and Cloud Run deployment.
