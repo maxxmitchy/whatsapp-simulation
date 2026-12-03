@@ -72,7 +72,7 @@ async function requireFirebaseUser(req: AuthenticatedRequest, res: Response, nex
   const [scheme, token] = (req.headers.authorization ?? '').split(' ');
   if (scheme !== 'Bearer' || !token) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
 
-  if (process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+  if (process.env.FIREBASE_AUTH_EMULATOR_HOST && process.env.NODE_ENV !== 'production') {
     try {
       // Signature bypass is permitted only for a local Auth Emulator process.
       const payloadPart = token.split('.')[1];
