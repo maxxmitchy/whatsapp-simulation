@@ -26,6 +26,7 @@ const demoState: ChatState = {
 const uid = () => crypto.randomUUID();
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() ?? '').join('') || '?';
 const dateLabel = (date: string) => new Date(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+const messageHoldMs = (message: Message, multiplier: number) => Math.min(2400, Math.max(900, (message.delayMs || 1500) / multiplier));
 
 export default function App() {
   const chat = useChat();
@@ -205,9 +206,12 @@ export default function App() {
   useEffect(() => { if (projects.length) localStorage.setItem(STORAGE_KEY, JSON.stringify(projects)); }, [projects]);
   useEffect(() => {
     if (!playing) return;
-    const timer = window.setInterval(() => setVisibleCount(count => Math.min(count + 1, chat.state.messages.length)), 1500 / speed);
-    return () => window.clearInterval(timer);
-  }, [playing, speed, chat.state.messages.length]);
+    if (visibleCount >= chat.state.messages.length) { setPlaying(false); return; }
+    const currentMessage = chat.state.messages[visibleCount];
+    if (!currentMessage) { setPlaying(false); return; }
+    const timer = window.setTimeout(() => setVisibleCount(count => Math.min(count + 1, chat.state.messages.length)), messageHoldMs(currentMessage, speed));
+    return () => window.clearTimeout(timer);
+  }, [playing, visibleCount, speed, chat.state.messages]);
   useEffect(() => { if (playing && visibleCount >= chat.state.messages.length) setPlaying(false); }, [playing, visibleCount, chat.state.messages.length]);
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
@@ -320,7 +324,7 @@ export default function App() {
         context.clearRect(0, 0, canvas.width, canvas.height);
         context.drawImage(frame, 0, 0, canvas.width, canvas.height);
         const message = chat.state.messages[index - 1];
-        const holdMs = Math.min(2400, Math.max(900, (message.delayMs || 1500) / speed));
+        const holdMs = messageHoldMs(message, speed);
         await new Promise(resolve => window.setTimeout(resolve, holdMs));
         setWebmProgress(Math.round((index / chat.state.messages.length) * 100));
       }
