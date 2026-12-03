@@ -459,6 +459,17 @@ test('exposes accessible modal semantics and supports Escape dismissal', async (
   const authDialog = page.getByRole('dialog', { name: 'Welcome back.' });
   await expect(authDialog).toBeVisible();
   await expect(authDialog).toHaveAttribute('aria-modal', 'true');
+  await expect(authDialog.getByLabel('EMAIL ADDRESS')).toBeVisible();
+  await expect(authDialog.getByLabel('PASSWORD')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(authDialog).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'New project', exact: true }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByLabel('MESSAGE TEXT')).toBeVisible();
+  await expect(page.getByLabel('SENDER')).toBeVisible();
+  await expect(page.getByLabel('TIME')).toBeVisible();
+  await expect(page.getByLabel(/MESSAGE DELAY/)).toBeVisible();
+  await expect(page.getByLabel('CANVAS RATIO')).toBeVisible();
 });
