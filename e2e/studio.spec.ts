@@ -119,7 +119,7 @@ test('includes an attached voice note as an audio track in WebM export', async (
   await expect(exportedVideo).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => exportedVideo.evaluate(video => (video as HTMLVideoElement).readyState), { timeout: 15_000 }).toBeGreaterThan(0);
   const audioTrackCount = await exportedVideo.evaluate(video => {
-    const stream = (video as HTMLVideoElement).captureStream();
+    const stream = (video as HTMLVideoElement & { captureStream: () => MediaStream }).captureStream();
     const count = stream.getAudioTracks().length;
     stream.getTracks().forEach(track => track.stop());
     return count;
