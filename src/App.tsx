@@ -211,7 +211,15 @@ export default function App() {
     return () => { cancelled = true; };
   }, [chat.state.messages, firebaseSession, assetUrls]);
 
-  useEffect(() => { if (projects.length) localStorage.setItem(STORAGE_KEY, JSON.stringify(projects)); }, [projects]);
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      if (projects.length) localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
+      else localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      notify('Browser storage is full. Export a backup before continuing.');
+    }
+  }, [projects, hydrated]);
   useEffect(() => {
     const container = phoneMessagesRef.current;
     if (container) container.scrollTop = container.scrollHeight;
