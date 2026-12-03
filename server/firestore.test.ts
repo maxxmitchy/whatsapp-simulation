@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAssetReservation, type AssetRecord } from './firestore';
+import { createAssetReservation, listAllAssets, type AssetRecord } from './firestore';
 
 const originalFetch = globalThis.fetch;
 const originalEmulator = process.env.FIRESTORE_EMULATOR_HOST;
@@ -175,4 +175,50 @@ test('refuses to send production Firestore credentials to an emulator endpoint',
     if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = originalNodeEnv;
   }
+});
+
+
+test('enumerates assets through a paginated Firestore collection-group query', async () => {
+  process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8085';
+  process.env.FIREBASE_PROJECT_ID = 'demo-conversation-studio';
+  process.env.NODE_ENV = 'test';
+  let requestBody = '';
+  globalThis.fetch = async (input, init) => {
+    assert.ok(String(input).endsWith(':runQuery'));
+    requestBody = String(init?.body ?? '');
+    return new Response(JSON.stringify([{
+      document: {
+        name: 'projects/demo-conversation-studio/databases/(default)/documents/users/user-123/assets/asset-list',
+        fields: {
+          ownerUid: { stringValue: 'user-123' },
+          bucketKey: { stringValue: 'users/user-123/asset-list.png' },
+          mediaType: { stringValue: 'image/png' },
+          byteSize: { integerValue: '1024' },
+          status: { stringValue: 'pending' },
+          createdAt: { timestampValue: '2026-12-03T12:00:00.000Z' },
+          projectRefs: { arrayValue: { values: [] } },
+        },
+      },
+    }]), { status: 200 });
+  };
+
+  try {
+    const assets = await listAllAssets();
+    assert.equal(assets.length, 1);
+    assert.equal(assets[0].id, 'asset-list');
+    assert.equal(assets[0].ownerUid, 'user-123');
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalEmulator === undefined) delete process.env.FIRESTORE_EMULATOR_HOST;
+    else process.env.FIRESTORE_EMULATOR_HOST = originalEmulator;
+    if (originalProject === undefined) delete process.env.FIREBASE_PROJECT_ID;
+    else process.env.FIREBASE_PROJECT_ID = originalProject;
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = originalNodeEnv;
+  }
+
+  const query = JSON.parse(requestBody);
+  assert.equal(query.structuredQuery.from[0].collectionId, 'assets');
+  assert.equal(query.structuredQuery.from[0].allDescendants, true);
+  assert.equal(query.structuredQuery.limit, 1000);
 });
