@@ -15,51 +15,56 @@ The React application now includes the first implementation of the approved stud
 - Participant editing.
 - Browser-local project persistence.
 - JSON project import/export and PNG preview export.
+- Firebase email/password sign-in and Firestore REST project synchronisation.
+- Authenticated server-side Gemini conversation generation with runtime schema validation.
 
-**Current persistence is browser-local only.** Firebase Authentication and Firestore are planned but not yet connected. Cloudflare R2 uploads, authenticated AI generation, WebM rendering and animated GIF export are also not yet connected. UI controls for future integrations explain their current status rather than pretending those services are live.
-
-## Product and architecture
-
-- [Product blueprint](docs/PRODUCT_BLUEPRINT.md)
-- [Technical audit](docs/TECHNICAL_AUDIT.md)
-- [Engineering roadmap](docs/ENGINEERING_ROADMAP.md)
-- [Infrastructure architecture](docs/INFRASTRUCTURE_ARCHITECTURE.md)
-
-The Vite configuration no longer injects `GEMINI_API_KEY` into browser bundles. Legacy AI/TTS modules still need to be replaced with authenticated server API calls before those features are re-enabled. Rotate any real key that may have been exposed in a previous client build.
+Cloud media uploads to R2, voice generation, WebM rendering, animated GIF export, account recovery and billing are not yet implemented. The application retains a local project copy; Firestore sync failures are surfaced rather than silently discarding local work.
 
 ## Local development
 
 Prerequisites: Node.js 22 LTS or later and npm.
 
-```bash
-npm ci
-npm run dev
-```
+1. Create a Firebase project, enable **Email/Password** in Authentication, and create a Cloud Firestore database.
+2. Copy .env.example to .env.local and set the Firebase web API key, Firebase project ID, server Firebase project ID and Gemini API key.
+3. Start the API in one terminal with **npm ci** followed by **npm run server:dev**.
+4. Start the web application in another terminal with **npm run dev**.
 
-Available scripts:
+The Vite development server runs on port 3000 and proxies /api to the local Express API on port 8080.
 
-```bash
-npm run lint   # TypeScript check
-npm run build  # Production frontend build
-npm run preview
-```
+For local Firebase emulators, start Auth and Firestore with **npx firebase-tools emulators:start --only auth,firestore**.
 
-GitHub Actions now runs the TypeScript check and production build on pushes to `main`. Browser tests and a full automated test suite remain to be added. Do not treat a commit as verified until its workflow run is green.
+Set VITE_FIREBASE_API_KEY=demo-conversation-studio, VITE_FIREBASE_PROJECT_ID=demo-conversation-studio, VITE_FIREBASE_AUTH_EMULATOR_URL=http://127.0.0.1:9099, VITE_FIRESTORE_EMULATOR_URL=http://127.0.0.1:8085, FIREBASE_PROJECT_ID=demo-conversation-studio and FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 in local environment only. **Never set FIREBASE_AUTH_EMULATOR_HOST in a deployed environment**; it enables emulator-only token verification.
 
-## Cloud provider direction
+Available scripts: **npm run typecheck**, **npm test**, **npm run build**, **npm run preview**, **npm start** (production server) and **npm run server:dev** (local API watch mode).
 
-- Firebase Authentication and Firestore for identity and project metadata.
-- Cloudflare R2 Standard for uploaded and generated media.
-- Google Cloud Run for private API workloads where a billing-aware deployment is justified.
+## Firebase and Firestore
 
-See [Infrastructure Architecture](docs/INFRASTRUCTURE_ARCHITECTURE.md) for free-tier caveats, data flows, security boundaries and environment variables. Do not put Gemini or R2 secrets in `VITE_*` variables.
+The client uses Firebase Authentication and Firestore REST APIs with Firebase ID tokens. Project documents are scoped beneath users/{uid}/projects/{projectId} and contain a versioned JSON project payload. Firestore rules restrict project access to the authenticated owner and cap each project payload below 700 KB. Large media must be stored as R2 objects, not embedded in Firestore.
 
-## Engineering principles
+Deploy firestore.rules and firestore.indexes.json to the selected Firebase project before enabling cloud persistence. The Auth Emulator and Firestore Emulator ports are configured in firebase.json.
+
+## Secure AI API
+
+The Express API verifies Firebase ID tokens against Google's Firebase Secure Token signing certificates. It accepts bounded prompts, applies a per-instance request guard, calls Gemini with a server-only GEMINI_API_KEY, and validates the returned project with the shared Zod schema before returning it. The API never trusts a client-supplied owner ID.
+
+The initial in-memory rate guard is a per-instance burst limiter, not a durable quota system. Replace it with shared usage accounting before a multi-instance public launch. The Gemini API key must be configured as a Cloud Run secret, never as a VITE_ variable.
+
+## Cloud deployment
+
+The repository includes a Cloud Run-compatible Dockerfile. Build and deploy only after setting FIREBASE_PROJECT_ID, GEMINI_API_KEY through Secret Manager, and ALLOWED_ORIGINS to the exact production frontend origin.
+
+Cloudflare R2 is the selected object store for media, but the signed upload API and lifecycle controls are still pending. See the Infrastructure Architecture document for provider planning, trust boundaries and free-tier caveats.
+
+## Quality gates
+
+GitHub Actions is configured to run TypeScript validation, project schema tests and a production build on pushes to main. Current Actions jobs have been reported as failing before runner allocation (runner ID 0, no executed steps); this is an Actions execution-environment blocker, not evidence that application checks passed. Local install, browser, emulator, export and production deployment checks still need to be run in a real environment.
+
+## Product and engineering principles
 
 - Preserve the approved visual reference as the UI acceptance standard.
 - Keep provider credentials server-side.
 - Validate imported and AI-generated project data at runtime.
 - Make preview and export consume the same deterministic timeline.
-- Preserve user work with autosave, project migrations and recoverable errors.
+- Preserve user work with local autosave and cloud-sync recovery.
 - Clearly label fictional simulations and respect platform trademarks and media rights.
-- All programme development lands directly on `main` in focused commits.
+- All programme development lands directly on main in focused commits.
