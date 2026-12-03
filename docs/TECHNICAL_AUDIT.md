@@ -245,3 +245,16 @@ Run #207 passed at `0ab090fe9cd24c7fc8bf490a8b1a7f2650d6b077`: zero npm vulnerab
 The media library now supports search and type filters (all, images, voice notes and PDFs), shows the current project/message attachment target, and can attach an existing asset to the selected message. Private R2 keys are reusable only when they belong to the currently authenticated Firebase UID. A Chromium journey verifies filtering, selected-target visibility, PDF reuse and the resulting chat preview.
 
 Run #214 passed at `f022d2121bdde91e9e6a7a8ff2ef26ff13bec857`: zero npm vulnerabilities, 29 Node tests, production build and six Chromium journeys. This is a client-side reuse test with a seeded PDF data URL; it does not substitute for live Firebase/R2 integration testing. Reference-aware asset deletion remains deferred until a registry can safely protect objects referenced by multiple projects/messages.
+
+
+## Firebase emulator integration verification addendum — 2026-12-03
+
+The CI browser suite now starts the Firebase Authentication and Firestore emulators and runs the app with the real REST integration paths:
+
+- The test creates a Firebase Auth emulator account and confirms the session is established.
+- The app writes a project through the Firestore REST API under `users/{uid}/projects/{projectId}`, using the checked-in Firestore security rules.
+- The test calls the authenticated server media-intent endpoint with the emulator-issued ID token. The server accepts the token through the explicitly non-production emulator validation path, then returns the expected `R2_NOT_CONFIGURED` response because no bucket credentials are supplied to CI.
+- The test clears both local and account-scoped browser project caches, reloads, and verifies the project is recovered from Firestore.
+- The cloud status indicator now remains at `Connecting…` until the initial remote library operation completes.
+
+Run #218 passed at `814524a316013dfdea38c65c2bf1d58ffac377bb`: zero npm vulnerabilities, 29 Node tests, production build and seven Chromium journeys. This verifies the Auth/Firestore emulator integration and server-side emulator-token path. It does not verify a production Firebase project, real R2 storage, Gemini provider credentials or Cloud Run deployment. The Auth emulator bypass must remain restricted to non-production environments.

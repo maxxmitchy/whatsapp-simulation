@@ -49,7 +49,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The browser suite covers project creation and reload persistence, editable template creation and playback, mobile asset-library navigation, selected export canvas dimensions, and voice-note audio tracks in WebM output. CI currently runs this suite on Chromium; Firefox, WebKit and real-device coverage remain future work.
+The browser suite covers project creation and reload persistence, editable template creation and playback, mobile asset-library navigation, selected export canvas dimensions, voice-note audio tracks, PDF display/reuse and a Firebase Auth/Firestore emulator round trip. CI runs this suite on Chromium with the Firebase emulators; Firefox, WebKit and real-device coverage remain future work. See [Local emulator testing](docs/LOCAL_EMULATOR_TESTING.md) for the equivalent local setup.
 
 ## Firebase and Firestore
 

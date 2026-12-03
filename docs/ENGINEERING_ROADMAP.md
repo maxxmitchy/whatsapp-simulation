@@ -190,3 +190,16 @@
 - [x] Run #214 passed at `f022d2121bdde91e9e6a7a8ff2ef26ff13bec857`: zero npm vulnerabilities, 29 Node tests, production build and **six Chromium journeys**.
 - [ ] Verify cross-project reuse with actual owner-scoped R2 objects and account switching against live Firebase/R2.
 - [ ] Add explicit asset deletion only after a reference-aware registry prevents deleting objects still used by other messages/projects.
+
+
+## Progress update — 2026-12-03 (Firebase emulator integration)
+
+- [x] Added a CI integration stage that starts Firebase Auth and Firestore emulators using the repository's `firebase.json` and `firestore.rules`.
+- [x] Playwright conditionally starts the Express API server alongside Vite when emulator mode is enabled.
+- [x] Added an end-to-end test that creates an Auth emulator account, saves a renamed project to the Firestore emulator, verifies the API accepts the emulator-issued ID token, clears local/account project caches, reloads and restores the project from Firestore.
+- [x] The R2 API assertion intentionally expects `R2_NOT_CONFIGURED` after authentication, proving auth without pretending a real R2 bucket exists.
+- [x] Cloud status now displays `Connecting…` until the remote project library has loaded; it no longer claims cloud sync before the initial fetch/save completes.
+- [x] Run #218 passed at `814524a316013dfdea38c65c2bf1d58ffac377bb`: zero npm vulnerabilities, 29 Node tests, production build and **seven Chromium journeys**, including the Auth/Firestore emulator round trip.
+- [ ] Verify against a real Firebase project and production Firestore rules/deployment.
+- [ ] Verify R2 signed uploads/downloads and production CORS with real credentials.
+- [ ] Verify Gemini provider requests and Cloud Run deployment.
