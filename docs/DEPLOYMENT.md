@@ -68,7 +68,7 @@ Create or select a Google Cloud project and billing account. Enable Cloud Run an
 2. Build the container from the repository Dockerfile; the image build runs typecheck, schema tests and the Vite production build.
 3. Create a dedicated Cloud Run runtime service account and grant it `roles/datastore.user` on the Firebase/Google Cloud project. The API uses Application Default Credentials for trusted asset-registry mutations; end-user Firebase ID tokens are still verified independently before any user-scoped operation.
 4. Deploy the container to Cloud Run with minimum instances set to zero.
-5. Set PORT=8080, FIREBASE_PROJECT_ID, FIREBASE_WEB_API_KEY, R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_S3_ENDPOINT, R2_USER_STORAGE_QUOTA_BYTES and ALLOWED_ORIGINS.
+5. Set PORT=8080, FIREBASE_PROJECT_ID, FIREBASE_WEB_API_KEY, R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_S3_ENDPOINT, R2_USER_STORAGE_QUOTA_BYTES, GEMINI_MODEL and ALLOWED_ORIGINS.
 6. Bind Gemini and R2 credentials from Secret Manager. Do not place secrets in build arguments or frontend VITE variables.
 7. Set ALLOWED_ORIGINS to the exact production application origin.
 8. Configure request/concurrency limits, budget alerts and billing notifications; review actual billing and usage before making the service public.
@@ -101,7 +101,7 @@ gcloud run deploy conversation-studio \
   --service-account "conversation-studio-runtime@$PROJECT_ID.iam.gserviceaccount.com" \
   --min 0 --max 3 --concurrency 40 \
   --cpu 1 --memory 512Mi --timeout 300 \
-  --set-env-vars "FIREBASE_PROJECT_ID=$FIREBASE_PROJECT_ID,FIREBASE_WEB_API_KEY=$FIREBASE_WEB_API_KEY,R2_ACCOUNT_ID=$R2_ACCOUNT_ID,R2_BUCKET_NAME=$R2_BUCKET_NAME,R2_USER_STORAGE_QUOTA_BYTES=262144000,ALLOWED_ORIGINS=$PRODUCTION_ORIGIN" \
+  --set-env-vars "FIREBASE_PROJECT_ID=$FIREBASE_PROJECT_ID,FIREBASE_WEB_API_KEY=$FIREBASE_WEB_API_KEY,GEMINI_MODEL=gemini-3.8-flash,R2_ACCOUNT_ID=$R2_ACCOUNT_ID,R2_BUCKET_NAME=$R2_BUCKET_NAME,R2_USER_STORAGE_QUOTA_BYTES=262144000,ALLOWED_ORIGINS=$PRODUCTION_ORIGIN" \
   --set-secrets "GEMINI_API_KEY=gemini-api-key:latest,R2_ACCESS_KEY_ID=r2-access-key-id:latest,R2_SECRET_ACCESS_KEY=r2-secret-access-key:latest"
 ```
 
