@@ -39,6 +39,7 @@ const allowedOrigins = new Set(
 );
 let firebaseCerts: FirebaseCerts | undefined;
 const generationWindows = new Map<string, number[]>();
+const assetUploadWindows = new Map<string, number[]>();
 
 app.disable('x-powered-by');
 app.use((req, res, next) => {
@@ -118,11 +119,24 @@ function enforceGenerationLimit(userId: string): boolean {
   return true;
 }
 
+function enforceAssetUploadLimit(userId: string): boolean {
+  const now = Date.now();
+  const recent = (assetUploadWindows.get(userId) ?? []).filter(timestamp => now - timestamp < 60_000);
+  if (recent.length >= 10) {
+    assetUploadWindows.set(userId, recent);
+    return false;
+  }
+  recent.push(now);
+  assetUploadWindows.set(userId, recent);
+  return true;
+}
+
 app.post('/api/assets/upload-url', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const parsed = imageUploadSchema.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: 'INVALID_UPLOAD', message: 'Use a supported image format up to 25 MB.' }); return; }
   const userId = req.userId;
   if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
+  if (!enforceAssetUploadLimit(userId)) { res.status(429).json({ error: 'UPLOAD_RATE_LIMITED', message: 'Please wait before uploading more images.' }); return; }
   try {
     const extension = imageExtensions[parsed.data.mimeType];
     const objectKey = 'users/' + userId + '/' + randomUUID() + '.' + extension;
