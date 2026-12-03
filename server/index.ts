@@ -239,6 +239,10 @@ app.post('/api/ai/conversations/generate', requireFirebaseUser, async (req: Auth
 });
 
 const distDirectory = resolve(process.cwd(), 'dist');
+app.get('/runtime-config.js', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.type('application/javascript').sendFile(join(distDirectory, 'runtime-config.js'));
+});
 app.use(express.static(distDirectory, { index: false, maxAge: process.env.NODE_ENV === 'production' ? '1h' : 0 }));
 app.get('*', (req, res, next) => {
   if (req.path.startsWith('/api/')) return next();
