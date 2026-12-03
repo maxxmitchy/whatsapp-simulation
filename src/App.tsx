@@ -7,6 +7,7 @@ import { ChatStateSchema } from './lib/projectSchema';
 import { authenticateWithFirebase, clearFirebaseSession, listCloudProjects, restoreFirebaseSession, saveCloudProject } from './services/firebaseRest';
 import type { FirebaseSession } from './services/firebaseRest';
 import { generateConversationDraft } from './services/aiService';
+import { getR2DownloadUrl, uploadImageToR2 } from './services/r2Service';
 import './studio.css';
 
 type Project = { id: string; title: string; state: ChatState; updatedAt: string };
@@ -53,6 +54,9 @@ export default function App() {
   const [aiBusy, setAiBusy] = useState(false);
   const [syncState, setSyncState] = useState<'local' | 'saving' | 'saved' | 'error'>('local');
   const importRef = useRef<HTMLInputElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const [uploadBusy, setUploadBusy] = useState(false);
+  const [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
   const toastTimer = useRef<number | undefined>(undefined);
   const active = projects.find(project => project.id === activeId);
   const selected = chat.state.messages.find(message => message.id === selectedId) ?? chat.state.messages[0];
@@ -153,6 +157,22 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat.state, activeId, firebaseSession, hydrated, cloudReady, active?.title]);
 
+  useEffect(() => {
+    if (!firebaseSession) return;
+    const keys = [...new Set(chat.state.messages.map(message => message.imageUrl).filter((key): key is string => Boolean(key && key.startsWith('users/'))))];
+    const missing = keys.filter(key => !assetUrls[key]);
+    if (!missing.length) return;
+    let cancelled = false;
+    Promise.all(missing.map(async key => [key, await getR2DownloadUrl(key, firebaseSession)] as const))
+      .then(entries => {
+        if (!cancelled) setAssetUrls(current => ({ ...current, ...Object.fromEntries(entries) }));
+      })
+      .catch(error => {
+        if (!cancelled) notify(error instanceof Error ? error.message : 'Could not load a stored image.');
+      });
+    return () => { cancelled = true; };
+  }, [chat.state.messages, firebaseSession, assetUrls]);
+
   useEffect(() => { if (projects.length) localStorage.setItem(STORAGE_KEY, JSON.stringify(projects)); }, [projects]);
   useEffect(() => {
     if (!playing) return;
@@ -179,6 +199,26 @@ export default function App() {
     setSelectedId(message.id); setVisibleCount(chat.state.messages.length + 1); notify('Message added');
   };
   const updateSelected = (updates: Partial<Message>) => { if (selected) chat.updateMessage(selected.id, updates); };
+  const uploadSelectedImage = async (file?: File) => {
+    if (!file) return;
+    if (!selected) { notify('Select a message before attaching an image.'); return; }
+    if (!firebaseSession) {
+      setAuthError('Sign in to upload images to your private R2 media library.');
+      setAuthOpen(true);
+      return;
+    }
+    setUploadBusy(true);
+    try {
+      const objectKey = await uploadImageToR2(file, firebaseSession);
+      updateSelected({ imageUrl: objectKey });
+      notify('Image uploaded securely to your media library.');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Image upload failed.');
+    } finally {
+      setUploadBusy(false);
+    }
+  };
+
   const moveMessage = (direction: -1 | 1) => {
     if (!selected) return;
     const index = chat.state.messages.findIndex(message => message.id === selected.id);
@@ -327,7 +367,7 @@ export default function App() {
               <div className="field"><label>MESSAGE DELAY · {(selected.delayMs / 1000).toFixed(1)}s</label><input type="range" min="1000" max="12000" step="500" value={selected.delayMs} onChange={event => updateSelected({ delayMs: Number(event.target.value) })}/></div>
             </div>}
           </div></section>
-          <section className="preview-column"><div className="preview-label"><div><b>Live preview</b><span>Updates as you edit</span></div><span className="live-dot">● LIVE</span></div><div className="phone-stage"><div className="phone"><div className="phone-top"><div className="notch"/></div><div className="chat-head"><div className="contact" style={{ background: personB.avatarColor }}>{initials(personB.name)}</div><div><b>{personB.name}</b><small>online</small></div><div className="chat-head-actions">⌕　⋮</div></div><div className="chat-body"><div className="chat-date">TODAY</div>{shown.map(message => <div key={message.id} className={`chat-bubble ${message.sender === 'A' ? 'mine' : 'theirs'}`}>{message.text}<small>{message.timestamp} {message.sender === 'A' ? <CheckCheck size={9}/> : null}</small></div>)}{!chat.state.messages.length && <div className="phone-empty">Your conversation will appear here as you create it.</div>}</div><div className="chat-input"><span>Message</span><i><Send size={10}/></i></div></div></div>
+          <section className="preview-column"><div className="preview-label"><div><b>Live preview</b><span>Updates as you edit</span></div><span className="live-dot">● LIVE</span></div><div className="phone-stage"><div className="phone"><div className="phone-top"><div className="notch"/></div><div className="chat-head"><div className="contact" style={{ background: personB.avatarColor }}>{initials(personB.name)}</div><div><b>{personB.name}</b><small>online</small></div><div className="chat-head-actions">⌕　⋮</div></div><div className="chat-body"><div className="chat-date">TODAY</div>{shown.map(message => <div key={message.id} className={`chat-bubble ${message.sender === 'A' ? 'mine' : 'theirs'}`}>{message.text}{message.imageUrl && <img className="chat-image" src={message.imageUrl.startsWith('users/') ? assetUrls[message.imageUrl] : message.imageUrl} alt="Shared conversation media" onError={() => { if (message.imageUrl?.startsWith('users/')) setAssetUrls(current => { const next = { ...current }; delete next[message.imageUrl!]; return next; }); }}/>}<small>{message.timestamp} {message.sender === 'A' ? <CheckCheck size={9}/> : null}</small></div>)}{!chat.state.messages.length && <div className="phone-empty">Your conversation will appear here as you create it.</div>}</div><div className="chat-input"><span>Message</span><i><Send size={10}/></i></div></div></div>
             <div className="preview-controls"><button onClick={() => { setPlaying(false); setVisibleCount(0); notify('Preview restarted'); }}><RotateCcw size={13}/> Restart</button><button className="play" onClick={() => { if (!playing) { if (visibleCount >= chat.state.messages.length) setVisibleCount(0); setPlaying(true); } else setPlaying(false); }}>{playing ? <Pause size={13}/> : <Play size={13}/>} {playing ? 'Pause' : 'Preview'}</button><button onClick={() => setSpeed(current => current === 1 ? 1.5 : current === 1.5 ? 2 : 1)}>{speed}×</button></div><div className="preview-foot"><span>Preview · {chat.state.messages.length} messages</span><span>Simulation mode</span></div>
           </section>
           <section className="panel right-panel"><div className="panel-head"><div><b>Story settings</b><small>Shape the look and feel</small></div><Settings2 size={16}/></div><div className="panel-content">
@@ -335,13 +375,14 @@ export default function App() {
               <div className="avatar-row"><div className="avatar-lg" style={{ background: personA.avatarColor }}>{initials(personA.name)}</div><div className="person-fields"><input aria-label="Participant A name" value={personA.name} onChange={event => chat.updatePerson('personA', { name: event.target.value, avatar: initials(event.target.value) })}/><small>Participant A · You</small></div></div>
               <div className="avatar-row"><div className="avatar-lg" style={{ background: personB.avatarColor }}>{initials(personB.name)}</div><div className="person-fields"><input aria-label="Participant B name" value={personB.name} onChange={event => chat.updatePerson('personB', { name: event.target.value, avatar: initials(event.target.value) })}/><small>Participant B · Contact</small></div></div>
             </div>
-            <div><div className="section-head compact"><h2>Add content</h2></div><div className="tool-grid"><button className="tool" onClick={() => notify('Image uploads will be connected to R2 in the asset milestone.')}><ImagePlus/><b>Image</b><small>Photo or screenshot</small></button><button className="tool" onClick={() => notify('Voice note uploads are coming with media storage.')}><Mic/><b>Voice note</b><small>Audio message</small></button><button className="tool" onClick={() => selected && updateSelected({ reaction: '❤️' })}><Smile/><b>Reaction</b><small>Emoji response</small></button><button className="tool" onClick={() => notify('File attachments will use secure R2 uploads.')}><Film/><b>Attachment</b><small>Shared file</small></button></div></div>
+            <div><div className="section-head compact"><h2>Add content</h2></div><div className="tool-grid"><button className="tool" onClick={() => imageInputRef.current?.click()} disabled={uploadBusy}><ImagePlus/><b>{uploadBusy ? 'Uploading…' : 'Image'}</b><small>Private R2 media</small></button><button className="tool" onClick={() => notify('Voice note uploads are coming with media storage.')}><Mic/><b>Voice note</b><small>Audio message</small></button><button className="tool" onClick={() => selected && updateSelected({ reaction: '❤️' })}><Smile/><b>Reaction</b><small>Emoji response</small></button><button className="tool" onClick={() => notify('File attachments will use secure R2 uploads.')}><Film/><b>Attachment</b><small>Shared file</small></button></div></div>
             <div><div className="section-head compact"><h2>Export settings</h2></div><div className="field"><label>OUTPUT FORMAT</label><select defaultValue="png"><option value="png">PNG image</option><option value="webm" disabled>WebM video · In progress</option><option value="gif" disabled>Animated GIF · Coming soon</option></select></div><div className="field"><label>CANVAS</label><select defaultValue="9:16"><option>9:16 · Vertical</option><option>1:1 · Square</option><option>16:9 · Landscape</option></select></div><button className="btn primary export-button" onClick={exportPng}><Download size={14}/> Export conversation</button><div className="hint">This project is a fictional simulation. Keep the simulation context clear when sharing.</div></div>
           </div></section>
         </div>
       </div>}
     </main>
     <input ref={importRef} type="file" accept="application/json,.json" hidden onChange={event => importProject(event.target.files?.[0])}/>
+    <input ref={imageInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={event => { void uploadSelectedImage(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
     {modal && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setModal(null); }}><div className="modal"><button className="modal-close" onClick={() => setModal(null)}><X size={17}/></button>{modal === 'create' ? <><div className="eyebrow">New project</div><h2>How do you want to begin?</h2><p>Choose a starting point. You can change every detail later.</p><div className="choice-grid">{([['blank','✳','Start from scratch','A clean canvas for your idea.'],['ai','✧','Generate with AI','Describe a scene and get a first draft.'],['template','▦','Choose a template','Use a story structure that works.'],['import','⇧','Import a project','Continue from a saved JSON file.']] as const).map(([value, icon, heading, description]) => <button key={value} className={`choice ${choice === value ? 'active' : ''}`} onClick={() => setChoice(value)}><span>{icon}</span><b>{heading}</b><small>{description}</small></button>)}</div><div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" onClick={startCreate}>Continue <ArrowUp size={14}/></button></div></> : <><div className="eyebrow">AI story assistant</div><h2>What's the conversation about?</h2><p>Describe the scene, the people involved, and the feeling you want to create.</p><div className="field"><label>YOUR IDEA</label><textarea rows={5} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Two friends discover that one of them has been accepted into their dream university..."/></div><div className="hint">{firebaseSession ? 'AI generation runs on the secure server. Your prompt is validated before a draft enters the editor.' : 'Sign in to use AI generation. Your Gemini API key stays on the server and is never sent to the browser.'}</div><div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" disabled={aiBusy || prompt.trim().length < 10} onClick={() => void generateAiDraft()}>{aiBusy ? 'Generating…' : 'Generate draft'} <Sparkles size={14}/></button></div></>}</div></div>}
     {authOpen && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setAuthOpen(false); }}><div className="modal auth-modal"><button className="modal-close" onClick={() => setAuthOpen(false)}><X size={17}/></button><div className="eyebrow">YOUR CREATIVE WORKSPACE</div><h2>{authMode === 'signin' ? 'Welcome back.' : 'Create your studio account.'}</h2><p>Sign in to sync your projects securely with Firebase.</p><form onSubmit={event => { event.preventDefault(); void submitAuth(); }}><div className="field"><label>EMAIL ADDRESS</label><input type="email" required autoComplete="email" value={authEmail} onChange={event => setAuthEmail(event.target.value)} placeholder="you@example.com"/></div><div className="field"><label>PASSWORD</label><input type="password" required minLength={6} autoComplete={authMode === 'signin' ? 'current-password' : 'new-password'} value={authPassword} onChange={event => setAuthPassword(event.target.value)} placeholder="At least 6 characters"/></div>{authError && <div className="auth-error">{authError}</div>}<div className="modal-actions"><button type="button" className="btn" onClick={() => setAuthOpen(false)}>Cancel</button><button type="submit" className="btn primary" disabled={authBusy}>{authBusy ? 'Please wait…' : authMode === 'signin' ? 'Sign in' : 'Create account'}</button></div></form><button className="auth-switch" onClick={() => { setAuthMode(current => current === 'signin' ? 'signup' : 'signin'); setAuthError(''); }}>{authMode === 'signin' ? 'New here? Create an account' : 'Already registered? Sign in'}</button></div></div>}
     {toast && <div className="toast"><Check size={15}/>{toast}</div>}
