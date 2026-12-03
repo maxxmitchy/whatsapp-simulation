@@ -75,6 +75,35 @@ Create or select a Google Cloud project and billing account. Enable Cloud Run an
 
 The Express service serves the built React app and the authenticated API from one origin. The browser never receives the Gemini key or R2 secret.
 
+Example deployment (replace the values and create the referenced Secret Manager secrets first):
+
+```bash
+gcloud iam service-accounts create conversation-studio-runtime \
+  --project "$PROJECT_ID"
+
+gcloud projects add-iam-policy-binding "$FIREBASE_PROJECT_ID" \
+  --member="serviceAccount:conversation-studio-runtime@$PROJECT_ID.iam.gserviceaccount.com" \
+  --role="roles/datastore.user"
+
+gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+  --member="serviceAccount:conversation-studio-runtime@$PROJECT_ID.iam.gserviceaccount.com" \
+  --role="roles/secretmanager.secretAccessor"
+
+gcloud run deploy conversation-studio \
+  --source . \
+  --project "$PROJECT_ID" \
+  --region "$REGION" \
+  --platform managed \
+  --allow-unauthenticated \
+  --service-account "conversation-studio-runtime@$PROJECT_ID.iam.gserviceaccount.com" \
+  --min 0 --max 3 --concurrency 40 \
+  --cpu 1 --memory 512Mi --timeout 300 \
+  --set-env-vars "FIREBASE_PROJECT_ID=$FIREBASE_PROJECT_ID,FIREBASE_WEB_API_KEY=$FIREBASE_WEB_API_KEY,R2_ACCOUNT_ID=$R2_ACCOUNT_ID,R2_BUCKET_NAME=$R2_BUCKET_NAME,R2_USER_STORAGE_QUOTA_BYTES=262144000,ALLOWED_ORIGINS=$PRODUCTION_ORIGIN" \
+  --set-secrets "GEMINI_API_KEY=gemini-api-key:latest,R2_ACCESS_KEY_ID=r2-access-key-id:latest,R2_SECRET_ACCESS_KEY=r2-secret-access-key:latest"
+```
+
+If Firebase and Cloud Run are in different Google Cloud projects, grant `roles/datastore.user` on the Firebase project to the Cloud Run runtime service account. Grant Secret Manager access only to the exact secrets this service needs. Keep emulator variables unset in Cloud Run. The command is a deployment template; it has not been executed against a provisioned project.
+
 ## 5. Production verification checklist
 
 - [ ] Firebase Email/Password sign-up and sign-in work.
