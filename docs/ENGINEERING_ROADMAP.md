@@ -22,7 +22,7 @@
 | 0 | Baseline and reproducible environment | Establish real starting state | Clean install, typecheck/build results recorded; local preview launches |
 | 1 | Security boundary | Protect Gemini credentials and quota | No provider secret in client bundle; authenticated/rate-limited server proxy tests |
 | 2 | Domain/document model | Enable reliable growth without breaking projects | Versioned Zod schema, participant IDs, migrations and import validation |
-| 3 | Workspace UX | Make the product feel premium and usable | Desktop editor/preview and mobile editor/preview journeys pass |
+| 3 | Workspace UX | Rebuild the approved HTML preview faithfully in React | Dashboard, editor, typography, spacing, colours, component hierarchy and responsive behaviour match the approved reference; desktop/mobile journeys pass |
 | 4 | Playback/timeline engine | Make preview deterministic | One timeline model drives preview; playback lifecycle tests pass |
 | 5 | Asset lifecycle | Make rich media safe and dependable | Upload validation, object storage contract, cleanup and CORS/error states |
 | 6 | Rendering/export | Deliver publishable assets | Correct PNG/WebM semantics; cross-browser export matrix passes |
@@ -31,7 +31,7 @@
 | 9 | Billing and usage | Monetise sustainably | Entitlements, usage accounting, subscription lifecycle and webhook tests |
 | 10 | Launch readiness | Protect trust and reliability | Accessibility, security, performance, legal/asset and operational gates pass |
 
-## First implementation increment — baseline verification
+## Approved visual direction and infrastructure decisions\n\n- [x] Approved the generated Conversation Studio HTML preview as the visual source of truth.\n- [x] Confirmed Firebase for Authentication and Firestore.\n- [x] Confirmed Cloudflare R2 Standard for binary media storage.\n- [x] Selected Google Cloud Run as the candidate private API runtime, subject to billing-aware deployment controls.\n- [x] Documented trust boundaries, free-tier caveats, data shape and rollout in `docs/INFRASTRUCTURE_ARCHITECTURE.md`.\n- [ ] Port the reference dashboard and editor into the React component system without losing existing chat functionality.\n\n## First implementation increment — baseline verification
 
 - [ ] Obtain a reproducible local checkout of `main`.
 - [ ] Record Node and package-manager versions.
@@ -87,4 +87,4 @@
 - [ ] Reproducible local baseline and runtime verification.
 - [ ] P0 Gemini key isolation.
 - [ ] Versioned project/timeline architecture.
-- [ ] Premium editor UX and production export.
+- [ ] Premium editor UX and production export.\n- [x] Provider architecture and free-tier caveats documented.
