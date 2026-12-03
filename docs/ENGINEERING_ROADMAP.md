@@ -203,3 +203,10 @@
 - [ ] Verify against a real Firebase project and production Firestore rules/deployment.
 - [ ] Verify R2 signed uploads/downloads and production CORS with real credentials.
 - [ ] Verify Gemini provider requests and Cloud Run deployment.
+
+
+## Progress update — 2026-12-03 (account isolation regression)
+
+- [x] Extended the Firebase emulator journey to verify that account-only cloud projects disappear from the visible workspace after sign-out, while the browser-local workspace remains available.
+- [x] Verified the user can sign back into the account later and restore its Firestore projects; sign-out does not merge or expose those account projects in the local workspace.
+- [x] Run #220 passed at `0794e7a03d4c83c14ca38a66e853f4768a892d3c`: zero npm vulnerabilities, 29 Node tests, production build and seven Chromium journeys, including Firebase Auth/Firestore persistence, cache clearing, remote restore and sign-out isolation.

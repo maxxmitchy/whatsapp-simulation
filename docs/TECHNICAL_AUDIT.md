@@ -258,3 +258,10 @@ The CI browser suite now starts the Firebase Authentication and Firestore emulat
 - The cloud status indicator now remains at `Connecting…` until the initial remote library operation completes.
 
 Run #218 passed at `814524a316013dfdea38c65c2bf1d58ffac377bb`: zero npm vulnerabilities, 29 Node tests, production build and seven Chromium journeys. This verifies the Auth/Firestore emulator integration and server-side emulator-token path. It does not verify a production Firebase project, real R2 storage, Gemini provider credentials or Cloud Run deployment. The Auth emulator bypass must remain restricted to non-production environments.
+
+
+## Account-isolation regression verification addendum — 2026-12-03
+
+The Firebase emulator browser journey now verifies the sign-out boundary as well as the cloud round trip. After creating an account, persisting a project to Firestore, clearing local/account caches and reloading to restore the cloud project, the test signs out and confirms that the account-only project is no longer visible while the browser-local workspace remains.
+
+Run #220 passed at `0794e7a03d4c83c14ca38a66e853f4768a892d3c`: zero npm vulnerabilities, 29 Node tests, production build and seven Chromium journeys. This verifies account isolation in the emulator/browser environment; it does not certify production identity configuration or a real Firebase project.
