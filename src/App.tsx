@@ -109,6 +109,7 @@ export default function App() {
   }, [modal, authOpen]);
   const [aiBusy, setAiBusy] = useState(false);
   const [syncState, setSyncState] = useState<'local' | 'saving' | 'saved' | 'error'>('local');
+  const [syncProgress, setSyncProgress] = useState({ phase: 'idle' as 'idle' | 'loading' | 'reconciling' | 'complete' | 'error', completed: 0, total: 0, detail: '' });
   const importRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -245,8 +246,11 @@ export default function App() {
     if (!firebaseSession || !hydrated) { setCloudReady(false); return; }
     let cancelled = false;
     setCloudReady(false);
+    setSyncProgress({ phase: 'loading', completed: 0, total: 0, detail: 'Checking your saved projects…' });
     (async () => {
       const cloudProjects = await listCloudProjects(firebaseSession);
+      if (cancelled) return;
+      setSyncProgress({ phase: 'reconciling', completed: 0, total: cloudProjects.length, detail: cloudProjects.length ? `Comparing ${cloudProjects.length} cloud projects with this device…` : `Preparing ${projects.length} projects for their first cloud backup…` });
       if (cancelled) return;
       if (cloudProjects.length) {
         const cloudById = new Map(cloudProjects.map(project => [project.id, project]));
@@ -266,22 +270,29 @@ export default function App() {
           setSelectedId(preferred.state.messages[0]?.id ?? '');
           setVisibleCount(preferred.state.messages.length);
         }
-        for (const project of merged) {
+        const pending = merged.filter(project => {
           const cloudProject = cloudById.get(project.id);
+          return !cloudProject || Date.parse(project.updatedAt) > Date.parse(cloudProject.updatedAt);
+        });
+        setSyncProgress({ phase: 'reconciling', completed: 0, total: pending.length, detail: pending.length ? `Updating ${pending.length} changed project${pending.length === 1 ? '' : 's'} in the cloud…` : 'Your device and cloud library already match.' });
+        for (const [index, project] of pending.entries()) {
           if (cancelled) return;
-          if (!cloudProject || Date.parse(project.updatedAt) > Date.parse(cloudProject.updatedAt)) {
-            await saveCloudProject(firebaseSession, project);
-          }
+          await saveCloudProject(firebaseSession, project);
+          setSyncProgress({ phase: 'reconciling', completed: index + 1, total: pending.length, detail: `Backed up ${index + 1} of ${pending.length} changed projects…` });
         }
         setSyncState('saved');
+        setSyncProgress({ phase: 'complete', completed: pending.length, total: pending.length, detail: 'Your projects are up to date on this device and in the cloud.' });
         setCloudReady(true);
         if (merged.length > cloudProjects.length) notify('Local and cloud projects have been safely combined.');
       } else {
-        for (const project of projects) {
+        setSyncProgress({ phase: 'reconciling', completed: 0, total: projects.length, detail: `Backing up ${projects.length} local project${projects.length === 1 ? '' : 's'}…` });
+        for (const [index, project] of projects.entries()) {
           if (cancelled) return;
           await saveCloudProject(firebaseSession, project);
+          setSyncProgress({ phase: 'reconciling', completed: index + 1, total: projects.length, detail: `Backed up ${index + 1} of ${projects.length} projects…` });
         }
         setSyncState('saved');
+        setSyncProgress({ phase: 'complete', completed: projects.length, total: projects.length, detail: 'Your local projects are now backed up to the cloud.' });
         setCloudReady(true);
         notify('Your local projects are now backed up to Firebase.');
       }
@@ -289,6 +300,7 @@ export default function App() {
       if (!cancelled) {
         setSyncState('error');
         setCloudReady(false);
+        setSyncProgress(current => ({ ...current, phase: 'error', detail: 'Cloud sync could not finish. Your locally saved projects are still available.' }));
         notify(error instanceof Error ? error.message : 'Could not load cloud projects.');
       }
     });
@@ -941,6 +953,7 @@ export default function App() {
     setAssetUrls({});
     setCloudReady(false);
     setSyncState('local');
+    setSyncProgress({ phase: 'idle', completed: 0, total: 0, detail: '' });
     notify('Signed out. Only your browser-local workspace remains visible.');
   };
   const navigate = (next: View) => { setView(next); setMobileNav(false); };
@@ -987,6 +1000,7 @@ export default function App() {
           </section>
         ) : (
           <>
+        {firebaseSession && <section className={`sync-overview sync-${syncProgress.phase}`} role="status" aria-live="polite"><div className="sync-overview-copy"><span className="sync-overview-icon">{syncProgress.phase === 'error' ? '!' : syncProgress.phase === 'complete' ? '✓' : '↻'}</span><div><b>{syncProgress.phase === 'error' ? 'Sync needs attention' : syncProgress.phase === 'complete' ? 'Cloud backup is up to date' : syncProgress.phase === 'reconciling' ? 'Updating your project library' : 'Checking your cloud library'}</b><span>{syncProgress.detail || 'Your local projects remain available while cloud sync runs.'}</span></div></div>{syncProgress.phase === 'reconciling' && syncProgress.total > 0 && <div className="sync-overview-progress" aria-label={`Synced ${syncProgress.completed} of ${syncProgress.total} projects`}><div><span>{syncProgress.completed} of {syncProgress.total}</span><b>{Math.round(syncProgress.completed / syncProgress.total * 100)}%</b></div><i><span style={{ width: `${Math.round(syncProgress.completed / syncProgress.total * 100)}%` }}/></i></div>}{syncProgress.phase === 'error' && <button className="btn" onClick={() => setFirebaseSession(current => current ? { ...current } : current)}>Retry sync</button>}</section>}
         <section className="stats">
           <div className="stat"><div className="stat-top">Total projects <span className="stat-icon"><FolderOpen size={15}/></span></div><strong>{projects.length.toString().padStart(2, '0')}</strong><small>In your workspace</small></div>
           <div className="stat"><div className="stat-top">Conversations <span className="stat-icon"><MessageCircle size={15}/></span></div><strong>{projects.reduce((sum, project) => sum + project.state.messages.length, 0)}</strong><small>Across all projects</small></div>
