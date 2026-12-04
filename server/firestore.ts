@@ -365,51 +365,53 @@ export async function withAssetRegistryLock<T>(uid: string, operation: () => Pro
 
   if (!acquired) throw new Error('ASSET_REGISTRY_LOCK_TIMEOUT');
 
+  let result: T | undefined;
+  let operationError: unknown;
   try {
-    return await operation();
-  } finally {
+    result = await operation();
+  } catch (error) {
+    operationError = error;
+  }
+
+  // Release the lease without changing or swallowing the operation's outcome.
+  try {
     const release = await firestoreRequest<{ transaction: string }>(':beginTransaction', {
       method: 'POST',
       body: JSON.stringify({ options: { readWrite: {} } }),
-    }).catch(() => null);
-    if (release) {
-    try {
-      const current = await firestoreRequest<FirestoreDocument>(
-        transactionalDocumentPath(lockPath, release.transaction),
-      );
-      if (current.fields?.lockToken?.stringValue === token) {
-        await firestoreRequest(':commit', {
-          method: 'POST',
-          body: JSON.stringify({
-            transaction: release.transaction,
-            writes: [{
-              update: {
-                name: lockName,
-                fields: {
-                  ownerUid: { stringValue: uid },
-                  lockToken: { stringValue: '' },
-                  expiresAtMs: { integerValue: '0' },
-                },
+    });
+    const current = await firestoreRequest<FirestoreDocument>(
+      transactionalDocumentPath(lockPath, release.transaction),
+    );
+    if (current.fields?.lockToken?.stringValue === token) {
+      await firestoreRequest(':commit', {
+        method: 'POST',
+        body: JSON.stringify({
+          transaction: release.transaction,
+          writes: [{
+            update: {
+              name: lockName,
+              fields: {
+                ownerUid: { stringValue: uid },
+                lockToken: { stringValue: '' },
+                expiresAtMs: { integerValue: '0' },
               },
-              updateMask: { fieldPaths: ['ownerUid', 'lockToken', 'expiresAtMs'] },
-            }],
-          }),
-        });
-      } else {
-        await firestoreRequest(':rollback', {
-          method: 'POST',
-          body: JSON.stringify({ transaction: release.transaction }),
-        }).catch(() => undefined);
-      }
-    } catch {
+            },
+            updateMask: { fieldPaths: ['ownerUid', 'lockToken', 'expiresAtMs'] },
+          }],
+        }),
+      });
+    } else {
       await firestoreRequest(':rollback', {
         method: 'POST',
         body: JSON.stringify({ transaction: release.transaction }),
       }).catch(() => undefined);
-      // The lease expires automatically if release fails; never mask the operation result.
     }
-    }
+  } catch {
+    // The lease expires automatically if release fails.
   }
+
+  if (operationError !== undefined) throw operationError;
+  return result as T;
 }
 
 export async function deletePendingAssetReservation(uid: string, assetId: string): Promise<boolean> {
