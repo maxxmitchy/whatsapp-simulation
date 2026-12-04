@@ -631,3 +631,18 @@ test('plays a chat-to-home scene transition during preview', async ({ page }) =>
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
   await expect(page.locator('.phone .wa-home-head')).toContainText('WhatsApp', { timeout: 12000 });
 });
+
+
+test('navigates WhatsApp Updates and Calls tabs', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Chats', exact: true }).click();
+  await page.getByRole('button', { name: 'Updates', exact: true }).click();
+  await expect(page.locator('.phone .wa-status-list')).toBeVisible();
+  await page.getByRole('button', { name: 'Calls', exact: true }).click();
+  await expect(page.locator('.phone .wa-call-list')).toBeVisible();
+  await page.locator('.phone .wa-call-row').first().click();
+  await expect(page.getByRole('dialog', { name: 'Voice call simulation' })).toBeVisible();
+});
