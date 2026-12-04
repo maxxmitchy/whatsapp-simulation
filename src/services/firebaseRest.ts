@@ -204,12 +204,17 @@ function collectAssetKeys(value: unknown, uid: string, keys: Set<string>): void 
   }
 }
 
-async function reconcileCloudAssetReferences(session: FirebaseSession, projectId: string, objectKeys: string[]): Promise<void> {
+async function reconcileCloudAssetReferences(
+  session: FirebaseSession,
+  projectId: string,
+  objectKeys: string[],
+  mode: 'prepare' | 'finalize',
+): Promise<void> {
   const token = await getFreshIdToken(session);
   const response = await fetch('/api/assets/reconcile', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ projectId, objectKeys }),
+    body: JSON.stringify({ projectId, objectKeys, mode }),
   });
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as { message?: string; error?: string };
@@ -224,7 +229,8 @@ async function writeCloudProject(session: FirebaseSession, project: CloudProject
   }
   const assetKeys = new Set<string>();
   collectAssetKeys(project.state, session.uid, assetKeys);
-  await reconcileCloudAssetReferences(session, project.id, [...assetKeys]);
+  const keys = [...assetKeys];
+  await reconcileCloudAssetReferences(session, project.id, keys, 'prepare');
   const now = new Date().toISOString();
   const fields = {
     ownerUid: { stringValue: session.uid },
@@ -243,6 +249,9 @@ async function writeCloudProject(session: FirebaseSession, project: CloudProject
     if (!(error instanceof Error) || !/404|not[_ ]found/i.test(error.message)) throw error;
     await firestoreFetch(session, documentsUrl(session, '?documentId=' + encodeURIComponent(project.id)), { method: 'POST', body });
   }
+  // Finalize only after Firestore accepted the new project document. If this fails,
+  // the prepare claim remains conservative and prevents premature asset deletion.
+  await reconcileCloudAssetReferences(session, project.id, keys, 'finalize');
 }
 
 export function saveCloudProject(session: FirebaseSession, project: CloudProject): Promise<void> {
@@ -256,8 +265,7 @@ export function saveCloudProject(session: FirebaseSession, project: CloudProject
 }
 
 export async function deleteCloudProject(session: FirebaseSession, projectId: string): Promise<void> {
-  // Release the reference claim only after the project deletion succeeds. If the
-  // claim clear fails, deletion is still safe: it can only retain media longer.
   await firestoreFetch(session, documentsUrl(session, `/${encodeURIComponent(projectId)}`), { method: 'DELETE' });
-  await reconcileCloudAssetReferences(session, projectId, []);
+  // Finalize the now-unreferenced project claim only after successful deletion.
+  await reconcileCloudAssetReferences(session, projectId, [], 'finalize');
 }
