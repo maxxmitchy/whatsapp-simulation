@@ -616,3 +616,18 @@ test('opens and ends a simulated WhatsApp voice call', async ({ page }) => {
   await page.getByRole('button', { name: 'End call simulation' }).click();
   await expect(page.getByRole('dialog', { name: 'Voice call simulation' })).toHaveCount(0);
 });
+
+
+test('plays a chat-to-home scene transition during preview', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: /Add a message/ }).click();
+  await page.getByLabel('MESSAGE TEXT').fill('First scene ends here.');
+  await page.getByLabel('Return to WhatsApp chat list after this message').check();
+  await page.getByRole('button', { name: /Add a message/ }).click();
+  await page.getByLabel('MESSAGE TEXT').fill('Second scene begins here.');
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  await expect(page.locator('.phone .wa-home-head')).toContainText('WhatsApp', { timeout: 12000 });
+});
