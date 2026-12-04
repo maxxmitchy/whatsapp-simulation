@@ -79,3 +79,14 @@
 .wa-bottom-nav button small{font-size:7px}
 
 .wa-notification-banner{position:absolute;z-index:7;top:32px;left:10px;right:10px;display:grid;gap:3px;padding:9px 11px;border-radius:10px;background:#fff;box-shadow:0 5px 18px #15261d30;color:#25332b;font-size:9px}.wa-notification-banner b{font-size:9px;color:#087d5b}.wa-notification-banner span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+
+.group-settings{margin-top:12px;padding-top:10px;border-top:1px solid #edf0ed}
+.group-member-row{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #f0f2f0}
+.group-member-row .avatar-lg{width:28px;height:28px;flex:0 0 28px;font-size:9px}
+.group-member-row>input{min-width:0;flex:1;border:0;background:#fbfcfb;border-radius:7px;padding:8px;font-size:10px;color:#34453b}
+.group-member-row>button{width:26px;height:26px;flex:0 0 26px;border:1px solid #e8ede9;border-radius:7px;background:#fff;color:#8a5a5a;display:grid;place-items:center}
+.group-add-button{width:100%;justify-content:center;margin-top:9px;font-size:10px}
+.group-help{display:block;margin-top:7px;color:#849087;font-size:9px;line-height:1.45}
+.chat-sender-name{display:block;margin-bottom:3px;color:#16845c;font-size:8px;font-weight:800}
+.wa-avatar:has(svg){color:#315441}

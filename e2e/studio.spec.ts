@@ -692,3 +692,28 @@ test('persists configurable scene transition timing across message selection', a
   await page.locator('.message').first().click();
   await expect(page.getByLabel('Scene transition duration')).toHaveValue('2400');
 });
+
+
+test('creates a persisted group conversation with selectable participant senders', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.getByLabel('Group name').fill('Weekend crew');
+  await page.getByRole('button', { name: 'Add group participant' }).click();
+  await page.getByLabel('Group participant 1 name').fill('Morgan');
+  await page.getByRole('button', { name: /Add a message/ }).click();
+  await page.getByLabel('MESSAGE TEXT').fill('I can join at five.');
+  await page.getByLabel('SENDER').selectOption({ label: 'Morgan' });
+  await expect(page.locator('.phone .chat-sender-name')).toContainText('Morgan');
+
+  await page.getByRole('button', { name: 'Back to chats', exact: true }).click();
+  await page.getByRole('button', { name: 'Groups', exact: true }).click();
+  const groupRow = page.locator('.phone .wa-chat-row').filter({ hasText: 'Weekend crew' });
+  await expect(groupRow).toBeVisible();
+  await expect(groupRow).toContainText('3 participants');
+  await groupRow.click();
+  await expect(page.locator('.phone .chat-head')).toContainText('Weekend crew');
+  await expect(page.locator('.phone .chat-head')).toContainText('3 participants');
+});

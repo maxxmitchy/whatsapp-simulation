@@ -7,9 +7,14 @@ const personSchema = z.object({
   voiceName: z.enum(['Puck', 'Charon', 'Kore', 'Fenrir', 'Zephyr']).optional(),
 });
 
+const groupMemberSchema = personSchema.extend({
+  id: z.string().trim().min(1).max(80),
+});
+
 const messageSchema = z.object({
   id: z.string().min(1).max(120),
   sender: z.enum(['A', 'B']),
+  senderId: z.string().trim().min(1).max(80).optional(),
   text: z.string().max(10_000),
   imageUrl: z.string().max(5_000_000).optional(),
   videoUrl: z.string().max(5_000_000).optional(),
@@ -34,6 +39,8 @@ export const ChatStateSchema = z.object({
   config: z.object({
     personA: personSchema,
     personB: personSchema,
+    groupName: z.string().max(60).optional(),
+    groupMembers: z.array(groupMemberSchema).max(6).optional(),
     background: z.string().max(500).optional(),
     backgroundImage: z.string().max(2_000_000).optional(),
     backgroundVideo: z.string().max(2_000_000).optional(),
@@ -46,10 +53,33 @@ export const ChatStateSchema = z.object({
     bubbleOpacity: z.number().finite().min(0).max(1).optional(),
   }),
   messages: z.array(messageSchema).max(500),
+}).superRefine((state, context) => {
+  const members = state.config.groupMembers ?? [];
+  const memberIds = new Set<string>();
+
+  members.forEach((member, index) => {
+    if (memberIds.has(member.id)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['config', 'groupMembers', index, 'id'],
+        message: 'Group participant IDs must be unique.',
+      });
+    }
+    memberIds.add(member.id);
+  });
+
+  state.messages.forEach((message, index) => {
+    if (message.senderId && !memberIds.has(message.senderId)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['messages', index, 'senderId'],
+        message: 'Message sender must reference a participant in this group.',
+      });
+    }
+  });
 });
 
 export type ValidatedChatState = z.infer<typeof ChatStateSchema>;
-
 
 export const ProjectRecordSchema = z.object({
   id: z.string().min(1).max(128),

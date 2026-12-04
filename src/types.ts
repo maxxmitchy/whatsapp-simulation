@@ -1,6 +1,7 @@
 export interface Message {
   id: string;
   sender: 'A' | 'B';
+  senderId?: string;      // Optional group-member ID for messages from additional participants
   text: string;
   imageUrl?: string;     // Remote image URL or owner-scoped private R2 object key
   videoUrl?: string;     // Remote video URL or owner-scoped private R2 object key
@@ -25,9 +26,15 @@ export interface Person {
   voiceName?: 'Puck' | 'Charon' | 'Kore' | 'Fenrir' | 'Zephyr'; // For TTS
 }
 
+export interface GroupMember extends Person {
+  id: string;
+}
+
 export interface ChatConfig {
   personA: Person;
   personB: Person;
+  groupName?: string;
+  groupMembers?: GroupMember[]; // Additional participants; A and B remain the first two members
   background?: string;
   backgroundImage?: string;
   backgroundVideo?: string; // URL or base64

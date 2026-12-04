@@ -11,6 +11,7 @@ The React application implements the approved Conversation Studio direction:
 - Responsive workspace navigation, dashboard, project search and project cards.
 - Conversation editor with message selection, text/sender/time editing, reordering, deletion and participant controls.
 - Live WhatsApp, Instagram DM and iMessage previews with pause, resume, restart and playback speed controls.
+- Persisted group conversations with up to eight participants, per-message sender selection and group-aware chat-list previews.
 - Local project persistence and Firebase email/password authentication with owner-scoped Firestore project sync.
 - JSON project import/export and a searchable, filterable media library for images, videos, voice notes and PDFs, with reuse in selected messages.
 - Private Cloudflare R2 uploads for supported images, audio and PDF files, using owner-scoped signed URLs and server-side file-signature validation.
@@ -20,7 +21,7 @@ The React application implements the approved Conversation Studio direction:
 - Silent animated GIF export with timeline-based frame delays and a 60-message safety limit.
 - Per-scene transition timing is persisted and shared by live preview, WebM and GIF rendering, keeping scene pacing consistent across outputs.
 - Authenticated server-side Gemini conversation generation with runtime schema validation. The default model is `gemini-3.8-flash`; configure `GEMINI_MODEL` to select another supported model.
-- Automated Chromium coverage for project creation, persistence, templates, responsive layouts, mobile navigation, asset quota reservations, Firestore account isolation, accessible dialogs and media exports.
+- Automated Chromium coverage for project creation, persistence, templates, responsive layouts, mobile navigation, group conversations, asset quota reservations, Firestore account isolation, accessible dialogs and media exports.
 
 ## Media storage and lifecycle
 

@@ -137,3 +137,42 @@ test('accepts bounded scene transition timing and rejects unsafe values', () => 
   assert.equal(ChatStateSchema.safeParse({ ...validProject, messages: [{ ...base, sceneTransitionMs: 100 }] }).success, false);
   assert.equal(ChatStateSchema.safeParse({ ...validProject, messages: [{ ...base, sceneTransitionMs: 5_001 }] }).success, false);
 });
+
+
+test('persists group participants and validates group message senders', () => {
+  const state = {
+    ...validProject,
+    config: {
+      ...validProject.config,
+      groupName: 'Weekend crew',
+      groupMembers: [{ id: 'member-1', name: 'Morgan', avatar: 'M', avatarColor: '#d8e9dc' }],
+    },
+    messages: [{ ...validProject.messages[0], sender: 'B', senderId: 'member-1', text: 'I can join at five.' }],
+  };
+  assert.equal(ChatStateSchema.safeParse(state).success, true);
+});
+
+test('rejects group messages with unknown senders and duplicate participant IDs', () => {
+  const base = {
+    ...validProject,
+    config: {
+      ...validProject.config,
+      groupName: 'Weekend crew',
+      groupMembers: [{ id: 'member-1', name: 'Morgan', avatar: 'M', avatarColor: '#d8e9dc' }],
+    },
+  };
+  assert.equal(ChatStateSchema.safeParse({
+    ...base,
+    messages: [{ ...validProject.messages[0], senderId: 'missing-member' }],
+  }).success, false);
+  assert.equal(ChatStateSchema.safeParse({
+    ...base,
+    config: {
+      ...base.config,
+      groupMembers: [
+        ...base.config.groupMembers,
+        { id: 'member-1', name: 'Taylor', avatar: 'T', avatarColor: '#e8e0f7' },
+      ],
+    },
+  }).success, false);
+});

@@ -193,3 +193,5 @@ button,a,input,textarea,select{min-width:0}
 @media(max-width:650px){.project-card-title{font-size:14px;min-height:0}.project-body{padding:14px}}
 
 
+
+.project-platform{max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
