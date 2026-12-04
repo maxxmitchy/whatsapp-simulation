@@ -192,88 +192,82 @@ export async function createAssetReservation(
   asset: AssetRecord,
   quotaBytes: number,
 ): Promise<{ created: boolean; usedBytes: number }> {
-  // Firestore transactions are serialized by a per-owner quota sentinel. Reading and
-  // updating the same sentinel prevents two uploads from both approving stale totals.
-  const quotaPath = userPath(asset.ownerUid) + '/private/assetQuota';
-  const quotaName = 'projects/' + projectId() + '/databases/(default)/documents' + quotaPath;
-  const registryPath = userPath(asset.ownerUid) + '/private/assetRegistry';
-  const registryName = 'projects/' + projectId() + '/databases/(default)/documents' + registryPath;
+  return withAssetRegistryLock(asset.ownerUid, async () => {
+    const quotaPath = userPath(asset.ownerUid) + '/private/assetQuota';
+    const quotaName = 'projects/' + projectId() + '/databases/(default)/documents' + quotaPath;
+    const registryPath = userPath(asset.ownerUid) + '/private/assetRegistry';
+    const registryName = 'projects/' + projectId() + '/databases/(default)/documents' + registryPath;
+    await ensurePrivateDocument(asset.ownerUid, 'assetQuota', { revision: { integerValue: '0' } });
+    await ensurePrivateDocument(asset.ownerUid, 'assetRegistry', { revision: { integerValue: '0' } });
 
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    const started = await firestoreRequest<{ transaction: string }>(':beginTransaction', {
-      method: 'POST', body: JSON.stringify({ options: { readWrite: {} } }),
-    });
-    try {
-      let quota: FirestoreDocument | null = null;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const started = await firestoreRequest<{ transaction: string }>(':beginTransaction', {
+        method: 'POST', body: JSON.stringify({ options: { readWrite: {} } }),
+      });
       try {
-        quota = await firestoreRequest<FirestoreDocument>(quotaPath, {
-          method: 'GET',
-          headers: { 'X-Goog-Request-Params': 'transaction=' + encodeURIComponent(started.transaction) },
+        const quota = await firestoreRequest<FirestoreDocument>(
+          transactionalDocumentPath(quotaPath, started.transaction),
+        );
+        const registry = await firestoreRequest<FirestoreDocument>(
+          transactionalDocumentPath(registryPath, started.transaction),
+        );
+        const query = await firestoreRequest<Array<{ document?: FirestoreDocument }>>(
+          userPath(asset.ownerUid) + ':runQuery',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              structuredQuery: { from: [{ collectionId: 'assets' }] },
+              transaction: started.transaction,
+            }),
+          },
+        );
+        const records = query.flatMap(item => {
+          if (!item.document) return [];
+          const decoded = decodeAsset(item.document);
+          return decoded?.ownerUid === asset.ownerUid ? [decoded] : [];
         });
-      } catch (error) {
-        if (!(error instanceof Error) || (error as Error & { status?: number }).status !== 404) throw error;
-      }
-      let registry: FirestoreDocument | null = null;
-      try {
-        registry = await firestoreRequest<FirestoreDocument>(registryPath, {
-          method: 'GET',
-          headers: { 'X-Goog-Request-Params': 'transaction=' + encodeURIComponent(started.transaction) },
-        });
-      } catch (error) {
-        if (!(error instanceof Error) || (error as Error & { status?: number }).status !== 404) throw error;
-      }
-      const registryRevision = registry?.fields?.revision?.integerValue ?? '0';
-      const quotaRevision = quota?.fields?.revision?.integerValue ?? '0';
-      const query = await firestoreRequest<Array<{ document?: FirestoreDocument }>>(
-        userPath(asset.ownerUid) + ':runQuery',
-        {
+        const usedBytes = records.reduce((total, record) => total + record.byteSize, 0);
+        if (usedBytes + asset.byteSize > quotaBytes) {
+          await firestoreRequest(':rollback', {
+            method: 'POST',
+            body: JSON.stringify({ transaction: started.transaction }),
+          }).catch(() => undefined);
+          return { created: false, usedBytes };
+        }
+        const quotaRevision = Number(quota.fields?.revision?.integerValue ?? 0) + 1;
+        const registryRevision = Number(registry.fields?.revision?.integerValue ?? 0) + 1;
+        const assetName = 'projects/' + projectId() + '/databases/(default)/documents' + assetPath(asset.ownerUid, asset.id);
+        const writes: Array<Record<string, unknown>> = [
+          {
+            update: { name: quotaName, fields: { revision: { integerValue: String(quotaRevision) } } },
+            updateMask: { fieldPaths: ['revision'] },
+          },
+          {
+            update: { name: registryName, fields: { revision: { integerValue: String(registryRevision) } } },
+            updateMask: { fieldPaths: ['revision'] },
+          },
+          {
+            update: { name: assetName, fields: encodeAsset(asset) },
+            currentDocument: { exists: false },
+          },
+        ];
+        await firestoreRequest(':commit', {
           method: 'POST',
-          body: JSON.stringify({
-            structuredQuery: { from: [{ collectionId: 'assets' }] },
-            transaction: started.transaction,
-          }),
-        },
-      );
-      const records = query.flatMap(item => {
-        if (!item.document) return [];
-        const decoded = decodeAsset(item.document);
-        return decoded?.ownerUid === asset.ownerUid ? [decoded] : [];
-      });
-      const usedBytes = records.reduce((total, record) => total + record.byteSize, 0);
-      if (usedBytes + asset.byteSize > quotaBytes) {
-        await firestoreRequest(':rollback', { method: 'POST', body: JSON.stringify({ transaction: started.transaction }) }).catch(() => undefined);
-        return { created: false, usedBytes };
+          body: JSON.stringify({ transaction: started.transaction, writes }),
+        });
+        return { created: true, usedBytes };
+      } catch (error) {
+        await firestoreRequest(':rollback', {
+          method: 'POST',
+          body: JSON.stringify({ transaction: started.transaction }),
+        }).catch(() => undefined);
+        const status = error instanceof Error ? (error as Error & { status?: number }).status : undefined;
+        if ((status === 409 || status === 404) && attempt < 3) continue;
+        throw error;
       }
-      const nextRevision = String(Number(quotaRevision) + 1);
-      const nextRegistryRevision = String(Number(registryRevision) + 1);
-      const writes: Array<Record<string, unknown>> = [
-        {
-          update: { name: quotaName, fields: { revision: { integerValue: nextRevision } } },
-          updateMask: { fieldPaths: ['revision'] },
-        },
-        {
-          update: { name: registryName, fields: { revision: { integerValue: nextRegistryRevision } } },
-          updateMask: { fieldPaths: ['revision'] },
-        },
-      ];
-      const assetName = 'projects/' + projectId() + '/databases/(default)/documents' + assetPath(asset.ownerUid, asset.id);
-      writes.push({
-        update: { name: assetName, fields: encodeAsset(asset) },
-        currentDocument: { exists: false },
-      });
-      await firestoreRequest(':commit', {
-        method: 'POST',
-        body: JSON.stringify({ transaction: started.transaction, writes }),
-      });
-      return { created: true, usedBytes };
-    } catch (error) {
-      await firestoreRequest(':rollback', { method: 'POST', body: JSON.stringify({ transaction: started.transaction }) }).catch(() => undefined);
-      const status = error instanceof Error ? (error as Error & { status?: number }).status : undefined;
-      if ((status === 409 || status === 404) && attempt < 3) continue;
-      throw error;
     }
-  }
-  throw new Error('ASSET_QUOTA_RESERVATION_CONFLICT');
+    throw new Error('ASSET_QUOTA_RESERVATION_CONFLICT');
+  });
 }
 
 export async function saveAsset(asset: AssetRecord): Promise<void> {
