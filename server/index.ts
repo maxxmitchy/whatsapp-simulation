@@ -250,17 +250,19 @@ app.post('/api/assets/reconcile', requireFirebaseUser, async (req: Authenticated
   }
   try {
     const references = new Set(parsed.data.objectKeys);
-    await createAssetReferenceClaim(userId, parsed.data.projectId, [...references]);
-    const assets = await listAssets(userId);
-    let updated = 0;
-    for (const asset of assets) {
-      const projectRefs = asset.projectRefs.filter(id => id !== parsed.data.projectId);
-      if (asset.status === 'ready' && references.has(asset.bucketKey)) projectRefs.push(parsed.data.projectId);
-      if (projectRefs.length !== asset.projectRefs.length || projectRefs.some((id, index) => id !== asset.projectRefs[index])) {
-        await saveAsset({ ...asset, projectRefs: [...new Set(projectRefs)] });
-        updated += 1;
+    await withAssetRegistryLock(async () => {
+      await createAssetReferenceClaim(userId, parsed.data.projectId, [...references]);
+      const assets = await listAssets(userId);
+      for (const asset of assets) {
+        const projectRefs = asset.projectRefs.filter(id => id !== parsed.data.projectId);
+        if (asset.status === 'ready' && references.has(asset.bucketKey)) projectRefs.push(parsed.data.projectId);
+        if (projectRefs.length !== asset.projectRefs.length || projectRefs.some((id, index) => id !== asset.projectRefs[index])) {
+          await saveAsset({ ...asset, projectRefs: [...new Set(projectRefs)] });
+        }
       }
-    }
+    });
+    const assets = await listAssets(userId);
+    const updated = assets.filter(asset => asset.projectRefs.includes(parsed.data.projectId)).length;
     res.status(200).json({ updated });
   } catch {
     res.status(503).json({ error: 'ASSET_REGISTRY_UNAVAILABLE', message: 'Asset references could not be synchronized.' });
