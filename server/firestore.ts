@@ -194,6 +194,8 @@ export async function createAssetReservation(
   // updating the same sentinel prevents two uploads from both approving stale totals.
   const quotaPath = userPath(asset.ownerUid) + '/private/assetQuota';
   const quotaName = 'projects/' + projectId() + '/databases/(default)/documents' + quotaPath;
+  const registryPath = userPath(asset.ownerUid) + '/private/assetRegistry';
+  const registryName = 'projects/' + projectId() + '/databases/(default)/documents' + registryPath;
 
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const started = await firestoreRequest<{ transaction: string }>(':beginTransaction', {
@@ -209,6 +211,16 @@ export async function createAssetReservation(
       } catch (error) {
         if (!(error instanceof Error) || (error as Error & { status?: number }).status !== 404) throw error;
       }
+      let registry: FirestoreDocument | null = null;
+      try {
+        registry = await firestoreRequest<FirestoreDocument>(registryPath, {
+          method: 'GET',
+          headers: { 'X-Goog-Request-Params': 'transaction=' + encodeURIComponent(started.transaction) },
+        });
+      } catch (error) {
+        if (!(error instanceof Error) || (error as Error & { status?: number }).status !== 404) throw error;
+      }
+      const registryRevision = registry?.fields?.revision?.integerValue ?? '0';
       const quotaRevision = quota?.fields?.revision?.integerValue ?? '0';
       const query = await firestoreRequest<Array<{ document?: FirestoreDocument }>>(
         userPath(asset.ownerUid) + ':runQuery',
@@ -231,9 +243,14 @@ export async function createAssetReservation(
         return { created: false, usedBytes };
       }
       const nextRevision = String(Number(quotaRevision) + 1);
+      const nextRegistryRevision = String(Number(registryRevision) + 1);
       const writes: Array<Record<string, unknown>> = [
         {
           update: { name: quotaName, fields: { revision: { integerValue: nextRevision } } },
+          updateMask: { fieldPaths: ['revision'] },
+        },
+        {
+          update: { name: registryName, fields: { revision: { integerValue: nextRegistryRevision } } },
           updateMask: { fieldPaths: ['revision'] },
         },
       ];
