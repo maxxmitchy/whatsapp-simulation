@@ -553,3 +553,36 @@ test('exposes accessible modal semantics and supports Escape dismissal', async (
   const transitionDuration = await page.locator('.btn.primary').first().evaluate(element => getComputedStyle(element).transitionDuration);
   expect(Number.parseFloat(transitionDuration)).toBeLessThanOrEqual(0.00001);
 });
+
+
+test('switches between the WhatsApp chat and home screens during preview', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.getByRole('button', { name: 'Chats', exact: true }).click();
+  await expect(page.locator('.phone .wa-home-head')).toContainText('WhatsApp');
+  await expect(page.locator('.phone .wa-chat-row')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Open chat', exact: true }).click();
+  await expect(page.locator('.phone .chat-head')).toContainText('Jamie Lee');
+  await expect(page.locator('.phone .chat-input')).toContainText('Type a message');
+});
+
+test('attaches an image from the device picker without requiring cloud sign-in', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: /Add a message/ }).click();
+
+  await page.locator('input[type="file"][accept*="image/jpeg"]').setInputFiles({
+    name: 'phone-photo.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/S1sAAAAASUVORK5CYII=', 'base64'),
+  });
+
+  await expect(page.locator('.phone .chat-image')).toBeVisible();
+  await expect(page.locator('.phone .chat-image')).toHaveAttribute('src', /^data:image\/png;base64,/);
+});
