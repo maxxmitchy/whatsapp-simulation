@@ -208,6 +208,35 @@ export async function saveAsset(asset: AssetRecord): Promise<void> {
   });
 }
 
+export async function withAssetLifecycleLock<T>(
+  uid: string,
+  assetId: string,
+  operation: () => Promise<T>,
+): Promise<T> {
+  const lockPath = userPath(uid) + '/private/assetLocks_' + encodeURIComponent(assetId);
+  const lockName = 'projects/' + projectId() + '/databases/(default)/documents' + lockPath;
+  const started = await firestoreRequest<{ transaction: string }>(':beginTransaction', {
+    method: 'POST', body: JSON.stringify({ options: { readWrite: {} } }),
+  });
+  await firestoreRequest(lockPath, {
+    method: 'GET',
+    headers: { 'X-Goog-Request-Params': 'transaction=' + encodeURIComponent(started.transaction) },
+  }).catch(() => undefined);
+  await firestoreRequest(':commit', {
+    method: 'POST',
+    body: JSON.stringify({
+      transaction: started.transaction,
+      writes: [{
+        update: { name: lockName, fields: { revision: { integerValue: String(Date.now()) } } },
+      }],
+    }),
+  });
+  // Firestore does not offer a long-running distributed lock with a safe lease here.
+  // Use this helper only to establish a lifecycle generation; the caller must reread
+  // the asset/project state immediately before the destructive operation.
+  return operation();
+}
+
 export async function deleteAssetRecord(uid: string, assetId: string): Promise<void> {
   try {
     await firestoreRequest(assetPath(uid, assetId), { method: 'DELETE' });
