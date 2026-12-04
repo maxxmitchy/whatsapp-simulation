@@ -888,7 +888,7 @@ export default function App() {
         drawExportFrame(frame, canvas, context);
         const holdMs = timeline[index - 1].holdMs;
         await new Promise(resolve => window.setTimeout(resolve, holdMs));
-        if (chat.state.messages[index - 1]?.sceneBreakAfter) {
+        if (timeline[index - 1].sceneBreakAfter) {
           setPhoneScreen('home');
           await waitForPaint();
           const homeFrame = await html2canvas(phone, { scale: 2, backgroundColor: null, useCORS: true, logging: false });
@@ -958,7 +958,7 @@ export default function App() {
         setGifProgress(10 + Math.round((index - 1) / timeline.length * 20));
         drawExportFrame(frame, canvas, context);
         encoder.addFrame(context.getImageData(0, 0, canvas.width, canvas.height).data, timeline[index - 1].holdMs);
-        if (chat.state.messages[index - 1]?.sceneBreakAfter) {
+        if (timeline[index - 1].sceneBreakAfter) {
           setPhoneScreen('home');
           await waitForPaint();
           const homeFrame = await html2canvas(phone, { scale: 1.5, backgroundColor: null, useCORS: true, logging: false });
