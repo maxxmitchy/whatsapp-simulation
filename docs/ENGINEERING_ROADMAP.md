@@ -297,3 +297,10 @@
 - [x] Pending reservation cleanup deletes the metadata record and increments the shared lifecycle generation in one transaction, and refuses to remove assets whose status is already ready.
 - [x] Added unit coverage for the transactional pending-reservation cleanup and protection of ready assets.
 - [ ] Confirm the current run's container health and Firebase emulator browser steps complete successfully after the lifecycle refinements.
+
+
+### Final R2 critical-section correction
+
+- [x] R2 quota reservation uses owner-level quota and lifecycle sentinels in Firestore transactions.
+- [x] Asset deletion and abandoned pending-reservation cleanup execute their object and registry mutations while holding the shared asset-registry lifecycle lock.
+- [ ] Confirm the run after this final critical-section correction passes all configured CI and emulator-backed browser checks.
