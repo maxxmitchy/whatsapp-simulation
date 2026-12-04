@@ -140,16 +140,26 @@ export async function createAssetReferenceClaim(uid: string, projectIdValue: str
   const claimId = encodeURIComponent(projectIdValue);
   const path = userPath(uid) + '/private/assetReferences_' + claimId;
   const name = 'projects/' + projectId() + '/databases/(default)/documents' + path;
+  const fields = {
+    ownerUid: { stringValue: uid },
+    projectId: { stringValue: projectIdValue },
+    objectKeys: { arrayValue: { values: [...new Set(objectKeys)].map(value => ({ stringValue: value })) } },
+    updatedAt: { timestampValue: new Date().toISOString() },
+  };
+  const existing = await firestoreRequest<FirestoreDocument>(path).catch(error => {
+    if (error instanceof Error && (error as Error & { status?: number }).status === 404) return null;
+    throw error;
+  });
+  const previousKeys = (existing?.fields?.objectKeys?.arrayValue as { values?: Array<{ stringValue?: string }> } | undefined)?.values ?? [];
+  const mergedKeys = [...new Set([
+    ...previousKeys.flatMap(value => typeof value.stringValue === 'string' ? [value.stringValue] : []),
+    ...objectKeys,
+  ])];
   await firestoreRequest(path, {
     method: 'PATCH',
     body: JSON.stringify({
       name,
-      fields: {
-        ownerUid: { stringValue: uid },
-        projectId: { stringValue: projectIdValue },
-        objectKeys: { arrayValue: { values: [...new Set(objectKeys)].map(value => ({ stringValue: value })) } },
-        updatedAt: { timestampValue: new Date().toISOString() },
-      },
+      fields: { ...fields, objectKeys: { arrayValue: { values: mergedKeys.map(value => ({ stringValue: value })) } } },
     }),
   });
 }
