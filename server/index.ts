@@ -157,7 +157,7 @@ app.post('/api/assets/upload-url', requireFirebaseUser, async (req: Authenticate
     const assetId = createAssetId();
     const extension = mediaExtensions[parsed.data.mimeType];
     const objectKey = 'users/' + userId + '/' + assetId + '.' + extension;
-    const uploadUrl = createR2PresignedUrl('PUT', objectKey, 600);
+    const uploadUrl = await createR2PresignedUrl('PUT', objectKey, 600);
 
     const existingAssets = await listAssets(userId);
     const expirationCutoff = Date.now() - 24 * 60 * 60 * 1000;
@@ -202,7 +202,7 @@ app.post('/api/assets/upload-url', requireFirebaseUser, async (req: Authenticate
 });
 
 async function hasValidMediaSignature(objectKey: string, mimeType: string): Promise<boolean> {
-  const response = await fetch(createR2PresignedUrl('GET', objectKey, 120), { headers: { Range: 'bytes=0-15' } });
+  const response = await fetch(await createR2PresignedUrl('GET', objectKey, 120), { headers: { Range: 'bytes=0-15' } });
   if (response.status !== 206) return false;
   return isValidMediaSignature(new Uint8Array(await response.arrayBuffer()), mimeType);
 }
@@ -295,14 +295,14 @@ app.get('/api/assets/download-url', requireFirebaseUser, async (req: Authenticat
       if (asset.bucketKey !== objectKey || asset.status !== 'ready') {
         res.status(404).json({ error: 'ASSET_NOT_AVAILABLE' }); return;
       }
-      res.status(200).json({ downloadUrl: createR2PresignedUrl('GET', asset.bucketKey, 3600), expiresIn: 3600 });
+      res.status(200).json({ downloadUrl: await createR2PresignedUrl('GET', asset.bucketKey, 3600), expiresIn: 3600 });
       return;
     }
     // Existing projects may contain owner-scoped objects created before the asset registry existed.
     // Preserve read access during migration; all newly uploaded objects require a ready registry record.
     const legacyObject = await inspectR2Object(objectKey);
     if (!legacyObject.ok) { res.status(404).json({ error: 'ASSET_NOT_AVAILABLE' }); return; }
-    res.status(200).json({ downloadUrl: createR2PresignedUrl('GET', objectKey, 3600), expiresIn: 3600 });
+    res.status(200).json({ downloadUrl: await createR2PresignedUrl('GET', objectKey, 3600), expiresIn: 3600 });
   } catch {
     res.status(503).json({ error: 'ASSET_REGISTRY_UNAVAILABLE', message: 'Media storage is temporarily unavailable.' });
   }

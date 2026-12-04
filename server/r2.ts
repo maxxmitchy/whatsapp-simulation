@@ -1,90 +1,123 @@
-import { createHash, createHmac } from 'node:crypto';
+import {
+  DeleteObjectCommand,
+  HeadObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 function config() {
   const accountId = process.env.R2_ACCOUNT_ID;
   const bucket = process.env.R2_BUCKET_NAME;
   const accessKey = process.env.R2_ACCESS_KEY_ID;
   const secretKey = process.env.R2_SECRET_ACCESS_KEY;
-  const endpoint = process.env.R2_S3_ENDPOINT || (accountId ? 'https://' + accountId + '.r2.cloudflarestorage.com' : '');
-  if (!accountId || !bucket || !accessKey || !secretKey || !endpoint) throw new Error('R2_NOT_CONFIGURED');
-  const normalizedEndpoint = endpoint.endsWith('/') ? endpoint.slice(0, -1) : endpoint;
-  return { bucket, accessKey, secretKey, endpoint: normalizedEndpoint, host: new URL(normalizedEndpoint).host };
-}
+  const endpoint = process.env.R2_S3_ENDPOINT ||
+    (accountId ? `https://${accountId}.r2.cloudflarestorage.com` : '');
 
-function encode(value: string) {
-  return encodeURIComponent(value).replace(/[!'()*]/g, character => '%' + character.charCodeAt(0).toString(16).toUpperCase());
-}
+  if (!accountId || !bucket || !accessKey || !secretKey || !endpoint) {
+    throw new Error('R2_NOT_CONFIGURED');
+  }
 
-function objectPath(bucket: string, key: string) {
-  return '/' + encode(bucket) + '/' + key.split('/').map(encode).join('/');
-}
-
-function hash(value: string) {
-  return createHash('sha256').update(value).digest('hex');
-}
-
-function hmac(key: Buffer | string, value: string) {
-  return createHmac('sha256', key).update(value).digest();
-}
-
-function signingKey(secret: string, date: string) {
-  const dateKey = hmac('AWS4' + secret, date);
-  const regionKey = hmac(dateKey, 'auto');
-  const serviceKey = hmac(regionKey, 's3');
-  return hmac(serviceKey, 'aws4_request');
-}
-
-export function createR2PresignedUrl(method: 'GET' | 'PUT', key: string, expiresSeconds = 600) {
-  const settings = config();
-  const amzDate = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '');
-  const shortDate = amzDate.slice(0, 8);
-  const scope = shortDate + '/auto/s3/aws4_request';
-  const uri = objectPath(settings.bucket, key);
-  const parameters: Record<string, string> = {
-    'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
-    'X-Amz-Credential': settings.accessKey + '/' + scope,
-    'X-Amz-Date': amzDate,
-    'X-Amz-Expires': String(expiresSeconds),
-    'X-Amz-SignedHeaders': 'host',
+  return {
+    bucket,
+    endpoint: endpoint.endsWith('/') ? endpoint.slice(0, -1) : endpoint,
+    accessKey,
+    secretKey,
   };
-  const query = Object.entries(parameters)
-    .map(([name, value]) => [encode(name), encode(value)] as const)
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([name, value]) => name + '=' + value)
-    .join('&');
-  const canonicalRequest = method + '\n' + uri + '\n' + query + '\nhost:' + settings.host + '\n\nhost\nUNSIGNED-PAYLOAD';
-  const stringToSign = 'AWS4-HMAC-SHA256\n' + amzDate + '\n' + scope + '\n' + hash(canonicalRequest);
-  const signature = createHmac('sha256', signingKey(settings.secretKey, shortDate)).update(stringToSign).digest('hex');
-  return settings.endpoint + uri + '?' + query + '&X-Amz-Signature=' + signature;
 }
 
-async function signedR2Request(method: 'HEAD' | 'DELETE', key: string) {
-  const settings = config();
-  const amzDate = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '');
-  const shortDate = amzDate.slice(0, 8);
-  const scope = shortDate + '/auto/s3/aws4_request';
-  const uri = objectPath(settings.bucket, key);
-  const payloadHash = 'UNSIGNED-PAYLOAD';
-  const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
-  const canonicalHeaders = 'host:' + settings.host + '\nx-amz-content-sha256:' + payloadHash + '\nx-amz-date:' + amzDate + '\n';
-  const canonicalRequest = method + '\n' + uri + '\n\n' + canonicalHeaders + signedHeaders + '\n' + payloadHash;
-  const stringToSign = 'AWS4-HMAC-SHA256\n' + amzDate + '\n' + scope + '\n' + hash(canonicalRequest);
-  const signature = createHmac('sha256', signingKey(settings.secretKey, shortDate)).update(stringToSign).digest('hex');
-  const authorization = 'AWS4-HMAC-SHA256 Credential=' + settings.accessKey + '/' + scope + ', SignedHeaders=' + signedHeaders + ', Signature=' + signature;
-  return fetch(settings.endpoint + uri, {
-    method,
-    headers: {
-      Authorization: authorization,
-      'x-amz-content-sha256': payloadHash,
-      'x-amz-date': amzDate,
+function createClient(settings: ReturnType<typeof config>) {
+  return new S3Client({
+    region: 'auto',
+    endpoint: settings.endpoint,
+    forcePathStyle: true,
+    credentials: {
+      accessKeyId: settings.accessKey,
+      secretAccessKey: settings.secretKey,
     },
   });
 }
 
-export async function inspectR2Object(key: string) {
-  return signedR2Request('HEAD', key);
+export async function createR2PresignedUrl(
+  method: 'GET' | 'PUT',
+  key: string,
+  expiresSeconds = 600,
+): Promise<string> {
+  const settings = config();
+  const client = createClient(settings);
+
+  try {
+    const command = method === 'PUT'
+      ? new PutObjectCommand({ Bucket: settings.bucket, Key: key })
+      : new GetObjectCommand({ Bucket: settings.bucket, Key: key });
+
+    return await getSignedUrl(client, command, {
+      expiresIn: expiresSeconds,
+    });
+  } finally {
+    client.destroy();
+  }
 }
 
-export async function deleteR2Object(key: string) {
-  return signedR2Request('DELETE', key);
+export async function inspectR2Object(key: string): Promise<Response> {
+  const settings = config();
+  const client = createClient(settings);
+
+  try {
+    const result = await client.send(new HeadObjectCommand({
+      Bucket: settings.bucket,
+      Key: key,
+    }));
+
+    const headers = new Headers();
+
+    if (result.ContentLength !== undefined) {
+      headers.set('content-length', String(result.ContentLength));
+    }
+
+    if (result.ContentType) {
+      headers.set('content-type', result.ContentType);
+    }
+
+    if (result.ETag) {
+      headers.set('etag', result.ETag);
+    }
+
+    return new Response(null, { status: 200, headers });
+  } catch (error) {
+    const failure = error as {
+      name?: string;
+      $metadata?: { httpStatusCode?: number };
+    };
+
+    if (
+      failure.name === 'NotFound' ||
+      failure.name === 'NoSuchKey' ||
+      failure.$metadata?.httpStatusCode === 404
+    ) {
+      return new Response(null, { status: 404 });
+    }
+
+    throw error;
+  } finally {
+    client.destroy();
+  }
+}
+
+export async function deleteR2Object(key: string): Promise<Response> {
+  const settings = config();
+  const client = createClient(settings);
+
+  try {
+    await client.send(new DeleteObjectCommand({
+      Bucket: settings.bucket,
+      Key: key,
+    }));
+
+    // S3-compatible DELETE is idempotent: absent objects also return success.
+    return new Response(null, { status: 204 });
+  } finally {
+    client.destroy();
+  }
 }
