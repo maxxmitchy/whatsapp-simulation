@@ -350,6 +350,7 @@ export default function App() {
     const keys: string[] = Array.from(new Set<string>(projects.flatMap(project => project.state.messages.flatMap(message => {
       const keys: string[] = [];
       if (message.imageUrl?.startsWith(ownerPrefix)) keys.push(message.imageUrl);
+      if (message.videoUrl?.startsWith(ownerPrefix)) keys.push(message.videoUrl);
       if (message.audioUrl?.startsWith(ownerPrefix)) keys.push(message.audioUrl);
       if (message.fileUrl?.startsWith(ownerPrefix)) keys.push(message.fileUrl);
       return keys;
