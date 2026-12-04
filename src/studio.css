@@ -162,3 +162,17 @@ button,a,input,textarea,select{min-width:0}
     transition-duration:.01ms!important;
   }
 }
+
+
+/* Project-card artwork: keep the platform label clear of the phone preview. */
+.project-art .art-tag{
+  z-index:2;
+  max-width:calc(100% - 24px);
+  white-space:nowrap;
+}
+.project-art .mini-phone{
+  position:relative;
+  z-index:1;
+  transform:translate(28px,26px) rotate(-5deg) scale(.88);
+  transform-origin:center center;
+}
