@@ -209,3 +209,18 @@ test('rejects invalid status senders, unsafe colors and excessive call durations
     config: { ...validProject.config, callHistory: [{ id: 'call-2', type: 'video', direction: 'outgoing', createdAt: '2026-12-04', durationSeconds: 86_401 }] },
   }).success, false);
 });
+
+
+test('persists bounded WhatsApp chat-list scene settings and custom preview text', () => {
+  const result = ChatStateSchema.safeParse({
+    ...validProject,
+    config: { ...validProject.config, chatListMaxChats: 6, chatListScrollable: false, chatListPreview: 'I will see you there at 8.' },
+  });
+  assert.equal(result.success, true);
+});
+
+test('rejects chat-list counts outside the supported range and oversized preview text', () => {
+  assert.equal(ChatStateSchema.safeParse({ ...validProject, config: { ...validProject.config, chatListMaxChats: 0 } }).success, false);
+  assert.equal(ChatStateSchema.safeParse({ ...validProject, config: { ...validProject.config, chatListMaxChats: 13 } }).success, false);
+  assert.equal(ChatStateSchema.safeParse({ ...validProject, config: { ...validProject.config, chatListPreview: 'x'.repeat(161) } }).success, false);
+});

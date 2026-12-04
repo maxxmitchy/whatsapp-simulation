@@ -828,3 +828,59 @@ test('exports scene boundaries as timed frames in the animated GIF', async ({ pa
   expect(details.frames).toBeGreaterThanOrEqual(3);
   expect(details.delays).toContain(1500);
 });
+
+
+test('keeps incoming notification banners inside the simulated phone screen', async ({ page }) => {
+  await page.goto('/');
+  const phone = page.locator('.phone');
+  await expect(phone).toHaveCSS('position', 'relative');
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  const banner = phone.locator('.wa-notification-banner');
+  await expect(banner).toBeVisible({ timeout: 12_000 });
+  const phoneBox = await phone.boundingBox();
+  const bannerBox = await banner.boundingBox();
+  expect(phoneBox).not.toBeNull();
+  expect(bannerBox).not.toBeNull();
+  expect(bannerBox!.x).toBeGreaterThanOrEqual(phoneBox!.x);
+  expect(bannerBox!.x + bannerBox!.width).toBeLessThanOrEqual(phoneBox!.x + phoneBox!.width);
+  expect(bannerBox!.y).toBeGreaterThanOrEqual(phoneBox!.y);
+  expect(bannerBox!.y + bannerBox!.height).toBeLessThanOrEqual(phoneBox!.y + phoneBox!.height);
+});
+
+test('configures chat-list item count, scrolling and per-project last-message preview', async ({ page }) => {
+  await page.addInitScript(() => {
+    const makeProject = (id: string, name: string, message: string) => ({
+      id, title: name, updatedAt: new Date().toISOString(),
+      state: {
+        config: {
+          personA: { name: 'Alex', avatar: 'A', avatarColor: '#128C7E' },
+          personB: { name, avatar: name.slice(0, 1), avatarColor: '#34B7F1' },
+          platform: 'whatsapp',
+        },
+        messages: [{ id: id + '-message', sender: 'B', text: message, timestamp: '09:41', isRead: true, delayMs: 1000 }],
+      },
+    });
+    localStorage.setItem('conversation-studio.projects.local.v2', JSON.stringify([
+      makeProject('chat-list-active', 'Jamie Lee', 'Latest active message.'),
+      makeProject('chat-list-two', 'Taylor Reed', 'Latest message from Taylor.'),
+      makeProject('chat-list-three', 'Morgan Lane', 'Latest message from Morgan.'),
+    ]));
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Chats', exact: true }).last().click();
+  const list = page.locator('.phone .wa-chat-list');
+  await expect(list).toBeVisible();
+  await expect(list).toHaveAttribute('data-chat-count', '3');
+  const count = page.getByLabel('Chats to show in chat list');
+  await count.focus();
+  await count.press('Home');
+  await count.press('ArrowRight');
+  await expect(count).toHaveValue('2');
+  await page.getByLabel('Allow chat list scrolling').uncheck();
+  await page.getByLabel('Chat list preview text').fill('Custom preview for the home screen.');
+  await page.getByRole('button', { name: 'Chats', exact: true }).last().click();
+  await expect(list).toHaveClass(/no-scroll/);
+  await expect(list).toHaveAttribute('data-chat-count', '2');
+  await expect(page.locator('.phone .wa-chat-row').first()).toContainText('Custom preview for the home screen.');
+  await expect(page.locator('.phone .wa-chat-row')).toHaveCount(2);
+});

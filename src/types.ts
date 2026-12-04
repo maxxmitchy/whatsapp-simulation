@@ -56,6 +56,9 @@ export interface ChatConfig {
   statusUpdates?: StatusUpdate[];
   callHistory?: CallRecord[];
   notificationsEnabled?: boolean;
+  chatListMaxChats?: number;
+  chatListScrollable?: boolean;
+  chatListPreview?: string;
   background?: string;
   backgroundImage?: string;
   backgroundVideo?: string; // URL or base64
