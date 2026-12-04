@@ -51,6 +51,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(baseUrl() + path, {
     ...init,
     headers: { Authorization: authorization, 'Content-Type': 'application/json', ...init.headers },
+    signal: init.signal ?? AbortSignal.timeout(15_000),
   });
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as { error?: { message?: string } };

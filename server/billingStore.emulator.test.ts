@@ -9,7 +9,7 @@ import { createOrderReference } from './billing';
 
 const enabled = process.env.RUN_BILLING_FIRESTORE_EMULATOR_TEST === 'true';
 
-test('billing order, idempotent credit grant, usage and refund persist transactionally', { skip: !enabled }, async () => {
+test('billing order, idempotent credit grant, usage and refund persist transactionally', { skip: !enabled, timeout: 45_000 }, async () => {
   const original = {
     host: process.env.FIRESTORE_EMULATOR_HOST,
     project: process.env.FIREBASE_PROJECT_ID,
