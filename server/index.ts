@@ -346,7 +346,7 @@ async function cleanupAbandonedAssets() {
         continue;
       }
 
-      const cleaned = await withAssetRegistryLock(userId, async () => {
+      const cleaned = await withAssetRegistryLock(ownerUid, async () => {
         const current = await getAsset(ownerUid, asset.id);
         if (!current || current.status !== 'pending') return false;
         const finalClaims = await listAssetReferenceClaims(ownerUid);
