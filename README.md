@@ -15,13 +15,15 @@ The React application implements the approved Conversation Studio direction:
 - Editable text status updates, viewed/unviewed status rings, persistent voice/video call history and configurable simulated notification banners.
 - Local project persistence and Firebase email/password authentication with owner-scoped Firestore project sync.
 - JSON project import/export and a searchable, filterable media library for images, videos, voice notes and PDFs, with reuse in selected messages.
-- Private Cloudflare R2 uploads for supported images, audio and PDF files, using owner-scoped signed URLs and server-side file-signature validation.
+- Private Cloudflare R2 uploads for supported images, audio, video and PDF files, using owner-scoped signed URLs and server-side file-signature validation.
 - A Firestore-backed asset registry with pending/ready states, transactional per-user storage reservations, project-reference reconciliation and reference-aware deletion.
 - Browser microphone recording and voice-note playback in the conversation preview.
 - PNG and WebM export with 9:16, 1:1 and 16:9 output canvases. WebM export schedules attached voice notes at their corresponding message positions.
 - Silent animated GIF export with timeline-based frame delays and a 60-message safety limit.
 - Per-scene transition timing is persisted and shared by live preview, WebM and GIF rendering, keeping scene pacing consistent across outputs.
 - Authenticated server-side Gemini conversation generation with runtime schema validation. The default model is `gemini-3.8-flash`; configure `GEMINI_MODEL` to select another supported model.
+- TransactPay hosted checkout, server-verified NGN payment reconciliation, Firestore-backed entitlements, an idempotent purchase/usage/refund credit ledger and a Plans & credits workspace.
+- Optional server-enforced AI credits: one credit per successful generated conversation, with failed generation reservations refunded. Plans and prices are server-configured and have no invented defaults.
 - Automated Chromium coverage for project creation, persistence, templates, responsive layouts, mobile navigation, group conversations, asset quota reservations, Firestore account isolation, accessible dialogs and media exports.
 
 ## Media storage and lifecycle
@@ -34,7 +36,7 @@ The React application implements the approved Conversation Studio direction:
 - R2 object deletion is signed and retry-safe. Existing owner-scoped media created before the registry migration retains temporary read compatibility.
 - Pending uploads older than 24 hours are cleaned up on the owner's next upload attempt. A separate OIDC-protected Cloud Scheduler endpoint now supports a daily global sweep; configure the Scheduler identity and job after deployment.
 
-The implementation and Firebase emulator flows are covered in CI. A real private R2 bucket, production CORS and live provider credentials have not been verified in this environment. Opt-in provider tests are available and require explicit flags so ordinary test runs never make paid external calls.
+The implementation and Firebase emulator flows are covered in CI. A real private R2 bucket, production CORS, live Gemini credentials and TransactPay merchant credentials have not been verified in this environment. Opt-in provider tests are available and require explicit flags so ordinary test runs never make paid external calls.
 
 ## Local development
 
@@ -96,7 +98,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The browser suite covers project creation and reload persistence, editable templates, playback, media library, mobile navigation, responsive overflow at 320/360/390/768/1024 CSS pixels, export dimensions, voice-note audio, PDF reuse, Firebase emulator persistence, cross-account isolation, server-only asset registry writes, quota reservation/rejection and accessible dialog keyboard behaviour.
+The browser suite covers project creation and reload persistence, editable templates, playback, media library, mobile navigation, responsive overflow at 320/360/390/768/1024 CSS pixels, export dimensions, voice-note audio, PDF reuse, Firebase emulator persistence, cross-account isolation, server-only asset registry writes, quota reservation/rejection and accessible dialog keyboard behaviour. CI also exercises the billing order/credit ledger against the Firestore emulator.
 
 CI also builds the production Docker image, starts it as the non-root `node` user and checks its health endpoint. The initial JavaScript and CSS budgets and browser-bundle credential scan are enforced on every main push. Firefox, WebKit and physical-device testing remain future work.
 
@@ -107,6 +109,12 @@ See [Local emulator testing](docs/LOCAL_EMULATOR_TESTING.md) for the equivalent 
 Project documents are scoped beneath `users/{uid}/projects/{projectId}` and contain a versioned JSON project payload. Firestore rules restrict project access to the authenticated owner and cap each project payload below 700 KB. Asset registry documents are server-managed; browser clients may read their own records but cannot create, update or delete them.
 
 Deploy `firestore.rules` and `firestore.indexes.json` to the selected Firebase project before enabling cloud persistence. The Cloud Run runtime service account needs `roles/datastore.user` on the Firebase project. The Auth Emulator and Firestore Emulator ports are configured in `firebase.json`.
+
+## Billing and usage
+
+TransactPay is integrated through hosted checkout. Configure `TRANSACTPAY_PUBLIC_KEY`, `TRANSACTPAY_SECRET_KEY`, `TRANSACTPAY_API_BASE_URL`, `APP_PUBLIC_URL`, `ALLOWED_ORIGINS` and `BILLING_PLANS_JSON` on the server. Set `BILLING_ENFORCE_CREDITS=true` only after the merchant Test-mode flow and approved plan catalogue are verified. The webhook endpoint is `/api/billing/webhook`; it triggers server-to-server payment verification and never grants credits directly from an untrusted webhook payload. Prices are in NGN kobo. See [TransactPay setup](docs/billing-setup.md) for the full configuration and security contract.
+
+This release supports prepaid credit packs and optional fixed-duration access windows. Renewals are manual; automatic recurring card charges, invoices and self-service cancellation are not part of this release. No prices or credit allowances are configured by default.
 
 ## Secure AI API
 

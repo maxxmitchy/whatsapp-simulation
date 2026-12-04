@@ -163,7 +163,12 @@
 - [ ] Verify Firebase Authentication and Firestore rules against the real project and emulator.
 - [ ] Verify image and voice-note uploads/downloads against a configured private R2 bucket and production CORS policy.
 - [ ] Test WebM voice-note audio with real R2 assets and across Firefox/WebKit; test PNG fidelity on real devices.
-- [ ] Complete generic file attachments, TTS, animated GIF, asset registry/quotas/deletion/lifecycle, account recovery, billing and Cloud Run deployment.
+- [ ] Complete broader document/message types beyond PDF, TTS and account recovery.
+- [x] Complete true animated GIF export, owner-scoped R2 asset registry, quotas, reference-aware deletion and abandoned-upload lifecycle cleanup.
+- [x] Implement the first prepaid billing release: TransactPay hosted checkout, server-side payment verification, Firestore entitlements, idempotent credit ledger, AI credit charging/refunds and account billing UI.
+- [ ] Configure merchant Test/Live credentials, approved plan prices/credit grants, webhook URL and run a real TransactPay sandbox round trip.
+- [ ] Decide and implement automatic recurring renewals, invoices and cancellation only after the merchant/product requirements are confirmed.
+- [ ] Provision and verify production Firebase, private R2, Gemini and Cloud Run resources.
 
 
 ## Progress update — 2026-12-03 (PDF attachments)
@@ -316,3 +321,23 @@
 - [x] Asset deletion and abandoned-pending cleanup re-read current state and references under the owner lifecycle lease before removing R2 objects and registry records.
 - [ ] The current main-head CI run must pass the Docker, non-root health and emulator-backed browser steps before the lifecycle milestone is considered CI-verified.
 - [ ] Real R2 bucket/CORS, production Firebase rules, Gemini key/model smoke test, Cloud Run deployment, and Cloud Scheduler provisioning remain external production gates.
+
+
+## Progress update — 2026-12-05 (prepaid billing and credit metering)
+
+- [x] Selected TransactPay as the payment provider and implemented hosted payment-link creation using server-generated NGN order references.
+- [x] Added authenticated checkout, catalogue, entitlement, order-status and billing-ledger API routes.
+- [x] Added a server-side TransactPay Verify Order call. Incoming webhooks are treated only as reconciliation signals; they cannot directly grant credits.
+- [x] Payment confirmation requires an exact match on the server-created reference, successful provider status, NGN currency and stored order amount.
+- [x] Added Firestore transaction-backed order settlement, idempotent purchase ledger entries, server-side credit consumption and idempotent refunds after failed AI generation.
+- [x] Added optional fixed-duration access windows and server-side expiry enforcement for AI credit consumption.
+- [x] Added the Plans & credits workspace with configured plan cards, hosted checkout, balance, payment status and credit activity.
+- [x] Added provider adapter tests and a Firestore emulator integration test for settlement idempotency, credit use, refunds and ledger persistence.
+- [x] Added `docs/billing-setup.md` with merchant setup, webhook configuration, plan JSON format and security notes.
+- [ ] Run the latest main-head CI after adding the billing-store emulator test; record its exact green SHA.
+- [ ] Supply merchant Test credentials and execute a real TransactPay sandbox payment, webhook delivery and customer status refresh.
+- [ ] Confirm approved prices, credit allowances and fixed-duration access windows. The catalogue intentionally has no default commercial values.
+- [ ] Current release is prepaid/manual renewal. Automatic recurring card charges, invoices and self-service cancellation are not implemented.
+- [ ] Deploy and verify the production Firebase rules/service identity, R2 bucket/CORS, Gemini key and Cloud Run service.
+
+**Billing boundary:** provider-adapter tests and Firestore emulator tests validate our implementation, not the merchant account or live payment rails. Do not enable credit enforcement in production until the configured Test-mode checkout and verification flow has passed end to end.
