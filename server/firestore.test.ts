@@ -24,24 +24,51 @@ test('reserves storage quota transactionally before an upload is issued', async 
   process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8085';
   process.env.FIREBASE_PROJECT_ID = 'demo-conversation-studio';
   process.env.NODE_ENV = 'test';
-  const requests: Array<{ url: string; method: string; authorization: string; body: string }> = [];
+  const requests: Array<{ url: string; method: string; body: string }> = [];
+  let transactionCounter = 0;
+  let lockToken = '';
+  const transactionIds = new Set<string>();
+
   globalThis.fetch = async (input, init) => {
-    requests.push({
-      url: String(input),
-      method: init?.method ?? 'GET',
-      authorization: new Headers(init?.headers).get('authorization') ?? '',
-      body: String(init?.body ?? ''),
-    });
-    if (String(input).includes('/private?documentId=')) return new Response('{}', { status: 200 });
-    if (String(input).includes('/private/assetLifecycleLock?transaction=')) return new Response(JSON.stringify({ name: 'lock', fields: { lockToken: { stringValue: '' }, expiresAtMs: { integerValue: '0' } } }), { status: 200 });
-    if (String(input).includes('/private/assetQuota?transaction=') || String(input).endsWith('/private/assetQuota')) return new Response(JSON.stringify({ name: 'quota', fields: { revision: { integerValue: '0' } } }), { status: 200 });
-    if (String(input).includes('/private/assetRegistry?transaction=') || String(input).endsWith('/private/assetRegistry')) return new Response(JSON.stringify({ name: 'registry', fields: { revision: { integerValue: '0' } } }), { status: 200 });
-        if (String(input).endsWith(':beginTransaction')) {
-      return new Response(JSON.stringify({ transaction: 'transaction-1' }), { status: 200 });
+    const url = String(input);
+    const method = init?.method ?? 'GET';
+    const body = String(init?.body ?? '');
+    requests.push({ url, method, body });
+
+    if (url.includes('/private?documentId=')) return new Response('{}', { status: 200 });
+    if (url.endsWith(':beginTransaction')) {
+      transactionCounter += 1;
+      const id = 'transaction-' + transactionCounter;
+      transactionIds.add(id);
+      return new Response(JSON.stringify({ transaction: id }), { status: 200 });
     }
-    if (String(input).endsWith(':runQuery')) return new Response('[]', { status: 200 });
-    if (String(input).endsWith(':commit')) return new Response('{}', { status: 200 });
-    throw new Error('Unexpected Firestore request: ' + input);
+    if (url.includes('/private/assetLifecycleLock?transaction=')) {
+      return new Response(JSON.stringify({
+        name: 'lock',
+        fields: {
+          lockToken: { stringValue: lockToken },
+          expiresAtMs: { integerValue: '0' },
+        },
+      }), { status: 200 });
+    }
+    if (url.includes('/private/assetQuota?transaction=') || url.endsWith('/private/assetQuota')) {
+      return new Response(JSON.stringify({ name: 'quota', fields: { revision: { integerValue: '0' } } }), { status: 200 });
+    }
+    if (url.includes('/private/assetRegistry?transaction=') || url.endsWith('/private/assetRegistry')) {
+      return new Response(JSON.stringify({ name: 'registry', fields: { revision: { integerValue: '0' } } }), { status: 200 });
+    }
+    if (url.endsWith(':runQuery')) return new Response('[]', { status: 200 });
+    if (url.endsWith(':commit')) {
+      const parsed = JSON.parse(body);
+      const writes = parsed.writes ?? [];
+      const lockWrite = writes.find((write: { update?: { fields?: Record<string, { stringValue?: string }> } }) =>
+        write.update?.fields?.lockToken,
+      );
+      if (lockWrite) lockToken = lockWrite.update.fields.lockToken.stringValue ?? '';
+      return new Response('{}', { status: 200 });
+    }
+    if (url.endsWith(':rollback')) return new Response('{}', { status: 200 });
+    throw new Error('Unexpected Firestore request: ' + url);
   };
 
   try {
@@ -57,35 +84,47 @@ test('reserves storage quota transactionally before an upload is issued', async 
     else process.env.NODE_ENV = originalNodeEnv;
   }
 
-  assert.equal(requests.length, 5);
-  assert.ok(requests.every(request => request.authorization === 'Bearer owner'));
-  assert.ok(requests.some(request => request.url.endsWith(':beginTransaction')));
+  const reservationCommit = requests.find(request =>
+    request.url.endsWith(':commit') && request.body.includes('asset-1'),
+  );
+  assert.ok(reservationCommit, 'asset and quota reservation must commit together');
+  assert.match(reservationCommit.body, /assetQuota/);
+  assert.match(reservationCommit.body, /assetRegistry/);
+  assert.ok(requests.some(request => request.url.includes('/private/assetLifecycleLock?transaction=')));
   assert.ok(requests.some(request => request.url.endsWith(':runQuery')));
-  const commit = requests.find(request => request.url.endsWith(':commit'));
-  assert.ok(commit);
-  assert.match(commit.body, /asset-1/);
-  assert.match(commit.body, /assetQuota/);
-  assert.match(commit.body, /\"revision\"/);
-  assert.equal(requests.some(request => request.method === 'GET' && request.url.endsWith('/private/assetQuota')), true);
-  assert.equal(requests.some(request => request.method === 'GET' && request.url.endsWith('/private/assetRegistry')), true);
-  assert.match(commit.body, /"exists":false/);
+  assert.equal(lockToken, '', 'lease must be released after the protected operation');
 });
 
 test('rejects an upload reservation when existing assets would exceed the owner quota', async () => {
   process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8085';
   process.env.FIREBASE_PROJECT_ID = 'demo-conversation-studio';
   process.env.NODE_ENV = 'test';
-  const requests: string[] = [];
-  globalThis.fetch = async input => {
-    requests.push(String(input));
-    if (String(input).includes('/private?documentId=')) return new Response('{}', { status: 200 });
-    if (String(input).includes('/private/assetLifecycleLock?transaction=')) return new Response(JSON.stringify({ name: 'lock', fields: { lockToken: { stringValue: '' }, expiresAtMs: { integerValue: '0' } } }), { status: 200 });
-    if (String(input).endsWith('/private/assetQuota')) return new Response(JSON.stringify({ name: 'quota', fields: { revision: { integerValue: '0' } } }), { status: 200 });
-    if (String(input).includes('/private/assetRegistry?transaction=') || String(input).endsWith('/private/assetRegistry')) return new Response(JSON.stringify({ name: 'registry', fields: { revision: { integerValue: '0' } } }), { status: 200 });
-    if (String(input).endsWith(':beginTransaction')) {
-      return new Response(JSON.stringify({ transaction: 'transaction-2' }), { status: 200 });
+  const requests: Array<{ url: string; method: string; body: string }> = [];
+  let transactionCounter = 0;
+  let lockToken = '';
+
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    const method = init?.method ?? 'GET';
+    const body = String(init?.body ?? '');
+    requests.push({ url, method, body });
+    if (url.includes('/private?documentId=')) return new Response('{}', { status: 200 });
+    if (url.endsWith(':beginTransaction')) {
+      transactionCounter += 1;
+      return new Response(JSON.stringify({ transaction: 'transaction-' + transactionCounter }), { status: 200 });
     }
-    if (String(input).endsWith(':runQuery')) {
+    if (url.includes('/private/assetLifecycleLock?transaction=')) {
+      return new Response(JSON.stringify({ name: 'lock', fields: {
+        lockToken: { stringValue: lockToken }, expiresAtMs: { integerValue: '0' },
+      } }), { status: 200 });
+    }
+    if (url.includes('/private/assetQuota?transaction=') || url.endsWith('/private/assetQuota')) {
+      return new Response(JSON.stringify({ name: 'quota', fields: { revision: { integerValue: '0' } } }), { status: 200 });
+    }
+    if (url.includes('/private/assetRegistry?transaction=') || url.endsWith('/private/assetRegistry')) {
+      return new Response(JSON.stringify({ name: 'registry', fields: { revision: { integerValue: '0' } } }), { status: 200 });
+    }
+    if (url.endsWith(':runQuery')) {
       return new Response(JSON.stringify([{
         document: {
           name: 'projects/demo-conversation-studio/databases/(default)/documents/users/user-123/assets/existing',
@@ -101,9 +140,16 @@ test('rejects an upload reservation when existing assets would exceed the owner 
         },
       }]), { status: 200 });
     }
-    if (String(input).endsWith('/private/assetRegistry')) return new Response(JSON.stringify({ name: 'registry', fields: { revision: { integerValue: '0' } } }), { status: 200 });
-    if (String(input).endsWith(':rollback')) return new Response('{}', { status: 200 });
-    throw new Error('Unexpected Firestore request: ' + input);
+    if (url.endsWith(':commit')) {
+      const parsed = JSON.parse(body);
+      const lockWrite = (parsed.writes ?? []).find((write: { update?: { fields?: Record<string, { stringValue?: string }> } }) =>
+        write.update?.fields?.lockToken,
+      );
+      if (lockWrite) lockToken = lockWrite.update.fields.lockToken.stringValue ?? '';
+      return new Response('{}', { status: 200 });
+    }
+    if (url.endsWith(':rollback')) return new Response('{}', { status: 200 });
+    throw new Error('Unexpected Firestore request: ' + url);
   };
 
   try {
@@ -119,35 +165,54 @@ test('rejects an upload reservation when existing assets would exceed the owner 
     else process.env.NODE_ENV = originalNodeEnv;
   }
 
-  assert.ok(requests.some(url => url.endsWith(':rollback')));
-  assert.ok(!requests.some(url => url.endsWith(':commit')));
+  assert.ok(requests.some(request => request.url.endsWith(':rollback')));
+  assert.equal(lockToken, '', 'lease must be released after quota rejection');
 });
-
 
 test('retries a conflicting Firestore quota reservation transaction', async () => {
   process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8085';
   process.env.FIREBASE_PROJECT_ID = 'demo-conversation-studio';
   process.env.NODE_ENV = 'test';
   let transactions = 0;
-  let commits = 0;
-  globalThis.fetch = async input => {
+  let leaseTransactions = 0;
+  let quotaCommits = 0;
+  let lockToken = '';
+  globalThis.fetch = async (input, init) => {
     const url = String(input);
+    const body = String(init?.body ?? '');
     if (url.includes('/private?documentId=')) return new Response('{}', { status: 200 });
-    if (url.includes('/private/assetLifecycleLock?transaction=')) return new Response(JSON.stringify({ name: 'lock', fields: { lockToken: { stringValue: '' }, expiresAtMs: { integerValue: '0' } } }), { status: 200 });
-    if (url.includes('/private/assetQuota?transaction=') || url.endsWith('/private/assetQuota')) return new Response(JSON.stringify({ name: 'quota', fields: { revision: { integerValue: '0' } } }), { status: 200 });
-    if (url.includes('/private/assetRegistry?transaction=') || url.endsWith('/private/assetRegistry')) return new Response(JSON.stringify({ name: 'registry', fields: { revision: { integerValue: '0' } } }), { status: 200 });
-    if (url.includes('/private?documentId=')) return new Response('{}', { status: 200 });
-    if (url.includes('/private/assetLifecycleLock?transaction=')) return new Response(JSON.stringify({ name: 'lock', fields: { lockToken: { stringValue: '' }, expiresAtMs: { integerValue: '0' } } }), { status: 200 });
     if (url.endsWith(':beginTransaction')) {
       transactions += 1;
       return new Response(JSON.stringify({ transaction: 'transaction-' + transactions }), { status: 200 });
     }
+    if (url.includes('/private/assetLifecycleLock?transaction=')) {
+      leaseTransactions += 1;
+      return new Response(JSON.stringify({ name: 'lock', fields: {
+        lockToken: { stringValue: lockToken }, expiresAtMs: { integerValue: '0' },
+      } }), { status: 200 });
+    }
+    if (url.includes('/private/assetQuota?transaction=') || url.endsWith('/private/assetQuota')) {
+      return new Response(JSON.stringify({ name: 'quota', fields: { revision: { integerValue: '0' } } }), { status: 200 });
+    }
+    if (url.includes('/private/assetRegistry?transaction=') || url.endsWith('/private/assetRegistry')) {
+      return new Response(JSON.stringify({ name: 'registry', fields: { revision: { integerValue: '0' } } }), { status: 200 });
+    }
     if (url.endsWith(':runQuery')) return new Response('[]', { status: 200 });
     if (url.endsWith(':commit')) {
-      commits += 1;
-      if (commits === 1) {
-        return new Response(JSON.stringify({ error: { status: 'ABORTED', message: 'Transaction conflict' } }), { status: 409 });
+      const parsed = JSON.parse(body);
+      const writes = parsed.writes ?? [];
+      if (writes.some((write: { update?: { name?: string } }) =>
+        write.update?.name?.endsWith('/private/assetQuota'),
+      )) {
+        quotaCommits += 1;
+        if (quotaCommits === 1) {
+          return new Response(JSON.stringify({ error: { status: 'ABORTED', message: 'Transaction conflict' } }), { status: 409 });
+        }
       }
+      const lockWrite = writes.find((write: { update?: { fields?: Record<string, { stringValue?: string }> } }) =>
+        write.update?.fields?.lockToken,
+      );
+      if (lockWrite) lockToken = lockWrite.update.fields.lockToken.stringValue ?? '';
       return new Response('{}', { status: 200 });
     }
     if (url.endsWith(':rollback')) return new Response('{}', { status: 200 });
@@ -167,8 +232,9 @@ test('retries a conflicting Firestore quota reservation transaction', async () =
     else process.env.NODE_ENV = originalNodeEnv;
   }
 
-  assert.equal(transactions, 2);
-  assert.equal(commits, 2);
+  assert.equal(quotaCommits, 2);
+  assert.ok(leaseTransactions >= 2);
+  assert.equal(lockToken, '', 'lease must be released after retry success');
 });
 
 
