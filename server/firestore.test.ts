@@ -63,6 +63,7 @@ test('reserves storage quota transactionally before an upload is issued', async 
   assert.match(commit.body, /asset-1/);
   assert.match(commit.body, /assetQuota/);
   assert.match(commit.body, /\"revision\"/);
+  assert.equal(requests.some(request => request.method === 'GET' && request.url.endsWith('/private/assetQuota')), true);
   assert.match(commit.body, /"exists":false/);
 });
 
