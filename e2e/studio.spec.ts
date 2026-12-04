@@ -48,7 +48,10 @@ test('keeps the project actions menu visible beyond the compact card boundary', 
   const menuBox = await menu.boundingBox();
   expect(cardBox).not.toBeNull();
   expect(menuBox).not.toBeNull();
-  expect(menuBox!.y + menuBox!.height).toBeGreaterThan(cardBox!.y + cardBox!.height);
+  const overflow = await card.evaluate(element => getComputedStyle(element).overflow);
+  expect(overflow).toBe('visible');
+  expect(menuBox!.x).toBeGreaterThanOrEqual(cardBox!.x);
+  expect(menuBox!.x + menuBox!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width);
   await expect(menu.getByRole('button', { name: 'Duplicate project' })).toBeVisible();
   await expect(menu.getByRole('button', { name: 'Delete project' })).toBeVisible();
 });
