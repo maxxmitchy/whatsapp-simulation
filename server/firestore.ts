@@ -423,10 +423,9 @@ export async function deletePendingAssetReservation(uid: string, assetId: string
       method: 'POST', body: JSON.stringify({ options: { readWrite: {} } }),
     });
     try {
-      const asset = await firestoreRequest<FirestoreDocument>(path, {
-        method: 'GET',
-        headers: { 'X-Goog-Request-Params': 'transaction=' + encodeURIComponent(started.transaction) },
-      }).catch(error => {
+      const asset = await firestoreRequest<FirestoreDocument>(
+        transactionalDocumentPath(path, started.transaction),
+      ).catch(error => {
         if (error instanceof Error && (error as Error & { status?: number }).status === 404) return null;
         throw error;
       });
@@ -434,17 +433,15 @@ export async function deletePendingAssetReservation(uid: string, assetId: string
         await firestoreRequest(':rollback', { method: 'POST', body: JSON.stringify({ transaction: started.transaction }) }).catch(() => undefined);
         return false;
       }
-      const nextQuota = await firestoreRequest<FirestoreDocument>(userPath(uid) + '/private/assetQuota', {
-        method: 'GET',
-        headers: { 'X-Goog-Request-Params': 'transaction=' + encodeURIComponent(started.transaction) },
-      }).catch(error => {
+      const nextQuota = await firestoreRequest<FirestoreDocument>(
+        transactionalDocumentPath(userPath(uid) + '/private/assetQuota', started.transaction),
+      ).catch(error => {
         if (error instanceof Error && (error as Error & { status?: number }).status === 404) return null;
         throw error;
       });
-      const nextRegistry = await firestoreRequest<FirestoreDocument>(userPath(uid) + '/private/assetRegistry', {
-        method: 'GET',
-        headers: { 'X-Goog-Request-Params': 'transaction=' + encodeURIComponent(started.transaction) },
-      }).catch(error => {
+      const nextRegistry = await firestoreRequest<FirestoreDocument>(
+        transactionalDocumentPath(userPath(uid) + '/private/assetRegistry', started.transaction),
+      ).catch(error => {
         if (error instanceof Error && (error as Error & { status?: number }).status === 404) return null;
         throw error;
       });
