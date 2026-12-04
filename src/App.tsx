@@ -49,7 +49,6 @@ export default function App() {
   const [storageKey, setStorageKey] = useState(LOCAL_PROJECTS_KEY);
   const [activeId, setActiveId] = useState('');
   const [view, setView] = useState<View>('overview');
-  useEffect(() => { if (view === 'editor') void import('./whatsapp.css'); }, [view]);
   const [modal, setModal] = useState<'create' | 'ai' | null>(null);
   const [choice, setChoice] = useState<'blank' | 'template' | 'ai' | 'import'>('blank');
   const [templateKey, setTemplateKey] = useState(Object.keys(TEMPLATES)[0] ?? '');
@@ -140,6 +139,7 @@ export default function App() {
   const phoneRef = useRef<HTMLDivElement>(null);
   const phoneMessagesRef = useRef<HTMLDivElement>(null);
   const [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
+  useEffect(() => { if (view === 'editor') void import('./whatsapp.css'); }, [view]);
   const toastTimer = useRef<number | undefined>(undefined);
   const saveSequence = useRef(0);
   const active = projects.find(project => project.id === activeId);
