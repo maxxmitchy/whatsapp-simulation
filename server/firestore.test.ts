@@ -34,11 +34,9 @@ test('reserves storage quota transactionally before an upload is issued', async 
     });
     if (String(input).includes('/private?documentId=')) return new Response('{}', { status: 200 });
     if (String(input).includes('/private/assetLifecycleLock?transaction=')) return new Response(JSON.stringify({ name: 'lock', fields: { lockToken: { stringValue: '' }, expiresAtMs: { integerValue: '0' } } }), { status: 200 });
-    if (String(input).endsWith('/private/assetQuota')) return new Response(JSON.stringify({ name: 'quota', fields: { revision: { integerValue: '0' } } }), { status: 200 });
-    if (String(input).endsWith('/private/assetRegistry')) return new Response(JSON.stringify({ name: 'registry', fields: { revision: { integerValue: '0' } } }), { status: 200 });
-    if (String(input).includes('/private?documentId=assetLifecycleLock')) return new Response('{}', { status: 200 });
-    if (String(input).includes('/private/assetLifecycleLock?transaction=')) return new Response(JSON.stringify({ name: 'lock', fields: { lockToken: { stringValue: '' }, expiresAtMs: { integerValue: '0' } } }), { status: 200 });
-    if (String(input).endsWith(':beginTransaction')) {
+    if (String(input).includes('/private/assetQuota?transaction=') || String(input).endsWith('/private/assetQuota')) return new Response(JSON.stringify({ name: 'quota', fields: { revision: { integerValue: '0' } } }), { status: 200 });
+    if (String(input).includes('/private/assetRegistry?transaction=') || String(input).endsWith('/private/assetRegistry')) return new Response(JSON.stringify({ name: 'registry', fields: { revision: { integerValue: '0' } } }), { status: 200 });
+        if (String(input).endsWith(':beginTransaction')) {
       return new Response(JSON.stringify({ transaction: 'transaction-1' }), { status: 200 });
     }
     if (String(input).endsWith(':runQuery')) return new Response('[]', { status: 200 });
@@ -80,8 +78,10 @@ test('rejects an upload reservation when existing assets would exceed the owner 
   const requests: string[] = [];
   globalThis.fetch = async input => {
     requests.push(String(input));
+    if (String(input).includes('/private?documentId=')) return new Response('{}', { status: 200 });
+    if (String(input).includes('/private/assetLifecycleLock?transaction=')) return new Response(JSON.stringify({ name: 'lock', fields: { lockToken: { stringValue: '' }, expiresAtMs: { integerValue: '0' } } }), { status: 200 });
     if (String(input).endsWith('/private/assetQuota')) return new Response(JSON.stringify({ name: 'quota', fields: { revision: { integerValue: '0' } } }), { status: 200 });
-    if (String(input).endsWith('/private/assetRegistry')) return new Response(JSON.stringify({ name: 'registry', fields: { revision: { integerValue: '0' } } }), { status: 200 });
+    if (String(input).includes('/private/assetRegistry?transaction=') || String(input).endsWith('/private/assetRegistry')) return new Response(JSON.stringify({ name: 'registry', fields: { revision: { integerValue: '0' } } }), { status: 200 });
     if (String(input).endsWith(':beginTransaction')) {
       return new Response(JSON.stringify({ transaction: 'transaction-2' }), { status: 200 });
     }
@@ -132,8 +132,10 @@ test('retries a conflicting Firestore quota reservation transaction', async () =
   let commits = 0;
   globalThis.fetch = async input => {
     const url = String(input);
-    if (url.endsWith('/private/assetQuota')) return new Response(JSON.stringify({ name: 'quota', fields: { revision: { integerValue: '0' } } }), { status: 200 });
-    if (url.endsWith('/private/assetRegistry')) return new Response(JSON.stringify({ name: 'registry', fields: { revision: { integerValue: '0' } } }), { status: 200 });
+    if (url.includes('/private?documentId=')) return new Response('{}', { status: 200 });
+    if (url.includes('/private/assetLifecycleLock?transaction=')) return new Response(JSON.stringify({ name: 'lock', fields: { lockToken: { stringValue: '' }, expiresAtMs: { integerValue: '0' } } }), { status: 200 });
+    if (url.includes('/private/assetQuota?transaction=') || url.endsWith('/private/assetQuota')) return new Response(JSON.stringify({ name: 'quota', fields: { revision: { integerValue: '0' } } }), { status: 200 });
+    if (url.includes('/private/assetRegistry?transaction=') || url.endsWith('/private/assetRegistry')) return new Response(JSON.stringify({ name: 'registry', fields: { revision: { integerValue: '0' } } }), { status: 200 });
     if (url.includes('/private?documentId=')) return new Response('{}', { status: 200 });
     if (url.includes('/private/assetLifecycleLock?transaction=')) return new Response(JSON.stringify({ name: 'lock', fields: { lockToken: { stringValue: '' }, expiresAtMs: { integerValue: '0' } } }), { status: 200 });
     if (url.endsWith(':beginTransaction')) {
