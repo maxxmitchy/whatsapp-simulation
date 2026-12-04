@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, Check, CheckCheck, Download, FileImage, Film, FolderOpen, ImagePlus, FileText, LayoutDashboard, Menu, MessageCircle, Mic, MoreHorizontal, Pause, Play, Plus, RotateCcw, Search, Send, Settings2, Smile, Sparkles, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Camera, Check, CheckCheck, Download, FileImage, Film, FolderOpen, ImagePlus, FileText, LayoutDashboard, Menu, MessageCircle, Mic, MoreHorizontal, Pause, Paperclip, Phone, Play, Plus, RotateCcw, Search, Send, Settings2, Smile, Sparkles, Trash2, Users, Video, X } from 'lucide-react';
 import { useChat } from './lib/useChat';
 import type { ChatState, Message } from './types';
 import { ChatStateSchema } from './lib/projectSchema';
@@ -58,6 +58,8 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [prompt, setPrompt] = useState('');
   const [playing, setPlaying] = useState(false);
+  const [phoneScreen, setPhoneScreen] = useState<'chat' | 'home'>('chat');
+  const [chatFilter, setChatFilter] = useState<'All' | 'Unread' | 'Groups'>('All');
   const [visibleCount, setVisibleCount] = useState(5);
   const [speed, setSpeed] = useState(1);
   const [mobileNav, setMobileNav] = useState(false);
@@ -402,12 +404,16 @@ export default function App() {
 
   useEffect(() => {
     if (!playing) return;
-    if (visibleCount >= chat.state.messages.length) { setPlaying(false); return; }
+    if (visibleCount >= chat.state.messages.length) {
+      setPlaying(false);
+      setPhoneScreen('home');
+      return;
+    }
     const currentEntry = timeline[visibleCount];
     if (!currentEntry) { setPlaying(false); return; }
     const timer = window.setTimeout(() => setVisibleCount(count => Math.min(count + 1, timeline.length)), currentEntry.holdMs);
     return () => window.clearTimeout(timer);
-  }, [playing, visibleCount, timeline]);
+  }, [playing, visibleCount, timeline, chat.state.messages.length]);
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
   const openProject = (project: Project) => {
@@ -497,14 +503,29 @@ export default function App() {
     if (!file) return;
     if (!selected) { notify('Select a message before attaching an image.'); return; }
     if (!firebaseSession) {
-      setAuthError('Sign in to upload images to your private R2 media library.');
-      setAuthOpen(true);
+      if (!file.type.startsWith('image/')) { notify('Choose an image file.'); return; }
+      if (file.size > 3 * 1024 * 1024) { notify('For local preview, choose an image under 3 MB. Sign in for larger private uploads.'); return; }
+      setUploadBusy(true);
+      try {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Could not read this image.'));
+          reader.onerror = () => reject(new Error('Could not read this image.'));
+          reader.readAsDataURL(file);
+        });
+        updateSelected({ imageUrl: dataUrl, text: selected.text || 'Photo' });
+        notify('Image added to this local conversation.');
+      } catch (error) {
+        notify(error instanceof Error ? error.message : 'Image upload failed.');
+      } finally {
+        setUploadBusy(false);
+      }
       return;
     }
     setUploadBusy(true);
     try {
       const objectKey = await uploadImageToR2(file, firebaseSession);
-      updateSelected({ imageUrl: objectKey });
+      updateSelected({ imageUrl: objectKey, text: selected.text || 'Photo' });
       notify('Image uploaded securely to your media library.');
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Image upload failed.');
@@ -1030,7 +1051,7 @@ export default function App() {
               <div className="field"><label htmlFor="message-delay">MESSAGE DELAY · {(selected.delayMs / 1000).toFixed(1)}s</label><input id="message-delay" type="range" min="1000" max="12000" step="500" value={selected.delayMs} onChange={event => updateSelected({ delayMs: Number(event.target.value) })}/></div>
             </div>}
           </div></section>
-          <section className="preview-column"><div className="preview-label"><div><b>Live preview</b><span>Updates as you edit</span></div><span className="live-dot">● LIVE</span></div><div className="phone-stage"><div className={`phone platform-${chat.state.config.platform}`} ref={phoneRef}><div className="phone-top"><div className="notch"/></div><div className="chat-head"><div className="contact" style={{ background: personB.avatarColor }}>{initials(personB.name)}</div><div><b>{personB.name}</b><small>online</small></div><div className="chat-head-actions">⌕　⋮</div></div><div className="chat-body" ref={phoneMessagesRef}><div className="chat-date">TODAY</div>{shown.map(message => {
+          <section className="preview-column"><div className="preview-label"><div><b>Live preview</b><span>Updates as you edit</span></div><span className="live-dot">● LIVE</span></div><div className="phone-stage"><div className={`phone platform-${chat.state.config.platform}`} ref={phoneRef}><div className="phone-top"><span>5:37</span><span className="phone-status-icons">▣ ▮ ▴ ●</span></div>{phoneScreen === 'home' ? <><div className="wa-home-head"><b>WhatsApp</b><div><Camera size={15}/><Search size={16}/><MoreHorizontal size={17}/></div></div><div className="wa-tabs"><span className="active">Chats <i>{chat.state.messages.length || 1}</i></span><span>Updates</span><span>Calls</span></div><div className="wa-search"><Search size={12}/> Search or ask Meta AI</div><div className="wa-filters">{(['All','Unread','Groups'] as const).map(filter => <button key={filter} className={chatFilter === filter ? 'active' : ''} onClick={() => setChatFilter(filter)}>{filter}</button>)}</div><div className="wa-chat-list"><button className="wa-chat-row active" onClick={() => { setPhoneScreen('chat'); setVisibleCount(chat.state.messages.length); }}><span className="wa-avatar" style={{background:personB.avatarColor}}>{initials(personB.name)}</span><span className="wa-chat-copy"><b>{personB.name}</b><small>{chat.state.messages.at(-1)?.text || 'Tap to open this conversation'}</small></span><span className="wa-chat-meta"><small>{chat.state.messages.at(-1)?.timestamp || 'Now'}</small><i>{chat.state.messages.length || ''}</i></span></button>{projects.filter(project => project.id !== activeId).slice(0,7).map(project => <button className="wa-chat-row" key={project.id} onClick={() => { openProject(project); setPhoneScreen('chat'); }}><span className="wa-avatar" style={{background:project.state.config.personB.avatarColor}}>{initials(project.state.config.personB.name)}</span><span className="wa-chat-copy"><b>{project.state.config.personB.name}</b><small>{project.state.messages.at(-1)?.text || project.title}</small></span><span className="wa-chat-meta"><small>{project.state.messages.at(-1)?.timestamp || dateLabel(project.updatedAt)}</small></span></button>)}</div><div className="wa-bottom-nav"><span className="active">◉<small>Chats</small></span><span>◌<small>Updates</small></span><span><Users size={14}/><small>Communities</small></span><span>☎<small>Calls</small></span></div></> : <><div className="chat-head"><button className="wa-back" aria-label="Back to chats" onClick={() => { setPlaying(false); setPhoneScreen('home'); }}><ArrowLeft size={18}/></button><div className="contact" style={{ background: personB.avatarColor }}>{initials(personB.name)}</div><div className="wa-contact-copy"><b>{personB.name}</b><small>online</small></div><div className="chat-head-actions"><Video size={17}/><Phone size={16}/><MoreHorizontal size={17}/></div></div><div className="chat-body" ref={phoneMessagesRef}><div className="chat-date">TODAY</div>{shown.map(message => {
                 const imageSource = message.imageUrl ? (message.imageUrl.startsWith('users/') ? assetUrls[message.imageUrl] : message.imageUrl) : undefined;
                 const audioSource = message.audioUrl ? (message.audioUrl.startsWith('users/') ? assetUrls[message.audioUrl] : message.audioUrl) : undefined;
                 return <div key={message.id} className={`chat-bubble ${message.sender === 'A' ? 'mine' : 'theirs'}`}>
@@ -1046,8 +1067,8 @@ export default function App() {
                   {message.reaction && <span className="chat-reaction">{message.reaction}</span>}
                   <small>{message.duration ? message.duration + 's · ' : ''}{message.timestamp} {message.sender === 'A' ? <CheckCheck size={9}/> : null}</small>
                 </div>;
-              })}{!chat.state.messages.length && <div className="phone-empty">Your conversation will appear here as you create it.</div>}</div><div className="chat-input"><span>Message</span><i><Send size={10}/></i></div></div></div>
-            <div className="preview-controls"><button onClick={() => { setPlaying(false); setVisibleCount(0); notify('Preview restarted'); }}><RotateCcw size={13}/> Restart</button><button className="play" onClick={() => { if (!playing) { if (visibleCount >= chat.state.messages.length) setVisibleCount(0); setPlaying(true); } else setPlaying(false); }}>{playing ? <Pause size={13}/> : <Play size={13}/>} {playing ? 'Pause' : 'Preview'}</button><button onClick={() => setSpeed(current => current === 1 ? 1.5 : current === 1.5 ? 2 : 1)}>{speed}×</button></div><div className="preview-foot"><span>Preview · {chat.state.messages.length} messages</span><span>Simulation mode</span></div>
+              })}{!chat.state.messages.length && <div className="phone-empty">Your conversation will appear here as you create it.</div>}</div><div className="chat-input"><button aria-label="Attach image from device" title="Attach image from device" onClick={() => imageInputRef.current?.click()} disabled={uploadBusy}><Paperclip size={15}/></button><span>Type a message</span><button aria-label="Open camera or image picker" title="Add a photo" onClick={() => imageInputRef.current?.click()} disabled={uploadBusy}><Camera size={16}/></button><i><Mic size={15}/></i></div></>}</div></div>
+            <div className="preview-controls"><button onClick={() => { setPlaying(false); setPhoneScreen('chat'); setVisibleCount(0); notify('Preview restarted'); }}><RotateCcw size={13}/> Restart</button><button className="play" onClick={() => { if (!playing) { if (visibleCount >= chat.state.messages.length) { setVisibleCount(0); setPhoneScreen('chat'); } else setPhoneScreen('chat'); setPlaying(true); } else setPlaying(false); }}>{playing ? <Pause size={13}/> : <Play size={13}/>} {playing ? 'Pause' : 'Preview'}</button><button onClick={() => setSpeed(current => current === 1 ? 1.5 : current === 1.5 ? 2 : 1)}>{speed}×</button><button onClick={() => { setPlaying(false); setPhoneScreen(phoneScreen === 'chat' ? 'home' : 'chat'); }}>{phoneScreen === 'chat' ? 'Chats' : 'Open chat'}</button></div><div className="preview-foot"><span>Preview · {chat.state.messages.length} messages</span><span>Simulation mode</span></div>
           </section>
           <section className="panel right-panel"><div className="panel-head"><div><b>Story settings</b><small>Shape the look and feel</small></div><Settings2 size={16}/></div><div className="panel-content">
             <div><div className="section-head compact"><h2>Participants</h2><span>2 people</span></div>
