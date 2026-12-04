@@ -250,7 +250,7 @@ app.post('/api/assets/reconcile', requireFirebaseUser, async (req: Authenticated
   }
   try {
     const references = new Set(parsed.data.objectKeys);
-    await withAssetRegistryLock(async () => {
+    await withAssetRegistryLock(userId, async () => {
       await createAssetReferenceClaim(userId, parsed.data.projectId, [...references]);
       const assets = await listAssets(userId);
       for (const asset of assets) {
@@ -346,7 +346,7 @@ async function cleanupAbandonedAssets() {
         continue;
       }
 
-      const cleaned = await withAssetRegistryLock(async () => {
+      const cleaned = await withAssetRegistryLock(userId, async () => {
         const current = await getAsset(ownerUid, asset.id);
         if (!current || current.status !== 'pending') return false;
         const finalClaims = await listAssetReferenceClaims(ownerUid);
@@ -406,7 +406,7 @@ app.delete('/api/assets/:assetId', requireFirebaseUser, async (req: Authenticate
   try {
     const asset = await getAsset(userId, assetId);
     if (!asset) { res.sendStatus(204); return; }
-    const outcome = await withAssetRegistryLock(async () => {
+    const outcome = await withAssetRegistryLock(userId, async (): Promise<{ deleted: boolean; inUse: boolean; projectCount?: number }> => {
       const current = await getAsset(userId, assetId);
       if (!current) return { deleted: true, inUse: false };
       const [projects, claims] = await Promise.all([
