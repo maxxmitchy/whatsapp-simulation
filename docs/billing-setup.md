@@ -10,7 +10,7 @@ Configure these as server-side Cloud Run secrets/environment variables:
 
 - `TRANSACTPAY_PUBLIC_KEY`: used to create the hosted checkout link.
 - `TRANSACTPAY_SECRET_KEY`: used by the server to verify an order.
-- `TRANSACTPAY_API_BASE_URL`: the API host for the selected merchant environment. Use the matching Test or Live credentials.
+- `TRANSACTPAY_API_BASE_URL`: explicitly set the API host for the selected merchant environment. The API reference exposes `https://payment-api-service.dev.transactpay.ai` as its test server; use the exact host assigned for your merchant's Test or Live keys. The application refuses to guess this value.
 - `APP_PUBLIC_URL`: the public HTTPS origin of this application.
 - `ALLOWED_ORIGINS`: comma-separated trusted browser origins.
 

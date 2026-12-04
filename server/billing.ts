@@ -25,7 +25,8 @@ export type VerifiedOrder = {
 type ProviderResponse = Record<string, unknown>;
 
 function providerBaseUrl(): string {
-  const value = process.env.TRANSACTPAY_API_BASE_URL ?? 'https://payment-api-service.transactpay.ai';
+  const value = process.env.TRANSACTPAY_API_BASE_URL;
+  if (!value) throw new Error('TRANSACTPAY_API_BASE_URL_NOT_CONFIGURED');
   const url = new URL(value);
   if (url.protocol !== 'https:' || !/(^|\.)transactpay\.ai$/i.test(url.hostname)) {
     throw new Error('TRANSACTPAY_BASE_URL_INVALID');
