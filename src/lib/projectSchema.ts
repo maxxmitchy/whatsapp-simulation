@@ -26,6 +26,7 @@ const messageSchema = z.object({
   isRead: z.boolean(),
   delayMs: z.number().int().min(0).max(60_000),
   reaction: z.string().max(32).optional(),
+  sceneBreakAfter: z.boolean().optional(),
 });
 
 export const ChatStateSchema = z.object({
