@@ -44,12 +44,12 @@ function drawExportFrame(source: HTMLCanvasElement, canvas: HTMLCanvasElement, c
 
 export default function App() {
   const chat = useChat();
-  useEffect(() => { if (view === 'editor') void import('./whatsapp.css'); }, [view]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [localWorkspaceProjects, setLocalWorkspaceProjects] = useState<Project[]>([]);
   const [storageKey, setStorageKey] = useState(LOCAL_PROJECTS_KEY);
   const [activeId, setActiveId] = useState('');
   const [view, setView] = useState<View>('overview');
+  useEffect(() => { if (view === 'editor') void import('./whatsapp.css'); }, [view]);
   const [modal, setModal] = useState<'create' | 'ai' | null>(null);
   const [choice, setChoice] = useState<'blank' | 'template' | 'ai' | 'import'>('blank');
   const [templateKey, setTemplateKey] = useState(Object.keys(TEMPLATES)[0] ?? '');
