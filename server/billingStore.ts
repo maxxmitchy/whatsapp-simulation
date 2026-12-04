@@ -25,7 +25,7 @@ export type BillingEntitlement = {
   updatedAt: string;
 };
 
-type FirestoreDocument = { name: string; fields?: Record<string, Record<string, unknown>> };
+type FirestoreDocument = { name: string; updateTime?: string; fields?: Record<string, Record<string, unknown>> };
 const auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/datastore'] });
 
 function projectId() {
@@ -66,6 +66,24 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 const orderPath = (reference: string) => '/billingOrders/' + encodeURIComponent(reference);
 const entitlementPath = (uid: string) => '/users/' + encodeURIComponent(uid) + '/private/billingEntitlement';
 const ledgerPath = (uid: string, id: string) => '/users/' + encodeURIComponent(uid) + '/private/billingLedger_' + encodeURIComponent(id);
+
+
+const emulatorBillingLocks = new Map<string, Promise<void>>();
+function isBillingEmulatorTest(): boolean {
+  return process.env.NODE_ENV === 'test' && process.env.FIRESTORE_EMULATOR_TRANSACTION_FALLBACK === 'true' && Boolean(process.env.FIRESTORE_EMULATOR_HOST);
+}
+async function withBillingEmulatorLock<T>(uid: string, operation: () => Promise<T>): Promise<T> {
+  const previous = emulatorBillingLocks.get(uid) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>(resolve => { release = resolve; });
+  emulatorBillingLocks.set(uid, current);
+  await previous;
+  try { return await operation(); }
+  finally { release(); if (emulatorBillingLocks.get(uid) === current) emulatorBillingLocks.delete(uid); }
+}
+function documentResourceName(path: string): string {
+  return 'projects/' + projectId() + '/databases/(default)/documents' + path;
+}
 
 function stringField(fields: Record<string, Record<string, unknown>> | undefined, key: string): string | undefined {
   const value = fields?.[key]?.stringValue ?? fields?.[key]?.timestampValue;
@@ -163,7 +181,49 @@ export async function getBillingEntitlement(uid: string): Promise<BillingEntitle
   };
 }
 
+
+async function grantBillingOrderInEmulator(reference: string, paymentReference?: string): Promise<{ granted: boolean; creditsBalance: number }> {
+  const initialOrder = await getBillingOrder(reference);
+  if (!initialOrder) throw new Error('BILLING_ORDER_NOT_FOUND');
+  return withBillingEmulatorLock(initialOrder.ownerUid, async () => {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const orderDoc = await getDocument(orderPath(reference));
+      const order = orderDoc ? decodeOrder(orderDoc) : null;
+      if (!order || !orderDoc) throw new Error('BILLING_ORDER_NOT_FOUND');
+      if (order.status === 'paid') return { granted: false, creditsBalance: (await getBillingEntitlement(order.ownerUid)).creditsBalance };
+      if (order.status !== 'pending') throw new Error('BILLING_ORDER_NOT_PAYABLE');
+      const entitlementDoc = await getDocument(entitlementPath(order.ownerUid));
+      const previousBalance = numberField(entitlementDoc?.fields, 'creditsBalance');
+      const creditsBalance = previousBalance + order.credits;
+      const now = new Date();
+      const previousUntil = stringField(entitlementDoc?.fields, 'activeUntil');
+      const previousUntilMs = previousUntil ? Date.parse(previousUntil) : 0;
+      const durationDays = order.durationDays ?? 0;
+      const activeUntil = durationDays ? new Date(Math.max(now.getTime(), Number.isFinite(previousUntilMs) ? previousUntilMs : 0) + durationDays * 86_400_000).toISOString() : undefined;
+      const updatedOrder = { ...order, status: 'paid' as const, paymentReference, verifiedAt: now.toISOString(), updatedAt: now.toISOString() };
+      const entitlementFields: Record<string, unknown> = { creditsBalance: { integerValue: String(creditsBalance) }, activePlanId: { stringValue: order.planId }, updatedAt: { timestampValue: now.toISOString() } };
+      if (activeUntil) entitlementFields.activeUntil = { timestampValue: activeUntil };
+      else if (previousUntil && Number.isFinite(previousUntilMs) && previousUntilMs <= now.getTime()) entitlementFields.activeUntil = { nullValue: 'NULL_VALUE' };
+      const ledgerId = 'purchase_' + reference;
+      const writes: Array<Record<string, unknown>> = [
+        { update: { name: documentResourceName(orderPath(reference)), fields: encodeOrder(updatedOrder) }, updateMask: { fieldPaths: Object.keys(encodeOrder(updatedOrder)) }, currentDocument: orderDoc.updateTime ? { updateTime: orderDoc.updateTime } : { exists: true } },
+        { update: { name: documentResourceName(entitlementPath(order.ownerUid)), fields: entitlementFields }, updateMask: { fieldPaths: Object.keys(entitlementFields) }, ...(!entitlementDoc ? { currentDocument: { exists: false } } : entitlementDoc.updateTime ? { currentDocument: { updateTime: entitlementDoc.updateTime } } : {}) },
+        { update: { name: documentResourceName(ledgerPath(order.ownerUid, ledgerId)), fields: { id: { stringValue: ledgerId }, type: { stringValue: 'purchase' }, reference: { stringValue: reference }, amount: { integerValue: String(order.credits) }, createdAt: { timestampValue: now.toISOString() } } }, currentDocument: { exists: false } },
+      ];
+      try {
+        await request(':commit', { method: 'POST', body: JSON.stringify({ writes }) });
+        return { granted: true, creditsBalance };
+      } catch (error) {
+        if (error instanceof Error && (error as Error & { status?: number }).status === 409 && attempt < 3) continue;
+        throw error;
+      }
+    }
+    throw new Error('BILLING_TRANSACTION_CONFLICT');
+  });
+}
+
 export async function grantVerifiedBillingOrder(reference: string, paymentReference?: string): Promise<{ granted: boolean; creditsBalance: number }> {
+  if (isBillingEmulatorTest()) return grantBillingOrderInEmulator(reference, paymentReference);
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const transaction = await beginTransaction();
     try {
@@ -228,7 +288,30 @@ export async function grantVerifiedBillingOrder(reference: string, paymentRefere
   throw new Error('BILLING_TRANSACTION_CONFLICT');
 }
 
+
+async function consumeBillingCreditInEmulator(uid: string, reason: string): Promise<{ allowed: boolean; creditsBalance: number; ledgerId?: string }> {
+  return withBillingEmulatorLock(uid, async () => {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const entitlementDoc = await getDocument(entitlementPath(uid));
+      const balance = numberField(entitlementDoc?.fields, 'creditsBalance');
+      const activeUntil = stringField(entitlementDoc?.fields, 'activeUntil');
+      if (balance < 1 || Boolean(activeUntil && Date.parse(activeUntil) <= Date.now())) return { allowed: false, creditsBalance: Math.max(0, balance) };
+      const now = new Date().toISOString();
+      const ledgerId = 'usage_' + randomUUID();
+      const entitlementFields = { creditsBalance: { integerValue: String(balance - 1) }, updatedAt: { timestampValue: now } };
+      const writes: Array<Record<string, unknown>> = [
+        { update: { name: documentResourceName(entitlementPath(uid)), fields: entitlementFields }, updateMask: { fieldPaths: Object.keys(entitlementFields) }, ...(entitlementDoc?.updateTime ? { currentDocument: { updateTime: entitlementDoc.updateTime } } : { currentDocument: { exists: false } }) },
+        { update: { name: documentResourceName(ledgerPath(uid, ledgerId)), fields: { id: { stringValue: ledgerId }, type: { stringValue: 'usage' }, reason: { stringValue: reason.slice(0, 80) }, amount: { integerValue: '-1' }, createdAt: { timestampValue: now }, refunded: { booleanValue: false } } }, currentDocument: { exists: false } },
+      ];
+      try { await request(':commit', { method: 'POST', body: JSON.stringify({ writes }) }); return { allowed: true, creditsBalance: balance - 1, ledgerId }; }
+      catch (error) { if (error instanceof Error && (error as Error & { status?: number }).status === 409 && attempt < 3) continue; throw error; }
+    }
+    throw new Error('BILLING_TRANSACTION_CONFLICT');
+  });
+}
+
 export async function consumeBillingCredit(uid: string, reason: string): Promise<{ allowed: boolean; creditsBalance: number; ledgerId?: string }> {
+  if (isBillingEmulatorTest()) return consumeBillingCreditInEmulator(uid, reason);
   const transaction = await beginTransaction();
   try {
     const entitlementDoc = await getDocument(entitlementPath(uid), transaction);
@@ -260,7 +343,31 @@ export async function consumeBillingCredit(uid: string, reason: string): Promise
   }
 }
 
+
+async function refundBillingCreditInEmulator(uid: string, ledgerId: string): Promise<boolean> {
+  return withBillingEmulatorLock(uid, async () => {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const ledgerDoc = await getDocument(ledgerPath(uid, ledgerId));
+      if (!ledgerDoc || stringField(ledgerDoc.fields, 'type') !== 'usage') throw new Error('BILLING_USAGE_LEDGER_NOT_FOUND');
+      if (ledgerDoc.fields?.refunded?.booleanValue === true) return false;
+      const entitlementDoc = await getDocument(entitlementPath(uid));
+      const balance = numberField(entitlementDoc?.fields, 'creditsBalance');
+      const now = new Date().toISOString();
+      const entitlementFields = { creditsBalance: { integerValue: String(balance + 1) }, updatedAt: { timestampValue: now } };
+      const ledgerFields = { refunded: { booleanValue: true }, refundedAt: { timestampValue: now } };
+      const writes: Array<Record<string, unknown>> = [
+        { update: { name: documentResourceName(entitlementPath(uid)), fields: entitlementFields }, updateMask: { fieldPaths: Object.keys(entitlementFields) }, ...(entitlementDoc?.updateTime ? { currentDocument: { updateTime: entitlementDoc.updateTime } } : { currentDocument: { exists: false } }) },
+        { update: { name: documentResourceName(ledgerPath(uid, ledgerId)), fields: ledgerFields }, updateMask: { fieldPaths: Object.keys(ledgerFields) }, ...(ledgerDoc.updateTime ? { currentDocument: { updateTime: ledgerDoc.updateTime } } : { currentDocument: { exists: true } }) },
+      ];
+      try { await request(':commit', { method: 'POST', body: JSON.stringify({ writes }) }); return true; }
+      catch (error) { if (error instanceof Error && (error as Error & { status?: number }).status === 409 && attempt < 3) continue; throw error; }
+    }
+    throw new Error('BILLING_TRANSACTION_CONFLICT');
+  });
+}
+
 export async function refundBillingCredit(uid: string, ledgerId: string): Promise<boolean> {
+  if (isBillingEmulatorTest()) return refundBillingCreditInEmulator(uid, ledgerId);
   const transaction = await beginTransaction();
   try {
     const ledgerDocument = await getDocument(ledgerPath(uid, ledgerId), transaction);
