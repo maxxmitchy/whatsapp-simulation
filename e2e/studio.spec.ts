@@ -586,3 +586,21 @@ test('attaches an image from the device picker without requiring cloud sign-in',
   await expect(page.locator('.phone .chat-image')).toBeVisible();
   await expect(page.locator('.phone .chat-image')).toHaveAttribute('src', /^data:image\/png;base64,/);
 });
+
+
+test('attaches a video from the device picker without requiring cloud sign-in', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: /Add a message/ }).click();
+
+  await page.locator('input[type="file"][accept*="video/mp4"]').setInputFiles({
+    name: 'phone-video.mp4',
+    mimeType: 'video/mp4',
+    buffer: Buffer.from('0000ftypisom00000000'),
+  });
+
+  await expect(page.locator('.phone .chat-video')).toBeVisible();
+  await expect(page.locator('.phone .chat-video')).toHaveAttribute('src', /^data:video\/mp4;base64,/);
+});
