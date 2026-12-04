@@ -9,8 +9,10 @@ import { ChatStateSchema } from '../src/lib/projectSchema';
 import { createR2PresignedUrl, deleteR2Object, inspectR2Object } from './r2';
 import { withAssetRegistryLock, createAssetId, createAssetReferenceClaim, createAssetReservation, deleteAssetRecord, deleteAssetReferenceClaim, deletePendingAssetReservation, getAsset, listAllAssets, listAssetReferenceClaims, listAssets, listProjectPayloads, saveAsset, type AssetRecord } from './firestore';
 import { isValidMediaSignature } from './mediaValidation';
+import { createOrderReference, createTransactPayPaymentLink, getBillingPlans, isPaymentMatch, verifyTransactPayOrder } from './billing';
+import { createBillingOrder, getBillingEntitlement, getBillingOrder, grantVerifiedBillingOrder, updateBillingOrder } from './billingStore';
 
-type AuthenticatedRequest = Request & { userId?: string };
+type AuthenticatedRequest = Request & { userId?: string; email?: string };
 type FirebaseCerts = { keys: Record<string, string>; expiresAt: number };
 
 const app = express();
@@ -97,11 +99,12 @@ async function requireFirebaseUser(req: AuthenticatedRequest, res: Response, nex
       // Signature bypass is permitted only for a local Auth Emulator process.
       const payloadPart = token.split('.')[1];
       if (!payloadPart) throw new Error('Malformed emulator token');
-      const payload = JSON.parse(Buffer.from(payloadPart, 'base64url').toString('utf8')) as { sub?: string; aud?: string; iss?: string; exp?: number };
+      const payload = JSON.parse(Buffer.from(payloadPart, 'base64url').toString('utf8')) as { sub?: string; aud?: string; iss?: string; exp?: number; email?: string };
       if (!payload.sub || payload.aud !== projectId || payload.iss !== `https://securetoken.google.com/${projectId}` || !payload.exp || payload.exp <= Date.now() / 1000) {
         res.status(401).json({ error: 'INVALID_EMULATOR_TOKEN' }); return;
       }
       req.userId = payload.sub;
+      req.email = typeof payload.email === 'string' ? payload.email : undefined;
       next(); return;
     } catch {
       res.status(401).json({ error: 'INVALID_EMULATOR_TOKEN' }); return;
@@ -121,6 +124,7 @@ async function requireFirebaseUser(req: AuthenticatedRequest, res: Response, nex
       res.status(401).json({ error: 'INVALID_ID_TOKEN' }); return;
     }
     req.userId = payload.sub;
+    req.email = typeof payload.email === 'string' ? payload.email : undefined;
     next(); return;
   } catch {
     res.status(401).json({ error: 'INVALID_ID_TOKEN' }); return;
@@ -446,6 +450,81 @@ app.delete('/api/assets/:assetId', requireFirebaseUser, async (req: Authenticate
   } catch {
     res.status(503).json({ error: 'ASSET_LIFECYCLE_UNAVAILABLE', message: 'The asset could not be safely deleted. Please retry.' });
   }
+});
+
+const checkoutSchema = z.object({
+  planId: z.string().trim().min(2).max(40),
+  firstName: z.string().trim().min(1).max(80),
+  lastName: z.string().trim().min(1).max(80),
+  mobile: z.string().trim().regex(/^\+?[0-9]{10,15}$/),
+}).strict();
+
+async function reconcileBillingOrder(reference: string) {
+  const order = await getBillingOrder(reference);
+  if (!order) return { found: false as const };
+  if (order.status === 'paid') return { found: true as const, status: 'paid', creditsBalance: (await getBillingEntitlement(order.ownerUid)).creditsBalance };
+  if (order.status !== 'pending') return { found: true as const, status: order.status };
+  const verified = await verifyTransactPayOrder(reference);
+  if (verified.status === 'successful') {
+    if (!isPaymentMatch(order, verified)) throw new Error('BILLING_VERIFIED_PAYMENT_MISMATCH');
+    return { found: true as const, status: 'paid', ...(await grantVerifiedBillingOrder(reference, verified.paymentReference)) };
+  }
+  if (verified.status === 'failed' || verified.status === 'reversed') await updateBillingOrder(reference, { status: verified.status });
+  return { found: true as const, status: verified.status };
+}
+
+app.get('/api/billing/catalog', requireFirebaseUser, (_req: AuthenticatedRequest, res: Response): void => {
+  try { const plans = getBillingPlans().map(({ id, name, description, amountMinor, credits, durationDays }) => ({ id, name, description, amountMinor, currency: 'NGN', credits, ...(durationDays ? { durationDays } : {}) })); res.status(200).json({ currency: 'NGN', plans }); }
+  catch { res.status(503).json({ error: 'BILLING_CATALOG_NOT_CONFIGURED', message: 'Available plans are being configured.' }); }
+});
+
+app.get('/api/billing/entitlement', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  if (!req.userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
+  try { res.status(200).json({ ...(await getBillingEntitlement(req.userId)), currency: 'NGN' }); }
+  catch { res.status(503).json({ error: 'BILLING_UNAVAILABLE', message: 'Your account balance is temporarily unavailable.' }); }
+});
+
+app.post('/api/billing/checkout', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  const parsed = checkoutSchema.safeParse(req.body);
+  if (!parsed.success || !req.userId || !req.email) { res.status(400).json({ error: 'INVALID_CHECKOUT', message: 'Sign in with an email account and provide your first name, last name and mobile number.' }); return; }
+  let plan;
+  try { plan = getBillingPlans().find(item => item.id === parsed.data.planId); }
+  catch { res.status(503).json({ error: 'BILLING_CATALOG_NOT_CONFIGURED' }); return; }
+  if (!plan) { res.status(404).json({ error: 'BILLING_PLAN_NOT_FOUND' }); return; }
+  const origin = req.headers.origin && allowedOrigins.has(req.headers.origin) ? req.headers.origin : process.env.APP_PUBLIC_URL;
+  if (!origin) { res.status(503).json({ error: 'BILLING_RETURN_URL_NOT_CONFIGURED' }); return; }
+  try {
+    const reference = createOrderReference(); const now = new Date().toISOString();
+    await createBillingOrder({ reference, ownerUid: req.userId, planId: plan.id, amountMinor: plan.amountMinor, currency: 'NGN', credits: plan.credits, ...(plan.durationDays ? { durationDays: plan.durationDays } : {}), status: 'pending', createdAt: now, updatedAt: now });
+    try {
+      const returnUrl = new URL('/billing/return', origin); returnUrl.searchParams.set('reference', reference);
+      const checkout = await createTransactPayPaymentLink({ reference, amountMinor: plan.amountMinor, description: plan.name, email: req.email, firstName: parsed.data.firstName, lastName: parsed.data.lastName, mobile: parsed.data.mobile, redirectUrl: returnUrl.toString() });
+      await updateBillingOrder(reference, { redirectUrl: checkout.redirectUrl, providerOrderId: checkout.orderId });
+      res.status(201).json({ reference, redirectUrl: checkout.redirectUrl, status: 'pending' });
+    } catch (error) { await updateBillingOrder(reference, { status: 'provider_error' }).catch(() => undefined); throw error; }
+  } catch { res.status(503).json({ error: 'CHECKOUT_UNAVAILABLE', message: 'Checkout could not be started. No credits have been added.' }); }
+});
+
+app.get('/api/billing/orders/:reference', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  const reference = req.params.reference;
+  if (!req.userId || !/^CS-[A-F0-9]{32}$/.test(reference)) { res.status(400).json({ error: 'INVALID_ORDER_REFERENCE' }); return; }
+  try {
+    const order = await getBillingOrder(reference);
+    if (!order || order.ownerUid !== req.userId) { res.status(404).json({ error: 'BILLING_ORDER_NOT_FOUND' }); return; }
+    const result = order.status === 'pending' ? await reconcileBillingOrder(reference) : { status: order.status };
+    const updated = await getBillingOrder(reference);
+    res.status(200).json({ reference, status: result.status, planId: order.planId, amountMinor: order.amountMinor, currency: order.currency, credits: order.credits, ...(updated?.status === 'paid' ? { entitlement: await getBillingEntitlement(req.userId) } : {}) });
+  } catch { res.status(503).json({ error: 'PAYMENT_STATUS_UNAVAILABLE', message: 'Payment status could not be verified. Credits have not been changed.' }); }
+});
+
+// Webhooks are hints only: credits are granted only after server-to-server verification.
+app.post('/api/billing/webhook', async (req: Request, res: Response): Promise<void> => {
+  const body = req.body as Record<string, unknown>;
+  const data = body?.data && typeof body.data === 'object' ? body.data as Record<string, unknown> : body;
+  const reference = typeof data?.orderReference === 'string' ? data.orderReference : '';
+  if (!/^CS-[A-F0-9]{32}$/.test(reference)) { res.status(200).json({ received: true, ignored: true }); return; }
+  try { await reconcileBillingOrder(reference); res.status(200).json({ received: true }); }
+  catch { res.status(503).json({ error: 'WEBHOOK_RECONCILIATION_FAILED' }); }
 });
 
 app.get('/healthz', (_req, res) => res.status(200).json({ status: 'ok' }));

@@ -1,0 +1,257 @@
+import { GoogleAuth } from 'google-auth-library';
+import { randomUUID } from 'node:crypto';
+
+export type StoredBillingOrder = {
+  reference: string;
+  ownerUid: string;
+  planId: string;
+  amountMinor: number;
+  currency: 'NGN';
+  credits: number;
+  durationDays?: number;
+  status: 'pending' | 'paid' | 'failed' | 'reversed' | 'provider_error';
+  createdAt: string;
+  updatedAt: string;
+  redirectUrl?: string;
+  providerOrderId?: string;
+  paymentReference?: string;
+  verifiedAt?: string;
+};
+
+export type BillingEntitlement = {
+  creditsBalance: number;
+  activePlanId?: string;
+  activeUntil?: string;
+  updatedAt: string;
+};
+
+type FirestoreDocument = { name: string; fields?: Record<string, Record<string, unknown>> };
+const auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/datastore'] });
+
+function projectId() {
+  const value = process.env.FIREBASE_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT;
+  if (!value) throw new Error('FIREBASE_NOT_CONFIGURED');
+  return value;
+}
+function baseUrl() {
+  const base = process.env.FIRESTORE_EMULATOR_HOST
+    ? (process.env.FIRESTORE_EMULATOR_HOST.startsWith('http://') ? process.env.FIRESTORE_EMULATOR_HOST : 'http://' + process.env.FIRESTORE_EMULATOR_HOST)
+    : 'https://firestore.googleapis.com';
+  return base.replace(/\/+$/, '') + '/v1/projects/' + encodeURIComponent(projectId()) + '/databases/(default)/documents';
+}
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (process.env.NODE_ENV === 'production' && process.env.FIRESTORE_EMULATOR_HOST) throw new Error('FIRESTORE_EMULATOR_FORBIDDEN_IN_PRODUCTION');
+  let authorization = 'Bearer owner';
+  if (!(process.env.FIRESTORE_EMULATOR_HOST && process.env.NODE_ENV !== 'production')) {
+    const client = await auth.getClient();
+    const token = await client.getAccessToken();
+    if (!token.token) throw new Error('FIRESTORE_SERVICE_IDENTITY_UNAVAILABLE');
+    authorization = 'Bearer ' + token.token;
+  }
+  const response = await fetch(baseUrl() + path, {
+    ...init,
+    headers: { Authorization: authorization, 'Content-Type': 'application/json', ...init.headers },
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({})) as { error?: { message?: string } };
+    const error = new Error(body.error?.message ?? 'Billing storage request failed (' + response.status + ').');
+    Object.assign(error, { status: response.status });
+    throw error;
+  }
+  if (response.status === 204 || init.method === 'DELETE') return null as T;
+  const raw = await response.text();
+  return (raw ? JSON.parse(raw) : null) as T;
+}
+const orderPath = (reference: string) => '/billingOrders/' + encodeURIComponent(reference);
+const entitlementPath = (uid: string) => '/users/' + encodeURIComponent(uid) + '/private/billingEntitlement';
+const ledgerPath = (uid: string, id: string) => '/users/' + encodeURIComponent(uid) + '/private/billingLedger_' + encodeURIComponent(id);
+
+function stringField(fields: Record<string, Record<string, unknown>> | undefined, key: string): string | undefined {
+  const value = fields?.[key]?.stringValue ?? fields?.[key]?.timestampValue;
+  return typeof value === 'string' ? value : undefined;
+}
+function numberField(fields: Record<string, Record<string, unknown>> | undefined, key: string): number {
+  return Number(fields?.[key]?.integerValue ?? fields?.[key]?.doubleValue ?? 0);
+}
+function encodeOrder(order: StoredBillingOrder) {
+  const fields: Record<string, unknown> = {
+    reference: { stringValue: order.reference }, ownerUid: { stringValue: order.ownerUid },
+    planId: { stringValue: order.planId }, amountMinor: { integerValue: String(order.amountMinor) },
+    currency: { stringValue: order.currency }, credits: { integerValue: String(order.credits) },
+    status: { stringValue: order.status }, createdAt: { timestampValue: order.createdAt },
+    updatedAt: { timestampValue: order.updatedAt },
+  };
+  if (order.durationDays) fields.durationDays = { integerValue: String(order.durationDays) };
+  if (order.redirectUrl) fields.redirectUrl = { stringValue: order.redirectUrl };
+  if (order.providerOrderId) fields.providerOrderId = { stringValue: order.providerOrderId };
+  if (order.paymentReference) fields.paymentReference = { stringValue: order.paymentReference };
+  if (order.verifiedAt) fields.verifiedAt = { timestampValue: order.verifiedAt };
+  return fields;
+}
+function decodeOrder(document: FirestoreDocument): StoredBillingOrder | null {
+  const f = document.fields ?? {};
+  const reference = stringField(f, 'reference');
+  const ownerUid = stringField(f, 'ownerUid');
+  const planId = stringField(f, 'planId');
+  const currency = stringField(f, 'currency');
+  const status = stringField(f, 'status');
+  const createdAt = stringField(f, 'createdAt');
+  const updatedAt = stringField(f, 'updatedAt');
+  const amountMinor = numberField(f, 'amountMinor');
+  const credits = numberField(f, 'credits');
+  if (!reference || !ownerUid || !planId || currency !== 'NGN' ||
+      !['pending','paid','failed','reversed','provider_error'].includes(status ?? '') ||
+      !createdAt || !updatedAt || !Number.isSafeInteger(amountMinor) || amountMinor < 1 ||
+      !Number.isSafeInteger(credits) || credits < 1) return null;
+  const durationDays = numberField(f, 'durationDays');
+  return {
+    reference, ownerUid, planId, currency, status: status as StoredBillingOrder['status'],
+    amountMinor, credits, createdAt, updatedAt,
+    ...(durationDays > 0 ? { durationDays } : {}),
+    ...(stringField(f, 'redirectUrl') ? { redirectUrl: stringField(f, 'redirectUrl') } : {}),
+    ...(stringField(f, 'providerOrderId') ? { providerOrderId: stringField(f, 'providerOrderId') } : {}),
+    ...(stringField(f, 'paymentReference') ? { paymentReference: stringField(f, 'paymentReference') } : {}),
+    ...(stringField(f, 'verifiedAt') ? { verifiedAt: stringField(f, 'verifiedAt') } : {}),
+  };
+}
+async function getDocument(path: string, transaction?: string): Promise<FirestoreDocument | null> {
+  try {
+    return await request<FirestoreDocument>(path + (transaction ? '?transaction=' + encodeURIComponent(transaction) : ''));
+  } catch (error) {
+    if (error instanceof Error && (error as Error & { status?: number }).status === 404) return null;
+    throw error;
+  }
+}
+async function beginTransaction(): Promise<string> {
+  const result = await request<{ transaction: string }>(':beginTransaction', {
+    method: 'POST', body: JSON.stringify({ options: { readWrite: {} } }),
+  });
+  return result.transaction;
+}
+async function rollback(transaction: string) {
+  await request(':rollback', { method: 'POST', body: JSON.stringify({ transaction }) }).catch(() => undefined);
+}
+
+export async function createBillingOrder(order: StoredBillingOrder): Promise<void> {
+  const name = 'projects/' + projectId() + '/databases/(default)/documents' + orderPath(order.reference);
+  await request(':commit', { method: 'POST', body: JSON.stringify({ writes: [{ update: { name, fields: encodeOrder(order) }, currentDocument: { exists: false } }] }) });
+}
+export async function getBillingOrder(reference: string): Promise<StoredBillingOrder | null> {
+  const document = await getDocument(orderPath(reference));
+  return document ? decodeOrder(document) : null;
+}
+export async function updateBillingOrder(reference: string, patch: Partial<StoredBillingOrder>): Promise<void> {
+  const current = await getBillingOrder(reference);
+  if (!current) throw new Error('BILLING_ORDER_NOT_FOUND');
+  const updated = { ...current, ...patch, updatedAt: new Date().toISOString() };
+  const name = 'projects/' + projectId() + '/databases/(default)/documents' + orderPath(reference);
+  await request(orderPath(reference), {
+    method: 'PATCH', body: JSON.stringify({ name, fields: encodeOrder(updated) }),
+  });
+}
+export async function getBillingEntitlement(uid: string): Promise<BillingEntitlement> {
+  const document = await getDocument(entitlementPath(uid));
+  const fields = document?.fields;
+  const activePlanId = stringField(fields, 'activePlanId');
+  const activeUntil = stringField(fields, 'activeUntil');
+  return {
+    creditsBalance: Math.max(0, numberField(fields, 'creditsBalance')),
+    updatedAt: stringField(fields, 'updatedAt') ?? new Date(0).toISOString(),
+    ...(activePlanId ? { activePlanId } : {}),
+    ...(activeUntil ? { activeUntil } : {}),
+  };
+}
+
+export async function grantVerifiedBillingOrder(reference: string, paymentReference?: string): Promise<{ granted: boolean; creditsBalance: number }> {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const transaction = await beginTransaction();
+    try {
+      const orderDoc = await getDocument(orderPath(reference), transaction);
+      const order = orderDoc ? decodeOrder(orderDoc) : null;
+      if (!order) throw new Error('BILLING_ORDER_NOT_FOUND');
+      if (order.status === 'paid') {
+        await rollback(transaction);
+        return { granted: false, creditsBalance: (await getBillingEntitlement(order.ownerUid)).creditsBalance };
+      }
+      if (order.status !== 'pending') throw new Error('BILLING_ORDER_NOT_PAYABLE');
+      const entitlementDoc = await getDocument(entitlementPath(order.ownerUid), transaction);
+      const previousBalance = numberField(entitlementDoc?.fields, 'creditsBalance');
+      const creditsBalance = previousBalance + order.credits;
+      const now = new Date();
+      const previousUntil = stringField(entitlementDoc?.fields, 'activeUntil');
+      const previousUntilMs = previousUntil ? Date.parse(previousUntil) : 0;
+      const durationDays = order.durationDays ?? 0;
+      const activeUntil = durationDays
+        ? new Date(Math.max(now.getTime(), Number.isFinite(previousUntilMs) ? previousUntilMs : 0) + durationDays * 86_400_000).toISOString()
+        : undefined;
+      const orderName = 'projects/' + projectId() + '/databases/(default)/documents' + orderPath(reference);
+      const entitlementName = 'projects/' + projectId() + '/databases/(default)/documents' + entitlementPath(order.ownerUid);
+      const ledgerId = 'purchase_' + reference;
+      const ledgerName = 'projects/' + projectId() + '/databases/(default)/documents' + ledgerPath(order.ownerUid, ledgerId);
+      const updatedOrder = {
+        ...order, status: 'paid' as const, paymentReference,
+        verifiedAt: now.toISOString(), updatedAt: now.toISOString(),
+      };
+      const entitlementFields: Record<string, unknown> = {
+        creditsBalance: { integerValue: String(creditsBalance) },
+        activePlanId: { stringValue: order.planId },
+        updatedAt: { timestampValue: now.toISOString() },
+      };
+      if (activeUntil) entitlementFields.activeUntil = { timestampValue: activeUntil };
+      const writes: Array<Record<string, unknown>> = [
+        { update: { name: orderName, fields: encodeOrder(updatedOrder) }, updateMask: { fieldPaths: Object.keys(encodeOrder(updatedOrder)) } },
+        {
+          update: { name: entitlementName, fields: entitlementFields },
+          updateMask: { fieldPaths: Object.keys(entitlementFields) },
+          ...(!entitlementDoc ? { currentDocument: { exists: false } } : {}),
+        },
+        {
+          update: { name: ledgerName, fields: {
+            id: { stringValue: ledgerId }, type: { stringValue: 'purchase' },
+            reference: { stringValue: reference }, amount: { integerValue: String(order.credits) },
+            createdAt: { timestampValue: now.toISOString() },
+          } },
+          currentDocument: { exists: false },
+        },
+      ];
+      await request(':commit', { method: 'POST', body: JSON.stringify({ transaction, writes }) });
+      return { granted: true, creditsBalance };
+    } catch (error) {
+      await rollback(transaction);
+      const status = error instanceof Error ? (error as Error & { status?: number }).status : undefined;
+      if ((status === 409 || status === 404) && attempt < 3) continue;
+      throw error;
+    }
+  }
+  throw new Error('BILLING_TRANSACTION_CONFLICT');
+}
+
+export async function consumeBillingCredit(uid: string, reason: string): Promise<{ allowed: boolean; creditsBalance: number; ledgerId?: string }> {
+  const transaction = await beginTransaction();
+  try {
+    const entitlementDoc = await getDocument(entitlementPath(uid), transaction);
+    const balance = numberField(entitlementDoc?.fields, 'creditsBalance');
+    if (balance < 1) {
+      await rollback(transaction);
+      return { allowed: false, creditsBalance: Math.max(0, balance) };
+    }
+    const now = new Date().toISOString();
+    const ledgerId = 'usage_' + randomUUID();
+    const entitlementName = 'projects/' + projectId() + '/databases/(default)/documents' + entitlementPath(uid);
+    const ledgerName = 'projects/' + projectId() + '/databases/(default)/documents' + ledgerPath(uid, ledgerId);
+    const fields = { creditsBalance: { integerValue: String(balance - 1) }, updatedAt: { timestampValue: now } };
+    const writes: Array<Record<string, unknown>> = [
+      { update: { name: entitlementName, fields }, updateMask: { fieldPaths: Object.keys(fields) }, ...(!entitlementDoc ? { currentDocument: { exists: false } } : {}) },
+      { update: { name: ledgerName, fields: {
+        id: { stringValue: ledgerId }, type: { stringValue: 'usage' },
+        reason: { stringValue: reason.slice(0, 80) }, amount: { integerValue: '-1' },
+        createdAt: { timestampValue: now },
+      } }, currentDocument: { exists: false } },
+    ];
+    await request(':commit', { method: 'POST', body: JSON.stringify({ transaction, writes }) });
+    return { allowed: true, creditsBalance: balance - 1, ledgerId };
+  } catch (error) {
+    await rollback(transaction);
+    throw error;
+  }
+}
