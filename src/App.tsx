@@ -60,6 +60,7 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const [typing, setTyping] = useState(false);
   const [callScreen, setCallScreen] = useState<'voice' | 'video' | null>(null);
+  const [sceneTransitionFor, setSceneTransitionFor] = useState<string | null>(null);
   const [phoneScreen, setPhoneScreen] = useState<'chat' | 'home'>('chat');
   const [chatFilter, setChatFilter] = useState<'All' | 'Unread' | 'Groups'>('All');
   const [visibleCount, setVisibleCount] = useState(5);
@@ -413,6 +414,16 @@ export default function App() {
       setPhoneScreen('home');
       return;
     }
+    const previousMessage = visibleCount > 0 ? chat.state.messages[visibleCount - 1] : undefined;
+    if (previousMessage?.sceneBreakAfter && sceneTransitionFor !== previousMessage.id) {
+      setTyping(false);
+      setPhoneScreen('home');
+      setSceneTransitionFor(previousMessage.id);
+      const transitionTimer = window.setTimeout(() => {
+        setPhoneScreen('chat');
+      }, 1100);
+      return () => window.clearTimeout(transitionTimer);
+    }
     const currentEntry = timeline[visibleCount];
     if (!currentEntry) { setPlaying(false); return; }
     const typingTimer = window.setTimeout(() => setTyping(true), Math.max(0, currentEntry.holdMs - 850));
@@ -421,7 +432,7 @@ export default function App() {
       setVisibleCount(count => Math.min(count + 1, timeline.length));
     }, currentEntry.holdMs);
     return () => { window.clearTimeout(typingTimer); window.clearTimeout(messageTimer); };
-  }, [playing, visibleCount, timeline, chat.state.messages.length]);
+  }, [playing, visibleCount, timeline, chat.state.messages, sceneTransitionFor]);
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
   const openProject = (project: Project) => {
@@ -847,6 +858,15 @@ export default function App() {
         drawExportFrame(frame, canvas, context);
         const holdMs = timeline[index - 1].holdMs;
         await new Promise(resolve => window.setTimeout(resolve, holdMs));
+        if (chat.state.messages[index - 1]?.sceneBreakAfter) {
+          setPhoneScreen('home');
+          await waitForPaint();
+          const homeFrame = await html2canvas(phone, { scale: 2, backgroundColor: null, useCORS: true, logging: false });
+          drawExportFrame(homeFrame, canvas, context);
+          await new Promise(resolve => window.setTimeout(resolve, 1100));
+          setPhoneScreen('chat');
+          await waitForPaint();
+        }
         setWebmProgress(Math.round((index / timeline.length) * 100));
       }
 
@@ -908,6 +928,14 @@ export default function App() {
         setGifProgress(10 + Math.round((index - 1) / timeline.length * 20));
         drawExportFrame(frame, canvas, context);
         encoder.addFrame(context.getImageData(0, 0, canvas.width, canvas.height).data, timeline[index - 1].holdMs);
+        if (chat.state.messages[index - 1]?.sceneBreakAfter) {
+          setPhoneScreen('home');
+          await waitForPaint();
+          const homeFrame = await html2canvas(phone, { scale: 1.5, backgroundColor: null, useCORS: true, logging: false });
+          drawExportFrame(homeFrame, canvas, context);
+          encoder.addFrame(context.getImageData(0, 0, canvas.width, canvas.height).data, 1100);
+          setPhoneScreen('chat');
+        }
         setGifProgress(30 + Math.round((index / timeline.length) * 70));
       }
 
@@ -1090,6 +1118,7 @@ export default function App() {
               <div className="field"><label htmlFor="message-text">MESSAGE TEXT</label><textarea id="message-text" rows={3} value={selected.text} onChange={event => updateSelected({ text: event.target.value })}/></div>
               <div className="field-row"><div className="field"><label htmlFor="message-sender">SENDER</label><select id="message-sender" value={selected.sender} onChange={event => updateSelected({ sender: event.target.value as 'A' | 'B' })}><option value="A">{personA.name}</option><option value="B">{personB.name}</option></select></div><div className="field"><label htmlFor="message-time">TIME</label><input id="message-time" value={selected.timestamp} onChange={event => updateSelected({ timestamp: event.target.value })}/></div></div>
               <div className="field"><label htmlFor="message-delay">MESSAGE DELAY · {(selected.delayMs / 1000).toFixed(1)}s</label><input id="message-delay" type="range" min="1000" max="12000" step="500" value={selected.delayMs} onChange={event => updateSelected({ delayMs: Number(event.target.value) })}/></div>
+              <label className="scene-break-toggle"><input type="checkbox" checked={Boolean(selected.sceneBreakAfter)} onChange={event => updateSelected({ sceneBreakAfter: event.target.checked })}/> Return to WhatsApp chat list after this message</label>
             </div>}
           </div></section>
           <section className="preview-column"><div className="preview-label"><div><b>Live preview</b><span>Updates as you edit</span></div><span className="live-dot">● LIVE</span></div><div className="phone-stage"><div className={`phone platform-${chat.state.config.platform}`} ref={phoneRef}><div className="phone-top"><span>5:37</span><span className="phone-status-icons">▣ ▮ ▴ ●</span></div>{phoneScreen === 'home' ? <><div className="wa-home-head"><b>WhatsApp</b><div><Camera size={15}/><Search size={16}/><MoreHorizontal size={17}/></div></div><div className="wa-tabs"><span className="active">Chats <i>{chat.state.messages.length || 1}</i></span><span>Updates</span><span>Calls</span></div><div className="wa-search"><Search size={12}/> Search or ask Meta AI</div><div className="wa-filters">{(['All','Unread','Groups'] as const).map(filter => <button key={filter} className={chatFilter === filter ? 'active' : ''} onClick={() => setChatFilter(filter)}>{filter}</button>)}</div><div className="wa-chat-list"><button className="wa-chat-row active" onClick={() => { setPhoneScreen('chat'); setVisibleCount(chat.state.messages.length); }}><span className="wa-avatar" style={{background:personB.avatarColor}}>{initials(personB.name)}</span><span className="wa-chat-copy"><b>{personB.name}</b><small>{chat.state.messages.at(-1)?.text || 'Tap to open this conversation'}</small></span><span className="wa-chat-meta"><small>{chat.state.messages.at(-1)?.timestamp || 'Now'}</small><i>{chat.state.messages.length || ''}</i></span></button>{projects.filter(project => project.id !== activeId).slice(0,7).map(project => <button className="wa-chat-row" key={project.id} onClick={() => { openProject(project); setPhoneScreen('chat'); }}><span className="wa-avatar" style={{background:project.state.config.personB.avatarColor}}>{initials(project.state.config.personB.name)}</span><span className="wa-chat-copy"><b>{project.state.config.personB.name}</b><small>{project.state.messages.at(-1)?.text || project.title}</small></span><span className="wa-chat-meta"><small>{project.state.messages.at(-1)?.timestamp || dateLabel(project.updatedAt)}</small></span></button>)}</div><div className="wa-bottom-nav"><span className="active">◉<small>Chats</small></span><span>◌<small>Updates</small></span><span><Users size={14}/><small>Communities</small></span><span>☎<small>Calls</small></span></div></> : <><div className="chat-head"><button className="wa-back" aria-label="Back to chats" onClick={() => { setPlaying(false); setPhoneScreen('home'); }}><ArrowLeft size={18}/></button><div className="contact" style={{ background: personB.avatarColor }}>{initials(personB.name)}</div><div className="wa-contact-copy"><b>{personB.name}</b><small>online</small></div><div className="chat-head-actions"><button aria-label="Start video call simulation" onClick={() => setCallScreen('video')}><Video size={17}/></button><button aria-label="Start voice call simulation" onClick={() => setCallScreen('voice')}><Phone size={16}/></button><MoreHorizontal size={17}/></div></div><div className="chat-body" ref={phoneMessagesRef}><div className="chat-date">TODAY</div>{shown.map(message => {
