@@ -249,6 +249,7 @@ test('releases only pending asset reservations under the registry transaction', 
       name: 'asset-pending',
       fields: { status: { stringValue: 'pending' } },
     }), { status: 200 });
+    if (url.endsWith('/private/assetQuota')) return new Response(JSON.stringify({ name: 'assetQuota', fields: { revision: { integerValue: '2' } } }), { status: 200 });
     if (url.endsWith('/private/assetRegistry')) return new Response(JSON.stringify({
       name: 'assetRegistry',
       fields: { revision: { integerValue: '4' } },
