@@ -8,13 +8,14 @@ import { buildConversationTimeline, buildMessageAudioSchedule } from './lib/time
 import { fitFrameIntoCanvas, getExportCanvasDimensions, type CanvasRatio } from './lib/exportCanvas';
 import { TEMPLATES } from './lib/templates';
 import { authenticateWithFirebase, clearFirebaseSession, deleteCloudProject, listCloudProjects, restoreFirebaseSession, saveCloudProject } from './services/firebaseRest';
+import { loadBillingCatalog, loadBillingEntitlement, loadBillingOrder, startBillingCheckout, type BillingEntitlement, type BillingOrderResult, type BillingPlan } from './services/billingService';
 import type { FirebaseSession } from './services/firebaseRest';
 import { generateConversationDraft } from './services/aiService';
 import { getR2DownloadUrl, uploadImageToR2, uploadMediaToR2 } from './services/r2Service';
 import './studio.css';
 
 type Project = ProjectRecord;
-type View = 'overview' | 'projects' | 'assets' | 'editor';
+type View = 'overview' | 'projects' | 'assets' | 'billing' | 'editor';
 const demoState: ChatState = {
   config: { personA: { name: 'Alex Morgan', avatar: 'A', avatarColor: '#d8e9dc', voiceName: 'Zephyr' }, personB: { name: 'Jamie Lee', avatar: 'J', avatarColor: '#e8e0f7', voiceName: 'Kore' }, background: '#edf2ed', platform: 'whatsapp', wpm: 180, speedMultiplier: 1, soundEnabled: true, ttsEnabled: false, bubbleOpacity: .9, isBackgroundVideoActive: false },
   messages: [
@@ -87,6 +88,15 @@ export default function App() {
   const [authPassword, setAuthPassword] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [billingPlans, setBillingPlans] = useState<BillingPlan[]>([]);
+  const [billingEntitlement, setBillingEntitlement] = useState<BillingEntitlement | null>(null);
+  const [billingLoading, setBillingLoading] = useState(false);
+  const [billingBusy, setBillingBusy] = useState(false);
+  const [billingError, setBillingError] = useState('');
+  const [billingNotice, setBillingNotice] = useState('');
+  const [billingReference, setBillingReference] = useState('');
+  const [billingOrder, setBillingOrder] = useState<BillingOrderResult | null>(null);
+  const [billingCustomer, setBillingCustomer] = useState({ firstName: '', lastName: '', mobile: '' });
   useEffect(() => {
     if (!modal && !authOpen && !activeStatusId) return;
     const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]');
@@ -125,6 +135,44 @@ export default function App() {
       previousFocus?.focus();
     };
   }, [modal, authOpen, activeStatusId]);
+
+  useEffect(() => {
+    if (window.location.pathname === '/billing/return') {
+      const reference = new URLSearchParams(window.location.search).get('reference') ?? '';
+      if (/^CS-[A-F0-9]{32}$/.test(reference)) setBillingReference(reference);
+      setView('billing');
+      window.history.replaceState({}, '', '/');
+    }
+  }, []);
+  useEffect(() => {
+    if (view !== 'billing' || !firebaseSession) return;
+    let active = true;
+    setBillingLoading(true);
+    setBillingError('');
+    Promise.all([loadBillingCatalog(firebaseSession), loadBillingEntitlement(firebaseSession)])
+      .then(([catalog, entitlement]) => {
+        if (!active) return;
+        setBillingPlans(catalog.plans);
+        setBillingEntitlement(entitlement);
+      })
+      .catch(error => { if (active) setBillingError(error instanceof Error ? error.message : 'Billing information could not be loaded.'); })
+      .finally(() => { if (active) setBillingLoading(false); });
+    return () => { active = false; };
+  }, [view, firebaseSession]);
+  useEffect(() => {
+    if (!firebaseSession || !billingReference) return;
+    let active = true;
+    loadBillingOrder(firebaseSession, billingReference)
+      .then(result => {
+        if (!active) return;
+        setBillingOrder(result);
+        if (result.entitlement) setBillingEntitlement(result.entitlement);
+        setBillingNotice(result.status === 'paid' ? 'Payment confirmed. Your credits are available.' : 'Payment status: ' + result.status + '.');
+      })
+      .catch(error => { if (active) setBillingError(error instanceof Error ? error.message : 'Payment status could not be checked.'); });
+    return () => { active = false; };
+  }, [firebaseSession, billingReference]);
+
   const [aiBusy, setAiBusy] = useState(false);
   const [syncState, setSyncState] = useState<'local' | 'saving' | 'saved' | 'error'>('local');
   const [syncProgress, setSyncProgress] = useState({ phase: 'idle' as 'idle' | 'loading' | 'reconciling' | 'complete' | 'error', completed: 0, total: 0, detail: '' });
@@ -1159,6 +1207,38 @@ export default function App() {
     setSyncProgress({ phase: 'idle', completed: 0, total: 0, detail: '' });
     notify('Signed out. Only your browser-local workspace remains visible.');
   };
+
+  const beginPlanCheckout = async (planId: string) => {
+    if (!firebaseSession) { setAuthError('Sign in before purchasing credits.'); setAuthOpen(true); return; }
+    if (!billingCustomer.firstName.trim() || !billingCustomer.lastName.trim() || !/^\\+?[0-9]{10,15}$/.test(billingCustomer.mobile.trim())) {
+      setBillingError('Enter your first name, last name and a valid mobile number before continuing.');
+      return;
+    }
+    setBillingBusy(true);
+    setBillingError('');
+    try {
+      const checkout = await startBillingCheckout(firebaseSession, { planId, ...billingCustomer });
+      setBillingReference(checkout.reference);
+      window.location.assign(checkout.redirectUrl);
+    } catch (error) {
+      setBillingError(error instanceof Error ? error.message : 'Checkout could not be started.');
+      setBillingBusy(false);
+    }
+  };
+  const refreshBillingOrder = async () => {
+    if (!firebaseSession || !billingReference) return;
+    setBillingBusy(true);
+    try {
+      const result = await loadBillingOrder(firebaseSession, billingReference);
+      setBillingOrder(result);
+      if (result.entitlement) setBillingEntitlement(result.entitlement);
+      setBillingNotice(result.status === 'paid' ? 'Payment confirmed. Your credits are available.' : 'Payment status: ' + result.status + '.');
+      setBillingError('');
+    } catch (error) {
+      setBillingError(error instanceof Error ? error.message : 'Payment status could not be checked.');
+    } finally { setBillingBusy(false); }
+  };
+
   const navigate = (next: View) => { setView(next); setMobileNav(false); };
   const title = active?.title ?? 'Untitled conversation';
   const shown = chat.state.messages.slice(0, visibleCount);
@@ -1183,16 +1263,27 @@ export default function App() {
       <div className="nav-group"><div className="nav-label">Studio</div><nav className="nav">
         <button className={view === 'assets' ? 'active' : ''} onClick={() => navigate('assets')}><ImagePlus size={17}/><span className="nav-text">Asset library</span><span className="nav-count">{libraryAssets.length}</span></button>
         <button onClick={() => { setChoice('ai'); setModal('create'); }}><Sparkles size={17}/><span className="nav-text">AI assistant</span></button>
-        <button onClick={() => notify('Settings will be available with account setup.')}><Settings2 size={17}/><span className="nav-text">Settings</span></button>
+        <button className={view === 'billing' ? 'active' : ''} onClick={() => navigate('billing')}><Settings2 size={17}/><span className="nav-text">Plans & credits</span></button>
       </nav></div>
       <div className="side-bottom"><div className="usage"><strong>{firebaseSession ? 'Cloud workspace' : 'Studio workspace'}</strong><p>{firebaseSession ? 'Your projects sync to your Firebase account.' : 'Sign in to back up projects across devices.'}</p><div className="meter"><span/></div><small>{firebaseSession ? 'Firebase · Connected' : 'Browser storage · Local only'}</small></div><button className="profile profile-action" onClick={() => { if (firebaseSession) signOut(); else { setAuthError(''); setAuthOpen(true); } }}><div className="profile-avatar">{firebaseSession ? initials(firebaseSession.email) : 'M'}</div><div><b>{firebaseSession ? firebaseSession.email : 'My workspace'}</b><small>{firebaseSession ? 'Sign out' : 'Sign in / Create account'}</small></div><MoreHorizontal size={17}/></button></div>
     </aside>
     {mobileNav && <button className="mobile-nav-backdrop" aria-label="Close navigation" onClick={() => setMobileNav(false)}/>}
     <main className="main-area">
-      <header className="topbar"><div className="topbar-left"><button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label="Toggle navigation"><Menu size={19}/></button><div className="crumb">Workspace <span>/</span> <b>{view === 'editor' ? 'Editor' : view === 'projects' ? 'My projects' : view === 'assets' ? 'Asset library' : 'Overview'}</b></div></div><div className="top-actions"><span className="save-state" role="status" aria-live="polite" data-cloud-ready={firebaseSession && cloudReady ? 'true' : 'false'}><span className={syncState === 'error' ? 'sync-error' : ''}/>{firebaseSession ? (syncState === 'error' ? 'Sync issue' : !cloudReady ? 'Connecting…' : syncState === 'saving' ? 'Syncing…' : 'Cloud synced') : 'Saved locally'}</span><button className="btn" onClick={downloadJson}><Download size={14}/> Export JSON</button><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> New project</button></div></header>
+      <header className="topbar"><div className="topbar-left"><button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label="Toggle navigation"><Menu size={19}/></button><div className="crumb">Workspace <span>/</span> <b>{view === 'editor' ? 'Editor' : view === 'projects' ? 'My projects' : view === 'assets' ? 'Asset library' : view === 'billing' ? 'Plans & credits' : 'Overview'}</b></div></div><div className="top-actions"><span className="save-state" role="status" aria-live="polite" data-cloud-ready={firebaseSession && cloudReady ? 'true' : 'false'}><span className={syncState === 'error' ? 'sync-error' : ''}/>{firebaseSession ? (syncState === 'error' ? 'Sync issue' : !cloudReady ? 'Connecting…' : syncState === 'saving' ? 'Syncing…' : 'Cloud synced') : 'Saved locally'}</span><button className="btn" onClick={downloadJson}><Download size={14}/> Export JSON</button><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> New project</button></div></header>
       {view !== 'editor' ? <div className="workspace">
-        <section className="page-head"><div><div className="eyebrow">YOUR CREATIVE WORKSPACE</div><h1>{view === 'projects' ? 'Your projects' : view === 'assets' ? 'Your media library' : 'Bring your conversations to life.'}</h1><p>{view === 'projects' ? 'Pick up where you left off, or start something new.' : view === 'assets' ? 'Every image attached to your conversations, collected in one place.' : 'A creative space for stories, scenes and conversations worth sharing.'}</p></div><div className="head-actions"><button className="btn" onClick={() => { setChoice('template'); setModal('create'); }}>Explore templates</button><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> Create project</button></div></section>
-        {view === 'assets' ? (
+        <section className="page-head"><div><div className="eyebrow">YOUR CREATIVE WORKSPACE</div><h1>{view === 'projects' ? 'Your projects' : view === 'assets' ? 'Your media library' : view === 'billing' ? 'Plans & credits' : 'Bring your conversations to life.'}</h1><p>{view === 'projects' ? 'Pick up where you left off, or start something new.' : view === 'assets' ? 'Every image attached to your conversations, collected in one place.' : view === 'billing' ? 'Manage your credit balance and choose the right plan for your next stories.' : 'A creative space for stories, scenes and conversations worth sharing.'}</p></div><div className="head-actions"><button className="btn" onClick={() => { setChoice('template'); setModal('create'); }}>Explore templates</button><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> Create project</button></div></section>
+        {view === 'billing' ? (
+           <section className="billing-panel">
+             {!firebaseSession ? <div className="empty-state"><b>Sign in to manage your plan</b><span>Your purchases and credit balance are linked to your studio account.</span><button className="btn primary" onClick={() => { setAuthError(''); setAuthOpen(true); }}>Sign in</button></div> : <>
+               <div className="billing-balance"><div><small>AVAILABLE CREDITS</small><strong>{billingEntitlement?.creditsBalance ?? '—'}</strong><span>{billingEntitlement?.activePlanId ? 'Active plan: ' + billingEntitlement.activePlanId : 'No active plan yet'}</span></div><button className="btn" onClick={() => { void loadBillingEntitlement(firebaseSession).then(setBillingEntitlement).catch(error => setBillingError(error instanceof Error ? error.message : 'Balance could not be refreshed.')); }} disabled={billingLoading}>Refresh balance</button></div>
+               {billingReference && <div className="billing-status" role="status"><div><b>Recent checkout</b><span>{billingOrder?.status ?? 'Checking payment status'} · {billingReference}</span>{billingNotice && <small>{billingNotice}</small>}</div><button className="btn" onClick={() => void refreshBillingOrder()} disabled={billingBusy}>Check payment</button></div>}
+               <div className="billing-customer"><div className="section-head compact"><div><h2>Billing details</h2><span>Used only to create your hosted TransactPay checkout</span></div></div><div className="field-row"><div className="field"><label htmlFor="billing-first-name">FIRST NAME</label><input id="billing-first-name" value={billingCustomer.firstName} onChange={event => setBillingCustomer(current => ({...current,firstName:event.target.value}))} autoComplete="given-name"/></div><div className="field"><label htmlFor="billing-last-name">LAST NAME</label><input id="billing-last-name" value={billingCustomer.lastName} onChange={event => setBillingCustomer(current => ({...current,lastName:event.target.value}))} autoComplete="family-name"/></div><div className="field"><label htmlFor="billing-mobile">MOBILE NUMBER</label><input id="billing-mobile" value={billingCustomer.mobile} onChange={event => setBillingCustomer(current => ({...current,mobile:event.target.value}))} placeholder="+2348012345678" autoComplete="tel"/></div></div></div>
+               {billingError && <div className="billing-error" role="alert">{billingError}</div>}
+               {billingLoading ? <div className="empty-state">Loading your plans and balance…</div> : billingPlans.length ? <div className="billing-grid">{billingPlans.map(plan => <article className="billing-card" key={plan.id}><div className="eyebrow">{plan.durationDays ? plan.durationDays + ' DAY ACCESS' : 'CREDIT PACK'}</div><h2>{plan.name}</h2><p>{plan.description}</p><strong>{new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:2}).format(plan.amountMinor / 100)}</strong><span>{plan.credits.toLocaleString()} credits</span><button className="btn primary" onClick={() => void beginPlanCheckout(plan.id)} disabled={billingBusy}>{billingBusy ? 'Opening checkout…' : 'Continue to payment'}</button></article>)}</div> : <div className="empty-state"><b>Plans are not available yet</b><span>The payment system is connected. The administrator still needs to configure the approved prices and credit allowances.</span></div>}
+               <p className="billing-footnote">Payments are processed on TransactPay’s hosted checkout. Credits are added only after the server verifies the transaction.</p>
+             </>}
+           </section>
+         ) : view === 'assets' ? (
           <section className="asset-library">
             <div className="section-head"><div><h2>Media library</h2><span>{libraryAssets.length} images, videos, voice notes and PDFs across your projects</span></div><span>Private project media</span></div>
             <div className="asset-toolbar">

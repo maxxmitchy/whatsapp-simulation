@@ -9,8 +9,8 @@ import { ChatStateSchema } from '../src/lib/projectSchema';
 import { createR2PresignedUrl, deleteR2Object, inspectR2Object } from './r2';
 import { withAssetRegistryLock, createAssetId, createAssetReferenceClaim, createAssetReservation, deleteAssetRecord, deleteAssetReferenceClaim, deletePendingAssetReservation, getAsset, listAllAssets, listAssetReferenceClaims, listAssets, listProjectPayloads, saveAsset, type AssetRecord } from './firestore';
 import { isValidMediaSignature } from './mediaValidation';
-import { createOrderReference, createTransactPayPaymentLink, getBillingPlans, isPaymentMatch, verifyTransactPayOrder } from './billing';
-import { createBillingOrder, getBillingEntitlement, getBillingOrder, grantVerifiedBillingOrder, updateBillingOrder } from './billingStore';
+import { createOrderReference, createTransactPayPaymentLink, getBillingPlans, isPaymentMatch, verifyTransactPayOrder, type BillingPlan } from './billing';
+import { consumeBillingCredit, createBillingOrder, getBillingEntitlement, getBillingOrder, grantVerifiedBillingOrder, refundBillingCredit, updateBillingOrder } from './billingStore';
 
 type AuthenticatedRequest = Request & { userId?: string; email?: string };
 type FirebaseCerts = { keys: Record<string, string>; expiresAt: number };
@@ -487,7 +487,7 @@ app.get('/api/billing/entitlement', requireFirebaseUser, async (req: Authenticat
 app.post('/api/billing/checkout', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const parsed = checkoutSchema.safeParse(req.body);
   if (!parsed.success || !req.userId || !req.email) { res.status(400).json({ error: 'INVALID_CHECKOUT', message: 'Sign in with an email account and provide your first name, last name and mobile number.' }); return; }
-  let plan;
+  let plan: BillingPlan | undefined;
   try { plan = getBillingPlans().find(item => item.id === parsed.data.planId); }
   catch { res.status(503).json({ error: 'BILLING_CATALOG_NOT_CONFIGURED' }); return; }
   if (!plan) { res.status(404).json({ error: 'BILLING_PLAN_NOT_FOUND' }); return; }
@@ -521,7 +521,7 @@ app.get('/api/billing/orders/:reference', requireFirebaseUser, async (req: Authe
 app.post('/api/billing/webhook', async (req: Request, res: Response): Promise<void> => {
   const body = req.body as Record<string, unknown>;
   const data = body?.data && typeof body.data === 'object' ? body.data as Record<string, unknown> : body;
-  const reference = typeof data?.orderReference === 'string' ? data.orderReference : '';
+  const reference = typeof data?.orderReference === 'string' ? data.orderReference : typeof data?.OrderReference === 'string' ? data.OrderReference : '';
   if (!/^CS-[A-F0-9]{32}$/.test(reference)) { res.status(200).json({ received: true, ignored: true }); return; }
   try { await reconcileBillingOrder(reference); res.status(200).json({ received: true }); }
   catch { res.status(503).json({ error: 'WEBHOOK_RECONCILIATION_FAILED' }); }
@@ -539,7 +539,19 @@ app.post('/api/ai/conversations/generate', requireFirebaseUser, async (req: Auth
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) { res.status(503).json({ error: 'AI_NOT_CONFIGURED', message: 'AI generation is not configured yet.' }); return; }
 
+  let reservedCreditLedgerId: string | undefined;
+  const refundReservedCredit = async () => {
+    if (!reservedCreditLedgerId) return;
+    const ledgerId = reservedCreditLedgerId;
+    reservedCreditLedgerId = undefined;
+    await refundBillingCredit(userId, ledgerId).catch(() => console.error('Unable to refund reserved AI credit for user', userId));
+  };
   try {
+    if (process.env.BILLING_ENFORCE_CREDITS === 'true') {
+      const credit = await consumeBillingCredit(userId, 'ai_conversation_generation');
+      if (!credit.allowed || !credit.ledgerId) { res.status(402).json({ error: 'INSUFFICIENT_CREDITS', message: 'You are out of AI credits. Choose a plan to continue.' }); return; }
+      reservedCreditLedgerId = credit.ledgerId;
+    }
     const ai = new GoogleGenAI({ apiKey });
     const response = await ai.models.generateContent({
       model: process.env.GEMINI_MODEL ?? 'gemini-3.8-flash',
@@ -558,15 +570,17 @@ app.post('/api/ai/conversations/generate', requireFirebaseUser, async (req: Auth
       config: { responseMimeType: 'application/json', temperature: 0.8, maxOutputTokens: 2048 },
     });
     const text = response.text;
-    if (!text || text.length > 150_000) { res.status(502).json({ error: 'EMPTY_OR_OVERSIZED_AI_RESPONSE' }); return; }
+    if (!text || text.length > 150_000) { await refundReservedCredit(); res.status(502).json({ error: 'EMPTY_OR_OVERSIZED_AI_RESPONSE' }); return; }
     let output: unknown;
-    try { output = JSON.parse(text); } catch { res.status(502).json({ error: 'INVALID_AI_JSON' }); return; }
+    try { output = JSON.parse(text); } catch { await refundReservedCredit(); res.status(502).json({ error: 'INVALID_AI_JSON' }); return; }
     const validated = ChatStateSchema.safeParse(output);
-    if (!validated.success || validated.data.messages.length < 5 || validated.data.messages.length > 20) { res.status(502).json({ error: 'INVALID_AI_PROJECT', message: 'The generated draft did not meet the project requirements.' }); return; }
+    if (!validated.success || validated.data.messages.length < 5 || validated.data.messages.length > 20) { await refundReservedCredit(); res.status(502).json({ error: 'INVALID_AI_PROJECT', message: 'The generated draft did not meet the project requirements.' }); return; }
+    reservedCreditLedgerId = undefined;
     res.status(200).json({ project: validated.data }); return;
   } catch (error) {
+    await refundReservedCredit();
     const message = error instanceof Error ? error.message : '';
-    const status = /429|quota|rate limit/i.test(message) ? 429 : 502;
+    const status = /INSUFFICIENT_CREDITS/.test(message) ? 402 : /429|quota|rate limit/i.test(message) ? 429 : /BILLING|FIRESTORE/.test(message) ? 503 : 502;
     res.status(status).json({ error: status === 429 ? 'PROVIDER_RATE_LIMITED' : 'AI_PROVIDER_ERROR', message: status === 429 ? 'The AI service is busy. Try again shortly.' : 'The AI service could not complete this request.' }); return;
   }
 });

@@ -245,7 +245,7 @@ export async function consumeBillingCredit(uid: string, reason: string): Promise
       { update: { name: ledgerName, fields: {
         id: { stringValue: ledgerId }, type: { stringValue: 'usage' },
         reason: { stringValue: reason.slice(0, 80) }, amount: { integerValue: '-1' },
-        createdAt: { timestampValue: now },
+        createdAt: { timestampValue: now }, refunded: { booleanValue: false },
       } }, currentDocument: { exists: false } },
     ];
     await request(':commit', { method: 'POST', body: JSON.stringify({ transaction, writes }) });
@@ -254,4 +254,26 @@ export async function consumeBillingCredit(uid: string, reason: string): Promise
     await rollback(transaction);
     throw error;
   }
+}
+
+export async function refundBillingCredit(uid: string, ledgerId: string): Promise<boolean> {
+  const transaction = await beginTransaction();
+  try {
+    const ledgerDocument = await getDocument(ledgerPath(uid, ledgerId), transaction);
+    if (!ledgerDocument || stringField(ledgerDocument.fields, 'type') !== 'usage') throw new Error('BILLING_USAGE_LEDGER_NOT_FOUND');
+    if (ledgerDocument.fields?.refunded?.booleanValue === true) { await rollback(transaction); return false; }
+    const entitlementDocument = await getDocument(entitlementPath(uid), transaction);
+    const balance = numberField(entitlementDocument?.fields, 'creditsBalance');
+    const now = new Date().toISOString();
+    const entitlementName = 'projects/' + projectId() + '/databases/(default)/documents' + entitlementPath(uid);
+    const ledgerName = 'projects/' + projectId() + '/databases/(default)/documents' + ledgerPath(uid, ledgerId);
+    const entitlementFields = { creditsBalance: { integerValue: String(balance + 1) }, updatedAt: { timestampValue: now } };
+    const ledgerFields = { refunded: { booleanValue: true }, refundedAt: { timestampValue: now } };
+    const writes: Array<Record<string, unknown>> = [
+      { update: { name: entitlementName, fields: entitlementFields }, updateMask: { fieldPaths: Object.keys(entitlementFields) }, ...(!entitlementDocument ? { currentDocument: { exists: false } } : {}) },
+      { update: { name: ledgerName, fields: ledgerFields }, updateMask: { fieldPaths: Object.keys(ledgerFields) } },
+    ];
+    await request(':commit', { method: 'POST', body: JSON.stringify({ transaction, writes }) });
+    return true;
+  } catch (error) { await rollback(transaction); throw error; }
 }

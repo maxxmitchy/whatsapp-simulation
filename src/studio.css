@@ -195,3 +195,26 @@ button,a,input,textarea,select{min-width:0}
 
 
 .project-platform{max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+
+.billing-panel{display:flex;flex-direction:column;gap:22px;padding-bottom:36px}
+.billing-balance,.billing-status{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:22px 24px;border:1px solid var(--line);border-radius:18px;background:var(--surface)}
+.billing-balance>div{display:flex;flex-direction:column;gap:5px}
+.billing-balance small,.billing-card .eyebrow{font-size:10px;letter-spacing:.12em;font-weight:800;color:var(--muted)}
+.billing-balance strong{font-size:34px;line-height:1.1;letter-spacing:-.04em}
+.billing-balance span,.billing-status span,.billing-status small{font-size:12px;color:var(--muted)}
+.billing-status>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.billing-status span{overflow-wrap:anywhere}
+.billing-customer{padding:20px 22px;border:1px solid var(--line);border-radius:18px;background:var(--surface)}
+.billing-customer .field-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.billing-customer .field{min-width:0}
+.billing-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:15px}
+.billing-card{display:flex;flex-direction:column;align-items:flex-start;gap:11px;padding:22px;border:1px solid var(--line);border-radius:18px;background:var(--surface)}
+.billing-card h2{margin:0;font-size:21px;letter-spacing:-.03em}
+.billing-card p{margin:0;min-height:40px;color:var(--muted);font-size:13px;line-height:1.55}
+.billing-card>strong{font-size:27px;letter-spacing:-.04em}
+.billing-card>span{font-size:12px;color:var(--muted)}
+.billing-card .btn{width:100%;margin-top:8px}
+.billing-error{padding:12px 14px;border:1px solid #e8b8b8;border-radius:12px;color:#a33131;background:#fff7f7;font-size:13px}
+.billing-footnote{margin:0;color:var(--muted);font-size:12px;line-height:1.6}
+@media(max-width:700px){.billing-balance,.billing-status{align-items:flex-start;flex-direction:column}.billing-customer .field-row{grid-template-columns:1fr}.billing-card{padding:18px}}
