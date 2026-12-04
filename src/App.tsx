@@ -44,6 +44,7 @@ function drawExportFrame(source: HTMLCanvasElement, canvas: HTMLCanvasElement, c
 
 export default function App() {
   const chat = useChat();
+  useEffect(() => { if (view === 'editor') void import('./whatsapp.css'); }, [view]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [localWorkspaceProjects, setLocalWorkspaceProjects] = useState<Project[]>([]);
   const [storageKey, setStorageKey] = useState(LOCAL_PROJECTS_KEY);
