@@ -10,7 +10,7 @@ import { createR2PresignedUrl, deleteR2Object, inspectR2Object } from './r2';
 import { withAssetRegistryLock, createAssetId, createAssetReferenceClaim, createAssetReservation, deleteAssetRecord, deleteAssetReferenceClaim, deletePendingAssetReservation, getAsset, listAllAssets, listAssetReferenceClaims, listAssets, listProjectPayloads, saveAsset, type AssetRecord } from './firestore';
 import { isValidMediaSignature } from './mediaValidation';
 import { createOrderReference, createTransactPayPaymentLink, getBillingPlans, isPaymentMatch, verifyTransactPayOrder, type BillingPlan } from './billing';
-import { consumeBillingCredit, createBillingOrder, getBillingEntitlement, getBillingOrder, grantVerifiedBillingOrder, refundBillingCredit, updateBillingOrder } from './billingStore';
+import { consumeBillingCredit, createBillingOrder, getBillingEntitlement, getBillingOrder, grantVerifiedBillingOrder, listBillingLedger, refundBillingCredit, updateBillingOrder } from './billingStore';
 
 type AuthenticatedRequest = Request & { userId?: string; email?: string };
 type FirebaseCerts = { keys: Record<string, string>; expiresAt: number };
@@ -491,6 +491,13 @@ app.get('/api/billing/entitlement', requireFirebaseUser, async (req: Authenticat
   if (!req.userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
   try { res.status(200).json({ ...(await getBillingEntitlement(req.userId)), currency: 'NGN' }); }
   catch { res.status(503).json({ error: 'BILLING_UNAVAILABLE', message: 'Your account balance is temporarily unavailable.' }); }
+});
+
+
+app.get('/api/billing/ledger', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  if (!req.userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
+  try { res.status(200).json({ entries: await listBillingLedger(req.userId, 30) }); }
+  catch { res.status(503).json({ error: 'BILLING_LEDGER_UNAVAILABLE', message: 'Your billing activity is temporarily unavailable.' }); }
 });
 
 app.post('/api/billing/checkout', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {

@@ -280,3 +280,24 @@ export async function refundBillingCredit(uid: string, ledgerId: string): Promis
     return true;
   } catch (error) { await rollback(transaction); throw error; }
 }
+
+export type BillingLedgerEntry = {
+  id: string; type: 'purchase' | 'usage'; amount: number; createdAt: string;
+  reference?: string; reason?: string; refunded: boolean;
+};
+
+export async function listBillingLedger(uid: string, limit = 25): Promise<BillingLedgerEntry[]> {
+  const result = await request<{ documents?: FirestoreDocument[] }>('/users/' + encodeURIComponent(uid) + '/private?pageSize=1000');
+  return (result.documents ?? []).flatMap(document => {
+    if (!document.name.includes('/billingLedger_')) return [];
+    const fields = document.fields ?? {};
+    const id = stringField(fields, 'id') ?? document.name.split('/').pop() ?? '';
+    const type = stringField(fields, 'type');
+    const createdAt = stringField(fields, 'createdAt');
+    const amount = numberField(fields, 'amount');
+    if (!id || (type !== 'purchase' && type !== 'usage') || !createdAt || !Number.isSafeInteger(amount)) return [];
+    const reference = stringField(fields, 'reference');
+    const reason = stringField(fields, 'reason');
+    return [{ id, type, amount, createdAt, refunded: fields.refunded?.booleanValue === true, ...(reference ? { reference } : {}), ...(reason ? { reason } : {}) }];
+  }).sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt)).slice(0, Math.max(1, Math.min(100, limit)));
+}
