@@ -7,7 +7,7 @@ import { resolve, join } from 'node:path';
 import { z } from 'zod';
 import { ChatStateSchema } from '../src/lib/projectSchema';
 import { createR2PresignedUrl, deleteR2Object, inspectR2Object } from './r2';
-import { assertAssetRegistryGeneration, createAssetId, createAssetReferenceClaim, createAssetReservation, deleteAssetRecord, deleteAssetReferenceClaim, deletePendingAssetReservation, getAsset, listAllAssets, listAssetReferenceClaims, listAssets, listProjectPayloads, saveAsset, type AssetRecord } from './firestore';
+import { withAssetRegistryLock, createAssetId, createAssetReferenceClaim, createAssetReservation, deleteAssetRecord, deleteAssetReferenceClaim, deletePendingAssetReservation, getAsset, listAllAssets, listAssetReferenceClaims, listAssets, listProjectPayloads, saveAsset, type AssetRecord } from './firestore';
 import { isValidMediaSignature } from './mediaValidation';
 
 type AuthenticatedRequest = Request & { userId?: string };
@@ -344,12 +344,24 @@ async function cleanupAbandonedAssets() {
         continue;
       }
 
-      const removed = await deleteR2Object(asset.bucketKey);
-      if (!removed.ok && removed.status !== 404) {
-        throw new Error('R2_ABANDONED_UPLOAD_DELETE_FAILED');
-      }
-      await deletePendingAssetReservation(ownerUid, asset.id);
-      deleted += 1;
+      const cleaned = await withAssetRegistryLock(async () => {
+        const current = await getAsset(ownerUid, asset.id);
+        if (!current || current.status !== 'pending') return false;
+        const finalClaims = await listAssetReferenceClaims(ownerUid);
+        const finalProjects = await listProjectPayloads(ownerUid);
+        const stillReferenced = finalClaims.some(claim => claim.objectKeys.includes(current.bucketKey)) ||
+          finalProjects.some(project => {
+            try { return projectContainsAsset(JSON.parse(project.payloadJson), current.bucketKey); }
+            catch { return project.payloadJson.includes(current.bucketKey); }
+          });
+        if (stillReferenced) return false;
+        const removed = await deleteR2Object(current.bucketKey);
+        if (!removed.ok && removed.status !== 404) throw new Error('R2_ABANDONED_UPLOAD_DELETE_FAILED');
+        await deletePendingAssetReservation(ownerUid, current.id);
+        return true;
+      });
+      if (cleaned) deleted += 1;
+      else retained += 1;
     }
   }
   return { examined: candidates.length, deleted, retained };
@@ -392,32 +404,35 @@ app.delete('/api/assets/:assetId', requireFirebaseUser, async (req: Authenticate
   try {
     const asset = await getAsset(userId, assetId);
     if (!asset) { res.sendStatus(204); return; }
-    await assertAssetRegistryGeneration();
-    const [projects, claims] = await Promise.all([
-      listProjectPayloads(userId),
-      listAssetReferenceClaims(userId),
-    ]);
-    const persistedReferences = projects.flatMap(project => {
-      try {
-        return projectContainsAsset(JSON.parse(project.payloadJson), asset.bucketKey) ? [project.id] : [];
-      } catch {
-        // A project that cannot be parsed is treated conservatively as a reference.
-        return project.payloadJson.includes(asset.bucketKey) ? [project.id] : [];
+    const outcome = await withAssetRegistryLock(async () => {
+      const current = await getAsset(userId, assetId);
+      if (!current) return { deleted: true, inUse: false };
+      const [projects, claims] = await Promise.all([
+        listProjectPayloads(userId),
+        listAssetReferenceClaims(userId),
+      ]);
+      const persistedReferences = projects.flatMap(project => {
+        try {
+          return projectContainsAsset(JSON.parse(project.payloadJson), current.bucketKey) ? [project.id] : [];
+        } catch {
+          return project.payloadJson.includes(current.bucketKey) ? [project.id] : [];
+        }
+      });
+      const claimReferences = claims.filter(claim => claim.objectKeys.includes(current.bucketKey)).map(claim => claim.projectId);
+      const allReferences = [...new Set([...current.projectRefs, ...persistedReferences, ...claimReferences])];
+      if (allReferences.length) {
+        await saveAsset({ ...current, projectRefs: allReferences });
+        return { deleted: false, inUse: true, projectCount: allReferences.length };
       }
+      const removed = await deleteR2Object(current.bucketKey);
+      if (!removed.ok && removed.status !== 404) throw new Error('ASSET_DELETE_FAILED');
+      await deleteAssetRecord(userId, current.id);
+      return { deleted: true, inUse: false };
     });
-    const claimReferences = claims.filter(claim => claim.objectKeys.includes(asset.bucketKey)).map(claim => claim.projectId);
-    const allReferences = [...new Set([...asset.projectRefs, ...persistedReferences, ...claimReferences])];
-    if (allReferences.length) {
-      await saveAsset({ ...asset, projectRefs: allReferences });
-      res.status(409).json({ error: 'ASSET_IN_USE', message: 'This file is still used by one or more projects.', projectCount: allReferences.length });
+    if (outcome.inUse) {
+      res.status(409).json({ error: 'ASSET_IN_USE', message: 'This file is still used by one or more projects.', projectCount: outcome.projectCount });
       return;
     }
-    const removed = await deleteR2Object(asset.bucketKey);
-    if (!removed.ok && removed.status !== 404) {
-      res.status(502).json({ error: 'ASSET_DELETE_FAILED', message: 'The file could not be removed from storage. You can safely retry.' });
-      return;
-    }
-    await deleteAssetRecord(userId, asset.id);
     res.sendStatus(204);
   } catch {
     res.status(503).json({ error: 'ASSET_LIFECYCLE_UNAVAILABLE', message: 'The asset could not be safely deleted. Please retry.' });
