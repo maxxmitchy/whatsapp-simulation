@@ -561,7 +561,7 @@ test('switches between the WhatsApp chat and home screens during preview', async
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
-  await page.getByRole('button', { name: 'Chats', exact: true }).click();
+  await page.locator('.wa-tabs button', { hasText: 'Chats' }).click();
   await expect(page.locator('.phone .wa-home-head')).toContainText('WhatsApp');
   await expect(page.locator('.phone .wa-chat-row').first()).toBeVisible();
 
