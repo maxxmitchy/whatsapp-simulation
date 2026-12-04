@@ -27,6 +27,7 @@ const mediaUploadSchema = z.object({
 const assetReferenceSchema = z.object({
   projectId: z.string().trim().min(1).max(128),
   objectKeys: z.array(z.string().min(1).max(300)).max(500),
+  mode: z.enum(['prepare', 'finalize']).default('prepare'),
 });
 const mediaConfirmSchema = z.object({
   objectKey: z.string().min(1).max(300),
@@ -251,13 +252,15 @@ app.post('/api/assets/reconcile', requireFirebaseUser, async (req: Authenticated
   try {
     const references = new Set(parsed.data.objectKeys);
     await withAssetRegistryLock(userId, async () => {
-      await createAssetReferenceClaim(userId, parsed.data.projectId, [...references]);
+      await createAssetReferenceClaim(userId, parsed.data.projectId, [...references], parsed.data.mode);
       const assets = await listAssets(userId);
       for (const asset of assets) {
-        const projectRefs = asset.projectRefs.filter(id => id !== parsed.data.projectId);
-        if (asset.status === 'ready' && references.has(asset.bucketKey)) projectRefs.push(parsed.data.projectId);
+        const existingRefs = asset.projectRefs.filter(id => id !== parsed.data.projectId);
+        const projectRefs = parsed.data.mode === 'prepare'
+          ? [...new Set([...existingRefs, ...(asset.status === 'ready' && references.has(asset.bucketKey) ? [parsed.data.projectId] : [])])]
+          : [...new Set([...(asset.status === 'ready' && references.has(asset.bucketKey) ? [...existingRefs, parsed.data.projectId] : existingRefs)])];
         if (projectRefs.length !== asset.projectRefs.length || projectRefs.some((id, index) => id !== asset.projectRefs[index])) {
-          await saveAsset({ ...asset, projectRefs: [...new Set(projectRefs)] });
+          await saveAsset({ ...asset, projectRefs });
         }
       }
     });
