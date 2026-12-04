@@ -328,8 +328,6 @@ export async function assertAssetRegistryGeneration(): Promise<void> {
 export async function deletePendingAssetReservation(uid: string, assetId: string): Promise<boolean> {
   const path = assetPath(uid, assetId);
   const name = 'projects/' + projectId() + '/databases/(default)/documents' + path;
-  const registryPath = userPath(uid) + '/private/assetRegistry';
-  const registryName = 'projects/' + projectId() + '/databases/(default)/documents' + registryPath;
 
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const started = await firestoreRequest<{ transaction: string }>(':beginTransaction', {
@@ -343,34 +341,38 @@ export async function deletePendingAssetReservation(uid: string, assetId: string
         if (error instanceof Error && (error as Error & { status?: number }).status === 404) return null;
         throw error;
       });
-      if (!asset) {
+      if (!asset || asset.fields?.status?.stringValue !== 'pending') {
         await firestoreRequest(':rollback', { method: 'POST', body: JSON.stringify({ transaction: started.transaction }) }).catch(() => undefined);
         return false;
       }
-      if (asset.fields?.status?.stringValue !== 'pending') {
-        await firestoreRequest(':rollback', { method: 'POST', body: JSON.stringify({ transaction: started.transaction }) }).catch(() => undefined);
-        return false;
-      }
-      const registry = await firestoreRequest<FirestoreDocument>(registryPath, {
+      const nextQuota = await firestoreRequest<FirestoreDocument>(userPath(uid) + '/private/assetQuota', {
         method: 'GET',
         headers: { 'X-Goog-Request-Params': 'transaction=' + encodeURIComponent(started.transaction) },
       }).catch(error => {
         if (error instanceof Error && (error as Error & { status?: number }).status === 404) return null;
         throw error;
       });
-      const revision = Number(registry?.fields?.revision?.integerValue ?? 0) + 1;
+      const nextRegistry = await firestoreRequest<FirestoreDocument>(userPath(uid) + '/private/assetRegistry', {
+        method: 'GET',
+        headers: { 'X-Goog-Request-Params': 'transaction=' + encodeURIComponent(started.transaction) },
+      }).catch(error => {
+        if (error instanceof Error && (error as Error & { status?: number }).status === 404) return null;
+        throw error;
+      });
+      const quotaName = 'projects/' + projectId() + '/databases/(default)/documents' + userPath(uid) + '/private/assetQuota';
+      const registryName = 'projects/' + projectId() + '/databases/(default)/documents' + userPath(uid) + '/private/assetRegistry';
+      const writes: Array<Record<string, unknown>> = [{ delete: name }];
+      writes.push({
+        update: { name: quotaName, fields: { revision: { integerValue: String(Number(nextQuota?.fields?.revision?.integerValue ?? 0) + 1) } } },
+        updateMask: { fieldPaths: ['revision'] },
+      });
+      writes.push({
+        update: { name: registryName, fields: { revision: { integerValue: String(Number(nextRegistry?.fields?.revision?.integerValue ?? 0) + 1) } } },
+        updateMask: { fieldPaths: ['revision'] },
+      });
       await firestoreRequest(':commit', {
         method: 'POST',
-        body: JSON.stringify({
-          transaction: started.transaction,
-          writes: [
-            { delete: name },
-            {
-              update: { name: registryName, fields: { revision: { integerValue: String(revision) } } },
-              updateMask: { fieldPaths: ['revision'] },
-            },
-          ],
-        }),
+        body: JSON.stringify({ transaction: started.transaction, writes }),
       });
       return true;
     } catch (error) {
