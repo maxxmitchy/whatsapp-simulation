@@ -888,3 +888,57 @@ test('configures chat-list item count, scrolling and per-project last-message pr
   await expect(page.locator('.phone .wa-chat-row').first()).toContainText('Custom preview for the home screen.');
   await expect(page.locator('.phone .wa-chat-row')).toHaveCount(2);
 });
+
+
+test('records a voice note through the microphone flow and attaches it to the selected message', async ({ page }) => {
+  await page.addInitScript(() => {
+    const track = { stop: () => undefined };
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: async () => ({ getTracks: () => [track] }) },
+    });
+    class FakeMediaRecorder {
+      static isTypeSupported(type: string) { return type === 'audio/webm;codecs=opus'; }
+      state = 'inactive';
+      mimeType = 'audio/webm;codecs=opus';
+      ondataavailable: ((event: { data: Blob }) => void) | null = null;
+      onstop: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      start() { this.state = 'recording'; }
+      stop() {
+        this.state = 'inactive';
+        this.ondataavailable?.({ data: new Blob(['voice-note-test-audio'], { type: 'audio/webm' }) });
+        this.onstop?.();
+      }
+    }
+    Object.defineProperty(window, 'MediaRecorder', { configurable: true, value: FakeMediaRecorder });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: /Add a message/ }).click();
+  await page.getByRole('button', { name: /Voice note/ }).click();
+  await expect(page.getByRole('button', { name: /Stop recording/ })).toBeVisible();
+  await page.getByRole('button', { name: /Stop recording/ }).click();
+  await expect(page.locator('.phone .chat-audio')).toBeVisible();
+  await expect(page.locator('.phone .chat-audio')).toHaveAttribute('src', /^data:audio\/webm;base64,/);
+});
+
+test('persists a locally attached image when the project is reloaded', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: /Add a message/ }).click();
+  await page.locator('input[type="file"][accept*="image/jpeg"]').setInputFiles({
+    name: 'persistent-photo.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/S1sAAAAASUVORK5CYII=', 'base64'),
+  });
+  await expect(page.locator('.phone .chat-image')).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: /My projects/ }).click();
+  await page.getByText('Untitled conversation', { exact: true }).click();
+  await expect(page.locator('.phone .chat-image')).toBeVisible();
+});
