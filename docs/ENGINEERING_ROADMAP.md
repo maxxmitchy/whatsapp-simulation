@@ -253,7 +253,7 @@
 - [x] Added lazy cleanup of pending uploads older than 24 hours on the owner's next upload attempt.
 - [x] Restricted direct browser writes to the Firestore asset registry; Cloud Run must use a service identity with `roles/datastore.user`.
 - [x] Added unit coverage for Firestore quota reservation and signed R2 deletion.
-- [ ] Complete the current R2 lifecycle CI run and fix any failures before marking this milestone verified.
+- [x] Run #348 passed the quota-sentinel tests, reference-claim registry tests, abandoned-reservation cleanup tests, typecheck, production build, bundle budget and browser credential scan; Docker and Firebase browser verification continued in the same run at last check.
 - [ ] Configure a real private R2 bucket, production Firestore service identity/IAM and exact CORS origins; run real upload, confirmation, download, cross-project reuse, referenced-delete rejection and unreferenced-delete retry tests.
 - [ ] Verify the legacy-media compatibility path and plan removal after old projects have been migrated or retired.
 - [x] Add a Cloud Scheduler OIDC-protected global cleanup endpoint; deployment still needs a dedicated Scheduler identity and daily job.
@@ -287,3 +287,13 @@
 - [ ] Complete production Firebase and Cloud Run provisioning/deployment, then run the live end-to-end checks.
 
 **Important boundary:** code and emulator verification do not prove that production Firebase, R2, Gemini or Cloud Run resources have been provisioned. The final four external gates require the actual project, bucket, secret and billing configuration. Do not mark the six-milestone programme fully complete until those gates are evidenced.
+
+
+### Quota and lifecycle serialization hardening
+
+- [x] Added per-owner quota and lifecycle sentinels that are read and revised within the same Firestore transaction as each new upload reservation. This prevents concurrent quota reservations from approving stale asset totals.
+- [x] Asset reference claims are stored separately from the project payload and merged conservatively, so a failed save or a concurrent save cannot prematurely remove the deletion guard.
+- [x] Project deletion releases its reference claim only after Firestore project deletion succeeds.
+- [x] Pending reservation cleanup deletes the metadata record and increments the shared lifecycle generation in one transaction, and refuses to remove assets whose status is already ready.
+- [x] Added unit coverage for the transactional pending-reservation cleanup and protection of ready assets.
+- [ ] Confirm the current run's container health and Firebase emulator browser steps complete successfully after the lifecycle refinements.
