@@ -832,6 +832,8 @@ test('exports scene boundaries as timed frames in the animated GIF', async ({ pa
 
 test('keeps incoming notification banners inside the simulated phone screen', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: /My projects/ }).click();
+  await page.getByText('The London offer', { exact: true }).click();
   const phone = page.locator('.phone');
   await expect(phone).toHaveCSS('position', 'relative');
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
@@ -867,6 +869,8 @@ test('configures chat-list item count, scrolling and per-project last-message pr
     ]));
   });
   await page.goto('/');
+  await page.getByRole('button', { name: /My projects/ }).click();
+  await page.getByText('Jamie Lee', { exact: true }).click();
   await page.getByRole('button', { name: 'Chats', exact: true }).last().click();
   const list = page.locator('.phone .wa-chat-list');
   await expect(list).toBeVisible();
