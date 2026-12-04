@@ -281,37 +281,48 @@ export async function saveAsset(asset: AssetRecord): Promise<void> {
   });
 }
 
-export async function assertAssetRegistryGeneration(): Promise<void> {
+export async function withAssetRegistryLock<T>(operation: () => Promise<T>): Promise<T> {
   const path = '/private/assetRegistry';
   const name = 'projects/' + projectId() + '/databases/(default)/documents' + path;
-  const started = await firestoreRequest<{ transaction: string }>(':beginTransaction', {
-    method: 'POST', body: JSON.stringify({ options: { readWrite: {} } }),
-  });
-  try {
-    let document: FirestoreDocument | null = null;
-    try {
-      document = await firestoreRequest<FirestoreDocument>(path, {
-        method: 'GET',
-        headers: { 'X-Goog-Request-Params': 'transaction=' + encodeURIComponent(started.transaction) },
-      });
-    } catch (error) {
-      if (!(error instanceof Error) || (error as Error & { status?: number }).status !== 404) throw error;
-    }
-    const revision = Number(document?.fields?.revision?.integerValue ?? 0);
-    await firestoreRequest(':commit', {
-      method: 'POST',
-      body: JSON.stringify({
-        transaction: started.transaction,
-        writes: [{
-          update: { name, fields: { revision: { integerValue: String(revision) } } },
-          updateMask: { fieldPaths: ['revision'] },
-        }],
-      }),
+
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const started = await firestoreRequest<{ transaction: string }>(':beginTransaction', {
+      method: 'POST', body: JSON.stringify({ options: { readWrite: {} } }),
     });
-  } catch (error) {
-    await firestoreRequest(':rollback', { method: 'POST', body: JSON.stringify({ transaction: started.transaction }) }).catch(() => undefined);
-    throw error;
+    try {
+      let document: FirestoreDocument | null = null;
+      try {
+        document = await firestoreRequest<FirestoreDocument>(path, {
+          method: 'GET',
+          headers: { 'X-Goog-Request-Params': 'transaction=' + encodeURIComponent(started.transaction) },
+        });
+      } catch (error) {
+        if (!(error instanceof Error) || (error as Error & { status?: number }).status !== 404) throw error;
+      }
+      const revision = Number(document?.fields?.revision?.integerValue ?? 0) + 1;
+      await firestoreRequest(':commit', {
+        method: 'POST',
+        body: JSON.stringify({
+          transaction: started.transaction,
+          writes: [{
+            update: { name, fields: { revision: { integerValue: String(revision) } } },
+            updateMask: { fieldPaths: ['revision'] },
+          }],
+        }),
+      });
+      return await operation();
+    } catch (error) {
+      await firestoreRequest(':rollback', { method: 'POST', body: JSON.stringify({ transaction: started.transaction }) }).catch(() => undefined);
+      const status = error instanceof Error ? (error as Error & { status?: number }).status : undefined;
+      if (status === 409 && attempt < 3) continue;
+      throw error;
+    }
   }
+  throw new Error('ASSET_REGISTRY_LOCK_CONFLICT');
+}
+
+export async function assertAssetRegistryGeneration(): Promise<void> {
+  await withAssetRegistryLock(async () => undefined);
 }
 
 export async function deletePendingAssetReservation(uid: string, assetId: string): Promise<boolean> {
