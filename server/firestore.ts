@@ -314,6 +314,64 @@ export async function assertAssetRegistryGeneration(): Promise<void> {
   }
 }
 
+export async function deletePendingAssetReservation(uid: string, assetId: string): Promise<boolean> {
+  const path = assetPath(uid, assetId);
+  const name = 'projects/' + projectId() + '/databases/(default)/documents' + path;
+  const registryPath = userPath(uid) + '/private/assetRegistry';
+  const registryName = 'projects/' + projectId() + '/databases/(default)/documents' + registryPath;
+
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const started = await firestoreRequest<{ transaction: string }>(':beginTransaction', {
+      method: 'POST', body: JSON.stringify({ options: { readWrite: {} } }),
+    });
+    try {
+      const asset = await firestoreRequest<FirestoreDocument>(path, {
+        method: 'GET',
+        headers: { 'X-Goog-Request-Params': 'transaction=' + encodeURIComponent(started.transaction) },
+      }).catch(error => {
+        if (error instanceof Error && (error as Error & { status?: number }).status === 404) return null;
+        throw error;
+      });
+      if (!asset) {
+        await firestoreRequest(':rollback', { method: 'POST', body: JSON.stringify({ transaction: started.transaction }) }).catch(() => undefined);
+        return false;
+      }
+      if (asset.fields?.status?.stringValue !== 'pending') {
+        await firestoreRequest(':rollback', { method: 'POST', body: JSON.stringify({ transaction: started.transaction }) }).catch(() => undefined);
+        return false;
+      }
+      const registry = await firestoreRequest<FirestoreDocument>(registryPath, {
+        method: 'GET',
+        headers: { 'X-Goog-Request-Params': 'transaction=' + encodeURIComponent(started.transaction) },
+      }).catch(error => {
+        if (error instanceof Error && (error as Error & { status?: number }).status === 404) return null;
+        throw error;
+      });
+      const revision = Number(registry?.fields?.revision?.integerValue ?? 0) + 1;
+      await firestoreRequest(':commit', {
+        method: 'POST',
+        body: JSON.stringify({
+          transaction: started.transaction,
+          writes: [
+            { delete: name },
+            {
+              update: { name: registryName, fields: { revision: { integerValue: String(revision) } } },
+              updateMask: { fieldPaths: ['revision'] },
+            },
+          ],
+        }),
+      });
+      return true;
+    } catch (error) {
+      await firestoreRequest(':rollback', { method: 'POST', body: JSON.stringify({ transaction: started.transaction }) }).catch(() => undefined);
+      const status = error instanceof Error ? (error as Error & { status?: number }).status : undefined;
+      if ((status === 409 || status === 404) && attempt < 3) continue;
+      throw error;
+    }
+  }
+  throw new Error('ASSET_REGISTRY_DELETE_CONFLICT');
+}
+
 export async function deleteAssetRecord(uid: string, assetId: string): Promise<void> {
   try {
     await firestoreRequest(assetPath(uid, assetId), { method: 'DELETE' });
