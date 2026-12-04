@@ -55,7 +55,7 @@ test('reserves storage quota transactionally before an upload is issued', async 
     else process.env.NODE_ENV = originalNodeEnv;
   }
 
-  assert.equal(requests.length, 4);
+  assert.equal(requests.length, 5);
   assert.ok(requests.every(request => request.authorization === 'Bearer owner'));
   assert.ok(requests.some(request => request.url.endsWith(':beginTransaction')));
   assert.ok(requests.some(request => request.url.endsWith(':runQuery')));
@@ -65,6 +65,7 @@ test('reserves storage quota transactionally before an upload is issued', async 
   assert.match(commit.body, /assetQuota/);
   assert.match(commit.body, /\"revision\"/);
   assert.equal(requests.some(request => request.method === 'GET' && request.url.endsWith('/private/assetQuota')), true);
+  assert.equal(requests.some(request => request.method === 'GET' && request.url.endsWith('/private/assetRegistry')), true);
   assert.match(commit.body, /"exists":false/);
 });
 
