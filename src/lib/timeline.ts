@@ -10,6 +10,7 @@ export type TimelineEntry = {
   startMs: number;
   endMs: number;
   holdMs: number;
+  sceneBreakAfter: boolean;
 };
 
 /** Resolve the single message hold duration used by preview and export. */
@@ -42,6 +43,7 @@ export function buildConversationTimeline(
       startMs: cursor,
       endMs: cursor + holdMs,
       holdMs,
+      sceneBreakAfter: Boolean(message.sceneBreakAfter),
     };
     cursor = entry.endMs;
     return entry;
