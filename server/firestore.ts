@@ -200,11 +200,16 @@ export async function createAssetReservation(
       method: 'POST', body: JSON.stringify({ options: { readWrite: {} } }),
     });
     try {
-      const quota = await firestoreRequest<FirestoreDocument>(quotaPath, {
-        method: 'GET',
-        headers: { 'X-Goog-Request-Params': 'transaction=' + encodeURIComponent(started.transaction) },
-      });
-      const quotaRevision = quota.fields?.revision?.integerValue ?? '0';
+      let quota: FirestoreDocument | null = null;
+      try {
+        quota = await firestoreRequest<FirestoreDocument>(quotaPath, {
+          method: 'GET',
+          headers: { 'X-Goog-Request-Params': 'transaction=' + encodeURIComponent(started.transaction) },
+        });
+      } catch (error) {
+        if (!(error instanceof Error) || (error as Error & { status?: number }).status !== 404) throw error;
+      }
+      const quotaRevision = quota?.fields?.revision?.integerValue ?? '0';
       const query = await firestoreRequest<Array<{ document?: FirestoreDocument }>>(
         userPath(asset.ownerUid) + ':runQuery',
         {
