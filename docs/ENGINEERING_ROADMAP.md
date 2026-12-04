@@ -304,3 +304,15 @@
 - [x] R2 quota reservation uses owner-level quota and lifecycle sentinels in Firestore transactions.
 - [x] Asset deletion and abandoned pending-reservation cleanup execute their object and registry mutations while holding the shared asset-registry lifecycle lock.
 - [ ] Confirm the run after this final critical-section correction passes all configured CI and emulator-backed browser checks.
+
+
+## Asset lifecycle concurrency controls — 2026-12-04
+
+- [x] Owner-scoped Firestore lifecycle lease with unique lock token and expiry.
+- [x] Lock release verifies ownership; an expired lease is the recovery path if the release request itself fails.
+- [x] Quota reservation executes inside the owner lease and also reads/writes quota and registry revision documents in a Firestore transaction.
+- [x] Asset-reference claims support prepare/finalize. Prepare retains the previous claim plus new keys before the project write; finalize replaces the claim only after the project write succeeds.
+- [x] Project delete clears its claim only after the owner-scoped project document deletion succeeds.
+- [x] Asset deletion and abandoned-pending cleanup re-read current state and references under the owner lifecycle lease before removing R2 objects and registry records.
+- [ ] The current main-head CI run must pass the Docker, non-root health and emulator-backed browser steps before the lifecycle milestone is considered CI-verified.
+- [ ] Real R2 bucket/CORS, production Firebase rules, Gemini key/model smoke test, Cloud Run deployment, and Cloud Scheduler provisioning remain external production gates.
