@@ -88,6 +88,7 @@ jobs:
         env:
           PLAYWRIGHT_FIREBASE_EMULATOR: 'true'
           NODE_ENV: test
+          FIRESTORE_EMULATOR_TRANSACTION_FALLBACK: 'true'
           PORT: '8080'
           FIREBASE_PROJECT_ID: demo-conversation-studio
           FIREBASE_WEB_API_KEY: demo-api-key
