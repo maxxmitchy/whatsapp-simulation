@@ -7,7 +7,7 @@ import { resolve, join } from 'node:path';
 import { z } from 'zod';
 import { ChatStateSchema } from '../src/lib/projectSchema';
 import { createR2PresignedUrl, deleteR2Object, inspectR2Object } from './r2';
-import { createAssetId, createAssetReservation, deleteAssetRecord, getAsset, listAllAssets, listAssets, listProjectPayloads, saveAsset, type AssetRecord } from './firestore';
+import { createAssetId, createAssetReferenceClaim, createAssetReservation, deleteAssetRecord, deleteAssetReferenceClaim, getAsset, listAllAssets, listAssetReferenceClaims, listAssets, listProjectPayloads, saveAsset, type AssetRecord } from './firestore';
 import { isValidMediaSignature } from './mediaValidation';
 
 type AuthenticatedRequest = Request & { userId?: string };
@@ -250,6 +250,7 @@ app.post('/api/assets/reconcile', requireFirebaseUser, async (req: Authenticated
   }
   try {
     const references = new Set(parsed.data.objectKeys);
+    await createAssetReferenceClaim(userId, parsed.data.projectId, [...references]);
     const assets = await listAssets(userId);
     let updated = 0;
     for (const asset of assets) {
@@ -320,16 +321,20 @@ async function cleanupAbandonedAssets() {
   let deleted = 0;
   let retained = 0;
   for (const [ownerUid, assets] of byOwner) {
-    const projects = await listProjectPayloads(ownerUid);
+    const [projects, claims] = await Promise.all([
+      listProjectPayloads(ownerUid),
+      listAssetReferenceClaims(ownerUid),
+    ]);
     for (const asset of assets) {
-      const references = projects.flatMap(project => {
+      const persistedReferences = projects.flatMap(project => {
         try {
           return projectContainsAsset(JSON.parse(project.payloadJson), asset.bucketKey) ? [project.id] : [];
         } catch {
           return project.payloadJson.includes(asset.bucketKey) ? [project.id] : [];
         }
       });
-      const allReferences = [...new Set([...asset.projectRefs, ...references])];
+      const claimReferences = claims.filter(claim => claim.objectKeys.includes(asset.bucketKey)).map(claim => claim.projectId);
+      const allReferences = [...new Set([...asset.projectRefs, ...persistedReferences, ...claimReferences])];
       if (allReferences.length) {
         if (allReferences.length !== asset.projectRefs.length ||
             allReferences.some((id, index) => id !== asset.projectRefs[index])) {
@@ -387,8 +392,11 @@ app.delete('/api/assets/:assetId', requireFirebaseUser, async (req: Authenticate
   try {
     const asset = await getAsset(userId, assetId);
     if (!asset) { res.sendStatus(204); return; }
-    const projects = await listProjectPayloads(userId);
-    const references = projects.flatMap(project => {
+    const [projects, claims] = await Promise.all([
+      listProjectPayloads(userId),
+      listAssetReferenceClaims(userId),
+    ]);
+    const persistedReferences = projects.flatMap(project => {
       try {
         return projectContainsAsset(JSON.parse(project.payloadJson), asset.bucketKey) ? [project.id] : [];
       } catch {
@@ -396,7 +404,8 @@ app.delete('/api/assets/:assetId', requireFirebaseUser, async (req: Authenticate
         return project.payloadJson.includes(asset.bucketKey) ? [project.id] : [];
       }
     });
-    const allReferences = [...new Set([...asset.projectRefs, ...references])];
+    const claimReferences = claims.filter(claim => claim.objectKeys.includes(asset.bucketKey)).map(claim => claim.projectId);
+    const allReferences = [...new Set([...asset.projectRefs, ...persistedReferences, ...claimReferences])];
     if (allReferences.length) {
       await saveAsset({ ...asset, projectRefs: allReferences });
       res.status(409).json({ error: 'ASSET_IN_USE', message: 'This file is still used by one or more projects.', projectCount: allReferences.length });
