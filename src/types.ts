@@ -14,6 +14,7 @@ export interface Message {
   isRead: boolean;
   delayMs: number;       // Milliseconds before message appears
   reaction?: string;     // Optional emoji reaction
+  sceneBreakAfter?: boolean; // Transition to the chat list before the next scene
 }
 
 export interface Person {
