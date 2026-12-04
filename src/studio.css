@@ -261,3 +261,11 @@ button,a,input,textarea,select{min-width:0}
 .chat-video{display:block;width:100%;max-height:180px;object-fit:cover;border-radius:8px;margin-top:5px;background:#111}
 
 .typing-indicator{display:flex;align-items:center;gap:4px;min-width:42px;width:max-content;padding:10px 12px}.typing-indicator i{width:4px;height:4px;border-radius:50%;background:#89958e;animation:typingPulse 1s infinite ease-in-out}.typing-indicator i:nth-child(2){animation-delay:.15s}.typing-indicator i:nth-child(3){animation-delay:.3s}@keyframes typingPulse{0%,60%,100%{opacity:.35;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
+
+.chat-head-actions button{border:0;background:transparent;color:inherit;padding:3px;display:grid;place-items:center}
+.wa-call-overlay{position:absolute;inset:25px 0 0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:linear-gradient(160deg,#075e54,#063c37);color:#fff}
+.wa-call-avatar{width:76px;height:76px;border-radius:50%;display:grid;place-items:center;font-size:22px;font-weight:750;border:3px solid #ffffff55}
+.wa-call-overlay>b{font-size:15px}.wa-call-overlay>span{font-size:10px;color:#d7eee8}
+.wa-call-actions{display:flex;align-items:center;gap:22px;margin-top:30px}
+.wa-call-actions button{width:42px;height:42px;border:0;border-radius:50%;display:grid;place-items:center;background:#ffffff25;color:#fff}
+.wa-call-actions button.wa-call-end{background:#e5484d}
