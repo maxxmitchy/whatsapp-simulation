@@ -176,3 +176,20 @@ button,a,input,textarea,select{min-width:0}
   transform:translate(28px,26px) rotate(-5deg) scale(.88);
   transform-origin:center center;
 }
+
+
+.sync-overview{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:0 0 18px;padding:14px 16px;border:1px solid var(--line);border-radius:13px;background:#fff;min-width:0}
+.sync-overview-copy{display:flex;align-items:center;gap:11px;min-width:0}
+.sync-overview-copy>div{display:grid;gap:3px;min-width:0}
+.sync-overview-copy b{font-size:12px;color:var(--ink)}
+.sync-overview-copy span:not(.sync-overview-icon){font-size:10px;color:var(--muted);line-height:1.45}
+.sync-overview-icon{display:grid;place-items:center;flex:0 0 30px;width:30px;height:30px;border-radius:9px;background:#eef5ef;color:var(--green);font-size:15px;font-weight:800}
+.sync-overview-progress{width:min(220px,34%);flex:0 0 auto}
+.sync-overview-progress>div{display:flex;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:9px;color:var(--muted)}
+.sync-overview-progress b{color:var(--ink)}
+.sync-overview-progress i{display:block;height:5px;background:#edf1ed;border-radius:8px;overflow:hidden}
+.sync-overview-progress i span{display:block;height:100%;background:var(--green);border-radius:8px;transition:width .2s}
+.sync-overview.sync-error{border-color:#f0d3ca;background:#fffaf8}
+.sync-error .sync-overview-icon{background:#fff0eb;color:#a84e38}
+.sync-overview>.btn{flex:0 0 auto}
+@media(max-width:650px){.sync-overview{align-items:stretch;flex-direction:column;gap:10px;padding:12px}.sync-overview-progress{width:100%}.sync-overview>.btn{align-self:flex-start;min-height:38px}}
