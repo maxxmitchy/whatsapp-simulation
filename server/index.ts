@@ -7,7 +7,7 @@ import { resolve, join } from 'node:path';
 import { z } from 'zod';
 import { ChatStateSchema } from '../src/lib/projectSchema';
 import { createR2PresignedUrl, deleteR2Object, inspectR2Object } from './r2';
-import { assertAssetRegistryGeneration, createAssetId, createAssetReferenceClaim, createAssetReservation, deleteAssetRecord, deleteAssetReferenceClaim, getAsset, listAllAssets, listAssetReferenceClaims, listAssets, listProjectPayloads, saveAsset, type AssetRecord } from './firestore';
+import { assertAssetRegistryGeneration, createAssetId, createAssetReferenceClaim, createAssetReservation, deleteAssetRecord, deleteAssetReferenceClaim, deletePendingAssetReservation, getAsset, listAllAssets, listAssetReferenceClaims, listAssets, listProjectPayloads, saveAsset, type AssetRecord } from './firestore';
 import { isValidMediaSignature } from './mediaValidation';
 
 type AuthenticatedRequest = Request & { userId?: string };
@@ -164,7 +164,7 @@ app.post('/api/assets/upload-url', requireFirebaseUser, async (req: Authenticate
       if (stale.status !== 'pending' || Date.parse(stale.createdAt) > expirationCutoff) continue;
       const removed = await deleteR2Object(stale.bucketKey);
       if (!removed.ok && removed.status !== 404) continue;
-      await deleteAssetRecord(userId, stale.id);
+      await deletePendingAssetReservation(userId, stale.id);
     }
 
     const asset: AssetRecord = {
@@ -348,7 +348,7 @@ async function cleanupAbandonedAssets() {
       if (!removed.ok && removed.status !== 404) {
         throw new Error('R2_ABANDONED_UPLOAD_DELETE_FAILED');
       }
-      await deleteAssetRecord(ownerUid, asset.id);
+      await deletePendingAssetReservation(ownerUid, asset.id);
       deleted += 1;
     }
   }
