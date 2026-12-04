@@ -62,6 +62,7 @@ const allowedOrigins = new Set(
 let firebaseCerts: FirebaseCerts | undefined;
 const generationWindows = new Map<string, number[]>();
 const assetUploadWindows = new Map<string, number[]>();
+const billingCheckoutWindows = new Map<string, number[]>();
 
 app.disable('x-powered-by');
 app.use((req, res, next) => {
@@ -141,6 +142,14 @@ function enforceGenerationLimit(userId: string): boolean {
   recent.push(now);
   generationWindows.set(userId, recent);
   return true;
+}
+
+
+function enforceBillingCheckoutLimit(userId: string): boolean {
+  const now = Date.now();
+  const recent = (billingCheckoutWindows.get(userId) ?? []).filter(timestamp => now - timestamp < 10 * 60_000);
+  if (recent.length >= 3) { billingCheckoutWindows.set(userId, recent); return false; }
+  recent.push(now); billingCheckoutWindows.set(userId, recent); return true;
 }
 
 function enforceAssetUploadLimit(userId: string): boolean {
@@ -491,8 +500,11 @@ app.post('/api/billing/checkout', requireFirebaseUser, async (req: Authenticated
   try { plan = getBillingPlans().find(item => item.id === parsed.data.planId); }
   catch { res.status(503).json({ error: 'BILLING_CATALOG_NOT_CONFIGURED' }); return; }
   if (!plan) { res.status(404).json({ error: 'BILLING_PLAN_NOT_FOUND' }); return; }
+  if (!enforceBillingCheckoutLimit(req.userId)) { res.status(429).json({ error: 'CHECKOUT_RATE_LIMITED', message: 'Please wait before starting another checkout.' }); return; }
   const origin = req.headers.origin && allowedOrigins.has(req.headers.origin) ? req.headers.origin : process.env.APP_PUBLIC_URL;
   if (!origin) { res.status(503).json({ error: 'BILLING_RETURN_URL_NOT_CONFIGURED' }); return; }
+  try { if (process.env.NODE_ENV === 'production' && new URL(origin).protocol !== 'https:') throw new Error('BILLING_RETURN_URL_MUST_USE_HTTPS'); }
+  catch { res.status(503).json({ error: 'BILLING_RETURN_URL_INVALID' }); return; }
   try {
     const reference = createOrderReference(); const now = new Date().toISOString();
     await createBillingOrder({ reference, ownerUid: req.userId, planId: plan.id, amountMinor: plan.amountMinor, currency: 'NGN', credits: plan.credits, ...(plan.durationDays ? { durationDays: plan.durationDays } : {}), status: 'pending', createdAt: now, updatedAt: now });

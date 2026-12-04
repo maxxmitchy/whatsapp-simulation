@@ -198,6 +198,7 @@ export async function grantVerifiedBillingOrder(reference: string, paymentRefere
         updatedAt: { timestampValue: now.toISOString() },
       };
       if (activeUntil) entitlementFields.activeUntil = { timestampValue: activeUntil };
+      else if (previousUntil && Number.isFinite(previousUntilMs) && previousUntilMs <= now.getTime()) entitlementFields.activeUntil = { nullValue: 'NULL_VALUE' };
       const writes: Array<Record<string, unknown>> = [
         { update: { name: orderName, fields: encodeOrder(updatedOrder) }, updateMask: { fieldPaths: Object.keys(encodeOrder(updatedOrder)) } },
         {
@@ -231,7 +232,9 @@ export async function consumeBillingCredit(uid: string, reason: string): Promise
   try {
     const entitlementDoc = await getDocument(entitlementPath(uid), transaction);
     const balance = numberField(entitlementDoc?.fields, 'creditsBalance');
-    if (balance < 1) {
+    const activeUntil = stringField(entitlementDoc?.fields, 'activeUntil');
+    const accessExpired = Boolean(activeUntil && Date.parse(activeUntil) <= Date.now());
+    if (balance < 1 || accessExpired) {
       await rollback(transaction);
       return { allowed: false, creditsBalance: Math.max(0, balance) };
     }

@@ -167,6 +167,7 @@ export default function App() {
         if (!active) return;
         setBillingOrder(result);
         if (result.entitlement) setBillingEntitlement(result.entitlement);
+        if (result.status === 'paid') void loadBillingLedger(firebaseSession).then(ledger => setBillingLedger(ledger.entries)).catch(() => undefined);
         setBillingNotice(result.status === 'paid' ? 'Payment confirmed. Your credits are available.' : 'Payment status: ' + result.status + '.');
       })
       .catch(error => { if (active) setBillingError(error instanceof Error ? error.message : 'Payment status could not be checked.'); });
@@ -1232,6 +1233,8 @@ export default function App() {
       const result = await loadBillingOrder(firebaseSession, billingReference);
       setBillingOrder(result);
       if (result.entitlement) setBillingEntitlement(result.entitlement);
+      const ledger = await loadBillingLedger(firebaseSession);
+      setBillingLedger(ledger.entries);
       setBillingNotice(result.status === 'paid' ? 'Payment confirmed. Your credits are available.' : 'Payment status: ' + result.status + '.');
       setBillingError('');
     } catch (error) {
@@ -1275,7 +1278,7 @@ export default function App() {
         {view === 'billing' ? (
            <section className="billing-panel">
              {!firebaseSession ? <div className="empty-state"><b>Sign in to manage your plan</b><span>Your purchases and credit balance are linked to your studio account.</span><button className="btn primary" onClick={() => { setAuthError(''); setAuthOpen(true); }}>Sign in</button></div> : <>
-               <div className="billing-balance"><div><small>AVAILABLE CREDITS</small><strong>{billingEntitlement?.creditsBalance ?? '—'}</strong><span>{billingEntitlement?.activePlanId ? 'Active plan: ' + billingEntitlement.activePlanId : 'No active plan yet'}</span></div><button className="btn" onClick={() => { void loadBillingEntitlement(firebaseSession).then(setBillingEntitlement).catch(error => setBillingError(error instanceof Error ? error.message : 'Balance could not be refreshed.')); }} disabled={billingLoading}>Refresh balance</button></div>
+               <div className="billing-balance"><div><small>AVAILABLE CREDITS</small><strong>{billingEntitlement?.creditsBalance ?? '—'}</strong><span>{billingEntitlement?.activeUntil ? 'Access through ' + new Date(billingEntitlement.activeUntil).toLocaleDateString() : billingEntitlement?.activePlanId ? 'Credit balance available' : 'No plan or credit purchase yet'}</span></div><button className="btn" onClick={() => { void loadBillingEntitlement(firebaseSession).then(setBillingEntitlement).catch(error => setBillingError(error instanceof Error ? error.message : 'Balance could not be refreshed.')); }} disabled={billingLoading}>Refresh balance</button></div>
                {billingReference && <div className="billing-status" role="status"><div><b>Recent checkout</b><span>{billingOrder?.status ?? 'Checking payment status'} · {billingReference}</span>{billingNotice && <small>{billingNotice}</small>}</div><button className="btn" onClick={() => void refreshBillingOrder()} disabled={billingBusy}>Check payment</button></div>}
                <div className="billing-customer"><div className="section-head compact"><div><h2>Billing details</h2><span>Used only to create your hosted TransactPay checkout</span></div></div><div className="field-row"><div className="field"><label htmlFor="billing-first-name">FIRST NAME</label><input id="billing-first-name" value={billingCustomer.firstName} onChange={event => setBillingCustomer(current => ({...current,firstName:event.target.value}))} autoComplete="given-name"/></div><div className="field"><label htmlFor="billing-last-name">LAST NAME</label><input id="billing-last-name" value={billingCustomer.lastName} onChange={event => setBillingCustomer(current => ({...current,lastName:event.target.value}))} autoComplete="family-name"/></div><div className="field"><label htmlFor="billing-mobile">MOBILE NUMBER</label><input id="billing-mobile" value={billingCustomer.mobile} onChange={event => setBillingCustomer(current => ({...current,mobile:event.target.value}))} placeholder="+2348012345678" autoComplete="tel"/></div></div></div>
                {billingError && <div className="billing-error" role="alert">{billingError}</div>}
