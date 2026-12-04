@@ -54,3 +54,14 @@ test('schedules voice notes at the start of their corresponding message timeline
     { messageId: 'third', audioUrl: 'users/u/third.webm', startMs: 4_400 },
   ]);
 });
+
+
+test('preserves scene boundaries in the shared playback timeline', () => {
+  const timeline = buildConversationTimeline([
+    { ...message('scene-one-end', 2_000), sceneBreakAfter: true },
+    message('scene-two-start', 2_000),
+  ]);
+  assert.equal(timeline[0].sceneBreakAfter, true);
+  assert.equal(timeline[1].sceneBreakAfter, false);
+  assert.equal(timeline[1].startMs, timeline[0].endMs);
+});
