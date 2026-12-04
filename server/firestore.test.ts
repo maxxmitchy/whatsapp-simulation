@@ -319,12 +319,12 @@ test('releases only pending asset reservations under the registry transaction', 
     const method = init?.method ?? 'GET';
     requests.push({ url, method, body: String(init?.body ?? '') });
     if (url.endsWith(':beginTransaction')) return new Response(JSON.stringify({ transaction: 'delete-transaction' }), { status: 200 });
-    if (url.endsWith('/assets/asset-pending')) return new Response(JSON.stringify({
+    if (url.includes('/assets/asset-pending?transaction=delete-transaction')) return new Response(JSON.stringify({
       name: 'asset-pending',
       fields: { status: { stringValue: 'pending' } },
     }), { status: 200 });
-    if (url.endsWith('/private/assetQuota')) return new Response(JSON.stringify({ name: 'assetQuota', fields: { revision: { integerValue: '2' } } }), { status: 200 });
-    if (url.endsWith('/private/assetRegistry')) return new Response(JSON.stringify({
+    if (url.includes('/private/assetQuota?transaction=delete-transaction')) return new Response(JSON.stringify({ name: 'assetQuota', fields: { revision: { integerValue: '2' } } }), { status: 200 });
+    if (url.includes('/private/assetRegistry?transaction=delete-transaction')) return new Response(JSON.stringify({
       name: 'assetRegistry',
       fields: { revision: { integerValue: '4' } },
     }), { status: 200 });
@@ -344,6 +344,9 @@ test('releases only pending asset reservations under the registry transaction', 
     else process.env.NODE_ENV = originalNodeEnv;
   }
 
+  assert.ok(requests.some(request => request.url.endsWith('/assets/asset-pending?transaction=delete-transaction')));
+  assert.ok(requests.some(request => request.url.endsWith('/private/assetQuota?transaction=delete-transaction')));
+  assert.ok(requests.some(request => request.url.endsWith('/private/assetRegistry?transaction=delete-transaction')));
   const commit = requests.find(request => request.url.endsWith(':commit'));
   assert.ok(commit);
   const body = JSON.parse(commit.body);
@@ -360,7 +363,7 @@ test('does not delete a ready asset through pending-reservation cleanup', async 
     const url = String(input);
     requests.push(url);
     if (url.endsWith(':beginTransaction')) return new Response(JSON.stringify({ transaction: 'ready-transaction' }), { status: 200 });
-    if (url.endsWith('/assets/asset-ready')) return new Response(JSON.stringify({
+    if (url.includes('/assets/asset-ready?transaction=ready-transaction')) return new Response(JSON.stringify({
       name: 'asset-ready',
       fields: { status: { stringValue: 'ready' } },
     }), { status: 200 });
