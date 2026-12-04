@@ -256,6 +256,8 @@ export function saveCloudProject(session: FirebaseSession, project: CloudProject
 }
 
 export async function deleteCloudProject(session: FirebaseSession, projectId: string): Promise<void> {
+  // Release the reference claim only after the project deletion succeeds. If the
+  // claim clear fails, deletion is still safe: it can only retain media longer.
   await firestoreFetch(session, documentsUrl(session, `/${encodeURIComponent(projectId)}`), { method: 'DELETE' });
   await reconcileCloudAssetReferences(session, projectId, []);
 }
