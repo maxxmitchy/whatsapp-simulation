@@ -61,6 +61,7 @@ export default function App() {
   const [typing, setTyping] = useState(false);
   const [callScreen, setCallScreen] = useState<'voice' | 'video' | null>(null);
   const [sceneTransitionFor, setSceneTransitionFor] = useState<string | null>(null);
+  const [completedSceneTransitions, setCompletedSceneTransitions] = useState<string[]>([]);
   const [phoneScreen, setPhoneScreen] = useState<'chat' | 'home'>('chat');
   const [chatFilter, setChatFilter] = useState<'All' | 'Unread' | 'Groups'>('All');
   const [visibleCount, setVisibleCount] = useState(5);
@@ -415,14 +416,12 @@ export default function App() {
       return;
     }
     const previousMessage = visibleCount > 0 ? chat.state.messages[visibleCount - 1] : undefined;
-    if (previousMessage?.sceneBreakAfter && sceneTransitionFor !== previousMessage.id) {
+    if (sceneTransitionFor) return;
+    if (previousMessage?.sceneBreakAfter && !completedSceneTransitions.includes(previousMessage.id)) {
       setTyping(false);
       setPhoneScreen('home');
       setSceneTransitionFor(previousMessage.id);
-      const transitionTimer = window.setTimeout(() => {
-        setPhoneScreen('chat');
-      }, 1100);
-      return () => window.clearTimeout(transitionTimer);
+      return;
     }
     const currentEntry = timeline[visibleCount];
     if (!currentEntry) { setPlaying(false); return; }
@@ -432,7 +431,17 @@ export default function App() {
       setVisibleCount(count => Math.min(count + 1, timeline.length));
     }, currentEntry.holdMs);
     return () => { window.clearTimeout(typingTimer); window.clearTimeout(messageTimer); };
-  }, [playing, visibleCount, timeline, chat.state.messages, sceneTransitionFor]);
+  }, [playing, visibleCount, timeline, chat.state.messages, sceneTransitionFor, completedSceneTransitions]);
+
+  useEffect(() => {
+    if (!sceneTransitionFor) return;
+    const timer = window.setTimeout(() => {
+      setPhoneScreen('chat');
+      setCompletedSceneTransitions(current => [...current, sceneTransitionFor]);
+      setSceneTransitionFor(null);
+    }, 1100);
+    return () => window.clearTimeout(timer);
+  }, [sceneTransitionFor]);
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
   const openProject = (project: Project) => {
