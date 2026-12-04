@@ -17,6 +17,12 @@ test('accepts supported audio file signatures', () => {
   assert.equal(isValidMediaSignature(new TextEncoder().encode('0000ftypM4A '), 'audio/mp4'), true);
 });
 
+test('accepts supported video file signatures', () => {
+  assert.equal(isValidMediaSignature(new TextEncoder().encode('0000ftypisom'), 'video/mp4'), true);
+  assert.equal(isValidMediaSignature(Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3]), 'video/webm'), true);
+  assert.equal(isValidMediaSignature(new TextEncoder().encode('0000ftypqt  '), 'video/quicktime'), true);
+});
+
 test('rejects MIME types that do not match the actual file signature', () => {
   assert.equal(isValidMediaSignature(new TextEncoder().encode('OggS000000000000'), 'audio/webm'), false);
   assert.equal(isValidMediaSignature(new TextEncoder().encode('not an image'), 'image/png'), false);
