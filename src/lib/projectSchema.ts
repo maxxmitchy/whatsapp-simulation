@@ -11,6 +11,24 @@ const groupMemberSchema = personSchema.extend({
   id: z.string().trim().min(1).max(80),
 });
 
+const statusUpdateSchema = z.object({
+  id: z.string().min(1).max(120),
+  sender: z.enum(['A', 'B']),
+  senderId: z.string().trim().min(1).max(80).optional(),
+  text: z.string().trim().min(1).max(500),
+  createdAt: z.string().min(1).max(40),
+  backgroundColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  viewed: z.boolean(),
+});
+
+const callRecordSchema = z.object({
+  id: z.string().min(1).max(120),
+  type: z.enum(['voice', 'video']),
+  direction: z.enum(['incoming', 'outgoing']),
+  createdAt: z.string().min(1).max(40),
+  durationSeconds: z.number().int().min(0).max(86_400),
+});
+
 const messageSchema = z.object({
   id: z.string().min(1).max(120),
   sender: z.enum(['A', 'B']),
@@ -41,6 +59,9 @@ export const ChatStateSchema = z.object({
     personB: personSchema,
     groupName: z.string().max(60).optional(),
     groupMembers: z.array(groupMemberSchema).max(6).optional(),
+    statusUpdates: z.array(statusUpdateSchema).max(50).optional(),
+    callHistory: z.array(callRecordSchema).max(100).optional(),
+    notificationsEnabled: z.boolean().optional(),
     background: z.string().max(500).optional(),
     backgroundImage: z.string().max(2_000_000).optional(),
     backgroundVideo: z.string().max(2_000_000).optional(),
@@ -74,6 +95,16 @@ export const ChatStateSchema = z.object({
         code: 'custom',
         path: ['messages', index, 'senderId'],
         message: 'Message sender must reference a participant in this group.',
+      });
+    }
+  });
+
+  (state.config.statusUpdates ?? []).forEach((status, index) => {
+    if (status.senderId && !memberIds.has(status.senderId)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['config', 'statusUpdates', index, 'senderId'],
+        message: 'Status sender must reference a participant in this group.',
       });
     }
   });

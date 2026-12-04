@@ -176,3 +176,36 @@ test('rejects group messages with unknown senders and duplicate participant IDs'
     },
   }).success, false);
 });
+
+
+test('persists bounded status updates, call history and notification preferences', () => {
+  const state = {
+    ...validProject,
+    config: {
+      ...validProject.config,
+      statusUpdates: [{ id: 'status-1', sender: 'A', text: 'A good day by the sea.', createdAt: '2026-12-04T10:00:00.000Z', backgroundColor: '#075e54', viewed: false }],
+      callHistory: [{ id: 'call-1', type: 'voice', direction: 'outgoing', createdAt: '2026-12-04T10:05:00.000Z', durationSeconds: 18 }],
+      notificationsEnabled: false,
+    },
+  };
+  assert.equal(ChatStateSchema.safeParse(state).success, true);
+});
+
+test('rejects invalid status senders, unsafe colors and excessive call durations', () => {
+  const base = {
+    ...validProject,
+    config: { ...validProject.config, groupMembers: [{ id: 'member-1', name: 'Morgan', avatar: 'M', avatarColor: '#d8e9dc' }] },
+  };
+  assert.equal(ChatStateSchema.safeParse({
+    ...base,
+    config: { ...base.config, statusUpdates: [{ id: 'status-1', sender: 'B', senderId: 'missing', text: 'Hello', createdAt: '2026-12-04', backgroundColor: '#075e54', viewed: false }] },
+  }).success, false);
+  assert.equal(ChatStateSchema.safeParse({
+    ...validProject,
+    config: { ...validProject.config, statusUpdates: [{ id: 'status-2', sender: 'A', text: 'Hello', createdAt: '2026-12-04', backgroundColor: 'red', viewed: false }] },
+  }).success, false);
+  assert.equal(ChatStateSchema.safeParse({
+    ...validProject,
+    config: { ...validProject.config, callHistory: [{ id: 'call-2', type: 'video', direction: 'outgoing', createdAt: '2026-12-04', durationSeconds: 86_401 }] },
+  }).success, false);
+});

@@ -12,6 +12,7 @@ The React application implements the approved Conversation Studio direction:
 - Conversation editor with message selection, text/sender/time editing, reordering, deletion and participant controls.
 - Live WhatsApp, Instagram DM and iMessage previews with pause, resume, restart and playback speed controls.
 - Persisted group conversations with up to eight participants, per-message sender selection and group-aware chat-list previews.
+- Editable text status updates, viewed/unviewed status rings, persistent voice/video call history and configurable simulated notification banners.
 - Local project persistence and Firebase email/password authentication with owner-scoped Firestore project sync.
 - JSON project import/export and a searchable, filterable media library for images, videos, voice notes and PDFs, with reuse in selected messages.
 - Private Cloudflare R2 uploads for supported images, audio and PDF files, using owner-scoped signed URLs and server-side file-signature validation.

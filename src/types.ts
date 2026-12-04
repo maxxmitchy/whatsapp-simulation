@@ -30,11 +30,32 @@ export interface GroupMember extends Person {
   id: string;
 }
 
+export interface StatusUpdate {
+  id: string;
+  sender: 'A' | 'B';
+  senderId?: string;
+  text: string;
+  createdAt: string;
+  backgroundColor: string;
+  viewed: boolean;
+}
+
+export interface CallRecord {
+  id: string;
+  type: 'voice' | 'video';
+  direction: 'incoming' | 'outgoing';
+  createdAt: string;
+  durationSeconds: number;
+}
+
 export interface ChatConfig {
   personA: Person;
   personB: Person;
   groupName?: string;
   groupMembers?: GroupMember[]; // Additional participants; A and B remain the first two members
+  statusUpdates?: StatusUpdate[];
+  callHistory?: CallRecord[];
+  notificationsEnabled?: boolean;
   background?: string;
   backgroundImage?: string;
   backgroundVideo?: string; // URL or base64

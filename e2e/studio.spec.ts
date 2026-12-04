@@ -717,3 +717,36 @@ test('creates a persisted group conversation with selectable participant senders
   await expect(page.locator('.phone .chat-head')).toContainText('Weekend crew');
   await expect(page.locator('.phone .chat-head')).toContainText('3 participants');
 });
+
+
+test('creates status updates, records calls and respects notification preferences', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  const notifications = page.getByLabel('Enable simulated notifications');
+  await expect(notifications).toBeChecked();
+  await notifications.uncheck();
+  await expect(notifications).not.toBeChecked();
+
+  await page.getByRole('button', { name: 'Back to chats', exact: true }).click();
+  await page.locator('.wa-tabs button', { hasText: 'Updates' }).click();
+  await page.getByRole('button', { name: 'Add status update' }).click();
+  await page.getByLabel('STATUS TEXT').fill('A beautiful day by the sea.');
+  await page.getByRole('button', { name: 'Save status' }).click();
+  const ownStatus = page.locator('.wa-status-row').filter({ hasText: 'My status' });
+  await expect(ownStatus).toContainText('1 updates');
+  await ownStatus.click();
+  await expect(page.getByRole('dialog', { name: 'Status update' })).toContainText('A beautiful day by the sea.');
+  await page.getByRole('button', { name: 'Close status viewer' }).click();
+
+  await page.locator('.wa-bottom-nav button').filter({ hasText: 'Chats' }).click();
+  await page.locator('.wa-chat-row.active').click();
+  await page.getByRole('button', { name: 'Start voice call simulation' }).click();
+  await expect(page.getByRole('dialog', { name: 'Voice call simulation' })).toBeVisible();
+  await page.getByRole('button', { name: 'End call simulation' }).click();
+  await page.getByRole('button', { name: 'Back to chats', exact: true }).click();
+  await page.locator('.wa-tabs button', { hasText: 'Calls' }).click();
+  await expect(page.locator('.wa-call-row')).toContainText('Outgoing voice call');
+});
