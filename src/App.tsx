@@ -624,7 +624,7 @@ export default function App() {
     const remaining = groupMembers.filter(member => member.id !== id);
     chat.setFullState({
       ...chat.state,
-      config: { ...chat.state.config, groupName: remaining.length ? chat.state.config.groupName : undefined, groupMembers: remaining },
+      config: { ...chat.state.config, groupName: remaining.length ? chat.state.config.groupName : undefined, groupMembers: remaining, statusUpdates: (chat.state.config.statusUpdates ?? []).map(status => status.senderId === id ? { ...status, sender: 'B', senderId: undefined } : status) },
       messages: chat.state.messages.map(message => message.senderId === id ? { ...message, sender: 'B', senderId: undefined } : message),
     });
     notify('Group participant removed');
