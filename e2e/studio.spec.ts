@@ -650,3 +650,24 @@ test('navigates WhatsApp Updates and Calls tabs', async ({ page }) => {
   await page.locator('.phone .wa-call-row').first().click();
   await expect(page.getByRole('dialog', { name: 'Voice call simulation' })).toBeVisible();
 });
+
+
+test('lists locally attached videos in the reusable media library', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: /Add a message/ }).click();
+
+  await page.locator('input[type="file"][accept*="video/mp4"]').setInputFiles({
+    name: 'library-video.mp4',
+    mimeType: 'video/mp4',
+    buffer: Buffer.from('0000ftypisom00000000'),
+  });
+  await expect(page.locator('.phone .chat-video')).toBeVisible();
+
+  await page.getByRole('button', { name: /Asset library/ }).click();
+  await page.getByRole('button', { name: 'Videos', exact: true }).click();
+  await expect(page.locator('.asset-card .asset-video')).toBeVisible();
+  await expect(page.locator('.asset-card-body')).toContainText('Video');
+});
