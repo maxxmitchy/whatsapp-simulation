@@ -755,3 +755,76 @@ test('creates status updates, records calls and respects notification preference
   await page.locator('.wa-tabs button', { hasText: 'Calls' }).click();
   await expect(page.locator('.wa-call-row')).toContainText('Outgoing voice call');
 });
+
+
+test('exports scene boundaries as timed frames in the animated GIF', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.getByRole('button', { name: /Add a message/ }).click();
+  await page.getByLabel('MESSAGE TEXT').fill('The first scene ends here.');
+  await page.getByLabel('Return to WhatsApp chat list after this message').check();
+  const transition = page.getByLabel('Scene transition duration');
+  await transition.evaluate((element: HTMLInputElement) => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(element, '1500');
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+    element.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await page.getByRole('button', { name: /Add a message/ }).click();
+  await page.getByLabel('MESSAGE TEXT').fill('The second scene begins.');
+
+  await page.getByRole('button', { name: 'Export GIF', exact: true }).click();
+  const exportedGif = page.locator('.gif-export-result img');
+  await expect(exportedGif).toBeVisible({ timeout: 30_000 });
+  const details = await exportedGif.evaluate(async image => {
+    const response = await fetch((image as HTMLImageElement).src);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const signature = String.fromCharCode(...bytes.slice(0, 6));
+    const width = bytes[6] | (bytes[7] << 8);
+    const height = bytes[8] | (bytes[9] << 8);
+    let offset = 13;
+    const screenFlags = bytes[10];
+    if (screenFlags & 0x80) offset += 3 * (2 ** ((screenFlags & 0x07) + 1));
+    let frames = 0;
+    const delays: number[] = [];
+    while (offset < bytes.length) {
+      const marker = bytes[offset++];
+      if (marker === 0x3b) break;
+      if (marker === 0x21) {
+        const label = bytes[offset++];
+        if (label === 0xf9 && bytes[offset] === 4) {
+          delays.push(10 * (bytes[offset + 2] | (bytes[offset + 3] << 8)));
+        }
+        while (offset < bytes.length) {
+          const size = bytes[offset++];
+          if (size === 0) break;
+          offset += size;
+        }
+        continue;
+      }
+      if (marker === 0x2c) {
+        frames += 1;
+        offset += 9;
+        const imageFlags = bytes[offset - 1];
+        if (imageFlags & 0x80) offset += 3 * (2 ** ((imageFlags & 0x07) + 1));
+        offset += 1;
+        while (offset < bytes.length) {
+          const size = bytes[offset++];
+          if (size === 0) break;
+          offset += size;
+        }
+        continue;
+      }
+      break;
+    }
+    return { signature, width, height, frames, delays };
+  });
+  expect(details.signature).toBe('GIF89a');
+  expect(details.width).toBeGreaterThan(0);
+  expect(details.height).toBeGreaterThan(0);
+  expect(details.frames).toBeGreaterThanOrEqual(3);
+  expect(details.delays).toContain(1500);
+});
