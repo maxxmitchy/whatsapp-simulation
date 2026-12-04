@@ -115,3 +115,18 @@ test('rejects executable URL schemes for PDF attachments', () => {
     messages: [{ ...base, fileUrl: 'data:application/pdf;base64,JVBERi0xLjQK', fileMimeType: 'application/pdf', fileSize: 100 }],
   }).success, true);
 });
+
+
+test('persists local media data URLs and scene transition markers', () => {
+  const base = validProject.messages[0];
+  const result = ChatStateSchema.safeParse({
+    ...validProject,
+    messages: [{
+      ...base,
+      imageUrl: 'data:image/jpeg;base64,' + 'A'.repeat(2_100_000),
+      videoUrl: 'data:video/mp4;base64,' + 'A'.repeat(2_100_000),
+      sceneBreakAfter: true,
+    }],
+  });
+  assert.equal(result.success, true);
+});
