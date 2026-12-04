@@ -257,3 +257,5 @@ button,a,input,textarea,select{min-width:0}
   .phone-stage{min-height:0;padding:10px}
   .phone{width:min(286px,100%);height:min(584px,calc(100dvh - 250px));min-height:480px}
 }
+
+.chat-video{display:block;width:100%;max-height:180px;object-fit:cover;border-radius:8px;margin-top:5px;background:#111}
