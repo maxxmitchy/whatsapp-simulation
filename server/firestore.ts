@@ -45,7 +45,9 @@ const googleAuth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/da
 const emulatorTestLocks = new Map<string, Promise<void>>();
 
 function isFirestoreEmulatorTest(): boolean {
-  return process.env.NODE_ENV === 'test' && Boolean(process.env.FIRESTORE_EMULATOR_HOST);
+  return process.env.NODE_ENV === 'test' &&
+    process.env.FIRESTORE_EMULATOR_TRANSACTION_FALLBACK === 'true' &&
+    Boolean(process.env.FIRESTORE_EMULATOR_HOST);
 }
 
 async function withEmulatorTestLock<T>(uid: string, operation: () => Promise<T>): Promise<T> {
