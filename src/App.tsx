@@ -1168,7 +1168,13 @@ export default function App() {
       setPrompt('');
       notify('AI draft created. Review and refine it before sharing.');
     } catch (error) {
-      notify(error instanceof Error ? error.message : 'AI generation failed.');
+      const message = error instanceof Error ? error.message : 'AI generation failed.';
+      if (/out of AI credits/i.test(message)) {
+        setModal(null);
+        setView('billing');
+        setBillingError(message);
+        notify('You are out of AI credits. Review your plans and credit balance.');
+      } else notify(message);
     } finally {
       setAiBusy(false);
     }
