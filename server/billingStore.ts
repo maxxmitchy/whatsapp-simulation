@@ -298,6 +298,6 @@ export async function listBillingLedger(uid: string, limit = 25): Promise<Billin
     if (!id || (type !== 'purchase' && type !== 'usage') || !createdAt || !Number.isSafeInteger(amount)) return [];
     const reference = stringField(fields, 'reference');
     const reason = stringField(fields, 'reason');
-    return [{ id, type, amount, createdAt, refunded: fields.refunded?.booleanValue === true, ...(reference ? { reference } : {}), ...(reason ? { reason } : {}) }];
+    return [{ id, type: type as 'purchase' | 'usage', amount, createdAt, refunded: fields.refunded?.booleanValue === true, ...(reference ? { reference } : {}), ...(reason ? { reason } : {}) }];
   }).sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt)).slice(0, Math.max(1, Math.min(100, limit)));
 }
