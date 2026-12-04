@@ -12,18 +12,19 @@ The React application implements the approved Conversation Studio direction:
 - Conversation editor with message selection, text/sender/time editing, reordering, deletion and participant controls.
 - Live WhatsApp, Instagram DM and iMessage previews with pause, resume, restart and playback speed controls.
 - Local project persistence and Firebase email/password authentication with owner-scoped Firestore project sync.
-- JSON project import/export and a searchable, filterable media library for images, voice notes and PDFs, with reuse in selected messages.
+- JSON project import/export and a searchable, filterable media library for images, videos, voice notes and PDFs, with reuse in selected messages.
 - Private Cloudflare R2 uploads for supported images, audio and PDF files, using owner-scoped signed URLs and server-side file-signature validation.
 - A Firestore-backed asset registry with pending/ready states, transactional per-user storage reservations, project-reference reconciliation and reference-aware deletion.
 - Browser microphone recording and voice-note playback in the conversation preview.
 - PNG and WebM export with 9:16, 1:1 and 16:9 output canvases. WebM export schedules attached voice notes at their corresponding message positions.
 - Silent animated GIF export with timeline-based frame delays and a 60-message safety limit.
+- Per-scene transition timing is persisted and shared by live preview, WebM and GIF rendering, keeping scene pacing consistent across outputs.
 - Authenticated server-side Gemini conversation generation with runtime schema validation. The default model is `gemini-3.8-flash`; configure `GEMINI_MODEL` to select another supported model.
 - Automated Chromium coverage for project creation, persistence, templates, responsive layouts, mobile navigation, asset quota reservations, Firestore account isolation, accessible dialogs and media exports.
 
 ## Media storage and lifecycle
 
-- Supported uploads are limited to approved image, audio and PDF MIME types up to 25 MB per file.
+- Supported uploads are limited to approved image, audio, video and PDF MIME types up to 25 MB per file.
 - Upload intents reserve an owner-scoped asset record before returning a presigned R2 PUT URL.
 - Upload confirmation verifies the registered object, size, content type and file signature before marking it ready.
 - The default per-user storage allowance is 250 MiB; override it with `R2_USER_STORAGE_QUOTA_BYTES`.

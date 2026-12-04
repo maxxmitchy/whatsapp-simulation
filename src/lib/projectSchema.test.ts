@@ -130,3 +130,10 @@ test('persists local media data URLs and scene transition markers', () => {
   });
   assert.equal(result.success, true);
 });
+
+test('accepts bounded scene transition timing and rejects unsafe values', () => {
+  const base = validProject.messages[0];
+  assert.equal(ChatStateSchema.safeParse({ ...validProject, messages: [{ ...base, sceneBreakAfter: true, sceneTransitionMs: 2_400 }] }).success, true);
+  assert.equal(ChatStateSchema.safeParse({ ...validProject, messages: [{ ...base, sceneTransitionMs: 100 }] }).success, false);
+  assert.equal(ChatStateSchema.safeParse({ ...validProject, messages: [{ ...base, sceneTransitionMs: 5_001 }] }).success, false);
+});

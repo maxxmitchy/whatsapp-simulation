@@ -3,6 +3,9 @@ import type { Message } from '../types';
 const MIN_MESSAGE_HOLD_MS = 900;
 const MAX_MESSAGE_HOLD_MS = 2_400;
 const DEFAULT_MESSAGE_HOLD_MS = 1_500;
+const DEFAULT_SCENE_TRANSITION_MS = 1_100;
+const MIN_SCENE_TRANSITION_MS = 500;
+const MAX_SCENE_TRANSITION_MS = 5_000;
 
 export type TimelineEntry = {
   messageId: string;
@@ -11,6 +14,7 @@ export type TimelineEntry = {
   endMs: number;
   holdMs: number;
   sceneBreakAfter: boolean;
+  sceneTransitionMs: number;
 };
 
 /** Resolve the single message hold duration used by preview and export. */
@@ -44,6 +48,15 @@ export function buildConversationTimeline(
       endMs: cursor + holdMs,
       holdMs,
       sceneBreakAfter: Boolean(message.sceneBreakAfter),
+      sceneTransitionMs: Math.min(
+        MAX_SCENE_TRANSITION_MS,
+        Math.max(
+          MIN_SCENE_TRANSITION_MS,
+          Number.isFinite(message.sceneTransitionMs) && (message.sceneTransitionMs ?? 0) > 0
+            ? message.sceneTransitionMs ?? DEFAULT_SCENE_TRANSITION_MS
+            : DEFAULT_SCENE_TRANSITION_MS,
+        ),
+      ),
     };
     cursor = entry.endMs;
     return entry;

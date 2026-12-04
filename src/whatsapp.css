@@ -62,6 +62,7 @@
 .wa-call-actions button.wa-call-end{background:#e5484d}
 
 .scene-break-toggle{display:flex;align-items:center;gap:8px;margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:9px;background:#f8faf8;color:var(--muted);font-size:10px;line-height:1.4}.scene-break-toggle input{accent-color:var(--green);flex:0 0 auto}
+.scene-transition-duration{margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:9px;background:#fff}.scene-transition-duration input{width:100%;accent-color:var(--green)}.scene-transition-duration small{display:block;margin-top:5px;color:var(--muted);font-size:10px;line-height:1.4}
 
 .wa-tabs button{border:0;background:transparent;color:#c9e5dd;font:inherit;display:flex;align-items:center;justify-content:center;gap:4px;height:100%}
 .wa-tabs button.active{color:#fff;border-bottom:2px solid #fff;font-weight:750}

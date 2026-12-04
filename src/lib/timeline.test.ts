@@ -28,9 +28,9 @@ test('builds sequential timeline offsets from message order and pacing', () => {
   ], 2);
 
   assert.deepEqual(timeline, [
-    { messageId: 'first', index: 0, startMs: 0, endMs: 1_000, holdMs: 1_000, sceneBreakAfter: false },
-    { messageId: 'second', index: 1, startMs: 1_000, endMs: 3_000, holdMs: 2_000, sceneBreakAfter: false },
-    { messageId: 'third', index: 2, startMs: 3_000, endMs: 3_900, holdMs: 900, sceneBreakAfter: false },
+    { messageId: 'first', index: 0, startMs: 0, endMs: 1_000, holdMs: 1_000, sceneBreakAfter: false, sceneTransitionMs: 1_100 },
+    { messageId: 'second', index: 1, startMs: 1_000, endMs: 3_000, holdMs: 2_000, sceneBreakAfter: false, sceneTransitionMs: 1_100 },
+    { messageId: 'third', index: 2, startMs: 3_000, endMs: 3_900, holdMs: 900, sceneBreakAfter: false, sceneTransitionMs: 1_100 },
   ]);
   assert.equal(getTimelineDuration(timeline), 3_900);
 });
@@ -62,6 +62,16 @@ test('preserves scene boundaries in the shared playback timeline', () => {
     message('scene-two-start', 2_000),
   ]);
   assert.equal(timeline[0].sceneBreakAfter, true);
+  assert.equal(timeline[0].sceneTransitionMs, 1_100);
   assert.equal(timeline[1].sceneBreakAfter, false);
   assert.equal(timeline[1].startMs, timeline[0].endMs);
+});
+
+test('uses each scene boundary transition duration and clamps invalid values', () => {
+  const timeline = buildConversationTimeline([
+    { ...message('custom', 2_000), sceneBreakAfter: true, sceneTransitionMs: 2_400 },
+    { ...message('fallback', 2_000), sceneTransitionMs: 99 },
+  ]);
+  assert.equal(timeline[0].sceneTransitionMs, 2_400);
+  assert.equal(timeline[1].sceneTransitionMs, 500);
 });

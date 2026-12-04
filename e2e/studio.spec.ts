@@ -671,3 +671,24 @@ test('lists locally attached videos in the reusable media library', async ({ pag
   await expect(page.locator('.asset-card .asset-video')).toBeVisible();
   await expect(page.locator('.asset-card-body')).toContainText('Video');
 });
+
+test('persists configurable scene transition timing across message selection', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: /Add a message/ }).click();
+  await page.getByLabel('Return to WhatsApp chat list after this message').check();
+  const transition = page.getByLabel('Scene transition duration');
+  await expect(transition).toBeVisible();
+  await transition.evaluate((element: HTMLInputElement) => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(element, '2400');
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+    element.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(page.locator('.scene-transition-duration')).toContainText('2.4s');
+  await page.getByRole('button', { name: /Add a message/ }).click();
+  await page.locator('.message').first().click();
+  await expect(page.getByLabel('Scene transition duration')).toHaveValue('2400');
+});
