@@ -641,13 +641,18 @@ test('navigates WhatsApp Updates and Calls tabs', async ({ page }) => {
   await page.getByRole('button', { name: /New project/ }).click();
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Start voice call simulation' }).click();
+  await expect(page.getByRole('dialog', { name: 'Voice call simulation' })).toBeVisible();
+  await page.getByRole('button', { name: 'End call simulation' }).click();
   // Home tabs are available only after leaving the initial conversation view.
   await page.getByRole('button', { name: 'Back to chats', exact: true }).click();
   await page.locator('.wa-tabs button', { hasText: 'Updates' }).click();
   await expect(page.locator('.phone .wa-status-list')).toBeVisible();
   await page.locator('.wa-tabs button', { hasText: 'Calls' }).click();
   await expect(page.locator('.phone .wa-call-list')).toBeVisible();
-  await page.locator('.phone .wa-call-row').first().click();
+  const callRow = page.locator('.phone .wa-call-row').first();
+  await expect(callRow).toContainText('Outgoing voice call');
+  await callRow.click();
   await expect(page.getByRole('dialog', { name: 'Voice call simulation' })).toBeVisible();
 });
 
