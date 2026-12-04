@@ -135,6 +135,47 @@ export async function listAssets(uid: string): Promise<AssetRecord[]> {
   return assets;
 }
 
+export async function createAssetReferenceClaim(uid: string, projectIdValue: string, objectKeys: string[]): Promise<void> {
+  if (objectKeys.length > 500) throw new Error('ASSET_REFERENCE_LIMIT_EXCEEDED');
+  const claimId = encodeURIComponent(projectIdValue);
+  const path = userPath(uid) + '/private/assetReferences_' + claimId;
+  const name = 'projects/' + projectId() + '/databases/(default)/documents' + path;
+  await firestoreRequest(path, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      name,
+      fields: {
+        ownerUid: { stringValue: uid },
+        projectId: { stringValue: projectIdValue },
+        objectKeys: { arrayValue: { values: [...new Set(objectKeys)].map(value => ({ stringValue: value })) } },
+        updatedAt: { timestampValue: new Date().toISOString() },
+      },
+    }),
+  });
+}
+
+export async function deleteAssetReferenceClaim(uid: string, projectIdValue: string): Promise<void> {
+  const path = userPath(uid) + '/private/assetReferences_' + encodeURIComponent(projectIdValue);
+  try {
+    await firestoreRequest(path, { method: 'DELETE' });
+  } catch (error) {
+    if (!(error instanceof Error) || (error as Error & { status?: number }).status !== 404) throw error;
+  }
+}
+
+export async function listAssetReferenceClaims(uid: string): Promise<Array<{ projectId: string; objectKeys: string[] }>> {
+  const path = userPath(uid) + '/private';
+  const result = await firestoreRequest<{ documents?: FirestoreDocument[] }>(path + '?pageSize=1000');
+  return (result.documents ?? []).flatMap(document => {
+    const fields = document.fields ?? {};
+    const projectIdValue = fields.projectId?.stringValue;
+    const ownerUid = fields.ownerUid?.stringValue;
+    const objectKeys = (fields.objectKeys?.arrayValue as { values?: Array<{ stringValue?: string }> } | undefined)?.values ?? [];
+    if (ownerUid !== uid || typeof projectIdValue !== 'string' || !document.name.includes('/assetReferences_')) return [];
+    return [{ projectId: projectIdValue, objectKeys: objectKeys.flatMap(value => typeof value.stringValue === 'string' ? [value.stringValue] : []) }];
+  });
+}
+
 export async function createAssetReservation(
   asset: AssetRecord,
   quotaBytes: number,
@@ -206,35 +247,6 @@ export async function saveAsset(asset: AssetRecord): Promise<void> {
   await firestoreRequest(assetPath(asset.ownerUid, asset.id), {
     method: 'PATCH', body: JSON.stringify({ name, fields: encodeAsset(asset) }),
   });
-}
-
-export async function withAssetLifecycleLock<T>(
-  uid: string,
-  assetId: string,
-  operation: () => Promise<T>,
-): Promise<T> {
-  const lockPath = userPath(uid) + '/private/assetLocks_' + encodeURIComponent(assetId);
-  const lockName = 'projects/' + projectId() + '/databases/(default)/documents' + lockPath;
-  const started = await firestoreRequest<{ transaction: string }>(':beginTransaction', {
-    method: 'POST', body: JSON.stringify({ options: { readWrite: {} } }),
-  });
-  await firestoreRequest(lockPath, {
-    method: 'GET',
-    headers: { 'X-Goog-Request-Params': 'transaction=' + encodeURIComponent(started.transaction) },
-  }).catch(() => undefined);
-  await firestoreRequest(':commit', {
-    method: 'POST',
-    body: JSON.stringify({
-      transaction: started.transaction,
-      writes: [{
-        update: { name: lockName, fields: { revision: { integerValue: String(Date.now()) } } },
-      }],
-    }),
-  });
-  // Firestore does not offer a long-running distributed lock with a safe lease here.
-  // Use this helper only to establish a lifecycle generation; the caller must reread
-  // the asset/project state immediately before the destructive operation.
-  return operation();
 }
 
 export async function deleteAssetRecord(uid: string, assetId: string): Promise<void> {
