@@ -889,7 +889,7 @@ export default function App() {
         drawExportFrame(frame, canvas, context);
         const holdMs = timeline[index - 1].holdMs;
         await new Promise(resolve => window.setTimeout(resolve, holdMs));
-        if (timeline[index - 1].sceneBreakAfter) {
+        if (timeline[index - 1].sceneBreakAfter && index < timeline.length) {
           setPhoneScreen('home');
           await waitForPaint();
           const homeFrame = await html2canvas(phone, { scale: 2, backgroundColor: null, useCORS: true, logging: false });

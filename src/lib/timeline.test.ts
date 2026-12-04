@@ -64,7 +64,7 @@ test('preserves scene boundaries in the shared playback timeline', () => {
   assert.equal(timeline[0].sceneBreakAfter, true);
   assert.equal(timeline[0].sceneTransitionMs, 1_100);
   assert.equal(timeline[1].sceneBreakAfter, false);
-  assert.equal(timeline[1].startMs, timeline[0].endMs);
+  assert.equal(timeline[1].startMs, timeline[0].endMs + timeline[0].sceneTransitionMs);
 });
 
 test('uses each scene boundary transition duration and clamps invalid values', () => {
@@ -74,4 +74,16 @@ test('uses each scene boundary transition duration and clamps invalid values', (
   ]);
   assert.equal(timeline[0].sceneTransitionMs, 2_400);
   assert.equal(timeline[1].sceneTransitionMs, 500);
+});
+
+test('includes scene transition holds in later message and voice-note offsets', () => {
+  const messages = [
+    { ...message('scene-end', 2_000), sceneBreakAfter: true, sceneTransitionMs: 2_400 },
+    { ...message('next-scene-audio', 2_000), audioUrl: 'users/u/next-scene.webm' },
+  ];
+  const timeline = buildConversationTimeline(messages);
+  assert.equal(timeline[1].startMs, timeline[0].endMs + 2_400);
+  assert.deepEqual(buildMessageAudioSchedule(messages, timeline), [
+    { messageId: 'next-scene-audio', audioUrl: 'users/u/next-scene.webm', startMs: timeline[1].startMs },
+  ]);
 });

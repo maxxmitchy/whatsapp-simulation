@@ -58,7 +58,7 @@ export function buildConversationTimeline(
         ),
       ),
     };
-    cursor = entry.endMs;
+    cursor = entry.endMs + (entry.sceneBreakAfter && index < messages.length - 1 ? entry.sceneTransitionMs : 0);
     return entry;
   });
 }
