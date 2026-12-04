@@ -17,6 +17,7 @@ export type BillingEntitlement = {
   updatedAt: string;
   currency: 'NGN';
 };
+export type BillingLedgerEntry = { id: string; type: 'purchase' | 'usage'; amount: number; createdAt: string; reference?: string; reason?: string; refunded: boolean };
 export type BillingOrderStatus = 'pending' | 'paid' | 'failed' | 'reversed' | 'provider_error' | 'successful';
 export type BillingOrderResult = {
   reference: string;
@@ -54,4 +55,8 @@ export async function startBillingCheckout(session: FirebaseSession, input: {
 }
 export async function loadBillingOrder(session: FirebaseSession, reference: string) {
   return billingRequest<BillingOrderResult>(session, '/api/billing/orders/' + encodeURIComponent(reference));
+}
+
+export async function loadBillingLedger(session: FirebaseSession) {
+  return billingRequest<{ entries: BillingLedgerEntry[] }>(session, '/api/billing/ledger');
 }

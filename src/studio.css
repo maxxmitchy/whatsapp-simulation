@@ -218,3 +218,14 @@ button,a,input,textarea,select{min-width:0}
 .billing-error{padding:12px 14px;border:1px solid #e8b8b8;border-radius:12px;color:#a33131;background:#fff7f7;font-size:13px}
 .billing-footnote{margin:0;color:var(--muted);font-size:12px;line-height:1.6}
 @media(max-width:700px){.billing-balance,.billing-status{align-items:flex-start;flex-direction:column}.billing-customer .field-row{grid-template-columns:1fr}.billing-card{padding:18px}}
+
+.billing-ledger{padding:20px 22px;border:1px solid var(--line);border-radius:18px;background:var(--surface)}
+.billing-ledger-list{display:flex;flex-direction:column}
+.billing-ledger-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:13px 0;border-top:1px solid var(--line)}
+.billing-ledger-row>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.billing-ledger-row b{font-size:13px}
+.billing-ledger-row small{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.billing-ledger-row strong{font-size:14px;font-variant-numeric:tabular-nums}
+.billing-ledger-row .positive{color:#16804a}
+.billing-ledger-row .negative{color:var(--muted)}
+.billing-ledger-empty{padding:16px 0;color:var(--muted);font-size:13px}

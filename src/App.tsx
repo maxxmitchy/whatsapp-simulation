@@ -8,7 +8,7 @@ import { buildConversationTimeline, buildMessageAudioSchedule } from './lib/time
 import { fitFrameIntoCanvas, getExportCanvasDimensions, type CanvasRatio } from './lib/exportCanvas';
 import { TEMPLATES } from './lib/templates';
 import { authenticateWithFirebase, clearFirebaseSession, deleteCloudProject, listCloudProjects, restoreFirebaseSession, saveCloudProject } from './services/firebaseRest';
-import { loadBillingCatalog, loadBillingEntitlement, loadBillingOrder, startBillingCheckout, type BillingEntitlement, type BillingOrderResult, type BillingPlan } from './services/billingService';
+import { loadBillingCatalog, loadBillingEntitlement, loadBillingLedger, loadBillingOrder, startBillingCheckout, type BillingEntitlement, type BillingLedgerEntry, type BillingOrderResult, type BillingPlan } from './services/billingService';
 import type { FirebaseSession } from './services/firebaseRest';
 import { generateConversationDraft } from './services/aiService';
 import { getR2DownloadUrl, uploadImageToR2, uploadMediaToR2 } from './services/r2Service';
@@ -90,6 +90,7 @@ export default function App() {
   const [authError, setAuthError] = useState('');
   const [billingPlans, setBillingPlans] = useState<BillingPlan[]>([]);
   const [billingEntitlement, setBillingEntitlement] = useState<BillingEntitlement | null>(null);
+  const [billingLedger, setBillingLedger] = useState<BillingLedgerEntry[]>([]);
   const [billingLoading, setBillingLoading] = useState(false);
   const [billingBusy, setBillingBusy] = useState(false);
   const [billingError, setBillingError] = useState('');
@@ -149,11 +150,12 @@ export default function App() {
     let active = true;
     setBillingLoading(true);
     setBillingError('');
-    Promise.all([loadBillingCatalog(firebaseSession), loadBillingEntitlement(firebaseSession)])
-      .then(([catalog, entitlement]) => {
+    Promise.all([loadBillingCatalog(firebaseSession), loadBillingEntitlement(firebaseSession), loadBillingLedger(firebaseSession)])
+      .then(([catalog, entitlement, ledger]) => {
         if (!active) return;
         setBillingPlans(catalog.plans);
         setBillingEntitlement(entitlement);
+        setBillingLedger(ledger.entries);
       })
       .catch(error => { if (active) setBillingError(error instanceof Error ? error.message : 'Billing information could not be loaded.'); })
       .finally(() => { if (active) setBillingLoading(false); });
@@ -167,7 +169,6 @@ export default function App() {
         if (!active) return;
         setBillingOrder(result);
         if (result.entitlement) setBillingEntitlement(result.entitlement);
-        if (result.status === 'paid') void loadBillingLedger(firebaseSession).then(ledger => setBillingLedger(ledger.entries)).catch(() => undefined);
         setBillingNotice(result.status === 'paid' ? 'Payment confirmed. Your credits are available.' : 'Payment status: ' + result.status + '.');
       })
       .catch(error => { if (active) setBillingError(error instanceof Error ? error.message : 'Payment status could not be checked.'); });
@@ -1233,8 +1234,6 @@ export default function App() {
       const result = await loadBillingOrder(firebaseSession, billingReference);
       setBillingOrder(result);
       if (result.entitlement) setBillingEntitlement(result.entitlement);
-      const ledger = await loadBillingLedger(firebaseSession);
-      setBillingLedger(ledger.entries);
       setBillingNotice(result.status === 'paid' ? 'Payment confirmed. Your credits are available.' : 'Payment status: ' + result.status + '.');
       setBillingError('');
     } catch (error) {
@@ -1278,11 +1277,15 @@ export default function App() {
         {view === 'billing' ? (
            <section className="billing-panel">
              {!firebaseSession ? <div className="empty-state"><b>Sign in to manage your plan</b><span>Your purchases and credit balance are linked to your studio account.</span><button className="btn primary" onClick={() => { setAuthError(''); setAuthOpen(true); }}>Sign in</button></div> : <>
-               <div className="billing-balance"><div><small>AVAILABLE CREDITS</small><strong>{billingEntitlement?.creditsBalance ?? '—'}</strong><span>{billingEntitlement?.activeUntil ? 'Access through ' + new Date(billingEntitlement.activeUntil).toLocaleDateString() : billingEntitlement?.activePlanId ? 'Credit balance available' : 'No plan or credit purchase yet'}</span></div><button className="btn" onClick={() => { void loadBillingEntitlement(firebaseSession).then(setBillingEntitlement).catch(error => setBillingError(error instanceof Error ? error.message : 'Balance could not be refreshed.')); }} disabled={billingLoading}>Refresh balance</button></div>
+               <div className="billing-balance"><div><small>AVAILABLE CREDITS</small><strong>{billingEntitlement?.creditsBalance ?? '—'}</strong><span>{billingEntitlement?.activePlanId ? 'Active plan: ' + billingEntitlement.activePlanId : 'No active plan yet'}</span></div><button className="btn" onClick={() => { void loadBillingEntitlement(firebaseSession).then(setBillingEntitlement).catch(error => setBillingError(error instanceof Error ? error.message : 'Balance could not be refreshed.')); }} disabled={billingLoading}>Refresh balance</button></div>
                {billingReference && <div className="billing-status" role="status"><div><b>Recent checkout</b><span>{billingOrder?.status ?? 'Checking payment status'} · {billingReference}</span>{billingNotice && <small>{billingNotice}</small>}</div><button className="btn" onClick={() => void refreshBillingOrder()} disabled={billingBusy}>Check payment</button></div>}
                <div className="billing-customer"><div className="section-head compact"><div><h2>Billing details</h2><span>Used only to create your hosted TransactPay checkout</span></div></div><div className="field-row"><div className="field"><label htmlFor="billing-first-name">FIRST NAME</label><input id="billing-first-name" value={billingCustomer.firstName} onChange={event => setBillingCustomer(current => ({...current,firstName:event.target.value}))} autoComplete="given-name"/></div><div className="field"><label htmlFor="billing-last-name">LAST NAME</label><input id="billing-last-name" value={billingCustomer.lastName} onChange={event => setBillingCustomer(current => ({...current,lastName:event.target.value}))} autoComplete="family-name"/></div><div className="field"><label htmlFor="billing-mobile">MOBILE NUMBER</label><input id="billing-mobile" value={billingCustomer.mobile} onChange={event => setBillingCustomer(current => ({...current,mobile:event.target.value}))} placeholder="+2348012345678" autoComplete="tel"/></div></div></div>
                {billingError && <div className="billing-error" role="alert">{billingError}</div>}
                {billingLoading ? <div className="empty-state">Loading your plans and balance…</div> : billingPlans.length ? <div className="billing-grid">{billingPlans.map(plan => <article className="billing-card" key={plan.id}><div className="eyebrow">{plan.durationDays ? plan.durationDays + ' DAY ACCESS' : 'CREDIT PACK'}</div><h2>{plan.name}</h2><p>{plan.description}</p><strong>{new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:2}).format(plan.amountMinor / 100)}</strong><span>{plan.credits.toLocaleString()} credits</span><button className="btn primary" onClick={() => void beginPlanCheckout(plan.id)} disabled={billingBusy}>{billingBusy ? 'Opening checkout…' : 'Continue to payment'}</button></article>)}</div> : <div className="empty-state"><b>Plans are not available yet</b><span>The payment system is connected. The administrator still needs to configure the approved prices and credit allowances.</span></div>}
+               <div className="billing-ledger">
+                 <div className="section-head compact"><div><h2>Credit activity</h2><span>Purchases and AI usage recorded against your account</span></div></div>
+                 {billingLedger.length ? <div className="billing-ledger-list">{billingLedger.map(entry => <div className="billing-ledger-row" key={entry.id}><div><b>{entry.type === 'purchase' ? 'Credit purchase' : 'AI generation'}</b><small>{new Date(entry.createdAt).toLocaleString()} {entry.reference ? ' · ' + entry.reference : ''} {entry.refunded ? ' · Refunded' : ''}</small></div><strong className={entry.amount < 0 ? 'negative' : 'positive'}>{entry.amount > 0 ? '+' : ''}{entry.amount.toLocaleString()}</strong></div>)}</div> : <div className="billing-ledger-empty">Your credit purchases and AI usage will appear here.</div>}
+               </div>
                <p className="billing-footnote">Payments are processed on TransactPay’s hosted checkout. Credits are added only after the server verifies the transaction.</p>
              </>}
            </section>
