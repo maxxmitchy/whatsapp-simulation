@@ -58,6 +58,7 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [prompt, setPrompt] = useState('');
   const [playing, setPlaying] = useState(false);
+  const [typing, setTyping] = useState(false);
   const [phoneScreen, setPhoneScreen] = useState<'chat' | 'home'>('chat');
   const [chatFilter, setChatFilter] = useState<'All' | 'Unread' | 'Groups'>('All');
   const [visibleCount, setVisibleCount] = useState(5);
@@ -405,7 +406,7 @@ export default function App() {
   }, [visibleCount, chat.state.messages]);
 
   useEffect(() => {
-    if (!playing) return;
+    if (!playing) { setTyping(false); return; }
     if (visibleCount >= chat.state.messages.length) {
       setPlaying(false);
       setPhoneScreen('home');
@@ -413,8 +414,12 @@ export default function App() {
     }
     const currentEntry = timeline[visibleCount];
     if (!currentEntry) { setPlaying(false); return; }
-    const timer = window.setTimeout(() => setVisibleCount(count => Math.min(count + 1, timeline.length)), currentEntry.holdMs);
-    return () => window.clearTimeout(timer);
+    const typingTimer = window.setTimeout(() => setTyping(true), Math.max(0, currentEntry.holdMs - 850));
+    const messageTimer = window.setTimeout(() => {
+      setTyping(false);
+      setVisibleCount(count => Math.min(count + 1, timeline.length));
+    }, currentEntry.holdMs);
+    return () => { window.clearTimeout(typingTimer); window.clearTimeout(messageTimer); };
   }, [playing, visibleCount, timeline, chat.state.messages.length]);
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
@@ -625,11 +630,6 @@ export default function App() {
 
   const startVoiceRecording = async () => {
     if (!selected) { notify('Select a message before recording a voice note.'); return; }
-    if (!firebaseSession) {
-      setAuthError('Sign in to save voice notes to your private media library.');
-      setAuthOpen(true);
-      return;
-    }
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       notify('Voice recording is not supported in this browser.');
       return;
@@ -661,12 +661,23 @@ export default function App() {
           const extension = normalizedType === 'audio/ogg' ? 'ogg' : normalizedType === 'audio/mp4' ? 'm4a' : 'webm';
           const blob = new Blob(chunks, { type: normalizedType });
           const file = new File([blob], 'voice-note-' + Date.now() + '.' + extension, { type: normalizedType });
-          const objectKey = await uploadMediaToR2(file, firebaseSession);
+          let audioUrl: string;
+          if (firebaseSession) {
+            audioUrl = await uploadMediaToR2(file, firebaseSession);
+          } else {
+            if (blob.size > 3 * 1024 * 1024) throw new Error('Local voice notes must be under 3 MB. Sign in for private uploads up to 25 MB.');
+            audioUrl = await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Could not read this voice note.'));
+              reader.onerror = () => reject(new Error('Could not read this voice note.'));
+              reader.readAsDataURL(blob);
+            });
+          }
           chat.updateMessage(targetMessageId, {
-            audioUrl: objectKey,
+            audioUrl,
             duration: Math.max(1, Math.round((Date.now() - startedAt) / 1000)),
           });
-          notify('Voice note saved to your media library.');
+          notify(firebaseSession ? 'Voice note saved to your media library.' : 'Voice note added to this local conversation.');
         } catch (error) {
           notify(error instanceof Error ? error.message : 'Voice note upload failed.');
         } finally {
@@ -1096,9 +1107,9 @@ export default function App() {
                       : <span className="image-loading">Loading PDF attachment…</span>;
                   })()}
                   {message.reaction && <span className="chat-reaction">{message.reaction}</span>}
-                  <small>{message.duration ? message.duration + 's · ' : ''}{message.timestamp} {message.sender === 'A' ? <CheckCheck size={9}/> : null}</small>
+                  <small>{message.duration ? message.duration + 's · ' : ''}{message.timestamp} {message.sender === 'A' ? (message.isRead ? <CheckCheck size={9}/> : <Check size={9}/>) : null}</small>
                 </div>;
-              })}{!chat.state.messages.length && <div className="phone-empty">Your conversation will appear here as you create it.</div>}</div><div className="chat-input"><button aria-label="Attach image from device" title="Attach image from device" onClick={() => imageInputRef.current?.click()} disabled={uploadBusy}><Paperclip size={15}/></button><button aria-label="Attach video from device" title="Attach video from device" onClick={() => videoInputRef.current?.click()} disabled={uploadBusy}><Video size={15}/></button><span>Type a message</span><button aria-label="Open camera or image picker" title="Add a photo" onClick={() => imageInputRef.current?.click()} disabled={uploadBusy}><Camera size={16}/></button><i><Mic size={15}/></i></div></>}</div></div>
+              })}{typing && playing && <div className="chat-bubble theirs typing-indicator" aria-label="Contact is typing"><i/><i/><i/></div>}{!chat.state.messages.length && <div className="phone-empty">Your conversation will appear here as you create it.</div>}</div><div className="chat-input"><button aria-label="Attach image from device" title="Attach image from device" onClick={() => imageInputRef.current?.click()} disabled={uploadBusy}><Paperclip size={15}/></button><button aria-label="Attach video from device" title="Attach video from device" onClick={() => videoInputRef.current?.click()} disabled={uploadBusy}><Video size={15}/></button><span>Type a message</span><button aria-label="Open camera or image picker" title="Add a photo" onClick={() => imageInputRef.current?.click()} disabled={uploadBusy}><Camera size={16}/></button><i><Mic size={15}/></i></div></>}</div></div>
             <div className="preview-controls"><button onClick={() => { setPlaying(false); setPhoneScreen('chat'); setVisibleCount(0); notify('Preview restarted'); }}><RotateCcw size={13}/> Restart</button><button className="play" onClick={() => { if (!playing) { if (visibleCount >= chat.state.messages.length) { setVisibleCount(0); setPhoneScreen('chat'); } else setPhoneScreen('chat'); setPlaying(true); } else setPlaying(false); }}>{playing ? <Pause size={13}/> : <Play size={13}/>} {playing ? 'Pause' : 'Preview'}</button><button onClick={() => setSpeed(current => current === 1 ? 1.5 : current === 1.5 ? 2 : 1)}>{speed}×</button><button onClick={() => { setPlaying(false); setPhoneScreen(phoneScreen === 'chat' ? 'home' : 'chat'); }}>{phoneScreen === 'chat' ? 'Chats' : 'Open chat'}</button></div><div className="preview-foot"><span>Preview · {chat.state.messages.length} messages</span><span>Simulation mode</span></div>
           </section>
           <section className="panel right-panel"><div className="panel-head"><div><b>Story settings</b><small>Shape the look and feel</small></div><Settings2 size={16}/></div><div className="panel-content">
