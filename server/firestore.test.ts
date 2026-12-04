@@ -32,7 +32,7 @@ test('reserves storage quota transactionally before an upload is issued', async 
       authorization: new Headers(init?.headers).get('authorization') ?? '',
       body: String(init?.body ?? ''),
     });
-    if (String(input).includes('/private?documentId=assetLifecycleLock')) return new Response('{}', { status: 200 });
+    if (String(input).includes('/private?documentId=')) return new Response('{}', { status: 200 });
     if (String(input).includes('/private/assetLifecycleLock?transaction=')) return new Response(JSON.stringify({ name: 'lock', fields: { lockToken: { stringValue: '' }, expiresAtMs: { integerValue: '0' } } }), { status: 200 });
     if (String(input).endsWith('/private/assetQuota')) return new Response(JSON.stringify({ name: 'quota', fields: { revision: { integerValue: '0' } } }), { status: 200 });
     if (String(input).endsWith('/private/assetRegistry')) return new Response(JSON.stringify({ name: 'registry', fields: { revision: { integerValue: '0' } } }), { status: 200 });
@@ -134,7 +134,7 @@ test('retries a conflicting Firestore quota reservation transaction', async () =
     const url = String(input);
     if (url.endsWith('/private/assetQuota')) return new Response(JSON.stringify({ name: 'quota', fields: { revision: { integerValue: '0' } } }), { status: 200 });
     if (url.endsWith('/private/assetRegistry')) return new Response(JSON.stringify({ name: 'registry', fields: { revision: { integerValue: '0' } } }), { status: 200 });
-    if (url.includes('/private?documentId=assetLifecycleLock')) return new Response('{}', { status: 200 });
+    if (url.includes('/private?documentId=')) return new Response('{}', { status: 200 });
     if (url.includes('/private/assetLifecycleLock?transaction=')) return new Response(JSON.stringify({ name: 'lock', fields: { lockToken: { stringValue: '' }, expiresAtMs: { integerValue: '0' } } }), { status: 200 });
     if (url.endsWith(':beginTransaction')) {
       transactions += 1;
