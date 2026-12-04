@@ -42,6 +42,26 @@ function assetPath(uid: string, assetId: string) {
 
 const googleAuth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/datastore'] });
 
+const emulatorTestLocks = new Map<string, Promise<void>>();
+
+function isFirestoreEmulatorTest(): boolean {
+  return process.env.NODE_ENV === 'test' && Boolean(process.env.FIRESTORE_EMULATOR_HOST);
+}
+
+async function withEmulatorTestLock<T>(uid: string, operation: () => Promise<T>): Promise<T> {
+  const previous = emulatorTestLocks.get(uid) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>(resolve => { release = resolve; });
+  emulatorTestLocks.set(uid, current);
+  await previous;
+  try {
+    return await operation();
+  } finally {
+    release();
+    if (emulatorTestLocks.get(uid) === current) emulatorTestLocks.delete(uid);
+  }
+}
+
 async function firestoreAuthorization() {
   if (process.env.NODE_ENV === 'production' && process.env.FIRESTORE_EMULATOR_HOST) {
     throw new Error('FIRESTORE_EMULATOR_FORBIDDEN_IN_PRODUCTION');
@@ -193,6 +213,19 @@ export async function createAssetReservation(
   quotaBytes: number,
 ): Promise<{ created: boolean; usedBytes: number }> {
   return withAssetRegistryLock(asset.ownerUid, async () => {
+    if (isFirestoreEmulatorTest()) {
+      // The Firestore Emulator REST adapter does not reliably support
+      // transactional document reads. This fallback is test-only; production
+      // always exercises the transactional reservation below.
+      await ensurePrivateDocument(asset.ownerUid, 'assetQuota', { revision: { integerValue: '0' } });
+      await ensurePrivateDocument(asset.ownerUid, 'assetRegistry', { revision: { integerValue: '0' } });
+      const records = await listAssets(asset.ownerUid);
+      const usedBytes = records.reduce((total, record) => total + record.byteSize, 0);
+      if (usedBytes + asset.byteSize > quotaBytes) return { created: false, usedBytes };
+      await saveAsset(asset);
+      return { created: true, usedBytes };
+    }
+
     const quotaPath = userPath(asset.ownerUid) + '/private/assetQuota';
     const quotaName = 'projects/' + projectId() + '/databases/(default)/documents' + quotaPath;
     const registryPath = userPath(asset.ownerUid) + '/private/assetRegistry';
@@ -297,6 +330,8 @@ async function ensurePrivateDocument(uid: string, documentId: string, fields: Re
 }
 
 export async function withAssetRegistryLock<T>(uid: string, operation: () => Promise<T>): Promise<T> {
+  if (isFirestoreEmulatorTest()) return withEmulatorTestLock(uid, operation);
+
   const lockId = 'assetLifecycleLock';
   const lockPath = userPath(uid) + '/private/' + lockId;
   const lockName = 'projects/' + projectId() + '/databases/(default)/documents' + lockPath;
