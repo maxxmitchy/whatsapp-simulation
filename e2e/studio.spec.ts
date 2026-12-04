@@ -561,6 +561,9 @@ test('switches between the WhatsApp chat and home screens during preview', async
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
+  // New projects open in the conversation view; navigate to the home screen
+  // before interacting with the home-screen tabs.
+  await page.getByRole('button', { name: 'Back to chats', exact: true }).click();
   await page.locator('.wa-tabs button', { hasText: 'Chats' }).click();
   await expect(page.locator('.phone .wa-home-head')).toContainText('WhatsApp');
   await expect(page.locator('.phone .wa-chat-row').first()).toBeVisible();
@@ -638,6 +641,8 @@ test('navigates WhatsApp Updates and Calls tabs', async ({ page }) => {
   await page.getByRole('button', { name: /New project/ }).click();
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  // Home tabs are available only after leaving the initial conversation view.
+  await page.getByRole('button', { name: 'Back to chats', exact: true }).click();
   await page.locator('.wa-tabs button', { hasText: 'Updates' }).click();
   await expect(page.locator('.phone .wa-status-list')).toBeVisible();
   await page.locator('.wa-tabs button', { hasText: 'Calls' }).click();
