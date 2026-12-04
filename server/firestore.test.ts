@@ -60,6 +60,8 @@ test('reserves storage quota transactionally before an upload is issued', async 
   const commit = requests.find(request => request.url.endsWith(':commit'));
   assert.ok(commit);
   assert.match(commit.body, /asset-1/);
+  assert.match(commit.body, /assetQuota/);
+  assert.match(commit.body, /\"revision\"/);
   assert.match(commit.body, /"exists":false/);
 });
 
