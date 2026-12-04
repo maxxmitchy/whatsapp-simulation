@@ -418,7 +418,7 @@ export default function App() {
 
   const openProject = (project: Project) => {
     setActiveId(project.id); chat.setFullState(project.state); setSelectedId(project.state.messages[0]?.id ?? '');
-    setVisibleCount(project.state.messages.length); setPlaying(false); setView('editor');
+    setVisibleCount(project.state.messages.length); setPlaying(false); setPhoneScreen('chat'); setView('editor');
   };
 
   const duplicateProject = (project: Project) => {
@@ -490,7 +490,7 @@ export default function App() {
     };
     setProjects(current => [project, ...current]); setActiveId(id); chat.setFullState(state);
     setSelectedId(state.messages[0]?.id ?? '');
-    setVisibleCount(state.messages.length); setPlaying(false); setModal(null); setView('editor');
+    setVisibleCount(state.messages.length); setPlaying(false); setPhoneScreen('chat'); setModal(null); setView('editor');
     notify(templateName ? 'Template added to your projects' : 'New project created');
   };
   const addMessage = () => {
