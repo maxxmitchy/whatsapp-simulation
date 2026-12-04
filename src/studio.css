@@ -257,3 +257,17 @@ button,a,input,textarea,select{min-width:0}
 .wa-call-actions button.wa-call-end{background:#e5484d}
 
 .scene-break-toggle{display:flex;align-items:center;gap:8px;margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:9px;background:#f8faf8;color:var(--muted);font-size:10px;line-height:1.4}.scene-break-toggle input{accent-color:var(--green);flex:0 0 auto}
+
+.wa-tabs button{border:0;background:transparent;color:#c9e5dd;font:inherit;display:flex;align-items:center;justify-content:center;gap:4px;height:100%}
+.wa-tabs button.active{color:#fff;border-bottom:2px solid #fff;font-weight:750}
+.wa-search input{border:0;outline:0;background:transparent;min-width:0;flex:1;color:#34453b;font-size:9px}
+.wa-empty-state{padding:35px 18px;text-align:center;color:#7c8780;font-size:9px}
+.wa-status-list,.wa-call-list{flex:1;min-height:0;overflow:auto;background:#fff;padding:10px}
+.wa-list-heading{display:block;padding:8px 3px;color:#087d5b;font-size:9px}
+.wa-status-row,.wa-call-row{width:100%;display:flex;align-items:center;gap:9px;padding:10px 4px;border:0;border-bottom:1px solid #f0f1ef;background:#fff;text-align:left;color:#1e2923}
+.status-ring{outline:2px solid #21b36b;outline-offset:2px}
+.wa-status-add{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:#20b36b;color:#fff}
+.wa-call-row>svg{color:#087d5b}
+.wa-bottom-nav button{border:0;background:transparent;color:inherit;display:grid;justify-items:center;gap:2px;font-size:13px}
+.wa-bottom-nav button.active{color:#087d5b}
+.wa-bottom-nav button small{font-size:7px}
