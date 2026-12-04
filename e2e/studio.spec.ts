@@ -604,3 +604,15 @@ test('attaches a video from the device picker without requiring cloud sign-in', 
   await expect(page.locator('.phone .chat-video')).toBeVisible();
   await expect(page.locator('.phone .chat-video')).toHaveAttribute('src', /^data:video\/mp4;base64,/);
 });
+
+
+test('opens and ends a simulated WhatsApp voice call', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Start voice call simulation' }).click();
+  await expect(page.getByRole('dialog', { name: 'Voice call simulation' })).toBeVisible();
+  await page.getByRole('button', { name: 'End call simulation' }).click();
+  await expect(page.getByRole('dialog', { name: 'Voice call simulation' })).toHaveCount(0);
+});
