@@ -135,45 +135,44 @@ export async function listAssets(uid: string): Promise<AssetRecord[]> {
   return assets;
 }
 
-export async function createAssetReferenceClaim(uid: string, projectIdValue: string, objectKeys: string[]): Promise<void> {
+export async function createAssetReferenceClaim(
+  uid: string,
+  projectIdValue: string,
+  objectKeys: string[],
+  mode: 'prepare' | 'finalize' = 'prepare',
+): Promise<void> {
   if (objectKeys.length > 500) throw new Error('ASSET_REFERENCE_LIMIT_EXCEEDED');
   const path = userPath(uid) + '/private/assetReferences_' + encodeURIComponent(projectIdValue);
   const name = 'projects/' + projectId() + '/databases/(default)/documents' + path;
-
-  await withAssetRegistryLock(async () => {
-    const existing = await firestoreRequest<FirestoreDocument>(path).catch(error => {
-      if (error instanceof Error && (error as Error & { status?: number }).status === 404) return null;
-      throw error;
-    });
-    const previousKeys = (existing?.fields?.objectKeys?.arrayValue as { values?: Array<{ stringValue?: string }> } | undefined)?.values ?? [];
-    const mergedKeys = [...new Set([
-      ...previousKeys.flatMap(value => typeof value.stringValue === 'string' ? [value.stringValue] : []),
-      ...objectKeys,
-    ])];
-    await firestoreRequest(path, {
-      method: 'PATCH',
-      body: JSON.stringify({
-        name,
-        fields: {
-          ownerUid: { stringValue: uid },
-          projectId: { stringValue: projectIdValue },
-          objectKeys: { arrayValue: { values: mergedKeys.map(value => ({ stringValue: value })) } },
-          updatedAt: { timestampValue: new Date().toISOString() },
-        },
-      }),
-    });
+  const existing = await firestoreRequest<FirestoreDocument>(path).catch(error => {
+    if (error instanceof Error && (error as Error & { status?: number }).status === 404) return null;
+    throw error;
+  });
+  const previousKeys = (existing?.fields?.objectKeys?.arrayValue as { values?: Array<{ stringValue?: string }> } | undefined)?.values ?? [];
+  const keys = mode === 'prepare'
+    ? [...new Set([...previousKeys.flatMap(value => typeof value.stringValue === 'string' ? [value.stringValue] : []), ...objectKeys])]
+    : [...new Set(objectKeys)];
+  await firestoreRequest(path, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      name,
+      fields: {
+        ownerUid: { stringValue: uid },
+        projectId: { stringValue: projectIdValue },
+        objectKeys: { arrayValue: { values: keys.map(value => ({ stringValue: value })) } },
+        updatedAt: { timestampValue: new Date().toISOString() },
+      },
+    }),
   });
 }
 
 export async function deleteAssetReferenceClaim(uid: string, projectIdValue: string): Promise<void> {
   const path = userPath(uid) + '/private/assetReferences_' + encodeURIComponent(projectIdValue);
-  await withAssetRegistryLock(async () => {
-    try {
-      await firestoreRequest(path, { method: 'DELETE' });
-    } catch (error) {
-      if (!(error instanceof Error) || (error as Error & { status?: number }).status !== 404) throw error;
-    }
-  });
+  try {
+    await firestoreRequest(path, { method: 'DELETE' });
+  } catch (error) {
+    if (!(error instanceof Error) || (error as Error & { status?: number }).status !== 404) throw error;
+  }
 }
 
 export async function listAssetReferenceClaims(uid: string): Promise<Array<{ projectId: string; objectKeys: string[] }>> {
@@ -379,7 +378,7 @@ export async function withAssetRegistryLock<T>(uid: string, operation: () => Pro
       method: 'POST',
       body: JSON.stringify({ options: { readWrite: {} } }),
     }).catch(() => null);
-    if (!release) return;
+    if (release) {
     try {
       const current = await firestoreRequest<FirestoreDocument>(
         transactionalDocumentPath(lockPath, release.transaction),
@@ -415,11 +414,8 @@ export async function withAssetRegistryLock<T>(uid: string, operation: () => Pro
       }).catch(() => undefined);
       // The lease expires automatically if release fails; never mask the operation result.
     }
+    }
   }
-}
-
-export async function assertAssetRegistryGeneration(): Promise<void> {
-  await withAssetRegistryLock(async () => undefined);
 }
 
 export async function deletePendingAssetReservation(uid: string, assetId: string): Promise<boolean> {
