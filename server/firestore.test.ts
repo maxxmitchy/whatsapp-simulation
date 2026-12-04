@@ -77,6 +77,7 @@ test('rejects an upload reservation when existing assets would exceed the owner 
   globalThis.fetch = async input => {
     requests.push(String(input));
     if (String(input).endsWith('/private/assetQuota')) return new Response(JSON.stringify({ name: 'quota', fields: { revision: { integerValue: '0' } } }), { status: 200 });
+    if (String(input).endsWith('/private/assetRegistry')) return new Response(JSON.stringify({ name: 'registry', fields: { revision: { integerValue: '0' } } }), { status: 200 });
     if (String(input).endsWith(':beginTransaction')) {
       return new Response(JSON.stringify({ transaction: 'transaction-2' }), { status: 200 });
     }
