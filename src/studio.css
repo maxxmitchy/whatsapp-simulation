@@ -255,3 +255,5 @@ button,a,input,textarea,select{min-width:0}
 .wa-call-actions{display:flex;align-items:center;gap:22px;margin-top:30px}
 .wa-call-actions button{width:42px;height:42px;border:0;border-radius:50%;display:grid;place-items:center;background:#ffffff25;color:#fff}
 .wa-call-actions button.wa-call-end{background:#e5484d}
+
+.scene-break-toggle{display:flex;align-items:center;gap:8px;margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:9px;background:#f8faf8;color:var(--muted);font-size:10px;line-height:1.4}.scene-break-toggle input{accent-color:var(--green);flex:0 0 auto}
