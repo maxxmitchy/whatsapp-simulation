@@ -692,16 +692,24 @@ export default function App() {
     let audioContext: AudioContext | null = null;
     const audioSources: AudioBufferSourceNode[] = [];
     try {
+      // Start/resume audio synchronously from the Export WebM click gesture.
+      // Deferring AudioContext creation until after an awaited module import can
+      // lose browser user activation and leave resume() pending indefinitely.
+      const audioContextReady = audioSchedule.length
+        ? (() => {
+            if (typeof window.AudioContext === 'undefined') {
+              throw new Error('This browser cannot mix voice-note audio into a video export.');
+            }
+            audioContext = new AudioContext();
+            return audioContext.resume();
+          })()
+        : Promise.resolve();
+
       const { default: html2canvas } = await import('html2canvas');
       const waitForPaint = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       const decodedAudio: Array<{ buffer: AudioBuffer; startMs: number }> = [];
 
       if (audioSchedule.length) {
-        if (typeof window.AudioContext === 'undefined') {
-          throw new Error('This browser cannot mix voice-note audio into a video export.');
-        }
-        audioContext = new AudioContext();
-        const audioContextReady = audioContext.resume();
         for (const entry of audioSchedule) {
           const sourceUrl = entry.audioUrl.startsWith('users/') ? assetUrls[entry.audioUrl] : entry.audioUrl;
           if (!sourceUrl) throw new Error('Wait for all voice notes to finish loading before exporting.');
