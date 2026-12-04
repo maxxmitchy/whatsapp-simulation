@@ -7,7 +7,7 @@ import { resolve, join } from 'node:path';
 import { z } from 'zod';
 import { ChatStateSchema } from '../src/lib/projectSchema';
 import { createR2PresignedUrl, deleteR2Object, inspectR2Object } from './r2';
-import { createAssetId, createAssetReferenceClaim, createAssetReservation, deleteAssetRecord, deleteAssetReferenceClaim, getAsset, listAllAssets, listAssetReferenceClaims, listAssets, listProjectPayloads, saveAsset, type AssetRecord } from './firestore';
+import { assertAssetRegistryGeneration, createAssetId, createAssetReferenceClaim, createAssetReservation, deleteAssetRecord, deleteAssetReferenceClaim, getAsset, listAllAssets, listAssetReferenceClaims, listAssets, listProjectPayloads, saveAsset, type AssetRecord } from './firestore';
 import { isValidMediaSignature } from './mediaValidation';
 
 type AuthenticatedRequest = Request & { userId?: string };
@@ -392,6 +392,7 @@ app.delete('/api/assets/:assetId', requireFirebaseUser, async (req: Authenticate
   try {
     const asset = await getAsset(userId, assetId);
     if (!asset) { res.sendStatus(204); return; }
+    await assertAssetRegistryGeneration();
     const [projects, claims] = await Promise.all([
       listProjectPayloads(userId),
       listAssetReferenceClaims(userId),
