@@ -33,7 +33,6 @@ test('reserves storage quota transactionally before an upload is issued', async 
       body: String(init?.body ?? ''),
     });
     if (String(input).endsWith('/private/assetQuota')) return new Response(JSON.stringify({ name: 'quota', fields: { revision: { integerValue: '0' } } }), { status: 200 });
-    if (String(input).endsWith('/private/assetQuota')) return new Response(JSON.stringify({ name: 'quota', fields: { revision: { integerValue: '0' } } }), { status: 200 });
     if (String(input).endsWith(':beginTransaction')) {
       return new Response(JSON.stringify({ transaction: 'transaction-1' }), { status: 200 });
     }
@@ -55,7 +54,7 @@ test('reserves storage quota transactionally before an upload is issued', async 
     else process.env.NODE_ENV = originalNodeEnv;
   }
 
-  assert.equal(requests.length, 3);
+  assert.equal(requests.length, 4);
   assert.ok(requests.every(request => request.authorization === 'Bearer owner'));
   assert.ok(requests.some(request => request.url.endsWith(':beginTransaction')));
   assert.ok(requests.some(request => request.url.endsWith(':runQuery')));
@@ -74,6 +73,7 @@ test('rejects an upload reservation when existing assets would exceed the owner 
   const requests: string[] = [];
   globalThis.fetch = async input => {
     requests.push(String(input));
+    if (String(input).endsWith('/private/assetQuota')) return new Response(JSON.stringify({ name: 'quota', fields: { revision: { integerValue: '0' } } }), { status: 200 });
     if (String(input).endsWith(':beginTransaction')) {
       return new Response(JSON.stringify({ transaction: 'transaction-2' }), { status: 200 });
     }
