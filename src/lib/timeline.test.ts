@@ -28,9 +28,9 @@ test('builds sequential timeline offsets from message order and pacing', () => {
   ], 2);
 
   assert.deepEqual(timeline, [
-    { messageId: 'first', index: 0, startMs: 0, endMs: 1_000, holdMs: 1_000 },
-    { messageId: 'second', index: 1, startMs: 1_000, endMs: 3_000, holdMs: 2_000 },
-    { messageId: 'third', index: 2, startMs: 3_000, endMs: 3_900, holdMs: 900 },
+    { messageId: 'first', index: 0, startMs: 0, endMs: 1_000, holdMs: 1_000, sceneBreakAfter: false },
+    { messageId: 'second', index: 1, startMs: 1_000, endMs: 3_000, holdMs: 2_000, sceneBreakAfter: false },
+    { messageId: 'third', index: 2, startMs: 3_000, endMs: 3_900, holdMs: 900, sceneBreakAfter: false },
   ]);
   assert.equal(getTimelineDuration(timeline), 3_900);
 });
