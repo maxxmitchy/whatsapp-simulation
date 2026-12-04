@@ -19,6 +19,40 @@ test('creates a conversation, edits a message and restores the project after rel
   await expect(page.getByText('Untitled conversation')).toBeVisible();
 });
 
+test('keeps the project actions menu visible beyond the compact card boundary', async ({ page }) => {
+  await page.addInitScript(() => {
+    const project = {
+      id: 'menu-visibility-project',
+      title: 'Untitled conversation',
+      updatedAt: new Date().toISOString(),
+      state: {
+        config: {
+          personA: { name: 'Alex', avatar: 'A', avatarColor: '#128C7E' },
+          personB: { name: 'Jordan', avatar: 'J', avatarColor: '#34B7F1' },
+          platform: 'instagram',
+        },
+        messages: [],
+      },
+    };
+    localStorage.setItem('conversation-studio.projects.local.v2', JSON.stringify([project]));
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: /My projects/ }).click();
+  const card = page.locator('.project').filter({ hasText: 'Untitled conversation' });
+  await card.getByRole('button', { name: 'Project options' }).click();
+
+  const menu = card.locator('.project-menu');
+  await expect(menu).toBeVisible();
+  const cardBox = await card.boundingBox();
+  const menuBox = await menu.boundingBox();
+  expect(cardBox).not.toBeNull();
+  expect(menuBox).not.toBeNull();
+  expect(menuBox!.y + menuBox!.height).toBeGreaterThan(cardBox!.y + cardBox!.height);
+  await expect(menu.getByRole('button', { name: 'Duplicate project' })).toBeVisible();
+  await expect(menu.getByRole('button', { name: 'Delete project' })).toBeVisible();
+});
+
 test('creates an editable project from a named template', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Templates', exact: true }).click();
