@@ -12,6 +12,7 @@ const messageSchema = z.object({
   sender: z.enum(['A', 'B']),
   text: z.string().max(10_000),
   imageUrl: z.string().max(2_000_000).optional(),
+  videoUrl: z.string().max(2_000_000).optional(),
   audioUrl: z.string().max(2_000_000).optional(),
   fileUrl: z.string().max(2_000_000).refine(
     value => value.startsWith('users/') || value.startsWith('https://') || value.startsWith('data:application/pdf;base64,'),
