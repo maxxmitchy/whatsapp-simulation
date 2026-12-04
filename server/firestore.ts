@@ -284,44 +284,138 @@ export async function saveAsset(asset: AssetRecord): Promise<void> {
   });
 }
 
-export async function withAssetRegistryLock<T>(operation: () => Promise<T>): Promise<T> {
-  const path = '/private/assetRegistry';
-  const name = 'projects/' + projectId() + '/databases/(default)/documents' + path;
+function transactionalDocumentPath(path: string, transaction: string): string {
+  const joiner = path.includes('?') ? '&' : '?';
+  return path + joiner + 'transaction=' + encodeURIComponent(transaction);
+}
 
-  for (let attempt = 0; attempt < 4; attempt += 1) {
+function wait(milliseconds: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, milliseconds));
+}
+
+async function ensurePrivateDocument(uid: string, documentId: string, fields: Record<string, unknown>): Promise<void> {
+  const collectionPath = userPath(uid) + '/private?documentId=' + encodeURIComponent(documentId);
+  const body = JSON.stringify({ fields });
+  try {
+    await firestoreRequest(collectionPath, { method: 'POST', body });
+  } catch (error) {
+    if (!(error instanceof Error) || (error as Error & { status?: number }).status !== 409) throw error;
+  }
+}
+
+export async function withAssetRegistryLock<T>(uid: string, operation: () => Promise<T>): Promise<T> {
+  const lockId = 'assetLifecycleLock';
+  const lockPath = userPath(uid) + '/private/' + lockId;
+  const lockName = 'projects/' + projectId() + '/databases/(default)/documents' + lockPath;
+  const token = randomUUID();
+  const leaseMs = 330_000;
+  let acquired = false;
+
+  await ensurePrivateDocument(uid, lockId, {
+    ownerUid: { stringValue: uid },
+    lockToken: { stringValue: '' },
+    expiresAtMs: { integerValue: '0' },
+  });
+
+  for (let attempt = 0; attempt < 100; attempt += 1) {
     const started = await firestoreRequest<{ transaction: string }>(':beginTransaction', {
-      method: 'POST', body: JSON.stringify({ options: { readWrite: {} } }),
+      method: 'POST',
+      body: JSON.stringify({ options: { readWrite: {} } }),
     });
     try {
-      let document: FirestoreDocument | null = null;
-      try {
-        document = await firestoreRequest<FirestoreDocument>(path, {
-          method: 'GET',
-          headers: { 'X-Goog-Request-Params': 'transaction=' + encodeURIComponent(started.transaction) },
-        });
-      } catch (error) {
-        if (!(error instanceof Error) || (error as Error & { status?: number }).status !== 404) throw error;
+      const current = await firestoreRequest<FirestoreDocument>(
+        transactionalDocumentPath(lockPath, started.transaction),
+      );
+      const ownerToken = current.fields?.lockToken?.stringValue ?? '';
+      const expiresAtMs = Number(current.fields?.expiresAtMs?.integerValue ?? 0);
+      if (ownerToken && expiresAtMs > Date.now()) {
+        await firestoreRequest(':rollback', {
+          method: 'POST',
+          body: JSON.stringify({ transaction: started.transaction }),
+        }).catch(() => undefined);
+        await wait(75);
+        continue;
       }
-      const revision = Number(document?.fields?.revision?.integerValue ?? 0) + 1;
+
       await firestoreRequest(':commit', {
         method: 'POST',
         body: JSON.stringify({
           transaction: started.transaction,
           writes: [{
-            update: { name, fields: { revision: { integerValue: String(revision) } } },
-            updateMask: { fieldPaths: ['revision'] },
+            update: {
+              name: lockName,
+              fields: {
+                ownerUid: { stringValue: uid },
+                lockToken: { stringValue: token },
+                expiresAtMs: { integerValue: String(Date.now() + leaseMs) },
+              },
+            },
+            updateMask: { fieldPaths: ['ownerUid', 'lockToken', 'expiresAtMs'] },
           }],
         }),
       });
-      return await operation();
+      acquired = true;
+      break;
     } catch (error) {
-      await firestoreRequest(':rollback', { method: 'POST', body: JSON.stringify({ transaction: started.transaction }) }).catch(() => undefined);
+      await firestoreRequest(':rollback', {
+        method: 'POST',
+        body: JSON.stringify({ transaction: started.transaction }),
+      }).catch(() => undefined);
       const status = error instanceof Error ? (error as Error & { status?: number }).status : undefined;
-      if (status === 409 && attempt < 3) continue;
+      if (status === 404 || status === 409) {
+        await wait(75);
+        continue;
+      }
       throw error;
     }
   }
-  throw new Error('ASSET_REGISTRY_LOCK_CONFLICT');
+
+  if (!acquired) throw new Error('ASSET_REGISTRY_LOCK_TIMEOUT');
+
+  try {
+    return await operation();
+  } finally {
+    const release = await firestoreRequest<{ transaction: string }>(':beginTransaction', {
+      method: 'POST',
+      body: JSON.stringify({ options: { readWrite: {} } }),
+    }).catch(() => null);
+    if (!release) return;
+    try {
+      const current = await firestoreRequest<FirestoreDocument>(
+        transactionalDocumentPath(lockPath, release.transaction),
+      );
+      if (current.fields?.lockToken?.stringValue === token) {
+        await firestoreRequest(':commit', {
+          method: 'POST',
+          body: JSON.stringify({
+            transaction: release.transaction,
+            writes: [{
+              update: {
+                name: lockName,
+                fields: {
+                  ownerUid: { stringValue: uid },
+                  lockToken: { stringValue: '' },
+                  expiresAtMs: { integerValue: '0' },
+                },
+              },
+              updateMask: { fieldPaths: ['ownerUid', 'lockToken', 'expiresAtMs'] },
+            }],
+          }),
+        });
+      } else {
+        await firestoreRequest(':rollback', {
+          method: 'POST',
+          body: JSON.stringify({ transaction: release.transaction }),
+        }).catch(() => undefined);
+      }
+    } catch {
+      await firestoreRequest(':rollback', {
+        method: 'POST',
+        body: JSON.stringify({ transaction: release.transaction }),
+      }).catch(() => undefined);
+      // The lease expires automatically if release fails; never mask the operation result.
+    }
+  }
 }
 
 export async function assertAssetRegistryGeneration(): Promise<void> {
