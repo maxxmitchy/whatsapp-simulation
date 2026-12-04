@@ -132,7 +132,7 @@ export default function App() {
   const [gifProgress, setGifProgress] = useState(0);
   const [gifUrl, setGifUrl] = useState<string | null>(null);
   const [canvasRatio, setCanvasRatio] = useState<CanvasRatio>('9:16');
-  const [assetFilter, setAssetFilter] = useState<'all' | 'image' | 'audio' | 'file'>('all');
+  const [assetFilter, setAssetFilter] = useState<'all' | 'image' | 'video' | 'audio' | 'file'>('all');
   const [assetSearch, setAssetSearch] = useState('');
   const [webmBusy, setWebmBusy] = useState(false);
   const [webmProgress, setWebmProgress] = useState(0);
@@ -149,7 +149,7 @@ export default function App() {
   const personB = chat.state.config.personB;
   const filtered = useMemo(() => projects.filter(project => project.title.toLowerCase().includes(search.toLowerCase())), [projects, search]);
   const libraryAssets = useMemo(() => projects.flatMap(project => project.state.messages.flatMap(message => {
-    const assets: { id: string; projectId: string; projectTitle: string; key: string; description: string; kind: 'image' | 'audio' | 'file'; size?: number; duration?: number }[] = [];
+    const assets: { id: string; projectId: string; projectTitle: string; key: string; description: string; kind: 'image' | 'video' | 'audio' | 'file'; size?: number; duration?: number }[] = [];
     if (message.imageUrl) assets.push({
       id: project.id + ':' + message.id + ':image',
       projectId: project.id,
@@ -157,6 +157,14 @@ export default function App() {
       key: message.imageUrl,
       description: message.text || 'Conversation image',
       kind: 'image',
+    });
+    if (message.videoUrl) assets.push({
+      id: project.id + ':' + message.id + ':video',
+      projectId: project.id,
+      projectTitle: project.title,
+      key: message.videoUrl,
+      description: message.text || 'Conversation video',
+      kind: 'video',
     });
     if (message.audioUrl) assets.push({
       id: project.id + ':' + message.id + ':audio',
@@ -635,6 +643,7 @@ export default function App() {
       return;
     }
     if (asset.kind === 'image') updateSelected({ imageUrl: asset.key });
+    else if (asset.kind === 'video') updateSelected({ videoUrl: asset.key });
     else if (asset.kind === 'audio') updateSelected({ audioUrl: asset.key, duration: asset.duration });
     else updateSelected({
       fileUrl: asset.key,
@@ -1093,10 +1102,10 @@ export default function App() {
         <section className="page-head"><div><div className="eyebrow">YOUR CREATIVE WORKSPACE</div><h1>{view === 'projects' ? 'Your projects' : view === 'assets' ? 'Your media library' : 'Bring your conversations to life.'}</h1><p>{view === 'projects' ? 'Pick up where you left off, or start something new.' : view === 'assets' ? 'Every image attached to your conversations, collected in one place.' : 'A creative space for stories, scenes and conversations worth sharing.'}</p></div><div className="head-actions"><button className="btn" onClick={() => { setChoice('template'); setModal('create'); }}>Explore templates</button><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> Create project</button></div></section>
         {view === 'assets' ? (
           <section className="asset-library">
-            <div className="section-head"><div><h2>Media library</h2><span>{libraryAssets.length} images, voice notes and PDFs across your projects</span></div><span>Private project media</span></div>
+            <div className="section-head"><div><h2>Media library</h2><span>{libraryAssets.length} images, videos, voice notes and PDFs across your projects</span></div><span>Private project media</span></div>
             <div className="asset-toolbar">
               <div className="asset-filters">
-                {([['all','All'],['image','Images'],['audio','Voice notes'],['file','PDFs']] as const).map(([value,label]) => <button key={value} className={assetFilter === value ? 'active' : ''} aria-pressed={assetFilter === value} onClick={() => setAssetFilter(value)}>{label}</button>)}
+                {([['all','All'],['image','Images'],['video','Videos'],['audio','Voice notes'],['file','PDFs']] as const).map(([value,label]) => <button key={value} className={assetFilter === value ? 'active' : ''} aria-pressed={assetFilter === value} onClick={() => setAssetFilter(value)}>{label}</button>)}
               </div>
               <label className="search-box"><Search size={14}/><input aria-label="Search media" placeholder="Search media" value={assetSearch} onChange={event => setAssetSearch(event.target.value)}/></label>
             </div>
@@ -1104,10 +1113,10 @@ export default function App() {
             {filteredLibraryAssets.length ? <div className="asset-grid">{filteredLibraryAssets.map(asset => {
               const source = asset.key.startsWith('users/') ? assetUrls[asset.key] : asset.key;
               return <article className="asset-card" key={asset.id}>
-                <div className="asset-preview">{source ? (asset.kind === 'audio' ? <audio className="asset-audio" src={source} controls preload="metadata" aria-label="Voice note playback"/> : asset.kind === 'file' ? <a className="asset-file-preview" href={source} target="_blank" rel="noreferrer"><FileText size={30}/><span>{asset.description}</span><small>Open PDF</small></a> : <img src={source} alt={asset.description} loading="lazy"/>) : <div className="asset-placeholder">{asset.kind === 'audio' ? <Mic size={22}/> : asset.kind === 'file' ? <FileText size={22}/> : <ImagePlus size={22}/>}<span>{firebaseSession ? 'Loading private media…' : 'Sign in to load private media'}</span></div>}</div>
-                <div className="asset-card-body"><b>{asset.projectTitle}</b><span>{asset.kind === 'audio' ? 'Voice note · ' : asset.kind === 'file' ? 'PDF · ' : 'Image · '}{asset.description}</span><button className="btn primary" disabled={!selected || !active} onClick={() => attachLibraryAsset(asset)}>Attach to selected message</button><button className="btn" onClick={() => { const project = projects.find(item => item.id === asset.projectId); if (project) openProject(project); }}>Open project <ArrowUp size={12}/></button></div>
+                <div className="asset-preview">{source ? (asset.kind === 'audio' ? <audio className="asset-audio" src={source} controls preload="metadata" aria-label="Voice note playback"/> : asset.kind === 'video' ? <video className="asset-video" src={source} controls playsInline preload="metadata" aria-label="Conversation video preview"/> : asset.kind === 'file' ? <a className="asset-file-preview" href={source} target="_blank" rel="noreferrer"><FileText size={30}/><span>{asset.description}</span><small>Open PDF</small></a> : <img src={source} alt={asset.description} loading="lazy"/>) : <div className="asset-placeholder">{asset.kind === 'audio' ? <Mic size={22}/> : asset.kind === 'video' ? <Film size={22}/> : asset.kind === 'file' ? <FileText size={22}/> : <ImagePlus size={22}/>}<span>{firebaseSession ? 'Loading private media…' : 'Sign in to load private media'}</span></div>}</div>
+                <div className="asset-card-body"><b>{asset.projectTitle}</b><span>{asset.kind === 'audio' ? 'Voice note · ' : asset.kind === 'video' ? 'Video · ' : asset.kind === 'file' ? 'PDF · ' : 'Image · '}{asset.description}</span><button className="btn primary" disabled={!selected || !active} onClick={() => attachLibraryAsset(asset)}>Attach to selected message</button><button className="btn" onClick={() => { const project = projects.find(item => item.id === asset.projectId); if (project) openProject(project); }}>Open project <ArrowUp size={12}/></button></div>
               </article>;
-            })}</div> : libraryAssets.length ? <div className="empty-state"><Search size={25}/><b>No matching media</b><span>Try another search or switch the media filter.</span><button className="btn" onClick={() => { setAssetSearch(''); setAssetFilter('all'); }}>Clear filters</button></div> : <div className="empty-state"><ImagePlus size={25}/><b>Your asset library is empty</b><span>Images, voice notes and PDFs you attach to conversations will appear here, ready to reuse and review.</span><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}>Create a project</button></div>}
+            })}</div> : libraryAssets.length ? <div className="empty-state"><Search size={25}/><b>No matching media</b><span>Try another search or switch the media filter.</span><button className="btn" onClick={() => { setAssetSearch(''); setAssetFilter('all'); }}>Clear filters</button></div> : <div className="empty-state"><ImagePlus size={25}/><b>Your asset library is empty</b><span>Images, videos, voice notes and PDFs you attach to conversations will appear here, ready to reuse and review.</span><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}>Create a project</button></div>}
           </section>
         ) : (
           <>
