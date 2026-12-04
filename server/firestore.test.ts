@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAssetReservation, listAllAssets, type AssetRecord } from './firestore';
+import { createAssetReservation, deletePendingAssetReservation, listAllAssets, type AssetRecord } from './firestore';
 
 const originalFetch = globalThis.fetch;
 const originalEmulator = process.env.FIRESTORE_EMULATOR_HOST;
@@ -230,4 +230,78 @@ test('enumerates assets through a paginated Firestore collection-group query', a
   assert.equal(query.structuredQuery.from[0].collectionId, 'assets');
   assert.equal(query.structuredQuery.from[0].allDescendants, true);
   assert.equal(query.structuredQuery.limit, 1000);
+});
+
+
+test('releases only pending asset reservations under the registry transaction', async () => {
+  process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8085';
+  process.env.FIREBASE_PROJECT_ID = 'demo-conversation-studio';
+  process.env.NODE_ENV = 'test';
+  const requests: Array<{ url: string; method: string; body: string }> = [];
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    const method = init?.method ?? 'GET';
+    requests.push({ url, method, body: String(init?.body ?? '') });
+    if (url.endsWith(':beginTransaction')) return new Response(JSON.stringify({ transaction: 'delete-transaction' }), { status: 200 });
+    if (url.endsWith('/assets/asset-pending')) return new Response(JSON.stringify({
+      name: 'asset-pending',
+      fields: { status: { stringValue: 'pending' } },
+    }), { status: 200 });
+    if (url.endsWith('/private/assetRegistry')) return new Response(JSON.stringify({
+      name: 'assetRegistry',
+      fields: { revision: { integerValue: '4' } },
+    }), { status: 200 });
+    if (url.endsWith(':commit')) return new Response('{}', { status: 200 });
+    throw new Error('Unexpected Firestore request: ' + url);
+  };
+
+  try {
+    assert.equal(await deletePendingAssetReservation('user-123', 'asset-pending'), true);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalEmulator === undefined) delete process.env.FIRESTORE_EMULATOR_HOST;
+    else process.env.FIRESTORE_EMULATOR_HOST = originalEmulator;
+    if (originalProject === undefined) delete process.env.FIREBASE_PROJECT_ID;
+    else process.env.FIREBASE_PROJECT_ID = originalProject;
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = originalNodeEnv;
+  }
+
+  const commit = requests.find(request => request.url.endsWith(':commit'));
+  assert.ok(commit);
+  const body = JSON.parse(commit.body);
+  assert.ok(body.writes.some((write: { delete?: string }) => write.delete?.endsWith('/assets/asset-pending')));
+  assert.ok(body.writes.some((write: { update?: { name?: string } }) => write.update?.name?.endsWith('/private/assetRegistry')));
+});
+
+test('does not delete a ready asset through pending-reservation cleanup', async () => {
+  process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8085';
+  process.env.FIREBASE_PROJECT_ID = 'demo-conversation-studio';
+  process.env.NODE_ENV = 'test';
+  const requests: string[] = [];
+  globalThis.fetch = async input => {
+    const url = String(input);
+    requests.push(url);
+    if (url.endsWith(':beginTransaction')) return new Response(JSON.stringify({ transaction: 'ready-transaction' }), { status: 200 });
+    if (url.endsWith('/assets/asset-ready')) return new Response(JSON.stringify({
+      name: 'asset-ready',
+      fields: { status: { stringValue: 'ready' } },
+    }), { status: 200 });
+    if (url.endsWith(':rollback')) return new Response('{}', { status: 200 });
+    throw new Error('Unexpected Firestore request: ' + url);
+  };
+
+  try {
+    assert.equal(await deletePendingAssetReservation('user-123', 'asset-ready'), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalEmulator === undefined) delete process.env.FIRESTORE_EMULATOR_HOST;
+    else process.env.FIRESTORE_EMULATOR_HOST = originalEmulator;
+    if (originalProject === undefined) delete process.env.FIREBASE_PROJECT_ID;
+    else process.env.FIREBASE_PROJECT_ID = originalProject;
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = originalNodeEnv;
+  }
+  assert.ok(requests.some(url => url.endsWith(':rollback')));
+  assert.ok(!requests.some(url => url.endsWith(':commit')));
 });
