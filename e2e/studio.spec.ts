@@ -339,6 +339,8 @@ test('authenticates and restores cloud projects through Firebase emulators', asy
   await expect(page.locator('.save-state')).toHaveAttribute('data-cloud-ready', 'true', { timeout: 30_000 });
   await page.getByRole('button', { name: /My projects/ }).click();
   await expect(page.getByText('Firebase emulator round-trip', { exact: true })).toBeVisible();
+  await expect(page.locator('.sync-overview')).toContainText('Cloud backup is up to date');
+  await expect(page.locator('.sync-overview')).toContainText('Your projects are up to date');
 
   const firstAccountUid = await page.evaluate(() => {
     const session = JSON.parse(sessionStorage.getItem('conversation-studio.firebase-session.v1') || 'null');
