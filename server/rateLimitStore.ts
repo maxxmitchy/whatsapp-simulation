@@ -96,6 +96,7 @@ export async function consumeRateLimit(
       method: 'POST', body: JSON.stringify({ options: { readWrite: {} } }),
     });
     const transaction = transactionResult.transaction;
+    let commitStarted = false;
     try {
       const document = await getDocument(path, transaction);
       const cutoff = now - windowMs;
@@ -114,12 +115,20 @@ export async function consumeRateLimit(
         updateMask: { fieldPaths: ['timestamps', 'updatedAt'] },
         ...(document?.updateTime ? { currentDocument: { updateTime: document.updateTime } } : { currentDocument: { exists: false } }),
       };
+      commitStarted = true;
       await request(':commit', { method: 'POST', body: JSON.stringify({ transaction, writes: [write] }) });
       return true;
     } catch (error) {
       await rollback(transaction);
       const status = error instanceof Error ? (error as Error & { status?: number }).status : undefined;
-      if ((status === 409 || status === 404) && attempt < 4) continue;
+      // Firestore's REST emulator can reset a connection while many transactions
+      // contend on the same document. Retry only before commit: retrying an
+      // ambiguous commit could consume quota twice if the server applied it.
+      const transientReadFailure = !commitStarted && error instanceof TypeError;
+      if ((status === 409 || status === 404 || transientReadFailure) && attempt < 4) {
+        await new Promise(resolve => setTimeout(resolve, 40 * (attempt + 1)));
+        continue;
+      }
       throw error;
     }
   }
