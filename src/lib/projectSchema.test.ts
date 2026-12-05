@@ -206,7 +206,10 @@ test('persists bounded status updates, call history and notification preferences
     config: {
       ...validProject.config,
       statusUpdates: [{ id: 'status-1', sender: 'A', text: 'A good day by the sea.', createdAt: '2026-12-04T10:00:00.000Z', backgroundColor: '#075e54', viewed: false }],
-      callHistory: [{ id: 'call-1', type: 'voice', direction: 'outgoing', createdAt: '2026-12-04T10:05:00.000Z', durationSeconds: 18 }],
+      callHistory: [
+        { id: 'call-1', type: 'voice', direction: 'outgoing', outcome: 'completed', createdAt: '2026-12-04T10:05:00.000Z', durationSeconds: 18 },
+        { id: 'call-2', type: 'voice', direction: 'incoming', outcome: 'missed', createdAt: '2026-12-04T10:06:00.000Z', durationSeconds: 0 },
+      ],
       notificationsEnabled: false,
     },
   };
@@ -328,4 +331,18 @@ test('keeps legacy call events valid and rejects outgoing or video missed calls'
     ...validProject,
     messages: [{ ...validProject.messages[0], callOutcome: 'missed' }],
   }).success, false);
+});
+
+
+test('rejects missed call history records unless they are incoming voice calls', () => {
+  const invalidRecords = [
+    { id: 'missed-outgoing', type: 'voice', direction: 'outgoing', outcome: 'missed', createdAt: '2026-12-04', durationSeconds: 0 },
+    { id: 'missed-video', type: 'video', direction: 'incoming', outcome: 'missed', createdAt: '2026-12-04', durationSeconds: 0 },
+  ];
+  for (const record of invalidRecords) {
+    assert.equal(ChatStateSchema.safeParse({
+      ...validProject,
+      config: { ...validProject.config, callHistory: [record] },
+    }).success, false);
+  }
 });
