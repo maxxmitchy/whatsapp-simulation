@@ -69,6 +69,9 @@ export interface ChatListEntry {
   participantNames?: string[];
   unreadCount?: number;
   lastMessageTime?: string;
+  avatar?: string;
+  archived?: boolean;
+  statusRing?: 'new' | 'viewed' | 'none';
 }
 
 export interface ChatConfig {
@@ -83,6 +86,7 @@ export interface ChatConfig {
   chatListMaxChats?: number;
   chatListScrollable?: boolean;
   chatListPreview?: string;
+  currentChatArchived?: boolean;
   chatListEntries?: ChatListEntry[];
   background?: string;
   backgroundImage?: string;
