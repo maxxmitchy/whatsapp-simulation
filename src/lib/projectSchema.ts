@@ -79,6 +79,12 @@ const messageSchema = z.object({
   if ((message.audioMimeType || message.audioWaveform || message.audioTranscript !== undefined || message.audioPlayed !== undefined) && !message.audioUrl) {
     context.addIssue({ code: 'custom', path: ['audioUrl'], message: 'Voice-note metadata requires an audio asset.' });
   }
+  if (message.callOutcome === 'missed' && message.eventType === 'call' && (message.sender === 'A' && !message.senderId || message.callType === 'video')) {
+    context.addIssue({ code: 'custom', path: ['callOutcome'], message: 'Missed call events must be incoming voice calls.' });
+  }
+  if (message.callOutcome !== undefined && message.eventType !== 'call') {
+    context.addIssue({ code: 'custom', path: ['callOutcome'], message: 'Call outcomes can only be set on call events.' });
+  }
 });
 
 export const ChatStateSchema = z.object({
