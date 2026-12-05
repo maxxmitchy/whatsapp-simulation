@@ -640,7 +640,9 @@ test('opens and ends a simulated WhatsApp voice call', async ({ page }) => {
   await expect(callItem).toBeVisible();
   await callItem.click();
   await page.getByLabel('Call screen status').selectOption('ringing');
-  await page.getByLabel('Call screen duration').fill('2');
+  await page.getByLabel('Call screen duration').focus();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowRight');
   await page.getByRole('button', { name: 'Restart' }).click();
   await page.getByRole('button', { name: 'Preview' }).click();
   await expect(page.getByRole('dialog', { name: 'Voice call simulation' })).toBeVisible();
