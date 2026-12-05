@@ -154,7 +154,7 @@ export default function VoiceRecorderControl({ disabled = false, onSend }: Props
   };
 
   if (mode === 'preview' || mode === 'saving') return (
-    <div className="wa-record-control" {...gestureHandlers}><div className="wa-record-preview" aria-label="Voice message preview">
+    <div className="wa-record-control" {...gestureHandlers}>{error && <span className="wa-record-error" role="status">{error}</span>}<div className="wa-record-preview" aria-label="Voice message preview">
       <audio ref={audioRef} src={previewUrl} onEnded={() => setPreviewPlaying(false)}/>
       <div className="wa-record-preview-top"><span>{formatTime(seconds)}</span><div className="wa-record-preview-wave">{Array.from({length:36},(_,i)=><i key={i} style={{height:`${5+Math.round(Math.abs(Math.sin((i+2)*8.1)*Math.cos(i*2.7))*21)}px`}}/>)}</div></div>
       <div className="wa-record-preview-actions">
