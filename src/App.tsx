@@ -895,9 +895,11 @@ export default function App() {
   const updateSelected = (updates: Partial<Message>) => { if (selected) chat.updateMessage(selected.id, updates); };
   const appendPhoneConversationItem = (message: Message, configUpdates: Partial<ChatState['config']> = {}) => {
     if (activePhoneChatId !== 'current') {
+      const targetMessages = chatListEntries.find(entry => entry.id === activePhoneChatId)?.messages ?? [];
       chat.updateConfig({ ...configUpdates, chatListEntries: chatListEntries.map(entry => entry.id === activePhoneChatId
         ? { ...entry, preview: message.audioUrl ? 'Voice message' : message.text, lastMessageTime: message.timestamp, messages: [...(entry.messages ?? []), message] }
         : entry) });
+      setVisibleCount(targetMessages.length + 1);
       return;
     }
     const messages = [...chat.state.messages, message];
