@@ -598,7 +598,7 @@ test('attaches a video from the device picker without requiring cloud sign-in', 
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: /Add a message/ }).click();
 
-  await page.locator('input[type="file"][accept*="video/mp4"]').setInputFiles({
+  await page.locator('input[type="file"][accept*="video/mp4"]').first().setInputFiles({
     name: 'phone-video.mp4',
     mimeType: 'video/mp4',
     buffer: Buffer.from('0000ftypisom00000000'),
@@ -664,7 +664,7 @@ test('lists locally attached videos in the reusable media library', async ({ pag
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: /Add a message/ }).click();
 
-  await page.locator('input[type="file"][accept*="video/mp4"]').setInputFiles({
+  await page.locator('input[type="file"][accept*="video/mp4"]').first().setInputFiles({
     name: 'library-video.mp4',
     mimeType: 'video/mp4',
     buffer: Buffer.from('0000ftypisom00000000'),
@@ -882,7 +882,6 @@ test('configures chat-list item count, scrolling and per-project last-message pr
   await expect(count).toHaveValue('2');
   await page.getByLabel('Allow chat list scrolling').uncheck();
   await page.getByLabel('Chat list preview text').fill('Custom preview for the home screen.');
-  await page.getByRole('button', { name: 'Chats', exact: true }).last().click();
   await expect(list).toHaveClass(/no-scroll/);
   await expect(list).toHaveAttribute('data-chat-count', '2');
   await expect(page.locator('.phone .wa-chat-row').first()).toContainText('Custom preview for the home screen.');
