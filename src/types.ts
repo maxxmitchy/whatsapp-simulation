@@ -22,6 +22,7 @@ export interface Message {
   reaction?: string;     // Optional emoji reaction
   eventType?: 'call';
   callType?: 'voice' | 'video';
+  callOutcome?: 'completed' | 'missed'; // Missed is supported for incoming voice calls; omitted legacy values mean completed.
   callDurationSeconds?: number;
   callDisplayMode?: 'calling' | 'ringing' | 'duration';
   sceneBreakAfter?: boolean; // Transition to the chat list before the next scene
