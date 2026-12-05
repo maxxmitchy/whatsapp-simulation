@@ -502,6 +502,9 @@ test('keeps every primary workspace view inside common mobile and tablet widths'
     }
     await page.getByRole('button', { name: 'Close editor tab' }).click();
 
+    // Leave the editor before using the projects workspace navigation.
+    await page.getByRole('button', { name: 'Projects', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Your media library' })).toBeVisible();
     await page.getByRole('button', { name: 'New project', exact: true }).click();
     const modal = page.locator('.modal');
     await expect(modal).toBeVisible();
@@ -1461,9 +1464,8 @@ test('keeps voice notes in the selected additional conversation after switching 
   await page.getByRole('tab', { name: 'Chat list' }).click();
   await page.getByRole('button', { name: 'Add chat to list' }).click();
   await page.getByRole('button', { name: 'Close editor tab' }).click();
-  // Scroll past the editor panel. scrollIntoViewIfNeeded() on the preview
-  // does nothing when its top edge is already visible, leaving the phone compact.
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  // The mobile workspace is fixed-height and non-scrolling, so its phone
+  // preview is expanded by default and can be collapsed explicitly.
   await expect(page.getByRole('button', { name: 'Collapse phone' })).toBeVisible();
 
   const additionalChat = page.locator('.wa-chat-row').filter({ hasText: 'New contact' });
