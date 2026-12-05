@@ -1871,15 +1871,7 @@ export default function App() {
           </div></section>
         </div>
       </div>}
-      <footer className="app-footer">
-        <div className="footer-brand"><div className="brand-mark"><MessageCircle size={17}/></div><div><b>Conversation Studio</b><span>Create · Tell · Share</span></div></div>
-        <p className="footer-note">A creative studio for fictional conversations and visual stories.</p>
-        <div className="footer-links">
-          <div><b>Workspace</b><a href="#overview" onClick={event => { event.preventDefault(); navigate('overview'); }}>Overview</a><a href="#projects" onClick={event => { event.preventDefault(); navigate('projects'); }}>My projects</a><a href="#assets" onClick={event => { event.preventDefault(); navigate('assets'); }}>Asset library</a></div>
-          <div><b>Create</b><a href="#new-project" onClick={event => { event.preventDefault(); setChoice('blank'); setModal('create'); }}>New project</a><a href="#templates" onClick={event => { event.preventDefault(); setChoice('template'); setModal('create'); }}>Explore templates</a><a href="#billing" onClick={event => { event.preventDefault(); navigate('billing'); }}>Plans &amp; credits</a></div>
-        </div>
-        <div className="footer-bottom"><span>© {new Date().getFullYear()} Conversation Studio</span><span>Made for stories worth sharing.</span></div>
-      </footer>
+      <footer className="app-footer"><span>© {new Date().getFullYear()} Conversation Studio</span></footer>
     </main>
     <input ref={importRef} type="file" accept="application/json,.json" hidden onChange={event => importProject(event.target.files?.[0])}/>
     <input ref={imageInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={event => { void uploadSelectedImage(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
