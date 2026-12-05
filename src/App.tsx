@@ -250,6 +250,7 @@ export default function App() {
   const [syncProgress, setSyncProgress] = useState({ phase: 'idle' as 'idle' | 'loading' | 'reconciling' | 'complete' | 'error', completed: 0, total: 0, detail: '' });
   const importRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const messageImageInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
   const backgroundVideoInputRef = useRef<HTMLInputElement>(null);
@@ -862,6 +863,26 @@ export default function App() {
     setSelectedId(message.id);
     setVisibleCount(messages.length);
   };
+  const replaceSelectedImage = async (file?: File) => {
+    if (!file || !selected) return;
+    if (!file.type.startsWith('image/')) { notify('Choose an image file.'); return; }
+    if (!firebaseSession && file.size > 3 * 1024 * 1024) { notify('For local preview, choose an image under 3 MB.'); return; }
+    setUploadBusy(true);
+    try {
+      let imageUrl: string;
+      if (firebaseSession) imageUrl = await uploadImageToR2(file, firebaseSession);
+      else imageUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Could not read this image.'));
+        reader.onerror = () => reject(new Error('Could not read this image.'));
+        reader.readAsDataURL(file);
+      });
+      updateSelected({ imageUrl, text: selected.text || 'Photo' });
+      notify('Conversation image replaced.');
+    } catch (error) { notify(error instanceof Error ? error.message : 'Image replacement failed.'); }
+    finally { setUploadBusy(false); }
+  };
+
   const uploadSelectedImage = async (file?: File) => {
     if (!file) return;
     if (!file.type.startsWith('image/')) { notify('Choose an image file.'); return; }
@@ -1558,10 +1579,11 @@ export default function App() {
         <div className="editor-layout">
           <section className="panel messages-panel"><div className="panel-head"><div><b>Conversation</b><small>{chat.state.messages.length} messages · Select to edit</small></div><MoreHorizontal size={17}/></div><div className="panel-content">
             <div className="timeline-label"><span>Today</span><span>{chat.state.messages.length} items</span></div>
-            <div className="message-list">{chat.state.messages.map((message, index) => { const person = messagePerson(message); return <button key={message.id} className={`message ${selected?.id === message.id ? 'selected' : ''}`} onClick={() => setSelectedId(message.id)}><div className="msg-avatar" style={{ background: person.avatarColor }}>{initials(person.name)}</div><div className="msg-info"><b>{person.name} <span>· {message.eventType === 'call' ? (message.callType === 'video' ? 'Video call' : 'Voice call') : message.imageUrl ? 'Image' : message.videoUrl ? 'Video' : message.audioUrl ? 'Voice note' : message.fileUrl ? 'PDF' : 'Text'}</span></b><p>{message.text || 'Media message'}</p></div><span className="msg-time">{message.timestamp}</span><span className="message-index">{index + 1}</span></button>; })}</div>
+            <div className="message-list">{chat.state.messages.map((message, index) => { const person = messagePerson(message); const thumbnail = message.imageUrl ? (message.imageUrl.startsWith('users/') ? assetUrls[message.imageUrl] : message.imageUrl) : undefined; return <button key={message.id} className={`message ${selected?.id === message.id ? 'selected' : ''}`} onClick={() => setSelectedId(message.id)}><div className="msg-avatar" style={{ background: person.avatarColor }}>{initials(person.name)}</div><div className="msg-info"><b>{person.name} <span>· {message.eventType === 'call' ? (message.callType === 'video' ? 'Video call' : 'Voice call') : message.imageUrl ? 'Image' : message.videoUrl ? 'Video' : message.audioUrl ? 'Voice note' : message.fileUrl ? 'PDF' : 'Text'}</span></b><p>{message.text || 'Media message'}</p>{message.imageUrl && <span className="message-media-thumb">{thumbnail ? <img src={thumbnail} alt="Conversation image thumbnail"/> : 'Loading image preview…'}</span>}</div><span className="msg-time">{message.timestamp}</span><span className="message-index">{index + 1}</span></button>; })}</div>
             <button className="add-message" onClick={addMessage}><Plus size={15}/> Add a message</button>
             {selected && <div className="message-editor"><div className="editor-subhead"><b>Edit selected message</b><div><button onClick={() => moveMessage(-1)} title="Move up" aria-label="Move message up"><ArrowUp size={14}/></button><button onClick={() => moveMessage(1)} title="Move down" aria-label="Move message down"><ArrowDown size={14}/></button><button aria-label="Delete selected message" onClick={() => { chat.removeMessage(selected.id); setSelectedId(chat.state.messages.find(message => message.id !== selected.id)?.id ?? ''); notify('Message removed'); }} title="Delete message"><Trash2 size={14}/></button></div></div>
               <div className="field"><label htmlFor="message-text">MESSAGE TEXT</label><textarea id="message-text" rows={3} value={selected.text} onChange={event => updateSelected({ text: event.target.value })}/></div>
+              {selected.imageUrl && <div className="field message-media-editor"><label>IMAGE ATTACHMENT</label><div className="message-media-preview">{(selected.imageUrl.startsWith('users/') ? assetUrls[selected.imageUrl] : selected.imageUrl) ? <img src={selected.imageUrl.startsWith('users/') ? assetUrls[selected.imageUrl] : selected.imageUrl} alt="Selected conversation attachment"/> : <span>Loading image preview…</span>}</div><div className="message-media-actions"><button className="btn" onClick={() => messageImageInputRef.current?.click()} disabled={uploadBusy}><ImagePlus size={13}/>{uploadBusy ? 'Uploading…' : 'Replace image'}</button><button className="btn" onClick={() => { updateSelected({ imageUrl: undefined }); notify('Image removed from this message.'); }}><Trash2 size={13}/> Remove image</button></div></div>}
               <div className="field-row"><div className="field"><label htmlFor="message-sender">SENDER</label><select id="message-sender" value={selected.senderId ?? selected.sender} onChange={event => { const value = event.target.value; updateSelected(value === 'A' || value === 'B' ? { sender: value, senderId: undefined } : { sender: 'B', senderId: value }); }}><option value="A">{personA.name}</option><option value="B">{personB.name}</option>{groupMembers.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></div><div className="field"><label htmlFor="message-time">TIME</label><input id="message-time" value={selected.timestamp} onChange={event => updateSelected({ timestamp: event.target.value })}/></div></div>
               <div className="field"><label htmlFor="message-delay">MESSAGE DELAY · {(selected.delayMs / 1000).toFixed(1)}s</label><input id="message-delay" type="range" min="1000" max="12000" step="500" value={selected.delayMs} onChange={event => updateSelected({ delayMs: Number(event.target.value) })}/></div>
               <label className="scene-break-toggle"><input aria-label="Return to WhatsApp chat list after this message" type="checkbox" checked={Boolean(selected.sceneBreakAfter)} onChange={event => updateSelected({ sceneBreakAfter: event.target.checked })}/> Return to WhatsApp chat list after this message</label><small className="scene-break-help">Each selected message creates one chat-list visit, then resumes this same conversation. Select multiple messages for repeated visits.</small>
@@ -1649,6 +1671,7 @@ export default function App() {
     </main>
     <input ref={importRef} type="file" accept="application/json,.json" hidden onChange={event => importProject(event.target.files?.[0])}/>
     <input ref={imageInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={event => { void uploadSelectedImage(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
+     <input ref={messageImageInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={event => { void replaceSelectedImage(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
     <input ref={videoInputRef} type="file" accept="video/mp4,video/webm,video/quicktime" hidden onChange={event => { void uploadSelectedVideo(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
     <input ref={backgroundVideoInputRef} type="file" accept="video/mp4,video/webm,video/quicktime" hidden onChange={event => { void uploadSelectedBackgroundVideo(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
     <input ref={fileInputRef} type="file" accept="application/pdf,.pdf" hidden onChange={event => { void uploadSelectedFile(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
