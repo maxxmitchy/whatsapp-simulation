@@ -1050,3 +1050,59 @@ test('shows incoming typing in the contact header and outgoing text in the compo
   await expect(page.locator('.chat-input .composer-typing')).toBeVisible({ timeout: 10_000 });
   await expect(page.getByRole('button', { name: 'Send message' })).toBeVisible();
 });
+
+
+test('supports multiple chat-list returns, editable chat identities, and away-only notifications', async ({ page }) => {
+  await page.addInitScript(() => {
+    const project = {
+      id: 'multi-chat-scene-project',
+      title: 'Multi chat scene',
+      updatedAt: new Date().toISOString(),
+      state: {
+        config: {
+          personA: { name: 'Alex', avatar: 'A', avatarColor: '#128C7E' },
+          personB: { name: 'Jordan', avatar: 'J', avatarColor: '#34B7F1' },
+          platform: 'whatsapp',
+          chatListMaxChats: 8,
+          chatListEntries: [
+            { id: 'chat-maya', name: 'Maya Okafor', preview: 'Are we still meeting?', isGroup: false },
+            { id: 'chat-design', name: 'Design Circle', preview: 'The new draft is ready.', isGroup: true },
+          ],
+        },
+        messages: [
+          { id: 'scene-one', sender: 'B', text: 'First incoming scene.', timestamp: '09:41', isRead: true, delayMs: 700, sceneBreakAfter: true, sceneTransitionMs: 700 },
+          { id: 'scene-two', sender: 'B', text: 'Second incoming scene.', timestamp: '09:42', isRead: true, delayMs: 700, sceneBreakAfter: true, sceneTransitionMs: 700 },
+          { id: 'scene-three', sender: 'A', text: 'Back in the same conversation.', timestamp: '09:43', isRead: true, delayMs: 700 },
+        ],
+      },
+    };
+    localStorage.setItem('conversation-studio.projects.local.v2', JSON.stringify([project]));
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: /My projects/ }).click();
+  await page.getByText('Multi chat scene', { exact: true }).click();
+
+  const phone = page.locator('.phone');
+  await expect(phone).toHaveAttribute('data-screen', 'chat');
+  await page.getByRole('button', { name: /Preview/ }).click();
+
+  await expect(phone).toHaveAttribute('data-screen', 'home', { timeout: 10_000 });
+  await expect(page.locator('.wa-chat-row').filter({ hasText: 'Maya Okafor' })).toContainText('Are we still meeting?');
+  await expect(page.locator('.wa-chat-row').filter({ hasText: 'Design Circle' })).toContainText('The new draft is ready.');
+  await expect(page.locator('.wa-chat-row').filter({ hasText: 'Design Circle' }).locator('.wa-avatar svg')).toBeVisible();
+
+  await page.locator('.wa-chat-row').filter({ hasText: 'Maya Okafor' }).click();
+  await expect(phone).toHaveAttribute('data-screen', 'chat');
+  await expect(page.locator('.chat-head')).toContainText('Maya Okafor');
+  await page.getByRole('button', { name: 'Back to chats' }).click();
+  await expect(phone).toHaveAttribute('data-screen', 'home');
+  await page.locator('.wa-chat-row').filter({ hasText: 'Design Circle' }).click();
+  await expect(page.locator('.chat-head')).toContainText('Design Circle');
+
+  await page.getByRole('button', { name: 'Back to chats' }).click();
+  await page.getByRole('button', { name: /Preview/ }).click();
+  await expect(phone).toHaveAttribute('data-screen', 'home', { timeout: 10_000 });
+  await expect(phone).toHaveAttribute('data-screen', 'chat', { timeout: 10_000 });
+  await expect(page.locator('.chat-head')).toContainText('Design Circle');
+});

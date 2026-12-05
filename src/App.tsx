@@ -138,6 +138,7 @@ export default function App() {
   const [sceneTransitionFor, setSceneTransitionFor] = useState<string | null>(null);
   const [completedSceneTransitions, setCompletedSceneTransitions] = useState<string[]>([]);
   const [phoneScreen, setPhoneScreen] = useState<'chat' | 'home'>('chat');
+  const [activePhoneChatId, setActivePhoneChatId] = useState('current');
   const [chatFilter, setChatFilter] = useState<'All' | 'Unread' | 'Groups'>('All');
   const [phoneHomeTab, setPhoneHomeTab] = useState<'Chats' | 'Updates' | 'Calls'>('Chats');
   const [phoneSearch, setPhoneSearch] = useState('');
@@ -266,6 +267,7 @@ export default function App() {
   const [webmUrl, setWebmUrl] = useState<string | null>(null);
   const phoneRef = useRef<HTMLDivElement>(null);
   const phoneMessagesRef = useRef<HTMLDivElement>(null);
+  const notificationShownWhileAwayRef = useRef(false);
   const [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
   useEffect(() => { if (view === 'editor') void import('./whatsapp.css'); }, [view]);
   const toastTimer = useRef<number | undefined>(undefined);
@@ -275,6 +277,7 @@ export default function App() {
   const personA = chat.state.config.personA;
   const personB = chat.state.config.personB;
   const groupMembers = chat.state.config.groupMembers ?? [];
+  const chatListEntries = chat.state.config.chatListEntries ?? [];
   const groupName = chat.state.config.groupName?.trim() || 'Group chat';
   const isGroupChat = groupMembers.length > 0;
   const statusUpdates = chat.state.config.statusUpdates ?? [];
@@ -647,18 +650,29 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [sceneTransitionFor, timeline]);
   useEffect(() => {
-    if (!playing || visibleCount < 1) return;
-    if (chat.state.config.notificationsEnabled === false) { setPhoneNotification(''); return; }
+    const awayFromCurrentChat = phoneScreen === 'home' || activePhoneChatId !== 'current' || Boolean(sceneTransitionFor);
+    if (!awayFromCurrentChat) {
+      notificationShownWhileAwayRef.current = false;
+      setPhoneNotification('');
+      return;
+    }
+    if (!playing || visibleCount < 1 || chat.state.config.notificationsEnabled === false || notificationShownWhileAwayRef.current) return;
     const message = chat.state.messages[visibleCount - 1];
     if (!message || (message.sender !== 'B' && !message.senderId)) return;
-    setPhoneNotificationSender(message.senderId ? groupMembers.find(member => member.id === message.senderId)?.name ?? personB.name : personB.name);
+
+    notificationShownWhileAwayRef.current = true;
+    const senderName = message.senderId
+      ? groupMembers.find(member => member.id === message.senderId)?.name ?? personB.name
+      : personB.name;
+    setPhoneNotificationSender(senderName);
     setPhoneNotification(message.text || 'New media message');
     const timer = window.setTimeout(() => setPhoneNotification(''), 1900);
     return () => window.clearTimeout(timer);
-  }, [visibleCount, playing, chat.state.messages, groupMembers, personB.name, chat.state.config.notificationsEnabled]);
+  }, [visibleCount, playing, phoneScreen, activePhoneChatId, sceneTransitionFor, chat.state.messages, groupMembers, personB.name, chat.state.config.notificationsEnabled]);
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
   const openProject = (project: Project) => {
+    setActivePhoneChatId('current');
     setActiveId(project.id); chat.setFullState(project.state); setSelectedId(project.state.messages[0]?.id ?? '');
     setVisibleCount(project.state.messages.length); setPlaying(false); setPhoneScreen('chat'); setView('editor');
   };
@@ -730,7 +744,7 @@ export default function App() {
       state,
       updatedAt: new Date().toISOString(),
     };
-    setProjects(current => [project, ...current]); setActiveId(id); chat.setFullState(state);
+    setProjects(current => [project, ...current]); setActivePhoneChatId('current'); setActiveId(id); chat.setFullState(state);
     setSelectedId(state.messages[0]?.id ?? '');
     setVisibleCount(state.messages.length); setPlaying(false); setPhoneScreen('chat'); setModal(null); setView('editor');
     notify(templateName ? 'Template added to your projects' : 'New project created');
@@ -739,6 +753,19 @@ export default function App() {
     const message: Message = { id: uid(), sender: 'A', text: 'Write your next message...', timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }), isRead: true, delayMs: 4000 };
     chat.setFullState({ ...chat.state, messages: [...chat.state.messages, message] });
     setSelectedId(message.id); setVisibleCount(chat.state.messages.length + 1); notify('Message added');
+  };
+  const addChatListEntry = () => {
+    if (chatListEntries.length >= 11) { notify('The chat list supports up to 12 chats, including this conversation.'); return; }
+    chat.updateConfig({
+      chatListEntries: [...chatListEntries, { id: uid(), name: 'New contact', preview: 'Last message preview', isGroup: false }],
+    });
+  };
+  const updateChatListEntry = (id: string, updates: Partial<import('./types').ChatListEntry>) => {
+    chat.updateConfig({ chatListEntries: chatListEntries.map(entry => entry.id === id ? { ...entry, ...updates } : entry) });
+  };
+  const removeChatListEntry = (id: string) => {
+    chat.updateConfig({ chatListEntries: chatListEntries.filter(entry => entry.id !== id) });
+    if (activePhoneChatId === id) setActivePhoneChatId('current');
   };
   const addGroupMember = () => {
     if (groupMembers.length >= 6) { notify('A group can contain up to 8 participants.'); return; }
@@ -1391,14 +1418,28 @@ export default function App() {
   const formatCallDuration = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   const chatListMaxChats = Math.max(1, Math.min(12, chat.state.config.chatListMaxChats ?? 8));
   const phoneChatItems = [
-    { id: activeId, groupName: isGroupChat ? groupName : '', person: personB, participantCount: groupMembers.length + 2, preview: chat.state.config.chatListPreview?.trim() || chat.state.messages.at(-1)?.text || 'Tap to open this conversation', time: chat.state.messages.at(-1)?.timestamp || 'Now', active: true },
-    ...projects.filter(project => project.id !== activeId && (chatFilter !== 'Groups' || Boolean(project.state.config.groupMembers?.length))).map(project => {
+    { id: 'current', kind: 'current' as const, groupName: isGroupChat ? groupName : '', person: personB, participantCount: groupMembers.length + 2, preview: chat.state.config.chatListPreview?.trim() || chat.state.messages.at(-1)?.text || 'Tap to open this conversation', time: chat.state.messages.at(-1)?.timestamp || 'Now', active: activePhoneChatId === 'current' },
+    ...chatListEntries.map(entry => ({
+      id: entry.id,
+      kind: 'configured' as const,
+      groupName: entry.isGroup ? entry.name : '',
+      person: { ...personB, name: entry.name, avatar: initials(entry.name) },
+      participantCount: entry.isGroup ? 3 : 2,
+      preview: entry.preview.trim() || 'Tap to open this conversation',
+      time: 'Now',
+      active: activePhoneChatId === entry.id,
+    })),
+    ...projects.filter(project => project.id !== activeId).map(project => {
       const members = project.state.config.groupMembers ?? [];
-      return { id: project.id, groupName: members.length ? project.state.config.groupName?.trim() || 'Group chat' : '', person: project.state.config.personB, participantCount: members.length + 2, preview: project.state.config.chatListPreview?.trim() || project.state.messages.at(-1)?.text || project.title, time: project.state.messages.at(-1)?.timestamp || dateLabel(project.updatedAt), active: false };
+      return { id: project.id, kind: 'project' as const, groupName: members.length ? project.state.config.groupName?.trim() || 'Group chat' : '', person: project.state.config.personB, participantCount: members.length + 2, preview: project.state.config.chatListPreview?.trim() || project.state.messages.at(-1)?.text || project.title, time: project.state.messages.at(-1)?.timestamp || dateLabel(project.updatedAt), active: false };
     }),
   ].filter(item => chatFilter !== 'Groups' || Boolean(item.groupName))
     .filter(item => (item.groupName + ' ' + item.person.name + ' ' + item.preview).toLowerCase().includes(phoneSearch.toLowerCase()))
     .slice(0, chatListMaxChats);
+  const activePhoneChatEntry = chatListEntries.find(entry => entry.id === activePhoneChatId);
+  const phoneConversationName = activePhoneChatEntry?.name ?? personB.name;
+  const phoneConversationIsGroup = activePhoneChatEntry?.isGroup ?? isGroupChat;
+  const phoneConversationParticipantCount = activePhoneChatEntry?.isGroup ? 3 : groupMembers.length + 2;
 
   return <div className="app-shell">
     <aside className={`sidebar ${mobileNav ? 'sidebar-open' : ''}`}>
@@ -1487,7 +1528,17 @@ export default function App() {
               {selected.sceneBreakAfter && <div className="field scene-transition-duration"><label htmlFor="scene-transition-ms">SCENE TRANSITION · {((selected.sceneTransitionMs ?? 1_100) / 1000).toFixed(1)}s</label><input id="scene-transition-ms" aria-label="Scene transition duration" type="range" min="500" max="5000" step="100" value={selected.sceneTransitionMs ?? 1_100} onChange={event => updateSelected({ sceneTransitionMs: Number(event.target.value) })}/><small>Choose the exact point where the chat list appears. Its display duration is used in preview, WebM and GIF exports.</small></div>}
             </div>}
           </div></section>
-          <section className="preview-column"><div className="preview-label"><div><b>Live preview</b><span>Updates as you edit</span></div><span className="live-dot">● LIVE</span></div><div className="phone-stage"><div className={`phone platform-${chat.state.config.platform}${backgroundVideoActive ? ' has-background-video' : ''}`} ref={phoneRef}>{backgroundVideoActive && <><video className="phone-background-video" src={backgroundVideoSource} crossOrigin="anonymous" autoPlay muted loop playsInline preload="auto" aria-hidden="true"/><div className="phone-video-scrim"/><div className="phone-reels-rail" aria-hidden="true"><span>♡<small>10K</small></span><span>◯<small>45</small></span><span>↗<small>475</small></span><span>▱<small>1,188</small></span></div><div className="phone-reels-caption"><b>@{backgroundUsername}</b><span>{backgroundCaption}</span></div></>}<div className="phone-top"><span>5:37</span><span className="phone-status-icons">▣ ▮ ▴ ●</span></div>{phoneNotification && chat.state.config.notificationsEnabled !== false && <div className="wa-notification-banner" role="status"><b>{phoneNotificationSender || personB.name}</b><span>{phoneNotification}</span></div>}{phoneScreen === 'home' ? <><div className="wa-home-head"><b>WhatsApp</b><div><Camera size={15}/><Search size={16}/><MoreHorizontal size={17}/></div></div><div className="wa-tabs">{(['Chats','Updates','Calls'] as const).map(tab => <button key={tab} className={phoneHomeTab === tab ? 'active' : ''} onClick={() => setPhoneHomeTab(tab)}>{tab === 'Chats' ? <>Chats <i>{chat.state.messages.length || 1}</i></> : tab}</button>)}</div>{phoneHomeTab === 'Chats' ? <><label className="wa-search"><Search size={12}/><input aria-label="Search chats" placeholder="Search or ask Meta AI" value={phoneSearch} onChange={event => setPhoneSearch(event.target.value)}/></label><div className="wa-filters">{(['All','Unread','Groups'] as const).map(filter => <button key={filter} className={chatFilter === filter ? 'active' : ''} onClick={() => setChatFilter(filter)}>{filter}</button>)}</div><div className={"wa-chat-list" + (chat.state.config.chatListScrollable === false ? " no-scroll" : "")} data-chat-count={phoneChatItems.length}>{chatFilter === 'Unread' ? <div className="wa-empty-state">No unread messages in this simulation.</div> : phoneChatItems.length ? phoneChatItems.map(item => <button className={'wa-chat-row' + (item.active ? ' active' : '')} key={item.id} onClick={() => { if (item.active) { setPhoneScreen('chat'); setVisibleCount(chat.state.messages.length); } else { const project = projects.find(candidate => candidate.id === item.id); if (project) openProject(project); } }}><span className="wa-avatar" style={{ background: item.groupName ? '#e2eee7' : item.person.avatarColor }}>{item.groupName ? <Users size={15}/> : initials(item.person.name)}</span><span className="wa-chat-copy"><b>{item.groupName || item.person.name}</b><small>{item.groupName ? item.participantCount + ' participants · ' : ''}{item.preview}</small></span><span className="wa-chat-meta"><small>{item.time}</small>{item.active && <i>{chat.state.messages.length || ''}</i>}</span></button>) : <div className="wa-empty-state">{chatFilter === 'Groups' ? 'No group chats yet. Add participants in Story settings.' : 'No chats match this search.'}</div>}</div></> : phoneHomeTab === 'Updates' ? <div className="wa-status-list"><b className="wa-list-heading">Status</b><div className="wa-status-row-wrap"><button className="wa-status-row" onClick={() => myStatuses.length ? openStatus(myStatuses[0].id) : openStatusComposer()}><span className={`wa-avatar ${myStatuses.length && myStatuses[0].viewed ? 'status-viewed' : 'status-ring'}`} style={{background:personA.avatarColor}}>{initials(personA.name)}</span><span className="wa-chat-copy"><b>My status</b><small>{myStatuses.length ? `${myStatuses.length} updates · ${dateLabel(myStatuses[0].createdAt)}` : 'Tap to add a status update'}</small></span></button><button className="wa-status-add-button" aria-label="Add status update" onClick={openStatusComposer}><Plus size={14}/></button></div><b className="wa-list-heading">Recent updates</b>{otherStatuses.length ? otherStatuses.map(status => { const person = statusPerson(status); return <button key={status.id} className="wa-status-row" onClick={() => openStatus(status.id)}><span className={`wa-avatar ${status.viewed ? 'status-viewed' : 'status-ring'}`} style={{background:person.avatarColor}}>{initials(person.name)}</span><span className="wa-chat-copy"><b>{person.name}</b><small>{dateLabel(status.createdAt)} · {status.text}</small></span></button>; }) : <div className="wa-empty-state">No recent updates yet. Add a status to start the story.</div>}</div> : <div className="wa-call-list"><b className="wa-list-heading">Recent</b>{callHistory.length ? callHistory.map(call => <button key={call.id} className="wa-call-row" onClick={() => startCall(call.type)}><span className="wa-avatar" style={{background:isGroupChat ? '#e2eee7' : personB.avatarColor}}>{call.type === 'video' ? <Video size={15}/> : <Phone size={15}/>}</span><span className="wa-chat-copy"><b>{isGroupChat ? groupName : personB.name}</b><small>{call.direction === 'outgoing' ? 'Outgoing' : 'Incoming'} {call.type} call · {dateLabel(call.createdAt)} · {formatCallDuration(call.durationSeconds)}</small></span>{call.type === 'video' ? <Video size={15}/> : <Phone size={15}/>}</button>) : <div className="wa-empty-state">Your simulated calls will appear here after a call ends.</div>}</div>}<div className="wa-bottom-nav"><button className={phoneHomeTab === 'Chats' ? 'active' : ''} onClick={() => setPhoneHomeTab('Chats')}>◉<small>Chats</small></button><button className={phoneHomeTab === 'Updates' ? 'active' : ''} onClick={() => setPhoneHomeTab('Updates')}>◌<small>Updates</small></button><button onClick={() => {setPhoneHomeTab('Chats');setChatFilter('Groups');}}><Users size={14}/><small>Communities</small></button><button className={phoneHomeTab === 'Calls' ? 'active' : ''} onClick={() => setPhoneHomeTab('Calls')}>☎<small>Calls</small></button></div></>: <><div className="chat-head"><button className="wa-back" aria-label="Back to chats" onClick={() => { setPlaying(false); setPhoneScreen('home'); }}><ArrowLeft size={18}/></button><div className="contact" style={{ background: isGroupChat ? '#e2eee7' : personB.avatarColor }}>{isGroupChat ? <Users size={14}/> : initials(personB.name)}</div><div className="wa-contact-copy"><b>{isGroupChat ? groupName : personB.name}</b><small>{isGroupChat ? `${groupMembers.length + 2} participants` : typing && playing ? <i className="contact-typing">typing...</i> : 'online'}</small></div><div className="chat-head-actions"><button aria-label="Start video call simulation" onClick={() => startCall('video')}><Video size={17}/></button><button aria-label="Start voice call simulation" onClick={() => startCall('voice')}><Phone size={16}/></button><MoreHorizontal size={17}/></div></div><div className="chat-body" ref={phoneMessagesRef}><div className="chat-date">TODAY</div>{shown.map(message => {
+          <section className="preview-column"><div className="preview-label"><div><b>Live preview</b><span>Updates as you edit</span></div><span className="live-dot">● LIVE</span></div><div className="phone-stage"><div className={`phone platform-${chat.state.config.platform}${backgroundVideoActive ? ' has-background-video' : ''}`} data-screen={phoneScreen} ref={phoneRef}>{backgroundVideoActive && <><video className="phone-background-video" src={backgroundVideoSource} crossOrigin="anonymous" autoPlay muted loop playsInline preload="auto" aria-hidden="true"/><div className="phone-video-scrim"/><div className="phone-reels-rail" aria-hidden="true"><span>♡<small>10K</small></span><span>◯<small>45</small></span><span>↗<small>475</small></span><span>▱<small>1,188</small></span></div><div className="phone-reels-caption"><b>@{backgroundUsername}</b><span>{backgroundCaption}</span></div></>}<div className="phone-top"><span>5:37</span><span className="phone-status-icons">▣ ▮ ▴ ●</span></div>{phoneNotification && chat.state.config.notificationsEnabled !== false && <div className="wa-notification-banner" role="status"><b>{phoneNotificationSender || phoneConversationName}</b><span>{phoneNotification}</span></div>}{phoneScreen === 'home' ? <><div className="wa-home-head"><b>WhatsApp</b><div><Camera size={15}/><Search size={16}/><MoreHorizontal size={17}/></div></div><div className="wa-tabs">{(['Chats','Updates','Calls'] as const).map(tab => <button key={tab} className={phoneHomeTab === tab ? 'active' : ''} onClick={() => setPhoneHomeTab(tab)}>{tab === 'Chats' ? <>Chats <i>{chat.state.messages.length || 1}</i></> : tab}</button>)}</div>{phoneHomeTab === 'Chats' ? <><label className="wa-search"><Search size={12}/><input aria-label="Search chats" placeholder="Search or ask Meta AI" value={phoneSearch} onChange={event => setPhoneSearch(event.target.value)}/></label><div className="wa-filters">{(['All','Unread','Groups'] as const).map(filter => <button key={filter} className={chatFilter === filter ? 'active' : ''} onClick={() => setChatFilter(filter)}>{filter}</button>)}</div><div className={"wa-chat-list" + (chat.state.config.chatListScrollable === false ? " no-scroll" : "")} data-chat-count={phoneChatItems.length}>{chatFilter === 'Unread' ? <div className="wa-empty-state">No unread messages in this simulation.</div> : phoneChatItems.length ? phoneChatItems.map(item => <button className={'wa-chat-row' + (item.active ? ' active' : '')} key={item.id} onClick={() => {
+        setPlaying(false);
+        if (item.kind === 'project') {
+          const project = projects.find(candidate => candidate.id === item.id);
+          if (project) openProject(project);
+        } else {
+          setActivePhoneChatId(item.id);
+          setPhoneScreen('chat');
+          setVisibleCount(chat.state.messages.length);
+        }
+      }}><span className="wa-avatar" style={{ background: item.groupName ? '#e2eee7' : item.person.avatarColor }}>{item.groupName ? <Users size={15}/> : initials(item.person.name)}</span><span className="wa-chat-copy"><b>{item.groupName || item.person.name}</b><small>{item.groupName ? item.participantCount + ' participants · ' : ''}{item.preview}</small></span><span className="wa-chat-meta"><small>{item.time}</small>{item.active && <i>{chat.state.messages.length || ''}</i>}</span></button>) : <div className="wa-empty-state">{chatFilter === 'Groups' ? 'No group chats yet. Add participants in Story settings.' : 'No chats match this search.'}</div>}</div></> : phoneHomeTab === 'Updates' ? <div className="wa-status-list"><b className="wa-list-heading">Status</b><div className="wa-status-row-wrap"><button className="wa-status-row" onClick={() => myStatuses.length ? openStatus(myStatuses[0].id) : openStatusComposer()}><span className={`wa-avatar ${myStatuses.length && myStatuses[0].viewed ? 'status-viewed' : 'status-ring'}`} style={{background:personA.avatarColor}}>{initials(personA.name)}</span><span className="wa-chat-copy"><b>My status</b><small>{myStatuses.length ? `${myStatuses.length} updates · ${dateLabel(myStatuses[0].createdAt)}` : 'Tap to add a status update'}</small></span></button><button className="wa-status-add-button" aria-label="Add status update" onClick={openStatusComposer}><Plus size={14}/></button></div><b className="wa-list-heading">Recent updates</b>{otherStatuses.length ? otherStatuses.map(status => { const person = statusPerson(status); return <button key={status.id} className="wa-status-row" onClick={() => openStatus(status.id)}><span className={`wa-avatar ${status.viewed ? 'status-viewed' : 'status-ring'}`} style={{background:person.avatarColor}}>{initials(person.name)}</span><span className="wa-chat-copy"><b>{person.name}</b><small>{dateLabel(status.createdAt)} · {status.text}</small></span></button>; }) : <div className="wa-empty-state">No recent updates yet. Add a status to start the story.</div>}</div> : <div className="wa-call-list"><b className="wa-list-heading">Recent</b>{callHistory.length ? callHistory.map(call => <button key={call.id} className="wa-call-row" onClick={() => startCall(call.type)}><span className="wa-avatar" style={{background:isGroupChat ? '#e2eee7' : personB.avatarColor}}>{call.type === 'video' ? <Video size={15}/> : <Phone size={15}/>}</span><span className="wa-chat-copy"><b>{isGroupChat ? groupName : personB.name}</b><small>{call.direction === 'outgoing' ? 'Outgoing' : 'Incoming'} {call.type} call · {dateLabel(call.createdAt)} · {formatCallDuration(call.durationSeconds)}</small></span>{call.type === 'video' ? <Video size={15}/> : <Phone size={15}/>}</button>) : <div className="wa-empty-state">Your simulated calls will appear here after a call ends.</div>}</div>}<div className="wa-bottom-nav"><button className={phoneHomeTab === 'Chats' ? 'active' : ''} onClick={() => setPhoneHomeTab('Chats')}>◉<small>Chats</small></button><button className={phoneHomeTab === 'Updates' ? 'active' : ''} onClick={() => setPhoneHomeTab('Updates')}>◌<small>Updates</small></button><button onClick={() => {setPhoneHomeTab('Chats');setChatFilter('Groups');}}><Users size={14}/><small>Communities</small></button><button className={phoneHomeTab === 'Calls' ? 'active' : ''} onClick={() => setPhoneHomeTab('Calls')}>☎<small>Calls</small></button></div></>: <><div className="chat-head"><button className="wa-back" aria-label="Back to chats" onClick={() => { setPlaying(false); setPhoneScreen('home'); }}><ArrowLeft size={18}/></button><div className="contact" style={{ background: phoneConversationIsGroup ? '#e2eee7' : personB.avatarColor }}>{phoneConversationIsGroup ? <Users size={14}/> : initials(phoneConversationName)}</div><div className="wa-contact-copy"><b>{phoneConversationName}</b><small>{phoneConversationIsGroup ? `${phoneConversationParticipantCount} participants` : typing && playing ? <i className="contact-typing">typing...</i> : 'online'}</small></div><div className="chat-head-actions"><button aria-label="Start video call simulation" onClick={() => startCall('video')}><Video size={17}/></button><button aria-label="Start voice call simulation" onClick={() => startCall('voice')}><Phone size={16}/></button><MoreHorizontal size={17}/></div></div><div className="chat-body" ref={phoneMessagesRef}><div className="chat-date">TODAY</div>{shown.map(message => {
                 const imageSource = message.imageUrl ? (message.imageUrl.startsWith('users/') ? assetUrls[message.imageUrl] : message.imageUrl) : undefined;
                 const videoSource = message.videoUrl ? (message.videoUrl.startsWith('users/') ? assetUrls[message.videoUrl] : message.videoUrl) : undefined;
                 const audioSource = message.audioUrl ? (message.audioUrl.startsWith('users/') ? assetUrls[message.audioUrl] : message.audioUrl) : undefined;
@@ -1509,7 +1560,7 @@ export default function App() {
                   <small>{message.duration ? message.duration + 's · ' : ''}{message.timestamp} {message.sender === 'A' ? (message.isRead ? <CheckCheck size={9}/> : <Check size={9}/>) : null}</small>
                 </div>;
               })}{typing && playing && <div className="chat-bubble theirs typing-indicator" aria-label="Contact is typing"><i/><i/><i/></div>}{!chat.state.messages.length && <div className="phone-empty">Your conversation will appear here as you create it.</div>}</div><div className="chat-input"><button aria-label="Attach image from device" title="Attach image from device" onClick={() => imageInputRef.current?.click()} disabled={uploadBusy}><Paperclip size={15}/></button><button aria-label="Attach video from device" title="Attach video from device" onClick={() => videoInputRef.current?.click()} disabled={uploadBusy}><Video size={15}/></button><span className={outgoingDraft ? 'composer-typing' : ''}>{outgoingDraft || 'Type a message'}{outgoingDraft && <i className="composer-caret"/>}</span>{outgoingDraft ? <button className={sendPulse ? 'composer-send send-pulse' : 'composer-send'} aria-label="Send message" title="Send message"><Send size={15}/></button> : <><button aria-label="Open camera or image picker" title="Add a photo" onClick={() => imageInputRef.current?.click()} disabled={uploadBusy}><Camera size={16}/></button><i><Mic size={15}/></i></>}</div></>}</div></div>
-            {callScreen && <div className="wa-call-overlay" role="dialog" aria-label={callScreen === 'video' ? 'Video call simulation' : 'Voice call simulation'}><div className="wa-call-avatar" style={{background:isGroupChat ? '#e2eee7' : personB.avatarColor,color:isGroupChat ? '#315441' : undefined}}>{isGroupChat ? <Users size={26}/> : initials(personB.name)}</div><b>{isGroupChat ? groupName : personB.name}</b><span>{isGroupChat ? groupMembers.length + 2 + ' participants · ' : ''}{callScreen === 'video' ? 'Video calling…' : 'Calling…'}</span><div className="wa-call-actions">{callScreen === 'video' && <button aria-label={callCameraEnabled ? 'Turn camera off' : 'Turn camera on'} onClick={() => setCallCameraEnabled(value => !value)}><Video size={18}/></button>}<button aria-label={callMuted ? 'Unmute microphone' : 'Mute microphone'} onClick={() => setCallMuted(value => !value)}><Mic size={18}/></button><button className="wa-call-end" aria-label="End call simulation" onClick={endCall}><Phone size={18}/></button></div></div>}
+            {callScreen && <div className="wa-call-overlay" role="dialog" aria-label={callScreen === 'video' ? 'Video call simulation' : 'Voice call simulation'}><div className="wa-call-avatar" style={{background:phoneConversationIsGroup ? '#e2eee7' : personB.avatarColor,color:phoneConversationIsGroup ? '#315441' : undefined}}>{phoneConversationIsGroup ? <Users size={26}/> : initials(phoneConversationName)}</div><b>{phoneConversationName}</b><span>{phoneConversationIsGroup ? phoneConversationParticipantCount + ' participants · ' : ''}{callScreen === 'video' ? 'Video calling…' : 'Calling…'}</span><div className="wa-call-actions">{callScreen === 'video' && <button aria-label={callCameraEnabled ? 'Turn camera off' : 'Turn camera on'} onClick={() => setCallCameraEnabled(value => !value)}><Video size={18}/></button>}<button aria-label={callMuted ? 'Unmute microphone' : 'Mute microphone'} onClick={() => setCallMuted(value => !value)}><Mic size={18}/></button><button className="wa-call-end" aria-label="End call simulation" onClick={endCall}><Phone size={18}/></button></div></div>}
             <div className="preview-controls"><button onClick={() => { setPlaying(false); setPhoneScreen('chat'); setVisibleCount(0); setCompletedSceneTransitions([]); setSceneTransitionFor(null); notify('Preview restarted'); }}><RotateCcw size={13}/> Restart</button><button className="play" onClick={() => { if (!playing) { if (visibleCount >= chat.state.messages.length) { setVisibleCount(0); setCompletedSceneTransitions([]); setPhoneScreen('chat'); } else setPhoneScreen('chat'); setPlaying(true); } else setPlaying(false); }}>{playing ? <Pause size={13}/> : <Play size={13}/>} {playing ? 'Pause' : 'Preview'}</button><button onClick={() => setSpeed(current => current === 1 ? 1.5 : current === 1.5 ? 2 : 1)}>{speed}×</button><button onClick={() => { setPlaying(false); setPhoneScreen(phoneScreen === 'chat' ? 'home' : 'chat'); }}>{phoneScreen === 'chat' ? 'Chats' : 'Open chat'}</button></div><div className="preview-foot"><span>Preview · {chat.state.messages.length} messages</span><span>Simulation mode</span></div>
           </section>
           <section className="panel right-panel"><div className="panel-head"><div><b>Story settings</b><small>Shape the look and feel</small></div><Settings2 size={16}/></div><div className="panel-content">
@@ -1527,7 +1578,17 @@ export default function App() {
               <div className="section-head compact"><h2>Chat list scene</h2><span>WhatsApp home screen</span></div>
               <div className="field"><label htmlFor="chat-list-count">CHATS TO SHOW · {chat.state.config.chatListMaxChats ?? 8}</label><input id="chat-list-count" aria-label="Chats to show in chat list" type="range" min="1" max="12" step="1" value={chat.state.config.chatListMaxChats ?? 8} onChange={event => chat.updateConfig({ chatListMaxChats: Number(event.target.value) })}/><small>Includes this conversation and saved project conversations.</small></div>
               <label className="chat-list-scroll-toggle"><input type="checkbox" aria-label="Allow chat list scrolling" checked={chat.state.config.chatListScrollable !== false} onChange={event => chat.updateConfig({ chatListScrollable: event.target.checked })}/> Allow scrolling in the chat list</label>
-              <div className="field"><label htmlFor="chat-list-preview">THIS CHAT'S LAST-MESSAGE PREVIEW</label><textarea id="chat-list-preview" aria-label="Chat list preview text" rows={2} maxLength={160} value={chat.state.config.chatListPreview ?? ''} onChange={event => chat.updateConfig({ chatListPreview: event.target.value })} placeholder="Use the actual last message when empty"/><small>Customise how this conversation appears in another chat's list. Leave blank to use its latest message.</small></div>
+              <div className="field"><label htmlFor="chat-list-preview">CURRENT CHAT · LAST-MESSAGE PREVIEW</label><textarea id="chat-list-preview" aria-label="Chat list preview text" rows={2} maxLength={160} value={chat.state.config.chatListPreview ?? ''} onChange={event => chat.updateConfig({ chatListPreview: event.target.value })} placeholder="Use the actual last message when empty"/><small>Leave blank to use the latest message in this conversation.</small></div>
+              <div className="chat-list-entry-settings">
+                <div className="section-head compact"><h3>Other chats</h3><span>{chatListEntries.length}/11</span></div>
+                {chatListEntries.map((entry, index) => <div className="chat-list-entry-editor" key={entry.id}>
+                  <div className="chat-list-entry-top"><b>Chat {index + 2}</b><button type="button" aria-label={`Remove chat ${index + 2}`} onClick={() => removeChatListEntry(entry.id)}><X size={13}/></button></div>
+                  <div className="field"><label htmlFor={`chat-entry-name-${entry.id}`}>CONTACT / GROUP NAME</label><input id={`chat-entry-name-${entry.id}`} aria-label={`Chat ${index + 2} contact name`} maxLength={60} value={entry.name} onChange={event => updateChatListEntry(entry.id, { name: event.target.value })}/></div>
+                  <div className="field"><label htmlFor={`chat-entry-preview-${entry.id}`}>LAST MESSAGE</label><textarea id={`chat-entry-preview-${entry.id}`} aria-label={`Chat ${index + 2} last message`} rows={2} maxLength={160} value={entry.preview} onChange={event => updateChatListEntry(entry.id, { preview: event.target.value })}/></div>
+                  <label className="chat-list-scroll-toggle"><input type="checkbox" aria-label={`Chat ${index + 2} is a group chat`} checked={entry.isGroup} onChange={event => updateChatListEntry(entry.id, { isGroup: event.target.checked })}/> Group chat</label>
+                </div>)}
+                <button type="button" className="btn group-add-button" onClick={addChatListEntry} disabled={chatListEntries.length >= 11}><Plus size={13}/> Add chat to list</button>
+              </div>
             </div>
             <div className="background-video-settings">
               <div className="section-head compact"><h2>Background video</h2><span>Full-screen motion layer</span></div>

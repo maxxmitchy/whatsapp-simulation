@@ -229,3 +229,12 @@ button,a,input,textarea,select{min-width:0}
 .billing-ledger-row .positive{color:#16804a}
 .billing-ledger-row .negative{color:var(--muted)}
 .billing-ledger-empty{padding:16px 0;color:var(--muted);font-size:13px}
+
+
+/* Compact per-chat metadata controls in the Story settings panel. */
+.chat-list-entry-settings { display: grid; gap: 10px; margin-top: 14px; }
+.chat-list-entry-editor { display: grid; gap: 9px; padding: 11px; border: 1px solid var(--line, #e7ebe7); border-radius: 12px; background: var(--surface-soft, #f8faf8); }
+.chat-list-entry-top { display: flex; align-items: center; justify-content: space-between; color: var(--ink, #26352d); font-size: 12px; }
+.chat-list-entry-top button { display: inline-flex; align-items: center; justify-content: center; width: 27px; height: 27px; border: 1px solid var(--line, #e7ebe7); border-radius: 8px; color: var(--muted, #738078); background: white; }
+.chat-list-entry-editor .field { margin: 0; }
+.chat-list-entry-editor input:not([type="checkbox"]), .chat-list-entry-editor textarea { width: 100%; }

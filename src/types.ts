@@ -48,6 +48,13 @@ export interface CallRecord {
   durationSeconds: number;
 }
 
+export interface ChatListEntry {
+  id: string;
+  name: string;
+  preview: string;
+  isGroup: boolean;
+}
+
 export interface ChatConfig {
   personA: Person;
   personB: Person;
@@ -59,6 +66,7 @@ export interface ChatConfig {
   chatListMaxChats?: number;
   chatListScrollable?: boolean;
   chatListPreview?: string;
+  chatListEntries?: ChatListEntry[];
   background?: string;
   backgroundImage?: string;
   backgroundVideo?: string; // URL or base64

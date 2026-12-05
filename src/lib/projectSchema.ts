@@ -21,6 +21,13 @@ const statusUpdateSchema = z.object({
   viewed: z.boolean(),
 });
 
+const chatListEntrySchema = z.object({
+  id: z.string().trim().min(1).max(80),
+  name: z.string().trim().min(1).max(60),
+  preview: z.string().max(160),
+  isGroup: z.boolean(),
+});
+
 const callRecordSchema = z.object({
   id: z.string().min(1).max(120),
   type: z.enum(['voice', 'video']),
@@ -65,6 +72,7 @@ export const ChatStateSchema = z.object({
     chatListMaxChats: z.number().int().min(1).max(12).optional(),
     chatListScrollable: z.boolean().optional(),
     chatListPreview: z.string().max(160).optional(),
+    chatListEntries: z.array(chatListEntrySchema).max(11).optional(),
     background: z.string().max(500).optional(),
     backgroundImage: z.string().max(2_000_000).optional(),
     backgroundVideo: z.string().max(2_000_000).optional(),
@@ -80,6 +88,19 @@ export const ChatStateSchema = z.object({
   }),
   messages: z.array(messageSchema).max(500),
 }).superRefine((state, context) => {
+  const chatEntries = state.config.chatListEntries ?? [];
+  const chatEntryIds = new Set<string>();
+  chatEntries.forEach((entry, index) => {
+    if (chatEntryIds.has(entry.id)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['config', 'chatListEntries', index, 'id'],
+        message: 'Chat list entry IDs must be unique.',
+      });
+    }
+    chatEntryIds.add(entry.id);
+  });
+
   const members = state.config.groupMembers ?? [];
   const memberIds = new Set<string>();
 
