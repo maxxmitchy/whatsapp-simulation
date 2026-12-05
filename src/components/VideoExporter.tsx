@@ -257,7 +257,8 @@ export default function VideoExporter({ state }: { state: ChatState }) {
         ctx.strokeStyle = isMe && platform !== 'whatsapp' ? 'rgba(255,255,255,0.5)' : '#999';
         ctx.lineWidth = 2;
         for(let i=0; i<15; i++) {
-          const h = 5 + Math.random() * 15;
+          const sample = msg.audioWaveform?.[Math.floor(i * ((msg.audioWaveform?.length ?? 15) / 15))] ?? (5 + Math.abs(Math.sin((i + 2) * 3.7)) * 15);
+          const h = 5 + (sample / 32) * 17;
           ctx.beginPath();
           ctx.moveTo(x + 55 + i*6, currentY + 30 - h/2);
           ctx.lineTo(x + 55 + i*6, currentY + 30 + h/2);
