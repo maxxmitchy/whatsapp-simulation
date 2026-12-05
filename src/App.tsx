@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, Camera, Check, CheckCheck, Download, FileImage, Film, FolderOpen, ImagePlus, FileText, LayoutDashboard, Menu, MessageCircle, Mic, MoreHorizontal, Pause, Paperclip, Phone, Play, Plus, RotateCcw, Search, Send, Settings2, Smile, Sparkles, Trash2, Users, Video, X } from 'lucide-react';
 import { useChat } from './lib/useChat';
+import VoiceNoteBubble from './components/VoiceNoteBubble';
+import VoiceRecorderControl from './components/VoiceRecorderControl';
 import type { CallRecord, ChatState, Message, StatusUpdate } from './types';
 import { ChatStateSchema } from './lib/projectSchema';
 import { accountProjectsKey, LEGACY_PROJECTS_KEY, LOCAL_PROJECTS_KEY, mergeProjectRecords, parseProjectRecords, type ProjectRecord } from './lib/projectStorage';
