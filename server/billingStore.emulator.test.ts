@@ -52,7 +52,7 @@ test('billing order, idempotent credit grant, usage and refund persist transacti
     assert.equal(await refundBillingCredit(uid, usageLedgerIds[0]), false);
     assert.equal((await getBillingEntitlement(uid)).creditsBalance, 1);
 
-    const ledger = await listBillingLedger(uid, 10);
+    const ledger = await listBillingLedger(uid, 25);
     assert.equal(ledger.length, 11);
     assert.ok(ledger.some(entry => entry.type === 'purchase' && entry.amount === 10));
     assert.equal(ledger.filter(entry => entry.type === 'usage' && entry.amount === -1).length, 10);
