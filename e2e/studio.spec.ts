@@ -1156,13 +1156,14 @@ test('configures contact names, group participants and chat-list unread metadata
   await page.getByRole('button', { name: /My projects/ }).click();
   await page.getByText('Editable chat metadata', { exact: true }).click();
 
+  await page.locator('.wa-chat-row').filter({ hasText: 'Jamie Lee' }).click();
   await page.getByLabel('Participant B name').fill('Mabel Tina');
   await expect(page.locator('.chat-head')).toContainText('Mabel Tina');
   await page.getByLabel('Group conversation').check();
   await page.getByLabel('Group name').fill('Mabel's circle');
   await page.getByRole('button', { name: 'Add group participant' }).click();
   await page.getByLabel('Group participant 1 name').fill('Alex');
-  await page.getByLabel('Preview').click();
+  await page.getByRole('button', { name: 'Preview' }).click();
   await expect(page.locator('.chat-head')).toContainText('Mabel's circle');
   await expect(page.locator('.chat-head .contact-typing')).toContainText('Mabel Tina is typing...', { timeout: 5000 });
 
