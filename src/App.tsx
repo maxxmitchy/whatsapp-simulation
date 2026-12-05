@@ -1593,7 +1593,7 @@ export default function App() {
       groupName: entry.isGroup ? entry.name : '',
       person: { ...personB, name: entry.name, avatar: initials(entry.name) },
       participantCount: entry.isGroup ? (entry.participantNames?.length ?? 2) + 1 : 2,
-      preview: entry.messages?.at(-1)?.text || entry.preview.trim() || 'Tap to open this conversation',
+      preview: entry.messages?.at(-1)?.audioUrl ? 'Voice message' : entry.messages?.at(-1)?.text || entry.preview.trim() || 'Tap to open this conversation',
       time: entry.lastMessageTime || entry.messages?.at(-1)?.timestamp || 'Now',
       unreadCount: entry.unreadCount ?? 0,
       active: activePhoneChatId === entry.id,
