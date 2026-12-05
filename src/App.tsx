@@ -926,7 +926,7 @@ export default function App() {
         reader.readAsDataURL(blob);
       });
       const waveform = Array.from({ length: 40 }, (_, index) => 3 + Math.round(Math.abs(Math.sin((index + 2) * 8.17) * Math.cos(index * 3.1)) * 27));
-      const message: Message = { id: uid(), sender: 'A', text: '', messageType: 'voice_note', audioUrl, audioMimeType: mimeType, audioWaveform: waveform, duration: Math.max(1, durationSeconds), timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }), isRead: true, audioPlayed: true, delayMs: 0 };
+      const message: Message = { id: uid(), sender: 'A', text: '', messageType: 'voice_note', audioUrl, audioMimeType: mimeType, audioWaveform: waveform, duration: Math.max(1, durationSeconds), timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }), isRead: true, audioPlayed: false, delayMs: 0 };
       appendPhoneConversationItem(message);
       setOutgoingDraft('');
       setPlaying(false);
