@@ -1158,6 +1158,7 @@ test('configures contact names, group participants and chat-list unread metadata
   await page.getByRole('button', { name: /My projects/ }).click();
   await page.getByText('Editable chat metadata', { exact: true }).click();
 
+  await page.locator('.phone .wa-back').click();
   await page.locator('.wa-chat-row').filter({ hasText: 'Jamie Lee' }).click();
   await page.getByLabel('Participant B name').fill('Mabel Tina');
   await expect(page.locator('.chat-head')).toContainText('Mabel Tina');
