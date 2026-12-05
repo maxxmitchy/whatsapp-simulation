@@ -26,6 +26,7 @@ const chatListEntrySchema = z.object({
   name: z.string().trim().min(1).max(60),
   preview: z.string().max(160),
   isGroup: z.boolean(),
+  messages: z.array(z.lazy(() => messageSchema)).max(200).optional(),
 });
 
 const callRecordSchema = z.object({
