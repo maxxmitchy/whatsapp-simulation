@@ -30,9 +30,9 @@ test('builds sequential timeline offsets from message order and pacing', () => {
   assert.deepEqual(timeline, [
     { messageId: 'first', index: 0, startMs: 0, endMs: 1_000, holdMs: 1_000, sceneBreakAfter: false, sceneTransitionMs: 1_100 },
     { messageId: 'second', index: 1, startMs: 1_000, endMs: 3_000, holdMs: 2_000, sceneBreakAfter: false, sceneTransitionMs: 1_100 },
-    { messageId: 'third', index: 2, startMs: 3_000, endMs: 4_000, holdMs: 1_000, sceneBreakAfter: false, sceneTransitionMs: 1_100 },
+    { messageId: 'third', index: 2, startMs: 3_000, endMs: 3_500, holdMs: 500, sceneBreakAfter: false, sceneTransitionMs: 1_100 },
   ]);
-  assert.equal(getTimelineDuration(timeline), 4_000);
+  assert.equal(getTimelineDuration(timeline), 3_500);
 });
 
 test('returns an empty timeline with zero duration for a blank conversation', () => {
@@ -51,7 +51,7 @@ test('schedules voice notes at the start of their corresponding message timeline
   const timeline = buildConversationTimeline(messages, 1);
   assert.deepEqual(buildMessageAudioSchedule(messages, timeline), [
     { messageId: 'first', audioUrl: 'users/u/first.webm', startMs: 0 },
-    { messageId: 'third', audioUrl: 'users/u/third.webm', startMs: 4_400 },
+    { messageId: 'third', audioUrl: 'users/u/third.webm', startMs: 6_000 },
   ]);
 });
 
