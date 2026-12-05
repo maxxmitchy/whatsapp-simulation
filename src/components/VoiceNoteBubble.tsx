@@ -18,6 +18,28 @@ type VoiceNoteBubbleProps = {
 };
 
 let activeVoiceNoteAudio: HTMLAudioElement | null = null;
+let sharedAudioContext: AudioContext | null = null;
+const decodedAudioCache = new Map<string, AudioBuffer>();
+
+function getVoiceNoteAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  const AudioContextConstructor = window.AudioContext;
+  if (!AudioContextConstructor) return null;
+  if (!sharedAudioContext || sharedAudioContext.state === 'closed') {
+    sharedAudioContext = new AudioContextConstructor();
+  }
+  return sharedAudioContext;
+}
+
+/** Resume the Web Audio engine synchronously inside the user's Preview click. */
+export function unlockVoiceNoteAudio(): void {
+  try {
+    const context = getVoiceNoteAudioContext();
+    if (context && context.state !== 'running') void context.resume().catch(() => undefined);
+  } catch {
+    // The component will fall back to native media playback if Web Audio is unavailable.
+  }
+}
 
 const formatTime = (seconds: number) => {
   const safe = Math.max(0, Math.floor(seconds || 0));
@@ -29,6 +51,11 @@ export default function VoiceNoteBubble({
   transcript, waveform, onPlayed, autoPlay = false, onAutoPlayError,
 }: VoiceNoteBubbleProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
+  const autoSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const autoBufferRef = useRef<AudioBuffer | null>(null);
+  const autoOffsetRef = useRef(0);
+  const autoStartedAtRef = useRef(0);
+  const animationFrameRef = useRef<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [actualDuration, setActualDuration] = useState(duration);
@@ -37,40 +64,155 @@ export default function VoiceNoteBubble({
   const isMine = sender === 'A';
   const bars = useMemo(() => waveform?.length
     ? waveform
-    : Array.from({ length:  forty }, (_, index) => 5 + Math.round((Math.abs(Math.sin((index + 3) * 12.9898) * Math.cos(index * 4.17)) * 22))),
+    : Array.from({ length: forty }, (_, index) => 5 + Math.round((Math.abs(Math.sin((index + 3) * 12.9898) * Math.cos(index * 4.17)) * 22))),
   [waveform]);
 
+  const stopBufferedPlayback = (preservePosition = true) => {
+    const context = sharedAudioContext;
+    const source = autoSourceRef.current;
+    if (source && context) {
+      if (preservePosition && autoBufferRef.current) {
+        autoOffsetRef.current = Math.min(
+          autoBufferRef.current.duration,
+          autoOffsetRef.current + Math.max(0, context.currentTime - autoStartedAtRef.current) * speed,
+        );
+      }
+      autoSourceRef.current = null;
+      source.onended = null;
+      try { source.stop(); } catch { /* already stopped */ }
+      source.disconnect();
+    }
+    if (animationFrameRef.current !== null) cancelAnimationFrame(animationFrameRef.current);
+    animationFrameRef.current = null;
+    if (!preservePosition) {
+      autoOffsetRef.current = 0;
+      setCurrentTime(0);
+    }
+    setPlaying(false);
+  };
+
+  const startBufferedPlayback = (buffer: AudioBuffer, offset: number) => {
+    const context = getVoiceNoteAudioContext();
+    if (!context || context.state !== 'running') throw new Error('Audio playback is not ready yet.');
+    stopBufferedPlayback(true);
+    const safeOffset = Math.max(0, Math.min(offset, Math.max(0, buffer.duration - 0.02)));
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = speed;
+    source.connect(context.destination);
+    autoBufferRef.current = buffer;
+    autoOffsetRef.current = safeOffset;
+    autoStartedAtRef.current = context.currentTime;
+    autoSourceRef.current = source;
+    source.onended = () => {
+      if (autoSourceRef.current !== source) return;
+      autoSourceRef.current = null;
+      autoOffsetRef.current = 0;
+      if (animationFrameRef.current !== null) cancelAnimationFrame(animationFrameRef.current);
+      animationFrameRef.current = null;
+      setCurrentTime(0);
+      setPlaying(false);
+    };
+    source.start(0, safeOffset);
+    setPlaying(true);
+    setCurrentTime(safeOffset);
+
+    const updateProgress = () => {
+      if (autoSourceRef.current !== source) return;
+      const elapsed = safeOffset + Math.max(0, context.currentTime - autoStartedAtRef.current) * speed;
+      if (elapsed >= buffer.duration) {
+        stopBufferedPlayback(false);
+        return;
+      }
+      setCurrentTime(elapsed);
+      animationFrameRef.current = requestAnimationFrame(updateProgress);
+    };
+    animationFrameRef.current = requestAnimationFrame(updateProgress);
+  };
+
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio) return;
-    audio.playbackRate = speed;
+    if (audio) audio.playbackRate = speed;
+    if (autoSourceRef.current) autoSourceRef.current.playbackRate.value = speed;
   }, [speed]);
 
-  // Auto-start only for the currently revealed preview message. Pausing or
-  // resetting the simulator also pauses the recording; manual playback remains intact.
+  // The simulator resumes Web Audio from its Preview click. Decoded buffers can then
+  // start later on the timeline without being rejected as delayed HTMLMediaElement autoplay.
   useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio || !autoPlay) return;
+    if (!autoPlay) {
+      if (autoSourceRef.current) stopBufferedPlayback(true);
+      return;
+    }
     let cancelled = false;
-    if (activeVoiceNoteAudio && activeVoiceNoteAudio !== audio) activeVoiceNoteAudio.pause();
-    activeVoiceNoteAudio = audio;
-    audio.currentTime = 0;
-    void audio.play().then(() => {
-      if (!cancelled) onPlayed?.();
-    }).catch(() => {
-      if (!cancelled) onAutoPlayError?.();
-      if (activeVoiceNoteAudio === audio) activeVoiceNoteAudio = null;
-    });
+    const start = async () => {
+      try {
+        const context = getVoiceNoteAudioContext();
+        if (!context) throw new Error('Web Audio is unavailable.');
+        if (context.state !== 'running') await context.resume();
+        let buffer = decodedAudioCache.get(audioUrl);
+        if (!buffer) {
+          const response = await fetch(audioUrl);
+          if (!response.ok) throw new Error('The voice note could not be downloaded for playback.');
+          buffer = await context.decodeAudioData(await response.arrayBuffer());
+          decodedAudioCache.set(audioUrl, buffer);
+          if (decodedAudioCache.size > 24) decodedAudioCache.delete(decodedAudioCache.keys().next().value as string);
+        }
+        if (cancelled) return;
+        autoBufferRef.current = buffer;
+        setActualDuration(buffer.duration);
+        startBufferedPlayback(buffer, autoOffsetRef.current);
+        onPlayed?.();
+      } catch (error) {
+        if (cancelled) return;
+        const audio = audioRef.current;
+        if (audio) {
+          try {
+            if (activeVoiceNoteAudio && activeVoiceNoteAudio !== audio) activeVoiceNoteAudio.pause();
+            activeVoiceNoteAudio = audio;
+            await audio.play();
+            onPlayed?.();
+            return;
+          } catch {
+            if (activeVoiceNoteAudio === audio) activeVoiceNoteAudio = null;
+          }
+        }
+        console.warn('Automatic voice note playback failed:', error);
+        onAutoPlayError?.();
+      }
+    };
+    void start();
     return () => {
       cancelled = true;
-      audio.pause();
-      if (activeVoiceNoteAudio === audio) activeVoiceNoteAudio = null;
+      if (autoSourceRef.current) stopBufferedPlayback(true);
     };
-    // A new autoPlay activation corresponds to the next revealed voice note.
+    // A new activation corresponds to a newly revealed voice note.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoPlay, audioUrl]);
 
+  useEffect(() => () => {
+    stopBufferedPlayback(false);
+    const audio = audioRef.current;
+    if (audio && activeVoiceNoteAudio === audio) {
+      audio.pause();
+      activeVoiceNoteAudio = null;
+    }
+  }, []);
+
   const togglePlayback = async () => {
+    if (autoBufferRef.current) {
+      if (autoSourceRef.current) stopBufferedPlayback(true);
+      else {
+        try {
+          const context = getVoiceNoteAudioContext();
+          if (context && context.state !== 'running') await context.resume();
+          startBufferedPlayback(autoBufferRef.current, autoOffsetRef.current);
+          onPlayed?.();
+        } catch (error) {
+          console.warn('Voice note playback could not resume:', error);
+        }
+      }
+      return;
+    }
     const audio = audioRef.current;
     if (!audio) return;
     if (audio.paused) {
@@ -88,10 +230,20 @@ export default function VoiceNoteBubble({
   };
 
   const seek = (event: React.MouseEvent<HTMLDivElement>) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const fraction = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
+    if (autoBufferRef.current && sharedAudioContext) {
+      const nextOffset = fraction * autoBufferRef.current.duration;
+      const wasPlaying = Boolean(autoSourceRef.current);
+      if (wasPlaying) stopBufferedPlayback(false);
+      autoOffsetRef.current = nextOffset;
+      setCurrentTime(nextOffset);
+      if (wasPlaying) startBufferedPlayback(autoBufferRef.current, nextOffset);
+      return;
+    }
     const audio = audioRef.current;
     if (!audio || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
-    const bounds = event.currentTarget.getBoundingClientRect();
-    audio.currentTime = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)) * audio.duration;
+    audio.currentTime = fraction * audio.duration;
   };
 
   const progress = actualDuration > 0 ? Math.min(1, currentTime / actualDuration) : 0;
@@ -107,7 +259,7 @@ export default function VoiceNoteBubble({
         preload="metadata"
         crossOrigin="anonymous"
         onPlay={() => setPlaying(true)}
-        onPause={event => { setPlaying(false); if (activeVoiceNoteAudio === event.currentTarget) activeVoiceNoteAudio = null; }}
+        onPause={event => { if (!autoSourceRef.current) setPlaying(false); if (activeVoiceNoteAudio === event.currentTarget) activeVoiceNoteAudio = null; }}
         onTimeUpdate={event => setCurrentTime(event.currentTarget.currentTime)}
         onLoadedMetadata={event => {
           if (Number.isFinite(event.currentTarget.duration)) setActualDuration(event.currentTarget.duration);
@@ -126,10 +278,26 @@ export default function VoiceNoteBubble({
           <div className="wa-voice-waveform" role="slider" aria-label="Voice note playback position" aria-valuemin={0} aria-valuemax={Math.round(actualDuration)} aria-valuenow={Math.round(currentTime)} tabIndex={0}
             onClick={seek}
             onKeyDown={event => {
-              const audio = audioRef.current;
-              if (!audio) return;
-              if (event.key === 'ArrowRight') audio.currentTime = Math.min(audio.duration || actualDuration, audio.currentTime + 5);
-              if (event.key === 'ArrowLeft') audio.currentTime = Math.max(0, audio.currentTime - 5);
+              if (event.key === 'ArrowRight') {
+                if (autoBufferRef.current) {
+                  const next = Math.min(autoBufferRef.current.duration, autoOffsetRef.current + 5);
+                  const wasPlaying = Boolean(autoSourceRef.current);
+                  if (wasPlaying) stopBufferedPlayback(false);
+                  autoOffsetRef.current = next;
+                  setCurrentTime(next);
+                  if (wasPlaying) startBufferedPlayback(autoBufferRef.current, next);
+                } else if (audioRef.current) audioRef.current.currentTime = Math.min(audioRef.current.duration || actualDuration, audioRef.current.currentTime + 5);
+              }
+              if (event.key === 'ArrowLeft') {
+                if (autoBufferRef.current) {
+                  const next = Math.max(0, autoOffsetRef.current - 5);
+                  const wasPlaying = Boolean(autoSourceRef.current);
+                  if (wasPlaying) stopBufferedPlayback(false);
+                  autoOffsetRef.current = next;
+                  setCurrentTime(next);
+                  if (wasPlaying) startBufferedPlayback(autoBufferRef.current, next);
+                } else if (audioRef.current) audioRef.current.currentTime = Math.max(0, audioRef.current.currentTime - 5);
+              }
             }}>
             {bars.map((height, index) => <i key={index} style={{ height: `${Math.max(3, Math.min(32, height))}px`, opacity: index / bars.length <= progress ? 1 : .38 }} />)}
             <span className="wa-voice-progress-dot" style={{ left: `${progress * 100}%` }}/>
