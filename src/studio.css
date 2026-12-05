@@ -238,3 +238,104 @@ button,a,input,textarea,select{min-width:0}
 .chat-list-entry-top button { display: inline-flex; align-items: center; justify-content: center; width: 27px; height: 27px; border: 1px solid var(--line, #e7ebe7); border-radius: 8px; color: var(--muted, #738078); background: white; }
 .chat-list-entry-editor .field { margin: 0; }
 .chat-list-entry-editor input:not([type="checkbox"]), .chat-list-entry-editor textarea { width: 100%; }
+
+
+/* Unified WhatsApp composer: one continuous surface, with no nested input borders. */
+.chat-input{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  min-width:0;
+  padding:5px 6px;
+  background:#fff;
+  border:1px solid #e5ebe7;
+  border-radius:28px;
+  box-shadow:0 1px 2px #10251e0a;
+}
+.chat-input .chat-composer-pill{
+  display:flex;
+  align-items:center;
+  flex:1 1 auto;
+  min-width:0;
+  height:34px;
+  gap:3px;
+  padding:0 3px 0 5px;
+  border:0;
+  border-left:0;
+  border-right:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+}
+.chat-input .chat-composer-pill>span{
+  flex:1 1 auto;
+  min-width:0;
+  padding:0 6px;
+  border:0;
+  border-left:0;
+  border-right:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  color:#7b8580;
+  font-size:10px;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.chat-input .chat-composer-pill>button{
+  display:grid;
+  place-items:center;
+  flex:0 0 25px;
+  width:25px;
+  height:30px;
+  padding:0;
+  border:0;
+  border-radius:50%;
+  background:transparent;
+  color:#68736d;
+}
+.chat-input .chat-composer-pill>button:focus-visible,
+.chat-input .chat-mic-button:focus-visible,
+.chat-input .composer-send:focus-visible{
+  outline:2px solid #16865c;
+  outline-offset:2px;
+}
+.chat-input .composer-caret{
+  display:inline-block;
+  flex:0 0 1px;
+  width:1px;
+  min-width:1px;
+  height:10px;
+  margin:0 0 0 1px;
+  padding:0;
+  border:0;
+  border-radius:0;
+  background:#16865c;
+  vertical-align:-1px;
+}
+.chat-input .chat-mic-button,
+.chat-input .composer-send{
+  flex:0 0 33px;
+  width:33px;
+  height:33px;
+  display:grid;
+  place-items:center;
+  padding:0;
+  border:0;
+  border-radius:50%;
+  background:#20ad68;
+  color:#fff;
+}
+.chat-input .composer-send{background:#16865c}
+.chat-input .chat-mic-button svg{width:16px;height:16px}
+.chat-input .composer-send svg{width:15px;height:15px}
+.chat-input .chat-mic-button:disabled,
+.chat-input .composer-send:disabled{opacity:.55}
+.chat-input .composer-send.send-pulse{transform:scale(.88);background:#0b6846}
+@media(max-width:420px){
+  .chat-input{gap:4px;padding:4px 5px}
+  .chat-input .chat-composer-pill{gap:1px;padding-inline:2px}
+  .chat-input .chat-composer-pill>button{flex-basis:23px;width:23px}
+  .chat-input .chat-composer-pill>span{padding-inline:4px;font-size:9px}
+}
