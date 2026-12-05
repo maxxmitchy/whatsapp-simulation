@@ -63,6 +63,19 @@ async function capturePhoneFrame(
       if (backgroundVideo.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) ready();
     });
   }
+  if (backgroundVideo) {
+    const probe = document.createElement('canvas');
+    probe.width = 1;
+    probe.height = 1;
+    const probeContext = probe.getContext('2d');
+    if (!probeContext) throw new Error('Could not prepare the background video for export.');
+    try {
+      probeContext.drawImage(backgroundVideo, 0, 0, 1, 1);
+      probeContext.getImageData(0, 0, 1, 1);
+    } catch {
+      throw new Error('This background video host does not allow secure cross-origin export. Upload the video to private media storage and try again.');
+    }
+  }
 
   return html2canvas(phone, {
     scale,
