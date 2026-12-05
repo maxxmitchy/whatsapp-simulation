@@ -39,6 +39,10 @@ const callRecordSchema = z.object({
   outcome: z.enum(['completed', 'missed']).optional(),
   createdAt: z.string().min(1).max(40),
   durationSeconds: z.number().int().min(0).max(86_400),
+}).superRefine((record, context) => {
+  if (record.outcome === 'missed' && (record.direction !== 'incoming' || record.type !== 'voice')) {
+    context.addIssue({ code: 'custom', path: ['outcome'], message: 'Missed call records must be incoming voice calls.' });
+  }
 });
 
 const messageSchema = z.object({
