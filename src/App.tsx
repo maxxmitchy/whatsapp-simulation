@@ -1103,7 +1103,7 @@ export default function App() {
     }
     if (asset.kind === 'image') updateSelected({ imageUrl: asset.key });
     else if (asset.kind === 'video') updateSelected({ videoUrl: asset.key });
-    else if (asset.kind === 'audio') updateSelected({ audioUrl: asset.key, duration: asset.duration });
+    else if (asset.kind === 'audio') updateSelected({ text: '', messageType: 'voice_note', audioUrl: asset.key, duration: asset.duration, audioPlayed: false });
     else updateSelected({
       fileUrl: asset.key,
       fileName: asset.description,
