@@ -85,16 +85,24 @@ async function capturePhoneFrame(
     onclone: clonedDocument => {
       const clonedVideo = clonedDocument.querySelector<HTMLVideoElement>('.phone-background-video');
       if (!clonedVideo || !backgroundVideo) return;
+      const videoBounds = backgroundVideo.getBoundingClientRect();
+      const targetWidth = Math.max(1, Math.round(videoBounds.width));
+      const targetHeight = Math.max(1, Math.round(videoBounds.height));
       const snapshot = clonedDocument.createElement('canvas');
-      snapshot.width = backgroundVideo.videoWidth;
-      snapshot.height = backgroundVideo.videoHeight;
+      snapshot.width = targetWidth;
+      snapshot.height = targetHeight;
       snapshot.className = clonedVideo.className;
       snapshot.setAttribute('style', clonedVideo.getAttribute('style') ?? '');
-      snapshot.style.objectFit = 'cover';
+      snapshot.style.objectFit = 'fill';
       snapshot.setAttribute('aria-hidden', 'true');
       const context = snapshot.getContext('2d');
-      if (!context || snapshot.width < 1 || snapshot.height < 1) throw new Error('The background video has no decoded frame to export.');
-      context.drawImage(backgroundVideo, 0, 0, snapshot.width, snapshot.height);
+      if (!context || backgroundVideo.videoWidth < 1 || backgroundVideo.videoHeight < 1) throw new Error('The background video has no decoded frame to export.');
+      const coverScale = Math.max(targetWidth / backgroundVideo.videoWidth, targetHeight / backgroundVideo.videoHeight);
+      const sourceWidth = targetWidth / coverScale;
+      const sourceHeight = targetHeight / coverScale;
+      const sourceX = (backgroundVideo.videoWidth - sourceWidth) / 2;
+      const sourceY = (backgroundVideo.videoHeight - sourceHeight) / 2;
+      context.drawImage(backgroundVideo, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, targetWidth, targetHeight);
       clonedVideo.replaceWith(snapshot);
     },
   });
