@@ -143,6 +143,7 @@ export default function App() {
   const [phoneHomeTab, setPhoneHomeTab] = useState<'Chats' | 'Updates' | 'Calls'>('Chats');
   const [phoneSearch, setPhoneSearch] = useState('');
   const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
+  const [emojiMenuOpen, setEmojiMenuOpen] = useState(false);
   const [phoneNotification, setPhoneNotification] = useState('');
   const [phoneNotificationSender, setPhoneNotificationSender] = useState('');
   const [visibleCount, setVisibleCount] = useState(5);
@@ -835,6 +836,7 @@ export default function App() {
       const durationSeconds = callStartedAt ? Math.max(1, Math.round((Date.now() - callStartedAt) / 1000)) : 1;
       const record: CallRecord = { id: uid(), type: callScreen, direction: 'outgoing', createdAt: new Date().toISOString(), durationSeconds };
       chat.updateConfig({ callHistory: [record, ...callHistory].slice(0, 100) });
+      appendPhoneConversationItem({ id: record.id, sender: 'A', text: `${callScreen === 'video' ? 'Video' : 'Voice'} call · ${formatCallDuration(durationSeconds)}`, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }), isRead: true, delayMs: 3_200, eventType: 'call', callType: callScreen, callDurationSeconds: durationSeconds });
     }
     setCallScreen(null);
     setCallStartedAt(null);
@@ -849,9 +851,21 @@ export default function App() {
     notify('Group participant removed');
   };
   const updateSelected = (updates: Partial<Message>) => { if (selected) chat.updateMessage(selected.id, updates); };
+  const appendPhoneConversationItem = (message: Message) => {
+    if (activePhoneChatId !== 'current') {
+      chat.updateConfig({ chatListEntries: chatListEntries.map(entry => entry.id === activePhoneChatId
+        ? { ...entry, preview: message.text, messages: [...(entry.messages ?? []), message] }
+        : entry) });
+      return;
+    }
+    const messages = [...chat.state.messages, message];
+    chat.setFullState({ ...chat.state, messages });
+    setSelectedId(message.id);
+    setVisibleCount(messages.length);
+  };
   const uploadSelectedImage = async (file?: File) => {
     if (!file) return;
-    if (!selected) { notify('Select a message before attaching an image.'); return; }
+    if (!file.type.startsWith('image/')) { notify('Choose an image file.'); return; }
     if (!firebaseSession) {
       if (!file.type.startsWith('image/')) { notify('Choose an image file.'); return; }
       if (file.size > 3 * 1024 * 1024) { notify('For local preview, choose an image under 3 MB. Sign in for larger private uploads.'); return; }
@@ -863,8 +877,8 @@ export default function App() {
           reader.onerror = () => reject(new Error('Could not read this image.'));
           reader.readAsDataURL(file);
         });
-        updateSelected({ imageUrl: dataUrl, text: selected.text || 'Photo' });
-        notify('Image added to this local conversation.');
+        appendPhoneConversationItem({ id: uid(), sender: 'A', text: 'Photo', imageUrl: dataUrl, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }), isRead: true, delayMs: 3_200 });
+        notify('Image added as a new conversation item.');
       } catch (error) {
         notify(error instanceof Error ? error.message : 'Image upload failed.');
       } finally {
@@ -875,8 +889,8 @@ export default function App() {
     setUploadBusy(true);
     try {
       const objectKey = await uploadImageToR2(file, firebaseSession);
-      updateSelected({ imageUrl: objectKey, text: selected.text || 'Photo' });
-      notify('Image uploaded securely to your media library.');
+      appendPhoneConversationItem({ id: uid(), sender: 'A', text: 'Photo', imageUrl: objectKey, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }), isRead: true, delayMs: 3_200 });
+      notify('Image uploaded and added as a new conversation item.');
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Image upload failed.');
     } finally {
@@ -1545,7 +1559,7 @@ export default function App() {
         <div className="editor-layout">
           <section className="panel messages-panel"><div className="panel-head"><div><b>Conversation</b><small>{chat.state.messages.length} messages · Select to edit</small></div><MoreHorizontal size={17}/></div><div className="panel-content">
             <div className="timeline-label"><span>Today</span><span>{chat.state.messages.length} items</span></div>
-            <div className="message-list">{chat.state.messages.map((message, index) => { const person = messagePerson(message); return <button key={message.id} className={`message ${selected?.id === message.id ? 'selected' : ''}`} onClick={() => setSelectedId(message.id)}><div className="msg-avatar" style={{ background: person.avatarColor }}>{initials(person.name)}</div><div className="msg-info"><b>{person.name} <span>· {message.imageUrl ? 'Image' : message.videoUrl ? 'Video' : message.audioUrl ? 'Voice note' : message.fileUrl ? 'PDF' : 'Text'}</span></b><p>{message.text || 'Media message'}</p></div><span className="msg-time">{message.timestamp}</span><span className="message-index">{index + 1}</span></button>; })}</div>
+            <div className="message-list">{chat.state.messages.map((message, index) => { const person = messagePerson(message); return <button key={message.id} className={`message ${selected?.id === message.id ? 'selected' : ''}`} onClick={() => setSelectedId(message.id)}><div className="msg-avatar" style={{ background: person.avatarColor }}>{initials(person.name)}</div><div className="msg-info"><b>{person.name} <span>· {message.eventType === 'call' ? (message.callType === 'video' ? 'Video call' : 'Voice call') : message.imageUrl ? 'Image' : message.videoUrl ? 'Video' : message.audioUrl ? 'Voice note' : message.fileUrl ? 'PDF' : 'Text'}</span></b><p>{message.text || 'Media message'}</p></div><span className="msg-time">{message.timestamp}</span><span className="message-index">{index + 1}</span></button>; })}</div>
             <button className="add-message" onClick={addMessage}><Plus size={15}/> Add a message</button>
             {selected && <div className="message-editor"><div className="editor-subhead"><b>Edit selected message</b><div><button onClick={() => moveMessage(-1)} title="Move up" aria-label="Move message up"><ArrowUp size={14}/></button><button onClick={() => moveMessage(1)} title="Move down" aria-label="Move message down"><ArrowDown size={14}/></button><button aria-label="Delete selected message" onClick={() => { chat.removeMessage(selected.id); setSelectedId(chat.state.messages.find(message => message.id !== selected.id)?.id ?? ''); notify('Message removed'); }} title="Delete message"><Trash2 size={14}/></button></div></div>
               <div className="field"><label htmlFor="message-text">MESSAGE TEXT</label><textarea id="message-text" rows={3} value={selected.text} onChange={event => updateSelected({ text: event.target.value })}/></div>
@@ -1571,9 +1585,8 @@ export default function App() {
                 const audioSource = message.audioUrl ? (message.audioUrl.startsWith('users/') ? assetUrls[message.audioUrl] : message.audioUrl) : undefined;
                 const senderPerson = messagePerson(message);
                 const isMine = message.sender === 'A' && !message.senderId;
-                return <div key={message.id} className={`chat-bubble ${isMine ? 'mine' : 'theirs'}`}>
-                  {isGroupChat && !isMine && <b className="chat-sender-name">{senderPerson.name}</b>}
-                  {message.text}
+                return <div key={message.id} className={message.eventType === 'call' ? 'chat-event-bubble' : `chat-bubble ${isMine ? 'mine' : 'theirs'}`}>
+                  {message.eventType === 'call' ? <span className="chat-event-content">{message.callType === 'video' ? <Video size={13}/> : <Phone size={13}/>} {message.text}</span> : <>{isGroupChat && !isMine && <b className="chat-sender-name">{senderPerson.name}</b>}{message.text}</>}
                   {message.imageUrl && (imageSource ? <img className="chat-image" crossOrigin="anonymous" src={imageSource} alt="Shared conversation media"/> : <span className="image-loading">Loading image…</span>)}
                   {message.videoUrl && (videoSource ? <video className="chat-video" controls playsInline preload="metadata" crossOrigin="anonymous" src={videoSource}/> : <span className="image-loading">Loading video…</span>)}
                   {message.audioUrl && (audioSource ? <audio className="chat-audio" controls preload="none" crossOrigin="anonymous" aria-label={'Voice note from ' + senderPerson.name} src={audioSource}/> : <span className="image-loading">Loading voice note…</span>)}
@@ -1586,7 +1599,7 @@ export default function App() {
                   {message.reaction && <span className="chat-reaction">{message.reaction}</span>}
                   <small>{message.duration ? message.duration + 's · ' : ''}{message.timestamp} {message.sender === 'A' ? (message.isRead ? <CheckCheck size={9}/> : <Check size={9}/>) : null}</small>
                 </div>;
-              })}{typing && playing && <div className="chat-bubble theirs typing-indicator" aria-label="Contact is typing"><i/><i/><i/></div>}{!phoneConversationMessages.length && <div className="phone-empty">This conversation is empty. Add messages in Story settings.</div>}</div><div className="chat-input"><button aria-label="Open attachments" title="Open attachments" onClick={() => setAttachmentMenuOpen(value => !value)} disabled={uploadBusy}><Paperclip size={15}/></button><span className={outgoingDraft ? 'composer-typing' : ''}>{outgoingDraft || 'Type a message'}{outgoingDraft && <i className="composer-caret"/>}</span>{outgoingDraft ? <button className={sendPulse ? 'composer-send send-pulse' : 'composer-send'} aria-label="Send message" title="Send message"><Send size={15}/></button> : <><button aria-label="Open camera or image picker" title="Add a photo" onClick={() => setAttachmentMenuOpen(value => !value)} disabled={uploadBusy}><Camera size={16}/></button><i><Mic size={15}/></i></>}</div>{attachmentMenuOpen && <div className="wa-attachment-menu" role="dialog" aria-label="Choose an attachment"><button onClick={() => { setAttachmentMenuOpen(false); imageInputRef.current?.click(); }}><ImagePlus size={17}/><span>Photos</span></button><button onClick={() => { setAttachmentMenuOpen(false); videoInputRef.current?.click(); }}><Video size={17}/><span>Videos</span></button><button onClick={() => { setAttachmentMenuOpen(false); chooseFileAttachment(); }}><FileText size={17}/><span>Document (PDF)</span></button></div>}</>}{callScreen && <div className="wa-call-overlay" role="dialog" aria-label={callScreen === 'video' ? 'Video call simulation' : 'Voice call simulation'}><div className="wa-call-avatar" style={{background:phoneConversationIsGroup ? '#e2eee7' : personB.avatarColor,color:phoneConversationIsGroup ? '#315441' : undefined}}>{phoneConversationIsGroup ? <Users size={26}/> : initials(phoneConversationName)}</div><b>{phoneConversationName}</b><span>{phoneConversationIsGroup ? phoneConversationParticipantCount + ' participants · ' : ''}{callScreen === 'video' ? 'Video calling…' : 'Calling…'}</span><div className="wa-call-actions">{callScreen === 'video' && <button aria-label={callCameraEnabled ? 'Turn camera off' : 'Turn camera on'} onClick={() => setCallCameraEnabled(value => !value)}><Video size={18}/></button>}<button aria-label={callMuted ? 'Unmute microphone' : 'Mute microphone'} onClick={() => setCallMuted(value => !value)}><Mic size={18}/></button><button className="wa-call-end" aria-label="End call simulation" onClick={endCall}><Phone size={18}/></button></div></div>}</div></div>
+              })}{typing && playing && <div className="chat-bubble theirs typing-indicator" aria-label="Contact is typing"><i/><i/><i/></div>}{!phoneConversationMessages.length && <div className="phone-empty">This conversation is empty. Add messages in Story settings.</div>}</div><div className="chat-input"><div className="chat-composer-pill"><button className="composer-emoji" aria-label="Open emoji and sticker picker" title="Emoji and stickers" onClick={() => setEmojiMenuOpen(value => !value)}><Smile size={17}/></button><span className={outgoingDraft ? 'composer-typing' : ''}>{outgoingDraft || 'Message'}{outgoingDraft && <i className="composer-caret"/>}</span><button aria-label="Open attachments" title="Open attachments" onClick={() => setAttachmentMenuOpen(value => !value)} disabled={uploadBusy}><Paperclip size={17}/></button><button aria-label="Open camera or image picker" title="Add a photo" onClick={() => { setAttachmentMenuOpen(false); imageInputRef.current?.click(); }} disabled={uploadBusy}><Camera size={18}/></button></div>{outgoingDraft ? <button className={sendPulse ? 'composer-send send-pulse' : 'composer-send'} aria-label="Send message" title="Send message"><Send size={15}/></button> : <button className="chat-mic-button" aria-label="Record voice message" title="Record voice message" onClick={() => void startVoiceRecording()} disabled={uploadBusy}><Mic size={19}/></button>}</div>{emojiMenuOpen && <div className="wa-emoji-menu" role="dialog" aria-label="Emoji and sticker picker">{['😀','😂','🥰','👍','❤️','🙏','🎉','🔥'].map(emoji => <button key={emoji} onClick={() => { setOutgoingDraft(value => value + emoji); setEmojiMenuOpen(false); }}>{emoji}</button>)}</div>}{attachmentMenuOpen && <div className="wa-attachment-menu" role="dialog" aria-label="Choose an attachment"><button onClick={() => { setAttachmentMenuOpen(false); imageInputRef.current?.click(); }}><ImagePlus size={17}/><span>Photos</span></button><button onClick={() => { setAttachmentMenuOpen(false); videoInputRef.current?.click(); }}><Video size={17}/><span>Videos</span></button><button onClick={() => { setAttachmentMenuOpen(false); chooseFileAttachment(); }}><FileText size={17}/><span>Document (PDF)</span></button></div>}</>}{callScreen && <div className="wa-call-overlay" role="dialog" aria-label={callScreen === 'video' ? 'Video call simulation' : 'Voice call simulation'}><div className="wa-call-avatar" style={{background:phoneConversationIsGroup ? '#e2eee7' : personB.avatarColor,color:phoneConversationIsGroup ? '#315441' : undefined}}>{phoneConversationIsGroup ? <Users size={26}/> : initials(phoneConversationName)}</div><b>{phoneConversationName}</b><span>{phoneConversationIsGroup ? phoneConversationParticipantCount + ' participants · ' : ''}{callScreen === 'video' ? 'Video calling…' : 'Calling…'}</span><div className="wa-call-actions">{callScreen === 'video' && <button aria-label={callCameraEnabled ? 'Turn camera off' : 'Turn camera on'} onClick={() => setCallCameraEnabled(value => !value)}><Video size={18}/></button>}<button aria-label={callMuted ? 'Unmute microphone' : 'Mute microphone'} onClick={() => setCallMuted(value => !value)}><Mic size={18}/></button><button className="wa-call-end" aria-label="End call simulation" onClick={endCall}><Phone size={18}/></button></div></div>}</div></div>
             <div className="preview-controls"><button onClick={() => { setPlaying(false); setPhoneScreen('chat'); setVisibleCount(0); setCompletedSceneTransitions([]); setSceneTransitionFor(null); notify('Preview restarted'); }}><RotateCcw size={13}/> Restart</button><button className="play" onClick={() => { if (!playing) { if (visibleCount >= chat.state.messages.length) { setVisibleCount(0); setCompletedSceneTransitions([]); setPhoneScreen('chat'); } else setPhoneScreen('chat'); setPlaying(true); } else setPlaying(false); }}>{playing ? <Pause size={13}/> : <Play size={13}/>} {playing ? 'Pause' : 'Preview'}</button><button onClick={() => setSpeed(current => current === 1 ? 1.5 : current === 1.5 ? 2 : 1)}>{speed}×</button><button onClick={() => { setPlaying(false); if (phoneScreen === 'chat') { setPhoneHomeTab('Chats'); setPhoneScreen('home'); } else setPhoneScreen('chat'); }}>{phoneScreen === 'chat' ? 'Chats' : 'Open chat'}</button></div><div className="preview-foot"><span>Preview · {chat.state.messages.length} messages</span><span>Simulation mode</span></div>
           </section>
           <section className="panel right-panel"><div className="panel-head"><div><b>Story settings</b><small>Shape the look and feel</small></div><Settings2 size={16}/></div><div className="panel-content">
