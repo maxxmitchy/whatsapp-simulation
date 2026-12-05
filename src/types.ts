@@ -53,6 +53,8 @@ export interface ChatListEntry {
   name: string;
   preview: string;
   isGroup: boolean;
+  /** Independent message history for this simulated conversation. */
+  messages?: Message[];
 }
 
 export interface ChatConfig {
