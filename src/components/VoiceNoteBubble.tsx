@@ -9,6 +9,7 @@ type VoiceNoteBubbleProps = {
   person: Person;
   timestamp: string;
   isRead?: boolean;
+  played?: boolean;
   transcript?: string;
   waveform?: number[];
   onPlayed?: () => void;
@@ -20,7 +21,7 @@ const formatTime = (seconds: number) => {
 };
 
 export default function VoiceNoteBubble({
-  audioUrl, duration = 0, sender, person, timestamp, isRead = false,
+  audioUrl, duration = 0, sender, person, timestamp, isRead = false, played = false,
   transcript, waveform, onPlayed,
 }: VoiceNoteBubbleProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -85,7 +86,7 @@ export default function VoiceNoteBubble({
       <div className="wa-voice-main">
         {!isMine && <div className="wa-voice-avatar" style={{ backgroundColor: person.avatarColor }}>
           {avatarIsImage ? <img src={avatar} alt="" referrerPolicy="no-referrer"/> : avatar.slice(0, 2).toUpperCase()}
-          <Mic className="wa-voice-mic" aria-hidden="true"/>
+          <Mic className={played ? "wa-voice-mic played" : "wa-voice-mic"} aria-hidden="true"/>
         </div>}
         <button type="button" className="wa-voice-play" onClick={() => void togglePlayback()} aria-label={playing ? 'Pause voice note' : 'Play voice note'}>
           {playing ? <Pause size={20} fill="currentColor"/> : <Play size={20} fill="currentColor"/>}
