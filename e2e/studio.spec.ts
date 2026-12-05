@@ -571,7 +571,7 @@ test('switches between the WhatsApp chat and home screens during preview', async
   await activeChatRow.click();
 
   await expect(page.locator('.phone .chat-head')).toContainText('Jamie Lee');
-  await expect(page.locator('.phone .chat-input')).toContainText('Type a message');
+  await expect(page.locator('.phone .chat-composer-pill')).toContainText('Message');
 });
 
 test('attaches an image from the device picker without requiring cloud sign-in', async ({ page }) => {
