@@ -687,7 +687,7 @@ export default function App() {
       if (draftInterval) window.clearInterval(draftInterval);
       if (sendTimer) window.clearTimeout(sendTimer);
     };
-  }, [playing, visibleCount, timeline, chat.state.messages, sceneTransitionFor, completedSceneTransitions, groupMembers, personA.name, personB.name]);
+  }, [playing, visibleCount, timeline, chat.state.messages, sceneTransitionFor, completedSceneTransitions, chat.state.config.groupMembers, personA.name, personB.name]);
 
   useEffect(() => {
     if (!sceneTransitionFor) return;
