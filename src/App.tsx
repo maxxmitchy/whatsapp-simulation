@@ -119,6 +119,7 @@ export default function App() {
   const [storageKey, setStorageKey] = useState(LOCAL_PROJECTS_KEY);
   const [activeId, setActiveId] = useState('');
   const [view, setView] = useState<View>('overview');
+  const [editorTab, setEditorTab] = useState<'messages' | 'people' | 'chat-list' | 'media' | 'export'>('messages');
   const [modal, setModal] = useState<'create' | 'ai' | 'status' | null>(null);
   const [choice, setChoice] = useState<'blank' | 'template' | 'ai' | 'import'>('blank');
   const [templateKey, setTemplateKey] = useState(Object.keys(TEMPLATES)[0] ?? '');
@@ -1748,6 +1749,13 @@ export default function App() {
         )}
       </div> : <div className="workspace editor-workspace">
         <div className="editor-head"><button className="back" onClick={() => navigate('projects')}><ArrowLeft size={15}/> Projects</button><div className="editor-title"><input aria-label="Project title" maxLength={120} value={title} onChange={event => setProjects(current => current.map(project => project.id === activeId ? { ...project, title: event.target.value } : project))}/><p>{firebaseSession ? (syncState === 'saving' ? 'Syncing to Firebase…' : syncState === 'error' ? 'Cloud sync needs attention · Local copy retained' : 'Synced to Firebase') : 'Saved locally'} · Fictional conversation simulation</p></div><div className="editor-head-actions"><button className="btn" onClick={downloadJson}><Download size={14}/> Save copy</button><button className="btn primary" onClick={exportPng}><FileImage size={14}/> Export PNG</button></div></div>
+        <nav className="editor-tabs" aria-label="Editor sections" role="tablist">
+          <button type="button" role="tab" aria-selected={editorTab === 'messages'} className={editorTab === 'messages' ? 'active' : ''} onClick={() => setEditorTab('messages')}><MessageCircle size={15}/> Messages</button>
+          <button type="button" role="tab" aria-selected={editorTab === 'people'} className={editorTab === 'people' ? 'active' : ''} onClick={() => setEditorTab('people')}><Users size={15}/> People</button>
+          <button type="button" role="tab" aria-selected={editorTab === 'chat-list'} className={editorTab === 'chat-list' ? 'active' : ''} onClick={() => setEditorTab('chat-list')}><Archive size={15}/> Chat list</button>
+          <button type="button" role="tab" aria-selected={editorTab === 'media'} className={editorTab === 'media' ? 'active' : ''} onClick={() => setEditorTab('media')}><ImagePlus size={15}/> Media &amp; style</button>
+          <button type="button" role="tab" aria-selected={editorTab === 'export'} className={editorTab === 'export' ? 'active' : ''} onClick={() => setEditorTab('export')}><Download size={15}/> Export</button>
+        </nav>
         <div className="editor-layout">
           <section className="panel messages-panel" hidden={editorTab !== 'messages'}><div className="panel-head"><div><b>Conversation</b><small>{chat.state.messages.length} messages · Select to edit</small></div><MoreHorizontal size={17}/></div><div className="panel-content">
             <div className="timeline-label"><span>Today</span><span>{chat.state.messages.length} items</span></div>
