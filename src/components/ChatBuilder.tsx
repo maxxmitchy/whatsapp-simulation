@@ -6,6 +6,8 @@ import { TEMPLATES } from '../lib/templates';
 import { cn } from '../lib/utils';
 import AIChatGenerator from './AIChatGenerator';
 import { generateTTS } from '../services/audioService';
+import { extractAudioWaveform } from '../lib/audioWaveform';
+import type { Message } from '../types';
 
 const VIRAL_BACKGROUNDS = [
   { name: 'Custom URL', url: '' },
@@ -79,15 +81,15 @@ export default function ChatBuilder({ chat }: { chat: ReturnType<typeof useChat>
     
     // Convert blob to base64 to store in state (so it persists on export/import)
     const reader = new FileReader();
-    reader.onloadend = () => {
+    reader.onloadend = async () => {
       const base64 = reader.result as string;
       addMessage({
         sender,
         text: '',
         messageType: 'voice_note',
         audioUrl: base64,
-        audioMimeType: audioBlob?.type.split(';')[0] as any,
-        audioWaveform: Array.from({ length: 40 }, (_, index) => 3 + Math.round(Math.abs(Math.sin((index + 2) * 8.17) * Math.cos(index * 3.1)) * 27)),
+        audioMimeType: audioBlob?.type.split(';')[0] as Message['audioMimeType'],
+        audioWaveform: await extractAudioWaveform(audioBlob!, 40),
         audioPlayed: false,
         duration,
         timestamp,
