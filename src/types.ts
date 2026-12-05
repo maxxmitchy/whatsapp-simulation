@@ -18,6 +18,7 @@ export interface Message {
   eventType?: 'call';
   callType?: 'voice' | 'video';
   callDurationSeconds?: number;
+  callDisplayMode?: 'calling' | 'ringing' | 'duration';
   sceneBreakAfter?: boolean; // Transition to the chat list before the next scene
   sceneTransitionMs?: number; // Duration of the scene transition in milliseconds
 }
