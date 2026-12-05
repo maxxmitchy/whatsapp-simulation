@@ -145,15 +145,18 @@ export default function VoiceRecorderControl({ disabled = false, onSend }: Props
 
   if (mode === 'preview' || mode === 'saving') return (
     <div className="wa-record-preview" aria-label="Voice message preview">
-      <button type="button" className="wa-record-discard" aria-label="Discard voice note" onClick={discardPreview} disabled={mode === 'saving'}><Trash2 size={18}/></button>
-      <button type="button" className="wa-record-preview-play" aria-label={previewPlaying ? 'Pause preview' : 'Play preview'} onClick={() => {
-        const audio = audioRef.current;
-        if (!audio) return;
-        if (audio.paused) void audio.play().then(() => setPreviewPlaying(true)).catch(() => undefined);
-        else { audio.pause(); setPreviewPlaying(false); }
-      }}><audio ref={audioRef} src={previewUrl} onEnded={() => setPreviewPlaying(false)}/>{previewPlaying ? <Pause size={17}/> : <Play size={17}/>}</button>
-      <div className="wa-record-preview-track"><div className="wa-record-preview-wave">{Array.from({length:36},(_,i)=><i key={i} style={{height:`${5+Math.round(Math.abs(Math.sin((i+2)*8.1)*Math.cos(i*2.7))*21)}px`}}/>)}</div><span>{formatTime(seconds)}</span></div>
-      <button type="button" className="wa-record-send" aria-label="Send voice note" onClick={() => void sendPreview()} disabled={mode === 'saving'}>{mode === 'saving' ? '…' : <Send size={18} fill="currentColor"/>}</button>
+      <audio ref={audioRef} src={previewUrl} onEnded={() => setPreviewPlaying(false)}/>
+      <div className="wa-record-preview-top"><span>{formatTime(seconds)}</span><div className="wa-record-preview-wave">{Array.from({length:36},(_,i)=><i key={i} style={{height:`${5+Math.round(Math.abs(Math.sin((i+2)*8.1)*Math.cos(i*2.7))*21)}px`}}/>)}</div></div>
+      <div className="wa-record-preview-actions">
+        <button type="button" className="wa-record-discard" aria-label="Discard voice note" onClick={discardPreview} disabled={mode === 'saving'}><Trash2 size={18}/></button>
+        <button type="button" className="wa-record-preview-play" aria-label={previewPlaying ? 'Pause preview' : 'Play preview'} onClick={() => {
+          const audio = audioRef.current;
+          if (!audio) return;
+          if (audio.paused) void audio.play().then(() => setPreviewPlaying(true)).catch(() => undefined);
+          else { audio.pause(); setPreviewPlaying(false); }
+        }}>{previewPlaying ? <Pause size={17}/> : <Square size={15} fill="currentColor"/>}</button>
+        <button type="button" className="wa-record-send" aria-label="Send voice note" onClick={() => void sendPreview()} disabled={mode === 'saving'}>{mode === 'saving' ? '…' : <Send size={18} fill="currentColor"/>}</button>
+      </div>
     </div>
   );
 
