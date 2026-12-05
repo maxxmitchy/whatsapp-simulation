@@ -878,6 +878,7 @@ test('shows one incoming notification only while viewing another chat', async ({
   expect(bannerBox!.x + bannerBox!.width).toBeLessThanOrEqual(phoneBox!.x + phoneBox!.width);
   expect(bannerBox!.y).toBeGreaterThanOrEqual(phoneBox!.y);
   expect(bannerBox!.y + bannerBox!.height).toBeLessThanOrEqual(phoneBox!.y + phoneBox!.height);
+  await expect(banner).toBeHidden({ timeout: 1_500 });
 
   // Returning to the actual conversation suppresses the same notification.
   await page.getByRole('button', { name: 'Back to chats', exact: true }).click();
@@ -1087,6 +1088,10 @@ test('shows incoming typing in the contact header and outgoing text in the compo
   await expect(page.locator('.chat-body .typing-indicator')).toBeVisible();
   await expect(page.locator('.chat-input .composer-typing')).toBeVisible({ timeout: 10_000 });
   await expect(page.getByRole('button', { name: 'Send message' })).toBeVisible();
+  const caret = page.locator('.chat-input .composer-caret');
+  await expect(caret).toBeVisible();
+  await expect(caret).toHaveCSS('width', '1px');
+  await expect(caret).toHaveCSS('flex-basis', '1px');
 });
 
 
