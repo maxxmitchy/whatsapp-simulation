@@ -939,7 +939,7 @@ export default function App() {
     chat.updateMessage(selected.id, updates);
     if (selected.eventType === 'call' && (updates.sender !== undefined || updates.senderId !== undefined || updates.callOutcome !== undefined || updates.callDurationSeconds !== undefined || updates.callType !== undefined)) {
       const sender = updates.sender ?? selected.sender;
-      const senderId = updates.senderId !== undefined ? updates.senderId : selected.senderId;
+      const senderId = Object.prototype.hasOwnProperty.call(updates, 'senderId') ? updates.senderId : selected.senderId;
       const direction = sender === 'A' && !senderId ? 'outgoing' : 'incoming';
       const outcome = updates.callOutcome ?? selected.callOutcome ?? 'completed';
       const durationSeconds = outcome === 'missed' ? 0 : updates.callDurationSeconds ?? selected.callDurationSeconds ?? 0;
