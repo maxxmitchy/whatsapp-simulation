@@ -1160,11 +1160,11 @@ test('configures contact names, group participants and chat-list unread metadata
   await page.getByLabel('Participant B name').fill('Mabel Tina');
   await expect(page.locator('.chat-head')).toContainText('Mabel Tina');
   await page.getByLabel('Group conversation').check();
-  await page.getByLabel('Group name').fill('Mabel's circle');
+  await page.getByLabel('Group name').fill("Mabel's circle");
   await page.getByRole('button', { name: 'Add group participant' }).click();
   await page.getByLabel('Group participant 1 name').fill('Alex');
   await page.getByRole('button', { name: 'Preview' }).click();
-  await expect(page.locator('.chat-head')).toContainText('Mabel's circle');
+  await expect(page.locator('.chat-head')).toContainText("Mabel's circle");
   await expect(page.locator('.chat-head .contact-typing')).toContainText('Mabel Tina is typing...', { timeout: 5000 });
 
   await page.getByRole('button', { name: 'Chats' }).click();
@@ -1173,8 +1173,8 @@ test('configures contact names, group participants and chat-list unread metadata
   await chatEditor.getByLabel('Unread message count for Mabel Tina').fill('3');
   await chatEditor.getByLabel('Last message time for Mabel Tina').fill('14:35');
   await chatEditor.getByLabel('Chat 2 is a group chat').check();
-  await chatEditor.getByLabel('Participants for Mabel Tina').fill('Mabel Tina\\nAlex Morgan\\nJamie Lee');
-  await page.locator('.phone').getByRole('button', { name: /Chats/ }).click();
+  await chatEditor.getByLabel('Participants for Mabel Tina').fill('Mabel Tina\nAlex Morgan\nJamie Lee');
+  await page.locator('.wa-bottom-nav').getByRole('button', { name: /Chats/ }).click();
   await page.locator('.wa-chat-row').filter({ hasText: 'Mabel Tina' }).click();
   await page.getByRole('button', { name: 'Back to chats' }).click();
   await expect(page.locator('.wa-chat-row').filter({ hasText: 'Mabel Tina' })).toContainText('14:35');
