@@ -1591,23 +1591,16 @@ test('editor tabs open as dismissible mobile sheets while keeping the phone prev
 });
 
 
-test('mobile layout replaces the empty fixed bottom bar with useful footer navigation', async ({ page }) => {
+test('mobile layout shows only the compact copyright footer and keeps navigation in the menu', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await expect(page.locator('.sidebar')).toHaveCSS('display', 'none');
-  await expect(page.locator('.app-footer')).toBeVisible();
-  await expect(page.locator('.footer-brand')).toContainText('Conversation Studio');
-  const projectsLink = page.locator('.app-footer').getByRole('link', { name: 'My projects' });
-  await projectsLink.scrollIntoViewIfNeeded();
-  await projectsLink.click();
-  await expect(page.getByRole('heading', { name: 'Your projects' })).toBeVisible();
+  const footer = page.locator('.app-footer');
+  await expect(footer).toBeVisible();
+  await expect(footer).toHaveText(/© \\d{4} Conversation Studio/);
+  await expect(footer.locator('a, button')).toHaveCount(0);
+  await expect(footer.locator('> *')).toHaveCount(1);
 
-  await page.locator('.app-footer').getByRole('link', { name: 'Explore templates' }).scrollIntoViewIfNeeded();
-  await page.locator('.app-footer').getByRole('link', { name: 'Explore templates' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'How do you want to begin?' })).toBeVisible();
-
-  await page.getByRole('button', { name: 'Close dialog' }).click();
   await page.getByRole('button', { name: 'Toggle navigation' }).click();
   await expect(page.locator('.sidebar.sidebar-open')).toBeVisible();
   await expect(page.locator('.sidebar.sidebar-open').getByRole('button', { name: 'Overview' })).toBeVisible();
