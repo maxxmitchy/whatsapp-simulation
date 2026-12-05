@@ -29,7 +29,7 @@ const chatListEntrySchema = z.object({
   messages: z.array(z.lazy(() => messageSchema)).max(200).optional(),
   participantNames: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
   unreadCount: z.number().int().min(0).max(200).optional(),
-  lastMessageTime: z.string().regex(/^(?:[01]\\d|2[0-3]):[0-5]\\d$/).optional(),
+  lastMessageTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).optional(),
 });
 
 const callRecordSchema = z.object({
