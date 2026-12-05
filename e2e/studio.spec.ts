@@ -944,20 +944,54 @@ test('persists a locally attached image when the project is reloaded', async ({ 
 });
 
 
-test('plays an uploaded local background video behind the protected chat and Reels overlays', async ({ page }) => {
+test('plays a real local background video and includes decoded video frames in GIF export', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /My projects/ }).click();
   await page.getByText('The London offer', { exact: true }).click();
+  const videoBase64 = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 160;
+    canvas.height = 90;
+    const context = canvas.getContext('2d')!;
+    const stream = canvas.captureStream(12);
+    const recorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+    const chunks: BlobPart[] = [];
+    recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+    const stopped = new Promise<Blob>(resolve => { recorder.onstop = () => resolve(new Blob(chunks, { type: 'video/webm' })); });
+    recorder.start();
+    for (let frame = 0; frame < 12; frame += 1) {
+      context.fillStyle = frame % 2 ? '#e11d48' : '#16a34a';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.fillStyle = '#ffffff';
+      context.fillRect(frame * 10, 20, 35, 35);
+      await new Promise(resolve => setTimeout(resolve, 85));
+    }
+    recorder.stop();
+    stream.getTracks().forEach(track => track.stop());
+    const blob = await stopped;
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = '';
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    return btoa(binary);
+  });
   await page.locator('input[type="file"][accept="video/mp4,video/webm,video/quicktime"]').last().setInputFiles({
-    name: 'background.mp4',
-    mimeType: 'video/mp4',
-    buffer: Buffer.from('AAAAHGZ0eXBpc29tAAAAAGlzb20=', 'utf8'),
+    name: 'background.webm',
+    mimeType: 'video/webm',
+    buffer: Buffer.from(videoBase64, 'base64'),
   });
   await expect(page.getByText('Background video added to this local project.')).toBeVisible();
-  await expect(page.locator('.phone-background-video')).toBeVisible();
+  const backgroundVideo = page.locator('.phone-background-video');
+  await expect(backgroundVideo).toBeVisible();
+  await expect(backgroundVideo).toHaveAttribute('muted', '');
+  await expect(backgroundVideo).toHaveAttribute('loop', '');
+  await expect(backgroundVideo).toHaveAttribute('playsinline', '');
+  await expect.poll(() => backgroundVideo.evaluate(video => (video as HTMLVideoElement).videoWidth), { timeout: 10_000 }).toBe(160);
   await expect(page.locator('.phone-reels-rail')).toBeVisible();
   await expect(page.locator('.phone-reels-caption')).toBeVisible();
   await expect(page.locator('.phone')).toHaveClass(/has-background-video/);
+  await page.getByRole('button', { name: 'Export GIF' }).click();
+  await expect(page.locator('.gif-export-result img')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/Animated GIF ready/)).toBeVisible();
 });
 
 test('shows incoming typing in the contact header and outgoing text in the composer', async ({ page }) => {

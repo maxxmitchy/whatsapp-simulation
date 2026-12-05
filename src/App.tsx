@@ -43,6 +43,50 @@ function drawExportFrame(source: HTMLCanvasElement, canvas: HTMLCanvasElement, c
   context.restore();
 }
 
+async function capturePhoneFrame(
+  phone: HTMLElement,
+  html2canvas: typeof import('html2canvas')['default'],
+  scale: number,
+): Promise<HTMLCanvasElement> {
+  const backgroundVideo = phone.querySelector<HTMLVideoElement>('.phone-background-video');
+  if (backgroundVideo && backgroundVideo.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+    await new Promise<void>((resolve, reject) => {
+      const timeout = window.setTimeout(() => reject(new Error('The background video is still loading. Wait for its preview before exporting.')), 8_000);
+      const cleanup = () => {
+        backgroundVideo.removeEventListener('loadeddata', ready);
+        backgroundVideo.removeEventListener('error', failed);
+      };
+      const ready = () => { window.clearTimeout(timeout); cleanup(); resolve(); };
+      const failed = () => { window.clearTimeout(timeout); cleanup(); reject(new Error('The background video could not be decoded for export.')); };
+      backgroundVideo.addEventListener('loadeddata', ready, { once: true });
+      backgroundVideo.addEventListener('error', failed, { once: true });
+      if (backgroundVideo.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) ready();
+    });
+  }
+
+  return html2canvas(phone, {
+    scale,
+    backgroundColor: null,
+    useCORS: true,
+    logging: false,
+    onclone: clonedDocument => {
+      const clonedVideo = clonedDocument.querySelector<HTMLVideoElement>('.phone-background-video');
+      if (!clonedVideo || !backgroundVideo) return;
+      const snapshot = clonedDocument.createElement('canvas');
+      snapshot.width = backgroundVideo.videoWidth;
+      snapshot.height = backgroundVideo.videoHeight;
+      snapshot.className = clonedVideo.className;
+      snapshot.setAttribute('style', clonedVideo.getAttribute('style') ?? '');
+      snapshot.style.objectFit = 'cover';
+      snapshot.setAttribute('aria-hidden', 'true');
+      const context = snapshot.getContext('2d');
+      if (!context || snapshot.width < 1 || snapshot.height < 1) throw new Error('The background video has no decoded frame to export.');
+      context.drawImage(backgroundVideo, 0, 0, snapshot.width, snapshot.height);
+      clonedVideo.replaceWith(snapshot);
+    },
+  });
+}
+
 export default function App() {
   const chat = useChat();
   const [projects, setProjects] = useState<Project[]>([]);
@@ -959,7 +1003,7 @@ export default function App() {
     try {
       const { default: html2canvas } = await import('html2canvas');
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-      const frame = await html2canvas(phone, { scale: 2, backgroundColor: null, useCORS: true, logging: false });
+      const frame = await capturePhoneFrame(phone, html2canvas, 2);
       const dimensions = getExportCanvasDimensions(canvasRatio);
       const canvas = document.createElement('canvas');
       canvas.width = dimensions.width;
@@ -1034,7 +1078,7 @@ export default function App() {
       }
 
       await waitForPaint();
-      const firstFrame = await html2canvas(phone, { scale: 2, backgroundColor: null, useCORS: true, logging: false });
+      const firstFrame = await capturePhoneFrame(phone, html2canvas, 2);
       const dimensions = getExportCanvasDimensions(canvasRatio);
       const canvas = document.createElement('canvas');
       canvas.width = dimensions.width;
@@ -1081,14 +1125,14 @@ export default function App() {
       for (let index = 1; index <= timeline.length; index++) {
         setVisibleCount(index);
         await waitForPaint();
-        const frame = await html2canvas(phone, { scale: 2, backgroundColor: null, useCORS: true, logging: false });
+        const frame = await capturePhoneFrame(phone, html2canvas, 2);
         drawExportFrame(frame, canvas, context);
         const holdMs = timeline[index - 1].holdMs;
         await new Promise(resolve => window.setTimeout(resolve, holdMs));
         if (timeline[index - 1].sceneBreakAfter && index < timeline.length) {
           setPhoneScreen('home');
           await waitForPaint();
-          const homeFrame = await html2canvas(phone, { scale: 2, backgroundColor: null, useCORS: true, logging: false });
+          const homeFrame = await capturePhoneFrame(phone, html2canvas, 2);
           drawExportFrame(homeFrame, canvas, context);
           await new Promise(resolve => window.setTimeout(resolve, timeline[index - 1].sceneTransitionMs));
           setPhoneScreen('chat');
@@ -1151,14 +1195,14 @@ export default function App() {
       for (let index = 1; index <= timeline.length; index += 1) {
         setVisibleCount(index);
         await waitForPaint();
-        const frame = await html2canvas(phone, { scale: 1.5, backgroundColor: null, useCORS: true, logging: false });
+        const frame = await capturePhoneFrame(phone, html2canvas, 1.5);
         setGifProgress(10 + Math.round((index - 1) / timeline.length * 20));
         drawExportFrame(frame, canvas, context);
         encoder.addFrame(context.getImageData(0, 0, canvas.width, canvas.height).data, timeline[index - 1].holdMs);
         if (timeline[index - 1].sceneBreakAfter && index < timeline.length) {
           setPhoneScreen('home');
           await waitForPaint();
-          const homeFrame = await html2canvas(phone, { scale: 1.5, backgroundColor: null, useCORS: true, logging: false });
+          const homeFrame = await capturePhoneFrame(phone, html2canvas, 1.5);
           drawExportFrame(homeFrame, canvas, context);
           encoder.addFrame(context.getImageData(0, 0, canvas.width, canvas.height).data, timeline[index - 1].sceneTransitionMs);
           setPhoneScreen('chat');
