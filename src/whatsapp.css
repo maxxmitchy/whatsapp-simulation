@@ -229,3 +229,9 @@
 .chat-input:has(.wa-recording-bar) .chat-composer-pill,.chat-input:has(.wa-record-preview) .chat-composer-pill{display:none}
 .chat-input:has(.wa-recording-bar) .wa-record-control,.chat-input:has(.wa-record-preview) .wa-record-control{flex:1;min-width:0}
 .chat-input:has(.wa-recording-bar),.chat-input:has(.wa-record-preview){gap:0}
+
+
+/* Floating swipe-up lock rail mirrors WhatsApp's hands-free recording affordance. */
+.wa-record-lock{position:absolute;right:0;bottom:49px;z-index:3;width:34px;height:78px;flex:0 0 34px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;border-radius:24px;background:#fff;color:#5e6c65;box-shadow:0 3px 12px #1a2b2228}
+.wa-record-lock svg:first-child{width:20px;height:20px}
+.wa-record-lock svg+svg{width:15px;height:15px;color:#cbd3ce}
