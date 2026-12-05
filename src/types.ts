@@ -59,12 +59,16 @@ export interface ChatListEntry {
   isGroup: boolean;
   /** Independent message history for this simulated conversation. */
   messages?: Message[];
+  participantNames?: string[];
+  unreadCount?: number;
+  lastMessageTime?: string;
 }
 
 export interface ChatConfig {
   personA: Person;
   personB: Person;
   groupName?: string;
+  isGroupChat?: boolean;
   groupMembers?: GroupMember[]; // Additional participants; A and B remain the first two members
   statusUpdates?: StatusUpdate[];
   callHistory?: CallRecord[];
