@@ -144,6 +144,8 @@
     overflow: hidden;
     animation: editor-sheet-in .2s ease-out;
   }
+  .editor-layout:not(.mobile-sheet-open) > .messages-panel,
+  .editor-layout:not(.mobile-sheet-open) > .right-panel,
   .editor-layout .messages-panel[hidden],
   .editor-layout .right-panel[hidden] { display: none !important; }
   .editor-layout .messages-panel,
