@@ -35,8 +35,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     signal: init.signal ?? AbortSignal.timeout(15_000),
   });
   if (!response.ok) {
-    const body = await response.json().catch(() => ({})) as { error?: { message?: string } };
-    const error = new Error(body.error?.message ?? 'Rate-limit storage request failed (' + response.status + ').');
+    const body = await response.text().catch(() => '');
+    let message = '';
+    try {
+      const parsed = JSON.parse(body) as { error?: { message?: string } };
+      message = parsed.error?.message ?? '';
+    } catch { /* Preserve non-JSON emulator or proxy responses below. */ }
+    const error = new Error(message || 'Rate-limit storage request failed (' + response.status + '): ' + body.slice(0, 500));
     Object.assign(error, { status: response.status });
     throw error;
   }

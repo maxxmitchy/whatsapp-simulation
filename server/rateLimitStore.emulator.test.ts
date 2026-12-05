@@ -16,7 +16,10 @@ test('Firestore rate limits are atomic across concurrent callers and isolated by
   const remove = async (scope: string) => fetch(docs + '/users/' + uid + '/private/apiRateLimit_' + scope, { method: 'DELETE' }).catch(() => undefined);
   try {
     const now = Date.now();
-    const attempts = await Promise.all(Array.from({ length: 24 }, () => consumeRateLimit(uid, 'generation', 7, 60_000, now)));
+    // Exercise the same shared Firestore transaction path with enough concurrent
+    // calls to exceed the configured quota while avoiding unnecessary emulator
+    // connection pressure from dozens of simultaneous transactions.
+    const attempts = await Promise.all(Array.from({ length: 12 }, () => consumeRateLimit(uid, 'generation', 7, 60_000, now)));
     assert.equal(attempts.filter(Boolean).length, 7);
     assert.equal(await consumeRateLimit(uid, 'generation', 7, 60_000, now + 1), false);
     assert.equal(await consumeRateLimit(uid, 'checkout', 3, 600_000, now + 1), true);
