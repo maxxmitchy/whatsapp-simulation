@@ -1597,7 +1597,7 @@ test('mobile layout shows only the compact copyright footer and keeps navigation
   await expect(page.locator('.sidebar')).toHaveCSS('display', 'none');
   const footer = page.locator('.app-footer');
   await expect(footer).toBeVisible();
-  await expect(footer).toHaveText(/© \\d{4} Conversation Studio/);
+  await expect(footer).toHaveText(`© ${new Date().getFullYear()} Conversation Studio`);
   await expect(footer.locator('a, button')).toHaveCount(0);
   await expect(footer.locator('> *')).toHaveCount(1);
 
