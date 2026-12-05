@@ -264,3 +264,63 @@
   .voice-note-editor .voice-note-editor-actions .btn{transition:background-color .15s ease,border-color .15s ease}
   .voice-note-editor .voice-note-editor-actions .btn:hover:not(:disabled){background:#f4f8f5;border-color:#cbd9cf}
 }
+
+/* Modern WhatsApp Android Chats screen. */
+.wa-home-head{position:relative;height:58px;flex:0 0 58px;padding:0 18px 0 20px;background:#fff;color:#168b58}
+.wa-home-head>b{font-size:25px;font-weight:800;letter-spacing:-1.1px;color:#159b62}
+.wa-home-head>div{gap:18px}
+.wa-home-head>div>button{width:34px;height:34px;background:transparent;color:#111;border-radius:50%;padding:3px}
+.wa-home-head>div>button svg{width:23px;height:23px;stroke-width:2.5}
+.wa-home-menu{position:absolute;z-index:30;right:12px;top:48px;min-width:155px;padding:6px;background:#fff;border-radius:10px;box-shadow:0 5px 24px #0002;display:grid;gap:2px}
+.wa-home-menu button{border:0;background:#fff;text-align:left;padding:11px 12px;border-radius:7px;color:#222;font-size:12px}
+.wa-home-menu button:active{background:#f3f5f3}
+.wa-search{height:48px;flex:0 0 48px;margin:8px 14px 13px;padding:0 17px;gap:13px;border-radius:28px;background:#f4f4f2;color:#5f6667;font-size:15px}
+.wa-search svg{width:22px;height:22px;flex:0 0 auto;color:#5d6467;stroke-width:2.2}
+.wa-search input{min-width:0;width:100%;padding:0;border:0;outline:0;background:transparent;color:#222;font-size:15px;font-weight:400}
+.wa-search input::placeholder{color:#62686a;opacity:1}
+.wa-archived-row{height:58px;min-height:58px;flex:0 0 58px;width:100%;display:flex;align-items:center;gap:24px;padding:0 26px;border:0;background:#fff;color:#5b6062;text-align:left}
+.wa-archived-row svg{width:22px;height:22px;stroke-width:2.5}
+.wa-archived-row b{font-size:16px;font-weight:650;color:#5b6062}
+.wa-archived-row span{margin-left:auto;color:#89908d;font-size:11px}
+.wa-archived-row.selected{background:#f7f9f7}
+.wa-chat-list{flex:1;min-height:0;overflow:auto;background:#fff;padding-bottom:6px}
+.wa-chat-list.no-scroll{overflow:hidden}
+.wa-chat-row{height:78px;min-height:78px;gap:13px;padding:8px 16px 8px 13px;border:0;background:#fff;color:#111}
+.wa-chat-row.active{background:#fff}
+.wa-chat-row:active{background:#f5f7f5}
+.wa-avatar{position:relative;width:52px;height:52px;flex:0 0 52px;border:0;border-radius:50%;overflow:visible;background:#e9efeb;color:#33483b;font-size:15px;font-weight:650}
+.wa-avatar img{width:100%;height:100%;display:block;object-fit:cover;border-radius:50%}
+.wa-avatar.status-ring:before,.wa-avatar.status-viewed:before{content:"";position:absolute;inset:-3px;border:2.5px solid #20b978;border-radius:50%;pointer-events:none}
+.wa-avatar.status-viewed:before{border-color:#c8ceca}
+.wa-chat-copy{gap:4px;align-self:center}
+.wa-chat-copy b{font-size:15px;font-weight:650;line-height:1.25;color:#111}
+.wa-chat-copy small{display:flex;align-items:center;gap:4px;min-width:0;font-size:13px;line-height:1.3;color:#727879;font-weight:400}
+.wa-chat-copy small:not(.wa-preview-ticks){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wa-preview-ticks{display:inline-flex;flex:0 0 auto;color:#8b9491}
+.wa-preview-ticks svg{width:15px;height:15px;stroke-width:2.4}
+.wa-chat-meta{align-self:stretch;justify-items:end;align-content:center;gap:7px;padding:0}
+.wa-chat-meta small{font-size:12px;color:#697170;line-height:1.2}
+.wa-chat-meta i{min-width:22px;height:22px;padding:0 5px;border-radius:15px;background:#20a86b;color:#fff;font-size:12px;font-weight:600}
+.wa-bottom-nav{position:relative;height:64px;min-height:64px;flex:0 0 64px;padding:4px 6px 2px;background:#fff;border-top:1px solid #f1f2f1;display:grid;grid-template-columns:repeat(4,1fr);align-items:center;justify-content:stretch;color:#111}
+.wa-bottom-nav button{position:relative;height:56px;min-width:0;border:0;border-radius:18px;background:transparent;color:#171b19;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:600}
+.wa-bottom-nav button.active{color:#111}
+.wa-bottom-nav button.active:before{content:"";position:absolute;z-index:0;top:2px;left:14%;right:14%;height:30px;border-radius:18px;background:#d9f8df}
+.wa-bottom-nav button svg,.wa-bottom-nav button small{position:relative;z-index:1}
+.wa-bottom-nav button svg{width:23px;height:23px;stroke-width:2.5}
+.wa-bottom-nav button small{font-size:12px;font-weight:650;color:inherit}
+.wa-nav-badge{position:absolute;top:-1px;right:17%;z-index:2;min-width:22px;height:16px;padding:0 5px;border-radius:10px;background:#1eaa6b;color:#fff;font-size:9px;font-style:normal;font-weight:700;display:grid;place-items:center}
+.wa-nav-dot{position:absolute;top:2px;right:30%;z-index:2;width:9px;height:9px;border-radius:50%;background:#1ca96b}
+.wa-ai-fab,.wa-new-chat-fab{position:absolute;z-index:5;right:18px;display:grid;place-items:center;border:0;box-shadow:0 2px 8px #0002}
+.wa-ai-fab{bottom:118px;width:48px;height:48px;border-radius:15px;background:#fff;color:#a44bd4}
+.wa-new-chat-fab{bottom:53px;width:58px;height:58px;border-radius:19px;background:#1eaa68;color:#fff}
+.wa-new-chat-fab svg{stroke-width:2.8}
+.wa-empty-state{padding:24px 18px;text-align:center;color:#7b8580;font-size:13px}
+.wa-status-list,.wa-call-list{flex:1;min-height:0;overflow:auto;background:#fff}
+.wa-list-heading{display:block;padding:15px 16px 9px;color:#202623;font-size:15px;font-weight:700}
+.wa-status-row,.wa-call-row{min-height:70px;padding:8px 15px;gap:13px;border:0;background:#fff}
+.wa-status-row .wa-avatar,.wa-call-row .wa-avatar{width:52px;height:52px;flex-basis:52px}
+.wa-call-row>svg{margin-left:auto;color:#64716a}
+.wa-status-row-wrap{position:relative}
+.wa-status-add-button{position:absolute;left:48px;bottom:5px;width:21px;height:21px;border:2px solid white;border-radius:50%;background:#1eaa68;color:white;display:grid;place-items:center}
+.wa-call-row .wa-chat-copy small{display:block}
+@media(max-width:650px){.wa-home-head{height:58px;flex-basis:58px}.wa-search{margin-left:12px;margin-right:12px}.wa-archived-row{height:55px;min-height:55px;flex-basis:55px}.wa-chat-row{height:74px;min-height:74px}.wa-avatar{width:49px;height:49px;flex-basis:49px}.wa-bottom-nav{height:62px;min-height:62px;flex-basis:62px}}
