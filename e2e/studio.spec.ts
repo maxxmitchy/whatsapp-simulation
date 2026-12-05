@@ -1328,8 +1328,12 @@ test('records, previews and sends a WhatsApp voice note from the mobile composer
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
   const mic = page.getByRole('button', { name: 'Hold to record voice message' });
+  await mic.scrollIntoViewIfNeeded();
+  await mic.hover();
   const bounds = await mic.boundingBox();
   expect(bounds).not.toBeNull();
+  const hitTarget = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('.wa-hold-mic') !== null, { x: bounds!.x + bounds!.width / 2, y: bounds!.y + bounds!.height / 2 });
+  expect(hitTarget).toBe(true);
   await page.mouse.move(bounds!.x + bounds!.width / 2, bounds!.y + bounds!.height / 2);
   await page.mouse.down();
   await expect(page.locator('.wa-recording-bar')).toBeVisible();
