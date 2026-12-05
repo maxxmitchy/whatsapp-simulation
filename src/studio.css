@@ -240,15 +240,22 @@ button,a,input,textarea,select{min-width:0}
 .chat-list-entry-editor input:not([type="checkbox"]), .chat-list-entry-editor textarea { width: 100%; }
 
 
-/* Unified WhatsApp composer: one continuous surface, with no nested input borders. */
+/* Unified WhatsApp composer: the input pill and recorder are separate siblings. */
 .chat-input{
   display:flex;
   align-items:center;
-  gap:6px;
+  gap:8px;
   min-width:0;
+  width:100%;
   padding:5px 6px;
+  background:transparent;
+  border:0;
+  border-radius:0;
+  box-shadow:none;
+}
+.chat-input .chat-composer-pill{
   background:#fff;
-  border:1px solid #e5ebe7;
+  border:0;
   border-radius:28px;
   box-shadow:0 1px 2px #10251e0a;
 }
@@ -334,7 +341,7 @@ button,a,input,textarea,select{min-width:0}
 .chat-input .composer-send:disabled{opacity:.55}
 .chat-input .composer-send.send-pulse{transform:scale(.88);background:#0b6846}
 @media(max-width:420px){
-  .chat-input{gap:4px;padding:4px 5px}
+  .chat-input{gap:7px;padding:4px 5px}
   .chat-input .chat-composer-pill{gap:1px;padding-inline:2px}
   .chat-input .chat-composer-pill>button{flex-basis:23px;width:23px}
   .chat-input .chat-composer-pill>span{padding-inline:4px;font-size:9px}
