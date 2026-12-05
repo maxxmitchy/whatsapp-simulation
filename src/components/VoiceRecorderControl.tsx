@@ -135,6 +135,8 @@ export default function VoiceRecorderControl({ disabled = false, onSend }: Props
 
   const gestureHandlers = {
     onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => {
+      const target = event.target as HTMLElement;
+      if (mode !== 'idle' || !target.closest('.wa-hold-mic')) return;
       event.currentTarget.setPointerCapture(event.pointerId);
       void startRecording(event);
     },
