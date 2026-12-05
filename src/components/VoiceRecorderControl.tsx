@@ -47,7 +47,7 @@ export default function VoiceRecorderControl({ disabled = false, onSend }: Props
     else cleanupStream();
   };
 
-  const startRecording = async (event: React.PointerEvent<HTMLButtonElement>) => {
+  const startRecording = async (event: React.PointerEvent<HTMLElement>) => {
     if (disabled || mode !== 'idle') return;
     event.preventDefault();
     gestureRef.current = { x: event.clientX, y: event.clientY };
@@ -168,13 +168,9 @@ export default function VoiceRecorderControl({ disabled = false, onSend }: Props
     </div>
   );
 
-  return <div className="wa-record-control">
+  return <div className="wa-record-control" onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); void startRecording(event); }} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={() => stopRecording(true)}>
     {error && <span className="wa-record-error" role="status">{error}</span>}
     <button type="button" className="chat-mic-button wa-hold-mic" aria-label="Hold to record voice message" title="Hold to record voice message" disabled={disabled}
-      onPointerDown={event => void startRecording(event)}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={() => stopRecording(true)}
       onContextMenu={event => event.preventDefault()}>
       <Mic size={19}/>
     </button>
