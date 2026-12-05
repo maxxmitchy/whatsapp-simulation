@@ -150,8 +150,12 @@
   .editor-layout .right-panel[hidden] { display: none !important; }
   .editor-layout .messages-panel,
   .editor-layout .right-panel { z-index: 1001 !important; pointer-events: auto; }
+  /* Keep tab navigation above the sheet scrim so sections remain switchable. */
+  .editor-tabs { position: sticky !important; top: 58px; z-index: 1105 !important; }
   .editor-tab-backdrop { z-index: 1000 !important; }
-  .modal-backdrop { z-index: 1200 !important; }
+  .modal-backdrop { position: fixed !important; inset: 0 !important; z-index: 1200 !important; pointer-events: auto; }
+  .modal-backdrop .modal { position: relative; z-index: 1; pointer-events: auto; }
+  .modal-backdrop .modal-close { position: absolute; z-index: 2; pointer-events: auto; min-width: 36px; min-height: 36px; display: grid; place-items: center; }
   .wa-status-viewer { z-index: 1200 !important; }
   .editor-layout > .messages-panel .panel-content,
   .editor-layout > .right-panel .panel-content {
