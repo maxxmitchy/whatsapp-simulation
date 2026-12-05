@@ -1455,3 +1455,20 @@ test('keeps voice notes in the selected additional conversation after switching 
   await page.locator('.wa-chat-row').filter({ hasText: 'New contact' }).click();
   await expect(page.locator('.phone .wa-voice-note')).toBeVisible();
 });
+
+
+test('renders the updated WhatsApp Android chat list structure', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.locator('.phone .wa-bottom-nav').getByRole('button', { name: /Chats/ }).click();
+  await expect(page.locator('.phone .wa-home-head')).toContainText('WhatsApp');
+  await expect(page.getByRole('textbox', { name: 'Search chats' })).toHaveAttribute('placeholder', 'Ask Meta AI or Search');
+  await expect(page.locator('.phone .wa-archived-row')).toContainText('Archived');
+  await expect(page.locator('.phone .wa-bottom-nav button')).toHaveCount(4);
+  await expect(page.locator('.phone .wa-bottom-nav')).toContainText('Communities');
+  await expect(page.locator('.phone .wa-filters')).toHaveCount(0);
+  await page.locator('.phone .wa-archived-row').click();
+  await expect(page.locator('.phone .wa-empty-state')).toContainText('No archived chats yet.');
+});
