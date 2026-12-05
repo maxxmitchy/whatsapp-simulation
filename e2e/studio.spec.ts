@@ -999,7 +999,7 @@ test('plays a real local background video and includes decoded video frames in G
   await expect(page.getByText('Background video added to this local project.')).toBeVisible();
   const backgroundVideo = page.locator('.phone-background-video');
   await expect(backgroundVideo).toBeVisible();
-  await expect(backgroundVideo).toHaveAttribute('muted', '');
+  await expect.poll(() => backgroundVideo.evaluate(video => (video as HTMLVideoElement).muted)).toBe(true);
   await expect(backgroundVideo).toHaveAttribute('loop', '');
   await expect.poll(() => backgroundVideo.evaluate(video => (video as HTMLVideoElement).playsInline)).toBe(true);
   await expect.poll(() => backgroundVideo.evaluate(video => (video as HTMLVideoElement).videoWidth), { timeout: 10_000 }).toBe(160);
