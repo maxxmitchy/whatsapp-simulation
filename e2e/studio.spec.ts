@@ -1328,6 +1328,12 @@ test('records, previews and sends a WhatsApp voice note from the mobile composer
   await expect(voiceNote).toBeVisible();
   await expect(voiceNote.locator('.wa-voice-waveform i')).toHaveCount(40);
   await expect(page.locator('.message-list .message').last()).toContainText('Voice note');
+  const speedControl = voiceNote.getByRole('button', { name: 'Playback speed 1x; change speed' });
+  await speedControl.click();
+  await expect(voiceNote.locator('.wa-voice-speed')).toHaveText('1.5×');
+  await page.getByRole('textbox', { name: 'VOICE NOTE TRANSCRIPT' }).fill('Meet me outside.');
+  await voiceNote.getByRole('button', { name: 'View transcript' }).click();
+  await expect(voiceNote).toContainText('Meet me outside.');
   const phoneBounds = await page.locator('.phone').boundingBox();
   const bubbleBounds = await voiceNote.boundingBox();
   expect(phoneBounds).not.toBeNull();
