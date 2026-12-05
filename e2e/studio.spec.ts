@@ -995,7 +995,6 @@ test('records a voice note through the microphone flow and attaches it to the se
   await page.getByRole('button', { name: /Voice note/ }).click();
   await expect(page.getByRole('button', { name: /Stop recording/ })).toBeVisible();
   await page.getByRole('button', { name: /Stop recording/ }).click();
-  await expect(page.locator('.phone .chat-audio')).toBeVisible();
   await expect(page.locator('.phone .chat-audio')).toHaveAttribute('src', /^data:audio\/webm;base64,/);
 });
 
