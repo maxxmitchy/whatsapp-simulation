@@ -67,6 +67,7 @@ const messageSchema = z.object({
   reaction: z.string().max(32).optional(),
   eventType: z.literal('call').optional(),
   callType: z.enum(['voice', 'video']).optional(),
+  callOutcome: z.enum(['completed', 'missed']).optional(),
   callDurationSeconds: z.number().int().min(0).max(86_400).optional(),
   callDisplayMode: z.enum(['calling', 'ringing', 'duration']).optional(),
   sceneBreakAfter: z.boolean().optional(),
