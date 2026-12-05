@@ -149,6 +149,12 @@ export default function VoiceNoteBubble({
   useEffect(() => {
     if (!autoPlay) {
       if (autoSourceRef.current) stopBufferedPlayback(true);
+      const audio = audioRef.current;
+      if (audio && activeVoiceNoteAudio === audio && !audio.paused) {
+        autoOffsetRef.current = audio.currentTime;
+        audio.pause();
+        activeVoiceNoteAudio = null;
+      }
       return;
     }
     let cancelled = false;
@@ -192,6 +198,12 @@ export default function VoiceNoteBubble({
     return () => {
       cancelled = true;
       if (autoSourceRef.current) stopBufferedPlayback(true);
+      const audio = audioRef.current;
+      if (audio && activeVoiceNoteAudio === audio && !audio.paused) {
+        autoOffsetRef.current = audio.currentTime;
+        audio.pause();
+        activeVoiceNoteAudio = null;
+      }
     };
     // A new activation corresponds to a newly revealed voice note.
     // eslint-disable-next-line react-hooks/exhaustive-deps
