@@ -1348,6 +1348,7 @@ test('records, previews and sends a WhatsApp voice note from the mobile composer
 
 
 test('supports slide-to-cancel and swipe-to-lock voice recording gestures', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
