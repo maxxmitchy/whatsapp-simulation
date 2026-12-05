@@ -125,6 +125,7 @@ export default function App() {
   const [prompt, setPrompt] = useState('');
   const [playing, setPlaying] = useState(false);
   const [typing, setTyping] = useState(false);
+  const [typingSenderName, setTypingSenderName] = useState('');
   const [outgoingDraft, setOutgoingDraft] = useState('');
   const [sendPulse, setSendPulse] = useState(false);
   const [callScreen, setCallScreen] = useState<'voice' | 'video' | null>(null);
@@ -293,7 +294,7 @@ export default function App() {
   const groupMembers = chat.state.config.groupMembers ?? [];
   const chatListEntries = chat.state.config.chatListEntries ?? [];
   const groupName = chat.state.config.groupName?.trim() || 'Group chat';
-  const isGroupChat = groupMembers.length > 0;
+  const isGroupChat = chat.state.config.isGroupChat ?? groupMembers.length > 0;
   const statusUpdates = chat.state.config.statusUpdates ?? [];
   const callHistory = chat.state.config.callHistory ?? [];
   const myStatuses = statusUpdates.filter(status => status.sender === 'A' && !status.senderId);
@@ -595,7 +596,7 @@ export default function App() {
   }, [visibleCount, chat.state.messages]);
 
   useEffect(() => {
-    if (!playing) { setTyping(false); setOutgoingDraft(''); setSendPulse(false); return; }
+    if (!playing) { setTyping(false); setTypingSenderName(''); setOutgoingDraft(''); setSendPulse(false); return; }
     if (visibleCount >= chat.state.messages.length) {
       setTyping(false);
       setOutgoingDraft('');
@@ -674,6 +675,10 @@ export default function App() {
         }, 35);
       }, startDelay);
     } else {
+      const incomingSenderName = currentMessage.senderId
+        ? groupMembers.find(member => member.id === currentMessage.senderId)?.name ?? personB.name
+        : currentMessage.sender === 'B' ? personB.name : personA.name;
+      setTypingSenderName(incomingSenderName);
       typingTimer = window.setTimeout(() => setTyping(true), Math.max(0, currentEntry.holdMs - 850));
     }
     return () => {
@@ -682,7 +687,7 @@ export default function App() {
       if (draftInterval) window.clearInterval(draftInterval);
       if (sendTimer) window.clearTimeout(sendTimer);
     };
-  }, [playing, visibleCount, timeline, chat.state.messages, sceneTransitionFor, completedSceneTransitions]);
+  }, [playing, visibleCount, timeline, chat.state.messages, sceneTransitionFor, completedSceneTransitions, groupMembers, personA.name, personB.name]);
 
   useEffect(() => {
     if (!sceneTransitionFor) return;
@@ -813,7 +818,7 @@ export default function App() {
       { id: uid(), sender: 'A', text: 'Good to hear from you.', timestamp: now, isRead: true, delayMs: 2800 },
     ];
     chat.updateConfig({
-      chatListEntries: [...chatListEntries, { id: entryId, name: 'New contact', preview: messages.at(-1)?.text ?? 'Start a conversation', isGroup: false, messages }],
+      chatListEntries: [...chatListEntries, { id: entryId, name: 'New contact', preview: messages.at(-1)?.text ?? 'Start a conversation', isGroup: false, messages, participantNames: ['New contact'], unreadCount: 0, lastMessageTime: now }],
     });
     setPhoneSearch('');
     setChatFilter('All');
@@ -832,7 +837,7 @@ export default function App() {
     if (groupMembers.length >= 6) { notify('A group can contain up to 8 participants.'); return; }
     const palette = ['#e8e0f7', '#dcebf5', '#f7e8d8', '#e5e8d2', '#f3dfe5', '#dcece7'];
     const nextMember = { id: uid(), name: 'New participant', avatar: 'NP', avatarColor: palette[groupMembers.length % palette.length] };
-    chat.updateConfig({ groupName: chat.state.config.groupName?.trim() || 'New group', groupMembers: [...groupMembers, nextMember] });
+    chat.updateConfig({ isGroupChat: true, groupName: chat.state.config.groupName?.trim() || 'New group', groupMembers: [...groupMembers, nextMember] });
     notify('Group participant added');
   };
   const updateGroupMember = (id: string, updates: Partial<import('./types').GroupMember>) => {
@@ -1511,22 +1516,24 @@ export default function App() {
   const formatCallDuration = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   const chatListMaxChats = Math.max(1, Math.min(12, chat.state.config.chatListMaxChats ?? 12));
   const phoneChatItems = [
-    { id: 'current', kind: 'current' as const, groupName: isGroupChat ? groupName : '', person: personB, participantCount: groupMembers.length + 2, preview: chat.state.config.chatListPreview?.trim() || chat.state.messages.at(-1)?.text || 'Tap to open this conversation', time: chat.state.messages.at(-1)?.timestamp || 'Now', active: activePhoneChatId === 'current' },
+    { id: 'current', kind: 'current' as const, groupName: isGroupChat ? groupName : '', person: personB, participantCount: groupMembers.length + 2, preview: chat.state.config.chatListPreview?.trim() || chat.state.messages.at(-1)?.text || 'Tap to open this conversation', time: chat.state.messages.at(-1)?.timestamp || 'Now', unreadCount: chat.state.messages.filter(message => message.sender === 'B' && !message.isRead).length, active: activePhoneChatId === 'current' },
     ...chatListEntries.map(entry => ({
       id: entry.id,
       kind: 'configured' as const,
       groupName: entry.isGroup ? entry.name : '',
       person: { ...personB, name: entry.name, avatar: initials(entry.name) },
-      participantCount: entry.isGroup ? 3 : 2,
+      participantCount: entry.isGroup ? (entry.participantNames?.length ?? 2) + 1 : 2,
       preview: entry.messages?.at(-1)?.text || entry.preview.trim() || 'Tap to open this conversation',
-      time: 'Now',
+      time: entry.lastMessageTime || entry.messages?.at(-1)?.timestamp || 'Now',
+      unreadCount: entry.unreadCount ?? 0,
       active: activePhoneChatId === entry.id,
     })),
     ...projects.filter(project => project.id !== activeId).map(project => {
       const members = project.state.config.groupMembers ?? [];
-      return { id: project.id, kind: 'project' as const, groupName: members.length ? project.state.config.groupName?.trim() || 'Group chat' : '', person: project.state.config.personB, participantCount: members.length + 2, preview: project.state.config.chatListPreview?.trim() || project.state.messages.at(-1)?.text || project.title, time: project.state.messages.at(-1)?.timestamp || dateLabel(project.updatedAt), active: false };
+      return { id: project.id, kind: 'project' as const, groupName: (project.state.config.isGroupChat ?? members.length > 0) ? project.state.config.groupName?.trim() || 'Group chat' : '', person: project.state.config.personB, participantCount: members.length + 2, preview: project.state.config.chatListPreview?.trim() || project.state.messages.at(-1)?.text || project.title, time: project.state.messages.at(-1)?.timestamp || dateLabel(project.updatedAt), unreadCount: project.state.messages.filter(message => message.sender === 'B' && !message.isRead).length, active: false };
     }),
   ].filter(item => chatFilter !== 'Groups' || Boolean(item.groupName))
+    .filter(item => chatFilter !== 'Unread' || item.unreadCount > 0)
     .filter(item => (item.groupName + ' ' + item.person.name + ' ' + item.preview).toLowerCase().includes(phoneSearch.toLowerCase()))
     .slice(0, chatListMaxChats);
   const activePhoneChatEntry = chatListEntries.find(entry => entry.id === activePhoneChatId);
@@ -1534,7 +1541,7 @@ export default function App() {
   const phoneShownMessages = phoneConversationMessages.slice(0, activePhoneChatEntry ? phoneConversationMessages.length : visibleCount);
   const phoneConversationName = activePhoneChatEntry?.name ?? (isGroupChat ? groupName : personB.name);
   const phoneConversationIsGroup = activePhoneChatEntry?.isGroup ?? isGroupChat;
-  const phoneConversationParticipantCount = activePhoneChatEntry?.isGroup ? 3 : groupMembers.length + 2;
+  const phoneConversationParticipantCount = activePhoneChatEntry?.isGroup ? (activePhoneChatEntry.participantNames?.length ?? 2) + 1 : groupMembers.length + 2;
 
   return <div className="app-shell">
     <aside className={`sidebar ${mobileNav ? 'sidebar-open' : ''}`}>
