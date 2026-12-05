@@ -342,6 +342,7 @@ export default function ChatPreview({ state, isPlaying = true, onFinished }: Cha
                           person={msg.sender === 'A' ? state.config.personA : state.config.personB}
                           timestamp={msg.timestamp}
                           isRead={msg.isRead}
+                          played={msg.audioPlayed}
                           transcript={msg.audioTranscript}
                           waveform={msg.audioWaveform}
                         />
