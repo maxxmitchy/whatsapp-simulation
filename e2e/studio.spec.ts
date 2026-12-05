@@ -740,6 +740,7 @@ test('creates a persisted group conversation with selectable participant senders
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
+  await page.getByLabel('Group conversation').check();
   await page.getByLabel('Group name').fill('Weekend crew');
   await page.getByRole('button', { name: 'Add group participant' }).click();
   await page.getByLabel('Group participant 1 name').fill('Morgan');
@@ -1170,12 +1171,19 @@ test('configures contact names, group participants and chat-list unread metadata
   await expect(page.locator('.chat-head .contact-typing')).toContainText('Alex is typing...', { timeout: 5000 });
 
   await page.locator('.wa-bottom-nav').getByRole('button', { name: /Chats/ }).click();
-  const chatEditor = page.locator('.chat-list-entry-editor').filter({ hasText: 'Mabel Tina' });
-  await chatEditor.getByLabel('Message count for Mabel Tina').fill('6');
-  await chatEditor.getByLabel('Unread message count for Mabel Tina').fill('3');
-  await chatEditor.getByLabel('Last message time for Mabel Tina').fill('14:35');
-  await chatEditor.getByLabel('Chat 2 is a group chat').check();
-  await chatEditor.getByLabel('Participants for Mabel Tina').fill('Mabel Tina\nAlex Morgan\nJamie Lee');
+  const messageCount = page.getByLabel('Message count for Mabel Tina');
+  await messageCount.scrollIntoViewIfNeeded();
+  await messageCount.fill('6');
+  const unreadCount = page.getByLabel('Unread message count for Mabel Tina');
+  await unreadCount.scrollIntoViewIfNeeded();
+  await unreadCount.fill('3');
+  const lastMessageTime = page.getByLabel('Last message time for Mabel Tina');
+  await lastMessageTime.scrollIntoViewIfNeeded();
+  await lastMessageTime.fill('14:35');
+  await page.getByLabel('Chat 2 is a group chat').check();
+  const participantNames = page.getByLabel('Participants for Mabel Tina');
+  await participantNames.scrollIntoViewIfNeeded();
+  await participantNames.fill('Mabel Tina\nAlex Morgan\nJamie Lee');
   await page.locator('.wa-bottom-nav').getByRole('button', { name: /Chats/ }).click();
   await page.locator('.wa-chat-row').filter({ hasText: 'Mabel Tina' }).click();
   await page.getByRole('button', { name: 'Back to chats' }).click();
