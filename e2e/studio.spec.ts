@@ -640,7 +640,7 @@ test('opens and ends a simulated WhatsApp voice call', async ({ page }) => {
   await expect(callItem).toBeVisible();
   await callItem.click();
   await page.getByLabel('Call screen status').selectOption('ringing');
-  await page.getByLabel('Call screen duration').focus();
+  await page.getByLabel('Connected call duration').focus();
   await page.keyboard.press('Home');
   await page.keyboard.press('ArrowRight');
   const timelineItemCount = await page.locator('.message-list .message').count();
