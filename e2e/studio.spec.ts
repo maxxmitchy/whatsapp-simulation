@@ -1326,6 +1326,7 @@ test('records, previews and sends a WhatsApp voice note from the mobile composer
   await page.getByRole('button', { name: /New project/ }).click();
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Expand phone' }).click();
 
   const mic = page.getByRole('button', { name: 'Hold to record voice message' });
   await mic.scrollIntoViewIfNeeded();
@@ -1396,6 +1397,7 @@ test('supports slide-to-cancel and swipe-to-lock voice recording gestures', asyn
   await page.getByRole('button', { name: /New project/ }).click();
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Expand phone' }).click();
 
   const mic = page.getByRole('button', { name: 'Hold to record voice message' });
   await mic.scrollIntoViewIfNeeded();
@@ -1462,6 +1464,7 @@ test('keeps voice notes in the selected additional conversation after switching 
   await expect(additionalChat).toBeVisible();
   await additionalChat.click();
   await expect(page.locator('.chat-head')).toContainText('New contact');
+  await page.getByRole('button', { name: 'Expand phone' }).click();
 
   const mic = page.getByRole('button', { name: 'Hold to record voice message' });
   await mic.scrollIntoViewIfNeeded();
@@ -1517,9 +1520,9 @@ test('editor tabs keep editing controls unobstructed and place the phone preview
   const previewToggle = page.getByRole('button', { name: 'Expand preview' });
   await expect(previewToggle).toHaveAttribute('aria-expanded', 'false');
   await previewToggle.click();
-  await expect(page.getByRole('button', { name: 'Collapse preview' })).toHaveAttribute('aria-expanded', 'true');
-  await page.getByRole('button', { name: 'Collapse preview' }).click();
-  await expect(page.getByRole('button', { name: 'Expand preview' })).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('button', { name: 'Collapse phone' })).toHaveAttribute('aria-expanded', 'true');
+  await page.getByRole('button', { name: 'Collapse phone' }).click();
+  await expect(page.getByRole('button', { name: 'Expand phone' })).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByRole('tab', { name: 'Messages' })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('tab', { name: 'People' }).click();
   await expect(page.getByLabel('Participant A name')).toBeVisible();
@@ -1536,7 +1539,7 @@ test('editor tabs keep editing controls unobstructed and place the phone preview
   await page.getByRole('tab', { name: 'Messages' }).click();
   await page.getByRole('button', { name: /Add a message/ }).click();
   await expect(page.locator('#message-text')).toBeVisible();
-  await page.locator('.preview-label').scrollIntoViewIfNeeded();
-  await expect(page.getByRole('button', { name: 'Collapse preview' })).toHaveAttribute('aria-expanded', 'true');
+  await page.locator('.preview-column').scrollIntoViewIfNeeded();
+  await expect(page.getByRole('button', { name: 'Collapse phone' })).toHaveAttribute('aria-expanded', 'true');
 });
 
