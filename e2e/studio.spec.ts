@@ -1001,7 +1001,7 @@ test('plays a real local background video and includes decoded video frames in G
   await expect(backgroundVideo).toBeVisible();
   await expect(backgroundVideo).toHaveAttribute('muted', '');
   await expect(backgroundVideo).toHaveAttribute('loop', '');
-  await expect(backgroundVideo).toHaveAttribute('playsinline', '');
+  await expect.poll(() => backgroundVideo.evaluate(video => (video as HTMLVideoElement).playsInline)).toBe(true);
   await expect.poll(() => backgroundVideo.evaluate(video => (video as HTMLVideoElement).videoWidth), { timeout: 10_000 }).toBe(160);
   await expect(page.locator('.phone-reels-rail')).toBeVisible();
   await expect(page.locator('.phone-reels-caption')).toBeVisible();
