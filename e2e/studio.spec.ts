@@ -491,6 +491,7 @@ test('keeps every primary workspace view inside common mobile and tablet widths'
     expect(phoneBox!.x + phoneBox!.width).toBeLessThanOrEqual(stageBox!.x + stageBox!.width + 1);
 
     await page.getByRole('tab', { name: 'Export' }).click();
+    await expect(page.getByRole('button', { name: 'Close editor tab' })).toBeVisible();
     const exportActions = await page.locator('.export-actions').boundingBox();
     expect(exportActions).not.toBeNull();
     for (const button of await page.locator('.export-actions .btn').all()) {
@@ -499,6 +500,7 @@ test('keeps every primary workspace view inside common mobile and tablet widths'
       expect(buttonBox!.x).toBeGreaterThanOrEqual(exportActions!.x - 1);
       expect(buttonBox!.x + buttonBox!.width).toBeLessThanOrEqual(exportActions!.x + exportActions!.width + 1);
     }
+    await page.getByRole('button', { name: 'Close editor tab' }).click();
 
     await page.getByRole('button', { name: 'New project', exact: true }).click();
     const modal = page.locator('.modal');
@@ -1458,6 +1460,7 @@ test('keeps voice notes in the selected additional conversation after switching 
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('tab', { name: 'Chat list' }).click();
   await page.getByRole('button', { name: 'Add chat to list' }).click();
+  await page.getByRole('button', { name: 'Close editor tab' }).click();
   // Scroll past the editor panel. scrollIntoViewIfNeeded() on the preview
   // does nothing when its top edge is already visible, leaving the phone compact.
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
@@ -1512,7 +1515,7 @@ test('renders the updated WhatsApp Android chat list structure', async ({ page }
   await expect(page.locator('.phone .wa-empty-state')).toContainText('No archived chats yet.');
 });
 
-test('editor tabs keep editing controls unobstructed and place the phone preview after them on mobile', async ({ page }) => {
+test('editor tabs open as dismissible mobile sheets and reveal the full-screen phone preview', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await page.getByRole('button', { name: /New project/ }).click();
@@ -1520,29 +1523,34 @@ test('editor tabs keep editing controls unobstructed and place the phone preview
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
   await expect(page.locator('.phone')).toBeVisible();
-  const previewToggle = page.getByRole('button', { name: 'Expand phone' });
-  await expect(previewToggle).toHaveAttribute('aria-expanded', 'false');
-  await previewToggle.click();
-  await expect(page.getByRole('button', { name: 'Collapse phone' })).toHaveAttribute('aria-expanded', 'true');
-  await page.getByRole('button', { name: 'Collapse phone' }).click();
-  await expect(page.getByRole('button', { name: 'Expand phone' })).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByRole('tab', { name: 'Messages' })).toHaveAttribute('aria-selected', 'true');
-  await page.getByRole('tab', { name: 'People' }).click();
-  await expect(page.getByLabel('Participant A name')).toBeVisible();
-  await expect(page.locator('.phone')).toBeVisible();
-  await page.getByRole('tab', { name: 'Chat list' }).click();
-  await expect(page.getByLabel('Chats to show in chat list')).toBeVisible();
-  await page.getByRole('tab', { name: 'Media & style' }).click();
-  await expect(page.getByRole('button', { name: /Image/ }).first()).toBeVisible();
-  await page.getByRole('tab', { name: 'Export' }).click();
-  await expect(page.locator('.export-actions').getByRole('button', { name: 'Export PNG' })).toBeVisible();
-  await expect(page.locator('.phone')).toBeVisible();
-  const preview = await page.locator('.preview-column').evaluate(element => getComputedStyle(element).position);
-  expect(preview).toBe('static');
+  await expect(page.locator('.editor-workspace')).toHaveCSS('height', '844px');
+  await expect(page.locator('.editor-tab-backdrop')).toHaveCount(0);
+
+  const tabCases = [
+    { name: 'Messages', control: page.getByRole('button', { name: /Add a message/ }) },
+    { name: 'People', control: page.getByLabel('Participant A name') },
+    { name: 'Chat list', control: page.getByLabel('Chats to show in chat list') },
+    { name: 'Media & style', control: page.getByRole('button', { name: /Image/ }).first() },
+    { name: 'Export', control: page.locator('.export-actions').getByRole('button', { name: 'Export PNG' }) },
+  ];
+
+  for (const tab of tabCases) {
+    await page.getByRole('tab', { name: tab.name }).click();
+    await expect(page.locator('.editor-tab-backdrop')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Close editor tab' })).toBeVisible();
+    await expect(tab.control).toBeVisible();
+    const sheet = page.locator('.editor-layout .messages-panel:not([hidden]), .editor-layout .right-panel:not([hidden])');
+    await expect(sheet).toBeVisible();
+    const sheetBox = await sheet.boundingBox();
+    expect(sheetBox).not.toBeNull();
+    expect(sheetBox!.y).toBeGreaterThan(0);
+    await page.getByRole('button', { name: 'Close editor tab' }).click();
+    await expect(page.locator('.editor-tab-backdrop')).toHaveCount(0);
+    await expect(page.locator('.phone')).toBeVisible();
+  }
+
   await page.getByRole('tab', { name: 'Messages' }).click();
-  await page.getByRole('button', { name: /Add a message/ }).click();
-  await expect(page.locator('#message-text')).toBeVisible();
-  await page.locator('.preview-column').scrollIntoViewIfNeeded();
-  await expect(page.getByRole('button', { name: 'Collapse phone' })).toHaveAttribute('aria-expanded', 'true');
+  await page.getByRole('button', { name: 'Close editor tab' }).click();
+  await expect(page.locator('.phone-stage')).toBeVisible();
 });
 
