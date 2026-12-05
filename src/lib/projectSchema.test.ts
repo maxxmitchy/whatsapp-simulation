@@ -131,6 +131,28 @@ test('persists local media data URLs and scene transition markers', () => {
   assert.equal(result.success, true);
 });
 
+test('accepts legacy audio messages and validates explicit voice-note metadata', () => {
+  const base = validProject.messages[0];
+  const legacy = { ...base, audioUrl: 'data:audio/webm;base64,AAAA', duration: 12 };
+  assert.equal(ChatStateSchema.safeParse({ ...validProject, messages: [legacy] }).success, true);
+
+  const voiceNote = {
+    ...base,
+    text: '',
+    messageType: 'voice_note',
+    audioUrl: 'users/user-1/voice-note.webm',
+    audioMimeType: 'audio/webm',
+    audioWaveform: [4, 12, 22, 8],
+    audioTranscript: 'I will be there shortly.',
+    audioPlayed: false,
+    duration: 12,
+  };
+  assert.equal(ChatStateSchema.safeParse({ ...validProject, messages: [voiceNote] }).success, true);
+  assert.equal(ChatStateSchema.safeParse({ ...validProject, messages: [{ ...voiceNote, audioUrl: undefined }] }).success, false);
+  assert.equal(ChatStateSchema.safeParse({ ...validProject, messages: [{ ...voiceNote, audioWaveform: [33] }] }).success, false);
+  assert.equal(ChatStateSchema.safeParse({ ...validProject, messages: [{ ...voiceNote, audioWaveform: Array(81).fill(8) }] }).success, false);
+});
+
 test('accepts bounded scene transition timing and rejects unsafe values', () => {
   const base = validProject.messages[0];
   assert.equal(ChatStateSchema.safeParse({ ...validProject, messages: [{ ...base, sceneBreakAfter: true, sceneTransitionMs: 2_400 }] }).success, true);
