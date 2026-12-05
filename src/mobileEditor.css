@@ -1,10 +1,24 @@
 /* Mobile editor: give the simulator the screen and open editing tools as sheets. */
 @media (max-width: 650px) {
   .app-shell:has(.editor-workspace) .sidebar,
-  .app-shell:has(.editor-workspace) .topbar,
-  .editor-workspace > .editor-head {
+  .app-shell:has(.editor-workspace) .topbar {
     display: none !important;
   }
+  .editor-workspace > .editor-head {
+    display: flex !important;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 8px;
+    min-height: 38px;
+  }
+  .editor-workspace > .editor-head .editor-title input {
+    font-size: 14px;
+    max-width: 100%;
+  }
+  .editor-workspace > .editor-head .editor-title p { display: none; }
+  .editor-workspace > .editor-head .editor-head-actions { gap: 5px; }
+  .editor-workspace > .editor-head .editor-head-actions .btn { min-height: 34px; padding: 6px 8px; font-size: 10px; }
   .editor-workspace {
     width: 100%;
     min-height: 100dvh;
@@ -107,7 +121,7 @@
   .editor-tab-backdrop {
     position: fixed;
     inset: 0;
-    z-index: 40;
+    z-index: 1000 !important;
     display: block;
     width: 100%;
     height: 100%;
@@ -121,7 +135,8 @@
   .editor-layout > .right-panel {
     display: block !important;
     position: fixed;
-    z-index: 41;
+    z-index: 1001 !important;
+    pointer-events: auto;
     inset: auto 0 0;
     width: 100%;
     max-width: none;
@@ -134,8 +149,11 @@
     overflow: hidden;
     animation: editor-sheet-in .2s ease-out;
   }
-  .editor-layout > .messages-panel[hidden],
-  .editor-layout > .right-panel[hidden] { display: none !important; }
+  .editor-layout .messages-panel[hidden],
+  .editor-layout .right-panel[hidden] { display: none !important; }
+  .editor-layout .messages-panel,
+  .editor-layout .right-panel { z-index: 1001 !important; pointer-events: auto; }
+  .editor-tab-backdrop { z-index: 1000 !important; }
   .editor-layout > .messages-panel .panel-content,
   .editor-layout > .right-panel .panel-content {
     max-height: calc(min(88dvh, 760px) - 68px);
