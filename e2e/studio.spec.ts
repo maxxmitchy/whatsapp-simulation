@@ -1191,7 +1191,7 @@ test('configures contact names, group participants and chat-list unread metadata
   await expect(page.locator('.wa-chat-row').filter({ hasText: 'Mabel Tina' })).toContainText('14:35');
   await expect(page.locator('.wa-chat-row').filter({ hasText: 'Mabel Tina' }).locator('.wa-chat-meta i[aria-label="3 unread messages"]')).toBeVisible();
   await expect(page.locator('.wa-chat-row').filter({ hasText: 'Mabel Tina' })).toContainText('4 participants');
-  await page.getByRole('button', { name: 'Unread' }).click();
+  await page.getByRole('button', { name: 'Unread', exact: true }).click();
   await expect(page.locator('.wa-chat-row').filter({ hasText: 'Mabel Tina' })).toBeVisible();
 });
 test('creates independent conversations directly in the simulated phone chat list', async ({ page }) => {
