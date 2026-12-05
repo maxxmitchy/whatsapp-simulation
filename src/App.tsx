@@ -720,7 +720,7 @@ export default function App() {
       ? groupMembers.find(member => member.id === message.senderId)?.name ?? personB.name
       : personB.name;
     setPhoneNotificationSender(senderName);
-    setPhoneNotification(message.text || 'New media message');
+    setPhoneNotification(message.audioUrl ? 'Voice message' : message.text || 'New media message');
   }, [visibleCount, playing, phoneScreen, phoneHomeTab, activePhoneChatId, sceneTransitionFor, chat.state.messages, groupMembers, personB.name, chat.state.config.notificationsEnabled]);
   useEffect(() => {
     if (!phoneNotification) return;
@@ -904,6 +904,10 @@ export default function App() {
     chat.setFullState({ ...chat.state, config: { ...chat.state.config, ...configUpdates }, messages });
     setSelectedId(message.id);
     setVisibleCount(messages.length);
+  };
+  const markPhoneVoiceNotePlayed = (messageId: string) => {
+    if (activePhoneChatId === 'current') { chat.updateMessage(messageId, { audioPlayed: true }); return; }
+    chat.updateConfig({ chatListEntries: chatListEntries.map(entry => entry.id === activePhoneChatId ? { ...entry, messages: (entry.messages ?? []).map(message => message.id === messageId ? { ...message, audioPlayed: true } : message) } : entry) });
   };
   const sendPhoneVoiceNote = async (blob: Blob, durationSeconds: number) => {
     if (!active) throw new Error('Open a conversation before sending a voice note.');
@@ -1679,7 +1683,7 @@ export default function App() {
         <div className="editor-layout">
           <section className="panel messages-panel"><div className="panel-head"><div><b>Conversation</b><small>{chat.state.messages.length} messages · Select to edit</small></div><MoreHorizontal size={17}/></div><div className="panel-content">
             <div className="timeline-label"><span>Today</span><span>{chat.state.messages.length} items</span></div>
-            <div className="message-list">{chat.state.messages.map((message, index) => { const person = messagePerson(message); const thumbnail = message.imageUrl ? (message.imageUrl.startsWith('users/') ? assetUrls[message.imageUrl] : message.imageUrl) : undefined; return <button key={message.id} className={`message ${selected?.id === message.id ? 'selected' : ''}`} onClick={() => setSelectedId(message.id)}><div className="msg-avatar" style={{ background: person.avatarColor }}>{initials(person.name)}</div><div className="msg-info"><b>{person.name} <span>· {message.eventType === 'call' ? (message.callType === 'video' ? 'Video call' : 'Voice call') : message.imageUrl ? 'Image' : message.videoUrl ? 'Video' : message.audioUrl ? 'Voice note' : message.fileUrl ? 'PDF' : 'Text'}</span></b><p>{message.text || 'Media message'}</p>{message.imageUrl && <span className="message-media-thumb">{thumbnail ? <img src={thumbnail} alt="Conversation image thumbnail"/> : 'Loading image preview…'}</span>}</div><span className="msg-time">{message.timestamp}</span><span className="message-index">{index + 1}</span></button>; })}</div>
+            <div className="message-list">{chat.state.messages.map((message, index) => { const person = messagePerson(message); const thumbnail = message.imageUrl ? (message.imageUrl.startsWith('users/') ? assetUrls[message.imageUrl] : message.imageUrl) : undefined; return <button key={message.id} className={`message ${selected?.id === message.id ? 'selected' : ''}`} onClick={() => setSelectedId(message.id)}><div className="msg-avatar" style={{ background: person.avatarColor }}>{initials(person.name)}</div><div className="msg-info"><b>{person.name} <span>· {message.eventType === 'call' ? (message.callType === 'video' ? 'Video call' : 'Voice call') : message.imageUrl ? 'Image' : message.videoUrl ? 'Video' : message.audioUrl ? 'Voice note' : message.fileUrl ? 'PDF' : 'Text'}</span></b><p>{message.audioUrl ? 'Voice message' : message.text || 'Media message'}</p>{message.imageUrl && <span className="message-media-thumb">{thumbnail ? <img src={thumbnail} alt="Conversation image thumbnail"/> : 'Loading image preview…'}</span>}</div><span className="msg-time">{message.timestamp}</span><span className="message-index">{index + 1}</span></button>; })}</div>
             <button className="add-message" onClick={addMessage}><Plus size={15}/> Add a message</button>
             {selected && <div className="message-editor"><div className="editor-subhead"><b>Edit selected message</b><div><button onClick={() => moveMessage(-1)} title="Move up" aria-label="Move message up"><ArrowUp size={14}/></button><button onClick={() => moveMessage(1)} title="Move down" aria-label="Move message down"><ArrowDown size={14}/></button><button aria-label="Delete selected message" onClick={() => { chat.removeMessage(selected.id); setSelectedId(chat.state.messages.find(message => message.id !== selected.id)?.id ?? ''); notify('Message removed'); }} title="Delete message"><Trash2 size={14}/></button></div></div>
               <div className="field"><label htmlFor="message-text">MESSAGE TEXT</label><textarea id="message-text" rows={3} value={selected.text} onChange={event => updateSelected({ text: event.target.value })}/></div>
@@ -1714,7 +1718,7 @@ export default function App() {
                   {message.eventType === 'call' ? <span className="chat-event-content">{message.callType === 'video' ? <Video size={13}/> : <Phone size={13}/>} {message.text}</span> : <>{isGroupChat && !isMine && !message.audioUrl && <b className="chat-sender-name">{senderPerson.name}</b>}{!message.audioUrl && message.text}</>}
                   {message.imageUrl && (imageSource ? <img className="chat-image" crossOrigin="anonymous" src={imageSource} alt="Shared conversation media"/> : <span className="image-loading">Loading image…</span>)}
                   {message.videoUrl && (videoSource ? <video className="chat-video" controls playsInline preload="metadata" crossOrigin="anonymous" src={videoSource}/> : <span className="image-loading">Loading video…</span>)}
-                  {message.audioUrl && (audioSource ? <VoiceNoteBubble audioUrl={audioSource} duration={message.duration} sender={message.sender} person={senderPerson} timestamp={message.timestamp} isRead={message.audioPlayed ?? message.isRead} transcript={message.audioTranscript} waveform={message.audioWaveform} onPlayed={() => { if (!message.audioPlayed) chat.updateMessage(message.id, { audioPlayed: true }); }}/> : <span className="image-loading">Loading voice note…</span>)}
+                  {message.audioUrl && (audioSource ? <VoiceNoteBubble audioUrl={audioSource} duration={message.duration} sender={message.sender} person={senderPerson} timestamp={message.timestamp} isRead={message.audioPlayed ?? message.isRead} transcript={message.audioTranscript} waveform={message.audioWaveform} onPlayed={() => { if (!message.audioPlayed) markPhoneVoiceNotePlayed(message.id); }}/> : <span className="image-loading">Loading voice note…</span>)}
                   {message.fileUrl && (() => {
                     const fileSource = message.fileUrl.startsWith('users/') ? assetUrls[message.fileUrl] : message.fileUrl;
                     return fileSource
