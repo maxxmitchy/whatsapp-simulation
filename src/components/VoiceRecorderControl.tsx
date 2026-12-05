@@ -162,7 +162,7 @@ export default function VoiceRecorderControl({ disabled = false, onSend }: Props
       <span className="wa-recording-indicator"><Mic size={17}/></span>
       <b>{formatTime(seconds)}</b>
       {mode === 'recording' ? <span className="wa-recording-hint">{cancelArmed ? 'Release to cancel' : '‹ Slide to cancel'}</span> : <span className="wa-recording-hint">Recording locked</span>}
-      {mode === 'recording' ? <button type="button" className="wa-record-lock" aria-label="Lock recording" onClick={() => setMode('locked')}><Lock size={17}/><ArrowUp size={13}/></button> : <button type="button" className="wa-record-stop" aria-label="Stop recording" onClick={() => stopRecording(false)}><Square size={15} fill="currentColor"/></button>}
+      {mode === 'recording' ? <button type="button" className="wa-record-lock" aria-label="Lock recording" onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()} onClick={() => setMode('locked')}><Lock size={17}/><ArrowUp size={13}/></button> : <button type="button" className="wa-record-stop" aria-label="Stop recording" onClick={() => stopRecording(false)}><Square size={15} fill="currentColor"/></button>}
       {mode === 'locked' && <button type="button" className="wa-record-cancel" aria-label="Cancel recording" onClick={() => stopRecording(true)}><Trash2 size={16}/></button>}
       <button type="button" className="wa-record-hidden-stop" aria-hidden="true" tabIndex={-1} onPointerUp={handlePointerUp}/>
     </div>
