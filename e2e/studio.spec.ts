@@ -1569,12 +1569,16 @@ test('editor tabs open as dismissible mobile sheets while keeping the phone prev
   await page.getByRole('button', { name: 'Close editor tab' }).click();
 
   // A dialog launched from a mobile sheet must sit above that sheet.
+  // New projects start empty, so add and select a message before opening the
+  // private-media action that correctly requires authentication.
   await page.getByRole('tab', { name: 'Messages' }).click();
+  await page.getByRole('button', { name: /Add a message/ }).click();
   const firstMessage = page.locator('.message-list .message').first();
-  if (await firstMessage.count()) await firstMessage.click();
+  await expect(firstMessage).toBeVisible();
+  await firstMessage.click();
   await page.getByRole('button', { name: 'Close editor tab' }).click();
   await page.getByRole('tab', { name: 'Media & style' }).click();
-  await page.getByRole('button', { name: /^Image/ }).first().click();
+  await page.locator('.tool-grid').getByRole('button', { name: /Image/ }).click();
   const authDialog = page.locator('.auth-modal');
   await expect(authDialog).toBeVisible();
   const modalLayer = await page.locator('.modal-backdrop').evaluate(el => Number(getComputedStyle(el).zIndex));
