@@ -375,7 +375,8 @@ export default function ChatPreview({ state, isPlaying = true, onFinished }: Cha
                           )}
                         </div>
                       </div>
-                      }\n                      {msg.reaction && <ReactionBadge reaction={msg.reaction} sender={msg.sender} platform={platform} />}
+                      }
+                      {msg.reaction && <ReactionBadge reaction={msg.reaction} sender={msg.sender} platform={platform} />}
                     </div>
                   ) : platform === 'instagram' ? (
                     <div className={cn(
