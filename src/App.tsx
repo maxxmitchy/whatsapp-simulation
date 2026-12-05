@@ -648,6 +648,7 @@ export default function App() {
       setPhoneScreen('chat');
       setCompletedSceneTransitions(current => [...current, sceneTransitionFor]);
       setSceneTransitionFor(null);
+      notificationShownWhileAwayRef.current = false;
     }, transitionMs);
     return () => window.clearTimeout(timer);
   }, [sceneTransitionFor, timeline]);
