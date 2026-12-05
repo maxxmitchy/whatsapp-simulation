@@ -224,3 +224,17 @@ test('rejects chat-list counts outside the supported range and oversized preview
   assert.equal(ChatStateSchema.safeParse({ ...validProject, config: { ...validProject.config, chatListMaxChats: 13 } }).success, false);
   assert.equal(ChatStateSchema.safeParse({ ...validProject, config: { ...validProject.config, chatListPreview: 'x'.repeat(161) } }).success, false);
 });
+
+
+test('accepts optional background video caption and creator handle', () => {
+  const result = ChatStateSchema.safeParse({
+    ...validProject,
+    config: { ...validProject.config, backgroundVideo: 'data:video/mp4;base64,AA==', isBackgroundVideoActive: true, backgroundVideoCaption: 'A short caption', backgroundVideoUsername: 'jamielee' },
+  });
+  assert.equal(result.success, true);
+});
+
+test('rejects background video caption and creator handle beyond their limits', () => {
+  assert.equal(ChatStateSchema.safeParse({ ...validProject, config: { ...validProject.config, backgroundVideoCaption: 'x'.repeat(161) } }).success, false);
+  assert.equal(ChatStateSchema.safeParse({ ...validProject, config: { ...validProject.config, backgroundVideoUsername: 'x'.repeat(41) } }).success, false);
+});

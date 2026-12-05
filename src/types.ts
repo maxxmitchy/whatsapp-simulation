@@ -63,6 +63,8 @@ export interface ChatConfig {
   backgroundImage?: string;
   backgroundVideo?: string; // URL or base64
   isBackgroundVideoActive?: boolean;
+  backgroundVideoCaption?: string;
+  backgroundVideoUsername?: string;
   platform: 'whatsapp' | 'instagram' | 'imessage';
   wpm?: number;           // Words per minute for pacing
   speedMultiplier?: number; // 1x, 1.5x, 2x

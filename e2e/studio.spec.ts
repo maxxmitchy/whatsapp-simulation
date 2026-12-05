@@ -942,3 +942,48 @@ test('persists a locally attached image when the project is reloaded', async ({ 
   await page.getByText('Untitled conversation', { exact: true }).click();
   await expect(page.locator('.phone .chat-image')).toBeVisible();
 });
+
+
+test('plays an uploaded local background video behind the protected chat and Reels overlays', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /My projects/ }).click();
+  await page.getByText('The London offer', { exact: true }).click();
+  await page.locator('input[type="file"][accept="video/mp4,video/webm,video/quicktime"]').last().setInputFiles({
+    name: 'background.mp4',
+    mimeType: 'video/mp4',
+    buffer: Buffer.from('AAAAHGZ0eXBpc29tAAAAAGlzb20=', 'utf8'),
+  });
+  await expect(page.getByText('Background video added to this local project.')).toBeVisible();
+  await expect(page.locator('.phone-background-video')).toBeVisible();
+  await expect(page.locator('.phone-reels-rail')).toBeVisible();
+  await expect(page.locator('.phone-reels-caption')).toBeVisible();
+  await expect(page.locator('.phone')).toHaveClass(/has-background-video/);
+});
+
+test('shows incoming typing in the contact header and outgoing text in the composer', async ({ page }) => {
+  await page.addInitScript(() => {
+    const project = {
+      id: 'typing-demo', title: 'Typing demo', updatedAt: new Date().toISOString(),
+      state: {
+        config: {
+          personA: { name: 'Alex', avatar: 'A', avatarColor: '#128C7E' },
+          personB: { name: 'Jamie', avatar: 'J', avatarColor: '#34B7F1' },
+          platform: 'whatsapp',
+        },
+        messages: [
+          { id: 'incoming', sender: 'B', text: 'Hello from Jamie.', timestamp: '09:41', isRead: true, delayMs: 2500 },
+          { id: 'outgoing', sender: 'A', text: 'I am typing a reply.', timestamp: '09:42', isRead: true, delayMs: 3000 },
+        ],
+      },
+    };
+    localStorage.setItem('conversation-studio.projects.local.v2', JSON.stringify([project]));
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: /My projects/ }).click();
+  await page.getByText('Typing demo', { exact: true }).click();
+  await page.getByRole('button', { name: /Preview/ }).click();
+  await expect(page.locator('.chat-head .contact-typing')).toContainText('typing...', { timeout: 5000 });
+  await expect(page.locator('.chat-body .typing-indicator')).toBeVisible();
+  await expect(page.locator('.chat-input .composer-typing')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('button', { name: 'Send message' })).toBeVisible();
+});
