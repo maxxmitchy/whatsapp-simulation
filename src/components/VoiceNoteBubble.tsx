@@ -15,6 +15,8 @@ type VoiceNoteBubbleProps = {
   onPlayed?: () => void;
 };
 
+let activeVoiceNoteAudio: HTMLAudioElement | null = null;
+
 const formatTime = (seconds: number) => {
   const safe = Math.max(0, Math.floor(seconds || 0));
   return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, '0')}`;
@@ -47,6 +49,8 @@ export default function VoiceNoteBubble({
     if (!audio) return;
     if (audio.paused) {
       try {
+        if (activeVoiceNoteAudio && activeVoiceNoteAudio !== audio) activeVoiceNoteAudio.pause();
+        activeVoiceNoteAudio = audio;
         await audio.play();
         onPlayed?.();
       } catch (error) {
@@ -77,12 +81,12 @@ export default function VoiceNoteBubble({
         preload="metadata"
         crossOrigin="anonymous"
         onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
+        onPause={event => { setPlaying(false); if (activeVoiceNoteAudio === event.currentTarget) activeVoiceNoteAudio = null; }}
         onTimeUpdate={event => setCurrentTime(event.currentTarget.currentTime)}
         onLoadedMetadata={event => {
           if (Number.isFinite(event.currentTarget.duration)) setActualDuration(event.currentTarget.duration);
         }}
-        onEnded={() => { setPlaying(false); setCurrentTime(0); }}
+        onEnded={event => { setPlaying(false); setCurrentTime(0); if (activeVoiceNoteAudio === event.currentTarget) activeVoiceNoteAudio = null; }}
       />
       <div className="wa-voice-main">
         {!isMine && <div className="wa-voice-avatar" style={{ backgroundColor: person.avatarColor }}>
