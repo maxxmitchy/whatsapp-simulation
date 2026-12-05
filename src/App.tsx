@@ -268,6 +268,7 @@ export default function App() {
   const phoneRef = useRef<HTMLDivElement>(null);
   const phoneMessagesRef = useRef<HTMLDivElement>(null);
   const notificationShownWhileAwayRef = useRef(false);
+  const lastNotifiedMessageIdRef = useRef<string | null>(null);
   const [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
   useEffect(() => { if (view === 'editor') void import('./whatsapp.css'); }, [view]);
   const toastTimer = useRef<number | undefined>(undefined);
@@ -661,9 +662,10 @@ export default function App() {
     }
     if (!playing || visibleCount < 1 || chat.state.config.notificationsEnabled === false || notificationShownWhileAwayRef.current) return;
     const message = chat.state.messages[visibleCount - 1];
-    if (!message || (message.sender !== 'B' && !message.senderId)) return;
+    if (!message || (message.sender !== 'B' && !message.senderId) || lastNotifiedMessageIdRef.current === message.id) return;
 
     notificationShownWhileAwayRef.current = true;
+    lastNotifiedMessageIdRef.current = message.id;
     const senderName = message.senderId
       ? groupMembers.find(member => member.id === message.senderId)?.name ?? personB.name
       : personB.name;
