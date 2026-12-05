@@ -1138,6 +1138,7 @@ test('configures contact names, group participants and chat-list unread metadata
           personA: { name: 'Alex', avatar: 'A', avatarColor: '#128C7E' },
           personB: { name: 'Jamie Lee', avatar: 'JL', avatarColor: '#34B7F1' },
           platform: 'whatsapp',
+          isGroupChat: false,
           groupMembers: [{ id: 'alex-id', name: 'Alex', avatar: 'A', avatarColor: '#d8e9dc' }],
           chatListEntries: [{
             id: 'mabel-chat', name: 'Mabel Tina', preview: 'Good to hear from you.', isGroup: false,
