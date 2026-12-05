@@ -15,10 +15,15 @@
 .chat-bubble.mine{background:#d9fdd3;border-top-right-radius:2px}
 .chat-bubble.theirs{background:#fff;border-top-left-radius:2px}
 .chat-bubble small{font-size:7px}
-.chat-input{padding:7px 6px;background:#f5f5f5;gap:5px}
-.chat-input>button{border:0;background:transparent;color:#68736d;padding:3px;display:grid;place-items:center}
-.chat-input span{font-size:9px;padding:9px 10px}
-.chat-input i{width:28px;height:28px;flex:0 0 28px}
+ .chat-input{padding:7px 6px;background:#f5f5f5;gap:7px;display:flex;align-items:center}
+.chat-composer-pill{height:39px;min-width:0;flex:1;display:flex;align-items:center;gap:4px;padding:0 7px;background:#fff;border-radius:24px}
+.chat-composer-pill>button{width:24px;height:30px;flex:0 0 24px;padding:0;border:0;background:transparent;color:#68736d;display:grid;place-items:center}
+.chat-composer-pill>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;padding:9px 2px;color:#7b8580}
+.chat-input .chat-mic-button{width:40px;height:40px;flex:0 0 40px;padding:0;border:0;border-radius:50%;background:#20ad68;color:#fff;display:grid;place-items:center}
+.chat-input .chat-mic-button:disabled{opacity:.55}
+.chat-input .composer-send{width:40px;height:40px;flex:0 0 40px;border-radius:50%;background:#16865c;color:#fff;display:grid;place-items:center}
+.chat-input .composer-send.send-pulse{transform:scale(.86);background:#0b6846}
+.chat-input .composer-caret{display:inline-block;flex:0 0 1px;width:1px;min-width:1px;height:10px;padding:0;margin:0 0 0 1px;border:0;border-radius:0;background:#16865c;vertical-align:-1px;animation:composerBlink .75s steps(2,end) infinite}
 .wa-home-head{height:49px;flex:0 0 49px;background:#075e54;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 13px}
 .wa-home-head>b{font-size:17px;font-weight:750;letter-spacing:-.35px}
 .wa-home-head>div{display:flex;align-items:center;gap:14px}
@@ -151,7 +156,9 @@
 
 /* In-phone attachment chooser and phone-scoped call screen. */
 .wa-home-head>div>button{display:grid;place-items:center;width:25px;height:25px;border:0;border-radius:50%;background:#ffffff1a;color:#fff}
+ .wa-emoji-menu{position:absolute;z-index:9;left:9px;bottom:62px;display:grid;grid-template-columns:repeat(4,32px);gap:4px;padding:7px;border:1px solid #e1e9e3;border-radius:12px;background:#fff;box-shadow:0 10px 28px #10251e30}.wa-emoji-menu button{width:32px;height:32px;border:0;border-radius:7px;background:#f5f8f5;font-size:17px}
 .wa-attachment-menu{position:absolute;z-index:8;left:10px;bottom:62px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:calc(100% - 20px);padding:9px;border:1px solid #e1e9e3;border-radius:14px;background:#fff;box-shadow:0 10px 28px #10251e30}
 .wa-attachment-menu button{display:grid;justify-items:center;gap:6px;min-height:58px;padding:8px 4px;border:0;border-radius:9px;background:#f4f8f5;color:#315441;font-size:9px;font-weight:700}
 .wa-attachment-menu button:active{background:#e5f2e9}
 .wa-call-overlay{border-radius:25px 25px 26px 26px;overflow:hidden}
+.chat-event-bubble{width:max-content;max-width:86%;margin:7px auto;padding:7px 10px;border-radius:9px;background:#ffffffd9;color:#627067;text-align:center;font-size:9px;box-shadow:0 1px 2px #0000000d}.chat-event-content{display:flex;align-items:center;justify-content:center;gap:6px}.chat-event-bubble>small{display:flex;align-items:center;justify-content:center;gap:3px;margin-top:4px;font-size:7px;color:#87918b}
