@@ -835,8 +835,7 @@ export default function App() {
     if (callScreen) {
       const durationSeconds = callStartedAt ? Math.max(1, Math.round((Date.now() - callStartedAt) / 1000)) : 1;
       const record: CallRecord = { id: uid(), type: callScreen, direction: 'outgoing', createdAt: new Date().toISOString(), durationSeconds };
-      chat.updateConfig({ callHistory: [record, ...callHistory].slice(0, 100) });
-      appendPhoneConversationItem({ id: record.id, sender: 'A', text: `${callScreen === 'video' ? 'Video' : 'Voice'} call · ${formatCallDuration(durationSeconds)}`, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }), isRead: true, delayMs: 3_200, eventType: 'call', callType: callScreen, callDurationSeconds: durationSeconds });
+      appendPhoneConversationItem({ id: record.id, sender: 'A', text: `${callScreen === 'video' ? 'Video' : 'Voice'} call · ${formatCallDuration(durationSeconds)}`, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }), isRead: true, delayMs: 3_200, eventType: 'call', callType: callScreen, callDurationSeconds: durationSeconds }, { callHistory: [record, ...callHistory].slice(0, 100) });
     }
     setCallScreen(null);
     setCallStartedAt(null);
@@ -851,15 +850,15 @@ export default function App() {
     notify('Group participant removed');
   };
   const updateSelected = (updates: Partial<Message>) => { if (selected) chat.updateMessage(selected.id, updates); };
-  const appendPhoneConversationItem = (message: Message) => {
+  const appendPhoneConversationItem = (message: Message, configUpdates: Partial<ChatState['config']> = {}) => {
     if (activePhoneChatId !== 'current') {
-      chat.updateConfig({ chatListEntries: chatListEntries.map(entry => entry.id === activePhoneChatId
+      chat.updateConfig({ ...configUpdates, chatListEntries: chatListEntries.map(entry => entry.id === activePhoneChatId
         ? { ...entry, preview: message.text, messages: [...(entry.messages ?? []), message] }
         : entry) });
       return;
     }
     const messages = [...chat.state.messages, message];
-    chat.setFullState({ ...chat.state, messages });
+    chat.setFullState({ ...chat.state, config: { ...chat.state.config, ...configUpdates }, messages });
     setSelectedId(message.id);
     setVisibleCount(messages.length);
   };
