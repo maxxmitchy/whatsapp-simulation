@@ -140,7 +140,7 @@ export default function VoiceRecorderControl({ disabled = false, onSend }: Props
     },
     onPointerMove: handlePointerMove,
     onPointerUp: handlePointerUp,
-    onPointerCancel: () => stopRecording(true),
+    onPointerCancel: () => { if (startingRef.current) gestureRef.current.released = true; else stopRecording(true); },
   };
 
   const discardPreview = () => {
