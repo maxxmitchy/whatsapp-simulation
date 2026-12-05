@@ -74,6 +74,26 @@ async function rollback(transaction: string): Promise<void> {
   await request(':rollback', { method: 'POST', body: JSON.stringify({ transaction }) }).catch(() => undefined);
 }
 
+// Bound transaction pressure from a single Node process. Firestore remains the
+// source of truth; this is admission control, not a local quota or counter.
+const MAX_IN_FLIGHT_RATE_LIMIT_TRANSACTIONS = 4;
+let inFlightRateLimitTransactions = 0;
+const rateLimitTransactionWaiters: Array<() => void> = [];
+
+async function acquireRateLimitTransactionSlot(): Promise<() => void> {
+  if (inFlightRateLimitTransactions >= MAX_IN_FLIGHT_RATE_LIMIT_TRANSACTIONS) {
+    await new Promise<void>(resolve => rateLimitTransactionWaiters.push(resolve));
+  }
+  inFlightRateLimitTransactions += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    inFlightRateLimitTransactions -= 1;
+    rateLimitTransactionWaiters.shift()?.();
+  };
+}
+
 /**
  * Atomically enforces a per-user rolling-window limit across API instances.
  * Fail closed when Firestore cannot be reached: callers must not silently
@@ -91,7 +111,9 @@ export async function consumeRateLimit(
     throw new Error('INVALID_RATE_LIMIT_ARGUMENTS');
   }
   const path = rateLimitPath(uid, scope);
-  for (let attempt = 0; attempt < 5; attempt += 1) {
+  const releaseSlot = await acquireRateLimitTransactionSlot();
+  try {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
     const transactionResult = await request<{ transaction: string }>(':beginTransaction', {
       method: 'POST', body: JSON.stringify({ options: { readWrite: {} } }),
     });
@@ -126,11 +148,16 @@ export async function consumeRateLimit(
       // ambiguous commit could consume quota twice if the server applied it.
       const transientReadFailure = !commitStarted && error instanceof TypeError;
       if ((status === 409 || status === 404 || transientReadFailure) && attempt < 4) {
-        await new Promise(resolve => setTimeout(resolve, 40 * (attempt + 1)));
+        // Back off more generously: simultaneous retries otherwise recreate the
+        // same burst that caused transient emulator/Firestore transport failures.
+        await new Promise(resolve => setTimeout(resolve, 100 * (2 ** attempt)));
         continue;
       }
       throw error;
     }
+    }
+    throw new Error('RATE_LIMIT_TRANSACTION_CONFLICT');
+  } finally {
+    releaseSlot();
   }
-  throw new Error('RATE_LIMIT_TRANSACTION_CONFLICT');
 }
