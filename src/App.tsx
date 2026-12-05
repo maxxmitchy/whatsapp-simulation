@@ -122,6 +122,14 @@ export default function App() {
   const [editorTab, setEditorTab] = useState<'messages' | 'people' | 'chat-list' | 'media' | 'export'>('messages');
   const [mobileEditorTabOpen, setMobileEditorTabOpen] = useState(false);
   const openEditorTab = (tab: typeof editorTab) => { setEditorTab(tab); setMobileEditorTabOpen(typeof window !== 'undefined' && window.matchMedia('(max-width: 650px)').matches); };
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mobileViewport = window.matchMedia('(max-width: 650px)');
+    const loadMobileEditorStyles = () => { if (mobileViewport.matches) void import('./mobileEditor.css'); };
+    loadMobileEditorStyles();
+    mobileViewport.addEventListener('change', loadMobileEditorStyles);
+    return () => mobileViewport.removeEventListener('change', loadMobileEditorStyles);
+  }, []);
   const [previewExpanded, setPreviewExpanded] = useState(false);
   useEffect(() => {
     if (view !== 'editor') {
