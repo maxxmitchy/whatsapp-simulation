@@ -1503,7 +1503,7 @@ test('renders the updated WhatsApp Android chat list structure', async ({ page }
   await expect(page.locator('.phone .wa-empty-state')).toContainText('No archived chats yet.');
 });
 
-test('editor tabs preserve all editing controls and keep the phone preview visible on mobile', async ({ page }) => {
+test('editor tabs keep editing controls unobstructed and place the phone preview after them on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await page.getByRole('button', { name: /New project/ }).click();
@@ -1523,7 +1523,7 @@ test('editor tabs preserve all editing controls and keep the phone preview visib
   await expect(page.locator('.export-actions').getByRole('button', { name: 'Export PNG' })).toBeVisible();
   await expect(page.locator('.phone')).toBeVisible();
   const preview = await page.locator('.preview-column').evaluate(element => getComputedStyle(element).position);
-  expect(preview).toBe('sticky');
+  expect(preview).toBe('static');
   await page.getByRole('tab', { name: 'Messages' }).click();
   await page.getByRole('button', { name: /Add a message/ }).click();
   await expect(page.locator('#message-text')).toBeVisible();
