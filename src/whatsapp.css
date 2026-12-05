@@ -147,3 +147,11 @@
 .background-video-toggle input{accent-color:var(--green)}
 
 .background-video-loading{display:block;margin:2px 0 10px;color:#8a641c;font-size:9px;line-height:1.45}
+
+
+/* In-phone attachment chooser and phone-scoped call screen. */
+.wa-home-head>div>button{display:grid;place-items:center;width:25px;height:25px;border:0;border-radius:50%;background:#ffffff1a;color:#fff}
+.wa-attachment-menu{position:absolute;z-index:8;left:10px;bottom:62px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:calc(100% - 20px);padding:9px;border:1px solid #e1e9e3;border-radius:14px;background:#fff;box-shadow:0 10px 28px #10251e30}
+.wa-attachment-menu button{display:grid;justify-items:center;gap:6px;min-height:58px;padding:8px 4px;border:0;border-radius:9px;background:#f4f8f5;color:#315441;font-size:9px;font-weight:700}
+.wa-attachment-menu button:active{background:#e5f2e9}
+.wa-call-overlay{border-radius:25px 25px 26px 26px;overflow:hidden}
