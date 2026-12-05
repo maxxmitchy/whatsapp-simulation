@@ -100,8 +100,8 @@ export const ChatStateSchema = z.object({
   const chatEntries = state.config.chatListEntries ?? [];
   const chatEntryIds = new Set<string>();
   chatEntries.forEach((entry, index) => {
-    if ((entry.unreadCount ?? 0) > (entry.messages?.length ?? 0)) {
-      context.addIssue({ code: 'custom', path: ['config', 'chatListEntries', index, 'unreadCount'], message: 'Unread count cannot exceed the number of messages in the chat.' });
+    if ((entry.unreadCount ?? 0) > (entry.messages ?? []).filter(message => message.sender === 'B').length) {
+      context.addIssue({ code: 'custom', path: ['config', 'chatListEntries', index, 'unreadCount'], message: 'Unread count cannot exceed the number of received messages in the chat.' });
     }
     if (chatEntryIds.has(entry.id)) {
       context.addIssue({
