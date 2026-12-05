@@ -57,6 +57,9 @@ const messageSchema = z.object({
   isRead: z.boolean(),
   delayMs: z.number().int().min(0).max(60_000),
   reaction: z.string().max(32).optional(),
+  eventType: z.literal('call').optional(),
+  callType: z.enum(['voice', 'video']).optional(),
+  callDurationSeconds: z.number().int().min(0).max(86_400).optional(),
   sceneBreakAfter: z.boolean().optional(),
   sceneTransitionMs: z.number().int().min(500).max(5_000).optional(),
 });
