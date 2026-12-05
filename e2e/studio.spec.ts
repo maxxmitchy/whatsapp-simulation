@@ -1335,3 +1335,59 @@ test('records, previews and sends a WhatsApp voice note from the mobile composer
   expect(bubbleBounds!.x).toBeGreaterThanOrEqual(phoneBounds!.x);
   expect(bubbleBounds!.x + bubbleBounds!.width).toBeLessThanOrEqual(phoneBounds!.x + phoneBounds!.width);
 });
+
+
+test('supports slide-to-cancel and swipe-to-lock voice recording gestures', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) },
+    });
+    class MockMediaRecorder {
+      state = 'inactive';
+      mimeType = 'audio/webm';
+      ondataavailable: ((event: { data: Blob }) => void) | null = null;
+      onstop: (() => void) | null = null;
+      static isTypeSupported() { return true; }
+      constructor(_stream: unknown, _options?: unknown) {}
+      start() { this.state = 'recording'; }
+      stop() {
+        this.state = 'inactive';
+        this.ondataavailable?.({ data: new Blob(['simulated voice recording'], { type: 'audio/webm' }) });
+        this.onstop?.();
+      }
+    }
+    Object.defineProperty(window, 'MediaRecorder', { configurable: true, value: MockMediaRecorder });
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  const mic = page.getByRole('button', { name: 'Hold to record voice message' });
+  let bounds = await mic.boundingBox();
+  expect(bounds).not.toBeNull();
+  await page.mouse.move(bounds!.x + bounds!.width / 2, bounds!.y + bounds!.height / 2);
+  await page.mouse.down();
+  await expect(page.locator('.wa-recording-bar')).toBeVisible();
+  await page.mouse.move(bounds!.x - 100, bounds!.y + bounds!.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.locator('.wa-recording-bar')).toHaveCount(0);
+  await expect(page.locator('.wa-record-preview')).toHaveCount(0);
+
+  bounds = await page.getByRole('button', { name: 'Hold to record voice message' }).boundingBox();
+  expect(bounds).not.toBeNull();
+  await page.mouse.move(bounds!.x + bounds!.width / 2, bounds!.y + bounds!.height / 2);
+  await page.mouse.down();
+  await expect(page.locator('.wa-recording-bar')).toBeVisible();
+  await page.mouse.move(bounds!.x + bounds!.width / 2, bounds!.y - 90, { steps: 4 });
+  await expect(page.locator('.wa-recording-bar')).toContainText('Recording locked');
+  await page.mouse.up();
+  await expect(page.locator('.wa-recording-bar')).toBeVisible();
+  await page.getByRole('button', { name: 'Stop recording' }).click();
+  await expect(page.locator('.wa-record-preview')).toBeVisible();
+  await page.getByRole('button', { name: 'Discard voice note' }).click();
+  await expect(page.locator('.wa-record-preview')).toHaveCount(0);
+  await expect(page.locator('.phone .wa-voice-note')).toHaveCount(0);
+});
