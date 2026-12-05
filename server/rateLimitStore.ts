@@ -76,7 +76,9 @@ async function rollback(transaction: string): Promise<void> {
 
 // Bound transaction pressure from a single Node process. Firestore remains the
 // source of truth; this is admission control, not a local quota or counter.
-// Emulator-only adapter: the REST emulator does not reliably support transactional reads.\n// Production continues to use Firestore transactions across all instances.\n
+// Emulator-only adapter: the REST emulator does not reliably support transactional reads.
+// Production continues to use Firestore transactions across all instances.
+
 const emulatorRateLimitLocks = new Map<string, Promise<void>>();
 
 function isRateLimitEmulatorTest(): boolean {
@@ -127,7 +129,8 @@ async function consumeRateLimitInEmulator(path: string, limit: number, windowMs:
   }
   throw new Error('RATE_LIMIT_EMULATOR_CONFLICT');
 }
-\nconst MAX_IN_FLIGHT_RATE_LIMIT_TRANSACTIONS = 1;
+
+const MAX_IN_FLIGHT_RATE_LIMIT_TRANSACTIONS = 1;
 let inFlightRateLimitTransactions = 0;
 const rateLimitTransactionWaiters: Array<() => void> = [];
 
@@ -164,7 +167,10 @@ export async function consumeRateLimit(
       !Number.isSafeInteger(windowMs) || windowMs < 1 || !Number.isSafeInteger(now) || now < 1) {
     throw new Error('INVALID_RATE_LIMIT_ARGUMENTS');
   }
-  const path = rateLimitPath(uid, scope);\n  if (isRateLimitEmulatorTest()) {\n    return withRateLimitEmulatorLock(uid + ':' + scope, () => consumeRateLimitInEmulator(path, limit, windowMs, now));\n  }
+  const path = rateLimitPath(uid, scope);
+  if (isRateLimitEmulatorTest()) {
+    return withRateLimitEmulatorLock(uid + ':' + scope, () => consumeRateLimitInEmulator(path, limit, windowMs, now));
+  }
   const releaseSlot = await acquireRateLimitTransactionSlot();
   try {
     for (let attempt = 0; attempt < 5; attempt += 1) {
