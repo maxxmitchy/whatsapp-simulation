@@ -168,3 +168,30 @@
  .message-media-thumb{display:block;width:46px;height:38px;margin-top:5px;overflow:hidden;border-radius:6px;border:1px solid #dce6df;background:#f2f6f3;color:#718078;font-size:8px;line-height:38px;text-align:center}.message-media-thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .message-media-editor{padding:10px;border:1px solid #e3eae5;border-radius:10px;background:#f8faf8}.message-media-preview{width:100%;max-width:180px;height:110px;display:grid;place-items:center;overflow:hidden;border-radius:8px;background:#eef3ef;color:#718078;font-size:10px}.message-media-preview img{width:100%;height:100%;object-fit:contain}.message-media-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}.message-media-actions .btn{font-size:10px;padding:7px 9px}
 .chat-event-bubble{width:max-content;max-width:86%;margin:7px auto;padding:7px 10px;border-radius:9px;background:#ffffffd9;color:#627067;text-align:center;font-size:9px;box-shadow:0 1px 2px #0000000d}.chat-event-content{display:flex;align-items:center;justify-content:center;gap:6px}.chat-event-bubble>small{display:flex;align-items:center;justify-content:center;gap:3px;margin-top:4px;font-size:7px;color:#87918b}
+
+
+/* WhatsApp voice-note bubble: compact player, sender avatar, waveform and playback speed. */
+.wa-voice-note{width:min(100%,248px);min-width:0;padding:8px 9px 6px;border-radius:9px;box-shadow:0 1px 1px #17251e12;color:#25332b}
+.wa-voice-note.mine{background:#d9fdd3;border-top-right-radius:3px}
+.wa-voice-note.theirs{background:#fff;border-top-left-radius:3px}
+.wa-voice-note audio{display:none}
+.wa-voice-main{display:flex;align-items:center;gap:7px;min-width:0}
+.wa-voice-play{width:29px;height:29px;flex:0 0 29px;border:0;border-radius:50%;background:transparent;color:#66736d;display:grid;place-items:center;padding:0}
+.wa-voice-play svg{width:20px;height:20px;stroke-width:1.7}
+.wa-voice-track{flex:1;min-width:0;display:grid;gap:3px}
+.wa-voice-waveform{height:30px;display:flex;align-items:center;justify-content:space-between;gap:1.5px;position:relative;min-width:0;cursor:pointer;overflow:hidden}
+.wa-voice-waveform i{display:block;flex:1;min-width:1px;max-width:3px;border-radius:3px;background:#68756e;transition:opacity .12s}
+.wa-voice-progress-dot{position:absolute;top:50%;width:7px;height:7px;border-radius:50%;background:#28a9e8;transform:translate(-50%,-50%);box-shadow:0 0 0 1px #ffffffaa;pointer-events:none}
+.wa-voice-meta{display:flex;justify-content:space-between;align-items:center;gap:5px;color:#647169;font-size:8px;line-height:1}
+.wa-voice-meta>span:last-child{display:flex;align-items:center;gap:2px;white-space:nowrap}
+.wa-voice-read{color:#34a9df}
+.wa-voice-avatar{width:31px;height:31px;flex:0 0 31px;position:relative;border-radius:50%;display:grid;place-items:center;overflow:visible;color:#43554a;font-size:8px;font-weight:800}
+.wa-voice-avatar>img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.wa-voice-mic{position:absolute;right:-2px;bottom:-3px;width:12px;height:12px;padding:1px;border-radius:7px;background:#fff;color:#168b64;stroke-width:2}
+.wa-voice-speed{border:0;border-radius:14px;background:#64716a;color:#fff;font-size:8px;font-weight:800;padding:4px 6px;min-width:27px}
+.wa-voice-transcript{margin:6px 2px 0;padding-top:5px;border-top:1px solid #64716a20}
+.wa-voice-transcript button{border:0;background:transparent;padding:0;color:#168b64;font-size:8px;font-weight:700}
+.wa-voice-transcript p{margin:5px 0 1px;color:#4b5a50;font-size:9px;line-height:1.4;white-space:pre-wrap}
+.chat-bubble:has(.wa-voice-note){padding:0;background:transparent;box-shadow:none;max-width:88%}
+.chat-bubble:has(.wa-voice-note)>small{display:none}
+@media(max-width:650px){.wa-voice-note{width:min(100%,238px);padding:7px 8px 6px}.wa-voice-waveform{height:27px}.wa-voice-avatar{width:28px;height:28px;flex-basis:28px}}
