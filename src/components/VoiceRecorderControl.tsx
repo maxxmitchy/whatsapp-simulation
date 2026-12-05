@@ -123,6 +123,16 @@ export default function VoiceRecorderControl({ disabled = false, onSend }: Props
     if (mode === 'recording') stopRecording(cancelArmed);
   };
 
+  const gestureHandlers = {
+    onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => {
+      event.currentTarget.setPointerCapture(event.pointerId);
+      void startRecording(event);
+    },
+    onPointerMove: handlePointerMove,
+    onPointerUp: handlePointerUp,
+    onPointerCancel: () => stopRecording(true),
+  };
+
   const discardPreview = () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl('');
@@ -144,7 +154,7 @@ export default function VoiceRecorderControl({ disabled = false, onSend }: Props
   };
 
   if (mode === 'preview' || mode === 'saving') return (
-    <div className="wa-record-preview" aria-label="Voice message preview">
+    <div className="wa-record-control" {...gestureHandlers}><div className="wa-record-preview" aria-label="Voice message preview">
       <audio ref={audioRef} src={previewUrl} onEnded={() => setPreviewPlaying(false)}/>
       <div className="wa-record-preview-top"><span>{formatTime(seconds)}</span><div className="wa-record-preview-wave">{Array.from({length:36},(_,i)=><i key={i} style={{height:`${5+Math.round(Math.abs(Math.sin((i+2)*8.1)*Math.cos(i*2.7))*21)}px`}}/>)}</div></div>
       <div className="wa-record-preview-actions">
@@ -157,21 +167,21 @@ export default function VoiceRecorderControl({ disabled = false, onSend }: Props
         }}>{previewPlaying ? <Pause size={17}/> : <Square size={15} fill="currentColor"/>}</button>
         <button type="button" className="wa-record-send" aria-label="Send voice note" onClick={() => void sendPreview()} disabled={mode === 'saving'}>{mode === 'saving' ? '…' : <Send size={18} fill="currentColor"/>}</button>
       </div>
-    </div>
+    </div></div>
   );
 
   if (mode === 'recording' || mode === 'locked') return (
-    <div className={`wa-recording-bar ${cancelArmed ? 'cancel-armed' : ''}`}>
+    <div className="wa-record-control" {...gestureHandlers}><div className={`wa-recording-bar ${cancelArmed ? 'cancel-armed' : ''}`}>
       <span className="wa-recording-indicator"><Mic size={17}/></span>
       <b>{formatTime(seconds)}</b>
       {mode === 'recording' ? <span className="wa-recording-hint">{cancelArmed ? 'Release to cancel' : '‹ Slide to cancel'}</span> : <span className="wa-recording-hint">Recording locked</span>}
       {mode === 'recording' ? <button type="button" className="wa-record-lock" aria-label="Lock recording" onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()} onClick={() => setMode('locked')}><Lock size={17}/><ArrowUp size={13}/></button> : <button type="button" className="wa-record-stop" aria-label="Stop recording" onClick={() => stopRecording(false)}><Square size={15} fill="currentColor"/></button>}
       {mode === 'locked' && <button type="button" className="wa-record-cancel" aria-label="Cancel recording" onClick={() => stopRecording(true)}><Trash2 size={16}/></button>}
-      <button type="button" className="wa-record-hidden-stop" aria-hidden="true" tabIndex={-1} onPointerUp={handlePointerUp}/>
-    </div>
+      <button type="button" className="wa-record-hidden-stop" aria-hidden="true" tabIndex={-1}/>
+    </div></div>
   );
 
-  return <div className="wa-record-control" onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); void startRecording(event); }} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={() => stopRecording(true)}>
+  return <div className="wa-record-control" {...gestureHandlers}>
     {error && <span className="wa-record-error" role="status">{error}</span>}
     <button type="button" className="chat-mic-button wa-hold-mic" aria-label="Hold to record voice message" title="Hold to record voice message" disabled={disabled}
       onContextMenu={event => event.preventDefault()}>
