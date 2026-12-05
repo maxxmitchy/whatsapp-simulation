@@ -1370,7 +1370,6 @@ test('records, previews and sends a WhatsApp voice note from the mobile composer
 
 test('supports slide-to-cancel and swipe-to-lock voice recording gestures', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
@@ -1517,7 +1516,7 @@ test('editor tabs keep editing controls unobstructed and place the phone preview
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
   await expect(page.locator('.phone')).toBeVisible();
-  const previewToggle = page.getByRole('button', { name: 'Expand preview' });
+  const previewToggle = page.getByRole('button', { name: 'Expand phone' });
   await expect(previewToggle).toHaveAttribute('aria-expanded', 'false');
   await previewToggle.click();
   await expect(page.getByRole('button', { name: 'Collapse phone' })).toHaveAttribute('aria-expanded', 'true');
