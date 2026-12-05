@@ -595,7 +595,14 @@ test('attaches an image from the device picker without requiring cloud sign-in',
 
   await expect(page.locator('.phone .chat-image')).toBeVisible();
   await expect(page.locator('.phone .chat-image')).toHaveAttribute('src', /^data:image\/png;base64,/);
-  await expect(page.locator('.message-list .message').filter({ hasText: 'Image' })).toBeVisible();
+  const imageTimelineItem = page.locator('.message-list .message').filter({ hasText: 'Image' });
+  await expect(imageTimelineItem).toBeVisible();
+  await expect(imageTimelineItem.locator('.message-media-thumb img')).toBeVisible();
+  await imageTimelineItem.click();
+  await expect(page.getByText('IMAGE ATTACHMENT')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Replace image' })).toBeVisible();
+  await page.getByRole('button', { name: 'Remove image' }).click();
+  await expect(page.locator('.phone .chat-image')).toHaveCount(0);
 });
 
 
