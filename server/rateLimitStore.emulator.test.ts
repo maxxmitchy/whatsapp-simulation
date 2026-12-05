@@ -12,7 +12,7 @@ test('Firestore rate limits are atomic across concurrent callers and isolated by
   process.env.NODE_ENV = 'test';
   const uid = 'rate-limit-emulator-' + randomUUID();
   const base = process.env.FIRESTORE_EMULATOR_HOST.startsWith('http://') ? process.env.FIRESTORE_EMULATOR_HOST : 'http://' + process.env.FIRESTORE_EMULATOR_HOST;
-  const docs = base.replace(/\\/+$/, '') + '/v1/projects/' + process.env.FIREBASE_PROJECT_ID + '/databases/(default)/documents';
+  const docs = base.replace(/\/+$/, '') + '/v1/projects/' + process.env.FIREBASE_PROJECT_ID + '/databases/(default)/documents';
   const remove = async (scope: string) => fetch(docs + '/users/' + uid + '/private/apiRateLimit_' + scope, { method: 'DELETE' }).catch(() => undefined);
   try {
     const now = Date.now();

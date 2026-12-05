@@ -16,7 +16,7 @@ function baseUrl(): string {
   const base = process.env.FIRESTORE_EMULATOR_HOST
     ? (process.env.FIRESTORE_EMULATOR_HOST.startsWith('http://') ? process.env.FIRESTORE_EMULATOR_HOST : 'http://' + process.env.FIRESTORE_EMULATOR_HOST)
     : 'https://firestore.googleapis.com';
-  return base.replace(/\\/+$/, '') + '/v1/projects/' + encodeURIComponent(projectId()) + '/databases/(default)/documents';
+  return base.replace(/\/+$/, '') + '/v1/projects/' + encodeURIComponent(projectId()) + '/databases/(default)/documents';
 }
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (process.env.NODE_ENV === 'production' && process.env.FIRESTORE_EMULATOR_HOST) {
