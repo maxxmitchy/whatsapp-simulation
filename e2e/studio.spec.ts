@@ -1402,7 +1402,7 @@ test('supports slide-to-cancel and swipe-to-lock voice recording gestures', asyn
   await page.getByRole('button', { name: /New project/ }).click();
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await page.getByRole('button', { name: 'Expand phone' }).click();
+  await expect(page.getByRole('button', { name: 'Collapse phone' })).toBeVisible();
 
   const mic = page.getByRole('button', { name: 'Hold to record voice message' });
   await mic.scrollIntoViewIfNeeded();
