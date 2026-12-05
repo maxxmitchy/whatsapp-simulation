@@ -1554,11 +1554,19 @@ test('editor tabs open as dismissible mobile sheets while keeping the phone prev
     expect(sheetBox!.y).toBeGreaterThan(0);
     await page.getByRole('button', { name: 'Close editor tab' }).click();
     await expect(page.locator('.editor-tab-backdrop')).toHaveCount(0);
+    await expect(sheet).toBeHidden();
     await expect(page.locator('.phone')).toBeVisible();
   }
 
+  // Switching tabs while a sheet is open replaces its content without leaving
+  // the previous sheet mounted or trapping the preview behind it.
   await page.getByRole('tab', { name: 'Messages' }).click();
+  await expect(page.locator('.editor-layout .messages-panel')).toBeVisible();
+  await page.getByRole('tab', { name: 'People' }).click();
+  await expect(page.locator('.editor-layout .right-panel')).toBeVisible();
+  await expect(page.locator('.editor-layout .messages-panel')).toBeHidden();
   await page.getByRole('button', { name: 'Close editor tab' }).click();
+  await expect(page.locator('.editor-layout .right-panel')).toBeHidden();
   await expect(page.locator('.phone-stage')).toBeVisible();
 
   // Backup and all rendered formats have one home: the Export tab.
@@ -1584,6 +1592,18 @@ test('editor tabs open as dismissible mobile sheets while keeping the phone prev
   const modalLayer = await page.locator('.modal-backdrop').evaluate(el => Number(getComputedStyle(el).zIndex));
   const sheetLayer = await page.locator('.right-panel').evaluate(el => Number(getComputedStyle(el).zIndex));
   expect(modalLayer).toBeGreaterThan(sheetLayer);
+  const dialogIsTopmost = await authDialog.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    const top = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    return Boolean(top && (top === el || el.contains(top)));
+  });
+  expect(dialogIsTopmost).toBe(true);
+  const dialogBox = await authDialog.boundingBox();
+  expect(dialogBox).not.toBeNull();
+  expect(dialogBox!.x).toBeGreaterThanOrEqual(0);
+  expect(dialogBox!.y).toBeGreaterThanOrEqual(0);
+  expect(dialogBox!.x + dialogBox!.width).toBeLessThanOrEqual(390);
+  expect(dialogBox!.y + dialogBox!.height).toBeLessThanOrEqual(844);
   await page.locator('.auth-modal .modal-close').click();
   await expect(authDialog).toHaveCount(0);
   await expect(page.locator('.right-panel')).toBeVisible();
