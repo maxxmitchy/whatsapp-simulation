@@ -48,6 +48,11 @@ const messageSchema = z.object({
   imageUrl: z.string().max(5_000_000).optional(),
   videoUrl: z.string().max(5_000_000).optional(),
   audioUrl: z.string().max(5_000_000).optional(),
+  messageType: z.literal('voice_note').optional(),
+  audioMimeType: z.enum(['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/wav', 'audio/aac']).optional(),
+  audioWaveform: z.array(z.number().int().min(1).max(32)).max(80).optional(),
+  audioTranscript: z.string().max(5_000).optional(),
+  audioPlayed: z.boolean().optional(),
   fileUrl: z.string().max(2_000_000).refine(
     value => value.startsWith('users/') || value.startsWith('https://') || value.startsWith('data:application/pdf;base64,'),
     'PDF attachments must use an owner-scoped key or a safe HTTPS/PDF data URL.',
@@ -66,6 +71,13 @@ const messageSchema = z.object({
   callDisplayMode: z.enum(['calling', 'ringing', 'duration']).optional(),
   sceneBreakAfter: z.boolean().optional(),
   sceneTransitionMs: z.number().int().min(500).max(5_000).optional(),
+}).superRefine((message, context) => {
+  if (message.messageType === 'voice_note' && !message.audioUrl) {
+    context.addIssue({ code: 'custom', path: ['audioUrl'], message: 'Voice-note messages require an audio asset.' });
+  }
+  if ((message.audioMimeType || message.audioWaveform || message.audioTranscript !== undefined || message.audioPlayed !== undefined) && !message.audioUrl) {
+    context.addIssue({ code: 'custom', path: ['audioUrl'], message: 'Voice-note metadata requires an audio asset.' });
+  }
 });
 
 export const ChatStateSchema = z.object({
