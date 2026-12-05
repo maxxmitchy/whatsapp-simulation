@@ -1581,7 +1581,7 @@ export default function App() {
   const formatCallDuration = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   const chatListMaxChats = Math.max(1, Math.min(12, chat.state.config.chatListMaxChats ?? 12));
   const phoneChatItems = [
-    { id: 'current', kind: 'current' as const, groupName: isGroupChat ? groupName : '', person: personB, participantCount: groupMembers.length + 2, preview: chat.state.config.chatListPreview?.trim() || chat.state.messages.at(-1)?.text || 'Tap to open this conversation', time: chat.state.messages.at(-1)?.timestamp || 'Now', unreadCount: chat.state.messages.filter(message => message.sender === 'B' && !message.isRead).length, active: activePhoneChatId === 'current' },
+    { id: 'current', kind: 'current' as const, groupName: isGroupChat ? groupName : '', person: personB, participantCount: groupMembers.length + 2, preview: chat.state.config.chatListPreview?.trim() || (chat.state.messages.at(-1)?.audioUrl ? 'Voice message' : chat.state.messages.at(-1)?.text) || 'Tap to open this conversation', time: chat.state.messages.at(-1)?.timestamp || 'Now', unreadCount: chat.state.messages.filter(message => message.sender === 'B' && !message.isRead).length, active: activePhoneChatId === 'current' },
     ...chatListEntries.map(entry => ({
       id: entry.id,
       kind: 'configured' as const,
@@ -1595,7 +1595,7 @@ export default function App() {
     })),
     ...projects.filter(project => project.id !== activeId).map(project => {
       const members = project.state.config.groupMembers ?? [];
-      return { id: project.id, kind: 'project' as const, groupName: (project.state.config.isGroupChat ?? members.length > 0) ? project.state.config.groupName?.trim() || 'Group chat' : '', person: project.state.config.personB, participantCount: members.length + 2, preview: project.state.config.chatListPreview?.trim() || project.state.messages.at(-1)?.text || project.title, time: project.state.messages.at(-1)?.timestamp || dateLabel(project.updatedAt), unreadCount: project.state.messages.filter(message => message.sender === 'B' && !message.isRead).length, active: false };
+      return { id: project.id, kind: 'project' as const, groupName: (project.state.config.isGroupChat ?? members.length > 0) ? project.state.config.groupName?.trim() || 'Group chat' : '', person: project.state.config.personB, participantCount: members.length + 2, preview: project.state.config.chatListPreview?.trim() || (project.state.messages.at(-1)?.audioUrl ? 'Voice message' : project.state.messages.at(-1)?.text) || project.title, time: project.state.messages.at(-1)?.timestamp || dateLabel(project.updatedAt), unreadCount: project.state.messages.filter(message => message.sender === 'B' && !message.isRead).length, active: false };
     }),
   ].filter(item => chatFilter !== 'Groups' || Boolean(item.groupName))
     .filter(item => chatFilter !== 'Unread' || item.unreadCount > 0)
