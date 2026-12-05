@@ -1369,6 +1369,7 @@ test('records, previews and sends a WhatsApp voice note from the mobile composer
 
 test('supports slide-to-cancel and swipe-to-lock voice recording gestures', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
@@ -1397,6 +1398,8 @@ test('supports slide-to-cancel and swipe-to-lock voice recording gestures', asyn
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
   const mic = page.getByRole('button', { name: 'Hold to record voice message' });
+  await mic.scrollIntoViewIfNeeded();
+  await mic.hover();
   let bounds = await mic.boundingBox();
   expect(bounds).not.toBeNull();
   await page.mouse.move(bounds!.x + bounds!.width / 2, bounds!.y + bounds!.height / 2);
@@ -1511,6 +1514,12 @@ test('editor tabs keep editing controls unobstructed and place the phone preview
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
   await expect(page.locator('.phone')).toBeVisible();
+  const previewToggle = page.getByRole('button', { name: 'Expand preview' });
+  await expect(previewToggle).toHaveAttribute('aria-expanded', 'false');
+  await previewToggle.click();
+  await expect(page.getByRole('button', { name: 'Collapse preview' })).toHaveAttribute('aria-expanded', 'true');
+  await page.getByRole('button', { name: 'Collapse preview' }).click();
+  await expect(page.getByRole('button', { name: 'Expand preview' })).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByRole('tab', { name: 'Messages' })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('tab', { name: 'People' }).click();
   await expect(page.getByLabel('Participant A name')).toBeVisible();
@@ -1527,5 +1536,7 @@ test('editor tabs keep editing controls unobstructed and place the phone preview
   await page.getByRole('tab', { name: 'Messages' }).click();
   await page.getByRole('button', { name: /Add a message/ }).click();
   await expect(page.locator('#message-text')).toBeVisible();
+  await page.locator('.preview-label').scrollIntoViewIfNeeded();
+  await expect(page.getByRole('button', { name: 'Collapse preview' })).toHaveAttribute('aria-expanded', 'true');
 });
 
