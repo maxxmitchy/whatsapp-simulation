@@ -23,25 +23,6 @@
   .editor-layout{grid-template-columns:minmax(0,1fr) 320px}
 }
 
-/* The phone preview stays compact while editing, then expands as the editor scrolls away. */
-.preview-label{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.preview-label-actions{display:flex;align-items:center;gap:9px}
-.preview-toggle{border:1px solid #dce5de;border-radius:999px;background:#fff;color:#176c4e;padding:7px 11px;font-size:10px;font-weight:750;white-space:nowrap}
-.preview-toggle:focus-visible{outline:2px solid #75b99a;outline-offset:2px}
-.preview-column .phone-stage{overflow:hidden;transition:max-height .36s ease,opacity .28s ease,padding .36s ease}
-@media(max-width:650px){
-  .editor-layout>.preview-column.preview-collapsed{padding-top:2px}
-  .preview-column.preview-collapsed .phone-stage{max-height:94px;opacity:.96;padding:5px 8px}
-  .preview-column.preview-collapsed .phone-stage .phone{height:76px;min-height:76px;width:100%;max-width:100%;aspect-ratio:auto;border-radius:14px;pointer-events:none}
-  .preview-column.preview-collapsed .preview-controls,
-  .preview-column.preview-collapsed .preview-foot{display:none}
-  .preview-column.preview-expanded .phone-stage{max-height:1200px;opacity:1}
-  .preview-column.preview-expanded .phone-stage .phone{height:min(42svh,390px);min-height:0;aspect-ratio:265/535;pointer-events:auto}
-}
-@media(prefers-reduced-motion:reduce){
-  .preview-column .phone-stage{transition:none}
-}
-
 @media(max-width:650px){
   .editor-tabs{position:sticky;top:58px;z-index:12;gap:3px;margin:0 0 9px;padding:4px;border-radius:10px}
   .editor-tabs button{min-width:0;flex:1 0 auto;min-height:45px;padding:7px 9px;font-size:9px;gap:5px}
@@ -49,7 +30,6 @@
   /* Mobile editing gets the full viewport: controls come first, preview follows below. */
   .editor-layout>.messages-panel,.editor-layout>.right-panel{order:1;position:relative;z-index:auto;width:100%}
   .editor-layout>.preview-column{order:2;position:static;z-index:auto;width:100%;padding:7px 0 0;background:transparent}
-  .editor-layout>.preview-column .preview-label{position:sticky;top:0;z-index:2;padding:8px 6px;background:var(--surface,#f5f7f5)}
   .editor-layout>.preview-column .phone-stage{min-height:0}
   .preview-label{padding:0 3px 7px}
   .phone-stage{min-height:0;padding:8px}
