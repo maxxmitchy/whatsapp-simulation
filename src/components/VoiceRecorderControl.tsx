@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUp, Mic, Pause, Send, Square, Trash2, Lock } from 'lucide-react';
+import { extractAudioWaveform } from '../lib/audioWaveform';
 
 type Props = {
   disabled?: boolean;
-  onSend: (blob: Blob, durationSeconds: number) => Promise<void>;
+  onSend: (blob: Blob, durationSeconds: number, waveform: number[]) => Promise<void>;
 };
 
 type Mode = 'idle' | 'recording' | 'locked' | 'preview' | 'saving';
@@ -13,6 +14,7 @@ const formatTime = (seconds: number) => `${Math.floor(seconds / 60)}:${String(se
 export default function VoiceRecorderControl({ disabled = false, onSend }: Props) {
   const [mode, setMode] = useState<Mode>('idle');
   const [seconds, setSeconds] = useState(0);
+  const [previewWaveform, setPreviewWaveform] = useState<number[]>([]);
   const [previewUrl, setPreviewUrl] = useState('');
   const [previewPlaying, setPreviewPlaying] = useState(false);
   const [cancelArmed, setCancelArmed] = useState(false);
@@ -22,7 +24,6 @@ export default function VoiceRecorderControl({ disabled = false, onSend }: Props
   const chunksRef = useRef<BlobPart[]>([]);
   const blobRef = useRef<Blob | null>(null);
   const startedAtRef = useRef(0);
-  const durationRef = useRef(0);
   const timerRef = useRef<number | null>(null);
   const gestureRef = useRef({ x: 0, y: 0 });
   const cancelRef = useRef(false);
@@ -72,10 +73,9 @@ export default function VoiceRecorderControl({ disabled = false, onSend }: Props
       recorderRef.current = recorder;
       chunksRef.current = [];
       startedAtRef.current = Date.now();
-      durationRef.current = 0;
       recorder.ondataavailable = event => { if (event.data.size) chunksRef.current.push(event.data); };
       recorder.onerror = () => { cleanupStream(); recorderRef.current = null; setMode('idle'); setError('Recording failed. Please try again.'); };
-      recorder.onstop = () => {
+      recorder.onstop = async () => {
         cleanupStream();
         recorderRef.current = null;
         const chunks = chunksRef.current;
@@ -88,6 +88,7 @@ export default function VoiceRecorderControl({ disabled = false, onSend }: Props
         blobRef.current = blob;
         const url = URL.createObjectURL(blob);
         setPreviewUrl(url);
+        setPreviewWaveform(await extractAudioWaveform(blob, 40));
         setSeconds(Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000)));
         setMode('preview');
       };
@@ -96,7 +97,6 @@ export default function VoiceRecorderControl({ disabled = false, onSend }: Props
       setSeconds(0);
       timerRef.current = window.setInterval(() => {
         const elapsed = Math.floor((Date.now() - startedAtRef.current) / 1000);
-        durationRef.current = elapsed;
         setSeconds(elapsed);
       }, 200);
     } catch (cause) {
@@ -145,7 +145,7 @@ export default function VoiceRecorderControl({ disabled = false, onSend }: Props
     if (!blobRef.current) return;
     setMode('saving');
     try {
-      await onSend(blobRef.current, seconds);
+      await onSend(blobRef.current, seconds, previewWaveform);
       discardPreview();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The voice note could not be sent.');
@@ -156,7 +156,7 @@ export default function VoiceRecorderControl({ disabled = false, onSend }: Props
   if (mode === 'preview' || mode === 'saving') return (
     <div className="wa-record-control" {...gestureHandlers}>{error && <span className="wa-record-error" role="status">{error}</span>}<div className="wa-record-preview" aria-label="Voice message preview">
       <audio ref={audioRef} src={previewUrl} onEnded={() => setPreviewPlaying(false)}/>
-      <div className="wa-record-preview-top"><span>{formatTime(seconds)}</span><div className="wa-record-preview-wave">{Array.from({length:36},(_,i)=><i key={i} style={{height:`${5+Math.round(Math.abs(Math.sin((i+2)*8.1)*Math.cos(i*2.7))*21)}px`}}/>)}</div></div>
+      <div className="wa-record-preview-top"><span>{formatTime(seconds)}</span><div className="wa-record-preview-wave">{previewWaveform.map((height, index) => <i key={index} style={{height:`${Math.max(3, Math.min(32, height))}px`}}/>)}</div></div>
       <div className="wa-record-preview-actions">
         <button type="button" className="wa-record-discard" aria-label="Discard voice note" onClick={discardPreview} disabled={mode === 'saving'}><Trash2 size={18}/></button>
         <button type="button" className="wa-record-preview-play" aria-label={previewPlaying ? 'Pause preview' : 'Play preview'} onClick={() => {
