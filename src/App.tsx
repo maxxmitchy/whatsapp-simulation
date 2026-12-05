@@ -922,7 +922,7 @@ export default function App() {
     setUploadBusy(true);
     try {
       const mimeType = (blob.type.split(';')[0] || 'audio/webm') as Message['audioMimeType'];
-      const extension = mimeType === 'audio/ogg' ? 'ogg' : mimeType === 'audio/mp4' ? 'm4a' : 'webm';
+      const extension = ({ 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/aac': 'aac' } as const)[mimeType ?? 'audio/webm'];
       const file = new File([blob], 'voice-note-' + Date.now() + '.' + extension, { type: mimeType });
       const audioUrl = firebaseSession ? await uploadMediaToR2(file, firebaseSession) : await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
