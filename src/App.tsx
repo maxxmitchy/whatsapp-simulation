@@ -1439,7 +1439,7 @@ export default function App() {
     .filter(item => (item.groupName + ' ' + item.person.name + ' ' + item.preview).toLowerCase().includes(phoneSearch.toLowerCase()))
     .slice(0, chatListMaxChats);
   const activePhoneChatEntry = chatListEntries.find(entry => entry.id === activePhoneChatId);
-  const phoneConversationName = activePhoneChatEntry?.name ?? personB.name;
+  const phoneConversationName = activePhoneChatEntry?.name ?? (isGroupChat ? groupName : personB.name);
   const phoneConversationIsGroup = activePhoneChatEntry?.isGroup ?? isGroupChat;
   const phoneConversationParticipantCount = activePhoneChatEntry?.isGroup ? 3 : groupMembers.length + 2;
 

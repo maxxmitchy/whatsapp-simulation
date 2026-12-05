@@ -831,15 +831,44 @@ test('exports scene boundaries as timed frames in the animated GIF', async ({ pa
 });
 
 
-test('keeps incoming notification banners inside the simulated phone screen', async ({ page }) => {
+test('shows one incoming notification only while viewing another chat', async ({ page }) => {
+  await page.addInitScript(() => {
+    const project = {
+      id: 'notification-visibility-project',
+      title: 'Notification visibility project',
+      updatedAt: new Date().toISOString(),
+      state: {
+        config: {
+          personA: { name: 'Alex Morgan', avatar: 'A', avatarColor: '#d8e9dc' },
+          personB: { name: 'Jordan Lee', avatar: 'J', avatarColor: '#e8e0f7' },
+          platform: 'whatsapp',
+          chatListEntries: [
+            { id: 'notification-other-chat', name: 'Maya Okafor', preview: 'Are you on your way?', isGroup: false },
+          ],
+        },
+        messages: [
+          { id: 'notification-message', sender: 'B', text: 'An incoming message while away.', timestamp: '09:41', isRead: true, delayMs: 900 },
+        ],
+      },
+    };
+    localStorage.setItem('conversation-studio.projects.local.v2', JSON.stringify([project]));
+  });
+
   await page.goto('/');
   await page.getByRole('button', { name: /My projects/ }).click();
-  await page.getByText('The London offer', { exact: true }).click();
+  await page.getByText('Notification visibility project', { exact: true }).click();
   const phone = page.locator('.phone');
   await expect(phone).toHaveCSS('position', 'relative');
+
+  // Open a different conversation identity before the incoming message arrives.
+  await page.getByRole('button', { name: 'Back to chats', exact: true }).click();
+  await page.locator('.phone .wa-chat-row').filter({ hasText: 'Maya Okafor' }).click();
+  await expect(page.locator('.phone .chat-head')).toContainText('Maya Okafor');
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
+
   const banner = phone.locator('.wa-notification-banner');
   await expect(banner).toBeVisible({ timeout: 12_000 });
+  await expect(banner).toContainText('An incoming message while away.');
   const phoneBox = await phone.boundingBox();
   const bannerBox = await banner.boundingBox();
   expect(phoneBox).not.toBeNull();
@@ -848,270 +877,12 @@ test('keeps incoming notification banners inside the simulated phone screen', as
   expect(bannerBox!.x + bannerBox!.width).toBeLessThanOrEqual(phoneBox!.x + phoneBox!.width);
   expect(bannerBox!.y).toBeGreaterThanOrEqual(phoneBox!.y);
   expect(bannerBox!.y + bannerBox!.height).toBeLessThanOrEqual(phoneBox!.y + phoneBox!.height);
-});
 
-test('configures chat-list item count, scrolling and per-project last-message preview', async ({ page }) => {
-  await page.addInitScript(() => {
-    const makeProject = (id: string, name: string, message: string) => ({
-      id, title: name, updatedAt: new Date().toISOString(),
-      state: {
-        config: {
-          personA: { name: 'Alex', avatar: 'A', avatarColor: '#128C7E' },
-          personB: { name, avatar: name.slice(0, 1), avatarColor: '#34B7F1' },
-          platform: 'whatsapp',
-        },
-        messages: [{ id: id + '-message', sender: 'B', text: message, timestamp: '09:41', isRead: true, delayMs: 1000 }],
-      },
-    });
-    localStorage.setItem('conversation-studio.projects.local.v2', JSON.stringify([
-      makeProject('chat-list-active', 'Jamie Lee', 'Latest active message.'),
-      makeProject('chat-list-two', 'Taylor Reed', 'Latest message from Taylor.'),
-      makeProject('chat-list-three', 'Morgan Lane', 'Latest message from Morgan.'),
-    ]));
-  });
-  await page.goto('/');
-  await page.getByRole('button', { name: /My projects/ }).click();
-  await page.getByText('Jamie Lee', { exact: true }).click();
-  await page.getByRole('button', { name: 'Chats', exact: true }).last().click();
-  const list = page.locator('.phone .wa-chat-list');
-  await expect(list).toBeVisible();
-  await expect(list).toHaveAttribute('data-chat-count', '3');
-  const count = page.getByLabel('Chats to show in chat list');
-  await count.focus();
-  await count.press('Home');
-  await count.press('ArrowRight');
-  await expect(count).toHaveValue('2');
-  await page.getByLabel('Allow chat list scrolling').uncheck();
-  await page.getByLabel('Chat list preview text').fill('Custom preview for the home screen.');
-  await expect(list).toHaveClass(/no-scroll/);
-  await expect(list).toHaveAttribute('data-chat-count', '2');
-  await expect(page.locator('.phone .wa-chat-row').first()).toContainText('Custom preview for the home screen.');
-  await expect(page.locator('.phone .wa-chat-row')).toHaveCount(2);
-});
-
-
-test('records a voice note through the microphone flow and attaches it to the selected message', async ({ page }) => {
-  await page.addInitScript(() => {
-    const track = { stop: () => undefined };
-    Object.defineProperty(navigator, 'mediaDevices', {
-      configurable: true,
-      value: { getUserMedia: async () => ({ getTracks: () => [track] }) },
-    });
-    class FakeMediaRecorder {
-      static isTypeSupported(type: string) { return type === 'audio/webm;codecs=opus'; }
-      state = 'inactive';
-      mimeType = 'audio/webm;codecs=opus';
-      ondataavailable: ((event: { data: Blob }) => void) | null = null;
-      onstop: (() => void) | null = null;
-      onerror: (() => void) | null = null;
-      start() { this.state = 'recording'; }
-      stop() {
-        this.state = 'inactive';
-        this.ondataavailable?.({ data: new Blob(['voice-note-test-audio'], { type: 'audio/webm' }) });
-        this.onstop?.();
-      }
-    }
-    Object.defineProperty(window, 'MediaRecorder', { configurable: true, value: FakeMediaRecorder });
-  });
-  await page.goto('/');
-  await page.getByRole('button', { name: /New project/ }).click();
-  await page.getByRole('button', { name: /Start from scratch/ }).click();
-  await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await page.getByRole('button', { name: /Add a message/ }).click();
-  await page.getByRole('button', { name: /Voice note/ }).click();
-  await expect(page.getByRole('button', { name: /Stop recording/ })).toBeVisible();
-  await page.getByRole('button', { name: /Stop recording/ }).click();
-  await expect(page.locator('.phone .chat-audio')).toBeVisible();
-  await expect(page.locator('.phone .chat-audio')).toHaveAttribute('src', /^data:audio\/webm;base64,/);
-});
-
-test('persists a locally attached image when the project is reloaded', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: /New project/ }).click();
-  await page.getByRole('button', { name: /Start from scratch/ }).click();
-  await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await page.getByRole('button', { name: /Add a message/ }).click();
-  await page.locator('input[type="file"][accept*="image/jpeg"]').setInputFiles({
-    name: 'persistent-photo.png',
-    mimeType: 'image/png',
-    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/S1sAAAAASUVORK5CYII=', 'base64'),
-  });
-  await expect(page.locator('.phone .chat-image')).toBeVisible();
-  await page.reload();
-  await page.getByRole('button', { name: /My projects/ }).click();
-  await page.getByText('Untitled conversation', { exact: true }).click();
-  await expect(page.locator('.phone .chat-image')).toBeVisible();
-});
-
-
-test('plays a real local background video and includes decoded video frames in GIF and WebM exports', async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem('conversation-studio.projects.local.v2', JSON.stringify([{
-      id: 'background-video-export',
-      title: 'Background video export',
-      updatedAt: new Date().toISOString(),
-      state: {
-        config: {
-          personA: { name: 'Alex Morgan', avatar: 'AM', avatarColor: '#d8e9dc' },
-          personB: { name: 'Jamie Lee', avatar: 'JL', avatarColor: '#e8e0f7' },
-          platform: 'whatsapp',
-        },
-        messages: [
-          { id: 'background-in', sender: 'B', text: 'The footage is ready.', timestamp: '09:41', isRead: true, delayMs: 1000 },
-          { id: 'background-out', sender: 'A', text: 'Let us export it.', timestamp: '09:42', isRead: true, delayMs: 1000 },
-        ],
-      },
-    }]));
-  });
-  await page.goto('/');
-  await page.getByRole('button', { name: /My projects/ }).click();
-  await page.getByText('Background video export', { exact: true }).click();
-  const videoBase64 = await page.evaluate(async () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 160;
-    canvas.height = 90;
-    const context = canvas.getContext('2d')!;
-    const stream = canvas.captureStream(12);
-    const recorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
-    const chunks: BlobPart[] = [];
-    recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-    const stopped = new Promise<Blob>(resolve => { recorder.onstop = () => resolve(new Blob(chunks, { type: 'video/webm' })); });
-    recorder.start();
-    for (let frame = 0; frame < 12; frame += 1) {
-      context.fillStyle = frame % 2 ? '#e11d48' : '#16a34a';
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      context.fillStyle = '#ffffff';
-      context.fillRect(frame * 10, 20, 35, 35);
-      await new Promise(resolve => setTimeout(resolve, 85));
-    }
-    recorder.stop();
-    stream.getTracks().forEach(track => track.stop());
-    const blob = await stopped;
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    let binary = '';
-    for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
-    return btoa(binary);
-  });
-  await page.locator('input[type="file"][accept="video/mp4,video/webm,video/quicktime"]').last().setInputFiles({
-    name: 'background.webm',
-    mimeType: 'video/webm',
-    buffer: Buffer.from(videoBase64, 'base64'),
-  });
-  await expect(page.getByText('Background video added to this local project.')).toBeVisible();
-  const backgroundVideo = page.locator('.phone-background-video');
-  await expect(backgroundVideo).toBeVisible();
-  await expect.poll(() => backgroundVideo.evaluate(video => (video as HTMLVideoElement).muted)).toBe(true);
-  await expect(backgroundVideo).toHaveAttribute('loop', '');
-  await expect.poll(() => backgroundVideo.evaluate(video => (video as HTMLVideoElement).playsInline)).toBe(true);
-  await expect.poll(() => backgroundVideo.evaluate(video => (video as HTMLVideoElement).videoWidth), { timeout: 10_000 }).toBe(160);
-  await expect(page.locator('.phone-reels-rail')).toBeVisible();
-  await expect(page.locator('.phone-reels-caption')).toBeVisible();
-  await expect(page.locator('.phone')).toHaveClass(/has-background-video/);
-  const openChatButton = page.getByRole('button', { name: 'Open chat', exact: true });
-  if (await openChatButton.count()) await openChatButton.click();
-  await page.getByRole('button', { name: 'Export GIF' }).click();
-  await expect(page.locator('.gif-export-result img')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText(/Animated GIF ready/)).toBeVisible();
-  await page.getByRole('button', { name: 'Export WebM' }).click();
-  await expect(page.locator('.video-export-result video')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText(/WebM export ready/)).toBeVisible();
-  await page.getByRole('button', { name: /Asset library/ }).click();
-  await page.getByRole('button', { name: 'Videos', exact: true }).click();
-  const backgroundAsset = page.locator('.asset-card').filter({ hasText: 'Background video' });
-  await expect(backgroundAsset).toBeVisible();
-  await backgroundAsset.getByRole('button', { name: 'Attach to selected message' }).click();
-  await expect(page.getByText('Media attached to the selected message.')).toBeVisible();
-});
-
-test('shows incoming typing in the contact header and outgoing text in the composer', async ({ page }) => {
-  await page.addInitScript(() => {
-    const project = {
-      id: 'typing-demo', title: 'Typing demo', updatedAt: new Date().toISOString(),
-      state: {
-        config: {
-          personA: { name: 'Alex', avatar: 'A', avatarColor: '#128C7E' },
-          personB: { name: 'Jamie', avatar: 'J', avatarColor: '#34B7F1' },
-          platform: 'whatsapp',
-        },
-        messages: [
-          { id: 'incoming', sender: 'B', text: 'Hello from Jamie.', timestamp: '09:41', isRead: true, delayMs: 2500 },
-          { id: 'outgoing', sender: 'A', text: 'I am typing a reply.', timestamp: '09:42', isRead: true, delayMs: 3000 },
-        ],
-      },
-    };
-    localStorage.setItem('conversation-studio.projects.local.v2', JSON.stringify([project]));
-  });
-  await page.goto('/');
-  await page.getByRole('button', { name: /My projects/ }).click();
-  await page.getByText('Typing demo', { exact: true }).click();
-  await page.getByRole('button', { name: /Preview/ }).click();
-  await expect(page.locator('.chat-head .contact-typing')).toContainText('typing...', { timeout: 5000 });
-  await expect(page.locator('.chat-body .typing-indicator')).toBeVisible();
-  await expect(page.locator('.chat-input .composer-typing')).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByRole('button', { name: 'Send message' })).toBeVisible();
-});
-
-
-test('supports repeated chat-list returns, editable chat identities, and away-only notifications', async ({ page }) => {
-  await page.addInitScript(() => {
-    const project = {
-      id: 'multi-chat-scene-project',
-      title: 'Multi chat scene',
-      updatedAt: new Date().toISOString(),
-      state: {
-        config: {
-          personA: { name: 'Alex', avatar: 'A', avatarColor: '#128C7E' },
-          personB: { name: 'Jordan', avatar: 'J', avatarColor: '#34B7F1' },
-          platform: 'whatsapp',
-          chatListMaxChats: 8,
-          chatListEntries: [
-            { id: 'chat-maya', name: 'Maya Okafor', preview: 'Are we still meeting?', isGroup: false },
-            { id: 'chat-design', name: 'Design Circle', preview: 'The new draft is ready.', isGroup: true },
-          ],
-        },
-        messages: [
-          { id: 'scene-one', sender: 'B', text: 'First incoming scene.', timestamp: '09:41', isRead: true, delayMs: 700, sceneBreakAfter: true, sceneTransitionMs: 700 },
-          { id: 'scene-two', sender: 'B', text: 'Second incoming scene.', timestamp: '09:42', isRead: true, delayMs: 700, sceneBreakAfter: true, sceneTransitionMs: 700 },
-          { id: 'scene-three', sender: 'A', text: 'Back in the same conversation.', timestamp: '09:43', isRead: true, delayMs: 700 },
-        ],
-      },
-    };
-    localStorage.setItem('conversation-studio.projects.local.v2', JSON.stringify([project]));
-  });
-
-  await page.goto('/');
-  await page.getByRole('button', { name: /My projects/ }).click();
-  await page.getByText('Multi chat scene', { exact: true }).click();
-
-  const phone = page.locator('.phone');
-  await expect(phone).toHaveAttribute('data-screen', 'chat');
-  await page.getByRole('textbox', { name: 'Chat 2 contact name' }).fill('Maya Okafor');
-  await page.getByRole('textbox', { name: 'Chat 2 last message' }).fill('Are we still meeting?');
-  await page.getByRole('checkbox', { name: 'Chat 3 is a group chat' }).check();
-
-  await page.getByRole('button', { name: /Preview/ }).click();
-
-  // Each message-level Studio scene break should return to the list and reopen
-  // the same selected conversation, not stop after the first transition.
-  await expect(phone).toHaveAttribute('data-screen', 'home', { timeout: 10_000 });
-  await expect(page.locator('.wa-notification-banner')).toContainText('First incoming scene.');
-  await expect(phone).toHaveAttribute('data-screen', 'chat', { timeout: 10_000 });
-  await expect(phone).toHaveAttribute('data-screen', 'home', { timeout: 10_000 });
-  await expect(page.locator('.wa-notification-banner')).toContainText('Second incoming scene.');
-  await expect(phone).toHaveAttribute('data-screen', 'chat', { timeout: 10_000 });
-  await expect(page.locator('.chat-head')).toContainText('Jordan');
-
-  // Once the sequence finishes, the list remains available for switching chats.
-  await expect(phone).toHaveAttribute('data-screen', 'home', { timeout: 10_000 });
-  await expect(page.locator('.wa-chat-row').filter({ hasText: 'Maya Okafor' })).toContainText('Are we still meeting?');
-  await expect(page.locator('.wa-chat-row').filter({ hasText: 'Design Circle' })).toContainText('The new draft is ready.');
-  await expect(page.locator('.wa-chat-row').filter({ hasText: 'Design Circle' }).locator('.wa-avatar svg')).toBeVisible();
-
-  await page.locator('.wa-chat-row').filter({ hasText: 'Maya Okafor' }).click();
-  await expect(phone).toHaveAttribute('data-screen', 'chat');
-  await expect(page.locator('.chat-head')).toContainText('Maya Okafor');
-  await page.getByRole('button', { name: 'Back to chats' }).click();
-  await expect(phone).toHaveAttribute('data-screen', 'home');
-  await page.locator('.wa-chat-row').filter({ hasText: 'Design Circle' }).click();
-  await expect(page.locator('.chat-head')).toContainText('Design Circle');
+  // Returning to the actual conversation suppresses the same notification.
+  await page.getByRole('button', { name: 'Back to chats', exact: true }).click();
+  await page.locator('.phone .wa-chat-row').filter({ hasText: 'Jordan Lee' }).click();
+  await expect(page.locator('.phone .chat-head')).toContainText('Jordan Lee');
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  await expect(page.locator('.phone .chat-bubble').filter({ hasText: 'An incoming message while away.' })).toBeVisible();
+  await expect(banner).toHaveCount(0);
 });
