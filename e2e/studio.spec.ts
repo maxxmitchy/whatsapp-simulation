@@ -1334,6 +1334,10 @@ test('records, previews and sends a WhatsApp voice note from the mobile composer
   await page.getByRole('textbox', { name: 'VOICE NOTE TRANSCRIPT' }).fill('Meet me outside.');
   await voiceNote.getByRole('button', { name: 'View transcript' }).click();
   await expect(voiceNote).toContainText('Meet me outside.');
+  await expect(voiceNote).toHaveClass(/mine/);
+  await page.locator('#message-sender').selectOption('B');
+  await expect(voiceNote).toHaveClass(/theirs/);
+  await expect(voiceNote.locator('.wa-voice-avatar')).toBeVisible();
   const phoneBounds = await page.locator('.phone').boundingBox();
   const bubbleBounds = await voiceNote.boundingBox();
   expect(phoneBounds).not.toBeNull();
