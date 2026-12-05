@@ -74,7 +74,7 @@ export default function VoiceNoteBubble({
       if (preservePosition && autoBufferRef.current) {
         autoOffsetRef.current = Math.min(
           autoBufferRef.current.duration,
-          autoOffsetRef.current + Math.max(0, context.currentTime - autoStartedAtRef.current) * speed,
+          autoOffsetRef.current + Math.max(0, context.currentTime - autoStartedAtRef.current) * source.playbackRate.value,
         );
       }
       autoSourceRef.current = null;
@@ -119,7 +119,7 @@ export default function VoiceNoteBubble({
 
     const updateProgress = () => {
       if (autoSourceRef.current !== source) return;
-      const elapsed = safeOffset + Math.max(0, context.currentTime - autoStartedAtRef.current) * speed;
+      const elapsed = safeOffset + Math.max(0, context.currentTime - autoStartedAtRef.current) * source.playbackRate.value;
       if (elapsed >= buffer.duration) {
         stopBufferedPlayback(false);
         return;
