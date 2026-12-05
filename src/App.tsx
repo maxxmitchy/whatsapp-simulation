@@ -676,7 +676,7 @@ export default function App() {
       : personB.name;
     setPhoneNotificationSender(senderName);
     setPhoneNotification(message.text || 'New media message');
-    const timer = window.setTimeout(() => setPhoneNotification(''), 1900);
+    const timer = window.setTimeout(() => setPhoneNotification(''), 700);
     return () => window.clearTimeout(timer);
   }, [visibleCount, playing, phoneScreen, phoneHomeTab, activePhoneChatId, sceneTransitionFor, chat.state.messages, groupMembers, personB.name, chat.state.config.notificationsEnabled]);
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
