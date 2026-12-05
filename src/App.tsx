@@ -830,7 +830,7 @@ export default function App() {
   };
   const addMessage = () => {
     const message: Message = { id: uid(), sender: 'A', text: 'Write your next message...', timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }), isRead: true, delayMs: 4000 };
-    chat.setFullState({ ...chat.state, config: { ...chat.state.config, callHistory: [{ id: message.id, type: 'voice', direction, createdAt: new Date().toISOString(), durationSeconds: missed ? 0 : message.callDurationSeconds ?? 0 }, ...callHistory].slice(0, 100) }, messages: [...chat.state.messages, message] });
+    chat.setFullState({ ...chat.state, messages: [...chat.state.messages, message] });
     setSelectedId(message.id); setVisibleCount(chat.state.messages.length + 1); notify('Message added');
   };
   const addCallEvent = (direction: 'incoming' | 'outgoing', outcome: 'completed' | 'missed' = 'completed') => {
@@ -849,7 +849,7 @@ export default function App() {
       callDurationSeconds: missed ? 0 : incoming ? 23 : 36,
       callDisplayMode: 'duration',
     };
-    chat.setFullState({ ...chat.state, messages: [...chat.state.messages, message] });
+    chat.setFullState({ ...chat.state, config: { ...chat.state.config, callHistory: [{ id: message.id, type: 'voice', direction, createdAt: new Date().toISOString(), durationSeconds: missed ? 0 : message.callDurationSeconds ?? 0 }, ...callHistory].slice(0, 100) }, messages: [...chat.state.messages, message] });
     setSelectedId(message.id);
     setVisibleCount(chat.state.messages.length + 1);
     notify(missed ? 'Incoming missed call added' : incoming ? 'Incoming voice call added' : 'Outgoing voice call added');
