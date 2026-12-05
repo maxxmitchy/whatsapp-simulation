@@ -916,7 +916,7 @@ export default function App() {
     }) });
   };
   const sendPhoneVoiceNote = async (blob: Blob, durationSeconds: number) => {
-    if (!active) throw new Error('Open a conversation before sending a voice note.');
+    if (view !== 'editor') throw new Error('Open a conversation before sending a voice note.');
     if (!firebaseSession && blob.size > 3 * 1024 * 1024) throw new Error('Local voice notes must be under 3 MB. Sign in for private uploads up to 25 MB.');
     setUploadBusy(true);
     try {
