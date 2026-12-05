@@ -211,17 +211,19 @@
 .wa-record-stop{background:#fce8ec;color:#d84d68}
 .wa-record-cancel{background:#f3f3f3;color:#8b9690}
 .wa-record-hidden-stop{display:none}
-.wa-record-preview{height:42px;min-width:0;flex:1;display:flex;align-items:center;gap:8px;padding:0 5px 0 7px;border-radius:24px;background:#202d33;color:#f3f6f7}
-.wa-record-discard,.wa-record-preview-play,.wa-record-send{border:0;display:grid;place-items:center;flex:0 0 28px;width:28px;height:28px;padding:0;background:transparent;color:inherit}
+.wa-record-preview{height:72px;min-width:0;flex:1;display:grid;grid-template-rows:1fr 30px;gap:4px;padding:7px 10px 6px;border-radius:18px;background:#202d33;color:#f3f6f7}
+.wa-record-preview audio{display:none}
+.wa-record-preview-top{min-width:0;display:flex;align-items:center;gap:10px}
+.wa-record-preview-top>span{font-size:13px;color:#f3f6f7;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wa-record-preview-actions{display:flex;align-items:center;justify-content:space-between;padding:0 2px}
+.wa-record-discard,.wa-record-preview-play,.wa-record-send{border:0;display:grid;place-items:center;flex:0 0 29px;width:29px;height:29px;padding:0;background:transparent;color:inherit}
 .wa-record-discard{color:#98a6ac}
-.wa-record-preview-play{color:#e16c80}
-.wa-record-preview-track{display:grid;grid-template-columns:1fr;gap:2px;min-width:0;flex:1}
-.wa-record-preview-track>span{font-size:8px;color:#d1d9dc;font-variant-numeric:tabular-nums}
-.wa-record-preview-wave{height:23px;display:flex;align-items:center;justify-content:space-between;gap:2px;overflow:hidden}
+.wa-record-preview-play{width:34px;height:34px;flex-basis:34px;border-radius:50%;background:#df647d;color:#fff}
+.wa-record-preview-wave{height:26px;display:flex;align-items:center;justify-content:space-between;gap:2px;overflow:hidden;min-width:0;flex:1}
 .wa-record-preview-wave i{display:block;flex:1;min-width:1px;max-width:3px;border-radius:2px;background:#aab6bb}
 .wa-record-send{width:34px;height:34px;flex-basis:34px;border-radius:50%;background:#10ad83;color:#fff}
 .wa-record-send svg{width:18px;height:18px}
-@media(max-width:650px){.wa-recording-bar{gap:6px;padding:0 6px}.wa-recording-hint{font-size:9px}.wa-record-preview{gap:5px}}
+@media(max-width:650px){.wa-recording-bar{gap:6px;padding:0 6px}.wa-recording-hint{font-size:9px}.wa-record-preview{height:68px;padding:6px 8px 5px}}
 
 
 .chat-input:has(.wa-recording-bar) .chat-composer-pill,.chat-input:has(.wa-record-preview) .chat-composer-pill{display:none}
