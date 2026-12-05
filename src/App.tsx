@@ -133,26 +133,13 @@ export default function App() {
   const [previewExpanded, setPreviewExpanded] = useState(false);
   useEffect(() => {
     if (view !== 'editor') {
-      // The editor preview should start collapsed on mobile when the user
-      // enters the editor; do not carry an expanded state from the overview.
       setPreviewExpanded(false);
       return;
     }
-    if (typeof window === 'undefined' || !window.matchMedia('(max-width: 650px)').matches) {
-      setPreviewExpanded(true);
-      return;
-    }
-    const previewColumn = document.querySelector<HTMLElement>('.preview-column');
-    if (!previewColumn) return;
-    const expandPreviewWhenReached = () => {
-      const bounds = previewColumn.getBoundingClientRect();
-      // Keep the preview collapsed on initial editor load. Expand it only
-      // when the user scrolls down to it, even if the editor panel is taller
-      // than the remaining scrollable page.
-      if (bounds.top < window.innerHeight && bounds.bottom > 0) setPreviewExpanded(true);
-    };
-    window.addEventListener('scroll', expandPreviewWhenReached, { passive: true });
-    return () => window.removeEventListener('scroll', expandPreviewWhenReached);
+    // The mobile editor is a fixed-height, non-scrolling workspace. Its
+    // preview cannot be reached by scrolling the document, so keep it
+    // expanded by default and let the user collapse it explicitly.
+    setPreviewExpanded(true);
   }, [view, editorTab]);
   const [modal, setModal] = useState<'create' | 'ai' | 'status' | null>(null);
   const [choice, setChoice] = useState<'blank' | 'template' | 'ai' | 'import'>('blank');
