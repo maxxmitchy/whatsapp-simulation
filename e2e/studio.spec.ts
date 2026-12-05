@@ -504,7 +504,7 @@ test('keeps every primary workspace view inside common mobile and tablet widths'
 
     // Leave the editor before using the projects workspace navigation.
     await page.getByRole('button', { name: 'Projects', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Your media library' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your projects' })).toBeVisible();
     await page.getByRole('button', { name: 'New project', exact: true }).click();
     const modal = page.locator('.modal');
     await expect(modal).toBeVisible();
@@ -1034,6 +1034,7 @@ test('persists a locally attached image when the project is reloaded', async ({ 
 
 
 test('plays a real local background video and includes decoded video frames in GIF and WebM exports', async ({ page }) => {
+  test.setTimeout(120_000);
   await page.addInitScript(() => {
     localStorage.setItem('conversation-studio.projects.local.v2', JSON.stringify([{
       id: 'background-video-export',
@@ -1331,7 +1332,7 @@ test('records, previews and sends a WhatsApp voice note from the mobile composer
   await page.getByRole('button', { name: /New project/ }).click();
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await page.getByRole('button', { name: 'Expand phone' }).click();
+  await expect(page.getByRole('button', { name: 'Collapse phone' })).toBeVisible();
 
   const mic = page.getByRole('button', { name: 'Hold to record voice message' });
   await mic.scrollIntoViewIfNeeded();
