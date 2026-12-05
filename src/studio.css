@@ -340,6 +340,9 @@ button,a,input,textarea,select{min-width:0}
 .chat-input .chat-mic-button:disabled,
 .chat-input .composer-send:disabled{opacity:.55}
 .chat-input .composer-send.send-pulse{transform:scale(.88);background:#0b6846}
+
+/* Match the compact project-creation tile proportions in the reference. */
+.create-card{min-height:92px;padding:6px 10px;gap:6px}
 @media(max-width:420px){
   .chat-input{gap:7px;padding:4px 5px}
   .chat-input .chat-composer-pill{gap:1px;padding-inline:2px}
