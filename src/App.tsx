@@ -1162,8 +1162,14 @@ export default function App() {
               reader.readAsDataURL(blob);
             });
           }
+          const waveform = Array.from({ length: 40 }, (_, index) => 3 + Math.round(Math.abs(Math.sin((index + 2) * 8.17) * Math.cos(index * 3.1)) * 27));
           chat.updateMessage(targetMessageId, {
+            text: '',
+            messageType: 'voice_note',
             audioUrl,
+            audioMimeType: normalizedType as Message['audioMimeType'],
+            audioWaveform: waveform,
+            audioPlayed: false,
             duration: Math.max(1, Math.round((Date.now() - startedAt) / 1000)),
           });
           notify(firebaseSession ? 'Voice note saved to your media library.' : 'Voice note added to this local conversation.');
