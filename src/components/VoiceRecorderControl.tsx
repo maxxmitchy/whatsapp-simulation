@@ -146,6 +146,8 @@ export default function VoiceRecorderControl({ disabled = false, onSend }: Props
   };
 
   const discardPreview = () => {
+    audioRef.current?.pause();
+    setPreviewPlaying(false);
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl('');
     blobRef.current = null;
