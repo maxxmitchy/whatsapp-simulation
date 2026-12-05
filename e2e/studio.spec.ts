@@ -587,7 +587,7 @@ test('attaches an image from the device picker without requiring cloud sign-in',
   await expect(page.locator('.phone .wa-attachment-menu')).toBeVisible();
   await page.locator('.phone .wa-attachment-menu').getByRole('button', { name: 'Photos' }).click();
 
-  await page.locator('input[type="file"][accept*="image/jpeg"]').setInputFiles({
+  await page.locator('input[type="file"][accept*="image/jpeg"]').first().setInputFiles({
     name: 'phone-photo.png',
     mimeType: 'image/png',
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/S1sAAAAASUVORK5CYII=', 'base64'),
@@ -988,7 +988,7 @@ test('persists a locally attached image when the project is reloaded', async ({ 
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: /Add a message/ }).click();
-  await page.locator('input[type="file"][accept*="image/jpeg"]').setInputFiles({
+  await page.locator('input[type="file"][accept*="image/jpeg"]').first().setInputFiles({
     name: 'persistent-photo.png',
     mimeType: 'image/png',
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/S1sAAAAASUVORK5CYII=', 'base64'),
