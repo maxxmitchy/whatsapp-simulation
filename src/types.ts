@@ -54,6 +54,7 @@ export interface CallRecord {
   id: string;
   type: 'voice' | 'video';
   direction: 'incoming' | 'outgoing';
+  outcome?: 'completed' | 'missed';
   createdAt: string;
   durationSeconds: number;
 }
