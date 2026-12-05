@@ -18,6 +18,7 @@ type VoiceNoteBubbleProps = {
 };
 
 let activeVoiceNoteAudio: HTMLAudioElement | null = null;
+let activeBufferedVoiceSource: AudioBufferSourceNode | null = null;
 let sharedAudioContext: AudioContext | null = null;
 const decodedAudioCache = new Map<string, AudioBuffer>();
 
@@ -78,6 +79,7 @@ export default function VoiceNoteBubble({
         );
       }
       autoSourceRef.current = null;
+      if (activeBufferedVoiceSource === source) activeBufferedVoiceSource = null;
       source.onended = null;
       try { source.stop(); } catch { /* already stopped */ }
       source.disconnect();
@@ -95,6 +97,10 @@ export default function VoiceNoteBubble({
     const context = getVoiceNoteAudioContext();
     if (!context || context.state !== 'running') throw new Error('Audio playback is not ready yet.');
     stopBufferedPlayback(true);
+    if (activeBufferedVoiceSource && activeBufferedVoiceSource !== autoSourceRef.current) {
+      try { activeBufferedVoiceSource.stop(); } catch { /* already stopped */ }
+    }
+    if (activeVoiceNoteAudio) { activeVoiceNoteAudio.pause(); activeVoiceNoteAudio = null; }
     const safeOffset = Math.max(0, Math.min(offset, Math.max(0, buffer.duration - 0.02)));
     const source = context.createBufferSource();
     source.buffer = buffer;
@@ -104,9 +110,11 @@ export default function VoiceNoteBubble({
     autoOffsetRef.current = safeOffset;
     autoStartedAtRef.current = context.currentTime;
     autoSourceRef.current = source;
+    activeBufferedVoiceSource = source;
     source.onended = () => {
       if (autoSourceRef.current !== source) return;
       autoSourceRef.current = null;
+      if (activeBufferedVoiceSource === source) activeBufferedVoiceSource = null;
       autoOffsetRef.current = 0;
       if (animationFrameRef.current !== null) cancelAnimationFrame(animationFrameRef.current);
       animationFrameRef.current = null;
@@ -217,6 +225,7 @@ export default function VoiceNoteBubble({
     if (!audio) return;
     if (audio.paused) {
       try {
+        if (activeBufferedVoiceSource) { try { activeBufferedVoiceSource.stop(); } catch { /* already stopped */ } activeBufferedVoiceSource = null; }
         if (activeVoiceNoteAudio && activeVoiceNoteAudio !== audio) activeVoiceNoteAudio.pause();
         activeVoiceNoteAudio = audio;
         await audio.play();
