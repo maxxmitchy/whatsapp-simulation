@@ -130,15 +130,13 @@ export default function App() {
       setPreviewExpanded(true);
       return;
     }
-    const activePanel = document.querySelector<HTMLElement>(
-      '.editor-layout > .messages-panel:not([hidden]), .editor-layout > .right-panel:not([hidden])',
-    );
-    if (!activePanel) return;
+    const previewColumn = document.querySelector<HTMLElement>('.preview-column');
+    if (!previewColumn) return;
     const syncPreviewToEditor = () => {
-      const bounds = activePanel.getBoundingClientRect();
-      // Keep the preview compact until the active editing panel has completely
-      // left the viewport. Scrolling back into the panel restores compact mode.
-      setPreviewExpanded(bounds.bottom <= 0 || bounds.top >= window.innerHeight);
+      const bounds = previewColumn.getBoundingClientRect();
+      // Expand when the preview itself enters the viewport. This works even
+      // when the editor panel is taller than the remaining scrollable page.
+      setPreviewExpanded(bounds.top < window.innerHeight && bounds.bottom > 0);
     };
     syncPreviewToEditor();
     window.addEventListener('scroll', syncPreviewToEditor, { passive: true });
