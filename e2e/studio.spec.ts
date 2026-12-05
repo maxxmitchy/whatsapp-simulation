@@ -70,12 +70,14 @@ test('creates an editable project from a named template', async ({ page }) => {
   await page.getByRole('button', { name: /Pause/ }).click();
 
   await page.locator('.field').filter({ hasText: 'CANVAS RATIO' }).locator('select').selectOption('1:1');
+  await page.getByRole('tab', { name: 'Export' }).click();
   await page.getByRole('button', { name: 'Export WebM', exact: true }).click();
   const exportedVideo = page.locator('.video-export-result video');
   await expect(exportedVideo).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => exportedVideo.evaluate(video => (video as HTMLVideoElement).videoWidth), { timeout: 15_000 }).toBe(1080);
   await expect.poll(() => exportedVideo.evaluate(video => (video as HTMLVideoElement).videoHeight), { timeout: 15_000 }).toBe(1080);
 
+  await page.getByRole('tab', { name: 'Export' }).click();
   await page.getByRole('button', { name: 'Export GIF', exact: true }).click();
   const exportedGif = page.locator('.gif-export-result img');
   await expect(exportedGif).toBeVisible({ timeout: 30_000 });
@@ -161,6 +163,7 @@ test('includes an attached voice note as an audio track in WebM export', async (
   await page.goto('/');
   await page.getByRole('button', { name: /My projects/ }).click();
   await page.getByText('Voice export project', { exact: true }).click();
+  await page.getByRole('tab', { name: 'Export' }).click();
   await page.getByRole('button', { name: 'Export WebM', exact: true }).click();
 
   const exportedVideo = page.locator('.video-export-result video');
@@ -812,6 +815,7 @@ test('exports scene boundaries as timed frames in the animated GIF', async ({ pa
   await page.getByRole('button', { name: /Add a message/ }).click();
   await page.getByLabel('MESSAGE TEXT').fill('The second scene begins.');
 
+  await page.getByRole('tab', { name: 'Export' }).click();
   await page.getByRole('button', { name: 'Export GIF', exact: true }).click();
   const exportedGif = page.locator('.gif-export-result img');
   await expect(exportedGif).toBeVisible({ timeout: 30_000 });
@@ -1082,9 +1086,11 @@ test('plays a real local background video and includes decoded video frames in G
   await expect(page.locator('.phone')).toHaveClass(/has-background-video/);
   const openChatButton = page.getByRole('button', { name: 'Open chat', exact: true });
   if (await openChatButton.count()) await openChatButton.click();
+  await page.getByRole('tab', { name: 'Export' }).click();
   await page.getByRole('button', { name: 'Export GIF' }).click();
   await expect(page.locator('.gif-export-result img')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/Animated GIF ready/)).toBeVisible();
+  await page.getByRole('tab', { name: 'Export' }).click();
   await page.getByRole('button', { name: 'Export WebM' }).click();
   await expect(page.locator('.video-export-result video')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/WebM export ready/)).toBeVisible();
@@ -1472,3 +1478,29 @@ test('renders the updated WhatsApp Android chat list structure', async ({ page }
   await page.locator('.phone .wa-archived-row').click();
   await expect(page.locator('.phone .wa-empty-state')).toContainText('No archived chats yet.');
 });
+
+test('editor tabs preserve all editing controls and keep the phone preview visible on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await expect(page.locator('.phone')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Messages' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: 'People' }).click();
+  await expect(page.getByLabel('Participant A name')).toBeVisible();
+  await expect(page.locator('.phone')).toBeVisible();
+  await page.getByRole('tab', { name: 'Chat list' }).click();
+  await expect(page.getByLabel('Chats to show in chat list')).toBeVisible();
+  await page.getByRole('tab', { name: 'Media & style' }).click();
+  await expect(page.getByRole('button', { name: /Image/ }).first()).toBeVisible();
+  await page.getByRole('tab', { name: 'Export' }).click();
+  await expect(page.getByRole('button', { name: 'Export PNG' })).toBeVisible();
+  await expect(page.locator('.phone')).toBeVisible();
+  const preview = await page.locator('.preview-column').evaluate(element => getComputedStyle(element).position);
+  expect(preview).toBe('sticky');
+  await page.getByRole('tab', { name: 'Messages' }).click();
+  await expect(page.locator('#message-text')).toBeVisible();
+});
+
