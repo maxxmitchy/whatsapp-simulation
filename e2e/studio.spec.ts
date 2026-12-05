@@ -1142,7 +1142,7 @@ test('supports repeated chat-list returns, editable chat identities, and away-on
   // Once the sequence finishes, the list remains available for switching chats.
   await expect(phone).toHaveAttribute('data-screen', 'home', { timeout: 10_000 });
   await expect(page.locator('.wa-chat-row').filter({ hasText: 'Maya Okafor' })).toContainText('Are we still meeting?');
-  await expect(page.locator('.wa-chat-row').filter({ hasText: 'Design Circle' })).toContainText('The new draft is ready.');
+  await expect(page.locator('.wa-chat-row').filter({ hasText: 'Design Circle' })).toContainText('Draft v1.');
   await expect(page.locator('.wa-chat-row').filter({ hasText: 'Design Circle' }).locator('.wa-avatar svg')).toBeVisible();
 
   await page.locator('.wa-chat-row').filter({ hasText: 'Maya Okafor' }).click();
