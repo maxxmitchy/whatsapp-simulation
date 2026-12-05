@@ -1363,9 +1363,14 @@ test('records, previews and sends a WhatsApp voice note from the mobile composer
   await page.getByRole('tab', { name: 'Messages' }).click();
   await expect(page.getByRole('textbox', { name: 'VOICE NOTE TRANSCRIPT' })).toBeVisible();
   await page.getByRole('textbox', { name: 'VOICE NOTE TRANSCRIPT' }).fill('Meet me outside.');
+  // The sheet intentionally blocks the phone preview. Dismiss it before
+  // interacting with the preview's transcript toggle.
+  await page.getByRole('button', { name: 'Close editor tab' }).click();
+  await expect(page.locator('.editor-tab-backdrop')).toHaveCount(0);
   await voiceNote.getByRole('button', { name: 'View transcript' }).click();
   await expect(voiceNote).toContainText('Meet me outside.');
   await expect(voiceNote).toHaveClass(/mine/);
+  await page.getByRole('tab', { name: 'Messages' }).click();
   await page.locator('#message-sender').selectOption('B');
   await expect(voiceNote).toHaveClass(/theirs/);
   await expect(voiceNote.locator('.wa-voice-avatar')).toBeVisible();
