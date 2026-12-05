@@ -238,3 +238,31 @@ test('rejects background video caption and creator handle beyond their limits', 
   assert.equal(ChatStateSchema.safeParse({ ...validProject, config: { ...validProject.config, backgroundVideoCaption: 'x'.repeat(161) } }).success, false);
   assert.equal(ChatStateSchema.safeParse({ ...validProject, config: { ...validProject.config, backgroundVideoUsername: 'x'.repeat(41) } }).success, false);
 });
+
+
+test('persists explicit group mode and configurable chat-list counts and timestamps', () => {
+  const result = ChatStateSchema.safeParse({
+    ...validProject,
+    config: {
+      ...validProject.config,
+      isGroupChat: true,
+      chatListEntries: [{
+        id: 'chat-1', name: 'Mabel circle', preview: 'See you soon.', isGroup: true,
+        participantNames: ['Mabel', 'Alex', 'Jamie'],
+        messages: [
+          { id: 'chat-message-1', sender: 'B', text: 'Hello', timestamp: '14:34', isRead: false, delayMs: 3200 },
+          { id: 'chat-message-2', sender: 'A', text: 'See you soon.', timestamp: '14:35', isRead: true, delayMs: 3200 },
+        ],
+        unreadCount: 1,
+        lastMessageTime: '14:35',
+      }],
+    },
+  });
+  assert.equal(result.success, true);
+});
+
+test('rejects chat-list unread counts greater than its message count and invalid last-message times', () => {
+  const entry = { id: 'chat-1', name: 'Mabel', preview: 'Hello', isGroup: false, messages: [], unreadCount: 1 };
+  assert.equal(ChatStateSchema.safeParse({ ...validProject, config: { ...validProject.config, chatListEntries: [entry] } }).success, false);
+  assert.equal(ChatStateSchema.safeParse({ ...validProject, config: { ...validProject.config, chatListEntries: [{ ...entry, unreadCount: 0, lastMessageTime: '25:99' }] } }).success, false);
+});
