@@ -60,6 +60,7 @@ const messageSchema = z.object({
   eventType: z.literal('call').optional(),
   callType: z.enum(['voice', 'video']).optional(),
   callDurationSeconds: z.number().int().min(0).max(86_400).optional(),
+  callDisplayMode: z.enum(['calling', 'ringing', 'duration']).optional(),
   sceneBreakAfter: z.boolean().optional(),
   sceneTransitionMs: z.number().int().min(500).max(5_000).optional(),
 });
