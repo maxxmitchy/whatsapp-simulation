@@ -1052,7 +1052,7 @@ test('shows incoming typing in the contact header and outgoing text in the compo
 });
 
 
-test('supports multiple chat-list returns, editable chat identities, and away-only notifications', async ({ page }) => {
+test('supports repeated chat-list returns, editable chat identities, and away-only notifications', async ({ page }) => {
   await page.addInitScript(() => {
     const project = {
       id: 'multi-chat-scene-project',
@@ -1085,8 +1085,23 @@ test('supports multiple chat-list returns, editable chat identities, and away-on
 
   const phone = page.locator('.phone');
   await expect(phone).toHaveAttribute('data-screen', 'chat');
+  await page.getByRole('textbox', { name: 'Chat 2 contact name' }).fill('Maya Okafor');
+  await page.getByRole('textbox', { name: 'Chat 2 last message' }).fill('Are we still meeting?');
+  await page.getByRole('checkbox', { name: 'Chat 3 is a group chat' }).check();
+
   await page.getByRole('button', { name: /Preview/ }).click();
 
+  // Each message-level Studio scene break should return to the list and reopen
+  // the same selected conversation, not stop after the first transition.
+  await expect(phone).toHaveAttribute('data-screen', 'home', { timeout: 10_000 });
+  await expect(page.locator('.wa-notification-banner')).toContainText('First incoming scene.');
+  await expect(phone).toHaveAttribute('data-screen', 'chat', { timeout: 10_000 });
+  await expect(phone).toHaveAttribute('data-screen', 'home', { timeout: 10_000 });
+  await expect(page.locator('.wa-notification-banner')).toContainText('Second incoming scene.');
+  await expect(phone).toHaveAttribute('data-screen', 'chat', { timeout: 10_000 });
+  await expect(page.locator('.chat-head')).toContainText('Jordan');
+
+  // Once the sequence finishes, the list remains available for switching chats.
   await expect(phone).toHaveAttribute('data-screen', 'home', { timeout: 10_000 });
   await expect(page.locator('.wa-chat-row').filter({ hasText: 'Maya Okafor' })).toContainText('Are we still meeting?');
   await expect(page.locator('.wa-chat-row').filter({ hasText: 'Design Circle' })).toContainText('The new draft is ready.');
@@ -1098,11 +1113,5 @@ test('supports multiple chat-list returns, editable chat identities, and away-on
   await page.getByRole('button', { name: 'Back to chats' }).click();
   await expect(phone).toHaveAttribute('data-screen', 'home');
   await page.locator('.wa-chat-row').filter({ hasText: 'Design Circle' }).click();
-  await expect(page.locator('.chat-head')).toContainText('Design Circle');
-
-  await page.getByRole('button', { name: 'Back to chats' }).click();
-  await page.getByRole('button', { name: /Preview/ }).click();
-  await expect(phone).toHaveAttribute('data-screen', 'home', { timeout: 10_000 });
-  await expect(phone).toHaveAttribute('data-screen', 'chat', { timeout: 10_000 });
   await expect(page.locator('.chat-head')).toContainText('Design Circle');
 });
