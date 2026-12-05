@@ -1719,7 +1719,7 @@ export default function App() {
                 const imageSource = message.imageUrl ? (message.imageUrl.startsWith('users/') ? assetUrls[message.imageUrl] : message.imageUrl) : undefined;
                 const videoSource = message.videoUrl ? (message.videoUrl.startsWith('users/') ? assetUrls[message.videoUrl] : message.videoUrl) : undefined;
                 const audioSource = message.audioUrl ? (message.audioUrl.startsWith('users/') ? assetUrls[message.audioUrl] : message.audioUrl) : undefined;
-                const senderPerson = messagePerson(message);
+                const senderPerson = activePhoneChatId !== 'current' && message.sender === 'B' ? { ...personB, name: phoneConversationName, avatar: initials(phoneConversationName), avatarColor: phoneConversationIsGroup ? '#e2eee7' : '#dce9e2' } : messagePerson(message);
                 const isMine = message.sender === 'A' && !message.senderId;
                 return <div key={message.id} className={message.eventType === 'call' ? 'chat-event-bubble' : `chat-bubble ${isMine ? 'mine' : 'theirs'}`}>
                   {message.eventType === 'call' ? <span className="chat-event-content">{message.callType === 'video' ? <Video size={13}/> : <Phone size={13}/>} {message.text}</span> : <>{isGroupChat && !isMine && !message.audioUrl && <b className="chat-sender-name">{senderPerson.name}</b>}{!message.audioUrl && message.text}</>}
