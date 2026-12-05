@@ -82,15 +82,18 @@ const rateLimitTransactionWaiters: Array<() => void> = [];
 
 async function acquireRateLimitTransactionSlot(): Promise<() => void> {
   if (inFlightRateLimitTransactions >= MAX_IN_FLIGHT_RATE_LIMIT_TRANSACTIONS) {
+    // The releasing caller transfers its permit directly to this waiter.
     await new Promise<void>(resolve => rateLimitTransactionWaiters.push(resolve));
+  } else {
+    inFlightRateLimitTransactions += 1;
   }
-  inFlightRateLimitTransactions += 1;
   let released = false;
   return () => {
     if (released) return;
     released = true;
-    inFlightRateLimitTransactions -= 1;
-    rateLimitTransactionWaiters.shift()?.();
+    const next = rateLimitTransactionWaiters.shift();
+    if (next) next();
+    else inFlightRateLimitTransactions -= 1;
   };
 }
 
