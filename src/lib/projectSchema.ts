@@ -27,6 +27,9 @@ const chatListEntrySchema = z.object({
   preview: z.string().max(160),
   isGroup: z.boolean(),
   messages: z.array(z.lazy(() => messageSchema)).max(200).optional(),
+  participantNames: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
+  unreadCount: z.number().int().min(0).max(200).optional(),
+  lastMessageTime: z.string().regex(/^(?:[01]\\d|2[0-3]):[0-5]\\d$/).optional(),
 });
 
 const callRecordSchema = z.object({
@@ -70,6 +73,7 @@ export const ChatStateSchema = z.object({
     personA: personSchema,
     personB: personSchema,
     groupName: z.string().max(60).optional(),
+    isGroupChat: z.boolean().optional(),
     groupMembers: z.array(groupMemberSchema).max(6).optional(),
     statusUpdates: z.array(statusUpdateSchema).max(50).optional(),
     callHistory: z.array(callRecordSchema).max(100).optional(),
@@ -96,6 +100,9 @@ export const ChatStateSchema = z.object({
   const chatEntries = state.config.chatListEntries ?? [];
   const chatEntryIds = new Set<string>();
   chatEntries.forEach((entry, index) => {
+    if ((entry.unreadCount ?? 0) > (entry.messages?.length ?? 0)) {
+      context.addIssue({ code: 'custom', path: ['config', 'chatListEntries', index, 'unreadCount'], message: 'Unread count cannot exceed the number of messages in the chat.' });
+    }
     if (chatEntryIds.has(entry.id)) {
       context.addIssue({
         code: 'custom',
