@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Mic, Pause, Play, Send, Square, Trash2, Lock } from 'lucide-react';
+import { ArrowUp, Mic, Pause, Send, Square, Trash2, Lock } from 'lucide-react';
 
 type Props = {
   disabled?: boolean;
@@ -105,7 +105,7 @@ export default function VoiceRecorderControl({ disabled = false, onSend }: Props
     }
   };
 
-  const handlePointerMove = (event: React.PointerEvent<HTMLButtonElement>) => {
+  const handlePointerMove = (event: React.PointerEvent<HTMLElement>) => {
     if (mode !== 'recording') return;
     const deltaX = event.clientX - gestureRef.current.x;
     const deltaY = event.clientY - gestureRef.current.y;
