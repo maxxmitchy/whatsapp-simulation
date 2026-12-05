@@ -848,6 +848,7 @@ test('shows one incoming notification only while viewing another chat', async ({
         },
         messages: [
           { id: 'notification-message', sender: 'B', text: 'An incoming message while away.', timestamp: '09:41', isRead: true, delayMs: 900 },
+          { id: 'notification-reply', sender: 'A', text: 'I am back in my conversation.', timestamp: '09:42', isRead: true, delayMs: 900 },
         ],
       },
     };
