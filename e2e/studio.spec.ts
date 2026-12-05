@@ -1180,7 +1180,7 @@ test('configures contact names, group participants and chat-list unread metadata
   await page.locator('.wa-chat-row').filter({ hasText: 'Mabel Tina' }).click();
   await page.getByRole('button', { name: 'Back to chats' }).click();
   await expect(page.locator('.wa-chat-row').filter({ hasText: 'Mabel Tina' })).toContainText('14:35');
-  await expect(page.locator('.wa-chat-row').filter({ hasText: 'Mabel Tina' })).toContainText('3');
+  await expect(page.locator('.wa-chat-row').filter({ hasText: 'Mabel Tina' }).locator('.wa-chat-meta i[aria-label="3 unread messages"]')).toBeVisible();
   await expect(page.locator('.wa-chat-row').filter({ hasText: 'Mabel Tina' })).toContainText('4 participants');
   await page.getByRole('button', { name: 'Unread' }).click();
   await expect(page.locator('.wa-chat-row').filter({ hasText: 'Mabel Tina' })).toBeVisible();
