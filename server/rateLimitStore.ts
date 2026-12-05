@@ -1,0 +1,122 @@
+import { GoogleAuth } from 'google-auth-library';
+
+type FirestoreDocument = {
+  name: string;
+  updateTime?: string;
+  fields?: Record<string, Record<string, unknown>>;
+};
+const auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/datastore'] });
+
+function projectId(): string {
+  const value = process.env.FIREBASE_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT;
+  if (!value) throw new Error('FIREBASE_NOT_CONFIGURED');
+  return value;
+}
+function baseUrl(): string {
+  const base = process.env.FIRESTORE_EMULATOR_HOST
+    ? (process.env.FIRESTORE_EMULATOR_HOST.startsWith('http://') ? process.env.FIRESTORE_EMULATOR_HOST : 'http://' + process.env.FIRESTORE_EMULATOR_HOST)
+    : 'https://firestore.googleapis.com';
+  return base.replace(/\\/+$/, '') + '/v1/projects/' + encodeURIComponent(projectId()) + '/databases/(default)/documents';
+}
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (process.env.NODE_ENV === 'production' && process.env.FIRESTORE_EMULATOR_HOST) {
+    throw new Error('FIRESTORE_EMULATOR_FORBIDDEN_IN_PRODUCTION');
+  }
+  let authorization = 'Bearer owner';
+  if (!(process.env.FIRESTORE_EMULATOR_HOST && process.env.NODE_ENV !== 'production')) {
+    const client = await auth.getClient();
+    const token = await client.getAccessToken();
+    if (!token.token) throw new Error('FIRESTORE_SERVICE_IDENTITY_UNAVAILABLE');
+    authorization = 'Bearer ' + token.token;
+  }
+  const response = await fetch(baseUrl() + path, {
+    ...init,
+    headers: { Authorization: authorization, 'Content-Type': 'application/json', ...init.headers },
+    signal: init.signal ?? AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({})) as { error?: { message?: string } };
+    const error = new Error(body.error?.message ?? 'Rate-limit storage request failed (' + response.status + ').');
+    Object.assign(error, { status: response.status });
+    throw error;
+  }
+  if (response.status === 204 || init.method === 'DELETE') return null as T;
+  const raw = await response.text();
+  return (raw ? JSON.parse(raw) : null) as T;
+}
+function rateLimitPath(uid: string, scope: string): string {
+  return '/users/' + encodeURIComponent(uid) + '/private/apiRateLimit_' + scope;
+}
+function resourceName(path: string): string {
+  return 'projects/' + projectId() + '/databases/(default)/documents' + path;
+}
+function readTimestamps(document: FirestoreDocument | null): number[] {
+  const values = document?.fields?.timestamps?.arrayValue as { values?: Array<{ integerValue?: string | number }> } | undefined;
+  return (values?.values ?? []).flatMap(value => {
+    const timestamp = Number(value.integerValue);
+    return Number.isSafeInteger(timestamp) && timestamp > 0 ? [timestamp] : [];
+  });
+}
+async function getDocument(path: string, transaction: string): Promise<FirestoreDocument | null> {
+  try {
+    return await request<FirestoreDocument>(path + '?transaction=' + encodeURIComponent(transaction));
+  } catch (error) {
+    if (error instanceof Error && (error as Error & { status?: number }).status === 404) return null;
+    throw error;
+  }
+}
+async function rollback(transaction: string): Promise<void> {
+  await request(':rollback', { method: 'POST', body: JSON.stringify({ transaction }) }).catch(() => undefined);
+}
+
+/**
+ * Atomically enforces a per-user rolling-window limit across API instances.
+ * Fail closed when Firestore cannot be reached: callers must not silently
+ * fall back to an instance-local counter in production.
+ */
+export async function consumeRateLimit(
+  uid: string,
+  scope: 'generation' | 'checkout' | 'asset-upload',
+  limit: number,
+  windowMs: number,
+  now = Date.now(),
+): Promise<boolean> {
+  if (!uid || uid.length > 128 || !Number.isSafeInteger(limit) || limit < 1 ||
+      !Number.isSafeInteger(windowMs) || windowMs < 1 || !Number.isSafeInteger(now) || now < 1) {
+    throw new Error('INVALID_RATE_LIMIT_ARGUMENTS');
+  }
+  const path = rateLimitPath(uid, scope);
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const transactionResult = await request<{ transaction: string }>(':beginTransaction', {
+      method: 'POST', body: JSON.stringify({ options: { readWrite: {} } }),
+    });
+    const transaction = transactionResult.transaction;
+    try {
+      const document = await getDocument(path, transaction);
+      const cutoff = now - windowMs;
+      const recent = readTimestamps(document).filter(timestamp => timestamp > cutoff && timestamp <= now);
+      if (recent.length >= limit) {
+        await rollback(transaction);
+        return false;
+      }
+      recent.push(now);
+      const fields = {
+        timestamps: { arrayValue: { values: recent.map(timestamp => ({ integerValue: String(timestamp) })) } },
+        updatedAt: { timestampValue: new Date(now).toISOString() },
+      };
+      const write = {
+        update: { name: resourceName(path), fields },
+        updateMask: { fieldPaths: ['timestamps', 'updatedAt'] },
+        ...(document?.updateTime ? { currentDocument: { updateTime: document.updateTime } } : { currentDocument: { exists: false } }),
+      };
+      await request(':commit', { method: 'POST', body: JSON.stringify({ transaction, writes: [write] }) });
+      return true;
+    } catch (error) {
+      await rollback(transaction);
+      const status = error instanceof Error ? (error as Error & { status?: number }).status : undefined;
+      if ((status === 409 || status === 404) && attempt < 4) continue;
+      throw error;
+    }
+  }
+  throw new Error('RATE_LIMIT_TRANSACTION_CONFLICT');
+}
