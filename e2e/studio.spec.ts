@@ -1432,7 +1432,6 @@ test('keeps voice notes in the selected additional conversation after switching 
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: 'Add chat to list' }).click();
-  await page.getByRole('button', { name: 'Back to chats' }).click();
 
   const additionalChat = page.locator('.wa-chat-row').filter({ hasText: 'New contact' });
   await expect(additionalChat).toBeVisible();
