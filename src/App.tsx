@@ -1441,7 +1441,7 @@ export default function App() {
   const title = active?.title ?? 'Untitled conversation';
   const shown = chat.state.messages.slice(0, visibleCount);
   const formatCallDuration = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-  const chatListMaxChats = Math.max(1, Math.min(12, chat.state.config.chatListMaxChats ?? 8));
+  const chatListMaxChats = Math.max(1, Math.min(12, chat.state.config.chatListMaxChats ?? 12));
   const phoneChatItems = [
     { id: 'current', kind: 'current' as const, groupName: isGroupChat ? groupName : '', person: personB, participantCount: groupMembers.length + 2, preview: chat.state.config.chatListPreview?.trim() || chat.state.messages.at(-1)?.text || 'Tap to open this conversation', time: chat.state.messages.at(-1)?.timestamp || 'Now', active: activePhoneChatId === 'current' },
     ...chatListEntries.map(entry => ({
