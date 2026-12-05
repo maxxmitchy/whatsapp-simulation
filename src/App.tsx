@@ -600,8 +600,14 @@ export default function App() {
       setTyping(false);
       setOutgoingDraft('');
       setPlaying(false);
-      setPhoneScreen('home');
-      setPhoneHomeTab('Chats');
+      const finalMessage = chat.state.messages.at(-1);
+      if (finalMessage?.eventType === 'call') {
+        // Keep the completed call record visible in the conversation after the in-call screen closes.
+        setPhoneScreen('chat');
+      } else {
+        setPhoneScreen('home');
+        setPhoneHomeTab('Chats');
+      }
       return;
     }
     const previousEntry = visibleCount > 0 ? timeline[visibleCount - 1] : undefined;
