@@ -1171,7 +1171,7 @@ test('configures contact names, group participants and chat-list unread metadata
   await expect(page.locator('.chat-head .contact-typing')).toContainText('Alex is typing...', { timeout: 5000 });
 
   await page.locator('.wa-bottom-nav').getByRole('button', { name: /Chats/ }).click();
-  const chatEditor = page.locator('.chat-list-entry-editor').filter({ hasText: 'Mabel Tina' }).first();
+  const chatEditor = page.locator('.chat-list-entry-editor').first();
   const messageCount = chatEditor.getByLabel('Message count for Mabel Tina').first();
   await messageCount.scrollIntoViewIfNeeded();
   await messageCount.fill('6');
