@@ -908,8 +908,12 @@ export default function App() {
     setVisibleCount(messages.length);
   };
   const markPhoneVoiceNotePlayed = (messageId: string) => {
-    if (activePhoneChatId === 'current') { chat.updateMessage(messageId, { audioPlayed: true }); return; }
-    chat.updateConfig({ chatListEntries: chatListEntries.map(entry => entry.id === activePhoneChatId ? { ...entry, messages: (entry.messages ?? []).map(message => message.id === messageId ? { ...message, audioPlayed: true } : message) } : entry) });
+    if (activePhoneChatId === 'current') { chat.updateMessage(messageId, { audioPlayed: true, isRead: true }); return; }
+    chat.updateConfig({ chatListEntries: chatListEntries.map(entry => {
+      if (entry.id !== activePhoneChatId) return entry;
+      const messages = (entry.messages ?? []).map(message => message.id === messageId ? { ...message, audioPlayed: true, isRead: true } : message);
+      return { ...entry, messages, unreadCount: messages.filter(message => message.sender === 'B' && !message.isRead).length };
+    }) });
   };
   const sendPhoneVoiceNote = async (blob: Blob, durationSeconds: number) => {
     if (!active) throw new Error('Open a conversation before sending a voice note.');
