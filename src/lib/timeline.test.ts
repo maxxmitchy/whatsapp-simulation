@@ -12,12 +12,12 @@ const message = (id: string, delayMs: number): Message => ({
   delayMs,
 });
 
-test('clamps message pacing and applies the selected speed multiplier', () => {
-  assert.equal(messageHoldMs(message('short', 100)), 900);
-  assert.equal(messageHoldMs(message('long', 60_000)), 2_400);
+test('honours configured message delays and applies only the selected speed multiplier', () => {
+  assert.equal(messageHoldMs(message('short', 1_000)), 1_000);
+  assert.equal(messageHoldMs(message('long', 12_000)), 12_000);
   assert.equal(messageHoldMs(message('normal', 3_000), 2), 1_500);
   assert.equal(messageHoldMs(message('invalid', 0)), 1_500);
-  assert.equal(messageHoldMs(message('normal', 3_000), 0), 2_400);
+  assert.equal(messageHoldMs(message('normal', 3_000), 0), 3_000);
 });
 
 test('builds sequential timeline offsets from message order and pacing', () => {
@@ -30,9 +30,9 @@ test('builds sequential timeline offsets from message order and pacing', () => {
   assert.deepEqual(timeline, [
     { messageId: 'first', index: 0, startMs: 0, endMs: 1_000, holdMs: 1_000, sceneBreakAfter: false, sceneTransitionMs: 1_100 },
     { messageId: 'second', index: 1, startMs: 1_000, endMs: 3_000, holdMs: 2_000, sceneBreakAfter: false, sceneTransitionMs: 1_100 },
-    { messageId: 'third', index: 2, startMs: 3_000, endMs: 3_900, holdMs: 900, sceneBreakAfter: false, sceneTransitionMs: 1_100 },
+    { messageId: 'third', index: 2, startMs: 3_000, endMs: 4_000, holdMs: 1_000, sceneBreakAfter: false, sceneTransitionMs: 1_100 },
   ]);
-  assert.equal(getTimelineDuration(timeline), 3_900);
+  assert.equal(getTimelineDuration(timeline), 4_000);
 });
 
 test('returns an empty timeline with zero duration for a blank conversation', () => {
