@@ -604,15 +604,22 @@ export default function App() {
     if (visibleCount >= chat.state.messages.length) {
       setTyping(false);
       setOutgoingDraft('');
-      setPlaying(false);
       const finalMessage = chat.state.messages.at(-1);
-      if (finalMessage?.eventType === 'call') {
-        // Keep the completed call record visible in the conversation after the in-call screen closes.
-        setPhoneScreen('chat');
-      } else {
-        setPhoneScreen('home');
-        setPhoneHomeTab('Chats');
+      // Leave the last voice note audible before completing the preview.
+      const finish = () => {
+        setPlaying(false);
+        if (finalMessage?.eventType === 'call') {
+          setPhoneScreen('chat');
+        } else {
+          setPhoneScreen('home');
+          setPhoneHomeTab('Chats');
+        }
+      };
+      if (finalMessage?.audioUrl) {
+        const timer = window.setTimeout(finish, Math.max(500, (finalMessage.duration ?? 0) * 1000 + 350));
+        return () => window.clearTimeout(timer);
       }
+      finish();
       return;
     }
     const previousEntry = visibleCount > 0 ? timeline[visibleCount - 1] : undefined;
@@ -657,7 +664,7 @@ export default function App() {
       setOutgoingDraft('');
       setSendPulse(false);
       setVisibleCount(count => Math.min(count + 1, timeline.length));
-    }, currentMessage.audioUrl ? Math.max(currentEntry.holdMs, (currentMessage.duration ?? 0) * 1000 + 350) : currentEntry.holdMs);
+    }, Math.max(currentEntry.holdMs, (chat.state.messages[visibleCount - 1]?.duration ?? 0) * (chat.state.messages[visibleCount - 1]?.audioUrl ? 1000 : 0) + 350));
     let typingTimer: number | undefined;
     let draftInterval: number | undefined;
     let sendTimer: number | undefined;
