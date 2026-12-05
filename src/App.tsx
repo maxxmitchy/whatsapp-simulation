@@ -345,7 +345,7 @@ export default function App() {
   const backgroundVideoKey = chat.state.config.backgroundVideo ?? '';
   const backgroundVideoSource = backgroundVideoKey.startsWith('users/') ? assetUrls[backgroundVideoKey] : backgroundVideoKey;
   const backgroundVideoActive = Boolean(chat.state.config.isBackgroundVideoActive && backgroundVideoSource);
-  const backgroundCaption = chat.state.config.backgroundVideoCaption ?? chat.state.messages.at(-1)?.text ?? 'A moment from this story';
+  const backgroundCaption = chat.state.config.backgroundVideoCaption?.trim() || chat.state.messages.at(-1)?.text || 'A moment from this story';
   const backgroundUsername = chat.state.config.backgroundVideoUsername?.trim() || personB.name.toLowerCase().replace(/\\s+/g, '');
   const notify = (message: string) => { setToast(message); if (toastTimer.current) clearTimeout(toastTimer.current); toastTimer.current = window.setTimeout(() => setToast(''), 2300); };
 
@@ -1457,7 +1457,7 @@ export default function App() {
         <section className="stats">
           <div className="stat"><div className="stat-top">Total projects <span className="stat-icon"><FolderOpen size={15}/></span></div><strong>{projects.length.toString().padStart(2, '0')}</strong><small>In your workspace</small></div>
           <div className="stat"><div className="stat-top">Conversations <span className="stat-icon"><MessageCircle size={15}/></span></div><strong>{projects.reduce((sum, project) => sum + project.state.messages.length, 0)}</strong><small>Across all projects</small></div>
-          <div className="stat"><div className="stat-top">Media assets <span className="stat-icon"><ImagePlus size={15}/></span></div><strong>{projects.reduce((sum, project) => sum + project.state.messages.filter(message => message.imageUrl || message.videoUrl || message.audioUrl || message.fileUrl).length + (project.state.config.backgroundVideo ? 1 : 0), 0)}</strong><small>Images and voice notes</small></div>
+          <div className="stat"><div className="stat-top">Media assets <span className="stat-icon"><ImagePlus size={15}/></span></div><strong>{projects.reduce((sum, project) => sum + project.state.messages.filter(message => message.imageUrl || message.videoUrl || message.audioUrl || message.fileUrl).length + (project.state.config.backgroundVideo ? 1 : 0), 0)}</strong><small>Images, videos, voice notes and files</small></div>
           <div className="stat"><div className="stat-top">Exports <span className="stat-icon"><Film size={15}/></span></div><strong>—</strong><small>Ready when you are</small></div>
         </section>
         <div className="section-head"><div><h2>{view === 'projects' ? 'Project library' : 'Recent projects'}</h2><span>{view === 'projects' ? `${filtered.length} projects` : 'Your latest creative work'}</span></div><div className="library-tools"><label className="search-box"><Search size={14}/><input aria-label="Search projects" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search projects"/></label><button className="btn" onClick={() => navigate('projects')}>View all <ArrowUp size={13}/></button></div></div>
