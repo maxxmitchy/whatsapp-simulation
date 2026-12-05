@@ -1461,8 +1461,16 @@ test('keeps voice notes in the selected additional conversation after switching 
   await expect(page.locator('.chat-head')).toContainText('New contact');
 
   const mic = page.getByRole('button', { name: 'Hold to record voice message' });
+  await mic.scrollIntoViewIfNeeded();
+  await expect(mic).toBeVisible();
   const bounds = await mic.boundingBox();
   expect(bounds).not.toBeNull();
+  const micPoint = { x: bounds!.x + bounds!.width / 2, y: bounds!.y + bounds!.height / 2 };
+  const receivesPointer = await page.evaluate(({ x, y }) => {
+    const target = document.elementFromPoint(x, y);
+    return Boolean(target?.closest('.wa-hold-mic'));
+  }, micPoint);
+  expect(receivesPointer).toBe(true);
   await page.mouse.move(bounds!.x + bounds!.width / 2, bounds!.y + bounds!.height / 2);
   await page.mouse.down();
   await expect(page.locator('.wa-recording-bar')).toBeVisible();
