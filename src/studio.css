@@ -66,91 +66,11 @@ button,a,input,textarea,select{min-width:0}
   .phone-stage{min-height:0}
 }
 
-@media (max-width:650px){
-  .topbar-left{min-width:0;flex:1}
-  .crumb{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .top-actions{flex-shrink:0}
-  .workspace{width:100%;max-width:100%;padding-left:12px;padding-right:12px}
-  .page-head,.page-head>div{min-width:0;width:100%}
-  .page-head h1{overflow-wrap:anywhere}
-  .head-actions{flex-wrap:wrap}
-  .head-actions .btn{min-width:0;white-space:normal;line-height:1.25}
-  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .stat,.stat-top{min-width:0}
-  .stat-top{gap:6px}
-  .stat-top:first-child{overflow-wrap:anywhere}
-  .section-head{flex-wrap:wrap}
-  .section-head>div{min-width:0}
-  .library-tools{min-width:0;flex-wrap:wrap}
-  .library-tools .btn{flex-shrink:0}
-  .project-grid{grid-template-columns:minmax(0,1fr)}
-  .project-title,.project-meta,.project-foot{min-width:0}
-  .project-meta{flex-wrap:wrap}
-  .editor-head{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:10px}
-  .editor-title{width:100%;min-width:0}
-  .editor-title input{max-width:100%;min-width:0}
-  .editor-head-actions{grid-column:1/-1;width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-  .editor-head-actions .btn{min-width:0;white-space:normal;line-height:1.25}
-  .editor-layout{grid-template-columns:minmax(0,1fr);gap:13px}
-  .preview-column,.messages-panel,.right-panel{min-width:0;width:100%}
-  .phone-stage{min-height:0;padding:clamp(10px,3.5vw,16px);width:100%}
-  .phone-stage .phone{width:min(265px,100%);height:auto;aspect-ratio:265/535;min-width:0}
-  .phone-stage .chat-body{min-height:0;min-width:0}
-  .phone-stage .chat-bubble{max-width:88%;overflow-wrap:anywhere;word-break:break-word}
-  .preview-controls{flex-wrap:wrap}
-  .preview-controls button{min-height:40px}
-  .panel-head{gap:10px}
-  .panel-content{padding:12px}
-  .message{min-width:0}
-  .msg-time{flex-shrink:0}
-  .message-editor .field-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-  .right-panel .panel-content{display:block}
-  .tool-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .tool{min-width:0;overflow-wrap:anywhere}
-  .export-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-  .export-actions .btn{width:100%;min-width:0;white-space:normal;line-height:1.25;padding:9px 7px;font-size:11px}
-  .asset-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .asset-card-body{min-width:0}
-  .asset-card-body .btn{white-space:normal;line-height:1.25;padding:8px 6px}
-  .asset-toolbar{min-width:0}
-  .asset-filters{min-width:0;overflow-x:auto;justify-content:flex-start}
-  .asset-filters button{flex:1 0 auto;min-height:40px}
-  .asset-toolbar .search-box{width:100%;max-width:100%}
-  .asset-target{align-items:stretch;flex-direction:column;min-width:0}
-  .asset-target span{max-width:100%;white-space:normal;overflow-wrap:anywhere}
-  .asset-target .btn{align-self:flex-start;min-height:40px}
-  .modal-backdrop{place-items:start center;padding:12px}
-  .modal{width:100%;max-height:calc(100dvh - 24px);padding:20px 16px;margin:auto 0}
-  .choice-grid{grid-template-columns:minmax(0,1fr)}
-  .choice{min-width:0}
-  .modal-actions{flex-wrap:wrap}
-  .modal-actions .btn{flex:1;min-height:42px}
-  .sidebar.sidebar-open{width:min(280px,calc(100vw - 52px));max-width:calc(100vw - 52px)}
-  .sidebar.sidebar-open .nav button{min-height:44px}
-  .nav button{min-height:44px}
-  .toast{bottom:72px}
-}
 
-@media (max-width:380px){
-  .topbar{padding-left:9px;padding-right:9px}
-  .top-actions .btn{padding:8px 7px;font-size:9px}
-  .workspace{padding-left:10px;padding-right:10px}
-  .stats{gap:7px}
-  .stat{padding:10px}
-  .stat strong{font-size:19px}
-  .editor-head-actions{grid-template-columns:minmax(0,1fr)}
-  .message-editor .field-row{grid-template-columns:minmax(0,1fr)}
-  .tool-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-  .export-actions{grid-template-columns:minmax(0,1fr)}
-  .asset-grid{grid-template-columns:minmax(0,1fr)}
-  .asset-filters button{font-size:9px;padding-left:7px;padding-right:7px}
-}
 
-@media (max-height:620px) and (max-width:650px){
-  .modal-backdrop{align-items:start}
-  .modal{margin:0 auto}
-  .sidebar.sidebar-open{overflow-y:auto;overscroll-behavior:contain}
-}
+
+
+
 @media(max-width:650px){.mobile-nav-backdrop{position:fixed;inset:0 0 60px;border:0;padding:0;background:#10251e66;z-index:9;cursor:pointer}.sidebar.sidebar-open{z-index:10}}
 
 
