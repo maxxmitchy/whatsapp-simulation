@@ -943,10 +943,28 @@ test('persists a locally attached image when the project is reloaded', async ({ 
 });
 
 
-test('plays a real local background video and includes decoded video frames in GIF export', async ({ page }) => {
+test('plays a real local background video and includes decoded video frames in GIF and WebM exports', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('conversation-studio.projects.local.v2', JSON.stringify([{
+      id: 'background-video-export',
+      title: 'Background video export',
+      updatedAt: new Date().toISOString(),
+      state: {
+        config: {
+          personA: { name: 'Alex Morgan', avatar: 'AM', avatarColor: '#d8e9dc' },
+          personB: { name: 'Jamie Lee', avatar: 'JL', avatarColor: '#e8e0f7' },
+          platform: 'whatsapp',
+        },
+        messages: [
+          { id: 'background-in', sender: 'B', text: 'The footage is ready.', timestamp: '09:41', isRead: true, delayMs: 1000 },
+          { id: 'background-out', sender: 'A', text: 'Let us export it.', timestamp: '09:42', isRead: true, delayMs: 1000 },
+        ],
+      },
+    }]));
+  });
   await page.goto('/');
   await page.getByRole('button', { name: /My projects/ }).click();
-  await page.getByText('The London offer', { exact: true }).click();
+  await page.getByText('Background video export', { exact: true }).click();
   const videoBase64 = await page.evaluate(async () => {
     const canvas = document.createElement('canvas');
     canvas.width = 160;
@@ -991,6 +1009,9 @@ test('plays a real local background video and includes decoded video frames in G
   await page.getByRole('button', { name: 'Export GIF' }).click();
   await expect(page.locator('.gif-export-result img')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/Animated GIF ready/)).toBeVisible();
+  await page.getByRole('button', { name: 'Export WebM' }).click();
+  await expect(page.locator('.video-export-result video')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/WebM export ready/)).toBeVisible();
   await page.getByRole('button', { name: /Asset library/ }).click();
   await page.getByRole('button', { name: 'Videos', exact: true }).click();
   const backgroundAsset = page.locator('.asset-card').filter({ hasText: 'Background video' });
