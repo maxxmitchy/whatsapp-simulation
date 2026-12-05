@@ -1171,17 +1171,18 @@ test('configures contact names, group participants and chat-list unread metadata
   await expect(page.locator('.chat-head .contact-typing')).toContainText('Alex is typing...', { timeout: 5000 });
 
   await page.locator('.wa-bottom-nav').getByRole('button', { name: /Chats/ }).click();
-  const messageCount = page.getByLabel('Message count for Mabel Tina');
+  const chatEditor = page.locator('.chat-list-entry-editor').filter({ hasText: 'Mabel Tina' }).first();
+  const messageCount = chatEditor.getByLabel('Message count for Mabel Tina').first();
   await messageCount.scrollIntoViewIfNeeded();
   await messageCount.fill('6');
-  const unreadCount = page.getByLabel('Unread message count for Mabel Tina');
+  const unreadCount = chatEditor.getByLabel('Unread message count for Mabel Tina').first();
   await unreadCount.scrollIntoViewIfNeeded();
   await unreadCount.fill('3');
-  const lastMessageTime = page.getByLabel('Last message time for Mabel Tina');
+  const lastMessageTime = chatEditor.getByLabel('Last message time for Mabel Tina').first();
   await lastMessageTime.scrollIntoViewIfNeeded();
   await lastMessageTime.fill('14:35');
-  await page.getByLabel('Chat 2 is a group chat').check();
-  const participantNames = page.getByLabel('Participants for Mabel Tina');
+  await chatEditor.getByLabel('Chat 2 is a group chat').first().check();
+  const participantNames = chatEditor.getByLabel('Participants for Mabel Tina').first();
   await participantNames.scrollIntoViewIfNeeded();
   await participantNames.fill('Mabel Tina\nAlex Morgan\nJamie Lee');
   await page.locator('.wa-bottom-nav').getByRole('button', { name: /Chats/ }).click();
