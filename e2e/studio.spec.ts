@@ -1138,6 +1138,7 @@ test('configures contact names, group participants and chat-list unread metadata
           personA: { name: 'Alex', avatar: 'A', avatarColor: '#128C7E' },
           personB: { name: 'Jamie Lee', avatar: 'JL', avatarColor: '#34B7F1' },
           platform: 'whatsapp',
+          groupMembers: [{ id: 'alex-id', name: 'Alex', avatar: 'A', avatarColor: '#d8e9dc' }],
           chatListEntries: [{
             id: 'mabel-chat', name: 'Mabel Tina', preview: 'Good to hear from you.', isGroup: false,
             messages: [
@@ -1147,7 +1148,7 @@ test('configures contact names, group participants and chat-list unread metadata
             unreadCount: 0, lastMessageTime: '09:42',
           }],
         },
-        messages: [{ id: 'hello', sender: 'B', text: 'Hello.', timestamp: '09:40', isRead: true, delayMs: 2500 }],
+        messages: [{ id: 'hello', sender: 'B', senderId: 'alex-id', text: 'Hello.', timestamp: '09:40', isRead: true, delayMs: 2500 }],
       },
     };
     localStorage.setItem('conversation-studio.projects.local.v2', JSON.stringify([project]));
@@ -1161,13 +1162,12 @@ test('configures contact names, group participants and chat-list unread metadata
   await expect(page.locator('.chat-head')).toContainText('Mabel Tina');
   await page.getByLabel('Group conversation').check();
   await page.getByLabel('Group name').fill("Mabel's circle");
-  await page.getByRole('button', { name: 'Add group participant' }).click();
   await page.getByLabel('Group participant 1 name').fill('Alex');
   await page.getByRole('button', { name: 'Preview' }).click();
   await expect(page.locator('.chat-head')).toContainText("Mabel's circle");
-  await expect(page.locator('.chat-head .contact-typing')).toContainText('Mabel Tina is typing...', { timeout: 5000 });
+  await expect(page.locator('.chat-head .contact-typing')).toContainText('Alex is typing...', { timeout: 5000 });
 
-  await page.getByRole('button', { name: 'Chats' }).click();
+  await page.locator('.wa-bottom-nav').getByRole('button', { name: /Chats/ }).click();
   const chatEditor = page.locator('.chat-list-entry-editor').filter({ hasText: 'Mabel Tina' });
   await chatEditor.getByLabel('Message count for Mabel Tina').fill('6');
   await chatEditor.getByLabel('Unread message count for Mabel Tina').fill('3');
