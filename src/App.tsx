@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, Camera, Check, CheckCheck, Download, FileImage, Film, FolderOpen, ImagePlus, FileText, LayoutDashboard, Menu, MessageCircle, Mic, MoreHorizontal, Pause, Paperclip, Phone, Play, Plus, RotateCcw, Search, Send, Settings2, Smile, Sparkles, Trash2, Users, Video, X } from 'lucide-react';
 import { useChat } from './lib/useChat';
+import { extractAudioWaveform } from './lib/audioWaveform';
 import VoiceNoteBubble from './components/VoiceNoteBubble';
 import VoiceRecorderControl from './components/VoiceRecorderControl';
 import type { CallRecord, ChatState, Message, StatusUpdate } from './types';
@@ -915,7 +916,7 @@ export default function App() {
       return { ...entry, messages, unreadCount: messages.filter(message => message.sender === 'B' && !message.isRead).length };
     }) });
   };
-  const sendPhoneVoiceNote = async (blob: Blob, durationSeconds: number) => {
+  const sendPhoneVoiceNote = async (blob: Blob, durationSeconds: number, recordedWaveform: number[]) => {
     if (view !== 'editor') throw new Error('Open a conversation before sending a voice note.');
     if (!firebaseSession && blob.size > 3 * 1024 * 1024) throw new Error('Local voice notes must be under 3 MB. Sign in for private uploads up to 25 MB.');
     setUploadBusy(true);
@@ -929,7 +930,7 @@ export default function App() {
         reader.onerror = () => reject(new Error('Could not save this voice note.'));
         reader.readAsDataURL(blob);
       });
-      const waveform = Array.from({ length: 40 }, (_, index) => 3 + Math.round(Math.abs(Math.sin((index + 2) * 8.17) * Math.cos(index * 3.1)) * 27));
+      const waveform = recordedWaveform.length ? recordedWaveform : await extractAudioWaveform(blob, 40);
       const message: Message = { id: uid(), sender: 'A', text: '', messageType: 'voice_note', audioUrl, audioMimeType: mimeType, audioWaveform: waveform, duration: Math.max(1, durationSeconds), timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }), isRead: true, audioPlayed: false, delayMs: 0 };
       appendPhoneConversationItem(message);
       setOutgoingDraft('');
@@ -1062,7 +1063,7 @@ export default function App() {
         audio.onerror = () => { URL.revokeObjectURL(objectUrl); resolve(0); }; audio.src = objectUrl;
       });
       const mimeType = file.type.split(';')[0] as Message['audioMimeType'];
-      const waveform = Array.from({ length: 40 }, (_, index) => 3 + Math.round(Math.abs(Math.sin((index + 2) * 8.17) * Math.cos(index * 3.1)) * 27));
+      const waveform = await extractAudioWaveform(file, 40);
       updateSelected({ text: '', messageType: 'voice_note', audioUrl, audioMimeType: mimeType, audioWaveform: waveform, duration: duration || selected.duration || 1, audioPlayed: false });
       notify(firebaseSession ? 'Voice note uploaded to your private media library.' : 'Voice note added to this local project.');
     } catch (error) { notify(error instanceof Error ? error.message : 'Audio attachment failed.'); }
@@ -1174,7 +1175,7 @@ export default function App() {
               reader.readAsDataURL(blob);
             });
           }
-          const waveform = Array.from({ length: 40 }, (_, index) => 3 + Math.round(Math.abs(Math.sin((index + 2) * 8.17) * Math.cos(index * 3.1)) * 27));
+          const waveform = await extractAudioWaveform(blob, 40);
           chat.updateMessage(targetMessageId, {
             text: '',
             messageType: 'voice_note',
