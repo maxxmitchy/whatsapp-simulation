@@ -564,7 +564,7 @@ test('switches between the WhatsApp chat and home screens during preview', async
   // New projects open in the conversation view; navigate to the home screen
   // before interacting with the home-screen tabs.
   await page.getByRole('button', { name: 'Back to chats', exact: true }).click();
-  await page.locator('.wa-tabs button', { hasText: 'Chats' }).click();
+  await page.locator('.phone .wa-bottom-nav').getByRole('button', { name: /Chats/ }).click();
   await expect(page.locator('.phone .wa-home-head')).toContainText('WhatsApp');
   const activeChatRow = page.locator('.phone .wa-chat-row').first();
   await expect(activeChatRow).toBeVisible();
@@ -681,9 +681,9 @@ test('navigates WhatsApp Updates and Calls tabs', async ({ page }) => {
   await page.getByRole('button', { name: 'End call simulation' }).click();
   // Home tabs are available only after leaving the initial conversation view.
   await page.getByRole('button', { name: 'Back to chats', exact: true }).click();
-  await page.locator('.wa-tabs button', { hasText: 'Updates' }).click();
+  await page.locator('.phone .wa-bottom-nav').getByRole('button', { name: /Updates/ }).click();
   await expect(page.locator('.phone .wa-status-list')).toBeVisible();
-  await page.locator('.wa-tabs button', { hasText: 'Calls' }).click();
+  await page.locator('.phone .wa-bottom-nav').getByRole('button', { name: /Calls/ }).click();
   await expect(page.locator('.phone .wa-call-list')).toBeVisible();
   const callRow = page.locator('.phone .wa-call-row').first();
   await expect(callRow).toContainText('Outgoing voice call');
@@ -750,7 +750,7 @@ test('creates a persisted group conversation with selectable participant senders
   await expect(page.locator('.phone .chat-sender-name')).toContainText('Morgan');
 
   await page.getByRole('button', { name: 'Back to chats', exact: true }).click();
-  await page.getByRole('button', { name: 'Groups', exact: true }).click();
+  await page.locator('.phone .wa-bottom-nav').getByRole('button', { name: /Communities/ }).click();
   const groupRow = page.locator('.phone .wa-chat-row').filter({ hasText: 'Weekend crew' });
   await expect(groupRow).toBeVisible();
   await expect(groupRow).toContainText('3 participants');
@@ -772,7 +772,7 @@ test('creates status updates, records calls and respects notification preference
   await expect(notifications).not.toBeChecked();
 
   await page.getByRole('button', { name: 'Back to chats', exact: true }).click();
-  await page.locator('.wa-tabs button', { hasText: 'Updates' }).click();
+  await page.locator('.phone .wa-bottom-nav').getByRole('button', { name: /Updates/ }).click();
   await page.getByRole('button', { name: 'Add status update' }).click();
   await page.getByLabel('STATUS TEXT').fill('A beautiful day by the sea.');
   await page.getByRole('button', { name: 'Save status' }).click();
@@ -782,13 +782,13 @@ test('creates status updates, records calls and respects notification preference
   await expect(page.getByRole('dialog', { name: 'Status update' })).toContainText('A beautiful day by the sea.');
   await page.getByRole('button', { name: 'Close status viewer' }).click();
 
-  await page.locator('.wa-bottom-nav button').filter({ hasText: 'Chats' }).click();
+  await page.locator('.phone .wa-bottom-nav').getByRole('button', { name: /Chats/ }).click();
   await page.locator('.wa-chat-row.active').click();
   await page.getByRole('button', { name: 'Start voice call simulation' }).click();
   await expect(page.getByRole('dialog', { name: 'Voice call simulation' })).toBeVisible();
   await page.getByRole('button', { name: 'End call simulation' }).click();
   await page.getByRole('button', { name: 'Back to chats', exact: true }).click();
-  await page.locator('.wa-tabs button', { hasText: 'Calls' }).click();
+  await page.locator('.phone .wa-bottom-nav').getByRole('button', { name: /Calls/ }).click();
   await expect(page.locator('.wa-call-row')).toContainText('Outgoing voice call');
 });
 
@@ -1190,7 +1190,7 @@ test('configures contact names, group participants and chat-list unread metadata
   await expect(page.locator('.wa-chat-row').filter({ hasText: 'Mabel Tina' })).toContainText('14:35');
   await expect(page.locator('.wa-chat-row').filter({ hasText: 'Mabel Tina' }).locator('.wa-chat-meta i[aria-label="3 unread messages"]')).toBeVisible();
   await expect(page.locator('.wa-chat-row').filter({ hasText: 'Mabel Tina' })).toContainText('4 participants');
-  await page.getByRole('button', { name: 'Unread', exact: true }).click();
+  await page.locator('.phone .wa-bottom-nav').getByRole('button', { name: /Chats/ }).click();
   await expect(page.locator('.wa-chat-row').filter({ hasText: 'Mabel Tina' })).toBeVisible();
 });
 test('creates independent conversations directly in the simulated phone chat list', async ({ page }) => {
