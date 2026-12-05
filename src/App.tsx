@@ -112,6 +112,7 @@ async function capturePhoneFrame(
 }
 
 export default function App() {
+  useEffect(() => { void import('./callEvents.css'); }, []);
   const chat = useChat();
   const [projects, setProjects] = useState<Project[]>([]);
   const [localWorkspaceProjects, setLocalWorkspaceProjects] = useState<Project[]>([]);
