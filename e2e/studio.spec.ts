@@ -954,6 +954,7 @@ test('configures chat-list item count, scrolling and per-project last-message pr
   await page.goto('/');
   await page.getByRole('button', { name: /My projects/ }).click();
   await page.getByText('Jamie Lee', { exact: true }).click();
+  await page.getByRole('tab', { name: 'Chat list' }).click();
   await page.getByRole('button', { name: 'Chats', exact: true }).last().click();
   const list = page.locator('.phone .wa-chat-list');
   await expect(list).toBeVisible();
@@ -1211,6 +1212,7 @@ test('creates independent conversations directly in the simulated phone chat lis
   await page.getByRole('button', { name: /New project/ }).click();
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('tab', { name: 'Chat list' }).click();
 
   await page.locator('.phone .wa-back').click();
   const initialChatRows = await page.locator('.phone .wa-chat-row').count();
