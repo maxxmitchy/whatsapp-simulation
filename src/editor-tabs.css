@@ -26,7 +26,7 @@
   .editor-tabs{position:sticky;top:58px;z-index:12;gap:3px;margin:0 0 9px;padding:4px;border-radius:10px}
   .editor-tabs button{min-width:0;flex:1 0 auto;min-height:45px;padding:7px 9px;font-size:9px;gap:5px}
   .editor-layout{display:flex;flex-direction:column;gap:10px}
-  .editor-layout>.preview-column{order:-1;position:sticky;top:111px;z-index:1;width:100%;padding:0 0 7px;background:var(--surface,#f5f7f5)}
+  .editor-layout>.preview-column{order:-1;position:sticky;top:111px;z-index:3;width:100%;padding:0 0 7px;background:var(--surface,#f5f7f5)}
   .editor-layout>.messages-panel,.editor-layout>.right-panel{order:1;position:relative;z-index:2;width:100%}
   .preview-label{padding:0 3px 7px}
   .phone-stage{min-height:0;padding:8px}
