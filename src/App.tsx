@@ -657,7 +657,7 @@ export default function App() {
       setOutgoingDraft('');
       setSendPulse(false);
       setVisibleCount(count => Math.min(count + 1, timeline.length));
-    }, currentEntry.holdMs);
+    }, currentMessage.audioUrl ? Math.max(currentEntry.holdMs, (currentMessage.duration ?? 0) * 1000 + 350) : currentEntry.holdMs);
     let typingTimer: number | undefined;
     let draftInterval: number | undefined;
     let sendTimer: number | undefined;
@@ -1725,7 +1725,7 @@ export default function App() {
                   {message.eventType === 'call' ? <span className="chat-event-content">{message.callType === 'video' ? <Video size={13}/> : <Phone size={13}/>} {message.text}</span> : <>{isGroupChat && !isMine && !message.audioUrl && <b className="chat-sender-name">{senderPerson.name}</b>}{!message.audioUrl && message.text}</>}
                   {message.imageUrl && (imageSource ? <img className="chat-image" crossOrigin="anonymous" src={imageSource} alt="Shared conversation media"/> : <span className="image-loading">Loading image…</span>)}
                   {message.videoUrl && (videoSource ? <video className="chat-video" controls playsInline preload="metadata" crossOrigin="anonymous" src={videoSource}/> : <span className="image-loading">Loading video…</span>)}
-                  {message.audioUrl && (audioSource ? <VoiceNoteBubble audioUrl={audioSource} duration={message.duration} sender={message.sender} person={senderPerson} timestamp={message.timestamp} isRead={message.isRead} played={message.audioPlayed} transcript={message.audioTranscript} waveform={message.audioWaveform} onPlayed={() => { if (!message.audioPlayed) markPhoneVoiceNotePlayed(message.id); }}/> : <span className="image-loading">Loading voice note…</span>)}
+                  {message.audioUrl && (audioSource ? <VoiceNoteBubble audioUrl={audioSource} duration={message.duration} sender={message.sender} person={senderPerson} timestamp={message.timestamp} isRead={message.isRead} played={message.audioPlayed} transcript={message.audioTranscript} waveform={message.audioWaveform} autoPlay={playing && activePhoneChatId === 'current' && phoneScreen === 'chat' && !sceneTransitionFor && chat.state.messages[visibleCount - 1]?.id === message.id} onAutoPlayError={() => notify('Browser blocked automatic audio. Tap the voice note to play it.')} onPlayed={() => { if (!message.audioPlayed) markPhoneVoiceNotePlayed(message.id); }}/> : <span className="image-loading">Loading voice note…</span>)}
                   {message.fileUrl && (() => {
                     const fileSource = message.fileUrl.startsWith('users/') ? assetUrls[message.fileUrl] : message.fileUrl;
                     return fileSource
