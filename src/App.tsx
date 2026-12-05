@@ -123,7 +123,9 @@ export default function App() {
   const [previewExpanded, setPreviewExpanded] = useState(false);
   useEffect(() => {
     if (view !== 'editor') {
-      setPreviewExpanded(true);
+      // The editor preview should start collapsed on mobile when the user
+      // enters the editor; do not carry an expanded state from the overview.
+      setPreviewExpanded(false);
       return;
     }
     if (typeof window === 'undefined' || !window.matchMedia('(max-width: 650px)').matches) {
