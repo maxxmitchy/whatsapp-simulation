@@ -122,7 +122,10 @@ export default function App() {
   const [editorTab, setEditorTab] = useState<'messages' | 'people' | 'chat-list' | 'media' | 'export'>('messages');
   const [previewExpanded, setPreviewExpanded] = useState(false);
   useEffect(() => {
-    if (view !== 'editor') return;
+    if (view !== 'editor') {
+      setPreviewExpanded(true);
+      return;
+    }
     if (typeof window === 'undefined' || !window.matchMedia('(max-width: 650px)').matches) {
       setPreviewExpanded(true);
       return;
@@ -130,15 +133,20 @@ export default function App() {
     const activePanel = document.querySelector<HTMLElement>(
       '.editor-layout > .messages-panel:not([hidden]), .editor-layout > .right-panel:not([hidden])',
     );
-    if (!activePanel || typeof IntersectionObserver === 'undefined') {
-      setPreviewExpanded(false);
-      return;
-    }
-    const observer = new IntersectionObserver(([entry]) => {
-      setPreviewExpanded(!entry.isIntersecting);
-    }, { threshold: 0 });
-    observer.observe(activePanel);
-    return () => observer.disconnect();
+    if (!activePanel) return;
+    const syncPreviewToEditor = () => {
+      const bounds = activePanel.getBoundingClientRect();
+      // Keep the preview compact until the active editing panel has completely
+      // left the viewport. Scrolling back into the panel restores compact mode.
+      setPreviewExpanded(bounds.bottom <= 0 || bounds.top >= window.innerHeight);
+    };
+    syncPreviewToEditor();
+    window.addEventListener('scroll', syncPreviewToEditor, { passive: true });
+    window.addEventListener('resize', syncPreviewToEditor);
+    return () => {
+      window.removeEventListener('scroll', syncPreviewToEditor);
+      window.removeEventListener('resize', syncPreviewToEditor);
+    };
   }, [view, editorTab]);
   const [modal, setModal] = useState<'create' | 'ai' | 'status' | null>(null);
   const [choice, setChoice] = useState<'blank' | 'template' | 'ai' | 'import'>('blank');
@@ -1795,7 +1803,7 @@ export default function App() {
               {selected.sceneBreakAfter && <div className="field scene-transition-duration"><label htmlFor="scene-transition-ms">SCENE TRANSITION · {((selected.sceneTransitionMs ?? 1_100) / 1000).toFixed(1)}s</label><input id="scene-transition-ms" aria-label="Scene transition duration" type="range" min="500" max="5000" step="100" value={selected.sceneTransitionMs ?? 1_100} onChange={event => updateSelected({ sceneTransitionMs: Number(event.target.value) })}/><small>Choose the exact point where the chat list appears. Its display duration is used in preview, WebM and GIF exports.</small></div>}
             </div>}
           </div></section>
-          <section className={`preview-column ${previewExpanded ? "preview-expanded" : "preview-collapsed"}`}><div className="preview-label"><div><b>Live preview</b><span>Updates as you edit</span></div><div className="preview-label-actions"><span className="live-dot">● LIVE</span><button type="button" className="preview-toggle" aria-expanded={previewExpanded} onClick={() => setPreviewExpanded(value => !value)}>{previewExpanded ? "Collapse" : "Expand"} preview</button></div></div><div className="phone-stage"><div className={`phone platform-${chat.state.config.platform}${backgroundVideoActive ? ' has-background-video' : ''}`} data-screen={phoneScreen} ref={phoneRef}>{backgroundVideoActive && <><video className="phone-background-video" src={backgroundVideoSource} crossOrigin="anonymous" autoPlay muted loop playsInline preload="auto" aria-hidden="true"/><div className="phone-video-scrim"/><div className="phone-reels-rail" aria-hidden="true"><span>♡<small>10K</small></span><span>◯<small>45</small></span><span>↗<small>475</small></span><span>▱<small>1,188</small></span></div><div className="phone-reels-caption"><b>@{backgroundUsername}</b><span>{backgroundCaption}</span></div></>}<div className="phone-top"><span>5:37</span><span className="phone-status-icons">▣ ▮ ▴ ●</span></div>{phoneNotification && chat.state.config.notificationsEnabled !== false && <div className="wa-notification-banner" role="status"><b>{phoneNotificationSender || phoneConversationName}</b><span>{phoneNotification}</span></div>}{phoneScreen === 'home' ? <><div className="wa-home-head"><b>WhatsApp</b><div><button aria-label="Open camera or photo picker" title="Camera" onClick={() => imageInputRef.current?.click()}><Camera size={23}/></button><button aria-label="More options" title="More options" onClick={() => setHomeMenuOpen(value => !value)}><MoreVertical size={23}/></button></div>{homeMenuOpen && <div className="wa-home-menu"><button onClick={() => { setShowArchivedChats(true); setHomeMenuOpen(false); }}>Archived chats</button><button onClick={() => { setPhoneSearch(''); setHomeMenuOpen(false); }}>Clear search</button></div>}</div>{phoneHomeTab === 'Chats' || phoneHomeTab === 'Communities' ? <><label className="wa-search"><Search size={22}/><input aria-label="Search chats" placeholder="Ask Meta AI or Search" value={phoneSearch} onChange={event => setPhoneSearch(event.target.value)}/></label>{phoneHomeTab === 'Chats' && <button className={'wa-archived-row' + (showArchivedChats ? ' selected' : '')} onClick={() => setShowArchivedChats(value => !value)}><Archive size={22}/><b>{showArchivedChats ? 'Back to chats' : 'Archived'}</b><span>{showArchivedChats ? <ArrowLeft size={16}/> : (chatListEntries.filter(entry => entry.archived).length + (chat.state.config.currentChatArchived ? 1 : 0) || '')}</span></button>}<div className={"wa-chat-list" + (chat.state.config.chatListScrollable === false ? " no-scroll" : "")} data-chat-count={phoneChatItems.length}>{phoneChatItems.length ? phoneChatItems.map(item => <button className={'wa-chat-row' + (item.active ? ' active' : '')} key={item.id} onClick={() => {
+          <section className={`preview-column ${previewExpanded ? "preview-expanded" : "preview-collapsed"}`}><div className="preview-label"><div><b>Live preview</b><span>Updates as you edit</span></div><div className="preview-label-actions"><span className="live-dot">● LIVE</span><button type="button" className="preview-toggle" aria-label={previewExpanded ? "Collapse phone" : "Expand phone"} aria-expanded={previewExpanded} onClick={() => setPreviewExpanded(value => !value)}>{previewExpanded ? "Collapse" : "Expand"} phone</button></div></div><div className="phone-stage"><div className={`phone platform-${chat.state.config.platform}${backgroundVideoActive ? ' has-background-video' : ''}`} data-screen={phoneScreen} ref={phoneRef}>{backgroundVideoActive && <><video className="phone-background-video" src={backgroundVideoSource} crossOrigin="anonymous" autoPlay muted loop playsInline preload="auto" aria-hidden="true"/><div className="phone-video-scrim"/><div className="phone-reels-rail" aria-hidden="true"><span>♡<small>10K</small></span><span>◯<small>45</small></span><span>↗<small>475</small></span><span>▱<small>1,188</small></span></div><div className="phone-reels-caption"><b>@{backgroundUsername}</b><span>{backgroundCaption}</span></div></>}<div className="phone-top"><span>5:37</span><span className="phone-status-icons">▣ ▮ ▴ ●</span></div>{phoneNotification && chat.state.config.notificationsEnabled !== false && <div className="wa-notification-banner" role="status"><b>{phoneNotificationSender || phoneConversationName}</b><span>{phoneNotification}</span></div>}{phoneScreen === 'home' ? <><div className="wa-home-head"><b>WhatsApp</b><div><button aria-label="Open camera or photo picker" title="Camera" onClick={() => imageInputRef.current?.click()}><Camera size={23}/></button><button aria-label="More options" title="More options" onClick={() => setHomeMenuOpen(value => !value)}><MoreVertical size={23}/></button></div>{homeMenuOpen && <div className="wa-home-menu"><button onClick={() => { setShowArchivedChats(true); setHomeMenuOpen(false); }}>Archived chats</button><button onClick={() => { setPhoneSearch(''); setHomeMenuOpen(false); }}>Clear search</button></div>}</div>{phoneHomeTab === 'Chats' || phoneHomeTab === 'Communities' ? <><label className="wa-search"><Search size={22}/><input aria-label="Search chats" placeholder="Ask Meta AI or Search" value={phoneSearch} onChange={event => setPhoneSearch(event.target.value)}/></label>{phoneHomeTab === 'Chats' && <button className={'wa-archived-row' + (showArchivedChats ? ' selected' : '')} onClick={() => setShowArchivedChats(value => !value)}><Archive size={22}/><b>{showArchivedChats ? 'Back to chats' : 'Archived'}</b><span>{showArchivedChats ? <ArrowLeft size={16}/> : (chatListEntries.filter(entry => entry.archived).length + (chat.state.config.currentChatArchived ? 1 : 0) || '')}</span></button>}<div className={"wa-chat-list" + (chat.state.config.chatListScrollable === false ? " no-scroll" : "")} data-chat-count={phoneChatItems.length}>{phoneChatItems.length ? phoneChatItems.map(item => <button className={'wa-chat-row' + (item.active ? ' active' : '')} key={item.id} onClick={() => {
         setPlaying(false); setShowArchivedChats(false);
         if (item.kind === 'project') { const project = projects.find(candidate => candidate.id === item.id); if (project) openProject(project); }
         else { setActivePhoneChatId(item.id); setPhoneScreen('chat'); setVisibleCount(item.kind === 'configured' ? (chatListEntries.find(entry => entry.id === item.id)?.messages?.length ?? 0) : chat.state.messages.length); }
