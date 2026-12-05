@@ -635,7 +635,7 @@ test('opens and ends a simulated WhatsApp voice call', async ({ page }) => {
   await expect(page.locator('body > .wa-call-overlay')).toHaveCount(0);
   await page.getByRole('button', { name: 'End call simulation' }).click();
   await expect(page.getByRole('dialog', { name: 'Voice call simulation' })).toHaveCount(0);
-  await expect(page.locator('.phone .chat-event-bubble')).toContainText('Voice call');
+  await expect(page.locator('.phone .wa-call-event')).toContainText('Voice call');
   const callItem = page.locator('.message-list .message').filter({ hasText: 'Voice call' });
   await expect(callItem).toBeVisible();
   await callItem.click();
@@ -652,7 +652,7 @@ test('opens and ends a simulated WhatsApp voice call', async ({ page }) => {
   await expect(page.getByRole('dialog', { name: 'Voice call simulation' })).toBeVisible();
   await expect(page.locator('.phone .wa-call-overlay')).toContainText('Ringing…');
   await expect(page.locator('.phone .wa-call-overlay')).toHaveCount(0, { timeout: 5_000 });
-  await expect(page.locator('.phone .chat-event-bubble')).toContainText('Voice call');
+  await expect(page.locator('.phone .wa-call-event')).toContainText('Voice call');
 });
 
 
