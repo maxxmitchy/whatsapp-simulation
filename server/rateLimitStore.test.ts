@@ -75,7 +75,7 @@ test('production rate-limit path uses Firestore transactions and enforces rollin
     }
 
     if (method === 'GET') {
-      const key = url.pathname;
+      const key = url.pathname.replace(/^\/v1/, '');
       const transaction = url.searchParams.get('transaction');
       assert.ok(transaction, 'production reads must be attached to a Firestore transaction');
       transactionReads.push(transaction);
