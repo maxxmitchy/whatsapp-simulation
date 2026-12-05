@@ -750,6 +750,7 @@ test('creates a persisted group conversation with selectable participant senders
   await page.getByLabel('Group name').fill('Weekend crew');
   await page.getByRole('button', { name: 'Add group participant' }).click();
   await page.getByLabel('Group participant 1 name').fill('Morgan');
+  await page.getByRole('tab', { name: 'Messages' }).click();
   await page.getByRole('button', { name: /Add a message/ }).click();
   await page.getByLabel('MESSAGE TEXT').fill('I can join at five.');
   await page.getByLabel('SENDER').selectOption({ label: 'Morgan' });
@@ -1512,6 +1513,7 @@ test('editor tabs preserve all editing controls and keep the phone preview visib
   const preview = await page.locator('.preview-column').evaluate(element => getComputedStyle(element).position);
   expect(preview).toBe('sticky');
   await page.getByRole('tab', { name: 'Messages' }).click();
+  await page.getByRole('button', { name: /Add a message/ }).click();
   await expect(page.locator('#message-text')).toBeVisible();
 });
 
