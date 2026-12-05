@@ -132,19 +132,15 @@ export default function App() {
     }
     const previewColumn = document.querySelector<HTMLElement>('.preview-column');
     if (!previewColumn) return;
-    const syncPreviewToEditor = () => {
+    const expandPreviewWhenReached = () => {
       const bounds = previewColumn.getBoundingClientRect();
-      // Expand when the preview itself enters the viewport. This works even
-      // when the editor panel is taller than the remaining scrollable page.
-      setPreviewExpanded(bounds.top < window.innerHeight && bounds.bottom > 0);
+      // Keep the preview collapsed on initial editor load. Expand it only
+      // when the user scrolls down to it, even if the editor panel is taller
+      // than the remaining scrollable page.
+      if (bounds.top < window.innerHeight && bounds.bottom > 0) setPreviewExpanded(true);
     };
-    syncPreviewToEditor();
-    window.addEventListener('scroll', syncPreviewToEditor, { passive: true });
-    window.addEventListener('resize', syncPreviewToEditor);
-    return () => {
-      window.removeEventListener('scroll', syncPreviewToEditor);
-      window.removeEventListener('resize', syncPreviewToEditor);
-    };
+    window.addEventListener('scroll', expandPreviewWhenReached, { passive: true });
+    return () => window.removeEventListener('scroll', expandPreviewWhenReached);
   }, [view, editorTab]);
   const [modal, setModal] = useState<'create' | 'ai' | 'status' | null>(null);
   const [choice, setChoice] = useState<'blank' | 'template' | 'ai' | 'import'>('blank');
@@ -1312,7 +1308,7 @@ export default function App() {
     try {
       const { default: html2canvas } = await import('html2canvas');
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-      const frame = await capturePhoneFrame(phone, html2canvas, 2);
+      const frame = await capturePhoneFrame(phone, html2canvas, 1.5);
       const dimensions = getExportCanvasDimensions(canvasRatio);
       const canvas = document.createElement('canvas');
       canvas.width = dimensions.width;
