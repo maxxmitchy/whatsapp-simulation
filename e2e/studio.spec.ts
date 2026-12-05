@@ -1106,7 +1106,7 @@ test('creates independent conversations directly in the simulated phone chat lis
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
-  await page.getByRole('button', { name: 'Open chats' }).click().catch(() => undefined);
+  await page.locator('.phone .wa-back').click();
   await page.getByRole('button', { name: 'Create new chat' }).click();
   await expect(page.locator('.phone .wa-chat-row')).toHaveCount(2);
 
