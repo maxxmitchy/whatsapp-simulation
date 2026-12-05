@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCheck, Mic, Pause, Play } from 'lucide-react';
+import { Check, CheckCheck, Mic, Pause, Play } from 'lucide-react';
 import type { Person } from '../types';
 
 type VoiceNoteBubbleProps = {
@@ -103,7 +103,7 @@ export default function VoiceNoteBubble({
           </div>
           <div className="wa-voice-meta">
             <span>{playing ? formatTime(currentTime) : formatTime(actualDuration || duration)}</span>
-            <span>{timestamp} {isMine && <CheckCheck className="wa-voice-read" size={12}/>}</span>
+            <span>{timestamp} {isMine && (isRead ? <CheckCheck className="wa-voice-read" size={12}/> : <Check className="wa-voice-read" size={12}/>)}</span>
           </div>
         </div>
         {isMine && <div className="wa-voice-avatar" style={{ backgroundColor: person.avatarColor }}>
