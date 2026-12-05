@@ -580,6 +580,9 @@ test('attaches an image from the device picker without requiring cloud sign-in',
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: /Add a message/ }).click();
+  await page.getByRole('button', { name: 'Open attachments' }).click();
+  await expect(page.locator('.phone .wa-attachment-menu')).toBeVisible();
+  await page.locator('.phone .wa-attachment-menu').getByRole('button', { name: 'Photos' }).click();
 
   await page.locator('input[type="file"][accept*="image/jpeg"]').setInputFiles({
     name: 'phone-photo.png',
@@ -617,6 +620,8 @@ test('opens and ends a simulated WhatsApp voice call', async ({ page }) => {
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: 'Start voice call simulation' }).click();
   await expect(page.getByRole('dialog', { name: 'Voice call simulation' })).toBeVisible();
+  await expect(page.locator('.phone .wa-call-overlay')).toBeVisible();
+  await expect(page.locator('body > .wa-call-overlay')).toHaveCount(0);
   await page.getByRole('button', { name: 'End call simulation' }).click();
   await expect(page.getByRole('dialog', { name: 'Voice call simulation' })).toHaveCount(0);
 });
@@ -1094,6 +1099,27 @@ test('shows incoming typing in the contact header and outgoing text in the compo
   await expect(caret).toHaveCSS('flex-basis', '1px');
 });
 
+
+test('creates independent conversations directly in the simulated phone chat list', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.getByRole('button', { name: 'Open chats' }).click().catch(() => undefined);
+  await page.getByRole('button', { name: 'Create new chat' }).click();
+  await expect(page.locator('.phone .wa-chat-row')).toHaveCount(2);
+
+  await page.getByRole('textbox', { name: 'Chat 2 contact name' }).fill('Taylor');
+  await page.getByRole('textbox', { name: 'Messages for Taylor' }).fill('B: Are you free later?\nA: Yes, what is up?\nB: Let us catch up.');
+  await page.getByRole('button', { name: 'Create new chat' }).click();
+  await expect(page.locator('.phone .wa-chat-row')).toHaveCount(3);
+  await page.locator('.phone .wa-chat-row').filter({ hasText: 'Taylor' }).click();
+  await expect(page.locator('.phone .chat-head')).toContainText('Taylor');
+  await expect(page.locator('.phone .chat-body')).toContainText('Are you free later?');
+  await expect(page.locator('.phone .chat-body')).toContainText('Let us catch up.');
+  await expect(page.locator('.phone .chat-body')).not.toContainText('Write your next message');
+});
 
 test('supports repeated chat-list returns, editable chat identities, and away-only notifications', async ({ page }) => {
   await page.addInitScript(() => {
