@@ -222,3 +222,8 @@
 .wa-record-send{width:34px;height:34px;flex-basis:34px;border-radius:50%;background:#10ad83;color:#fff}
 .wa-record-send svg{width:18px;height:18px}
 @media(max-width:650px){.wa-recording-bar{gap:6px;padding:0 6px}.wa-recording-hint{font-size:9px}.wa-record-preview{gap:5px}}
+
+
+.chat-input:has(.wa-recording-bar) .chat-composer-pill,.chat-input:has(.wa-record-preview) .chat-composer-pill{display:none}
+.chat-input:has(.wa-recording-bar) .wa-record-control,.chat-input:has(.wa-record-preview) .wa-record-control{flex:1;min-width:0}
+.chat-input:has(.wa-recording-bar),.chat-input:has(.wa-record-preview){gap:0}
