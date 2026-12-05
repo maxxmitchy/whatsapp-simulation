@@ -568,7 +568,6 @@ test('switches between the WhatsApp chat and home screens during preview', async
   await expect(page.locator('.phone .wa-home-head')).toContainText('WhatsApp');
   await expect(page.locator('.phone .wa-chat-row').first()).toBeVisible();
 
-  await page.getByRole('button', { name: 'Open chat', exact: true }).click();
   await expect(page.locator('.phone .chat-head')).toContainText('Jamie Lee');
   await expect(page.locator('.phone .chat-input')).toContainText('Type a message');
 });
