@@ -30,6 +30,9 @@ const chatListEntrySchema = z.object({
   participantNames: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
   unreadCount: z.number().int().min(0).max(200).optional(),
   lastMessageTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).optional(),
+  avatar: z.string().max(500).optional(),
+  archived: z.boolean().optional(),
+  statusRing: z.enum(['new', 'viewed', 'none']).optional(),
 });
 
 const callRecordSchema = z.object({
@@ -105,6 +108,7 @@ export const ChatStateSchema = z.object({
     chatListMaxChats: z.number().int().min(1).max(12).optional(),
     chatListScrollable: z.boolean().optional(),
     chatListPreview: z.string().max(160).optional(),
+    currentChatArchived: z.boolean().optional(),
     chatListEntries: z.array(chatListEntrySchema).max(11).optional(),
     background: z.string().max(500).optional(),
     backgroundImage: z.string().max(2_000_000).optional(),
