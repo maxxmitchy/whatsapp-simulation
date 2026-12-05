@@ -121,7 +121,7 @@ export default function App() {
   const [view, setView] = useState<View>('overview');
   const [editorTab, setEditorTab] = useState<'messages' | 'people' | 'chat-list' | 'media' | 'export'>('messages');
   const [mobileEditorTabOpen, setMobileEditorTabOpen] = useState(false);
-  const openEditorTab = (tab: typeof editorTab) => { setEditorTab(tab); setMobileEditorTabOpen(true); };
+  const openEditorTab = (tab: typeof editorTab) => { setEditorTab(tab); setMobileEditorTabOpen(typeof window !== 'undefined' && window.matchMedia('(max-width: 650px)').matches); };
   const [previewExpanded, setPreviewExpanded] = useState(false);
   useEffect(() => {
     if (view !== 'editor') {
