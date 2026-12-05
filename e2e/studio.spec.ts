@@ -643,6 +643,10 @@ test('opens and ends a simulated WhatsApp voice call', async ({ page }) => {
   await page.getByLabel('Call screen duration').focus();
   await page.keyboard.press('Home');
   await page.keyboard.press('ArrowRight');
+  const timelineItemCount = await page.locator('.message-list .message').count();
+  for (let index = 1; index < timelineItemCount; index += 1) {
+    await page.getByRole('button', { name: 'Move message up' }).click();
+  }
   await page.getByRole('button', { name: 'Restart' }).click();
   await page.getByRole('button', { name: 'Preview' }).click();
   await expect(page.getByRole('dialog', { name: 'Voice call simulation' })).toBeVisible();
