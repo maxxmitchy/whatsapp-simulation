@@ -1103,8 +1103,8 @@ test('supports repeated chat-list returns, editable chat identities, and away-on
           platform: 'whatsapp',
           chatListMaxChats: 8,
           chatListEntries: [
-            { id: 'chat-maya', name: 'Maya Okafor', preview: 'Are we still meeting?', isGroup: false },
-            { id: 'chat-design', name: 'Design Circle', preview: 'The new draft is ready.', isGroup: true },
+            { id: 'chat-maya', name: 'Maya', preview: 'Heading out now.', isGroup: false },
+            { id: 'chat-design', name: 'Design Circle', preview: 'Draft v1.', isGroup: false },
           ],
         },
         messages: [
