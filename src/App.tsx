@@ -284,7 +284,7 @@ export default function App() {
   const notificationShownWhileAwayRef = useRef(false);
   const lastNotifiedMessageIdRef = useRef<string | null>(null);
   const [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
-  useEffect(() => { if (view === 'editor') void import('./whatsapp.css'); }, [view]);
+  useEffect(() => { if (view === 'editor') void Promise.all([import('./whatsapp.css'), import('./editor-tabs.css')]); }, [view]);
   const toastTimer = useRef<number | undefined>(undefined);
   const saveSequence = useRef(0);
   const active = projects.find(project => project.id === activeId);
