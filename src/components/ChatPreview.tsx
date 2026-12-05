@@ -4,6 +4,7 @@ import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 import { Battery, Wifi, Signal, MoreVertical, Phone, Video, ArrowLeft, CheckCheck, Smile, Paperclip, Camera, SendHorizontal, Play, Mic, Plus, Loader2 } from 'lucide-react';
 import { generateTTS, playSound } from '../services/audioService';
+import VoiceNoteBubble from './VoiceNoteBubble';
 
 interface ChatPreviewProps {
   state: ChatState;
@@ -44,7 +45,7 @@ export default function ChatPreview({ state, isPlaying = true, onFinished }: Cha
     const prefetchTTS = async () => {
       setIsVoiceLoading(true);
       for (const msg of state.messages) {
-        if (msg.text && !msg.imageUrl) {
+        if (msg.text && !msg.imageUrl && !msg.audioUrl) {
           const voice = msg.sender === 'A' ? state.config.personA.voiceName : state.config.personB.voiceName;
           try {
             await generateTTS(msg.text, voice || 'Zephyr');
@@ -103,7 +104,7 @@ export default function ChatPreview({ state, isPlaying = true, onFinished }: Cha
         }
 
         // TTS
-        if (ttsEnabled && nextMsg.text && !nextMsg.imageUrl) {
+        if (ttsEnabled && nextMsg.text && !nextMsg.imageUrl && !nextMsg.audioUrl) {
           const voice = nextMsg.sender === 'A' ? state.config.personA.voiceName : state.config.personB.voiceName;
           generateTTS(nextMsg.text, voice || 'Zephyr').then(url => {
             if (url) {
@@ -334,33 +335,19 @@ export default function ChatPreview({ state, isPlaying = true, onFinished }: Cha
                       )}
 
                       {msg.audioUrl && (
-                        <div className="flex items-center gap-3 py-2 px-1 min-w-[200px]">
-                          <div className="relative">
-                            <button 
-                              className="w-10 h-10 rounded-full bg-emerald-500 flex items-center justify-center hover:bg-emerald-600 transition-colors"
-                              onClick={() => {
-                                const audio = new Audio(msg.audioUrl);
-                                audio.play().catch(e => console.log("Audio play blocked", e));
-                              }}
-                            >
-                              <Play className="w-5 h-5 text-white fill-current" />
-                            </button>
-                            <div className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-white flex items-center justify-center shadow-sm">
-                              <Mic className="w-2.5 h-2.5 text-emerald-500" />
-                            </div>
-                          </div>
-                          <div className="flex-1 space-y-1">
-                            <div className="h-1 bg-zinc-200 rounded-full relative overflow-hidden">
-                              <div className="absolute inset-0 bg-emerald-500 w-1/3" />
-                            </div>
-                            <div className="flex justify-between items-center">
-                              <span className="text-[10px] text-zinc-500">0:{msg.duration?.toString().padStart(2, '0')}</span>
-                            </div>
-                          </div>
-                        </div>
+                        <VoiceNoteBubble
+                          audioUrl={msg.audioUrl}
+                          duration={msg.duration}
+                          sender={msg.sender}
+                          person={msg.sender === 'A' ? state.config.personA : state.config.personB}
+                          timestamp={msg.timestamp}
+                          isRead={msg.isRead}
+                          transcript={msg.audioTranscript}
+                          waveform={msg.audioWaveform}
+                        />
                       )}
 
-                      <div className="relative">
+                      {!msg.audioUrl && <div className="relative">
                         <p className={cn(
                           "whitespace-pre-wrap break-words text-[17px] font-semibold",
                           msg.imageUrl ? "px-1 pb-6" : "pb-1 pr-1"
@@ -388,7 +375,7 @@ export default function ChatPreview({ state, isPlaying = true, onFinished }: Cha
                           )}
                         </div>
                       </div>
-                      {msg.reaction && <ReactionBadge reaction={msg.reaction} sender={msg.sender} platform={platform} />}
+                      }\n                      {msg.reaction && <ReactionBadge reaction={msg.reaction} sender={msg.sender} platform={platform} />}
                     </div>
                   ) : platform === 'instagram' ? (
                     <div className={cn(
