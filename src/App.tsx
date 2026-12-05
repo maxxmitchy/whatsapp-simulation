@@ -269,7 +269,7 @@ export default function App() {
     ? groupMembers.find(member => member.id === message.senderId) ?? personB
     : message.sender === 'A' ? personA : personB;
   const filtered = useMemo(() => projects.filter(project => project.title.toLowerCase().includes(search.toLowerCase())), [projects, search]);
-  const libraryAssets = useMemo(() => projects.flatMap(project => project.state.messages.flatMap(message => {
+  const libraryAssets = useMemo(() => projects.flatMap(project => [...project.state.messages.flatMap(message => {
     const assets: { id: string; projectId: string; projectTitle: string; key: string; description: string; kind: 'image' | 'video' | 'audio' | 'file'; size?: number; duration?: number }[] = [];
     if (message.imageUrl) assets.push({
       id: project.id + ':' + message.id + ':image',
@@ -306,7 +306,14 @@ export default function App() {
       size: message.fileSize,
     });
     return assets;
-  })), [projects]);
+  }), ...(project.state.config.backgroundVideo ? [{
+    id: project.id + ':background-video',
+    projectId: project.id,
+    projectTitle: project.title,
+    key: project.state.config.backgroundVideo,
+    description: project.state.config.backgroundVideoCaption || 'Background video',
+    kind: 'video' as const,
+  }] : [])]), [projects]);
   const filteredLibraryAssets = useMemo(() => libraryAssets.filter(asset => {
     const matchesType = assetFilter === 'all' || asset.kind === assetFilter;
     const query = assetSearch.trim().toLowerCase();
@@ -1429,7 +1436,7 @@ export default function App() {
         <section className="stats">
           <div className="stat"><div className="stat-top">Total projects <span className="stat-icon"><FolderOpen size={15}/></span></div><strong>{projects.length.toString().padStart(2, '0')}</strong><small>In your workspace</small></div>
           <div className="stat"><div className="stat-top">Conversations <span className="stat-icon"><MessageCircle size={15}/></span></div><strong>{projects.reduce((sum, project) => sum + project.state.messages.length, 0)}</strong><small>Across all projects</small></div>
-          <div className="stat"><div className="stat-top">Media assets <span className="stat-icon"><ImagePlus size={15}/></span></div><strong>{projects.reduce((sum, project) => sum + project.state.messages.filter(message => message.imageUrl || message.videoUrl || message.audioUrl || message.fileUrl).length, 0)}</strong><small>Images and voice notes</small></div>
+          <div className="stat"><div className="stat-top">Media assets <span className="stat-icon"><ImagePlus size={15}/></span></div><strong>{projects.reduce((sum, project) => sum + project.state.messages.filter(message => message.imageUrl || message.videoUrl || message.audioUrl || message.fileUrl).length + (project.state.config.backgroundVideo ? 1 : 0), 0)}</strong><small>Images and voice notes</small></div>
           <div className="stat"><div className="stat-top">Exports <span className="stat-icon"><Film size={15}/></span></div><strong>—</strong><small>Ready when you are</small></div>
         </section>
         <div className="section-head"><div><h2>{view === 'projects' ? 'Project library' : 'Recent projects'}</h2><span>{view === 'projects' ? `${filtered.length} projects` : 'Your latest creative work'}</span></div><div className="library-tools"><label className="search-box"><Search size={14}/><input aria-label="Search projects" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search projects"/></label><button className="btn" onClick={() => navigate('projects')}>View all <ArrowUp size={13}/></button></div></div>

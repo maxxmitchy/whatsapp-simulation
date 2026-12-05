@@ -991,6 +991,12 @@ test('plays a real local background video and includes decoded video frames in G
   await page.getByRole('button', { name: 'Export GIF' }).click();
   await expect(page.locator('.gif-export-result img')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/Animated GIF ready/)).toBeVisible();
+  await page.getByRole('button', { name: /Asset library/ }).click();
+  await page.getByRole('button', { name: 'Videos', exact: true }).click();
+  const backgroundAsset = page.locator('.asset-card').filter({ hasText: 'Background video' });
+  await expect(backgroundAsset).toBeVisible();
+  await backgroundAsset.getByRole('button', { name: 'Attach to selected message' }).click();
+  await expect(page.getByText('Media attached to the selected message.')).toBeVisible();
 });
 
 test('shows incoming typing in the contact header and outgoing text in the composer', async ({ page }) => {
