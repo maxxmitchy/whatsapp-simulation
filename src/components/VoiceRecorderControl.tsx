@@ -25,7 +25,8 @@ export default function VoiceRecorderControl({ disabled = false, onSend }: Props
   const blobRef = useRef<Blob | null>(null);
   const startedAtRef = useRef(0);
   const timerRef = useRef<number | null>(null);
-  const gestureRef = useRef({ x: 0, y: 0 });
+  const gestureRef = useRef({ x: 0, y: 0, released: false });
+  const startingRef = useRef(false);
   const cancelRef = useRef(false);
   const audioRef = useRef<HTMLAudioElement>(null);
 
@@ -51,7 +52,8 @@ export default function VoiceRecorderControl({ disabled = false, onSend }: Props
   const startRecording = async (event: React.PointerEvent<HTMLElement>) => {
     if (disabled || mode !== 'idle') return;
     event.preventDefault();
-    gestureRef.current = { x: event.clientX, y: event.clientY };
+    gestureRef.current = { x: event.clientX, y: event.clientY, released: false };
+    startingRef.current = true;
     cancelRef.current = false;
     setCancelArmed(false);
     setError('');
@@ -61,6 +63,11 @@ export default function VoiceRecorderControl({ disabled = false, onSend }: Props
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (gestureRef.current.released) {
+        stream.getTracks().forEach(track => track.stop());
+        setError('Hold the microphone until recording begins.');
+        return;
+      }
       const mimeType = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm', 'audio/ogg', 'audio/mp4']
         .find(type => MediaRecorder.isTypeSupported(type));
       if (!mimeType) {
@@ -102,6 +109,8 @@ export default function VoiceRecorderControl({ disabled = false, onSend }: Props
     } catch (cause) {
       cleanupStream();
       setError(cause instanceof Error ? cause.message : 'Microphone access was not available.');
+    } finally {
+      startingRef.current = false;
     }
   };
 
@@ -121,6 +130,7 @@ export default function VoiceRecorderControl({ disabled = false, onSend }: Props
 
   const handlePointerUp = () => {
     if (mode === 'recording') stopRecording(cancelArmed);
+    else if (startingRef.current) gestureRef.current.released = true;
   };
 
   const gestureHandlers = {
