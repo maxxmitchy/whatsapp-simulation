@@ -76,7 +76,7 @@ async function rollback(transaction: string): Promise<void> {
 
 // Bound transaction pressure from a single Node process. Firestore remains the
 // source of truth; this is admission control, not a local quota or counter.
-const MAX_IN_FLIGHT_RATE_LIMIT_TRANSACTIONS = 4;
+const MAX_IN_FLIGHT_RATE_LIMIT_TRANSACTIONS = 1;
 let inFlightRateLimitTransactions = 0;
 const rateLimitTransactionWaiters: Array<() => void> = [];
 
