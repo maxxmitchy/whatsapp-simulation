@@ -395,8 +395,22 @@ export type BillingLedgerEntry = {
 };
 
 export async function listBillingLedger(uid: string, limit = 25): Promise<BillingLedgerEntry[]> {
-  const result = await request<{ documents?: FirestoreDocument[] }>('/users/' + encodeURIComponent(uid) + '/private?pageSize=1000');
-  return (result.documents ?? []).flatMap(document => {
+  const documents: FirestoreDocument[] = [];
+  let pageToken: string | undefined;
+  // Firestore may paginate collection results even when pageSize is supplied.
+  // Read every page before sorting so recent activity is not silently omitted.
+  for (let page = 0; page < 20; page += 1) {
+    const query = '?pageSize=1000' + (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
+    const result = await request<{ documents?: FirestoreDocument[]; nextPageToken?: string }>(
+      '/users/' + encodeURIComponent(uid) + '/private' + query,
+    );
+    documents.push(...(result.documents ?? []));
+    pageToken = result.nextPageToken;
+    if (!pageToken) break;
+    if (page === 19) throw new Error('BILLING_LEDGER_PAGE_LIMIT_EXCEEDED');
+  }
+
+  return documents.flatMap(document => {
     if (!document.name.includes('/billingLedger_')) return [];
     const fields = document.fields ?? {};
     const id = stringField(fields, 'id') ?? document.name.split('/').pop() ?? '';
