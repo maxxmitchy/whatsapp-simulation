@@ -1320,7 +1320,7 @@ test('records, previews and sends a WhatsApp voice note from the mobile composer
   await page.mouse.up();
 
   await expect(page.locator('.wa-record-preview')).toBeVisible();
-  await expect(page.locator('.wa-record-preview-wave i')).toHaveCount(36);
+  await expect(page.locator('.wa-record-preview-wave i')).toHaveCount(40);
   await page.getByRole('button', { name: 'Send voice note' }).click();
 
   const voiceNote = page.locator('.phone .wa-voice-note');
