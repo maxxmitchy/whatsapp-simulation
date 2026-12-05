@@ -36,6 +36,7 @@ const callRecordSchema = z.object({
   id: z.string().min(1).max(120),
   type: z.enum(['voice', 'video']),
   direction: z.enum(['incoming', 'outgoing']),
+  outcome: z.enum(['completed', 'missed']).optional(),
   createdAt: z.string().min(1).max(40),
   durationSeconds: z.number().int().min(0).max(86_400),
 });
