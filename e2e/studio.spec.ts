@@ -1401,3 +1401,58 @@ test('supports slide-to-cancel and swipe-to-lock voice recording gestures', asyn
   await expect(page.locator('.wa-record-preview')).toHaveCount(0);
   await expect(page.locator('.phone .wa-voice-note')).toHaveCount(0);
 });
+
+
+test('keeps voice notes in the selected additional conversation after switching chats', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) },
+    });
+    class MockMediaRecorder {
+      state = 'inactive';
+      mimeType = 'audio/webm';
+      ondataavailable: ((event: { data: Blob }) => void) | null = null;
+      onstop: (() => void) | null = null;
+      static isTypeSupported() { return true; }
+      constructor(_stream: unknown, _options?: unknown) {}
+      start() { this.state = 'recording'; }
+      stop() {
+        this.state = 'inactive';
+        this.ondataavailable?.({ data: new Blob(['additional chat voice note'], { type: 'audio/webm' }) });
+        this.onstop?.();
+      }
+    }
+    Object.defineProperty(window, 'MediaRecorder', { configurable: true, value: MockMediaRecorder });
+  });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Add chat to list' }).click();
+  await page.getByRole('button', { name: 'Back to chats' }).click();
+
+  const additionalChat = page.locator('.wa-chat-row').filter({ hasText: 'New contact' });
+  await expect(additionalChat).toBeVisible();
+  await additionalChat.click();
+  await expect(page.locator('.chat-head')).toContainText('New contact');
+
+  const mic = page.getByRole('button', { name: 'Hold to record voice message' });
+  const bounds = await mic.boundingBox();
+  expect(bounds).not.toBeNull();
+  await page.mouse.move(bounds!.x + bounds!.width / 2, bounds!.y + bounds!.height / 2);
+  await page.mouse.down();
+  await expect(page.locator('.wa-recording-bar')).toBeVisible();
+  await page.waitForTimeout(300);
+  await page.mouse.up();
+  await expect(page.locator('.wa-record-preview')).toBeVisible();
+  await page.getByRole('button', { name: 'Send voice note' }).click();
+  await expect(page.locator('.phone .wa-voice-note')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Back to chats' }).click();
+  await expect(page.locator('.wa-chat-row').filter({ hasText: 'New contact' })).toContainText('Voice message');
+  await page.locator('.wa-chat-row').filter({ hasText: 'New contact' }).click();
+  await expect(page.locator('.phone .wa-voice-note')).toBeVisible();
+});
