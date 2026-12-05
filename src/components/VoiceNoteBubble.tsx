@@ -75,6 +75,7 @@ export default function VoiceNoteBubble({
         ref={audioRef}
         src={audioUrl}
         preload="metadata"
+        crossOrigin="anonymous"
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onTimeUpdate={event => setCurrentTime(event.currentTarget.currentTime)}
