@@ -76,7 +76,58 @@ async function rollback(transaction: string): Promise<void> {
 
 // Bound transaction pressure from a single Node process. Firestore remains the
 // source of truth; this is admission control, not a local quota or counter.
-const MAX_IN_FLIGHT_RATE_LIMIT_TRANSACTIONS = 1;
+// Emulator-only adapter: the REST emulator does not reliably support transactional reads.\n// Production continues to use Firestore transactions across all instances.\n
+const emulatorRateLimitLocks = new Map<string, Promise<void>>();
+
+function isRateLimitEmulatorTest(): boolean {
+  return process.env.NODE_ENV === 'test' &&
+    process.env.FIRESTORE_EMULATOR_TRANSACTION_FALLBACK === 'true' &&
+    Boolean(process.env.FIRESTORE_EMULATOR_HOST);
+}
+
+async function withRateLimitEmulatorLock<T>(key: string, operation: () => Promise<T>): Promise<T> {
+  const previous = emulatorRateLimitLocks.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>(resolve => { release = resolve; });
+  emulatorRateLimitLocks.set(key, current);
+  await previous;
+  try { return await operation(); }
+  finally {
+    release();
+    if (emulatorRateLimitLocks.get(key) === current) emulatorRateLimitLocks.delete(key);
+  }
+}
+
+async function consumeRateLimitInEmulator(path: string, limit: number, windowMs: number, now: number): Promise<boolean> {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const document = await request<FirestoreDocument>(path).catch(error => {
+      if (error instanceof Error && (error as Error & { status?: number }).status === 404) return null;
+      throw error;
+    });
+    const recent = readTimestamps(document).filter(timestamp => timestamp > now - windowMs && timestamp <= now);
+    if (recent.length >= limit) return false;
+    recent.push(now);
+    const fields = {
+      timestamps: { arrayValue: { values: recent.map(timestamp => ({ integerValue: String(timestamp) })) } },
+      updatedAt: { timestampValue: new Date(now).toISOString() },
+    };
+    const write = {
+      update: { name: resourceName(path), fields },
+      updateMask: { fieldPaths: ['timestamps', 'updatedAt'] },
+      ...(document?.updateTime ? { currentDocument: { updateTime: document.updateTime } } : { currentDocument: { exists: false } }),
+    };
+    try {
+      await request(':commit', { method: 'POST', body: JSON.stringify({ writes: [write] }) });
+      return true;
+    } catch (error) {
+      const status = error instanceof Error ? (error as Error & { status?: number }).status : undefined;
+      if (status === 409 && attempt < 3) continue;
+      throw error;
+    }
+  }
+  throw new Error('RATE_LIMIT_EMULATOR_CONFLICT');
+}
+\nconst MAX_IN_FLIGHT_RATE_LIMIT_TRANSACTIONS = 1;
 let inFlightRateLimitTransactions = 0;
 const rateLimitTransactionWaiters: Array<() => void> = [];
 
@@ -113,7 +164,7 @@ export async function consumeRateLimit(
       !Number.isSafeInteger(windowMs) || windowMs < 1 || !Number.isSafeInteger(now) || now < 1) {
     throw new Error('INVALID_RATE_LIMIT_ARGUMENTS');
   }
-  const path = rateLimitPath(uid, scope);
+  const path = rateLimitPath(uid, scope);\n  if (isRateLimitEmulatorTest()) {\n    return withRateLimitEmulatorLock(uid + ':' + scope, () => consumeRateLimitInEmulator(path, limit, windowMs, now));\n  }
   const releaseSlot = await acquireRateLimitTransactionSlot();
   try {
     for (let attempt = 0; attempt < 5; attempt += 1) {
