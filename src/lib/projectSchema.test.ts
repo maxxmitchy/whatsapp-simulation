@@ -288,3 +288,44 @@ test('rejects chat-list unread counts greater than its message count and invalid
   assert.equal(ChatStateSchema.safeParse({ ...validProject, config: { ...validProject.config, chatListEntries: [entry] } }).success, false);
   assert.equal(ChatStateSchema.safeParse({ ...validProject, config: { ...validProject.config, chatListEntries: [{ ...entry, unreadCount: 0, lastMessageTime: '25:99' }] } }).success, false);
 });
+
+
+test('accepts incoming successful, incoming missed, and outgoing successful call events', () => {
+  const base = {
+    ...validProject.messages[0],
+    id: 'call-event-1',
+    eventType: 'call' as const,
+    callType: 'voice' as const,
+    callDurationSeconds: 23,
+    callDisplayMode: 'duration' as const,
+  };
+  const incoming = { ...base, sender: 'B' as const, callOutcome: 'completed' as const };
+  const missed = { ...base, sender: 'B' as const, callOutcome: 'missed' as const, callDurationSeconds: 0 };
+  const outgoing = { ...base, sender: 'A' as const, callOutcome: 'completed' as const };
+  assert.equal(ChatStateSchema.safeParse({ ...validProject, messages: [incoming] }).success, true);
+  assert.equal(ChatStateSchema.safeParse({ ...validProject, messages: [missed] }).success, true);
+  assert.equal(ChatStateSchema.safeParse({ ...validProject, messages: [outgoing] }).success, true);
+});
+
+test('keeps legacy call events valid and rejects outgoing or video missed calls', () => {
+  const base = {
+    ...validProject.messages[0],
+    id: 'legacy-call',
+    eventType: 'call' as const,
+    callType: 'voice' as const,
+    callDurationSeconds: 12,
+  };
+  assert.equal(ChatStateSchema.safeParse({ ...validProject, messages: [base] }).success, true);
+  assert.equal(ChatStateSchema.safeParse({
+    ...validProject,
+    messages: [{ ...base, sender: 'A', callOutcome: 'missed' }],
+  }).success, false);
+  assert.equal(ChatStateSchema.safeParse({
+    ...validProject,
+    messages: [{ ...base, sender: 'B', callType: 'video', callOutcome: 'missed' }],
+  }).success, false);
+  assert.equal(ChatStateSchema.safeParse({
+    ...validProject,
+    messages: [{ ...validProject.messages[0], callOutcome: 'missed' }],
+  }).success, false);
+});
