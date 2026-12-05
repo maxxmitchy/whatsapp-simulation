@@ -934,7 +934,20 @@ export default function App() {
     });
     notify('Group participant removed');
   };
-  const updateSelected = (updates: Partial<Message>) => { if (selected) chat.updateMessage(selected.id, updates); };
+  const updateSelected = (updates: Partial<Message>) => {
+    if (!selected) return;
+    chat.updateMessage(selected.id, updates);
+    if (selected.eventType === 'call' && (updates.sender !== undefined || updates.senderId !== undefined || updates.callOutcome !== undefined || updates.callDurationSeconds !== undefined || updates.callType !== undefined)) {
+      const sender = updates.sender ?? selected.sender;
+      const senderId = updates.senderId !== undefined ? updates.senderId : selected.senderId;
+      const direction = sender === 'A' && !senderId ? 'outgoing' : 'incoming';
+      const outcome = updates.callOutcome ?? selected.callOutcome ?? 'completed';
+      const durationSeconds = outcome === 'missed' ? 0 : updates.callDurationSeconds ?? selected.callDurationSeconds ?? 0;
+      const existing = callHistory.some(record => record.id === selected.id);
+      const nextRecord: CallRecord = { id: selected.id, type: updates.callType ?? selected.callType ?? 'voice', direction, createdAt: new Date().toISOString(), durationSeconds };
+      chat.updateConfig({ callHistory: existing ? callHistory.map(record => record.id === selected.id ? nextRecord : record) : [nextRecord, ...callHistory].slice(0, 100) });
+    }
+  };
   const appendPhoneConversationItem = (message: Message, configUpdates: Partial<ChatState['config']> = {}) => {
     if (activePhoneChatId !== 'current') {
       const targetMessages = chatListEntries.find(entry => entry.id === activePhoneChatId)?.messages ?? [];
@@ -1731,7 +1744,7 @@ export default function App() {
         <div className="editor-layout">
           <section className="panel messages-panel"><div className="panel-head"><div><b>Conversation</b><small>{chat.state.messages.length} messages · Select to edit</small></div><MoreHorizontal size={17}/></div><div className="panel-content">
             <div className="timeline-label"><span>Today</span><span>{chat.state.messages.length} items</span></div>
-            <div className="message-list">{chat.state.messages.map((message, index) => { const person = messagePerson(message); const thumbnail = message.imageUrl ? (message.imageUrl.startsWith('users/') ? assetUrls[message.imageUrl] : message.imageUrl) : undefined; return <button key={message.id} className={`message ${selected?.id === message.id ? 'selected' : ''}`} onClick={() => setSelectedId(message.id)}><div className="msg-avatar" style={{ background: person.avatarColor }}>{initials(person.name)}</div><div className="msg-info"><b>{person.name} <span>· {message.eventType === 'call' ? (message.callType === 'video' ? 'Video call' : 'Voice call') : message.imageUrl ? 'Image' : message.videoUrl ? 'Video' : message.audioUrl ? 'Voice note' : message.fileUrl ? 'PDF' : 'Text'}</span></b><p>{message.audioUrl ? 'Voice message' : message.text || 'Media message'}</p>{message.imageUrl && <span className="message-media-thumb">{thumbnail ? <img src={thumbnail} alt="Conversation image thumbnail"/> : 'Loading image preview…'}</span>}</div><span className="msg-time">{message.timestamp}</span><span className="message-index">{index + 1}</span></button>; })}</div>
+            <div className="message-list">{chat.state.messages.map((message, index) => { const person = messagePerson(message); const thumbnail = message.imageUrl ? (message.imageUrl.startsWith('users/') ? assetUrls[message.imageUrl] : message.imageUrl) : undefined; return <button key={message.id} className={`message ${selected?.id === message.id ? 'selected' : ''}`} onClick={() => setSelectedId(message.id)}><div className="msg-avatar" style={{ background: person.avatarColor }}>{initials(person.name)}</div><div className="msg-info"><b>{person.name} <span>· {message.eventType === 'call' ? (message.callOutcome === 'missed' ? 'Missed voice call' : message.callType === 'video' ? 'Video call' : 'Voice call') : message.imageUrl ? 'Image' : message.videoUrl ? 'Video' : message.audioUrl ? 'Voice note' : message.fileUrl ? 'PDF' : 'Text'}</span></b><p>{message.audioUrl ? 'Voice message' : message.text || 'Media message'}</p>{message.imageUrl && <span className="message-media-thumb">{thumbnail ? <img src={thumbnail} alt="Conversation image thumbnail"/> : 'Loading image preview…'}</span>}</div><span className="msg-time">{message.timestamp}</span><span className="message-index">{index + 1}</span></button>; })}</div>
             <button className="add-message" onClick={addMessage}><Plus size={15}/> Add a message</button><div className="add-call-actions"><button type="button" onClick={() => addCallEvent('incoming')}><PhoneIncoming size={13}/> Incoming call</button><button type="button" onClick={() => addCallEvent('incoming', 'missed')}><PhoneMissed size={13}/> Missed call</button><button type="button" onClick={() => addCallEvent('outgoing')}><PhoneOutgoing size={13}/> Outgoing call</button></div>
             {selected && <div className="message-editor"><div className="editor-subhead"><b>Edit selected message</b><div><button onClick={() => moveMessage(-1)} title="Move up" aria-label="Move message up"><ArrowUp size={14}/></button><button onClick={() => moveMessage(1)} title="Move down" aria-label="Move message down"><ArrowDown size={14}/></button><button aria-label="Delete selected message" onClick={() => { chat.removeMessage(selected.id); setSelectedId(chat.state.messages.find(message => message.id !== selected.id)?.id ?? ''); notify('Message removed'); }} title="Delete message"><Trash2 size={14}/></button></div></div>
               <div className="field"><label htmlFor="message-text">MESSAGE TEXT</label><textarea id="message-text" rows={3} value={selected.text} onChange={event => updateSelected({ text: event.target.value })}/></div>
