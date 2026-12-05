@@ -237,3 +237,30 @@
 .wa-record-lock svg+svg{width:15px;height:15px;color:#cbd3ce}
 
 .wa-voice-mic.played{color:#34a9df}
+
+
+/* Responsive voice-note controls in the selected-message editor. */
+.voice-note-editor{display:grid;gap:10px;min-width:0;width:100%;padding:14px;background:#f8faf9;border:1px solid #dfe8e2;border-radius:12px;box-sizing:border-box}
+.voice-note-editor>.voice-note-editor-title{display:block;margin:0;color:#53645a;font-size:10px;font-weight:800;letter-spacing:.055em;line-height:1.3}
+.voice-note-editor .voice-note-player{display:flex;align-items:center;justify-content:center;width:100%;max-width:100%;min-width:0;min-height:88px;height:auto;padding:12px;box-sizing:border-box;border:1px solid #e4ece6;border-radius:10px;background:#edf3ef}
+.voice-note-editor .voice-note-player audio,.voice-note-editor .voice-note-player .asset-audio{display:block;width:100%;max-width:100%;min-width:0;height:40px}
+.voice-note-editor .voice-note-editor-actions{display:flex;align-items:stretch;gap:8px;width:100%;margin:0}
+.voice-note-editor .voice-note-editor-actions .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:1 1 145px;min-width:0;min-height:38px;padding:8px 11px;border:1px solid #e0e8e2;border-radius:10px;background:#fff;color:#34443a;font-size:11px;font-weight:650;line-height:1.25;white-space:normal;text-align:center}
+.voice-note-editor .voice-note-editor-actions .btn:disabled{cursor:wait;opacity:.6}
+.voice-note-editor .voice-note-transcript-field{display:grid;gap:6px;min-width:0;margin:0}
+.voice-note-editor .voice-note-transcript-field textarea{display:block;width:100%;min-width:0;max-width:100%;min-height:68px;box-sizing:border-box;padding:10px;border:1px solid #dfe7e1;border-radius:10px;background:#fff;color:#27362d;font:inherit;font-size:12px;line-height:1.45;resize:vertical}
+.voice-note-editor .voice-note-transcript-field textarea::placeholder{color:#98a39b}
+.voice-note-editor .voice-note-played-toggle{display:flex;align-items:center;gap:9px;min-height:24px;margin:0;padding:2px 1px;color:#526057;font-size:11px;line-height:1.35}
+.voice-note-editor .voice-note-played-toggle input{width:16px;height:16px;flex:0 0 16px;margin:0;accent-color:var(--green)}
+.voice-note-editor .voice-note-editor-hint{display:block;margin:0;color:#718077;font-size:10px;line-height:1.5}
+@media(max-width:520px){
+  .voice-note-editor{gap:9px;padding:12px;border-radius:11px}
+  .voice-note-editor .voice-note-player{min-height:76px;padding:9px}
+  .voice-note-editor .voice-note-editor-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:7px}
+  .voice-note-editor .voice-note-editor-actions .btn{width:100%;min-height:40px;justify-content:flex-start;padding:9px 11px}
+  .voice-note-editor .voice-note-transcript-field textarea{min-height:76px;font-size:12px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .voice-note-editor .voice-note-editor-actions .btn{transition:background-color .15s ease,border-color .15s ease}
+  .voice-note-editor .voice-note-editor-actions .btn:hover:not(:disabled){background:#f4f8f5;border-color:#cbd9cf}
+}
