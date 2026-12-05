@@ -284,3 +284,5 @@
   .modal{margin:0 auto}
   .sidebar.sidebar-open{overflow-y:auto;overscroll-behavior:contain}
 }
+
+/* Keep the sheet above its dismissible backdrop in mobile stacking contexts. */
