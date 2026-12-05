@@ -1603,7 +1603,7 @@ test('mobile layout replaces the empty fixed bottom bar with useful footer navig
   await expect(page.getByRole('heading', { name: 'Your projects' })).toBeVisible();
 
   await page.locator('.app-footer').getByRole('link', { name: 'Explore templates' }).scrollIntoViewIfNeeded();
-  await page.locator('.app-footer').getByRole('button', { name: 'Explore templates' }).click();
+  await page.locator('.app-footer').getByRole('link', { name: 'Explore templates' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'How do you want to begin?' })).toBeVisible();
 
