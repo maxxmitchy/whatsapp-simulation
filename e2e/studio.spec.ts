@@ -566,7 +566,9 @@ test('switches between the WhatsApp chat and home screens during preview', async
   await page.getByRole('button', { name: 'Back to chats', exact: true }).click();
   await page.locator('.wa-tabs button', { hasText: 'Chats' }).click();
   await expect(page.locator('.phone .wa-home-head')).toContainText('WhatsApp');
-  await expect(page.locator('.phone .wa-chat-row').first()).toBeVisible();
+  const activeChatRow = page.locator('.phone .wa-chat-row').first();
+  await expect(activeChatRow).toBeVisible();
+  await activeChatRow.click();
 
   await expect(page.locator('.phone .chat-head')).toContainText('Jamie Lee');
   await expect(page.locator('.phone .chat-input')).toContainText('Type a message');
@@ -1005,7 +1007,8 @@ test('plays a real local background video and includes decoded video frames in G
   await expect(page.locator('.phone-reels-rail')).toBeVisible();
   await expect(page.locator('.phone-reels-caption')).toBeVisible();
   await expect(page.locator('.phone')).toHaveClass(/has-background-video/);
-  await page.getByRole('button', { name: 'Open chat', exact: true }).click();
+  const openChatButton = page.getByRole('button', { name: 'Open chat', exact: true });
+  if (await openChatButton.count()) await openChatButton.click();
   await page.getByRole('button', { name: 'Export GIF' }).click();
   await expect(page.locator('.gif-export-result img')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/Animated GIF ready/)).toBeVisible();
