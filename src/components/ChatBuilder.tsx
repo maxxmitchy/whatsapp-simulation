@@ -83,8 +83,12 @@ export default function ChatBuilder({ chat }: { chat: ReturnType<typeof useChat>
       const base64 = reader.result as string;
       addMessage({
         sender,
-        text: '🎤 Voice message',
+        text: '',
+        messageType: 'voice_note',
         audioUrl: base64,
+        audioMimeType: audioBlob?.type.split(';')[0] as any,
+        audioWaveform: Array.from({ length: 40 }, (_, index) => 3 + Math.round(Math.abs(Math.sin((index + 2) * 8.17) * Math.cos(index * 3.1)) * 27)),
+        audioPlayed: false,
         duration,
         timestamp,
         isRead: true,
