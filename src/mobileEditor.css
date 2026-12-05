@@ -82,10 +82,6 @@
     margin: 0;
     grid-row: auto !important;
   }
-  .preview-label {
-    flex: 0 0 auto;
-    padding: 5px 4px 10px;
-  }
   .phone-stage {
     display: flex;
     flex: 1 1 auto;
@@ -116,7 +112,6 @@
     padding: 8px 11px;
     white-space: nowrap;
   }
-  .preview-foot { flex: 0 0 auto; margin-top: 7px; }
   .messages-panel, .right-panel { display: none !important; }
   .editor-tab-backdrop {
     position: fixed;
@@ -154,6 +149,8 @@
   .editor-layout .messages-panel,
   .editor-layout .right-panel { z-index: 1001 !important; pointer-events: auto; }
   .editor-tab-backdrop { z-index: 1000 !important; }
+  .modal-backdrop { z-index: 1200 !important; }
+  .wa-status-viewer { z-index: 1200 !important; }
   .editor-layout > .messages-panel .panel-content,
   .editor-layout > .right-panel .panel-content {
     max-height: calc(min(88dvh, 760px) - 68px);
