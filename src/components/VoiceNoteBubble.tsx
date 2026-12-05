@@ -70,6 +70,7 @@ export default function VoiceNoteBubble({
   return (
     <div className={`wa-voice-note ${isMine ? 'mine' : 'theirs'}`}>
       <audio
+        className="chat-audio"
         ref={audioRef}
         src={audioUrl}
         preload="metadata"
