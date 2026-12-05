@@ -70,7 +70,7 @@ export default function VoiceNoteBubble({
 
   const progress = actualDuration > 0 ? Math.min(1, currentTime / actualDuration) : 0;
   const avatar = person.avatar || person.name.slice(0, 1);
-  const avatarIsImage = avatar.startsWith('http');
+  const avatarIsImage = avatar.startsWith('http') || avatar.startsWith('data:') || avatar.startsWith('blob:');
 
   return (
     <div className={`wa-voice-note ${isMine ? 'mine' : 'theirs'}`}>
