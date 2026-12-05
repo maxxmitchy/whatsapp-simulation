@@ -136,7 +136,7 @@
 .contact-typing{font-style:italic;font-weight:500}
 .typing-indicator{margin-right:auto;margin-left:0}
 .chat-input .composer-typing{color:#26362c;white-space:pre-wrap;overflow-wrap:anywhere;max-height:38px;overflow:hidden}
-.composer-caret{display:inline-block;width:1px;height:10px;background:#16865c;margin-left:1px;vertical-align:-1px;animation:composerBlink .75s steps(2,end) infinite}
+.chat-input .composer-caret{display:inline-block;flex:0 0 1px;width:1px;min-width:1px;height:10px;padding:0;margin:0 0 0 1px;border:0;border-radius:0;background:#16865c;vertical-align:-1px;animation:composerBlink .75s steps(2,end) infinite}
 @keyframes composerBlink{to{opacity:0}}
 .chat-input>button.composer-send{width:28px;height:28px;flex:0 0 28px;border-radius:50%;background:#16865c;color:#fff;display:grid;place-items:center;transition:transform .12s ease,background .12s ease}
 .chat-input>button.composer-send.send-pulse{transform:scale(.86);background:#0b6846}
