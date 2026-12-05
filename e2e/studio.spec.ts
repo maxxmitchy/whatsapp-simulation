@@ -1006,6 +1006,7 @@ test('plays a real local background video and includes decoded video frames in G
   await expect(page.locator('.phone-reels-rail')).toBeVisible();
   await expect(page.locator('.phone-reels-caption')).toBeVisible();
   await expect(page.locator('.phone')).toHaveClass(/has-background-video/);
+  await page.getByRole('button', { name: 'Open chat', exact: true }).click();
   await page.getByRole('button', { name: 'Export GIF' }).click();
   await expect(page.locator('.gif-export-result img')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/Animated GIF ready/)).toBeVisible();
