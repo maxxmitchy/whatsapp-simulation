@@ -10,6 +10,7 @@ import { createR2PresignedUrl, deleteR2Object, inspectR2Object } from './r2';
 import { withAssetRegistryLock, createAssetId, createAssetReferenceClaim, createAssetReservation, deleteAssetRecord, deleteAssetReferenceClaim, deletePendingAssetReservation, getAsset, listAllAssets, listAssetReferenceClaims, listAssets, listProjectPayloads, saveAsset, type AssetRecord } from './firestore';
 import { isValidMediaSignature } from './mediaValidation';
 import { createOrderReference, createTransactPayPaymentLink, getBillingPlans, isPaymentMatch, verifyTransactPayOrder, type BillingPlan } from './billing';
+import { consumeRateLimit } from './rateLimitStore';
 import { consumeBillingCredit, createBillingOrder, getBillingEntitlement, getBillingOrder, grantVerifiedBillingOrder, listBillingLedger, refundBillingCredit, updateBillingOrder } from './billingStore';
 
 type AuthenticatedRequest = Request & { userId?: string; email?: string };
@@ -60,9 +61,6 @@ const allowedOrigins = new Set(
     .filter(Boolean),
 );
 let firebaseCerts: FirebaseCerts | undefined;
-const generationWindows = new Map<string, number[]>();
-const assetUploadWindows = new Map<string, number[]>();
-const billingCheckoutWindows = new Map<string, number[]>();
 
 app.disable('x-powered-by');
 app.use((req, res, next) => {
@@ -132,44 +130,15 @@ async function requireFirebaseUser(req: AuthenticatedRequest, res: Response, nex
   }
 }
 
-function enforceGenerationLimit(userId: string): boolean {
-  const now = Date.now();
-  const recent = (generationWindows.get(userId) ?? []).filter(timestamp => now - timestamp < 60_000);
-  if (recent.length >= 8) {
-    generationWindows.set(userId, recent);
-    return false;
-  }
-  recent.push(now);
-  generationWindows.set(userId, recent);
-  return true;
-}
-
-
-function enforceBillingCheckoutLimit(userId: string): boolean {
-  const now = Date.now();
-  const recent = (billingCheckoutWindows.get(userId) ?? []).filter(timestamp => now - timestamp < 10 * 60_000);
-  if (recent.length >= 3) { billingCheckoutWindows.set(userId, recent); return false; }
-  recent.push(now); billingCheckoutWindows.set(userId, recent); return true;
-}
-
-function enforceAssetUploadLimit(userId: string): boolean {
-  const now = Date.now();
-  const recent = (assetUploadWindows.get(userId) ?? []).filter(timestamp => now - timestamp < 60_000);
-  if (recent.length >= 10) {
-    assetUploadWindows.set(userId, recent);
-    return false;
-  }
-  recent.push(now);
-  assetUploadWindows.set(userId, recent);
-  return true;
-}
-
 app.post('/api/assets/upload-url', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const parsed = mediaUploadSchema.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: 'INVALID_UPLOAD', message: 'Use a supported image, audio or PDF format up to 25 MB.' }); return; }
   const userId = req.userId;
   if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
-  if (!enforceAssetUploadLimit(userId)) { res.status(429).json({ error: 'UPLOAD_RATE_LIMITED', message: 'Please wait before uploading more media.' }); return; }
+  let uploadAllowed: boolean;
+  try { uploadAllowed = await consumeRateLimit(userId, 'asset-upload', 10, 60_000); }
+  catch { res.status(503).json({ error: 'RATE_LIMIT_STORAGE_UNAVAILABLE', message: 'Uploads are temporarily unavailable. Please try again.' }); return; }
+  if (!uploadAllowed) { res.status(429).json({ error: 'UPLOAD_RATE_LIMITED', message: 'Please wait before uploading more media.' }); return; }
   try {
     const assetId = createAssetId();
     const extension = mediaExtensions[parsed.data.mimeType];
@@ -507,7 +476,10 @@ app.post('/api/billing/checkout', requireFirebaseUser, async (req: Authenticated
   try { plan = getBillingPlans().find(item => item.id === parsed.data.planId); }
   catch { res.status(503).json({ error: 'BILLING_CATALOG_NOT_CONFIGURED' }); return; }
   if (!plan) { res.status(404).json({ error: 'BILLING_PLAN_NOT_FOUND' }); return; }
-  if (!enforceBillingCheckoutLimit(req.userId)) { res.status(429).json({ error: 'CHECKOUT_RATE_LIMITED', message: 'Please wait before starting another checkout.' }); return; }
+  let checkoutAllowed: boolean;
+  try { checkoutAllowed = await consumeRateLimit(req.userId, 'checkout', 3, 10 * 60_000); }
+  catch { res.status(503).json({ error: 'RATE_LIMIT_STORAGE_UNAVAILABLE', message: 'Checkout is temporarily unavailable. Please try again.' }); return; }
+  if (!checkoutAllowed) { res.status(429).json({ error: 'CHECKOUT_RATE_LIMITED', message: 'Please wait before starting another checkout.' }); return; }
   const origin = req.headers.origin && allowedOrigins.has(req.headers.origin) ? req.headers.origin : process.env.APP_PUBLIC_URL;
   if (!origin) { res.status(503).json({ error: 'BILLING_RETURN_URL_NOT_CONFIGURED' }); return; }
   try { if (process.env.NODE_ENV === 'production' && new URL(origin).protocol !== 'https:') throw new Error('BILLING_RETURN_URL_MUST_USE_HTTPS'); }
@@ -553,7 +525,10 @@ app.post('/api/ai/conversations/generate', requireFirebaseUser, async (req: Auth
   if (!parsed.success) { res.status(400).json({ error: 'INVALID_REQUEST', message: 'Provide a prompt between 10 and 4,000 characters.' }); return; }
   const userId = req.userId;
   if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
-  if (!enforceGenerationLimit(userId)) { res.status(429).json({ error: 'RATE_LIMITED', message: 'Please wait before generating another conversation.' }); return; }
+  let generationAllowed: boolean;
+  try { generationAllowed = await consumeRateLimit(userId, 'generation', 8, 60_000); }
+  catch { res.status(503).json({ error: 'RATE_LIMIT_STORAGE_UNAVAILABLE', message: 'Generation is temporarily unavailable. Please try again.' }); return; }
+  if (!generationAllowed) { res.status(429).json({ error: 'RATE_LIMITED', message: 'Please wait before generating another conversation.' }); return; }
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) { res.status(503).json({ error: 'AI_NOT_CONFIGURED', message: 'AI generation is not configured yet.' }); return; }
