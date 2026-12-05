@@ -1871,6 +1871,15 @@ export default function App() {
           </div></section>
         </div>
       </div>}
+      <footer className="app-footer">
+        <div className="footer-brand"><div className="brand-mark"><MessageCircle size={17}/></div><div><b>Conversation Studio</b><span>Create · Tell · Share</span></div></div>
+        <p className="footer-note">A creative studio for fictional conversations and visual stories.</p>
+        <div className="footer-links">
+          <div><b>Workspace</b><button onClick={() => navigate('overview')}>Overview</button><button onClick={() => navigate('projects')}>My projects</button><button onClick={() => navigate('assets')}>Asset library</button></div>
+          <div><b>Create</b><button onClick={() => { setChoice('blank'); setModal('create'); }}>New project</button><button onClick={() => { setChoice('template'); setModal('create'); }}>Explore templates</button><button onClick={() => navigate('billing')}>Plans &amp; credits</button></div>
+        </div>
+        <div className="footer-bottom"><span>© {new Date().getFullYear()} Conversation Studio</span><span>Made for stories worth sharing.</span></div>
+      </footer>
     </main>
     <input ref={importRef} type="file" accept="application/json,.json" hidden onChange={event => importProject(event.target.files?.[0])}/>
     <input ref={imageInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={event => { void uploadSelectedImage(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
