@@ -195,3 +195,30 @@
 .chat-bubble:has(.wa-voice-note){padding:0;background:transparent;box-shadow:none;max-width:88%}
 .chat-bubble:has(.wa-voice-note)>small{display:none}
 @media(max-width:650px){.wa-voice-note{width:min(100%,238px);padding:7px 8px 6px}.wa-voice-waveform{height:27px}.wa-voice-avatar{width:28px;height:28px;flex-basis:28px}}
+
+
+/* Recording, locking, cancelling and previewing a voice note in the simulated phone composer. */
+.wa-record-control{display:flex;align-items:center;justify-content:center;flex:0 0 33px;position:relative}
+.wa-hold-mic{touch-action:none;user-select:none;-webkit-user-select:none}
+.wa-record-error{position:absolute;right:0;bottom:42px;width:190px;padding:7px 9px;border-radius:8px;background:#26332c;color:#fff;font-size:8px;line-height:1.35;box-shadow:0 4px 16px #0002}
+.wa-recording-bar{height:38px;min-width:0;flex:1;display:flex;align-items:center;gap:8px;padding:0 7px;background:#fff;border-radius:24px;color:#66736d}
+.wa-recording-indicator{color:#d66b75;display:grid;place-items:center}
+.wa-recording-bar>b{font-size:15px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wa-recording-hint{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:#7b8580}
+.wa-recording-bar.cancel-armed{background:#fff0f0;color:#b34d5b}
+.wa-record-lock,.wa-record-stop,.wa-record-cancel{width:29px;height:29px;flex:0 0 29px;border:0;border-radius:50%;display:grid;place-items:center;background:#f0f3f1;color:#64736a}
+.wa-record-lock{background:#e8f2ed;color:#087d5b}
+.wa-record-stop{background:#fce8ec;color:#d84d68}
+.wa-record-cancel{background:#f3f3f3;color:#8b9690}
+.wa-record-hidden-stop{display:none}
+.wa-record-preview{height:42px;min-width:0;flex:1;display:flex;align-items:center;gap:8px;padding:0 5px 0 7px;border-radius:24px;background:#202d33;color:#f3f6f7}
+.wa-record-discard,.wa-record-preview-play,.wa-record-send{border:0;display:grid;place-items:center;flex:0 0 28px;width:28px;height:28px;padding:0;background:transparent;color:inherit}
+.wa-record-discard{color:#98a6ac}
+.wa-record-preview-play{color:#e16c80}
+.wa-record-preview-track{display:grid;grid-template-columns:1fr;gap:2px;min-width:0;flex:1}
+.wa-record-preview-track>span{font-size:8px;color:#d1d9dc;font-variant-numeric:tabular-nums}
+.wa-record-preview-wave{height:23px;display:flex;align-items:center;justify-content:space-between;gap:2px;overflow:hidden}
+.wa-record-preview-wave i{display:block;flex:1;min-width:1px;max-width:3px;border-radius:2px;background:#aab6bb}
+.wa-record-send{width:34px;height:34px;flex-basis:34px;border-radius:50%;background:#10ad83;color:#fff}
+.wa-record-send svg{width:18px;height:18px}
+@media(max-width:650px){.wa-recording-bar{gap:6px;padding:0 6px}.wa-recording-hint{font-size:9px}.wa-record-preview{gap:5px}}
