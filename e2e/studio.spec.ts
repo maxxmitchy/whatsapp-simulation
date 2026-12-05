@@ -69,8 +69,8 @@ test('creates an editable project from a named template', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Pause/ })).toBeVisible();
   await page.getByRole('button', { name: /Pause/ }).click();
 
-  await page.locator('.field').filter({ hasText: 'CANVAS RATIO' }).locator('select').selectOption('1:1');
   await page.getByRole('tab', { name: 'Export' }).click();
+  await page.locator('.field').filter({ hasText: 'CANVAS RATIO' }).locator('select').selectOption('1:1');
   await page.getByRole('button', { name: 'Export WebM', exact: true }).click();
   const exportedVideo = page.locator('.video-export-result video');
   await expect(exportedVideo).toBeVisible({ timeout: 30_000 });
@@ -490,6 +490,7 @@ test('keeps every primary workspace view inside common mobile and tablet widths'
     expect(phoneBox!.x).toBeGreaterThanOrEqual(stageBox!.x - 1);
     expect(phoneBox!.x + phoneBox!.width).toBeLessThanOrEqual(stageBox!.x + stageBox!.width + 1);
 
+    await page.getByRole('tab', { name: 'Export' }).click();
     const exportActions = await page.locator('.export-actions').boundingBox();
     expect(exportActions).not.toBeNull();
     for (const button of await page.locator('.export-actions .btn').all()) {
@@ -550,6 +551,7 @@ test('exposes accessible modal semantics and supports Escape dismissal', async (
   await expect(page.getByLabel('SENDER')).toBeVisible();
   await expect(page.getByLabel('TIME')).toBeVisible();
   await expect(page.getByLabel(/MESSAGE DELAY/)).toBeVisible();
+  await page.getByRole('tab', { name: 'Export' }).click();
   await expect(page.getByLabel('CANVAS RATIO')).toBeVisible();
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -742,6 +744,7 @@ test('creates a persisted group conversation with selectable participant senders
   await page.getByRole('button', { name: /New project/ }).click();
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('tab', { name: 'People' }).click();
 
   await page.getByLabel('Group conversation').check();
   await page.getByLabel('Group name').fill('Weekend crew');
@@ -768,6 +771,7 @@ test('creates status updates, records calls and respects notification preference
   await page.getByRole('button', { name: /New project/ }).click();
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('tab', { name: 'People' }).click();
 
   const notifications = page.getByLabel('Enable simulated notifications');
   await expect(notifications).toBeChecked();
@@ -996,6 +1000,7 @@ test('records a voice note through the microphone flow and attaches it to the se
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: /Add a message/ }).click();
+  await page.getByRole('tab', { name: 'Media & style' }).click();
   await page.getByRole('button', { name: /Voice note/ }).click();
   await expect(page.getByRole('button', { name: /Stop recording/ })).toBeVisible();
   await page.getByRole('button', { name: /Stop recording/ }).click();
@@ -1163,6 +1168,7 @@ test('configures contact names, group participants and chat-list unread metadata
   await page.goto('/');
   await page.getByRole('button', { name: /My projects/ }).click();
   await page.getByText('Editable chat metadata', { exact: true }).click();
+  await page.getByRole('tab', { name: 'People' }).click();
 
   await page.locator('.phone .wa-back').click();
   await page.locator('.wa-chat-row').filter({ hasText: 'Jamie Lee' }).click();
@@ -1175,6 +1181,7 @@ test('configures contact names, group participants and chat-list unread metadata
   await expect(page.locator('.chat-head')).toContainText("Mabel's circle");
   await expect(page.locator('.chat-head .contact-typing')).toContainText('Alex is typing...', { timeout: 5000 });
 
+  await page.getByRole('tab', { name: 'Chat list' }).click();
   await page.locator('.wa-bottom-nav').getByRole('button', { name: /Chats/ }).click();
   const chatEditor = page.locator('.chat-list-entry-editor').first();
   const messageCount = chatEditor.getByLabel('Message count for Mabel Tina').first();
@@ -1251,6 +1258,7 @@ test('supports repeated chat-list returns, editable chat identities, and away-on
   await page.goto('/');
   await page.getByRole('button', { name: /My projects/ }).click();
   await page.getByText('Multi chat scene', { exact: true }).click();
+  await page.getByRole('tab', { name: 'Chat list' }).click();
 
   const phone = page.locator('.phone');
   await expect(phone).toHaveAttribute('data-screen', 'chat');
@@ -1437,6 +1445,7 @@ test('keeps voice notes in the selected additional conversation after switching 
   await page.getByRole('button', { name: /New project/ }).click();
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('tab', { name: 'Chat list' }).click();
   await page.getByRole('button', { name: 'Add chat to list' }).click();
 
   const additionalChat = page.locator('.wa-chat-row').filter({ hasText: 'New contact' });
@@ -1496,7 +1505,7 @@ test('editor tabs preserve all editing controls and keep the phone preview visib
   await page.getByRole('tab', { name: 'Media & style' }).click();
   await expect(page.getByRole('button', { name: /Image/ }).first()).toBeVisible();
   await page.getByRole('tab', { name: 'Export' }).click();
-  await expect(page.getByRole('button', { name: 'Export PNG' })).toBeVisible();
+  await expect(page.locator('.export-actions').getByRole('button', { name: 'Export PNG' })).toBeVisible();
   await expect(page.locator('.phone')).toBeVisible();
   const preview = await page.locator('.preview-column').evaluate(element => getComputedStyle(element).position);
   expect(preview).toBe('sticky');
