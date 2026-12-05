@@ -1,7 +1,5 @@
 import type { Message } from '../types';
 
-const MIN_MESSAGE_HOLD_MS = 900;
-const MAX_MESSAGE_HOLD_MS = 2_400;
 const DEFAULT_MESSAGE_HOLD_MS = 1_500;
 const DEFAULT_SCENE_TRANSITION_MS = 1_100;
 const MIN_SCENE_TRANSITION_MS = 500;
@@ -26,10 +24,7 @@ export function messageHoldMs(message: Pick<Message, 'delayMs'>, speedMultiplier
     ? speedMultiplier
     : 1;
 
-  return Math.min(
-    MAX_MESSAGE_HOLD_MS,
-    Math.max(MIN_MESSAGE_HOLD_MS, requestedDelay / multiplier),
-  );
+  return requestedDelay / multiplier;
 }
 
 /** Build a deterministic, ordered playback timeline from the persisted message sequence. */
