@@ -1129,6 +1129,59 @@ test('shows incoming typing in the contact header and outgoing text in the compo
 });
 
 
+test('configures contact names, group participants and chat-list unread metadata', async ({ page }) => {
+  await page.addInitScript(() => {
+    const project = {
+      id: 'editable-chat-metadata', title: 'Editable chat metadata', updatedAt: new Date().toISOString(),
+      state: {
+        config: {
+          personA: { name: 'Alex', avatar: 'A', avatarColor: '#128C7E' },
+          personB: { name: 'Jamie Lee', avatar: 'JL', avatarColor: '#34B7F1' },
+          platform: 'whatsapp',
+          chatListEntries: [{
+            id: 'mabel-chat', name: 'Mabel Tina', preview: 'Good to hear from you.', isGroup: false,
+            messages: [
+              { id: 'mabel-1', sender: 'B', text: 'Hello there.', timestamp: '09:41', isRead: true, delayMs: 3200 },
+              { id: 'mabel-2', sender: 'A', text: 'Good to hear from you.', timestamp: '09:42', isRead: true, delayMs: 3200 },
+            ],
+            unreadCount: 0, lastMessageTime: '09:42',
+          }],
+        },
+        messages: [{ id: 'hello', sender: 'B', text: 'Hello.', timestamp: '09:40', isRead: true, delayMs: 2500 }],
+      },
+    };
+    localStorage.setItem('conversation-studio.projects.local.v2', JSON.stringify([project]));
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: /My projects/ }).click();
+  await page.getByText('Editable chat metadata', { exact: true }).click();
+
+  await page.getByLabel('Participant B name').fill('Mabel Tina');
+  await expect(page.locator('.chat-head')).toContainText('Mabel Tina');
+  await page.getByLabel('Group conversation').check();
+  await page.getByLabel('Group name').fill('Mabel's circle');
+  await page.getByRole('button', { name: 'Add group participant' }).click();
+  await page.getByLabel('Group participant 1 name').fill('Alex');
+  await page.getByLabel('Preview').click();
+  await expect(page.locator('.chat-head')).toContainText('Mabel's circle');
+  await expect(page.locator('.chat-head .contact-typing')).toContainText('Mabel Tina is typing...', { timeout: 5000 });
+
+  await page.getByRole('button', { name: 'Chats' }).click();
+  const chatEditor = page.locator('.chat-list-entry-editor').filter({ hasText: 'Mabel Tina' });
+  await chatEditor.getByLabel('Message count for Mabel Tina').fill('6');
+  await chatEditor.getByLabel('Unread message count for Mabel Tina').fill('3');
+  await chatEditor.getByLabel('Last message time for Mabel Tina').fill('14:35');
+  await chatEditor.getByLabel('Chat 2 is a group chat').check();
+  await chatEditor.getByLabel('Participants for Mabel Tina').fill('Mabel Tina\\nAlex Morgan\\nJamie Lee');
+  await page.locator('.phone').getByRole('button', { name: /Chats/ }).click();
+  await page.locator('.wa-chat-row').filter({ hasText: 'Mabel Tina' }).click();
+  await page.getByRole('button', { name: 'Back to chats' }).click();
+  await expect(page.locator('.wa-chat-row').filter({ hasText: 'Mabel Tina' })).toContainText('14:35');
+  await expect(page.locator('.wa-chat-row').filter({ hasText: 'Mabel Tina' })).toContainText('3');
+  await expect(page.locator('.wa-chat-row').filter({ hasText: 'Mabel Tina' })).toContainText('4 participants');
+  await page.getByRole('button', { name: 'Unread' }).click();
+  await expect(page.locator('.wa-chat-row').filter({ hasText: 'Mabel Tina' })).toBeVisible();
+});
 test('creates independent conversations directly in the simulated phone chat list', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /New project/ }).click();
