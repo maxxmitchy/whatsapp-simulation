@@ -1332,7 +1332,8 @@ test('records, previews and sends a WhatsApp voice note from the mobile composer
   await page.getByRole('button', { name: /New project/ }).click();
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Collapse phone' })).toBeVisible();
+  await expect(page.locator('.preview-label, .preview-toggle')).toHaveCount(0);
+  await expect(page.locator('.phone')).toBeVisible();
 
   const mic = page.getByRole('button', { name: 'Hold to record voice message' });
   await mic.scrollIntoViewIfNeeded();
@@ -1402,7 +1403,8 @@ test('supports slide-to-cancel and swipe-to-lock voice recording gestures', asyn
   await page.getByRole('button', { name: /New project/ }).click();
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Collapse phone' })).toBeVisible();
+  await expect(page.locator('.preview-label, .preview-toggle')).toHaveCount(0);
+  await expect(page.locator('.phone')).toBeVisible();
 
   const mic = page.getByRole('button', { name: 'Hold to record voice message' });
   await mic.scrollIntoViewIfNeeded();
@@ -1467,7 +1469,8 @@ test('keeps voice notes in the selected additional conversation after switching 
   await page.getByRole('button', { name: 'Close editor tab' }).click();
   // The mobile workspace is fixed-height and non-scrolling, so its phone
   // preview is expanded by default and can be collapsed explicitly.
-  await expect(page.getByRole('button', { name: 'Collapse phone' })).toBeVisible();
+  await expect(page.locator('.preview-label, .preview-toggle')).toHaveCount(0);
+  await expect(page.locator('.phone')).toBeVisible();
 
   const additionalChat = page.locator('.wa-chat-row').filter({ hasText: 'New contact' });
   await expect(additionalChat).toBeVisible();
@@ -1518,7 +1521,7 @@ test('renders the updated WhatsApp Android chat list structure', async ({ page }
   await expect(page.locator('.phone .wa-empty-state')).toContainText('No archived chats yet.');
 });
 
-test('editor tabs open as dismissible mobile sheets and reveal the full-screen phone preview', async ({ page }) => {
+test('editor tabs open as dismissible mobile sheets while keeping the phone preview unobstructed', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await page.getByRole('button', { name: /New project/ }).click();
@@ -1526,6 +1529,8 @@ test('editor tabs open as dismissible mobile sheets and reveal the full-screen p
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
   await expect(page.locator('.phone')).toBeVisible();
+  await expect(page.locator('.preview-label, .preview-toggle')).toHaveCount(0);
+  await expect(page.locator('.editor-head-actions')).toHaveCount(0);
   await expect(page.locator('.editor-workspace')).toHaveCSS('height', '844px');
   await expect(page.locator('.editor-tab-backdrop')).toHaveCount(0);
 
@@ -1555,5 +1560,29 @@ test('editor tabs open as dismissible mobile sheets and reveal the full-screen p
   await page.getByRole('tab', { name: 'Messages' }).click();
   await page.getByRole('button', { name: 'Close editor tab' }).click();
   await expect(page.locator('.phone-stage')).toBeVisible();
+
+  // Backup and all rendered formats have one home: the Export tab.
+  await expect(page.getByRole('button', { name: 'Save project copy (JSON)' })).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Export' }).click();
+  await expect(page.getByRole('button', { name: 'Save project copy (JSON)' })).toBeVisible();
+  await expect(page.locator('.export-actions').getByRole('button', { name: 'Export PNG' })).toBeVisible();
+  await page.getByRole('button', { name: 'Close editor tab' }).click();
+
+  // A dialog launched from a mobile sheet must sit above that sheet.
+  await page.getByRole('tab', { name: 'Messages' }).click();
+  const firstMessage = page.locator('.message-list .message').first();
+  if (await firstMessage.count()) await firstMessage.click();
+  await page.getByRole('button', { name: 'Close editor tab' }).click();
+  await page.getByRole('tab', { name: 'Media & style' }).click();
+  await page.getByRole('button', { name: /^Image/ }).first().click();
+  const authDialog = page.locator('.auth-modal');
+  await expect(authDialog).toBeVisible();
+  const modalLayer = await page.locator('.modal-backdrop').evaluate(el => Number(getComputedStyle(el).zIndex));
+  const sheetLayer = await page.locator('.right-panel').evaluate(el => Number(getComputedStyle(el).zIndex));
+  expect(modalLayer).toBeGreaterThan(sheetLayer);
+  await page.locator('.auth-modal .modal-close').click();
+  await expect(authDialog).toHaveCount(0);
+  await expect(page.locator('.right-panel')).toBeVisible();
+  await page.getByRole('button', { name: 'Close editor tab' }).click();
 });
 
