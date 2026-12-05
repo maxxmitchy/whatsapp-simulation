@@ -5,7 +5,12 @@ export interface Message {
   text: string;
   imageUrl?: string;     // Remote image URL or owner-scoped private R2 object key
   videoUrl?: string;     // Remote video URL or owner-scoped private R2 object key
-  audioUrl?: string;     // Optional audio URL for voice messages
+  audioUrl?: string;     // Remote audio URL or owner-scoped private R2 object key
+  messageType?: 'voice_note'; // Explicit voice-note discriminator; legacy audioUrl messages remain supported
+  audioMimeType?: 'audio/webm' | 'audio/ogg' | 'audio/mp4' | 'audio/mpeg' | 'audio/wav' | 'audio/aac';
+  audioWaveform?: number[]; // Normalized visual waveform bars (1-32), max 80 samples
+  audioTranscript?: string; // Optional creator-supplied transcript
+  audioPlayed?: boolean; // Whether the recipient has played this voice note
   fileUrl?: string;      // Owner-scoped private PDF object key
   fileName?: string;     // Original PDF filename for display
   fileMimeType?: 'application/pdf';
