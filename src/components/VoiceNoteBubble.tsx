@@ -13,6 +13,8 @@ type VoiceNoteBubbleProps = {
   transcript?: string;
   waveform?: number[];
   onPlayed?: () => void;
+  autoPlay?: boolean;
+  onAutoPlayError?: () => void;
 };
 
 let activeVoiceNoteAudio: HTMLAudioElement | null = null;
@@ -24,7 +26,7 @@ const formatTime = (seconds: number) => {
 
 export default function VoiceNoteBubble({
   audioUrl, duration = 0, sender, person, timestamp, isRead = false, played = false,
-  transcript, waveform, onPlayed,
+  transcript, waveform, onPlayed, autoPlay = false, onAutoPlayError,
 }: VoiceNoteBubbleProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -43,6 +45,30 @@ export default function VoiceNoteBubble({
     if (!audio) return;
     audio.playbackRate = speed;
   }, [speed]);
+
+  // Auto-start only for the currently revealed preview message. Pausing or
+  // resetting the simulator also pauses the recording; manual playback remains intact.
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || !autoPlay) return;
+    let cancelled = false;
+    if (activeVoiceNoteAudio && activeVoiceNoteAudio !== audio) activeVoiceNoteAudio.pause();
+    activeVoiceNoteAudio = audio;
+    audio.currentTime = 0;
+    void audio.play().then(() => {
+      if (!cancelled) onPlayed?.();
+    }).catch(() => {
+      if (!cancelled) onAutoPlayError?.();
+      if (activeVoiceNoteAudio === audio) activeVoiceNoteAudio = null;
+    });
+    return () => {
+      cancelled = true;
+      audio.pause();
+      if (activeVoiceNoteAudio === audio) activeVoiceNoteAudio = null;
+    };
+    // A new autoPlay activation corresponds to the next revealed voice note.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoPlay, audioUrl]);
 
   const togglePlayback = async () => {
     const audio = audioRef.current;
