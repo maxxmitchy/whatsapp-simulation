@@ -1458,8 +1458,10 @@ test('keeps voice notes in the selected additional conversation after switching 
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('tab', { name: 'Chat list' }).click();
   await page.getByRole('button', { name: 'Add chat to list' }).click();
-  // The phone preview starts collapsed on mobile; expand it before selecting a chat row.
-  await page.getByRole('button', { name: 'Expand phone' }).click();
+  // Move the editor panel out of view so the mobile preview's scroll-driven
+  // expansion activates before interacting with chat rows inside the phone.
+  await page.locator('.preview-column').scrollIntoViewIfNeeded();
+  await expect(page.getByRole('button', { name: 'Collapse phone' })).toBeVisible();
 
   const additionalChat = page.locator('.wa-chat-row').filter({ hasText: 'New contact' });
   await expect(additionalChat).toBeVisible();
