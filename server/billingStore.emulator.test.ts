@@ -21,7 +21,7 @@ test('billing order, idempotent credit grant, usage and refund persist transacti
 
   const uid = 'billing-emulator-' + randomUUID();
   const reference = createOrderReference();
-  let usageLedgerId = '';
+  const usageLedgerIds: string[] = [];
   const base = (process.env.FIRESTORE_EMULATOR_HOST!.startsWith('http://') ? process.env.FIRESTORE_EMULATOR_HOST! : 'http://' + process.env.FIRESTORE_EMULATOR_HOST!);
   const docs = base.replace(/\/+$/, '') + '/v1/projects/' + process.env.FIREBASE_PROJECT_ID + '/databases/(default)/documents';
   const remove = async (path: string) => { await fetch(docs + path, { method: 'DELETE' }).catch(() => undefined); };
@@ -33,32 +33,35 @@ test('billing order, idempotent credit grant, usage and refund persist transacti
       currency: 'NGN', credits: 10, status: 'pending', createdAt: now, updatedAt: now,
     });
 
-    const firstGrant = await grantVerifiedBillingOrder(reference, 'provider-payment-1');
-    assert.deepEqual(firstGrant, { granted: true, creditsBalance: 10 });
+    const concurrentGrants = await Promise.all(Array.from({ length: 8 }, () => grantVerifiedBillingOrder(reference, 'provider-payment-1')));
+    assert.equal(concurrentGrants.filter(result => result.granted).length, 1);
+    assert.ok(concurrentGrants.every(result => result.creditsBalance === 10));
 
     const duplicateGrant = await grantVerifiedBillingOrder(reference, 'provider-payment-1');
     assert.deepEqual(duplicateGrant, { granted: false, creditsBalance: 10 });
     assert.equal((await getBillingOrder(reference))?.status, 'paid');
 
-    const consumed = await consumeBillingCredit(uid, 'emulator_test_generation');
-    assert.equal(consumed.allowed, true);
-    assert.equal(consumed.creditsBalance, 9);
-    usageLedgerId = consumed.ledgerId ?? '';
-    assert.ok(usageLedgerId);
+    const concurrentUsage = await Promise.all(Array.from({ length: 15 }, (_, index) => consumeBillingCredit(uid, 'emulator_test_generation_' + index)));
+    const allowedUsage = concurrentUsage.filter(result => result.allowed);
+    assert.equal(allowedUsage.length, 10);
+    assert.equal((await getBillingEntitlement(uid)).creditsBalance, 0);
+    usageLedgerIds.push(...allowedUsage.map(result => result.ledgerId).filter((id): id is string => Boolean(id)));
+    assert.equal(usageLedgerIds.length, 10);
 
-    assert.equal(await refundBillingCredit(uid, usageLedgerId), true);
-    assert.equal(await refundBillingCredit(uid, usageLedgerId), false);
-    assert.equal((await getBillingEntitlement(uid)).creditsBalance, 10);
+    assert.equal(await refundBillingCredit(uid, usageLedgerIds[0]), true);
+    assert.equal(await refundBillingCredit(uid, usageLedgerIds[0]), false);
+    assert.equal((await getBillingEntitlement(uid)).creditsBalance, 1);
 
     const ledger = await listBillingLedger(uid, 10);
-    assert.equal(ledger.length, 2);
+    assert.equal(ledger.length, 11);
     assert.ok(ledger.some(entry => entry.type === 'purchase' && entry.amount === 10));
-    assert.ok(ledger.some(entry => entry.type === 'usage' && entry.amount === -1 && entry.refunded));
+    assert.equal(ledger.filter(entry => entry.type === 'usage' && entry.amount === -1).length, 10);
+    assert.equal(ledger.filter(entry => entry.type === 'usage' && entry.refunded).length, 1);
   } finally {
     await remove('/billingOrders/' + reference);
     await remove('/users/' + uid + '/private/billingEntitlement');
     await remove('/users/' + uid + '/private/billingLedger_purchase_' + reference);
-    if (usageLedgerId) await remove('/users/' + uid + '/private/billingLedger_' + usageLedgerId);
+    for (const usageLedgerId of usageLedgerIds) await remove('/users/' + uid + '/private/billingLedger_' + usageLedgerId);
     if (original.host === undefined) delete process.env.FIRESTORE_EMULATOR_HOST; else process.env.FIRESTORE_EMULATOR_HOST = original.host;
     if (original.project === undefined) delete process.env.FIREBASE_PROJECT_ID; else process.env.FIREBASE_PROJECT_ID = original.project;
     if (original.nodeEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = original.nodeEnv;
