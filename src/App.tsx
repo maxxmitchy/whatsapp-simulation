@@ -274,6 +274,11 @@ export default function App() {
   const toastTimer = useRef<number | undefined>(undefined);
   const saveSequence = useRef(0);
   const active = projects.find(project => project.id === activeId);
+  useEffect(() => {
+    setActivePhoneChatId('current');
+    notificationShownWhileAwayRef.current = false;
+    lastNotifiedMessageIdRef.current = null;
+  }, [activeId]);
   const selected = chat.state.messages.find(message => message.id === selectedId) ?? chat.state.messages[0];
   const personA = chat.state.config.personA;
   const personB = chat.state.config.personB;
