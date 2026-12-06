@@ -379,3 +379,16 @@
 .phone-message-reaction-menu button.remove-reaction{width:21px;height:21px;background:#f5eeee;color:#9c5149;font-size:17px;font-weight:700}
 @keyframes phone-reaction-menu-in{from{opacity:0;transform:translateY(4px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
 @media(prefers-reduced-motion:reduce){.phone-message-reaction-menu{animation:none}}
+
+/* Unified compact typography for the WhatsApp home/chat-list screen. */
+.wa-home-head>b{font-size:21px;letter-spacing:-.85px}
+.wa-search{font-size:13px}
+.wa-search input{font-size:13px}
+.wa-archived-row b{font-size:14px}
+.wa-chat-copy b{font-size:13px;line-height:1.25}
+.wa-chat-copy small{font-size:11px;line-height:1.3}
+.wa-chat-meta small{font-size:10px}
+.wa-chat-meta i{font-size:10px}
+.wa-bottom-nav button{font-size:10.5px}
+.wa-bottom-nav button small{font-size:10.5px}
+.wa-empty-state{font-size:12px}
