@@ -80,7 +80,7 @@ Reuse shared infrastructure for PNG, WebM, GIF and JSON. Support 9:16 mobile, 1:
 - [x] Verify TypeScript, unit tests, production build, asset budgets, credential scan, container health and CI.
 - [x] Complete browser project reload/save E2E test.
 - [ ] Review first implementation against supplied screenshots and refine layout.
-- [ ] Decide/integrate browser projects into unified project dashboard and Firebase sync.
+- [x] Add a dedicated owner-scoped Firestore collection for browser projects, separate from conversation `ChatState` documents.\n- [x] Restore the existing Firebase session in Browser Studio, reconcile local and cloud browser projects by update time, and debounce cloud autosaves.\n- [x] Add Firestore rules restricting browser-project reads/writes/deletes to the owning authenticated user.\n- [ ] Integrate browser projects into the unified project dashboard and account-wide project actions.
 
 ### Phase 2 — Chrome New Tab
 - [ ] High-fidelity New Tab page.
@@ -146,7 +146,7 @@ Reuse shared infrastructure for PNG, WebM, GIF and JSON. Support 9:16 mobile, 1:
 ## Current implementation notes
 
 - The existing project model is conversation-shaped, so the browser domain is intentionally isolated.
-- Initial Browser Studio currently has its own local browser-project store. Browser projects can be reopened through Google Search Studio's saved simulations panel and are covered by reload E2E tests. Firebase cloud synchronization and unified project dashboard integration remain explicit Phase 1 follow-up work; do not claim those are already implemented.
+- Browser Studio retains its dedicated local browser-project store and now synchronizes through `users/{uid}/browserProjects/{projectId}` when an existing Firebase session is available. Cloud documents use a separate `projectType: browser` payload and are validated with `BrowserProjectSchema`; they are not written into the conversation `projects` collection. Local and cloud copies are reconciled by `updatedAt`, with local data winning only when newer. Firestore rules enforce owner-only access. The unified project dashboard integration and browser-project delete/account-wide actions remain open. This increment still requires CI and authenticated Firestore emulator verification before it can be considered complete.
 - The first full CI run with the browser feature passed as run #844 on commit `62edd6d`.
 - Initial preview supports a Chrome-style New Tab, a search-home scene, a results scene with editable AI Overview and first organic result, and an overflow menu. Several menu actions are placeholders for Phase 2.
 - Initial JSON backup is supported. Shared PNG/WebM/GIF export integration is not yet implemented.
