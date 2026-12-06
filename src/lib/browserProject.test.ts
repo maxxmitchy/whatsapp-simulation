@@ -116,3 +116,16 @@ test('does not upload an unchanged or newer cloud browser project', () => {
   assert.equal(result.projects[0].title, 'Cloud latest');
   assert.equal(result.pending.length, 0);
 });
+
+test('keeps New Tab shortcuts and Discover stories editable and valid', () => {
+  const project = createDefaultBrowserProject('new-tab-content');
+  const content = project.scenes[0].content;
+  assert.equal(content.type, 'new-tab');
+  if (content.type !== 'new-tab') return;
+  assert.ok(content.shortcuts.length > 0);
+  assert.ok(content.discover.length > 0);
+  content.shortcuts[0].title = 'Research';
+  content.shortcuts[0].url = 'https://example.com/research';
+  content.discover[0].title = 'A creator-authored story';
+  assert.equal(BrowserProjectSchema.safeParse(project).success, true);
+});
