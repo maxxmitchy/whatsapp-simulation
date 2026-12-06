@@ -2166,7 +2166,6 @@ test('opens a dedicated search-history scene from the Chrome home search bar', a
 
 test('returns to the Workspace overview directly from Google Search Studio', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /Google Search/ }).first().click();
   await expect(page.getByRole('heading', { name: /Bring your conversations to life/i })).toBeVisible();
   await page.getByRole('button', { name: 'Open Google Search Studio' }).click();
   await expect(page.getByText('GOOGLE SEARCH STUDIO')).toBeVisible();
