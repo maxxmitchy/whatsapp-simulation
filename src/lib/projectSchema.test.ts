@@ -346,3 +346,12 @@ test('rejects missed call history records unless they are incoming voice calls',
     }).success, false);
   }
 });
+
+
+test('accepts bounded reaction timing and rejects invalid reaction delays', () => {
+  const base = validProject.messages[0];
+  const incomingReaction = { ...base, sender: 'B', reaction: '❤️', reactionDelayMs: 1_200 };
+  assert.equal(ChatStateSchema.safeParse({ ...validProject, messages: [incomingReaction] }).success, true);
+  assert.equal(ChatStateSchema.safeParse({ ...validProject, messages: [{ ...incomingReaction, reactionDelayMs: 100 }] }).success, false);
+  assert.equal(ChatStateSchema.safeParse({ ...validProject, messages: [{ ...incomingReaction, reactionDelayMs: 6_000 }] }).success, false);
+});
