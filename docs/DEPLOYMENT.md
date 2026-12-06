@@ -134,7 +134,7 @@ gcloud run deploy conversation-studio \
   --service-account "conversation-studio-runtime@$PROJECT_ID.iam.gserviceaccount.com" \
   --min 0 --max 3 --concurrency 40 \
   --cpu 1 --memory 512Mi --timeout 300 \
-  --set-env-vars "FIREBASE_PROJECT_ID=$FIREBASE_PROJECT_ID,FIREBASE_WEB_API_KEY=$FIREBASE_WEB_API_KEY,GEMINI_MODEL=gemini-3.8-flash,R2_ACCOUNT_ID=$R2_ACCOUNT_ID,R2_BUCKET_NAME=$R2_BUCKET_NAME,R2_USER_STORAGE_QUOTA_BYTES=262144000,ALLOWED_ORIGINS=$PRODUCTION_ORIGIN" \
+  --set-env-vars "FIREBASE_PROJECT_ID=$FIREBASE_PROJECT_ID,FIREBASE_WEB_API_KEY=$FIREBASE_WEB_API_KEY,GEMINI_MODEL=gemini-4-hydrogen,R2_ACCOUNT_ID=$R2_ACCOUNT_ID,R2_BUCKET_NAME=$R2_BUCKET_NAME,R2_USER_STORAGE_QUOTA_BYTES=262144000,ALLOWED_ORIGINS=$PRODUCTION_ORIGIN" \
   --set-secrets "GEMINI_API_KEY=gemini-api-key:latest,R2_ACCESS_KEY_ID=r2-access-key-id:latest,R2_SECRET_ACCESS_KEY=r2-secret-access-key:latest"
 ```
 

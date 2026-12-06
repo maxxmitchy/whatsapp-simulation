@@ -1,11 +1,11 @@
 import 'dotenv/config';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
-import { GoogleGenAI } from '@google/genai';
 import { OAuth2Client } from 'google-auth-library';
 import { resolve, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
-import { ChatStateSchema } from '../src/lib/projectSchema';
+import { createGeminiClient, generateConversationDraftFromPrompt } from './gemini';
 import { createR2PresignedUrl, deleteR2Object, inspectR2Object } from './r2';
 import { withAssetRegistryLock, createAssetId, createAssetReferenceClaim, createAssetReservation, deleteAssetRecord, deleteAssetReferenceClaim, deletePendingAssetReservation, getAsset, listAllAssets, listAssetReferenceClaims, listAssets, listProjectPayloads, saveAsset, type AssetRecord } from './firestore';
 import { isValidMediaSignature } from './mediaValidation';
@@ -558,51 +558,63 @@ app.post('/api/ai/conversations/generate', requireFirebaseUser, async (req: Auth
       if (!credit.allowed || !credit.ledgerId) { res.status(402).json({ error: 'INSUFFICIENT_CREDITS', message: 'You are out of AI credits. Choose a plan to continue.' }); return; }
       reservedCreditLedgerId = credit.ledgerId;
     }
-    const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
-      model: process.env.GEMINI_MODEL ?? 'gemini-3.8-flash',
-      contents: [{
-        role: 'user',
-        parts: [{
-          text: [
-            'Create a fictional two-person messaging conversation from the creative brief below.',
-            'Return only a JSON object matching this exact shape: {"config":{"personA":{"name":"...","avatar":"...","avatarColor":"#RRGGBB","voiceName":"Zephyr"},"personB":{"name":"...","avatar":"...","avatarColor":"#RRGGBB","voiceName":"Kore"},"platform":"whatsapp","wpm":180,"speedMultiplier":1,"bubbleOpacity":0.9},"messages":[{"id":"message-1","sender":"A","text":"...","timestamp":"09:41","isRead":true,"delayMs":4000}]}',
-            'Create 6 to 10 natural, coherent messages with alternating senders. Use short fictional names, valid six-digit hex avatar colours, HH:MM timestamps and delayMs values between 2500 and 8000. Do not include media URLs, base64, HTML, markdown fences or extra properties. Keep the conversation safe and clearly fictional.',
-            'Creative brief:',
-            parsed.data.prompt,
-          ].join('\n\n'),
-        }],
-      }],
-      config: { responseMimeType: 'application/json', temperature: 0.8, maxOutputTokens: 2048 },
-    });
-    const text = response.text;
-    if (!text || text.length > 150_000) { await refundReservedCredit(); res.status(502).json({ error: 'EMPTY_OR_OVERSIZED_AI_RESPONSE' }); return; }
-    let output: unknown;
-    try { output = JSON.parse(text); } catch { await refundReservedCredit(); res.status(502).json({ error: 'INVALID_AI_JSON' }); return; }
-    const validated = ChatStateSchema.safeParse(output);
-    if (!validated.success || validated.data.messages.length < 5 || validated.data.messages.length > 20) { await refundReservedCredit(); res.status(502).json({ error: 'INVALID_AI_PROJECT', message: 'The generated draft did not meet the project requirements.' }); return; }
+    const ai = createGeminiClient(apiKey);
+    const project = await generateConversationDraftFromPrompt(parsed.data.prompt, { client: ai });
     reservedCreditLedgerId = undefined;
-    res.status(200).json({ project: validated.data }); return;
+    res.status(200).json({ project }); return;
   } catch (error) {
     await refundReservedCredit();
     const message = error instanceof Error ? error.message : '';
-    const status = /INSUFFICIENT_CREDITS/.test(message) ? 402 : /429|quota|rate limit/i.test(message) ? 429 : /BILLING|FIRESTORE/.test(message) ? 503 : 502;
-    res.status(status).json({ error: status === 429 ? 'PROVIDER_RATE_LIMITED' : 'AI_PROVIDER_ERROR', message: status === 429 ? 'The AI service is busy. Try again shortly.' : 'The AI service could not complete this request.' }); return;
+    if (message === 'EMPTY_OR_OVERSIZED_AI_RESPONSE') {
+      res.status(502).json({ error: 'EMPTY_OR_OVERSIZED_AI_RESPONSE' }); return;
+    }
+    if (message === 'INVALID_AI_JSON') {
+      res.status(502).json({ error: 'INVALID_AI_JSON' }); return;
+    }
+    if (message === 'INVALID_AI_PROJECT') {
+      res.status(502).json({ error: 'INVALID_AI_PROJECT', message: 'The generated draft did not meet the project requirements.' }); return;
+    }
+    const status = /INSUFFICIENT_CREDITS/.test(message) ? 402 : /429|RESOURCE_EXHAUSTED|quota|rate limit/i.test(message) ? 429 : /BILLING|FIRESTORE/.test(message) ? 503 : 502;
+    const isAuthOrKeyError = /PERMISSION_DENIED|API_KEY_INVALID|API key not valid/i.test(message);
+    res.status(status).json({
+      error: status === 429 ? 'PROVIDER_RATE_LIMITED' : 'AI_PROVIDER_ERROR',
+      message: status === 429
+        ? 'The AI service is busy. Try again shortly.'
+        : isAuthOrKeyError
+          ? 'The Gemini API key could not be authorized. Check GEMINI_API_KEY in Settings > Secrets.'
+          : 'The AI service could not complete this request.',
+    });
+    return;
   }
 });
 
-const distDirectory = resolve(process.cwd(), 'dist');
-app.get('/runtime-config.js', (_req, res) => {
-  res.setHeader('Cache-Control', 'no-store');
-  res.type('application/javascript').sendFile(join(distDirectory, 'runtime-config.js'));
-});
-app.use(express.static(distDirectory, { index: false, maxAge: process.env.NODE_ENV === 'production' ? '1h' : 0 }));
-app.get('*', (req, res, next) => {
-  if (req.path.startsWith('/api/')) return next();
-  return res.sendFile(join(distDirectory, 'index.html'), error => { if (error) next(error); });
-});
+let staticRoutesAttached = false;
 
-const port = Number(process.env.PORT ?? 8080);
-app.listen(port, '0.0.0.0', () => {
-  console.log(`Conversation Studio API listening on port ${port}`);
-});
+export function attachStaticRoutes(): void {
+  if (staticRoutesAttached) return;
+  staticRoutesAttached = true;
+  const distDirectory = resolve(process.cwd(), 'dist');
+  app.get('/runtime-config.js', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.type('application/javascript').sendFile(join(distDirectory, 'runtime-config.js'));
+  });
+  app.use(express.static(distDirectory, { index: false, maxAge: process.env.NODE_ENV === 'production' ? '1h' : 0 }));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api/')) return next();
+    return res.sendFile(join(distDirectory, 'index.html'), error => { if (error) next(error); });
+  });
+}
+
+export function startServer(port = Number(process.env.PORT ?? 8080)) {
+  attachStaticRoutes();
+  return app.listen(port, '0.0.0.0', () => {
+    console.log(`Conversation Studio API listening on port ${port}`);
+  });
+}
+
+export { app };
+
+const isDirectExecution = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+if (isDirectExecution) {
+  startServer();
+}

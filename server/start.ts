@@ -17,4 +17,5 @@ await writeFile(
   'utf8',
 );
 
-await import('./index.ts');
+const { startServer } = await import('./index.ts');
+startServer();
