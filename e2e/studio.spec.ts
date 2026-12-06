@@ -2195,7 +2195,8 @@ test('switching scenes after opening search history updates the phone preview an
   await expect(page.locator('.browser-editor-tabs button.active')).toHaveText('Content');
   await expect(page.locator('.chrome-new-tab')).toBeVisible();
   await expect(page.locator('.chrome-search-entry')).toHaveCount(0);
-  await expect(page.getByRole('textbox', { name: 'SCENE TITLE' })).toHaveValue('Chrome New Tab');
+  // The scene title is intentionally an unlabeled text input in the Content editor.
+  await expect(page.locator('.browser-editor-panel input').first()).toHaveValue('Chrome New Tab');
 
   await page.getByRole('button', { name: 'Scenes', exact: true }).click();
   await page.locator('.browser-scene-row').filter({ hasText: 'Search History' }).click();
