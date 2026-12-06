@@ -397,6 +397,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         : item) },
     }));
     setActiveSceneId(next.id);
+    setChromeSearchOpen(false);
     setTab('content');
   };
    const openSearchEntry = () => {
