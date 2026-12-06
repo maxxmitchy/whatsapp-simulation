@@ -84,8 +84,27 @@ function collectPrivateAssetKeys(value: unknown, ownerPrefix: string): string[] 
   return [...keys];
 }
 
+function supportsTimedScrolling(type: BrowserScene['type']): boolean {
+  return type === 'search-results' || type === 'image-search';
+}
+
+function getSceneScrollBehavior(scene: BrowserScene) {
+  return scene.scrollBehavior ?? {
+    enabled: supportsTimedScrolling(scene.type),
+    durationMs: Math.max(1_000, Math.min(10_000, scene.durationMs)),
+    onEnd: 'load-more' as const,
+  };
+}
+
 function newScene(type: BrowserScene['type'], title: string): BrowserScene {
-  const base = { id: uid(), title, durationMs: 4_000, actions: [] as BrowserScene['actions'] };
+  const scrollEnabled = supportsTimedScrolling(type);
+  const base = {
+    id: uid(),
+    title,
+    durationMs: scrollEnabled ? 10_000 : 4_000,
+    scrollBehavior: { enabled: scrollEnabled, durationMs: 10_000, onEnd: 'load-more' as const },
+    actions: [] as BrowserScene['actions'],
+  };
   if (type === 'search-entry') return { ...base, type, content: { type, history: [] } };
   if (type === 'live-search-autocomplete') return { ...base, type, title: 'Live Search Autocomplete', content: { type, query: '', suggestions: [] } };
   if (type === 'search-home') return { ...base, type, content: { type, query: '', suggestions: ['weather today', 'latest technology news', 'population of South Korea'] } };
@@ -200,7 +219,11 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
   const [imageViewerId, setImageViewerId] = useState<string | null>(null);
   const [visibleImageCount, setVisibleImageCount] = useState(8);
+  const [visibleOrganicResultCount, setVisibleOrganicResultCount] = useState(8);
   const imageGridSentinelRef = useRef<HTMLDivElement>(null);
+  const organicResultsSentinelRef = useRef<HTMLDivElement>(null);
+  const previewScrollContainerRef = useRef<HTMLDivElement>(null);
+  const scrollElapsedRef = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -310,6 +333,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
 
   const project = projects.find(item => item.id === projectId);
   const scene = project?.scenes.find(item => item.id === activeSceneId) ?? project?.scenes[0];
+  const scrollBehavior = scene ? getSceneScrollBehavior(scene) : null;
   const selectedImage = scene?.content.type === 'image-search' ? scene.content.images.find(item => item.id === imageViewerId) : undefined;
   const resolveImageSource = (value?: string) => value?.startsWith('users/') ? assetUrls[value] ?? '' : value ?? '';
   const uploadBrowserImage = async (file: File): Promise<string> => {
@@ -346,10 +370,17 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   useEffect(() => {
     setImageViewerId(null);
     setVisibleImageCount(8);
+    setVisibleOrganicResultCount(8);
+    scrollElapsedRef.current = 0;
+    if (previewScrollContainerRef.current) {
+      previewScrollContainerRef.current.scrollTop = 0;
+      const imageScroller = previewScrollContainerRef.current.querySelector<HTMLElement>('.chrome-image-search');
+      if (imageScroller) imageScroller.scrollTop = 0;
+    }
   }, [scene?.id]);
 
   useEffect(() => {
-    if (scene?.content.type !== 'image-search' || visibleImageCount >= scene.content.images.length) return;
+    if (scene?.content.type !== 'image-search' || scrollBehavior?.onEnd !== 'load-more' || visibleImageCount >= scene.content.images.length) return;
     const sentinel = imageGridSentinelRef.current;
     if (!sentinel || typeof IntersectionObserver === 'undefined') return;
     const imagePageScroller = sentinel.closest('.chrome-image-search');
@@ -361,7 +392,54 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     }, { root: imagePageScroller, rootMargin: '320px 0px' });
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [scene?.id, scene?.content.type === 'image-search' ? scene.content.images.length : 0, visibleImageCount]);
+  }, [scene?.id, scene?.content.type === 'image-search' ? scene.content.images.length : 0, visibleImageCount, scrollBehavior?.onEnd]);
+
+  useEffect(() => {
+    if (scene?.content.type !== 'search-results' || scrollBehavior?.onEnd !== 'load-more' || visibleOrganicResultCount >= scene.content.results.length) return;
+    const sentinel = organicResultsSentinelRef.current;
+    const scroller = previewScrollContainerRef.current;
+    if (!sentinel || !scroller || typeof IntersectionObserver === 'undefined') return;
+    const totalResults = scene.content.results.length;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setVisibleOrganicResultCount(current => Math.min(current + 8, totalResults));
+      }
+    }, { root: scroller, rootMargin: '260px 0px' });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [scene?.id, scene?.content.type === 'search-results' ? scene.content.results.length : 0, visibleOrganicResultCount, scrollBehavior?.onEnd]);
+
+  useEffect(() => {
+    if (!playing || !scene || !scrollBehavior?.enabled || !supportsTimedScrolling(scene.type)) return;
+    const screen = previewScrollContainerRef.current;
+    const scrollContainer = scene.type === 'image-search'
+      ? screen?.querySelector<HTMLElement>('.chrome-image-search')
+      : screen;
+    if (!scrollContainer) return;
+
+    const duration = Math.min(scrollBehavior.durationMs, scene.durationMs);
+    let animationFrame = 0;
+    let previousTimestamp: number | null = null;
+
+    const advanceScroll = (timestamp: number) => {
+      if (previousTimestamp === null) previousTimestamp = timestamp;
+      const delta = Math.max(0, timestamp - previousTimestamp);
+      previousTimestamp = timestamp;
+      scrollElapsedRef.current += delta;
+
+      const maxScrollTop = Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight);
+      if (scrollContainer.scrollTop < maxScrollTop) {
+        scrollContainer.scrollTop = Math.min(maxScrollTop, scrollContainer.scrollTop + delta * 0.14);
+      }
+
+      if (scrollElapsedRef.current < duration) {
+        animationFrame = window.requestAnimationFrame(advanceScroll);
+      }
+    };
+
+    animationFrame = window.requestAnimationFrame(advanceScroll);
+    return () => window.cancelAnimationFrame(animationFrame);
+  }, [playing, scene?.id, scene?.type, scene?.durationMs, scrollBehavior?.enabled, scrollBehavior?.durationMs]);
 
   const updateProject = (updater: (current: BrowserProject) => BrowserProject) => {
     setProjects(current => current.map(item => item.id === projectId ? updater(item) : item));
@@ -370,6 +448,14 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     if (!scene) return;
     updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), scenes: current.scenes.map(item => item.id === scene.id ? updater(item) : item) }));
   };
+  const updateScrollBehavior = (patch: Partial<NonNullable<BrowserScene['scrollBehavior']>>) => updateScene(current => {
+    const next = { ...getSceneScrollBehavior(current), ...patch };
+    return {
+      ...current,
+      scrollBehavior: next,
+      durationMs: next.enabled ? Math.max(current.durationMs, next.durationMs) : current.durationMs,
+    };
+  });
   const updateSearchSectionItem = (sectionId: string, itemIndex: number, patch: Record<string, string>) => updateScene(current => current.content.type === 'search-results'
     ? { ...current, content: { ...current.content, sections: current.content.sections.map(section => section.id === sectionId
       ? { ...section, items: section.items.map((item, index) => index === itemIndex ? { ...item, ...patch } : item) }
@@ -619,12 +705,15 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     setTab('content');
   };
   const activeContent = scene?.content;
-  const organicResults = activeContent?.type === 'search-results' ? <div className="chrome-organic-results">{activeContent.results.map(result => <article key={result.id}>
+  const organicResults = activeContent?.type === 'search-results' ? <>
+    <div className="chrome-organic-results">{(scrollBehavior?.onEnd === 'load-more' ? activeContent.results.slice(0, visibleOrganicResultCount) : activeContent.results).map(result => <article key={result.id}>
     <div className="chrome-result-site">{result.favicon && resolveImageSource(result.favicon) ? <img src={resolveImageSource(result.favicon)} alt=""/> : <Globe size={17}/>}<span>{result.siteName}<small>{result.url}</small></span><button aria-label={'Options for '+result.title} onClick={()=>setToast('Result options: '+result.title)}><MoreVertical size={15}/></button></div>
     <a href="#simulated-result" onClick={event => { event.preventDefault(); addScene('website'); }}>{result.title}</a>
     <p>{result.snippet}</p>
     {result.thumbnail && resolveImageSource(result.thumbnail) && <img className="chrome-organic-thumbnail" src={resolveImageSource(result.thumbnail)} alt=""/>}
-  </article>)}</div> : null;
+  </article>)}</div>
+    {scrollBehavior?.onEnd === 'load-more' && visibleOrganicResultCount < activeContent.results.length && <div className="chrome-organic-results-sentinel" ref={organicResultsSentinelRef}>Loading more results…</div>}
+  </> : null;
 
   const moveScene = (sourceId: string, targetId: string) => {
     if (!sourceId || sourceId === targetId) return;
@@ -750,7 +839,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       </div>
       <div className="browser-studio-actions">
         <span className="browser-save-indicator"><i/> {syncState === 'syncing' ? 'Syncing…' : syncState === 'saved' ? 'Saved to account' : syncState === 'error' ? 'Local copy · sync issue' : 'Saved locally'}</span>
-        <button className="browser-secondary-button" onClick={() => setPlaying(value => !value)}>{playing ? 'Pause' : 'Preview'} <span>▶</span></button>
+        <button className="browser-secondary-button" onClick={() => setPlaying(value => { if (value) return false; if (sceneProgress === 0) scrollElapsedRef.current = 0; return true; })}>{playing ? 'Pause' : 'Preview'} <span>▶</span></button>
         <button className="browser-primary-button" onClick={() => { const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.json'; anchor.click(); URL.revokeObjectURL(url); }}>Export JSON</button>
       </div>
     </header>
@@ -772,7 +861,13 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           {tab === 'content' && <>
             <div className="browser-panel-heading"><div><h2>Scene content</h2><p>Edit the selected browser screen</p></div></div>
             <div className="browser-form-field"><label>SCENE TITLE</label><input value={scene.title} onChange={event => updateScene(current => ({ ...current, title: event.target.value }))}/></div>
-            <div className="browser-form-field"><label>SCENE DURATION · {(scene.durationMs/1000).toFixed(1)}s</label><input type="range" min="500" max="30000" step="500" value={scene.durationMs} onChange={event => updateScene(current => ({ ...current, durationMs: Number(event.target.value) }))}/></div>
+            <div className="browser-form-field"><label>SCENE DURATION · {(scene.durationMs/1000).toFixed(1)}s</label><input type="range" min={scrollBehavior?.enabled ? scrollBehavior.durationMs : 500} max="30000" step="500" value={scene.durationMs} onChange={event => updateScene(current => ({ ...current, durationMs: Number(event.target.value) }))}/></div>
+            {(scene.type === 'search-results' || scene.type === 'image-search') && scrollBehavior && <section className="browser-content-section browser-scroll-settings">
+              <div className="browser-content-section-head"><div><b>AUTOMATED SCROLL</b><small>Control how long the page scrolls during Preview</small></div></div>
+              <label className="browser-toggle"><input type="checkbox" checked={scrollBehavior.enabled} onChange={event => updateScrollBehavior({ enabled: event.target.checked })}/> Enable automatic scrolling</label>
+              <div className="browser-form-field"><label>SCROLL DURATION · {(scrollBehavior.durationMs/1000).toFixed(0)}s</label><input type="range" min="1000" max="30000" step="1000" value={scrollBehavior.durationMs} disabled={!scrollBehavior.enabled} onChange={event => updateScrollBehavior({ durationMs: Number(event.target.value) })}/><small>Scrolling runs for the full selected duration. If the page reaches its end first, it stays at the bottom until the duration finishes.</small></div>
+              <div className="browser-form-field"><label>WHEN THE PAGE REACHES THE BOTTOM</label><select value={scrollBehavior.onEnd} disabled={!scrollBehavior.enabled} onChange={event => updateScrollBehavior({ onEnd: event.target.value as 'load-more' | 'stop' })}><option value="load-more">Continue loading more results</option><option value="stop">Stop at the bottom</option></select></div>
+            </section>}
             {activeContent?.type === 'search-entry' && <section className="browser-content-section"><div className="browser-content-section-head"><div><b>SEARCH HISTORY</b><small>{activeContent.history.length} of 50 entries · shown before typing</small></div><button className="browser-mini-button" onClick={addSearchHistoryItem} disabled={activeContent.history.length >= 50}><Plus size={13}/> Add history item</button></div>{activeContent.history.map((item,index) => <div className="browser-edit-item" key={`search-history-${index}`}><div className="browser-edit-item-head"><b>History item {index + 1}</b><div className="browser-edit-item-actions"><button className="browser-order-button" aria-label={`Move history item ${index + 1} up`} disabled={index === 0} onClick={() => moveSearchHistoryItem(index,-1)}><ArrowUp size={12}/></button><button className="browser-order-button" aria-label={`Move history item ${index + 1} down`} disabled={index === activeContent.history.length - 1} onClick={() => moveSearchHistoryItem(index,1)}><ArrowDown size={12}/></button><button className="browser-remove-button" aria-label={`Remove history item ${index + 1}`} onClick={() => removeSearchHistoryItem(index)}><Trash2 size={13}/></button></div></div><div className="browser-form-field"><label>SEARCH TEXT</label><input aria-label={`Search history item ${index + 1}`} maxLength={300} value={item} onChange={event => updateSearchHistoryItem(index,event.target.value)}/></div></div>)}</section>}
              {activeContent?.type === 'live-search-autocomplete' && <>
               <div className="browser-form-field"><label>SEARCH QUERY</label><input value={activeContent.query} onChange={event => updateScene(current => current.content.type === 'live-search-autocomplete' ? ({ ...current, content: { ...current.content, query: event.target.value } }) : current)}/></div>
@@ -893,7 +988,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         <div className="browser-preview-area">
           <div className="browser-preview-toolbar"><span>LIVE PREVIEW</span><span>{project.config.device === 'mobile' ? 'Mobile · 9:16' : 'Desktop · 16:9'}</span></div>
           <div className={project.config.device === 'mobile' ? 'browser-device-frame mobile' : 'browser-device-frame desktop'}>
-            <div className={isDark ? 'chrome-screen dark' : 'chrome-screen'}>
+            <div className={isDark ? 'chrome-screen dark' : 'chrome-screen'} ref={previewScrollContainerRef}>
               <div className="chrome-topbar">
                 <button aria-label="Home" onClick={() => { const home = project.scenes.find(item => item.type === 'new-tab'); if (home) showSceneInPreview(home.id); }}><Home size={20}/></button>
                 <div className="chrome-top-spacer"/>
@@ -950,14 +1045,14 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                   </article>)}</div> : <div className="chrome-image-empty">Add sponsored product cards in the Content panel.</div>}
                 </section>
                 <section className="chrome-image-results">
-                  <div className="chrome-image-grid">{activeContent.images.slice(0,visibleImageCount).map(imageItem=><article className="chrome-image-card" key={imageItem.id}>
+                  <div className="chrome-image-grid">{(scrollBehavior?.onEnd === 'load-more' ? activeContent.images.slice(0,visibleImageCount) : activeContent.images).map(imageItem=><article className="chrome-image-card" key={imageItem.id}>
                     <button type="button" className="chrome-image-card-photo" onClick={()=>setImageViewerId(imageItem.id)} aria-label={'Preview '+imageItem.title}>
                       {imageItem.image && resolveImageSource(imageItem.image) ? <img loading="lazy" src={resolveImageSource(imageItem.image)} alt={imageItem.title}/> : <div className="chrome-image-placeholder"><Camera size={26}/><span>Upload an image</span></div>}
                     </button>
                     <div className="chrome-image-card-meta"><div><b>{imageItem.title||'Image result'}</b><small>{imageItem.source}</small></div><button className={imageItem.saved?'saved':''} aria-label={imageItem.saved?'Remove saved image':'Save image'} onClick={()=>updateImageSearchResult(imageItem.id,{saved:!imageItem.saved})}><Bookmark size={17}/></button></div>
                   </article>)}</div>
                   {activeContent.images.length===0 && <div className="chrome-image-empty">No image results yet. Add image cards in the Content panel.</div>}
-                  <div className="chrome-image-grid-sentinel" ref={imageGridSentinelRef}>{visibleImageCount<activeContent.images.length ? <span>Loading more images…</span> : activeContent.images.length>8 ? <span>You've reached the end of these image results.</span> : null}</div>
+                  {scrollBehavior?.onEnd === 'load-more' && <div className="chrome-image-grid-sentinel" ref={imageGridSentinelRef}>{visibleImageCount<activeContent.images.length ? <span>Loading more images…</span> : activeContent.images.length>8 ? <span>You've reached the end of these image results.</span> : null}</div>}
                 </section>
                 {selectedImage && <div className="chrome-image-viewer" role="dialog" aria-modal="true" aria-label="Image preview">
                   <header><b>Image preview</b><button aria-label="Close image preview" onClick={()=>setImageViewerId(null)}><X size={19}/></button></header>
@@ -976,7 +1071,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
               {menuOpen && <div className="chrome-menu-overlay" onMouseDown={event => { if (event.target === event.currentTarget) setMenuOpen(false); }}><div className="chrome-menu-toolbar"><button aria-label="Back" onClick={() => { const index = sortedScenes.findIndex(item => item.id === scene.id); if (index > 0) setActiveSceneId(sortedScenes[index - 1].id); setChromePage(null); setMenuOpen(false); }}><ArrowLeft size={20}/></button><button aria-label="Forward" onClick={() => { const index = sortedScenes.findIndex(item => item.id === scene.id); if (index >= 0 && index < sortedScenes.length - 1) setActiveSceneId(sortedScenes[index + 1].id); setChromePage(null); setMenuOpen(false); }}><ArrowRight size={20}/></button><button aria-label="Bookmark" onClick={() => { saveCurrentBookmark(); setMenuOpen(false); }}><Star size={20}/></button><button aria-label="Downloads" onClick={() => openChromePage('downloads')}><Download size={20}/></button><button aria-label="Reload" onClick={() => { setSearchDraft(''); setMenuOpen(false); setToast('Current simulated tab reloaded.'); }}><span>↻</span></button></div>{chromeMenuItems.map(([id,label]) => <button key={id} className="chrome-menu-item" onClick={() => { setMenuOpen(false); if (id === 'new-tab') createBrowserTab('new-tab'); else if (id === 'incognito') createBrowserTab('incognito'); else if (id === 'tab-group') { if (project.config.tabGroups.length) createBrowserTab('new-tab',project.config.tabGroups[0].id); else { const groupId = uid(); const next = newScene('new-tab','New Tab'); const tabItem = { id: uid(), sceneId: next.id, title: 'New Tab', groupId, incognito: false }; updateProject(current => ({ ...current, scenes: [...current.scenes,next], config: { ...current.config, tabGroups: [...current.config.tabGroups,{id:groupId,title:'New group',color:'blue'}], tabs: [...current.config.tabs,tabItem], activeTabId: tabItem.id } })); setChromePage(null); setActiveSceneId(next.id); } } else if (id === 'history') openChromePage('history'); else if (id === 'bookmarks') openChromePage('bookmarks'); else if (id === 'downloads') openChromePage('downloads'); else if (id === 'recent') { setChromePage(null); setTabSwitcherOpen(true); } else if (id === 'gemini') openChromePage('gemini'); else if (id === 'customise') openChromePage('customise'); else if (id === 'settings') openChromePage('settings'); else if (id === 'clear') openChromePage('clear'); else if (id === 'help') openChromePage('help'); else if (id === 'default') openChromePage('default'); }}><span>{id === 'new-tab' || id === 'tab-group' ? <Plus/> : id === 'incognito' ? <EyeOff/> : id === 'history' ? <Clock3/> : id === 'downloads' ? <Download/> : id === 'bookmarks' ? <Bookmark/> : id === 'settings' ? <Settings/> : id === 'help' ? <CircleHelp/> : id === 'clear' ? <Trash2/> : id === 'gemini' ? <Sparkles/> : id === 'recent' ? <Menu/> : <Globe/>}</span>{label}</button>)}</div>}
             </div>
           </div>
-          {playing && <div className="browser-playback"><div><span style={{ width: sceneProgress + '%' }}/></div><small>Playing: {scene.title}</small><button onClick={() => { setPlaying(false); setSceneProgress(0); }}>Stop</button></div>}
+          {playing && <div className="browser-playback"><div><span style={{ width: sceneProgress + '%' }}/></div><small>Playing: {scene.title}</small><button onClick={() => { setPlaying(false); setSceneProgress(0); scrollElapsedRef.current = 0; }}>Stop</button></div>}
           <div className="browser-preview-hint">This is a fictional browser simulation. Search results and websites are creator-authored.</div>
         </div>
       </div>
