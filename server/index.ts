@@ -596,7 +596,10 @@ export function attachStaticRoutes(): void {
   const distDirectory = resolve(process.cwd(), 'dist');
   app.get('/runtime-config.js', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    res.type('application/javascript').sendFile(join(distDirectory, 'runtime-config.js'));
+    res.type('application/javascript').send(`window.__APP_CONFIG__ = ${JSON.stringify({
+      firebaseApiKey: process.env.FIREBASE_WEB_API_KEY || process.env.VITE_FIREBASE_API_KEY || '',
+      firebaseProjectId: process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || '',
+    })};`);
   });
   app.use(express.static(distDirectory, { index: false, maxAge: process.env.NODE_ENV === 'production' ? '1h' : 0 }));
   app.get('*', (req, res, next) => {
