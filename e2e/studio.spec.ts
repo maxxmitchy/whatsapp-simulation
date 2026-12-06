@@ -1939,6 +1939,32 @@ test('creates a Google Search simulation and renders the Chrome mobile new-tab r
   await expect(chromeMenu.getByRole('button', { name: 'Ask Gemini', exact: true })).toBeVisible();
 });
 
+
+test('opens Chrome tabs, creates tab groups and runs overflow menu actions', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.getByRole('button', { name: 'Tabs' }).click();
+  const switcher = page.getByRole('dialog', { name: 'Open tabs' });
+  await expect(switcher).toBeVisible();
+  await expect(switcher.getByText('1 tabs')).toBeVisible();
+  await switcher.getByRole('button', { name: 'New group' }).click();
+  await expect(switcher.getByRole('textbox', { name: 'Group name New group' })).toHaveValue('New group');
+  await switcher.getByRole('textbox', { name: 'Group name New group' }).fill('Research');
+  await switcher.getByRole('button', { name: 'New tab' }).click();
+  await expect(switcher.getByText('2 tabs')).toBeVisible();
+  await expect(switcher.getByRole('textbox', { name: 'Group name Research' })).toHaveValue('Research');
+
+  await switcher.getByRole('button', { name: 'Close tab switcher' }).click();
+  await page.getByRole('button', { name: 'Chrome menu' }).click();
+  await page.getByRole('button', { name: 'New Incognito tab' }).click();
+  await expect(page.getByRole('heading', { name: "You've gone incognito" })).toBeVisible();
+  await page.getByRole('button', { name: 'Tabs' }).click();
+  await expect(page.getByRole('dialog', { name: 'Open tabs' }).getByText('3 tabs')).toBeVisible();
+});
+
 test('builds and persists a searchable Google results scene', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /New project/ }).click();
