@@ -2053,7 +2053,7 @@ test('opens complete simulated Chrome overflow screens and applies their control
   utility = page.locator('.chrome-utility-page');
   await expect(utility.getByText('Cookies and site data')).toBeVisible();
   await utility.getByRole('button', { name: 'Delete data' }).click();
-  await expect(page.getByRole('status')).toContainText('Browsing data cleared');
+  await expect(page.locator('.browser-toast')).toContainText('Browsing data cleared');
 
   await chooseMenuItem('Make Chrome default');
   utility = page.locator('.chrome-utility-page');
