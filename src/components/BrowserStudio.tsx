@@ -8,6 +8,8 @@ import {
   type BrowserProject,
   type BrowserScene,
 } from '../lib/browserProject';
+import { restoreFirebaseSession, type FirebaseSession } from '../services/firebaseRest';
+import { listCloudBrowserProjects, saveCloudBrowserProject } from '../services/browserFirebase';
 import './browserStudio.css';
 
 type EditorTab = 'scenes' | 'content' | 'browser' | 'appearance' | 'export';
@@ -49,22 +51,74 @@ export default function BrowserStudio() {
   const [playing, setPlaying] = useState(false);
   const [sceneProgress, setSceneProgress] = useState(0);
   const [showSaved, setShowSaved] = useState(false);
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useState('');\n  const [firebaseSession, setFirebaseSession] = useState<FirebaseSession | null>(null);\n  const [cloudReady, setCloudReady] = useState(false);\n  const [syncState, setSyncState] = useState<'local' | 'syncing' | 'saved' | 'error'>('local');
 
   useEffect(() => {
-    const saved = parseBrowserProjects(localStorage.getItem(BROWSER_PROJECTS_KEY));
-    const initial = saved.projects.length ? saved.projects : [createDefaultBrowserProject(uid())];
-    setProjects(initial);
-    setProjectId(initial[0].id);
-    setActiveSceneId(initial[0].scenes[0].id);
-    if (saved.skipped) setToast('Some invalid browser projects were skipped.');
+    let cancelled = false;
+    const initialise = async () => {
+      const saved = parseBrowserProjects(localStorage.getItem(BROWSER_PROJECTS_KEY));
+      let merged = saved.projects.length ? saved.projects : [createDefaultBrowserProject(uid())];
+      if (saved.skipped) setToast('Some invalid browser projects were skipped.');
+      try {
+        const session = await restoreFirebaseSession();
+        if (cancelled) return;
+        if (session) {
+          setFirebaseSession(session);
+          setSyncState('syncing');
+          const cloudProjects = await listCloudBrowserProjects(session);
+          if (cancelled) return;
+          const byId = new Map(cloudProjects.map(item => [item.id, item]));
+          for (const localProject of merged) {
+            const cloudProject = byId.get(localProject.id);
+            if (!cloudProject || Date.parse(localProject.updatedAt) > Date.parse(cloudProject.updatedAt)) byId.set(localProject.id, localProject);
+          }
+          merged = [...byId.values()].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+          const pending = merged.filter(item => {
+            const cloud = cloudProjects.find(candidate => candidate.id === item.id);
+            return !cloud || Date.parse(item.updatedAt) > Date.parse(cloud.updatedAt);
+          });
+          for (const item of pending) {
+            if (cancelled) return;
+            await saveCloudBrowserProject(session, item);
+          }
+          if (cancelled) return;
+          setSyncState('saved');
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setSyncState('error');
+          setToast(error instanceof Error ? error.message : 'Cloud browser projects could not be loaded. Local projects remain available.');
+        }
+      }
+      if (cancelled) return;
+      setProjects(merged);
+      setProjectId(merged[0].id);
+      setActiveSceneId(merged[0].scenes[0].id);
+      setCloudReady(true);
+    };
+    void initialise();
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
-    if (!projects.length) return;
+    if (!projects.length || !cloudReady) return;
     try { localStorage.setItem(BROWSER_PROJECTS_KEY, JSON.stringify(projects)); }
     catch { setToast('Browser storage is full. Export a backup before continuing.'); }
-  }, [projects]);
+  }, [projects, cloudReady]);
+
+  useEffect(() => {
+    if (!firebaseSession || !cloudReady || !projects.length) return;
+    const timer = window.setTimeout(() => {
+      setSyncState('syncing');
+      Promise.all(projects.map(project => saveCloudBrowserProject(firebaseSession, project)))
+        .then(() => setSyncState('saved'))
+        .catch(error => {
+          setSyncState('error');
+          setToast(error instanceof Error ? error.message : 'Cloud save failed. Your local copy is still available.');
+        });
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [projects, firebaseSession, cloudReady]);
 
   const project = projects.find(item => item.id === projectId);
   const scene = project?.scenes.find(item => item.id === activeSceneId) ?? project?.scenes[0];
@@ -142,14 +196,14 @@ export default function BrowserStudio() {
         <div><span>GOOGLE SEARCH STUDIO</span><input aria-label="Browser project title" value={project.title} maxLength={120} onChange={event => updateProject(current => ({ ...current, title: event.target.value, updatedAt: new Date().toISOString() }))}/></div>
       </div>
       <div className="browser-studio-actions">
-        <span className="browser-save-indicator"><i/> Saved locally</span>
+        <span className="browser-save-indicator"><i/> {syncState === 'syncing' ? 'Syncing…' : syncState === 'saved' ? 'Saved to account' : syncState === 'error' ? 'Local copy · sync issue' : 'Saved locally'}</span>
         <button className="browser-secondary-button" onClick={() => setPlaying(value => !value)}>{playing ? 'Pause' : 'Preview'} <span>▶</span></button>
         <button className="browser-primary-button" onClick={() => { const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.json'; anchor.click(); URL.revokeObjectURL(url); }}>Export JSON</button>
       </div>
     </header>
 
     {showSaved ? <div className="browser-saved-panel">
-      <div className="browser-panel-heading"><div><h2>Browser simulations</h2><p>Your locally saved Google Search projects</p></div><button className="browser-primary-button" onClick={createProject}><Plus size={15}/> New simulation</button></div>
+      <div className="browser-panel-heading"><div><h2>Browser simulations</h2><p>{firebaseSession ? "Your browser simulations · synced to your account" : "Your locally saved Google Search projects"}</p></div><button className="browser-primary-button" onClick={createProject}><Plus size={15}/> New simulation</button></div>
       <div className="browser-saved-grid">{projects.map(item => <button key={item.id} className={item.id === projectId ? 'browser-saved-card active' : 'browser-saved-card'} onClick={() => openProject(item.id)}><span className="browser-saved-icon"><Globe size={20}/></span><b>{item.title}</b><small>{item.scenes.length} scenes · Updated {new Date(item.updatedAt).toLocaleDateString()}</small></button>)}</div>
     </div> : <>
       <nav className="browser-editor-tabs" aria-label="Browser editor sections">
