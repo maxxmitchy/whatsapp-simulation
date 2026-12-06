@@ -380,8 +380,18 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
    const moveSearchHistoryItem = (index: number, direction: -1 | 1) => updateScene(current => { if (current.content.type !== 'search-entry') return current; const next = [...current.content.history]; const target = index + direction; if (target < 0 || target >= next.length) return current; [next[index], next[target]] = [next[target], next[index]]; return { ...current, content: { ...current.content, history: next } }; });
    const handleSearchDraftChange = (value: string) => {
     setSearchDraft(value);
-    if (!value.trim() || !project || scene?.type !== 'search-entry') return;
+    if (!project || !['search-entry', 'live-search-autocomplete'].includes(scene?.type ?? '')) return;
     const existing = project.scenes.find(item => item.type === 'live-search-autocomplete' && item.content.type === 'live-search-autocomplete');
+    if (!value.trim()) {
+      if (existing) updateProject(current => ({
+        ...current,
+        updatedAt: new Date().toISOString(),
+        scenes: current.scenes.map(item => item.id === existing.id && item.content.type === 'live-search-autocomplete'
+          ? { ...item, title: 'Live Search Autocomplete', content: { ...item.content, query: '', suggestions: [] } }
+          : item),
+      }));
+      return;
+    }
     const next = existing ?? newScene('live-search-autocomplete', 'Live Search Autocomplete');
     const suggestions = project.config.searchSuggestions.filter(item => item.trim() && item.toLocaleLowerCase().includes(value.trim().toLocaleLowerCase()));
     updateProject(current => ({
