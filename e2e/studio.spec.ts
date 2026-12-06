@@ -2074,11 +2074,27 @@ test('opens complete simulated Chrome overflow screens and applies their control
 });
 
 
-test('lets the creator control Chrome focus suggestions and live autocomplete', async ({ page }) => {
+test('lets the creator control Chrome search history and live autocomplete independently', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /New project/ }).click();
   await page.getByRole('button', { name: /Google Search simulation/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.getByRole('textbox', { name: 'Search Google or type URL' }).click();
+  const searchScreen = page.locator('.chrome-search-entry');
+  await expect(searchScreen).toBeVisible();
+  await expect(page.locator('.browser-scene-row').filter({ hasText: 'Search History' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Content', exact: true }).click();
+  await page.getByRole('button', { name: 'Add history item' }).click();
+  await page.getByRole('textbox', { name: 'Search history item 1' }).fill('population of south korea');
+  await page.getByRole('button', { name: 'Add history item' }).click();
+  await page.getByRole('textbox', { name: 'Search history item 2' }).fill('vitamin b17');
+  await page.getByRole('button', { name: 'Add history item' }).click();
+  await page.getByRole('textbox', { name: 'Search history item 3' }).fill('google primer');
+  await expect(searchScreen.getByText('population of south korea')).toBeVisible();
+  await expect(searchScreen.getByText('vitamin b17')).toBeVisible();
+  await expect(searchScreen.getByText('google primer')).toBeVisible();
 
   await page.getByRole('button', { name: 'Browser', exact: true }).click();
   await page.getByRole('button', { name: 'Add suggestion' }).click();
@@ -2087,13 +2103,6 @@ test('lets the creator control Chrome focus suggestions and live autocomplete', 
   await page.getByRole('textbox', { name: 'Search suggestion 2' }).fill('vitamin b17');
   await page.getByRole('button', { name: 'Add suggestion' }).click();
   await page.getByRole('textbox', { name: 'Search suggestion 3' }).fill('google primer');
-
-  await page.getByRole('textbox', { name: 'Search Google or type URL' }).click();
-  const searchScreen = page.locator('.chrome-search-entry');
-  await expect(searchScreen).toBeVisible();
-  await expect(searchScreen.getByText('population of south korea')).toBeVisible();
-  await expect(searchScreen.getByText('vitamin b17')).toBeVisible();
-  await expect(searchScreen.getByText('google primer')).toBeVisible();
 
   const searchInput = searchScreen.getByRole('textbox', { name: 'Search Google or type URL' });
   await searchInput.fill('vitamin');
@@ -2138,10 +2147,13 @@ test('keeps the Conversation Studio footer fixed to the visible viewport bottom'
 
 test('opens a dedicated search-history scene from the Chrome home search bar', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /Google Search/i }).click().catch(() => {});
-  const searchBar = page.getByRole('textbox', { name: 'Search Google or type URL' }).first();
-  await searchBar.click();
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Search Google or type URL' }).click();
   await expect(page.locator('.browser-scene-row').filter({ hasText: 'Search History' })).toBeVisible();
+  await expect(page.locator('.chrome-search-entry')).toBeVisible();
+  await page.getByRole('button', { name: 'Content', exact: true }).click();
   await page.getByRole('button', { name: 'Add history item' }).click();
   await page.getByRole('textbox', { name: 'Search history item 1' }).fill('population of South Korea');
   await expect(page.locator('.chrome-search-suggestion-text')).toContainText('population of South Korea');
