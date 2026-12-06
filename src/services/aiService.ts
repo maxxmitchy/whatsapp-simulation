@@ -1,11 +1,12 @@
 import { ChatStateSchema } from '../lib/projectSchema';
 import type { ChatState } from '../types';
+import { apiUrl } from './apiUrl';
 import { getFreshIdToken } from './firebaseRest';
 import type { FirebaseSession } from './firebaseRest';
 
 export async function generateConversationDraft(prompt: string, session: FirebaseSession): Promise<ChatState> {
   const token = await getFreshIdToken(session);
-  const response = await fetch('/api/ai/conversations/generate', {
+  const response = await fetch(apiUrl('/api/ai/conversations/generate'), {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
