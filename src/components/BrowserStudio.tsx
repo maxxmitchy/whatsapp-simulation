@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Bookmark, Camera, ChevronDown, CircleHelp, Clock3, Download, EllipsisVertical, Globe, Home, Menu, Mic, MoreVertical, Plus, Search, Settings, Sparkles, Star, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bookmark, Camera, ChevronDown, CircleHelp, Clock3, Download, EllipsisVertical, Globe, Home, Menu, Mic, MoreVertical, Plus, Search, Settings, Share2, Sparkles, Star, Trash2, X } from 'lucide-react';
 import {
   BROWSER_PROJECTS_KEY,
   BrowserProjectSchema,
@@ -144,6 +144,17 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       ? { ...current, content: { ...current.content, shortcuts: [...current.content.shortcuts, { id: uid(), title: 'New shortcut', url: 'https://example.com' }] } }
       : current);
   };
+  const moveShortcut = (shortcutId: string, direction: -1 | 1) => {
+    updateScene(current => {
+      if (current.content.type !== 'new-tab') return current;
+      const shortcuts = [...current.content.shortcuts];
+      const from = shortcuts.findIndex(item => item.id === shortcutId);
+      const to = from + direction;
+      if (from < 0 || to < 0 || to >= shortcuts.length) return current;
+      [shortcuts[from], shortcuts[to]] = [shortcuts[to], shortcuts[from]];
+      return { ...current, content: { ...current.content, shortcuts } };
+    });
+  };
   const removeShortcut = (shortcutId: string) => {
     updateScene(current => current.content.type === 'new-tab'
       ? { ...current, content: { ...current.content, shortcuts: current.content.shortcuts.filter(item => item.id !== shortcutId) } }
@@ -271,9 +282,10 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
               <section className="browser-content-section">
                 <div className="browser-content-section-head"><div><b>SHORTCUTS</b><small>{activeContent.shortcuts.length} of 20 shortcuts</small></div><button className="browser-mini-button" onClick={addShortcut} disabled={activeContent.shortcuts.length >= 20}><Plus size={13}/> Add shortcut</button></div>
                 {activeContent.shortcuts.map((shortcut, index) => <div className="browser-edit-item" key={shortcut.id}>
-                  <div className="browser-edit-item-head"><b>Shortcut {index + 1}</b><button className="browser-remove-button" aria-label={`Remove shortcut ${index + 1}`} onClick={() => removeShortcut(shortcut.id)}><Trash2 size={13}/></button></div>
+                  <div className="browser-edit-item-head"><b>Shortcut {index + 1}</b><div className="browser-edit-item-actions"><button className="browser-order-button" aria-label={`Move shortcut ${index + 1} up`} disabled={index === 0} onClick={() => moveShortcut(shortcut.id, -1)}><ArrowUp size={12}/></button><button className="browser-order-button" aria-label={`Move shortcut ${index + 1} down`} disabled={index === activeContent.shortcuts.length - 1} onClick={() => moveShortcut(shortcut.id, 1)}><ArrowDown size={12}/></button><button className="browser-remove-button" aria-label={`Remove shortcut ${index + 1}`} onClick={() => removeShortcut(shortcut.id)}><Trash2 size={13}/></button></div></div>
                   <div className="browser-form-field"><label>TITLE</label><input aria-label={`Shortcut title ${index + 1}`} maxLength={60} value={shortcut.title} onChange={event => updateScene(current => current.content.type === 'new-tab' ? { ...current, content: { ...current.content, shortcuts: current.content.shortcuts.map(item => item.id === shortcut.id ? { ...item, title: event.target.value } : item) } } : current)}/></div>
                   <div className="browser-form-field"><label>WEB ADDRESS</label><input aria-label={`Shortcut URL ${index + 1}`} maxLength={2000} value={shortcut.url} onChange={event => updateScene(current => current.content.type === 'new-tab' ? { ...current, content: { ...current.content, shortcuts: current.content.shortcuts.map(item => item.id === shortcut.id ? { ...item, url: event.target.value } : item) } } : current)}/></div>
+                  <div className="browser-form-field"><label>ICON URL (OPTIONAL)</label><input aria-label={`Shortcut icon URL ${index + 1}`} maxLength={500} value={shortcut.icon ?? ''} onChange={event => updateScene(current => current.content.type === 'new-tab' ? { ...current, content: { ...current.content, shortcuts: current.content.shortcuts.map(item => item.id === shortcut.id ? { ...item, icon: event.target.value || undefined } : item) } } : current)}/></div>
                 </div>)}
               </section>
               <section className="browser-content-section">
@@ -323,7 +335,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 <div className="chrome-search-pill"><button aria-label="Search Google or type URL" onClick={() => addScene('search-home')}><Search size={20}/><span>Search Google or type URL</span></button><button className="chrome-lens-button" aria-label="Search with Lens" onClick={() => setToast('Google Lens is simulated in this preview.')}><Camera size={19}/></button></div>
                 <div className="chrome-mode-pills"><button onClick={() => addScene('search-home')}><Sparkles size={18}/> AI Mode</button><button onClick={() => setToast('Incognito tab created · simulation only')}><span className="incognito-glyph">◉</span> Incognito</button></div>
                 <div className="chrome-shortcut-grid">{(activeContent?.type === 'new-tab' ? activeContent.shortcuts : []).map(shortcut => <button key={shortcut.id} onClick={() => openShortcut(shortcut)}><span className="chrome-shortcut-icon">{shortcut.icon ? <img src={shortcut.icon} alt=""/> : <b>{shortcut.title.slice(0,1).toUpperCase()}</b>}</span><small>{shortcut.title}</small></button>)}<button className="chrome-add-shortcut" onClick={() => { setTab('content'); setToast('Add and edit shortcuts in the Content panel.'); }}><span className="chrome-shortcut-icon"><Plus size={21}/></span><small>Add shortcut</small></button></div>
-                {project.config.showDiscover && activeContent?.type === 'new-tab' && <div className="chrome-discover-feed"><div className="chrome-discover-heading"><b>Discover</b><button aria-label="Discover feed options" onClick={() => setToast('Discover feed settings are available in the Browser panel.')}><MoreVertical size={17}/></button></div>{activeContent.discover.map(card => <article className="chrome-discover-card" key={card.id}><div className="chrome-discover-copy"><div><small>{card.publisher}{card.publishedAt ? ' · ' + card.publishedAt : ''}</small></div><b>{card.title}</b><p>{card.description}</p></div>{card.image ? <img className="chrome-discover-thumbnail" src={card.image} alt=""/> : <div className="chrome-discover-image"><span>DISCOVER</span></div>}</article>)}</div>}
+                {project.config.showDiscover && activeContent?.type === 'new-tab' && <div className="chrome-discover-feed"><div className="chrome-discover-heading"><b>Discover</b><button aria-label="Discover feed options" onClick={() => setToast('Discover feed settings are available in the Browser panel.')}><MoreVertical size={17}/></button></div>{activeContent.discover.map(card => <article className="chrome-discover-card" key={card.id}><div className="chrome-discover-copy"><div className="chrome-discover-card-meta"><small>{card.publisher}{card.publishedAt ? ' · ' + card.publishedAt : ''}</small><span className="chrome-discover-card-actions"><button aria-label={`Share ${card.title}`} onClick={() => setToast('Share story: ' + card.title)}><Share2 size={13}/></button><button aria-label={`More options for ${card.title}`} onClick={() => setToast('More story options: ' + card.title)}><MoreVertical size={13}/></button></span></div><b>{card.title}</b><p>{card.description}</p></div>{card.image ? <img className="chrome-discover-thumbnail" src={card.image} alt=""/> : <div className="chrome-discover-image"><span>DISCOVER</span></div>}</article>)}</div>}
               </div> : scene.type === 'search-home' ? <div className="chrome-search-home">
                 <GoogleWordmark/>
                 <form onSubmit={event => { event.preventDefault(); submitSearch(activeContent?.type === 'search-home' ? activeContent.query : searchDraft); }}><Search size={17}/><input aria-label="Google search query" value={activeContent?.type === 'search-home' ? activeContent.query : searchDraft} onChange={event => { const value = event.target.value; setSearchDraft(value); updateScene(current => current.content.type === 'search-home' ? ({ ...current, content: { ...current.content, query: value } }) : current); }} placeholder="Search Google or type a URL"/><Mic size={18}/></form>
