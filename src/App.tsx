@@ -8,8 +8,7 @@ import VoiceNoteBubble, { unlockVoiceNoteAudio } from './components/VoiceNoteBub
 const LazyVoiceRecorderControl = lazy(() => import('./components/VoiceRecorderControl'));
 import type { CallRecord, ChatState, Message, StatusUpdate } from './types';
 import { ChatStateSchema } from './lib/projectSchema';
-import { BROWSER_PROJECTS_KEY, parseBrowserProjects, type BrowserProject } from './lib/browserProject';
-import { deleteCloudBrowserProject, listCloudBrowserProjects } from './services/browserFirebase';
+import type { BrowserProject } from './lib/browserProject';
 import { accountProjectsKey, LEGACY_PROJECTS_KEY, LOCAL_PROJECTS_KEY, mergeProjectRecords, parseProjectRecords, type ProjectRecord } from './lib/projectStorage';
 import { buildConversationTimeline, buildMessageAudioSchedule } from './lib/timeline';
 import { fitFrameIntoCanvas, getExportCanvasDimensions, type CanvasRatio } from './lib/exportCanvas';
@@ -309,13 +308,20 @@ export default function App() {
   const [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
   useEffect(() => { if (view === 'editor') void Promise.all([import('./whatsapp.css'), import('./editor-tabs.css')]); }, [view]);
   useEffect(() => {
-    const local = parseBrowserProjects(localStorage.getItem(BROWSER_PROJECTS_KEY));
-    setBrowserProjects(local.projects);
+    let cancelled = false;
+    import('./lib/browserProject').then(({ BROWSER_PROJECTS_KEY, parseBrowserProjects }) => {
+      if (!cancelled) setBrowserProjects(parseBrowserProjects(localStorage.getItem(BROWSER_PROJECTS_KEY)).projects);
+    });
+    return () => { cancelled = true; };
   }, [view]);
   useEffect(() => {
     if (!firebaseSession || view === 'browser-editor') return;
     let cancelled = false;
-    listCloudBrowserProjects(firebaseSession).then(cloud => {
+    void (async () => {
+      const [{ listCloudBrowserProjects }, { BROWSER_PROJECTS_KEY, parseBrowserProjects }] = await Promise.all([
+        import('./services/browserFirebase'), import('./lib/browserProject'),
+      ]);
+      const cloud = await listCloudBrowserProjects(firebaseSession);
       if (cancelled) return;
       const local = parseBrowserProjects(localStorage.getItem(BROWSER_PROJECTS_KEY)).projects;
       const merged = new Map(cloud.map(project => [project.id, project]));
@@ -324,7 +330,7 @@ export default function App() {
         if (!remote || Date.parse(project.updatedAt) > Date.parse(remote.updatedAt)) merged.set(project.id, project);
       }
       setBrowserProjects([...merged.values()].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)));
-    }).catch(error => { if (!cancelled) notify(error instanceof Error ? error.message : 'Browser projects could not be loaded.'); });
+    })().catch(error => { if (!cancelled) notify(error instanceof Error ? error.message : 'Browser projects could not be loaded.'); });
     return () => { cancelled = true; };
   }, [firebaseSession, view]);
   const toastTimer = useRef<number | undefined>(undefined);
@@ -828,6 +834,9 @@ export default function App() {
   };
   const removeBrowserProject = async (project: BrowserProject) => {
     if (!window.confirm('Delete "' + project.title + '"? This cannot be undone.')) return;
+    const [{ BROWSER_PROJECTS_KEY, parseBrowserProjects }, { deleteCloudBrowserProject }] = await Promise.all([
+      import('./lib/browserProject'), import('./services/browserFirebase'),
+    ]);
     if (firebaseSession) {
       try { await deleteCloudBrowserProject(firebaseSession, project.id); }
       catch (error) { notify(error instanceof Error ? error.message : 'Could not delete the cloud browser project.'); return; }
