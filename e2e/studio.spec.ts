@@ -1868,7 +1868,7 @@ test('builds and persists a searchable Google results scene', async ({ page }) =
   await expect(page.getByRole('button', { name: 'Show less' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Content', exact: true }).click();
-  await page.getByLabel('RESULT TITLE').fill('South Korea population — updated');
+  await page.locator('.browser-form-field').filter({ hasText: 'RESULT TITLE' }).locator('input').fill('South Korea population — updated');
   await expect(page.getByRole('link', { name: 'South Korea population — updated' })).toBeVisible();
 
   await page.reload();
