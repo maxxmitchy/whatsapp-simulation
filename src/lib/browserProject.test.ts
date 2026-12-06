@@ -47,6 +47,14 @@ test('validates timed scene scrolling and preserves legacy scenes without scroll
       : scene),
   };
   assert.equal(BrowserProjectSchema.safeParse(invalidProject).success, false);
+
+  const scrollOutlivesScene = {
+    ...project,
+    scenes: project.scenes.map(scene => scene.id === 'scroll-results'
+      ? { ...scene, durationMs: 8_000 }
+      : scene),
+  };
+  assert.equal(BrowserProjectSchema.safeParse(scrollOutlivesScene).success, false);
 });
 
 test('validates editable search results and AI Overview content', () => {
