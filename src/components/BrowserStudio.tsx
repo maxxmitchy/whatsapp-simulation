@@ -244,6 +244,12 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const showSceneInPreview = (sceneId: string) => {
     const selected = project?.scenes.find(item => item.id === sceneId);
     if (!selected) return;
+    const location = new URL(window.location.href);
+    location.searchParams.set('view', 'browser-editor');
+    location.searchParams.set('project', projectId);
+    location.searchParams.set('scene', selected.id);
+    location.searchParams.set('panel', 'content');
+    window.history.pushState({ workspace: true }, '', location);
     setActiveSceneId(selected.id);
     setChromeSearchOpen(false);
     setChromePage(null);
