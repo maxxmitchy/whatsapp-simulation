@@ -2123,3 +2123,15 @@ test('deletes a scene and keeps the active browser scene and tab valid', async (
   await expect(page.locator('.browser-scene-row').filter({ hasText: 'Search Results' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Tabs' })).toHaveText('1');
 });
+
+
+test('keeps the Conversation Studio footer fixed to the visible viewport bottom', async ({ page }) => {
+  await page.goto('/');
+  const footer = page.locator('.app-footer');
+  await expect(footer).toContainText('Conversation Studio');
+  await expect.poll(() => footer.evaluate(el => getComputedStyle(el).position)).toBe('fixed');
+  await expect.poll(() => footer.evaluate(el => Math.round(el.getBoundingClientRect().bottom))).toBe(await page.evaluate(() => window.innerHeight));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => footer.evaluate(el => Math.round(el.getBoundingClientRect().left))).toBe(0);
+  await expect.poll(() => footer.evaluate(el => Math.round(el.getBoundingClientRect().bottom))).toBe(844);
+});
