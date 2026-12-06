@@ -1844,7 +1844,7 @@ export default function App() {
                 <div className="people-field"><label htmlFor="group-name">GROUP NAME</label><input id="group-name" aria-label="Group name" maxLength={60} value={chat.state.config.groupName ?? ''} onChange={event => chat.updateConfig({ groupName: event.target.value })} placeholder="e.g. Weekend crew"/></div>
                 {groupMembers.map((member, index) => <div className="group-member-row" key={member.id}><div className="avatar-lg" style={{ background: member.avatarColor }}>{initials(member.name)}</div><input aria-label={`Group participant ${index + 1} name`} maxLength={60} value={member.name} onChange={event => updateGroupMember(member.id, { name: event.target.value, avatar: initials(event.target.value) })}/><button aria-label={`Remove group participant ${index + 1}`} onClick={() => removeGroupMember(member.id)}><X size={13}/></button></div>)}
                 <button type="button" className="btn group-add-button" onClick={addGroupMember} disabled={groupMembers.length >= 6}><Plus size={13}/> Add group participant</button>
-                <small className="group-help">Choose any participant as the sender of each message. Up to 8 participants total.</small>
+                <small className="group-help">Choose a participant as each message sender.</small>
               </div>}
               <div className="people-settings-heading"><h2>CONVERSATION SETTINGS</h2></div>
               <div className="people-settings-card">
@@ -1855,14 +1855,14 @@ export default function App() {
                 <div className="people-setting-row people-notification-row">
                   <div><b>Incoming notifications</b><small>Show banners when you're away</small></div>
                   <label className="people-switch"><input type="checkbox" aria-label="Enable simulated notifications" checked={chat.state.config.notificationsEnabled !== false} onChange={event => chat.updateConfig({ notificationsEnabled: event.target.checked })}/><span/></label>
-                  {chat.state.config.notificationsEnabled !== false && <p>Notifications appear only when the conversation is not active.</p>}
+                  {chat.state.config.notificationsEnabled !== false && <p>Only while you're away from this chat.</p>}
                 </div>
                 <div className="people-setting-row">
                   <div><b>Show contact in chat list</b><small>Display this contact in the simulated chat list</small></div>
                   <label className="people-switch"><input type="checkbox" aria-label="Show contact in chat list" checked={!chat.state.config.currentChatArchived} onChange={event => chat.updateConfig({ currentChatArchived: !event.target.checked })}/><span/></label>
                 </div>
               </div>
-              <div className="people-save-footer"><span><i/> Changes saved automatically</span><button type="button" onClick={() => notify('Your People settings are saved automatically.')}>Save changes</button></div>
+              <div className="people-save-footer"><span><i/> Changes saved automatically</span></div>
             </div>
             <div className="editor-tab-section" hidden={editorTab !== 'chat-list'}>
 <div className="chat-list-settings">
