@@ -1719,11 +1719,22 @@ test('records reactions only on received messages and replays picker, selection 
   await page.locator('#message-delay').press('Home');
   await expect(page.getByLabel(/MESSAGE DELAY · 1.0s/)).toBeVisible();
   await expect(page.locator('#reaction-delay')).toBeVisible();
+
+  // A later received message must not clear the earlier message's reaction.
+  await page.getByRole('button', { name: /Add a message/ }).click();
+  await page.getByLabel('MESSAGE TEXT').fill('I will be there shortly.');
+  await page.getByLabel('SENDER').selectOption('B');
+
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  await expect(page.locator('.phone .phone-message-react-trigger')).toHaveCount(0);
+  await expect(page.locator('.phone .phone-message-reaction-menu')).toHaveCount(0);
   const picker = page.locator('.phone .chat-reaction-picker');
   await expect(picker).toBeVisible({ timeout: 8_000 });
   await expect(page.locator('.phone .chat-reaction-picker.selected .chosen')).toContainText('❤️');
   await expect(page.locator('.phone .chat-bubble.theirs .chat-reaction')).toContainText('❤️', { timeout: 8_000 });
+  await expect(page.locator('.phone .chat-bubble.theirs').filter({ hasText: 'I will be there shortly.' })).toBeVisible({ timeout: 12_000 });
+  await expect(page.locator('.phone .chat-bubble.theirs').filter({ hasText: 'Are we still meeting today?' }).locator('.chat-reaction')).toContainText('❤️');
+  await expect(page.locator('.phone .phone-message-react-trigger')).toHaveCount(0);
 });
 
 
