@@ -47,6 +47,23 @@ test('validates editable search results and AI Overview content', () => {
   assert.equal(BrowserProjectSchema.safeParse(project).success, true);
 });
 
+test('validates a dedicated live search autocomplete scene', () => {
+  const project = createDefaultBrowserProject('live-autocomplete');
+  project.scenes.push({
+    id: 'live-autocomplete-scene',
+    type: 'live-search-autocomplete',
+    title: 'Live Search Autocomplete: wea',
+    durationMs: 4_000,
+    actions: [],
+    content: {
+      type: 'live-search-autocomplete',
+      query: 'wea',
+      suggestions: ['weather today', 'weather tomorrow'],
+    },
+  });
+  assert.equal(BrowserProjectSchema.safeParse(project).success, true);
+});
+
 test('rejects mismatched scene content discriminators', () => {
   const project = createDefaultBrowserProject('browser-project-3');
   project.scenes[0] = {
