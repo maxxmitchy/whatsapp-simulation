@@ -661,6 +661,10 @@ test('opens and ends a simulated WhatsApp voice call', async ({ page }) => {
   await page.getByRole('button', { name: 'Preview' }).click();
   await expect(page.getByRole('dialog', { name: 'Voice call simulation' })).toBeVisible();
   await expect(page.locator('.phone .wa-call-overlay')).toContainText('Ringing…');
+  const playbackHangUp = page.locator('.phone .wa-call-overlay').getByRole('button', { name: 'End call simulation' });
+  await expect(playbackHangUp).toBeVisible();
+  await expect(playbackHangUp).toHaveCSS('background-color', 'rgb(229, 72, 77)');
+  // The configured call duration must end the call through the visible red hang-up control.
   await expect(page.locator('.phone .wa-call-overlay')).toHaveCount(0, { timeout: 5_000 });
   await expect(page.locator('.phone .wa-call-event')).toContainText('Voice call');
 });
