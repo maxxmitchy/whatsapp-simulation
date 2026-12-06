@@ -1990,7 +1990,7 @@ test('builds and persists a searchable Google results scene', async ({ page }) =
   await page.reload();
   await page.getByRole('button', { name: 'Google Search', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Browser project title' })).toHaveValue('Untitled Google Search simulation');
-  await page.getByRole('button', { name: /Results: population of South Korea/ }).click();
+  await page.locator('.browser-scene-row').filter({ hasText: 'Results: population of South Korea' }).click();
   await expect(page.getByRole('link', { name: 'South Korea population — updated' })).toBeVisible();
 });
 
@@ -2009,7 +2009,7 @@ test('opens complete simulated Chrome overflow screens and applies their control
   const openMenu = async () => page.getByRole('button', { name: 'Chrome menu' }).click();
   const chooseMenuItem = async (name: string) => {
     await openMenu();
-    await page.locator('.chrome-menu-overlay').getByRole('button', { name, exact: true }).click();
+    await page.locator('.chrome-menu-overlay .chrome-menu-item').filter({ hasText: name }).click();
   };
 
   await chooseMenuItem('History');
@@ -2117,7 +2117,7 @@ test('deletes a scene and keeps the active browser scene and tab valid', async (
   await page.locator('.browser-add-scene').getByRole('button', { name: 'search results' }).click();
   await expect(page.getByRole('textbox', { name: 'Search results query' })).toBeVisible();
   await page.getByRole('button', { name: 'Scenes', exact: true }).click();
-  await page.getByRole('button', { name: 'Delete scene Search Results' }).click();
+  await page.locator('.browser-scene-row').filter({ hasText: 'Search Results' }).getByRole('button', { name: 'Delete scene Search Results', exact: true }).click();
   await expect(page.getByText('Scene deleted.')).toBeVisible();
   await expect(page.locator('.chrome-new-tab')).toBeVisible();
   await expect(page.locator('.browser-scene-row').filter({ hasText: 'Search Results' })).toHaveCount(0);
