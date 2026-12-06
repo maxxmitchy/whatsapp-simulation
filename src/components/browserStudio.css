@@ -170,3 +170,77 @@
   line-height: 1.25;
   white-space: nowrap;
 }
+
+
+/* Fixed Chrome preview viewport with an independently scrollable page. */
+.chrome-screen {
+  height: 650px;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scroll-behavior: auto !important;
+}
+
+.browser-device-frame.desktop .chrome-screen {
+  height: 520px;
+}
+
+.chrome-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  background: #e9e8ef;
+}
+
+.chrome-screen.dark .chrome-topbar {
+  background: #202124;
+}
+
+.chrome-organic-results-sentinel {
+  min-height: 28px;
+  padding: 10px 0 14px;
+  text-align: center;
+  color: #70757a;
+  font-size: 10px;
+}
+
+.browser-scroll-settings {
+  padding: 14px;
+  border: 1px solid #e6ebe7;
+  border-radius: 10px;
+  background: #fbfcfb;
+}
+
+.browser-scroll-settings .browser-content-section-head {
+  margin-bottom: 8px;
+}
+
+.browser-scroll-settings .browser-form-field small {
+  display: block;
+  margin-top: 7px;
+  color: #78847c;
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.browser-scroll-settings input[type=range] {
+  width: 100%;
+}
+
+.browser-scroll-settings select:disabled,
+.browser-scroll-settings input:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.chrome-screen.dark .browser-scroll-settings {
+  background: #242725;
+  border-color: #3c4043;
+}
+
+.chrome-screen.dark .chrome-organic-results-sentinel {
+  color: #9aa0a6;
+}
