@@ -2168,7 +2168,7 @@ test('returns to the Workspace overview directly from Google Search Studio', asy
   await page.goto('/');
   await expect(page.getByRole('heading', { name: /Bring your conversations to life/i })).toBeVisible();
   await page.getByRole('button', { name: 'Open Google Search Studio' }).click();
-  await expect(page.getByText('GOOGLE SEARCH STUDIO')).toBeVisible();
+  await expect(page.locator('.crumb b')).toHaveText('Google Search Studio');
   await page.getByRole('button', { name: 'Back to Workspace overview' }).click();
   await expect(page.getByRole('heading', { name: /Bring your conversations to life/i })).toBeVisible();
 });
