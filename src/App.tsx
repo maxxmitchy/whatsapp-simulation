@@ -731,7 +731,7 @@ export default function App() {
   }, [playing, visibleCount, timeline, chat.state.messages, sceneTransitionFor, completedSceneTransitions, chat.state.config.groupMembers, personA.name, personB.name]);
 
   useEffect(() => {
-    if (!reactionPlayback || reactionPlayback.stage === 'reacted') return;
+    if (!playing || !reactionPlayback || reactionPlayback.stage === 'reacted') return;
     const entry = timeline.find(item => item.messageId === reactionPlayback.messageId);
     if (!entry) return;
     const nextStage = reactionPlayback.stage === 'waiting' ? 'picker' : reactionPlayback.stage === 'picker' ? 'selected' : 'reacted';
@@ -740,7 +740,7 @@ export default function App() {
     const delay = Math.max(0, (nextAt ?? currentAt ?? 0) - (currentAt ?? 0));
     const timer = window.setTimeout(() => setReactionPlayback(current => current?.messageId === reactionPlayback.messageId ? { ...current, stage: nextStage } : current), delay);
     return () => window.clearTimeout(timer);
-  }, [reactionPlayback, timeline]);
+  }, [playing, reactionPlayback, timeline]);
 
   useEffect(() => {
     if (!sceneTransitionFor) return;
@@ -1431,18 +1431,44 @@ export default function App() {
 
       await new Promise(resolve => window.setTimeout(resolve, 450));
       for (let index = 1; index <= timeline.length; index++) {
+        const entry = timeline[index - 1];
+        const message = chat.state.messages[index - 1];
+        const hasReaction = Boolean(message.reaction && (message.sender !== 'A' || message.senderId) && entry.reactionVisibleAtMs !== undefined);
+        const pickerOffset = hasReaction ? Math.max(0, (entry.reactionPickerAtMs ?? entry.startMs) - entry.startMs) : 0;
+        const selectedOffset = hasReaction ? Math.max(pickerOffset, (entry.reactionSelectedAtMs ?? entry.startMs) - entry.startMs) : 0;
+        const visibleOffset = hasReaction ? Math.min(entry.holdMs, Math.max(selectedOffset, (entry.reactionVisibleAtMs ?? entry.startMs) - entry.startMs)) : 0;
+        const captureStage = async (stage: 'picker' | 'selected' | 'reacted') => {
+          setReactionPlayback({ messageId: message.id, stage });
+          await waitForPaint();
+          const frame = await capturePhoneFrame(phone, html2canvas, 2);
+          drawExportFrame(frame, canvas, context);
+        };
         setVisibleCount(index);
+        setReactionPlayback(null);
         await waitForPaint();
-        const frame = await capturePhoneFrame(phone, html2canvas, 2);
-        drawExportFrame(frame, canvas, context);
-        const holdMs = timeline[index - 1].holdMs;
-        await new Promise(resolve => window.setTimeout(resolve, holdMs));
-        if (timeline[index - 1].sceneBreakAfter && index < timeline.length) {
+        if (hasReaction) {
+          if (pickerOffset > 0) {
+            const frame = await capturePhoneFrame(phone, html2canvas, 2);
+            drawExportFrame(frame, canvas, context);
+            await new Promise(resolve => window.setTimeout(resolve, pickerOffset));
+          }
+          await captureStage('picker');
+          await new Promise(resolve => window.setTimeout(resolve, Math.max(0, selectedOffset - pickerOffset)));
+          await captureStage('selected');
+          await new Promise(resolve => window.setTimeout(resolve, Math.max(0, visibleOffset - selectedOffset)));
+          await captureStage('reacted');
+          await new Promise(resolve => window.setTimeout(resolve, Math.max(0, entry.holdMs - visibleOffset)));
+        } else {
+          const frame = await capturePhoneFrame(phone, html2canvas, 2);
+          drawExportFrame(frame, canvas, context);
+          await new Promise(resolve => window.setTimeout(resolve, entry.holdMs));
+        }
+        if (entry.sceneBreakAfter && index < timeline.length) {
           setPhoneScreen('home');
           await waitForPaint();
           const homeFrame = await capturePhoneFrame(phone, html2canvas, 2);
           drawExportFrame(homeFrame, canvas, context);
-          await new Promise(resolve => window.setTimeout(resolve, timeline[index - 1].sceneTransitionMs));
+          await new Promise(resolve => window.setTimeout(resolve, entry.sceneTransitionMs));
           setPhoneScreen('chat');
           await waitForPaint();
         }
@@ -1465,6 +1491,7 @@ export default function App() {
       stream?.getTracks().forEach(track => track.stop());
       if (audioContext && audioContext.state !== 'closed') await audioContext.close().catch(() => undefined);
       setVisibleCount(previousCount);
+      setReactionPlayback(null);
       setPlaying(false);
       setWebmBusy(false);
     }
@@ -1501,18 +1528,43 @@ export default function App() {
       await waitForPaint();
       setGifProgress(5);
       for (let index = 1; index <= timeline.length; index += 1) {
+        const entry = timeline[index - 1];
+        const message = chat.state.messages[index - 1];
+        const hasReaction = Boolean(message.reaction && (message.sender !== 'A' || message.senderId) && entry.reactionVisibleAtMs !== undefined);
+        const pickerOffset = hasReaction ? Math.max(0, (entry.reactionPickerAtMs ?? entry.startMs) - entry.startMs) : 0;
+        const selectedOffset = hasReaction ? Math.max(pickerOffset, (entry.reactionSelectedAtMs ?? entry.startMs) - entry.startMs) : 0;
+        const visibleOffset = hasReaction ? Math.min(entry.holdMs, Math.max(selectedOffset, (entry.reactionVisibleAtMs ?? entry.startMs) - entry.startMs)) : 0;
+        const addStageFrame = async (stage: 'picker' | 'selected' | 'reacted', duration: number) => {
+          setReactionPlayback({ messageId: message.id, stage });
+          await waitForPaint();
+          const frame = await capturePhoneFrame(phone, html2canvas, 1.5);
+          drawExportFrame(frame, canvas, context);
+          encoder.addFrame(context.getImageData(0, 0, canvas.width, canvas.height).data, Math.max(50, duration));
+        };
         setVisibleCount(index);
+        setReactionPlayback(null);
         await waitForPaint();
-        const frame = await capturePhoneFrame(phone, html2canvas, 1.5);
         setGifProgress(10 + Math.round((index - 1) / timeline.length * 20));
-        drawExportFrame(frame, canvas, context);
-        encoder.addFrame(context.getImageData(0, 0, canvas.width, canvas.height).data, timeline[index - 1].holdMs);
-        if (timeline[index - 1].sceneBreakAfter && index < timeline.length) {
+        if (hasReaction) {
+          if (pickerOffset > 0) {
+            const frame = await capturePhoneFrame(phone, html2canvas, 1.5);
+            drawExportFrame(frame, canvas, context);
+            encoder.addFrame(context.getImageData(0, 0, canvas.width, canvas.height).data, pickerOffset);
+          }
+          await addStageFrame('picker', selectedOffset - pickerOffset);
+          await addStageFrame('selected', visibleOffset - selectedOffset);
+          await addStageFrame('reacted', entry.holdMs - visibleOffset);
+        } else {
+          const frame = await capturePhoneFrame(phone, html2canvas, 1.5);
+          drawExportFrame(frame, canvas, context);
+          encoder.addFrame(context.getImageData(0, 0, canvas.width, canvas.height).data, entry.holdMs);
+        }
+        if (entry.sceneBreakAfter && index < timeline.length) {
           setPhoneScreen('home');
           await waitForPaint();
           const homeFrame = await capturePhoneFrame(phone, html2canvas, 1.5);
           drawExportFrame(homeFrame, canvas, context);
-          encoder.addFrame(context.getImageData(0, 0, canvas.width, canvas.height).data, timeline[index - 1].sceneTransitionMs);
+          encoder.addFrame(context.getImageData(0, 0, canvas.width, canvas.height).data, entry.sceneTransitionMs);
           setPhoneScreen('chat');
         }
         setGifProgress(30 + Math.round((index / timeline.length) * 70));
@@ -1527,6 +1579,7 @@ export default function App() {
       notify(error instanceof Error ? error.message : 'GIF export failed. Please try again.');
     } finally {
       setVisibleCount(previousCount);
+      setReactionPlayback(null);
       setGifBusy(false);
     }
   };
