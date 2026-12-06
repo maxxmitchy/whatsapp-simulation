@@ -310,7 +310,7 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     import('./lib/browserProject').then(({ BROWSER_PROJECTS_KEY, parseBrowserProjects }) => {
-      if (!cancelled) setBrowserProjects(parseBrowserProjects(localStorage.getItem(BROWSER_PROJECTS_KEY)).projects);
+      if (!cancelled && !firebaseSession) setBrowserProjects(parseBrowserProjects(localStorage.getItem(BROWSER_PROJECTS_KEY)).projects);
     });
     return () => { cancelled = true; };
   }, [view, firebaseSession]);
