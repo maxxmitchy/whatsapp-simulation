@@ -1845,9 +1845,10 @@ test('creates a Google Search simulation and renders the Chrome mobile new-tab r
 
   await page.getByRole('button', { name: 'Chrome menu' }).click();
   await expect(page.getByRole('button', { name: 'New Incognito tab' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'History' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Downloads' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Ask Gemini' })).toBeVisible();
+  const chromeMenu = page.locator('.chrome-menu-overlay');
+  await expect(chromeMenu.getByRole('button', { name: 'History', exact: true })).toBeVisible();
+  await expect(chromeMenu.getByRole('button', { name: 'Downloads', exact: true })).toBeVisible();
+  await expect(chromeMenu.getByRole('button', { name: 'Ask Gemini', exact: true })).toBeVisible();
 });
 
 test('builds and persists a searchable Google results scene', async ({ page }) => {
@@ -1875,5 +1876,6 @@ test('builds and persists a searchable Google results scene', async ({ page }) =
   await page.reload();
   await page.getByRole('button', { name: 'Google Search', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Browser project title' })).toHaveValue('Untitled Google Search simulation');
+  await page.getByRole('button', { name: /Results: population of South Korea/ }).click();
   await expect(page.getByRole('link', { name: 'South Korea population — updated' })).toBeVisible();
 });
