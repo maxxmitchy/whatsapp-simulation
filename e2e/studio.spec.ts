@@ -1538,6 +1538,8 @@ test('editor tabs open as dismissible mobile sheets while keeping the phone prev
 
   await expect(page.locator('.phone')).toBeVisible();
   await expect(page.locator('.preview-label, .preview-toggle')).toHaveCount(0);
+  await expect(page.locator('.preview-foot')).toHaveCount(0);
+  await expect(page.getByText('Simulation mode', { exact: true })).toHaveCount(0);
   await expect(page.locator('.editor-head-actions')).toHaveCount(0);
   await expect(page.locator('.editor-workspace')).toHaveCSS('height', '844px');
   await expect(page.locator('.editor-tab-backdrop')).toHaveCount(0);
@@ -1560,6 +1562,10 @@ test('editor tabs open as dismissible mobile sheets while keeping the phone prev
     const sheetBox = await sheet.boundingBox();
     expect(sheetBox).not.toBeNull();
     expect(sheetBox!.y).toBeGreaterThan(0);
+    if (tab.name !== 'Messages') {
+      expect(sheetBox!.y).toBeLessThan(80);
+      expect(sheetBox!.height).toBeGreaterThan(700);
+    }
     await page.getByRole('button', { name: 'Close editor tab' }).click();
     await expect(page.locator('.editor-tab-backdrop')).toHaveCount(0);
     await expect(sheet).toBeHidden();
