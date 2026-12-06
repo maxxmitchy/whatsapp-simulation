@@ -236,10 +236,12 @@ app.post('/api/assets/reconcile', requireFirebaseUser, async (req: Authenticated
   if (parsed.data.objectKeys.some(key => !key.startsWith(allowedPrefix) || key.includes('..'))) {
     res.status(400).json({ error: 'INVALID_ASSET_REFERENCES' }); return;
   }
+  let stage = 'claim';
   try {
     const references = new Set(parsed.data.objectKeys);
     await withAssetRegistryLock(userId, async () => {
       await createAssetReferenceClaim(userId, parsed.data.projectId, [...references], parsed.data.mode);
+      stage = 'list-assets';
       const assets = await listAssets(userId);
       for (const asset of assets) {
         const existingRefs = asset.projectRefs.filter(id => id !== parsed.data.projectId);
@@ -247,15 +249,23 @@ app.post('/api/assets/reconcile', requireFirebaseUser, async (req: Authenticated
           ? [...new Set([...existingRefs, ...(asset.status === 'ready' && references.has(asset.bucketKey) ? [parsed.data.projectId] : [])])]
           : [...new Set([...(asset.status === 'ready' && references.has(asset.bucketKey) ? [...existingRefs, parsed.data.projectId] : existingRefs)])];
         if (projectRefs.length !== asset.projectRefs.length || projectRefs.some((id, index) => id !== asset.projectRefs[index])) {
+          stage = 'save-asset';
           await saveAsset({ ...asset, projectRefs });
         }
       }
     });
+    stage = 'verify-assets';
     const assets = await listAssets(userId);
     const updated = assets.filter(asset => asset.projectRefs.includes(parsed.data.projectId)).length;
     res.status(200).json({ updated });
-  } catch {
-    res.status(503).json({ error: 'ASSET_REGISTRY_UNAVAILABLE', message: 'Asset references could not be synchronized.' });
+  } catch (error) {
+    const failure = error instanceof Error ? error.message : 'Unknown asset registry error';
+    const status = error && typeof error === 'object' && 'status' in error ? (error as { status?: unknown }).status : undefined;
+    console.error('Asset reference reconciliation failed', { stage, status, error: failure });
+    res.status(503).json({
+      error: 'ASSET_REGISTRY_UNAVAILABLE',
+      message: `Asset reference sync failed at ${stage}${typeof status === 'number' ? ` (Firestore HTTP ${status})` : ''}. Retry after checking the server logs.`,
+    });
   }
 });
 
