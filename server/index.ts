@@ -9,7 +9,7 @@ import { ChatStateSchema } from '../src/lib/projectSchema';
 import { createR2PresignedUrl, deleteR2Object, inspectR2Object } from './r2';
 import { withAssetRegistryLock, createAssetId, createAssetReferenceClaim, createAssetReservation, deleteAssetRecord, deleteAssetReferenceClaim, deletePendingAssetReservation, getAsset, listAllAssets, listAssetReferenceClaims, listAssets, listProjectPayloads, saveAsset, type AssetRecord } from './firestore';
 import { isValidMediaSignature } from './mediaValidation';
-import { createOrderReference, createTransactPayPaymentLink, getBillingPlans, isPaymentMatch, verifyTransactPayOrder, type BillingPlan } from './billing';
+import { createOrderReference, createBachsCheckout, getBillingPlans, isPaymentMatch, verifyBachsCheckout, verifyBachsWebhook, type BillingPlan } from './billing';
 import { consumeRateLimit } from './rateLimitStore';
 import { consumeBillingCredit, createBillingOrder, getBillingEntitlement, getBillingOrder, grantVerifiedBillingOrder, listBillingLedger, refundBillingCredit, updateBillingOrder } from './billingStore';
 
@@ -74,7 +74,8 @@ app.use((req, res, next) => {
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
 });
-app.use(express.json({ limit: '32kb', strict: true }));
+type RawBodyRequest = Request & { rawBody?: Buffer };
+app.use(express.json({ limit: '32kb', strict: true, verify: (req, _res, buffer) => { (req as RawBodyRequest).rawBody = Buffer.from(buffer); } }));
 
 async function getFirebaseSigningCerts(): Promise<Record<string, string>> {
   if (firebaseCerts && firebaseCerts.expiresAt > Date.now()) return firebaseCerts.keys;
@@ -442,12 +443,13 @@ async function reconcileBillingOrder(reference: string) {
   if (!order) return { found: false as const };
   if (order.status === 'paid') return { found: true as const, status: 'paid', creditsBalance: (await getBillingEntitlement(order.ownerUid)).creditsBalance };
   if (order.status !== 'pending') return { found: true as const, status: order.status };
-  const verified = await verifyTransactPayOrder(reference);
+  if (!order.providerOrderId) throw new Error('BACHS_CHECKOUT_ID_MISSING');
+  const verified = await verifyBachsCheckout(order.providerOrderId);
   if (verified.status === 'successful') {
     if (!isPaymentMatch(order, verified)) throw new Error('BILLING_VERIFIED_PAYMENT_MISMATCH');
     return { found: true as const, status: 'paid', ...(await grantVerifiedBillingOrder(reference, verified.paymentReference)) };
   }
-  if (verified.status === 'failed' || verified.status === 'reversed') await updateBillingOrder(reference, { status: verified.status });
+  if (verified.status === 'failed') await updateBillingOrder(reference, { status: 'failed' });
   return { found: true as const, status: verified.status };
 }
 
@@ -489,8 +491,8 @@ app.post('/api/billing/checkout', requireFirebaseUser, async (req: Authenticated
     await createBillingOrder({ reference, ownerUid: req.userId, planId: plan.id, amountMinor: plan.amountMinor, currency: 'NGN', credits: plan.credits, ...(plan.durationDays ? { durationDays: plan.durationDays } : {}), status: 'pending', createdAt: now, updatedAt: now });
     try {
       const returnUrl = new URL('/billing/return', origin); returnUrl.searchParams.set('reference', reference);
-      const checkout = await createTransactPayPaymentLink({ reference, amountMinor: plan.amountMinor, description: plan.name, email: req.email, firstName: parsed.data.firstName, lastName: parsed.data.lastName, mobile: parsed.data.mobile, redirectUrl: returnUrl.toString() });
-      await updateBillingOrder(reference, { redirectUrl: checkout.redirectUrl, providerOrderId: checkout.orderId });
+      const checkout = await createBachsCheckout({ reference, amountMinor: plan.amountMinor, description: plan.name, email: req.email, firstName: parsed.data.firstName, lastName: parsed.data.lastName, redirectUrl: returnUrl.toString() });
+      await updateBillingOrder(reference, { redirectUrl: checkout.redirectUrl, providerOrderId: checkout.checkoutId });
       res.status(201).json({ reference, redirectUrl: checkout.redirectUrl, status: 'pending' });
     } catch (error) { await updateBillingOrder(reference, { status: 'provider_error' }).catch(() => undefined); throw error; }
   } catch { res.status(503).json({ error: 'CHECKOUT_UNAVAILABLE', message: 'Checkout could not be started. No credits have been added.' }); }
@@ -508,14 +510,24 @@ app.get('/api/billing/orders/:reference', requireFirebaseUser, async (req: Authe
   } catch { res.status(503).json({ error: 'PAYMENT_STATUS_UNAVAILABLE', message: 'Payment status could not be verified. Credits have not been changed.' }); }
 });
 
-// Webhooks are hints only: credits are granted only after server-to-server verification.
-app.post('/api/billing/webhook', async (req: Request, res: Response): Promise<void> => {
+// Bachs webhooks are signature-verified hints; checkout status is independently retrieved before credits are granted.
+app.post('/api/billing/webhook', async (req: RawBodyRequest, res: Response): Promise<void> => {
+  const rawBody = req.rawBody;
+  if (!rawBody || !verifyBachsWebhook(rawBody, req.header('X-Bachs-Timestamp'), req.header('X-Bachs-Signature-V2') ?? req.header('X-Bachs-Signature'))) {
+    res.status(400).json({ error: 'INVALID_WEBHOOK_SIGNATURE' }); return;
+  }
   const body = req.body as Record<string, unknown>;
-  const data = body?.data && typeof body.data === 'object' ? body.data as Record<string, unknown> : body;
-  const reference = typeof data?.orderReference === 'string' ? data.orderReference : typeof data?.OrderReference === 'string' ? data.OrderReference : '';
-  if (!/^CS-[A-F0-9]{32}$/.test(reference)) { res.status(200).json({ received: true, ignored: true }); return; }
-  try { await reconcileBillingOrder(reference); res.status(200).json({ received: true }); }
-  catch { res.status(503).json({ error: 'WEBHOOK_RECONCILIATION_FAILED' }); }
+  const data = body?.data && typeof body.data === 'object' ? body.data as Record<string, unknown> : {};
+  const checkoutId = typeof data.checkout_id === 'string' ? data.checkout_id : '';
+  if (!checkoutId || !['checkout.completed', 'collection.succeeded'].includes(String(body?.type ?? ''))) {
+    res.status(200).json({ received: true, ignored: true }); return;
+  }
+  try {
+    const verified = await verifyBachsCheckout(checkoutId);
+    if (!/^CS-[A-F0-9]{32}$/.test(verified.reference)) { res.status(200).json({ received: true, ignored: true }); return; }
+    await reconcileBillingOrder(verified.reference);
+    res.status(200).json({ received: true });
+  } catch { res.status(503).json({ error: 'WEBHOOK_RECONCILIATION_FAILED' }); }
 });
 
 app.get('/healthz', (_req, res) => res.status(200).json({ status: 'ok' }));
