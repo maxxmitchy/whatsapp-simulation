@@ -152,6 +152,9 @@ export const BrowserSceneSchema = z.object({
     actionIds.add(action.id);
     if (action.atMs > scene.durationMs) context.addIssue({ code: 'custom', path: ['actions', index, 'atMs'], message: 'Action must occur within the scene duration.' });
   });
+  if (scene.scrollBehavior?.enabled && scene.scrollBehavior.durationMs > scene.durationMs) {
+    context.addIssue({ code: 'custom', path: ['scrollBehavior', 'durationMs'], message: 'Scene duration must be at least as long as its enabled scroll duration.' });
+  }
 });
 
 export const BrowserProjectSchema = z.object({
