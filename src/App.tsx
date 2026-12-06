@@ -449,66 +449,78 @@ export default function App() {
   const notify = (message: string) => { setToast(message); if (toastTimer.current) clearTimeout(toastTimer.current); toastTimer.current = window.setTimeout(() => setToast(''), 2300); };
 
   useEffect(() => {
-    const localResult = parseProjectRecords(localStorage.getItem(LOCAL_PROJECTS_KEY));
-    const initial: Project = { id: uid(), title: 'The London offer', state: demoState, updatedAt: new Date().toISOString() };
-    const initialProjects = localResult.records.length ? localResult.records : [initial];
-    const requestedProjectId = readWorkspaceRoute().projectId;
-    const initialActive = initialProjects.find(project => project.id === requestedProjectId) ?? initialProjects[0];
-    setProjects(initialProjects);
-    setLocalWorkspaceProjects(localResult.records);
-    setActiveId(initialActive.id);
-    chat.setFullState(initialActive.state);
-    const initialMessageId = new URLSearchParams(window.location.search).get('message');
-    setSelectedId(initialActive.state.messages.some(message => message.id === initialMessageId) ? initialMessageId! : initialActive.state.messages[0]?.id ?? '');
-    setVisibleCount(initialActive.state.messages.length);
-    if (localResult.skipped) notify('Some damaged local project records were skipped. Other projects were preserved.');
-    setHydrated(true);
-
     let cancelled = false;
-    restoreFirebaseSession().then(session => {
-      if (cancelled || !session) {
-        if (!cancelled && !localResult.records.length) {
-          const legacy = parseProjectRecords(localStorage.getItem(LEGACY_PROJECTS_KEY));
-          if (legacy.records.length) {
-            setProjects(legacy.records);
-            setLocalWorkspaceProjects(legacy.records);
-            const legacyActive = legacy.records.find(project => project.id === requestedProjectId) ?? legacy.records[0];
-            setActiveId(legacyActive.id);
-            chat.setFullState(legacyActive.state);
-            setSelectedId(legacyActive.state.messages[0]?.id ?? '');
-            setVisibleCount(legacyActive.state.messages.length);
-            localStorage.setItem(LOCAL_PROJECTS_KEY, JSON.stringify(legacy.records));
-            localStorage.removeItem(LEGACY_PROJECTS_KEY);
-            notify('Your previous local projects have been migrated.');
-          } else {
-            setLocalWorkspaceProjects([initial]);
+    const hydrateWorkspace = async () => {
+      const localResult = await parseProjectRecords(localStorage.getItem(LOCAL_PROJECTS_KEY));
+      if (cancelled) return;
+      const initial: Project = { id: uid(), title: 'The London offer', state: demoState, updatedAt: new Date().toISOString() };
+      const initialProjects = localResult.records.length ? localResult.records : [initial];
+      const requestedProjectId = readWorkspaceRoute().projectId;
+      const initialActive = initialProjects.find(project => project.id === requestedProjectId) ?? initialProjects[0];
+      setProjects(initialProjects);
+      setLocalWorkspaceProjects(localResult.records);
+      setActiveId(initialActive.id);
+      chat.setFullState(initialActive.state);
+      const initialMessageId = new URLSearchParams(window.location.search).get('message');
+      setSelectedId(initialActive.state.messages.some(message => message.id === initialMessageId) ? initialMessageId! : initialActive.state.messages[0]?.id ?? '');
+      setVisibleCount(initialActive.state.messages.length);
+      if (localResult.skipped) notify('Some damaged local project records were skipped. Other projects were preserved.');
+      setHydrated(true);
+
+      try {
+        const session = await restoreFirebaseSession();
+        if (cancelled) return;
+        if (!session) {
+          if (!localResult.records.length) {
+            const legacy = await parseProjectRecords(localStorage.getItem(LEGACY_PROJECTS_KEY));
+            if (cancelled) return;
+            if (legacy.records.length) {
+              setProjects(legacy.records);
+              setLocalWorkspaceProjects(legacy.records);
+              const legacyActive = legacy.records.find(project => project.id === requestedProjectId) ?? legacy.records[0];
+              setActiveId(legacyActive.id);
+              chat.setFullState(legacyActive.state);
+              setSelectedId(legacyActive.state.messages[0]?.id ?? '');
+              setVisibleCount(legacyActive.state.messages.length);
+              localStorage.setItem(LOCAL_PROJECTS_KEY, JSON.stringify(legacy.records));
+              localStorage.removeItem(LEGACY_PROJECTS_KEY);
+              notify('Your previous local projects have been migrated.');
+            } else {
+              setLocalWorkspaceProjects([initial]);
+            }
           }
+          return;
         }
-        return;
-      }
 
-      const accountResult = parseProjectRecords(localStorage.getItem(accountProjectsKey(session.uid)));
-      const merged = localResult.records.length
-        ? mergeProjectRecords(localResult.records, accountResult.records)
-        : accountResult.records.length ? accountResult.records : [initial];
-      setLocalWorkspaceProjects(localResult.records.length ? localResult.records : accountResult.records.length ? [] : [initial]);
-      setStorageKey(accountProjectsKey(session.uid));
-      setFirebaseSession(session);
-      if (accountResult.skipped) notify('Some damaged account project records were skipped.');
-      if (accountResult.records.length) {
-        setProjects(merged);
-        const accountActive = merged.find(project => project.id === requestedProjectId) ?? merged[0];
-        setActiveId(accountActive.id);
-        chat.setFullState(accountActive.state);
-        const accountMessageId = new URLSearchParams(window.location.search).get('message');
-        setSelectedId(accountActive.state.messages.some(message => message.id === accountMessageId) ? accountMessageId! : accountActive.state.messages[0]?.id ?? '');
-        setVisibleCount(accountActive.state.messages.length);
+        const accountResult = await parseProjectRecords(localStorage.getItem(accountProjectsKey(session.uid)));
+        if (cancelled) return;
+        const merged = localResult.records.length
+          ? mergeProjectRecords(localResult.records, accountResult.records)
+          : accountResult.records.length ? accountResult.records : [initial];
+        setLocalWorkspaceProjects(localResult.records.length ? localResult.records : accountResult.records.length ? [] : [initial]);
+        setStorageKey(accountProjectsKey(session.uid));
+        setFirebaseSession(session);
+        if (accountResult.skipped) notify('Some damaged account project records were skipped.');
+        if (accountResult.records.length) {
+          setProjects(merged);
+          const accountActive = merged.find(project => project.id === requestedProjectId) ?? merged[0];
+          setActiveId(accountActive.id);
+          chat.setFullState(accountActive.state);
+          const accountMessageId = new URLSearchParams(window.location.search).get('message');
+          setSelectedId(accountActive.state.messages.some(message => message.id === accountMessageId) ? accountMessageId! : accountActive.state.messages[0]?.id ?? '');
+          setVisibleCount(accountActive.state.messages.length);
+        }
+      } catch {
+        clearFirebaseSession();
+        if (!cancelled) notify('Your cloud session expired. Please sign in again.');
       }
-    }).catch(() => {
-      clearFirebaseSession();
-      if (!cancelled) notify('Your cloud session expired. Please sign in again.');
+    };
+    void hydrateWorkspace().catch(() => {
+      if (!cancelled) {
+        setHydrated(true);
+        notify('Saved projects could not be fully loaded. Your existing data has not been deleted.');
+      }
     });
-
     return () => { cancelled = true; };
     // Initial local hydration and session restoration are intentionally one-shot.
     // eslint-disable-next-line react-hooks/exhaustive-deps

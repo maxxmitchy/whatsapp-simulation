@@ -1,4 +1,3 @@
-import { ChatStateSchema } from '../lib/projectSchema';
 import type { ChatState } from '../types';
 import { apiUrl } from './apiUrl';
 
@@ -170,6 +169,7 @@ export async function listCloudProjects(session: FirebaseSession): Promise<Cloud
     }
   } while (pageToken);
 
+  const { ChatStateSchema } = await import('../lib/projectSchema');
   return documents.flatMap(document => {
     try {
       const fields = document.fields ?? {};
