@@ -130,3 +130,13 @@ test('keeps New Tab shortcuts and Discover stories editable and valid', () => {
   content.discover[0].title = 'A creator-authored story';
   assert.equal(BrowserProjectSchema.safeParse(project).success, true);
 });
+
+test('validates a simulated Incognito browser scene', () => {
+  const project = createDefaultBrowserProject('incognito-scene');
+  const incognito = {
+    id: 'incognito-scene-id', type: 'incognito', title: 'Incognito tab', durationMs: 4_000, actions: [],
+    content: { type: 'incognito', heading: "You've gone incognito", description: 'Browse privately on this device.', details: ['History is not saved.'] },
+  };
+  project.scenes.push(incognito as typeof project.scenes[number]);
+  assert.equal(BrowserProjectSchema.safeParse(project).success, true);
+});
