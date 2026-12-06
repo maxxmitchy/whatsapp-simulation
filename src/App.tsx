@@ -459,7 +459,8 @@ export default function App() {
     setLocalWorkspaceProjects(localResult.records);
     setActiveId(initialActive.id);
     chat.setFullState(initialActive.state);
-    setSelectedId(initialActive.state.messages[0]?.id ?? '');
+    const initialMessageId = new URLSearchParams(window.location.search).get('message');
+    setSelectedId(initialActive.state.messages.some(message => message.id === initialMessageId) ? initialMessageId! : initialActive.state.messages[0]?.id ?? '');
     setVisibleCount(initialActive.state.messages.length);
     if (localResult.skipped) notify('Some damaged local project records were skipped. Other projects were preserved.');
     setHydrated(true);
@@ -500,7 +501,8 @@ export default function App() {
         const accountActive = merged.find(project => project.id === requestedProjectId) ?? merged[0];
         setActiveId(accountActive.id);
         chat.setFullState(accountActive.state);
-        setSelectedId(accountActive.state.messages[0]?.id ?? '');
+        const accountMessageId = new URLSearchParams(window.location.search).get('message');
+        setSelectedId(accountActive.state.messages.some(message => message.id === accountMessageId) ? accountMessageId! : accountActive.state.messages[0]?.id ?? '');
         setVisibleCount(accountActive.state.messages.length);
       }
     }).catch(() => {
