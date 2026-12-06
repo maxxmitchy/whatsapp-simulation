@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Bookmark, ChevronDown, CircleHelp, Clock3, Download, EllipsisVertical, Globe, Home, Menu, Mic, MoreVertical, Plus, Search, Settings, Sparkles, Star, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bookmark, Camera, ChevronDown, CircleHelp, Clock3, Download, EllipsisVertical, Globe, Home, Menu, Mic, MoreVertical, Plus, Search, Settings, Sparkles, Star, Trash2, X } from 'lucide-react';
 import {
   BROWSER_PROJECTS_KEY,
   BrowserProjectSchema,
@@ -139,6 +139,36 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     if (!scene) return;
     updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), scenes: current.scenes.map(item => item.id === scene.id ? updater(item) : item) }));
   };
+  const addShortcut = () => {
+    updateScene(current => current.content.type === 'new-tab' && current.content.shortcuts.length < 20
+      ? { ...current, content: { ...current.content, shortcuts: [...current.content.shortcuts, { id: uid(), title: 'New shortcut', url: 'https://example.com' }] } }
+      : current);
+  };
+  const removeShortcut = (shortcutId: string) => {
+    updateScene(current => current.content.type === 'new-tab'
+      ? { ...current, content: { ...current.content, shortcuts: current.content.shortcuts.filter(item => item.id !== shortcutId) } }
+      : current);
+  };
+  const addDiscoverCard = () => {
+    updateScene(current => current.content.type === 'new-tab' && current.content.discover.length < 30
+      ? { ...current, content: { ...current.content, discover: [...current.content.discover, { id: uid(), publisher: 'Publisher', title: 'A new Discover story', description: 'Add a short description for this story.', publishedAt: 'Just now' }] } }
+      : current);
+  };
+  const removeDiscoverCard = (cardId: string) => {
+    updateScene(current => current.content.type === 'new-tab'
+      ? { ...current, content: { ...current.content, discover: current.content.discover.filter(item => item.id !== cardId) } }
+      : current);
+  };
+  const openShortcut = (shortcut: { title: string; url: string }) => {
+    if (!shortcut.url.trim()) { setTab('content'); setToast('Add a web address to this shortcut first.'); return; }
+    const url = /^https?:\/\//i.test(shortcut.url) ? shortcut.url : 'https://' + shortcut.url;
+    const next = newScene('website', shortcut.title || 'Website');
+    if (next.content.type === 'website') { next.content.url = url; next.content.title = shortcut.title || url; }
+    updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), scenes: [...current.scenes, next] }));
+    setActiveSceneId(next.id);
+    setTab('scenes');
+  };
+
   const addScene = (type: BrowserScene['type']) => {
     const title = type === 'new-tab' ? 'Chrome New Tab' : type === 'search-home' ? 'Google Search' : type === 'search-results' ? 'Search Results' : type === 'browser-menu' ? 'Chrome Menu' : type === 'history' ? 'History' : type === 'bookmarks' ? 'Bookmarks' : 'Website';
     const next = newScene(type, title);
@@ -237,7 +267,27 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
               <div className="browser-form-field"><label>RESULT TITLE</label><input value={activeContent.results[0]?.title ?? ''} onChange={event => updateScene(current => current.content.type === 'search-results' ? ({ ...current, content: { ...current.content, results: current.content.results.map((result,index) => index === 0 ? { ...result, title: event.target.value } : result) } }) : current)}/></div>
               <div className="browser-form-field"><label>RESULT SNIPPET</label><textarea rows={3} value={activeContent.results[0]?.snippet ?? ''} onChange={event => updateScene(current => current.content.type === 'search-results' ? ({ ...current, content: { ...current.content, results: current.content.results.map((result,index) => index === 0 ? { ...result, snippet: event.target.value } : result) } }) : current)}/></div>
             </>}
-            {activeContent?.type === 'new-tab' && <div className="browser-content-note">Shortcuts and Discover feed will be editable here as the Chrome New Tab editor is expanded in Phase 2.</div>}
+            {activeContent?.type === 'new-tab' && <>
+              <section className="browser-content-section">
+                <div className="browser-content-section-head"><div><b>SHORTCUTS</b><small>{activeContent.shortcuts.length} of 20 shortcuts</small></div><button className="browser-mini-button" onClick={addShortcut} disabled={activeContent.shortcuts.length >= 20}><Plus size={13}/> Add shortcut</button></div>
+                {activeContent.shortcuts.map((shortcut, index) => <div className="browser-edit-item" key={shortcut.id}>
+                  <div className="browser-edit-item-head"><b>Shortcut {index + 1}</b><button className="browser-remove-button" aria-label={`Remove shortcut ${index + 1}`} onClick={() => removeShortcut(shortcut.id)}><Trash2 size={13}/></button></div>
+                  <div className="browser-form-field"><label>TITLE</label><input aria-label={`Shortcut title ${index + 1}`} maxLength={60} value={shortcut.title} onChange={event => updateScene(current => current.content.type === 'new-tab' ? { ...current, content: { ...current.content, shortcuts: current.content.shortcuts.map(item => item.id === shortcut.id ? { ...item, title: event.target.value } : item) } } : current)}/></div>
+                  <div className="browser-form-field"><label>WEB ADDRESS</label><input aria-label={`Shortcut URL ${index + 1}`} maxLength={2000} value={shortcut.url} onChange={event => updateScene(current => current.content.type === 'new-tab' ? { ...current, content: { ...current.content, shortcuts: current.content.shortcuts.map(item => item.id === shortcut.id ? { ...item, url: event.target.value } : item) } } : current)}/></div>
+                </div>)}
+              </section>
+              <section className="browser-content-section">
+                <div className="browser-content-section-head"><div><b>DISCOVER FEED</b><small>{activeContent.discover.length} of 30 stories</small></div><button className="browser-mini-button" onClick={addDiscoverCard} disabled={activeContent.discover.length >= 30}><Plus size={13}/> Add story</button></div>
+                {activeContent.discover.map((card, index) => <div className="browser-edit-item" key={card.id}>
+                  <div className="browser-edit-item-head"><b>Story {index + 1}</b><button className="browser-remove-button" aria-label={`Remove Discover story ${index + 1}`} onClick={() => removeDiscoverCard(card.id)}><Trash2 size={13}/></button></div>
+                  <div className="browser-form-field"><label>PUBLISHER</label><input aria-label={`Discover publisher ${index + 1}`} maxLength={100} value={card.publisher} onChange={event => updateScene(current => current.content.type === 'new-tab' ? { ...current, content: { ...current.content, discover: current.content.discover.map(item => item.id === card.id ? { ...item, publisher: event.target.value } : item) } } : current)}/></div>
+                  <div className="browser-form-field"><label>STORY TITLE</label><input aria-label={`Discover title ${index + 1}`} maxLength={240} value={card.title} onChange={event => updateScene(current => current.content.type === 'new-tab' ? { ...current, content: { ...current.content, discover: current.content.discover.map(item => item.id === card.id ? { ...item, title: event.target.value } : item) } } : current)}/></div>
+                  <div className="browser-form-field"><label>DESCRIPTION</label><textarea rows={2} maxLength={1000} aria-label={`Discover description ${index + 1}`} value={card.description} onChange={event => updateScene(current => current.content.type === 'new-tab' ? { ...current, content: { ...current.content, discover: current.content.discover.map(item => item.id === card.id ? { ...item, description: event.target.value } : item) } } : current)}/></div>
+                  <div className="browser-form-field"><label>IMAGE URL (OPTIONAL)</label><input aria-label={`Discover image URL ${index + 1}`} maxLength={5000000} value={card.image ?? ''} onChange={event => updateScene(current => current.content.type === 'new-tab' ? { ...current, content: { ...current.content, discover: current.content.discover.map(item => item.id === card.id ? { ...item, image: event.target.value || undefined } : item) } } : current)}/></div>
+                  <div className="browser-form-field"><label>DATE LABEL</label><input aria-label={`Discover date ${index + 1}`} maxLength={80} value={card.publishedAt} onChange={event => updateScene(current => current.content.type === 'new-tab' ? { ...current, content: { ...current.content, discover: current.content.discover.map(item => item.id === card.id ? { ...item, publishedAt: event.target.value } : item) } } : current)}/></div>
+                </div>)}
+              </section>
+            </>}
           </>}
           {tab === 'browser' && <>
             <div className="browser-panel-heading"><div><h2>Browser</h2><p>Chrome environment settings</p></div></div>
@@ -270,10 +320,10 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
 
               {scene.type === 'new-tab' ? <div className="chrome-new-tab">
                 <GoogleWordmark/>
-                <div className="chrome-search-pill" role="button" tabIndex={0} onClick={() => { setSearchDraft(''); setSearchFocused(true); }} onKeyDown={event => { if (event.key === 'Enter') setSearchFocused(true); }}><Plus size={23}/><span>Search Google or type URL</span><Sparkles size={21}/></div>
-                <div className="chrome-mode-pills"><button onClick={() => addScene('search-home')}><Sparkles size={18}/> AI Mode</button><button onClick={() => setToast('Incognito tab preview is planned for the Browser phase.')}><span className="incognito-glyph">◉</span> Incognito</button></div>
-                <div className="chrome-shortcuts"><button onClick={() => setToast('Shortcut editor is part of the next Chrome New Tab pass.')}><span><Plus size={25}/></span>Add new</button></div>
-                {project.config.showDiscover && <div className="chrome-discover-card"><div className="chrome-discover-image"><span>DISCOVER</span></div><div className="chrome-discover-copy"><p>Discover</p><b>Stories picked for you</b><small>Personalised articles and updates appear here.</small></div></div>}
+                <div className="chrome-search-pill"><button aria-label="Search Google or type URL" onClick={() => addScene('search-home')}><Search size={20}/><span>Search Google or type URL</span></button><button className="chrome-lens-button" aria-label="Search with Lens" onClick={() => setToast('Google Lens is simulated in this preview.')}><Camera size={19}/></button></div>
+                <div className="chrome-mode-pills"><button onClick={() => addScene('search-home')}><Sparkles size={18}/> AI Mode</button><button onClick={() => setToast('Incognito tab created · simulation only')}><span className="incognito-glyph">◉</span> Incognito</button></div>
+                <div className="chrome-shortcut-grid">{(activeContent?.type === 'new-tab' ? activeContent.shortcuts : []).map(shortcut => <button key={shortcut.id} onClick={() => openShortcut(shortcut)}><span className="chrome-shortcut-icon">{shortcut.icon ? <img src={shortcut.icon} alt=""/> : <b>{shortcut.title.slice(0,1).toUpperCase()}</b>}</span><small>{shortcut.title}</small></button>)}<button className="chrome-add-shortcut" onClick={() => { setTab('content'); setToast('Add and edit shortcuts in the Content panel.'); }}><span className="chrome-shortcut-icon"><Plus size={21}/></span><small>Add shortcut</small></button></div>
+                {project.config.showDiscover && activeContent?.type === 'new-tab' && <div className="chrome-discover-feed"><div className="chrome-discover-heading"><b>Discover</b><button aria-label="Discover feed options" onClick={() => setToast('Discover feed settings are available in the Browser panel.')}><MoreVertical size={17}/></button></div>{activeContent.discover.map(card => <article className="chrome-discover-card" key={card.id}><div className="chrome-discover-copy"><div><small>{card.publisher}{card.publishedAt ? ' · ' + card.publishedAt : ''}</small></div><b>{card.title}</b><p>{card.description}</p></div>{card.image ? <img className="chrome-discover-thumbnail" src={card.image} alt=""/> : <div className="chrome-discover-image"><span>DISCOVER</span></div>}</article></div>}
               </div> : scene.type === 'search-home' ? <div className="chrome-search-home">
                 <GoogleWordmark/>
                 <form onSubmit={event => { event.preventDefault(); submitSearch(activeContent?.type === 'search-home' ? activeContent.query : searchDraft); }}><Search size={17}/><input aria-label="Google search query" value={activeContent?.type === 'search-home' ? activeContent.query : searchDraft} onChange={event => { const value = event.target.value; setSearchDraft(value); updateScene(current => current.content.type === 'search-home' ? ({ ...current, content: { ...current.content, query: value } }) : current); }} placeholder="Search Google or type a URL"/><Mic size={18}/></form>
