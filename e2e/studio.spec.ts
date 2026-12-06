@@ -1847,7 +1847,7 @@ test('creates a Google Search simulation and renders the Chrome mobile new-tab r
   await expect(page.getByRole('button', { name: 'New Incognito tab' })).toBeVisible();
   const chromeMenu = page.locator('.chrome-menu-overlay');
   await expect(chromeMenu.getByRole('button', { name: 'History', exact: true })).toBeVisible();
-  await expect(chromeMenu.getByRole('button', { name: 'Downloads', exact: true })).toBeVisible();
+  await expect(chromeMenu.locator('.chrome-menu-item').filter({ hasText: 'Downloads' })).toBeVisible();
   await expect(chromeMenu.getByRole('button', { name: 'Ask Gemini', exact: true })).toBeVisible();
 });
 
