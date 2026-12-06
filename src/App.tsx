@@ -625,10 +625,8 @@ export default function App() {
       setOutgoingDraft('');
       const finalMessage = chat.state.messages.at(-1);
       const finalMessageHasReaction = Boolean(finalMessage?.reaction && (finalMessage.sender !== 'A' || finalMessage.senderId));
-      // Keep the final received message on screen until its reaction picker,
-      // selection and reveal have all played.
-      if (finalMessageHasReaction && reactionPlayback?.messageId === finalMessage?.id && reactionPlayback.stage !== 'reacted') return;
-      // Leave the last voice note audible before completing the preview.
+      // Leave the last voice note audible and give the final reaction a visible
+      // hold before completing the preview.
       const finish = () => {
         setPlaying(false);
         if (finalMessage?.eventType === 'call') {
@@ -638,6 +636,11 @@ export default function App() {
           setPhoneHomeTab('Chats');
         }
       };
+      if (finalMessageHasReaction && reactionPlayback?.messageId === finalMessage?.id) {
+        if (reactionPlayback.stage !== 'reacted') return;
+        const reactionHoldTimer = window.setTimeout(finish, 900);
+        return () => window.clearTimeout(reactionHoldTimer);
+      }
       if (finalMessage?.audioUrl) {
         const timer = window.setTimeout(finish, Math.max(500, (finalMessage.duration ?? 0) * 1000 + 350));
         return () => window.clearTimeout(timer);
