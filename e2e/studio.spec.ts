@@ -1777,3 +1777,30 @@ test('lets users react directly to an incoming message inside the simulated chat
   await expect(page.locator('.phone .chat-bubble.theirs .chat-reaction')).toContainText('😂');
   await expect(page.getByRole('button', { name: 'Change message reaction' })).toBeVisible();
 });
+
+
+test('configures independent unread badge counts for chats in the WhatsApp list', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('tab', { name: 'Chat list' }).click();
+  await page.getByRole('button', { name: 'Add chat to list' }).click();
+
+  const nameInput = page.getByRole('textbox', { name: 'Chat 2 contact name' });
+  await nameInput.fill('DrugStore');
+  const unreadEditor = page.getByRole('region', { name: 'Unread badge settings for DrugStore' });
+  await unreadEditor.getByRole('button', { name: '240', exact: true }).click();
+  await expect(unreadEditor.locator('.chat-unread-badge-preview')).toHaveText('99+');
+  await expect(page.getByLabel('Unread message count for DrugStore')).toHaveValue('240');
+
+  await page.getByRole('button', { name: 'Back to chats', exact: true }).click();
+  const drugStoreRow = page.locator('.phone .wa-chat-row').filter({ hasText: 'DrugStore' });
+  await expect(drugStoreRow).toBeVisible();
+  await expect(drugStoreRow.locator('.wa-chat-meta i')).toHaveText('240');
+
+  await page.getByRole('tab', { name: 'Chat list' }).click();
+  await unreadEditor.getByRole('button', { name: '0', exact: true }).click();
+  await expect(page.getByLabel('Unread message count for DrugStore')).toHaveValue('0');
+});
