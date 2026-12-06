@@ -28,7 +28,7 @@ const chatListEntrySchema = z.object({
   isGroup: z.boolean(),
   messages: z.array(z.lazy(() => messageSchema)).max(200).optional(),
   participantNames: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
-  unreadCount: z.number().int().min(0).max(200).optional(),
+  unreadCount: z.number().int().min(0).max(999).optional(),
   lastMessageTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).optional(),
   avatar: z.string().max(500).optional(),
   archived: z.boolean().optional(),
@@ -129,9 +129,6 @@ export const ChatStateSchema = z.object({
   const chatEntries = state.config.chatListEntries ?? [];
   const chatEntryIds = new Set<string>();
   chatEntries.forEach((entry, index) => {
-    if ((entry.unreadCount ?? 0) > (entry.messages ?? []).filter(message => message.sender === 'B').length) {
-      context.addIssue({ code: 'custom', path: ['config', 'chatListEntries', index, 'unreadCount'], message: 'Unread count cannot exceed the number of received messages in the chat.' });
-    }
     if (chatEntryIds.has(entry.id)) {
       context.addIssue({
         code: 'custom',
