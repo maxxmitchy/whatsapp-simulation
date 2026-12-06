@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createHmac } from 'node:crypto';
 import {
   createOrderReference, createPaymentAmount, getBillingPlans,
-  createTransactPayPaymentLink, verifyTransactPayOrder, isPaymentMatch,
+  createBachsCheckout, verifyBachsCheckout, verifyBachsWebhook, isPaymentMatch,
 } from './billing';
 
 test('billing catalog requires explicit valid server-side commercial configuration', () => {
@@ -18,69 +19,68 @@ test('billing catalog requires explicit valid server-side commercial configurati
   ]))[0]?.amountMinor, 50000);
 });
 
-test('payment references and NGN major-unit amount conversion are safe', () => {
+test('payment references and NGN decimal-string amount conversion are safe', () => {
   assert.match(createOrderReference(), /^CS-[A-F0-9]{32}$/);
-  assert.equal(createPaymentAmount(125050), 1250.5);
+  assert.equal(createPaymentAmount(125050), '1250.50');
   assert.throws(() => createPaymentAmount(0), /INVALID_PAYMENT_AMOUNT/);
   assert.throws(() => createPaymentAmount(1.5), /INVALID_PAYMENT_AMOUNT/);
 });
 
-test('hosted checkout uses server-generated NGN order details and validates provider redirect', async () => {
-  const previous = {
-    key: process.env.TRANSACTPAY_PUBLIC_KEY,
-    base: process.env.TRANSACTPAY_API_BASE_URL,
-  };
-  process.env.TRANSACTPAY_PUBLIC_KEY = 'test-public';
-  process.env.TRANSACTPAY_API_BASE_URL = 'https://payment-api-service.transactpay.ai';
+test('Bachs hosted checkout uses server-owned NGN pricing and validates checkout URL', async () => {
+  const previous = process.env.BACHS_API_KEY;
+  process.env.BACHS_API_KEY = 'sk_sandbox_test';
   try {
     let requestBody: Record<string, unknown> | undefined;
-    const result = await createTransactPayPaymentLink({
+    let requestUrl = '';
+    const result = await createBachsCheckout({
       reference: 'CS-REFERENCE', amountMinor: 99000, description: 'Starter credits',
-      email: 'buyer@example.com', firstName: 'Test', lastName: 'Buyer', mobile: '+2348012345678',
+      email: 'buyer@example.com', firstName: 'Test', lastName: 'Buyer',
       redirectUrl: 'https://studio.example.com/billing/return',
-    }, async (_input, init) => {
+    }, async (input, init) => {
+      requestUrl = String(input);
       requestBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer sk_sandbox_test');
       return new Response(JSON.stringify({
-        isSuccess: true, redirectUrl: 'https://payment-link.transactpay.ai/payment/checkout/CS-REFERENCE', orderId: 42,
-      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        checkout_id: 'chk_test_123', checkout_url: 'https://checkout.bachs.io/c/test123', status: 'open',
+      }), { status: 201, headers: { 'Content-Type': 'application/json' } });
     });
-    assert.equal(result.orderId, '42');
-    assert.equal((requestBody?.order as Record<string, unknown>).amount, 990);
-    assert.equal((requestBody?.order as Record<string, unknown>).currency, 'NGN');
-    assert.equal((requestBody?.order as Record<string, unknown>).reference, 'CS-REFERENCE');
+    assert.equal(requestUrl, 'https://sandbox-api.bachs.io/v1/checkout-sessions');
+    assert.deepEqual(requestBody?.pricing, { currency: 'NGN', amount: '990.00' });
+    assert.equal(requestBody?.reference, 'CS-REFERENCE');
+    assert.equal(result.checkoutId, 'chk_test_123');
+    assert.equal(result.redirectUrl, 'https://checkout.bachs.io/c/test123');
   } finally {
-    if (previous.key === undefined) delete process.env.TRANSACTPAY_PUBLIC_KEY; else process.env.TRANSACTPAY_PUBLIC_KEY = previous.key;
-    if (previous.base === undefined) delete process.env.TRANSACTPAY_API_BASE_URL; else process.env.TRANSACTPAY_API_BASE_URL = previous.base;
+    if (previous === undefined) delete process.env.BACHS_API_KEY; else process.env.BACHS_API_KEY = previous;
   }
 });
 
-test('provider verification only accepts matching successful NGN orders', async () => {
-  const previous = {
-    key: process.env.TRANSACTPAY_SECRET_KEY,
-    base: process.env.TRANSACTPAY_API_BASE_URL,
-  };
-  process.env.TRANSACTPAY_SECRET_KEY = 'test-secret';
-  process.env.TRANSACTPAY_API_BASE_URL = 'https://payment-api-service.transactpay.ai';
+test('Bachs checkout verification only accepts matching completed NGN orders', async () => {
+  const previous = process.env.BACHS_API_KEY;
+  process.env.BACHS_API_KEY = 'sk_sandbox_test';
   try {
-    const verified = await verifyTransactPayOrder('CS-REFERENCE', async (_input, init) => {
-      assert.equal((JSON.parse(String(init?.body)) as Record<string, unknown>).reference, 'CS-REFERENCE');
-      return new Response(JSON.stringify({ data: {
-        orderReference: 'CS-REFERENCE', statusId: 5, status: 'Successful',
-        orderAmount: 990, currencyName: 'NGN', paymentReference: 'TP-123',
-      }, status: 'success' }), { status: 200 });
+    const verified = await verifyBachsCheckout('chk_test_123', async (input, init) => {
+      assert.equal(String(input), 'https://sandbox-api.bachs.io/v1/checkout-sessions/chk_test_123');
+      assert.equal(init?.method, 'GET');
+      return new Response(JSON.stringify({
+        checkout_id: 'chk_test_123', status: 'completed', payment_status: 'succeeded',
+        reference: 'CS-REFERENCE', amount: '990.00', currency: 'NGN',
+        charge: { payment_id: 'pay_123', status: 'succeeded', amount: '990.00', currency: 'NGN' },
+      }), { status: 200 });
     });
     assert.equal(verified.status, 'successful');
     assert.equal(isPaymentMatch({ reference: 'CS-REFERENCE', amountMinor: 99000, currency: 'NGN' }, verified), true);
     assert.equal(isPaymentMatch({ reference: 'CS-REFERENCE', amountMinor: 99001, currency: 'NGN' }, verified), false);
     assert.equal(isPaymentMatch({ reference: 'CS-OTHER', amountMinor: 99000, currency: 'NGN' }, verified), false);
-    await assert.rejects(
-      verifyTransactPayOrder('CS-REFERENCE', async () => new Response(JSON.stringify({
-        data: { orderReference: 'SPOOFED', statusId: 5, status: 'Successful', orderAmount: 990, currencyName: 'NGN' },
-      }), { status: 200 })),
-      /TRANSACTPAY_REFERENCE_MISMATCH/,
-    );
   } finally {
-    if (previous.key === undefined) delete process.env.TRANSACTPAY_SECRET_KEY; else process.env.TRANSACTPAY_SECRET_KEY = previous.key;
-    if (previous.base === undefined) delete process.env.TRANSACTPAY_API_BASE_URL; else process.env.TRANSACTPAY_API_BASE_URL = previous.base;
+    if (previous === undefined) delete process.env.BACHS_API_KEY; else process.env.BACHS_API_KEY = previous;
   }
+});
+
+test('Bachs webhook verification checks HMAC signature and timestamp', () => {
+  const rawBody = JSON.stringify({ id: 'evt_test', type: 'checkout.completed' });
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const signature = createHmac('sha256', 'webhook-secret').update(timestamp + '.' + rawBody).digest('hex');
+  assert.equal(verifyBachsWebhook(rawBody, timestamp, 't=' + timestamp + ',v1=' + signature, 'webhook-secret'), true);
+  assert.equal(verifyBachsWebhook(rawBody, timestamp, 'v1=' + '0'.repeat(64), 'webhook-secret'), false);
+  assert.equal(verifyBachsWebhook(rawBody, String(Number(timestamp) - 600), 'v1=' + signature, 'webhook-secret'), false);
 });
