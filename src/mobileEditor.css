@@ -168,10 +168,11 @@
    */
   .editor-layout.mobile-sheet-open > .right-panel:not([hidden]) {
     position: fixed !important;
-    inset: 5dvh 0 0 !important;
+    /* Reserve the compact tab-action row above the sheet so it stays usable. */
+    inset: 92px 0 0 !important;
     width: 100% !important;
-    height: 95dvh !important;
-    max-height: 95dvh !important;
+    height: calc(100dvh - 92px) !important;
+    max-height: calc(100dvh - 92px) !important;
     display: flex !important;
     flex-direction: column !important;
     overflow: hidden !important;
