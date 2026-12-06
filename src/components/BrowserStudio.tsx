@@ -400,7 +400,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         ...current,
         updatedAt: new Date().toISOString(),
         scenes: current.scenes.map(item => item.id === existing.id && item.content.type === 'live-search-autocomplete'
-          ? { ...item, title: 'Live Search Autocomplete', content: { ...item.content, query: '', suggestions: [] } }
+          ? { ...item, title: 'Live Search Autocomplete', content: { ...item.content, query: '' } }
           : item),
       }));
       return;
