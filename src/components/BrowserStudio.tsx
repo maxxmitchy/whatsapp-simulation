@@ -252,6 +252,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const createBrowserTab = (type: 'new-tab' | 'incognito' = 'new-tab', groupId?: string, keepSwitcherOpen = false) => {
     if (project.config.tabs.length >= 20) { setToast('Chrome simulation supports up to 20 tabs.'); return; }
     setChromePage(null);
+    setChromeSearchOpen(false);
     const title = type === 'incognito' ? 'Incognito' : 'New Tab';
     const next = newScene(type, title);
     const tabItem = { id: uid(), sceneId: next.id, title, ...(groupId ? { groupId } : {}), incognito: type === 'incognito' };
@@ -261,6 +262,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const activateBrowserTab = (tabId: string) => {
     const selected = project.config.tabs.find(item => item.id === tabId); if (!selected) return;
     setChromePage(null);
+    setChromeSearchOpen(false);
     setActiveSceneId(selected.sceneId);
     updateProject(current => ({ ...current, config: { ...current.config, activeTabId: tabId } }));
     setTabSwitcherOpen(false);
@@ -333,7 +335,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const removeSearchSuggestion = (index: number) => updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), config: { ...current.config, searchSuggestions: current.config.searchSuggestions.filter((_, itemIndex) => itemIndex !== index) } }));
   const selectSearchSuggestion = (value: string) => { setSearchDraft(value); submitSearch(value); };
   const visibleSearchSuggestions = project.config.searchSuggestions.filter(item => item.trim() && (!searchDraft.trim() || item.toLocaleLowerCase().includes(searchDraft.trim().toLocaleLowerCase())));
-  const openChromePage = (page: ChromeUtilityPageName) => { setChromePage(page); setMenuOpen(false); setTabSwitcherOpen(false); };
+  const openChromePage = (page: ChromeUtilityPageName) => { setChromeSearchOpen(false); setChromePage(page); setMenuOpen(false); setTabSwitcherOpen(false); };
   const currentPageUrl = scene.content.type === 'website' ? scene.content.url : scene.content.type === 'search-results' ? 'https://www.google.com/search?q=' + encodeURIComponent(scene.content.query) : 'https://www.google.com/';
   const saveCurrentBookmark = () => { const title = scene.title || 'New Tab'; setChromeBookmarks(current => current.some(item => item.url === currentPageUrl) ? current : [...current, { title, url: currentPageUrl }]); setToast('Bookmark saved: ' + title); };
   const isDark = project?.config.theme === 'dark';
@@ -442,11 +444,11 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           <div className={project.config.device === 'mobile' ? 'browser-device-frame mobile' : 'browser-device-frame desktop'}>
             <div className={isDark ? 'chrome-screen dark' : 'chrome-screen'}>
               <div className="chrome-topbar">
-                <button aria-label="Home" onClick={() => { setChromePage(null); const home = project.scenes.find(item => item.type === 'new-tab'); if (home) setActiveSceneId(home.id); }}><Home size={20}/></button>
+                <button aria-label="Home" onClick={() => { setChromeSearchOpen(false); setChromePage(null); const home = project.scenes.find(item => item.type === 'new-tab'); if (home) setActiveSceneId(home.id); }}><Home size={20}/></button>
                 <div className="chrome-top-spacer"/>
                 <span className="chrome-account">{project.config.accountInitial}</span>
-                <button aria-label="Tabs" onClick={() => { setChromePage(null); setMenuOpen(false); setTabSwitcherOpen(value => !value); }} className="chrome-tab-count">{project.config.tabs.length}</button>
-                <button aria-label="Chrome menu" onClick={() => setMenuOpen(value => !value)}><MoreVertical size={21}/></button>
+                <button aria-label="Tabs" onClick={() => { setChromeSearchOpen(false); setChromePage(null); setMenuOpen(false); setTabSwitcherOpen(value => !value); }} className="chrome-tab-count">{project.config.tabs.length}</button>
+                <button aria-label="Chrome menu" onClick={() => { setChromeSearchOpen(false); setMenuOpen(value => !value); }}><MoreVertical size={21}/></button>
               </div>
 
               {chromeSearchOpen ? <section className="chrome-search-entry" aria-label="Search suggestions"><form className="chrome-search-entry-bar" onSubmit={event => { event.preventDefault(); submitSearch(searchDraft); }}><button type="button" aria-label="New search" onClick={() => { setSearchDraft(''); searchInputRef.current?.focus(); }}><Plus size={23}/></button><input ref={searchInputRef} autoFocus aria-label="Search Google or type URL" placeholder="Search Google or type URL" value={searchDraft} onChange={event => setSearchDraft(event.target.value)}/>{searchDraft && <button type="button" aria-label="Clear search" onClick={() => { setSearchDraft(''); searchInputRef.current?.focus(); }}><X size={21}/></button>}<button type="button" aria-label="Search with Lens" onClick={() => setToast('Google Lens is simulated in this preview.')}><Camera size={24}/></button></form><div className="chrome-search-suggestion-list">{visibleSearchSuggestions.length ? visibleSearchSuggestions.map((suggestion,index) => { const query = searchDraft.trim(); const matchIndex = query ? suggestion.toLocaleLowerCase().indexOf(query.toLocaleLowerCase()) : -1; return <div className="chrome-search-suggestion" key={`${suggestion}-${index}`}><span className="chrome-search-suggestion-icon">{query ? <Search size={20}/> : <Clock3 size={20}/>}</span><button className="chrome-search-suggestion-text" onClick={() => selectSearchSuggestion(suggestion)}>{matchIndex >= 0 ? <>{suggestion.slice(0,matchIndex)}<b>{suggestion.slice(matchIndex,matchIndex+query.length)}</b>{suggestion.slice(matchIndex+query.length)}</> : suggestion}</button><button className="chrome-search-suggestion-insert" aria-label={`Insert ${suggestion}`} onClick={() => { setSearchDraft(suggestion); searchInputRef.current?.focus(); }}><ArrowUpLeft size={23}/></button></div>; }) : <div className="chrome-search-suggestion-empty">No matching suggestions. Add your suggestions in the Browser settings.</div>}</div></section> : chromePage ? <ChromeUtilityPage page={chromePage} project={project} scenes={project.scenes} bookmarks={chromeBookmarks} onBack={() => setChromePage(null)} onOpenScene={sceneId => { setActiveSceneId(sceneId); setChromePage(null); }} onOpenSettings={() => { setChromePage(null); setTab('browser'); }} onSetTheme={theme => updateProject(current => ({ ...current, config: { ...current.config, theme } }))} onSetDiscover={showDiscover => updateProject(current => ({ ...current, config: { ...current.config, showDiscover } }))} onSetDeviceFrame={showDeviceFrame => updateProject(current => ({ ...current, config: { ...current.config, showDeviceFrame } }))} onSetAccountInitial={accountInitial => updateProject(current => ({ ...current, config: { ...current.config, accountInitial: accountInitial || 'C' } }))} onClearData={() => { setChromeBookmarks([]); setHistoryCleared(true); setChromePage(null); setToast('Browsing data cleared in this simulation.'); }} onBookmark={saveCurrentBookmark} onToast={setToast} defaultBrowser={defaultBrowser} onSetDefaultBrowser={() => setDefaultBrowser(true)} historyCleared={historyCleared}/> : (scene.type === 'new-tab' ? <div className="chrome-new-tab">
