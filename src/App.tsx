@@ -168,7 +168,7 @@ export default function App() {
   const [phoneNotification, setPhoneNotification] = useState('');
   const [phoneNotificationSender, setPhoneNotificationSender] = useState('');
   const [visibleCount, setVisibleCount] = useState(5);
-  const [reactionPlayback, setReactionPlayback] = useState<{ messageId: string; stage: 'picker' | 'selected' | 'reacted' } | null>(null);
+  const [reactionPlayback, setReactionPlayback] = useState<{ messageId: string; stage: 'waiting' | 'picker' | 'selected' | 'reacted' } | null>(null);
   const [speed, setSpeed] = useState(1);
   const [mobileNav, setMobileNav] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -692,7 +692,7 @@ export default function App() {
       setTyping(false);
       setOutgoingDraft('');
       setSendPulse(false);
-      setReactionPlayback(currentMessage.reaction && !outgoing ? { messageId: currentMessage.id, stage: 'picker' } : null);
+      setReactionPlayback(currentMessage.reaction && !outgoing ? { messageId: currentMessage.id, stage: 'waiting' } : null);
       setVisibleCount(count => Math.min(count + 1, timeline.length));
     }, Math.max(currentEntry.holdMs, (chat.state.messages[visibleCount - 1]?.duration ?? 0) * (chat.state.messages[visibleCount - 1]?.audioUrl ? 1000 : 0) + 350));
     let typingTimer: number | undefined;
@@ -734,10 +734,10 @@ export default function App() {
     if (!reactionPlayback || reactionPlayback.stage === 'reacted') return;
     const entry = timeline.find(item => item.messageId === reactionPlayback.messageId);
     if (!entry) return;
-    const nextStage = reactionPlayback.stage === 'picker' ? 'selected' : 'reacted';
-    const currentAt = reactionPlayback.stage === 'picker' ? entry.reactionPickerAtMs : entry.reactionSelectedAtMs;
-    const nextAt = nextStage === 'selected' ? entry.reactionSelectedAtMs : entry.reactionVisibleAtMs;
-    const delay = Math.max(0, (nextAt ?? 0) - (currentAt ?? 0));
+    const nextStage = reactionPlayback.stage === 'waiting' ? 'picker' : reactionPlayback.stage === 'picker' ? 'selected' : 'reacted';
+    const currentAt = reactionPlayback.stage === 'waiting' ? entry.startMs : reactionPlayback.stage === 'picker' ? entry.reactionPickerAtMs : entry.reactionSelectedAtMs;
+    const nextAt = nextStage === 'picker' ? entry.reactionPickerAtMs : nextStage === 'selected' ? entry.reactionSelectedAtMs : entry.reactionVisibleAtMs;
+    const delay = Math.max(0, (nextAt ?? currentAt ?? 0) - (currentAt ?? 0));
     const timer = window.setTimeout(() => setReactionPlayback(current => current?.messageId === reactionPlayback.messageId ? { ...current, stage: nextStage } : current), delay);
     return () => window.clearTimeout(timer);
   }, [reactionPlayback, timeline]);
