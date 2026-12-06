@@ -105,10 +105,13 @@ function ChromeUtilityPage({ page, project, scenes, bookmarks, onBack, onOpenSce
 
 export default function BrowserStudio({ initialProjectId = '' }: { initialProjectId?: string }) {
   const [projects, setProjects] = useState<BrowserProject[]>([]);
-  const [projectId, setProjectId] = useState('');
-  const [activeSceneId, setActiveSceneId] = useState('');
+  const [projectId, setProjectId] = useState(() => new URLSearchParams(window.location.search).get('project') || initialProjectId);
+  const [activeSceneId, setActiveSceneId] = useState(() => new URLSearchParams(window.location.search).get('scene') || '');
   const [draggedSceneId, setDraggedSceneId] = useState<string | null>(null);
-  const [tab, setTab] = useState<EditorTab>('scenes');
+  const [tab, setTab] = useState<EditorTab>(() => {
+    const value = new URLSearchParams(window.location.search).get('panel');
+    return value === 'content' || value === 'browser' || value === 'actions' ? value : 'scenes';
+  });
   const [menuOpen, setMenuOpen] = useState(false);
   const [tabSwitcherOpen, setTabSwitcherOpen] = useState(false);
   const [chromePage, setChromePage] = useState<ChromeUtilityPageName | null>(null);
@@ -167,9 +170,12 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         return { ...item, config: { ...item.config, tabs, tabGroups: item.config.tabGroups, activeTabId: item.config.activeTabId || tabs[0].id } };
       });
       setProjects(merged);
-      const selected = merged.find(item => item.id === initialProjectId) ?? merged[0];
+      const params = new URLSearchParams(window.location.search);
+      const requestedProjectId = params.get('project') || initialProjectId;
+      const selected = merged.find(item => item.id === requestedProjectId) ?? merged[0];
+      const requestedSceneId = params.get('scene') || selected.config.tabs.find(item => item.id === selected.config.activeTabId)?.sceneId;
       setProjectId(selected.id);
-      setActiveSceneId(selected.scenes[0].id);
+      setActiveSceneId(selected.scenes.some(item => item.id === requestedSceneId) ? requestedSceneId! : selected.scenes[0].id);
       setCloudReady(true);
     };
     void initialise();
@@ -191,6 +197,37 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     try { localStorage.setItem(BROWSER_PROJECTS_KEY, JSON.stringify(projects)); }
     catch { setToast('Browser storage is full. Export a backup before continuing.'); }
   }, [projects, cloudReady]);
+
+  useEffect(() => {
+    if (!cloudReady || !projectId) return;
+    const url = new URL(window.location.href);
+    url.pathname = '/';
+    url.searchParams.set('view', 'browser-editor');
+    url.searchParams.set('project', projectId);
+    if (activeSceneId) url.searchParams.set('scene', activeSceneId);
+    else url.searchParams.delete('scene');
+    url.searchParams.set('panel', tab);
+    if (chromePage) url.searchParams.set('browserPage', chromePage);
+    else url.searchParams.delete('browserPage');
+    window.history.replaceState({ workspace: true }, '', url);
+  }, [cloudReady, projectId, activeSceneId, tab, chromePage]);
+
+  useEffect(() => {
+    const restoreBrowserLocation = () => {
+      const params = new URLSearchParams(window.location.search);
+      const nextProjectId = params.get('project') || '';
+      const nextSceneId = params.get('scene') || '';
+      const nextPanel = params.get('panel');
+      const nextPage = params.get('browserPage') as ChromeUtilityPageName | null;
+      if (nextProjectId && projects.some(item => item.id === nextProjectId)) setProjectId(nextProjectId);
+      const targetProject = projects.find(item => item.id === nextProjectId);
+      if (targetProject && targetProject.scenes.some(item => item.id === nextSceneId)) setActiveSceneId(nextSceneId);
+      if (nextPanel === 'scenes' || nextPanel === 'content' || nextPanel === 'browser' || nextPanel === 'actions') setTab(nextPanel);
+      setChromePage(nextPage && ['history','downloads','bookmarks','settings','customise','help','clear','default','gemini'].includes(nextPage) ? nextPage : null);
+    };
+    window.addEventListener('popstate', restoreBrowserLocation);
+    return () => window.removeEventListener('popstate', restoreBrowserLocation);
+  }, [projects]);
 
   useEffect(() => {
     if (!firebaseSession || !cloudReady || cloudSyncBlocked || !projects.length) return;
