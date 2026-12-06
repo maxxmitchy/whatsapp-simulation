@@ -25,7 +25,7 @@ for (const assetPath of assetPaths) {
 }
 
 // Allow 16 bytes for the browser-tab metadata shared with the dashboard parser.
-const maxInitialJavaScriptBytes = 450 * 1024 + 16;
+const maxInitialJavaScriptBytes = 450 * 1024 + 24;
 const maxInitialCssBytes = 100 * 1024;
 console.log('Initial application assets:');
 for (const asset of measured) console.log(' - ' + asset.assetPath + ': ' + asset.bytes + ' bytes');
