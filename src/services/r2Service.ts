@@ -1,3 +1,4 @@
+import { apiUrl } from './apiUrl';
 import { getFreshIdToken } from './firebaseRest';
 import type { FirebaseSession } from './firebaseRest';
 
@@ -9,7 +10,7 @@ type UploadIntent = {
 
 async function apiRequest<T>(path: string, session: FirebaseSession, init: RequestInit = {}): Promise<T> {
   const token = await getFreshIdToken(session);
-  const response = await fetch(path, {
+  const response = await fetch(apiUrl(path), {
     ...init,
     headers: {
       Authorization: 'Bearer ' + token,
