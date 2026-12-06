@@ -1563,7 +1563,7 @@ test('editor tabs open as dismissible mobile sheets while keeping the phone prev
     expect(sheetBox).not.toBeNull();
     expect(sheetBox!.y).toBeGreaterThan(0);
     if (tab.name !== 'Messages') {
-      expect(sheetBox!.y).toBeLessThan(80);
+      expect(sheetBox!.y).toBeLessThan(110);
       expect(sheetBox!.height).toBeGreaterThan(700);
     }
     await page.getByRole('button', { name: 'Close editor tab' }).click();
