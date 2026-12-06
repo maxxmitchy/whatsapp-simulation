@@ -1815,18 +1815,53 @@ export default function App() {
             <div className="preview-controls"><button onClick={() => { setPlaying(false); setCallScreen(null); setPlaybackCallMessageId(null); setCallElapsedSeconds(0); setPhoneScreen('chat'); setVisibleCount(0); setCompletedSceneTransitions([]); setSceneTransitionFor(null); notify('Preview restarted'); }}><RotateCcw size={13}/> Restart</button><button className="play" onClick={() => { if (!playing) { unlockVoiceNoteAudio(); if (visibleCount >= chat.state.messages.length) { setVisibleCount(0); setCompletedSceneTransitions([]); setPhoneScreen('chat'); } else setPhoneScreen('chat'); setPlaying(true); } else setPlaying(false); }}>{playing ? <Pause size={13}/> : <Play size={13}/>} {playing ? 'Pause' : 'Preview'}</button><button onClick={() => setSpeed(current => current === 1 ? 1.5 : current === 1.5 ? 2 : 1)}>{speed}×</button><button onClick={() => { setPlaying(false); if (phoneScreen === 'chat') { setPhoneHomeTab('Chats'); setPhoneScreen('home'); } else setPhoneScreen('chat'); }}>{phoneScreen === 'chat' ? 'Chats' : 'Open chat'}</button></div>
           </section>
           <section className="panel right-panel" hidden={editorTab === 'messages'}><div className="panel-head"><div><b>{editorTab === 'people' ? 'People' : editorTab === 'chat-list' ? 'Chat list' : editorTab === 'media' ? 'Media & style' : 'Export settings'}</b><small>{editorTab === 'people' ? 'Manage participants and conversation behaviour' : editorTab === 'chat-list' ? 'Configure the WhatsApp home screen' : editorTab === 'media' ? 'Manage attachments and visual appearance' : 'Choose your export format and canvas'}</small></div><div className="editor-tab-header-actions"><Settings2 size={16}/><button type="button" className="editor-tab-close" aria-label="Close editor tab" onClick={() => setMobileEditorTabOpen(false)}><X size={18}/></button></div></div><div className="panel-content">
-            <div className="editor-tab-section" hidden={editorTab !== 'people'}>
-<div><div className="section-head compact"><h2>Participants</h2><span>{isGroupChat ? groupMembers.length + 2 : 2} people</span></div>
-              <div className="avatar-row"><div className="avatar-lg" style={{ background: personA.avatarColor }}>{initials(personA.name)}</div><div className="person-fields"><label htmlFor="participant-a-name">YOUR NAME</label><input id="participant-a-name" aria-label="Participant A name" value={personA.name} onChange={event => chat.updatePerson('personA', { name: event.target.value, avatar: initials(event.target.value) })}/><small>Participant A · You</small></div></div>
-              <div className="avatar-row"><div className="avatar-lg" style={{ background: personB.avatarColor }}>{initials(personB.name)}</div><div className="person-fields"><label htmlFor="participant-b-name">CONTACT NAME</label><input id="participant-b-name" aria-label="Participant B name" value={personB.name} onChange={event => chat.updatePerson('personB', { name: event.target.value, avatar: /^https?:|^data:|^blob:/.test(personB.avatar) ? personB.avatar : initials(event.target.value) })}/><small>This name appears in the chat header and contact list.</small><label htmlFor="participant-b-avatar">PROFILE PHOTO URL</label><input id="participant-b-avatar" aria-label="Contact profile photo URL" value={/^https?:|^data:|^blob:/.test(personB.avatar) ? personB.avatar : ''} onChange={event => chat.updatePerson('personB', { avatar: event.target.value.trim() || initials(personB.name) })} placeholder="https://…"/><small>Use a hosted image URL to show a real contact photo in the chat list.</small></div></div>
-              <label className="chat-list-scroll-toggle"><input type="checkbox" aria-label="Group conversation" checked={isGroupChat} onChange={event => chat.updateConfig({ isGroupChat: event.target.checked, ...(event.target.checked ? { groupName: chat.state.config.groupName?.trim() || 'New group' } : {}) })}/> This is a group chat</label>
-              {isGroupChat && <div className="group-settings"><div className="field"><label htmlFor="group-name">GROUP NAME</label><input id="group-name" aria-label="Group name" maxLength={60} value={chat.state.config.groupName ?? ''} onChange={event => chat.updateConfig({ groupName: event.target.value })} placeholder="e.g. Weekend crew"/></div>
+            <div className="editor-tab-section people-settings" hidden={editorTab !== 'people'}>
+              <div className="people-section-heading"><h2>PARTICIPANTS</h2><span className="people-count">{isGroupChat ? groupMembers.length + 2 : 2} people</span></div>
+              <div className="people-participant-grid">
+                <article className="people-participant-card">
+                  <div className="people-person-heading">
+                    <div className="people-avatar" style={{ background: personA.avatarColor }}>{/^https?:|^data:|^blob:/.test(personA.avatar) ? <img src={personA.avatar} alt="" /> : initials(personA.name)}</div>
+                    <div className="people-person-copy"><span>YOU · A</span><b>{personA.name || 'Your name'}</b><small>Your profile</small></div>
+                  </div>
+                  <div className="people-field"><label htmlFor="participant-a-name">DISPLAY NAME</label><input id="participant-a-name" aria-label="Participant A name" maxLength={60} value={personA.name} onChange={event => chat.updatePerson('personA', { name: event.target.value, avatar: /^https?:|^data:|^blob:/.test(personA.avatar) ? personA.avatar : initials(event.target.value) })}/></div>
+                  <div className="people-photo-actions">
+                    <label className="people-upload-button" htmlFor="participant-a-photo">Upload photo</label>
+                    <input id="participant-a-photo" className="people-file-input" type="file" accept="image/*" onChange={event => { const file = event.target.files?.[0]; if (!file) return; const reader = new FileReader(); reader.onload = () => { if (typeof reader.result === 'string') chat.updatePerson('personA', { avatar: reader.result }); }; reader.readAsDataURL(file); event.target.value = ''; }}/>
+                    <button type="button" className="people-remove-button" onClick={() => chat.updatePerson('personA', { avatar: initials(personA.name) })}>Remove</button>
+                  </div>
+                </article>
+                <article className="people-participant-card">
+                  <div className="people-person-heading">
+                    <div className="people-avatar people-avatar-contact" style={{ background: personB.avatarColor }}>{/^https?:|^data:|^blob:/.test(personB.avatar) ? <img src={personB.avatar} alt="" /> : initials(personB.name)}</div>
+                    <div className="people-person-copy"><span>CONTACT · B</span><b>{personB.name || 'Contact name'}</b><small>Chat participant</small></div>
+                  </div>
+                  <div className="people-field"><label htmlFor="participant-b-name">CONTACT NAME</label><input id="participant-b-name" aria-label="Participant B name" maxLength={60} value={personB.name} onChange={event => chat.updatePerson('personB', { name: event.target.value, avatar: /^https?:|^data:|^blob:/.test(personB.avatar) ? personB.avatar : initials(event.target.value) })}/></div>
+                  <div className="people-field people-profile-field"><label htmlFor="participant-b-avatar">PROFILE PHOTO URL</label><input id="participant-b-avatar" aria-label="Contact profile photo URL" maxLength={500} value={/^https?:|^data:|^blob:/.test(personB.avatar) ? personB.avatar : ''} onChange={event => chat.updatePerson('personB', { avatar: event.target.value.trim() || initials(personB.name) })} placeholder="https://…"/><span className="people-photo-preview">{/^https?:|^data:|^blob:/.test(personB.avatar) ? 'Photo preview' : 'Photo preview · initials'}</span></div>
+                </article>
+              </div>
+              <button type="button" className="people-add-participant" onClick={addGroupMember} disabled={groupMembers.length >= 6}><Plus size={14}/> Add another participant</button>
+              {isGroupChat && <div className="people-group-members">
+                <div className="people-field"><label htmlFor="group-name">GROUP NAME</label><input id="group-name" aria-label="Group name" maxLength={60} value={chat.state.config.groupName ?? ''} onChange={event => chat.updateConfig({ groupName: event.target.value })} placeholder="e.g. Weekend crew"/></div>
                 {groupMembers.map((member, index) => <div className="group-member-row" key={member.id}><div className="avatar-lg" style={{ background: member.avatarColor }}>{initials(member.name)}</div><input aria-label={`Group participant ${index + 1} name`} maxLength={60} value={member.name} onChange={event => updateGroupMember(member.id, { name: event.target.value, avatar: initials(event.target.value) })}/><button aria-label={`Remove group participant ${index + 1}`} onClick={() => removeGroupMember(member.id)}><X size={13}/></button></div>)}
-                <button className="btn group-add-button" onClick={addGroupMember} disabled={groupMembers.length >= 6}><Plus size={13}/> Add group participant</button>
-                <small className="group-help">Add up to 6 more people. Choose any participant as the sender of each message.</small>
+                <small className="group-help">Choose any participant as the sender of each message. Up to 8 participants total.</small>
               </div>}
-            </div>
-            <div className="notification-settings"><label><input type="checkbox" aria-label="Enable simulated notifications" checked={chat.state.config.notificationsEnabled !== false} onChange={event => chat.updateConfig({ notificationsEnabled: event.target.checked })}/> Show incoming message notifications</label><small>Show one banner while away from this conversation. No notifications appear while the same chat is open.</small></div>
+              <div className="people-settings-heading"><h2>CONVERSATION SETTINGS</h2></div>
+              <div className="people-settings-card">
+                <div className="people-setting-row">
+                  <div><b>Group conversation</b><small>Enable multiple contacts in this chat</small></div>
+                  <label className="people-switch"><input type="checkbox" aria-label="Group conversation" checked={isGroupChat} onChange={event => chat.updateConfig({ isGroupChat: event.target.checked, ...(event.target.checked ? { groupName: chat.state.config.groupName?.trim() || 'New group' } : {}) })}/><span/></label>
+                </div>
+                <div className="people-setting-row people-notification-row">
+                  <div><b>Incoming notifications</b><small>Show banners when you're away</small></div>
+                  <label className="people-switch"><input type="checkbox" aria-label="Enable simulated notifications" checked={chat.state.config.notificationsEnabled !== false} onChange={event => chat.updateConfig({ notificationsEnabled: event.target.checked })}/><span/></label>
+                  {chat.state.config.notificationsEnabled !== false && <p>Notifications appear only when the conversation is not active.</p>}
+                </div>
+                <div className="people-setting-row">
+                  <div><b>Show contact in chat list</b><small>Display this contact in the simulated chat list</small></div>
+                  <label className="people-switch"><input type="checkbox" aria-label="Show contact in chat list" checked={!chat.state.config.currentChatArchived} onChange={event => chat.updateConfig({ currentChatArchived: !event.target.checked })}/><span/></label>
+                </div>
+              </div>
+              <div className="people-save-footer"><span><i/> Changes saved automatically</span><button type="button" onClick={() => notify('Your People settings are saved automatically.')}>Save changes</button></div>
             </div>
             <div className="editor-tab-section" hidden={editorTab !== 'chat-list'}>
 <div className="chat-list-settings">
