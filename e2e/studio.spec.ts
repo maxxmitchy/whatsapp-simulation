@@ -1867,7 +1867,7 @@ test('lists browser simulations separately and opens the selected dashboard proj
   await expect(browserCard).toContainText('1 scenes');
   await browserCard.click();
   await expect(page.getByRole('textbox', { name: 'Browser project title' })).toHaveValue('Dashboard browser project');
-  await expect(page.locator('.browser-scene-list button').first()).toContainText('Dashboard New Tab');
+  await expect(page.locator('.browser-scene-row').first()).toContainText('Dashboard New Tab');
 });
 
 
