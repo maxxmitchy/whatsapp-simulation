@@ -48,7 +48,6 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const [tab, setTab] = useState<EditorTab>('scenes');
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchDraft, setSearchDraft] = useState('');
-  const [searchFocused, setSearchFocused] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [sceneProgress, setSceneProgress] = useState(0);
   const [showSaved, setShowSaved] = useState(false);
@@ -208,13 +207,12 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     const clean = query.trim();
     if (!clean) return;
     const existing = project?.scenes.find(item => item.type === 'search-results' && item.content.type === 'search-results' && item.content.query === clean);
-    if (existing) { setActiveSceneId(existing.id); setSearchFocused(false); return; }
+    if (existing) { setActiveSceneId(existing.id); return; }
     const next = newScene('search-results', 'Results: ' + clean);
     if (next.content.type === 'search-results') next.content.query = clean;
     updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), scenes: [...current.scenes, next] }));
     setActiveSceneId(next.id);
     setSearchDraft(clean);
-    setSearchFocused(false);
     setTab('content');
   };
   const activeContent = scene?.content;
