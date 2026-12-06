@@ -135,6 +135,11 @@ export const BrowserSceneSchema = z.object({
   type: sceneTypeSchema,
   title: z.string().trim().min(1).max(120),
   durationMs: z.number().int().min(500).max(120_000).default(4_000),
+  scrollBehavior: z.object({
+    enabled: z.boolean().default(false),
+    durationMs: z.number().int().min(1_000).max(30_000).default(10_000),
+    onEnd: z.enum(['load-more', 'stop']).default('load-more'),
+  }).optional(),
   content: sceneContentSchema,
   actions: z.array(BrowserActionSchema).max(100).default([]),
 }).superRefine((scene, context) => {
