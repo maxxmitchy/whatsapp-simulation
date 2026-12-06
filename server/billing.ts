@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 
 const planSchema = z.object({
@@ -25,33 +25,25 @@ export type VerifiedOrder = {
 type ProviderResponse = Record<string, unknown>;
 
 function providerBaseUrl(): string {
-  const value = process.env.TRANSACTPAY_API_BASE_URL;
-  if (!value) throw new Error('TRANSACTPAY_API_BASE_URL_NOT_CONFIGURED');
-  const url = new URL(value);
-  if (url.protocol !== 'https:' || !/(^|\.)transactpay\.ai$/i.test(url.hostname)) {
-    throw new Error('TRANSACTPAY_BASE_URL_INVALID');
-  }
-  return url.toString().replace(/\/$/, '');
+  const key = process.env.BACHS_API_KEY;
+  if (!key) throw new Error('BACHS_API_KEY_NOT_CONFIGURED');
+  return key.startsWith('sk_sandbox_') ? 'https://sandbox-api.bachs.io' : 'https://api.bachs.io';
 }
 
-function providerError(body: unknown): string {
-  if (body && typeof body === 'object') {
-    const value = body as Record<string, unknown>;
-    if (typeof value.message === 'string') return value.message.slice(0, 200);
-    if (typeof value.error === 'string') return value.error.slice(0, 200);
-  }
-  return 'TransactPay request failed.';
-}
-
-async function providerRequest(path: string, apiKey: string, body: Record<string, unknown>, fetcher: typeof fetch): Promise<ProviderResponse> {
+async function providerRequest(path: string, method: 'GET' | 'POST', body?: Record<string, unknown>, fetcher: typeof fetch = fetch): Promise<ProviderResponse> {
+  const key = process.env.BACHS_API_KEY;
+  if (!key) throw new Error('BACHS_API_KEY_NOT_CONFIGURED');
   const response = await fetcher(providerBaseUrl() + path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'api-key': apiKey },
-    body: JSON.stringify(body),
+    method,
+    headers: { Authorization: 'Bearer ' + key, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
     signal: AbortSignal.timeout(15_000),
   });
   const result = await response.json().catch(() => ({})) as ProviderResponse;
-  if (!response.ok) throw new Error('TRANSACTPAY_HTTP_' + response.status + ': ' + providerError(result));
+  if (!response.ok) {
+    const detail = typeof result.detail === 'string' ? result.detail.slice(0, 200) : 'Bachs request failed.';
+    throw new Error('BACHS_HTTP_' + response.status + ': ' + detail);
+  }
   return result;
 }
 
@@ -73,86 +65,77 @@ export function createOrderReference(): string {
   return 'CS-' + randomUUID().replaceAll('-', '').toUpperCase();
 }
 
-export function createPaymentAmount(amountMinor: number): number {
+export function createPaymentAmount(amountMinor: number): string {
   if (!Number.isSafeInteger(amountMinor) || amountMinor < 1) throw new Error('INVALID_PAYMENT_AMOUNT');
-  return Number((amountMinor / 100).toFixed(2));
+  return (amountMinor / 100).toFixed(2);
 }
 
-export async function createTransactPayPaymentLink(input: {
+export async function createBachsCheckout(input: {
   reference: string;
   amountMinor: number;
   description: string;
   email: string;
   firstName: string;
   lastName: string;
-  mobile: string;
   redirectUrl: string;
-}, fetcher: typeof fetch = fetch): Promise<{ redirectUrl: string; orderId?: string }> {
-  const apiKey = process.env.TRANSACTPAY_PUBLIC_KEY;
-  if (!apiKey) throw new Error('TRANSACTPAY_PUBLIC_KEY_NOT_CONFIGURED');
-  const response = await providerRequest('/payment/create', apiKey, {
-    customer: {
-      firstname: input.firstName,
-      lastname: input.lastName,
-      mobile: input.mobile,
-      country: 'NG',
-      email: input.email,
-    },
-    order: {
-      amount: createPaymentAmount(input.amountMinor),
-      reference: input.reference,
-      description: input.description,
-      currency: 'NGN',
-    },
-    payment: { RedirectUrl: input.redirectUrl },
+}, fetcher: typeof fetch = fetch): Promise<{ redirectUrl: string; checkoutId: string }> {
+  const response = await providerRequest('/v1/checkout-sessions', 'POST', {
+    pricing: { currency: 'NGN', amount: createPaymentAmount(input.amountMinor) },
+    customer: { email: input.email, name: input.firstName + ' ' + input.lastName },
+    success_url: input.redirectUrl,
+    cancel_url: input.redirectUrl,
+    reference: input.reference,
+    metadata: { order_reference: input.reference, description: input.description },
+    payment_method_types: ['NGN_CARD', 'NGN_BANK_TRANSFER'],
   }, fetcher);
-
-  const redirect = typeof response.redirectUrl === 'string'
-    ? response.redirectUrl
-    : typeof (response.data as Record<string, unknown> | undefined)?.redirectUrl === 'string'
-      ? (response.data as Record<string, unknown>).redirectUrl as string
-      : '';
-  const success = response.isSuccess === true || response.status === 'success';
-  if (!success || !redirect) throw new Error('TRANSACTPAY_PAYMENT_LINK_INVALID: ' + providerError(response));
+  const checkoutId = typeof response.checkout_id === 'string' ? response.checkout_id : '';
+  const redirect = typeof response.checkout_url === 'string' ? response.checkout_url : '';
+  if (!checkoutId || !redirect) throw new Error('BACHS_CHECKOUT_RESPONSE_INVALID');
   const url = new URL(redirect);
-  if (url.protocol !== 'https:' || !/(^|\.)transactpay\.ai$/i.test(url.hostname)) {
-    throw new Error('TRANSACTPAY_REDIRECT_URL_INVALID');
+  if (url.protocol !== 'https:' || !['checkout.bachs.io', 'sandbox-checkout.bachs.io'].includes(url.hostname)) {
+    throw new Error('BACHS_CHECKOUT_URL_INVALID');
   }
-  const orderId = typeof response.orderId === 'string' || typeof response.orderId === 'number'
-    ? String(response.orderId)
-    : undefined;
-  return { redirectUrl: url.toString(), orderId };
+  return { redirectUrl: url.toString(), checkoutId };
 }
 
-export async function verifyTransactPayOrder(reference: string, fetcher: typeof fetch = fetch): Promise<VerifiedOrder> {
-  const apiKey = process.env.TRANSACTPAY_SECRET_KEY;
-  if (!apiKey) throw new Error('TRANSACTPAY_SECRET_KEY_NOT_CONFIGURED');
-  const response = await providerRequest('/payment/order/verify', apiKey, { reference }, fetcher);
-  const data = response.data && typeof response.data === 'object'
-    ? response.data as Record<string, unknown>
-    : response;
-  const returnedReference = data.orderReference;
-  if (returnedReference !== reference) throw new Error('TRANSACTPAY_REFERENCE_MISMATCH');
-  const statusId = Number(data.statusId);
-  const statusText = typeof data.status === 'string' ? data.status.toLowerCase() : '';
-  const amount = Number(data.orderAmount);
-  const currency = typeof data.currencyName === 'string' ? data.currencyName.toUpperCase() : '';
-  if (!Number.isSafeInteger(statusId) || !Number.isFinite(amount) || amount < 0 || !currency) {
-    throw new Error('TRANSACTPAY_VERIFICATION_RESPONSE_INVALID');
-  }
-  let status: ProviderPaymentStatus = 'pending';
-  if (statusId === 5 && statusText === 'successful') status = 'successful';
-  else if (statusId === 4 || statusText === 'failed') status = 'failed';
-  else if (statusId === 6 || statusText === 'reversed') status = 'reversed';
-  const paymentReference = typeof data.paymentReference === 'string' ? data.paymentReference : undefined;
+export async function verifyBachsCheckout(checkoutId: string, fetcher: typeof fetch = fetch): Promise<VerifiedOrder> {
+  const response = await providerRequest('/v1/checkout-sessions/' + encodeURIComponent(checkoutId), 'GET', undefined, fetcher);
+  const reference = typeof response.reference === 'string' ? response.reference : '';
+  const status = typeof response.payment_status === 'string' ? response.payment_status.toLowerCase() : '';
+  const amount = Number(response.amount);
+  const currency = typeof response.currency === 'string' ? response.currency.toUpperCase() : '';
+  if (!reference || !Number.isFinite(amount) || amount < 0 || !currency) throw new Error('BACHS_VERIFICATION_RESPONSE_INVALID');
+  let paymentStatus: ProviderPaymentStatus = 'pending';
+  if (response.status === 'completed' && status === 'succeeded') paymentStatus = 'successful';
+  else if (status === 'failed' || status === 'canceled' || response.status === 'expired' || response.status === 'cancelled') paymentStatus = 'failed';
+  const charge = response.charge && typeof response.charge === 'object' ? response.charge as Record<string, unknown> : {};
+  const paymentReference = typeof charge.payment_id === 'string' ? charge.payment_id : undefined;
   return {
     reference,
-    status,
-    statusId,
+    status: paymentStatus,
+    statusId: paymentStatus === 'successful' ? 1 : paymentStatus === 'failed' ? 2 : 0,
     amountMinor: Math.round(amount * 100),
     currency,
     ...(paymentReference ? { paymentReference } : {}),
   };
+}
+
+export function verifyBachsWebhook(rawBody: string | Buffer, timestampHeader: string | undefined, signatureHeader: string | undefined, secret = process.env.BACHS_WEBHOOK_SECRET ?? '', now = Date.now()): boolean {
+  if (!secret || !timestampHeader || !signatureHeader || !/^\d+$/.test(timestampHeader)) return false;
+  const timestamp = Number(timestampHeader);
+  if (!Number.isSafeInteger(timestamp) || Math.abs(Math.floor(now / 1000) - timestamp) > 300) return false;
+  const expected = createHmac('sha256', secret).update(timestampHeader + '.').update(rawBody).digest('hex');
+  const candidates = signatureHeader.split(',').map(part => part.trim()).filter(Boolean).flatMap(part => {
+    if (part.startsWith('v1=')) return [part.slice(3)];
+    if (/^[a-f0-9]{64}$/i.test(part)) return [part];
+    return [];
+  });
+  return candidates.some(candidate => {
+    if (!/^[a-f0-9]{64}$/i.test(candidate)) return false;
+    const actual = Buffer.from(candidate, 'hex');
+    const wanted = Buffer.from(expected, 'hex');
+    return actual.length === wanted.length && timingSafeEqual(actual, wanted);
+  });
 }
 
 export function isPaymentMatch(order: { reference: string; amountMinor: number; currency: string }, verified: VerifiedOrder): boolean {
