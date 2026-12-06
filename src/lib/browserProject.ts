@@ -125,7 +125,7 @@ export const BrowserProjectSchema = z.object({
     tabs: z.array(z.object({ id: z.string().trim().min(1).max(80), sceneId: z.string().trim().min(1).max(80), title: z.string().trim().min(1).max(120), groupId: z.string().trim().min(1).max(80).optional(), incognito: z.boolean().optional() })).max(20).default([]),
     tabGroups: z.array(z.object({ id: z.string().trim().min(1).max(80), title: z.string().trim().min(1).max(60), color: z.enum(['grey','blue','red','yellow','green','pink','purple','cyan']).default('grey') })).max(20).default([]),
     activeTabId: z.string().optional(),
-    searchSuggestions: z.array(z.string().trim().min(1).max(300)).max(50).default([]),
+    searchSuggestions: z.array(z.string().max(300)).max(50).default([]),
   }),
   scenes: z.array(BrowserSceneSchema).min(1).max(50),
 }).superRefine((project, context) => {
