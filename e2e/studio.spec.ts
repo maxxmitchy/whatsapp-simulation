@@ -1872,6 +1872,19 @@ test('lists browser simulations separately and opens the selected dashboard proj
 
 
 
+
+test('opens an Incognito scene from the Chrome New Tab action', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: /Incognito/ }).click();
+  await expect(page.getByRole('heading', { name: "You've gone incognito" })).toBeVisible();
+  await expect(page.getByText(/Your activity might still be visible/)).toBeVisible();
+  await page.getByRole('button', { name: 'Back to New Tab' }).click();
+  await expect(page.getByRole('textbox', { name: 'Search Google or type URL' })).toBeVisible();
+});
+
 test('submits a search directly from the Chrome New Tab address field', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /New project/ }).click();
