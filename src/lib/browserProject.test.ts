@@ -16,6 +16,39 @@ test('creates a valid Chrome mobile new-tab project', () => {
   assert.equal(project.scenes[0].type, 'new-tab');
 });
 
+test('validates timed scene scrolling and preserves legacy scenes without scroll settings', () => {
+  const project = createDefaultBrowserProject('timed-scrolling');
+  const legacyScene = project.scenes[0];
+  assert.equal(BrowserProjectSchema.safeParse(project).success, true);
+  assert.equal('scrollBehavior' in legacyScene, false);
+
+  project.scenes.push({
+    id: 'scroll-results',
+    type: 'search-results',
+    title: 'Scrollable search results',
+    durationMs: 12_000,
+    scrollBehavior: { enabled: true, durationMs: 10_000, onEnd: 'load-more' },
+    actions: [],
+    content: {
+      type: 'search-results',
+      query: 'test query',
+      activeCategory: 'All',
+      aiOverview: { enabled: false, answer: '', expanded: false, sources: [] },
+      results: [],
+      sections: [],
+    },
+  });
+  assert.equal(BrowserProjectSchema.safeParse(project).success, true);
+
+  const invalidProject = {
+    ...project,
+    scenes: project.scenes.map(scene => scene.id === 'scroll-results'
+      ? { ...scene, scrollBehavior: { enabled: true, durationMs: 500, onEnd: 'load-more' } }
+      : scene),
+  };
+  assert.equal(BrowserProjectSchema.safeParse(invalidProject).success, false);
+});
+
 test('validates editable search results and AI Overview content', () => {
   const project = createDefaultBrowserProject('browser-project-2');
   project.scenes.push({
