@@ -149,7 +149,10 @@ export default function App() {
   const [storageKey, setStorageKey] = useState(LOCAL_PROJECTS_KEY);
   const [activeId, setActiveId] = useState('');
   const [view, setView] = useState<View>(() => readWorkspaceRoute().view);
-  const [editorTab, setEditorTab] = useState<'messages' | 'people' | 'chat-list' | 'media' | 'export'>('messages');
+  const [editorTab, setEditorTab] = useState<'messages' | 'people' | 'chat-list' | 'media' | 'export'>(() => {
+    const panel = new URLSearchParams(window.location.search).get('panel');
+    return panel === 'people' || panel === 'chat-list' || panel === 'media' || panel === 'export' ? panel : 'messages';
+  });
   const [mobileEditorTabOpen, setMobileEditorTabOpen] = useState(false);
   const openEditorTab = (tab: typeof editorTab) => { setEditorTab(tab); setMobileEditorTabOpen(typeof window !== 'undefined' && window.matchMedia('(max-width: 650px)').matches); };
   useEffect(() => {
@@ -163,7 +166,7 @@ export default function App() {
   const [modal, setModal] = useState<'create' | 'ai' | 'status' | null>(null);
   const [choice, setChoice] = useState<'blank' | 'template' | 'ai' | 'import' | 'browser'>('blank');
   const [templateKey, setTemplateKey] = useState(Object.keys(TEMPLATES)[0] ?? '');
-  const [selectedId, setSelectedId] = useState('demo-1');
+  const [selectedId, setSelectedId] = useState(() => new URLSearchParams(window.location.search).get('message') || 'demo-1');
   const [search, setSearch] = useState('');
   const [projectMenuId, setProjectMenuId] = useState<string | null>(null);
   const [toast, setToast] = useState('');
@@ -1803,6 +1806,17 @@ export default function App() {
   };
 
   useEffect(() => {
+    if (!hydrated || view !== 'editor' || !activeId) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('view', 'editor');
+    url.searchParams.set('project', activeId);
+    url.searchParams.set('panel', editorTab);
+    if (selectedId) url.searchParams.set('message', selectedId);
+    else url.searchParams.delete('message');
+    window.history.replaceState({ workspace: true }, '', url);
+  }, [hydrated, view, activeId, editorTab, selectedId]);
+
+  useEffect(() => {
     const restoreRoute = () => {
       const route = readWorkspaceRoute();
       setView(route.view);
@@ -1812,7 +1826,8 @@ export default function App() {
         if (project) {
           setActiveId(project.id);
           chat.setFullState(project.state);
-          setSelectedId(project.state.messages[0]?.id ?? '');
+          const requestedMessageId = new URLSearchParams(window.location.search).get('message');
+          setSelectedId(project.state.messages.some(message => message.id === requestedMessageId) ? requestedMessageId! : project.state.messages[0]?.id ?? '');
           setVisibleCount(project.state.messages.length);
           setPlaying(false);
           setPhoneScreen('chat');
