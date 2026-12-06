@@ -1953,7 +1953,7 @@ test('opens Chrome tabs, creates tab groups and runs overflow menu actions', asy
   await switcher.getByRole('button', { name: 'New group' }).click();
   await expect(switcher.getByRole('textbox', { name: 'Group name New group' })).toHaveValue('New group');
   await switcher.getByRole('textbox', { name: 'Group name New group' }).fill('Research');
-  await switcher.getByRole('button', { name: 'New tab' }).click();
+  await switcher.getByRole('button', { name: 'Create new tab' }).click();
   await expect(switcher.getByText('2 tabs')).toBeVisible();
   await expect(switcher.getByRole('textbox', { name: 'Group name Research' })).toHaveValue('Research');
 
