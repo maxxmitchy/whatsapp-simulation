@@ -1753,3 +1753,27 @@ test('keeps the WhatsApp chat list compact and visually balanced on mobile', asy
   expect(await time.evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBeLessThanOrEqual(11);
   expect(await navIcon.evaluate(element => parseFloat(getComputedStyle(element).width))).toBeLessThanOrEqual(21);
 });
+
+
+test('lets users react directly to an incoming message inside the simulated chat', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: /Add a message/ }).click();
+  await page.getByLabel('MESSAGE TEXT').fill('Thanks for checking in!');
+  await page.getByLabel('SENDER').selectOption('B');
+
+  await page.getByRole('button', { name: 'Back to chats', exact: true }).click();
+  const chatRow = page.locator('.phone .wa-chat-row').first();
+  await expect(chatRow).toBeVisible();
+  await chatRow.click();
+  const reactAction = page.getByRole('button', { name: 'React to message' });
+  await expect(reactAction).toBeVisible();
+  await reactAction.click();
+  const picker = page.getByRole('group', { name: 'Choose a reaction' });
+  await expect(picker).toBeVisible();
+  await picker.getByRole('button', { name: 'React with 😂' }).click();
+  await expect(page.locator('.phone .chat-bubble.theirs .chat-reaction')).toContainText('😂');
+  await expect(page.getByRole('button', { name: 'Change message reaction' })).toBeVisible();
+});
