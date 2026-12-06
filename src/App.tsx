@@ -1020,7 +1020,7 @@ export default function App() {
     chat.updateConfig({ chatListEntries: chatListEntries.map(entry => {
       if (entry.id !== activePhoneChatId) return entry;
       const messages = (entry.messages ?? []).map(message => message.id === messageId ? { ...message, audioPlayed: true, isRead: true } : message);
-      return { ...entry, messages, unreadCount: messages.filter(message => message.sender === 'B' && !message.isRead).length };
+      return { ...entry, messages };
     }) });
   };
   const sendPhoneVoiceNote = async (blob: Blob, durationSeconds: number, recordedWaveform: number[]) => {
