@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   BrowserProjectSchema,
   createDefaultBrowserProject,
-  parseBrowserProjects,
+  parseBrowserProjects,\n  mergeBrowserProjects,
 } from './browserProject';
 
 test('creates a valid Chrome mobile new-tab project', () => {
@@ -94,4 +94,24 @@ test('handles empty, malformed and non-array browser project storage', () => {
   assert.deepEqual(parseBrowserProjects(null), { projects: [], skipped: false });
   assert.deepEqual(parseBrowserProjects('{broken'), { projects: [], skipped: true });
   assert.deepEqual(parseBrowserProjects('{}'), { projects: [], skipped: true });
+});
+
+
+test('merges browser projects by newest update and marks only local-newer records for upload', () => {
+  const localNewer = createDefaultBrowserProject('shared', new Date('2026-12-06T10:00:00.000Z'));
+  const localOnly = createDefaultBrowserProject('local-only', new Date('2026-12-06T09:00:00.000Z'));
+  const cloudOlder = { ...createDefaultBrowserProject('shared', new Date('2026-12-05T10:00:00.000Z')), title: 'Cloud older' };
+  const cloudOnly = createDefaultBrowserProject('cloud-only', new Date('2026-12-04T10:00:00.000Z'));
+  const result = mergeBrowserProjects([localNewer, localOnly], [cloudOlder, cloudOnly]);
+  assert.equal(result.projects.length, 3);
+  assert.equal(result.projects[0].title, localNewer.title);
+  assert.deepEqual(result.pending.map(project => project.id).sort(), ['local-only', 'shared']);
+});
+
+test('does not upload an unchanged or newer cloud browser project', () => {
+  const local = createDefaultBrowserProject('same', new Date('2026-12-05T10:00:00.000Z'));
+  const cloud = { ...local, title: 'Cloud latest', updatedAt: '2026-12-06T10:00:00.000Z' };
+  const result = mergeBrowserProjects([local], [cloud]);
+  assert.equal(result.projects[0].title, 'Cloud latest');
+  assert.equal(result.pending.length, 0);
 });
