@@ -13,6 +13,9 @@ export type TimelineEntry = {
   holdMs: number;
   sceneBreakAfter: boolean;
   sceneTransitionMs: number;
+  reactionPickerAtMs?: number;
+  reactionSelectedAtMs?: number;
+  reactionVisibleAtMs?: number;
 };
 
 /** Resolve the single message hold duration used by preview and export. */
@@ -42,6 +45,19 @@ export function buildConversationTimeline(
       startMs: cursor,
       endMs: cursor + holdMs,
       holdMs,
+      ...((message.reaction && (message.sender !== 'A' || message.senderId)) ? (() => {
+        const visibleOffset = Math.min(
+          holdMs,
+          Math.max(300, Math.min(message.reactionDelayMs ?? 900, holdMs)),
+        );
+        const pickerOffset = Math.max(0, visibleOffset - 500);
+        const selectedOffset = Math.max(pickerOffset, visibleOffset - 180);
+        return {
+          reactionPickerAtMs: cursor + pickerOffset,
+          reactionSelectedAtMs: cursor + selectedOffset,
+          reactionVisibleAtMs: cursor + visibleOffset,
+        };
+      })() : {}),
       sceneBreakAfter: Boolean(message.sceneBreakAfter),
       sceneTransitionMs: Math.min(
         MAX_SCENE_TRANSITION_MS,
