@@ -1717,7 +1717,7 @@ test('records reactions only on received messages and replays picker, selection 
     element.dispatchEvent(new Event('input', { bubbles: true }));
     element.dispatchEvent(new Event('change', { bubbles: true }));
   });
-  await page.getByLabel('REACTION TIMING · 0.9s AFTER MESSAGE').isVisible();
+  await expect(page.locator('#reaction-delay')).toBeVisible();
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
   const picker = page.locator('.phone .chat-reaction-picker');
   await expect(picker).toBeVisible({ timeout: 8_000 });
