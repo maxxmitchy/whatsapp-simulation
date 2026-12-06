@@ -110,6 +110,7 @@ export const ChatStateSchema = z.object({
     chatListScrollable: z.boolean().optional(),
     chatListPreview: z.string().max(160).optional(),
     currentChatArchived: z.boolean().optional(),
+    currentChatUnreadCount: z.number().int().min(0).max(999).optional(),
     chatListEntries: z.array(chatListEntrySchema).max(11).optional(),
     background: z.string().max(500).optional(),
     backgroundImage: z.string().max(2_000_000).optional(),
