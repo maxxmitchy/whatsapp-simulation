@@ -41,7 +41,7 @@ function newScene(type: BrowserScene['type'], title: string): BrowserScene {
   return { ...base, type: 'new-tab', content: { type: 'new-tab', shortcuts: [{ id: uid(), title: 'Add new', url: '' }], discover: [] } };
 }
 
-export default function BrowserStudio() {
+export default function BrowserStudio({ initialProjectId = '' }: { initialProjectId?: string }) {
   const [projects, setProjects] = useState<BrowserProject[]>([]);
   const [projectId, setProjectId] = useState('');
   const [activeSceneId, setActiveSceneId] = useState('');
@@ -90,13 +90,23 @@ export default function BrowserStudio() {
       }
       if (cancelled) return;
       setProjects(merged);
-      setProjectId(merged[0].id);
-      setActiveSceneId(merged[0].scenes[0].id);
+      const selected = merged.find(item => item.id === initialProjectId) ?? merged[0];
+      setProjectId(selected.id);
+      setActiveSceneId(selected.scenes[0].id);
       setCloudReady(true);
     };
     void initialise();
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    if (!initialProjectId || !cloudReady) return;
+    const selected = projects.find(item => item.id === initialProjectId);
+    if (!selected) return;
+    setProjectId(selected.id);
+    setActiveSceneId(selected.scenes[0].id);
+    setTab('scenes');
+  }, [initialProjectId, cloudReady, projects]);
 
   useEffect(() => {
     if (!projects.length || !cloudReady) return;
