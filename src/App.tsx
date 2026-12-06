@@ -22,6 +22,24 @@ import './studio.css';
 
 type Project = ProjectRecord;
 type View = 'overview' | 'projects' | 'assets' | 'billing' | 'editor' | 'browser-editor';
+
+const VALID_VIEWS: View[] = ['overview', 'projects', 'assets', 'billing', 'editor', 'browser-editor'];
+function readWorkspaceRoute(): { view: View; projectId: string } {
+  if (typeof window === 'undefined') return { view: 'overview', projectId: '' };
+  const params = new URLSearchParams(window.location.search);
+  const candidate = params.get('view') as View | null;
+  const view = candidate && VALID_VIEWS.includes(candidate) ? candidate : 'overview';
+  return { view, projectId: params.get('project') ?? '' };
+}
+function writeWorkspaceRoute(view: View, projectId = '', mode: 'push' | 'replace' = 'push') {
+  const url = new URL(window.location.href);
+  url.pathname = '/';
+  url.search = '';
+  if (view !== 'overview') url.searchParams.set('view', view);
+  if (projectId) url.searchParams.set('project', projectId);
+  if (mode === 'push') window.history.pushState({ workspace: true }, '', url);
+  else window.history.replaceState({ workspace: true }, '', url);
+}
 const demoState: ChatState = {
   config: { personA: { name: 'Alex Morgan', avatar: 'A', avatarColor: '#d8e9dc', voiceName: 'Zephyr' }, personB: { name: 'Jamie Lee', avatar: 'J', avatarColor: '#e8e0f7', voiceName: 'Kore' }, background: '#edf2ed', platform: 'whatsapp', wpm: 180, speedMultiplier: 1, soundEnabled: true, ttsEnabled: false, bubbleOpacity: .9, isBackgroundVideoActive: false },
   messages: [
@@ -125,12 +143,12 @@ export default function App() {
   const chat = useChat();
   const [projects, setProjects] = useState<Project[]>([]);
   const [browserProjects, setBrowserProjects] = useState<BrowserProject[]>([]);
-  const [browserInitialProjectId, setBrowserInitialProjectId] = useState('');
+  const [browserInitialProjectId, setBrowserInitialProjectId] = useState(() => readWorkspaceRoute().view === 'browser-editor' ? readWorkspaceRoute().projectId : '');
   const [browserProjectMenuId, setBrowserProjectMenuId] = useState<string | null>(null);
   const [localWorkspaceProjects, setLocalWorkspaceProjects] = useState<Project[]>([]);
   const [storageKey, setStorageKey] = useState(LOCAL_PROJECTS_KEY);
   const [activeId, setActiveId] = useState('');
-  const [view, setView] = useState<View>('overview');
+  const [view, setView] = useState<View>(() => readWorkspaceRoute().view);
   const [editorTab, setEditorTab] = useState<'messages' | 'people' | 'chat-list' | 'media' | 'export'>('messages');
   const [mobileEditorTabOpen, setMobileEditorTabOpen] = useState(false);
   const openEditorTab = (tab: typeof editorTab) => { setEditorTab(tab); setMobileEditorTabOpen(typeof window !== 'undefined' && window.matchMedia('(max-width: 650px)').matches); };
@@ -246,7 +264,7 @@ export default function App() {
     if (window.location.pathname === '/billing/return') {
       const reference = new URLSearchParams(window.location.search).get('reference') ?? '';
       if (/^CS-[A-F0-9]{32}$/.test(reference)) setBillingReference(reference);
-      setView('billing');
+      navigate('billing');
       window.history.replaceState({}, '', '/');
     }
   }, []);
@@ -843,8 +861,7 @@ export default function App() {
   const openBrowserProject = (project: BrowserProject) => {
     setBrowserInitialProjectId(project.id);
     setBrowserProjectMenuId(null);
-    setView('browser-editor');
-    setMobileNav(false);
+    navigate('browser-editor', project.id);
   };
   const removeBrowserProject = async (project: BrowserProject) => {
     if (!window.confirm('Delete "' + project.title + '"? This cannot be undone.')) return;
@@ -865,7 +882,7 @@ export default function App() {
   const openProject = (project: Project) => {
     setActivePhoneChatId('current');
     setActiveId(project.id); chat.setFullState(project.state); setSelectedId(project.state.messages[0]?.id ?? '');
-    setVisibleCount(project.state.messages.length); setPlaying(false); setPhoneScreen('chat'); setView('editor');
+    setVisibleCount(project.state.messages.length); setPlaying(false); setPhoneScreen('chat'); navigate('editor', project.id);
   };
 
   const duplicateProject = (project: Project) => {
@@ -911,7 +928,7 @@ export default function App() {
         setSelectedId('');
         setVisibleCount(0);
         setPlaying(false);
-        setView('overview');
+        navigate('overview');
       }
     }
     notify('Project deleted');
@@ -937,7 +954,7 @@ export default function App() {
     };
     setProjects(current => [project, ...current]); setActivePhoneChatId('current'); setActiveId(id); chat.setFullState(state);
     setSelectedId(state.messages[0]?.id ?? '');
-    setVisibleCount(state.messages.length); setPlaying(false); setPhoneScreen('chat'); setModal(null); setView('editor');
+    setVisibleCount(state.messages.length); setPlaying(false); setPhoneScreen('chat'); setModal(null); navigate('editor', id);
     notify(templateName ? 'Template added to your projects' : 'New project created');
   };
   const addMessage = () => {
@@ -1651,13 +1668,13 @@ export default function App() {
       const parsed: ChatState = validation.data;
       const project = { id: uid(), title: (file.name.replace(/\.json$/i, '') || 'Imported project').slice(0, 120), state: parsed, updatedAt: new Date().toISOString() };
       setProjects(current => [project, ...current]); setActiveId(project.id); chat.setFullState(parsed);
-      setSelectedId(parsed.messages[0]?.id ?? ''); setVisibleCount(parsed.messages.length); setView('editor'); notify('Project imported');
+      setSelectedId(parsed.messages[0]?.id ?? ''); setVisibleCount(parsed.messages.length); navigate('editor', id); notify('Project imported');
     } catch (error) { notify(error instanceof Error ? error.message : 'Could not import project'); }
   };
   const startCreate = () => {
     if (choice === 'import') { setModal(null); importRef.current?.click(); }
     else if (choice === 'ai') setModal('ai');
-    else if (choice === 'browser') { setModal(null); setView('browser-editor'); }
+    else if (choice === 'browser') { setModal(null); navigate('browser-editor'); }
     else if (choice === 'template') {
       const template = TEMPLATES[templateKey];
       if (!template) { notify('Choose a starter template first.'); return; }
@@ -1690,7 +1707,7 @@ export default function App() {
       setSelectedId(state.messages[0]?.id ?? '');
       setVisibleCount(state.messages.length);
       setPlaying(false);
-      setView('editor');
+      navigate('editor', activeId);
       setModal(null);
       setPrompt('');
       notify('AI draft created. Review and refine it before sharing.');
@@ -1774,7 +1791,26 @@ export default function App() {
     } finally { setBillingBusy(false); }
   };
 
-  const navigate = (next: View) => { setView(next); setMobileNav(false); };
+  const navigate = (next: View, projectId = '') => {
+    setView(next);
+    if (next === 'browser-editor') setBrowserInitialProjectId(projectId);
+    writeWorkspaceRoute(next, projectId);
+    setMobileNav(false);
+  };
+
+  useEffect(() => {
+    const restoreRoute = () => {
+      const route = readWorkspaceRoute();
+      setView(route.view);
+      if (route.view === 'browser-editor') setBrowserInitialProjectId(route.projectId);
+      if (route.view === 'editor' && route.projectId) {
+        const project = projects.find(item => item.id === route.projectId);
+        if (project) openProject(project);
+      }
+    };
+    window.addEventListener('popstate', restoreRoute);
+    return () => window.removeEventListener('popstate', restoreRoute);
+  }, [projects]);
   const title = active?.title ?? 'Untitled conversation';
   const shown = chat.state.messages.slice(0, visibleCount);
   const formatCallDuration = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -1821,7 +1857,7 @@ export default function App() {
       </nav></div>
       <div className="nav-group"><div className="nav-label">Studio</div><nav className="nav">
         <button className={view === 'assets' ? 'active' : ''} onClick={() => navigate('assets')}><ImagePlus size={17}/><span className="nav-text">Asset library</span><span className="nav-count">{libraryAssets.length}</span></button>
-        <button className={view === 'browser-editor' ? 'active' : ''} onClick={() => setView('browser-editor')}><Search size={17}/><span className="nav-text">Google Search</span></button>
+        <button className={view === 'browser-editor' ? 'active' : ''} onClick={() => navigate('browser-editor')}><Search size={17}/><span className="nav-text">Google Search</span></button>
          <button onClick={() => { setChoice('ai'); setModal('create'); }}><Sparkles size={17}/><span className="nav-text">AI assistant</span></button>
         <button className={view === 'billing' ? 'active' : ''} onClick={() => navigate('billing')}><Settings2 size={17}/><span className="nav-text">Plans & credits</span></button>
       </nav></div>
