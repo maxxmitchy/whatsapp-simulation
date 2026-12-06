@@ -153,7 +153,11 @@ export function createDefaultBrowserProject(id: string, now = new Date()): Brows
       actions: [],
       content: {
         type: 'new-tab',
-        shortcuts: [{ id: 'shortcut-add', title: 'Add new', url: '' }],
+        shortcuts: [
+          { id: 'shortcut-youtube', title: 'YouTube', url: 'https://youtube.com' },
+          { id: 'shortcut-maps', title: 'Maps', url: 'https://maps.google.com' },
+          { id: 'shortcut-gmail', title: 'Gmail', url: 'https://mail.google.com' },
+        ],
         discover: [{
           id: 'discover-featured',
           publisher: 'DiscussingFilm',
