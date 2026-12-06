@@ -138,16 +138,11 @@ export const BrowserProjectSchema = z.object({
       context.addIssue({ code: 'custom', path: ['scenes', index, 'actions', actionIndex, 'destinationSceneId'], message: 'Navigation actions must reference an existing scene.' });
     }
   }));
-  const tabIds = new Set<string>();
   const groupIds = new Set(project.config.tabGroups.map(group => group.id));
   project.config.tabs.forEach((tab, index) => {
-    if (tabIds.has(tab.id)) context.addIssue({ code: 'custom', path: ['config', 'tabs', index, 'id'], message: 'Tab IDs must be unique.' });
-    tabIds.add(tab.id);
     if (!sceneIds.has(tab.sceneId)) context.addIssue({ code: 'custom', path: ['config', 'tabs', index, 'sceneId'], message: 'Tabs must reference an existing scene.' });
     if (tab.groupId && !groupIds.has(tab.groupId)) context.addIssue({ code: 'custom', path: ['config', 'tabs', index, 'groupId'], message: 'Tabs must reference an existing tab group.' });
   });
-  if (project.config.activeTabId && !tabIds.has(project.config.activeTabId)) context.addIssue({ code: 'custom', path: ['config', 'activeTabId'], message: 'The active tab must reference an existing tab.' });
-  if (new Set(project.config.tabGroups.map(group => group.id)).size !== project.config.tabGroups.length) context.addIssue({ code: 'custom', path: ['config', 'tabGroups'], message: 'Tab group IDs must be unique.' });
 });
 
 export type BrowserProject = z.infer<typeof BrowserProjectSchema>;
