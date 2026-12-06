@@ -129,7 +129,6 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const [cloudReady, setCloudReady] = useState(false);
   const [syncState, setSyncState] = useState<'local' | 'syncing' | 'saved' | 'error'>('local');
   const [cloudSyncBlocked, setCloudSyncBlocked] = useState(false);
-  const appliedInitialProjectId = useRef('');
 
   useEffect(() => {
     let cancelled = false;
@@ -181,16 +180,6 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     void initialise();
     return () => { cancelled = true; };
   }, []);
-
-  useEffect(() => {
-    if (!initialProjectId || !cloudReady || appliedInitialProjectId.current === initialProjectId) return;
-    const selected = projects.find(item => item.id === initialProjectId);
-    if (!selected) return;
-    appliedInitialProjectId.current = initialProjectId;
-    setProjectId(selected.id);
-    setActiveSceneId(selected.scenes[0].id);
-    setTab('scenes');
-  }, [initialProjectId, cloudReady, projects]);
 
   useEffect(() => {
     if (!projects.length || !cloudReady) return;
