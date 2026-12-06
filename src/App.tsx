@@ -7,7 +7,6 @@ import { extractAudioWaveform } from './lib/audioWaveform';
 import VoiceNoteBubble, { unlockVoiceNoteAudio } from './components/VoiceNoteBubble';
 const LazyVoiceRecorderControl = lazy(() => import('./components/VoiceRecorderControl'));
 import type { CallRecord, ChatState, Message, StatusUpdate } from './types';
-import { ChatStateSchema } from './lib/projectSchema';
 import type { BrowserProject } from './lib/browserProject';
 import { accountProjectsKey, LEGACY_PROJECTS_KEY, LOCAL_PROJECTS_KEY, mergeProjectRecords, parseProjectRecords, type ProjectRecord } from './lib/projectStorage';
 import { buildConversationTimeline, buildMessageAudioSchedule } from './lib/timeline';
@@ -1670,6 +1669,7 @@ export default function App() {
   const importProject = async (file?: File) => {
     if (!file) return;
     try {
+      const { ChatStateSchema } = await import('./lib/projectSchema');
       if (file.size > 2 * 1024 * 1024) throw new Error('Project file exceeds the 2 MB limit');
       const raw: unknown = JSON.parse(await file.text());
       const validation = ChatStateSchema.safeParse(raw);

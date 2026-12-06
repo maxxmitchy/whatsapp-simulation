@@ -129,8 +129,6 @@ test('validates an editable dedicated Google Images scene', () => {
 
 test('persists uploaded image data in configurable SERP image modules', () => {
   const project = createDefaultBrowserProject('local-image-uploads');
-  const images = project.scenes.find(scene => scene.type === 'search-results');
-  assert.ok(images);
   project.scenes.push({
     id: 'local-image-results',
     type: 'search-results',

@@ -331,8 +331,10 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   useEffect(() => {
     if (!firebaseSession || !projects.length) return;
     const ownerPrefix = 'users/' + firebaseSession.uid + '/';
-    const keys = [...new Set(projects.flatMap(item => collectPrivateAssetKeys(item, ownerPrefix)))];
-    const missing = keys.filter(key => !assetUrls[key]);
+    const keys: string[] = [];
+    projects.forEach(item => collectPrivateAssetKeys(item, ownerPrefix).forEach(key => keys.push(key)));
+    const uniqueKeys: string[] = Array.from(new Set<string>(keys));
+    const missing: string[] = uniqueKeys.filter((key: string) => !assetUrls[key]);
     if (!missing.length) return;
     let cancelled = false;
     Promise.all(missing.map(async key => [key, await getR2DownloadUrl(key, firebaseSession)] as const))
