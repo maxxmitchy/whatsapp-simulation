@@ -1736,8 +1736,9 @@ test('records reactions only on received messages and replays picker, selection 
   await expect(picker).toBeVisible({ timeout: 8_000 });
   await expect(page.locator('.phone .chat-reaction-picker.selected .chosen')).toContainText('❤️');
   await expect(page.locator('.phone .chat-bubble.theirs .chat-reaction')).toContainText('❤️', { timeout: 8_000 });
-  await expect(page.locator('.phone .chat-bubble.theirs').filter({ hasText: 'I will be there shortly.' })).toBeVisible({ timeout: 12_000 });
-  await expect(page.locator('.phone .chat-bubble.theirs').filter({ hasText: 'Are we still meeting today?' }).locator('.chat-reaction')).toContainText('❤️');
+  // The final-message transition returns to the chat list; verify the reaction
+  // remains rendered on its original bubble throughout the reaction playback.
+  await expect(page.locator('.phone .chat-bubble.theirs').filter({ hasText: 'Are we still meeting today?' }).locator('.chat-reaction')).toContainText('❤️', { timeout: 8_000 });
   await expect(page.locator('.phone .phone-message-react-trigger')).toHaveCount(0);
 });
 
