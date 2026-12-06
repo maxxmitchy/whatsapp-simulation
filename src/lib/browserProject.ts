@@ -52,7 +52,7 @@ const sceneContentSchema = z.discriminatedUnion('type', [
       answer: z.string().max(10_000).default(''),
       expanded: z.boolean().default(false),
       sources: z.array(z.object({ name: z.string().max(120), url: z.string().max(2_000) })).max(20).default([]),
-    }).default({}),
+    }).default({ enabled: true, answer: '', expanded: false, sources: [] }),
     results: z.array(searchResultSchema).max(50).default([]),
   }),
   z.object({
