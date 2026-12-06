@@ -1722,3 +1722,34 @@ test('records reactions only on received messages and replays picker, selection 
   await expect(page.locator('.phone .chat-reaction-picker.selected .chosen')).toContainText('❤️');
   await expect(page.locator('.phone .chat-bubble.theirs .chat-reaction')).toContainText('❤️', { timeout: 8_000 });
 });
+
+
+test('keeps the WhatsApp chat list compact and visually balanced on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Back to chats', exact: true }).click();
+
+  const phone = page.locator('.phone');
+  const homeTitle = phone.locator('.wa-home-head > b');
+  const search = phone.locator('.wa-search');
+  const archived = phone.locator('.wa-archived-row');
+  const row = phone.locator('.wa-chat-row').first();
+  const avatar = row.locator('.wa-avatar');
+  const name = row.locator('.wa-chat-copy b');
+  const preview = row.locator('.wa-chat-copy small');
+  const time = row.locator('.wa-chat-meta small');
+  const navIcon = phone.locator('.wa-bottom-nav button svg').first();
+
+  await expect(row).toBeVisible();
+  expect(await homeTitle.evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBeLessThanOrEqual(23);
+  expect(await search.locator('svg').evaluate(element => parseFloat(getComputedStyle(element).width))).toBeLessThanOrEqual(20);
+  expect(await archived.locator('svg').evaluate(element => parseFloat(getComputedStyle(element).width))).toBeLessThanOrEqual(20);
+  expect(await avatar.evaluate(element => element.getBoundingClientRect().width)).toBeLessThanOrEqual(45);
+  expect(await name.evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBeLessThanOrEqual(14);
+  expect(await preview.evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBeLessThanOrEqual(12);
+  expect(await time.evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBeLessThanOrEqual(11);
+  expect(await navIcon.evaluate(element => parseFloat(getComputedStyle(element).width))).toBeLessThanOrEqual(21);
+});
