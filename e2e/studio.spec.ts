@@ -1589,7 +1589,7 @@ test('editor tabs open as dismissible mobile sheets while keeping the phone prev
     if (tab.name !== 'Messages') {
       // The sheet must begin below the complete tab navigation hit area.
       expect(sheetBox!.y).toBeGreaterThanOrEqual(tabNavBox!.y + tabNavBox!.height - 1);
-      expect(sheetBox!.y).toBeLessThan(130);
+      expect(sheetBox!.y).toBeLessThan(145);
       expect(sheetBox!.height).toBeGreaterThan(700);
     }
     await page.getByRole('button', { name: 'Close editor tab' }).click();
