@@ -1,6 +1,6 @@
 # Google Search Simulation — Implementation Plan
 
-**Status:** Phase 1 foundation implemented and CI-verified; remaining integration/refinement tasks are still open.  
+**Status:** Phase 1 foundation and unified dashboard integration are CI-verified. The first Phase 2 New Tab editing slice is implemented and CI-verified; screenshot matching and remaining browser controls are still open.  
 **Primary branch:** `main`  
 **Repository:** `maxxmitchy/whatsapp-simulation`  
 **Detailed user-approved plan:** `GOOGLE_SEARCH_SIMULATION_PLAN.md` in the conversation deliverables. This repository copy is the durable project checklist.
@@ -79,15 +79,18 @@ Reuse shared infrastructure for PNG, WebM, GIF and JSON. Support 9:16 mobile, 1:
 - [x] Browser project creation entry in the existing app.
 - [x] Verify TypeScript, unit tests, production build, asset budgets, credential scan, container health and CI.
 - [x] Complete browser project reload/save E2E test.
-- [ ] Review first implementation against supplied screenshots and refine layout.
-- [x] Add a dedicated owner-scoped Firestore collection for browser projects, separate from conversation `ChatState` documents.\n- [x] Restore the existing Firebase session in Browser Studio, reconcile local and cloud browser projects by update time, and debounce cloud autosaves.\n- [x] Add Firestore rules restricting browser-project reads/writes/deletes to the owning authenticated user.\n- [x] Integrate browser projects into the unified project dashboard, including separate project cards, open actions, account-scoped cloud loading and delete actions.
+- [ ] Review and refine the New Tab, overflow menu, Search homepage and results against the supplied screenshots.
+- [x] Add a dedicated owner-scoped Firestore collection for browser projects, separate from conversation `ChatState` documents.
+- [x] Restore the existing Firebase session in Browser Studio, reconcile local and cloud browser projects by update time, and debounce cloud autosaves.
+- [x] Add Firestore rules restricting browser-project reads/writes/deletes to the owning authenticated user.
+- [x] Integrate browser projects into the unified project dashboard, including separate project cards, open actions, account-scoped cloud loading and delete actions.
 
 ### Phase 2 — Chrome New Tab
-- [ ] High-fidelity New Tab page.
-- [ ] Search/address field and Lens affordance.
-- [ ] AI Mode and Incognito actions.
-- [ ] Editable shortcuts.
-- [ ] Discover feed editor/cards.
+- [ ] High-fidelity New Tab page and screenshot-level visual refinement.
+- [x] Editable search/address field, direct submission and Lens affordance.
+- [ ] Complete AI Mode and Incognito actions (AI Mode opens the search flow; Incognito remains a simulated placeholder).
+- [x] Editable shortcuts: add, rename, URL/icon, reorder and delete.
+- [x] Discover feed editor/cards: add, edit, remove, image, publisher, title, description, date, share and more-actions affordances.
 - [ ] Chrome overflow menu and menu actions.
 - [ ] Tab switcher and groups.
 
@@ -128,7 +131,7 @@ Reuse shared infrastructure for PNG, WebM, GIF and JSON. Support 9:16 mobile, 1:
 - AI Overview expand/collapse works.
 - Browser back/forward/reload and tabs work when implemented.
 - Scene timeline plays configured actions deterministically.
-- Projects survive reload and are isolated by account when cloud sync is added.
+- Projects survive reload, reconcile local and cloud revisions, and are isolated by authenticated account.
 - Exported media matches preview.
 - No horizontal overflow at 320, 360, 390, 430, 768 and desktop widths.
 - Existing conversation projects, media, billing, auth and exports do not regress.
@@ -146,7 +149,9 @@ Reuse shared infrastructure for PNG, WebM, GIF and JSON. Support 9:16 mobile, 1:
 ## Current implementation notes
 
 - The existing project model is conversation-shaped, so the browser domain is intentionally isolated.
-- Browser Studio retains its dedicated local browser-project store and now synchronizes through `users/{uid}/browserProjects/{projectId}` when an existing Firebase session is available. Cloud documents use a separate `projectType: browser` payload and are validated with `BrowserProjectSchema`; they are not written into the conversation `projects` collection. Local and cloud copies are reconciled by `updatedAt`, with local data winning only when newer. Firestore rules enforce owner-only access. The unified project dashboard integration and browser-project delete/account-wide actions remain open. This increment still requires CI and authenticated Firestore emulator verification before it can be considered complete.
+- Browser Studio retains its dedicated local browser-project store and synchronizes through `users/{uid}/browserProjects/{projectId}` when an existing Firebase session is available. Cloud documents use a separate `projectType: browser` payload validated with `BrowserProjectSchema`; they are not written into the conversation `projects` collection. Local and cloud copies are reconciled by `updatedAt`, with local data winning only when newer. Firestore rules enforce owner-only access. The unified dashboard lists browser projects separately, opens the selected project directly, and supports account-scoped cloud loading and deletion. The authenticated Firebase emulator suite passed in CI.
+- The New Tab editor now supports an editable address/search input, Lens affordance, creator-managed shortcuts (including ordering and optional icon URLs), and editable Discover cards. Search submission creates a results scene. AI Mode opens the search-home scene; Incognito and some Discover/Chrome controls are still simulated placeholders.
+- Latest verified implementation commit: `a84457c` (CI run #881).
 - The first full CI run with the browser feature passed as run #844 on commit `62edd6d`.
 - Initial preview supports a Chrome-style New Tab, a search-home scene, a results scene with editable AI Overview and first organic result, and an overflow menu. Several menu actions are placeholders for Phase 2.
 - Initial JSON backup is supported. Shared PNG/WebM/GIF export integration is not yet implemented.
