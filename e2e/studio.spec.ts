@@ -2088,6 +2088,8 @@ test('lets the creator control Chrome search history and live autocomplete indep
   await page.getByRole('textbox', { name: 'Search Google or type URL' }).click();
   const searchScreen = page.locator('.chrome-search-entry');
   await expect(searchScreen).toBeVisible();
+  await expect(page.locator('.browser-editor-tabs button.active')).toHaveText('Content');
+  await page.getByRole('button', { name: 'Scenes', exact: true }).click();
   await expect(page.locator('.browser-scene-row').filter({ hasText: 'Search History' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Content', exact: true }).click();
@@ -2156,8 +2158,10 @@ test('opens a dedicated search-history scene from the Chrome home search bar', a
   await page.getByRole('button', { name: /Google Search simulation/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('textbox', { name: 'Search Google or type URL' }).click();
-  await expect(page.locator('.browser-scene-row').filter({ hasText: 'Search History' })).toBeVisible();
   await expect(page.locator('.chrome-search-entry')).toBeVisible();
+  await expect(page.locator('.browser-editor-tabs button.active')).toHaveText('Content');
+  await page.getByRole('button', { name: 'Scenes', exact: true }).click();
+  await expect(page.locator('.browser-scene-row').filter({ hasText: 'Search History' })).toBeVisible();
   await page.getByRole('button', { name: 'Content', exact: true }).click();
   await page.getByRole('button', { name: 'Add history item' }).click();
   await page.getByRole('textbox', { name: 'Search history item 1' }).fill('population of South Korea');
@@ -2182,6 +2186,8 @@ test('switching scenes after opening search history updates the phone preview an
 
   await page.getByRole('textbox', { name: 'Search Google or type URL' }).click();
   await expect(page.locator('.chrome-search-entry')).toBeVisible();
+  await expect(page.locator('.browser-editor-tabs button.active')).toHaveText('Content');
+  await page.getByRole('button', { name: 'Scenes', exact: true }).click();
   await expect(page.locator('.browser-scene-row').filter({ hasText: 'Search History' })).toHaveCount(1);
 
   await page.getByRole('button', { name: 'Scenes', exact: true }).click();
@@ -2209,7 +2215,9 @@ test('reuses the existing Search History scene when the Chrome search bar is ope
   await page.locator('.browser-scene-row').filter({ hasText: 'Chrome New Tab' }).click();
   await page.getByRole('textbox', { name: 'Search Google or type URL' }).click();
 
-  await expect(page.locator('.browser-scene-row').filter({ hasText: 'Search History' })).toHaveCount(1);
   await expect(page.locator('.chrome-search-entry')).toBeVisible();
   await expect(page.locator('.browser-editor-tabs button.active')).toHaveText('Content');
+  await page.getByRole('button', { name: 'Scenes', exact: true }).click();
+  await expect(page.locator('.browser-scene-row').filter({ hasText: 'Search History' })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Content', exact: true }).click();
 });
