@@ -309,3 +309,6 @@ button,a,input,textarea,select{min-width:0}
 .chat-unread-presets button{min-width:31px;padding:6px 7px;border:1px solid #dce8e0;border-radius:7px;background:#fff;color:#53685b;font-size:10px;font-weight:700;cursor:pointer}
 .chat-unread-presets button.active{border-color:#13845e;background:#dff3e7;color:#087653}
 .chat-unread-badge-editor>small{display:block;margin-top:8px}
+
+/* WhatsApp message bubbles should size to their content, not fill the chat column. */
+.phone .chat-bubble{width:fit-content;max-width:82%;}
