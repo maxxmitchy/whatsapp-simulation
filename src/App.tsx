@@ -313,7 +313,7 @@ export default function App() {
       if (!cancelled) setBrowserProjects(parseBrowserProjects(localStorage.getItem(BROWSER_PROJECTS_KEY)).projects);
     });
     return () => { cancelled = true; };
-  }, [view]);
+  }, [view, firebaseSession]);
   useEffect(() => {
     if (!firebaseSession || view === 'browser-editor') return;
     let cancelled = false;
