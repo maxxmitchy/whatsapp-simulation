@@ -357,6 +357,19 @@ test('accepts bounded reaction timing and rejects invalid reaction delays', () =
 });
 
 
+test('accepts an independent unread badge override for the current chat', () => {
+  const accepted = ChatStateSchema.safeParse({
+    ...validProject,
+    config: { ...validProject.config, currentChatUnreadCount: 240 },
+  });
+  assert.equal(accepted.success, true);
+  const overLimit = ChatStateSchema.safeParse({
+    ...validProject,
+    config: { ...validProject.config, currentChatUnreadCount: 1_000 },
+  });
+  assert.equal(overLimit.success, false);
+});
+
 test('allows independent per-chat unread badge counts above the stored message count', () => {
   const chatEntry = {
     id: 'drug-store',
