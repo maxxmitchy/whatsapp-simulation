@@ -18,6 +18,10 @@ services:
         value: /etc/secrets/firebase-service-account.json
       - key: FIREBASE_WEB_API_KEY
         sync: false
+      - key: VITE_FIREBASE_API_KEY
+        sync: false
+      - key: VITE_FIREBASE_PROJECT_ID
+        value: conv-studio-prod-26
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL
