@@ -624,6 +624,10 @@ export default function App() {
       setTyping(false);
       setOutgoingDraft('');
       const finalMessage = chat.state.messages.at(-1);
+      const finalMessageHasReaction = Boolean(finalMessage?.reaction && (finalMessage.sender !== 'A' || finalMessage.senderId));
+      // Keep the final received message on screen until its reaction picker,
+      // selection and reveal have all played.
+      if (finalMessageHasReaction && reactionPlayback?.messageId === finalMessage?.id && reactionPlayback.stage !== 'reacted') return;
       // Leave the last voice note audible before completing the preview.
       const finish = () => {
         setPlaying(false);
@@ -731,7 +735,7 @@ export default function App() {
       if (draftInterval) window.clearInterval(draftInterval);
       if (sendTimer) window.clearTimeout(sendTimer);
     };
-  }, [playing, visibleCount, timeline, chat.state.messages, sceneTransitionFor, completedSceneTransitions, chat.state.config.groupMembers, personA.name, personB.name]);
+  }, [playing, visibleCount, timeline, chat.state.messages, sceneTransitionFor, completedSceneTransitions, chat.state.config.groupMembers, personA.name, personB.name, reactionPlayback]);
 
   useEffect(() => {
     if (!reactionPlayback || reactionPlayback.manual || reactionPlayback.stage === 'reacted') return;
