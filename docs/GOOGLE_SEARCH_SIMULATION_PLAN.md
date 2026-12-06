@@ -80,7 +80,7 @@ Reuse shared infrastructure for PNG, WebM, GIF and JSON. Support 9:16 mobile, 1:
 - [x] Verify TypeScript, unit tests, production build, asset budgets, credential scan, container health and CI.
 - [x] Complete browser project reload/save E2E test.
 - [ ] Review first implementation against supplied screenshots and refine layout.
-- [x] Add a dedicated owner-scoped Firestore collection for browser projects, separate from conversation `ChatState` documents.\n- [x] Restore the existing Firebase session in Browser Studio, reconcile local and cloud browser projects by update time, and debounce cloud autosaves.\n- [x] Add Firestore rules restricting browser-project reads/writes/deletes to the owning authenticated user.\n- [ ] Integrate browser projects into the unified project dashboard and account-wide project actions.
+- [x] Add a dedicated owner-scoped Firestore collection for browser projects, separate from conversation `ChatState` documents.\n- [x] Restore the existing Firebase session in Browser Studio, reconcile local and cloud browser projects by update time, and debounce cloud autosaves.\n- [x] Add Firestore rules restricting browser-project reads/writes/deletes to the owning authenticated user.\n- [x] Integrate browser projects into the unified project dashboard, including separate project cards, open actions, account-scoped cloud loading and delete actions.
 
 ### Phase 2 — Chrome New Tab
 - [ ] High-fidelity New Tab page.
