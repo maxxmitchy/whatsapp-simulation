@@ -1,5 +1,6 @@
 import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
+import { webhooks } from '@bachs/sdk';
 
 const planSchema = z.object({
   id: z.string().regex(/^[a-z0-9][a-z0-9_-]{1,39}$/),
@@ -120,22 +121,18 @@ export async function verifyBachsCheckout(checkoutId: string, fetcher: typeof fe
   };
 }
 
-export function verifyBachsWebhook(rawBody: string | Buffer, timestampHeader: string | undefined, signatureHeader: string | undefined, secret = process.env.BACHS_WEBHOOK_SECRET ?? '', now = Date.now()): boolean {
-  if (!secret || !timestampHeader || !signatureHeader || !/^\d+$/.test(timestampHeader)) return false;
-  const timestamp = Number(timestampHeader);
-  if (!Number.isSafeInteger(timestamp) || Math.abs(Math.floor(now / 1000) - timestamp) > 300) return false;
-  const expected = createHmac('sha256', secret).update(timestampHeader + '.').update(rawBody).digest('hex');
-  const candidates = signatureHeader.split(',').map(part => part.trim()).filter(Boolean).flatMap(part => {
-    if (part.startsWith('v1=')) return [part.slice(3)];
-    if (/^[a-f0-9]{64}$/i.test(part)) return [part];
-    return [];
-  });
-  return candidates.some(candidate => {
-    if (!/^[a-f0-9]{64}$/i.test(candidate)) return false;
-    const actual = Buffer.from(candidate, 'hex');
-    const wanted = Buffer.from(expected, 'hex');
-    return actual.length === wanted.length && timingSafeEqual(actual, wanted);
-  });
+export function verifyBachsWebhook(
+  rawBody: string | Buffer,
+  headers: Headers | Record<string, string | string[] | undefined>,
+  secret = process.env.BACHS_WEBHOOK_SECRET ?? '',
+): boolean {
+  if (!secret) return false;
+  try {
+    webhooks.constructEvent(rawBody, headers, secret);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function isPaymentMatch(order: { reference: string; amountMinor: number; currency: string }, verified: VerifiedOrder): boolean {
