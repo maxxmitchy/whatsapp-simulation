@@ -660,11 +660,12 @@ export default function ChatBuilder({ chat }: { chat: ReturnType<typeof useChat>
                   </div>
                 </div>
                 <div className="flex items-center gap-1">
-                  <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                    {['❤️', '👍', '😂', '😮', '😢', '🔥'].map(emoji => (
+                  {(msg.sender !== 'A' || Boolean(msg.senderId)) && <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                    {['❤️', '👍', '😂', '😮', '😢', '🙏'].map(emoji => (
                       <button
                         key={emoji}
-                        onClick={() => updateMessage(msg.id, { reaction: msg.reaction === emoji ? undefined : emoji })}
+                        aria-label={`React with ${emoji}`}
+                        onClick={() => updateMessage(msg.id, { reaction: msg.reaction === emoji ? undefined : emoji, reactionDelayMs: msg.reaction === emoji ? undefined : msg.reactionDelayMs ?? 900 })}
                         className={cn(
                           "p-1 hover:bg-zinc-200 rounded text-xs transition-colors",
                           msg.reaction === emoji && "bg-emerald-100 hover:bg-emerald-200"
@@ -673,7 +674,7 @@ export default function ChatBuilder({ chat }: { chat: ReturnType<typeof useChat>
                         {emoji}
                       </button>
                     ))}
-                  </div>
+                  </div>}
                   <Button variant="ghost" size="icon" className="h-8 w-8 opacity-0 group-hover:opacity-100 text-zinc-400 hover:text-red-500" onClick={() => removeMessage(msg.id)}>
                     <Trash2 className="w-4 h-4" />
                   </Button>
