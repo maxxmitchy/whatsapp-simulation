@@ -294,3 +294,18 @@ button,a,input,textarea,select{min-width:0}
 @keyframes chat-picker-in{from{opacity:0;transform:translateY(5px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)}}
 @keyframes chat-reaction-pop{0%{opacity:0;transform:scale(.35) translateY(5px)}70%{opacity:1;transform:scale(1.18)}100%{transform:scale(1)}}
 @media(prefers-reduced-motion:reduce){.chat-reaction,.chat-reaction-picker,.reaction-choice-row button{animation:none;transition:none}}
+
+
+/* Per-conversation unread badge controls in Chat list settings. */
+.chat-unread-badge-editor{margin:12px 0;padding:12px;border:1px solid #dce9e0;border-radius:12px;background:linear-gradient(135deg,#f7fbf8,#eef7f1)}
+.chat-unread-badge-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.chat-unread-badge-heading>div{display:grid;gap:3px}
+.chat-unread-badge-heading b{font-size:10px;letter-spacing:.55px;color:#3f5c4b}
+.chat-unread-badge-heading small,.chat-unread-badge-editor>small{font-size:9px;line-height:1.4;color:#78877d}
+.chat-unread-badge-preview{display:grid;place-items:center;min-width:31px;height:27px;padding:0 8px;border-radius:16px;background:#20a66a;color:white;font-size:12px;font-weight:800;font-variant-numeric:tabular-nums}
+.chat-unread-badge-controls{display:flex;align-items:center;gap:9px}
+.chat-unread-badge-controls>input{width:76px;min-height:35px;padding:6px 8px;border:1px solid #d6e2da;border-radius:8px;background:#fff;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.chat-unread-presets{display:flex;gap:5px;flex-wrap:wrap}
+.chat-unread-presets button{min-width:31px;padding:6px 7px;border:1px solid #dce8e0;border-radius:7px;background:#fff;color:#53685b;font-size:10px;font-weight:700;cursor:pointer}
+.chat-unread-presets button.active{border-color:#13845e;background:#dff3e7;color:#087653}
+.chat-unread-badge-editor>small{display:block;margin-top:8px}
