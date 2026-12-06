@@ -31,18 +31,21 @@
     overflow: hidden;
     background: #f5f7f5;
   }
+  /* Compact text actions instead of a tall row of pill buttons. */
   .editor-tabs {
     display: flex;
     flex: 0 0 auto;
-    gap: 6px;
+    align-items: center;
+    gap: 14px;
     width: 100%;
-    margin: 0 0 8px;
-    padding: 5px;
+    min-height: 27px;
+    margin: 0 0 6px;
+    padding: 0 2px;
     overflow-x: auto;
     overscroll-behavior-x: contain;
-    border: 1px solid #e5ebe6;
-    border-radius: 13px;
-    background: #fff;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
     scrollbar-width: none;
   }
   .editor-tabs::-webkit-scrollbar { display: none; }
@@ -50,21 +53,29 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 4px;
     flex: 0 0 auto;
-    min-height: 38px;
-    padding: 0 11px;
+    min-height: 27px;
+    padding: 2px 0;
     border: 0;
-    border-radius: 9px;
-    background: transparent;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    background: transparent !important;
+    box-shadow: none !important;
     color: #66736b;
-    font-size: 11px;
-    font-weight: 700;
+    font-size: 10px;
+    font-weight: 650;
     white-space: nowrap;
   }
+  .editor-tabs button:hover { color: #315c45; }
   .editor-tabs button.active {
-    background: #eaf4ed;
+    border-bottom-color: #176b4d;
     color: #176b4d;
+  }
+  .editor-tabs button:focus-visible {
+    outline: 2px solid #75b99a;
+    outline-offset: 3px;
+    border-radius: 2px;
   }
   .editor-layout {
     display: block !important;
