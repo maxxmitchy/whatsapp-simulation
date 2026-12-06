@@ -2163,3 +2163,13 @@ test('opens a dedicated search-history scene from the Chrome home search bar', a
   await page.getByRole('textbox', { name: 'Search history item 1' }).fill('population of South Korea');
   await expect(page.locator('.chrome-search-suggestion-text')).toContainText('population of South Korea');
 });
+
+test('returns to the Workspace overview directly from Google Search Studio', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Google Search/ }).first().click();
+  await expect(page.getByRole('heading', { name: /Bring your conversations to life/i })).toBeVisible();
+  await page.getByRole('button', { name: 'Open Google Search Studio' }).click();
+  await expect(page.getByText('GOOGLE SEARCH STUDIO')).toBeVisible();
+  await page.getByRole('button', { name: 'Back to Workspace overview' }).click();
+  await expect(page.getByRole('heading', { name: /Bring your conversations to life/i })).toBeVisible();
+});
