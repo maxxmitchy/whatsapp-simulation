@@ -1712,11 +1712,9 @@ test('records reactions only on received messages and replays picker, selection 
   await reactionEditor.getByRole('button', { name: 'React with ❤️' }).click();
   await expect(page.locator('.phone .chat-bubble.theirs .chat-reaction')).toContainText('❤️');
 
-  await page.locator('#message-delay').evaluate((element: HTMLInputElement) => {
-    element.value = '1000';
-    element.dispatchEvent(new Event('input', { bubbles: true }));
-    element.dispatchEvent(new Event('change', { bubbles: true }));
-  });
+  await page.locator('#message-delay').focus();
+  await page.locator('#message-delay').press('Home');
+  await expect(page.getByLabel(/MESSAGE DELAY · 1.0s/)).toBeVisible();
   await expect(page.locator('#reaction-delay')).toBeVisible();
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
   const picker = page.locator('.phone .chat-reaction-picker');
