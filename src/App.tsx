@@ -724,7 +724,7 @@ export default function App() {
       }, 250);
       const callTimer = window.setTimeout(() => {
         // End playback calls through the same visible red hang-up control the user can click.
-        document.querySelector<HTMLButtonElement>('.wa-call-end')?.click();
+        document.querySelector<HTMLButtonElement>('.wa-call-end')?.click()
       }, callDurationMs);
       return () => {
         window.clearInterval(elapsedTimer);
