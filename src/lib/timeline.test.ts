@@ -87,3 +87,21 @@ test('includes scene transition holds in later message and voice-note offsets', 
     { messageId: 'next-scene-audio', audioUrl: 'users/u/next-scene.webm', startMs: timeline[1].startMs },
   ]);
 });
+
+
+test('schedules incoming reaction picker, selection and reveal as ordered timeline events', () => {
+  const timeline = buildConversationTimeline([
+    { ...message('incoming-reacted', 3_000), sender: 'B', reaction: '❤️', reactionDelayMs: 1_200 },
+    { ...message('outgoing', 3_000), sender: 'A', reaction: '👍', reactionDelayMs: 900 },
+    { ...message('legacy-reaction', 1_000), sender: 'B', reaction: '😂' },
+  ]);
+  assert.deepEqual(
+    [timeline[0].reactionPickerAtMs, timeline[0].reactionSelectedAtMs, timeline[0].reactionVisibleAtMs],
+    [700, 1_020, 1_200],
+  );
+  assert.equal(timeline[1].reactionPickerAtMs, undefined);
+  assert.deepEqual(
+    [timeline[2].reactionPickerAtMs, timeline[2].reactionSelectedAtMs, timeline[2].reactionVisibleAtMs],
+    [3_000, 3_320, 3_500],
+  );
+});
