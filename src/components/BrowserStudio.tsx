@@ -311,7 +311,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     if (!clean) return;
     setChromeSearchOpen(false);
     const existing = project?.scenes.find(item => item.type === 'search-results' && item.content.type === 'search-results' && item.content.query === clean);
-    if (existing) { setActiveSceneId(existing.id); return; }
+    if (existing) { setActiveSceneId(existing.id); updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), config: { ...current.config, tabs: current.config.tabs.map(item => item.id === current.config.activeTabId ? { ...item, sceneId: existing.id, title: existing.title } : item) } })); setTab('scenes'); setChromeSearchOpen(false); return; }
     const next = newScene('search-results', 'Results: ' + clean);
     if (next.content.type === 'search-results') next.content.query = clean;
     navigateActiveTab(next);
@@ -332,7 +332,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const updateSearchSuggestion = (index: number, value: string) => updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), config: { ...current.config, searchSuggestions: current.config.searchSuggestions.map((item, itemIndex) => itemIndex === index ? value : item) } }));
   const removeSearchSuggestion = (index: number) => updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), config: { ...current.config, searchSuggestions: current.config.searchSuggestions.filter((_, itemIndex) => itemIndex !== index) } }));
   const selectSearchSuggestion = (value: string) => { setSearchDraft(value); submitSearch(value); };
-  const visibleSearchSuggestions = project.config.searchSuggestions.filter(item => !searchDraft.trim() || item.toLocaleLowerCase().includes(searchDraft.trim().toLocaleLowerCase()));
+  const visibleSearchSuggestions = project.config.searchSuggestions.filter(item => item.trim() && (!searchDraft.trim() || item.toLocaleLowerCase().includes(searchDraft.trim().toLocaleLowerCase())));
   const openChromePage = (page: ChromeUtilityPageName) => { setChromePage(page); setMenuOpen(false); setTabSwitcherOpen(false); };
   const currentPageUrl = scene.content.type === 'website' ? scene.content.url : scene.content.type === 'search-results' ? 'https://www.google.com/search?q=' + encodeURIComponent(scene.content.query) : 'https://www.google.com/';
   const saveCurrentBookmark = () => { const title = scene.title || 'New Tab'; setChromeBookmarks(current => current.some(item => item.url === currentPageUrl) ? current : [...current, { title, url: currentPageUrl }]); setToast('Bookmark saved: ' + title); };
@@ -382,7 +382,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         <aside className="browser-editor-panel">
           {tab === 'scenes' && <>
             <div className="browser-panel-heading"><div><h2>Scenes</h2><p>{project.scenes.length} scenes in this simulation</p></div><button className="browser-icon-button" aria-label="Add scene" onClick={() => addScene('search-results')}><Plus size={17}/></button></div>
-            <div className="browser-scene-list">{sortedScenes.map((item,index) => <button key={item.id} className={item.id === scene.id ? 'active' : ''} onClick={() => { setActiveSceneId(item.id); setPlaying(false); setSceneProgress(0); }}><span>{String(index + 1).padStart(2,'0')}</span><div><b>{item.title}</b><small>{item.type.replaceAll('-', ' ')}</small></div><span className="browser-scene-actions"><button type="button" aria-label={`Delete scene ${item.title}`} disabled={project.scenes.length <= 1} onClick={event => { event.stopPropagation(); removeScene(item.id); }}><Trash2 size={14}/></button></span></button>)}</div>
+            <div className="browser-scene-list">{sortedScenes.map((item,index) => <div key={item.id} role="button" tabIndex={0} className={item.id === scene.id ? 'browser-scene-row active' : 'browser-scene-row'} onClick={() => { setActiveSceneId(item.id); setPlaying(false); setSceneProgress(0); }} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setActiveSceneId(item.id); setPlaying(false); setSceneProgress(0); } }}><span>{String(index + 1).padStart(2,'0')}</span><div><b>{item.title}</b><small>{item.type.replaceAll('-', ' ')}</small></div><span className="browser-scene-actions"><button type="button" aria-label={`Delete scene ${item.title}`} disabled={project.scenes.length <= 1} onClick={event => { event.stopPropagation(); removeScene(item.id); }}><Trash2 size={14}/></button></span></div>)}</div>
             <div className="browser-add-scene"><label>ADD A SCENE</label>{(['new-tab','search-home','search-results','browser-menu','history','bookmarks','website'] as const).map(type => <button key={type} onClick={() => addScene(type)}><Plus size={13}/>{type.replaceAll('-', ' ')}</button>)}</div>
           </>}
           {tab === 'content' && <>
