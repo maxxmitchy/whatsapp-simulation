@@ -88,6 +88,7 @@ export interface ChatConfig {
   chatListScrollable?: boolean;
   chatListPreview?: string;
   currentChatArchived?: boolean;
+  currentChatUnreadCount?: number;
   chatListEntries?: ChatListEntry[];
   background?: string;
   backgroundImage?: string;
