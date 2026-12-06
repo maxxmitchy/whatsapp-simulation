@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  BrowserProjectSchema,
+  createDefaultBrowserProject,
+  parseBrowserProjects,
+} from './browserProject';
+
+test('creates a valid Chrome mobile new-tab project', () => {
+  const project = createDefaultBrowserProject('browser-project-1', new Date('2026-12-06T09:00:00.000Z'));
+  const parsed = BrowserProjectSchema.safeParse(project);
+  assert.equal(parsed.success, true);
+  assert.equal(project.type, 'browser');
+  assert.equal(project.config.device, 'mobile');
+  assert.equal(project.scenes[0].type, 'new-tab');
+});
+
+test('validates editable search results and AI Overview content', () => {
+  const project = createDefaultBrowserProject('browser-project-2');
+  project.scenes.push({
+    id: 'results',
+    type: 'search-results',
+    title: 'Search results',
+    durationMs: 8_000,
+    actions: [],
+    content: {
+      type: 'search-results',
+      query: 'population of South Korea',
+      activeCategory: 'All',
+      aiOverview: {
+        enabled: true,
+        answer: 'South Korea has a population of roughly 51.6 million.',
+        expanded: false,
+        sources: [{ name: 'Worldometer', url: 'https://www.worldometers.info/' }],
+      },
+      results: [{
+        id: 'result-1',
+        siteName: 'Worldometer',
+        url: 'https://www.worldometers.info/',
+        title: 'South Korea Population',
+        snippet: 'Population estimates and demographic data.',
+        sponsored: false,
+      }],
+    },
+  });
+  assert.equal(BrowserProjectSchema.safeParse(project).success, true);
+});
+
+test('rejects mismatched scene content discriminators', () => {
+  const project = createDefaultBrowserProject('browser-project-3');
+  project.scenes[0] = {
+    ...project.scenes[0],
+    content: { type: 'search-home', query: 'test', suggestions: [] },
+  } as typeof project.scenes[number];
+  assert.equal(BrowserProjectSchema.safeParse(project).success, false);
+});
+
+test('rejects duplicate scene IDs and invalid navigation targets', () => {
+  const project = createDefaultBrowserProject('browser-project-4');
+  project.scenes.push({ ...project.scenes[0], id: project.scenes[0].id });
+  assert.equal(BrowserProjectSchema.safeParse(project).success, false);
+
+  const other = createDefaultBrowserProject('browser-project-5');
+  other.scenes[0].actions.push({
+    id: 'navigate-1',
+    type: 'navigate',
+    destinationSceneId: 'missing-scene',
+    atMs: 500,
+  });
+  assert.equal(BrowserProjectSchema.safeParse(other).success, false);
+});
+
+test('rejects duplicate action IDs and actions outside the scene duration', () => {
+  const project = createDefaultBrowserProject('browser-project-6');
+  project.scenes[0].actions = [
+    { id: 'tap-1', type: 'tap', target: 'search-field', atMs: 500 },
+    { id: 'tap-1', type: 'tap', target: 'lens-button', atMs: 5_000 },
+  ];
+  assert.equal(BrowserProjectSchema.safeParse(project).success, false);
+});
+
+test('parses, deduplicates and sorts saved browser projects', () => {
+  const older = createDefaultBrowserProject('same-id', new Date('2026-12-01T00:00:00.000Z'));
+  const newer = { ...older, title: 'Updated browser project', updatedAt: '2026-12-05T00:00:00.000Z' };
+  const second = createDefaultBrowserProject('second-id', new Date('2026-12-04T00:00:00.000Z'));
+  const result = parseBrowserProjects(JSON.stringify([older, newer, second, { broken: true }]));
+  assert.equal(result.projects.length, 2);
+  assert.equal(result.projects[0].title, 'Updated browser project');
+  assert.equal(result.projects[1].id, 'second-id');
+  assert.equal(result.skipped, true);
+});
+
+test('handles empty, malformed and non-array browser project storage', () => {
+  assert.deepEqual(parseBrowserProjects(null), { projects: [], skipped: false });
+  assert.deepEqual(parseBrowserProjects('{broken'), { projects: [], skipped: true });
+  assert.deepEqual(parseBrowserProjects('{}'), { projects: [], skipped: true });
+});
