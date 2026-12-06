@@ -2172,3 +2172,44 @@ test('returns to the Workspace overview directly from Google Search Studio', asy
   await page.getByRole('button', { name: 'Back to Workspace overview' }).click();
   await expect(page.getByRole('heading', { name: /Bring your conversations to life/i })).toBeVisible();
 });
+
+
+test('switching scenes after opening search history updates the phone preview and opens Content', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.getByRole('textbox', { name: 'Search Google or type URL' }).click();
+  await expect(page.locator('.chrome-search-entry')).toBeVisible();
+  await expect(page.locator('.browser-scene-row').filter({ hasText: 'Search History' })).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Scenes', exact: true }).click();
+  await page.locator('.browser-scene-row').filter({ hasText: 'Chrome New Tab' }).click();
+  await expect(page.locator('.browser-editor-tabs button.active')).toHaveText('Content');
+  await expect(page.locator('.chrome-new-tab')).toBeVisible();
+  await expect(page.locator('.chrome-search-entry')).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'SCENE TITLE' })).toHaveValue('Chrome New Tab');
+
+  await page.getByRole('button', { name: 'Scenes', exact: true }).click();
+  await page.locator('.browser-scene-row').filter({ hasText: 'Search History' }).click();
+  await expect(page.locator('.browser-editor-tabs button.active')).toHaveText('Content');
+  await expect(page.locator('.chrome-search-entry')).toBeVisible();
+  await expect(page.getByText('SEARCH HISTORY', { exact: true })).toBeVisible();
+});
+
+test('reuses the existing Search History scene when the Chrome search bar is opened again', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.getByRole('textbox', { name: 'Search Google or type URL' }).click();
+  await page.getByRole('button', { name: 'Scenes', exact: true }).click();
+  await page.locator('.browser-scene-row').filter({ hasText: 'Chrome New Tab' }).click();
+  await page.getByRole('textbox', { name: 'Search Google or type URL' }).click();
+
+  await expect(page.locator('.browser-scene-row').filter({ hasText: 'Search History' })).toHaveCount(1);
+  await expect(page.locator('.chrome-search-entry')).toBeVisible();
+  await expect(page.locator('.browser-editor-tabs button.active')).toHaveText('Content');
+});
