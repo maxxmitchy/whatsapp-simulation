@@ -1719,7 +1719,7 @@ export default function App() {
       const message = error instanceof Error ? error.message : 'AI generation failed.';
       if (/out of AI credits/i.test(message)) {
         setModal(null);
-        setView('billing');
+        navigate('billing');
         setBillingError(message);
         notify('You are out of AI credits. Review your plans and credit balance.');
       } else notify(message);
@@ -1809,7 +1809,14 @@ export default function App() {
       if (route.view === 'browser-editor') setBrowserInitialProjectId(route.projectId);
       if (route.view === 'editor' && route.projectId) {
         const project = projects.find(item => item.id === route.projectId);
-        if (project) openProject(project);
+        if (project) {
+          setActiveId(project.id);
+          chat.setFullState(project.state);
+          setSelectedId(project.state.messages[0]?.id ?? '');
+          setVisibleCount(project.state.messages.length);
+          setPlaying(false);
+          setPhoneScreen('chat');
+        }
       }
     };
     window.addEventListener('popstate', restoreRoute);
