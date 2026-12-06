@@ -80,7 +80,7 @@ test('Bachs webhook verification checks HMAC signature and timestamp', () => {
   const rawBody = JSON.stringify({ id: 'evt_test', type: 'checkout.completed' });
   const timestamp = String(Math.floor(Date.now() / 1000));
   const signature = createHmac('sha256', 'webhook-secret').update(timestamp + '.' + rawBody).digest('hex');
-  assert.equal(verifyBachsWebhook(rawBody, timestamp, 't=' + timestamp + ',v1=' + signature, 'webhook-secret'), true);
-  assert.equal(verifyBachsWebhook(rawBody, timestamp, 'v1=' + '0'.repeat(64), 'webhook-secret'), false);
-  assert.equal(verifyBachsWebhook(rawBody, String(Number(timestamp) - 600), 'v1=' + signature, 'webhook-secret'), false);
+  assert.equal(verifyBachsWebhook(rawBody, { 'X-Bachs-Timestamp': timestamp, 'X-Bachs-Signature': 't=' + timestamp + ',v1=' + signature }, 'webhook-secret'), true);
+  assert.equal(verifyBachsWebhook(rawBody, { 'X-Bachs-Timestamp': timestamp, 'X-Bachs-Signature': 'v1=' + '0'.repeat(64) }, 'webhook-secret'), false);
+  assert.equal(verifyBachsWebhook(rawBody, { 'X-Bachs-Timestamp': String(Number(timestamp) - 600), 'X-Bachs-Signature': 'v1=' + signature }, 'webhook-secret'), false);
 });
