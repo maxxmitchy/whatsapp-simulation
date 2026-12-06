@@ -1,6 +1,6 @@
 # Google Search Simulation — Implementation Plan
 
-**Status:** Phase 1 in progress.  
+**Status:** Phase 1 foundation implemented and CI-verified; remaining integration/refinement tasks are still open.  
 **Primary branch:** `main`  
 **Repository:** `maxxmitchy/whatsapp-simulation`  
 **Detailed user-approved plan:** `GOOGLE_SEARCH_SIMULATION_PLAN.md` in the conversation deliverables. This repository copy is the durable project checklist.
@@ -77,8 +77,8 @@ Reuse shared infrastructure for PNG, WebM, GIF and JSON. Support 9:16 mobile, 1:
 - [x] Schema tests included in the test suite.
 - [x] Initial Browser Studio editor/preview shell.
 - [x] Browser project creation entry in the existing app.
-- [ ] Verify TypeScript, unit tests, production build and CI.
-- [ ] Complete browser project reload/save E2E test.
+- [x] Verify TypeScript, unit tests, production build, asset budgets, credential scan, container health and CI.
+- [x] Complete browser project reload/save E2E test.
 - [ ] Review first implementation against supplied screenshots and refine layout.
 - [ ] Decide/integrate browser projects into unified project dashboard and Firebase sync.
 
@@ -146,6 +146,7 @@ Reuse shared infrastructure for PNG, WebM, GIF and JSON. Support 9:16 mobile, 1:
 ## Current implementation notes
 
 - The existing project model is conversation-shaped, so the browser domain is intentionally isolated.
-- Initial Browser Studio currently has its own local browser-project store. Firebase cloud synchronization and unified project dashboard integration remain explicit Phase 1 follow-up work; do not claim those are already implemented.
+- Initial Browser Studio currently has its own local browser-project store. Browser projects can be reopened through Google Search Studio's saved simulations panel and are covered by reload E2E tests. Firebase cloud synchronization and unified project dashboard integration remain explicit Phase 1 follow-up work; do not claim those are already implemented.
+- The first full CI run with the browser feature passed as run #844 on commit `62edd6d`.
 - Initial preview supports a Chrome-style New Tab, a search-home scene, a results scene with editable AI Overview and first organic result, and an overflow menu. Several menu actions are placeholders for Phase 2.
 - Initial JSON backup is supported. Shared PNG/WebM/GIF export integration is not yet implemented.
