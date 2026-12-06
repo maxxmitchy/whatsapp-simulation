@@ -4,7 +4,8 @@ import {
   BROWSER_PROJECTS_KEY,
   BrowserProjectSchema,
   createDefaultBrowserProject,
-  parseBrowserProjects,\n  mergeBrowserProjects,
+  parseBrowserProjects,
+  mergeBrowserProjects,
   type BrowserProject,
   type BrowserScene,
 } from '../lib/browserProject';
@@ -51,7 +52,11 @@ export default function BrowserStudio() {
   const [playing, setPlaying] = useState(false);
   const [sceneProgress, setSceneProgress] = useState(0);
   const [showSaved, setShowSaved] = useState(false);
-  const [toast, setToast] = useState('');\n  const [firebaseSession, setFirebaseSession] = useState<FirebaseSession | null>(null);\n  const [cloudReady, setCloudReady] = useState(false);\n  const [syncState, setSyncState] = useState<'local' | 'syncing' | 'saved' | 'error'>('local');\n  const [cloudSyncBlocked, setCloudSyncBlocked] = useState(false);
+  const [toast, setToast] = useState('');
+  const [firebaseSession, setFirebaseSession] = useState<FirebaseSession | null>(null);
+  const [cloudReady, setCloudReady] = useState(false);
+  const [syncState, setSyncState] = useState<'local' | 'syncing' | 'saved' | 'error'>('local');
+  const [cloudSyncBlocked, setCloudSyncBlocked] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
