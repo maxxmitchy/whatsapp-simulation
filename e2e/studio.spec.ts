@@ -1871,6 +1871,18 @@ test('lists browser simulations separately and opens the selected dashboard proj
 });
 
 
+
+test('submits a search directly from the Chrome New Tab address field', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  const address = page.getByRole('textbox', { name: 'Search Google or type URL' });
+  await address.fill('pharmacy practice in Nigeria');
+  await address.press('Enter');
+  await expect(page.getByRole('textbox', { name: 'Search results query' })).toHaveValue('pharmacy practice in Nigeria');
+});
+
 test('edits Chrome New Tab shortcuts and Discover cards in the live preview', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /New project/ }).click();
@@ -1901,7 +1913,7 @@ test('creates a Google Search simulation and renders the Chrome mobile new-tab r
   await expect(page.getByText('GOOGLE SEARCH STUDIO', { exact: true })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Browser project title' })).toHaveValue('Untitled Google Search simulation');
   await expect(page.locator('.chrome-google-logo, .browser-google-logo')).toHaveCount(1);
-  await expect(page.getByText('Search Google or type URL')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Search Google or type URL' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'AI Mode' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Incognito' })).toBeVisible();
   await expect(page.getByText('Discover', { exact: true })).toBeVisible();
