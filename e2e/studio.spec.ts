@@ -1870,6 +1870,28 @@ test('lists browser simulations separately and opens the selected dashboard proj
   await expect(page.locator('.browser-scene-list button').first()).toContainText('Dashboard New Tab');
 });
 
+
+test('edits Chrome New Tab shortcuts and Discover cards in the live preview', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Content', exact: true }).click();
+
+  await expect(page.getByRole('textbox', { name: 'Shortcut title 1' })).toHaveValue('YouTube');
+  await page.getByRole('button', { name: 'Add shortcut' }).click();
+  await page.getByRole('textbox', { name: 'Shortcut title 4' }).fill('Careflux');
+  await page.getByRole('textbox', { name: 'Shortcut URL 4' }).fill('https://careflux.ng');
+  await expect(page.locator('.chrome-shortcut-grid')).toContainText('Careflux');
+
+  await page.getByRole('button', { name: 'Add story' }).click();
+  await page.getByRole('textbox', { name: 'Discover publisher 2' }).fill('Careflux Health');
+  await page.getByRole('textbox', { name: 'Discover title 2' }).fill('A new health update');
+  await page.getByRole('textbox', { name: 'Discover description 2' }).fill('The latest update from Careflux.');
+  await expect(page.locator('.chrome-discover-feed')).toContainText('A new health update');
+  await expect(page.locator('.chrome-discover-feed')).toContainText('Careflux Health');
+});
+
 test('creates a Google Search simulation and renders the Chrome mobile new-tab reference', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /New project/ }).click();
