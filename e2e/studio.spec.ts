@@ -1835,7 +1835,7 @@ test('creates a Google Search simulation and renders the Chrome mobile new-tab r
   await page.getByRole('button', { name: /Google Search simulation/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
-  await expect(page.getByText('GOOGLE SEARCH STUDIO')).toBeVisible();
+  await expect(page.getByText('GOOGLE SEARCH STUDIO', { exact: true })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Browser project title' })).toHaveValue('Untitled Google Search simulation');
   await expect(page.locator('.chrome-google-logo, .browser-google-logo')).toHaveCount(1);
   await expect(page.getByText('Search Google or type URL')).toBeVisible();
@@ -1861,7 +1861,7 @@ test('builds and persists a searchable Google results scene', async ({ page }) =
   await query.fill('population of South Korea');
   await query.press('Enter');
 
-  await expect(page.getByText('AI Overview')).toBeVisible();
+  await expect(page.getByText('AI Overview', { exact: true })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Search results query' })).toHaveValue('population of South Korea');
   await expect(page.getByRole('link', { name: 'South Korea Population (2026)' })).toBeVisible();
   await page.getByRole('button', { name: 'Show more' }).click();
