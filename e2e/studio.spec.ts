@@ -744,6 +744,34 @@ test('persists configurable scene transition timing across message selection', a
 });
 
 
+test('renders premium People participant cards and keeps conversation settings functional', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('tab', { name: 'People' }).click();
+
+  const people = page.locator('.people-settings');
+  await expect(people.getByText('PARTICIPANTS')).toBeVisible();
+  await expect(people.locator('.people-participant-card')).toHaveCount(2);
+  await expect(people.getByLabel('Participant A name')).toHaveValue('Alex Morgan');
+  await expect(people.getByLabel('Participant B name')).toHaveValue('Jamie Lee');
+  await expect(people.getByText('CONVERSATION SETTINGS')).toBeVisible();
+
+  const notifications = people.getByLabel('Enable simulated notifications');
+  await expect(notifications).toBeChecked();
+  await notifications.uncheck();
+  await expect(notifications).not.toBeChecked();
+
+  await people.getByRole('button', { name: 'Add another participant' }).click();
+  await expect(people.getByLabel('Group participant 1 name')).toBeVisible();
+  await expect(people.getByLabel('Group conversation')).toBeChecked();
+  await expect(people.getByText('3 people')).toBeVisible();
+
+  await people.getByLabel('Show contact in chat list').uncheck();
+  await expect(people.getByLabel('Show contact in chat list')).not.toBeChecked();
+});
+
 test('creates a persisted group conversation with selectable participant senders', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /New project/ }).click();
