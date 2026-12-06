@@ -92,10 +92,11 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       }
       if (cancelled) return;
       merged = merged.map(item => {
-        if (item.config.tabs.length) return item;
+        if (item.config.tabs.length && item.config.activeTabId) return item;
         const firstScene = item.scenes[0];
         const firstTab = { id: uid(), sceneId: firstScene.id, title: firstScene.title || 'New Tab', incognito: firstScene.type === 'incognito' };
-        return { ...item, config: { ...item.config, tabs: [firstTab], tabGroups: [], activeTabId: firstTab.id } };
+        const tabs = item.config.tabs.length ? item.config.tabs : [firstTab];
+        return { ...item, config: { ...item.config, tabs, tabGroups: item.config.tabGroups, activeTabId: item.config.activeTabId || tabs[0].id } };
       });
       setProjects(merged);
       const selected = merged.find(item => item.id === initialProjectId) ?? merged[0];
