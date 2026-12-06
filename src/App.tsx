@@ -1416,7 +1416,7 @@ export default function App() {
       }
 
       await waitForPaint();
-      const firstFrame = await capturePhoneFrame(phone, html2canvas, 2);
+      const firstFrame = await capturePhoneFrame(phone, html2canvas, 1.5);
       const dimensions = getExportCanvasDimensions(canvasRatio);
       const canvas = document.createElement('canvas');
       canvas.width = dimensions.width;
