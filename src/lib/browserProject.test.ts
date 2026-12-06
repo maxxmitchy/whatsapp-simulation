@@ -47,6 +47,40 @@ test('validates editable search results and AI Overview content', () => {
   assert.equal(BrowserProjectSchema.safeParse(project).success, true);
 });
 
+test('validates configurable, ordered rich search result sections', () => {
+  const project = createDefaultBrowserProject('rich-serp');
+  project.scenes.push({
+    id: 'rich-results',
+    type: 'search-results',
+    title: 'Rich search results',
+    durationMs: 8_000,
+    actions: [],
+    content: {
+      type: 'search-results',
+      query: 'magnesium glycinate',
+      sections: [
+        { id: 'paa', type: 'people-also-ask', enabled: true, title: 'People also ask', items: [{ question: 'What is it?', answer: 'A magnesium supplement.' }] },
+        { id: 'images', type: 'images', enabled: false, title: 'Images', items: [{ title: 'Bottle', image: 'https://example.com/image.jpg' }] },
+        { id: 'videos', type: 'videos', enabled: true, title: 'Short videos', items: [{ title: 'Explainer', thumbnail: 'https://example.com/video.jpg', duration: '0:18' }] },
+        { id: 'related', type: 'related-searches', enabled: true, title: 'Related searches', items: [{ query: 'magnesium glycinate benefits' }] },
+        { id: 'products', type: 'products', enabled: true, title: 'Products', items: [{ title: 'Capsules', price: '$12' }] },
+        { id: 'featured', type: 'featured-snippet', enabled: true, title: 'Featured snippet', items: [{ heading: 'What is it?', text: 'A form of magnesium.' }] },
+        { id: 'knowledge', type: 'knowledge-panel', enabled: true, title: 'Knowledge panel', items: [{ heading: 'Magnesium glycinate', description: 'Supplement form' }] },
+      ],
+    },
+  });
+  const parsed = BrowserProjectSchema.safeParse(project);
+  assert.equal(parsed.success, true);
+  if (parsed.success) {
+    const rich = parsed.data.scenes.find(item => item.id === 'rich-results');
+    assert.ok(rich?.content.type === 'search-results');
+    if (rich?.content.type === 'search-results') {
+      assert.deepEqual(rich.content.sections.map(section => section.id), ['paa', 'images', 'videos', 'related', 'products', 'featured', 'knowledge']);
+      assert.equal(rich.content.sections[1].enabled, false);
+    }
+  }
+});
+
 test('validates a dedicated live search autocomplete scene', () => {
   const project = createDefaultBrowserProject('live-autocomplete');
   project.scenes.push({
