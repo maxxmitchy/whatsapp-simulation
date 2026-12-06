@@ -4,7 +4,7 @@ import {
   BROWSER_PROJECTS_KEY,
   BrowserProjectSchema,
   createDefaultBrowserProject,
-  parseBrowserProjects,
+  parseBrowserProjects,\n  mergeBrowserProjects,
   type BrowserProject,
   type BrowserScene,
 } from '../lib/browserProject';
@@ -67,16 +67,9 @@ export default function BrowserStudio() {
           setSyncState('syncing');
           const cloudProjects = await listCloudBrowserProjects(session);
           if (cancelled) return;
-          const byId = new Map(cloudProjects.map(item => [item.id, item]));
-          for (const localProject of merged) {
-            const cloudProject = byId.get(localProject.id);
-            if (!cloudProject || Date.parse(localProject.updatedAt) > Date.parse(cloudProject.updatedAt)) byId.set(localProject.id, localProject);
-          }
-          merged = [...byId.values()].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
-          const pending = merged.filter(item => {
-            const cloud = cloudProjects.find(candidate => candidate.id === item.id);
-            return !cloud || Date.parse(item.updatedAt) > Date.parse(cloud.updatedAt);
-          });
+          const reconciliation = mergeBrowserProjects(merged, cloudProjects);
+          merged = reconciliation.projects;
+          const pending = reconciliation.pending;
           for (const item of pending) {
             if (cancelled) return;
             await saveCloudBrowserProject(session, item);
