@@ -42,6 +42,7 @@ test('validates editable search results and AI Overview content', () => {
         snippet: 'Population estimates and demographic data.',
         sponsored: false,
       }],
+      sections: [],
     },
   });
   assert.equal(BrowserProjectSchema.safeParse(project).success, true);
@@ -58,6 +59,9 @@ test('validates configurable, ordered rich search result sections', () => {
     content: {
       type: 'search-results',
       query: 'magnesium glycinate',
+      activeCategory: 'All',
+      aiOverview: { enabled: true, answer: '', expanded: false, sources: [] },
+      results: [],
       sections: [
         { id: 'paa', type: 'people-also-ask', enabled: true, title: 'People also ask', items: [{ question: 'What is it?', answer: 'A magnesium supplement.' }] },
         { id: 'images', type: 'images', enabled: false, title: 'Images', items: [{ title: 'Bottle', image: 'https://example.com/image.jpg' }] },
