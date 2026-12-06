@@ -513,7 +513,7 @@ app.get('/api/billing/orders/:reference', requireFirebaseUser, async (req: Authe
 // Bachs webhooks are signature-verified hints; checkout status is independently retrieved before credits are granted.
 app.post('/api/billing/webhook', async (req: RawBodyRequest, res: Response): Promise<void> => {
   const rawBody = req.rawBody;
-  if (!rawBody || !verifyBachsWebhook(rawBody, req.header('X-Bachs-Timestamp'), req.header('X-Bachs-Signature-V2') ?? req.header('X-Bachs-Signature'))) {
+  if (!rawBody || !verifyBachsWebhook(rawBody, req.headers)) {
     res.status(400).json({ error: 'INVALID_WEBHOOK_SIGNATURE' }); return;
   }
   const body = req.body as Record<string, unknown>;
