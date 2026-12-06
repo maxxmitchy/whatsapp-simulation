@@ -172,6 +172,7 @@ export default function App() {
   const [phoneNotificationSender, setPhoneNotificationSender] = useState('');
   const [visibleCount, setVisibleCount] = useState(5);
   const [reactionPlayback, setReactionPlayback] = useState<{ messageId: string; stage: 'waiting' | 'picker' | 'selected' | 'reacted'; manual?: boolean } | null>(null);
+  const [phoneReactionTarget, setPhoneReactionTarget] = useState<string | null>(null);
   const [speed, setSpeed] = useState(1);
   const [mobileNav, setMobileNav] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -986,6 +987,19 @@ export default function App() {
       const nextRecord: CallRecord = { id: selected.id, type: updates.callType ?? selected.callType ?? 'voice', direction, outcome, createdAt: new Date().toISOString(), durationSeconds };
       chat.updateConfig({ callHistory: existing ? callHistory.map(record => record.id === selected.id ? nextRecord : record) : [nextRecord, ...callHistory].slice(0, 100) });
     }
+  };
+  const updatePhoneMessageReaction = (messageId: string, reaction?: string) => {
+    const updates = { reaction, reactionDelayMs: reaction ? 900 : undefined };
+    if (activePhoneChatId === 'current') {
+      chat.updateMessage(messageId, updates);
+    } else {
+      chat.updateConfig({
+        chatListEntries: chatListEntries.map(entry => entry.id === activePhoneChatId
+          ? { ...entry, messages: (entry.messages ?? []).map(message => message.id === messageId ? { ...message, ...updates } : message) }
+          : entry),
+      });
+    }
+    setPhoneReactionTarget(null);
   };
   const appendPhoneConversationItem = (message: Message, configUpdates: Partial<ChatState['config']> = {}) => {
     if (activePhoneChatId !== 'current') {
@@ -1854,6 +1868,11 @@ export default function App() {
                       ? <a className="chat-file" href={fileSource} target="_blank" rel="noreferrer"><FileText size={17}/><span>{message.fileName || 'PDF attachment'}</span><small>{message.fileSize ? formatFileSize(message.fileSize) : 'PDF'}</small></a>
                       : <span className="image-loading">Loading PDF attachment…</span>;
                   })()}
+                  {message.eventType !== 'call' && !isMine && <button type="button" className="phone-message-react-trigger" aria-label={message.reaction ? 'Change message reaction' : 'React to message'} title={message.reaction ? 'Change reaction' : 'React to message'} onClick={() => setPhoneReactionTarget(current => current === message.id ? null : message.id)}><Smile size={13}/><span>{message.reaction ? 'Change' : 'React'}</span></button>}
+                  {phoneReactionTarget === message.id && message.eventType !== 'call' && !isMine && <div className="phone-message-reaction-menu" role="group" aria-label="Choose a reaction">
+                    {['❤️', '😂', '👍', '😮', '😢', '🙏'].map(emoji => <button type="button" key={emoji} aria-label={`React with ${emoji}`} aria-pressed={message.reaction === emoji} className={message.reaction === emoji ? 'selected' : ''} onClick={() => updatePhoneMessageReaction(message.id, message.reaction === emoji ? undefined : emoji)}>{emoji}</button>)}
+                    {message.reaction && <button type="button" className="remove-reaction" aria-label="Remove reaction" onClick={() => updatePhoneMessageReaction(message.id)}>×</button>}
+                  </div>}
                   <Suspense fallback={null}><LazyReactionPlayback reaction={message.reaction} stage={reactionStage} showStatic={showStaticReaction}/></Suspense>
                   {message.eventType !== 'call' && <small>{!message.audioUrl && <>{message.duration ? message.duration + 's · ' : ''}{message.timestamp} {message.sender === 'A' ? (message.isRead ? <CheckCheck size={9}/> : <Check size={9}/>) : null}</>}</small>}
                 </div>;
