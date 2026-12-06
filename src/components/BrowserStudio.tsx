@@ -387,6 +387,39 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       return { ...section, items: [...section.items, nextItem] };
     }) } };
   });
+  const addSearchImage = () => updateScene(current => {
+    if (current.content.type !== 'search-results') return current;
+    const imageSection = current.content.sections.find(section => section.type === 'images');
+    if (imageSection && imageSection.items.length >= 30) {
+      setToast('The Images module already contains the maximum of 30 cards.');
+      return current;
+    }
+    if (imageSection) {
+      return {
+        ...current,
+        content: {
+          ...current.content,
+          sections: current.content.sections.map(section => section.id === imageSection.id
+            ? { ...section, enabled: true, items: [...section.items, { title: 'New image result', image: '', source: 'Website' }] }
+            : section),
+        },
+      };
+    }
+    return {
+      ...current,
+      content: {
+        ...current.content,
+        sections: [...current.content.sections, {
+          id: uid(),
+          type: 'images' as const,
+          enabled: true,
+          title: 'Images',
+          items: [{ title: 'New image result', image: '', source: 'Website' }],
+        }],
+      },
+    };
+  });
+
   const removeSearchSectionItem = (sectionId: string, itemIndex: number) => updateScene(current => current.content.type === 'search-results'
     ? { ...current, content: { ...current.content, sections: current.content.sections.map(section => section.id === sectionId
       ? { ...section, items: section.items.filter((_item, index) => index !== itemIndex) }
@@ -793,14 +826,14 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                  </div>)}
                </section>
                         <section className="browser-content-section">
-                <div className="browser-content-section-head"><div><b>RESULT PAGE SECTIONS</b><small>{activeContent.sections.length} modules · saved in display order</small></div><button className="browser-mini-button" onClick={() => updateScene(current => current.content.type === 'search-results' && current.content.sections.length < 20 ? ({...current,content:{...current.content,sections:[...current.content.sections,{id:uid(),type:'people-also-ask',enabled:true,title:'People also ask',items:[{question:'Add a question',answer:'Add an answer'}]}]}}) : current)} disabled={activeContent.sections.length>=20}><Plus size={13}/> Add module</button></div>
+                <div className="browser-content-section-head"><div><b>RESULT PAGE SECTIONS</b><small>{activeContent.sections.length} modules · saved in display order</small></div><div className="browser-content-section-actions"><button className="browser-mini-button browser-add-image-button" onClick={addSearchImage}><Plus size={13}/> Add image</button><button className="browser-mini-button" onClick={() => updateScene(current => current.content.type === 'search-results' && current.content.sections.length < 20 ? ({...current,content:{...current.content,sections:[...current.content.sections,{id:uid(),type:'people-also-ask',enabled:true,title:'People also ask',items:[{question:'Add a question',answer:'Add an answer'}]}]}}) : current)} disabled={activeContent.sections.length>=20}><Plus size={13}/> Add module</button></div></div>
                 {activeContent.sections.map((section,index)=><div className="browser-edit-item" key={section.id}>
                   <div className="browser-edit-item-head"><b>{index+1}. {section.title||section.type}</b><div className="browser-edit-item-actions"><button className="browser-order-button" disabled={index===0} onClick={()=>updateScene(current=>current.content.type==='search-results'?({...current,content:{...current.content,sections:current.content.sections.map((item,i,a)=>i===index?a[index-1]:i===index-1?a[index]:item)}}):current)}><ArrowUp size={12}/></button><button className="browser-order-button" disabled={index===activeContent.sections.length-1} onClick={()=>updateScene(current=>current.content.type==='search-results'?({...current,content:{...current.content,sections:current.content.sections.map((item,i,a)=>i===index?a[index+1]:i===index+1?a[index]:item)}}):current)}><ArrowDown size={12}/></button><button className="browser-remove-button" onClick={()=>updateScene(current=>current.content.type==='search-results'?({...current,content:{...current.content,sections:current.content.sections.filter(item=>item.id!==section.id)}}):current)}><Trash2 size={13}/></button></div></div>
                   <label className="browser-toggle"><input type="checkbox" checked={section.enabled} onChange={event=>updateScene(current=>current.content.type==='search-results'?({...current,content:{...current.content,sections:current.content.sections.map(item=>item.id===section.id?{...item,enabled:event.target.checked}:item)}}):current)}/> Show module</label>
                   <div className="browser-form-field"><label>MODULE TYPE</label><select value={section.type} onChange={event=>updateScene(current=>current.content.type==='search-results'?({...current,content:{...current.content,sections:current.content.sections.map(item=>item.id===section.id?{...item,type:event.target.value as typeof item.type}:item)}}):current)}>{[['people-also-ask','People also ask'],['images','Images'],['videos','Short videos'],['related-searches','Related searches'],['products','Products'],['featured-snippet','Featured snippet'],['knowledge-panel','Knowledge panel']].map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></div>
                   <div className="browser-form-field"><label>MODULE TITLE</label><input value={section.title} onChange={event=>updateScene(current=>current.content.type==='search-results'?({...current,content:{...current.content,sections:current.content.sections.map(item=>item.id===section.id?{...item,title:event.target.value}:item)}}):current)}/></div>
                    {(['images','videos','products'].includes(section.type) ? <>
-                    <div className="browser-content-section-head"><div><b>{section.type === 'images' ? 'IMAGE CARDS' : section.type === 'videos' ? 'VIDEO CARDS' : 'PRODUCT CARDS'}</b><small>{section.items.length} of 30 cards · editable and reorderable</small></div><button className="browser-mini-button" disabled={section.items.length>=30} onClick={()=>addSearchSectionItem(section.id,section.type)}><Plus size={13}/> Add card</button></div>
+                    <div className="browser-content-section-head"><div><b>{section.type === 'images' ? 'IMAGE CARDS' : section.type === 'videos' ? 'VIDEO CARDS' : 'PRODUCT CARDS'}</b><small>{section.items.length} of 30 cards · editable and reorderable</small></div><button className="browser-mini-button" disabled={section.items.length>=30} onClick={()=>addSearchSectionItem(section.id,section.type)}><Plus size={13}/> {section.type === 'images' ? 'Add image' : section.type === 'videos' ? 'Add video' : 'Add product'}</button></div>
                     <div className="browser-serp-image-editors">{section.items.map((item,itemIndex) => {
                     const field = section.type === 'videos' ? 'thumbnail' : 'image';
                     return <div className="browser-edit-item" key={section.id+'-item-'+itemIndex}>
