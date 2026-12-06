@@ -150,6 +150,32 @@
   .editor-layout .right-panel[hidden] { display: none !important; }
   .editor-layout .messages-panel,
   .editor-layout .right-panel { z-index: 1001 !important; pointer-events: auto; }
+  /*
+   * The non-message editor sections are a full-height workspace, not a short
+   * bottom drawer. Give the shared right-panel a definite viewport frame so
+   * People, Chat list, Media & style and Export all open consistently.
+   */
+  .editor-layout.mobile-sheet-open > .right-panel:not([hidden]) {
+    position: fixed !important;
+    inset: 5dvh 0 0 !important;
+    width: 100% !important;
+    height: 95dvh !important;
+    max-height: 95dvh !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    border-radius: 20px 20px 0 0;
+  }
+  .editor-layout.mobile-sheet-open > .right-panel:not([hidden]) > .panel-head {
+    flex: 0 0 auto;
+  }
+  .editor-layout.mobile-sheet-open > .right-panel:not([hidden]) > .panel-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none !important;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
   /* Keep tab navigation above the sheet scrim so sections remain switchable. */
   .editor-tabs { position: sticky !important; top: 58px; z-index: 1105 !important; }
   .editor-tab-backdrop { z-index: 1000 !important; }
