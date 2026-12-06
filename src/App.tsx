@@ -8,6 +8,8 @@ import VoiceNoteBubble, { unlockVoiceNoteAudio } from './components/VoiceNoteBub
 const LazyVoiceRecorderControl = lazy(() => import('./components/VoiceRecorderControl'));
 import type { CallRecord, ChatState, Message, StatusUpdate } from './types';
 import { ChatStateSchema } from './lib/projectSchema';
+import { BROWSER_PROJECTS_KEY, parseBrowserProjects, type BrowserProject } from './lib/browserProject';
+import { deleteCloudBrowserProject, listCloudBrowserProjects } from './services/browserFirebase';
 import { accountProjectsKey, LEGACY_PROJECTS_KEY, LOCAL_PROJECTS_KEY, mergeProjectRecords, parseProjectRecords, type ProjectRecord } from './lib/projectStorage';
 import { buildConversationTimeline, buildMessageAudioSchedule } from './lib/timeline';
 import { fitFrameIntoCanvas, getExportCanvasDimensions, type CanvasRatio } from './lib/exportCanvas';
@@ -120,6 +122,9 @@ export default function App() {
   useEffect(() => { void import('./callEvents.css'); }, []);
   const chat = useChat();
   const [projects, setProjects] = useState<Project[]>([]);
+  const [browserProjects, setBrowserProjects] = useState<BrowserProject[]>([]);
+  const [browserInitialProjectId, setBrowserInitialProjectId] = useState('');
+  const [browserProjectMenuId, setBrowserProjectMenuId] = useState<string | null>(null);
   const [localWorkspaceProjects, setLocalWorkspaceProjects] = useState<Project[]>([]);
   const [storageKey, setStorageKey] = useState(LOCAL_PROJECTS_KEY);
   const [activeId, setActiveId] = useState('');
@@ -303,6 +308,25 @@ export default function App() {
   const lastNotifiedMessageIdRef = useRef<string | null>(null);
   const [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
   useEffect(() => { if (view === 'editor') void Promise.all([import('./whatsapp.css'), import('./editor-tabs.css')]); }, [view]);
+  useEffect(() => {
+    const local = parseBrowserProjects(localStorage.getItem(BROWSER_PROJECTS_KEY));
+    setBrowserProjects(local.projects);
+  }, [view]);
+  useEffect(() => {
+    if (!firebaseSession || view === 'browser-editor') return;
+    let cancelled = false;
+    listCloudBrowserProjects(firebaseSession).then(cloud => {
+      if (cancelled) return;
+      const local = parseBrowserProjects(localStorage.getItem(BROWSER_PROJECTS_KEY)).projects;
+      const merged = new Map(cloud.map(project => [project.id, project]));
+      for (const project of local) {
+        const remote = merged.get(project.id);
+        if (!remote || Date.parse(project.updatedAt) > Date.parse(remote.updatedAt)) merged.set(project.id, project);
+      }
+      setBrowserProjects([...merged.values()].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)));
+    }).catch(error => { if (!cancelled) notify(error instanceof Error ? error.message : 'Browser projects could not be loaded.'); });
+    return () => { cancelled = true; };
+  }, [firebaseSession, view]);
   const toastTimer = useRef<number | undefined>(undefined);
   const saveSequence = useRef(0);
   const active = projects.find(project => project.id === activeId);
@@ -795,6 +819,25 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [phoneNotification]);
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
+
+  const openBrowserProject = (project: BrowserProject) => {
+    setBrowserInitialProjectId(project.id);
+    setBrowserProjectMenuId(null);
+    setView('browser-editor');
+    setMobileNav(false);
+  };
+  const removeBrowserProject = async (project: BrowserProject) => {
+    if (!window.confirm('Delete "' + project.title + '"? This cannot be undone.')) return;
+    if (firebaseSession) {
+      try { await deleteCloudBrowserProject(firebaseSession, project.id); }
+      catch (error) { notify(error instanceof Error ? error.message : 'Could not delete the cloud browser project.'); return; }
+    }
+    const remaining = browserProjects.filter(item => item.id !== project.id);
+    setBrowserProjects(remaining);
+    localStorage.setItem(BROWSER_PROJECTS_KEY, JSON.stringify(parseBrowserProjects(localStorage.getItem(BROWSER_PROJECTS_KEY)).projects.filter(item => item.id !== project.id)));
+    setBrowserProjectMenuId(null);
+    notify('Browser project deleted');
+  };
 
   const openProject = (project: Project) => {
     setActivePhoneChatId('current');
@@ -1750,7 +1793,7 @@ export default function App() {
       <div className="brand"><div className="brand-mark"><MessageCircle size={19}/></div><div><div className="brand-name">conversation studio</div><div className="brand-sub">CREATE · TELL · SHARE</div></div></div>
       <div className="nav-group"><div className="nav-label">Workspace</div><nav className="nav">
         <button className={view === 'overview' ? 'active' : ''} onClick={() => navigate('overview')}><LayoutDashboard size={17}/><span className="nav-text">Overview</span></button>
-        <button className={view === 'projects' ? 'active' : ''} onClick={() => navigate('projects')}><FolderOpen size={17}/><span className="nav-text">My projects</span><span className="nav-count">{projects.length}</span></button>
+        <button className={view === 'projects' ? 'active' : ''} onClick={() => navigate('projects')}><FolderOpen size={17}/><span className="nav-text">My projects</span><span className="nav-count">{projects.length + browserProjects.length}</span></button>
         <button onClick={() => { setChoice('template'); setModal('create'); }}><Sparkles size={17}/><span className="nav-text">Templates</span></button>
       </nav></div>
       <div className="nav-group"><div className="nav-label">Studio</div><nav className="nav">
@@ -1764,7 +1807,7 @@ export default function App() {
     {mobileNav && <button className="mobile-nav-backdrop" aria-label="Close navigation" onClick={() => setMobileNav(false)}/>}
     <main className="main-area">
       <header className="topbar"><div className="topbar-left"><button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label="Toggle navigation"><Menu size={19}/></button><div className="crumb">Workspace <span>/</span> <b>{view === 'editor' ? 'Editor' : view === 'browser-editor' ? 'Google Search Studio' : view === 'projects' ? 'My projects' : view === 'assets' ? 'Asset library' : view === 'billing' ? 'Plans & credits' : 'Overview'}</b></div></div><div className="top-actions"><span className="save-state" role="status" aria-live="polite" data-cloud-ready={firebaseSession && cloudReady ? 'true' : 'false'}><span className={syncState === 'error' ? 'sync-error' : ''}/>{firebaseSession ? (syncState === 'error' ? 'Sync issue' : !cloudReady ? 'Connecting…' : syncState === 'saving' ? 'Syncing…' : 'Cloud synced') : 'Saved locally'}</span>{view !== 'browser-editor' && <button className="btn" onClick={downloadJson}><Download size={14}/> Export JSON</button>}<button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> New project</button></div></header>
-      {view === 'browser-editor' ? <Suspense fallback={<div className="workspace"><div className="empty-state">Preparing Google Search Studio…</div></div>}><LazyBrowserStudio/></Suspense> : view !== 'editor' ? <div className="workspace">
+      {view === 'browser-editor' ? <Suspense fallback={<div className="workspace"><div className="empty-state">Preparing Google Search Studio…</div></div>}><LazyBrowserStudio initialProjectId={browserInitialProjectId}/></Suspense> : view !== 'editor' ? <div className="workspace">
         <section className="page-head"><div><div className="eyebrow">YOUR CREATIVE WORKSPACE</div><h1>{view === 'projects' ? 'Your projects' : view === 'assets' ? 'Your media library' : view === 'billing' ? 'Plans & credits' : 'Bring your conversations to life.'}</h1><p>{view === 'projects' ? 'Pick up where you left off, or start something new.' : view === 'assets' ? 'Every image attached to your conversations, collected in one place.' : view === 'billing' ? 'Manage your credit balance and choose the right plan for your next stories.' : 'A creative space for stories, scenes and conversations worth sharing.'}</p></div><div className="head-actions"><button className="btn" onClick={() => { setChoice('template'); setModal('create'); }}>Explore templates</button><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> Create project</button></div></section>
         {view === 'billing' ? (
            <section className="billing-panel">
@@ -1803,10 +1846,14 @@ export default function App() {
           <>
         {firebaseSession && <section className={`sync-overview sync-${syncProgress.phase}`} role="status" aria-live="polite"><div className="sync-overview-copy"><span className="sync-overview-icon">{syncProgress.phase === 'error' ? '!' : syncProgress.phase === 'complete' ? '✓' : '↻'}</span><div><b>{syncProgress.phase === 'error' ? 'Sync needs attention' : syncProgress.phase === 'complete' ? 'Cloud backup is up to date' : syncProgress.phase === 'reconciling' ? 'Updating your project library' : 'Checking your cloud library'}</b><span>{syncProgress.detail || 'Your local projects remain available while cloud sync runs.'}</span></div></div>{syncProgress.phase === 'reconciling' && syncProgress.total > 0 && <div className="sync-overview-progress" aria-label={`Synced ${syncProgress.completed} of ${syncProgress.total} projects`}><div><span>{syncProgress.completed} of {syncProgress.total}</span><b>{Math.round(syncProgress.completed / syncProgress.total * 100)}%</b></div><i><span style={{ width: `${Math.round(syncProgress.completed / syncProgress.total * 100)}%` }}/></i></div>}{syncProgress.phase === 'error' && <button className="btn" onClick={() => setFirebaseSession(current => current ? { ...current } : current)}>Retry sync</button>}</section>}
         <section className="stats">
-          <div className="stat"><div className="stat-top">Total projects <span className="stat-icon"><FolderOpen size={15}/></span></div><strong>{projects.length.toString().padStart(2, '0')}</strong><small>In your workspace</small></div>
+          <div className="stat"><div className="stat-top">Total projects <span className="stat-icon"><FolderOpen size={15}/></span></div><strong>{(projects.length + browserProjects.length).toString().padStart(2, '0')}</strong><small>Across both studios</small></div>
           <div className="stat"><div className="stat-top">Conversations <span className="stat-icon"><MessageCircle size={15}/></span></div><strong>{projects.reduce((sum, project) => sum + project.state.messages.length, 0)}</strong><small>Across all projects</small></div>
           <div className="stat"><div className="stat-top">Media assets <span className="stat-icon"><ImagePlus size={15}/></span></div><strong>{projects.reduce((sum, project) => sum + project.state.messages.filter(message => message.imageUrl || message.videoUrl || message.audioUrl || message.fileUrl).length + (project.state.config.backgroundVideo ? 1 : 0), 0)}</strong><small>Images, videos, voice notes and files</small></div>
           <div className="stat"><div className="stat-top">Exports <span className="stat-icon"><Film size={15}/></span></div><strong>—</strong><small>Ready when you are</small></div>
+        </section>
+        <section className="browser-project-library">
+          <div className="section-head"><div><h2>Google Search projects</h2><span>{browserProjects.length} browser simulation{browserProjects.length === 1 ? '' : 's'} · Separate from conversation projects</span></div><button className="btn" onClick={() => { setBrowserInitialProjectId(''); navigate('browser-editor'); }}>Open Google Search Studio <ArrowUp size={13}/></button></div>
+          {browserProjects.length ? <div className="project-grid">{browserProjects.map(project => <article className={`project ${browserProjectMenuId === project.id ? 'project-menu-open' : ''}`} key={project.id} onClick={() => openBrowserProject(project)} tabIndex={0} onKeyDown={event => { if (event.key === 'Enter') openBrowserProject(project); }}><div className="project-body"><div className="project-card-top"><span className="project-platform">Google Search · Chrome</span><button className="dots" aria-label="Browser project options" aria-expanded={browserProjectMenuId === project.id} onClick={event => { event.stopPropagation(); setBrowserProjectMenuId(current => current === project.id ? null : project.id); }}><MoreHorizontal size={17}/></button></div><div className="project-card-title">{project.title}</div>{browserProjectMenuId === project.id && <div className="project-menu" onClick={event => event.stopPropagation()}><button onClick={() => openBrowserProject(project)}>Open project</button><button className="danger" onClick={() => void removeBrowserProject(project)}>Delete project</button></div>}<div className="project-meta"><span>{project.scenes.length} scenes</span><span>Edited {dateLabel(project.updatedAt)}</span></div><div className="project-foot"><span className="pill">Browser simulation</span><span className="people"><i><Search size={12}/></i></span></div></div></article>)}</div> : <div className="empty-state"><Search size={25}/><b>No Google Search projects yet</b><span>Create a Chrome and Google Search simulation. Browser projects stay separate from WhatsApp conversations.</span><button className="btn primary" onClick={() => { setBrowserInitialProjectId(''); navigate('browser-editor'); }}>Create browser project</button></div>}
         </section>
         <div className="section-head"><div><h2>{view === 'projects' ? 'Project library' : 'Recent projects'}</h2><span>{view === 'projects' ? `${filtered.length} projects` : 'Your latest creative work'}</span></div><div className="library-tools"><label className="search-box"><Search size={14}/><input aria-label="Search projects" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search projects"/></label><button className="btn" onClick={() => navigate('projects')}>View all <ArrowUp size={13}/></button></div></div>
         <section className="project-grid">
