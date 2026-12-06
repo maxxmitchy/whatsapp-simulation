@@ -140,3 +140,13 @@ test('validates a simulated Incognito browser scene', () => {
   project.scenes.push(incognito as typeof project.scenes[number]);
   assert.equal(BrowserProjectSchema.safeParse(project).success, true);
 });
+
+test('persists the default Chrome tab and validates tab group references', () => {
+  const project = createDefaultBrowserProject('tabs-and-groups');
+  assert.equal(project.config.tabs.length, 1);
+  assert.equal(project.config.activeTabId, project.config.tabs[0].id);
+  const invalid = { ...project, config: { ...project.config, tabs: [{ ...project.config.tabs[0], groupId: 'missing-group' }] } };
+  assert.equal(BrowserProjectSchema.safeParse(invalid).success, false);
+  const valid = { ...project, config: { ...project.config, tabGroups: [{ id: 'group-1', title: 'Research', color: 'blue' as const }], tabs: [{ ...project.config.tabs[0], groupId: 'group-1' }] } };
+  assert.equal(BrowserProjectSchema.safeParse(valid).success, true);
+});
