@@ -271,3 +271,26 @@ button,a,input,textarea,select{min-width:0}
 }
 
 .app-footer{min-height:33px;margin:0;padding:0 26px;display:flex;align-items:center;background:#f3f4f5;color:#687078;font-size:9px;line-height:1}.app-footer span{display:block}
+
+/* Incoming-message reaction authoring and deterministic replay animation. */
+.message-reaction-editor{margin:14px 0;padding:12px;border:1px solid #e2ebe4;border-radius:12px;background:#f8fbf9}
+.reaction-editor-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:9px}
+.reaction-editor-heading b{font-size:9px;letter-spacing:.6px;color:#66756b}
+.reaction-editor-heading button{border:0;background:transparent;color:#9a5b50;font-size:10px;font-weight:700;cursor:pointer}
+.reaction-choice-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.reaction-choice-row button{width:34px;height:34px;display:grid;place-items:center;border:1px solid #e1e9e3;border-radius:10px;background:#fff;font-size:18px;cursor:pointer;transition:background .15s,border-color .15s,transform .15s}
+.reaction-choice-row button:hover{transform:translateY(-1px);border-color:#9dc9af}
+.reaction-choice-row button.selected{background:#e3f4e9;border-color:#13845e;box-shadow:0 0 0 2px #13845e20}
+.reaction-delay-field{margin:10px 0 0}
+.reaction-delay-field input[type=range]{width:100%;accent-color:var(--green)}
+.reaction-delay-field small{display:block;margin-top:5px;color:var(--muted);font-size:9px;line-height:1.45}
+.chat-bubble{position:relative}
+.chat-reaction{position:absolute;z-index:4;right:8px;bottom:-12px;margin:0;min-width:25px;height:23px;padding:0 6px;border-radius:13px;font-size:13px;animation:chat-reaction-pop .24s cubic-bezier(.2,.8,.2,1)}
+.chat-bubble.theirs .chat-reaction{right:auto;left:8px}
+.chat-reaction-picker{position:absolute;z-index:5;left:6px;top:-39px;display:flex;align-items:center;gap:3px;padding:5px 6px;border:1px solid #e5ebe6;border-radius:18px;background:#fff;box-shadow:0 5px 18px #182b201c;white-space:nowrap;animation:chat-picker-in .18s ease-out}
+.chat-bubble.mine .chat-reaction-picker{left:auto;right:6px}
+.chat-reaction-picker span{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;font-size:14px;opacity:.72}
+.chat-reaction-picker.selected span.chosen{background:#dcf3e6;outline:1px solid #16865e;opacity:1;transform:scale(1.12)}
+@keyframes chat-picker-in{from{opacity:0;transform:translateY(5px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes chat-reaction-pop{0%{opacity:0;transform:scale(.35) translateY(5px)}70%{opacity:1;transform:scale(1.18)}100%{transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.chat-reaction,.chat-reaction-picker,.reaction-choice-row button{animation:none;transition:none}}
