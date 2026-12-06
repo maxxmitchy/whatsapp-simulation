@@ -286,9 +286,9 @@ test('persists explicit group mode and configurable chat-list counts and timesta
   assert.equal(result.success, true);
 });
 
-test('rejects chat-list unread counts greater than its message count and invalid last-message times', () => {
+test('accepts independent chat-list unread counts and rejects invalid last-message times', () => {
   const entry = { id: 'chat-1', name: 'Mabel', preview: 'Hello', isGroup: false, messages: [], unreadCount: 1 };
-  assert.equal(ChatStateSchema.safeParse({ ...validProject, config: { ...validProject.config, chatListEntries: [entry] } }).success, false);
+  assert.equal(ChatStateSchema.safeParse({ ...validProject, config: { ...validProject.config, chatListEntries: [entry] } }).success, true);
   assert.equal(ChatStateSchema.safeParse({ ...validProject, config: { ...validProject.config, chatListEntries: [{ ...entry, unreadCount: 0, lastMessageTime: '25:99' }] } }).success, false);
 });
 
