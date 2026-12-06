@@ -168,7 +168,7 @@ export default function App() {
   const [phoneNotification, setPhoneNotification] = useState('');
   const [phoneNotificationSender, setPhoneNotificationSender] = useState('');
   const [visibleCount, setVisibleCount] = useState(5);
-  const [reactionPlayback, setReactionPlayback] = useState<{ messageId: string; stage: 'waiting' | 'picker' | 'selected' | 'reacted' } | null>(null);
+  const [reactionPlayback, setReactionPlayback] = useState<{ messageId: string; stage: 'waiting' | 'picker' | 'selected' | 'reacted'; manual?: boolean } | null>(null);
   const [speed, setSpeed] = useState(1);
   const [mobileNav, setMobileNav] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -731,7 +731,7 @@ export default function App() {
   }, [playing, visibleCount, timeline, chat.state.messages, sceneTransitionFor, completedSceneTransitions, chat.state.config.groupMembers, personA.name, personB.name]);
 
   useEffect(() => {
-    if (!playing || !reactionPlayback || reactionPlayback.stage === 'reacted') return;
+    if (!reactionPlayback || reactionPlayback.manual || reactionPlayback.stage === 'reacted') return;
     const entry = timeline.find(item => item.messageId === reactionPlayback.messageId);
     if (!entry) return;
     const nextStage = reactionPlayback.stage === 'waiting' ? 'picker' : reactionPlayback.stage === 'picker' ? 'selected' : 'reacted';
@@ -740,7 +740,7 @@ export default function App() {
     const delay = Math.max(0, (nextAt ?? currentAt ?? 0) - (currentAt ?? 0));
     const timer = window.setTimeout(() => setReactionPlayback(current => current?.messageId === reactionPlayback.messageId ? { ...current, stage: nextStage } : current), delay);
     return () => window.clearTimeout(timer);
-  }, [playing, reactionPlayback, timeline]);
+  }, [reactionPlayback, timeline]);
 
   useEffect(() => {
     if (!sceneTransitionFor) return;
@@ -1438,7 +1438,7 @@ export default function App() {
         const selectedOffset = hasReaction ? Math.max(pickerOffset, (entry.reactionSelectedAtMs ?? entry.startMs) - entry.startMs) : 0;
         const visibleOffset = hasReaction ? Math.min(entry.holdMs, Math.max(selectedOffset, (entry.reactionVisibleAtMs ?? entry.startMs) - entry.startMs)) : 0;
         const captureStage = async (stage: 'picker' | 'selected' | 'reacted') => {
-          setReactionPlayback({ messageId: message.id, stage });
+          setReactionPlayback({ messageId: message.id, stage, manual: true });
           await waitForPaint();
           const frame = await capturePhoneFrame(phone, html2canvas, 2);
           drawExportFrame(frame, canvas, context);
