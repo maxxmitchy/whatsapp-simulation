@@ -1789,6 +1789,9 @@ test('configures independent unread badge counts for chats in the WhatsApp list'
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('tab', { name: 'Chat list' }).click();
+  const currentUnreadEditor = page.getByRole('region', { name: 'Unread badge settings for current chat' });
+  await currentUnreadEditor.getByRole('button', { name: '3', exact: true }).click();
+  await expect(page.getByLabel('Unread message count for current chat')).toHaveValue('3');
   await page.getByRole('button', { name: 'Add chat to list' }).click();
 
   const nameInput = page.getByRole('textbox', { name: 'Chat 2 contact name' });
