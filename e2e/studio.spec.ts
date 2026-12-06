@@ -1867,7 +1867,7 @@ test('lists browser simulations separately and opens the selected dashboard proj
   await expect(browserCard).toContainText('1 scenes');
   await browserCard.click();
   await expect(page.getByRole('textbox', { name: 'Browser project title' })).toHaveValue('Dashboard browser project');
-  await expect(page.getByRole('button', { name: 'Dashboard New Tab' })).toBeVisible();
+  await expect(page.locator('.browser-scene-list button').first()).toContainText('Dashboard New Tab');
 });
 
 test('creates a Google Search simulation and renders the Chrome mobile new-tab reference', async ({ page }) => {
