@@ -174,8 +174,9 @@ export async function createAssetReferenceClaim(
   const keys = mode === 'prepare'
     ? [...new Set([...previousKeys.flatMap(value => typeof value.stringValue === 'string' ? [value.stringValue] : []), ...objectKeys])]
     : [...new Set(objectKeys)];
+  // Firestore's documents.create endpoint rejects a caller-supplied
+  // document.name; the document ID is supplied through the documentId query.
   const body = JSON.stringify({
-    name,
     fields: {
       ownerUid: { stringValue: uid },
       projectId: { stringValue: projectIdValue },
