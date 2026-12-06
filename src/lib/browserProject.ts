@@ -122,6 +122,9 @@ export const BrowserProjectSchema = z.object({
     accountInitial: z.string().trim().min(1).max(2).default('C'),
     showDiscover: z.boolean().default(true),
     showDeviceFrame: z.boolean().default(true),
+    tabs: z.array(z.object({ id: z.string().trim().min(1).max(80), sceneId: z.string().trim().min(1).max(80), title: z.string().trim().min(1).max(120), groupId: z.string().trim().min(1).max(80).optional(), incognito: z.boolean().default(false) })).max(20).default([]),
+    tabGroups: z.array(z.object({ id: z.string().trim().min(1).max(80), title: z.string().trim().min(1).max(60), color: z.enum(['grey','blue','red','yellow','green','pink','purple','cyan']).default('grey') })).max(20).default([]),
+    activeTabId: z.string().max(80).default(''),
   }),
   scenes: z.array(BrowserSceneSchema).min(1).max(50),
 }).superRefine((project, context) => {
@@ -135,6 +138,16 @@ export const BrowserProjectSchema = z.object({
       context.addIssue({ code: 'custom', path: ['scenes', index, 'actions', actionIndex, 'destinationSceneId'], message: 'Navigation actions must reference an existing scene.' });
     }
   }));
+  const tabIds = new Set<string>();
+  const groupIds = new Set(project.config.tabGroups.map(group => group.id));
+  project.config.tabs.forEach((tab, index) => {
+    if (tabIds.has(tab.id)) context.addIssue({ code: 'custom', path: ['config', 'tabs', index, 'id'], message: 'Tab IDs must be unique.' });
+    tabIds.add(tab.id);
+    if (!sceneIds.has(tab.sceneId)) context.addIssue({ code: 'custom', path: ['config', 'tabs', index, 'sceneId'], message: 'Tabs must reference an existing scene.' });
+    if (tab.groupId && !groupIds.has(tab.groupId)) context.addIssue({ code: 'custom', path: ['config', 'tabs', index, 'groupId'], message: 'Tabs must reference an existing tab group.' });
+  });
+  if (project.config.activeTabId && !tabIds.has(project.config.activeTabId)) context.addIssue({ code: 'custom', path: ['config', 'activeTabId'], message: 'The active tab must reference an existing tab.' });
+  if (new Set(project.config.tabGroups.map(group => group.id)).size !== project.config.tabGroups.length) context.addIssue({ code: 'custom', path: ['config', 'tabGroups'], message: 'Tab group IDs must be unique.' });
 });
 
 export type BrowserProject = z.infer<typeof BrowserProjectSchema>;
@@ -150,7 +163,7 @@ export function createDefaultBrowserProject(id: string, now = new Date()): Brows
     version: 1,
     title: 'Untitled Google Search simulation',
     updatedAt: now.toISOString(),
-    config: { browser: 'chrome', device: 'mobile', theme: 'light', accountInitial: 'C', showDiscover: true, showDeviceFrame: true },
+    config: { browser: 'chrome', device: 'mobile', theme: 'light', accountInitial: 'C', showDiscover: true, showDeviceFrame: true, tabs: [{ id: 'tab-new-tab', sceneId: 'scene-new-tab', title: 'New Tab', incognito: false }], tabGroups: [], activeTabId: 'tab-new-tab' },
     scenes: [{
       id: 'scene-new-tab',
       type: 'new-tab',
