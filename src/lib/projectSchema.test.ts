@@ -355,3 +355,25 @@ test('accepts bounded reaction timing and rejects invalid reaction delays', () =
   assert.equal(ChatStateSchema.safeParse({ ...validProject, messages: [{ ...incomingReaction, reactionDelayMs: 100 }] }).success, false);
   assert.equal(ChatStateSchema.safeParse({ ...validProject, messages: [{ ...incomingReaction, reactionDelayMs: 6_000 }] }).success, false);
 });
+
+
+test('allows independent per-chat unread badge counts above the stored message count', () => {
+  const chatEntry = {
+    id: 'drug-store',
+    name: 'DrugStore',
+    preview: 'Available in Healthcare',
+    isGroup: false,
+    messages: [],
+    unreadCount: 240,
+  };
+  const accepted = ChatStateSchema.safeParse({
+    ...validProject,
+    config: { ...validProject.config, chatListEntries: [chatEntry] },
+  });
+  assert.equal(accepted.success, true);
+  const overLimit = ChatStateSchema.safeParse({
+    ...validProject,
+    config: { ...validProject.config, chatListEntries: [{ ...chatEntry, unreadCount: 1_000 }] },
+  });
+  assert.equal(overLimit.success, false);
+});
