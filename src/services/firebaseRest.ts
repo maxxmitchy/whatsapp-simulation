@@ -1,5 +1,6 @@
 import { ChatStateSchema } from '../lib/projectSchema';
 import type { ChatState } from '../types';
+import { apiUrl } from './apiUrl';
 
 const runtimeConfig = typeof window !== 'undefined' ? window.__APP_CONFIG__ : undefined;
 const API_KEY = runtimeConfig?.firebaseApiKey || import.meta.env.VITE_FIREBASE_API_KEY;
@@ -211,7 +212,7 @@ async function reconcileCloudAssetReferences(
   mode: 'prepare' | 'finalize',
 ): Promise<void> {
   const token = await getFreshIdToken(session);
-  const response = await fetch('/api/assets/reconcile', {
+  const response = await fetch(apiUrl('/api/assets/reconcile'), {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ projectId, objectKeys, mode }),
