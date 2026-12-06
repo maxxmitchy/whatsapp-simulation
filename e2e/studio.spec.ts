@@ -2114,8 +2114,8 @@ test('deletes a scene and keeps the active browser scene and tab valid', async (
   await page.getByRole('button', { name: /Google Search simulation/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
-  await page.locator('.browser-add-scene').getByRole('button', { name: 'search-results' }).click();
-  await expect(page.getByRole('heading', { name: /Results:/ })).toBeVisible();
+  await page.locator('.browser-add-scene').getByRole('button', { name: 'search results' }).click();
+  await expect(page.getByRole('textbox', { name: 'Search results query' })).toBeVisible();
   await page.getByRole('button', { name: 'Scenes', exact: true }).click();
   await page.getByRole('button', { name: 'Delete scene Search Results' }).click();
   await expect(page.getByText('Scene deleted.')).toBeVisible();
