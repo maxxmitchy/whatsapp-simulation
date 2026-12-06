@@ -1724,6 +1724,10 @@ test('records reactions only on received messages and replays picker, selection 
   await page.getByRole('button', { name: /Add a message/ }).click();
   await page.getByLabel('MESSAGE TEXT').fill('I will be there shortly.');
   await page.getByLabel('SENDER').selectOption('B');
+  // Keep the later message on screen long enough to verify the earlier reaction persists.
+  await page.locator('#message-delay').focus();
+  await page.locator('#message-delay').press('End');
+  await expect(page.getByLabel(/MESSAGE DELAY · 12.0s/)).toBeVisible();
 
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
   await expect(page.locator('.phone .phone-message-react-trigger')).toHaveCount(0);
@@ -1809,7 +1813,7 @@ test('configures independent unread badge counts for chats in the WhatsApp list'
   await nameInput.fill('DrugStore');
   const unreadEditor = page.getByRole('region', { name: 'Unread badge settings for DrugStore' });
   await unreadEditor.getByRole('button', { name: '240', exact: true }).click();
-  await expect(unreadEditor.locator('.chat-unread-badge-preview')).toHaveText('99+');
+  await expect(unreadEditor.locator('.chat-unread-badge-preview')).toHaveText('240');
   await expect(page.getByLabel('Unread message count for DrugStore')).toHaveValue('240');
 
   const currentChatRow = page.locator('.phone .wa-chat-row').first();
