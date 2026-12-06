@@ -1,0 +1,236 @@
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, ArrowRight, Bookmark, ChevronDown, CircleHelp, Clock3, Download, EllipsisVertical, Globe, Home, Menu, Mic, MoreVertical, Plus, Search, Settings, Sparkles, Star, Trash2, X } from 'lucide-react';
+import {
+  BROWSER_PROJECTS_KEY,
+  BrowserProjectSchema,
+  createDefaultBrowserProject,
+  parseBrowserProjects,
+  type BrowserProject,
+  type BrowserScene,
+} from '../lib/browserProject';
+import './browserStudio.css';
+
+type EditorTab = 'scenes' | 'content' | 'browser' | 'appearance' | 'export';
+
+const uid = () => crypto.randomUUID();
+const chromeMenuItems = [
+  ['new-tab', 'New tab'], ['incognito', 'New Incognito tab'], ['tab-group', 'Add tab to new group'],
+  ['history', 'History'], ['clear', 'Delete browsing data'], ['downloads', 'Downloads'],
+  ['bookmarks', 'Bookmarks'], ['recent', 'Recent tabs'], ['gemini', 'Ask Gemini'],
+  ['settings', 'Settings'], ['customise', 'Customise new tab page'], ['help', 'Help and feedback'],
+  ['default', 'Make Chrome default'],
+] as const;
+
+function GoogleWordmark({ doodle = false }: { doodle?: boolean }) {
+  return doodle
+    ? <div className="browser-doodle" aria-label="Google Doodle">Google</div>
+    : <div className="browser-google-logo" aria-label="Google"><span>G</span><span>o</span><span>o</span><span>g</span><span>l</span><span>e</span></div>;
+}
+
+function newScene(type: BrowserScene['type'], title: string): BrowserScene {
+  const base = { id: uid(), title, durationMs: 4_000, actions: [] as BrowserScene['actions'] };
+  if (type === 'search-home') return { ...base, type, content: { type, query: '', suggestions: ['weather today', 'latest technology news', 'population of South Korea'] } };
+  if (type === 'search-results') return { ...base, type, content: { type, query: 'population of South Korea', activeCategory: 'All', aiOverview: { enabled: true, answer: 'South Korea has a population of roughly 51.6 million people in 2026.', expanded: false, sources: [{ name: 'Worldometer', url: 'https://www.worldometers.info/' }] }, results: [{ id: uid(), siteName: 'Worldometer', url: 'https://www.worldometers.info/', title: 'South Korea Population (2026)', snippet: 'The current population of the Republic of Korea, with estimates and demographic data.', sponsored: false }] } };
+  if (type === 'browser-menu') return { ...base, type, content: { type, items: chromeMenuItems.map(([id, label]) => ({ id, label, enabled: true, separatorAfter: ['tab-group', 'clear', 'recent', 'gemini', 'help'].includes(id) })) } };
+  if (type === 'history') return { ...base, type, content: { type, entries: [] } };
+  if (type === 'bookmarks') return { ...base, type, content: { type, entries: [] } };
+  if (type === 'website') return { ...base, type, content: { type, title: 'Example website', url: 'https://example.com', body: 'Your simulated website content appears here.' } };
+  return { ...base, type: 'new-tab', content: { type: 'new-tab', shortcuts: [{ id: uid(), title: 'Add new', url: '' }], discover: [] } };
+}
+
+export default function BrowserStudio() {
+  const [projects, setProjects] = useState<BrowserProject[]>([]);
+  const [projectId, setProjectId] = useState('');
+  const [activeSceneId, setActiveSceneId] = useState('');
+  const [tab, setTab] = useState<EditorTab>('scenes');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [searchDraft, setSearchDraft] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [sceneProgress, setSceneProgress] = useState(0);
+  const [showSaved, setShowSaved] = useState(false);
+  const [toast, setToast] = useState('');
+
+  useEffect(() => {
+    const saved = parseBrowserProjects(localStorage.getItem(BROWSER_PROJECTS_KEY));
+    const initial = saved.projects.length ? saved.projects : [createDefaultBrowserProject(uid())];
+    setProjects(initial);
+    setProjectId(initial[0].id);
+    setActiveSceneId(initial[0].scenes[0].id);
+    if (saved.skipped) setToast('Some invalid browser projects were skipped.');
+  }, []);
+
+  useEffect(() => {
+    if (!projects.length) return;
+    try { localStorage.setItem(BROWSER_PROJECTS_KEY, JSON.stringify(projects)); }
+    catch { setToast('Browser storage is full. Export a backup before continuing.'); }
+  }, [projects]);
+
+  const project = projects.find(item => item.id === projectId);
+  const scene = project?.scenes.find(item => item.id === activeSceneId) ?? project?.scenes[0];
+  const updateProject = (updater: (current: BrowserProject) => BrowserProject) => {
+    setProjects(current => current.map(item => item.id === projectId ? updater(item) : item));
+  };
+  const updateScene = (updater: (current: BrowserScene) => BrowserScene) => {
+    if (!scene) return;
+    updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), scenes: current.scenes.map(item => item.id === scene.id ? updater(item) : item) }));
+  };
+  const addScene = (type: BrowserScene['type']) => {
+    const title = type === 'new-tab' ? 'Chrome New Tab' : type === 'search-home' ? 'Google Search' : type === 'search-results' ? 'Search Results' : type === 'browser-menu' ? 'Chrome Menu' : type === 'history' ? 'History' : type === 'bookmarks' ? 'Bookmarks' : 'Website';
+    const next = newScene(type, title);
+    updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), scenes: [...current.scenes, next] }));
+    setActiveSceneId(next.id);
+    setTab('content');
+  };
+  const createProject = () => {
+    const next = createDefaultBrowserProject(uid());
+    next.title = 'Untitled Google Search simulation';
+    setProjects(current => [next, ...current]);
+    setProjectId(next.id);
+    setActiveSceneId(next.scenes[0].id);
+    setShowSaved(false);
+    setTab('scenes');
+  };
+  const openProject = (id: string) => {
+    const next = projects.find(item => item.id === id);
+    if (!next) return;
+    setProjectId(id);
+    setActiveSceneId(next.scenes[0].id);
+    setShowSaved(false);
+    setTab('scenes');
+  };
+  const submitSearch = (query = searchDraft) => {
+    const clean = query.trim();
+    if (!clean) return;
+    const existing = project?.scenes.find(item => item.type === 'search-results' && item.content.type === 'search-results' && item.content.query === clean);
+    if (existing) { setActiveSceneId(existing.id); setSearchFocused(false); return; }
+    const next = newScene('search-results', 'Results: ' + clean);
+    if (next.content.type === 'search-results') next.content.query = clean;
+    updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), scenes: [...current.scenes, next] }));
+    setActiveSceneId(next.id);
+    setSearchDraft(clean);
+    setSearchFocused(false);
+    setTab('content');
+  };
+  const activeContent = scene?.content;
+  const isDark = project?.config.theme === 'dark';
+  const sortedScenes = useMemo(() => project?.scenes ?? [], [project?.scenes]);
+
+  useEffect(() => {
+    if (!playing || !scene) return;
+    const start = Date.now();
+    const duration = scene.durationMs;
+    const timer = window.setInterval(() => {
+      const progress = Math.min(100, ((Date.now() - start) / duration) * 100);
+      setSceneProgress(progress);
+      if (progress >= 100) {
+        const index = sortedScenes.findIndex(item => item.id === scene.id);
+        const next = sortedScenes[index + 1];
+        if (next) { setActiveSceneId(next.id); setSceneProgress(0); }
+        else { setPlaying(false); setSceneProgress(0); }
+      }
+    }, 50);
+    return () => window.clearInterval(timer);
+  }, [playing, scene?.id, scene?.durationMs, sortedScenes]);
+
+  if (!project || !scene) return <section className="browser-studio"><div className="browser-studio-empty">Preparing browser studio…</div></section>;
+
+  return <section className="browser-studio">
+    <header className="browser-studio-header">
+      <div className="browser-studio-title">
+        <button className="browser-icon-button" aria-label="Show saved browser simulations" onClick={() => setShowSaved(value => !value)}><ArrowLeft size={17}/></button>
+        <div><span>GOOGLE SEARCH STUDIO</span><input aria-label="Browser project title" value={project.title} maxLength={120} onChange={event => updateProject(current => ({ ...current, title: event.target.value, updatedAt: new Date().toISOString() }))}/></div>
+      </div>
+      <div className="browser-studio-actions">
+        <span className="browser-save-indicator"><i/> Saved locally</span>
+        <button className="browser-secondary-button" onClick={() => setPlaying(value => !value)}>{playing ? 'Pause' : 'Preview'} <span>▶</span></button>
+        <button className="browser-primary-button" onClick={() => { const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.json'; anchor.click(); URL.revokeObjectURL(url); }}>Export JSON</button>
+      </div>
+    </header>
+
+    {showSaved ? <div className="browser-saved-panel">
+      <div className="browser-panel-heading"><div><h2>Browser simulations</h2><p>Your locally saved Google Search projects</p></div><button className="browser-primary-button" onClick={createProject}><Plus size={15}/> New simulation</button></div>
+      <div className="browser-saved-grid">{projects.map(item => <button key={item.id} className={item.id === projectId ? 'browser-saved-card active' : 'browser-saved-card'} onClick={() => openProject(item.id)}><span className="browser-saved-icon"><Globe size={20}/></span><b>{item.title}</b><small>{item.scenes.length} scenes · Updated {new Date(item.updatedAt).toLocaleDateString()}</small></button>)}</div>
+    </div> : <>
+      <nav className="browser-editor-tabs" aria-label="Browser editor sections">
+        {([['scenes','Scenes'],['content','Content'],['browser','Browser'],['appearance','Appearance'],['export','Export']] as const).map(([id,label]) => <button key={id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>{label}</button>)}
+      </nav>
+      <div className="browser-editor-layout">
+        <aside className="browser-editor-panel">
+          {tab === 'scenes' && <>
+            <div className="browser-panel-heading"><div><h2>Scenes</h2><p>{project.scenes.length} scenes in this simulation</p></div><button className="browser-icon-button" aria-label="Add scene" onClick={() => addScene('search-results')}><Plus size={17}/></button></div>
+            <div className="browser-scene-list">{sortedScenes.map((item,index) => <button key={item.id} className={item.id === scene.id ? 'active' : ''} onClick={() => { setActiveSceneId(item.id); setPlaying(false); setSceneProgress(0); }}><span>{String(index + 1).padStart(2,'0')}</span><div><b>{item.title}</b><small>{item.type.replaceAll('-', ' ')}</small></div></button>)}</div>
+            <div className="browser-add-scene"><label>ADD A SCENE</label>{(['new-tab','search-home','search-results','browser-menu','history','bookmarks','website'] as const).map(type => <button key={type} onClick={() => addScene(type)}><Plus size={13}/>{type.replaceAll('-', ' ')}</button>)}</div>
+          </>}
+          {tab === 'content' && <>
+            <div className="browser-panel-heading"><div><h2>Scene content</h2><p>Edit the selected browser screen</p></div></div>
+            <div className="browser-form-field"><label>SCENE TITLE</label><input value={scene.title} onChange={event => updateScene(current => ({ ...current, title: event.target.value }))}/></div>
+            <div className="browser-form-field"><label>SCENE DURATION · {(scene.durationMs/1000).toFixed(1)}s</label><input type="range" min="500" max="30000" step="500" value={scene.durationMs} onChange={event => updateScene(current => ({ ...current, durationMs: Number(event.target.value) }))}/></div>
+            {activeContent?.type === 'search-home' && <div className="browser-form-field"><label>SEARCH QUERY</label><input value={activeContent.query} onChange={event => updateScene(current => current.content.type === 'search-home' ? ({ ...current, content: { ...current.content, query: event.target.value } }) : current)}/></div>}
+            {activeContent?.type === 'search-results' && <>
+              <div className="browser-form-field"><label>SEARCH QUERY</label><input value={activeContent.query} onChange={event => updateScene(current => current.content.type === 'search-results' ? ({ ...current, content: { ...current.content, query: event.target.value } }) : current)}/></div>
+              <div className="browser-form-field"><label>AI OVERVIEW</label><textarea rows={5} value={activeContent.aiOverview.answer} onChange={event => updateScene(current => current.content.type === 'search-results' ? ({ ...current, content: { ...current.content, aiOverview: { ...current.content.aiOverview, answer: event.target.value } } }) : current)}/></div>
+              <div className="browser-form-field"><label>RESULT TITLE</label><input value={activeContent.results[0]?.title ?? ''} onChange={event => updateScene(current => current.content.type === 'search-results' ? ({ ...current, content: { ...current.content, results: current.content.results.map((result,index) => index === 0 ? { ...result, title: event.target.value } : result) } }) : current)}/></div>
+              <div className="browser-form-field"><label>RESULT SNIPPET</label><textarea rows={3} value={activeContent.results[0]?.snippet ?? ''} onChange={event => updateScene(current => current.content.type === 'search-results' ? ({ ...current, content: { ...current.content, results: current.content.results.map((result,index) => index === 0 ? { ...result, snippet: event.target.value } : result) } }) : current)}/></div>
+            </>}
+            {activeContent?.type === 'new-tab' && <div className="browser-content-note">Shortcuts and Discover feed will be editable here as the Chrome New Tab editor is expanded in Phase 2.</div>}
+          </>}
+          {tab === 'browser' && <>
+            <div className="browser-panel-heading"><div><h2>Browser</h2><p>Chrome environment settings</p></div></div>
+            <div className="browser-form-field"><label>DEVICE PREVIEW</label><select value={project.config.device} onChange={event => updateProject(current => ({ ...current, config: { ...current.config, device: event.target.value as BrowserProject['config']['device'] } }))}><option value="mobile">Mobile</option><option value="desktop">Desktop</option></select></div>
+            <div className="browser-form-field"><label>ACCOUNT INITIAL</label><input maxLength={2} value={project.config.accountInitial} onChange={event => updateProject(current => ({ ...current, config: { ...current.config, accountInitial: event.target.value || 'C' } }))}/></div>
+            <label className="browser-toggle"><input type="checkbox" checked={project.config.showDiscover} onChange={event => updateProject(current => ({ ...current, config: { ...current.config, showDiscover: event.target.checked } }))}/> Show Discover feed</label>
+          </>}
+          {tab === 'appearance' && <>
+            <div className="browser-panel-heading"><div><h2>Appearance</h2><p>Control the browser's visual style</p></div></div>
+            <div className="browser-form-field"><label>THEME</label><select value={project.config.theme} onChange={event => updateProject(current => ({ ...current, config: { ...current.config, theme: event.target.value as BrowserProject['config']['theme'] } }))}><option value="light">Light</option><option value="dark">Dark</option><option value="system">System (light preview)</option></select></div>
+            <label className="browser-toggle"><input type="checkbox" checked={project.config.showDeviceFrame} onChange={event => updateProject(current => ({ ...current, config: { ...current.config, showDeviceFrame: event.target.checked } }))}/> Show device frame</label>
+          </>}
+          {tab === 'export' && <>
+            <div className="browser-panel-heading"><div><h2>Export</h2><p>Browser simulation output</p></div></div>
+            <div className="browser-export-card"><b>Project backup</b><p>Download an editable JSON copy. Video and image rendering will be connected to the shared export engine in a later phase.</p><button className="browser-primary-button" onClick={() => { const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'browser-simulation.json'; anchor.click(); URL.revokeObjectURL(url); }}><Download size={14}/> Export JSON</button></div>
+          </>}
+        </aside>
+
+        <div className="browser-preview-area">
+          <div className="browser-preview-toolbar"><span>LIVE PREVIEW</span><span>{project.config.device === 'mobile' ? 'Mobile · 9:16' : 'Desktop · 16:9'}</span></div>
+          <div className={project.config.device === 'mobile' ? 'browser-device-frame mobile' : 'browser-device-frame desktop'}>
+            <div className={isDark ? 'chrome-screen dark' : 'chrome-screen'}>
+              <div className="chrome-topbar">
+                <button aria-label="Home" onClick={() => { const home = project.scenes.find(item => item.type === 'new-tab'); if (home) setActiveSceneId(home.id); }}><Home size={20}/></button>
+                <div className="chrome-top-spacer"/>
+                <span className="chrome-account">{project.config.accountInitial}</span>
+                <button aria-label="Tabs" onClick={() => setToast('Tab switcher is coming in the Browser phase.')} className="chrome-tab-count">1</button>
+                <button aria-label="Chrome menu" onClick={() => setMenuOpen(value => !value)}><MoreVertical size={21}/></button>
+              </div>
+
+              {scene.type === 'new-tab' ? <div className="chrome-new-tab">
+                <GoogleWordmark/>
+                <div className="chrome-search-pill" role="button" tabIndex={0} onClick={() => { setSearchDraft(''); setSearchFocused(true); }} onKeyDown={event => { if (event.key === 'Enter') setSearchFocused(true); }}><Plus size={23}/><span>Search Google or type URL</span><Sparkles size={21}/></div>
+                <div className="chrome-mode-pills"><button onClick={() => addScene('search-home')}><Sparkles size={18}/> AI Mode</button><button onClick={() => setToast('Incognito tab preview is planned for the Browser phase.')}><span className="incognito-glyph">◉</span> Incognito</button></div>
+                <div className="chrome-shortcuts"><button onClick={() => setToast('Shortcut editor is part of the next Chrome New Tab pass.')}><span><Plus size={25}/></span>Add new</button></div>
+                {project.config.showDiscover && <div className="chrome-discover-card"><div className="chrome-discover-image"><span>DISCOVER</span></div><div className="chrome-discover-copy"><p>Discover</p><b>Stories picked for you</b><small>Personalised articles and updates appear here.</small></div></div>}
+              </div> : scene.type === 'search-home' ? <div className="chrome-search-home">
+                <GoogleWordmark/>
+                <form onSubmit={event => { event.preventDefault(); submitSearch(activeContent?.type === 'search-home' ? activeContent.query : searchDraft); }}><Search size={17}/><input aria-label="Google search query" value={activeContent?.type === 'search-home' ? activeContent.query : searchDraft} onChange={event => { const value = event.target.value; setSearchDraft(value); updateScene(current => current.content.type === 'search-home' ? ({ ...current, content: { ...current.content, query: value } }) : current); }} placeholder="Search Google or type a URL"/><Mic size={18}/></form>
+                {activeContent?.type === 'search-home' && activeContent.suggestions.length > 0 && <div className="chrome-suggestions">{activeContent.suggestions.map(item => <button key={item} onClick={() => submitSearch(item)}><Search size={14}/>{item}</button>)}</div>}
+                <div className="chrome-search-actions"><button onClick={() => submitSearch(activeContent?.type === 'search-home' ? activeContent.query : searchDraft)}>Google Search</button><button onClick={() => submitSearch(activeContent?.type === 'search-home' ? activeContent.query : searchDraft)}>I'm Feeling Lucky</button></div>
+              </div> : scene.type === 'search-results' && activeContent?.type === 'search-results' ? <div className="chrome-results">
+                <div className="chrome-results-brand"><GoogleWordmark/><span>{project.config.accountInitial}</span></div>
+                <form className="chrome-results-search" onSubmit={event => { event.preventDefault(); submitSearch(searchDraft || activeContent.query); }}><Search size={18}/><input aria-label="Search results query" value={searchDraft || activeContent.query} onChange={event => setSearchDraft(event.target.value)}/><button type="button" aria-label="Clear search" onClick={() => setSearchDraft('')}><X size={17}/></button><Mic size={18}/></form>
+                <div className="chrome-result-categories">{['AI Mode','All','Images','News','Forums','Videos'].map(item => <button key={item} className={activeContent.activeCategory === item ? 'active' : ''} onClick={() => updateScene(current => current.content.type === 'search-results' ? ({ ...current, content: { ...current.content, activeCategory: item as typeof current.content.activeCategory } }) : current)}>{item}</button>)}</div>
+                {activeContent.aiOverview.enabled && <section className="chrome-ai-overview"><div><Sparkles size={17}/> AI Overview</div><p>{activeContent.aiOverview.answer}</p>{activeContent.aiOverview.sources.map(source => <small key={source.url}>{source.name}</small>)}<button onClick={() => updateScene(current => current.content.type === 'search-results' ? ({ ...current, content: { ...current.content, aiOverview: { ...current.content.aiOverview, expanded: !current.content.aiOverview.expanded } } }) : current)}>{activeContent.aiOverview.expanded ? 'Show less' : 'Show more'} <ChevronDown size={15}/></button></section>}
+                <div className="chrome-organic-results">{activeContent.results.map(result => <article key={result.id}><div className="chrome-result-site"><Globe size={17}/><span>{result.siteName}<small>{result.url}</small></span><MoreVertical size={15}/></div><a href="#simulated-result" onClick={event => { event.preventDefault(); addScene('website'); }}>{result.title}</a><p>{result.snippet}</p></article>)}</div>
+              </div> : <div className="chrome-placeholder-scene"><Globe size={28}/><h3>{scene.title}</h3><p>This browser scene is ready for content and interaction design in the next implementation stage.</p></div>}
+
+              {menuOpen && <div className="chrome-menu-overlay" onMouseDown={event => { if (event.target === event.currentTarget) setMenuOpen(false); }}><div className="chrome-menu-toolbar"><button aria-label="Back"><ArrowLeft size={20}/></button><button aria-label="Forward"><ArrowRight size={20}/></button><button aria-label="Bookmark"><Star size={20}/></button><button aria-label="Downloads"><Download size={20}/></button><button aria-label="Reload"><span>↻</span></button></div>{chromeMenuItems.map(([id,label]) => <button key={id} className="chrome-menu-item" onClick={() => { setMenuOpen(false); if (id === 'new-tab') addScene('new-tab'); else if (id === 'history') addScene('history'); else if (id === 'bookmarks') addScene('bookmarks'); else if (id === 'incognito') setToast('Incognito preview is planned for the Browser phase.'); else setToast(label + ' simulation is planned for the Browser phase.'); }}><span>{id === 'new-tab' ? <Plus/> : id === 'history' ? <Clock3/> : id === 'downloads' ? <Download/> : id === 'bookmarks' ? <Bookmark/> : id === 'settings' ? <Settings/> : id === 'help' ? <CircleHelp/> : id === 'clear' ? <Trash2/> : id === 'gemini' ? <Sparkles/> : <Globe/>}</span>{label}</button>)}</div>}
+            </div>
+          </div>
+          {playing && <div className="browser-playback"><div><span style={{ width: sceneProgress + '%' }}/></div><small>Playing: {scene.title}</small><button onClick={() => { setPlaying(false); setSceneProgress(0); }}>Stop</button></div>}
+          <div className="browser-preview-hint">This is a fictional browser simulation. Search results and websites are creator-authored.</div>
+        </div>
+      </div>
+    </>}
+    {toast && <div className="browser-toast" role="status">{toast}<button aria-label="Dismiss notification" onClick={() => setToast('')}><X size={13}/></button></div>}
+  </section>;
+}
