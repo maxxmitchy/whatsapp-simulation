@@ -140,8 +140,8 @@ export const BrowserProjectSchema = z.object({
   }));
   const groupIds = new Set(project.config.tabGroups.map(group => group.id));
   project.config.tabs.forEach((tab, index) => {
-    if (!sceneIds.has(tab.sceneId)) context.addIssue({ code: 'custom', path: ['config', 'tabs', index, 'sceneId'], message: 'Tabs must reference an existing scene.' });
-    if (tab.groupId && !groupIds.has(tab.groupId)) context.addIssue({ code: 'custom', path: ['config', 'tabs', index, 'groupId'], message: 'Tabs must reference an existing tab group.' });
+    if (!sceneIds.has(tab.sceneId)) context.addIssue({ code: 'custom', path: ['config', 'tabs', index, 'sceneId'], message: 'Invalid tab scene.' });
+    if (tab.groupId && !groupIds.has(tab.groupId)) context.addIssue({ code: 'custom', path: ['config', 'tabs', index, 'groupId'], message: 'Invalid tab group.' });
   });
 });
 
