@@ -126,6 +126,7 @@ test('keeps New Tab shortcuts and Discover stories editable and valid', () => {
   assert.ok(content.discover.length > 0);
   content.shortcuts[0].title = 'Research';
   content.shortcuts[0].url = 'https://example.com/research';
+  content.shortcuts[0].icon = 'https://example.com/favicon.ico';
   content.discover[0].title = 'A creator-authored story';
   assert.equal(BrowserProjectSchema.safeParse(project).success, true);
 });
