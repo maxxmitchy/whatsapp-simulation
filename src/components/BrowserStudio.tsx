@@ -190,13 +190,13 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), scenes: [...current.scenes, next], config: { ...current.config, tabs: current.config.tabs.map(item => item.id === current.config.activeTabId ? { ...item, sceneId: next.id, title: next.title } : item) } }));
     setActiveSceneId(next.id); setTab('scenes'); setTabSwitcherOpen(false); setMenuOpen(false);
   };
-  const createBrowserTab = (type: 'new-tab' | 'incognito' = 'new-tab', groupId?: string) => {
+  const createBrowserTab = (type: 'new-tab' | 'incognito' = 'new-tab', groupId?: string, keepSwitcherOpen = false) => {
     if (project.config.tabs.length >= 20) { setToast('Chrome simulation supports up to 20 tabs.'); return; }
     const title = type === 'incognito' ? 'Incognito' : 'New Tab';
     const next = newScene(type, title);
     const tabItem = { id: uid(), sceneId: next.id, title, ...(groupId ? { groupId } : {}), incognito: type === 'incognito' };
     updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), scenes: [...current.scenes, next], config: { ...current.config, tabs: [...current.config.tabs, tabItem], activeTabId: tabItem.id } }));
-    setActiveSceneId(next.id); setTab('scenes'); setMenuOpen(false); setTabSwitcherOpen(false);
+    setActiveSceneId(next.id); setTab('scenes'); setMenuOpen(false); setTabSwitcherOpen(keepSwitcherOpen);
   };
   const activateBrowserTab = (tabId: string) => {
     const selected = project.config.tabs.find(item => item.id === tabId); if (!selected) return;
@@ -390,7 +390,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
 
               {tabSwitcherOpen && <div className="chrome-tab-switcher" role="dialog" aria-label="Open tabs">
                 <header><b>{project.config.tabs.length} tabs</b><button aria-label="Close tab switcher" onClick={() => setTabSwitcherOpen(false)}><X size={18}/></button></header>
-                <div className="chrome-tab-switcher-actions"><button aria-label="Create new tab" onClick={() => createBrowserTab('new-tab')}><Plus size={15}/> New tab</button><button onClick={createTabGroup}><Plus size={15}/> New group</button></div>
+                <div className="chrome-tab-switcher-actions"><button aria-label="Create new tab" onClick={() => createBrowserTab('new-tab', undefined, true)}><Plus size={15}/> New tab</button><button onClick={createTabGroup}><Plus size={15}/> New group</button></div>
                 {project.config.tabGroups.map(group => <section className="chrome-tab-group" key={group.id}><div className="chrome-tab-group-heading"><span className={'chrome-group-dot '+group.color}/><input aria-label={'Group name '+group.title} value={group.title} maxLength={60} onChange={event => updateTabGroup(group.id,event.target.value,group.color)}/><select aria-label={'Group color '+group.title} value={group.color} onChange={event => updateTabGroup(group.id,group.title,event.target.value as typeof group.color)}><option value="grey">Grey</option><option value="blue">Blue</option><option value="red">Red</option><option value="yellow">Yellow</option><option value="green">Green</option><option value="pink">Pink</option><option value="purple">Purple</option><option value="cyan">Cyan</option></select><button aria-label={'Remove group '+group.title} onClick={() => removeTabGroup(group.id)}><Trash2 size={14}/></button></div>{project.config.tabs.filter(item => item.groupId === group.id).map(item => <div className={'chrome-tab-card '+(item.id === project.config.activeTabId ? 'active' : '')} key={item.id}><button className="chrome-tab-card-open" onClick={() => activateBrowserTab(item.id)}><span>{item.incognito ? <EyeOff size={16}/> : <Globe size={16}/>}</span><b>{item.title}</b></button><button onClick={() => moveTabToGroup(item.id,undefined)}>Ungroup</button><button aria-label={'Close '+item.title} onClick={() => closeBrowserTab(item.id)}><X size={15}/></button></div>)}</section>)}
                 <section className="chrome-tab-list">{project.config.tabs.filter(item => !item.groupId).map(item => <div className={'chrome-tab-card '+(item.id === project.config.activeTabId ? 'active' : '')} key={item.id}><button className="chrome-tab-card-open" onClick={() => activateBrowserTab(item.id)}><span>{item.incognito ? <EyeOff size={16}/> : <Globe size={16}/>}</span><b>{item.title}</b></button>{project.config.tabGroups.map(group => <button key={group.id} aria-label={'Move '+item.title+' to '+group.title} onClick={() => moveTabToGroup(item.id,group.id)}><span className={'chrome-group-dot '+group.color}/></button>)}<button aria-label={'Close '+item.title} onClick={() => closeBrowserTab(item.id)}><X size={15}/></button></div>)}</section>
               </div>}
