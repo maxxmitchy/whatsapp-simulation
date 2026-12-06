@@ -450,12 +450,14 @@ export default function App() {
     const localResult = parseProjectRecords(localStorage.getItem(LOCAL_PROJECTS_KEY));
     const initial: Project = { id: uid(), title: 'The London offer', state: demoState, updatedAt: new Date().toISOString() };
     const initialProjects = localResult.records.length ? localResult.records : [initial];
+    const requestedProjectId = readWorkspaceRoute().projectId;
+    const initialActive = initialProjects.find(project => project.id === requestedProjectId) ?? initialProjects[0];
     setProjects(initialProjects);
     setLocalWorkspaceProjects(localResult.records);
-    setActiveId(initialProjects[0].id);
-    chat.setFullState(initialProjects[0].state);
-    setSelectedId(initialProjects[0].state.messages[0]?.id ?? '');
-    setVisibleCount(initialProjects[0].state.messages.length);
+    setActiveId(initialActive.id);
+    chat.setFullState(initialActive.state);
+    setSelectedId(initialActive.state.messages[0]?.id ?? '');
+    setVisibleCount(initialActive.state.messages.length);
     if (localResult.skipped) notify('Some damaged local project records were skipped. Other projects were preserved.');
     setHydrated(true);
 
@@ -467,10 +469,11 @@ export default function App() {
           if (legacy.records.length) {
             setProjects(legacy.records);
             setLocalWorkspaceProjects(legacy.records);
-            setActiveId(legacy.records[0].id);
-            chat.setFullState(legacy.records[0].state);
-            setSelectedId(legacy.records[0].state.messages[0]?.id ?? '');
-            setVisibleCount(legacy.records[0].state.messages.length);
+            const legacyActive = legacy.records.find(project => project.id === requestedProjectId) ?? legacy.records[0];
+            setActiveId(legacyActive.id);
+            chat.setFullState(legacyActive.state);
+            setSelectedId(legacyActive.state.messages[0]?.id ?? '');
+            setVisibleCount(legacyActive.state.messages.length);
             localStorage.setItem(LOCAL_PROJECTS_KEY, JSON.stringify(legacy.records));
             localStorage.removeItem(LEGACY_PROJECTS_KEY);
             notify('Your previous local projects have been migrated.');
@@ -491,10 +494,11 @@ export default function App() {
       if (accountResult.skipped) notify('Some damaged account project records were skipped.');
       if (accountResult.records.length) {
         setProjects(merged);
-        setActiveId(merged[0].id);
-        chat.setFullState(merged[0].state);
-        setSelectedId(merged[0].state.messages[0]?.id ?? '');
-        setVisibleCount(merged[0].state.messages.length);
+        const accountActive = merged.find(project => project.id === requestedProjectId) ?? merged[0];
+        setActiveId(accountActive.id);
+        chat.setFullState(accountActive.state);
+        setSelectedId(accountActive.state.messages[0]?.id ?? '');
+        setVisibleCount(accountActive.state.messages.length);
       }
     }).catch(() => {
       clearFirebaseSession();
