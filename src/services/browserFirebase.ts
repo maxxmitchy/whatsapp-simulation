@@ -9,7 +9,7 @@ function browserDocumentsUrl(session: FirebaseSession, suffix = ''): string {
   const projectId = runtimeConfig?.firebaseProjectId || import.meta.env.VITE_FIREBASE_PROJECT_ID;
   const emulator = runtimeConfig?.firestoreEmulatorUrl || import.meta.env.VITE_FIRESTORE_EMULATOR_URL;
   if (!projectId) throw new Error('Firebase project ID is not configured.');
-  const base = emulator ? emulator.replace(/\\/+$/, '') : 'https://firestore.googleapis.com';
+  const base = emulator ? emulator.replace(/\/+$/, '') : 'https://firestore.googleapis.com';
   return `${base}/v1/projects/${projectId}/databases/(default)/documents/users/${encodeURIComponent(session.uid)}/browserProjects${suffix}`;
 }
 
