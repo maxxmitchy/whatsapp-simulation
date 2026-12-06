@@ -1843,6 +1843,7 @@ export default function App() {
               {isGroupChat && <div className="people-group-members">
                 <div className="people-field"><label htmlFor="group-name">GROUP NAME</label><input id="group-name" aria-label="Group name" maxLength={60} value={chat.state.config.groupName ?? ''} onChange={event => chat.updateConfig({ groupName: event.target.value })} placeholder="e.g. Weekend crew"/></div>
                 {groupMembers.map((member, index) => <div className="group-member-row" key={member.id}><div className="avatar-lg" style={{ background: member.avatarColor }}>{initials(member.name)}</div><input aria-label={`Group participant ${index + 1} name`} maxLength={60} value={member.name} onChange={event => updateGroupMember(member.id, { name: event.target.value, avatar: initials(event.target.value) })}/><button aria-label={`Remove group participant ${index + 1}`} onClick={() => removeGroupMember(member.id)}><X size={13}/></button></div>)}
+                <button type="button" className="btn group-add-button" onClick={addGroupMember} disabled={groupMembers.length >= 6}><Plus size={13}/> Add group participant</button>
                 <small className="group-help">Choose any participant as the sender of each message. Up to 8 participants total.</small>
               </div>}
               <div className="people-settings-heading"><h2>CONVERSATION SETTINGS</h2></div>
