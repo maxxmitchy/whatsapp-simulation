@@ -3,7 +3,8 @@ import test from 'node:test';
 import {
   BrowserProjectSchema,
   createDefaultBrowserProject,
-  parseBrowserProjects,\n  mergeBrowserProjects,
+  parseBrowserProjects,
+  mergeBrowserProjects,
 } from './browserProject';
 
 test('creates a valid Chrome mobile new-tab project', () => {
