@@ -64,6 +64,31 @@ test('validates a dedicated live search autocomplete scene', () => {
   assert.equal(BrowserProjectSchema.safeParse(project).success, true);
 });
 
+test('persists editable autocomplete suggestions in their authored order', () => {
+  const project = createDefaultBrowserProject('editable-autocomplete');
+  project.scenes.push({
+    id: 'autocomplete-editable',
+    type: 'live-search-autocomplete',
+    title: 'Live Search Autocomplete',
+    durationMs: 4_000,
+    actions: [],
+    content: {
+      type: 'live-search-autocomplete',
+      query: 'wea',
+      suggestions: ['weather tomorrow', 'weather today', 'weather in Lagos'],
+    },
+  });
+  const parsed = BrowserProjectSchema.safeParse(project);
+  assert.equal(parsed.success, true);
+  if (parsed.success) {
+    const scene = parsed.data.scenes.find(item => item.id === 'autocomplete-editable');
+    assert.ok(scene);
+    if (scene?.content.type === 'live-search-autocomplete') {
+      assert.deepEqual(scene.content.suggestions, ['weather tomorrow', 'weather today', 'weather in Lagos']);
+    }
+  }
+});
+
 test('rejects mismatched scene content discriminators', () => {
   const project = createDefaultBrowserProject('browser-project-3');
   project.scenes[0] = {
