@@ -1891,8 +1891,11 @@ test('submits a search directly from the Chrome New Tab address field', async ({
   await page.getByRole('button', { name: /Google Search simulation/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   const address = page.getByRole('textbox', { name: 'Search Google or type URL' });
-  await address.fill('pharmacy practice in Nigeria');
-  await address.press('Enter');
+  await address.click();
+  const searchEntry = page.locator('.chrome-search-entry');
+  const searchInput = searchEntry.getByRole('textbox', { name: 'Search Google or type URL' });
+  await searchInput.fill('pharmacy practice in Nigeria');
+  await searchInput.press('Enter');
   await expect(page.getByRole('textbox', { name: 'Search results query' })).toHaveValue('pharmacy practice in Nigeria');
 });
 
@@ -2002,8 +2005,10 @@ test('opens complete simulated Chrome overflow screens and applies their control
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
   const address = page.getByRole('textbox', { name: 'Search Google or type URL' });
-  await address.fill('browser history test');
-  await address.press('Enter');
+  await address.click();
+  const searchInput = page.locator('.chrome-search-entry').getByRole('textbox', { name: 'Search Google or type URL' });
+  await searchInput.fill('browser history test');
+  await searchInput.press('Enter');
   await expect(page.getByRole('textbox', { name: 'Search results query' })).toHaveValue('browser history test');
 
   const openMenu = async () => page.getByRole('button', { name: 'Chrome menu' }).click();
