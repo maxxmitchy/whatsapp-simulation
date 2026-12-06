@@ -324,3 +324,45 @@
 .wa-status-add-button{position:absolute;left:48px;bottom:5px;width:21px;height:21px;border:2px solid white;border-radius:50%;background:#1eaa68;color:white;display:grid;place-items:center}
 .wa-call-row .wa-chat-copy small{display:block}
 @media(max-width:650px){.wa-home-head{height:58px;flex-basis:58px}.wa-search{margin-left:12px;margin-right:12px}.wa-archived-row{height:55px;min-height:55px;flex-basis:55px}.wa-chat-row{height:74px;min-height:74px}.wa-avatar{width:49px;height:49px;flex-basis:49px}.wa-bottom-nav{height:62px;min-height:62px;flex-basis:62px}}
+
+
+/* Compact chat-list scale: align the home screen with the tighter editor panels. */
+.wa-home-head{height:54px;flex-basis:54px;padding:0 16px 0 18px}
+.wa-home-head>b{font-size:22px;letter-spacing:-.85px}
+.wa-home-head>div{gap:14px}
+.wa-home-head>div>button{width:30px;height:30px;padding:4px}
+.wa-home-head>div>button svg{width:20px;height:20px;stroke-width:2.3}
+.wa-search{height:42px;min-height:42px;flex-basis:42px;margin:7px 12px 10px;padding:0 14px;gap:10px;font-size:13px}
+.wa-search svg{width:19px;height:19px;stroke-width:2}
+.wa-search input{font-size:13px}
+.wa-archived-row{height:50px;min-height:50px;flex-basis:50px;gap:19px;padding:0 22px}
+.wa-archived-row svg{width:19px;height:19px;stroke-width:2.3}
+.wa-archived-row b{font-size:14px}
+.wa-archived-row span{font-size:10px}
+.wa-chat-row{height:68px;min-height:68px;gap:11px;padding:7px 13px 7px 11px}
+.wa-avatar{width:44px;height:44px;flex-basis:44px;font-size:13px}
+.wa-chat-copy{gap:3px}
+.wa-chat-copy b{font-size:13px;line-height:1.25}
+.wa-chat-copy small{font-size:11px;line-height:1.25;gap:3px}
+.wa-chat-meta{gap:5px}
+.wa-chat-meta small{font-size:10px;line-height:1.2}
+.wa-chat-meta i{min-width:18px;height:18px;font-size:10px}
+.wa-preview-ticks svg{width:13px;height:13px}
+.wa-bottom-nav{height:58px;min-height:58px;flex-basis:58px;padding:3px 6px 2px}
+.wa-bottom-nav button{height:51px;gap:3px;font-size:10px}
+.wa-bottom-nav button svg{width:20px;height:20px;stroke-width:2.3}
+.wa-bottom-nav button small{font-size:10px;font-weight:650}
+.wa-bottom-nav button.active:before{top:1px;height:27px}
+.wa-ai-fab{bottom:108px;width:42px;height:42px;border-radius:13px}
+.wa-ai-fab svg{width:21px;height:21px}
+.wa-new-chat-fab{bottom:49px;width:50px;height:50px;border-radius:16px}
+.wa-new-chat-fab svg{width:24px;height:24px}
+.wa-status-row .wa-avatar,.wa-call-row .wa-avatar{width:44px;height:44px;flex-basis:44px}
+@media(max-width:650px){
+  .wa-home-head{height:54px;flex-basis:54px}
+  .wa-search{height:42px;min-height:42px;flex-basis:42px;margin-left:12px;margin-right:12px}
+  .wa-archived-row{height:50px;min-height:50px;flex-basis:50px}
+  .wa-chat-row{height:68px;min-height:68px}
+  .wa-avatar{width:44px;height:44px;flex-basis:44px}
+  .wa-bottom-nav{height:58px;min-height:58px;flex-basis:58px}
+}
