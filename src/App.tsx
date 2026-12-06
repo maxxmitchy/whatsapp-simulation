@@ -58,7 +58,7 @@ async function capturePhoneFrame(
   scale: number,
 ): Promise<HTMLCanvasElement> {
   const backgroundVideo = phone.querySelector<HTMLVideoElement>('.phone-background-video');
-  if (backgroundVideo && backgroundVideo.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+  if (backgroundVideo && backgroundVideo.readyState < 2) {
     await new Promise<void>((resolve, reject) => {
       const timeout = window.setTimeout(() => reject(new Error('The background video is still loading. Wait for its preview before exporting.')), 8_000);
       const cleanup = () => {
@@ -93,7 +93,7 @@ async function capturePhoneFrame(
     logging: false,
     // The phone is the only export target. Ignore previously generated export previews
     // elsewhere in the cloned document so a large animated GIF cannot stall WebM capture.
-    ignoreElements: element => Boolean(element.closest('.gif-export-result, .video-export-result')),
+    ignoreElements: element => !!element.closest('.gif-export-result'),
     onclone: clonedDocument => {
       const clonedVideo = clonedDocument.querySelector<HTMLVideoElement>('.phone-background-video');
       if (!clonedVideo || !backgroundVideo) return;
