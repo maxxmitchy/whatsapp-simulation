@@ -1544,6 +1544,30 @@ test('editor tabs open as dismissible mobile sheets while keeping the phone prev
   await expect(page.locator('.editor-workspace')).toHaveCSS('height', '844px');
   await expect(page.locator('.editor-tab-backdrop')).toHaveCount(0);
 
+  // Mobile tabs must be plain icon-and-text actions, not a pill/button rail.
+  const tabNav = page.locator('.editor-tabs');
+  const tabNavBox = await tabNav.boundingBox();
+  expect(tabNavBox).not.toBeNull();
+  const tabStyle = await tabNav.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const active = element.querySelector('button.active') as HTMLElement;
+    const activeStyle = getComputedStyle(active);
+    return {
+      background: style.backgroundColor,
+      borderTop: style.borderTopWidth,
+      radius: style.borderRadius,
+      activeBackground: activeStyle.backgroundColor,
+      activeBorderBottom: activeStyle.borderBottomColor,
+      activeBorderWidth: activeStyle.borderBottomWidth,
+    };
+  });
+  expect(tabStyle.background).toBe('rgba(0, 0, 0, 0)');
+  expect(tabStyle.borderTop).toBe('0px');
+  expect(tabStyle.radius).toBe('0px');
+  expect(tabStyle.activeBackground).toBe('rgba(0, 0, 0, 0)');
+  expect(tabStyle.activeBorderBottom).toBe('rgb(8, 116, 86)');
+  expect(tabStyle.activeBorderWidth).toBe('1px');
+
   const tabCases = [
     { name: 'Messages', control: page.getByRole('button', { name: /Add a message/ }) },
     { name: 'People', control: page.getByLabel('Participant A name') },
@@ -1563,7 +1587,9 @@ test('editor tabs open as dismissible mobile sheets while keeping the phone prev
     expect(sheetBox).not.toBeNull();
     expect(sheetBox!.y).toBeGreaterThan(0);
     if (tab.name !== 'Messages') {
-      expect(sheetBox!.y).toBeLessThan(110);
+      // The sheet must begin below the complete tab navigation hit area.
+      expect(sheetBox!.y).toBeGreaterThanOrEqual(tabNavBox!.y + tabNavBox!.height - 1);
+      expect(sheetBox!.y).toBeLessThan(130);
       expect(sheetBox!.height).toBeGreaterThan(700);
     }
     await page.getByRole('button', { name: 'Close editor tab' }).click();
