@@ -2135,3 +2135,14 @@ test('keeps the Conversation Studio footer fixed to the visible viewport bottom'
   await expect.poll(() => footer.evaluate(el => Math.round(el.getBoundingClientRect().left))).toBe(0);
   await expect.poll(() => footer.evaluate(el => Math.round(el.getBoundingClientRect().bottom))).toBe(844);
 });
+
+test('opens a dedicated search-history scene from the Chrome home search bar', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Google Search/i }).click().catch(() => {});
+  const searchBar = page.getByRole('textbox', { name: 'Search Google or type URL' }).first();
+  await searchBar.click();
+  await expect(page.locator('.browser-scene-row').filter({ hasText: 'Search History' })).toBeVisible();
+  await page.getByRole('button', { name: 'Add history item' }).click();
+  await page.getByRole('textbox', { name: 'Search history item 1' }).fill('population of South Korea');
+  await expect(page.locator('.chrome-search-suggestion-text')).toContainText('population of South Korea');
+});
