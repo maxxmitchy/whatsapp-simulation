@@ -107,7 +107,7 @@ export default function BrowserStudio() {
   }, [projects, cloudReady]);
 
   useEffect(() => {
-    if (!firebaseSession || !cloudReady || !projects.length) return;
+    if (!firebaseSession || !cloudReady || syncState === 'error' || !projects.length) return;
     const timer = window.setTimeout(() => {
       setSyncState('syncing');
       Promise.all(projects.map(project => saveCloudBrowserProject(firebaseSession, project)))
@@ -118,7 +118,7 @@ export default function BrowserStudio() {
         });
     }, 900);
     return () => window.clearTimeout(timer);
-  }, [projects, firebaseSession, cloudReady]);
+  }, [projects, firebaseSession, cloudReady, syncState]);
 
   const project = projects.find(item => item.id === projectId);
   const scene = project?.scenes.find(item => item.id === activeSceneId) ?? project?.scenes[0];
