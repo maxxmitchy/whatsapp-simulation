@@ -1827,3 +1827,51 @@ test('configures independent unread badge counts for chats in the WhatsApp list'
   await unreadEditor.getByRole('button', { name: '0', exact: true }).click();
   await expect(page.getByLabel('Unread message count for DrugStore')).toHaveValue('0');
 });
+
+
+test('creates a Google Search simulation and renders the Chrome mobile new-tab reference', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await expect(page.getByText('GOOGLE SEARCH STUDIO')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Browser project title' })).toHaveValue('Untitled Google Search simulation');
+  await expect(page.locator('.chrome-google-logo, .browser-google-logo')).toHaveCount(1);
+  await expect(page.getByText('Search Google or type URL')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'AI Mode' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Incognito' })).toBeVisible();
+  await expect(page.getByText('Discover')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Chrome menu' }).click();
+  await expect(page.getByRole('button', { name: 'New Incognito tab' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'History' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Downloads' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ask Gemini' })).toBeVisible();
+});
+
+test('builds and persists a searchable Google results scene', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.getByRole('button', { name: /search home/ }).click();
+  const query = page.getByRole('textbox', { name: 'Google search query' });
+  await query.fill('population of South Korea');
+  await query.press('Enter');
+
+  await expect(page.getByText('AI Overview')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Search results query' })).toHaveValue('population of South Korea');
+  await expect(page.getByRole('link', { name: 'South Korea Population (2026)' })).toBeVisible();
+  await page.getByRole('button', { name: 'Show more' }).click();
+  await expect(page.getByRole('button', { name: 'Show less' })).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Content' }).click();
+  await page.getByLabel('RESULT TITLE').fill('South Korea population — updated');
+  await expect(page.getByRole('link', { name: 'South Korea population — updated' })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole('textbox', { name: 'Browser project title' })).toHaveValue('Untitled Google Search simulation');
+  await expect(page.getByRole('link', { name: 'South Korea population — updated' })).toBeVisible();
+});
