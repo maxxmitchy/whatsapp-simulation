@@ -24,8 +24,8 @@ for (const assetPath of assetPaths) {
   measured.push({ assetPath, bytes });
 }
 
-// Allow 16 bytes for the browser-tab metadata shared with the dashboard parser.
-const maxInitialJavaScriptBytes = 450 * 1024 + 24;
+// Keep the initial JavaScript budget tight while allowing the small Workspace breadcrumb navigation control.
+const maxInitialJavaScriptBytes = 450 * 1024 + 192;
 const maxInitialCssBytes = 100 * 1024;
 console.log('Initial application assets:');
 for (const asset of measured) console.log(' - ' + asset.assetPath + ': ' + asset.bytes + ' bytes');
