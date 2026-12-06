@@ -335,9 +335,9 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const removeSearchSuggestion = (index: number) => updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), config: { ...current.config, searchSuggestions: current.config.searchSuggestions.filter((_, itemIndex) => itemIndex !== index) } }));
   const moveSearchSuggestion = (index: number, direction: -1 | 1) => updateProject(current => { const next = [...current.config.searchSuggestions]; const target = index + direction; if (target < 0 || target >= next.length) return current; [next[index], next[target]] = [next[target], next[index]]; return { ...current, updatedAt: new Date().toISOString(), config: { ...current.config, searchSuggestions: next } }; });
   const selectSearchSuggestion = (value: string) => { setSearchDraft(value); submitSearch(value); };
-  const visibleSearchSuggestions = project.config.searchSuggestions.filter(item => item.trim() && (!searchDraft.trim() || item.toLocaleLowerCase().includes(searchDraft.trim().toLocaleLowerCase())));
+  const visibleSearchSuggestions = (project?.config.searchSuggestions ?? []).filter(item => item.trim() && (!searchDraft.trim() || item.toLocaleLowerCase().includes(searchDraft.trim().toLocaleLowerCase())));
   const openChromePage = (page: ChromeUtilityPageName) => { setChromeSearchOpen(false); setChromePage(page); setMenuOpen(false); setTabSwitcherOpen(false); };
-  const currentPageUrl = scene.content.type === 'website' ? scene.content.url : scene.content.type === 'search-results' ? 'https://www.google.com/search?q=' + encodeURIComponent(scene.content.query) : 'https://www.google.com/';
+  const currentPageUrl = !scene ? 'https://www.google.com/' : scene.content.type === 'website' ? scene.content.url : scene.content.type === 'search-results' ? 'https://www.google.com/search?q=' + encodeURIComponent(scene.content.query) : 'https://www.google.com/';
   const saveCurrentBookmark = () => { const title = scene.title || 'New Tab'; setChromeBookmarks(current => current.some(item => item.url === currentPageUrl) ? current : [...current, { title, url: currentPageUrl }]); setToast('Bookmark saved: ' + title); };
   const isDark = project?.config.theme === 'dark';
   const sortedScenes = useMemo(() => project?.scenes ?? [], [project?.scenes]);
