@@ -1829,6 +1829,47 @@ test('configures independent unread badge counts for chats in the WhatsApp list'
 });
 
 
+
+test('lists browser simulations separately and opens the selected dashboard project', async ({ page }) => {
+  await page.addInitScript(() => {
+    const project = {
+      id: 'dashboard-browser-project',
+      type: 'browser',
+      version: 1,
+      title: 'Dashboard browser project',
+      updatedAt: new Date().toISOString(),
+      config: {
+        browser: 'chrome',
+        device: 'mobile',
+        theme: 'light',
+        accountInitial: 'C',
+        showDiscover: true,
+        showDeviceFrame: true,
+      },
+      scenes: [{
+        id: 'dashboard-browser-scene',
+        type: 'new-tab',
+        title: 'Dashboard New Tab',
+        durationMs: 4_000,
+        content: { type: 'new-tab', shortcuts: [], discover: [] },
+        actions: [],
+      }],
+    };
+    localStorage.setItem('conversation-studio.browser-projects.v1', JSON.stringify([project]));
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: /My projects/ }).click();
+  const browserLibrary = page.locator('.browser-project-library');
+  await expect(browserLibrary.getByRole('heading', { name: 'Google Search projects' })).toBeVisible();
+  const browserCard = browserLibrary.locator('.project').filter({ hasText: 'Dashboard browser project' });
+  await expect(browserCard).toBeVisible();
+  await expect(browserCard).toContainText('1 scenes');
+  await browserCard.click();
+  await expect(page.getByRole('textbox', { name: 'Browser project title' })).toHaveValue('Dashboard browser project');
+  await expect(page.getByRole('button', { name: 'Dashboard New Tab' })).toBeVisible();
+});
+
 test('creates a Google Search simulation and renders the Chrome mobile new-tab reference', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /New project/ }).click();
