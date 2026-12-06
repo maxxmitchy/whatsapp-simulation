@@ -48,6 +48,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const [activeSceneId, setActiveSceneId] = useState('');
   const [tab, setTab] = useState<EditorTab>('scenes');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [tabSwitcherOpen, setTabSwitcherOpen] = useState(false);
   const [searchDraft, setSearchDraft] = useState('');
   const [playing, setPlaying] = useState(false);
   const [sceneProgress, setSceneProgress] = useState(0);
@@ -90,6 +91,12 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         }
       }
       if (cancelled) return;
+      merged = merged.map(item => {
+        if (item.config.tabs.length) return item;
+        const firstScene = item.scenes[0];
+        const firstTab = { id: uid(), sceneId: firstScene.id, title: firstScene.title || 'New Tab', incognito: firstScene.type === 'incognito' };
+        return { ...item, config: { ...item.config, tabs: [firstTab], tabGroups: [], activeTabId: firstTab.id } };
+      });
       setProjects(merged);
       const selected = merged.find(item => item.id === initialProjectId) ?? merged[0];
       setProjectId(selected.id);
@@ -180,6 +187,37 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     setTab('scenes');
   };
 
+  const createBrowserTab = (type: 'new-tab' | 'incognito' = 'new-tab', groupId?: string) => {
+    if (project.config.tabs.length >= 20) { setToast('Chrome simulation supports up to 20 tabs.'); return; }
+    const title = type === 'incognito' ? 'Incognito' : 'New Tab';
+    const next = newScene(type, title);
+    const tabItem = { id: uid(), sceneId: next.id, title, ...(groupId ? { groupId } : {}), incognito: type === 'incognito' };
+    updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), scenes: [...current.scenes, next], config: { ...current.config, tabs: [...current.config.tabs, tabItem], activeTabId: tabItem.id } }));
+    setActiveSceneId(next.id); setTab('scenes'); setMenuOpen(false); setTabSwitcherOpen(false);
+  };
+  const activateBrowserTab = (tabId: string) => {
+    const selected = project.config.tabs.find(item => item.id === tabId); if (!selected) return;
+    setActiveSceneId(selected.sceneId);
+    updateProject(current => ({ ...current, config: { ...current.config, activeTabId: tabId } }));
+    setTabSwitcherOpen(false);
+  };
+  const closeBrowserTab = (tabId: string) => {
+    if (project.config.tabs.length <= 1) { setToast('Keep at least one tab open.'); return; }
+    const index = project.config.tabs.findIndex(item => item.id === tabId);
+    const tabs = project.config.tabs.filter(item => item.id !== tabId);
+    const next = project.config.activeTabId === tabId ? tabs[Math.max(0,index-1)] : tabs.find(item => item.id === project.config.activeTabId) ?? tabs[0];
+    updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), config: { ...current.config, tabs, activeTabId: next.id } }));
+    if (project.config.activeTabId === tabId) setActiveSceneId(next.sceneId);
+  };
+  const createTabGroup = () => {
+    const active = project.config.tabs.find(item => item.id === project.config.activeTabId); if (!active) return;
+    const group = { id: uid(), title: 'New group', color: 'blue' as const };
+    updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), config: { ...current.config, tabGroups: [...current.config.tabGroups, group], tabs: current.config.tabs.map(item => item.id === active.id ? { ...item, groupId: group.id } : item) } }));
+    setTabSwitcherOpen(true); setMenuOpen(false);
+  };
+  const updateTabGroup = (groupId: string, title: string, color: 'grey' | 'blue' | 'red' | 'yellow' | 'green' | 'pink' | 'purple' | 'cyan') => updateProject(current => ({ ...current, config: { ...current.config, tabGroups: current.config.tabGroups.map(group => group.id === groupId ? { ...group, title, color } : group) } }));
+  const removeTabGroup = (groupId: string) => updateProject(current => ({ ...current, config: { ...current.config, tabGroups: current.config.tabGroups.filter(group => group.id !== groupId), tabs: current.config.tabs.map(item => item.groupId === groupId ? { ...item, groupId: undefined } : item) } }));
+  const moveTabToGroup = (tabId: string, groupId?: string) => updateProject(current => ({ ...current, config: { ...current.config, tabs: current.config.tabs.map(item => item.id === tabId ? { ...item, groupId } : item) } }));
   const addScene = (type: BrowserScene['type']) => {
     const title = type === 'new-tab' ? 'Chrome New Tab' : type === 'search-home' ? 'Google Search' : type === 'search-results' ? 'Search Results' : type === 'incognito' ? 'Incognito tab' : type === 'browser-menu' ? 'Chrome Menu' : type === 'history' ? 'History' : type === 'bookmarks' ? 'Bookmarks' : 'Website';
     const next = newScene(type, title);
@@ -325,7 +363,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 <button aria-label="Home" onClick={() => { const home = project.scenes.find(item => item.type === 'new-tab'); if (home) setActiveSceneId(home.id); }}><Home size={20}/></button>
                 <div className="chrome-top-spacer"/>
                 <span className="chrome-account">{project.config.accountInitial}</span>
-                <button aria-label="Tabs" onClick={() => setToast('Tab switcher is coming in the Browser phase.')} className="chrome-tab-count">1</button>
+                <button aria-label="Tabs" onClick={() => { setMenuOpen(false); setTabSwitcherOpen(value => !value); }} className="chrome-tab-count">{project.config.tabs.length}</button>
                 <button aria-label="Chrome menu" onClick={() => setMenuOpen(value => !value)}><MoreVertical size={21}/></button>
               </div>
 
