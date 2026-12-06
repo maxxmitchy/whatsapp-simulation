@@ -1677,7 +1677,7 @@ export default function App() {
       const parsed: ChatState = validation.data;
       const project = { id: uid(), title: (file.name.replace(/\.json$/i, '') || 'Imported project').slice(0, 120), state: parsed, updatedAt: new Date().toISOString() };
       setProjects(current => [project, ...current]); setActiveId(project.id); chat.setFullState(parsed);
-      setSelectedId(parsed.messages[0]?.id ?? ''); setVisibleCount(parsed.messages.length); navigate('editor', id); notify('Project imported');
+      setSelectedId(parsed.messages[0]?.id ?? ''); setVisibleCount(parsed.messages.length); navigate('editor', project.id); notify('Project imported');
     } catch (error) { notify(error instanceof Error ? error.message : 'Could not import project'); }
   };
   const startCreate = () => {
