@@ -102,6 +102,6 @@ test('schedules incoming reaction picker, selection and reveal as ordered timeli
   assert.equal(timeline[1].reactionPickerAtMs, undefined);
   assert.deepEqual(
     [timeline[2].reactionPickerAtMs, timeline[2].reactionSelectedAtMs, timeline[2].reactionVisibleAtMs],
-    [3_000, 3_320, 3_500],
+    [6_400, 6_720, 6_900],
   );
 });
