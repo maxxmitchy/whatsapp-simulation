@@ -88,7 +88,7 @@ Reuse shared infrastructure for PNG, WebM, GIF and JSON. Support 9:16 mobile, 1:
 ### Phase 2 — Chrome New Tab
 - [ ] High-fidelity New Tab page and screenshot-level visual refinement.
 - [x] Editable search/address field, direct submission and Lens affordance.
-- [ ] Complete AI Mode and Incognito actions (AI Mode opens the search flow; Incognito remains a simulated placeholder).
+- [x] AI Mode and Incognito actions (AI Mode opens the Search flow; Incognito opens a dedicated privacy scene).
 - [x] Editable shortcuts: add, rename, URL/icon, reorder and delete.
 - [x] Discover feed editor/cards: add, edit, remove, image, publisher, title, description, date, share and more-actions affordances.
 - [ ] Chrome overflow menu and menu actions.
@@ -150,8 +150,8 @@ Reuse shared infrastructure for PNG, WebM, GIF and JSON. Support 9:16 mobile, 1:
 
 - The existing project model is conversation-shaped, so the browser domain is intentionally isolated.
 - Browser Studio retains its dedicated local browser-project store and synchronizes through `users/{uid}/browserProjects/{projectId}` when an existing Firebase session is available. Cloud documents use a separate `projectType: browser` payload validated with `BrowserProjectSchema`; they are not written into the conversation `projects` collection. Local and cloud copies are reconciled by `updatedAt`, with local data winning only when newer. Firestore rules enforce owner-only access. The unified dashboard lists browser projects separately, opens the selected project directly, and supports account-scoped cloud loading and deletion. The authenticated Firebase emulator suite passed in CI.
-- The New Tab editor now supports an editable address/search input, Lens affordance, creator-managed shortcuts (including ordering and optional icon URLs), and editable Discover cards. Search submission creates a results scene. AI Mode opens the search-home scene; Incognito and some Discover/Chrome controls are still simulated placeholders.
-- Latest verified implementation commit: `a84457c` (CI run #881).
+- The New Tab editor now supports an editable address/search input, Lens affordance, creator-managed shortcuts (including ordering and optional icon URLs), and editable Discover cards. Search submission creates a results scene. AI Mode opens the search-home scene. Incognito opens a dedicated, schema-validated privacy scene and can be launched from the New Tab or Chrome menu. Some Chrome menu actions and tab controls remain placeholders.
+- Latest verified implementation commit: `213a4d3` (CI run #887).
 - The first full CI run with the browser feature passed as run #844 on commit `62edd6d`.
 - Initial preview supports a Chrome-style New Tab, a search-home scene, a results scene with editable AI Overview and first organic result, and an overflow menu. Several menu actions are placeholders for Phase 2.
 - Initial JSON backup is supported. Shared PNG/WebM/GIF export integration is not yet implemented.
