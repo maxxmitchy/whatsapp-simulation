@@ -1501,6 +1501,9 @@ test('keeps voice notes in the selected additional conversation after switching 
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('tab', { name: 'Chat list' }).click();
+  const currentUnreadEditor = page.getByRole('region', { name: 'Unread badge settings for current chat' });
+  await currentUnreadEditor.getByRole('button', { name: '3', exact: true }).click();
+  await expect(page.getByLabel('Unread message count for current chat')).toHaveValue('3');
   await page.getByRole('button', { name: 'Add chat to list' }).click();
   await page.getByRole('button', { name: 'Close editor tab' }).click();
   // The mobile workspace is fixed-height and non-scrolling, so its phone
@@ -1795,6 +1798,8 @@ test('configures independent unread badge counts for chats in the WhatsApp list'
   await expect(unreadEditor.locator('.chat-unread-badge-preview')).toHaveText('99+');
   await expect(page.getByLabel('Unread message count for DrugStore')).toHaveValue('240');
 
+  const currentChatRow = page.locator('.phone .wa-chat-row').first();
+  await expect(currentChatRow.locator('.wa-chat-meta i')).toHaveText('3');
   const drugStoreRow = page.locator('.phone .wa-chat-row').filter({ hasText: 'DrugStore' });
   await expect(drugStoreRow).toBeVisible();
   await expect(drugStoreRow.locator('.wa-chat-meta i')).toHaveText('240');
