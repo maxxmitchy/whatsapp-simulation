@@ -69,6 +69,13 @@ const sceneContentSchema = z.discriminatedUnion('type', [
       sources: z.array(z.object({ name: z.string().max(120), url: z.string().max(2_000) })).max(20).default([]),
     }).default({ enabled: true, answer: '', expanded: false, sources: [] }),
     results: z.array(searchResultSchema).max(50).default([]),
+    sections: z.array(z.object({
+      id: z.string().trim().min(1).max(80),
+      type: z.enum(['people-also-ask','images','videos','related-searches','products','featured-snippet','knowledge-panel']),
+      enabled: z.boolean().default(true),
+      title: z.string().max(160).default(''),
+      items: z.array(z.record(z.string(), z.string().max(5_000))).max(30).default([]),
+    })).max(20).default([]),
   }),
   z.object({
     type: z.literal('browser-menu'),
