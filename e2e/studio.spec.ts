@@ -1841,7 +1841,7 @@ test('creates a Google Search simulation and renders the Chrome mobile new-tab r
   await expect(page.getByText('Search Google or type URL')).toBeVisible();
   await expect(page.getByRole('button', { name: 'AI Mode' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Incognito' })).toBeVisible();
-  await expect(page.getByText('Discover')).toBeVisible();
+  await expect(page.getByText('Discover', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Chrome menu' }).click();
   await expect(page.getByRole('button', { name: 'New Incognito tab' })).toBeVisible();
@@ -1871,7 +1871,9 @@ test('builds and persists a searchable Google results scene', async ({ page }) =
   await page.locator('.browser-form-field').filter({ hasText: 'RESULT TITLE' }).locator('input').fill('South Korea population — updated');
   await expect(page.getByRole('link', { name: 'South Korea population — updated' })).toBeVisible();
 
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') || '[]').length)).toBeGreaterThan(0);
   await page.reload();
+  await page.getByRole('button', { name: 'Google Search', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Browser project title' })).toHaveValue('Untitled Google Search simulation');
   await expect(page.getByRole('link', { name: 'South Korea population — updated' })).toBeVisible();
 });
