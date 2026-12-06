@@ -91,6 +91,9 @@ async function capturePhoneFrame(
     backgroundColor: null,
     useCORS: true,
     logging: false,
+    // The phone is the only export target. Ignore previously generated export previews
+    // elsewhere in the cloned document so a large animated GIF cannot stall WebM capture.
+    ignoreElements: element => Boolean(element.closest('.gif-export-result, .video-export-result')),
     onclone: clonedDocument => {
       const clonedVideo = clonedDocument.querySelector<HTMLVideoElement>('.phone-background-video');
       if (!clonedVideo || !backgroundVideo) return;
