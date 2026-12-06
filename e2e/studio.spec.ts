@@ -1879,7 +1879,7 @@ test('edits Chrome New Tab shortcuts and Discover cards in the live preview', as
   await page.getByRole('button', { name: 'Content', exact: true }).click();
 
   await expect(page.getByRole('textbox', { name: 'Shortcut title 1' })).toHaveValue('YouTube');
-  await page.getByRole('button', { name: 'Add shortcut' }).click();
+  await page.locator('.browser-editor-panel').getByRole('button', { name: 'Add shortcut' }).click();
   await page.getByRole('textbox', { name: 'Shortcut title 4' }).fill('Careflux');
   await page.getByRole('textbox', { name: 'Shortcut URL 4' }).fill('https://careflux.ng');
   await expect(page.locator('.chrome-shortcut-grid')).toContainText('Careflux');
