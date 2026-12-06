@@ -552,8 +552,14 @@ export default function App() {
       if (!cancelled) {
         setSyncState('error');
         setCloudReady(false);
-        setSyncProgress(current => ({ ...current, phase: 'error', detail: 'Cloud sync could not finish. Your locally saved projects are still available.' }));
-        notify(error instanceof Error ? error.message : 'Could not load cloud projects.');
+        const reason = error instanceof Error ? error.message : 'Unknown cloud sync error.';
+        setSyncProgress(current => ({
+          ...current,
+          phase: 'error',
+          detail: `Cloud sync failed: ${reason} Your locally saved projects are still available.`,
+        }));
+        console.error('Cloud project sync failed:', error);
+        notify(reason);
       }
     });
     return () => { cancelled = true; };
@@ -574,7 +580,14 @@ export default function App() {
         .catch(error => {
           if (sequence !== saveSequence.current) return;
           setSyncState('error');
-          notify(error instanceof Error ? error.message : 'Cloud save failed. Your local copy is safe.');
+          const reason = error instanceof Error ? error.message : 'Unknown cloud save error.';
+          setSyncProgress(current => ({
+            ...current,
+            phase: 'error',
+            detail: `Cloud save failed: ${reason} Your locally saved projects are still available.`,
+          }));
+          console.error('Cloud project save failed:', error);
+          notify(reason);
         });
     }, 800);
     return () => window.clearTimeout(timer);
