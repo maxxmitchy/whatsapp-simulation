@@ -1795,7 +1795,6 @@ test('configures independent unread badge counts for chats in the WhatsApp list'
   await expect(unreadEditor.locator('.chat-unread-badge-preview')).toHaveText('99+');
   await expect(page.getByLabel('Unread message count for DrugStore')).toHaveValue('240');
 
-  await page.getByRole('button', { name: 'Back to chats', exact: true }).click();
   const drugStoreRow = page.locator('.phone .wa-chat-row').filter({ hasText: 'DrugStore' });
   await expect(drugStoreRow).toBeVisible();
   await expect(drugStoreRow.locator('.wa-chat-meta i')).toHaveText('240');
