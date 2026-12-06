@@ -1993,3 +1993,82 @@ test('builds and persists a searchable Google results scene', async ({ page }) =
   await page.getByRole('button', { name: /Results: population of South Korea/ }).click();
   await expect(page.getByRole('link', { name: 'South Korea population — updated' })).toBeVisible();
 });
+
+
+test('opens complete simulated Chrome overflow screens and applies their controls', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  const address = page.getByRole('textbox', { name: 'Search Google or type URL' });
+  await address.fill('browser history test');
+  await address.press('Enter');
+  await expect(page.getByRole('textbox', { name: 'Search results query' })).toHaveValue('browser history test');
+
+  const openMenu = async () => page.getByRole('button', { name: 'Chrome menu' }).click();
+  const chooseMenuItem = async (name: string) => {
+    await openMenu();
+    await page.locator('.chrome-menu-overlay').getByRole('button', { name, exact: true }).click();
+  };
+
+  await chooseMenuItem('History');
+  let utility = page.locator('.chrome-utility-page');
+  await expect(utility.getByRole('heading', { name: 'History' })).toBeVisible();
+  await expect(utility.getByRole('button', { name: /Results: browser history test/ })).toBeVisible();
+  await utility.getByRole('button', { name: 'Back to previous page' }).click();
+
+  await chooseMenuItem('Downloads');
+  utility = page.locator('.chrome-utility-page');
+  await expect(utility.getByText('No downloads yet')).toBeVisible();
+  await expect(utility.getByText(/Downloads folder/)).toBeVisible();
+  await utility.getByRole('button', { name: 'Back to previous page' }).click();
+
+  await openMenu();
+  await page.locator('.chrome-menu-toolbar').getByRole('button', { name: 'Bookmark' }).click();
+  await chooseMenuItem('Bookmarks');
+  utility = page.locator('.chrome-utility-page');
+  await expect(utility.getByText('Results: browser history test')).toBeVisible();
+  await utility.getByRole('button', { name: 'Back to previous page' }).click();
+
+  await chooseMenuItem('Settings');
+  utility = page.locator('.chrome-utility-page');
+  await utility.getByLabel('Chrome theme').selectOption('dark');
+  await expect(page.locator('.chrome-screen')).toHaveClass(/dark/);
+  await utility.getByLabel('Chrome theme').selectOption('light');
+  await utility.getByRole('button', { name: 'Back to previous page' }).click();
+
+  await chooseMenuItem('Customise new tab page');
+  utility = page.locator('.chrome-utility-page');
+  await expect(utility.getByText('Make Chrome yours')).toBeVisible();
+  await utility.getByRole('button', { name: 'Back to previous page' }).click();
+
+  await chooseMenuItem('Help and feedback');
+  utility = page.locator('.chrome-utility-page');
+  await utility.getByLabel('Search help').fill('history');
+  await expect(utility.getByText('Manage your browsing history')).toBeVisible();
+  await utility.getByRole('button', { name: 'Back to previous page' }).click();
+
+  await chooseMenuItem('Delete browsing data');
+  utility = page.locator('.chrome-utility-page');
+  await expect(utility.getByText('Cookies and site data')).toBeVisible();
+  await utility.getByRole('button', { name: 'Delete data' }).click();
+  await expect(page.getByRole('status')).toContainText('Browsing data cleared');
+
+  await chooseMenuItem('Make Chrome default');
+  utility = page.locator('.chrome-utility-page');
+  await utility.getByRole('button', { name: 'Set as default' }).click();
+  await expect(utility.getByText('Chrome is your default browser')).toBeVisible();
+  await utility.getByRole('button', { name: 'Back to previous page' }).click();
+
+  await chooseMenuItem('Ask Gemini');
+  utility = page.locator('.chrome-utility-page');
+  await utility.getByLabel('Ask Gemini').fill('What is a browser tab?');
+  await utility.getByRole('button', { name: 'Send prompt' }).click();
+  await expect(utility.getByText(/simulated Gemini response/)).toBeVisible();
+  await utility.getByRole('button', { name: 'Back to previous page' }).click();
+
+  await chooseMenuItem('Recent tabs');
+  await expect(page.getByRole('dialog', { name: 'Open tabs' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Open tabs' }).getByText('1 tabs')).toBeVisible();
+});
