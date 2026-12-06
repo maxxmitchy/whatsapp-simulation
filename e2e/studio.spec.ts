@@ -1695,3 +1695,32 @@ test('mobile layout shows only the compact copyright footer and keeps navigation
   await page.locator('.mobile-nav-backdrop').click({ position: { x: 380, y: 400 } });
   await expect(page.locator('.sidebar.sidebar-open')).toHaveCount(0);
 });
+
+
+test('records reactions only on received messages and replays picker, selection and reaction reveal', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: /Add a message/ }).click();
+  await page.getByLabel('MESSAGE TEXT').fill('Are we still meeting today?');
+
+  await expect(page.getByLabel('Message reaction')).toHaveCount(0);
+  await page.getByLabel('SENDER').selectOption('B');
+  const reactionEditor = page.getByLabel('Message reaction');
+  await expect(reactionEditor).toBeVisible();
+  await reactionEditor.getByRole('button', { name: 'React with ❤️' }).click();
+  await expect(page.locator('.phone .chat-bubble.theirs .chat-reaction')).toContainText('❤️');
+
+  await page.locator('#message-delay').evaluate((element: HTMLInputElement) => {
+    element.value = '1000';
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+    element.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await page.getByLabel('REACTION TIMING · 0.9s AFTER MESSAGE').isVisible();
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  const picker = page.locator('.phone .chat-reaction-picker');
+  await expect(picker).toBeVisible({ timeout: 8_000 });
+  await expect(page.locator('.phone .chat-reaction-picker.selected .chosen')).toContainText('❤️');
+  await expect(page.locator('.phone .chat-bubble.theirs .chat-reaction')).toContainText('❤️', { timeout: 8_000 });
+});
