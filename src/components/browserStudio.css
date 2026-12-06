@@ -142,6 +142,31 @@
 .chrome-screen.dark .chrome-image-viewer>header button,.chrome-screen.dark .chrome-image-viewer>div:last-child button,.chrome-screen.dark .chrome-image-viewer>div:last-child a{background:#303134;border-color:#5f6368;color:#e8eaed}
 .chrome-screen.dark .chrome-image-empty{border-color:#5f6368;color:#bdc1c6}
 
-.browser-content-section-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap}
-.browser-add-image-button{border-color:#b9ddca;background:#f2faf5;color:#11734f}
-@media(max-width:420px){.browser-content-section-actions{gap:5px}.browser-content-section-actions .browser-mini-button{padding:6px 7px;font-size:9px}}
+
+/* Google search category navigation: preserve natural tab widths and allow horizontal swiping. */
+.chrome-result-categories {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 22px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.chrome-result-categories::-webkit-scrollbar {
+  display: none;
+}
+
+.chrome-result-categories button {
+  flex: 0 0 auto;
+  min-width: max-content;
+  padding: 6px 1px 8px;
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
