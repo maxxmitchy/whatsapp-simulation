@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Bookmark, ChevronDown, CircleHelp, Clock3, Download, EllipsisVertical, Globe, Home, Menu, Mic, MoreVertical, Plus, Search, Settings, Sparkles, Star, Trash2, X } from 'lucide-react';
 import {
   BROWSER_PROJECTS_KEY,
@@ -57,6 +57,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const [cloudReady, setCloudReady] = useState(false);
   const [syncState, setSyncState] = useState<'local' | 'syncing' | 'saved' | 'error'>('local');
   const [cloudSyncBlocked, setCloudSyncBlocked] = useState(false);
+  const appliedInitialProjectId = useRef('');
 
   useEffect(() => {
     let cancelled = false;
@@ -100,9 +101,10 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   }, []);
 
   useEffect(() => {
-    if (!initialProjectId || !cloudReady) return;
+    if (!initialProjectId || !cloudReady || appliedInitialProjectId.current === initialProjectId) return;
     const selected = projects.find(item => item.id === initialProjectId);
     if (!selected) return;
+    appliedInitialProjectId.current = initialProjectId;
     setProjectId(selected.id);
     setActiveSceneId(selected.scenes[0].id);
     setTab('scenes');
