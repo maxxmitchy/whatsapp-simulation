@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 const browserThemeSchema = z.enum(['light', 'dark', 'system']);
 const browserDeviceSchema = z.enum(['mobile', 'desktop']);
-const sceneTypeSchema = z.enum(['new-tab', 'search-home', 'search-results', 'browser-menu', 'history', 'bookmarks', 'website']);
+const sceneTypeSchema = z.enum(['new-tab', 'search-home', 'search-results', 'incognito', 'browser-menu', 'history', 'bookmarks', 'website']);
 
 const shortcutSchema = z.object({
   id: z.string().trim().min(1).max(80),
@@ -42,6 +42,12 @@ const sceneContentSchema = z.discriminatedUnion('type', [
     type: z.literal('search-home'),
     query: z.string().max(500).default(''),
     suggestions: z.array(z.string().max(300)).max(10).default([]),
+  }),
+  z.object({
+    type: z.literal('incognito'),
+    heading: z.string().max(120).default("You've gone incognito"),
+    description: z.string().max(500).default('Browse privately on this device.'),
+    details: z.array(z.string().max(500)).max(5).default([]),
   }),
   z.object({
     type: z.literal('search-results'),
