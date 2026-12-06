@@ -20,6 +20,7 @@ export interface Message {
   isRead: boolean;
   delayMs: number;       // Milliseconds before message appears
   reaction?: string;     // Optional emoji reaction
+  reactionDelayMs?: number; // Milliseconds after the received message appears before its reaction is revealed
   eventType?: 'call';
   callType?: 'voice' | 'video';
   callOutcome?: 'completed' | 'missed'; // Missed is supported for incoming voice calls; omitted legacy values mean completed.
