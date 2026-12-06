@@ -316,7 +316,17 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const addScene = (type: BrowserScene['type']) => {
     const title = type === 'new-tab' ? 'Chrome New Tab' : type === 'search-entry' ? 'Search History' : type === 'search-home' ? 'Google Search' : type === 'search-results' ? 'Search Results' : type === 'incognito' ? 'Incognito tab' : type === 'browser-menu' ? 'Chrome Menu' : type === 'history' ? 'History' : type === 'bookmarks' ? 'Bookmarks' : 'Website';
     const next = newScene(type, title);
-    updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), scenes: [...current.scenes, next] }));
+    updateProject(current => ({
+      ...current,
+      updatedAt: new Date().toISOString(),
+      scenes: [...current.scenes, next],
+      config: {
+        ...current.config,
+        tabs: current.config.tabs.map(item => item.id === current.config.activeTabId
+          ? { ...item, sceneId: next.id, title: next.title }
+          : item)
+      }
+    }));
     setActiveSceneId(next.id);
     setChromeSearchOpen(false);
     setChromePage(null);
@@ -346,7 +356,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     if (!clean) return;
     setChromeSearchOpen(false);
     const existing = project?.scenes.find(item => item.type === 'search-results' && item.content.type === 'search-results' && item.content.query === clean);
-    if (existing) { setActiveSceneId(existing.id); updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), config: { ...current.config, tabs: current.config.tabs.map(item => item.id === current.config.activeTabId ? { ...item, sceneId: existing.id, title: existing.title } : item) } })); setTab('scenes'); setChromeSearchOpen(false); return; }
+    if (existing) { selectScene(existing.id); setSearchDraft(clean); return; }
     const next = newScene('search-results', 'Results: ' + clean);
     if (next.content.type === 'search-results') next.content.query = clean;
     navigateActiveTab(next);
