@@ -17,6 +17,7 @@ import './browserStudio.css';
 type EditorTab = 'scenes' | 'content' | 'browser' | 'appearance' | 'export';
 
 const uid = () => crypto.randomUUID();
+const AUTO_SCROLL_PIXELS_PER_SECOND = 140;
 const chromeMenuItems = [
   ['new-tab', 'New tab'], ['incognito', 'New Incognito tab'], ['tab-group', 'Add tab to new group'],
   ['history', 'History'], ['clear', 'Delete browsing data'], ['downloads', 'Downloads'],
@@ -429,7 +430,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
 
       const maxScrollTop = Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight);
       if (scrollContainer.scrollTop < maxScrollTop) {
-        scrollContainer.scrollTop = Math.min(maxScrollTop, scrollContainer.scrollTop + delta * 0.14);
+        scrollContainer.scrollTop = Math.min(maxScrollTop, scrollContainer.scrollTop + (delta * AUTO_SCROLL_PIXELS_PER_SECOND) / 1_000);
       }
 
       if (scrollElapsedRef.current < duration) {
