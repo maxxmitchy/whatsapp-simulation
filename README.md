@@ -9,6 +9,7 @@ The product is web-first and serves creators, educators, healthcare professional
 The React application implements the approved Conversation Studio direction:
 
 - Responsive workspace navigation, dashboard, project search and project cards.
+- An initial Google Search / Chrome browser simulation studio with a dedicated validated browser-project schema, local project persistence, Chrome-style mobile new-tab preview, search-home and editable search-results scenes, AI Overview content, browser menu preview and JSON backup.
 - Conversation editor with message selection, text/sender/time editing, reordering, deletion and participant controls.
 - Live WhatsApp, Instagram DM and iMessage previews with pause, resume, restart and playback speed controls.
 - Persisted group conversations with up to eight participants, per-message sender selection and group-aware chat-list previews.
@@ -25,6 +26,10 @@ The React application implements the approved Conversation Studio direction:
 - TransactPay hosted checkout, server-verified NGN payment reconciliation, Firestore-backed entitlements, an idempotent purchase/usage/refund credit ledger and a Plans & credits workspace.
 - Optional server-enforced AI credits: one credit per successful generated conversation, with failed generation reservations refunded. Plans and prices are server-configured and have no invented defaults.
 - Automated Chromium coverage for project creation, persistence, templates, responsive layouts, mobile navigation, group conversations, asset quota reservations, Firestore account isolation, accessible dialogs and media exports.
+
+## Google Search simulation
+
+The browser simulation is being developed as a separate project type inside Conversation Studio. Its product scope, design references, roadmap, acceptance criteria and progress checklist are maintained in [docs/GOOGLE_SEARCH_SIMULATION_PLAN.md](docs/GOOGLE_SEARCH_SIMULATION_PLAN.md). Browser project data uses its own versioned schema and local store so existing conversation projects remain compatible. The first editor/preview foundation is in progress; unified dashboard/Firebase sync and shared media export integration remain planned work.
 
 ## Media storage and lifecycle
 
