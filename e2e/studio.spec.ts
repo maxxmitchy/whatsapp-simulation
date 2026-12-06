@@ -2072,3 +2072,54 @@ test('opens complete simulated Chrome overflow screens and applies their control
   await expect(page.getByRole('dialog', { name: 'Open tabs' })).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Open tabs' }).getByText('1 tabs')).toBeVisible();
 });
+
+
+test('lets the creator control Chrome focus suggestions and live autocomplete', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.getByRole('button', { name: 'Browser', exact: true }).click();
+  await page.getByRole('button', { name: 'Add suggestion' }).click();
+  await page.getByRole('textbox', { name: 'Search suggestion 1' }).fill('population of south korea');
+  await page.getByRole('button', { name: 'Add suggestion' }).click();
+  await page.getByRole('textbox', { name: 'Search suggestion 2' }).fill('vitamin b17');
+  await page.getByRole('button', { name: 'Add suggestion' }).click();
+  await page.getByRole('textbox', { name: 'Search suggestion 3' }).fill('google primer');
+
+  await page.getByRole('textbox', { name: 'Search Google or type URL' }).click();
+  const searchScreen = page.locator('.chrome-search-entry');
+  await expect(searchScreen).toBeVisible();
+  await expect(searchScreen.getByText('population of south korea')).toBeVisible();
+  await expect(searchScreen.getByText('vitamin b17')).toBeVisible();
+  await expect(searchScreen.getByText('google primer')).toBeVisible();
+
+  const searchInput = searchScreen.getByRole('textbox', { name: 'Search Google or type URL' });
+  await searchInput.fill('vitamin');
+  await expect(searchScreen.getByText('population of south korea')).toHaveCount(0);
+  await expect(searchScreen.getByText('google primer')).toHaveCount(0);
+  const suggestion = searchScreen.locator('.chrome-search-suggestion').filter({ hasText: 'vitamin b17' });
+  await expect(suggestion).toBeVisible();
+  await expect(suggestion.locator('b')).toHaveText('vitamin');
+  await suggestion.getByRole('button', { name: 'Insert vitamin b17' }).click();
+  await expect(searchInput).toHaveValue('vitamin b17');
+  await searchInput.press('Enter');
+  await expect(page.getByRole('textbox', { name: 'Search results query' })).toHaveValue('vitamin b17');
+});
+
+test('deletes a scene and keeps the active browser scene and tab valid', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.getByRole('button', { name: 'Search results', exact: false }).click();
+  await expect(page.getByRole('heading', { name: /Results:/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Scenes', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete scene Results: Search Results' }).click();
+  await expect(page.getByText('Scene deleted.')).toBeVisible();
+  await expect(page.locator('.chrome-new-tab')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Results: Search Results/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Tabs' })).toHaveText('1');
+});
