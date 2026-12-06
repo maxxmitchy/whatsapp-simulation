@@ -85,6 +85,85 @@ test('validates configurable, ordered rich search result sections', () => {
   }
 });
 
+test('validates an editable dedicated Google Images scene', () => {
+  const project = createDefaultBrowserProject('google-images');
+  project.scenes.push({
+    id: 'image-search-1',
+    type: 'image-search',
+    title: 'Images: magnesium glycinate',
+    durationMs: 8_000,
+    actions: [],
+    content: {
+      type: 'image-search',
+      query: 'magnesium glycinate',
+      sponsoredProducts: [{
+        id: 'product-1',
+        title: "Nature's Field Magnesium Glycinate",
+        image: 'users/test-user/image-1.jpg',
+        price: '₦33,200.00',
+        merchant: 'Apex Pharmalabs',
+        shopUrl: 'https://example.com/product',
+      }],
+      images: [{
+        id: 'image-1',
+        title: 'Magnesium glycinate bottle',
+        source: 'Amazon.com',
+        url: 'https://example.com/image',
+        image: 'users/test-user/image-2.jpg',
+        saved: true,
+      }],
+    },
+  });
+  const parsed = BrowserProjectSchema.safeParse(project);
+  assert.equal(parsed.success, true);
+  if (parsed.success) {
+    const images = parsed.data.scenes.find(item => item.id === 'image-search-1');
+    assert.ok(images?.content.type === 'image-search');
+    if (images?.content.type === 'image-search') {
+      assert.equal(images.content.query, 'magnesium glycinate');
+      assert.equal(images.content.sponsoredProducts[0].merchant, 'Apex Pharmalabs');
+      assert.equal(images.content.images[0].saved, true);
+    }
+  }
+});
+
+test('persists uploaded image data in configurable SERP image modules', () => {
+  const project = createDefaultBrowserProject('local-image-uploads');
+  const images = project.scenes.find(scene => scene.type === 'search-results');
+  assert.ok(images);
+  project.scenes.push({
+    id: 'local-image-results',
+    type: 'search-results',
+    title: 'Local image uploads',
+    durationMs: 8_000,
+    actions: [],
+    content: {
+      type: 'search-results',
+      query: 'magnesium glycinate',
+      activeCategory: 'All',
+      aiOverview: { enabled: false, answer: '', expanded: false, sources: [] },
+      results: [],
+      sections: [{
+        id: 'images-module',
+        type: 'images',
+        enabled: true,
+        title: 'Images',
+        items: [{ title: 'Uploaded bottle image', image: 'data:image/webp;base64,' + 'A'.repeat(6_000), source: 'Local upload' }],
+      }],
+    },
+  });
+  const parsed = BrowserProjectSchema.safeParse(project);
+  assert.equal(parsed.success, true);
+  if (parsed.success) {
+    const scene = parsed.data.scenes.find(item => item.id === 'local-image-results');
+    assert.ok(scene?.content.type === 'search-results');
+    if (scene?.content.type === 'search-results') {
+      assert.equal(scene.content.sections[0].items[0].source, 'Local upload');
+      assert.ok(scene.content.sections[0].items[0].image.length > 5_000);
+    }
+  }
+});
+
 test('validates a dedicated live search autocomplete scene', () => {
   const project = createDefaultBrowserProject('live-autocomplete');
   project.scenes.push({

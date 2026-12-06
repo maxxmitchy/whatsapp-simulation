@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 const browserThemeSchema = z.enum(['light', 'dark', 'system']);
 const browserDeviceSchema = z.enum(['mobile', 'desktop']);
-const sceneTypeSchema = z.enum(['new-tab', 'search-entry', 'live-search-autocomplete', 'search-home', 'search-results', 'incognito', 'browser-menu', 'history', 'bookmarks', 'website']);
+const sceneTypeSchema = z.enum(['new-tab', 'search-entry', 'live-search-autocomplete', 'search-home', 'search-results', 'image-search', 'incognito', 'browser-menu', 'history', 'bookmarks', 'website']);
 
 const shortcutSchema = z.object({
   id: z.string().trim().min(1).max(80),
@@ -30,6 +30,24 @@ const searchResultSchema = z.object({
   thumbnail: z.string().max(5_000_000).optional(),
   publishedAt: z.string().max(80).optional(),
   sponsored: z.boolean().default(false),
+});
+
+const imageSearchProductSchema = z.object({
+  id: z.string().trim().min(1).max(80),
+  title: z.string().max(240).default(''),
+  image: z.string().max(5_000_000).optional(),
+  price: z.string().max(100).default(''),
+  merchant: z.string().max(160).default(''),
+  shopUrl: z.string().max(2_000).default(''),
+});
+
+const imageSearchResultSchema = z.object({
+  id: z.string().trim().min(1).max(80),
+  title: z.string().max(300).default(''),
+  source: z.string().max(160).default(''),
+  url: z.string().max(2_000).default(''),
+  image: z.string().max(5_000_000).optional(),
+  saved: z.boolean().default(false),
 });
 
 const sceneContentSchema = z.discriminatedUnion('type', [
@@ -61,7 +79,7 @@ const sceneContentSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('search-results'),
     query: z.string().trim().min(1).max(500),
-    activeCategory: z.enum(['AI Mode', 'All', 'Images', 'News', 'Forums', 'Videos', 'Shopping', 'Maps', 'Books']).default('All'),
+    activeCategory: z.enum(['AI Mode', 'All', 'Images', 'News', 'Forums', 'Videos', 'Short videos', 'Shopping', 'Maps', 'Books']).default('All'),
     aiOverview: z.object({
       enabled: z.boolean().default(true),
       answer: z.string().max(10_000).default(''),
@@ -74,8 +92,14 @@ const sceneContentSchema = z.discriminatedUnion('type', [
       type: z.enum(['people-also-ask','images','videos','related-searches','products','featured-snippet','knowledge-panel']),
       enabled: z.boolean().default(true),
       title: z.string().max(160).default(''),
-      items: z.array(z.record(z.string(), z.string().max(5_000))).max(30).default([]),
+      items: z.array(z.record(z.string(), z.string().max(5_000_000))).max(30).default([]),
     })).max(20).default([]),
+  }),
+  z.object({
+    type: z.literal('image-search'),
+    query: z.string().max(500).default(''),
+    sponsoredProducts: z.array(imageSearchProductSchema).max(50).default([]),
+    images: z.array(imageSearchResultSchema).max(100).default([]),
   }),
   z.object({
     type: z.literal('browser-menu'),

@@ -60,3 +60,10 @@ export async function getR2DownloadUrl(objectKey: string, session: FirebaseSessi
   const result = await apiRequest<{ downloadUrl: string }>('/api/assets/download-url?' + query.toString(), session);
   return result.downloadUrl;
 }
+
+export async function reconcileR2ProjectAssets(projectId: string, objectKeys: string[], session: FirebaseSession): Promise<void> {
+  await apiRequest('/api/assets/reconcile', session, {
+    method: 'POST',
+    body: JSON.stringify({ projectId, objectKeys: [...new Set(objectKeys)], mode: 'finalize' }),
+  });
+}

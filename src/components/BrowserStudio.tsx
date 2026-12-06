@@ -11,6 +11,7 @@ import {
 } from '../lib/browserProject';
 import { restoreFirebaseSession, type FirebaseSession } from '../services/firebaseRest';
 import { listCloudBrowserProjects, saveCloudBrowserProject } from '../services/browserFirebase';
+import { getR2DownloadUrl, reconcileR2ProjectAssets, uploadImageToR2 } from '../services/r2Service';
 import './browserStudio.css';
 
 type EditorTab = 'scenes' | 'content' | 'browser' | 'appearance' | 'export';
@@ -30,18 +31,85 @@ function GoogleWordmark({ doodle = false }: { doodle?: boolean }) {
     : <div className="browser-google-logo" aria-label="Google"><span>G</span><span>o</span><span>o</span><span>g</span><span>l</span><span>e</span></div>;
 }
 
+type ImageSearchContent = Extract<BrowserScene['content'], { type: 'image-search' }>;
+type ImageSearchProduct = ImageSearchContent['sponsoredProducts'][number];
+type ImageSearchResult = ImageSearchContent['images'][number];
+
+function ImageUploadField({ label, value, previewUrl, onChange, onUpload }: {
+  label: string;
+  value?: string;
+  previewUrl?: string;
+  onChange: (value?: string) => void;
+  onUpload: (file: File) => Promise<string>;
+}) {
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState('');
+  return <div className="browser-form-field browser-image-upload-field">
+    <label>{label}</label>
+    <div className="browser-image-upload-controls">
+      <label className="browser-image-upload-button">
+        <Camera size={14}/>
+        <span>{uploading ? 'Uploading…' : value ? 'Replace image' : 'Upload image'}</span>
+        <input type="file" accept="image/*" disabled={uploading} onChange={event => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (!file) return;
+          setUploading(true);
+          setError('');
+          void onUpload(file).then(onChange).catch(reason => setError(reason instanceof Error ? reason.message : 'Image upload failed.')).finally(() => setUploading(false));
+        }}/>
+      </label>
+      {value && <button type="button" className="browser-image-remove" disabled={uploading} onClick={() => { onChange(undefined); setError(''); }}>Remove</button>}
+    </div>
+    {previewUrl && <img className="browser-image-upload-preview" src={previewUrl} alt="Uploaded preview"/>}
+    {value && !previewUrl && <small className="browser-image-upload-pending">Loading image preview…</small>}
+    {error && <small className="browser-image-upload-error" role="alert">{error}</small>}
+  </div>;
+}
+
+function collectPrivateAssetKeys(value: unknown, ownerPrefix: string): string[] {
+  const keys = new Set<string>();
+  const visit = (current: unknown) => {
+    if (typeof current === 'string') {
+      if (current.startsWith(ownerPrefix)) keys.add(current);
+      return;
+    }
+    if (Array.isArray(current)) {
+      current.forEach(visit);
+      return;
+    }
+    if (current && typeof current === 'object') Object.values(current as Record<string, unknown>).forEach(visit);
+  };
+  visit(value);
+  return [...keys];
+}
+
 function newScene(type: BrowserScene['type'], title: string): BrowserScene {
   const base = { id: uid(), title, durationMs: 4_000, actions: [] as BrowserScene['actions'] };
   if (type === 'search-entry') return { ...base, type, content: { type, history: [] } };
   if (type === 'live-search-autocomplete') return { ...base, type, title: 'Live Search Autocomplete', content: { type, query: '', suggestions: [] } };
   if (type === 'search-home') return { ...base, type, content: { type, query: '', suggestions: ['weather today', 'latest technology news', 'population of South Korea'] } };
+  if (type === 'image-search') return { ...base, type, title: title || 'Google Images', content: { type, query: '', sponsoredProducts: [], images: [] } };
   if (type === 'incognito') return { ...base, type, content: { type, heading: "You've gone incognito", description: 'Now you can browse privately on this device. Other people who use this device will not see your activity.', details: ['Chrome will not save your browsing history, cookies and site data, or information entered in forms.', 'Your activity might still be visible to websites you visit, your employer or school, or your internet service provider.'] } };
-  if (type === 'search-results') return { ...base, type, content: { type, query: 'magnesium glycinate', activeCategory: 'All', aiOverview: { enabled: true, answer: 'Magnesium glycinate is a form of magnesium commonly used to support magnesium intake. Individual benefits and responses vary.', expanded: false, sources: [{ name: 'Healthline', url: 'https://www.healthline.com/' }] }, results: [{ id: uid(), siteName: 'Healthline', url: 'https://www.healthline.com/nutrition/magnesium-glycinate', title: 'Magnesium Glycinate: Benefits, Side Effects, Uses, and More', snippet: 'Learn about magnesium glycinate, its potential uses, side effects and what to consider.', sponsored: false }], sections: [
-    { id: uid(), type: 'people-also-ask', enabled: true, title: 'People also ask', items: [{ question: 'What is magnesium glycinate used to treat?', answer: 'Magnesium glycinate is a magnesium supplement.' }, { question: 'Can you take magnesium glycinate every day?', answer: 'Follow the product label and advice from a qualified healthcare professional.' }] },
-    { id: uid(), type: 'images', enabled: true, title: 'Images', items: [{ title: 'Magnesium glycinate bottle', image: '', source: 'Example image source' }, { title: 'Magnesium supplement capsules', image: '', source: 'Example image source' }] },
-    { id: uid(), type: 'videos', enabled: true, title: 'Short videos', items: [{ title: 'What magnesium glycinate does', thumbnail: '', duration: '0:18', source: 'YouTube' }, { title: 'Magnesium glycinate explained', thumbnail: '', duration: '1:44', source: 'YouTube' }] },
-    { id: uid(), type: 'related-searches', enabled: true, title: 'People also search for', items: [{ query: 'Magnesium glycinate benefits' }, { query: 'Magnesium glycinate vs citrate' }, { query: 'Magnesium glycinate side effects' }] },
-    { id: uid(), type: 'products', enabled: false, title: 'Products', items: [{ title: 'Magnesium glycinate capsules', price: '', image: '', source: 'Example store' }] },
+  if (type === 'search-results') return { ...base, type, content: { type, query: 'magnesium glycinate', activeCategory: 'All', aiOverview: { enabled: false, answer: 'Magnesium glycinate is a form of magnesium commonly used to support magnesium intake. Individual benefits and responses vary.', expanded: false, sources: [{ name: 'Healthline', url: 'https://www.healthline.com/' }] }, results: [{ id: uid(), siteName: 'Healthline', url: 'https://www.healthline.com/nutrition/magnesium-glycinate', title: 'Magnesium Glycinate: Benefits, Side Effects, Uses, and More', snippet: 'Learn about magnesium glycinate, its potential uses, side effects and what to consider.', sponsored: false }], sections: [
+    { id: uid(), type: 'people-also-ask', enabled: true, title: 'People also ask', items: [{ question: 'What is magnesium glycinate used to treat?', answer: 'Magnesium glycinate is a magnesium supplement.' }, { question: 'What happens if you take magnesium glycinate every day?', answer: 'Follow the product label and advice from a qualified healthcare professional.' }, { question: 'What are the signs of lacking magnesium?', answer: 'Symptoms can vary and should be assessed in context.' }, { question: 'What to avoid when taking magnesium glycinate?', answer: 'Check for possible interactions and follow professional advice.' }] },
+    { id: uid(), type: 'images', enabled: true, title: 'Images', items: [
+      { title: 'NOW Foods Magnesium Glycinate', image: '', source: 'iHerb' },
+      { title: 'Magnesium Glycinate Capsules', image: '', source: 'Solgar' },
+      { title: 'High Absorption Magnesium Glycinate', image: '', source: "Nature's Bounty" },
+      { title: 'Magnesium Glycinate Benefits and Side Effects', image: '', source: 'Passion Health Primary' },
+      { title: "Nature's Field Magnesium Glycinate", image: '', source: "Nature's Field Online" },
+      { title: 'Trace Magnesium Glycinate', image: '', source: 'iHerb' },
+      { title: 'Metagenics Magnesium Glycinate', image: '', source: 'Metagenics UK' },
+      { title: 'Magnesium Glycinate Capsules', image: '', source: 'Amazon.com' },
+    ] },
+    { id: uid(), type: 'videos', enabled: true, title: 'Short videos', items: [{ title: 'What Makes Magnesium Glycinate So Well...', thumbnail: '', duration: '0:18', source: 'YouTube · A&D Med...' }, { title: 'Magnesium Glycinate: Can It Really Help You Sleep?', thumbnail: '', duration: '1:44', source: 'Facebook · DCN' }, { title: 'Magnesium and daily wellness', thumbnail: '', duration: '0:22', source: 'Instagram' }] },
+    { id: uid(), type: 'related-searches', enabled: true, title: 'People also search for', items: [{ query: 'Magnesium glycinate benefits' }, { query: 'Magnesium glycinate vs citrate' }, { query: 'Magnesium glycinate side effects' }, { query: 'Magnesium glycinate for sleep' }, { query: 'Magnesium glycinate vs bisglycinate' }, { query: 'Magnesium glycinate for women' }] },
+    { id: uid(), type: 'products', enabled: false, title: 'Sponsored Products', items: [
+      { title: "Nature's Field Magnesium Glycinate 400mg", price: '₦33,200.00', image: '', source: 'Apex Pharmalabs' },
+      { title: 'High Absorption Magnesium Glycinate 500mg', price: '₦11,500.00', image: '', source: 'Konga.com' },
+      { title: 'Magnesium Glycinate Capsules', price: '₦25,000.00', image: '', source: 'Apex Pharmalabs' },
+    ] },
     { id: uid(), type: 'featured-snippet', enabled: false, title: 'Featured snippet', items: [{ heading: 'What is magnesium glycinate?', text: 'A form of magnesium bound to glycine.' }] },
     { id: uid(), type: 'knowledge-panel', enabled: false, title: 'Knowledge panel', items: [{ heading: 'Magnesium glycinate', description: 'A magnesium supplement form.', image: '' }] },
   ] } };
@@ -77,8 +145,8 @@ function ChromeUtilityPage({ page, project, scenes, bookmarks, onBack, onOpenSce
   const [query, setQuery] = useState('');
   const [geminiAnswer, setGeminiAnswer] = useState('');
   const [historyRange, setHistoryRange] = useState('All time');
-  const historyScenes = historyCleared ? [] : [...scenes].reverse().filter(item => ['search-results', 'search-home', 'website'].includes(item.type));
-  const sceneUrl = (item: BrowserScene) => item.content.type === 'website' ? item.content.url : item.content.type === 'search-results' ? 'google.com/search?q=' + encodeURIComponent(item.content.query) : 'google.com';
+  const historyScenes = historyCleared ? [] : [...scenes].reverse().filter(item => ['search-results', 'image-search', 'search-home', 'website'].includes(item.type));
+  const sceneUrl = (item: BrowserScene) => item.content.type === 'website' ? item.content.url : item.content.type === 'search-results' ? 'google.com/search?q=' + encodeURIComponent(item.content.query) : item.content.type === 'image-search' ? 'google.com/search?tbm=isch&q=' + encodeURIComponent(item.content.query) : 'google.com';
   const pageTitle: Record<ChromeUtilityPageName, string> = {
     history: 'History', downloads: 'Downloads', bookmarks: 'Bookmarks', settings: 'Settings',
     customise: 'Customise Chrome', help: 'Help and feedback', clear: 'Delete browsing data',
@@ -129,6 +197,10 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const [cloudReady, setCloudReady] = useState(false);
   const [syncState, setSyncState] = useState<'local' | 'syncing' | 'saved' | 'error'>('local');
   const [cloudSyncBlocked, setCloudSyncBlocked] = useState(false);
+  const [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
+  const [imageViewerId, setImageViewerId] = useState<string | null>(null);
+  const [visibleImageCount, setVisibleImageCount] = useState(8);
+  const imageGridSentinelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -222,7 +294,11 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     if (!firebaseSession || !cloudReady || cloudSyncBlocked || !projects.length) return;
     const timer = window.setTimeout(() => {
       setSyncState('syncing');
-      Promise.all(projects.map(project => saveCloudBrowserProject(firebaseSession, project)))
+      Promise.all(projects.map(async project => {
+        await saveCloudBrowserProject(firebaseSession, project);
+        const objectKeys = collectPrivateAssetKeys(project, 'users/' + firebaseSession.uid + '/');
+        await reconcileR2ProjectAssets(project.id, objectKeys, firebaseSession);
+      }))
         .then(() => setSyncState('saved'))
         .catch(error => {
           setSyncState('error');
@@ -234,6 +310,57 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
 
   const project = projects.find(item => item.id === projectId);
   const scene = project?.scenes.find(item => item.id === activeSceneId) ?? project?.scenes[0];
+  const selectedImage = scene?.content.type === 'image-search' ? scene.content.images.find(item => item.id === imageViewerId) : undefined;
+  const resolveImageSource = (value?: string) => value?.startsWith('users/') ? assetUrls[value] ?? '' : value ?? '';
+  const uploadBrowserImage = async (file: File): Promise<string> => {
+    if (!file.type.startsWith('image/')) throw new Error('Choose an image file.');
+    if (firebaseSession) {
+      const objectKey = await uploadImageToR2(file, firebaseSession);
+      const previewUrl = await getR2DownloadUrl(objectKey, firebaseSession);
+      setAssetUrls(current => ({ ...current, [objectKey]: previewUrl }));
+      return objectKey;
+    }
+    if (file.size > 3 * 1024 * 1024) throw new Error('For local projects, choose an image under 3 MB or sign in for private uploads.');
+    return new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Could not read this image.'));
+      reader.onerror = () => reject(new Error('Could not read this image.'));
+      reader.readAsDataURL(file);
+    });
+  };
+  useEffect(() => {
+    if (!firebaseSession || !projects.length) return;
+    const ownerPrefix = 'users/' + firebaseSession.uid + '/';
+    const keys = [...new Set(projects.flatMap(item => collectPrivateAssetKeys(item, ownerPrefix)))];
+    const missing = keys.filter(key => !assetUrls[key]);
+    if (!missing.length) return;
+    let cancelled = false;
+    Promise.all(missing.map(async key => [key, await getR2DownloadUrl(key, firebaseSession)] as const))
+      .then(entries => { if (!cancelled) setAssetUrls(current => ({ ...current, ...Object.fromEntries(entries) })); })
+      .catch(error => { if (!cancelled) setToast(error instanceof Error ? error.message : 'Could not load an uploaded image.'); });
+    return () => { cancelled = true; };
+  }, [projects, firebaseSession, assetUrls]);
+
+  useEffect(() => {
+    setImageViewerId(null);
+    setVisibleImageCount(8);
+  }, [scene?.id]);
+
+  useEffect(() => {
+    if (scene?.content.type !== 'image-search' || visibleImageCount >= scene.content.images.length) return;
+    const sentinel = imageGridSentinelRef.current;
+    if (!sentinel || typeof IntersectionObserver === 'undefined') return;
+    const imagePageScroller = sentinel.closest('.chrome-image-search');
+    const totalImages = scene.content.images.length;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setVisibleImageCount(current => Math.min(current + 8, totalImages));
+      }
+    }, { root: imagePageScroller, rootMargin: '320px 0px' });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [scene?.id, scene?.content.type === 'image-search' ? scene.content.images.length : 0, visibleImageCount]);
+
   const updateProject = (updater: (current: BrowserProject) => BrowserProject) => {
     setProjects(current => current.map(item => item.id === projectId ? updater(item) : item));
   };
@@ -241,6 +368,63 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     if (!scene) return;
     updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), scenes: current.scenes.map(item => item.id === scene.id ? updater(item) : item) }));
   };
+  const updateSearchSectionItem = (sectionId: string, itemIndex: number, patch: Record<string, string>) => updateScene(current => current.content.type === 'search-results'
+    ? { ...current, content: { ...current.content, sections: current.content.sections.map(section => section.id === sectionId
+      ? { ...section, items: section.items.map((item, index) => index === itemIndex ? { ...item, ...patch } : item) }
+      : section) } }
+    : current);
+  const addSearchSectionItem = (sectionId: string, sectionType: string) => updateScene(current => {
+    if (current.content.type !== 'search-results') return current;
+    return { ...current, content: { ...current.content, sections: current.content.sections.map(section => {
+      if (section.id !== sectionId || section.items.length >= 30) return section;
+      const nextItem: Record<string, string> = sectionType === 'images'
+        ? { title: 'New image result', image: '', source: 'Website' }
+        : sectionType === 'videos'
+          ? { title: 'New short video', thumbnail: '', duration: '0:30', source: 'YouTube' }
+          : { title: 'New product', image: '', price: '', source: 'Store' };
+      return { ...section, items: [...section.items, nextItem] };
+    }) } };
+  });
+  const removeSearchSectionItem = (sectionId: string, itemIndex: number) => updateScene(current => current.content.type === 'search-results'
+    ? { ...current, content: { ...current.content, sections: current.content.sections.map(section => section.id === sectionId
+      ? { ...section, items: section.items.filter((_item, index) => index !== itemIndex) }
+      : section) } }
+    : current);
+  const moveSearchSectionItem = (sectionId: string, itemIndex: number, direction: -1 | 1) => updateScene(current => current.content.type === 'search-results'
+    ? { ...current, content: { ...current.content, sections: current.content.sections.map(section => {
+      if (section.id !== sectionId) return section;
+      const items = [...section.items];
+      const destination = itemIndex + direction;
+      if (destination < 0 || destination >= items.length) return section;
+      [items[itemIndex], items[destination]] = [items[destination], items[itemIndex]];
+      return { ...section, items };
+    }) } }
+    : current);
+
+  const updateImageSearchProduct = (productId: string, patch: Partial<ImageSearchProduct>) => updateScene(current => current.content.type === 'image-search'
+    ? { ...current, content: { ...current.content, sponsoredProducts: current.content.sponsoredProducts.map(item => item.id === productId ? { ...item, ...patch } : item) } }
+    : current);
+  const updateImageSearchResult = (imageId: string, patch: Partial<ImageSearchResult>) => updateScene(current => current.content.type === 'image-search'
+    ? { ...current, content: { ...current.content, images: current.content.images.map(item => item.id === imageId ? { ...item, ...patch } : item) } }
+    : current);
+  const moveImageSearchItem = (collection: 'images' | 'sponsoredProducts', itemId: string, direction: -1 | 1) => updateScene(current => {
+    if (current.content.type !== 'image-search') return current;
+    if (collection === 'images') {
+      const items = [...current.content.images];
+      const from = items.findIndex(item => item.id === itemId);
+      const to = from + direction;
+      if (from < 0 || to < 0 || to >= items.length) return current;
+      [items[from], items[to]] = [items[to], items[from]];
+      return { ...current, content: { ...current.content, images: items } };
+    }
+    const items = [...current.content.sponsoredProducts];
+    const from = items.findIndex(item => item.id === itemId);
+    const to = from + direction;
+    if (from < 0 || to < 0 || to >= items.length) return current;
+    [items[from], items[to]] = [items[to], items[from]];
+    return { ...current, content: { ...current.content, sponsoredProducts: items } };
+  });
+
   const showSceneInPreview = (sceneId: string) => {
     const selected = project?.scenes.find(item => item.id === sceneId);
     if (!selected) return;
@@ -317,6 +501,33 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), scenes: [...current.scenes, next], config: { ...current.config, tabs: current.config.tabs.map(item => item.id === current.config.activeTabId ? { ...item, sceneId: next.id, title: next.title } : item) } }));
     setActiveSceneId(next.id); setTab('content'); setChromeSearchOpen(false); setTabSwitcherOpen(false); setMenuOpen(false);
   };
+  const openImageSearchScene = (sourceItems?: Array<Record<string, string>>) => {
+    const sourceContent = scene?.content.type === 'search-results' ? scene.content : undefined;
+    const query = sourceContent?.query || searchDraft.trim();
+    const imageItems = sourceItems ?? sourceContent?.sections.find(section => section.type === 'images')?.items ?? [];
+    const productItems = sourceContent?.sections.find(section => section.type === 'products')?.items ?? [];
+    const next = newScene('image-search', 'Images: ' + (query || 'Search'));
+    if (next.content.type === 'image-search') {
+      next.content.query = query;
+      next.content.images = imageItems.slice(0, 100).map(item => ({
+        id: uid(),
+        title: item.title || 'Image result',
+        source: item.source || '',
+        url: item.url || item.link || '',
+        image: item.image || undefined,
+        saved: false,
+      }));
+      next.content.sponsoredProducts = productItems.slice(0, 50).map(item => ({
+        id: uid(),
+        title: item.title || 'Sponsored product',
+        image: item.image || undefined,
+        price: item.price || '',
+        merchant: item.merchant || item.source || '',
+        shopUrl: item.shopUrl || item.url || '',
+      }));
+    }
+    navigateActiveTab(next);
+  };
   const createBrowserTab = (type: 'new-tab' | 'incognito' = 'new-tab', groupId?: string, keepSwitcherOpen = false) => {
     if (project.config.tabs.length >= 20) { setToast('Chrome simulation supports up to 20 tabs.'); return; }
     setChromePage(null);
@@ -356,7 +567,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const removeTabGroup = (groupId: string) => updateProject(current => ({ ...current, config: { ...current.config, tabGroups: current.config.tabGroups.filter(group => group.id !== groupId), tabs: current.config.tabs.map(item => item.groupId === groupId ? { ...item, groupId: undefined } : item) } }));
   const moveTabToGroup = (tabId: string, groupId?: string) => updateProject(current => ({ ...current, config: { ...current.config, tabs: current.config.tabs.map(item => item.id === tabId ? { ...item, groupId } : item) } }));
   const addScene = (type: BrowserScene['type']) => {
-    const title = type === 'new-tab' ? 'Chrome New Tab' : type === 'search-entry' ? 'Search History' : type === 'live-search-autocomplete' ? 'Live Search Autocomplete' : type === 'search-home' ? 'Google Search' : type === 'search-results' ? 'Search Results' : type === 'incognito' ? 'Incognito tab' : type === 'browser-menu' ? 'Chrome Menu' : type === 'history' ? 'History' : type === 'bookmarks' ? 'Bookmarks' : 'Website';
+    const title = type === 'new-tab' ? 'Chrome New Tab' : type === 'search-entry' ? 'Search History' : type === 'live-search-autocomplete' ? 'Live Search Autocomplete' : type === 'search-home' ? 'Google Search' : type === 'search-results' ? 'Search Results' : type === 'image-search' ? 'Google Images' : type === 'incognito' ? 'Incognito tab' : type === 'browser-menu' ? 'Chrome Menu' : type === 'history' ? 'History' : type === 'bookmarks' ? 'Bookmarks' : 'Website';
     const next = newScene(type, title);
     updateProject(current => ({
       ...current,
@@ -406,6 +617,13 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     setTab('content');
   };
   const activeContent = scene?.content;
+  const organicResults = activeContent?.type === 'search-results' ? <div className="chrome-organic-results">{activeContent.results.map(result => <article key={result.id}>
+    <div className="chrome-result-site">{result.favicon && resolveImageSource(result.favicon) ? <img src={resolveImageSource(result.favicon)} alt=""/> : <Globe size={17}/>}<span>{result.siteName}<small>{result.url}</small></span><button aria-label={'Options for '+result.title} onClick={()=>setToast('Result options: '+result.title)}><MoreVertical size={15}/></button></div>
+    <a href="#simulated-result" onClick={event => { event.preventDefault(); addScene('website'); }}>{result.title}</a>
+    <p>{result.snippet}</p>
+    {result.thumbnail && resolveImageSource(result.thumbnail) && <img className="chrome-organic-thumbnail" src={resolveImageSource(result.thumbnail)} alt=""/>}
+  </article>)}</div> : null;
+
   const moveScene = (sourceId: string, targetId: string) => {
     if (!sourceId || sourceId === targetId) return;
     updateProject(current => {
@@ -547,7 +765,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           {tab === 'scenes' && <>
             <div className="browser-panel-heading"><div><h2>Scenes</h2><p>{project.scenes.length} scenes in this simulation</p></div><button className="browser-icon-button" aria-label="Add scene" onClick={() => addScene('search-results')}><Plus size={17}/></button></div>
             <div className="browser-scene-list">{sortedScenes.map((item,index) => <div key={item.id} role="button" tabIndex={0} draggable onDragStart={event => { setDraggedSceneId(item.id); event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', item.id); }} onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; }} onDrop={event => { event.preventDefault(); const sourceId = draggedSceneId || event.dataTransfer.getData('text/plain'); moveScene(sourceId,item.id); setDraggedSceneId(null); }} onDragEnd={() => setDraggedSceneId(null)} className={`${item.id === scene.id ? 'browser-scene-row active' : 'browser-scene-row'}${draggedSceneId === item.id ? ' dragging' : ''}`} onClick={() => selectScene(item.id)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectScene(item.id); } }}><span className="browser-scene-drag-handle" aria-hidden="true"><GripVertical size={15}/></span><span>{String(index + 1).padStart(2,'0')}</span><div><b>{item.title}</b><small>{item.type.replaceAll('-', ' ')}</small></div><span className="browser-scene-actions"><button type="button" aria-label={`Move scene ${item.title} up`} disabled={index === 0} onClick={event => { event.stopPropagation(); moveScene(item.id,project.scenes[index - 1]?.id ?? item.id); }}><ArrowUp size={13}/></button><button type="button" aria-label={`Move scene ${item.title} down`} disabled={index === project.scenes.length - 1} onClick={event => { event.stopPropagation(); moveScene(item.id,project.scenes[index + 1]?.id ?? item.id); }}><ArrowDown size={13}/></button><button type="button" aria-label={`Delete scene ${item.title}`} disabled={project.scenes.length <= 1} onClick={event => { event.stopPropagation(); removeScene(item.id); }}><Trash2 size={14}/></button></span></div>)}</div>
-            <div className="browser-add-scene"><label>ADD A SCENE</label>{(['new-tab','search-entry','live-search-autocomplete','search-home','search-results','browser-menu','history','bookmarks','website'] as const).map(type => <button key={type} onClick={() => addScene(type)}><Plus size={13}/>{type.replaceAll('-', ' ')}</button>)}</div>
+            <div className="browser-add-scene"><label>ADD A SCENE</label>{(['new-tab','search-entry','live-search-autocomplete','search-home','search-results','image-search','browser-menu','history','bookmarks','website'] as const).map(type => <button key={type} onClick={() => addScene(type)}><Plus size={13}/>{type.replaceAll('-', ' ')}</button>)}</div>
           </>}
           {tab === 'content' && <>
             <div className="browser-panel-heading"><div><h2>Scene content</h2><p>Edit the selected browser screen</p></div></div>
@@ -561,10 +779,13 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
              {activeContent?.type === 'search-home' && <div className="browser-form-field"><label>SEARCH QUERY</label><input value={activeContent.query} onChange={event => updateScene(current => current.content.type === 'search-home' ? ({ ...current, content: { ...current.content, query: event.target.value } }) : current)}/></div>}
             {activeContent?.type === 'search-results' && <>
               <div className="browser-form-field"><label>SEARCH QUERY</label><input value={activeContent.query} onChange={event => updateScene(current => current.content.type === 'search-results' ? ({ ...current, content: { ...current.content, query: event.target.value } }) : current)}/></div>
-              <div className="browser-form-field"><label>AI OVERVIEW</label><textarea rows={5} value={activeContent.aiOverview.answer} onChange={event => updateScene(current => current.content.type === 'search-results' ? ({ ...current, content: { ...current.content, aiOverview: { ...current.content.aiOverview, answer: event.target.value } } }) : current)}/></div>
+              <div className="browser-form-field"><label>AI OVERVIEW</label><textarea rows={5} value={activeContent.aiOverview.answer} onChange={event => updateScene(current => current.content.type === 'search-results' ? ({ ...current, content: { ...current.content, aiOverview: { ...current.content.aiOverview, answer: event.target.value } } }) : current)}/></div>              <label className="browser-toggle"><input type="checkbox" checked={activeContent.aiOverview.enabled} onChange={event => updateScene(current => current.content.type === 'search-results' ? ({ ...current, content: { ...current.content, aiOverview: { ...current.content.aiOverview, enabled: event.target.checked } } }) : current)}/> Show AI Overview</label>
+
               <section className="browser-content-section"><div className="browser-content-section-head"><div><b>ORGANIC SEARCH RESULTS</b><small>{activeContent.results.length} of 50 · each result is editable</small></div><button className="browser-mini-button" disabled={activeContent.results.length>=50} onClick={()=>updateScene(current=>current.content.type==='search-results'&&current.content.results.length<50?({...current,content:{...current.content,results:[...current.content.results,{id:uid(),siteName:'Website',url:'https://example.com',title:'New search result',snippet:'Write a search result description.',sponsored:false}]}}):current)}><Plus size={13}/> Add result</button></div>
                  {activeContent.results.map((result,index)=><div className="browser-edit-item" key={result.id}><div className="browser-edit-item-head"><b>Result {index+1}</b><button className="browser-remove-button" disabled={activeContent.results.length<=1} onClick={()=>updateScene(current=>current.content.type==='search-results'?({...current,content:{...current.content,results:current.content.results.filter(item=>item.id!==result.id)}}):current)}><Trash2 size={13}/></button></div>
-                   {([['SITE NAME','siteName'],['WEBSITE URL','url'],['PAGE TITLE','title'],['FAVICON URL','favicon'],['THUMBNAIL URL','thumbnail']] as const).map(([label,key])=><div className="browser-form-field" key={key}><label>{label}</label><input value={result[key]||''} onChange={event=>updateScene(current=>current.content.type==='search-results'?({...current,content:{...current.content,results:current.content.results.map(item=>item.id===result.id?{...item,[key]:event.target.value||undefined}:item)}}):current)}/></div>)}
+                   {([['SITE NAME','siteName'],['WEBSITE URL','url'],['PAGE TITLE','title']] as const).map(([label,key])=><div className="browser-form-field" key={key}><label>{label}</label><input value={result[key]||''} onChange={event=>updateScene(current=>current.content.type==='search-results'?({...current,content:{...current.content,results:current.content.results.map(item=>item.id===result.id?{...item,[key]:event.target.value||undefined}:item)}}):current)}/></div>)}
+                   <ImageUploadField label="FAVICON" value={result.favicon} previewUrl={resolveImageSource(result.favicon)} onUpload={uploadBrowserImage} onChange={value=>updateScene(current=>current.content.type==='search-results'?({...current,content:{...current.content,results:current.content.results.map(item=>item.id===result.id?{...item,favicon:value}:item)}}):current)}/>
+                   <ImageUploadField label="RESULT THUMBNAIL" value={result.thumbnail} previewUrl={resolveImageSource(result.thumbnail)} onUpload={uploadBrowserImage} onChange={value=>updateScene(current=>current.content.type==='search-results'?({...current,content:{...current.content,results:current.content.results.map(item=>item.id===result.id?{...item,thumbnail:value}:item)}}):current)}/>
                    <div className="browser-form-field"><label>DESCRIPTION / SNIPPET</label><textarea rows={3} value={result.snippet} onChange={event=>updateScene(current=>current.content.type==='search-results'?({...current,content:{...current.content,results:current.content.results.map(item=>item.id===result.id?{...item,snippet:event.target.value}:item)}}):current)}/></div>
                    <label className="browser-toggle"><input type="checkbox" checked={result.sponsored} onChange={event=>updateScene(current=>current.content.type==='search-results'?({...current,content:{...current.content,results:current.content.results.map(item=>item.id===result.id?{...item,sponsored:event.target.checked}:item)}}):current)}/> Sponsored result</label>
                  </div>)}
@@ -576,10 +797,56 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                   <label className="browser-toggle"><input type="checkbox" checked={section.enabled} onChange={event=>updateScene(current=>current.content.type==='search-results'?({...current,content:{...current.content,sections:current.content.sections.map(item=>item.id===section.id?{...item,enabled:event.target.checked}:item)}}):current)}/> Show module</label>
                   <div className="browser-form-field"><label>MODULE TYPE</label><select value={section.type} onChange={event=>updateScene(current=>current.content.type==='search-results'?({...current,content:{...current.content,sections:current.content.sections.map(item=>item.id===section.id?{...item,type:event.target.value as typeof item.type}:item)}}):current)}>{[['people-also-ask','People also ask'],['images','Images'],['videos','Short videos'],['related-searches','Related searches'],['products','Products'],['featured-snippet','Featured snippet'],['knowledge-panel','Knowledge panel']].map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></div>
                   <div className="browser-form-field"><label>MODULE TITLE</label><input value={section.title} onChange={event=>updateScene(current=>current.content.type==='search-results'?({...current,content:{...current.content,sections:current.content.sections.map(item=>item.id===section.id?{...item,title:event.target.value}:item)}}):current)}/></div>
-                  <div className="browser-form-field"><label>ITEMS (JSON ARRAY)</label><textarea rows={5} defaultValue={JSON.stringify(section.items,null,2)} key={section.id+JSON.stringify(section.items)} onBlur={event=>{try{const items=JSON.parse(event.currentTarget.value);if(!Array.isArray(items)||items.some(item=>!item||typeof item!=='object'||Array.isArray(item)||Object.values(item).some(value=>typeof value!=='string')))throw new Error();updateScene(current=>current.content.type==='search-results'?({...current,content:{...current.content,sections:current.content.sections.map(item=>item.id===section.id?{...item,items}:item)}}):current)}catch{setToast('Invalid JSON. Use an array of objects with text values.')}}}/></div>
+                   {(['images','videos','products'].includes(section.type) ? <>
+                    <div className="browser-content-section-head"><div><b>{section.type === 'images' ? 'IMAGE CARDS' : section.type === 'videos' ? 'VIDEO CARDS' : 'PRODUCT CARDS'}</b><small>{section.items.length} of 30 cards · editable and reorderable</small></div><button className="browser-mini-button" disabled={section.items.length>=30} onClick={()=>addSearchSectionItem(section.id,section.type)}><Plus size={13}/> Add card</button></div>
+                    <div className="browser-serp-image-editors">{section.items.map((item,itemIndex) => {
+                    const field = section.type === 'videos' ? 'thumbnail' : 'image';
+                    return <div className="browser-edit-item" key={section.id+'-item-'+itemIndex}>
+                      <div className="browser-edit-item-head"><b>{section.type === 'images' ? 'Image' : section.type === 'videos' ? 'Video' : 'Product'} {itemIndex+1}</b><div className="browser-edit-item-actions"><button className="browser-order-button" aria-label="Move card up" disabled={itemIndex===0} onClick={()=>moveSearchSectionItem(section.id,itemIndex,-1)}><ArrowUp size={12}/></button><button className="browser-order-button" aria-label="Move card down" disabled={itemIndex===section.items.length-1} onClick={()=>moveSearchSectionItem(section.id,itemIndex,1)}><ArrowDown size={12}/></button><button className="browser-remove-button" aria-label="Remove card" onClick={()=>removeSearchSectionItem(section.id,itemIndex)}><Trash2 size={13}/></button></div></div>
+                      <ImageUploadField label={section.type === 'videos' ? 'VIDEO THUMBNAIL' : 'CARD IMAGE'} value={item[field]} previewUrl={resolveImageSource(item[field])} onUpload={uploadBrowserImage} onChange={value=>updateSearchSectionItem(section.id,itemIndex,{[field]:value||''})}/>
+                      <div className="browser-form-field"><label>TITLE</label><input value={item.title||''} onChange={event=>updateSearchSectionItem(section.id,itemIndex,{title:event.target.value})}/></div>
+                      <div className="browser-form-field"><label>{section.type === 'products' ? 'MERCHANT' : 'SOURCE'}</label><input value={item.source||''} onChange={event=>updateSearchSectionItem(section.id,itemIndex,{source:event.target.value})}/></div>
+                      {section.type === 'videos' && <div className="browser-form-field"><label>DURATION</label><input value={item.duration||''} onChange={event=>updateSearchSectionItem(section.id,itemIndex,{duration:event.target.value})}/></div>}
+                      {section.type === 'products' && <div className="browser-form-field"><label>PRICE</label><input value={item.price||''} onChange={event=>updateSearchSectionItem(section.id,itemIndex,{price:event.target.value})}/></div>}
+                    </div>;
+                  })}</div>
+                  </> : null)}
+                  {section.type === 'knowledge-panel' && <div className="browser-serp-image-editors">{section.items.map((item,itemIndex)=><div className="browser-edit-item" key={section.id+'-knowledge-'+itemIndex}>
+                    <b>Knowledge panel image</b>
+                    <ImageUploadField label="PANEL IMAGE" value={item.image} previewUrl={resolveImageSource(item.image)} onUpload={uploadBrowserImage} onChange={value=>updateSearchSectionItem(section.id,itemIndex,{image:value||''})}/>
+                    <div className="browser-form-field"><label>HEADING</label><input value={item.heading||''} onChange={event=>updateSearchSectionItem(section.id,itemIndex,{heading:event.target.value})}/></div>
+                    <div className="browser-form-field"><label>DESCRIPTION</label><textarea rows={2} value={item.description||''} onChange={event=>updateSearchSectionItem(section.id,itemIndex,{description:event.target.value})}/></div>
+                  </div>)}</div>}
+                  {!['images','videos','products','knowledge-panel'].includes(section.type) && <div className="browser-form-field"><label>ITEMS (JSON ARRAY)</label><textarea rows={5} defaultValue={JSON.stringify(section.items,null,2)} key={section.id+JSON.stringify(section.items)} onBlur={event=>{try{const items=JSON.parse(event.currentTarget.value);if(!Array.isArray(items)||items.some(item=>!item||typeof item!=='object'||Array.isArray(item)||Object.values(item).some(value=>typeof value!=='string')))throw new Error();updateScene(current=>current.content.type==='search-results'?({...current,content:{...current.content,sections:current.content.sections.map(item=>item.id===section.id?{...item,items}:item)}}):current)}catch{setToast('Invalid JSON. Use an array of objects with text values.')}}}/></div>}
                 </div>)}
               </section>
   </>}
+
+            {activeContent?.type === 'image-search' && <>
+              <div className="browser-form-field"><label>SEARCH QUERY</label><input maxLength={500} value={activeContent.query} onChange={event=>updateScene(current=>current.content.type==='image-search'?({...current,content:{...current.content,query:event.target.value}}):current)}/></div>
+              <section className="browser-content-section">
+                <div className="browser-content-section-head"><div><b>SPONSORED PRODUCTS</b><small>{activeContent.sponsoredProducts.length} of 50 product cards · horizontal carousel</small></div><button className="browser-mini-button" disabled={activeContent.sponsoredProducts.length>=50} onClick={()=>updateScene(current=>current.content.type==='image-search'&&current.content.sponsoredProducts.length<50?({...current,content:{...current.content,sponsoredProducts:[...current.content.sponsoredProducts,{id:uid(),title:'New sponsored product',price:'',merchant:'Store',shopUrl:''}]}}):current)}><Plus size={13}/> Add product</button></div>
+                {activeContent.sponsoredProducts.map((item,index)=><div className="browser-edit-item" key={item.id}>
+                  <div className="browser-edit-item-head"><b>Product {index+1}</b><div className="browser-edit-item-actions"><button className="browser-order-button" disabled={index===0} onClick={()=>moveImageSearchItem('sponsoredProducts',item.id,-1)}><ArrowUp size={12}/></button><button className="browser-order-button" disabled={index===activeContent.sponsoredProducts.length-1} onClick={()=>moveImageSearchItem('sponsoredProducts',item.id,1)}><ArrowDown size={12}/></button><button className="browser-remove-button" onClick={()=>updateScene(current=>current.content.type==='image-search'?({...current,content:{...current.content,sponsoredProducts:current.content.sponsoredProducts.filter(product=>product.id!==item.id)}}):current)}><Trash2 size={13}/></button></div></div>
+                  <ImageUploadField label="PRODUCT IMAGE" value={item.image} previewUrl={resolveImageSource(item.image)} onUpload={uploadBrowserImage} onChange={value=>updateImageSearchProduct(item.id,{image:value})}/>
+                  <div className="browser-form-field"><label>PRODUCT NAME</label><input value={item.title} onChange={event=>updateImageSearchProduct(item.id,{title:event.target.value})}/></div>
+                  <div className="browser-form-field"><label>PRICE</label><input value={item.price} onChange={event=>updateImageSearchProduct(item.id,{price:event.target.value})}/></div>
+                  <div className="browser-form-field"><label>MERCHANT / STORE</label><input value={item.merchant} onChange={event=>updateImageSearchProduct(item.id,{merchant:event.target.value})}/></div>
+                  <div className="browser-form-field"><label>SHOP NOW URL</label><input value={item.shopUrl} onChange={event=>updateImageSearchProduct(item.id,{shopUrl:event.target.value})}/></div>
+                </div>)}
+              </section>
+              <section className="browser-content-section">
+                <div className="browser-content-section-head"><div><b>IMAGE RESULTS</b><small>{activeContent.images.length} of 100 image cards · masonry order</small></div><button className="browser-mini-button" disabled={activeContent.images.length>=100} onClick={()=>updateScene(current=>current.content.type==='image-search'&&current.content.images.length<100?({...current,content:{...current.content,images:[...current.content.images,{id:uid(),title:'New image result',source:'Website',url:'',saved:false}]}}):current)}><Plus size={13}/> Add image</button></div>
+                {activeContent.images.map((item,index)=><div className="browser-edit-item" key={item.id}>
+                  <div className="browser-edit-item-head"><b>Image {index+1}</b><div className="browser-edit-item-actions"><button className="browser-order-button" disabled={index===0} onClick={()=>moveImageSearchItem('images',item.id,-1)}><ArrowUp size={12}/></button><button className="browser-order-button" disabled={index===activeContent.images.length-1} onClick={()=>moveImageSearchItem('images',item.id,1)}><ArrowDown size={12}/></button><button className="browser-remove-button" onClick={()=>updateScene(current=>current.content.type==='image-search'?({...current,content:{...current.content,images:current.content.images.filter(image=>image.id!==item.id)}}):current)}><Trash2 size={13}/></button></div></div>
+                  <ImageUploadField label="IMAGE FILE" value={item.image} previewUrl={resolveImageSource(item.image)} onUpload={uploadBrowserImage} onChange={value=>updateImageSearchResult(item.id,{image:value})}/>
+                  <div className="browser-form-field"><label>IMAGE TITLE / CAPTION</label><input value={item.title} onChange={event=>updateImageSearchResult(item.id,{title:event.target.value})}/></div>
+                  <div className="browser-form-field"><label>SOURCE / WEBSITE</label><input value={item.source} onChange={event=>updateImageSearchResult(item.id,{source:event.target.value})}/></div>
+                  <div className="browser-form-field"><label>IMAGE LINK</label><input value={item.url} onChange={event=>updateImageSearchResult(item.id,{url:event.target.value})}/></div>
+                  <label className="browser-toggle"><input type="checkbox" checked={item.saved} onChange={event=>updateImageSearchResult(item.id,{saved:event.target.checked})}/> Saved / bookmarked</label>
+                </div>)}
+              </section>
+            </>}
             {activeContent?.type === 'new-tab' && <>
               <section className="browser-content-section">
                 <div className="browser-content-section-head"><div><b>SHORTCUTS</b><small>{activeContent.shortcuts.length} of 20 shortcuts</small></div><button className="browser-mini-button" onClick={addShortcut} disabled={activeContent.shortcuts.length >= 20}><Plus size={13}/> Add shortcut</button></div>
@@ -647,18 +914,56 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
               </div>  : scene.type === 'live-search-autocomplete' && activeContent?.type === 'live-search-autocomplete' ? <section className="chrome-search-entry chrome-live-autocomplete"><form className="chrome-search-entry-bar" onSubmit={event => { event.preventDefault(); submitSearch(activeContent.query); }}><button type="button" aria-label="Back to search history" onClick={() => { const history = project.scenes.find(item => item.type === 'search-entry'); if (history) selectScene(history.id); }}><ArrowLeft size={20}/></button><input aria-label="Live search query" autoFocus value={activeContent.query} onChange={event => handleSearchDraftChange(event.target.value)}/>{activeContent.query && <button type="button" aria-label="Clear search" onClick={() => { setSearchDraft(''); handleSearchDraftChange(''); }}><X size={20}/></button>}<Mic size={21}/></form><div className="chrome-search-suggestion-list">{activeContent.suggestions.filter(item => item.trim()).length ? activeContent.suggestions.filter(item => item.trim()).map((suggestion,index) => <div className="chrome-search-suggestion" key={suggestion + index}><span className="chrome-search-suggestion-icon"><Search size={19}/></span><button className="chrome-search-suggestion-text" onClick={() => { setSearchDraft(suggestion); submitSearch(suggestion); }}>{suggestion}</button><button className="chrome-search-suggestion-insert" aria-label={'Use '+suggestion} onClick={() => { setSearchDraft(suggestion); handleSearchDraftChange(suggestion); }}><ArrowUpLeft size={21}/></button></div>) : <div className="chrome-search-suggestion-empty">No autocomplete suggestions yet. Add them in this scene’s Content panel.</div>}</div></section> : scene.type === 'search-results' && activeContent?.type === 'search-results' ? <div className="chrome-results">
                 <div className="chrome-results-brand"><GoogleWordmark/><span>{project.config.accountInitial}</span></div>
                 <form className="chrome-results-search" onSubmit={event => { event.preventDefault(); submitSearch(searchDraft || activeContent.query); }}><Search size={18}/><input aria-label="Search results query" value={searchDraft || activeContent.query} onChange={event => setSearchDraft(event.target.value)}/><button type="button" aria-label="Clear search" onClick={() => setSearchDraft('')}><X size={17}/></button><Mic size={18}/></form>
-                <div className="chrome-result-categories">{['AI Mode','All','Images','News','Forums','Videos','Shopping','Maps','Books'].map(item => <button key={item} className={activeContent.activeCategory === item ? 'active' : ''} onClick={() => updateScene(current => current.content.type === 'search-results' ? ({ ...current, content: { ...current.content, activeCategory: item as typeof current.content.activeCategory } }) : current)}>{item}</button>)}</div>
+                <div className="chrome-result-categories">{['AI Mode','All','Images','News','Forums','Short videos','Shopping','Maps','Books'].map(item => <button key={item} className={activeContent.activeCategory === item ? 'active' : ''} onClick={() => item === 'Images' ? openImageSearchScene() : updateScene(current => current.content.type === 'search-results' ? ({ ...current, content: { ...current.content, activeCategory: item as typeof current.content.activeCategory } }) : current)}>{item}</button>)}</div>
                 {activeContent.aiOverview.enabled && <section className="chrome-ai-overview"><div><Sparkles size={17}/> AI Overview</div><p>{activeContent.aiOverview.answer}</p>{activeContent.aiOverview.sources.map(source => <small key={source.url}>{source.name}</small>)}<button onClick={() => updateScene(current => current.content.type === 'search-results' ? ({ ...current, content: { ...current.content, aiOverview: { ...current.content.aiOverview, expanded: !current.content.aiOverview.expanded } } }) : current)}>{activeContent.aiOverview.expanded ? 'Show less' : 'Show more'} <ChevronDown size={15}/></button></section>}
-                {activeContent.sections.filter(section=>section.enabled).map(section=><section className={'chrome-serp-section chrome-serp-'+section.type} key={section.id}><h3>{section.title}</h3>
+                {activeContent.sections.filter(section=>section.enabled).map(section=><div className="chrome-serp-module-wrap" key={section.id}><section className={'chrome-serp-section chrome-serp-'+section.type}><h3>{section.title}</h3>
                   {section.type==='people-also-ask'&&section.items.map((item,index)=><details key={index}><summary>{item.question||'Question'}</summary><p>{item.answer||''}</p></details>)}
-                  {section.type==='images'&&<div className="chrome-serp-carousel">{section.items.map((item,index)=><article key={index}>{item.image?<img src={item.image} alt={item.title||''}/>:<div className="chrome-serp-placeholder-image"><Camera size={22}/></div>}<b>{item.title||'Image result'}</b><small>{item.source||''}</small></article>)}</div>}
-                  {section.type==='videos'&&<div className="chrome-serp-carousel">{section.items.map((item,index)=><article key={index}>{item.thumbnail?<img src={item.thumbnail} alt={item.title||''}/>:<div className="chrome-serp-placeholder-image"><Globe size={22}/></div>}<b>{item.title||'Video result'}</b><small>{item.source||'Video'} · {item.duration||'0:30'}</small></article>)}</div>}
+                  {section.type==='images'&&<>
+                    <div className="chrome-serp-image-grid">{section.items.slice(0,4).map((item,index)=><article key={index}>
+                      <button type="button" onClick={()=>openImageSearchScene(section.items)} aria-label={'Open image results for '+(item.title||'image')}>{item.image && resolveImageSource(item.image) ? <img src={resolveImageSource(item.image)} alt={item.title||''}/> : <div className="chrome-serp-placeholder-image"><Camera size={22}/></div>}</button>
+                      <b>{item.title||'Image result'}</b><small>{item.source||''}</small>
+                    </article>)}</div>
+                    <button className="chrome-serp-more" onClick={()=>openImageSearchScene(section.items)}>More images <ArrowRight size={14}/></button>
+                  </>}
+                  {section.type==='videos'&&<>
+                    <div className="chrome-serp-carousel">{section.items.map((item,index)=><article key={index}>{item.thumbnail && resolveImageSource(item.thumbnail) ? <img src={resolveImageSource(item.thumbnail)} alt={item.title||''}/>:<div className="chrome-serp-placeholder-image"><Globe size={22}/></div>}<b>{item.title||'Video result'}</b><small>{item.source||'Video'} · {item.duration||'0:30'}</small></article>)}</div>
+                    <button className="chrome-serp-more" onClick={()=>{setTab('content');setToast('Edit the Short videos module in the Content panel.')}}>More short videos <ArrowRight size={14}/></button>
+                  </>}
                   {section.type==='related-searches'&&<div className="chrome-serp-related">{section.items.map((item,index)=><div key={index}><Search size={15}/><span>{item.query||item.title||'Related search'}</span><ArrowUpLeft size={15}/></div>)}</div>}
-                  {section.type==='products'&&<div className="chrome-serp-carousel">{section.items.map((item,index)=><article key={index}>{item.image?<img src={item.image} alt={item.title||''}/>:<div className="chrome-serp-placeholder-image"><Globe size={22}/></div>}<b>{item.title||'Product result'}</b><small>{item.price||''} {item.source||''}</small></article>)}</div>}
+                  {section.type==='products'&&<div className="chrome-serp-carousel">{section.items.map((item,index)=><article key={index}>{item.image && resolveImageSource(item.image) ? <img src={resolveImageSource(item.image)} alt={item.title||''}/>:<div className="chrome-serp-placeholder-image"><Globe size={22}/></div>}<b>{item.title||'Product result'}</b><small>{item.price||''} {item.source||''}</small></article>)}</div>}
                   {section.type==='featured-snippet'&&section.items.map((item,index)=><div className="chrome-serp-featured" key={index}><b>{item.heading||''}</b><p>{item.text||''}</p></div>)}
-                  {section.type==='knowledge-panel'&&section.items.map((item,index)=><div className="chrome-serp-knowledge" key={index}>{item.image&&<img src={item.image} alt=""/>}<b>{item.heading||''}</b><p>{item.description||''}</p></div>)}
-                </section>)}<div className="chrome-organic-results">{activeContent.results.map(result => <article key={result.id}><div className="chrome-result-site">{result.favicon?<img src={result.favicon} alt=""/>:<Globe size={17}/>}<span>{result.siteName}<small>{result.url}</small></span><button aria-label={'Options for '+result.title} onClick={()=>setToast('Result options: '+result.title)}><MoreVertical size={15}/></button></div><a href="#simulated-result" onClick={event => { event.preventDefault(); addScene('website'); }}>{result.title}</a><p>{result.snippet}</p>{result.thumbnail&&<img className="chrome-organic-thumbnail" src={result.thumbnail} alt=""/>}</article>)}</div>
-              </div> : scene.type === 'incognito' && activeContent?.type === 'incognito' ? <div className="chrome-incognito-scene"><div className="chrome-incognito-icon"><EyeOff size={35}/></div><h2>{activeContent.heading}</h2><p>{activeContent.description}</p><div className="chrome-incognito-details">{activeContent.details.map((detail,index) => <div key={index}><b>{index + 1}</b><span>{detail}</span></div>)}</div><button onClick={() => { const home = project.scenes.find(item => item.type === 'new-tab'); if (home) showSceneInPreview(home.id); }}>Back to New Tab</button></div> : <div className="chrome-placeholder-scene"><Globe size={28}/><h3>{scene.title}</h3><p>This browser scene is ready for content and interaction design in the next implementation stage.</p></div>)}
+                  {section.type==='knowledge-panel'&&section.items.map((item,index)=><div className="chrome-serp-knowledge" key={index}>{item.image && resolveImageSource(item.image) && <img src={resolveImageSource(item.image)} alt=""/>}<b>{item.heading||''}</b><p>{item.description||''}</p></div>)}
+                </section>{section.type==='images' && activeContent.sections.find(item=>item.enabled&&item.type==='images')?.id===section.id && organicResults}</div>)}
+                {!activeContent.sections.some(section=>section.enabled&&section.type==='images') && organicResults}
+              </div>  : scene.type === 'image-search' && activeContent?.type === 'image-search' ? <div className="chrome-image-search">
+                <div className="chrome-image-search-brand"><GoogleWordmark doodle/><span>{project.config.accountInitial}</span></div>
+                <form className="chrome-results-search" onSubmit={event=>{event.preventDefault();const query=activeContent.query.trim();if(query) { updateProject(current=>({...current,updatedAt:new Date().toISOString(),scenes:current.scenes.map(item=>item.id===scene.id?{...item,title:'Images: '+query}:item)})); setToast('Image search query updated. Update the image cards in Content to match it.'); }}}><Search size={18}/><input aria-label="Google Images search query" value={activeContent.query} onChange={event=>updateScene(current=>current.content.type==='image-search'?({...current,content:{...current.content,query:event.target.value}}):current)} placeholder="Search images"/>{activeContent.query && <button type="button" aria-label="Clear search" onClick={()=>updateScene(current=>current.content.type==='image-search'?({...current,content:{...current.content,query:''}}):current)}><X size={17}/></button>}<Mic size={18}/></form>
+                <div className="chrome-result-categories">{['AI Mode','All','Images','News','Forums','Short videos'].map(item=><button key={item} className={item==='Images'?'active':''} onClick={()=>{if(item!=='Images')submitSearch(activeContent.query)}}>{item}</button>)}</div>
+                <section className="chrome-image-sponsored">
+                  <div className="chrome-image-section-heading"><h3>Sponsored Products</h3><button aria-label="Sponsored product options" onClick={()=>setToast('Sponsored product options')}><MoreVertical size={16}/></button></div>
+                  {activeContent.sponsoredProducts.length ? <div className="chrome-image-product-carousel">{activeContent.sponsoredProducts.map(product=><article key={product.id}>
+                    <div className="chrome-image-product-photo">{product.image && resolveImageSource(product.image) ? <img src={resolveImageSource(product.image)} alt={product.title}/> : <div className="chrome-image-product-placeholder"><Camera size={25}/></div>}</div>
+                    <b>{product.title||'Sponsored product'}</b><strong>{product.price}</strong><small>{product.merchant}</small>
+                    {product.shopUrl ? <a href={product.shopUrl} target="_blank" rel="noreferrer">Shop now</a> : <button onClick={()=>setToast('Add a Shop Now URL in the Sponsored Products editor.')}>Shop now</button>}
+                  </article>)}</div> : <div className="chrome-image-empty">Add sponsored product cards in the Content panel.</div>}
+                </section>
+                <section className="chrome-image-results">
+                  <div className="chrome-image-grid">{activeContent.images.slice(0,visibleImageCount).map(imageItem=><article className="chrome-image-card" key={imageItem.id}>
+                    <button type="button" className="chrome-image-card-photo" onClick={()=>setImageViewerId(imageItem.id)} aria-label={'Preview '+imageItem.title}>
+                      {imageItem.image && resolveImageSource(imageItem.image) ? <img loading="lazy" src={resolveImageSource(imageItem.image)} alt={imageItem.title}/> : <div className="chrome-image-placeholder"><Camera size={26}/><span>Upload an image</span></div>}
+                    </button>
+                    <div className="chrome-image-card-meta"><div><b>{imageItem.title||'Image result'}</b><small>{imageItem.source}</small></div><button className={imageItem.saved?'saved':''} aria-label={imageItem.saved?'Remove saved image':'Save image'} onClick={()=>updateImageSearchResult(imageItem.id,{saved:!imageItem.saved})}><Bookmark size={17}/></button></div>
+                  </article>)}</div>
+                  {activeContent.images.length===0 && <div className="chrome-image-empty">No image results yet. Add image cards in the Content panel.</div>}
+                  <div className="chrome-image-grid-sentinel" ref={imageGridSentinelRef}>{visibleImageCount<activeContent.images.length ? <span>Loading more images…</span> : activeContent.images.length>8 ? <span>You've reached the end of these image results.</span> : null}</div>
+                </section>
+                {selectedImage && <div className="chrome-image-viewer" role="dialog" aria-modal="true" aria-label="Image preview">
+                  <header><b>Image preview</b><button aria-label="Close image preview" onClick={()=>setImageViewerId(null)}><X size={19}/></button></header>
+                  {selectedImage.image && resolveImageSource(selectedImage.image) ? <img className="chrome-image-viewer-photo" src={resolveImageSource(selectedImage.image)} alt={selectedImage.title}/> : <div className="chrome-image-placeholder"><Camera size={28}/></div>}
+                  <h3>{selectedImage.title}</h3><p>{selectedImage.source}</p>
+                  <div><button onClick={()=>updateImageSearchResult(selectedImage.id,{saved:!selectedImage.saved})}><Bookmark size={16}/>{selectedImage.saved?'Saved':'Save image'}</button>{selectedImage.url && <a href={selectedImage.url} target="_blank" rel="noreferrer">Visit source</a>}</div>
+                </div>}
+              </div>: scene.type === 'incognito' && activeContent?.type === 'incognito' ? <div className="chrome-incognito-scene"><div className="chrome-incognito-icon"><EyeOff size={35}/></div><h2>{activeContent.heading}</h2><p>{activeContent.description}</p><div className="chrome-incognito-details">{activeContent.details.map((detail,index) => <div key={index}><b>{index + 1}</b><span>{detail}</span></div>)}</div><button onClick={() => { const home = project.scenes.find(item => item.type === 'new-tab'); if (home) showSceneInPreview(home.id); }}>Back to New Tab</button></div> : <div className="chrome-placeholder-scene"><Globe size={28}/><h3>{scene.title}</h3><p>This browser scene is ready for content and interaction design in the next implementation stage.</p></div>)}
 
               {tabSwitcherOpen && <div className="chrome-tab-switcher" role="dialog" aria-label="Open tabs">
                 <header><b>{project.config.tabs.length} tabs</b><button aria-label="Close tab switcher" onClick={() => setTabSwitcherOpen(false)}><X size={18}/></button></header>
