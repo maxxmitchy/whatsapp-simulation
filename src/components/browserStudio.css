@@ -8,3 +8,5 @@
 @media(max-width:650px){.browser-content-section-head{align-items:flex-start}.chrome-shortcut-grid{gap:9px 2px}.chrome-shortcut-icon{width:44px;height:44px}.chrome-discover-card{grid-template-columns:minmax(0,1fr) 94px}}
 
 .browser-edit-item-actions{display:flex;align-items:center;gap:3px}.browser-order-button{border:0;background:transparent;color:#77867d;padding:4px}.browser-order-button:disabled{opacity:.25;cursor:not-allowed}.chrome-discover-card-meta{width:100%;display:flex;align-items:center;justify-content:space-between;gap:5px}.chrome-discover-card-actions{display:flex;gap:3px}.chrome-discover-card-actions button{border:0;background:transparent;color:#68756d;padding:3px;display:grid;place-items:center}
+
+.chrome-search-pill{margin:0;border:0}.chrome-search-pill input{flex:1;min-width:0;border:0;outline:none;background:transparent;color:inherit;font:inherit;font-size:14px}.chrome-screen.dark .chrome-search-pill input{color:#e8eaed}
