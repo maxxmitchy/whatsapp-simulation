@@ -1771,7 +1771,7 @@ test('lets users react directly to an incoming message inside the simulated chat
   const reactAction = page.getByRole('button', { name: 'React to message' });
   await expect(reactAction).toBeVisible();
   await reactAction.click();
-  const picker = page.getByRole('group', { name: 'Choose a reaction' });
+  const picker = page.locator('.phone .phone-message-reaction-menu');
   await expect(picker).toBeVisible();
   await picker.getByRole('button', { name: 'React with 😂' }).click();
   await expect(page.locator('.phone .chat-bubble.theirs .chat-reaction')).toContainText('😂');
