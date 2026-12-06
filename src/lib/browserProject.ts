@@ -185,3 +185,24 @@ export function parseBrowserProjects(raw: string | null): { projects: BrowserPro
     return { projects: [], skipped: true };
   }
 }
+
+
+export function mergeBrowserProjects(
+  localProjects: readonly BrowserProject[],
+  cloudProjects: readonly BrowserProject[],
+): { projects: BrowserProject[]; pending: BrowserProject[] } {
+  const merged = new Map<string, BrowserProject>();
+  for (const project of cloudProjects) merged.set(project.id, project);
+  for (const localProject of localProjects) {
+    const cloudProject = merged.get(localProject.id);
+    if (!cloudProject || Date.parse(localProject.updatedAt) > Date.parse(cloudProject.updatedAt)) {
+      merged.set(localProject.id, localProject);
+    }
+  }
+  const projects = [...merged.values()].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  const pending = projects.filter(project => {
+    const cloudProject = cloudProjects.find(candidate => candidate.id === project.id);
+    return !cloudProject || Date.parse(project.updatedAt) > Date.parse(cloudProject.updatedAt);
+  });
+  return { projects, pending };
+}
