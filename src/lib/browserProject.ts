@@ -1,3 +1,4 @@
+import { exportProjectSettingsSchema, DEFAULT_EXPORT_PROJECT_SETTINGS } from './exportProjectSettings';
 import { MOBILE_PREVIEW_SIZE_IDS, DEFAULT_MOBILE_PREVIEW_SIZE } from './deviceProfiles';
 import { z } from 'zod';
 
@@ -248,6 +249,7 @@ export const BrowserProjectSchema = z.object({
   version: z.literal(1),
   title: z.string().trim().min(1).max(120),
   updatedAt: z.string().min(1).max(40),
+  exportSettings: exportProjectSettingsSchema.catch(DEFAULT_EXPORT_PROJECT_SETTINGS),
   config: z.object({
     browser: z.literal('chrome').default('chrome'),
     device: browserDeviceSchema.default('mobile'),
