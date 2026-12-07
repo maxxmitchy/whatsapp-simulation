@@ -56,6 +56,67 @@ function GoogleWordmark({ doodle = false }: { doodle?: boolean }) {
     : <div className="browser-google-logo" aria-label="Google"><span>G</span><span>o</span><span>o</span><span>g</span><span>l</span><span>e</span></div>;
 }
 
+function BrowserTabThumbnail({ scene }: { scene?: BrowserScene }) {
+  if (!scene) return <div className="chrome-tab-miniature chrome-tab-miniature-empty"><Globe size={22}/><span>Page preview unavailable</span></div>;
+
+  const content = scene.content;
+  if (content.type === 'website') {
+    const hero = content.sections.find(section => section.enabled && section.type === 'hero');
+    const firstCollection = content.sections.find(section => section.enabled && ['product-grid', 'product-carousel', 'category-grid'].includes(section.type));
+    return <div className="chrome-tab-miniature chrome-tab-miniature-website">
+      <div className="chrome-tab-miniature-sitebar"><b>{content.siteName || scene.title}</b><span>☰</span></div>
+      <div className="chrome-tab-miniature-hero" style={{ background: hero?.backgroundColor || '#eef3ef' }}>
+        <small>{hero?.eyebrow || content.url}</small>
+        <b>{hero?.title || content.title || scene.title}</b>
+        <span>{hero?.subtitle || 'Website preview'}</span>
+      </div>
+      <div className="chrome-tab-miniature-cards">
+        {(firstCollection?.items ?? []).slice(0, 3).map(item => <span key={item.id}><i/>{item.title}</span>)}
+      </div>
+    </div>;
+  }
+
+  if (content.type === 'search-results') {
+    return <div className="chrome-tab-miniature chrome-tab-miniature-search-results">
+      <b className="chrome-tab-miniature-google">Google</b>
+      <span className="chrome-tab-miniature-search">{content.query}</span>
+      <div className="chrome-tab-miniature-result-list">
+        {content.results.slice(0, 3).map(result => <span key={result.id}><b>{result.title}</b><i>{result.snippet}</i></span>)}
+      </div>
+    </div>;
+  }
+
+  if (content.type === 'new-tab') {
+    return <div className="chrome-tab-miniature chrome-tab-miniature-newtab">
+      <b className="chrome-tab-miniature-google">Google</b>
+      <span className="chrome-tab-miniature-search">Search Google or type URL</span>
+      <div>{content.shortcuts.slice(0, 4).map(shortcut => <span key={shortcut.id}>{shortcut.title.slice(0, 1)}</span>)}</div>
+    </div>;
+  }
+
+  if (content.type === 'search-entry' || content.type === 'live-search-autocomplete') {
+    const suggestions = content.type === 'search-entry' ? content.history : content.suggestions;
+    return <div className="chrome-tab-miniature chrome-tab-miniature-history">
+      <b>Search history</b>
+      {suggestions.filter(Boolean).slice(0, 4).map((item, index) => <span key={index}><i/><b>{item}</b></span>)}
+    </div>;
+  }
+
+  if (content.type === 'image-search') {
+    return <div className="chrome-tab-miniature chrome-tab-miniature-images">
+      <b>Google Images</b>
+      <span>{content.query}</span>
+      <div>{content.images.slice(0, 4).map(item => <i key={item.id}>{item.title.slice(0, 1)}</i>)}</div>
+    </div>;
+  }
+
+  return <div className="chrome-tab-miniature chrome-tab-miniature-fallback">
+    <Globe size={21}/>
+    <b>{scene.title}</b>
+    <span>{scene.type.replaceAll('-', ' ')}</span>
+  </div>;
+}
+
 type ImageSearchContent = Extract<BrowserScene['content'], { type: 'image-search' }>;
 type ImageSearchProduct = ImageSearchContent['sponsoredProducts'][number];
 type ImageSearchResult = ImageSearchContent['images'][number];
@@ -2307,7 +2368,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                       {filteredTabs.map(item => <article key={item.id} className={'chrome-tab-overview-card ' + (item.id === project.config.activeTabId ? 'active' : '')}>
                         <button type="button" className="chrome-tab-overview-open" onClick={() => activateBrowserTab(item.id)}>
                           <span className="chrome-tab-overview-card-title"><span className="chrome-tab-overview-favicon">{item.incognito ? <EyeOff size={15}/> : <Globe size={15}/>}</span><b>{item.title}</b>{item.incognito && <small>Incognito</small>}</span>
-                          <span className="chrome-tab-overview-thumbnail"><Globe size={27}/></span>
+                          <span className="chrome-tab-overview-thumbnail"><BrowserTabThumbnail scene={project.scenes.find(candidate => candidate.id === item.sceneId)}/></span>
                         </button>
                         <button type="button" className="chrome-tab-overview-close" aria-label={'Close ' + item.title} onClick={() => closeBrowserTab(item.id)}><X size={18}/></button>
                       </article>)}
@@ -2320,7 +2381,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                   }).map(item => <article key={item.id} className={'chrome-tab-overview-card ' + (item.id === project.config.activeTabId ? 'active' : '')}>
                     <button type="button" className="chrome-tab-overview-open" onClick={() => activateBrowserTab(item.id)}>
                       <span className="chrome-tab-overview-card-title"><span className="chrome-tab-overview-favicon">{item.incognito ? <EyeOff size={15}/> : <Globe size={15}/>}</span><b>{item.title}</b>{item.incognito && <small>Incognito</small>}</span>
-                      <span className="chrome-tab-overview-thumbnail"><Globe size={27}/></span>
+                      <span className="chrome-tab-overview-thumbnail"><BrowserTabThumbnail scene={project.scenes.find(candidate => candidate.id === item.sceneId)}/></span>
                     </button>
                     <button type="button" className="chrome-tab-overview-close" aria-label={'Close ' + item.title} onClick={() => closeBrowserTab(item.id)}><X size={18}/></button>
                   </article>)}
