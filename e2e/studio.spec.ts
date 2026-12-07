@@ -2739,7 +2739,7 @@ test('restores a guest advert asset and composition settings after reloading a c
     const projects = JSON.parse(localStorage.getItem('conversation-studio.projects.local.v2') ?? '[]') as Array<Record<string, any>>;
     return projects.find(project => project.title === 'Persistent advert project');
   });
-  expect(savedProject?.exportSettings?.ratio).toBe('9:16');
+  expect(savedProject?.exportSettings?.ratio).toBe('9:20');
   expect(savedProject?.exportSettings?.composition?.layoutMode).toBe('reels-background-ad');
   expect(savedProject?.exportSettings?.composition?.advertHeadline).toBe('Saved campaign headline');
   expect(savedProject?.exportSettings?.advertAsset?.storage?.type).toBe('local');
