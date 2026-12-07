@@ -771,9 +771,15 @@
 
 /* Website navigation: an editable omnibox and a brief, indeterminate load bar. */
 .chrome-topbar .website-address-chip {
+  height: 34px;
   display: flex;
   align-items: center;
   justify-content: flex-start;
+  padding: 0 10px;
+  border: 1px solid #e3e5e8;
+  border-radius: 18px;
+  background: #fff;
+  color: #5f6368;
   text-align: left;
   cursor: text;
   font: inherit;
