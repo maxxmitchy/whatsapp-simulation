@@ -120,6 +120,7 @@ function newScene(type: BrowserScene['type'], title: string): BrowserScene {
       query: '',
       originSceneId: '',
       returnScrollTop: 0,
+      returnVisibleImageCount: 8,
       featured: { id: uid(), title: 'Image result', source: '', url: '', saved: false },
       relatedImages: [],
     },
