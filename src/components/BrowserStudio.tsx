@@ -15,7 +15,7 @@ import { getR2DownloadUrl, reconcileR2ProjectAssets, uploadImageToR2 } from '../
 import { WebsiteSceneEditor, WebsiteScenePreview } from './WebsiteScene';
 import { DeviceViewportFrame } from './DeviceViewportFrame';
 import { ExportCompositionControls } from './ExportCompositionControls';
-import { DEFAULT_EXPORT_COMPOSITION, drawExportComposition, getExportCanvasDimensions, type CanvasRatio, type ExportCompositionSettings } from '../lib/exportCanvas';
+import { DEFAULT_EXPORT_COMPOSITION, drawExportComposition, getExportCanvasDimensions, getExportCaptureScale, type CanvasRatio, type ExportCompositionSettings, type ExportResolution, type ExportImageFormat } from '../lib/exportCanvas';
 import { MOBILE_PREVIEW_PRESETS, getMobilePreviewPreset } from '../lib/deviceProfiles';
 import { createDefaultWebsiteContent } from '../lib/websiteScene';
 import type { WebsiteContent } from '../lib/browserProject';
@@ -238,6 +238,9 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const [showSaved, setShowSaved] = useState(false);
   const [toast, setToast] = useState('');
   const [exportRatio, setExportRatio] = useState<CanvasRatio>('9:16');
+  const [exportResolution, setExportResolution] = useState<ExportResolution>('1080p');
+  const [exportImageFormat, setExportImageFormat] = useState<ExportImageFormat>('png');
+  const [exportJpegQuality, setExportJpegQuality] = useState(90);
   const [exportComposition, setExportComposition] = useState<ExportCompositionSettings>(DEFAULT_EXPORT_COMPOSITION);
   const [exportBusy, setExportBusy] = useState(false);
   const [firebaseSession, setFirebaseSession] = useState<FirebaseSession | null>(null);
@@ -1093,24 +1096,34 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     setExportBusy(true);
     try {
       const { default: html2canvas } = await import('html2canvas');
+      const dimensions = getExportCanvasDimensions(exportRatio, exportResolution);
+      const captureScale = getExportCaptureScale(target.offsetWidth, target.offsetHeight, dimensions.width, dimensions.height, exportComposition);
       const source = await html2canvas(target, {
-        scale: 1.5,
+        scale: captureScale,
         backgroundColor: null,
         useCORS: true,
         logging: false,
       });
-      const dimensions = getExportCanvasDimensions(exportRatio);
       const canvas = document.createElement('canvas');
       canvas.width = dimensions.width;
       canvas.height = dimensions.height;
       const context = canvas.getContext('2d');
       if (!context) throw new Error('Could not create the export canvas.');
       drawExportComposition(source, canvas, context, exportComposition);
+      const mimeType = exportImageFormat === 'jpeg' ? 'image/jpeg' : 'image/png';
+      const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(
+        result => result ? resolve(result) : reject(new Error('The image could not be encoded.')),
+        mimeType,
+        exportImageFormat === 'jpeg' ? exportJpegQuality / 100 : undefined,
+      ));
+      const downloadUrl = URL.createObjectURL(blob);
+      const extension = exportImageFormat === 'jpeg' ? 'jpg' : 'png';
       const anchor = document.createElement('a');
-      anchor.href = canvas.toDataURL('image/png');
-      anchor.download = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-scene.png';
+      anchor.href = downloadUrl;
+      anchor.download = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-scene-' + exportResolution + '.' + extension;
       anchor.click();
-      setToast('Scene PNG exported · ' + dimensions.width + ' × ' + dimensions.height);
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 30_000);
+      setToast('Scene ' + exportImageFormat.toUpperCase() + ' exported · ' + dimensions.width + ' × ' + dimensions.height);
     } catch (error) {
       setToast(error instanceof Error ? error.message : 'Scene image export failed.');
     } finally {
@@ -1314,8 +1327,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           </>}
           {tab === 'export' && <>
             <div className="browser-panel-heading"><div><h2>Export</h2><p>Save the current browser scene for social content</p></div></div>
-            <ExportCompositionControls ratio={exportRatio} onRatioChange={setExportRatio} settings={exportComposition} onSettingsChange={setExportComposition}/>
-            <div className="browser-export-card"><b>Current scene image</b><p>Export the visible Chrome scene as a PNG using the composition above. Scene playback video export is not connected yet.</p><button className="browser-primary-button" disabled={exportBusy} onClick={() => void exportCurrentScenePng()}><Download size={14}/> {exportBusy ? 'Rendering PNG…' : 'Export scene PNG'}</button></div>
+            <ExportCompositionControls ratio={exportRatio} onRatioChange={setExportRatio} settings={exportComposition} onSettingsChange={setExportComposition} resolution={exportResolution} onResolutionChange={setExportResolution} imageFormat={exportImageFormat} onImageFormatChange={setExportImageFormat} jpegQuality={exportJpegQuality} onJpegQualityChange={setExportJpegQuality} videoBitrateMbps={12} onVideoBitrateChange={() => undefined} showVideoControls={false}/>
+            <div className="browser-export-card"><b>Current scene image</b><p>Export the visible Chrome scene as a PNG or JPEG using the selected canvas resolution and composition. Scene playback video export is not connected yet.</p><button className="browser-primary-button" disabled={exportBusy} onClick={() => void exportCurrentScenePng()}><Download size={14}/> {exportBusy ? 'Rendering PNG…' : 'Export scene PNG'}</button></div>
             <div className="browser-export-card"><b>Project backup</b><p>Download an editable JSON copy of every scene and its content.</p><button className="browser-secondary-button" onClick={() => { const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.json'; anchor.click(); URL.revokeObjectURL(url); }}><Download size={14}/> Export JSON</button></div>
           </>}
         </aside>
