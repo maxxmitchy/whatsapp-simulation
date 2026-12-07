@@ -24,15 +24,15 @@ test('keeps Chrome search history and autocomplete fields visible below the tool
   })).toBe(true);
 });
 
-test('uses the selected mobile model viewport in both conversation and Chrome previews', async ({ page }) => {
+test('uses the selected generic preview size in both conversation and Chrome previews', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /New project/ }).click();
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
   await page.getByRole('tab', { name: 'Media & style' }).click();
-  const chatDeviceSelect = page.getByRole('combobox', { name: 'Mobile device model' });
-  await chatDeviceSelect.selectOption('iphone-16-pro-max');
+  const chatDeviceSelect = page.getByRole('combobox', { name: 'Mobile preview size' });
+  await chatDeviceSelect.selectOption('large');
   const phone = page.locator('.phone');
   await expect.poll(() => phone.evaluate(element => element.clientWidth)).toBe(440);
   await expect.poll(() => phone.evaluate(element => element.clientHeight)).toBe(956);
