@@ -1392,7 +1392,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       setToast('Sign in to convert the browser recording to MP4. You can export WebM without an account.');
       return;
     }
-    if (typeof MediaRecorder === 'undefined' || typeof screen.captureStream !== 'function') {
+    if (typeof MediaRecorder === 'undefined' || typeof HTMLCanvasElement.prototype.captureStream !== 'function') {
       setToast('Video recording is not supported by this browser. Try a current version of Chrome, Edge or Firefox.');
       return;
     }
