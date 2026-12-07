@@ -646,6 +646,7 @@ test('validates a dedicated Tab Overview scene without duplicating browser tab s
     title: 'Tab Overview',
     durationMs: 4_000,
     actions: [],
+    tabOverviewSourceSceneId: project.scenes[0].id,
     content: { type: 'tab-overview' },
   };
   project.scenes.push(overview as typeof project.scenes[number]);
