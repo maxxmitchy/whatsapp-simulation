@@ -2,6 +2,7 @@ import { MOBILE_PREVIEW_SIZE_IDS } from './deviceProfiles';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ChatStateSchema, ProjectRecordSchema } from './projectSchema';
+import { DEFAULT_EXPORT_PROJECT_SETTINGS } from './exportProjectDefaults';
 
 const validProject = {
   config: {
@@ -92,6 +93,40 @@ test('validates persisted project envelopes without discarding their conversatio
     updatedAt: '2026-12-03T20:00:00.000Z',
   });
   assert.equal(result.success, true);
+  if (result.success) {
+    assert.deepEqual(result.data.exportSettings, DEFAULT_EXPORT_PROJECT_SETTINGS);
+  }
+});
+
+test('preserves project export settings in validated conversation records', () => {
+  const result = ProjectRecordSchema.safeParse({
+    id: 'project-export-settings',
+    title: 'A saved conversation',
+    state: validProject,
+    exportSettings: {
+      ratio: '1:1',
+      composition: { layoutMode: 'bottom-ad' },
+      advertAsset: null,
+    },
+    updatedAt: '2026-12-03T20:00:00.000Z',
+  });
+  assert.equal(result.success, true);
+  if (result.success) {
+    assert.equal(result.data.exportSettings.ratio, '1:1');
+    assert.equal(result.data.exportSettings.composition.layoutMode, 'bottom-ad');
+  }
+});
+
+test('recovers a conversation project with malformed optional export settings', () => {
+  const result = ProjectRecordSchema.safeParse({
+    id: 'project-export-settings-recovery',
+    title: 'Legacy project',
+    state: validProject,
+    exportSettings: { ratio: 'invalid' },
+    updatedAt: '2026-12-03T20:00:00.000Z',
+  });
+  assert.equal(result.success, true);
+  if (result.success) assert.deepEqual(result.data.exportSettings, DEFAULT_EXPORT_PROJECT_SETTINGS);
 });
 
 test('rejects persisted records with an invalid conversation payload', () => {
