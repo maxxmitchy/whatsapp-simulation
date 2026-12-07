@@ -1596,6 +1596,10 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         exportSettings.composition,
       );
       const { default: html2canvas } = await import('html2canvas');
+      // When supported, request a video frame only after a fresh DOM render has
+      // been composed. Automatic canvas sampling can otherwise record the same
+      // html2canvas image multiple times while the next asynchronous render runs.
+      let requestCanvasFrame: (() => void) | null = null;
       const captureFrame = async () => {
         const captureViewport = getHtmlCaptureViewportDimensions(
           screen.clientWidth || screen.offsetWidth,
@@ -1615,10 +1619,22 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           scrollY: 0,
         });
         drawExportComposition(source, outputCanvas, outputContext, exportSettings.composition, advertMedia);
+        requestCanvasFrame?.();
       };
 
       await captureFrame();
-      recordingStream = outputCanvas.captureStream(BROWSER_VIDEO_CAPTURE_FPS);
+      // A zero-FPS canvas stream is manually driven so MediaRecorder cannot
+      // sample stale frames between the asynchronous DOM captures. Fall back
+      // to timed sampling on browsers without requestFrame support.
+      recordingStream = outputCanvas.captureStream(0);
+      const canvasTrack = recordingStream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack | undefined;
+      if (canvasTrack && typeof canvasTrack.requestFrame === 'function') {
+        requestCanvasFrame = () => canvasTrack.requestFrame();
+        requestCanvasFrame();
+      } else {
+        recordingStream.getTracks().forEach(track => track.stop());
+        recordingStream = outputCanvas.captureStream(BROWSER_VIDEO_CAPTURE_FPS);
+      }
       recorder = new MediaRecorder(recordingStream, {
         mimeType,
         videoBitsPerSecond: exportSettings.videoBitrateMbps * 1_000_000,
