@@ -1619,3 +1619,46 @@
     font-size: 9px;
   }
 }
+
+/* The website omnibox is always rendered as a full-width field, not a
+   globe-only collapsed button that expands after interaction. */
+.chrome-topbar .website-address-edit {
+  flex: 1 1 0%;
+  width: auto;
+  min-width: 0;
+  height: 34px;
+  border: 1px solid #dfe2e8;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.chrome-topbar .website-address-edit:focus-within {
+  border-color: #8ab4f8;
+  box-shadow: 0 0 0 2px #1a73e81a;
+}
+
+.chrome-topbar .website-address-edit input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 0%;
+  padding: 0;
+  text-overflow: ellipsis;
+}
+
+.chrome-topbar .website-address-edit > svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+}
+
+.chrome-screen.dark .chrome-topbar .website-address-edit {
+  background: #303134;
+  border-color: #5f6368;
+}
+
+.chrome-screen.dark .chrome-topbar .website-address-edit:focus-within {
+  border-color: #8ab4f8;
+}
