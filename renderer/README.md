@@ -38,6 +38,8 @@ Enable the browser-rendered client path by setting `VITE_CHROMIUM_RENDERER_ENABL
 
 The worker opens the actual application in Chromium, seeds the validated browser project into a clean browser context, and captures the `.browser-device-frame` element. This uses Chromium's own layout, font shaping, CSS and responsive rendering instead of DOM reconstruction through html2canvas.
 
+Browser exports support the social 9:16 canvas and a phone-native 9:20 canvas. New browser projects default to 9:20 so the 412 × 924 mobile viewport fills the output height without being squeezed into a wider 9:16 frame. Existing projects keep their saved ratio and can switch to 9:20 in Export settings. At 1080p the phone-native canvas is 1080 × 2400; at 4K it is 2160 × 4800.
+
 The first implementation captures scene progress deterministically. Complex interactions whose state is driven by wall-clock timers or external network resources still need dedicated frame-state coverage before claiming perfect fidelity. Website scrolling and embedded media should be validated with real output samples.
 
 ## Visual comparison
