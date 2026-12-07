@@ -1543,3 +1543,79 @@
   min-width: 0;
 }
 
+/* Website scene: let the simulated Chrome address field occupy the space
+   between navigation and the persistent tab/menu actions. */
+.chrome-topbar:has(.website-browser-navigation) {
+  width: 100%;
+  gap: 7px;
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+.chrome-topbar:has(.website-browser-navigation) > button[aria-label="Home"] {
+  flex: 0 0 28px;
+  width: 28px;
+  padding: 4px;
+}
+
+.chrome-topbar .website-browser-navigation {
+  flex: 0 0 auto;
+  gap: 0;
+}
+
+.chrome-topbar .website-address-chip {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex: 1 1 0%;
+  width: 0;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  gap: 7px;
+  border: 1px solid #dfe2e8;
+  border-radius: 18px;
+  background: #fff;
+  color: #5f6368;
+  overflow: hidden;
+}
+
+.chrome-topbar .website-address-chip svg {
+  flex: 0 0 14px;
+}
+
+.chrome-topbar .website-address-chip span {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.chrome-topbar > .chrome-tab-count {
+  flex: 0 0 27px;
+}
+
+.chrome-topbar > button[aria-label="Chrome menu"] {
+  flex: 0 0 28px;
+  width: 28px;
+}
+
+@media (max-width: 380px) {
+  .chrome-topbar:has(.website-browser-navigation) {
+    gap: 5px;
+    padding-left: 9px;
+    padding-right: 9px;
+  }
+
+  .chrome-topbar .website-address-chip {
+    padding: 0 8px;
+  }
+
+  .chrome-topbar .website-address-chip span {
+    font-size: 9px;
+  }
+}
