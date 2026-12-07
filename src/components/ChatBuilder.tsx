@@ -21,6 +21,7 @@ export default function ChatBuilder({ chat }: { chat: ReturnType<typeof useChat>
   const { state, addMessage, removeMessage, updateMessage, clearMessages, updatePerson, loadTemplate, importChat, exportChat, updateConfig, setFullState } = chat;
   const [text, setText] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const messageImageInputRef = useRef<HTMLInputElement>(null);
   const [sender, setSender] = useState<'A' | 'B'>('A');
   const [timestamp, setTimestamp] = useState('12:00');
   const [delay, setDelay] = useState(1);
@@ -518,38 +519,22 @@ export default function ChatBuilder({ chat }: { chat: ReturnType<typeof useChat>
             </div>
             <div className="space-y-2">
               <Label>Image (Optional)</Label>
-              <div className="flex gap-2">
-                <Input 
-                  placeholder="Image URL"
-                  className="h-9 text-sm flex-1"
-                  value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
-                />
-                <Button 
-                  type="button"
-                  variant="outline" 
-                  size="sm" 
-                  className="h-9 px-3 shrink-0"
-                  onClick={() => {
-                    const input = document.createElement('input');
-                    input.type = 'file';
-                    input.accept = 'image/*';
-                    input.onchange = (e) => {
-                      const file = (e.target as HTMLInputElement).files?.[0];
-                      if (file) {
-                        const reader = new FileReader();
-                        reader.onload = (event) => {
-                          setImageUrl(event.target?.result as string);
-                        };
-                        reader.readAsDataURL(file);
-                      }
-                    };
-                    input.click();
-                  }}
-                >
-                  <ImagePlus className="w-4 h-4" />
+              <div className="flex items-center gap-2">
+                <Button type="button" variant="outline" size="sm" className="h-9 px-3" onClick={() => messageImageInputRef.current?.click()}>
+                  <ImagePlus className="w-4 h-4" /> {imageUrl ? 'Replace image' : 'Upload image'}
                 </Button>
+                {imageUrl && <Button type="button" variant="ghost" size="sm" onClick={() => setImageUrl('')}>Remove</Button>}
+                <input ref={messageImageInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={event => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = '';
+                  if (!file) return;
+                  if (!file.type.startsWith('image/')) return;
+                  const reader = new FileReader();
+                  reader.onload = result => { if (typeof result.target?.result === 'string') setImageUrl(result.target.result); };
+                  reader.readAsDataURL(file);
+                }}/>
               </div>
+              {imageUrl && <img src={imageUrl} alt="Message attachment preview" className="max-h-36 max-w-full rounded-md object-contain"/>}
             </div>
             <div className="space-y-2">
               <Label>Delay before message (seconds): {delay}s</Label>
