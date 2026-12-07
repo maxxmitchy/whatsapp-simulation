@@ -1,4 +1,4 @@
-import { MOBILE_DEVICE_IDS } from './deviceProfiles';
+import { MOBILE_PREVIEW_SIZE_IDS } from './deviceProfiles';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ChatStateSchema, ProjectRecordSchema } from './projectSchema';
@@ -27,19 +27,19 @@ test('accepts a valid conversation project', () => {
 test('accepts a supported mobile device model in conversation projects', () => {
   const result = ChatStateSchema.safeParse({
     ...validProject,
-    config: { ...validProject.config, deviceModel: 'iphone-16-pro-max' },
+    config: { ...validProject.config, previewSize: 'large' },
   });
   assert.equal(result.success, true);
-  if (result.success) assert.equal(result.data.config.deviceModel, 'iphone-16-pro-max');
+  if (result.success) assert.equal(result.data.config.previewSize, 'large');
 });
 
 test('rejects unsupported mobile device model identifiers', () => {
   const result = ChatStateSchema.safeParse({
     ...validProject,
-    config: { ...validProject.config, deviceModel: 'made-up-phone' },
+    config: { ...validProject.config, previewSize: 'made-up-size' },
   });
   assert.equal(result.success, false);
-  assert.ok(MOBILE_DEVICE_IDS.includes('pixel-9'));
+  assert.deepEqual(MOBILE_PREVIEW_SIZE_IDS, ['compact', 'standard', 'large']);
 });
 
 test('rejects missing participants and invalid platform values', () => {
