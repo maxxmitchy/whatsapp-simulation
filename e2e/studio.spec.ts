@@ -2475,6 +2475,7 @@ test('exports the complete browser scene sequence as a playable WebM video', asy
   await setCurrentSceneDuration();
   await page.getByRole('button', { name: 'Scenes', exact: true }).click();
   await expect(page.locator('.browser-scene-row')).toHaveCount(2);
+  await page.locator('.browser-scene-row').filter({ hasText: 'Chrome New Tab' }).click();
 
   await page.getByRole('button', { name: 'Export', exact: true }).click();
   const exportButton = page.getByRole('button', { name: 'Export full video · WebM' });
