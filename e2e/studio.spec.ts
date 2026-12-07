@@ -2063,7 +2063,7 @@ test('opens Chrome Tab Overview, manages tab groups and runs overflow menu actio
   await expect(updatedOverview.getByRole('textbox', { name: 'Group name Research' })).toHaveValue('Research');
   
 
-  await updatedOverview.locator('.chrome-tab-overview-card').first().getByRole('button', { name: /New Tab/ }).click();
+  await updatedOverview.locator('.chrome-tab-overview-card').first().getByRole('button', { name: 'New Tab', exact: true }).click();
   await expect(updatedOverview).toHaveCount(0);
   await page.getByRole('button', { name: 'Chrome menu' }).click();
   await page.getByRole('button', { name: 'New Incognito tab' }).click();
