@@ -2321,3 +2321,35 @@ test('reuses the existing Search History scene when the Chrome search bar is ope
   await expect(page.locator('.browser-scene-row').filter({ hasText: 'Search History' })).toHaveCount(1);
   await page.getByRole('button', { name: 'Content', exact: true }).click();
 });
+
+
+test('opens Chrome Tab Overview as a full-screen scene and supports grid/list, search, create and close', async ({ page }) => {
+  await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
+  await expect(page.locator('.browser-studio')).toBeVisible();
+  await page.getByRole('button', { name: 'Tabs' }).click();
+  await expect(page.locator('.chrome-tab-overview')).toBeVisible();
+  await expect(page.locator('.chrome-tab-overview')).not.toHaveAttribute('role', 'dialog');
+  await expect(page.getByRole('button', { name: 'Create new tab' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Search your tabs' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'List view' }).click();
+  await expect(page.locator('.chrome-tab-overview-tabs.list')).toBeVisible();
+  await page.getByRole('button', { name: 'Grid view' }).click();
+  await expect(page.locator('.chrome-tab-overview-tabs.grid')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Create new tab' }).click();
+  await expect(page.locator('.chrome-tab-overview')).toHaveCount(0);
+  await expect(page.locator('.chrome-tab-count')).toHaveText('2');
+
+  await page.getByRole('button', { name: 'Tabs' }).click();
+  await expect(page.locator('.chrome-tab-overview-card')).toHaveCount(2);
+  await page.locator('.chrome-tab-overview-card').filter({ hasText: 'New Tab' }).first().getByRole('button', { name: /Close/ }).click();
+  await expect(page.locator('.chrome-tab-count')).toHaveText('1');
+});
+
+test('adds Tab Overview from the scene library', async ({ page }) => {
+  await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
+  await page.getByRole('button', { name: 'Scenes', exact: true }).click();
+  await page.getByRole('button', { name: /tab overview/i }).click();
+  await expect(page.locator('.chrome-tab-overview')).toBeVisible();
+});
