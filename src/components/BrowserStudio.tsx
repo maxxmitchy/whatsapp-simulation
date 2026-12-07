@@ -1711,9 +1711,12 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           // real simulated device viewport so mobile breakpoints stay active.
           windowWidth: captureViewport.width,
           windowHeight: captureViewport.height,
+          // Use Chromium's native SVG foreignObject renderer for the cloned subtree.
+          // This preserves modern CSS colour functions, font shaping, word spacing
+          // and native input baselines instead of reimplementing them in html2canvas.
+          foreignObjectRendering: true,
           scrollX: 0,
           scrollY: 0,
-          onclone: (_clonedDocument, clonedTarget) => replaceTextInputsInCanvasClone(target, clonedTarget),
         });
         drawExportComposition(source, outputCanvas, outputContext, exportSettings.composition, advertMedia);
         // In manual capture mode, every completed DOM rasterization must be
@@ -1883,9 +1886,12 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         // not the outer Conversation Studio editor window.
         windowWidth: captureViewport.width,
         windowHeight: captureViewport.height,
+        // Render the actual browser layout through Chromium's SVG foreignObject
+        // path so CSS colours and text spacing are not reconstructed by the
+        // html2canvas CSS parser.
+        foreignObjectRendering: true,
         scrollX: 0,
         scrollY: 0,
-        onclone: (_clonedDocument, clonedTarget) => replaceTextInputsInCanvasClone(target, clonedTarget),
       });
       const canvas = document.createElement('canvas');
       canvas.width = dimensions.width;
