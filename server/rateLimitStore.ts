@@ -158,7 +158,7 @@ async function acquireRateLimitTransactionSlot(): Promise<() => void> {
  */
 export async function consumeRateLimit(
   uid: string,
-  scope: 'generation' | 'checkout' | 'asset-upload' | 'mp4-export',
+  scope: 'generation' | 'checkout' | 'asset-upload' | 'mp4-export' | 'chromium-browser-render',
   limit: number,
   windowMs: number,
   now = Date.now(),
