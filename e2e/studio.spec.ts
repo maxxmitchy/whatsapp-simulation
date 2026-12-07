@@ -2438,10 +2438,10 @@ test('edits the website address and restores page scroll with back and forward n
   await expect(page.getByRole('status', { name: 'Loading website' })).toBeVisible();
   await expect(page.locator('.website-address-chip')).toContainText('/stories/simulation-check');
 
-  await page.getByRole('button', { name: 'Back' }).click();
+  await page.locator('.website-browser-navigation').getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page.locator('.website-address-chip')).toContainText('channelstv.com/');
   await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBeGreaterThan(250);
 
-  await page.getByRole('button', { name: 'Forward' }).click();
+  await page.locator('.website-browser-navigation').getByRole('button', { name: 'Forward', exact: true }).click();
   await expect(page.locator('.website-address-chip')).toContainText('/stories/simulation-check');
 });
