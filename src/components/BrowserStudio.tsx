@@ -1619,7 +1619,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           scrollY: 0,
         });
         drawExportComposition(source, outputCanvas, outputContext, exportSettings.composition, advertMedia);
-        requestCanvasFrame?.();
+        // requestFrame is issued only after the recorder is started. This
+        // ensures the initial composed image is not silently dropped.
       };
 
       await captureFrame();
@@ -1630,7 +1631,6 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       const canvasTrack = recordingStream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack | undefined;
       if (canvasTrack && typeof canvasTrack.requestFrame === 'function') {
         requestCanvasFrame = () => canvasTrack.requestFrame();
-        requestCanvasFrame();
       } else {
         recordingStream.getTracks().forEach(track => track.stop());
         recordingStream = outputCanvas.captureStream(BROWSER_VIDEO_CAPTURE_FPS);
@@ -1658,6 +1658,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       void recordingResult.catch(() => undefined);
 
       recorder.start(250);
+      // Start with a real, fully composed frame after MediaRecorder is active.
+      requestCanvasFrame?.();
       if (advertMedia instanceof HTMLVideoElement) await startExportAdvertVideo(advertMedia);
       setVideoExportStatus('Recording scene 1 of ' + orderedScenes.length + '…');
       setPlaying(true);
@@ -1673,6 +1675,9 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         const now = performance.now();
         if (now < nextCaptureAt) continue;
 
+        // Give React and browser layout two paint opportunities to commit
+        // scene changes and animation state before rasterising the next frame.
+        await waitForPaint();
         await captureFrame();
         const elapsedMs = Math.min(totalDurationMs, Math.max(0, performance.now() - startedAt));
         setVideoExportProgress(Math.min(99, (elapsedMs / totalDurationMs) * 100));
