@@ -153,7 +153,9 @@ export function getExportCaptureScale(
     : getSafeRegion(settings.mainRegion, canvasWidth, canvasHeight);
   const targetWidth = mainBounds?.width ?? canvasWidth;
   const targetHeight = mainBounds?.height ?? canvasHeight;
-  const padding = Math.min(targetWidth, targetHeight) * (72 / 1080);
+  const isPhoneNativeCanvas = settings.layoutMode === 'single-frame'
+    && Math.abs(canvasWidth / canvasHeight - 9 / 20) < 0.002;
+  const padding = Math.min(targetWidth, targetHeight) * ((isPhoneNativeCanvas ? 24 : 72) / 1080);
   const fitScale = Math.min(
     (targetWidth - padding * 2) / sourceWidth,
     (targetHeight - padding * 2) / sourceHeight,
