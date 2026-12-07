@@ -244,3 +244,164 @@
 .chrome-screen.dark .chrome-organic-results-sentinel {
   color: #9aa0a6;
 }
+
+
+/* Google Images individual image preview scene. */
+.chrome-address-chip {
+  min-width: 0;
+  height: 34px;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+  border: 1px solid #e3e5e8;
+  border-radius: 18px;
+  background: #fff;
+  color: #5f6368;
+  overflow: hidden;
+}
+.chrome-address-chip svg { flex: 0 0 auto; }
+.chrome-address-chip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; }
+.chrome-image-preview {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  background: #fff;
+  color: #202124;
+  padding: 62px 0 26px;
+}
+.chrome-image-preview-source {
+  min-height: 56px;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-bottom: 1px solid #f0f1f3;
+  background: #fff;
+}
+.chrome-image-preview-favicon {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: #5f6368;
+  background: #f1f3f4;
+}
+.chrome-image-preview-favicon img { width: 100%; height: 100%; object-fit: contain; }
+.chrome-image-preview-publisher { min-width: 0; flex: 1; display: grid; gap: 3px; }
+.chrome-image-preview-publisher b {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: #202124; font-size: 12px; font-weight: 600;
+}
+.chrome-image-preview-publisher small {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: #70757a; font-size: 9px;
+}
+.chrome-image-preview-source>button {
+  width: 32px; height: 34px; flex: 0 0 32px; padding: 0;
+  border: 0; border-radius: 50%; display: grid; place-items: center;
+  color: #5f6368; background: transparent;
+}
+.chrome-image-preview-source>button:hover { background: #f1f3f4; }
+.chrome-image-preview-featured { padding: 11px 12px 14px; border-bottom: 7px solid #f0f1f3; }
+.chrome-image-preview-photo {
+  position: relative; width: 100%; min-height: 180px; max-height: 48vh;
+  border-radius: 10px; overflow: hidden; display: grid; place-items: center;
+  background: #f8f9fa;
+}
+.chrome-image-preview-photo>img {
+  display: block; width: 100%; height: 100%; max-height: 48vh; object-fit: contain;
+}
+.chrome-image-preview-photo>.chrome-image-placeholder { width: 100%; min-height: 220px; }
+.chrome-image-preview-photo>button {
+  position: absolute; right: 12px; bottom: 12px; width: 40px; height: 40px;
+  border: 1px solid #dadce0; border-radius: 50%; display: grid; place-items: center;
+  color: #3c4043; background: #fff; box-shadow: 0 2px 7px #20212426;
+}
+.chrome-image-preview-featured>h2 {
+  margin: 13px 2px 10px; color: #202124; font-size: 16px;
+  font-weight: 500; line-height: 1.35;
+}
+.chrome-image-preview-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.chrome-image-preview-actions>a,.chrome-image-preview-actions>button {
+  min-height: 38px; padding: 0 13px; border: 1px solid #dadce0;
+  border-radius: 22px; display: inline-flex; align-items: center;
+  justify-content: center; gap: 7px; color: #3c4043; background: #fff;
+  font-size: 11px; text-decoration: none; cursor: pointer;
+}
+.chrome-image-preview-actions .chrome-image-preview-visit {
+  border-color: #1a73e8; color: #fff; background: #1a73e8;
+}
+.chrome-image-preview-actions>button.saved {
+  border-color: #d2e3fc; color: #1967d2; background: #e8f0fe;
+}
+.chrome-image-preview-related { padding: 14px 8px 0; }
+.chrome-image-preview-related>h3 {
+  margin: 0 5px 12px; color: #202124; font-size: 15px; font-weight: 500;
+}
+.chrome-image-preview-grid { columns: 2; column-gap: 8px; column-fill: balance; }
+.chrome-image-preview-card {
+  display: inline-block; vertical-align: top; width: 100%; break-inside: avoid;
+  margin: 0 0 12px; overflow: hidden; border-radius: 10px; background: #fff;
+}
+.chrome-image-preview-card-photo {
+  display: block; width: 100%; min-height: 80px; padding: 0; border: 0;
+  border-radius: 9px; overflow: hidden; background: #f1f3f4; cursor: pointer;
+}
+.chrome-image-preview-card-photo>img { display: block; width: 100%; height: auto; object-fit: contain; }
+.chrome-image-preview-card-photo>.chrome-image-placeholder { min-height: 130px; }
+.chrome-image-preview-card-meta { min-width: 0; display: flex; align-items: flex-start; gap: 3px; padding: 5px 1px 0; }
+.chrome-image-preview-card-meta>div { min-width: 0; flex: 1; display: grid; gap: 3px; }
+.chrome-image-preview-card-meta b {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden; color: #3c4043; font-size: 10px; font-weight: 500; line-height: 1.3;
+}
+.chrome-image-preview-card-meta small {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #70757a; font-size: 9px;
+}
+.chrome-image-preview-card-meta>button {
+  width: 25px; height: 25px; flex: 0 0 25px; padding: 3px;
+  border: 0; border-radius: 50%; display: grid; place-items: center;
+  color: #5f6368; background: transparent;
+}
+.chrome-image-preview-card-meta>button.saved { color: #1a73e8; background: #e8f0fe; }
+.chrome-image-preview-related .chrome-image-grid-sentinel { clear: both; }
+.chrome-screen.dark .chrome-address-chip,
+.chrome-screen.dark .chrome-image-preview,
+.chrome-screen.dark .chrome-image-preview-source,
+.chrome-screen.dark .chrome-image-preview-card { color: #e8eaed; background: #202124; }
+.chrome-screen.dark .chrome-address-chip,
+.chrome-screen.dark .chrome-image-preview-source { border-color: #3c4043; }
+.chrome-screen.dark .chrome-address-chip,
+.chrome-screen.dark .chrome-image-preview-publisher small,
+.chrome-screen.dark .chrome-image-preview-source>button,
+.chrome-screen.dark .chrome-image-preview-card-meta small { color: #bdc1c6; }
+.chrome-screen.dark .chrome-image-preview-publisher b,
+.chrome-screen.dark .chrome-image-preview-featured>h2,
+.chrome-screen.dark .chrome-image-preview-related>h3 { color: #e8eaed; }
+.chrome-screen.dark .chrome-image-preview-featured { border-color: #3c4043; }
+.chrome-screen.dark .chrome-image-preview-photo,
+.chrome-screen.dark .chrome-image-preview-card-photo { background: #303134; }
+.chrome-screen.dark .chrome-image-preview-actions>a,
+.chrome-screen.dark .chrome-image-preview-actions>button {
+  border-color: #5f6368; color: #e8eaed; background: #303134;
+}
+.chrome-screen.dark .chrome-image-preview-actions .chrome-image-preview-visit {
+  border-color: #8ab4f8; color: #202124; background: #8ab4f8;
+}
+.chrome-screen.dark .chrome-image-preview-card-meta b { color: #e8eaed; }
+.chrome-screen.dark .chrome-image-preview-card-meta>button.saved { color: #8ab4f8; background: #303f54; }
+@media(max-width:360px) {
+  .chrome-address-chip span { font-size: 9px; }
+  .chrome-image-preview-actions { gap: 6px; }
+  .chrome-image-preview-actions>a,.chrome-image-preview-actions>button { padding: 0 10px; font-size: 10px; }
+}
