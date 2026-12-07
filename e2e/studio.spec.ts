@@ -74,6 +74,20 @@ test('keeps Chrome new-tab search text and shortcut labels vertically aligned', 
   }
 });
 
+test('defaults browser exports to a full-height 9:20 phone canvas', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
+  await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Export', exact: true }).click();
+
+  const ratio = page.getByRole('combobox', { name: 'Export canvas ratio' });
+  await expect(ratio).toHaveValue('9:20');
+  await expect(ratio.locator('option[value="9:20"]')).toHaveText('9:20 · Phone screen (full-height)');
+  await expect(page.getByText(/1,080 × 2,400 pixels/)).toBeVisible();
+
+  await ratio.selectOption('9:16');
+  await expect(page.getByText(/1,080 × 1,920 pixels/)).toBeVisible();
+});
+
 test('uses the selected generic preview size in both conversation and Chrome previews', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /New project/ }).click();
