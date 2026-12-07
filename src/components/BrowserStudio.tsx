@@ -916,14 +916,27 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   };
   const activateBrowserTab = (tabId: string) => {
     const selected = project.config.tabs.find(item => item.id === tabId); if (!selected) return;
+    const sourceOverview = scene?.type === 'tab-overview' ? scene.tabOverviewSourceSceneId : undefined;
+    const targetScene = sourceOverview
+      ? project.scenes.find(item => item.id === sourceOverview)
+      : undefined;
     setChromePage(null);
     setChromeSearchOpen(false);
-    setActiveSceneId(selected.sceneId);
+    setActiveSceneId(targetScene && targetScene.id !== selected.sceneId ? targetScene.id : selected.sceneId);
     setTabSwitcherOpen(false);
     setMenuOpen(false);
-    setChromeSearchOpen(false);
     setTab('content');
-    updateProject(current => ({ ...current, config: { ...current.config, activeTabId: tabId } }));
+    updateProject(current => ({
+      ...current,
+      updatedAt: new Date().toISOString(),
+      config: {
+        ...current.config,
+        activeTabId: tabId,
+        tabs: current.config.tabs.map(item => item.id === tabId
+          ? { ...item, title: selected.title, sceneId: selected.sceneId }
+          : item),
+      },
+    }));
   };
   const closeBrowserTab = (tabId: string) => {
     if (project.config.tabs.length <= 1) { setToast('Keep at least one tab open.'); return; }
