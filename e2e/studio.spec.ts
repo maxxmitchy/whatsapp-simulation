@@ -1,5 +1,51 @@
 import { expect, test } from '@playwright/test';
 
+test('keeps Chrome search history and autocomplete fields visible below the toolbar', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
+
+  await page.getByRole('button', { name: 'search entry', exact: true }).click();
+  const historySearchBar = page.locator('.chrome-search-entry-bar');
+  await expect(historySearchBar).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Search Google or type URL' })).toBeVisible();
+  await expect.poll(() => historySearchBar.evaluate(element => {
+    const toolbar = element.closest('.chrome-screen')?.querySelector('.chrome-topbar');
+    return toolbar ? element.getBoundingClientRect().top >= toolbar.getBoundingClientRect().bottom - 1 : false;
+  })).toBe(true);
+
+  await page.getByRole('button', { name: 'Scenes', exact: true }).click();
+  await page.getByRole('button', { name: 'live search autocomplete', exact: true }).click();
+  const autocompleteSearchBar = page.locator('.chrome-search-entry-bar');
+  await expect(autocompleteSearchBar).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Live search query' })).toBeVisible();
+  await expect.poll(() => autocompleteSearchBar.evaluate(element => {
+    const toolbar = element.closest('.chrome-screen')?.querySelector('.chrome-topbar');
+    return toolbar ? element.getBoundingClientRect().top >= toolbar.getBoundingClientRect().bottom - 1 : false;
+  })).toBe(true);
+});
+
+test('uses the selected mobile model viewport in both conversation and Chrome previews', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.getByRole('tab', { name: 'Media & style' }).click();
+  const chatDeviceSelect = page.getByRole('combobox', { name: 'Mobile device model' });
+  await chatDeviceSelect.selectOption('iphone-16-pro-max');
+  const phone = page.locator('.phone');
+  await expect.poll(() => phone.evaluate(element => element.clientWidth)).toBe(440);
+  await expect.poll(() => phone.evaluate(element => element.clientHeight)).toBe(956);
+
+  await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
+  await page.getByRole('tab', { name: 'Browser', exact: true }).click();
+  const browserDeviceSelect = page.getByRole('combobox', { name: 'Mobile device model' });
+  await browserDeviceSelect.selectOption('iphone-16-pro-max');
+  const browserScreen = page.locator('.chrome-screen');
+  await expect.poll(() => browserScreen.evaluate(element => element.clientWidth)).toBe(440);
+  await expect.poll(() => browserScreen.evaluate(element => element.clientHeight)).toBe(956);
+});
+
 test('creates a conversation, edits a message and restores the project after reload', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Bring your conversations to life.' })).toBeVisible();
