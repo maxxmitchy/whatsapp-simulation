@@ -66,10 +66,10 @@ export function createDefaultWebsiteContent(template: WebsiteTemplate = 'news-ar
       section('header', siteName, { backgroundColor: '#ffffff', textColor: '#142b4a' }),
       section('advertisement', 'Advertisement', { eyebrow: 'ADVERTISEMENT', body: 'Reserved placement for a banner, sponsor message or campaign creative.', backgroundColor: '#f2f3f4' }),
       section('breadcrumb', 'Headlines  /  Politics', { eyebrow: 'Headlines  /  Politics' }),
-      section('article-meta', 'Shettima explains why Ogun APC rally holds despite Plateau killings', {
-        eyebrow: 'Politics',
+      section('article-meta', 'Peter Obi Will Win 2027 Election, What Happened In 2023 Won’t Repeat Itself — Babachir Lawal', {
+        eyebrow: 'Headlines  /  Politics',
         subtitle: 'By Alexander Okere · Updated November 20, 2026',
-        body: 'Add the article standfirst or introductory summary here.',
+        body: 'A former Secretary to the Government of the Federation (SGF) and chieftain of the Nigeria Democratic Congress (NDC), Babachir Lawal, has reiterated that the party’s presidential candidate, Peter Obi, will win the 2027 general election, insisting that the circumstances surrounding the 2023 presidential poll will not be repeated.',
       }),
       section('featured-image', 'Lead photograph', { body: 'Upload the lead photograph for this story.' }),
       section('article-body', 'Article', { body: 'Write the full story here. Use separate paragraphs to control the rhythm of the article.\n\nAdd another paragraph with the next part of the report.\n\nContinue with supporting details, context and attributed quotes.' }),
