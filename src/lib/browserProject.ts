@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 const browserThemeSchema = z.enum(['light', 'dark', 'system']);
 const browserDeviceSchema = z.enum(['mobile', 'desktop']);
-const sceneTypeSchema = z.enum(['new-tab', 'search-entry', 'live-search-autocomplete', 'search-home', 'search-results', 'image-search', 'incognito', 'browser-menu', 'history', 'bookmarks', 'website']);
+const sceneTypeSchema = z.enum(['new-tab', 'search-entry', 'live-search-autocomplete', 'search-home', 'search-results', 'image-search', 'image-preview', 'incognito', 'browser-menu', 'history', 'bookmarks', 'website']);
 
 const shortcutSchema = z.object({
   id: z.string().trim().min(1).max(80),
@@ -47,6 +47,7 @@ const imageSearchResultSchema = z.object({
   source: z.string().max(160).default(''),
   url: z.string().max(2_000).default(''),
   image: z.string().max(5_000_000).optional(),
+  favicon: z.string().max(5_000_000).optional(),
   saved: z.boolean().default(false),
 });
 
@@ -100,6 +101,14 @@ const sceneContentSchema = z.discriminatedUnion('type', [
     query: z.string().max(500).default(''),
     sponsoredProducts: z.array(imageSearchProductSchema).max(50).default([]),
     images: z.array(imageSearchResultSchema).max(100).default([]),
+  }),
+  z.object({
+    type: z.literal('image-preview'),
+    query: z.string().max(500).default(''),
+    originSceneId: z.string().trim().min(1).max(80),
+    returnScrollTop: z.number().int().min(0).max(1_000_000).default(0),
+    featured: imageSearchResultSchema,
+    relatedImages: z.array(imageSearchResultSchema).max(100).default([]),
   }),
   z.object({
     type: z.literal('browser-menu'),
@@ -182,11 +191,16 @@ export const BrowserProjectSchema = z.object({
     if (sceneIds.has(scene.id)) context.addIssue({ code: 'custom', path: ['scenes', index, 'id'], message: 'Scene IDs must be unique.' });
     sceneIds.add(scene.id);
   });
-  project.scenes.forEach((scene, index) => scene.actions.forEach((action, actionIndex) => {
-    if (action.type === 'navigate' && !sceneIds.has(action.destinationSceneId)) {
-      context.addIssue({ code: 'custom', path: ['scenes', index, 'actions', actionIndex, 'destinationSceneId'], message: 'Navigation actions must reference an existing scene.' });
+  project.scenes.forEach((scene, index) => {
+    scene.actions.forEach((action, actionIndex) => {
+      if (action.type === 'navigate' && !sceneIds.has(action.destinationSceneId)) {
+        context.addIssue({ code: 'custom', path: ['scenes', index, 'actions', actionIndex, 'destinationSceneId'], message: 'Navigation actions must reference an existing scene.' });
+      }
+    });
+    if (scene.content.type === 'image-preview' && !sceneIds.has(scene.content.originSceneId)) {
+      context.addIssue({ code: 'custom', path: ['scenes', index, 'content', 'originSceneId'], message: 'Image preview scenes must return to an existing scene.' });
     }
-  }));
+  });
   const groupIds = new Set(project.config.tabGroups.map(group => group.id));
   project.config.tabs.forEach((tab, index) => {
     if (!sceneIds.has(tab.sceneId)) context.addIssue({ code: 'custom', path: ['config', 'tabs', index, 'sceneId'], message: 'Invalid tab scene.' });
