@@ -716,11 +716,12 @@
 }
 
 
-/* Website pages own a real scroll viewport; Chrome's controls remain pinned. */
+/* Website pages own a real scroll viewport; Chrome's controls remain pinned.
+   Keep scroll chaining enabled so the Studio page can take over at either boundary. */
 .chrome-screen.website-scrollable {
   overflow-x: hidden;
   overflow-y: auto;
-  overscroll-behavior-y: contain;
+  overscroll-behavior-y: auto;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
 }
