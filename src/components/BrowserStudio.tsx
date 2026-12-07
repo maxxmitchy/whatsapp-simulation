@@ -1348,7 +1348,9 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
 
   const previewScene = scene.type === 'browser-menu' && scene.menuBackgroundSceneId
     ? project.scenes.find(item => item.id === scene.menuBackgroundSceneId) ?? scene
-    : scene;
+    : scene.type === 'tab-overview' && scene.tabOverviewSourceSceneId
+      ? project.scenes.find(item => item.id === scene.tabOverviewSourceSceneId) ?? scene
+      : scene;
   const previewContent = previewScene.content;
 
   return <section className="browser-studio">
