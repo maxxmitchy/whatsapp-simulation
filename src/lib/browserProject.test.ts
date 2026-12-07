@@ -168,6 +168,77 @@ test('validates an editable dedicated Google Images scene', () => {
   }
 });
 
+test('validates an individual Google Images preview scene and its return destination', () => {
+  const project = createDefaultBrowserProject('image-preview');
+  project.scenes.push({
+    id: 'images-results',
+    type: 'image-search',
+    title: 'Images: magnesium glycinate',
+    durationMs: 10_000,
+    scrollBehavior: { enabled: true, durationMs: 10_000, onEnd: 'load-more' },
+    actions: [],
+    content: {
+      type: 'image-search',
+      query: 'magnesium glycinate',
+      sponsoredProducts: [],
+      images: [
+        { id: 'image-featured', title: 'Magnesium glycinate bottle', source: 'Passion Health Primary Care', url: 'https://example.com/article', image: 'https://example.com/image.jpg', favicon: 'https://example.com/favicon.ico', saved: false },
+        { id: 'image-related', title: 'Related magnesium image', source: 'Another publisher', url: 'https://example.org/page', image: 'https://example.org/image.jpg', saved: true },
+      ],
+    },
+  });
+  project.scenes.push({
+    id: 'image-preview-1',
+    type: 'image-preview',
+    title: 'Magnesium glycinate bottle',
+    durationMs: 8_000,
+    actions: [],
+    content: {
+      type: 'image-preview',
+      query: 'magnesium glycinate',
+      originSceneId: 'images-results',
+      returnScrollTop: 420,
+      featured: {
+        id: 'image-featured',
+        title: 'Magnesium glycinate bottle',
+        source: 'Passion Health Primary Care',
+        url: 'https://example.com/article',
+        image: 'https://example.com/image.jpg',
+        favicon: 'https://example.com/favicon.ico',
+        saved: false,
+      },
+      relatedImages: [{
+        id: 'image-related',
+        title: 'Related magnesium image',
+        source: 'Another publisher',
+        url: 'https://example.org/page',
+        image: 'https://example.org/image.jpg',
+        saved: true,
+      }],
+    },
+  });
+  const parsed = BrowserProjectSchema.safeParse(project);
+  assert.equal(parsed.success, true);
+  if (parsed.success) {
+    const preview = parsed.data.scenes.find(item => item.id === 'image-preview-1');
+    assert.ok(preview?.content.type === 'image-preview');
+    if (preview?.content.type === 'image-preview') {
+      assert.equal(preview.content.originSceneId, 'images-results');
+      assert.equal(preview.content.returnScrollTop, 420);
+      assert.equal(preview.content.featured.favicon, 'https://example.com/favicon.ico');
+      assert.equal(preview.content.relatedImages[0].saved, true);
+    }
+  }
+
+  const invalid = {
+    ...project,
+    scenes: project.scenes.map(item => item.id === 'image-preview-1' && item.content.type === 'image-preview'
+      ? { ...item, content: { ...item.content, originSceneId: 'missing-images-scene' } }
+      : item),
+  };
+  assert.equal(BrowserProjectSchema.safeParse(invalid).success, false);
+});
+
 test('persists uploaded image data in configurable SERP image modules', () => {
   const project = createDefaultBrowserProject('local-image-uploads');
   project.scenes.push({
