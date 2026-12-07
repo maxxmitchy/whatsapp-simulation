@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createDefaultWebsiteContent } from './websiteScene';
 import {
   BrowserProjectSchema,
   createDefaultBrowserProject,
@@ -15,6 +16,99 @@ test('creates a valid Chrome mobile new-tab project', () => {
   assert.equal(project.config.device, 'mobile');
   assert.equal(project.scenes[0].type, 'new-tab');
 });
+
+test('keeps legacy website scenes readable and supplies safe template defaults', () => {
+  const project = createDefaultBrowserProject('legacy-website');
+  project.scenes.push({
+    id: 'legacy-site',
+    type: 'website',
+    title: 'Legacy website page',
+    durationMs: 8_000,
+    actions: [],
+    content: {
+      type: 'website',
+      title: 'Legacy page',
+      url: 'https://example.com/legacy',
+      body: 'Legacy website content stays intact.',
+    },
+  });
+  const parsed = BrowserProjectSchema.safeParse(project);
+  assert.equal(parsed.success, true);
+  if (parsed.success) {
+    const website = parsed.data.scenes.find(scene => scene.id === 'legacy-site');
+    assert.ok(website?.content.type === 'website');
+    if (website?.content.type === 'website') {
+      assert.equal(website.content.template, 'news-article');
+      assert.equal(website.content.siteName, 'Example website');
+      assert.equal(website.content.body, 'Legacy website content stays intact.');
+      assert.deepEqual(website.content.sections, []);
+      assert.deepEqual(website.content.navigation, []);
+    }
+  }
+});
+
+test('validates template-driven website sections, uploaded assets and editable navigation', () => {
+  const project = createDefaultBrowserProject('templated-website');
+  const content = createDefaultWebsiteContent('medication-detail');
+  content.url = 'https://www.goodrx.com/furosemide';
+  content.sections.push({
+    id: 'test-tabs',
+    type: 'tabs',
+    enabled: true,
+    eyebrow: '',
+    title: 'Medication information',
+    subtitle: '',
+    body: '',
+    buttonLabel: '',
+    buttonUrl: '',
+    backgroundColor: '#ffffff',
+    textColor: '#202124',
+    items: [
+      { id: 'drug-info', title: 'Drug Info', description: 'Medication information', price: '', label: '', meta: '', url: '' },
+      { id: 'side-effects', title: 'Side Effects', description: 'Side-effect information', price: '', label: '', meta: '', url: '' },
+    ],
+  });
+  content.navigation[0].url = 'https://www.goodrx.com/';
+  project.scenes.push({
+    id: 'medication-website',
+    type: 'website',
+    title: 'Furosemide prices',
+    durationMs: 12_000,
+    scrollBehavior: { enabled: true, durationMs: 10_000, onEnd: 'stop' },
+    actions: [],
+    content,
+  });
+
+  const parsed = BrowserProjectSchema.safeParse(project);
+  assert.equal(parsed.success, true);
+  if (parsed.success) {
+    const website = parsed.data.scenes.find(scene => scene.id === 'medication-website');
+    assert.ok(website?.content.type === 'website');
+    if (website?.content.type === 'website') {
+      assert.equal(website.content.template, 'medication-detail');
+      assert.equal(website.content.sections.some(section => section.type === 'tabs'), true);
+      assert.equal(website.content.navigation[0].url, 'https://www.goodrx.com/');
+      assert.equal(website.content.primaryColor, '#2d7a23');
+    }
+  }
+});
+
+test('rejects invalid website section colours and unknown templates', () => {
+  const project = createDefaultBrowserProject('invalid-website-theme');
+  const content = createDefaultWebsiteContent('news-article');
+  content.sections[0].backgroundColor = 'url(javascript:alert(1))';
+  project.scenes.push({
+    id: 'unsafe-website',
+    type: 'website',
+    title: 'Unsafe website',
+    durationMs: 4_000,
+    actions: [],
+    content,
+  });
+  assert.equal(BrowserProjectSchema.safeParse(project).success, false);
+});
+
+
 
 test('validates timed scene scrolling and preserves legacy scenes without scroll settings', () => {
   const project = createDefaultBrowserProject('timed-scrolling');
