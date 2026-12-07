@@ -1186,3 +1186,128 @@
     margin-left: auto;
   }
 }
+
+/* A text-only hero must use the whole storefront width. The previous grid
+   reserved a phantom image column when no hero image was supplied. */
+.website-hero > .website-hero-copy:only-child {
+  grid-column: 1 / -1;
+  width: 100%;
+  max-width: none;
+}
+.website-hero > .website-hero-copy:only-child .website-hero-subtitle {
+  max-width: 42ch;
+}
+.website-template-ecommerce-home .website-hero > .website-hero-copy:only-child {
+  padding-right: 0;
+}
+.website-template-ecommerce-home .website-hero h1 {
+  max-width: 18ch;
+  font-size: clamp(25px, 6vw, 32px);
+  line-height: 1.14;
+  letter-spacing: -.45px;
+}
+.website-template-ecommerce-home .website-hero-subtitle {
+  max-width: 38ch;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+/* Keep category tiles visibly distinct and evenly spaced on narrow storefronts. */
+.website-template-ecommerce-home .website-category-grid .website-simple-cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.website-template-ecommerce-home .website-category-grid .website-simple-cards button {
+  min-width: 0;
+  min-height: 54px;
+  padding: 11px 12px;
+  border: 1px solid #e8eee5;
+  border-radius: 11px;
+  background: #f7f9f4;
+  color: #344532;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+}
+.website-template-ecommerce-home .website-category-grid .website-simple-cards b {
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.website-template-ecommerce-home .website-product-carousel .website-item-card {
+  flex-basis: 48%;
+  padding: 9px;
+  gap: 7px;
+}
+.website-template-ecommerce-home .website-product-carousel .website-item-card h3 {
+  font-size: 13px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.website-template-ecommerce-home .website-product-carousel .website-item-card p {
+  font-size: 11px;
+  line-height: 1.4;
+}
+.website-template-ecommerce-home .website-product-carousel .website-item-price {
+  font-size: 13px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.website-image-placeholder {
+  min-height: 102px;
+  background: linear-gradient(145deg, #f3f6f2, #e6ede7);
+  color: #68786d;
+}
+.website-image-placeholder-mark {
+  width: 40px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #d5e0d7;
+  border-radius: 7px;
+  background: linear-gradient(160deg, #fff, #edf3ed);
+  box-shadow: 0 3px 8px rgba(29, 58, 40, .08);
+  color: var(--website-primary);
+  font-size: 20px !important;
+  font-weight: 750;
+  line-height: 1;
+}
+.website-image-placeholder > span:last-child {
+  max-width: 100%;
+  font-size: 10px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.website-item-card-image .website-image-placeholder {
+  min-height: 100px;
+  border-radius: 7px;
+}
+.website-template-ecommerce-home .website-advertisement {
+  gap: 7px;
+  padding: 10px 12px;
+}
+.website-template-ecommerce-home .website-ad-placeholder {
+  gap: 6px;
+  padding: 6px 8px;
+}
+.website-template-ecommerce-home .website-ad-placeholder b {
+  font-size: 17px;
+  line-height: 1.25;
+  letter-spacing: -.15px;
+}
+.website-template-ecommerce-home .website-ad-placeholder p {
+  max-width: 48ch;
+  margin: 0 auto;
+  font-size: 12px;
+  line-height: 1.5;
+}
+@media (max-width: 540px) {
+  .website-hero > .website-hero-copy:only-child {
+    padding-right: 0;
+  }
+  .website-template-ecommerce-home .website-product-carousel .website-item-card {
+    flex-basis: 48%;
+  }
+}
