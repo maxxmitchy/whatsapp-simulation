@@ -15,10 +15,12 @@ import {
 import { restoreFirebaseSession, type FirebaseSession } from '../services/firebaseRest';
 import { listCloudBrowserProjects, saveCloudBrowserProject } from '../services/browserFirebase';
 import { getR2DownloadUrl, reconcileR2ProjectAssets, uploadImageToR2 } from '../services/r2Service';
+import { DEFAULT_EXPORT_PROJECT_SETTINGS, mergeExportProjectSettings, type ExportProjectSettingsPatch } from '../lib/exportProjectSettings';
+import { migrateLocalExportAdvertToCloud, resolveExportAdvertFile, storeExportAdvertFile } from '../lib/exportAssetService';
 import { WebsiteSceneEditor, WebsiteScenePreview } from './WebsiteScene';
 import { DeviceViewportFrame } from './DeviceViewportFrame';
 import { ExportCompositionControls } from './ExportCompositionControls';
-import { DEFAULT_EXPORT_COMPOSITION, drawExportComposition, getExportCanvasDimensions, getExportCaptureScale, type CanvasRatio, type ExportCompositionSettings, type ExportResolution, type ExportImageFormat, type ExportVideoBitrateMbps } from '../lib/exportCanvas';
+import { drawExportComposition, getExportCanvasDimensions, getExportCaptureScale } from '../lib/exportCanvas';
 import { BROWSER_VIDEO_CAPTURE_FPS, getBrowserVideoDurationMs, getBrowserVideoFrameIntervalMs, getSupportedBrowserVideoMimeType } from '../lib/browserVideoExport';
 import { convertWebmToMp4 } from '../services/videoExport';
 import { MOBILE_PREVIEW_PRESETS, getMobilePreviewPreset } from '../lib/deviceProfiles';
@@ -248,14 +250,10 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const [sceneProgress, setSceneProgress] = useState(0);
   const [showSaved, setShowSaved] = useState(false);
   const [toast, setToast] = useState('');
-  const [exportRatio, setExportRatio] = useState<CanvasRatio>('9:16');
-  const [exportResolution, setExportResolution] = useState<ExportResolution>('1080p');
-  const [exportImageFormat, setExportImageFormat] = useState<ExportImageFormat>('png');
-  const [exportJpegQuality, setExportJpegQuality] = useState(90);
-  const [exportVideoBitrate, setExportVideoBitrate] = useState<ExportVideoBitrateMbps>(12);
-  const [exportComposition, setExportComposition] = useState<ExportCompositionSettings>(DEFAULT_EXPORT_COMPOSITION);
-  const [advertAsset, setAdvertAsset] = useState<ExportAdvertAsset | null>(null);
+  const [advertAssetPreview, setAdvertAssetPreview] = useState<ExportAdvertAsset | null>(null);
+  const [advertUploadBusy, setAdvertUploadBusy] = useState(false);
   const advertAssetUrlRef = useRef<string | null>(null);
+  const migratingAdvertAssetIdsRef = useRef(new Set<string>());
   const [exportBusy, setExportBusy] = useState(false);
   const [isVideoExporting, setIsVideoExporting] = useState(false);
   const [videoExportProgress, setVideoExportProgress] = useState(0);
@@ -412,6 +410,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   }, [projects, firebaseSession, cloudReady, cloudSyncBlocked]);
 
   const project = projects.find(item => item.id === projectId);
+  const exportSettings = project?.exportSettings ?? DEFAULT_EXPORT_PROJECT_SETTINGS;
   const scene = project?.scenes.find(item => item.id === activeSceneId) ?? project?.scenes[0];
   const liveAutocompleteSuggestions = scene?.content.type === 'live-search-autocomplete'
     ? getAutocompleteSuggestions(scene.content.suggestions, project?.config.searchSuggestions ?? [])
@@ -424,6 +423,56 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       : { tabId: activeTabId, sceneIds: [scene.id], index: 0 });
   }, [project?.id, project?.config.activeTabId, scene?.id]);
   const scrollBehavior = scene ? getSceneScrollBehavior(scene) : null;
+  useEffect(() => {
+    let cancelled = false;
+    const reference = project?.exportSettings?.advertAsset;
+    setAdvertAssetPreview(null);
+    if (advertAssetUrlRef.current) {
+      URL.revokeObjectURL(advertAssetUrlRef.current);
+      advertAssetUrlRef.current = null;
+    }
+    if (!reference) return;
+    void resolveExportAdvertFile(reference, firebaseSession)
+      .then(resolved => {
+        if (cancelled || !resolved) {
+          if (resolved?.objectUrl) URL.revokeObjectURL(resolved.url);
+          return;
+        }
+        advertAssetUrlRef.current = resolved.objectUrl ? resolved.url : null;
+        setAdvertAssetPreview(resolved);
+      })
+      .catch(error => {
+        if (!cancelled) setToast(error instanceof Error ? error.message : 'The saved advert could not be restored.');
+      });
+    return () => { cancelled = true; };
+  }, [projectId, project?.exportSettings?.advertAsset?.id, project?.exportSettings?.advertAsset?.storage.type, firebaseSession]);
+
+  useEffect(() => {
+    if (!firebaseSession || !cloudReady || !projects.length) return;
+    let cancelled = false;
+    const migrate = async () => {
+      for (const item of projects) {
+        const reference = item.exportSettings?.advertAsset;
+        if (!reference || reference.storage.type !== 'local' || migratingAdvertAssetIdsRef.current.has(reference.id)) continue;
+        migratingAdvertAssetIdsRef.current.add(reference.id);
+        try {
+          const migrated = await migrateLocalExportAdvertToCloud(reference, firebaseSession);
+          if (cancelled) return;
+          setProjects(current => current.map(candidate => candidate.id === item.id
+            && candidate.exportSettings.advertAsset?.id === reference.id
+            ? { ...candidate, exportSettings: mergeExportProjectSettings(candidate.exportSettings, { advertAsset: migrated }), updatedAt: new Date().toISOString() }
+            : candidate));
+          setToast('A local advert was migrated to your private cloud media library.');
+        } catch (error) {
+          if (!cancelled) setToast(error instanceof Error ? error.message : 'A local advert could not be migrated to cloud storage.');
+        } finally {
+          migratingAdvertAssetIdsRef.current.delete(reference.id);
+        }
+      }
+    };
+    void migrate();
+    return () => { cancelled = true; };
+  }, [projects, firebaseSession, cloudReady]);
   const resolveImageSource = (value?: string) => value?.startsWith('users/') ? assetUrls[value] ?? '' : value ?? '';
   const uploadBrowserImage = async (file: File): Promise<string> => {
     if (!file.type.startsWith('image/')) throw new Error('Choose an image file.');
@@ -614,6 +663,40 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const updateProject = (updater: (current: BrowserProject) => BrowserProject) => {
     setProjects(current => current.map(item => item.id === projectId ? updater(item) : item));
   };
+  const updateExportSettings = (patch: ExportProjectSettingsPatch) => {
+    if (!projectId) return;
+    updateProject(current => ({
+      ...current,
+      exportSettings: mergeExportProjectSettings(current.exportSettings, patch),
+      updatedAt: new Date().toISOString(),
+    }));
+  };
+  const handleAdvertAssetChange = async (file: File | null) => {
+    if (exportBusy || isVideoExporting || advertUploadBusy) return;
+    if (!file) {
+      updateExportSettings({ advertAsset: null });
+      if (advertAssetUrlRef.current) URL.revokeObjectURL(advertAssetUrlRef.current);
+      advertAssetUrlRef.current = null;
+      setAdvertAssetPreview(null);
+      setToast('Advert removed from this project.');
+      return;
+    }
+
+    setAdvertUploadBusy(true);
+    try {
+      const stored = await storeExportAdvertFile(file, firebaseSession);
+      updateExportSettings({ advertAsset: stored.reference });
+      if (advertAssetUrlRef.current) URL.revokeObjectURL(advertAssetUrlRef.current);
+      advertAssetUrlRef.current = stored.preview.objectUrl ? stored.preview.url : null;
+      setAdvertAssetPreview(stored.preview);
+      setToast(firebaseSession ? 'Advert saved to your private media library.' : 'Advert saved on this device.');
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'The advert could not be saved.');
+    } finally {
+      setAdvertUploadBusy(false);
+    }
+  };
+
   const updateScene = (updater: (current: BrowserScene) => BrowserScene) => {
     if (!scene) return;
     updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), scenes: current.scenes.map(item => item.id === scene.id ? updater(item) : item) }));
@@ -1391,33 +1474,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       element.scrollTop = 0;
     });
   };
-  const handleAdvertAssetChange = (file: File | null) => {
-    if (exportBusy) return;
-    if (!file) {
-      if (advertAssetUrlRef.current) URL.revokeObjectURL(advertAssetUrlRef.current);
-      advertAssetUrlRef.current = null;
-      setAdvertAsset(null);
-      return;
-    }
-
-    const kind = file.type.startsWith('video/') ? 'video' : file.type.startsWith('image/') ? 'image' : null;
-    if (!kind) {
-      setToast('Choose a supported image or video file for the advert.');
-      return;
-    }
-    const sizeLimit = kind === 'video' ? 120 * 1024 * 1024 : 25 * 1024 * 1024;
-    if (file.size > sizeLimit) {
-      setToast(kind === 'video' ? 'Advert videos must be 120 MB or smaller.' : 'Advert images must be 25 MB or smaller.');
-      return;
-    }
-
-    const url = URL.createObjectURL(file);
-    if (advertAssetUrlRef.current) URL.revokeObjectURL(advertAssetUrlRef.current);
-    advertAssetUrlRef.current = url;
-    setAdvertAsset({ url, kind, name: file.name });
-  };
-
-  const createAdvertMediaElement = (playVideo: boolean) => createExportAdvertMediaElement(advertAsset, playVideo);
+  const createAdvertMediaElement = (playVideo: boolean) => createExportAdvertMediaElement(advertAssetPreview, playVideo);
 
   const exportProjectVideo = async (format: 'webm' | 'mp4') => {
     const screen = previewScrollContainerRef.current;
@@ -1450,7 +1507,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     const originalImageSearchScroll = screen.querySelector<HTMLElement>('.chrome-image-search')?.scrollTop ?? 0;
     const originalImagePreviewScroll = screen.querySelector<HTMLElement>('.chrome-image-preview')?.scrollTop ?? 0;
     const orderedScenes = [...project.scenes];
-    const dimensions = getExportCanvasDimensions(exportRatio, exportResolution);
+    const dimensions = getExportCanvasDimensions(exportSettings.ratio, exportSettings.resolution);
     const outputCanvas = document.createElement('canvas');
     outputCanvas.width = dimensions.width;
     outputCanvas.height = dimensions.height;
@@ -1497,7 +1554,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       advertMedia = await createAdvertMediaElement(false);
 
       const deviceFrame = screen.closest<HTMLElement>('.browser-device-frame');
-      const captureDevice = exportComposition.frameMode === 'device' && project.config.showDeviceFrame && deviceFrame;
+      const captureDevice = exportSettings.composition.frameMode === 'device' && project.config.showDeviceFrame && deviceFrame;
       const target = captureDevice ? deviceFrame : screen;
       if (!target || target.offsetWidth < 1 || target.offsetHeight < 1) {
         throw new Error('The browser preview is not ready for video capture.');
@@ -1508,7 +1565,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         target.offsetHeight,
         dimensions.width,
         dimensions.height,
-        exportComposition,
+        exportSettings.composition,
       );
       const { default: html2canvas } = await import('html2canvas');
       const captureFrame = async () => {
@@ -1518,14 +1575,14 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           useCORS: true,
           logging: false,
         });
-        drawExportComposition(source, outputCanvas, outputContext, exportComposition, advertMedia);
+        drawExportComposition(source, outputCanvas, outputContext, exportSettings.composition, advertMedia);
       };
 
       await captureFrame();
       recordingStream = outputCanvas.captureStream(BROWSER_VIDEO_CAPTURE_FPS);
       recorder = new MediaRecorder(recordingStream, {
         mimeType,
-        videoBitsPerSecond: exportVideoBitrate * 1_000_000,
+        videoBitsPerSecond: exportSettings.videoBitrateMbps * 1_000_000,
       });
       videoRecorderRef.current = recorder;
 
@@ -1602,12 +1659,12 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           finalBlob = await convertWebmToMp4(webmBlob, firebaseSession!, exportVideoBitrate);
           extension = 'mp4';
         } catch (error) {
-          downloadBlob(webmBlob, project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-simulation-' + exportResolution + '.webm');
+          downloadBlob(webmBlob, project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-simulation-' + exportSettings.resolution + '.webm');
           throw new Error((error instanceof Error ? error.message : 'MP4 conversion failed.') + ' The WebM recording has been downloaded instead.');
         }
       }
 
-      const filename = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-simulation-' + exportResolution + '.' + extension;
+      const filename = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-simulation-' + exportSettings.resolution + '.' + extension;
       downloadBlob(finalBlob, filename);
       setVideoExportProgress(100);
       setVideoExportStatus('Export complete');
@@ -1647,13 +1704,13 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     if (!screen || exportBusy) return;
     let advertMedia: ExportAdvertMedia = null;
     const deviceFrame = screen.closest<HTMLElement>('.browser-device-frame');
-    const captureDevice = exportComposition.frameMode === 'device' && project.config.showDeviceFrame && deviceFrame;
+    const captureDevice = exportSettings.composition.frameMode === 'device' && project.config.showDeviceFrame && deviceFrame;
     const target = captureDevice ? deviceFrame : screen;
     setExportBusy(true);
     try {
       const { default: html2canvas } = await import('html2canvas');
-      const dimensions = getExportCanvasDimensions(exportRatio, exportResolution);
-      const captureScale = getExportCaptureScale(target.offsetWidth, target.offsetHeight, dimensions.width, dimensions.height, exportComposition);
+      const dimensions = getExportCanvasDimensions(exportSettings.ratio, exportSettings.resolution);
+      const captureScale = getExportCaptureScale(target.offsetWidth, target.offsetHeight, dimensions.width, dimensions.height, exportSettings.composition);
       const source = await html2canvas(target, {
         scale: captureScale,
         backgroundColor: null,
@@ -1666,21 +1723,21 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       const context = canvas.getContext('2d');
       if (!context) throw new Error('Could not create the export canvas.');
       advertMedia = await createAdvertMediaElement(false);
-      drawExportComposition(source, canvas, context, exportComposition, advertMedia);
-      const mimeType = exportImageFormat === 'jpeg' ? 'image/jpeg' : 'image/png';
+      drawExportComposition(source, canvas, context, exportSettings.composition, advertMedia);
+      const mimeType = exportSettings.imageFormat === 'jpeg' ? 'image/jpeg' : 'image/png';
       const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(
         result => result ? resolve(result) : reject(new Error('The image could not be encoded.')),
         mimeType,
-        exportImageFormat === 'jpeg' ? exportJpegQuality / 100 : undefined,
+        exportSettings.imageFormat === 'jpeg' ? exportSettings.jpegQuality / 100 : undefined,
       ));
       const downloadUrl = URL.createObjectURL(blob);
-      const extension = exportImageFormat === 'jpeg' ? 'jpg' : 'png';
+      const extension = exportSettings.imageFormat === 'jpeg' ? 'jpg' : 'png';
       const anchor = document.createElement('a');
       anchor.href = downloadUrl;
-      anchor.download = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-scene-' + exportResolution + '.' + extension;
+      anchor.download = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-scene-' + exportSettings.resolution + '.' + extension;
       anchor.click();
       window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 30_000);
-      setToast('Scene ' + exportImageFormat.toUpperCase() + ' exported · ' + dimensions.width + ' × ' + dimensions.height);
+      setToast('Scene ' + exportSettings.imageFormat.toUpperCase() + ' exported · ' + dimensions.width + ' × ' + dimensions.height);
     } catch (error) {
       setToast(error instanceof Error ? error.message : 'Scene image export failed.');
     } finally {
@@ -1913,7 +1970,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           </>}
           {tab === 'export' && <>
             <div className="browser-panel-heading"><div><h2>Export</h2><p>Save the current browser scene for social content</p></div></div>
-            <ExportCompositionControls ratio={exportRatio} onRatioChange={setExportRatio} settings={exportComposition} onSettingsChange={setExportComposition} resolution={exportResolution} onResolutionChange={setExportResolution} imageFormat={exportImageFormat} onImageFormatChange={setExportImageFormat} jpegQuality={exportJpegQuality} onJpegQualityChange={setExportJpegQuality} videoBitrateMbps={exportVideoBitrate} onVideoBitrateChange={setExportVideoBitrate} showVideoControls={true} advertAsset={advertAsset} onAdvertAssetChange={handleAdvertAssetChange}/>
+            <ExportCompositionControls ratio={exportRatio} onRatioChange={setExportRatio} settings={exportSettings.composition} onSettingsChange={setExportComposition} resolution={exportSettings.resolution} onResolutionChange={setExportResolution} imageFormat={exportSettings.imageFormat} onImageFormatChange={setExportImageFormat} jpegQuality={exportJpegQuality} onJpegQualityChange={setExportJpegQuality} videoBitrateMbps={exportVideoBitrate} onVideoBitrateChange={setExportVideoBitrate} showVideoControls={true} advertAsset={advertAssetPreview} onAdvertAssetChange={file => void handleAdvertAssetChange(file)}/>
             <div className="browser-export-card browser-video-export-card">
               <b>Full simulation video</b>
               <p>Record every scene in order using the actual Preview playback, including typewriter effects, automatic scrolling and scene transitions. Output: {BROWSER_VIDEO_CAPTURE_FPS} FPS WebM, composed with the settings above.</p>
@@ -1927,7 +1984,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 {playing && <small>Stop Preview before starting an export so the recording begins at the first scene.</small>}
               </>}
             </div>
-            <div className="browser-export-card"><b>Current scene image</b><p>Export just the visible Chrome scene as a PNG or JPEG using the selected canvas resolution and composition.</p><button className="browser-primary-button" disabled={exportBusy} onClick={() => void exportCurrentScenePng()}><Download size={14}/> {exportBusy && !isVideoExporting ? 'Rendering ' + exportImageFormat.toUpperCase() + '…' : 'Export scene ' + exportImageFormat.toUpperCase()}</button></div>
+            <div className="browser-export-card"><b>Current scene image</b><p>Export just the visible Chrome scene as a PNG or JPEG using the selected canvas resolution and composition.</p><button className="browser-primary-button" disabled={exportBusy} onClick={() => void exportCurrentScenePng()}><Download size={14}/> {exportBusy && !isVideoExporting ? 'Rendering ' + exportSettings.imageFormat.toUpperCase() + '…' : 'Export scene ' + exportSettings.imageFormat.toUpperCase()}</button></div>
             <div className="browser-export-card"><b>Project backup</b><p>Download an editable JSON copy of every scene and its content.</p><button className="browser-secondary-button" onClick={() => { const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.json'; anchor.click(); URL.revokeObjectURL(url); }}><Download size={14}/> Export JSON</button></div>
           </>}
         </aside>
