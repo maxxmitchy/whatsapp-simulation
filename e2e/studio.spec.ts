@@ -2003,11 +2003,17 @@ test('edits Chrome New Tab shortcuts and Discover cards in the live preview', as
   await page.getByRole('textbox', { name: 'Shortcut title 4' }).fill('Careflux');
   await page.getByRole('textbox', { name: 'Shortcut URL 4' }).fill('https://careflux.ng');
   await expect(page.locator('.chrome-shortcut-grid')).toContainText('Careflux');
+  await expect(page.getByText('ICON URL (OPTIONAL)', { exact: true })).toHaveCount(0);
+  const imageBuffer = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/WioAAAAASUVORK5CYII=', 'base64');
+  await page.locator('.browser-image-upload-field input[type="file"]').nth(0).setInputFiles({ name: 'shortcut-icon.png', mimeType: 'image/png', buffer: imageBuffer });
+  await expect(page.locator('.chrome-shortcut-grid .chrome-shortcut-icon img')).toHaveCount(1);
 
   await page.getByRole('button', { name: 'Add story' }).click();
   await page.getByRole('textbox', { name: 'Discover publisher 2' }).fill('Careflux Health');
   await page.getByRole('textbox', { name: 'Discover title 2' }).fill('A new health update');
   await page.getByRole('textbox', { name: 'Discover description 2' }).fill('The latest update from Careflux.');
+  await page.locator('.browser-image-upload-field input[type="file"]').nth(1).setInputFiles({ name: 'discover-story.png', mimeType: 'image/png', buffer: imageBuffer });
+  await expect(page.locator('.chrome-discover-feed .chrome-discover-thumbnail')).toHaveCount(1);
   await expect(page.locator('.chrome-discover-feed')).toContainText('A new health update');
   await expect(page.locator('.chrome-discover-feed')).toContainText('Careflux Health');
 });
