@@ -1,4 +1,4 @@
-import { DEFAULT_EXPORT_PROJECT_SETTINGS, exportProjectSettingsSchema } from './exportProjectSettings';
+import { DEFAULT_BROWSER_EXPORT_PROJECT_SETTINGS, exportProjectSettingsSchema } from './exportProjectSettings';
 import { MOBILE_PREVIEW_SIZE_IDS, DEFAULT_MOBILE_PREVIEW_SIZE } from './deviceProfiles';
 import { z } from 'zod';
 
@@ -249,7 +249,7 @@ export const BrowserProjectSchema = z.object({
   version: z.literal(1),
   title: z.string().trim().min(1).max(120),
   updatedAt: z.string().min(1).max(40),
-  exportSettings: exportProjectSettingsSchema.catch(DEFAULT_EXPORT_PROJECT_SETTINGS),
+  exportSettings: exportProjectSettingsSchema.catch(DEFAULT_BROWSER_EXPORT_PROJECT_SETTINGS),
   config: z.object({
     browser: z.literal('chrome').default('chrome'),
     device: browserDeviceSchema.default('mobile'),
@@ -342,7 +342,7 @@ export function createDefaultBrowserProject(id: string, now = new Date()): Brows
     version: 1,
     title: 'Untitled Google Search simulation',
     updatedAt: now.toISOString(),
-    exportSettings: DEFAULT_EXPORT_PROJECT_SETTINGS,
+    exportSettings: DEFAULT_BROWSER_EXPORT_PROJECT_SETTINGS,
     config: { browser: 'chrome', device: 'mobile', previewSize: DEFAULT_MOBILE_PREVIEW_SIZE, theme: 'light', accountInitial: 'C', showDiscover: true, showDeviceFrame: true, searchSuggestions: [], tabs: [{ id: 'tab-new-tab', sceneId: 'scene-new-tab', title: 'New Tab', incognito: false }], tabGroups: [], activeTabId: 'tab-new-tab' },
     scenes: [{
       id: 'scene-new-tab',
