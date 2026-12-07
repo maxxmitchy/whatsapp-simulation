@@ -55,8 +55,16 @@ test('fits a standard phone viewport on a native 9:20 canvas without side gutter
   const frame = composeFrameIntoCanvas(412, 924, canvas.width, canvas.height);
   expectFrameWithinCanvas(frame, canvas.width, canvas.height);
   assert.ok(Math.abs(frame.width / frame.height - 412 / 924) < 0.002);
-  assert.ok(frame.width / canvas.width > 0.85);
+  assert.ok(frame.width / canvas.width > 0.95);
   assert.ok(frame.width / canvas.width > composeFrameIntoCanvas(412, 924, 1080, 1920).width / 1080);
+});
+
+test('retains social safe margins on a 9:16 canvas', () => {
+  const canvas = getExportCanvasDimensions('9:16');
+  const frame = composeFrameIntoCanvas(412, 924, canvas.width, canvas.height);
+  assert.ok(frame.x >= 72);
+  assert.ok(frame.y >= 72);
+  assert.ok(frame.width / canvas.width < 0.9);
 });
 
 test('keeps the default composition centred and within the canvas', () => {
