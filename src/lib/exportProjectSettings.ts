@@ -31,6 +31,7 @@ const exportCompositionSchema = z.object({
 const cloudAdvertStorageSchema = z.object({
   type: z.literal('cloud'),
   objectKey: z.string().min(1).max(512).regex(/^users\/[^/]+\/[^\s]+$/),
+  localAssetId: z.string().uuid().optional(),
 });
 
 const localAdvertStorageSchema = z.object({
