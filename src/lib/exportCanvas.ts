@@ -313,7 +313,7 @@ function wrapAdvertText(
   maxWidth: number,
   maxLines: number,
 ): string[] {
-  const words = value.trim().split(/\\s+/).filter(Boolean);
+  const words = value.trim().split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let current = '';
 
@@ -329,7 +329,7 @@ function wrapAdvertText(
   }
 
   if (lines.length < maxLines && current) lines.push(current);
-  const allWordsUsed = lines.join(' ').split(/\\s+/).length >= words.length;
+  const allWordsUsed = lines.join(' ').split(/\s+/).length >= words.length;
   if (!allWordsUsed && lines.length) {
     let last = lines[lines.length - 1];
     while (last && context.measureText(last + '…').width > maxWidth) {
