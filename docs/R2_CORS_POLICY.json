@@ -2,10 +2,10 @@
   {
     "AllowedOrigins": [
       "http://localhost:3000",
-      "https://YOUR_PRODUCTION_APP_DOMAIN"
+      "https://conversation-studio.onrender.com"
     ],
     "AllowedMethods": ["GET", "PUT", "HEAD"],
-    "AllowedHeaders": ["Content-Type", "Range"],
+    "AllowedHeaders": ["*"],
     "ExposeHeaders": ["ETag", "Content-Length", "Content-Type"],
     "MaxAgeSeconds": 3600
   }
