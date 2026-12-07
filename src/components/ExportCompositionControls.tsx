@@ -50,9 +50,9 @@ export function ExportCompositionControls({
     <label className="export-composition-field">
       <span>CANVAS FORMAT</span>
       <select aria-label="Export canvas ratio" value={ratio} onChange={event => onRatioChange(event.target.value as CanvasRatio)}>
-        <option value="9:16">9:16 · Reels / TikTok · 1080 × 1920</option>
-        <option value="1:1">1:1 · Square · 1080 × 1080</option>
-        <option value="16:9">16:9 · Landscape · 1920 × 1080</option>
+        <option value="9:16">9:16 · Reels / TikTok</option>
+        <option value="1:1">1:1 · Square</option>
+        <option value="16:9">16:9 · Landscape</option>
       </select>
     </label>
 
