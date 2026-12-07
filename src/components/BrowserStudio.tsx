@@ -34,6 +34,7 @@ import './browserStudio.css';
 declare global {
   interface Window {
     __CONVERSATION_STUDIO_SET_RENDER_FRAME__?: (sceneId: string, progress: number) => void;
+    __CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__?: (screenshotBase64: string) => Promise<string>;
   }
 }
 
@@ -1896,6 +1897,30 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const showLiveAutocompleteCaret = previewContent.type === 'live-search-autocomplete'
     && (playing || sceneProgress > 0)
     && liveAutocompleteQuery.length < previewContent.query.length;
+
+  useEffect(() => {
+    if (!renderMode) return;
+    window.__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__ = async screenshotBase64 => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + screenshotBase64;
+      await image.decode();
+      const source = document.createElement('canvas');
+      source.width = image.naturalWidth;
+      source.height = image.naturalHeight;
+      const sourceContext = source.getContext('2d');
+      if (!sourceContext) throw new Error('Could not prepare Chromium screenshot composition.');
+      sourceContext.drawImage(image, 0, 0);
+      const outputSize = getExportCanvasDimensions(exportSettings.ratio, exportSettings.resolution);
+      const output = document.createElement('canvas');
+      output.width = outputSize.width;
+      output.height = outputSize.height;
+      const outputContext = output.getContext('2d');
+      if (!outputContext) throw new Error('Could not prepare final Chromium export frame.');
+      drawExportComposition(source, output, outputContext, exportSettings.composition, null);
+      return output.toDataURL('image/png').split(',')[1] ?? '';
+    };
+    return () => { delete window.__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__; };
+  }, [renderMode, exportSettings]);
 
   return <section className={renderMode ? 'browser-studio browser-studio-render-surface' : 'browser-studio'} data-render-surface={renderMode ? 'true' : undefined}>
     <header className="browser-studio-header">
