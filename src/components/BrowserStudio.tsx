@@ -222,6 +222,9 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const [activeSceneId, setActiveSceneId] = useState(() => new URLSearchParams(window.location.search).get('scene') || '');
   const [pageHistory, setPageHistory] = useState<{ tabId: string; sceneIds: string[]; index: number }>({ tabId: '', sceneIds: [], index: -1 });
   const [pageReloadKey, setPageReloadKey] = useState(0);
+  const [addressEditing, setAddressEditing] = useState(false);
+  const [addressDraft, setAddressDraft] = useState('');
+  const [websiteLoading, setWebsiteLoading] = useState(false);
   const [draggedSceneId, setDraggedSceneId] = useState<string | null>(null);
   const [tab, setTab] = useState<EditorTab>(() => {
     const value = new URLSearchParams(window.location.search).get('panel');
@@ -262,8 +265,18 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const previewScrollContainerRef = useRef<HTMLDivElement>(null);
   const previewDragRef = useRef<{ pointerId: number; startY: number; startScrollTop: number; scroller: HTMLElement; dragging: boolean } | null>(null);
   const playbackElapsedRef = useRef(0);
+  const websiteLoadingTimerRef = useRef<number | null>(null);
+  const pageScrollPositionsRef = useRef<Record<string, number>>({});
+  const pendingPageScrollRestoreRef = useRef<{ tabId: string; sceneId: string; scrollTop: number } | null>(null);
   const pendingImageSearchRestoreRef = useRef<{ sceneId: string; scrollTop: number; visibleCount: number } | null>(null);
   const preserveImageSearchPositionRef = useRef(false);
+
+  useEffect(() => () => {
+    if (websiteLoadingTimerRef.current !== null) {
+      window.clearTimeout(websiteLoadingTimerRef.current);
+      websiteLoadingTimerRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -445,6 +458,24 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       return () => window.cancelAnimationFrame(frame);
     }
 
+    const pendingPageRestore = pendingPageScrollRestoreRef.current;
+    if (
+      scene?.content.type === 'website' &&
+      pendingPageRestore?.sceneId === scene.id &&
+      pendingPageRestore.tabId === project?.config.activeTabId
+    ) {
+      const frame = window.requestAnimationFrame(() => {
+        const websiteScroller = previewScrollContainerRef.current;
+        if (websiteScroller) websiteScroller.scrollTop = pendingPageRestore.scrollTop;
+        pendingPageScrollRestoreRef.current = null;
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
+
+    if (pendingPageRestore && pendingPageRestore.sceneId !== scene?.id) {
+      pendingPageScrollRestoreRef.current = null;
+    }
+
     if (preserveImageSearchPositionRef.current) {
       preserveImageSearchPositionRef.current = false;
       return;
@@ -456,7 +487,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       const imageScroller = previewScrollContainerRef.current.querySelector<HTMLElement>('.chrome-image-search');
       if (imageScroller) imageScroller.scrollTop = 0;
     }
-  }, [scene?.id]);
+  }, [scene?.id, project?.config.activeTabId]);
 
   useEffect(() => {
     if (scene?.content.type !== 'image-search' || scrollBehavior?.onEnd !== 'load-more' || visibleImageCount >= scene.content.images.length) return;
@@ -669,9 +700,26 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     return { ...current, content: { ...current.content, sponsoredProducts: items } };
   });
 
+  const beginWebsiteNavigation = () => {
+    if (websiteLoadingTimerRef.current !== null) {
+      window.clearTimeout(websiteLoadingTimerRef.current);
+    }
+    setWebsiteLoading(true);
+    websiteLoadingTimerRef.current = window.setTimeout(() => {
+      setWebsiteLoading(false);
+      websiteLoadingTimerRef.current = null;
+    }, 560);
+  };
+
   const showSceneInPreview = (sceneId: string, recordHistory = true) => {
     const selected = project?.scenes.find(item => item.id === sceneId);
     if (!selected) return;
+    const activeTabId = project?.config.activeTabId ?? '';
+    if (recordHistory && scene?.id) {
+      pageScrollPositionsRef.current[activeTabId + ':' + scene.id] = previewScrollContainerRef.current?.scrollTop ?? 0;
+    }
+    if (selected.content.type === 'website') beginWebsiteNavigation();
+    setAddressEditing(false);
     const location = new URL(window.location.href);
     location.searchParams.set('view', 'browser-editor');
     location.searchParams.set('project', projectId);
@@ -711,12 +759,29 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     const nextIndex = pageHistory.index + direction;
     const nextSceneId = pageHistory.sceneIds[nextIndex];
     if (!nextSceneId) return;
+
+    if (scene?.id) {
+      pageScrollPositionsRef.current[activeTabId + ':' + scene.id] = previewScrollContainerRef.current?.scrollTop ?? 0;
+    }
+    const destination = project?.scenes.find(item => item.id === nextSceneId);
+    if (destination?.content.type === 'website') {
+      pendingPageScrollRestoreRef.current = {
+        tabId: activeTabId,
+        sceneId: nextSceneId,
+        scrollTop: pageScrollPositionsRef.current[activeTabId + ':' + nextSceneId] ?? 0,
+      };
+    } else {
+      pendingPageScrollRestoreRef.current = null;
+    }
+
     setPageHistory(current => ({ ...current, index: nextIndex }));
     showSceneInPreview(nextSceneId, false);
     setMenuOpen(false);
     setChromePage(null);
   };
   const reloadWebsitePage = () => {
+    if (scene?.content.type === 'website') beginWebsiteNavigation();
+    setAddressEditing(false);
     if (previewScrollContainerRef.current) previewScrollContainerRef.current.scrollTop = 0;
     previewScrollContainerRef.current?.querySelectorAll<HTMLElement>('.chrome-image-search,.chrome-image-preview').forEach(element => { element.scrollTop = 0; });
     setPageReloadKey(value => value + 1);
@@ -805,6 +870,11 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
 
   const navigateActiveTab = (next: BrowserScene) => {
     const activeTabId = project?.config.activeTabId ?? '';
+    if (scene?.id) {
+      pageScrollPositionsRef.current[activeTabId + ':' + scene.id] = previewScrollContainerRef.current?.scrollTop ?? 0;
+    }
+    if (next.content.type === 'website') beginWebsiteNavigation();
+    setAddressEditing(false);
     setPageHistory(current => {
       const base = current.tabId === activeTabId ? current : { tabId: activeTabId, sceneIds: [], index: -1 };
       const sceneIds = [...base.sceneIds.slice(0, base.index + 1), next.id];
@@ -1054,6 +1124,17 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const addScene = (type: BrowserScene['type']) => {
     const title = type === 'new-tab' ? 'Chrome New Tab' : type === 'search-entry' ? 'Search History' : type === 'live-search-autocomplete' ? 'Live Search Autocomplete' : type === 'search-home' ? 'Google Search' : type === 'search-results' ? 'Search Results' : type === 'image-search' ? 'Google Images' : type === 'incognito' ? 'Incognito tab' : type === 'browser-menu' ? 'Chrome Menu' : type === 'tab-overview' ? 'Tab Overview' : type === 'history' ? 'History' : type === 'bookmarks' ? 'Bookmarks' : 'Website';
     const next = newScene(type, title);
+    const activeTabId = project?.config.activeTabId ?? '';
+    if (scene?.id) pageScrollPositionsRef.current[activeTabId + ':' + scene.id] = previewScrollContainerRef.current?.scrollTop ?? 0;
+    if (next.content.type === 'website') beginWebsiteNavigation();
+    setAddressEditing(false);
+    setPageHistory(current => {
+      const base = current.tabId === activeTabId
+        ? current
+        : { tabId: activeTabId, sceneIds: scene ? [scene.id] : [], index: scene ? 0 : -1 };
+      const sceneIds = [...base.sceneIds.slice(0, base.index + 1), next.id];
+      return { tabId: activeTabId, sceneIds, index: sceneIds.length - 1 };
+    });
     updateProject(current => ({
       ...current,
       updatedAt: new Date().toISOString(),
@@ -1633,7 +1714,36 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                     <button type="button" aria-label="Forward" disabled={pageHistory.tabId !== project.config.activeTabId || pageHistory.index >= pageHistory.sceneIds.length - 1} onClick={() => navigatePageHistory(1)}><ArrowRight size={15}/></button>
                     <button type="button" aria-label="Reload" onClick={reloadWebsitePage}><RotateCw size={14}/></button>
                   </div>
-                  <div className="chrome-address-chip website-address-chip"><Globe size={13}/><span>{previewContent.url || 'example.com'}</span></div>
+                  {addressEditing ? <form className="website-address-edit" onSubmit={event => {
+                    event.preventDefault();
+                    const address = addressDraft.trim();
+                    setAddressEditing(false);
+                    if (address) navigateWebsite(address, '');
+                  }}>
+                    <Globe size={13}/>
+                    <input
+                      aria-label="Website address"
+                      autoFocus
+                      value={addressDraft}
+                      placeholder="Search or enter web address"
+                      onChange={event => setAddressDraft(event.target.value)}
+                      onKeyDown={event => {
+                        if (event.key === 'Escape') {
+                          event.preventDefault();
+                          setAddressEditing(false);
+                        }
+                      }}
+                    />
+                    <button type="submit" aria-label="Go to website"><ArrowRight size={15}/></button>
+                  </form> : <button
+                    type="button"
+                    className="chrome-address-chip website-address-chip"
+                    aria-label="Edit website address"
+                    onClick={() => {
+                      setAddressDraft(previewContent.url || '');
+                      setAddressEditing(true);
+                    }}
+                  ><Globe size={13}/><span>{previewContent.url || 'example.com'}</span></button>}
                 </> : previewScene.type === 'image-preview' && previewContent?.type === 'image-preview' ? <>
                   <div className="chrome-address-chip"><Globe size={13}/><span>google.com/search?tbm=isch&amp;q={previewContent.query}</span></div>
                   <button aria-label="New tab" onClick={()=>createBrowserTab('new-tab')}><Plus size={20}/></button>
@@ -1644,6 +1754,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 <button aria-label="Tabs" onClick={openTabOverviewScene} className="chrome-tab-count">{project.config.tabs.length}</button>
                 <button aria-label="Chrome menu" onClick={openChromeMenuScene}><MoreVertical size={21}/></button>
               </div>
+              {websiteLoading && previewScene.type === 'website' && <div className="chrome-website-loading" role="status" aria-label="Loading website"><span/></div>}
 
               {(chromeSearchOpen || previewScene.type === 'search-entry') ? <section className="chrome-search-entry" aria-label="Search suggestions"><form className="chrome-search-entry-bar" onSubmit={event => { event.preventDefault(); submitSearch(searchDraft); }}><button type="button" aria-label="New search" onClick={() => { setSearchDraft(''); searchInputRef.current?.focus(); }}><Plus size={23}/></button><input ref={searchInputRef} autoFocus aria-label="Search Google or type URL" placeholder="Search Google or type URL" value={searchDraft} onChange={event => handleSearchDraftChange(event.target.value)}/>{searchDraft && <button type="button" aria-label="Clear search" onClick={() => { setSearchDraft(''); searchInputRef.current?.focus(); }}><X size={21}/></button>}<button type="button" aria-label="Search with Lens" onClick={() => setToast('Google Lens is simulated in this preview.')}><Camera size={24}/></button></form><div className="chrome-search-suggestion-list">{(searchDraft.trim() ? visibleSearchSuggestions : previewScene?.content.type === 'search-entry' ? previewScene.content.history.filter(item => item.trim()) : []).length ? (searchDraft.trim() ? visibleSearchSuggestions : previewScene?.content.type === 'search-entry' ? previewScene.content.history.filter(item => item.trim()) : []).map((suggestion,index) => { const query = searchDraft.trim(); const matchIndex = query ? suggestion.toLocaleLowerCase().indexOf(query.toLocaleLowerCase()) : -1; return <div className="chrome-search-suggestion" key={`${suggestion}-${index}`}><span className="chrome-search-suggestion-icon">{query ? <Search size={20}/> : <Clock3 size={20}/>}</span><button className="chrome-search-suggestion-text" onClick={() => { setSearchDraft(suggestion); searchInputRef.current?.focus(); }}>{matchIndex >= 0 ? <>{suggestion.slice(0,matchIndex)}<b>{suggestion.slice(matchIndex,matchIndex+query.length)}</b>{suggestion.slice(matchIndex+query.length)}</> : suggestion}</button><button className="chrome-search-suggestion-insert" aria-label={`Insert ${suggestion}`} onClick={() => { setSearchDraft(suggestion); searchInputRef.current?.focus(); }}><ArrowUpLeft size={23}/></button></div>; }) : <div className="chrome-search-suggestion-empty">{searchDraft.trim() ? 'No matching autocomplete suggestions. Add them in the Browser settings.' : 'No search history yet. Add history items in this scene’s Content panel.'}</div>}</div></section> : chromePage ? <ChromeUtilityPage page={chromePage} project={project} scenes={project.scenes} bookmarks={chromeBookmarks} onBack={() => {
           // Utility pages sit on top of the current tab; dismissing one should
