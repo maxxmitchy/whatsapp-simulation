@@ -5,6 +5,7 @@ import { OAuth2Client } from 'google-auth-library';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { z } from 'zod';
 import { createGeminiClient, generateConversationDraftFromPrompt } from './gemini';
 import { createR2PresignedUrl, deleteR2Object, inspectR2Object, uploadR2Object } from './r2';
@@ -130,12 +131,18 @@ app.post('/api/exports/browser-video', requireFirebaseUser, express.json({ limit
     res.setHeader('Content-Disposition', 'attachment; filename="browser-chromium-render.webm"');
     const length = upstream.headers.get('content-length');
     if (length) res.setHeader('Content-Length', length);
-    Readable.fromWeb(upstream.body as import('node:stream/web').ReadableStream).pipe(res);
+    try {
+      await pipeline(Readable.fromWeb(upstream.body as import('node:stream/web').ReadableStream), res);
+    } catch (streamError) {
+      // Once the video response starts, do not append a JSON error body to it.
+      res.destroy(streamError instanceof Error ? streamError : undefined);
+    }
   } catch (error) {
     if (!res.headersSent) res.status(502).json({
       error: 'CHROMIUM_RENDER_UNAVAILABLE',
       message: error instanceof Error ? error.message : 'The Chromium rendering worker is unavailable.',
     });
+    else res.destroy(error instanceof Error ? error : undefined);
   }
 });
 
@@ -269,7 +276,9 @@ app.post(
         res.setHeader('Content-Disposition', 'attachment; filename="conversation-studio.mp4"');
         const length = upstream.headers.get('content-length');
         if (length) res.setHeader('Content-Length', length);
-        Readable.fromWeb(upstream.body as import('node:stream/web').ReadableStream).pipe(res);
+        // Keep the single-conversion lock until the response has finished
+        // streaming, not merely until the upstream request has returned headers.
+        await pipeline(Readable.fromWeb(upstream.body as import('node:stream/web').ReadableStream), res);
         return;
       }
 
@@ -289,7 +298,11 @@ app.post(
     } catch (error) {
       await transcoded?.cleanup();
       const code = error instanceof Error ? error.message : '';
-      if (code === 'FFMPEG_NOT_INSTALLED' || code === 'FFPROBE_NOT_INSTALLED') {
+      if (res.headersSent) {
+        // A stream may fail after response headers have been sent. Destroy the
+        // socket instead of attempting to send a second JSON response.
+        res.destroy(error instanceof Error ? error : undefined);
+      } else if (code === 'FFMPEG_NOT_INSTALLED' || code === 'FFPROBE_NOT_INSTALLED') {
         res.status(503).json({ error: 'MP4_CONVERTER_UNAVAILABLE', message: 'MP4 conversion is not configured on this server yet.' });
       } else if (code === 'FFMPEG_TIMEOUT' || code === 'FFPROBE_TIMEOUT') {
         res.status(504).json({ error: 'MP4_CONVERSION_TIMEOUT', message: 'The MP4 conversion or validation took too long. Try a lower resolution or bitrate.' });
