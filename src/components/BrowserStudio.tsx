@@ -24,15 +24,10 @@ import { convertWebmToMp4 } from '../services/videoExport';
 import { MOBILE_PREVIEW_PRESETS, getMobilePreviewPreset } from '../lib/deviceProfiles';
 import { createDefaultWebsiteContent } from '../lib/websiteScene';
 import type { WebsiteContent } from '../lib/browserProject';
+import { createExportAdvertMediaElement, disposeExportAdvertMediaElement, type ExportAdvertAsset } from '../lib/exportAdvertMedia';
 import './browserStudio.css';
 
 type EditorTab = 'scenes' | 'content' | 'browser' | 'appearance' | 'export';
-
-type AdvertAsset = {
-  url: string;
-  kind: 'image' | 'video';
-  name: string;
-};
 
 const uid = () => crypto.randomUUID();
 const chromeMenuItems = [
@@ -259,7 +254,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const [exportJpegQuality, setExportJpegQuality] = useState(90);
   const [exportVideoBitrate, setExportVideoBitrate] = useState<ExportVideoBitrateMbps>(12);
   const [exportComposition, setExportComposition] = useState<ExportCompositionSettings>(DEFAULT_EXPORT_COMPOSITION);
-  const [advertAsset, setAdvertAsset] = useState<AdvertAsset | null>(null);
+  const [advertAsset, setAdvertAsset] = useState<ExportAdvertAsset | null>(null);
   const advertAssetUrlRef = useRef<string | null>(null);
   const [exportBusy, setExportBusy] = useState(false);
   const [isVideoExporting, setIsVideoExporting] = useState(false);
@@ -1422,61 +1417,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     setAdvertAsset({ url, kind, name: file.name });
   };
 
-  const createAdvertMediaElement = async (playVideo: boolean): Promise<HTMLImageElement | HTMLVideoElement | null> => {
-    if (!advertAsset) return null;
-
-    if (advertAsset.kind === 'image') {
-      const image = new Image();
-      image.decoding = 'async';
-      image.src = advertAsset.url;
-      try {
-        await image.decode();
-      } catch {
-        throw new Error('The advert image could not be decoded. Try a PNG, JPEG or WebP image.');
-      }
-      return image;
-    }
-
-    const video = document.createElement('video');
-    video.src = advertAsset.url;
-    video.muted = true;
-    video.loop = true;
-    video.playsInline = true;
-    video.preload = 'auto';
-    await new Promise<void>((resolve, reject) => {
-      if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
-        resolve();
-        return;
-      }
-      const loaded = () => {
-        cleanup();
-        resolve();
-      };
-      const failed = () => {
-        cleanup();
-        reject(new Error('The advert video could not be loaded. Try an MP4 or WebM file.'));
-      };
-      const cleanup = () => {
-        video.removeEventListener('loadeddata', loaded);
-        video.removeEventListener('error', failed);
-      };
-      video.addEventListener('loadeddata', loaded, { once: true });
-      video.addEventListener('error', failed, { once: true });
-      video.load();
-    });
-
-    if (playVideo) {
-      try {
-        await video.play();
-      } catch {
-        throw new Error('The advert video could not start. Use a muted MP4 or WebM video.');
-      }
-    } else {
-      video.pause();
-      video.currentTime = 0;
-    }
-    return video;
-  };
+  const createAdvertMediaElement = (playVideo: boolean) => createExportAdvertMediaElement(advertAsset, playVideo);
 
   const exportProjectVideo = async (format: 'webm' | 'mp4') => {
     const screen = previewScrollContainerRef.current;
@@ -1694,11 +1635,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         }
       }
       recordingStream?.getTracks().forEach(track => track.stop());
-      if (advertMedia instanceof HTMLVideoElement) {
-        advertMedia.pause();
-        advertMedia.removeAttribute('src');
-        advertMedia.load();
-      }
+      disposeExportAdvertMediaElement(advertMedia);
       videoRecorderRef.current = null;
       setIsVideoExporting(false);
       setExportBusy(false);
