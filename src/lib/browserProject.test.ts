@@ -1,4 +1,4 @@
-import { DEFAULT_MOBILE_DEVICE } from './deviceProfiles';
+import { DEFAULT_MOBILE_PREVIEW_SIZE } from './deviceProfiles';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createDefaultWebsiteContent } from './websiteScene';
@@ -15,13 +15,13 @@ test('creates a valid Chrome mobile new-tab project', () => {
   assert.equal(parsed.success, true);
   assert.equal(project.type, 'browser');
   assert.equal(project.config.device, 'mobile');
-  assert.equal(project.config.deviceModel, DEFAULT_MOBILE_DEVICE);
+  assert.equal(project.config.previewSize, DEFAULT_MOBILE_PREVIEW_SIZE);
   assert.equal(project.scenes[0].type, 'new-tab');
 });
 
-test('defaults old browser projects to Pixel 9 when no device model was saved', () => {
+test('defaults old browser projects to Standard when no preview size was saved', () => {
   const project = createDefaultBrowserProject('legacy-device-selection');
-  const { deviceModel: _legacyDeviceModel, ...legacyConfig } = project.config;
+  const { previewSize: _previewSize, ...legacyConfig } = project.config;
   const parsed = BrowserProjectSchema.safeParse({ ...project, config: legacyConfig });
   assert.equal(parsed.success, true);
   if (parsed.success) assert.equal(parsed.data.config.deviceModel, 'pixel-9');
