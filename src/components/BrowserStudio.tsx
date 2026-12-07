@@ -238,6 +238,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const [pageHistory, setPageHistory] = useState<{ tabId: string; sceneIds: string[]; index: number }>({ tabId: '', sceneIds: [], index: -1 });
   const [pageReloadKey, setPageReloadKey] = useState(0);
   const [addressDraft, setAddressDraft] = useState<string | null>(null);
+  // Kept for existing navigation/reset handlers; the omnibox itself stays visible.
+  const [, setAddressEditing] = useState(false);
   const [websiteLoading, setWebsiteLoading] = useState(false);
   const [draggedSceneId, setDraggedSceneId] = useState<string | null>(null);
   const [tab, setTab] = useState<EditorTab>(() => {
