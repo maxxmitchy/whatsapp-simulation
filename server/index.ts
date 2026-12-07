@@ -6,7 +6,8 @@ import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 import { createGeminiClient, generateConversationDraftFromPrompt } from './gemini';
-import { createR2PresignedUrl, deleteR2Object, inspectR2Object } from './r2';
+import { createR2PresignedUrl, deleteR2Object, inspectR2Object, uploadR2Object } from './r2';
+import { sanitizeSvg } from './svgSanitizer';
 import { withAssetRegistryLock, createAssetId, createAssetReferenceClaim, createAssetReservation, deleteAssetRecord, deleteAssetReferenceClaim, deletePendingAssetReservation, getAsset, listAllAssets, listAssetReferenceClaims, listAssets, listProjectPayloads, saveAsset, type AssetRecord } from './firestore';
 import { isValidMediaSignature } from './mediaValidation';
 import { createOrderReference, createBachsCheckout, getBillingPlans, isPaymentMatch, verifyBachsCheckout, verifyBachsWebhook, type BillingPlan } from './billing';
@@ -20,7 +21,7 @@ type FirebaseCerts = { keys: Record<string, string>; expiresAt: number };
 const app = express();
 const expressPromptSchema = z.object({ prompt: z.string().trim().min(10).max(4000) });
 const supportedMediaTypes = [
-  'image/jpeg', 'image/png', 'image/webp', 'image/gif',
+  'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml',
   'audio/webm', 'audio/ogg', 'audio/wav', 'audio/mpeg', 'audio/mp4',
   'video/mp4', 'video/webm', 'video/quicktime', 'application/pdf',
 ] as const;
@@ -44,6 +45,7 @@ const mediaExtensions: Record<string, string> = {
   'image/png': 'png',
   'image/webp': 'webp',
   'image/gif': 'gif',
+  'image/svg+xml': 'svg',
   'audio/webm': 'webm',
   'audio/ogg': 'ogg',
   'audio/wav': 'wav',
@@ -270,15 +272,28 @@ app.post('/api/assets/confirm', requireFirebaseUser, async (req: AuthenticatedRe
     }
     const object = await inspectR2Object(asset.bucketKey);
     if (!object.ok) { res.status(404).json({ error: 'UPLOAD_NOT_FOUND' }); return; }
-    const actualSize = Number(object.headers.get('content-length') ?? 0);
+    let actualSize = Number(object.headers.get('content-length') ?? 0);
     const actualType = (object.headers.get('content-type') ?? '').split(';')[0].trim();
     if (actualSize !== asset.byteSize || actualType !== asset.mediaType) {
       res.status(422).json({ error: 'ASSET_METADATA_MISMATCH' }); return;
     }
-    if (!(await hasValidMediaSignature(asset.bucketKey, asset.mediaType))) {
+    if (asset.mediaType === 'image/svg+xml') {
+      const sourceResponse = await fetch(await createR2PresignedUrl('GET', asset.bucketKey, 120));
+      if (!sourceResponse.ok) { res.status(422).json({ error: 'INVALID_MEDIA_CONTENT' }); return; }
+      let sanitized: Uint8Array;
+      try {
+        sanitized = sanitizeSvg(new Uint8Array(await sourceResponse.arrayBuffer()));
+      } catch {
+        await deleteR2Object(asset.bucketKey);
+        res.status(422).json({ error: 'INVALID_MEDIA_CONTENT', message: 'The SVG is malformed or contains unsafe content.' });
+        return;
+      }
+      await uploadR2Object(asset.bucketKey, sanitized, 'image/svg+xml');
+      actualSize = sanitized.byteLength;
+    } else if (!(await hasValidMediaSignature(asset.bucketKey, asset.mediaType))) {
       res.status(422).json({ error: 'INVALID_MEDIA_CONTENT' }); return;
     }
-    const readyAsset: AssetRecord = { ...asset, status: 'ready' };
+    const readyAsset: AssetRecord = { ...asset, byteSize: actualSize, status: 'ready' };
     await saveAsset(readyAsset);
     res.status(200).json({ assetId, objectKey: asset.bucketKey, size: actualSize, mimeType: actualType });
   } catch {
