@@ -158,6 +158,7 @@ function newScene(type: BrowserScene['type'], title: string): BrowserScene {
     { id: uid(), type: 'knowledge-panel', enabled: false, title: 'Knowledge panel', items: [{ heading: 'Magnesium glycinate', description: 'A magnesium supplement form.', image: '' }] },
   ] } };
   if (type === 'browser-menu') return { ...base, type, content: { type, items: chromeMenuItems.map(([id, label]) => ({ id, label, enabled: true, separatorAfter: ['tab-group', 'clear', 'recent', 'gemini', 'help'].includes(id) })) } };
+  if (type === 'tab-overview') return { ...base, type, title: 'Tab Overview', durationMs: 4_000, content: { type } };
   if (type === 'history') return { ...base, type, content: { type, entries: [] } };
   if (type === 'bookmarks') return { ...base, type, content: { type, entries: [] } };
   if (type === 'website') return { ...base, type, content: createDefaultWebsiteContent('news-article') };
@@ -228,6 +229,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   });
   const [menuOpen, setMenuOpen] = useState(false);
   const [tabSwitcherOpen, setTabSwitcherOpen] = useState(false);
+  const [tabOverviewQuery, setTabOverviewQuery] = useState('');
+  const [tabOverviewLayout, setTabOverviewLayout] = useState<'grid' | 'list'>('grid');
   const [chromePage, setChromePage] = useState<ChromeUtilityPageName | null>(null);
   const [chromeBookmarks, setChromeBookmarks] = useState<{ title: string; url: string }[]>([]);
   const [defaultBrowser, setDefaultBrowser] = useState(false);
@@ -939,6 +942,50 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const updateTabGroup = (groupId: string, title: string, color: 'grey' | 'blue' | 'red' | 'yellow' | 'green' | 'pink' | 'purple' | 'cyan') => updateProject(current => ({ ...current, config: { ...current.config, tabGroups: current.config.tabGroups.map(group => group.id === groupId ? { ...group, title, color } : group) } }));
   const removeTabGroup = (groupId: string) => updateProject(current => ({ ...current, config: { ...current.config, tabGroups: current.config.tabGroups.filter(group => group.id !== groupId), tabs: current.config.tabs.map(item => item.groupId === groupId ? { ...item, groupId: undefined } : item) } }));
   const moveTabToGroup = (tabId: string, groupId?: string) => updateProject(current => ({ ...current, config: { ...current.config, tabs: current.config.tabs.map(item => item.id === tabId ? { ...item, groupId } : item) } }));
+  const openTabOverviewScene = () => {
+    if (!scene || !project) return;
+    if (scene.type === 'tab-overview') {
+      setTabOverviewQuery('');
+      return;
+    }
+    const existing = project.scenes.find(item =>
+      item.type === 'tab-overview' && item.tabOverviewSourceSceneId === scene.id
+    );
+    if (existing) {
+      setActiveSceneId(existing.id);
+      setTab('content');
+      setTabOverviewQuery('');
+      setTabSwitcherOpen(false);
+      setChromePage(null);
+      setMenuOpen(false);
+      setSceneProgress(0);
+      return;
+    }
+    const overview = {
+      id: uid(),
+      type: 'tab-overview' as const,
+      title: 'Tab Overview',
+      durationMs: 4_000,
+      actions: [] as BrowserScene['actions'],
+      tabOverviewSourceSceneId: scene.id,
+      content: { type: 'tab-overview' as const },
+    };
+    updateProject(current => {
+      const index = current.scenes.findIndex(item => item.id === scene.id);
+      if (index < 0) return current;
+      const scenes = [...current.scenes];
+      scenes.splice(index + 1, 0, overview);
+      return { ...current, updatedAt: new Date().toISOString(), scenes };
+    });
+    setActiveSceneId(overview.id);
+    setTab('content');
+    setTabOverviewQuery('');
+    setTabSwitcherOpen(false);
+    setChromeSearchOpen(false);
+    setChromePage(null);
+    setMenuOpen(false);
+    setSceneProgress(0);
+  };
   const openChromeMenuScene = () => {
     if (!scene || !project || scene.type === 'browser-menu') return;
     const existingMenu = project.scenes.find(item => item.type === 'browser-menu'
@@ -967,7 +1014,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     setSceneProgress(0);
   };
   const addScene = (type: BrowserScene['type']) => {
-    const title = type === 'new-tab' ? 'Chrome New Tab' : type === 'search-entry' ? 'Search History' : type === 'live-search-autocomplete' ? 'Live Search Autocomplete' : type === 'search-home' ? 'Google Search' : type === 'search-results' ? 'Search Results' : type === 'image-search' ? 'Google Images' : type === 'incognito' ? 'Incognito tab' : type === 'browser-menu' ? 'Chrome Menu' : type === 'history' ? 'History' : type === 'bookmarks' ? 'Bookmarks' : 'Website';
+    const title = type === 'new-tab' ? 'Chrome New Tab' : type === 'search-entry' ? 'Search History' : type === 'live-search-autocomplete' ? 'Live Search Autocomplete' : type === 'search-home' ? 'Google Search' : type === 'search-results' ? 'Search Results' : type === 'image-search' ? 'Google Images' : type === 'incognito' ? 'Incognito tab' : type === 'browser-menu' ? 'Chrome Menu' : type === 'tab-overview' ? 'Tab Overview' : type === 'history' ? 'History' : type === 'bookmarks' ? 'Bookmarks' : 'Website';
     const next = newScene(type, title);
     updateProject(current => ({
       ...current,
@@ -1315,7 +1362,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           {tab === 'scenes' && <>
             <div className="browser-panel-heading"><div><h2>Scenes</h2><p>{project.scenes.length} scenes in this simulation</p></div><button className="browser-icon-button" aria-label="Add scene" onClick={() => addScene('search-results')}><Plus size={17}/></button></div>
             <div className="browser-scene-list">{sortedScenes.map((item,index) => <div key={item.id} role="button" tabIndex={0} draggable onDragStart={event => { setDraggedSceneId(item.id); event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', item.id); }} onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; }} onDrop={event => { event.preventDefault(); const sourceId = draggedSceneId || event.dataTransfer.getData('text/plain'); moveScene(sourceId,item.id); setDraggedSceneId(null); }} onDragEnd={() => setDraggedSceneId(null)} className={`${item.id === scene.id ? 'browser-scene-row active' : 'browser-scene-row'}${draggedSceneId === item.id ? ' dragging' : ''}`} onClick={() => selectScene(item.id)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectScene(item.id); } }}><span className="browser-scene-drag-handle" aria-hidden="true"><GripVertical size={15}/></span><span>{String(index + 1).padStart(2,'0')}</span><div><b>{item.title}</b><small>{item.type.replaceAll('-', ' ')}</small></div><span className="browser-scene-actions"><button type="button" aria-label={`Move scene ${item.title} up`} disabled={index === 0} onClick={event => { event.stopPropagation(); moveScene(item.id,project.scenes[index - 1]?.id ?? item.id); }}><ArrowUp size={13}/></button><button type="button" aria-label={`Move scene ${item.title} down`} disabled={index === project.scenes.length - 1} onClick={event => { event.stopPropagation(); moveScene(item.id,project.scenes[index + 1]?.id ?? item.id); }}><ArrowDown size={13}/></button><button type="button" aria-label={`Delete scene ${item.title}`} disabled={project.scenes.length <= 1} onClick={event => { event.stopPropagation(); removeScene(item.id); }}><Trash2 size={14}/></button></span></div>)}</div>
-            <div className="browser-add-scene"><label>ADD A SCENE</label>{(['new-tab','search-entry','live-search-autocomplete','search-home','search-results','image-search','browser-menu','history','bookmarks','website'] as const).map(type => <button key={type} onClick={() => addScene(type)}><Plus size={13}/>{type.replaceAll('-', ' ')}</button>)}</div>
+            <div className="browser-add-scene"><label>ADD A SCENE</label>{(['new-tab','search-entry','live-search-autocomplete','search-home','search-results','image-search','browser-menu','tab-overview','history','bookmarks','website'] as const).map(type => <button key={type} onClick={() => addScene(type)}><Plus size={13}/>{type.replaceAll('-', ' ')}</button>)}</div>
           </>}
           {tab === 'content' && <>
             <div className="browser-panel-heading"><div><h2>Scene content</h2><p>Edit the selected browser screen</p></div></div>
@@ -1540,7 +1587,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                   <div className="chrome-top-spacer"/>
                   <span className="chrome-account">{project.config.accountInitial}</span>
                 </>}
-                <button aria-label="Tabs" onClick={() => { setChromeSearchOpen(false); setChromePage(null); setMenuOpen(false); setTabSwitcherOpen(value => !value); }} className="chrome-tab-count">{project.config.tabs.length}</button>
+                <button aria-label="Tabs" onClick={openTabOverviewScene} className="chrome-tab-count">{project.config.tabs.length}</button>
                 <button aria-label="Chrome menu" onClick={openChromeMenuScene}><MoreVertical size={21}/></button>
               </div>
 
@@ -1551,7 +1598,54 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           setMenuOpen(false);
           setTabSwitcherOpen(false);
           setChromeSearchOpen(false);
-        }} onOpenScene={sceneId => selectScene(sceneId)} onOpenSettings={() => { setChromePage(null); setTab('browser'); }} onSetTheme={theme => updateProject(current => ({ ...current, config: { ...current.config, theme } }))} onSetDiscover={showDiscover => updateProject(current => ({ ...current, config: { ...current.config, showDiscover } }))} onSetDeviceFrame={showDeviceFrame => updateProject(current => ({ ...current, config: { ...current.config, showDeviceFrame } }))} onSetAccountInitial={accountInitial => updateProject(current => ({ ...current, config: { ...current.config, accountInitial: accountInitial || 'C' } }))} onClearData={() => { setChromeBookmarks([]); setHistoryCleared(true); setChromePage(null); setToast('Browsing data cleared in this simulation.'); }} onBookmark={saveCurrentBookmark} onToast={setToast} defaultBrowser={defaultBrowser} onSetDefaultBrowser={() => setDefaultBrowser(true)} historyCleared={historyCleared}/> : (previewScene.type === 'new-tab' ? <div className="chrome-new-tab">
+        }} onOpenScene={sceneId => selectScene(sceneId)} onOpenSettings={() => { setChromePage(null); setTab('browser'); }} onSetTheme={theme => updateProject(current => ({ ...current, config: { ...current.config, theme } }))} onSetDiscover={showDiscover => updateProject(current => ({ ...current, config: { ...current.config, showDiscover } }))} onSetDeviceFrame={showDeviceFrame => updateProject(current => ({ ...current, config: { ...current.config, showDeviceFrame } }))} onSetAccountInitial={accountInitial => updateProject(current => ({ ...current, config: { ...current.config, accountInitial: accountInitial || 'C' } }))} onClearData={() => { setChromeBookmarks([]); setHistoryCleared(true); setChromePage(null); setToast('Browsing data cleared in this simulation.'); }} onBookmark={saveCurrentBookmark} onToast={setToast} defaultBrowser={defaultBrowser} onSetDefaultBrowser={() => setDefaultBrowser(true)} historyCleared={historyCleared}/> : previewScene.type === 'tab-overview' ? <section className="chrome-tab-overview" aria-label="Chrome Tab Overview">
+                <div className="chrome-tab-overview-toolbar">
+                  <button type="button" className="chrome-tab-overview-new" aria-label="Create new tab" onClick={() => createBrowserTab('new-tab')}><Plus size={29}/></button>
+                  <div className="chrome-tab-overview-view-toggle" role="group" aria-label="Tab layout">
+                    <button type="button" aria-label="Grid view" aria-pressed={tabOverviewLayout === 'grid'} className={tabOverviewLayout === 'grid' ? 'active' : ''} onClick={() => setTabOverviewLayout('grid')}><Grid2X2 size={23}/></button>
+                    <button type="button" aria-label="List view" aria-pressed={tabOverviewLayout === 'list'} className={tabOverviewLayout === 'list' ? 'active' : ''} onClick={() => setTabOverviewLayout('list')}><List size={23}/></button>
+                  </div>
+                  <button type="button" className="chrome-tab-overview-menu" aria-label="Tab overview options" onClick={() => setToast('Tab overview options')}><MoreVertical size={22}/></button>
+                </div>
+                <label className="chrome-tab-overview-search"><Search size={19}/><input aria-label="Search your tabs" placeholder="Search your tabs" value={tabOverviewQuery} onChange={event => setTabOverviewQuery(event.target.value)}/>{tabOverviewQuery && <button type="button" aria-label="Clear tab search" onClick={() => setTabOverviewQuery('')}><X size={16}/></button>}</label>
+                <div className={tabOverviewLayout === 'grid' ? 'chrome-tab-overview-tabs grid' : 'chrome-tab-overview-tabs list'}>
+                  {project.config.tabGroups.map(group => {
+                    const groupTabs = project.config.tabs.filter(item => item.groupId === group.id);
+                    const filteredTabs = groupTabs.filter(item => {
+                      const target = project.scenes.find(s => s.id === item.sceneId);
+                      const url = target?.content.type === 'website' ? target.content.url : '';
+                      return (item.title + ' ' + url).toLocaleLowerCase().includes(tabOverviewQuery.trim().toLocaleLowerCase());
+                    });
+                    return filteredTabs.length ? <section className="chrome-tab-overview-group" key={group.id}>
+                      <header><span className={'chrome-group-dot ' + group.color}/><b>{group.title}</b><small>{filteredTabs.length} tabs</small></header>
+                      {filteredTabs.map(item => <article key={item.id} className={'chrome-tab-overview-card ' + (item.id === project.config.activeTabId ? 'active' : '')}>
+                        <button type="button" className="chrome-tab-overview-open" onClick={() => activateBrowserTab(item.id)}>
+                          <span className="chrome-tab-overview-card-title"><span className="chrome-tab-overview-favicon">{item.incognito ? <EyeOff size={15}/> : <Globe size={15}/>}</span><b>{item.title}</b>{item.incognito && <small>Incognito</small>}</span>
+                          <span className="chrome-tab-overview-thumbnail"><Globe size={27}/></span>
+                        </button>
+                        <button type="button" className="chrome-tab-overview-close" aria-label={'Close ' + item.title} onClick={() => closeBrowserTab(item.id)}><X size={18}/></button>
+                      </article>)}
+                    </section> : null;
+                  })}
+                  {project.config.tabs.filter(item => !item.groupId).filter(item => {
+                    const target = project.scenes.find(s => s.id === item.sceneId);
+                    const url = target?.content.type === 'website' ? target.content.url : '';
+                    return (item.title + ' ' + url).toLocaleLowerCase().includes(tabOverviewQuery.trim().toLocaleLowerCase());
+                  }).map(item => <article key={item.id} className={'chrome-tab-overview-card ' + (item.id === project.config.activeTabId ? 'active' : '')}>
+                    <button type="button" className="chrome-tab-overview-open" onClick={() => activateBrowserTab(item.id)}>
+                      <span className="chrome-tab-overview-card-title"><span className="chrome-tab-overview-favicon">{item.incognito ? <EyeOff size={15}/> : <Globe size={15}/>}</span><b>{item.title}</b>{item.incognito && <small>Incognito</small>}</span>
+                      <span className="chrome-tab-overview-thumbnail"><Globe size={27}/></span>
+                    </button>
+                    <button type="button" className="chrome-tab-overview-close" aria-label={'Close ' + item.title} onClick={() => closeBrowserTab(item.id)}><X size={18}/></button>
+                  </article>)}
+                  {project.config.tabs.filter(item => {
+                    const target = project.scenes.find(s => s.id === item.sceneId);
+                    const url = target?.content.type === 'website' ? target.content.url : '';
+                    return (item.title + ' ' + url).toLocaleLowerCase().includes(tabOverviewQuery.trim().toLocaleLowerCase());
+                  }).length === 0 && <div className="chrome-tab-overview-empty"><Globe size={26}/><b>No matching tabs</b><span>Try another search or create a new tab.</span></div>}
+                </div>
+                <footer className="chrome-tab-overview-footer"><span>{project.config.tabs.length} {project.config.tabs.length === 1 ? 'tab' : 'tabs'}</span></footer>
+              </section> : (previewScene.type === 'new-tab' ? <div className="chrome-new-tab">
                 <GoogleWordmark/>
                 <form className="chrome-search-pill" onSubmit={event => { event.preventDefault(); submitSearch(searchDraft); }}><Search size={20}/><input aria-label="Search Google or type URL" placeholder="Search Google or type URL" value={searchDraft} onClick={openSearchEntry} readOnly onChange={event => setSearchDraft(event.target.value)}/><button type="button" className="chrome-lens-button" aria-label="Search with Lens" onClick={() => setToast('Google Lens is simulated in this preview.')}><Camera size={19}/></button></form>
                 <div className="chrome-mode-pills"><button onClick={() => addScene('search-home')}><Sparkles size={18}/> AI Mode</button><button onClick={() => addScene('incognito')}><span className="incognito-glyph">◉</span> Incognito</button></div>
@@ -1659,7 +1753,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 </section>
               </div> : previewScene.type === 'website' && previewContent?.type === 'website' ? <div key={previewScene.id + '-' + pageReloadKey} style={{ display: 'contents' }}><WebsiteScenePreview content={previewContent} resolveImageSource={resolveImageSource} onNavigate={navigateWebsite} onSearch={query => submitSearch(query)} onToast={setToast}/></div> : previewScene.type === 'incognito' && previewContent?.type === 'incognito' ? <div className="chrome-incognito-scene"><div className="chrome-incognito-icon"><EyeOff size={35}/></div><h2>{previewContent.heading}</h2><p>{previewContent.description}</p><div className="chrome-incognito-details">{previewContent.details.map((detail,index) => <div key={index}><b>{index + 1}</b><span>{detail}</span></div>)}</div><button onClick={() => { const home = project.scenes.find(item => item.type === 'new-tab'); if (home) showSceneInPreview(home.id); }}>Back to New Tab</button></div> : <div className="chrome-placeholder-scene"><Globe size={28}/><h3>{previewScene.title}</h3><p>This browser scene is ready for content and interaction design in the next implementation stage.</p></div>)}
 
-              {tabSwitcherOpen && <div className="chrome-tab-switcher" role="dialog" aria-label="Open tabs">
+              {tabSwitcherOpen && scene.type !== 'tab-overview' && <div className="chrome-tab-switcher" role="dialog" aria-label="Open tabs">
                 <header><b>{project.config.tabs.length} tabs</b><button aria-label="Close tab switcher" onClick={() => setTabSwitcherOpen(false)}><X size={18}/></button></header>
                 <div className="chrome-tab-switcher-actions"><button aria-label="Create new tab" onClick={() => {
                   const groupId = project.config.tabGroups.find(group => group.id === project.config.tabs.find(item => item.id === project.config.activeTabId)?.groupId)?.id;
