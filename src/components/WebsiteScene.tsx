@@ -446,15 +446,16 @@ export function WebsiteScenePreview({ content, resolveImageSource, onNavigate, o
     '--website-surface': safeColor(content.surfaceColor, '#ffffff'),
   } as CSSProperties;
   return <div className={`website-scene website-template-${content.template}`} style={style}>
-    {sections.filter(section => section.enabled).map(section => <WebsiteSectionPreview
-      key={section.id}
-      section={section}
-      content={content}
-      resolveImageSource={resolveImageSource}
-      onNavigate={onNavigate}
-      onToast={onToast}
-      onSearch={onSearch}
-    />)}
+    {sections.filter(section => section.enabled).map(section => <div key={section.id} style={{ display: 'contents' }}>
+      <WebsiteSectionPreview
+        section={section}
+        content={content}
+        resolveImageSource={resolveImageSource}
+        onNavigate={onNavigate}
+        onToast={onToast}
+        onSearch={onSearch}
+      />
+    </div>)}
     <div className="website-scene-end"/>
   </div>;
 }
