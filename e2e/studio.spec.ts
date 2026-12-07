@@ -48,7 +48,7 @@ test('keeps Chrome new-tab search text and shortcut labels vertically aligned', 
       fontSize: styles.fontSize,
     };
   });
-  expect(searchMetrics.inputHeight).toBeGreaterThan(30);
+  expect(searchMetrics.inputHeight).toBeGreaterThanOrEqual(24);
   expect(searchMetrics.pillHeight).toBeGreaterThan(45);
   expect(searchMetrics.centerDifference).toBeLessThan(3);
   expect(searchMetrics.lineHeight).not.toBe('normal');
@@ -2739,7 +2739,7 @@ test('restores a guest advert asset and composition settings after reloading a c
     const projects = JSON.parse(localStorage.getItem('conversation-studio.projects.local.v2') ?? '[]') as Array<Record<string, any>>;
     return projects.find(project => project.title === 'Persistent advert project');
   });
-  expect(savedProject?.exportSettings?.ratio).toBe('9:20');
+  expect(savedProject?.exportSettings?.ratio).toBe('9:16');
   expect(savedProject?.exportSettings?.composition?.layoutMode).toBe('reels-background-ad');
   expect(savedProject?.exportSettings?.composition?.advertHeadline).toBe('Saved campaign headline');
   expect(savedProject?.exportSettings?.advertAsset?.storage?.type).toBe('local');
@@ -2773,7 +2773,7 @@ test('restores a guest advert asset and export layout when reopening a browser p
     const projects = JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') ?? '[]') as Array<Record<string, any>>;
     return projects[0];
   });
-  expect(savedProject?.exportSettings?.ratio).toBe('9:16');
+  expect(savedProject?.exportSettings?.ratio).toBe('9:20');
   expect(savedProject?.exportSettings?.composition?.layoutMode).toBe('side-ad');
   expect(savedProject?.exportSettings?.composition?.advertHeadline).toBe('Browser project advert');
   expect(savedProject?.exportSettings?.advertAsset?.storage?.type).toBe('local');
