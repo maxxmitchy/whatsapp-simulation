@@ -1528,7 +1528,12 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         const elapsedMs = Math.min(totalDurationMs, Math.max(0, performance.now() - startedAt));
         setVideoExportProgress(Math.min(99, (elapsedMs / totalDurationMs) * 100));
 
-        const currentSceneIndex = Math.max(0, orderedScenes.findIndex(item => item.id === activeSceneId));
+        let currentSceneIndex = 0;
+        let sceneBoundaryMs = orderedScenes[0]?.durationMs ?? 0;
+        while (currentSceneIndex < orderedScenes.length - 1 && elapsedMs >= sceneBoundaryMs) {
+          currentSceneIndex += 1;
+          sceneBoundaryMs += orderedScenes[currentSceneIndex].durationMs;
+        }
         const currentSceneId = orderedScenes[currentSceneIndex]?.id ?? lastSceneId;
         if (currentSceneId !== lastSceneId) lastSceneId = currentSceneId;
         setVideoExportStatus('Recording scene ' + (currentSceneIndex + 1) + ' of ' + orderedScenes.length + ' · ' + Math.round(elapsedMs / 1000) + 's');
@@ -1881,7 +1886,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 {playing && <small>Stop Preview before starting an export so the recording begins at the first scene.</small>}
               </>}
             </div>
-            <div className="browser-export-card"><b>Current scene image</b><p>Export just the visible Chrome scene as a PNG or JPEG using the selected canvas resolution and composition.</p><button className="browser-primary-button" disabled={exportBusy} onClick={() => void exportCurrentScenePng()}><Download size={14}/> {exportBusy ? 'Rendering ' + exportImageFormat.toUpperCase() + '…' : 'Export scene ' + exportImageFormat.toUpperCase()}</button></div>
+            <div className="browser-export-card"><b>Current scene image</b><p>Export just the visible Chrome scene as a PNG or JPEG using the selected canvas resolution and composition.</p><button className="browser-primary-button" disabled={exportBusy} onClick={() => void exportCurrentScenePng()}><Download size={14}/> {exportBusy && !isVideoExporting ? 'Rendering ' + exportImageFormat.toUpperCase() + '…' : 'Export scene ' + exportImageFormat.toUpperCase()}</button></div>
             <div className="browser-export-card"><b>Project backup</b><p>Download an editable JSON copy of every scene and its content.</p><button className="browser-secondary-button" onClick={() => { const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.json'; anchor.click(); URL.revokeObjectURL(url); }}><Download size={14}/> Export JSON</button></div>
           </>}
         </aside>
