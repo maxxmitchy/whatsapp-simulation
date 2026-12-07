@@ -67,7 +67,7 @@ export const exportProjectSettingsSchema = z.object({
   videoBitrateMbps: z.union([z.literal(8), z.literal(12), z.literal(20), z.literal(30)]).default(12),
   composition: exportCompositionSchema,
   advertAsset: exportAdvertAssetReferenceSchema.nullable().default(null),
-}).default({});
+});
 
 export type ExportAdvertAssetReference = z.infer<typeof exportAdvertAssetReferenceSchema>;
 export type ExportProjectSettings = z.infer<typeof exportProjectSettingsSchema>;
