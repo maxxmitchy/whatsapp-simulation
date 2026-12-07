@@ -25,6 +25,55 @@ test('keeps Chrome search history and autocomplete fields visible below the tool
   })).toBe(true);
 });
 
+
+test('keeps Chrome new-tab search text and shortcut labels vertically aligned', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
+
+  const searchInput = page.getByRole('textbox', { name: 'Search Google or type URL' });
+  await expect(searchInput).toBeVisible();
+  const searchMetrics = await searchInput.evaluate(input => {
+    const pill = input.closest('.chrome-search-pill');
+    if (!pill) throw new Error('Chrome search pill was not found.');
+    const inputRect = input.getBoundingClientRect();
+    const pillRect = pill.getBoundingClientRect();
+    const styles = window.getComputedStyle(input);
+    return {
+      inputHeight: inputRect.height,
+      pillHeight: pillRect.height,
+      centerDifference: Math.abs(
+        (inputRect.top + inputRect.height / 2) - (pillRect.top + pillRect.height / 2),
+      ),
+      lineHeight: styles.lineHeight,
+      fontSize: styles.fontSize,
+    };
+  });
+  expect(searchMetrics.inputHeight).toBeGreaterThan(30);
+  expect(searchMetrics.pillHeight).toBeGreaterThan(45);
+  expect(searchMetrics.centerDifference).toBeLessThan(3);
+  expect(searchMetrics.lineHeight).not.toBe('normal');
+  expect(Number.parseFloat(searchMetrics.fontSize)).toBeGreaterThanOrEqual(15);
+
+  const labels = page.locator('.chrome-shortcut-grid small');
+  await expect(labels.first()).toBeVisible();
+  const labelMetrics = await labels.evaluateAll(elements => elements.map(element => {
+    const styles = window.getComputedStyle(element);
+    const rect = element.getBoundingClientRect();
+    return {
+      height: rect.height,
+      lineHeight: styles.lineHeight,
+      fontSize: styles.fontSize,
+      display: styles.display,
+    };
+  }));
+  expect(labelMetrics.length).toBeGreaterThan(0);
+  for (const metrics of labelMetrics) {
+    expect(metrics.height).toBeGreaterThan(10);
+    expect(metrics.lineHeight).not.toBe('normal');
+    expect(metrics.display).toBe('block');
+  }
+});
+
 test('uses the selected generic preview size in both conversation and Chrome previews', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /New project/ }).click();
