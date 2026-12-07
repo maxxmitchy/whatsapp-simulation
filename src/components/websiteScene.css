@@ -1,0 +1,359 @@
+/* Reusable, creator-authored website templates shown inside the simulated browser viewport. */
+.website-scene {
+  --website-primary: #116d55;
+  --website-accent: #e6b900;
+  --website-surface: #fff;
+  min-height: 100%;
+  width: 100%;
+  overflow: clip;
+  background: var(--website-surface);
+  color: #202124;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13px;
+}
+.website-scene button { font: inherit; }
+.website-scene button:focus-visible,
+.website-scene input:focus-visible,
+.website-scene summary:focus-visible {
+  outline: 2px solid var(--website-primary);
+  outline-offset: 2px;
+}
+.website-header {
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 14px;
+  border-bottom: 1px solid #e8eaed;
+}
+.website-brand {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 42%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.website-brand strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 17px;
+  letter-spacing: -.35px;
+}
+.website-brand img { width: 28px; height: 28px; object-fit: contain; }
+.website-brand .website-image-placeholder { width: 28px; height: 28px; padding: 0; }
+.website-brand .website-image-placeholder span { display: none; }
+.website-header nav {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.website-header nav::-webkit-scrollbar { display: none; }
+.website-header nav button,
+.website-footer nav button {
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 7px;
+  padding: 7px 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 10px;
+  font-weight: 650;
+}
+.website-header nav button:hover { background: #f2f4f3; }
+.website-header-menu { display: none; border: 0; background: transparent; color: inherit; }
+.website-advertisement {
+  margin: 10px 12px;
+  min-height: 54px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: center;
+  color: inherit;
+}
+.website-advertisement>span {
+  font-size: 8px;
+  letter-spacing: 1.6px;
+  opacity: .72;
+}
+.website-advertisement>button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.website-advertisement img { width: 100%; max-height: 190px; object-fit: cover; }
+.website-ad-placeholder { display: grid; gap: 4px; justify-items: center; padding: 7px; }
+.website-ad-placeholder b { font-size: 16px; }
+.website-ad-placeholder p { margin: 0; font-size: 10px; line-height: 1.5; }
+.website-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(110px, .8fr);
+  align-items: center;
+  gap: 14px;
+  padding: 22px 16px;
+}
+.website-hero-copy { min-width: 0; }
+.website-eyebrow,
+.website-article-meta>span,
+.website-product-detail-copy>span {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--website-primary);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.1px;
+  text-transform: uppercase;
+}
+.website-hero h1 {
+  margin: 0;
+  font-size: clamp(23px, 5vw, 38px);
+  line-height: 1.08;
+  letter-spacing: -.9px;
+}
+.website-hero-subtitle { margin: 10px 0 0; font-size: 12px; line-height: 1.5; }
+.website-hero-copy>.website-rich-text { margin-top: 8px; }
+.website-hero-image { min-width: 0; }
+.website-hero-image img { display: block; width: 100%; max-height: 240px; object-fit: contain; }
+.website-action-button {
+  min-height: 34px;
+  margin-top: 14px;
+  padding: 8px 13px;
+  border: 0;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.website-search {
+  margin: 12px 13px;
+  min-height: 43px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 5px 4px 12px;
+  border: 1px solid #d9dfda;
+  border-radius: 24px;
+  color: #66716a;
+}
+.website-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: #26352d; font-size: 11px; }
+.website-search button { min-height: 32px; padding: 0 14px; border: 0; border-radius: 20px; background: var(--website-primary); color: white; font-size: 10px; font-weight: 700; }
+.website-breadcrumb { padding: 12px 14px 5px; color: #66716a; font-size: 10px; }
+.website-article-meta { padding: 15px 14px 11px; }
+.website-article-meta h1 { margin: 0; font-size: clamp(22px, 5vw, 31px); line-height: 1.18; letter-spacing: -.65px; }
+.website-article-meta>small { display: block; margin-top: 10px; color: #747d77; font-size: 10px; }
+.website-article-meta>p { margin: 10px 0 0; color: #59645d; font-size: 12px; line-height: 1.55; }
+.website-share-row { display: flex; gap: 9px; margin-top: 10px; }
+.website-share-row button { border: 0; background: transparent; color: #5e6c63; font-size: 10px; font-weight: 650; }
+.website-featured-image { margin: 0; }
+.website-featured-image img { display: block; width: 100%; max-height: 390px; object-fit: cover; }
+.website-featured-image figcaption { padding: 6px 13px; color: #69736d; font-size: 9px; line-height: 1.4; }
+.website-image-placeholder {
+  width: 100%;
+  min-height: 110px;
+  padding: 17px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: #eef1ef;
+  color: #7b8780;
+  text-align: center;
+}
+.website-image-placeholder span { font-size: 9px; }
+.website-article-body {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 20px 17px 26px;
+}
+.website-article-body h2 { margin: 0 0 12px; font-size: 19px; line-height: 1.3; }
+.website-article-body>img { display: block; width: 100%; margin: 12px 0; border-radius: 7px; }
+.website-rich-text { font-size: 13px; line-height: 1.72; }
+.website-rich-text p { margin: 0 0 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.website-content-section { padding: 18px 14px; border-bottom: 1px solid #ecefed; }
+.website-section-heading { margin-bottom: 13px; }
+.website-section-heading>span { display: block; margin-bottom: 5px; color: var(--website-primary); font-size: 9px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; }
+.website-section-heading h2 { margin: 0; font-size: 17px; line-height: 1.25; letter-spacing: -.2px; }
+.website-section-heading p { margin: 5px 0 0; color: #69736d; font-size: 10px; line-height: 1.5; }
+.website-headline-list { display: grid; }
+.website-headline-list button {
+  display: grid;
+  gap: 5px;
+  padding: 12px 2px;
+  border: 0;
+  border-bottom: 1px solid #e5e8e6;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.website-headline-list button:last-child { border-bottom: 0; }
+.website-headline-list button>span { color: var(--website-primary); font-size: 9px; }
+.website-headline-list button>b { font-size: 14px; line-height: 1.34; }
+.website-headline-list button>small { color: #6e7972; font-size: 10px; line-height: 1.4; }
+.website-item-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.website-item-cards.carousel { display: flex; overflow-x: auto; margin: 0 -14px; padding: 0 14px 7px; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; }
+.website-item-card {
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid #e5e9e6;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  background: #fff;
+  color: #26352d;
+  scroll-snap-align: start;
+}
+.website-item-cards.carousel .website-item-card { flex: 0 0 43%; }
+.website-item-card-image { width: 100%; padding: 0; border: 0; background: transparent; }
+.website-item-card-image img { display: block; width: 100%; height: 110px; object-fit: contain; }
+.website-item-card-image .website-image-placeholder { min-height: 90px; }
+.website-item-card h3 { margin: 0; font-size: 11px; line-height: 1.35; font-weight: 650; }
+.website-item-card p { margin: 0; color: #68746c; font-size: 9px; line-height: 1.45; }
+.website-item-label { padding: 3px 6px; border-radius: 15px; background: #f1f5e8; color: #587b31; font-size: 8px; font-weight: 750; }
+.website-item-meta { color: #748078; font-size: 8px; }
+.website-item-price { color: #202b24; font-size: 12px; }
+.website-item-link { margin-top: auto; padding: 5px 0 0; border: 0; display: inline-flex; align-items: center; gap: 5px; background: transparent; color: var(--website-primary); font-size: 9px; font-weight: 750; }
+.website-simple-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.website-simple-cards button {
+  min-width: 0;
+  min-height: 55px;
+  padding: 10px;
+  border: 1px solid #edf0ed;
+  border-radius: 9px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  background: #fbfcfb;
+  color: inherit;
+  text-align: left;
+}
+.website-simple-cards b { font-size: 10px; line-height: 1.3; }
+.website-simple-cards small { color: #748078; font-size: 8px; line-height: 1.35; }
+.website-simple-cards strong { color: var(--website-primary); font-size: 11px; }
+.website-simple-cards img { width: 100%; height: 75px; object-fit: contain; }
+.website-category-grid .website-simple-cards button { flex-direction: row; align-items: center; justify-content: flex-start; min-height: 52px; }
+.website-trust-bar .website-simple-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.website-trust-bar .website-simple-cards button { align-items: center; text-align: center; background: transparent; }
+.website-brand-row .website-simple-cards { display: flex; overflow-x: auto; }
+.website-brand-row .website-simple-cards button { flex: 0 0 36%; align-items: center; text-align: center; border-radius: 28px; }
+.website-stats .website-simple-cards button { align-items: center; text-align: center; }
+.website-pricing-list { padding-top: 14px; }
+.website-pricing-list>button {
+  width: 100%;
+  min-height: 54px;
+  padding: 8px 3px;
+  border: 0;
+  border-bottom: 1px solid #e6e9e7;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.website-pricing-list>button>span:nth-child(2) { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.website-pricing-list>button b { font-size: 11px; }
+.website-pricing-list>button small { color: #778179; font-size: 8px; }
+.website-pricing-list>button strong { font-size: 11px; }
+.website-pharmacy-icon { width: 29px; height: 29px; flex: 0 0 29px; display: grid; place-items: center; border-radius: 50%; background: #eef5f0; color: var(--website-primary); font-size: 9px; font-weight: 750; }
+.website-drug-facts { border: 1px solid #dce3df; border-radius: 9px; overflow: hidden; }
+.website-drug-facts>div { padding: 9px 10px; display: grid; gap: 4px; border-bottom: 1px solid #e6ebe7; background: #f4f8fb; }
+.website-drug-facts>div:nth-child(even) { background: #fff; }
+.website-drug-facts>div:last-child { border-bottom: 0; }
+.website-drug-facts b { font-size: 9px; }
+.website-drug-facts span { color: #59665e; font-size: 10px; }
+.website-callout {
+  margin: 14px;
+  padding: 18px;
+  border-radius: 13px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.website-callout>span { color: var(--website-accent); font-size: 9px; font-weight: 800; letter-spacing: 1px; }
+.website-callout h2 { margin: 0; font-size: 21px; line-height: 1.2; }
+.website-callout .website-rich-text { font-size: 11px; }
+.website-callout img { max-width: 100%; max-height: 240px; object-fit: contain; }
+.website-faq details { border-bottom: 1px solid #e6eae7; padding: 12px 0; }
+.website-faq summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; cursor: pointer; font-size: 11px; font-weight: 650; list-style: none; }
+.website-faq summary::-webkit-details-marker { display: none; }
+.website-faq details[open] summary svg { transform: rotate(180deg); }
+.website-faq p { margin: 9px 0 0; color: #647067; font-size: 10px; line-height: 1.55; }
+.website-product-detail { padding: 18px 14px; display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1fr); gap: 14px; }
+.website-product-detail-image { min-width: 0; display: flex; align-items: flex-start; }
+.website-product-detail-image img { width: 100%; max-height: 270px; object-fit: contain; }
+.website-product-detail-copy { min-width: 0; }
+.website-product-detail-copy h1 { margin: 0; font-size: 19px; line-height: 1.2; }
+.website-product-detail-copy>p { color: #647067; font-size: 10px; line-height: 1.4; }
+.website-product-detail-copy .website-rich-text { font-size: 10px; }
+.website-variant { width: 100%; margin: 5px 0; padding: 8px; border: 1px solid #e3e9e4; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; gap: 6px; background: #fff; color: inherit; text-align: left; }
+.website-variant span { display: grid; gap: 3px; }
+.website-variant b { font-size: 9px; }
+.website-variant small { color: #718078; font-size: 8px; }
+.website-variant strong { font-size: 10px; white-space: nowrap; }
+.website-about>img,.website-author>img,.website-contact>img { display: block; width: 100%; max-height: 220px; object-fit: cover; margin-bottom: 10px; }
+.website-footer { padding: 22px 15px; display: grid; gap: 10px; }
+.website-footer>strong { font-size: 16px; }
+.website-footer p { margin: 0; font-size: 10px; line-height: 1.5; opacity: .8; }
+.website-footer nav { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.website-footer nav button { padding-left: 0; }
+.website-footer>small { font-size: 8px; opacity: .7; }
+.website-scene-end { height: 18px; }
+.website-template-news-home .website-header { border-bottom: 2px solid #c8102e; }
+.website-template-news-home .website-brand strong { font-family: Georgia, serif; font-size: 22px; font-weight: 900; color: #c8102e; letter-spacing: -1px; }
+.website-template-news-article .website-article-meta h1,
+.website-template-blog-editorial .website-article-meta h1 { font-family: Georgia, 'Times New Roman', serif; }
+.website-template-blog-editorial .website-article-body { font-family: Georgia, 'Times New Roman', serif; }
+.website-template-blog-editorial .website-article-body .website-rich-text { font-size: 15px; line-height: 1.85; }
+.website-template-healthcare-home .website-brand strong,
+.website-template-medication-detail .website-brand strong { color: #2d7a23; }
+.website-template-healthcare-home .website-hero h1 { font-size: 28px; }
+.website-template-ecommerce-home .website-hero h1 { font-size: 25px; }
+.website-template-ecommerce-home .website-category-grid .website-simple-cards button { background: #f7f9f4; border: 0; border-radius: 25px; }
+.website-template-ecommerce-home .website-product-carousel .website-section-heading h2 { font-size: 15px; }
+.website-template-news-article .website-article-body { font-family: Georgia, 'Times New Roman', serif; }
+.website-template-news-home .website-headline-list button>b { font-size: 16px; }
+.website-template-saas-landing .website-hero { min-height: 280px; }
+.website-template-saas-landing .website-hero h1 { font-size: 34px; }
+.website-template-shopping-product .website-product-detail { padding-top: 22px; }
+@media (max-width: 380px) {
+  .website-header { gap: 7px; padding: 8px 10px; }
+  .website-brand { max-width: 37%; }
+  .website-brand strong { font-size: 14px; }
+  .website-header nav button { padding: 6px 5px; font-size: 8px; }
+  .website-hero { grid-template-columns: minmax(0, 1fr) minmax(88px, .65fr); gap: 8px; padding: 18px 12px; }
+  .website-hero h1 { font-size: 23px; }
+  .website-item-cards.carousel .website-item-card { flex-basis: 48%; }
+  .website-product-detail { grid-template-columns: 1fr; }
+  .website-product-detail-image img { max-height: 220px; }
+}
+@media (min-width: 700px) {
+  .website-article-body { padding-left: 28px; padding-right: 28px; }
+  .website-content-section { padding: 23px 22px; }
+  .website-item-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .website-item-cards.carousel .website-item-card { flex-basis: 25%; }
+  .website-hero { padding: 32px 28px; }
+  .website-article-meta { padding: 24px 28px 15px; }
+}
