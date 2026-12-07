@@ -186,10 +186,10 @@ app.post(
     } catch (error) {
       await transcoded?.cleanup();
       const code = error instanceof Error ? error.message : '';
-      if (code === 'FFMPEG_NOT_INSTALLED') {
+      if (code === 'FFMPEG_NOT_INSTALLED' || code === 'FFPROBE_NOT_INSTALLED') {
         res.status(503).json({ error: 'MP4_CONVERTER_UNAVAILABLE', message: 'MP4 conversion is not configured on this server yet.' });
-      } else if (code === 'FFMPEG_TIMEOUT') {
-        res.status(504).json({ error: 'MP4_CONVERSION_TIMEOUT', message: 'The MP4 conversion took too long. Try a lower resolution or bitrate.' });
+      } else if (code === 'FFMPEG_TIMEOUT' || code === 'FFPROBE_TIMEOUT') {
+        res.status(504).json({ error: 'MP4_CONVERSION_TIMEOUT', message: 'The MP4 conversion or validation took too long. Try a lower resolution or bitrate.' });
       } else if (code === 'INVALID_WEBM_PAYLOAD') {
         res.status(400).json({ error: 'INVALID_WEBM_PAYLOAD' });
       } else {
