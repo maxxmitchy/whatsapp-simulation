@@ -1212,10 +1212,6 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     previewScrollContainerRef.current?.scrollTo({ top: 0, left: 0, behavior: 'auto' });
   }, [scene?.id, chromePage, chromeSearchOpen, menuOpen, tabSwitcherOpen]);
 
-  const previewScene = scene!.type === 'browser-menu' && scene!.menuBackgroundSceneId
-    ? project!.scenes.find(item => item.id === scene!.menuBackgroundSceneId) ?? scene!
-    : scene!;
-  const previewContent = previewScene.content;
   const isDark = project?.config.theme === 'dark';
   const sortedScenes = useMemo(() => project?.scenes ?? [], [project?.scenes]);
 
@@ -1237,6 +1233,11 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   }, [playing, scene?.id, scene?.durationMs, sortedScenes]);
 
   if (!project || !scene) return <section className="browser-studio"><div className="browser-studio-empty">Preparing browser studio…</div></section>;
+
+  const previewScene = scene.type === 'browser-menu' && scene.menuBackgroundSceneId
+    ? project.scenes.find(item => item.id === scene.menuBackgroundSceneId) ?? scene
+    : scene;
+  const previewContent = previewScene.content;
 
   return <section className="browser-studio">
     <header className="browser-studio-header">
