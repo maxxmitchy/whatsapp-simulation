@@ -386,7 +386,7 @@ export function drawExportComposition(
   }
 
   if (settings.layoutMode === 'reels-background-ad') {
-    drawMediaIntoRegion(context, advertMedia, { x: 0, y: 0, width: canvas.width, height: canvas.height }, 'cover', backgroundColor);
+    drawMediaIntoRegion(context, advertMedia, { x: 0, y: 0, width: canvas.width, height: canvas.height }, settings.advertFit, settings.advertBackgroundColor);
   }
 
   const advertBounds = getSafeRegion(settings.advertRegion, canvas.width, canvas.height);
