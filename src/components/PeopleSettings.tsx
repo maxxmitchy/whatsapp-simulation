@@ -53,7 +53,11 @@ export default function PeopleSettings({
             <div className="people-person-copy"><span>CONTACT · B</span><b>{personB.name || 'Contact name'}</b><small>Chat participant</small></div>
           </div>
           <div className="people-field"><label htmlFor="participant-b-name">CONTACT NAME</label><input id="participant-b-name" aria-label="Participant B name" maxLength={60} value={personB.name} onChange={event => onUpdatePerson('personB', { name: event.target.value, avatar: hasImage(personB.avatar) ? personB.avatar : initials(event.target.value) })}/></div>
-          <div className="people-field people-profile-field"><label htmlFor="participant-b-avatar">PROFILE PHOTO URL</label><input id="participant-b-avatar" aria-label="Contact profile photo URL" maxLength={500} value={hasImage(personB.avatar) ? personB.avatar : ''} onChange={event => onUpdatePerson('personB', { avatar: event.target.value.trim() || initials(personB.name) })} placeholder="https://…"/><span className="people-photo-preview">{hasImage(personB.avatar) ? 'Photo preview' : 'Photo preview · initials'}</span></div>
+          <div className="people-photo-actions">
+            <label className="people-upload-button" htmlFor="participant-b-photo">Upload contact photo</label>
+            <input id="participant-b-photo" className="people-file-input" type="file" accept="image/*" onChange={event => { const file = event.target.files?.[0]; if (!file) return; const reader = new FileReader(); reader.onload = () => { if (typeof reader.result === 'string') onUpdatePerson('personB', { avatar: reader.result }); }; reader.readAsDataURL(file); event.target.value = ''; }}/>
+            <button type="button" className="people-remove-button" onClick={() => onUpdatePerson('personB', { avatar: initials(personB.name) })}>Remove</button>
+          </div>
         </article>
       </div>
       <button type="button" className="people-add-participant" onClick={onAddGroupMember} disabled={groupMembers.length >= 6}><Plus size={14}/> Add another participant</button>
