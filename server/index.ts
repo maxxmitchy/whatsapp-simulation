@@ -11,6 +11,7 @@ import { withAssetRegistryLock, createAssetId, createAssetReferenceClaim, create
 import { isValidMediaSignature } from './mediaValidation';
 import { createOrderReference, createBachsCheckout, getBillingPlans, isPaymentMatch, verifyBachsCheckout, verifyBachsWebhook, type BillingPlan } from './billing';
 import { consumeRateLimit } from './rateLimitStore';
+import { isWebmPayload, MAX_WEBM_EXPORT_BYTES, normalizeMp4Bitrate, transcodeWebmToMp4 } from './videoExport';
 import { consumeBillingCredit, createBillingOrder, getBillingEntitlement, getBillingOrder, grantVerifiedBillingOrder, listBillingLedger, refundBillingCredit, updateBillingOrder } from './billingStore';
 
 type AuthenticatedRequest = Request & { userId?: string; email?: string };
@@ -68,7 +69,7 @@ app.use((req, res, next) => {
   if (origin && allowedOrigins.has(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
-    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Export-Bitrate-Mbps');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
   }
   if (req.method === 'OPTIONS') return res.sendStatus(204);
@@ -130,6 +131,63 @@ async function requireFirebaseUser(req: AuthenticatedRequest, res: Response, nex
     res.status(401).json({ error: 'INVALID_ID_TOKEN' }); return;
   }
 }
+
+app.post(
+  '/api/exports/mp4',
+  requireFirebaseUser,
+  express.raw({ type: 'video/webm', limit: MAX_WEBM_EXPORT_BYTES }),
+  async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    const userId = req.userId;
+    const input = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    const bitrate = normalizeMp4Bitrate(req.headers['x-export-bitrate-mbps']);
+    if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
+    if (!bitrate) { res.status(400).json({ error: 'INVALID_VIDEO_BITRATE', message: 'Choose 8, 12, 20 or 30 Mbps.' }); return; }
+    if (!isWebmPayload(input)) { res.status(400).json({ error: 'INVALID_WEBM_PAYLOAD', message: 'Upload a valid WebM video export.' }); return; }
+    if (input.length > MAX_WEBM_EXPORT_BYTES) {
+      res.status(413).json({ error: 'VIDEO_EXPORT_TOO_LARGE', message: 'WebM source videos must be 200 MB or smaller.' });
+      return;
+    }
+
+    let allowed = false;
+    try { allowed = await consumeRateLimit(userId, 'mp4-export', 3, 10 * 60_000); }
+    catch {
+      res.status(503).json({ error: 'RATE_LIMIT_STORAGE_UNAVAILABLE', message: 'MP4 export is temporarily unavailable. Please try again.' });
+      return;
+    }
+    if (!allowed) {
+      res.status(429).json({ error: 'MP4_EXPORT_RATE_LIMITED', message: 'You have reached the MP4 conversion limit. Try again in a few minutes.' });
+      return;
+    }
+
+    let transcoded: Awaited<ReturnType<typeof transcodeWebmToMp4>> | undefined;
+    try {
+      transcoded = await transcodeWebmToMp4(input, bitrate);
+      res.status(200);
+      res.setHeader('Content-Type', 'video/mp4');
+      res.setHeader('Content-Length', String(transcoded.size));
+      res.setHeader('Content-Disposition', 'attachment; filename="conversation-studio.mp4"');
+      res.download(transcoded.outputPath, 'conversation-studio.mp4', error => {
+        void transcoded?.cleanup();
+        if (error && !res.headersSent) {
+          res.status(500).json({ error: 'MP4_DOWNLOAD_FAILED', message: 'The converted video could not be downloaded.' });
+        }
+      });
+    } catch (error) {
+      await transcoded?.cleanup();
+      const code = error instanceof Error ? error.message : '';
+      if (code === 'FFMPEG_NOT_INSTALLED') {
+        res.status(503).json({ error: 'MP4_CONVERTER_UNAVAILABLE', message: 'MP4 conversion is not configured on this server yet.' });
+      } else if (code === 'FFMPEG_TIMEOUT') {
+        res.status(504).json({ error: 'MP4_CONVERSION_TIMEOUT', message: 'The MP4 conversion took too long. Try a lower resolution or bitrate.' });
+      } else if (code === 'INVALID_WEBM_PAYLOAD') {
+        res.status(400).json({ error: 'INVALID_WEBM_PAYLOAD' });
+      } else {
+        console.error('MP4 conversion failed', { userId, error: code.slice(0, 1500) });
+        res.status(500).json({ error: 'MP4_CONVERSION_FAILED', message: 'The video could not be converted to MP4. WebM is still available as an alternative.' });
+      }
+    }
+  },
+);
 
 app.post('/api/assets/upload-url', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const parsed = mediaUploadSchema.safeParse(req.body);
