@@ -18,7 +18,7 @@ export function ExportCompositionControls({
   ratio, onRatioChange, settings, onSettingsChange,
   resolution, onResolutionChange,
   imageFormat, onImageFormatChange, jpegQuality, onJpegQualityChange,
-  videoBitrateMbps, onVideoBitrateChange,
+  videoBitrateMbps, onVideoBitrateChange, showVideoControls = true,
 }: {
   ratio: CanvasRatio;
   onRatioChange: (ratio: CanvasRatio) => void;
@@ -32,6 +32,7 @@ export function ExportCompositionControls({
   onJpegQualityChange: (quality: number) => void;
   videoBitrateMbps: ExportVideoBitrateMbps;
   onVideoBitrateChange: (bitrate: ExportVideoBitrateMbps) => void;
+  showVideoControls?: boolean;
 }) {
   const update = (changes: Partial<ExportCompositionSettings>) => {
     onSettingsChange({ ...settings, ...changes });
@@ -77,7 +78,7 @@ export function ExportCompositionControls({
       <input aria-label="JPEG quality" type="range" min="70" max="100" step="5" value={jpegQuality} onChange={event => onJpegQualityChange(Number(event.target.value))}/>
     </label>}
 
-    <label className="export-composition-field">
+    {showVideoControls && <>    <label className="export-composition-field">
       <span>VIDEO BITRATE</span>
       <select aria-label="Video bitrate" value={videoBitrateMbps} onChange={event => onVideoBitrateChange(Number(event.target.value) as ExportVideoBitrateMbps)}>
         <option value="8">8 Mbps · Smaller file</option>
@@ -86,7 +87,7 @@ export function ExportCompositionControls({
         <option value="30">30 Mbps · 4K quality</option>
       </select>
       <small>Higher bitrates preserve more detail but create larger MP4 files.</small>
-    </label>
+    </label></>}
 
     <label className="export-composition-field">
       <span>CAPTURE</span>
