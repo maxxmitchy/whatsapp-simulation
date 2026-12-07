@@ -198,6 +198,7 @@ test('validates an individual Google Images preview scene and its return destina
       query: 'magnesium glycinate',
       originSceneId: 'images-results',
       returnScrollTop: 420,
+      returnVisibleImageCount: 24,
       featured: {
         id: 'image-featured',
         title: 'Magnesium glycinate bottle',
@@ -225,6 +226,7 @@ test('validates an individual Google Images preview scene and its return destina
     if (preview?.content.type === 'image-preview') {
       assert.equal(preview.content.originSceneId, 'images-results');
       assert.equal(preview.content.returnScrollTop, 420);
+      assert.equal(preview.content.returnVisibleImageCount, 24);
       assert.equal(preview.content.featured.favicon, 'https://example.com/favicon.ico');
       assert.equal(preview.content.relatedImages[0].saved, true);
     }
