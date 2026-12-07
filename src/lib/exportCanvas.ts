@@ -1,4 +1,4 @@
-export type CanvasRatio = '9:16' | '1:1' | '16:9';
+export type CanvasRatio = '9:16' | '9:20' | '1:1' | '16:9';
 export type ExportResolution = '1080p' | '1440p' | '4k';
 export type ExportSafeArea = 'none' | 'instagram-reels' | 'tiktok';
 export type ExportImageFormat = 'png' | 'jpeg';
@@ -69,6 +69,12 @@ export function getPresetExportRegions(
   ratio: CanvasRatio,
 ): { mainRegion: ExportRegion; advertRegion: ExportRegion } {
   if (layoutMode === 'reels-background-ad') {
+    if (ratio === '9:20') {
+      return {
+        mainRegion: { x: 0.025, y: 0.02, width: 0.95, height: 0.83 },
+        advertRegion: { x: 0.04, y: 0.875, width: 0.92, height: 0.095 },
+      };
+    }
     if (ratio === '9:16') {
       return {
         // Give the browser/device preview most of the portrait canvas. The
@@ -90,13 +96,19 @@ export function getPresetExportRegions(
   }
 
   if (layoutMode === 'bottom-ad') {
+    if (ratio === '9:20') {
+      return {
+        mainRegion: { x: 0.04, y: 0.025, width: 0.92, height: 0.75 },
+        advertRegion: { x: 0.04, y: 0.80, width: 0.92, height: 0.17 },
+      };
+    }
     return {
       mainRegion: { x: 0.04, y: 0.04, width: 0.92, height: ratio === '9:16' ? 0.65 : 0.61 },
       advertRegion: { x: 0.04, y: ratio === '9:16' ? 0.74 : 0.70, width: 0.92, height: ratio === '9:16' ? 0.22 : 0.26 },
     };
   }
 
-  if (ratio === '9:16') {
+  if (ratio === '9:16' || ratio === '9:20') {
     return {
       mainRegion: { x: 0.035, y: 0.045, width: 0.64, height: 0.91 },
       advertRegion: { x: 0.71, y: 0.045, width: 0.255, height: 0.91 },
@@ -113,6 +125,7 @@ export function getExportCanvasDimensions(ratio: CanvasRatio, resolution: Export
   switch (ratio) {
     case '1:1': return { width: shortEdge, height: shortEdge };
     case '16:9': return { width: Math.round(shortEdge * 16 / 9), height: shortEdge };
+    case '9:20': return { width: shortEdge, height: Math.round(shortEdge * 20 / 9) };
     case '9:16':
     default: return { width: shortEdge, height: Math.round(shortEdge * 16 / 9) };
   }
