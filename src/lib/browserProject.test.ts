@@ -19,7 +19,7 @@ test('creates a valid Chrome mobile new-tab project', () => {
 
 test('keeps legacy website scenes readable and supplies safe template defaults', () => {
   const project = createDefaultBrowserProject('legacy-website');
-  project.scenes.push({
+  const legacyWebsite = {
     id: 'legacy-site',
     type: 'website',
     title: 'Legacy website page',
@@ -31,8 +31,11 @@ test('keeps legacy website scenes readable and supplies safe template defaults',
       url: 'https://example.com/legacy',
       body: 'Legacy website content stays intact.',
     },
+  };
+  const parsed = BrowserProjectSchema.safeParse({
+    ...project,
+    scenes: [...project.scenes, legacyWebsite],
   });
-  const parsed = BrowserProjectSchema.safeParse(project);
   assert.equal(parsed.success, true);
   if (parsed.success) {
     const website = parsed.data.scenes.find(scene => scene.id === 'legacy-site');
