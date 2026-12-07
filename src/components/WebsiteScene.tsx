@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import { ArrowRight, ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, Globe, Menu, Search, ShoppingBag, Star, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, ChevronDown, Globe, Menu, Search } from 'lucide-react';
 import type { WebsiteContent, WebsiteItem, WebsiteSection, WebsiteSectionType, WebsiteTemplate } from '../lib/browserProject';
 import { createDefaultWebsiteContent, WEBSITE_TEMPLATES } from '../lib/websiteScene';
 import './websiteScene.css';
@@ -418,7 +418,6 @@ export function WebsiteScenePreview({ content, resolveImageSource, onNavigate, o
     '--website-accent': safeColor(content.accentColor, '#e6b900'),
     '--website-surface': safeColor(content.surfaceColor, '#ffffff'),
   } as CSSProperties;
-  const [searchQuery, setSearchQuery] = useState('');
   const onSearch = (query: string) => {
     const next = query.trim();
     if (!next) { onToast('Enter a search term first.'); return; }
