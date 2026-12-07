@@ -307,50 +307,108 @@ function roundedRectPath(context: CanvasRenderingContext2D, x: number, y: number
   context.closePath();
 }
 
+function wrapAdvertText(
+  context: CanvasRenderingContext2D,
+  value: string,
+  maxWidth: number,
+  maxLines: number,
+): string[] {
+  const words = value.trim().split(/\\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let current = '';
+
+  for (const word of words) {
+    const candidate = current ? current + ' ' + word : word;
+    if (current && context.measureText(candidate).width > maxWidth) {
+      lines.push(current);
+      current = word;
+      if (lines.length === maxLines) break;
+    } else {
+      current = candidate;
+    }
+  }
+
+  if (lines.length < maxLines && current) lines.push(current);
+  const allWordsUsed = lines.join(' ').split(/\\s+/).length >= words.length;
+  if (!allWordsUsed && lines.length) {
+    let last = lines[lines.length - 1];
+    while (last && context.measureText(last + '…').width > maxWidth) {
+      last = last.slice(0, -1).trimEnd();
+    }
+    lines[lines.length - 1] = last ? last + '…' : '…';
+  }
+  return lines;
+}
+
 function drawAdvertCopy(
   context: CanvasRenderingContext2D,
   bounds: FittedFrame,
   settings: ExportCompositionSettings,
 ): void {
-  const { advertHeadline, advertBody, advertCta } = settings;
-  if (![advertHeadline, advertBody, advertCta].some(value => value.trim())) return;
-  const padding = Math.max(12, Math.round(Math.min(bounds.width, bounds.height) * 0.055));
-  const panelHeight = Math.min(bounds.height, Math.max(padding * 2 + 26, bounds.height * (advertCta ? 0.72 : 0.62)));
-  const panelY = bounds.y + bounds.height - panelHeight;
-  context.save();
-  context.fillStyle = 'rgba(7, 19, 15, 0.78)';
-  roundedRectPath(context, bounds.x, panelY, bounds.width, panelHeight, Math.max(8, padding * 0.45));
-  context.fill();
+  const headline = settings.advertHeadline.trim();
+  const body = settings.advertBody.trim();
+  const cta = settings.advertCta.trim();
+  if (!headline && !body && !cta) return;
 
-  let cursorY = panelY + padding;
+  const padding = Math.max(10, Math.round(Math.min(bounds.width, bounds.height) * 0.055));
+  const panelHeight = Math.min(bounds.height, Math.max(padding * 2 + 26, bounds.height * (cta ? 0.74 : 0.64)));
+  const panelY = bounds.y + bounds.height - panelHeight;
+  const radius = Math.max(8, padding * 0.45);
   const availableWidth = Math.max(1, bounds.width - padding * 2);
   const headlineSize = Math.max(11, Math.min(44, Math.round(Math.min(bounds.width * 0.075, panelHeight * 0.25))));
   const bodySize = Math.max(9, Math.min(24, Math.round(headlineSize * 0.48)));
-  const lineHeight = bodySize * 1.35;
+  const headlineLineHeight = headlineSize * 1.12;
+  const bodyLineHeight = bodySize * 1.32;
+  const ctaHeight = cta ? Math.max(20, Math.round(bodySize * 1.65)) : 0;
+  const verticalGap = Math.max(4, Math.round(padding * 0.28));
+  const innerHeight = Math.max(1, panelHeight - padding * 2);
+  const ctaSpace = cta ? ctaHeight + verticalGap : 0;
 
-  if (advertHeadline.trim()) {
+  context.save();
+  context.fillStyle = 'rgba(7, 19, 15, 0.82)';
+  roundedRectPath(context, bounds.x, panelY, bounds.width, panelHeight, radius);
+  context.fill();
+  context.textBaseline = 'top';
+
+  let cursorY = panelY + padding;
+  const headlineLines = headline ? wrapAdvertText(context, headline, availableWidth, 2) : [];
+  if (headlineLines.length) {
     context.font = `700 ${headlineSize}px Arial, sans-serif`;
     context.fillStyle = '#ffffff';
-    context.textBaseline = 'top';
-    context.fillText(advertHeadline.trim().slice(0, 100), bounds.x + padding, cursorY, availableWidth);
-    cursorY += headlineSize + padding * 0.35;
+    const maxHeadlineHeight = Math.max(0, innerHeight - ctaSpace);
+    const visibleHeadlineLines = headlineLines.slice(0, Math.max(1, Math.floor(maxHeadlineHeight / headlineLineHeight)));
+    for (const line of visibleHeadlineLines) {
+      context.fillText(line, bounds.x + padding, cursorY, availableWidth);
+      cursorY += headlineLineHeight;
+    }
+    cursorY += verticalGap;
   }
-  if (advertBody.trim() && cursorY + lineHeight < panelY + panelHeight - padding) {
+
+  if (body && cursorY < panelY + panelHeight - padding - ctaSpace) {
     context.font = `400 ${bodySize}px Arial, sans-serif`;
-    context.fillStyle = 'rgba(255,255,255,.86)';
-    context.fillText(advertBody.trim().slice(0, 160), bounds.x + padding, cursorY, availableWidth);
-    cursorY += lineHeight + padding * 0.35;
+    context.fillStyle = 'rgba(255,255,255,.88)';
+    const remainingHeight = panelY + panelHeight - padding - ctaSpace - cursorY;
+    const maxBodyLines = Math.max(1, Math.min(3, Math.floor(remainingHeight / bodyLineHeight)));
+    const bodyLines = wrapAdvertText(context, body, availableWidth, maxBodyLines);
+    for (const line of bodyLines) {
+      if (cursorY + bodyLineHeight > panelY + panelHeight - padding - ctaSpace + 1) break;
+      context.fillText(line, bounds.x + padding, cursorY, availableWidth);
+      cursorY += bodyLineHeight;
+    }
   }
-  if (advertCta.trim() && cursorY + bodySize < panelY + panelHeight) {
-    const ctaWidth = Math.min(availableWidth, Math.max(58, context.measureText(advertCta.trim()).width + padding));
-    const ctaHeight = Math.max(18, bodySize * 1.6);
+
+  if (cta) {
+    const fontSize = Math.max(8, Math.round(bodySize * 0.7));
+    context.font = `700 ${fontSize}px Arial, sans-serif`;
+    const ctaWidth = Math.min(availableWidth, Math.max(58, context.measureText(cta.slice(0, 42)).width + padding));
+    const ctaX = bounds.x + padding;
+    const ctaY = panelY + panelHeight - padding - ctaHeight;
     context.fillStyle = '#b7f1cf';
-    roundedRectPath(context, bounds.x + padding, cursorY, ctaWidth, ctaHeight, ctaHeight / 2);
+    roundedRectPath(context, ctaX, ctaY, ctaWidth, ctaHeight, ctaHeight / 2);
     context.fill();
-    context.font = `700 ${Math.max(8, bodySize * 0.68)}px Arial, sans-serif`;
     context.fillStyle = '#123f2d';
     context.textBaseline = 'middle';
-    context.fillText(advertCta.trim().slice(0, 42), bounds.x + padding * 1.5, cursorY + ctaHeight / 2, ctaWidth - padding);
+    context.fillText(cta.slice(0, 42), ctaX + padding * 0.5, ctaY + ctaHeight / 2, ctaWidth - padding);
   }
   context.restore();
 }
