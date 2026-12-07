@@ -1593,8 +1593,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       const { default: html2canvas } = await import('html2canvas');
       const captureFrame = async () => {
         const captureViewport = getHtmlCaptureViewportDimensions(
-          target.clientWidth || target.offsetWidth,
-          target.clientHeight || target.offsetHeight,
+          screen.clientWidth || screen.offsetWidth,
+          screen.clientHeight || screen.offsetHeight,
         );
         const source = await html2canvas(target, {
           scale: captureScale,
@@ -1746,8 +1746,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       const dimensions = getExportCanvasDimensions(exportSettings.ratio, exportSettings.resolution);
       const captureScale = getExportCaptureScale(target.offsetWidth, target.offsetHeight, dimensions.width, dimensions.height, exportSettings.composition);
       const captureViewport = getHtmlCaptureViewportDimensions(
-        target.clientWidth || target.offsetWidth,
-        target.clientHeight || target.offsetHeight,
+        screen.clientWidth || screen.offsetWidth,
+        screen.clientHeight || screen.offsetHeight,
       );
       const source = await html2canvas(target, {
         scale: captureScale,
