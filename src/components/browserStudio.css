@@ -1368,3 +1368,178 @@
   }
 }
 
+/* Consistent mobile browser geometry. Fixed icon boxes prevent baseline drift
+   between Lucide SVGs and text controls at device-pixel capture sizes. */
+.chrome-topbar {
+  height: 54px;
+  min-height: 54px;
+  padding: 0 10px;
+  gap: 8px;
+}
+.chrome-topbar > button {
+  box-sizing: border-box;
+  flex: 0 0 36px;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  line-height: 0;
+}
+.chrome-topbar > button svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.chrome-topbar .chrome-tab-count {
+  width: 28px;
+  min-width: 28px;
+  flex-basis: 28px;
+  height: 28px;
+  min-height: 28px;
+  line-height: 1;
+}
+.chrome-topbar .chrome-account {
+  width: 30px;
+  min-width: 30px;
+  flex-basis: 30px;
+  height: 30px;
+  min-height: 30px;
+  line-height: 1;
+}
+
+.chrome-search-entry {
+  inset-block-start: 54px;
+}
+.chrome-search-entry-bar {
+  box-sizing: border-box;
+  min-height: 50px;
+  height: 50px;
+  padding: 0 12px;
+  gap: 9px;
+  align-items: center;
+}
+.chrome-search-entry-bar > button {
+  flex: 0 0 34px;
+  width: 34px;
+  min-width: 34px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  line-height: 0;
+}
+.chrome-search-entry-bar > button svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+.chrome-search-entry-bar input,
+.chrome-search-home form input,
+.chrome-results-search input {
+  display: block;
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  min-height: 24px;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  align-self: center;
+  box-sizing: border-box;
+  background: transparent;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 24px;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-indent: 0;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.chrome-search-home form,
+.chrome-results-search {
+  box-sizing: border-box;
+  min-height: 50px;
+  height: 50px;
+  padding: 0 13px;
+  gap: 10px;
+  align-items: center;
+}
+.chrome-search-pill {
+  min-height: 56px;
+  height: 56px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+}
+.chrome-search-pill input {
+  height: auto;
+  min-height: 24px;
+  line-height: 24px;
+  align-self: center;
+  padding: 0;
+  margin: 0;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-indent: 0;
+}
+.chrome-results-search > button {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.chrome-results-search > button svg {
+  display: block;
+}
+
+/* Keep the browser's actual text shaping rules intact through both preview
+   and export. In particular, never collapse word spacing in creator content. */
+.chrome-screen,
+.chrome-screen * {
+  word-spacing: normal;
+  font-kerning: auto;
+}
+.chrome-screen input,
+.chrome-screen textarea {
+  letter-spacing: normal !important;
+  word-spacing: normal !important;
+  text-indent: 0 !important;
+}
+
+/* Short labels wrap rather than disappearing at the edge of their columns. */
+.chrome-shortcut-grid small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  text-align: center;
+}
+.chrome-shortcut-grid > button {
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 78px;
+}
+.chrome-discover-copy,
+.chrome-discover-copy > b,
+.chrome-discover-copy > p {
+  min-width: 0;
+}
+
