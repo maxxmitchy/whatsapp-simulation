@@ -231,7 +231,7 @@ app.post(
 
     let transcoded: Awaited<ReturnType<typeof transcodeWebmToMp4>> | undefined;
     try {
-      const rendererUrl = process.env.CHROMIUM_RENDERER_URL?.replace(/\\/$/, '');
+      const rendererUrl = process.env.CHROMIUM_RENDERER_URL?.replace(/\/$/, '');
       const rendererToken = process.env.CHROMIUM_RENDERER_TOKEN;
       if (Boolean(rendererUrl) !== Boolean(rendererToken)) {
         res.status(503).json({
