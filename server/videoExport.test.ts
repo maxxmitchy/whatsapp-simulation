@@ -28,7 +28,7 @@ test('accepts only supported MP4 bitrate presets', () => {
   assert.equal(normalizeMp4Bitrate(null), null);
 });
 
-test('builds a fast-start H.264/AAC MP4 command with a fixed frame rate', () => {
+test('builds a resource-bounded H.264/AAC MP4 command that preserves source frame timing', () => {
   const args = buildFfmpegMp4Args('/tmp/input.webm', '/tmp/output.mp4', 20);
   assert.ok(args.includes('libx264'));
   assert.ok(args.includes('ultrafast'));
