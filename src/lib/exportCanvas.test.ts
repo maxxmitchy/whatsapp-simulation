@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { composeFrameIntoCanvas, fitFrameIntoCanvas, getExportCanvasDimensions, getExportCaptureScale, getSafeAreaInsets, DEFAULT_EXPORT_COMPOSITION } from './exportCanvas';
+import { composeFrameIntoCanvas, composeFrameIntoRegion, fitFrameIntoCanvas, getExportCanvasDimensions, getExportCaptureScale, getPresetExportRegions, getSafeAreaInsets, DEFAULT_EXPORT_COMPOSITION } from './exportCanvas';
 
 test('returns standard portrait, square and landscape export dimensions', () => {
   assert.deepEqual(getExportCanvasDimensions('9:16'), { width: 1080, height: 1920 });
@@ -97,3 +97,51 @@ test('rejects impossible export canvas dimensions', () => {
   assert.throws(() => fitFrameIntoCanvas(0, 720, 1080, 1920), /Invalid export canvas dimensions/);
   assert.throws(() => fitFrameIntoCanvas(360, 720, 100, 100, 50), /Invalid export canvas dimensions/);
 });
+
+test('provides a portrait creator-over-advert preset matching the reference content zone', () => {
+  const preset = getPresetExportRegions('reels-background-ad', '9:16');
+  assert.deepEqual(preset.mainRegion, { x: 0, y: 0.065, width: 0.84, height: 0.69 });
+  assert.deepEqual(preset.advertRegion, { x: 0.04, y: 0.79, width: 0.92, height: 0.17 });
+  assert.ok(preset.mainRegion.x + preset.mainRegion.width <= 0.85);
+  assert.ok(preset.mainRegion.y + preset.mainRegion.height < 0.8);
+});
+
+test('provides sensible advert placements for bottom and side layouts on every canvas ratio', () => {
+  for (const ratio of ['9:16', '1:1', '16:9'] as const) {
+    const bottom = getPresetExportRegions('bottom-ad', ratio);
+    const side = getPresetExportRegions('side-ad', ratio);
+    assert.ok(bottom.mainRegion.y + bottom.mainRegion.height <= bottom.advertRegion.y);
+    assert.ok(side.mainRegion.x + side.mainRegion.width <= side.advertRegion.x);
+    assert.ok(side.mainRegion.width > 0 && side.advertRegion.width > 0);
+  }
+});
+
+test('fits main content within a custom region without cropping or distortion', () => {
+  const region = { x: 0.05, y: 0.1, width: 0.8, height: 0.65 };
+  const frame = composeFrameIntoRegion(412, 924, 1080, 1920, region, {
+    ...DEFAULT_EXPORT_COMPOSITION,
+    layoutMode: 'custom',
+    frameMode: 'screen',
+  });
+  const regionLeft = 1080 * region.x;
+  const regionTop = 1920 * region.y;
+  const regionRight = 1080 * (region.x + region.width);
+  const regionBottom = 1920 * (region.y + region.height);
+  assert.ok(frame.x >= regionLeft);
+  assert.ok(frame.y >= regionTop);
+  assert.ok(frame.x + frame.width <= regionRight + 1);
+  assert.ok(frame.y + frame.height <= regionBottom + 1);
+  assert.ok(Math.abs(frame.width / frame.height - 412 / 924) < 0.002);
+});
+
+test('captures enough source pixels for the selected main region at higher resolutions', () => {
+  const settings = {
+    ...DEFAULT_EXPORT_COMPOSITION,
+    layoutMode: 'reels-background-ad' as const,
+    mainRegion: { x: 0, y: 0.065, width: 0.84, height: 0.69 },
+  };
+  const standard = getExportCaptureScale(412, 924, 1080, 1920, settings);
+  const high = getExportCaptureScale(412, 924, 1440, 2560, settings);
+  assert.ok(high > standard);
+});
+
