@@ -241,49 +241,64 @@ app.post(
       const rendererUrl = process.env.CHROMIUM_RENDERER_URL?.replace(/\/$/, '');
       const rendererToken = process.env.CHROMIUM_RENDERER_TOKEN;
       if (Boolean(rendererUrl) !== Boolean(rendererToken)) {
-        res.status(503).json({
-          error: 'MP4_CONVERTER_MISCONFIGURED',
-          message: 'The dedicated export worker URL and token must be configured together.',
-        });
-        return;
+        console.warn('Dedicated MP4 worker is partially configured; falling back to local FFmpeg.', { userId });
       }
 
       if (rendererUrl && rendererToken) {
-        const upstream = await fetch(rendererUrl + '/convert-mp4', {
-          method: 'POST',
-          headers: {
-            Authorization: 'Bearer ' + rendererToken,
-            'Content-Type': 'video/webm',
-            'X-Export-Bitrate-Mbps': String(bitrate),
-          },
-          body: input,
-          signal: AbortSignal.timeout(15 * 60_000),
-        });
-        if (!upstream.ok) {
-          const detail = await upstream.json().catch(() => ({})) as { error?: string; message?: string };
-          res.status(upstream.status).json({
-            error: detail.error ?? 'MP4_CONVERSION_FAILED',
-            message: detail.message ?? 'The dedicated worker could not convert this video.',
+        let upstream: Response | undefined;
+        try {
+          upstream = await fetch(rendererUrl + '/convert-mp4', {
+            method: 'POST',
+            headers: {
+              Authorization: 'Bearer ' + rendererToken,
+              'Content-Type': 'video/webm',
+              'X-Export-Bitrate-Mbps': String(bitrate),
+            },
+            body: input,
+            signal: AbortSignal.timeout(15 * 60_000),
           });
+        } catch (workerError) {
+          // Worker DNS, connection and timeout failures must not disable the
+          // main container's already-installed FFmpeg converter.
+          console.warn('Dedicated MP4 worker unavailable; using local FFmpeg.', {
+            userId,
+            error: workerError instanceof Error ? workerError.message.slice(0, 500) : 'Unknown worker error',
+          });
+        }
+
+        if (upstream?.ok && upstream.body) {
+          res.status(200);
+          res.setHeader('Content-Type', 'video/mp4');
+          res.setHeader('Content-Disposition', 'attachment; filename="conversation-studio.mp4"');
+          const length = upstream.headers.get('content-length');
+          if (length) res.setHeader('Content-Length', length);
+          // Keep the single-conversion lock until the response has finished
+          // streaming, not merely until the upstream request has returned headers.
+          try {
+            await pipeline(Readable.fromWeb(upstream.body as import('node:stream/web').ReadableStream), res);
+          } catch (streamError) {
+            // The response has started; it cannot safely be replaced with a
+            // second conversion or a JSON body after a partial MP4 transfer.
+            res.destroy(streamError instanceof Error ? streamError : undefined);
+          }
           return;
         }
-        if (!upstream.body) {
-          res.status(502).json({ error: 'MP4_CONVERSION_EMPTY_RESPONSE', message: 'The dedicated worker returned an empty MP4 response.' });
-          return;
+
+        if (upstream) {
+          const detail = await upstream.json().catch(() => ({})) as { error?: string; message?: string };
+          console.warn('Dedicated MP4 worker did not complete conversion; using local FFmpeg.', {
+            userId,
+            status: upstream.status,
+            error: detail.error ?? 'MP4_WORKER_FAILED',
+            message: detail.message?.slice(0, 500),
+          });
+        } else if (!rendererUrl || !rendererToken) {
+          console.warn('Dedicated MP4 worker credentials are incomplete; using local FFmpeg.', { userId });
         }
-        res.status(200);
-        res.setHeader('Content-Type', 'video/mp4');
-        res.setHeader('Content-Disposition', 'attachment; filename="conversation-studio.mp4"');
-        const length = upstream.headers.get('content-length');
-        if (length) res.setHeader('Content-Length', length);
-        // Keep the single-conversion lock until the response has finished
-        // streaming, not merely until the upstream request has returned headers.
-        await pipeline(Readable.fromWeb(upstream.body as import('node:stream/web').ReadableStream), res);
-        return;
       }
 
-      // Local fallback keeps existing deployments working until the isolated
-      // renderer service has been provisioned and its URL/token configured.
+      // The application image includes FFmpeg. It remains the reliable fallback
+      // when the isolated worker is absent, busy, misconfigured or unreachable.
       transcoded = await transcodeWebmToMp4(input, bitrate);
       res.status(200);
       res.setHeader('Content-Type', 'video/mp4');
