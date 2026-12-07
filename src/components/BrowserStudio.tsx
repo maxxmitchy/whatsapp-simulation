@@ -659,7 +659,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     previewScrollContainerRef.current?.querySelectorAll<HTMLElement>('.chrome-image-search,.chrome-image-preview').forEach(element => { element.scrollTop = 0; });
     setPageReloadKey(value => value + 1);
     setMenuOpen(false);
-    setToast('Current website page reloaded.');
+    setToast('Current simulated page reloaded.');
   };
   const selectScene = (sceneId: string) => {
     showSceneInPreview(sceneId);
@@ -700,7 +700,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     if (!scene || scene.content.type !== 'website' || !rawUrl.trim()) return;
     let destination: URL;
     try {
-      destination = new URL(rawUrl, scene.content.url || 'https://example.com/');
+      const needsProtocol = !rawUrl.startsWith('https://') && !rawUrl.startsWith('http://') && !rawUrl.startsWith('/') && !rawUrl.startsWith('#');
+      destination = new URL(needsProtocol ? 'https://' + rawUrl : rawUrl, scene.content.url || 'https://example.com/');
     } catch {
       setToast('Enter a valid website address.');
       return;
@@ -710,19 +711,26 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       return;
     }
     const destinationUrl = destination.toString();
-    const matchingScene = project?.scenes.find(item => item.content.type === 'website' && (() => {
-      try { return new URL(item.content.url).href.replace(/\\/$/, '') === destinationUrl.replace(/\\/$/, ''); } catch { return false; }
-    })());
+    const matchingScene = project?.scenes.find(item => {
+      if (item.content.type !== 'website') return false;
+      try {
+        const candidateNeedsProtocol = !item.content.url.startsWith('https://') && !item.content.url.startsWith('http://');
+        const candidate = new URL(candidateNeedsProtocol ? 'https://' + item.content.url : item.content.url);
+        return candidate.origin === destination.origin && candidate.pathname === destination.pathname && candidate.search === destination.search;
+      } catch {
+        return false;
+      }
+    });
     if (matchingScene) {
       showSceneInPreview(matchingScene.id);
       return;
     }
-    const next = newScene('website', title || destination.hostname);
-    if (next.content.type === 'website') {
-      next.title = title || destination.hostname;
-      next.content = { ...scene.content, title: title || destination.hostname, url: destinationUrl };
+    const nextScene = newScene('website', title || destination.hostname);
+    if (nextScene.content.type === 'website') {
+      nextScene.title = title || destination.hostname;
+      nextScene.content = { ...scene.content, title: title || destination.hostname, url: destinationUrl };
     }
-    navigateActiveTab(next);
+    navigateActiveTab(nextScene);
   };
 
   const openShortcut = (shortcut: { title: string; url: string }) => {
