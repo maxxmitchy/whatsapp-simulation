@@ -1190,3 +1190,181 @@
 .browser-studio-render-surface .browser-editor-layout{display:block;margin:0;padding:0}
 .browser-studio-render-surface .browser-preview-area{display:flex;width:max-content;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
 .browser-studio-render-surface .browser-device-frame{flex:none;margin:0}
+
+/* Export-safe Chrome controls: keep form text and shortcut labels inside their
+   visual boxes at both normal preview size and high-DPI frame capture. */
+.chrome-screen,
+.chrome-screen * {
+  box-sizing: border-box;
+}
+.chrome-screen {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+.chrome-screen button,
+.chrome-screen input,
+.chrome-screen textarea,
+.chrome-screen select {
+  font-family: inherit;
+  letter-spacing: normal;
+}
+.chrome-search-pill {
+  min-height: 56px;
+  height: 56px;
+  gap: 12px;
+  padding: 0 14px;
+  overflow: visible;
+}
+.chrome-search-pill > svg {
+  flex: 0 0 20px;
+}
+.chrome-search-pill input {
+  display: block;
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  max-width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  line-height: 1.3;
+  font-size: 16px;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+  align-self: stretch;
+}
+.chrome-search-pill .chrome-lens-button {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.chrome-mode-pills button {
+  min-height: 44px;
+  padding: 10px 8px;
+  line-height: 1.25;
+}
+.chrome-shortcut-grid {
+  align-items: start;
+  row-gap: 12px;
+  overflow: visible;
+}
+.chrome-shortcut-grid > button {
+  min-width: 0;
+  min-height: 76px;
+  height: auto;
+  padding: 3px 2px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  line-height: 1.3;
+  overflow: visible;
+}
+.chrome-shortcut-icon {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+}
+.chrome-shortcut-grid small {
+  display: block;
+  width: 100%;
+  min-height: 1.35em;
+  max-width: 100%;
+  padding: 1px 0 2px;
+  font-size: 12px;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chrome-discover-card {
+  grid-template-columns: minmax(0, 1fr) 104px;
+  min-height: 104px;
+}
+.chrome-discover-copy {
+  min-width: 0;
+  padding: 12px;
+  gap: 7px;
+}
+.chrome-discover-card-meta {
+  min-width: 0;
+  min-height: 22px;
+  align-items: center;
+  gap: 5px;
+}
+.chrome-discover-card-meta > small {
+  min-width: 0;
+  font-size: 10px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.chrome-discover-card-actions {
+  flex: 0 0 auto;
+  align-items: center;
+}
+.chrome-discover-card-actions button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.chrome-discover-copy > b {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 14px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.chrome-discover-copy > p {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.chrome-search-entry-bar input,
+.chrome-results-search input,
+.chrome-search-home form input {
+  min-height: 0;
+  height: 100%;
+  padding-block: 0;
+  line-height: 1.35;
+  font-size: 16px;
+  box-sizing: border-box;
+}
+.chrome-search-suggestion-text {
+  min-height: 40px;
+  line-height: 1.45;
+  padding-block: 9px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 380px) {
+  .chrome-shortcut-grid {
+    column-gap: 2px;
+  }
+  .chrome-shortcut-grid small {
+    font-size: 11px;
+  }
+  .chrome-discover-card {
+    grid-template-columns: minmax(0, 1fr) 88px;
+  }
+  .chrome-discover-copy {
+    padding: 10px;
+  }
+}
+
