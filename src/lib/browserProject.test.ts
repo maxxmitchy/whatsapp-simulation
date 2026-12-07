@@ -8,6 +8,7 @@ import {
   parseBrowserProjects,
   mergeBrowserProjects,
   getAutocompleteSuggestions,
+  getTypewriterVisibleText,
   createChromeMenuSequence,
 } from './browserProject';
 
@@ -609,6 +610,21 @@ test('keeps autocomplete suggestions independent from arbitrary user-entered tex
     'latest technology news',
     'population of South Korea',
   ]);
+});
+
+test('reveals live autocomplete queries progressively with a stable typewriter cadence', () => {
+  const query = 'weather in Lagos!';
+
+  assert.equal(getTypewriterVisibleText(query, 0), '');
+  const early = getTypewriterVisibleText(query, 650);
+  const later = getTypewriterVisibleText(query, 1_100);
+
+  assert.ok(early.length > 0);
+  assert.ok(early.length < query.length);
+  assert.ok(later.length >= early.length);
+  assert.ok(later.startsWith(early));
+  assert.equal(getTypewriterVisibleText(query, 10_000), query);
+  assert.equal(getTypewriterVisibleText(query, Number.NaN), '');
 });
 
 
