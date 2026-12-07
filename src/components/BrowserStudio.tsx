@@ -311,6 +311,19 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     return () => { cancelled = true; };
   }, []);
 
+  // Re-entering Google Search Studio from the workspace navigation should
+  // return to the scene list, even when the currently loaded project was last
+  // left on another editor panel.
+  useEffect(() => {
+    if (!initialProjectId) {
+      setTab('scenes');
+      setChromePage(null);
+      setMenuOpen(false);
+      setTabSwitcherOpen(false);
+      setChromeSearchOpen(false);
+    }
+  }, [initialProjectId]);
+
   useEffect(() => {
     if (!projects.length || !cloudReady) return;
     try { localStorage.setItem(BROWSER_PROJECTS_KEY, JSON.stringify(projects)); }
@@ -1424,18 +1437,12 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
               </div>
 
               {(chromeSearchOpen || scene.type === 'search-entry') ? <section className="chrome-search-entry" aria-label="Search suggestions"><form className="chrome-search-entry-bar" onSubmit={event => { event.preventDefault(); submitSearch(searchDraft); }}><button type="button" aria-label="New search" onClick={() => { setSearchDraft(''); searchInputRef.current?.focus(); }}><Plus size={23}/></button><input ref={searchInputRef} autoFocus aria-label="Search Google or type URL" placeholder="Search Google or type URL" value={searchDraft} onChange={event => handleSearchDraftChange(event.target.value)}/>{searchDraft && <button type="button" aria-label="Clear search" onClick={() => { setSearchDraft(''); searchInputRef.current?.focus(); }}><X size={21}/></button>}<button type="button" aria-label="Search with Lens" onClick={() => setToast('Google Lens is simulated in this preview.')}><Camera size={24}/></button></form><div className="chrome-search-suggestion-list">{(searchDraft.trim() ? visibleSearchSuggestions : scene?.content.type === 'search-entry' ? scene.content.history.filter(item => item.trim()) : []).length ? (searchDraft.trim() ? visibleSearchSuggestions : scene?.content.type === 'search-entry' ? scene.content.history.filter(item => item.trim()) : []).map((suggestion,index) => { const query = searchDraft.trim(); const matchIndex = query ? suggestion.toLocaleLowerCase().indexOf(query.toLocaleLowerCase()) : -1; return <div className="chrome-search-suggestion" key={`${suggestion}-${index}`}><span className="chrome-search-suggestion-icon">{query ? <Search size={20}/> : <Clock3 size={20}/>}</span><button className="chrome-search-suggestion-text" onClick={() => { setSearchDraft(suggestion); searchInputRef.current?.focus(); }}>{matchIndex >= 0 ? <>{suggestion.slice(0,matchIndex)}<b>{suggestion.slice(matchIndex,matchIndex+query.length)}</b>{suggestion.slice(matchIndex+query.length)}</> : suggestion}</button><button className="chrome-search-suggestion-insert" aria-label={`Insert ${suggestion}`} onClick={() => { setSearchDraft(suggestion); searchInputRef.current?.focus(); }}><ArrowUpLeft size={23}/></button></div>; }) : <div className="chrome-search-suggestion-empty">{searchDraft.trim() ? 'No matching autocomplete suggestions. Add them in the Browser settings.' : 'No search history yet. Add history items in this scene’s Content panel.'}</div>}</div></section> : chromePage ? <ChromeUtilityPage page={chromePage} project={project} scenes={project.scenes} bookmarks={chromeBookmarks} onBack={() => {
+          // Utility pages sit on top of the current tab; dismissing one should
+          // reveal that same page, not navigate the tab's browsing history.
           setChromePage(null);
           setMenuOpen(false);
           setTabSwitcherOpen(false);
           setChromeSearchOpen(false);
-          const activeTabId = project.config.activeTabId;
-          const previousSceneId = pageHistory.tabId === activeTabId && pageHistory.index > 0
-            ? pageHistory.sceneIds[pageHistory.index - 1]
-            : undefined;
-          if (previousSceneId) {
-            setPageHistory(current => ({ ...current, index: current.index - 1 }));
-            showSceneInPreview(previousSceneId, false);
-          }
         }} onOpenScene={sceneId => selectScene(sceneId)} onOpenSettings={() => { setChromePage(null); setTab('browser'); }} onSetTheme={theme => updateProject(current => ({ ...current, config: { ...current.config, theme } }))} onSetDiscover={showDiscover => updateProject(current => ({ ...current, config: { ...current.config, showDiscover } }))} onSetDeviceFrame={showDeviceFrame => updateProject(current => ({ ...current, config: { ...current.config, showDeviceFrame } }))} onSetAccountInitial={accountInitial => updateProject(current => ({ ...current, config: { ...current.config, accountInitial: accountInitial || 'C' } }))} onClearData={() => { setChromeBookmarks([]); setHistoryCleared(true); setChromePage(null); setToast('Browsing data cleared in this simulation.'); }} onBookmark={saveCurrentBookmark} onToast={setToast} defaultBrowser={defaultBrowser} onSetDefaultBrowser={() => setDefaultBrowser(true)} historyCleared={historyCleared}/> : (scene.type === 'new-tab' ? <div className="chrome-new-tab">
                 <GoogleWordmark/>
                 <form className="chrome-search-pill" onSubmit={event => { event.preventDefault(); submitSearch(searchDraft); }}><Search size={20}/><input aria-label="Search Google or type URL" placeholder="Search Google or type URL" value={searchDraft} onClick={openSearchEntry} readOnly onChange={event => setSearchDraft(event.target.value)}/><button type="button" className="chrome-lens-button" aria-label="Search with Lens" onClick={() => setToast('Google Lens is simulated in this preview.')}><Camera size={19}/></button></form>
