@@ -1,5 +1,5 @@
 import { DEFAULT_MOBILE_PREVIEW_SIZE } from './deviceProfiles';
-import { DEFAULT_EXPORT_PROJECT_SETTINGS } from './exportProjectDefaults';
+import { DEFAULT_BROWSER_EXPORT_PROJECT_SETTINGS } from './exportProjectDefaults';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createDefaultWebsiteContent } from './websiteScene';
@@ -21,6 +21,7 @@ test('creates a valid Chrome mobile new-tab project', () => {
   assert.equal(project.config.device, 'mobile');
   assert.equal(project.config.previewSize, DEFAULT_MOBILE_PREVIEW_SIZE);
   assert.equal(project.scenes[0].type, 'new-tab');
+  assert.equal(project.exportSettings.ratio, '9:20');
 });
 
 test('restores default export settings for legacy browser projects', () => {
@@ -28,7 +29,7 @@ test('restores default export settings for legacy browser projects', () => {
   const { exportSettings: _exportSettings, ...legacyProject } = project;
   const parsed = BrowserProjectSchema.safeParse(legacyProject);
   assert.equal(parsed.success, true);
-  if (parsed.success) assert.deepEqual(parsed.data.exportSettings, DEFAULT_EXPORT_PROJECT_SETTINGS);
+  if (parsed.success) assert.deepEqual(parsed.data.exportSettings, DEFAULT_BROWSER_EXPORT_PROJECT_SETTINGS);
 });
 
 test('round-trips per-project browser export settings without affecting its scenes', () => {
