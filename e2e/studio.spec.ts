@@ -17,7 +17,7 @@ test('keeps Chrome search history and autocomplete fields visible below the tool
   await page.getByRole('button', { name: 'live search autocomplete', exact: true }).click();
   const autocompleteSearchBar = page.locator('.chrome-search-entry-bar');
   await expect(autocompleteSearchBar).toBeVisible();
-  await expect(page.getByRole('textbox', { name: 'Live search query' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Search Google or type URL' })).toBeVisible();
   await expect.poll(() => autocompleteSearchBar.evaluate(element => {
     const toolbar = element.closest('.chrome-screen')?.querySelector('.chrome-topbar');
     return toolbar ? element.getBoundingClientRect().top >= toolbar.getBoundingClientRect().bottom - 1 : false;
