@@ -1,12 +1,8 @@
 import { z } from 'zod';
 import { DEFAULT_EXPORT_COMPOSITION } from './exportCanvas';
-import type {
-  CanvasRatio,
-  ExportCompositionSettings,
-  ExportImageFormat,
-  ExportResolution,
-  ExportVideoBitrateMbps,
-} from './exportCanvas';
+import { DEFAULT_EXPORT_PROJECT_SETTINGS } from './exportProjectDefaults';
+import type { ExportAdvertAssetReference, ExportProjectSettings } from './exportProjectDefaults';
+export type { ExportAdvertAssetReference, ExportProjectSettings, ExportProjectSettingsPatch, PersistedExportFormatTypes } from './exportProjectDefaults';
 
 const regionSchema = z.object({
   x: z.number().finite().min(0).max(1),
@@ -69,31 +65,5 @@ export const exportProjectSettingsSchema = z.object({
   advertAsset: exportAdvertAssetReferenceSchema.nullable().default(null),
 });
 
-export type ExportAdvertAssetReference = z.infer<typeof exportAdvertAssetReferenceSchema>;
-export type ExportProjectSettings = z.infer<typeof exportProjectSettingsSchema>;
-export type ExportProjectSettingsPatch = Partial<Omit<ExportProjectSettings, 'version'>> & {
-  composition?: Partial<ExportCompositionSettings>;
-};
-
-export const DEFAULT_EXPORT_PROJECT_SETTINGS: ExportProjectSettings = exportProjectSettingsSchema.parse({});
-
-export function mergeExportProjectSettings(
-  current: ExportProjectSettings | undefined,
-  patch: ExportProjectSettingsPatch,
-): ExportProjectSettings {
-  return exportProjectSettingsSchema.parse({
-    ...(current ?? DEFAULT_EXPORT_PROJECT_SETTINGS),
-    ...patch,
-    composition: {
-      ...(current?.composition ?? DEFAULT_EXPORT_COMPOSITION),
-      ...(patch.composition ?? {}),
-    },
-  });
-}
-
-export type PersistedExportFormatTypes = {
-  ratio: CanvasRatio;
-  resolution: ExportResolution;
-  imageFormat: ExportImageFormat;
-  videoBitrateMbps: ExportVideoBitrateMbps;
-};
+export type { ExportAdvertAssetReference, ExportProjectSettings };
+export { DEFAULT_EXPORT_PROJECT_SETTINGS };
