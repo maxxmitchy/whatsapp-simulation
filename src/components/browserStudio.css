@@ -230,7 +230,7 @@
   inset: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  overscroll-behavior-y: contain;
+  overscroll-behavior-y: auto;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
   background: #fff;
@@ -368,6 +368,8 @@
 }
 
 
+/* Let wheel/touch gestures chain to the editor when the simulated page has no more content.
+   This is important for reaching the content editor below the device preview. */
 /* Keep the simulated browser viewport bounded and make each page own its vertical scroll. */
 .browser-preview-area {
   position: relative;
@@ -392,7 +394,7 @@
   isolation: isolate;
   overflow-x: hidden;
   overflow-y: auto;
-  overscroll-behavior-y: contain;
+  overscroll-behavior-y: auto;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
   touch-action: pan-x pan-y;
@@ -437,7 +439,7 @@
   height: 100%;
   overflow-x: hidden;
   overflow-y: auto;
-  overscroll-behavior-y: contain;
+  overscroll-behavior-y: auto;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
   touch-action: pan-x pan-y;
