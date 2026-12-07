@@ -1,0 +1,30 @@
+import type { BrowserProject } from '../lib/browserProject';
+import type { ExportProjectSettings } from '../lib/exportProjectDefaults';
+import { apiUrl } from './apiUrl';
+import { getFreshIdToken, type FirebaseSession } from './firebaseRest';
+
+export async function renderBrowserProjectWithChromium(
+  project: BrowserProject,
+  settings: Pick<ExportProjectSettings, 'ratio' | 'resolution'>,
+  session: FirebaseSession,
+): Promise<Blob> {
+  const token = await getFreshIdToken(session);
+  const response = await fetch(apiUrl('/api/exports/browser-video'), {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + token,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ project, ratio: settings.ratio, resolution: settings.resolution }),
+    signal: AbortSignal.timeout(240_000),
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({})) as { error?: string; message?: string };
+    throw new Error(error.message ?? error.error ?? 'Dedicated Chromium rendering failed.');
+  }
+  const video = await response.blob();
+  if (!video.size || (video.type && !video.type.includes('video/webm'))) {
+    throw new Error('The Chromium renderer returned an invalid WebM file.');
+  }
+  return video;
+}
