@@ -64,7 +64,7 @@ export function ExportCompositionControls({
   resolution, onResolutionChange,
   imageFormat, onImageFormatChange, jpegQuality, onJpegQualityChange,
   videoBitrateMbps, onVideoBitrateChange, showVideoControls = true,
-  advertAsset, onAdvertAssetChange,
+  advertAsset, onAdvertAssetChange, advertUploadBusy = false, advertAssetStatus,
 }: {
   ratio: CanvasRatio;
   onRatioChange: (ratio: CanvasRatio) => void;
@@ -81,6 +81,8 @@ export function ExportCompositionControls({
   showVideoControls?: boolean;
   advertAsset: AdvertAssetPreview | null;
   onAdvertAssetChange: (file: File | null) => void;
+  advertUploadBusy?: boolean;
+  advertAssetStatus?: string;
 }) {
   const update = (changes: Partial<ExportCompositionSettings>) => {
     onSettingsChange({ ...settings, ...changes });
@@ -212,24 +214,27 @@ export function ExportCompositionControls({
       <div className="export-advert-editor">
         <div className="export-advert-editor-heading">
           <b>ADVERT MEDIA</b>
-          <small>Use an image or video. Uploaded media is included in still and video exports.</small>
+          <small>Advert media is saved with this project. Images and videos up to 25 MB are supported.</small>
         </div>
         <label className="export-advert-upload">
           <input
             aria-label="Advert image or video"
             type="file"
             accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime"
+            disabled={advertUploadBusy}
             onChange={event => {
-              onAdvertAssetChange(event.currentTarget.files?.[0] ?? null);
+              const file = event.currentTarget.files?.[0] ?? null;
               event.currentTarget.value = '';
+              onAdvertAssetChange(file);
             }}
           />
-          <span>{advertAsset ? 'Replace advert media' : 'Choose advert image or video'}</span>
+          <span>{advertUploadBusy ? 'Saving advert…' : advertAsset ? 'Replace advert media' : 'Choose advert image or video'}</span>
         </label>
         {advertAsset && <div className="export-advert-selected">
           <span>{advertAsset.kind === 'video' ? 'VIDEO' : 'IMAGE'} · {advertAsset.name}</span>
-          <button type="button" onClick={() => onAdvertAssetChange(null)}>Remove</button>
+          <button type="button" disabled={advertUploadBusy} onClick={() => onAdvertAssetChange(null)}>Remove</button>
         </div>}
+        {advertAssetStatus && <small className="export-advert-storage-status" role="status">{advertAssetStatus}</small>}
         <div className="export-composition-position">
           <label className="export-composition-field">
             <span>ADVERT BACKGROUND</span>
