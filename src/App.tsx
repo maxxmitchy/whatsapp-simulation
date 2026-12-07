@@ -370,6 +370,13 @@ export default function App() {
   }, [firebaseSession, view]);
   const toastTimer = useRef<number | undefined>(undefined);
   const saveSequence = useRef(0);
+  const localAdvertAssetSignature = [...projects, ...localWorkspaceProjects].flatMap(project => {
+    const asset = project.exportSettings?.advertAsset;
+    if (!asset) return [];
+    const localAssetId = asset.storage.type === 'local' ? asset.storage.assetId : asset.storage.localAssetId;
+    return localAssetId ? [project.id + ':' + localAssetId] : [];
+  }).sort().join('|');
+  const previousLocalAdvertAssetSignatureRef = useRef('[]');
   const active = projects.find(project => project.id === activeId);
   const exportSettings = active?.exportSettings ?? DEFAULT_EXPORT_PROJECT_SETTINGS;
   const updateExportSettings = (patch: ExportProjectSettingsPatch) => {
@@ -805,6 +812,25 @@ export default function App() {
       return updated ? [updated] : [];
     }));
   }, [projects, firebaseSession, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    if (previousLocalAdvertAssetSignatureRef.current === localAdvertAssetSignature) return;
+    previousLocalAdvertAssetSignatureRef.current = localAdvertAssetSignature;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void import('./lib/exportAssetService')
+        .then(({ pruneUnusedWorkspaceExportAssets }) => pruneUnusedWorkspaceExportAssets())
+        .catch(() => {
+          // Cleanup is best-effort; a failure must never affect project persistence or exports.
+        });
+    }, 400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [hydrated, storageKey, localAdvertAssetSignature]);
+
   useEffect(() => {
     const container = phoneMessagesRef.current;
     if (container) container.scrollTop = container.scrollHeight;
