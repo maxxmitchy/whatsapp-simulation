@@ -1182,3 +1182,11 @@
   font-size: 9px;
   line-height: 1.4;
 }
+
+
+/* Isolated Chromium export surface: only the simulated browser is rasterized. */
+.browser-studio-render-surface{max-width:none;width:max-content;min-width:0;margin:0;padding:0;background:transparent;color:inherit}
+.browser-studio-render-surface>.browser-studio-header,.browser-studio-render-surface>.browser-editor-tabs,.browser-studio-render-surface>.browser-editor-layout>.browser-editor-panel,.browser-studio-render-surface .browser-preview-toolbar,.browser-studio-render-surface .browser-playback,.browser-studio-render-surface .browser-preview-hint{display:none!important}
+.browser-studio-render-surface .browser-editor-layout{display:block;margin:0;padding:0}
+.browser-studio-render-surface .browser-preview-area{display:flex;width:max-content;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
+.browser-studio-render-surface .browser-device-frame{flex:none;margin:0}
