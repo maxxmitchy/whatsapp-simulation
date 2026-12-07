@@ -1,5 +1,6 @@
 import { DEFAULT_EXPORT_PROJECT_SETTINGS } from '../lib/exportProjectDefaults';
 import type { ChatState } from '../types';
+import type { ExportProjectSettings } from '../lib/exportProjectDefaults';
 import { apiUrl } from './apiUrl';
 
 const runtimeConfig = typeof window !== 'undefined' ? window.__APP_CONFIG__ : undefined;
@@ -172,7 +173,7 @@ export async function listCloudProjects(session: FirebaseSession): Promise<Cloud
   } while (pageToken);
 
   const { ChatStateSchema } = await import('../lib/projectSchema');
-  const parsedProjects = await Promise.all(documents.map(async document => {
+  const parsedProjects = await Promise.all<CloudProject | null>(documents.map(async document => {
     try {
       const fields = document.fields ?? {};
       const parsed = ChatStateSchema.safeParse(JSON.parse(fields.payloadJson?.stringValue ?? ''));
@@ -182,10 +183,10 @@ export async function listCloudProjects(session: FirebaseSession): Promise<Cloud
       return {
         id,
         title: fields.title?.stringValue ?? 'Untitled conversation',
-        state: parsed.data,
+        state: parsed.data as ChatState,
         exportSettings: await parseStoredExportSettings(fields.exportSettingsJson?.stringValue),
         updatedAt: fields.updatedAt?.timestampValue ?? new Date().toISOString(),
-      };
+      } as CloudProject;
     } catch {
       return null;
     }
@@ -193,7 +194,7 @@ export async function listCloudProjects(session: FirebaseSession): Promise<Cloud
   return parsedProjects.filter((project): project is CloudProject => project !== null);
 }
 
-async function parseStoredExportSettings(raw?: string): Promise<import('../lib/exportProjectDefaults').ExportProjectSettings> {
+async function parseStoredExportSettings(raw?: string): Promise<ExportProjectSettings> {
   if (!raw) return DEFAULT_EXPORT_PROJECT_SETTINGS;
   try {
     const { exportProjectSettingsSchema } = await import('../lib/exportProjectSettings');
