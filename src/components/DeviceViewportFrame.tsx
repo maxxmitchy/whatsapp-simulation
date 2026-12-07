@@ -2,9 +2,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { getMobileDevicePreset, type MobileDeviceModel } from '../lib/deviceProfiles';
 import './deviceViewport.css';
 
-export function DeviceViewportFrame({ deviceModel, frameInset = 0, className = '', children }: {
+export function DeviceViewportFrame({ deviceModel, frameInset = 0, className = '', enabled = true, children }: {
   deviceModel: MobileDeviceModel;
   frameInset?: number;
+  enabled?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -15,6 +16,7 @@ export function DeviceViewportFrame({ deviceModel, frameInset = 0, className = '
   const [scale, setScale] = useState(1);
 
   useEffect(() => {
+    if (!enabled) return;
     const stage = stageRef.current;
     const parent = stage?.parentElement;
     if (!parent) return;
@@ -36,7 +38,9 @@ export function DeviceViewportFrame({ deviceModel, frameInset = 0, className = '
     }
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, [contentWidth]);
+  }, [contentWidth, enabled]);
+
+  if (!enabled) return <>{children}</>;
 
   return <div
     ref={stageRef}
