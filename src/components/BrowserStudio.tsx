@@ -1439,7 +1439,6 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     let recordingStream: MediaStream | null = null;
     let recorder: MediaRecorder | null = null;
     let recordingResult: Promise<Blob> | null = null;
-    let recordingResultError: ((reason?: unknown) => void) | null = null;
 
     const waitForPaint = () => new Promise<void>(resolve => {
       window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
@@ -1500,9 +1499,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           if (event.data.size > 0) chunks.push(event.data);
         };
         recorder!.onerror = () => {
-          const error = new Error('The browser video recorder reported an encoding error.');
-          recordingResultError = undefined;
-          reject(error);
+          reject(new Error('The browser video recorder reported an encoding error.'));
         };
         recorder!.onstop = () => {
           const blob = new Blob(chunks, { type: recorder!.mimeType || mimeType });
@@ -1592,7 +1589,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         try {
           recorder.stop();
         } catch {
-          recordingResultError?.(new Error('The video recorder could not be stopped cleanly.'));
+          // The recording already failed; there is no pending promise to resolve here.
         }
       }
       recordingStream?.getTracks().forEach(track => track.stop());
@@ -1691,7 +1688,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       </div>
       <div className="browser-studio-actions">
         <span className="browser-save-indicator"><i/> {syncState === 'syncing' ? 'Syncing…' : syncState === 'saved' ? 'Saved to account' : syncState === 'error' ? 'Local copy · sync issue' : 'Saved locally'}</span>
-        <button className="browser-secondary-button" onClick={() => {
+        <button className="browser-secondary-button" disabled={exportBusy} onClick={() => {
           if (playing) {
             setPlaying(false);
             return;
@@ -1870,8 +1867,21 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           </>}
           {tab === 'export' && <>
             <div className="browser-panel-heading"><div><h2>Export</h2><p>Save the current browser scene for social content</p></div></div>
-            <ExportCompositionControls ratio={exportRatio} onRatioChange={setExportRatio} settings={exportComposition} onSettingsChange={setExportComposition} resolution={exportResolution} onResolutionChange={setExportResolution} imageFormat={exportImageFormat} onImageFormatChange={setExportImageFormat} jpegQuality={exportJpegQuality} onJpegQualityChange={setExportJpegQuality} videoBitrateMbps={12} onVideoBitrateChange={() => undefined} showVideoControls={false}/>
-            <div className="browser-export-card"><b>Current scene image</b><p>Export the visible Chrome scene as a PNG or JPEG using the selected canvas resolution and composition. Scene playback video export is not connected yet.</p><button className="browser-primary-button" disabled={exportBusy} onClick={() => void exportCurrentScenePng()}><Download size={14}/> {exportBusy ? 'Rendering ' + exportImageFormat.toUpperCase() + '…' : 'Export scene ' + exportImageFormat.toUpperCase()}</button></div>
+            <ExportCompositionControls ratio={exportRatio} onRatioChange={setExportRatio} settings={exportComposition} onSettingsChange={setExportComposition} resolution={exportResolution} onResolutionChange={setExportResolution} imageFormat={exportImageFormat} onImageFormatChange={setExportImageFormat} jpegQuality={exportJpegQuality} onJpegQualityChange={setExportJpegQuality} videoBitrateMbps={exportVideoBitrate} onVideoBitrateChange={setExportVideoBitrate} showVideoControls={true}/>
+            <div className="browser-export-card browser-video-export-card">
+              <b>Full simulation video</b>
+              <p>Record every scene in order using the actual Preview playback, including typewriter effects, automatic scrolling and scene transitions. Output: {BROWSER_VIDEO_CAPTURE_FPS} FPS WebM, composed with the settings above.</p>
+              {isVideoExporting ? <>
+                <div className="browser-video-export-progress" role="progressbar" aria-label="Video export progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(videoExportProgress)}><span style={{ width: videoExportProgress + '%' }}/></div>
+                <div className="browser-video-export-status" role="status"><LoaderCircle size={14}/><span>{videoExportStatus || 'Preparing video…'}</span><button type="button" onClick={() => { cancelVideoExportRef.current = true; setVideoExportStatus('Stopping export…'); }}>Cancel</button></div>
+              </> : <>
+                <button className="browser-primary-button" disabled={exportBusy || playing} onClick={() => void exportProjectVideo('webm')}><Video size={14}/> Export full video · WebM</button>
+                <button className="browser-secondary-button" disabled={exportBusy || playing || !firebaseSession} onClick={() => void exportProjectVideo('mp4')}><Video size={14}/> Export full video · MP4</button>
+                {!firebaseSession && <small>WebM exports directly in your browser. MP4 conversion is available after signing in.</small>}
+                {playing && <small>Stop Preview before starting an export so the recording begins at the first scene.</small>}
+              </>}
+            </div>
+            <div className="browser-export-card"><b>Current scene image</b><p>Export just the visible Chrome scene as a PNG or JPEG using the selected canvas resolution and composition.</p><button className="browser-primary-button" disabled={exportBusy} onClick={() => void exportCurrentScenePng()}><Download size={14}/> {exportBusy ? 'Rendering ' + exportImageFormat.toUpperCase() + '…' : 'Export scene ' + exportImageFormat.toUpperCase()}</button></div>
             <div className="browser-export-card"><b>Project backup</b><p>Download an editable JSON copy of every scene and its content.</p><button className="browser-secondary-button" onClick={() => { const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.json'; anchor.click(); URL.revokeObjectURL(url); }}><Download size={14}/> Export JSON</button></div>
           </>}
         </aside>
@@ -2170,7 +2180,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
             </div>
           </div>
           </DeviceViewportFrame>
-          {playing && <div className="browser-playback"><div><span style={{ width: sceneProgress + '%' }}/></div><small>Playing: {scene.title}</small><button onClick={() => { setPlaying(false); setSceneProgress(0); playbackElapsedRef.current = 0; resetPreviewScrollPosition(); }}>Stop</button></div>}
+          {playing && <div className="browser-playback"><div><span style={{ width: sceneProgress + '%' }}/></div><small>Playing: {scene.title}</small><button disabled={isVideoExporting} onClick={() => { setPlaying(false); setSceneProgress(0); playbackElapsedRef.current = 0; resetPreviewScrollPosition(); }}>Stop</button></div>}
           <div className="browser-preview-hint">This is a fictional browser simulation. Search results and websites are creator-authored.</div>
         </div>
       </div>
