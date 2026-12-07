@@ -963,8 +963,33 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     setChromeSearchOpen(false);
     const existing = project?.scenes.find(item => item.type === 'search-results' && item.content.type === 'search-results' && item.content.query === clean);
     if (existing) { selectScene(existing.id); setSearchDraft(clean); return; }
+
     const next = newScene('search-results', 'Results: ' + clean);
-    if (next.content.type === 'search-results') next.content.query = clean;
+    if (next.content.type === 'search-results') {
+      const normalizedQuery = clean.toLocaleLowerCase();
+      next.content.query = clean;
+      next.content.aiOverview = {
+        ...next.content.aiOverview,
+        enabled: true,
+        answer: normalizedQuery === 'population of south korea'
+          ? 'South Korea has a population of roughly 51.6 million people in 2026.'
+          : 'A simulated overview for "' + clean + '". Edit this summary in the Content panel.',
+      };
+      const firstResult = next.content.results[0];
+      if (firstResult) {
+        next.content.results = [{
+          ...firstResult,
+          siteName: normalizedQuery === 'population of south korea' ? 'Worldometer' : 'Google Search',
+          url: normalizedQuery === 'population of south korea'
+            ? 'https://www.worldometers.info/world-population/south-korea-population/'
+            : 'https://www.google.com/search?q=' + encodeURIComponent(clean),
+          title: normalizedQuery === 'population of south korea' ? 'South Korea Population (2026)' : 'Search results for "' + clean + '"',
+          snippet: normalizedQuery === 'population of south korea'
+            ? 'The current population of the Republic of Korea, with estimates and demographic data.'
+            : 'An editable sample result for "' + clean + '".',
+        }, ...next.content.results.slice(1)];
+      }
+    }
     navigateActiveTab(next);
     setSearchDraft(clean);
     setTab('content');
@@ -1132,6 +1157,10 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   };
 
   const saveCurrentBookmark = () => { const title = scene.title || 'New Tab'; setChromeBookmarks(current => current.some(item => item.url === currentPageUrl) ? current : [...current, { title, url: currentPageUrl }]); setToast('Bookmark saved: ' + title); };
+  useEffect(() => {
+    previewScrollContainerRef.current?.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }, [scene?.id, chromePage, chromeSearchOpen, menuOpen, tabSwitcherOpen]);
+
   const isDark = project?.config.theme === 'dark';
   const sortedScenes = useMemo(() => project?.scenes ?? [], [project?.scenes]);
 
