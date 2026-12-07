@@ -237,7 +237,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const [activeSceneId, setActiveSceneId] = useState(() => new URLSearchParams(window.location.search).get('scene') || '');
   const [pageHistory, setPageHistory] = useState<{ tabId: string; sceneIds: string[]; index: number }>({ tabId: '', sceneIds: [], index: -1 });
   const [pageReloadKey, setPageReloadKey] = useState(0);
-  const [addressDraft, setAddressDraft] = useState('');
+  const [addressDraft, setAddressDraft] = useState<string | null>(null);
   const [websiteLoading, setWebsiteLoading] = useState(false);
   const [draggedSceneId, setDraggedSceneId] = useState<string | null>(null);
   const [tab, setTab] = useState<EditorTab>(() => {
@@ -2230,14 +2230,14 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                   </div>
                   <form className="website-address-edit" onSubmit={event => {
                     event.preventDefault();
-                    const address = (addressDraft || previewContent.url || '').trim();
+                    const address = (addressDraft ?? previewContent.url ?? '').trim();
                     if (address) navigateWebsite(address, '');
-                    setAddressDraft('');
+                    setAddressDraft(null);
                   }}>
                     <Globe size={13}/>
                     <input
                       aria-label="Website address"
-                      value={addressDraft || previewContent.url || ''}
+                      value={addressDraft ?? previewContent.url ?? ''}
                       placeholder="Search or enter web address"
                       onChange={event => setAddressDraft(event.target.value)}
                       onKeyDown={event => {
