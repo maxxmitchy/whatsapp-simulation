@@ -723,6 +723,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       query: scene.content.query,
       originSceneId: scene.id,
       returnScrollTop,
+      returnVisibleImageCount: visibleImageCount,
       featured: image,
       relatedImages,
     };
@@ -755,7 +756,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     pendingImageSearchRestoreRef.current = {
       sceneId: scene.content.originSceneId,
       scrollTop: scene.content.returnScrollTop,
-      visibleCount: visibleImageCount,
+      visibleCount: scene.content.returnVisibleImageCount,
     };
     showSceneInPreview(scene.content.originSceneId);
   };
