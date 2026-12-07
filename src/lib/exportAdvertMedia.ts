@@ -15,6 +15,9 @@ export async function createExportAdvertMediaElement(
   if (asset.kind === 'image') {
     const image = new Image();
     image.decoding = 'async';
+    // A cross-origin advert drawn onto the export canvas taints it unless it is
+    // fetched in CORS mode. Set this before src so the request includes Origin.
+    image.crossOrigin = 'anonymous';
     image.src = asset.url;
     try {
       if (typeof image.decode === 'function') await image.decode();
@@ -32,6 +35,9 @@ export async function createExportAdvertMediaElement(
   }
 
   const video = document.createElement('video');
+  // Video frames are drawn into the same export canvas as images; they must be
+  // fetched with CORS enabled or captureStream() will reject the tainted canvas.
+  video.crossOrigin = 'anonymous';
   video.src = asset.url;
   video.muted = true;
   video.loop = true;
