@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, Bookmark, Camera, ChevronDown, CircleHelp, Clock3, Download, EllipsisVertical, EyeOff, Globe, GripVertical, Home, Menu, Mic, MoreVertical, Plus, Search, Settings, Share2, Sparkles, Star, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, Bookmark, Camera, ChevronDown, CircleHelp, Clock3, Download, EllipsisVertical, EyeOff, Globe, GripVertical, Home, Menu, Mic, MoreVertical, Plus, RotateCw, Search, Settings, Share2, Sparkles, Star, Trash2, X } from 'lucide-react';
 import {
   BROWSER_PROJECTS_KEY,
   BrowserProjectSchema,
@@ -12,6 +12,9 @@ import {
 import { restoreFirebaseSession, type FirebaseSession } from '../services/firebaseRest';
 import { listCloudBrowserProjects, saveCloudBrowserProject } from '../services/browserFirebase';
 import { getR2DownloadUrl, reconcileR2ProjectAssets, uploadImageToR2 } from '../services/r2Service';
+import { WebsiteSceneEditor, WebsiteScenePreview } from './WebsiteScene';
+import { createDefaultWebsiteContent } from '../lib/websiteScene';
+import type { WebsiteContent } from '../lib/browserProject';
 import './browserStudio.css';
 
 type EditorTab = 'scenes' | 'content' | 'browser' | 'appearance' | 'export';
@@ -87,14 +90,14 @@ function collectPrivateAssetKeys(value: unknown, ownerPrefix: string): string[] 
 }
 
 function supportsTimedScrolling(type: BrowserScene['type']): boolean {
-  return type === 'search-results' || type === 'image-search';
+  return type === 'search-results' || type === 'image-search' || type === 'website';
 }
 
 function getSceneScrollBehavior(scene: BrowserScene) {
   return scene.scrollBehavior ?? {
     enabled: supportsTimedScrolling(scene.type),
     durationMs: Math.max(1_000, Math.min(10_000, scene.durationMs)),
-    onEnd: 'load-more' as const,
+    onEnd: scene.type === 'website' ? 'stop' as const : 'load-more' as const,
   };
 }
 
@@ -104,7 +107,7 @@ function newScene(type: BrowserScene['type'], title: string): BrowserScene {
     id: uid(),
     title,
     durationMs: scrollEnabled ? 10_000 : 4_000,
-    scrollBehavior: { enabled: scrollEnabled, durationMs: 10_000, onEnd: 'load-more' as const },
+    scrollBehavior: { enabled: scrollEnabled, durationMs: 10_000, onEnd: type === 'website' ? 'stop' as const : 'load-more' as const },
     actions: [] as BrowserScene['actions'],
   };
   if (type === 'search-entry') return { ...base, type, content: { type, history: [] } };
@@ -151,7 +154,7 @@ function newScene(type: BrowserScene['type'], title: string): BrowserScene {
   if (type === 'browser-menu') return { ...base, type, content: { type, items: chromeMenuItems.map(([id, label]) => ({ id, label, enabled: true, separatorAfter: ['tab-group', 'clear', 'recent', 'gemini', 'help'].includes(id) })) } };
   if (type === 'history') return { ...base, type, content: { type, entries: [] } };
   if (type === 'bookmarks') return { ...base, type, content: { type, entries: [] } };
-  if (type === 'website') return { ...base, type, content: { type, title: 'Example website', url: 'https://example.com', body: 'Your simulated website content appears here.' } };
+  if (type === 'website') return { ...base, type, content: createDefaultWebsiteContent('news-article') };
   return { ...base, type: 'new-tab', content: { type: 'new-tab', shortcuts: [{ id: uid(), title: 'Add new', url: '' }], discover: [] } };
 }
 
@@ -210,6 +213,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const [projects, setProjects] = useState<BrowserProject[]>([]);
   const [projectId, setProjectId] = useState(() => new URLSearchParams(window.location.search).get('project') || initialProjectId);
   const [activeSceneId, setActiveSceneId] = useState(() => new URLSearchParams(window.location.search).get('scene') || '');
+  const [pageHistory, setPageHistory] = useState<{ tabId: string; sceneIds: string[]; index: number }>({ tabId: '', sceneIds: [], index: -1 });
+  const [pageReloadKey, setPageReloadKey] = useState(0);
   const [draggedSceneId, setDraggedSceneId] = useState<string | null>(null);
   const [tab, setTab] = useState<EditorTab>(() => {
     const value = new URLSearchParams(window.location.search).get('panel');
@@ -595,7 +600,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     return { ...current, content: { ...current.content, sponsoredProducts: items } };
   });
 
-  const showSceneInPreview = (sceneId: string) => {
+  const showSceneInPreview = (sceneId: string, recordHistory = true) => {
     const selected = project?.scenes.find(item => item.id === sceneId);
     if (!selected) return;
     const location = new URL(window.location.href);
@@ -605,6 +610,15 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     location.searchParams.set('panel', 'content');
     window.history.pushState({ workspace: true }, '', location);
     setActiveSceneId(selected.id);
+    if (recordHistory) {
+      const activeTabId = project?.config.activeTabId ?? '';
+      setPageHistory(current => {
+        const base = current.tabId === activeTabId ? current : { tabId: activeTabId, sceneIds: [], index: -1 };
+        if (base.sceneIds[base.index] === selected.id) return base;
+        const sceneIds = [...base.sceneIds.slice(0, base.index + 1), selected.id];
+        return { tabId: activeTabId, sceneIds, index: sceneIds.length - 1 };
+      });
+    }
     setChromeSearchOpen(false);
     setChromePage(null);
     setMenuOpen(false);
@@ -621,6 +635,24 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           : item)
       }
     }));
+  };
+  const navigatePageHistory = (direction: -1 | 1) => {
+    const activeTabId = project?.config.activeTabId ?? '';
+    if (pageHistory.tabId !== activeTabId) return;
+    const nextIndex = pageHistory.index + direction;
+    const nextSceneId = pageHistory.sceneIds[nextIndex];
+    if (!nextSceneId) return;
+    setPageHistory(current => ({ ...current, index: nextIndex }));
+    showSceneInPreview(nextSceneId, false);
+    setMenuOpen(false);
+    setChromePage(null);
+  };
+  const reloadWebsitePage = () => {
+    if (previewScrollContainerRef.current) previewScrollContainerRef.current.scrollTop = 0;
+    previewScrollContainerRef.current?.querySelectorAll<HTMLElement>('.chrome-image-search,.chrome-image-preview').forEach(element => { element.scrollTop = 0; });
+    setPageReloadKey(value => value + 1);
+    setMenuOpen(false);
+    setToast('Current website page reloaded.');
   };
   const selectScene = (sceneId: string) => {
     showSceneInPreview(sceneId);
@@ -657,6 +689,35 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       ? { ...current, content: { ...current.content, discover: current.content.discover.filter(item => item.id !== cardId) } }
       : current);
   };
+  const navigateWebsite = (rawUrl: string, title: string) => {
+    if (!scene || scene.content.type !== 'website' || !rawUrl.trim()) return;
+    let destination: URL;
+    try {
+      destination = new URL(rawUrl, scene.content.url || 'https://example.com/');
+    } catch {
+      setToast('Enter a valid website address.');
+      return;
+    }
+    if (!['http:', 'https:'].includes(destination.protocol)) {
+      setToast('Only web addresses can be opened in this browser simulation.');
+      return;
+    }
+    const destinationUrl = destination.toString();
+    const matchingScene = project?.scenes.find(item => item.content.type === 'website' && (() => {
+      try { return new URL(item.content.url).href.replace(/\\/$/, '') === destinationUrl.replace(/\\/$/, ''); } catch { return false; }
+    })());
+    if (matchingScene) {
+      showSceneInPreview(matchingScene.id);
+      return;
+    }
+    const next = newScene('website', title || destination.hostname);
+    if (next.content.type === 'website') {
+      next.title = title || destination.hostname;
+      next.content = { ...scene.content, title: title || destination.hostname, url: destinationUrl };
+    }
+    navigateActiveTab(next);
+  };
+
   const openShortcut = (shortcut: { title: string; url: string }) => {
     if (!shortcut.url.trim()) { setTab('content'); setToast('Add a web address to this shortcut first.'); return; }
     const url = /^https?:\/\//i.test(shortcut.url) ? shortcut.url : 'https://' + shortcut.url;
@@ -1049,7 +1110,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
             <div className="browser-panel-heading"><div><h2>Scene content</h2><p>Edit the selected browser screen</p></div></div>
             <div className="browser-form-field"><label>SCENE TITLE</label><input value={scene.title} onChange={event => updateScene(current => ({ ...current, title: event.target.value }))}/></div>
             <div className="browser-form-field"><label>SCENE DURATION · {(scene.durationMs/1000).toFixed(1)}s</label><input type="range" min={scrollBehavior?.enabled ? scrollBehavior.durationMs : 500} max="30000" step="500" value={scene.durationMs} onChange={event => updateScene(current => ({ ...current, durationMs: Number(event.target.value) }))}/></div>
-            {(scene.type === 'search-results' || scene.type === 'image-search') && scrollBehavior && <section className="browser-content-section browser-scroll-settings">
+            {(scene.type === 'search-results' || scene.type === 'image-search' || scene.type === 'website') && scrollBehavior && <section className="browser-content-section browser-scroll-settings">
               <div className="browser-content-section-head"><div><b>AUTOMATED SCROLL</b><small>Control how long the page scrolls during Preview</small></div></div>
               <label className="browser-toggle"><input type="checkbox" checked={scrollBehavior.enabled} onChange={event => updateScrollBehavior({ enabled: event.target.checked })}/> Enable automatic scrolling</label>
               <div className="browser-form-field"><label>SCROLL DURATION · {(scrollBehavior.durationMs/1000).toFixed(0)}s</label><input type="range" min="1000" max="30000" step="1000" value={scrollBehavior.durationMs} disabled={!scrollBehavior.enabled} onChange={event => updateScrollBehavior({ durationMs: Number(event.target.value) })}/><small>Scrolling runs for the full selected duration. If the page reaches its end first, it stays at the bottom until the duration finishes.</small></div>
@@ -1132,6 +1193,12 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 </div>)}
               </section>
             </>}
+            {activeContent?.type === 'website' && <WebsiteSceneEditor
+              value={activeContent}
+              resolveImageSource={resolveImageSource}
+              onUpload={uploadBrowserImage}
+              onChange={websiteContent => updateScene(current => current.content.type === 'website' ? { ...current, content: websiteContent } : current)}
+            />}
             {activeContent?.type === 'image-preview' && <>
               <section className="browser-content-section">
                 <div className="browser-content-section-head"><div><b>FEATURED IMAGE</b><small>Selected image and original source details</small></div></div>
@@ -1244,7 +1311,14 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
               }}>
               <div className="chrome-topbar">
                 <button aria-label="Home" onClick={() => { const home = project.scenes.find(item => item.type === 'new-tab'); if (home) showSceneInPreview(home.id); }}><Home size={20}/></button>
-                {scene.type === 'image-preview' && activeContent?.type === 'image-preview' ? <>
+                {scene.type === 'website' && activeContent?.type === 'website' ? <>
+                  <div className="website-browser-navigation">
+                    <button type="button" aria-label="Back" disabled={pageHistory.tabId !== project.config.activeTabId || pageHistory.index <= 0} onClick={() => navigatePageHistory(-1)}><ArrowLeft size={15}/></button>
+                    <button type="button" aria-label="Forward" disabled={pageHistory.tabId !== project.config.activeTabId || pageHistory.index >= pageHistory.sceneIds.length - 1} onClick={() => navigatePageHistory(1)}><ArrowRight size={15}/></button>
+                    <button type="button" aria-label="Reload" onClick={reloadWebsitePage}><RotateCw size={14}/></button>
+                  </div>
+                  <div className="chrome-address-chip website-address-chip"><Globe size={13}/><span>{activeContent.url || 'example.com'}</span></div>
+                </> : scene.type === 'image-preview' && activeContent?.type === 'image-preview' ? <>
                   <div className="chrome-address-chip"><Globe size={13}/><span>google.com/search?tbm=isch&amp;q={activeContent.query}</span></div>
                   <button aria-label="New tab" onClick={()=>createBrowserTab('new-tab')}><Plus size={20}/></button>
                 </> : <>
@@ -1361,7 +1435,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                   {activeContent.relatedImages.length===0 && <div className="chrome-image-empty">No related images have been added to this search.</div>}
                   {visibleRelatedImageCount<activeContent.relatedImages.length && <div className="chrome-image-grid-sentinel" ref={relatedImagesSentinelRef}>Loading more related images…</div>}
                 </section>
-              </div> : scene.type === 'incognito' && activeContent?.type === 'incognito' ? <div className="chrome-incognito-scene"><div className="chrome-incognito-icon"><EyeOff size={35}/></div><h2>{activeContent.heading}</h2><p>{activeContent.description}</p><div className="chrome-incognito-details">{activeContent.details.map((detail,index) => <div key={index}><b>{index + 1}</b><span>{detail}</span></div>)}</div><button onClick={() => { const home = project.scenes.find(item => item.type === 'new-tab'); if (home) showSceneInPreview(home.id); }}>Back to New Tab</button></div> : <div className="chrome-placeholder-scene"><Globe size={28}/><h3>{scene.title}</h3><p>This browser scene is ready for content and interaction design in the next implementation stage.</p></div>)}
+              </div> : scene.type === 'website' && activeContent?.type === 'website' ? <WebsiteScenePreview key={scene.id + '-' + pageReloadKey} content={activeContent} resolveImageSource={resolveImageSource} onNavigate={navigateWebsite} onToast={setToast}/> : scene.type === 'incognito' && activeContent?.type === 'incognito' ? <div className="chrome-incognito-scene"><div className="chrome-incognito-icon"><EyeOff size={35}/></div><h2>{activeContent.heading}</h2><p>{activeContent.description}</p><div className="chrome-incognito-details">{activeContent.details.map((detail,index) => <div key={index}><b>{index + 1}</b><span>{detail}</span></div>)}</div><button onClick={() => { const home = project.scenes.find(item => item.type === 'new-tab'); if (home) showSceneInPreview(home.id); }}>Back to New Tab</button></div> : <div className="chrome-placeholder-scene"><Globe size={28}/><h3>{scene.title}</h3><p>This browser scene is ready for content and interaction design in the next implementation stage.</p></div>)}
 
               {tabSwitcherOpen && <div className="chrome-tab-switcher" role="dialog" aria-label="Open tabs">
                 <header><b>{project.config.tabs.length} tabs</b><button aria-label="Close tab switcher" onClick={() => setTabSwitcherOpen(false)}><X size={18}/></button></header>
