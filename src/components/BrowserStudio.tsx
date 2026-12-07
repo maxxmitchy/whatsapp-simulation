@@ -389,8 +389,6 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const liveAutocompleteSuggestions = scene?.content.type === 'live-search-autocomplete'
     ? getAutocompleteSuggestions(scene.content.suggestions, project?.config.searchSuggestions ?? [])
     : [];
-  const hasConfiguredAutocompleteSuggestions = scene?.content.type === 'live-search-autocomplete'
-    && [...scene.content.suggestions, ...(project?.config.searchSuggestions ?? [])].some(item => item.trim());
   useEffect(() => {
     const activeTabId = project?.config.activeTabId;
     if (!activeTabId || !scene) return;
