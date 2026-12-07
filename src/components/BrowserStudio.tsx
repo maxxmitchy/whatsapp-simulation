@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, Bookmark, Camera, ChevronDown, CircleHelp, Clock3, Download, EllipsisVertical, EyeOff, Globe, GripVertical, Grid2X2, Home, List, LoaderCircle, Menu, Mic, MoreVertical, Plus, RotateCw, Search, Settings, Share2, Sparkles, Star, Trash2, Video, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, Bookmark, Camera, ChevronDown, CircleHelp, Clock3, Download, EllipsisVertical, EyeOff, Globe, GripVertical, Grid2X2, Home, List, LoaderCircle, Menu, Mic, MoreVertical, Plus, RotateCw, Search, Settings, Share2, Sparkles, Star, Trash2, Video, Package, X } from 'lucide-react';
 import {
   BROWSER_PROJECTS_KEY,
   BrowserProjectSchema,
@@ -2412,17 +2412,17 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                   {section.type==='people-also-ask'&&section.items.map((item,index)=><details key={index}><summary>{item.question||'Question'}</summary><p>{item.answer||''}</p></details>)}
                   {section.type==='images'&&<>
                     <div className="chrome-serp-image-grid">{section.items.slice(0,4).map((item,index)=><article key={index}>
-                      <button type="button" onClick={()=>openImageSearchScene(section.items)} aria-label={'Open image results for '+(item.title||'image')}>{item.image && resolveImageSource(item.image) ? <img src={resolveImageSource(item.image)} alt={item.title||''}/> : <div className="chrome-serp-placeholder-image"><Camera size={22}/></div>}</button>
+                      <button type="button" onClick={()=>openImageSearchScene(section.items)} aria-label={'Open image results for '+(item.title||'image')}>{item.image && resolveImageSource(item.image) ? <img src={resolveImageSource(item.image)} alt={item.title||''}/> : <div className="chrome-serp-placeholder-image"><Camera size={22}/><span>Image preview not supplied</span></div>}</button>
                       <b>{item.title||'Image result'}</b><small>{item.source||''}</small>
                     </article>)}</div>
                     <button className="chrome-serp-more" onClick={()=>openImageSearchScene(section.items)}>More images <ArrowRight size={14}/></button>
                   </>}
                   {section.type==='videos'&&<>
-                    <div className="chrome-serp-carousel">{section.items.map((item,index)=><article key={index}>{item.thumbnail && resolveImageSource(item.thumbnail) ? <img src={resolveImageSource(item.thumbnail)} alt={item.title||''}/>:<div className="chrome-serp-placeholder-image"><Globe size={22}/></div>}<b>{item.title||'Video result'}</b><small>{item.source||'Video'} · {item.duration||'0:30'}</small></article>)}</div>
+                    <div className="chrome-serp-carousel">{section.items.map((item,index)=><article key={index}>{item.thumbnail && resolveImageSource(item.thumbnail) ? <img src={resolveImageSource(item.thumbnail)} alt={item.title||''}/>:<div className="chrome-serp-placeholder-image"><Video size={22}/><span>Video preview not supplied</span></div>}<b>{item.title||'Video result'}</b><small>{item.source||'Video'} · {item.duration||'0:30'}</small></article>)}</div>
                     <button className="chrome-serp-more" onClick={()=>{setTab('content');setToast('Edit the Short videos module in the Content panel.')}}>More short videos <ArrowRight size={14}/></button>
                   </>}
                   {section.type==='related-searches'&&<div className="chrome-serp-related">{section.items.map((item,index)=><div key={index}><Search size={15}/><span>{item.query||item.title||'Related search'}</span><ArrowUpLeft size={15}/></div>)}</div>}
-                  {section.type==='products'&&<div className="chrome-serp-carousel">{section.items.map((item,index)=><article key={index}>{item.image && resolveImageSource(item.image) ? <img src={resolveImageSource(item.image)} alt={item.title||''}/>:<div className="chrome-serp-placeholder-image"><Globe size={22}/></div>}<b>{item.title||'Product result'}</b><small>{item.price||''} {item.source||''}</small></article>)}</div>}
+                  {section.type==='products'&&<div className="chrome-serp-carousel">{section.items.map((item,index)=><article key={index}>{item.image && resolveImageSource(item.image) ? <img src={resolveImageSource(item.image)} alt={item.title||''}/>:<div className="chrome-serp-placeholder-image"><Package size={22}/><span>Product image not supplied</span></div>}<b>{item.title||'Product result'}</b><small>{item.price||''} {item.source||''}</small></article>)}</div>}
                   {section.type==='featured-snippet'&&section.items.map((item,index)=><div className="chrome-serp-featured" key={index}><b>{item.heading||''}</b><p>{item.text||''}</p></div>)}
                   {section.type==='knowledge-panel'&&section.items.map((item,index)=><div className="chrome-serp-knowledge" key={index}>{item.image && resolveImageSource(item.image) && <img src={resolveImageSource(item.image)} alt=""/>}<b>{item.heading||''}</b><p>{item.description||''}</p></div>)}
                 </section>{section.type==='images' && previewContent.sections.find(item=>item.enabled&&item.type==='images')?.id===section.id && organicResults}</div>)}
