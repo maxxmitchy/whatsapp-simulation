@@ -17,6 +17,12 @@ test('defaults legacy or empty export settings without requiring an advert', () 
   assert.equal(settings.composition.layoutMode, 'single-frame');
 });
 
+test('accepts the native 9:20 phone screen export ratio', () => {
+  const settings = exportProjectSettingsSchema.parse({ ratio: '9:20' });
+  assert.equal(settings.ratio, '9:20');
+  assert.deepEqual(DEFAULT_EXPORT_PROJECT_SETTINGS.ratio, '9:16');
+});
+
 test('merges export-setting edits without mutating the previous project settings', () => {
   const before = DEFAULT_EXPORT_PROJECT_SETTINGS;
   const next = mergeExportProjectSettings(before, {
