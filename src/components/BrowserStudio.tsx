@@ -240,6 +240,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const organicResultsSentinelRef = useRef<HTMLDivElement>(null);
   const relatedImagesSentinelRef = useRef<HTMLDivElement>(null);
   const previewScrollContainerRef = useRef<HTMLDivElement>(null);
+  const previewDragRef = useRef<{ pointerId: number; startY: number; startScrollTop: number; scroller: HTMLElement } | null>(null);
   const scrollElapsedRef = useRef(0);
   const pendingImageSearchRestoreRef = useRef<{ sceneId: string; scrollTop: number; visibleCount: number } | null>(null);
   const preserveImageSearchPositionRef = useRef(false);
@@ -1177,7 +1178,34 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         <div className="browser-preview-area">
           <div className="browser-preview-toolbar"><span>LIVE PREVIEW</span><span>{project.config.device === 'mobile' ? 'Mobile · 9:16' : 'Desktop · 16:9'}</span></div>
           <div className={project.config.device === 'mobile' ? 'browser-device-frame mobile' : 'browser-device-frame desktop'}>
-            <div className={isDark ? 'chrome-screen dark' : 'chrome-screen'} ref={previewScrollContainerRef}>
+            <div className={isDark ? 'chrome-screen dark' : 'chrome-screen'} ref={previewScrollContainerRef}
+              onPointerDown={event => {
+                if (event.pointerType !== 'mouse' || event.button !== 0) return;
+                const target = event.target;
+                if (!(target instanceof HTMLElement)) return;
+                if (target.closest('button,a,input,textarea,select,summary,[role="button"]')) return;
+                const nestedScroller = target.closest<HTMLElement>('.chrome-image-search,.chrome-image-preview');
+                const scroller = nestedScroller ?? event.currentTarget;
+                previewDragRef.current = {
+                  pointerId: event.pointerId,
+                  startY: event.clientY,
+                  startScrollTop: scroller.scrollTop,
+                  scroller,
+                };
+                event.currentTarget.setPointerCapture(event.pointerId);
+                event.preventDefault();
+              }}
+              onPointerMove={event => {
+                const drag = previewDragRef.current;
+                if (!drag || drag.pointerId !== event.pointerId) return;
+                const distance = drag.startY - event.clientY;
+                if (Math.abs(distance) > 2) drag.scroller.scrollTop = drag.startScrollTop + distance;
+              }}
+              onPointerUp={event => {
+                if (previewDragRef.current?.pointerId === event.pointerId) previewDragRef.current = null;
+              }}
+              onPointerCancel={() => { previewDragRef.current = null; }}
+              onLostPointerCapture={() => { previewDragRef.current = null; }}>
               <div className="chrome-topbar">
                 <button aria-label="Home" onClick={() => { const home = project.scenes.find(item => item.type === 'new-tab'); if (home) showSceneInPreview(home.id); }}><Home size={20}/></button>
                 {scene.type === 'image-preview' && activeContent?.type === 'image-preview' ? <>
