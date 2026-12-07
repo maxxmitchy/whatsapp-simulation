@@ -61,7 +61,7 @@ const exportProjectSettingsObjectSchema = z.object({
   resolution: z.enum(['1080p', '1440p', '4k']).default('1080p'),
   imageFormat: z.enum(['png', 'jpeg']).default('png'),
   jpegQuality: z.number().int().min(70).max(100).default(90),
-  videoBitrateMbps: z.union([z.literal(8), z.literal(12), z.literal(20), z.literal(30)]).default(12),
+  videoBitrateMbps: z.union([z.literal(8), z.literal(12), z.literal(20), z.literal(30)]).default(DEFAULT_EXPORT_PROJECT_SETTINGS.videoBitrateMbps),
   composition: exportCompositionSchema,
   advertAsset: exportAdvertAssetReferenceSchema.nullable().default(null),
 });
