@@ -1607,19 +1607,26 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         && !advertAssetPreview
         && exportSettings.composition.layoutMode === 'single-frame'
       ) {
+        let chromiumWebm: Blob | null = null;
         try {
           setVideoExportStatus('Rendering with dedicated Chromium…');
-          const webmBlob = await renderBrowserProjectWithChromium(project, exportSettings, firebaseSession);
-          let finalBlob = webmBlob;
+          chromiumWebm = await renderBrowserProjectWithChromium(project, exportSettings, firebaseSession);
+        } catch (rendererError) {
+          chromiumFallbackReason = rendererError instanceof Error ? rendererError.message : 'Dedicated Chromium is unavailable.';
+          setVideoExportStatus('Dedicated Chromium unavailable · switching to browser capture…');
+        }
+
+        if (chromiumWebm) {
+          let finalBlob = chromiumWebm;
           let extension = 'webm';
           if (format === 'mp4') {
             setVideoExportStatus('Converting Chromium recording to MP4…');
             try {
-              finalBlob = await convertWebmToMp4(webmBlob, firebaseSession, exportSettings.videoBitrateMbps);
+              finalBlob = await convertWebmToMp4(chromiumWebm, firebaseSession, exportSettings.videoBitrateMbps);
               extension = 'mp4';
             } catch (conversionError) {
               const webmFilename = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-simulation-' + exportSettings.resolution + '.webm';
-              downloadBlob(webmBlob, webmFilename);
+              downloadBlob(chromiumWebm, webmFilename);
               const detail = conversionError instanceof Error ? conversionError.message : 'MP4 conversion failed.';
               throw new Error(detail + ' Your WebM recording has been downloaded as a fallback.');
             }
@@ -1630,9 +1637,6 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           setVideoExportStatus('Export complete');
           setToast('Dedicated Chromium video exported · ' + orderedScenes.length + ' scenes · ' + dimensions.width + ' × ' + dimensions.height);
           return;
-        } catch (rendererError) {
-          chromiumFallbackReason = rendererError instanceof Error ? rendererError.message : 'Dedicated Chromium is unavailable.';
-          setVideoExportStatus('Dedicated Chromium unavailable · switching to browser capture…');
         }
       }
 
