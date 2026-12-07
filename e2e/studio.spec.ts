@@ -65,6 +65,25 @@ test('exports the current Chrome scene as a composed social canvas PNG', async (
   expect(download.suggestedFilename()).toMatch(/\.png$/);
 });
 
+test('exports Browser Studio scenes as high-resolution JPEG with safe-area guidance', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
+  await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Export', exact: true }).click();
+
+  await page.getByLabel('Export canvas ratio').selectOption('9:16');
+  await page.getByLabel('Export resolution').selectOption('1440p');
+  await page.getByLabel('Still image format').selectOption('jpeg');
+  await page.getByLabel('JPEG quality').fill('85');
+  await page.getByLabel('Social safe area').selectOption('instagram-reels');
+  await expect(page.getByText('2,560 × 1,440 pixels')).toHaveCount(0);
+  await expect(page.locator('.export-compose-safe-area')).toBeVisible();
+
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export scene JPEG' }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\.jpg$/);
+});
+
 test('creates a conversation, edits a message and restores the project after reload', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Bring your conversations to life.' })).toBeVisible();
