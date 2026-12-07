@@ -2012,7 +2012,8 @@ test('edits Chrome New Tab shortcuts and Discover cards in the live preview', as
   await page.getByRole('textbox', { name: 'Discover publisher 2' }).fill('Careflux Health');
   await page.getByRole('textbox', { name: 'Discover title 2' }).fill('A new health update');
   await page.getByRole('textbox', { name: 'Discover description 2' }).fill('The latest update from Careflux.');
-  await page.locator('.browser-image-upload-field input[type="file"]').nth(1).setInputFiles({ name: 'discover-story.png', mimeType: 'image/png', buffer: imageBuffer });
+  const discoverStoryEditor = page.locator('.browser-edit-item').filter({ has: page.getByRole('textbox', { name: 'Discover publisher 2' }) });
+  await discoverStoryEditor.locator('.browser-image-upload-field input[type="file"]').setInputFiles({ name: 'discover-story.png', mimeType: 'image/png', buffer: imageBuffer });
   await expect(page.locator('.chrome-discover-feed .chrome-discover-thumbnail')).toHaveCount(1);
   await expect(page.locator('.chrome-discover-feed')).toContainText('A new health update');
   await expect(page.locator('.chrome-discover-feed')).toContainText('Careflux Health');
