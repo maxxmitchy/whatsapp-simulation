@@ -216,6 +216,8 @@ export const BrowserSceneSchema = z.object({
   type: sceneTypeSchema,
   title: z.string().trim().min(1).max(120),
   durationMs: z.number().int().min(500).max(120_000).default(4_000),
+  menuBackgroundSceneId: z.string().trim().min(1).max(80).optional(),
+  menuSequenceId: z.string().trim().min(1).max(80).optional(),
   scrollBehavior: z.object({
     enabled: z.boolean().default(false),
     durationMs: z.number().int().min(1_000).max(30_000).default(10_000),
@@ -290,6 +292,42 @@ export const BrowserProjectSchema = z.object({
 export type BrowserProject = z.infer<typeof BrowserProjectSchema>;
 export type BrowserScene = z.infer<typeof BrowserSceneSchema>;
 export type BrowserAction = z.infer<typeof BrowserActionSchema>;
+
+export function createChromeMenuSequence(
+  original: BrowserScene,
+  createId: () => string,
+): { menuScene: BrowserScene; returnScene: BrowserScene; sequenceId: string } {
+  const sequenceId = createId();
+  const menuScene: BrowserScene = {
+    id: createId(),
+    type: 'browser-menu',
+    title: 'Chrome Menu',
+    durationMs: 2_500,
+    actions: [],
+    menuBackgroundSceneId: original.id,
+    menuSequenceId: sequenceId,
+    content: {
+      type: 'browser-menu',
+      items: [
+        ['new-tab', 'New tab'], ['incognito', 'New Incognito tab'], ['tab-group', 'Add tab to new group'],
+        ['history', 'History'], ['clear', 'Delete browsing data'], ['downloads', 'Downloads'],
+        ['bookmarks', 'Bookmarks'], ['recent', 'Recent tabs'], ['gemini', 'Ask Gemini'],
+        ['settings', 'Settings'], ['customise', 'Customise new tab page'], ['help', 'Help and feedback'],
+        ['default', 'Make Chrome default'],
+      ].map(([id, label]) => ({
+        id, label, enabled: true,
+        separatorAfter: ['tab-group', 'clear', 'recent', 'gemini', 'help'].includes(id),
+      })),
+    },
+  };
+  const returnScene: BrowserScene = {
+    ...structuredClone(original),
+    id: createId(),
+    title: original.title + ' (After Chrome Menu)',
+    menuSequenceId: sequenceId,
+  };
+  return { menuScene, returnScene, sequenceId };
+}
 
 export const BROWSER_PROJECTS_KEY = 'conversation-studio.browser-projects.v1';
 
