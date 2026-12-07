@@ -2153,8 +2153,8 @@ export default function App() {
       <footer className="app-footer"><span>© {new Date().getFullYear()} Conversation Studio</span></footer>
     </main>
     <input ref={importRef} type="file" accept="application/json,.json" hidden onChange={event => importProject(event.target.files?.[0])}/>
-    <input ref={imageInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={event => { void uploadSelectedImage(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
-     <input ref={messageImageInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={event => { void replaceSelectedImage(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
+    <input ref={imageInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml,.svg" hidden onChange={event => { void uploadSelectedImage(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
+     <input ref={messageImageInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml,.svg" hidden onChange={event => { void replaceSelectedImage(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
     <input ref={videoInputRef} type="file" accept="video/mp4,video/webm,video/quicktime" hidden onChange={event => { void uploadSelectedVideo(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
     <input ref={backgroundVideoInputRef} type="file" accept="video/mp4,video/webm,video/quicktime" hidden onChange={event => { void uploadSelectedBackgroundVideo(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
     <input ref={audioInputRef} type="file" accept="audio/webm,audio/ogg,audio/mp4,audio/mpeg,audio/wav,audio/aac" hidden onChange={event => { void uploadSelectedAudio(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
