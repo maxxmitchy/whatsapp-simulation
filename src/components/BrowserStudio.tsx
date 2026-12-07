@@ -35,6 +35,7 @@ function GoogleWordmark({ doodle = false }: { doodle?: boolean }) {
 type ImageSearchContent = Extract<BrowserScene['content'], { type: 'image-search' }>;
 type ImageSearchProduct = ImageSearchContent['sponsoredProducts'][number];
 type ImageSearchResult = ImageSearchContent['images'][number];
+type ImagePreviewContent = Extract<BrowserScene['content'], { type: 'image-preview' }>;
 
 function ImageUploadField({ label, value, previewUrl, onChange, onUpload }: {
   label: string;
@@ -110,6 +111,19 @@ function newScene(type: BrowserScene['type'], title: string): BrowserScene {
   if (type === 'live-search-autocomplete') return { ...base, type, title: 'Live Search Autocomplete', content: { type, query: '', suggestions: [] } };
   if (type === 'search-home') return { ...base, type, content: { type, query: '', suggestions: ['weather today', 'latest technology news', 'population of South Korea'] } };
   if (type === 'image-search') return { ...base, type, title: title || 'Google Images', content: { type, query: '', sponsoredProducts: [], images: [] } };
+  if (type === 'image-preview') return {
+    ...base,
+    type,
+    title: title || 'Image preview',
+    content: {
+      type,
+      query: '',
+      originSceneId: '',
+      returnScrollTop: 0,
+      featured: { id: uid(), title: 'Image result', source: '', url: '', saved: false },
+      relatedImages: [],
+    },
+  };
   if (type === 'incognito') return { ...base, type, content: { type, heading: "You've gone incognito", description: 'Now you can browse privately on this device. Other people who use this device will not see your activity.', details: ['Chrome will not save your browsing history, cookies and site data, or information entered in forms.', 'Your activity might still be visible to websites you visit, your employer or school, or your internet service provider.'] } };
   if (type === 'search-results') return { ...base, type, content: { type, query: 'magnesium glycinate', activeCategory: 'All', aiOverview: { enabled: false, answer: 'Magnesium glycinate is a form of magnesium commonly used to support magnesium intake. Individual benefits and responses vary.', expanded: false, sources: [{ name: 'Healthline', url: 'https://www.healthline.com/' }] }, results: [{ id: uid(), siteName: 'Healthline', url: 'https://www.healthline.com/nutrition/magnesium-glycinate', title: 'Magnesium Glycinate: Benefits, Side Effects, Uses, and More', snippet: 'Learn about magnesium glycinate, its potential uses, side effects and what to consider.', sponsored: false }], sections: [
     { id: uid(), type: 'people-also-ask', enabled: true, title: 'People also ask', items: [{ question: 'What is magnesium glycinate used to treat?', answer: 'Magnesium glycinate is a magnesium supplement.' }, { question: 'What happens if you take magnesium glycinate every day?', answer: 'Follow the product label and advice from a qualified healthcare professional.' }, { question: 'What are the signs of lacking magnesium?', answer: 'Symptoms can vary and should be assessed in context.' }, { question: 'What to avoid when taking magnesium glycinate?', answer: 'Check for possible interactions and follow professional advice.' }] },
@@ -218,13 +232,16 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const [syncState, setSyncState] = useState<'local' | 'syncing' | 'saved' | 'error'>('local');
   const [cloudSyncBlocked, setCloudSyncBlocked] = useState(false);
   const [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
-  const [imageViewerId, setImageViewerId] = useState<string | null>(null);
   const [visibleImageCount, setVisibleImageCount] = useState(8);
   const [visibleOrganicResultCount, setVisibleOrganicResultCount] = useState(8);
+  const [visibleRelatedImageCount, setVisibleRelatedImageCount] = useState(8);
   const imageGridSentinelRef = useRef<HTMLDivElement>(null);
   const organicResultsSentinelRef = useRef<HTMLDivElement>(null);
+  const relatedImagesSentinelRef = useRef<HTMLDivElement>(null);
   const previewScrollContainerRef = useRef<HTMLDivElement>(null);
   const scrollElapsedRef = useRef(0);
+  const pendingImageSearchRestoreRef = useRef<{ sceneId: string; scrollTop: number; visibleCount: number } | null>(null);
+  const preserveImageSearchPositionRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -335,7 +352,6 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const project = projects.find(item => item.id === projectId);
   const scene = project?.scenes.find(item => item.id === activeSceneId) ?? project?.scenes[0];
   const scrollBehavior = scene ? getSceneScrollBehavior(scene) : null;
-  const selectedImage = scene?.content.type === 'image-search' ? scene.content.images.find(item => item.id === imageViewerId) : undefined;
   const resolveImageSource = (value?: string) => value?.startsWith('users/') ? assetUrls[value] ?? '' : value ?? '';
   const uploadBrowserImage = async (file: File): Promise<string> => {
     if (!file.type.startsWith('image/')) throw new Error('Choose an image file.');
@@ -369,10 +385,27 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   }, [projects, firebaseSession, assetUrls]);
 
   useEffect(() => {
-    setImageViewerId(null);
-    setVisibleImageCount(8);
     setVisibleOrganicResultCount(8);
+    setVisibleRelatedImageCount(8);
     scrollElapsedRef.current = 0;
+
+    const pendingRestore = pendingImageSearchRestoreRef.current;
+    if (scene?.id && pendingRestore?.sceneId === scene.id) {
+      setVisibleImageCount(pendingRestore.visibleCount);
+      const frame = window.requestAnimationFrame(() => {
+        const imageScroller = previewScrollContainerRef.current?.querySelector<HTMLElement>('.chrome-image-search');
+        if (imageScroller) imageScroller.scrollTop = pendingRestore.scrollTop;
+        pendingImageSearchRestoreRef.current = null;
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
+
+    if (preserveImageSearchPositionRef.current) {
+      preserveImageSearchPositionRef.current = false;
+      return;
+    }
+
+    setVisibleImageCount(8);
     if (previewScrollContainerRef.current) {
       previewScrollContainerRef.current.scrollTop = 0;
       const imageScroller = previewScrollContainerRef.current.querySelector<HTMLElement>('.chrome-image-search');
@@ -394,6 +427,21 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     observer.observe(sentinel);
     return () => observer.disconnect();
   }, [scene?.id, scene?.content.type === 'image-search' ? scene.content.images.length : 0, visibleImageCount, scrollBehavior?.onEnd]);
+
+  useEffect(() => {
+    if (scene?.content.type !== 'image-preview' || visibleRelatedImageCount >= scene.content.relatedImages.length) return;
+    const sentinel = relatedImagesSentinelRef.current;
+    const pageScroller = sentinel?.closest('.chrome-image-preview');
+    if (!sentinel || !pageScroller || typeof IntersectionObserver === 'undefined') return;
+    const totalImages = scene.content.relatedImages.length;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setVisibleRelatedImageCount(current => Math.min(current + 8, totalImages));
+      }
+    }, { root: pageScroller, rootMargin: '320px 0px' });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [scene?.id, scene?.content.type === 'image-preview' ? scene.content.relatedImages.length : 0, visibleRelatedImageCount]);
 
   useEffect(() => {
     if (scene?.content.type !== 'search-results' || scrollBehavior?.onEnd !== 'load-more' || visibleOrganicResultCount >= scene.content.results.length) return;
@@ -496,6 +544,120 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const updateImageSearchResult = (imageId: string, patch: Partial<ImageSearchResult>) => updateScene(current => current.content.type === 'image-search'
     ? { ...current, content: { ...current.content, images: current.content.images.map(item => item.id === imageId ? { ...item, ...patch } : item) } }
     : current);
+  const updateImagePreviewImage = (imageId: string, patch: Partial<ImageSearchResult>) => {
+    if (scene?.content.type !== 'image-preview') return;
+    const originSceneId = scene.content.originSceneId;
+    updateProject(current => ({
+      ...current,
+      updatedAt: new Date().toISOString(),
+      scenes: current.scenes.map(item => {
+        if (item.id === scene.id && item.content.type === 'image-preview') {
+          const content = item.content;
+          return {
+            ...item,
+            content: {
+              ...content,
+              featured: content.featured.id === imageId ? { ...content.featured, ...patch } : content.featured,
+              relatedImages: content.relatedImages.map(image => image.id === imageId ? { ...image, ...patch } : image),
+            },
+          };
+        }
+        if (item.id === originSceneId && item.content.type === 'image-search') {
+          return {
+            ...item,
+            content: {
+              ...item.content,
+              images: item.content.images.map(image => image.id === imageId ? { ...image, ...patch } : image),
+            },
+          };
+        }
+        return item;
+      }),
+    }));
+  };
+  const openImagePreview = (image: ImageSearchResult) => {
+    if (!scene || !project) return;
+
+    if (scene.content.type === 'image-preview') {
+      const current = scene.content;
+      if (current.featured.id === image.id) return;
+      const relatedImages = current.relatedImages.filter(item => item.id !== image.id);
+      relatedImages.push(current.featured);
+      updateScene(item => item.content.type === 'image-preview'
+        ? { ...item, title: image.title || 'Image preview', content: { ...item.content, featured: image, relatedImages } }
+        : item);
+      setVisibleRelatedImageCount(8);
+      const page = previewScrollContainerRef.current?.querySelector<HTMLElement>('.chrome-image-preview');
+      if (page) page.scrollTop = 0;
+      return;
+    }
+
+    if (scene.content.type !== 'image-search') return;
+    const returnScrollTop = previewScrollContainerRef.current?.querySelector<HTMLElement>('.chrome-image-search')?.scrollTop ?? 0;
+    const relatedImages = scene.content.images.filter(item => item.id !== image.id);
+    const content: ImagePreviewContent = {
+      type: 'image-preview',
+      query: scene.content.query,
+      originSceneId: scene.id,
+      returnScrollTop,
+      featured: image,
+      relatedImages,
+    };
+    const existing = project.scenes.find(item => item.type === 'image-preview' && item.content.type === 'image-preview' && item.content.originSceneId === scene.id);
+    preserveImageSearchPositionRef.current = true;
+    if (existing) {
+      updateProject(current => ({
+        ...current,
+        updatedAt: new Date().toISOString(),
+        scenes: current.scenes.map(item => item.id === existing.id
+          ? { ...item, title: image.title || 'Image preview', content }
+          : item),
+      }));
+      showSceneInPreview(existing.id);
+      setVisibleRelatedImageCount(8);
+      return;
+    }
+    if (project.scenes.length >= 50) {
+      preserveImageSearchPositionRef.current = false;
+      setToast('This project has reached its 50-scene limit. Remove an unused scene before opening an image preview.');
+      return;
+    }
+    const next = newScene('image-preview', image.title || 'Image preview');
+    next.content = content;
+    navigateActiveTab(next);
+    setVisibleRelatedImageCount(8);
+  };
+  const closeImagePreview = () => {
+    if (scene?.content.type !== 'image-preview') return;
+    pendingImageSearchRestoreRef.current = {
+      sceneId: scene.content.originSceneId,
+      scrollTop: scene.content.returnScrollTop,
+      visibleCount: visibleImageCount,
+    };
+    showSceneInPreview(scene.content.originSceneId);
+  };
+  const shareImagePreview = async (image: ImageSearchResult) => {
+    const shareUrl = image.url || image.image || window.location.href;
+    const shareData = { title: image.title || 'Image', text: image.source ? image.title + ' · ' + image.source : image.title, url: shareUrl };
+    if (navigator.share) {
+      try {
+        await navigator.share(shareData);
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === 'AbortError')) setToast('Could not open the share sheet.');
+      }
+      return;
+    }
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        setToast('Image link copied to clipboard.');
+      } catch {
+        setToast('Sharing is not available in this browser.');
+      }
+      return;
+    }
+    setToast('Sharing is not available in this browser.');
+  };
   const moveImageSearchItem = (collection: 'images' | 'sponsoredProducts', itemId: string, direction: -1 | 1) => updateScene(current => {
     if (current.content.type !== 'image-search') return current;
     if (collection === 'images') {
@@ -604,6 +766,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         source: item.source || '',
         url: item.url || item.link || '',
         image: item.image || undefined,
+        favicon: item.favicon || undefined,
         saved: false,
       }));
       next.content.sponsoredProducts = productItems.slice(0, 50).map(item => ({
@@ -730,10 +893,11 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   };
   const removeScene = (sceneId: string) => {
     if (project.scenes.length <= 1) { setToast('A simulation must keep at least one scene.'); return; }
-    const remaining = project.scenes.filter(item => item.id !== sceneId);
+    const removedIds = new Set([sceneId, ...project.scenes.filter(item => item.content.type === 'image-preview' && item.content.originSceneId === sceneId).map(item => item.id)]);
+    const remaining = project.scenes.filter(item => !removedIds.has(item.id));
     const fallback = remaining[Math.max(0, project.scenes.findIndex(item => item.id === sceneId) - 1)] ?? remaining[0];
-    const deletingActive = activeSceneId === sceneId;
-    updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), scenes: current.scenes.filter(item => item.id !== sceneId).map(item => ({ ...item, actions: item.actions.filter(action => action.type !== 'navigate' || action.destinationSceneId !== sceneId) })), config: { ...current.config, tabs: current.config.tabs.map(item => item.sceneId === sceneId ? { ...item, sceneId: fallback.id, title: fallback.title } : item) } }));
+    const deletingActive = removedIds.has(activeSceneId);
+    updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), scenes: current.scenes.filter(item => !removedIds.has(item.id)).map(item => ({ ...item, actions: item.actions.filter(action => action.type !== 'navigate' || !removedIds.has(action.destinationSceneId)) })), config: { ...current.config, tabs: current.config.tabs.map(item => removedIds.has(item.sceneId) ? { ...item, sceneId: fallback.id, title: fallback.title } : item) } }));
     if (deletingActive) { setActiveSceneId(fallback.id); setPlaying(false); setSceneProgress(0); setChromePage(null); setChromeSearchOpen(false); }
     setToast('Scene deleted.');
   };
@@ -938,11 +1102,27 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 {activeContent.images.map((item,index)=><div className="browser-edit-item" key={item.id}>
                   <div className="browser-edit-item-head"><b>Image {index+1}</b><div className="browser-edit-item-actions"><button className="browser-order-button" disabled={index===0} onClick={()=>moveImageSearchItem('images',item.id,-1)}><ArrowUp size={12}/></button><button className="browser-order-button" disabled={index===activeContent.images.length-1} onClick={()=>moveImageSearchItem('images',item.id,1)}><ArrowDown size={12}/></button><button className="browser-remove-button" onClick={()=>updateScene(current=>current.content.type==='image-search'?({...current,content:{...current.content,images:current.content.images.filter(image=>image.id!==item.id)}}):current)}><Trash2 size={13}/></button></div></div>
                   <ImageUploadField label="IMAGE FILE" value={item.image} previewUrl={resolveImageSource(item.image)} onUpload={uploadBrowserImage} onChange={value=>updateImageSearchResult(item.id,{image:value})}/>
+                  <ImageUploadField label="WEBSITE FAVICON (OPTIONAL)" value={item.favicon} previewUrl={resolveImageSource(item.favicon)} onUpload={uploadBrowserImage} onChange={value=>updateImageSearchResult(item.id,{favicon:value})}/>
                   <div className="browser-form-field"><label>IMAGE TITLE / CAPTION</label><input value={item.title} onChange={event=>updateImageSearchResult(item.id,{title:event.target.value})}/></div>
                   <div className="browser-form-field"><label>SOURCE / WEBSITE</label><input value={item.source} onChange={event=>updateImageSearchResult(item.id,{source:event.target.value})}/></div>
                   <div className="browser-form-field"><label>IMAGE LINK</label><input value={item.url} onChange={event=>updateImageSearchResult(item.id,{url:event.target.value})}/></div>
                   <label className="browser-toggle"><input type="checkbox" checked={item.saved} onChange={event=>updateImageSearchResult(item.id,{saved:event.target.checked})}/> Saved / bookmarked</label>
                 </div>)}
+              </section>
+            </>}
+            {activeContent?.type === 'image-preview' && <>
+              <section className="browser-content-section">
+                <div className="browser-content-section-head"><div><b>FEATURED IMAGE</b><small>Selected image and original source details</small></div></div>
+                <ImageUploadField label="FEATURED IMAGE FILE" value={activeContent.featured.image} previewUrl={resolveImageSource(activeContent.featured.image)} onUpload={uploadBrowserImage} onChange={value=>updateImagePreviewImage(activeContent.featured.id,{image:value})}/>
+                <ImageUploadField label="WEBSITE FAVICON" value={activeContent.featured.favicon} previewUrl={resolveImageSource(activeContent.featured.favicon)} onUpload={uploadBrowserImage} onChange={value=>updateImagePreviewImage(activeContent.featured.id,{favicon:value})}/>
+                <div className="browser-form-field"><label>IMAGE TITLE</label><input value={activeContent.featured.title} onChange={event=>updateImagePreviewImage(activeContent.featured.id,{title:event.target.value})}/></div>
+                <div className="browser-form-field"><label>PUBLISHER / WEBSITE</label><input value={activeContent.featured.source} onChange={event=>updateImagePreviewImage(activeContent.featured.id,{source:event.target.value})}/></div>
+                <div className="browser-form-field"><label>ORIGINAL WEBPAGE URL</label><input value={activeContent.featured.url} onChange={event=>updateImagePreviewImage(activeContent.featured.id,{url:event.target.value})}/></div>
+                <label className="browser-toggle"><input type="checkbox" checked={activeContent.featured.saved} onChange={event=>updateImagePreviewImage(activeContent.featured.id,{saved:event.target.checked})}/> Saved / bookmarked</label>
+              </section>
+              <section className="browser-content-section">
+                <div className="browser-content-section-head"><div><b>RELATED IMAGES</b><small>{activeContent.relatedImages.length} related images · displayed in a two-column masonry grid</small></div></div>
+                <p className="browser-content-note">Related images are drawn from the originating Google Images scene. Add, remove or edit them in that scene's Images editor.</p>
               </section>
             </>}
             {activeContent?.type === 'new-tab' && <>
@@ -992,8 +1172,13 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
             <div className={isDark ? 'chrome-screen dark' : 'chrome-screen'} ref={previewScrollContainerRef}>
               <div className="chrome-topbar">
                 <button aria-label="Home" onClick={() => { const home = project.scenes.find(item => item.type === 'new-tab'); if (home) showSceneInPreview(home.id); }}><Home size={20}/></button>
-                <div className="chrome-top-spacer"/>
-                <span className="chrome-account">{project.config.accountInitial}</span>
+                {scene.type === 'image-preview' && activeContent?.type === 'image-preview' ? <>
+                  <div className="chrome-address-chip"><Globe size={13}/><span>google.com/search?tbm=isch&amp;q={activeContent.query}</span></div>
+                  <button aria-label="New tab" onClick={()=>createBrowserTab('new-tab')}><Plus size={20}/></button>
+                </> : <>
+                  <div className="chrome-top-spacer"/>
+                  <span className="chrome-account">{project.config.accountInitial}</span>
+                </>}
                 <button aria-label="Tabs" onClick={() => { setChromeSearchOpen(false); setChromePage(null); setMenuOpen(false); setTabSwitcherOpen(value => !value); }} className="chrome-tab-count">{project.config.tabs.length}</button>
                 <button aria-label="Chrome menu" onClick={() => { setChromeSearchOpen(false); setMenuOpen(value => !value); }}><MoreVertical size={21}/></button>
               </div>
@@ -1047,7 +1232,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 </section>
                 <section className="chrome-image-results">
                   <div className="chrome-image-grid">{(scrollBehavior?.onEnd === 'load-more' ? activeContent.images.slice(0,visibleImageCount) : activeContent.images).map(imageItem=><article className="chrome-image-card" key={imageItem.id}>
-                    <button type="button" className="chrome-image-card-photo" onClick={()=>setImageViewerId(imageItem.id)} aria-label={'Preview '+imageItem.title}>
+                    <button type="button" className="chrome-image-card-photo" onClick={()=>openImagePreview(imageItem)} aria-label={'Preview '+imageItem.title}>
                       {imageItem.image && resolveImageSource(imageItem.image) ? <img loading="lazy" src={resolveImageSource(imageItem.image)} alt={imageItem.title}/> : <div className="chrome-image-placeholder"><Camera size={26}/><span>Upload an image</span></div>}
                     </button>
                     <div className="chrome-image-card-meta"><div><b>{imageItem.title||'Image result'}</b><small>{imageItem.source}</small></div><button className={imageItem.saved?'saved':''} aria-label={imageItem.saved?'Remove saved image':'Save image'} onClick={()=>updateImageSearchResult(imageItem.id,{saved:!imageItem.saved})}><Bookmark size={17}/></button></div>
@@ -1055,13 +1240,56 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                   {activeContent.images.length===0 && <div className="chrome-image-empty">No image results yet. Add image cards in the Content panel.</div>}
                   {scrollBehavior?.onEnd === 'load-more' && <div className="chrome-image-grid-sentinel" ref={imageGridSentinelRef}>{visibleImageCount<activeContent.images.length ? <span>Loading more images…</span> : activeContent.images.length>8 ? <span>You've reached the end of these image results.</span> : null}</div>}
                 </section>
-                {selectedImage && <div className="chrome-image-viewer" role="dialog" aria-modal="true" aria-label="Image preview">
-                  <header><b>Image preview</b><button aria-label="Close image preview" onClick={()=>setImageViewerId(null)}><X size={19}/></button></header>
-                  {selectedImage.image && resolveImageSource(selectedImage.image) ? <img className="chrome-image-viewer-photo" src={resolveImageSource(selectedImage.image)} alt={selectedImage.title}/> : <div className="chrome-image-placeholder"><Camera size={28}/></div>}
-                  <h3>{selectedImage.title}</h3><p>{selectedImage.source}</p>
-                  <div><button onClick={()=>updateImageSearchResult(selectedImage.id,{saved:!selectedImage.saved})}><Bookmark size={16}/>{selectedImage.saved?'Saved':'Save image'}</button>{selectedImage.url && <a href={selectedImage.url} target="_blank" rel="noreferrer">Visit source</a>}</div>
-                </div>}
-              </div>: scene.type === 'incognito' && activeContent?.type === 'incognito' ? <div className="chrome-incognito-scene"><div className="chrome-incognito-icon"><EyeOff size={35}/></div><h2>{activeContent.heading}</h2><p>{activeContent.description}</p><div className="chrome-incognito-details">{activeContent.details.map((detail,index) => <div key={index}><b>{index + 1}</b><span>{detail}</span></div>)}</div><button onClick={() => { const home = project.scenes.find(item => item.type === 'new-tab'); if (home) showSceneInPreview(home.id); }}>Back to New Tab</button></div> : <div className="chrome-placeholder-scene"><Globe size={28}/><h3>{scene.title}</h3><p>This browser scene is ready for content and interaction design in the next implementation stage.</p></div>)}
+
+              </div>: scene.type === 'image-preview' && activeContent?.type === 'image-preview' ? <div className="chrome-image-preview">
+                <header className="chrome-image-preview-source">
+                  <div className="chrome-image-preview-favicon">
+                    {activeContent.featured.favicon && resolveImageSource(activeContent.featured.favicon)
+                      ? <img src={resolveImageSource(activeContent.featured.favicon)} alt=""/>
+                      : <Globe size={19}/>}
+                  </div>
+                  <div className="chrome-image-preview-publisher">
+                    <b>{activeContent.featured.source || 'Image source'}</b>
+                    <small>{activeContent.featured.url || 'Source website not provided'}</small>
+                  </div>
+                  <button type="button" aria-label="More image source options" onClick={()=>setToast('Image source options')}><MoreVertical size={19}/></button>
+                  <button type="button" aria-label="Close image preview" onClick={closeImagePreview}><X size={21}/></button>
+                </header>
+                <section className="chrome-image-preview-featured">
+                  <div className="chrome-image-preview-photo">
+                    {activeContent.featured.image && resolveImageSource(activeContent.featured.image)
+                      ? <img src={resolveImageSource(activeContent.featured.image)} alt={activeContent.featured.title || 'Selected image'}/>
+                      : <div className="chrome-image-placeholder"><Camera size={30}/><span>Upload an image in the Images editor</span></div>}
+                    <button type="button" aria-label="Search image with Google Lens" onClick={()=>setToast('Google Lens visual search is simulated in this preview.')}><Camera size={18}/></button>
+                  </div>
+                  <h2>{activeContent.featured.title || 'Image result'}</h2>
+                  <div className="chrome-image-preview-actions">
+                    {activeContent.featured.url
+                      ? <a className="chrome-image-preview-visit" href={activeContent.featured.url} target="_blank" rel="noreferrer">Visit <ArrowUpRight size={15}/></a>
+                      : <button className="chrome-image-preview-visit" type="button" onClick={()=>setToast('Add the original webpage URL to this image in the Images editor.')}>Visit <ArrowUpRight size={15}/></button>}
+                    <button type="button" aria-label="Share image" onClick={()=>{void shareImagePreview(activeContent.featured);}}><Share2 size={18}/> Share</button>
+                    <button type="button" className={activeContent.featured.saved?'saved':''} aria-label={activeContent.featured.saved?'Remove saved image':'Save image'} onClick={()=>updateImagePreviewImage(activeContent.featured.id,{saved:!activeContent.featured.saved})}><Bookmark size={18}/> {activeContent.featured.saved?'Saved':'Save'}</button>
+                  </div>
+                </section>
+                <section className="chrome-image-preview-related">
+                  <h3>Related images</h3>
+                  <div className="chrome-image-preview-grid">
+                    {activeContent.relatedImages.slice(0,visibleRelatedImageCount).map(relatedImage=><article className="chrome-image-preview-card" key={relatedImage.id}>
+                      <button type="button" className="chrome-image-preview-card-photo" onClick={()=>openImagePreview(relatedImage)} aria-label={'Preview '+relatedImage.title}>
+                        {relatedImage.image && resolveImageSource(relatedImage.image)
+                          ? <img loading="lazy" src={resolveImageSource(relatedImage.image)} alt={relatedImage.title}/>
+                          : <div className="chrome-image-placeholder"><Camera size={22}/></div>}
+                      </button>
+                      <div className="chrome-image-preview-card-meta">
+                        <div><b>{relatedImage.title || 'Related image'}</b><small>{relatedImage.source}</small></div>
+                        <button type="button" className={relatedImage.saved?'saved':''} aria-label={relatedImage.saved?'Remove saved image':'Save image'} onClick={()=>updateImagePreviewImage(relatedImage.id,{saved:!relatedImage.saved})}><Bookmark size={16}/></button>
+                      </div>
+                    </article>)}
+                  </div>
+                  {activeContent.relatedImages.length===0 && <div className="chrome-image-empty">No related images have been added to this search.</div>}
+                  {visibleRelatedImageCount<activeContent.relatedImages.length && <div className="chrome-image-grid-sentinel" ref={relatedImagesSentinelRef}>Loading more related images…</div>}
+                </section>
+              </div> : scene.type === 'incognito' && activeContent?.type === 'incognito' ? <div className="chrome-incognito-scene"><div className="chrome-incognito-icon"><EyeOff size={35}/></div><h2>{activeContent.heading}</h2><p>{activeContent.description}</p><div className="chrome-incognito-details">{activeContent.details.map((detail,index) => <div key={index}><b>{index + 1}</b><span>{detail}</span></div>)}</div><button onClick={() => { const home = project.scenes.find(item => item.type === 'new-tab'); if (home) showSceneInPreview(home.id); }}>Back to New Tab</button></div> : <div className="chrome-placeholder-scene"><Globe size={28}/><h3>{scene.title}</h3><p>This browser scene is ready for content and interaction design in the next implementation stage.</p></div>)}
 
               {tabSwitcherOpen && <div className="chrome-tab-switcher" role="dialog" aria-label="Open tabs">
                 <header><b>{project.config.tabs.length} tabs</b><button aria-label="Close tab switcher" onClick={() => setTabSwitcherOpen(false)}><X size={18}/></button></header>
