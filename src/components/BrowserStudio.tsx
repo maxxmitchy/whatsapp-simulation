@@ -904,7 +904,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     }
     setToast('Sharing is not available in this browser.');
   };
-  const createBrowserTab = (type: 'new-tab' | 'incognito' = 'new-tab', groupId?: string, keepSwitcherOpen = false) => {
+  const createBrowserTab = (type: 'new-tab' | 'incognito' = 'new-tab', groupId?: string, keepSwitcherOpen = false, keepOverviewOpen = false) => {
     if (project.config.tabs.length >= 20) { setToast('Chrome simulation supports up to 20 tabs.'); return; }
     setChromePage(null);
     setChromeSearchOpen(false);
@@ -912,7 +912,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     const next = newScene(type, title);
     const tabItem = { id: uid(), sceneId: next.id, title, ...(groupId ? { groupId } : {}), incognito: type === 'incognito' };
     updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), scenes: [...current.scenes, next], config: { ...current.config, tabs: [...current.config.tabs, tabItem], activeTabId: tabItem.id } }));
-    setActiveSceneId(next.id); setTab('content'); setMenuOpen(false); setChromeSearchOpen(false); setTabSwitcherOpen(keepSwitcherOpen);
+    if (!keepOverviewOpen) setActiveSceneId(next.id); setTab('content'); setMenuOpen(false); setChromeSearchOpen(false); setTabSwitcherOpen(keepSwitcherOpen);
   };
   const activateBrowserTab = (tabId: string) => {
     const selected = project.config.tabs.find(item => item.id === tabId); if (!selected) return;
@@ -1612,7 +1612,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           setChromeSearchOpen(false);
         }} onOpenScene={sceneId => selectScene(sceneId)} onOpenSettings={() => { setChromePage(null); setTab('browser'); }} onSetTheme={theme => updateProject(current => ({ ...current, config: { ...current.config, theme } }))} onSetDiscover={showDiscover => updateProject(current => ({ ...current, config: { ...current.config, showDiscover } }))} onSetDeviceFrame={showDeviceFrame => updateProject(current => ({ ...current, config: { ...current.config, showDeviceFrame } }))} onSetAccountInitial={accountInitial => updateProject(current => ({ ...current, config: { ...current.config, accountInitial: accountInitial || 'C' } }))} onClearData={() => { setChromeBookmarks([]); setHistoryCleared(true); setChromePage(null); setToast('Browsing data cleared in this simulation.'); }} onBookmark={saveCurrentBookmark} onToast={setToast} defaultBrowser={defaultBrowser} onSetDefaultBrowser={() => setDefaultBrowser(true)} historyCleared={historyCleared}/> : previewScene.type === 'tab-overview' ? <section className="chrome-tab-overview" aria-label="Chrome Tab Overview">
                 <div className="chrome-tab-overview-toolbar">
-                  <button type="button" className="chrome-tab-overview-new" aria-label="Create new tab" onClick={() => createBrowserTab('new-tab')}><Plus size={29}/></button>
+                  <button type="button" className="chrome-tab-overview-new" aria-label="Create new tab" onClick={() => createBrowserTab('new-tab', undefined, false, true)}><Plus size={29}/></button>
                   <div className="chrome-tab-overview-view-toggle" role="group" aria-label="Tab layout">
                     <button type="button" aria-label="Grid view" aria-pressed={tabOverviewLayout === 'grid'} className={tabOverviewLayout === 'grid' ? 'active' : ''} onClick={() => setTabOverviewLayout('grid')}><Grid2X2 size={23}/></button>
                     <button type="button" aria-label="List view" aria-pressed={tabOverviewLayout === 'list'} className={tabOverviewLayout === 'list' ? 'active' : ''} onClick={() => setTabOverviewLayout('list')}><List size={23}/></button>
