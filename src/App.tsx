@@ -1522,7 +1522,7 @@ export default function App() {
       }
 
       await waitForPaint();
-      const firstFrame = await capturePhoneFrame(phone, html2canvas, 1.5);
+      const firstFrame = await capturePhoneFrame(phone, html2canvas, 1.5, exportComposition.frameMode);
       const dimensions = getExportCanvasDimensions(canvasRatio);
       const canvas = document.createElement('canvas');
       canvas.width = dimensions.width;
@@ -1575,13 +1575,13 @@ export default function App() {
           setReactionPlayback(framePlanItem.stage ? { messageId: message.id, stage: framePlanItem.stage, manual: true } : null);
           await waitForPaint();
           const frame = await capturePhoneFrame(phone, html2canvas, 2, exportComposition.frameMode);
-          drawExportFrame(frame, canvas, context);
+          drawExportComposition(frame, canvas, context, exportComposition);
           if (framePlanItem.durationMs > 0) await new Promise(resolve => window.setTimeout(resolve, framePlanItem.durationMs));
         }
         if (entry.sceneBreakAfter && index < timeline.length) {
           setPhoneScreen('home');
           await waitForPaint();
-          const homeFrame = await capturePhoneFrame(phone, html2canvas, 2);
+          const homeFrame = await capturePhoneFrame(phone, html2canvas, 2, exportComposition.frameMode);
           drawExportComposition(homeFrame, canvas, context, exportComposition);
           await new Promise(resolve => window.setTimeout(resolve, entry.sceneTransitionMs));
           setPhoneScreen('chat');
@@ -1651,15 +1651,15 @@ export default function App() {
         for (const framePlanItem of framePlan) {
           setReactionPlayback(framePlanItem.stage ? { messageId: message.id, stage: framePlanItem.stage, manual: true } : null);
           await waitForPaint();
-          const frame = await capturePhoneFrame(phone, html2canvas, 1.5);
-          drawExportFrame(frame, canvas, context);
+          const frame = await capturePhoneFrame(phone, html2canvas, 1.5, exportComposition.frameMode);
+          drawExportComposition(frame, canvas, context, exportComposition);
           encoder.addFrame(context.getImageData(0, 0, canvas.width, canvas.height).data, Math.max(20, framePlanItem.durationMs));
         }
         if (entry.sceneBreakAfter && index < timeline.length) {
           setPhoneScreen('home');
           await waitForPaint();
-          const homeFrame = await capturePhoneFrame(phone, html2canvas, 1.5);
-          drawExportFrame(homeFrame, canvas, context);
+          const homeFrame = await capturePhoneFrame(phone, html2canvas, 1.5, exportComposition.frameMode);
+          drawExportComposition(homeFrame, canvas, context, exportComposition);
           encoder.addFrame(context.getImageData(0, 0, canvas.width, canvas.height).data, entry.sceneTransitionMs);
           setPhoneScreen('chat');
         }
