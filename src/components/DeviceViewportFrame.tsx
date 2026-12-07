@@ -46,6 +46,7 @@ export function DeviceViewportFrame({ deviceModel, frameInset = 0, className = '
     ref={stageRef}
     className={`device-viewport-stage ${className}`.trim()}
     data-device-model={deviceModel}
+    data-device-pixel-ratio={preset.devicePixelRatio}
     style={{ width: contentWidth * scale, height: contentHeight * scale }}
   >
     <div
