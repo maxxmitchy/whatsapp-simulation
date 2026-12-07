@@ -1,4 +1,4 @@
-import { DEFAULT_EXPORT_PROJECT_SETTINGS } from './exportProjectSettings';
+import { DEFAULT_EXPORT_PROJECT_SETTINGS } from './exportProjectDefaults';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ChatState } from '../types';
