@@ -31,8 +31,10 @@ test('accepts only supported MP4 bitrate presets', () => {
 test('builds a fast-start H.264/AAC MP4 command with a fixed frame rate', () => {
   const args = buildFfmpegMp4Args('/tmp/input.webm', '/tmp/output.mp4', 20);
   assert.ok(args.includes('libx264'));
-  assert.ok(args.includes('ultrafast'));
-  assert.ok(args.includes('zerolatency'));
+  assert.ok(args.includes('fast'));
+  assert.ok(args.includes('-crf'));
+  assert.ok(args.includes('16'));
+  assert.ok(args.includes('rc-lookahead=10:sync-lookahead=0'));
   assert.ok(args.includes('1'));
   assert.ok(args.includes('-threads:v'));
   assert.ok(args.includes('-filter_threads'));
@@ -41,6 +43,7 @@ test('builds a fast-start H.264/AAC MP4 command with a fixed frame rate', () => 
   assert.ok(args.includes('+faststart'));
   assert.ok(args.includes('30'));
   assert.ok(args.includes('20M'));
+  assert.ok(!args.includes('-b:v'));
   assert.ok(args.includes('192k'));
   assert.equal(args.at(-1), '/tmp/output.mp4');
 });
