@@ -15,7 +15,7 @@ import {
 import { restoreFirebaseSession, type FirebaseSession } from '../services/firebaseRest';
 import { listCloudBrowserProjects, saveCloudBrowserProject } from '../services/browserFirebase';
 import { getR2DownloadUrl, reconcileR2ProjectAssets, uploadImageToR2 } from '../services/r2Service';
-import { DEFAULT_EXPORT_PROJECT_SETTINGS, mergeExportProjectSettings } from '../lib/exportProjectDefaults';
+import { DEFAULT_BROWSER_EXPORT_PROJECT_SETTINGS, mergeExportProjectSettings } from '../lib/exportProjectDefaults';
 import type { ExportProjectSettingsPatch } from '../lib/exportProjectDefaults';
 import { migrateLocalExportAdvertToCloud, resolveExportAdvertFile, storeExportAdvertFile } from '../lib/exportAssetService';
 import { WebsiteSceneEditor, WebsiteScenePreview } from './WebsiteScene';
@@ -511,7 +511,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
 
   const previousLocalAdvertAssetSignatureRef = useRef('[]');
   const project = projects.find(item => item.id === projectId);
-  const exportSettings = project?.exportSettings ?? DEFAULT_EXPORT_PROJECT_SETTINGS;
+  const exportSettings = project?.exportSettings ?? DEFAULT_BROWSER_EXPORT_PROJECT_SETTINGS;
   const scene = project?.scenes.find(item => item.id === activeSceneId) ?? project?.scenes[0];
   const liveAutocompleteSuggestions = scene?.content.type === 'live-search-autocomplete'
     ? getAutocompleteSuggestions(scene.content.suggestions, project?.config.searchSuggestions ?? [])
