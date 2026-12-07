@@ -1661,8 +1661,17 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         let extension = 'webm';
         if (format === 'mp4') {
           setVideoExportStatus('Converting Chromium recording to MP4…');
-          finalBlob = await convertWebmToMp4(webmBlob, firebaseSession, exportSettings.videoBitrateMbps);
-          extension = 'mp4';
+          try {
+            finalBlob = await convertWebmToMp4(webmBlob, firebaseSession, exportSettings.videoBitrateMbps);
+            extension = 'mp4';
+          } catch (conversionError) {
+            // Keep the completed recording recoverable when the MP4 service is
+            // temporarily unavailable; never discard the valid WebM source.
+            const webmFilename = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-simulation-' + exportSettings.resolution + '.webm';
+            downloadBlob(webmBlob, webmFilename);
+            const detail = conversionError instanceof Error ? conversionError.message : 'MP4 conversion failed.';
+            throw new Error(detail + ' Your WebM recording has been downloaded as a fallback.');
+          }
         }
         const filename = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-simulation-' + exportSettings.resolution + '.' + extension;
         downloadBlob(finalBlob, filename);
