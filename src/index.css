@@ -1,3 +1,3 @@
 @import "tailwindcss";
 @import "./studio.css";
-@layer base{*{border-color:#e8ece9}::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:#d4ddd6;border-radius:99px}}
+@layer base{*{border-color:#e8ece9;scrollbar-width:thin}}
