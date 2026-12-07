@@ -118,7 +118,7 @@ export function ExportCompositionControls({
   return <section className="export-composition-controls" aria-label="Export composition">
     <div className="export-composition-heading">
       <b>EXPORT COMPOSITION</b>
-      <small>Choose a phone-native canvas or a social-video format without stretching the device screen.</small>
+      <small>9:20 fills the canvas with the full phone screen. 9:16 is a social-video crop and leaves side gutters to preserve the phone's natural proportions.</small>
     </div>
 
     <label className="export-composition-field">
