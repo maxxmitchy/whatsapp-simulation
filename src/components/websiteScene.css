@@ -3,9 +3,15 @@
   --website-primary: #116d55;
   --website-accent: #e6b900;
   --website-surface: #fff;
+  box-sizing: border-box;
+  height: 100%;
   min-height: 100%;
   width: 100%;
-  overflow: clip;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
   background: var(--website-surface);
   color: #202124;
   font-family: Arial, Helvetica, sans-serif;
