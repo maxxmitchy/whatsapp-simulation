@@ -26,7 +26,7 @@ async function apiRequest<T>(path: string, session: FirebaseSession, init: Reque
 export async function uploadMediaToR2(file: File, session: FirebaseSession): Promise<string> {
   const mimeType = file.type.split(';')[0].trim();
   const allowedTypes = [
-    'image/jpeg', 'image/png', 'image/webp', 'image/gif',
+    'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml',
     'audio/webm', 'audio/ogg', 'audio/wav', 'audio/mpeg', 'audio/mp4',
     'video/mp4', 'video/webm', 'video/quicktime', 'application/pdf',
   ];
