@@ -1615,7 +1615,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                   <div className="chrome-tab-overview-primary-actions">
                     <button type="button" className="chrome-tab-overview-new" aria-label="Create new tab" onClick={() => {
                       const activeGroupId = project.config.tabs.find(item => item.id === project.config.activeTabId)?.groupId;
-                      createBrowserTab('new-tab', activeGroupId, false, true);
+                      createBrowserTab('new-tab', activeGroupId);
                     }}><Plus size={29}/></button>
                     <button type="button" className="chrome-tab-overview-create-group" onClick={createTabGroup}><Plus size={15}/> New group</button>
                   </div>
