@@ -8,6 +8,7 @@ import {
   parseBrowserProjects,
   mergeBrowserProjects,
   getMatchingAutocompleteSuggestions,
+  createChromeMenuSequence,
 } from './browserProject';
 
 test('creates a valid Chrome mobile new-tab project', () => {
@@ -606,4 +607,32 @@ test('shows all configured autocomplete suggestions when the query is empty', ()
     getMatchingAutocompleteSuggestions(['first suggestion'], ['second suggestion'], ''),
     ['first suggestion', 'second suggestion'],
   );
+});
+
+
+test('creates a timed Chrome menu scene followed by an exact independent scene duplicate', () => {
+  const project = createDefaultBrowserProject('chrome-menu-sequence');
+  const original = project.scenes[0];
+  const originalSnapshot = structuredClone(original);
+  let nextId = 0;
+  const sequence = createChromeMenuSequence(original, () => 'menu-test-' + (++nextId));
+
+  assert.equal(sequence.menuScene.type, 'browser-menu');
+  assert.equal(sequence.menuScene.durationMs, 2_500);
+  assert.equal(sequence.menuScene.menuBackgroundSceneId, original.id);
+  assert.equal(sequence.menuScene.menuSequenceId, sequence.sequenceId);
+  assert.equal(sequence.returnScene.menuSequenceId, sequence.sequenceId);
+  assert.notEqual(sequence.returnScene.id, original.id);
+  assert.equal(sequence.returnScene.title, original.title + ' (After Chrome Menu)');
+  assert.deepEqual(sequence.returnScene.content, original.content);
+  assert.deepEqual(sequence.returnScene.actions, original.actions);
+  assert.deepEqual(original, originalSnapshot);
+
+  project.scenes.splice(1, 0, sequence.menuScene, sequence.returnScene);
+  assert.equal(BrowserProjectSchema.safeParse(project).success, true);
+});
+
+test('allows legacy scenes without Chrome menu transition metadata', () => {
+  const project = createDefaultBrowserProject('legacy-scenes-without-menu-metadata');
+  assert.equal(BrowserProjectSchema.safeParse(project).success, true);
 });
