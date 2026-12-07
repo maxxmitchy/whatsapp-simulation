@@ -63,7 +63,7 @@ export function ExportCompositionControls({
         <option value="1440p">1440p · High resolution</option>
         <option value="4k">4K · Maximum detail</option>
       </select>
-      <small>{dimensions.width.toLocaleString()} × {dimensions.height.toLocaleString()} pixels. 1080p is the recommended default.</small>
+      <small>{dimensions.width.toLocaleString()} × {dimensions.height.toLocaleString()} pixels. 1080p is the default. 4K uses more memory and may be slower on phones.</small>
     </label>
 
     <label className="export-composition-field">
@@ -86,7 +86,7 @@ export function ExportCompositionControls({
         <option value="20">20 Mbps · High quality</option>
         <option value="30">30 Mbps · 4K quality</option>
       </select>
-      <small>Higher bitrates preserve more detail but create larger MP4 files.</small>
+      <small>Higher bitrates preserve more detail but create larger MP4 files. Recommended: 12 Mbps at 1080p, 20 Mbps at 1440p, 30 Mbps at 4K.</small>
     </label></>}
 
     <label className="export-composition-field">
@@ -123,7 +123,7 @@ export function ExportCompositionControls({
         <option value="instagram-reels">Instagram Reels</option>
         <option value="tiktok">TikTok · 3 caption lines</option>
       </select>
-      <small>Guides are only shown for 9:16 canvases and are never included in the downloaded file.</small>
+      <small>Guides are shown on 9:16 canvases only. Platform UI can vary by placement and app version; guides are not included in downloads.</small>
     </label>
 
     <label className="export-composition-field">
