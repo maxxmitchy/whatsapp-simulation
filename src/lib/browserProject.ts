@@ -51,6 +51,81 @@ const imageSearchResultSchema = z.object({
   saved: z.boolean().default(false),
 });
 
+export const WebsiteTemplateSchema = z.enum([
+  'news-article',
+  'healthcare-home',
+  'medication-detail',
+  'ecommerce-home',
+  'news-home',
+  'saas-landing',
+  'blog-editorial',
+  'business-services',
+  'shopping-product',
+]);
+
+export const WebsiteSectionTypeSchema = z.enum([
+  'header', 'advertisement', 'hero', 'search', 'breadcrumb', 'category-grid',
+  'product-grid', 'product-carousel', 'trust-bar', 'brand-row', 'article-meta',
+  'featured-image', 'article-body', 'headline-list', 'latest-news', 'pharmacy-list',
+  'price-comparison', 'drug-facts', 'callout', 'services', 'feature-grid', 'pricing',
+  'testimonials', 'faq', 'stats', 'about', 'contact', 'author', 'related-articles',
+  'product-detail', 'reviews', 'footer',
+]);
+
+const websiteItemSchema = z.object({
+  id: z.string().trim().min(1).max(80),
+  title: z.string().max(240).default(''),
+  description: z.string().max(4_000).default(''),
+  image: z.string().max(5_000_000).optional(),
+  price: z.string().max(120).default(''),
+  label: z.string().max(120).default(''),
+  meta: z.string().max(240).default(''),
+  url: z.string().max(2_000).default(''),
+});
+
+const websiteSectionSchema = z.object({
+  id: z.string().trim().min(1).max(80),
+  type: WebsiteSectionTypeSchema,
+  enabled: z.boolean().default(true),
+  eyebrow: z.string().max(240).default(''),
+  title: z.string().max(500).default(''),
+  subtitle: z.string().max(2_000).default(''),
+  body: z.string().max(20_000).default(''),
+  image: z.string().max(5_000_000).optional(),
+  buttonLabel: z.string().max(120).default(''),
+  buttonUrl: z.string().max(2_000).default(''),
+  backgroundColor: z.string().regex(/^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i).default('#ffffff'),
+  textColor: z.string().regex(/^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i).default('#202124'),
+  items: z.array(websiteItemSchema).max(40).default([]),
+});
+
+const websiteNavigationSchema = z.object({
+  id: z.string().trim().min(1).max(80),
+  label: z.string().max(100).default(''),
+  url: z.string().max(2_000).default(''),
+});
+
+const websiteSceneContentSchema = z.object({
+  type: z.literal('website'),
+  title: z.string().max(240).default(''),
+  url: z.string().max(2_000).default(''),
+  body: z.string().max(20_000).default(''),
+  template: WebsiteTemplateSchema.default('news-article'),
+  siteName: z.string().max(160).default('Example website'),
+  logo: z.string().max(5_000_000).optional(),
+  primaryColor: z.string().regex(/^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i).default('#116d55'),
+  accentColor: z.string().regex(/^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i).default('#e6b900'),
+  surfaceColor: z.string().regex(/^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i).default('#ffffff'),
+  navigation: z.array(websiteNavigationSchema).max(20).default([]),
+  sections: z.array(websiteSectionSchema).max(40).default([]),
+});
+
+export type WebsiteTemplate = z.infer<typeof WebsiteTemplateSchema>;
+export type WebsiteSectionType = z.infer<typeof WebsiteSectionTypeSchema>;
+export type WebsiteSection = z.infer<typeof websiteSectionSchema>;
+export type WebsiteItem = z.infer<typeof websiteItemSchema>;
+export type WebsiteContent = z.infer<typeof websiteSceneContentSchema>;
+
 const sceneContentSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('new-tab'),
@@ -123,12 +198,7 @@ const sceneContentSchema = z.discriminatedUnion('type', [
     type: z.literal('bookmarks'),
     entries: z.array(z.object({ id: z.string().max(80), title: z.string().max(240), url: z.string().max(2_000) })).max(100).default([]),
   }),
-  z.object({
-    type: z.literal('website'),
-    title: z.string().max(240).default(''),
-    url: z.string().max(2_000).default(''),
-    body: z.string().max(20_000).default(''),
-  }),
+  websiteSceneContentSchema,
 ]);
 
 export const BrowserActionSchema = z.discriminatedUnion('type', [
