@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import { ArrowRight, ArrowUpRight, ChevronDown, Globe, Menu, Search } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, ChevronDown, Globe, Menu, Search, X } from 'lucide-react';
 import type { WebsiteContent, WebsiteItem, WebsiteSection, WebsiteSectionType, WebsiteTemplate } from '../lib/browserProject';
 import { createDefaultWebsiteContent, WEBSITE_TEMPLATES } from '../lib/websiteScene';
 import './websiteScene.css';
