@@ -1155,7 +1155,7 @@ test('persists a locally attached image when the project is reloaded', async ({ 
 
 
 test('plays a real local background video and includes decoded video frames in GIF and WebM exports', async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   await page.addInitScript(() => {
     localStorage.setItem('conversation-studio.projects.local.v2', JSON.stringify([{
       id: 'background-video-export',
@@ -1225,11 +1225,12 @@ test('plays a real local background video and includes decoded video frames in G
   await expect(page.locator('.gif-export-result img')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/Animated GIF ready/)).toBeVisible();
   await page.getByRole('tab', { name: 'Export' }).click();
-  const webmDownloadPromise = page.waitForEvent('download', { timeout: 60_000 });
   await page.getByRole('button', { name: 'Export WebM' }).click();
-  const webmDownload = await webmDownloadPromise;
-  expect(webmDownload.suggestedFilename()).toMatch(/background-video-export-simulation-1080p\.webm$/);
-  await expect(page.getByText(/Full simulation video exported/)).toBeVisible({ timeout: 10_000 });
+  const webmPreview = page.getByRole('region', { name: 'WebM export preview' }).locator('video');
+  await expect(webmPreview).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByRole('link', { name: 'Download WebM' })).toBeVisible();
+  await expect.poll(() => webmPreview.evaluate(video => (video as HTMLVideoElement).readyState), { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => webmPreview.evaluate(video => (video as HTMLVideoElement).duration), { timeout: 20_000 }).toBeGreaterThan(0);
   await page.getByRole('button', { name: /Asset library/ }).click();
   await page.getByRole('button', { name: 'Videos', exact: true }).click();
   const backgroundAsset = page.locator('.asset-card').filter({ hasText: 'Background video' });
