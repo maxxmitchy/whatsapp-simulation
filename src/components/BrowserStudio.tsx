@@ -1385,6 +1385,223 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       element.scrollTop = 0;
     });
   };
+  const exportProjectVideo = async (format: 'webm' | 'mp4') => {
+    const screen = previewScrollContainerRef.current;
+    if (!screen || exportBusy) return;
+    if (format === 'mp4' && !firebaseSession) {
+      setToast('Sign in to convert the browser recording to MP4. You can export WebM without an account.');
+      return;
+    }
+    if (typeof MediaRecorder === 'undefined' || typeof screen.captureStream !== 'function') {
+      setToast('Video recording is not supported by this browser. Try a current version of Chrome, Edge or Firefox.');
+      return;
+    }
+
+    let totalDurationMs: number;
+    try {
+      totalDurationMs = getBrowserVideoDurationMs(project.scenes);
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'The simulation has no valid scenes to export.');
+      return;
+    }
+
+    const mimeType = getSupportedBrowserVideoMimeType(type => MediaRecorder.isTypeSupported(type));
+    if (!mimeType) {
+      setToast('This browser does not provide a supported WebM video encoder.');
+      return;
+    }
+
+    const originalSceneId = scene.id;
+    const originalScrollTop = screen.scrollTop;
+    const originalImageSearchScroll = screen.querySelector<HTMLElement>('.chrome-image-search')?.scrollTop ?? 0;
+    const originalImagePreviewScroll = screen.querySelector<HTMLElement>('.chrome-image-preview')?.scrollTop ?? 0;
+    const orderedScenes = [...project.scenes];
+    const dimensions = getExportCanvasDimensions(exportRatio, exportResolution);
+    const outputCanvas = document.createElement('canvas');
+    outputCanvas.width = dimensions.width;
+    outputCanvas.height = dimensions.height;
+    const outputContext = outputCanvas.getContext('2d');
+    if (!outputContext) {
+      setToast('Could not create the video export canvas.');
+      return;
+    }
+
+    setExportBusy(true);
+    setIsVideoExporting(true);
+    setVideoExportProgress(0);
+    setVideoExportStatus('Preparing the simulation…');
+    cancelVideoExportRef.current = false;
+    setPlaying(false);
+    playbackElapsedRef.current = 0;
+    setSceneProgress(0);
+    setActiveSceneId(orderedScenes[0].id);
+
+    let recordingStream: MediaStream | null = null;
+    let recorder: MediaRecorder | null = null;
+    let recordingResult: Promise<Blob> | null = null;
+    let recordingResultError: ((reason?: unknown) => void) | null = null;
+
+    const waitForPaint = () => new Promise<void>(resolve => {
+      window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
+    });
+    const downloadBlob = (blob: Blob, filename: string) => {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    };
+
+    try {
+      await waitForPaint();
+      resetPreviewScrollPosition();
+      if (document.fonts?.ready) await document.fonts.ready;
+
+      const deviceFrame = screen.closest<HTMLElement>('.browser-device-frame');
+      const captureDevice = exportComposition.frameMode === 'device' && project.config.showDeviceFrame && deviceFrame;
+      const target = captureDevice ? deviceFrame : screen;
+      if (!target || target.offsetWidth < 1 || target.offsetHeight < 1) {
+        throw new Error('The browser preview is not ready for video capture.');
+      }
+
+      const captureScale = getExportCaptureScale(
+        target.offsetWidth,
+        target.offsetHeight,
+        dimensions.width,
+        dimensions.height,
+        exportComposition,
+      );
+      const { default: html2canvas } = await import('html2canvas');
+      const captureFrame = async () => {
+        const source = await html2canvas(target, {
+          scale: captureScale,
+          backgroundColor: null,
+          useCORS: true,
+          logging: false,
+        });
+        drawExportComposition(source, outputCanvas, outputContext, exportComposition);
+      };
+
+      await captureFrame();
+      recordingStream = outputCanvas.captureStream(BROWSER_VIDEO_CAPTURE_FPS);
+      recorder = new MediaRecorder(recordingStream, {
+        mimeType,
+        videoBitsPerSecond: exportVideoBitrate * 1_000_000,
+      });
+      videoRecorderRef.current = recorder;
+
+      const chunks: Blob[] = [];
+      recordingResult = new Promise<Blob>((resolve, reject) => {
+        recorder!.ondataavailable = event => {
+          if (event.data.size > 0) chunks.push(event.data);
+        };
+        recorder!.onerror = () => {
+          const error = new Error('The browser video recorder reported an encoding error.');
+          recordingResultError = undefined;
+          reject(error);
+        };
+        recorder!.onstop = () => {
+          const blob = new Blob(chunks, { type: recorder!.mimeType || mimeType });
+          if (!blob.size) reject(new Error('The video recording is empty. Check that the browser supports MediaRecorder.'));
+          else resolve(blob);
+        };
+      });
+      void recordingResult.catch(() => undefined);
+
+      recorder.start(250);
+      setVideoExportStatus('Recording scene 1 of ' + orderedScenes.length + '…');
+      setPlaying(true);
+      await waitForPaint();
+
+      const startedAt = performance.now();
+      const frameIntervalMs = getBrowserVideoFrameIntervalMs();
+      let nextCaptureAt = startedAt;
+      let lastSceneId = orderedScenes[0].id;
+
+      while (performance.now() - startedAt < totalDurationMs && !cancelVideoExportRef.current) {
+        await new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()));
+        const now = performance.now();
+        if (now < nextCaptureAt) continue;
+
+        await captureFrame();
+        const elapsedMs = Math.min(totalDurationMs, Math.max(0, performance.now() - startedAt));
+        setVideoExportProgress(Math.min(99, (elapsedMs / totalDurationMs) * 100));
+
+        const currentSceneIndex = Math.max(0, orderedScenes.findIndex(item => item.id === activeSceneId));
+        const currentSceneId = orderedScenes[currentSceneIndex]?.id ?? lastSceneId;
+        if (currentSceneId !== lastSceneId) lastSceneId = currentSceneId;
+        setVideoExportStatus('Recording scene ' + (currentSceneIndex + 1) + ' of ' + orderedScenes.length + ' · ' + Math.round(elapsedMs / 1000) + 's');
+
+        nextCaptureAt = Math.max(nextCaptureAt + frameIntervalMs, performance.now());
+      }
+
+      setPlaying(false);
+      if (!cancelVideoExportRef.current) {
+        setSceneProgress(100);
+        setVideoExportStatus('Finalizing video…');
+        await waitForPaint();
+        await captureFrame();
+      }
+
+      if (recorder.state !== 'inactive') recorder.stop();
+      const webmBlob = await recordingResult;
+      if (cancelVideoExportRef.current) {
+        setToast('Video export canceled.');
+        setVideoExportStatus('Export canceled');
+        return;
+      }
+
+      let finalBlob = webmBlob;
+      let extension = 'webm';
+      if (format === 'mp4') {
+        setVideoExportStatus('Converting WebM to MP4…');
+        try {
+          finalBlob = await convertWebmToMp4(webmBlob, firebaseSession!, exportVideoBitrate);
+          extension = 'mp4';
+        } catch (error) {
+          downloadBlob(webmBlob, project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-simulation-' + exportResolution + '.webm');
+          throw new Error((error instanceof Error ? error.message : 'MP4 conversion failed.') + ' The WebM recording has been downloaded instead.');
+        }
+      }
+
+      const filename = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-simulation-' + exportResolution + '.' + extension;
+      downloadBlob(finalBlob, filename);
+      setVideoExportProgress(100);
+      setVideoExportStatus('Export complete');
+      setToast('Full simulation video exported · ' + orderedScenes.length + ' scenes · ' + dimensions.width + ' × ' + dimensions.height);
+    } catch (error) {
+      setVideoExportStatus('Export failed');
+      setToast(error instanceof Error ? error.message : 'The simulation video could not be exported.');
+    } finally {
+      setPlaying(false);
+      playbackElapsedRef.current = 0;
+      setSceneProgress(0);
+      setActiveSceneId(originalSceneId);
+      window.requestAnimationFrame(() => {
+        screen.scrollTop = originalScrollTop;
+        const imageSearchScroller = screen.querySelector<HTMLElement>('.chrome-image-search');
+        const imagePreviewScroller = screen.querySelector<HTMLElement>('.chrome-image-preview');
+        if (imageSearchScroller) imageSearchScroller.scrollTop = originalImageSearchScroll;
+        if (imagePreviewScroller) imagePreviewScroller.scrollTop = originalImagePreviewScroll;
+      });
+      if (recorder && recorder.state !== 'inactive') {
+        try {
+          recorder.stop();
+        } catch {
+          recordingResultError?.(new Error('The video recorder could not be stopped cleanly.'));
+        }
+      }
+      recordingStream?.getTracks().forEach(track => track.stop());
+      videoRecorderRef.current = null;
+      setIsVideoExporting(false);
+      setExportBusy(false);
+    }
+  };
+
   const exportCurrentScenePng = async () => {
     const screen = previewScrollContainerRef.current;
     if (!screen || exportBusy) return;
