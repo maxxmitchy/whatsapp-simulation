@@ -143,11 +143,13 @@ app.post('/render', async (req, res): Promise<void> => {
     return;
   }
   const project = parsed.data;
-  const ratio = req.body?.ratio === '1:1' || req.body?.ratio === '16:9' ? req.body.ratio : '9:16';
+  const ratio = req.body?.ratio === '1:1' || req.body?.ratio === '16:9' || req.body?.ratio === '9:20'
+    ? req.body.ratio
+    : '9:16';
   const resolution = req.body?.resolution === '1440p' || req.body?.resolution === '4k' ? req.body.resolution : '1080p';
   const edge = resolution === '4k' ? 2160 : resolution === '1440p' ? 1440 : 1080;
   const width = ratio === '1:1' ? edge : ratio === '16:9' ? Math.round(edge * 16 / 9) : edge;
-  const height = ratio === '1:1' ? edge : ratio === '16:9' ? edge : Math.round(edge * 16 / 9);
+  const height = ratio === '1:1' ? edge : ratio === '16:9' ? edge : Math.round(edge * (ratio === '9:20' ? 20 : 16) / 9);
   const durationMs = project.scenes.reduce((sum, scene) => sum + scene.durationMs, 0);
   const frameCount = Math.ceil(durationMs / 1000 * fps);
   if (durationMs <= 0 || durationMs > maxDurationMs || frameCount > 2700) {
