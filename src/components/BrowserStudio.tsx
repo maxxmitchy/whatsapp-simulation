@@ -361,6 +361,13 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     catch { setToast('Browser storage is full. Export a backup before continuing.'); }
   }, [projects, cloudReady]);
 
+  const localAdvertAssetSignature = projects.flatMap(item => {
+    const asset = item.exportSettings?.advertAsset;
+    if (!asset) return [];
+    const localAssetId = asset.storage.type === 'local' ? asset.storage.assetId : asset.storage.localAssetId;
+    return localAssetId ? [item.id + ':' + localAssetId] : [];
+  }).sort().join('|');
+
   useEffect(() => {
     if (!cloudReady) return;
     if (previousLocalAdvertAssetSignatureRef.current === localAdvertAssetSignature) return;
@@ -424,12 +431,6 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     return () => window.clearTimeout(timer);
   }, [projects, firebaseSession, cloudReady, cloudSyncBlocked]);
 
-  const localAdvertAssetSignature = projects.flatMap(item => {
-    const asset = item.exportSettings?.advertAsset;
-    if (!asset) return [];
-    const localAssetId = asset.storage.type === 'local' ? asset.storage.assetId : asset.storage.localAssetId;
-    return localAssetId ? [item.id + ':' + localAssetId] : [];
-  }).sort().join('|');
   const previousLocalAdvertAssetSignatureRef = useRef('[]');
   const project = projects.find(item => item.id === projectId);
   const exportSettings = project?.exportSettings ?? DEFAULT_EXPORT_PROJECT_SETTINGS;
