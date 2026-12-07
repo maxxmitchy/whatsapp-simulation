@@ -292,8 +292,6 @@ app.post(
             error: detail.error ?? 'MP4_WORKER_FAILED',
             message: detail.message?.slice(0, 500),
           });
-        } else if (!rendererUrl || !rendererToken) {
-          console.warn('Dedicated MP4 worker credentials are incomplete; using local FFmpeg.', { userId });
         }
       }
 
