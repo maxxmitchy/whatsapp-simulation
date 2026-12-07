@@ -1,0 +1,68 @@
+import { DEFAULT_EXPORT_COMPOSITION } from './exportCanvas';
+import type {
+  CanvasRatio,
+  ExportCompositionSettings,
+  ExportImageFormat,
+  ExportResolution,
+  ExportVideoBitrateMbps,
+} from './exportCanvas';
+
+export type ExportAdvertAssetReference = {
+  id: string;
+  name: string;
+  kind: 'image' | 'video';
+  mimeType: 'image/png' | 'image/jpeg' | 'image/webp' | 'video/mp4' | 'video/webm' | 'video/quicktime';
+  size: number;
+  storage:
+    | { type: 'cloud'; objectKey: string }
+    | { type: 'local'; assetId: string };
+};
+
+export type ExportProjectSettings = {
+  version: 1;
+  ratio: CanvasRatio;
+  resolution: ExportResolution;
+  imageFormat: ExportImageFormat;
+  jpegQuality: number;
+  videoBitrateMbps: ExportVideoBitrateMbps;
+  composition: ExportCompositionSettings;
+  advertAsset: ExportAdvertAssetReference | null;
+};
+
+export type ExportProjectSettingsPatch = Partial<Omit<ExportProjectSettings, 'version' | 'composition'>> & {
+  composition?: Partial<ExportCompositionSettings>;
+};
+
+export const DEFAULT_EXPORT_PROJECT_SETTINGS: ExportProjectSettings = {
+  version: 1,
+  ratio: '9:16',
+  resolution: '1080p',
+  imageFormat: 'png',
+  jpegQuality: 90,
+  videoBitrateMbps: 12,
+  composition: { ...DEFAULT_EXPORT_COMPOSITION },
+  advertAsset: null,
+};
+
+export function mergeExportProjectSettings(
+  current: ExportProjectSettings | undefined,
+  patch: ExportProjectSettingsPatch,
+): ExportProjectSettings {
+  const base = current ?? DEFAULT_EXPORT_PROJECT_SETTINGS;
+  return {
+    ...base,
+    ...patch,
+    version: 1,
+    composition: {
+      ...base.composition,
+      ...(patch.composition ?? {}),
+    },
+  };
+}
+
+export type PersistedExportFormatTypes = {
+  ratio: CanvasRatio;
+  resolution: ExportResolution;
+  imageFormat: ExportImageFormat;
+  videoBitrateMbps: ExportVideoBitrateMbps;
+};
