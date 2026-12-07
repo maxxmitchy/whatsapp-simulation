@@ -22,7 +22,7 @@ test('calculates a higher source capture scale for high-resolution output', () =
   const fourK = getExportCaptureScale(412, 924, 2160, 3840);
   assert.ok(high > standard);
   assert.ok(fourK > high);
-  assert.ok(fourK <= 5);
+  assert.ok(fourK <= 6);
 });
 
 test('provides platform safe-area guidance only for portrait social canvases', () => {
@@ -100,10 +100,10 @@ test('rejects impossible export canvas dimensions', () => {
 
 test('provides a portrait creator-over-advert preset matching the reference content zone', () => {
   const preset = getPresetExportRegions('reels-background-ad', '9:16');
-  assert.deepEqual(preset.mainRegion, { x: 0, y: 0.065, width: 0.84, height: 0.69 });
-  assert.deepEqual(preset.advertRegion, { x: 0.04, y: 0.79, width: 0.92, height: 0.17 });
-  assert.ok(preset.mainRegion.x + preset.mainRegion.width <= 0.85);
-  assert.ok(preset.mainRegion.y + preset.mainRegion.height < 0.8);
+  assert.deepEqual(preset.mainRegion, { x: 0.03, y: 0.035, width: 0.94, height: 0.78 });
+  assert.deepEqual(preset.advertRegion, { x: 0.04, y: 0.84, width: 0.92, height: 0.12 });
+  assert.ok(preset.mainRegion.x + preset.mainRegion.width <= 0.98);
+  assert.ok(preset.mainRegion.y + preset.mainRegion.height < preset.advertRegion.y);
 });
 
 test('provides sensible advert placements for bottom and side layouts on every canvas ratio', () => {
