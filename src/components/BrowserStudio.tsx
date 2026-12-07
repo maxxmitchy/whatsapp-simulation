@@ -941,7 +941,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const moveTabToGroup = (tabId: string, groupId?: string) => updateProject(current => ({ ...current, config: { ...current.config, tabs: current.config.tabs.map(item => item.id === tabId ? { ...item, groupId } : item) } }));
   const openChromeMenuScene = () => {
     if (!scene || !project || scene.type === 'browser-menu') return;
-    const existingMenu = project.scenes.find(item => item.type === 'browser-menu' && item.menuBackgroundSceneId === scene.id);
+    const existingMenu = project.scenes.find(item => item.type === 'browser-menu'
+      && (item.menuBackgroundSceneId === scene.id || (!!scene.menuSequenceId && item.menuSequenceId === scene.menuSequenceId)));
     if (existingMenu) {
       setActiveSceneId(existingMenu.id);
       setTab('content');
@@ -1161,7 +1162,31 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const moveSearchSuggestion = (index: number, direction: -1 | 1) => updateProject(current => { const next = [...current.config.searchSuggestions]; const target = index + direction; if (target < 0 || target >= next.length) return current; [next[index], next[target]] = [next[target], next[index]]; return { ...current, updatedAt: new Date().toISOString(), config: { ...current.config, searchSuggestions: next } }; });
   const selectSearchSuggestion = (value: string) => { setSearchDraft(value); submitSearch(value); };
   const visibleSearchSuggestions = (project?.config.searchSuggestions ?? []).filter(item => item.trim() && (!searchDraft.trim() || item.toLocaleLowerCase().includes(searchDraft.trim().toLocaleLowerCase())));
-  const openChromePage = (page: ChromeUtilityPageName) => { setChromeSearchOpen(false); setChromePage(page); setMenuOpen(false); setTabSwitcherOpen(false); };
+  const openChromePage = (page: ChromeUtilityPageName) => {
+    setChromeSearchOpen(false);
+    setChromePage(page);
+    setMenuOpen(false);
+    setTabSwitcherOpen(false);
+
+    // The menu is its own timeline scene. Once a menu item is selected, return
+    // the browser to the paired duplicate page so the menu cannot remain as an
+    // invisible pointer-blocking overlay behind the utility screen.
+    if (scene?.type === 'browser-menu' && scene.menuSequenceId) {
+      const returnScene = project?.scenes.find(item => item.menuSequenceId === scene.menuSequenceId && item.id !== scene.id);
+      if (returnScene) {
+        setActiveSceneId(returnScene.id);
+        updateProject(current => ({
+          ...current,
+          config: {
+            ...current.config,
+            tabs: current.config.tabs.map(item => item.id === current.config.activeTabId
+              ? { ...item, sceneId: returnScene.id }
+              : item),
+          },
+        }));
+      }
+    }
+  };
   const currentPageUrl = !scene ? 'https://www.google.com/' : scene.content.type === 'website' ? scene.content.url : scene.content.type === 'search-results' ? 'https://www.google.com/search?q=' + encodeURIComponent(scene.content.query) : 'https://www.google.com/';
   const exportCurrentScenePng = async () => {
     const screen = previewScrollContainerRef.current;
