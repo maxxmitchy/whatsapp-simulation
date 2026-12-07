@@ -33,7 +33,7 @@ test('migrates legacy chat device models to the Standard preview size', () => {
   if (result.success) assert.equal(result.data.config.previewSize, 'standard');
 });
 
-test('accepts a supported mobile device model in conversation projects', () => {
+test('accepts a supported generic mobile preview size in conversation projects', () => {
   const result = ChatStateSchema.safeParse({
     ...validProject,
     config: { ...validProject.config, previewSize: 'large' },
@@ -42,7 +42,7 @@ test('accepts a supported mobile device model in conversation projects', () => {
   if (result.success) assert.equal(result.data.config.previewSize, 'large');
 });
 
-test('rejects unsupported mobile device model identifiers', () => {
+test('rejects unsupported mobile preview size identifiers', () => {
   const result = ChatStateSchema.safeParse({
     ...validProject,
     config: { ...validProject.config, previewSize: 'made-up-size' },
