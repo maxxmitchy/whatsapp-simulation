@@ -26,7 +26,7 @@ export async function createExportAdvertMediaElement(
         image.onerror = () => reject(new Error('The advert image could not be decoded.'));
       });
     } catch {
-      throw new Error('The advert image could not be decoded. Try a PNG, JPEG or WebP image.');
+      throw new Error('The advert image could not be loaded. Check the file and storage CORS settings, then try again.');
     }
     if (!image.naturalWidth || !image.naturalHeight) {
       throw new Error('The advert image is empty or has invalid dimensions.');
