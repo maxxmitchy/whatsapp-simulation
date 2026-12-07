@@ -695,3 +695,20 @@
  .chrome-tab-overview-thumbnail{min-height:110px}
  .chrome-tab-overview-footer{padding:0 14px}
 }
+
+
+.chrome-tab-overview-toolbar{grid-template-columns:1fr auto 1fr}
+.chrome-tab-overview-primary-actions{display:flex;align-items:center;gap:9px;justify-self:start}
+.chrome-tab-overview-create-group{height:42px;padding:0 13px;border:1px solid #d7dbe3!important;border-radius:22px;background:#fff;color:#344054!important;display:flex!important;align-items:center;gap:5px;font-size:12px;font-weight:600;white-space:nowrap}
+.chrome-tab-overview-group>header{display:flex;align-items:center;gap:8px}
+.chrome-tab-overview-group>header input{min-width:0;width:min(180px,45%);border:0;border-bottom:1px solid transparent;background:transparent;color:inherit;font:inherit;font-weight:600;padding:3px 1px}
+.chrome-tab-overview-group>header input:focus{outline:0;border-bottom-color:#8ab4f8}
+.chrome-tab-overview-group>header select{max-width:76px;border:0;border-radius:7px;background:transparent;color:inherit;font-size:10px}
+.chrome-tab-overview-group>header>button{width:28px;height:28px;border:0;border-radius:50%;background:transparent;color:#777;display:grid;place-items:center}
+.chrome-screen.dark .chrome-tab-overview-create-group{background:#303134;color:#e8eaed!important;border-color:#5f6368!important}
+.chrome-screen.dark .chrome-tab-overview-group>header select{color:#e8eaed}
+@media(max-width:390px){
+ .chrome-tab-overview-primary-actions{gap:6px}
+ .chrome-tab-overview-new{width:46px;height:46px;border-radius:16px}
+ .chrome-tab-overview-create-group{height:36px;padding:0 9px;font-size:10px}
+}
