@@ -634,3 +634,64 @@
   overflow: hidden;
 }
 .export-compose-safe-area span { margin-top: 4px; padding: 2px 4px; border-radius: 3px; background: #f3fff8de; }
+
+
+/* Native-feeling, full-viewport Chrome Tab Overview scene. */
+.chrome-tab-overview{position:absolute;z-index:5;inset:0;display:flex;flex-direction:column;min-height:0;height:100%;overflow:hidden;background:#f8f9fc;color:#202124;padding:8px 0 0}
+.chrome-tab-overview-toolbar{height:76px;flex:0 0 76px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 24px;gap:12px}
+.chrome-tab-overview-toolbar button{border:0;display:grid;place-items:center;color:#202124}
+.chrome-tab-overview-new{width:58px;height:58px;border-radius:20px;background:#29456e;color:#fff!important;justify-self:start}
+.chrome-tab-overview-view-toggle{display:flex;align-items:center;padding:6px;background:#ececf1;border-radius:22px;gap:3px}
+.chrome-tab-overview-view-toggle button{width:62px;height:54px;border-radius:17px;background:transparent}
+.chrome-tab-overview-view-toggle button.active{background:#fff;box-shadow:0 1px 4px #20212412}
+.chrome-tab-overview-menu{justify-self:end;width:42px;height:48px;background:transparent}
+.chrome-tab-overview-search{height:52px;flex:0 0 52px;margin:8px 24px 18px;border-radius:28px;background:#e9e9ef;display:flex;align-items:center;gap:12px;padding:0 19px;color:#60646d}
+.chrome-tab-overview-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#202124;font:inherit;font-size:17px}
+.chrome-tab-overview-search input::placeholder{color:#5f6368;opacity:1}
+.chrome-tab-overview-search button{border:0;background:transparent;display:grid;place-items:center;color:#5f6368}
+.chrome-tab-overview-tabs{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:0 24px 24px;scrollbar-width:thin}
+.chrome-tab-overview-tabs.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:16px}
+.chrome-tab-overview-group{grid-column:1/-1;display:contents}
+.chrome-tab-overview-group>header{grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:5px 2px;color:#30343b}
+.chrome-tab-overview-group>header small{margin-left:auto;color:#737985}
+.chrome-tab-overview-card{position:relative;min-width:0;min-height:190px;border-radius:28px;background:#e4e5ea;overflow:hidden;display:flex;flex-direction:column;border:2px solid transparent}
+.chrome-tab-overview-card.active{border-color:#8ab4f8;background:#eaf1fd}
+.chrome-tab-overview-open{width:100%;min-width:0;flex:1;display:flex;flex-direction:column;gap:10px;border:0;background:transparent;text-align:left;padding:10px;color:#202124}
+.chrome-tab-overview-card-title{display:flex;align-items:center;gap:9px;width:100%;min-width:0;height:32px}
+.chrome-tab-overview-card-title b{font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.chrome-tab-overview-card-title small{font-size:9px;color:#656b75}
+.chrome-tab-overview-favicon{width:26px;height:26px;border-radius:7px;background:#fff;display:grid;place-items:center;flex:none;color:#526078}
+.chrome-tab-overview-thumbnail{display:flex;align-items:center;justify-content:center;flex:1;min-height:130px;width:100%;border-radius:17px;background:#fff;color:#9aa0a6;overflow:hidden}
+.chrome-tab-overview-close{position:absolute;right:9px;top:8px;width:28px;height:28px;border:0;border-radius:50%;background:#e3e5e9;color:#4b515a;display:grid;place-items:center}
+.chrome-tab-overview-card.active .chrome-tab-overview-close{background:#d7e5fc}
+.chrome-tab-overview-tabs.list{display:flex;flex-direction:column;gap:8px}
+.chrome-tab-overview-tabs.list .chrome-tab-overview-group{display:block}
+.chrome-tab-overview-tabs.list .chrome-tab-overview-group>header{padding:10px 4px}
+.chrome-tab-overview-tabs.list .chrome-tab-overview-card{min-height:68px;flex-direction:row;border-radius:15px}
+.chrome-tab-overview-tabs.list .chrome-tab-overview-open{flex-direction:row;align-items:center;padding:8px 48px 8px 10px}
+.chrome-tab-overview-tabs.list .chrome-tab-overview-thumbnail{min-height:46px;width:58px;flex:none}
+.chrome-tab-overview-empty{grid-column:1/-1;min-height:200px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;color:#70757a;text-align:center}
+.chrome-tab-overview-empty b{color:#3c4043;font-size:14px}
+.chrome-tab-overview-empty span{font-size:11px}
+.chrome-tab-overview-footer{height:44px;flex:0 0 44px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;border-top:1px solid #e4e6eb;background:#f8f9fc;color:#5f6368;font-size:11px}
+.chrome-screen.dark .chrome-tab-overview{background:#202124;color:#e8eaed}
+.chrome-screen.dark .chrome-tab-overview-toolbar button{color:#e8eaed}
+.chrome-screen.dark .chrome-tab-overview-new{color:#fff!important;background:#405b85}
+.chrome-screen.dark .chrome-tab-overview-view-toggle,.chrome-screen.dark .chrome-tab-overview-search{background:#303134}
+.chrome-screen.dark .chrome-tab-overview-view-toggle button.active{background:#5f6368}
+.chrome-screen.dark .chrome-tab-overview-search input{color:#e8eaed}
+.chrome-screen.dark .chrome-tab-overview-card{background:#303134}
+.chrome-screen.dark .chrome-tab-overview-card.active{background:#28374d;border-color:#8ab4f8}
+.chrome-screen.dark .chrome-tab-overview-card-title b{color:#e8eaed}
+.chrome-screen.dark .chrome-tab-overview-thumbnail{background:#202124}
+.chrome-screen.dark .chrome-tab-overview-footer{background:#202124;border-color:#3c4043}
+.chrome-screen.dark .chrome-tab-overview-empty b{color:#e8eaed}
+@media(max-width:390px){
+ .chrome-tab-overview-toolbar{padding:0 14px}
+ .chrome-tab-overview-view-toggle button{width:48px}
+ .chrome-tab-overview-search{margin-left:14px;margin-right:14px}
+ .chrome-tab-overview-tabs{padding-left:14px;padding-right:14px;gap:10px}
+ .chrome-tab-overview-card{min-height:165px;border-radius:22px}
+ .chrome-tab-overview-thumbnail{min-height:110px}
+ .chrome-tab-overview-footer{padding:0 14px}
+}
