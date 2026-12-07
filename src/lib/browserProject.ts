@@ -1,3 +1,4 @@
+import { MOBILE_DEVICE_IDS, DEFAULT_MOBILE_DEVICE } from './deviceProfiles';
 import { z } from 'zod';
 
 const browserThemeSchema = z.enum(['light', 'dark', 'system']);
@@ -246,6 +247,7 @@ export const BrowserProjectSchema = z.object({
   config: z.object({
     browser: z.literal('chrome').default('chrome'),
     device: browserDeviceSchema.default('mobile'),
+    deviceModel: z.enum(MOBILE_DEVICE_IDS).default(DEFAULT_MOBILE_DEVICE),
     theme: browserThemeSchema.default('light'),
     accountInitial: z.string().trim().min(1).max(2).default('C'),
     showDiscover: z.boolean().default(true),
@@ -298,7 +300,7 @@ export function createDefaultBrowserProject(id: string, now = new Date()): Brows
     version: 1,
     title: 'Untitled Google Search simulation',
     updatedAt: now.toISOString(),
-    config: { browser: 'chrome', device: 'mobile', theme: 'light', accountInitial: 'C', showDiscover: true, showDeviceFrame: true, searchSuggestions: [], tabs: [{ id: 'tab-new-tab', sceneId: 'scene-new-tab', title: 'New Tab', incognito: false }], tabGroups: [], activeTabId: 'tab-new-tab' },
+    config: { browser: 'chrome', device: 'mobile', deviceModel: DEFAULT_MOBILE_DEVICE, theme: 'light', accountInitial: 'C', showDiscover: true, showDeviceFrame: true, searchSuggestions: [], tabs: [{ id: 'tab-new-tab', sceneId: 'scene-new-tab', title: 'New Tab', incognito: false }], tabGroups: [], activeTabId: 'tab-new-tab' },
     scenes: [{
       id: 'scene-new-tab',
       type: 'new-tab',
