@@ -1537,11 +1537,6 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       setToast('Sign in to convert the browser recording to MP4. You can export WebM without an account.');
       return;
     }
-    if (typeof MediaRecorder === 'undefined' || typeof HTMLCanvasElement.prototype.captureStream !== 'function') {
-      setToast('Video recording is not supported by this browser. Try a current version of Chrome, Edge or Firefox.');
-      return;
-    }
-
     let totalDurationMs: number;
     try {
       totalDurationMs = getBrowserVideoDurationMs(project.scenes);
@@ -1585,6 +1580,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     let recorder: MediaRecorder | null = null;
     let recordingResult: Promise<Blob> | null = null;
     let advertMedia: HTMLImageElement | HTMLVideoElement | null = null;
+    let chromiumFallbackReason = '';
 
     const waitForPaint = () => new Promise<void>(resolve => {
       window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
@@ -1602,31 +1598,48 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     };
 
     try {
-      if (import.meta.env.VITE_CHROMIUM_RENDERER_ENABLED === 'true' && firebaseSession) {
-        setVideoExportStatus('Rendering with dedicated Chromium…');
-        const webmBlob = await renderBrowserProjectWithChromium(project, exportSettings, firebaseSession);
-        let finalBlob = webmBlob;
-        let extension = 'webm';
-        if (format === 'mp4') {
-          setVideoExportStatus('Converting Chromium recording to MP4…');
-          try {
-            finalBlob = await convertWebmToMp4(webmBlob, firebaseSession, exportSettings.videoBitrateMbps);
-            extension = 'mp4';
-          } catch (conversionError) {
-            // Keep the completed recording recoverable when the MP4 service is
-            // temporarily unavailable; never discard the valid WebM source.
-            const webmFilename = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-simulation-' + exportSettings.resolution + '.webm';
-            downloadBlob(webmBlob, webmFilename);
-            const detail = conversionError instanceof Error ? conversionError.message : 'MP4 conversion failed.';
-            throw new Error(detail + ' Your WebM recording has been downloaded as a fallback.');
+      // Prefer the isolated, real-Chromium worker for signed-in users whenever
+      // the project uses a single-frame composition it can reproduce faithfully.
+      // If the worker is not provisioned or is temporarily unavailable, continue
+      // with the native browser foreignObject capture below instead of failing.
+      if (
+        firebaseSession
+        && !advertAssetPreview
+        && exportSettings.composition.layoutMode === 'single-frame'
+      ) {
+        try {
+          setVideoExportStatus('Rendering with dedicated Chromium…');
+          const webmBlob = await renderBrowserProjectWithChromium(project, exportSettings, firebaseSession);
+          let finalBlob = webmBlob;
+          let extension = 'webm';
+          if (format === 'mp4') {
+            setVideoExportStatus('Converting Chromium recording to MP4…');
+            try {
+              finalBlob = await convertWebmToMp4(webmBlob, firebaseSession, exportSettings.videoBitrateMbps);
+              extension = 'mp4';
+            } catch (conversionError) {
+              const webmFilename = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-simulation-' + exportSettings.resolution + '.webm';
+              downloadBlob(webmBlob, webmFilename);
+              const detail = conversionError instanceof Error ? conversionError.message : 'MP4 conversion failed.';
+              throw new Error(detail + ' Your WebM recording has been downloaded as a fallback.');
+            }
           }
+          const filename = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-simulation-' + exportSettings.resolution + '.' + extension;
+          downloadBlob(finalBlob, filename);
+          setVideoExportProgress(100);
+          setVideoExportStatus('Export complete');
+          setToast('Dedicated Chromium video exported · ' + orderedScenes.length + ' scenes · ' + dimensions.width + ' × ' + dimensions.height);
+          return;
+        } catch (rendererError) {
+          chromiumFallbackReason = rendererError instanceof Error ? rendererError.message : 'Dedicated Chromium is unavailable.';
+          setVideoExportStatus('Dedicated Chromium unavailable · switching to browser capture…');
         }
-        const filename = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-simulation-' + exportSettings.resolution + '.' + extension;
-        downloadBlob(finalBlob, filename);
-        setVideoExportProgress(100);
-        setVideoExportStatus('Export complete');
-        setToast('Chromium-rendered video exported · ' + orderedScenes.length + ' scenes · ' + dimensions.width + ' × ' + dimensions.height);
-        return;
+      }
+
+      if (typeof MediaRecorder === 'undefined' || typeof HTMLCanvasElement.prototype.captureStream !== 'function') {
+        throw new Error(chromiumFallbackReason
+          ? 'Dedicated Chromium is unavailable and this browser does not support local video recording.'
+          : 'Video recording is not supported by this browser. Try a current version of Chrome, Edge or Firefox.');
       }
 
       await waitForPaint();
@@ -1787,7 +1800,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       downloadBlob(finalBlob, filename);
       setVideoExportProgress(100);
       setVideoExportStatus('Export complete');
-      setToast('Full simulation video exported · ' + orderedScenes.length + ' scenes · ' + dimensions.width + ' × ' + dimensions.height);
+      setToast('Full simulation video exported · ' + orderedScenes.length + ' scenes · ' + dimensions.width + ' × ' + dimensions.height + (chromiumFallbackReason ? ' · Browser capture used because dedicated Chromium was unavailable.' : ''));
     } catch (error) {
       setVideoExportStatus('Export failed');
       setToast(error instanceof Error ? error.message : 'The simulation video could not be exported.');
