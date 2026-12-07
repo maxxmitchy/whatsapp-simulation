@@ -636,3 +636,19 @@ test('allows legacy scenes without Chrome menu transition metadata', () => {
   const project = createDefaultBrowserProject('legacy-scenes-without-menu-metadata');
   assert.equal(BrowserProjectSchema.safeParse(project).success, true);
 });
+
+
+test('validates a dedicated Tab Overview scene without duplicating browser tab state', () => {
+  const project = createDefaultBrowserProject('tab-overview-scene');
+  const overview = {
+    id: 'tab-overview-scene-id',
+    type: 'tab-overview',
+    title: 'Tab Overview',
+    durationMs: 4_000,
+    actions: [],
+    content: { type: 'tab-overview' },
+  };
+  project.scenes.push(overview as typeof project.scenes[number]);
+  assert.equal(BrowserProjectSchema.safeParse(project).success, true);
+  assert.equal(project.config.tabs.length, 1);
+});
