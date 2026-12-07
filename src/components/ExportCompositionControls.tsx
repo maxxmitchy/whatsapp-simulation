@@ -108,9 +108,9 @@ export function ExportCompositionControls({
   };
 
   const previewMedia = (className: string) => advertAsset?.kind === 'video'
-    ? <video className={className} src={advertAsset.url} muted autoPlay loop playsInline/>
+    ? <video className={className} src={advertAsset.url} style={{ objectFit: settings.advertFit }} muted autoPlay loop playsInline/>
     : advertAsset
-      ? <img className={className} src={advertAsset.url} alt="Advert media preview"/>
+      ? <img className={className} src={advertAsset.url} style={{ objectFit: settings.advertFit }} alt="Advert media preview"/>
       : null;
 
   return <section className="export-composition-controls" aria-label="Export composition">
