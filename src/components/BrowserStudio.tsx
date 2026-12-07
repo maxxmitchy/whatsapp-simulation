@@ -24,6 +24,7 @@ import { ExportCompositionControls } from './ExportCompositionControls';
 import { drawExportComposition, getExportCanvasDimensions, getExportCaptureScale } from '../lib/exportCanvas';
 import { BROWSER_VIDEO_CAPTURE_FPS, getBrowserVideoDurationMs, getBrowserVideoFrameIntervalMs, getHtmlCaptureViewportDimensions, getTimedScrollTop, getSupportedBrowserVideoMimeType } from '../lib/browserVideoExport';
 import { convertWebmToMp4 } from '../services/videoExport';
+import { renderBrowserProjectWithChromium } from '../services/browserChromiumRenderer';
 import { MOBILE_PREVIEW_PRESETS, getMobilePreviewPreset } from '../lib/deviceProfiles';
 import { createDefaultWebsiteContent } from '../lib/websiteScene';
 import type { WebsiteContent } from '../lib/browserProject';
@@ -1599,6 +1600,24 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     };
 
     try {
+      if (import.meta.env.VITE_CHROMIUM_RENDERER_ENABLED === 'true' && firebaseSession) {
+        setVideoExportStatus('Rendering with dedicated Chromium…');
+        const webmBlob = await renderBrowserProjectWithChromium(project, exportSettings, firebaseSession);
+        let finalBlob = webmBlob;
+        let extension = 'webm';
+        if (format === 'mp4') {
+          setVideoExportStatus('Converting Chromium recording to MP4…');
+          finalBlob = await convertWebmToMp4(webmBlob, firebaseSession, exportSettings.videoBitrateMbps);
+          extension = 'mp4';
+        }
+        const filename = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-simulation-' + exportSettings.resolution + '.' + extension;
+        downloadBlob(finalBlob, filename);
+        setVideoExportProgress(100);
+        setVideoExportStatus('Export complete');
+        setToast('Chromium-rendered video exported · ' + orderedScenes.length + ' scenes · ' + dimensions.width + ' × ' + dimensions.height);
+        return;
+      }
+
       await waitForPaint();
       resetPreviewScrollPosition();
       if (document.fonts?.ready) await document.fonts.ready;
