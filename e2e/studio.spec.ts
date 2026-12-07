@@ -2464,6 +2464,7 @@ test('exports the complete browser scene sequence as a playable WebM video', asy
       input.dispatchEvent(new Event('change', { bubbles: true }));
     });
     await expect(duration).toHaveValue('500');
+    await expect(page.locator('.browser-form-field').filter({ hasText: 'SCENE DURATION' })).toContainText('0.5s');
   };
 
   await page.getByRole('button', { name: 'Content', exact: true }).click();
@@ -2478,8 +2479,11 @@ test('exports the complete browser scene sequence as a playable WebM video', asy
   await page.getByRole('button', { name: 'Export', exact: true }).click();
   const exportButton = page.getByRole('button', { name: 'Export full video · WebM' });
   await expect(exportButton).toBeEnabled();
+  await expect(page.locator('.browser-preview-area .chrome-new-tab')).toBeVisible();
+  const secondSceneTransition = page.locator('.browser-preview-area .chrome-search-entry').waitFor({ state: 'visible' });
   const downloadPromise = page.waitForEvent('download');
   await exportButton.click();
+  await secondSceneTransition;
   const download = await downloadPromise;
 
   expect(download.suggestedFilename()).toMatch(/-simulation-1080p\.webm$/);
