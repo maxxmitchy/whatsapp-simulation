@@ -103,6 +103,10 @@ async function capturePhoneFrame(
     backgroundColor: null,
     useCORS: true,
     logging: false,
+    // Let Chromium perform the actual CSS layout and text shaping for the phone.
+    // This preserves modern CSS colour functions and native font/input metrics
+    // instead of asking html2canvas to reinterpret those styles.
+    foreignObjectRendering: true,
     // The phone is the only export target. Ignore previously generated export previews
     // elsewhere in the cloned document so a large animated GIF cannot stall WebM capture.
     ignoreElements: el => el.className === 'gif-export-result',
