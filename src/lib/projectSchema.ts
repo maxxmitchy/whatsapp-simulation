@@ -1,3 +1,4 @@
+import { exportProjectSettingsSchema, DEFAULT_EXPORT_PROJECT_SETTINGS } from './exportProjectSettings';
 import { MOBILE_PREVIEW_SIZE_IDS } from './deviceProfiles';
 import { z } from 'zod';
 
@@ -183,5 +184,6 @@ export const ProjectRecordSchema = z.object({
   id: z.string().min(1).max(128),
   title: z.string().max(120),
   state: ChatStateSchema,
+  exportSettings: exportProjectSettingsSchema.catch(DEFAULT_EXPORT_PROJECT_SETTINGS),
   updatedAt: z.string().min(1).max(40),
 });
