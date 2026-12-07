@@ -40,8 +40,8 @@ test('uses the selected generic preview size in both conversation and Chrome pre
   await page.locator('.editor-head .back').click();
   await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
   await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Browser', exact: true }).click();
-  const browserDeviceSelect = page.getByRole('combobox', { name: 'Mobile device model' });
-  await browserDeviceSelect.selectOption('iphone-16-pro-max');
+  const browserDeviceSelect = page.getByRole('combobox', { name: 'Mobile preview size' });
+  await browserDeviceSelect.selectOption('large');
   const browserScreen = page.locator('.chrome-screen');
   await expect.poll(() => browserScreen.evaluate(element => element.clientWidth)).toBe(440);
   await expect.poll(() => browserScreen.evaluate(element => element.clientHeight)).toBe(956);
