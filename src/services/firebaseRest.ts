@@ -183,15 +183,22 @@ export async function listCloudProjects(session: FirebaseSession): Promise<Cloud
         id,
         title: fields.title?.stringValue ?? 'Untitled conversation',
         state: parsed.data,
-        exportSettings: exportProjectSettingsSchema.catch(DEFAULT_EXPORT_PROJECT_SETTINGS).parse(
-          fields.exportSettingsJson?.stringValue ? JSON.parse(fields.exportSettingsJson.stringValue) : {},
-        ),
+        exportSettings: parseStoredExportSettings(fields.exportSettingsJson?.stringValue),
         updatedAt: fields.updatedAt?.timestampValue ?? new Date().toISOString(),
       }];
     } catch {
       return [];
     }
   });
+}
+
+function parseStoredExportSettings(raw?: string): import('../lib/exportProjectSettings').ExportProjectSettings {
+  if (!raw) return DEFAULT_EXPORT_PROJECT_SETTINGS;
+  try {
+    return exportProjectSettingsSchema.parse(JSON.parse(raw));
+  } catch {
+    return DEFAULT_EXPORT_PROJECT_SETTINGS;
+  }
 }
 
 const saveQueues = new Map<string, Promise<void>>();
