@@ -45,10 +45,10 @@ export function sanitizeSvg(bytes: Uint8Array): Uint8Array {
     throw new Error('INVALID_SVG');
   }
 
-  const cleanElement = (element: Element): void => {
+  const cleanElement = (element: NonNullable<typeof root>): void => {
     for (const child of Array.from(element.childNodes)) {
       if (child.nodeType === 1) {
-        const childElement = child as Element;
+        const childElement = child as NonNullable<typeof root>;
         if (childElement.namespaceURI !== SVG_NAMESPACE || !ALLOWED_ELEMENTS.has(childElement.localName)) {
           element.removeChild(child);
           continue;
