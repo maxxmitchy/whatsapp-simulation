@@ -33,6 +33,9 @@ export function buildFfmpegMp4Args(inputPath: string, outputPath: string, bitrat
     // application instances. A single filter thread avoids large frame pools.
     '-filter_threads', '1',
     '-filter_complex_threads', '1',
+    // Limit decoder threads too: the input VP8/VP9 decoder otherwise picks
+    // a CPU-sized thread pool and can retain many large 4K frames in RAM.
+    '-threads', '1',
     '-y',
     '-i', inputPath,
     '-map', '0:v:0',
@@ -60,6 +63,57 @@ export function buildFfmpegMp4Args(inputPath: string, outputPath: string, bitrat
     '-max_muxing_queue_size', '1024',
     outputPath,
   ];
+}
+
+type FfprobeStream = { codec_name?: string; codec_type?: string; width?: number; height?: number };
+type FfprobeOutput = { streams?: FfprobeStream[]; format?: { format_name?: string; duration?: string } };
+
+async function verifyMp4Output(outputPath: string, timeoutMs: number): Promise<void> {
+  const binary = process.env.FFPROBE_PATH ?? 'ffprobe';
+  const result = await new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
+    const child = spawn(binary, [
+      '-v', 'error',
+      '-show_entries', 'format=format_name,duration:stream=codec_name,codec_type,width,height',
+      '-of', 'json',
+      outputPath,
+    ], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    const timeout = setTimeout(() => {
+      child.kill('SIGKILL');
+      reject(new Error('FFPROBE_TIMEOUT'));
+    }, timeoutMs);
+    child.stdout?.on('data', chunk => { stdout = (stdout + String(chunk)).slice(-32_000); });
+    child.stderr?.on('data', chunk => { stderr = (stderr + String(chunk)).slice(-4_000); });
+    child.once('error', error => {
+      clearTimeout(timeout);
+      if ('code' in error && error.code === 'ENOENT') reject(new Error('FFPROBE_NOT_INSTALLED'));
+      else reject(error);
+    });
+    child.once('close', code => {
+      clearTimeout(timeout);
+      resolve({ code, stdout, stderr });
+    });
+  });
+
+  if (result.code !== 0) throw new Error('MP4_VALIDATION_FAILED: ' + result.stderr.slice(-1_500));
+  let metadata: FfprobeOutput;
+  try {
+    metadata = JSON.parse(result.stdout) as FfprobeOutput;
+  } catch {
+    throw new Error('MP4_VALIDATION_FAILED: ffprobe returned invalid metadata.');
+  }
+  const streams = metadata.streams ?? [];
+  const video = streams.find(stream => stream.codec_type === 'video');
+  const audio = streams.find(stream => stream.codec_type === 'audio');
+  const formatNames = metadata.format?.format_name?.split(',') ?? [];
+  const duration = Number(metadata.format?.duration);
+  if (!video || video.codec_name !== 'h264' || !video.width || !video.height ||
+      (audio && audio.codec_name !== 'aac') ||
+      !formatNames.some(name => name === 'mp4' || name === 'mov') ||
+      !Number.isFinite(duration) || duration <= 0) {
+    throw new Error('MP4_VALIDATION_FAILED: output is not a playable H.264/AAC MP4.');
+  }
 }
 
 function runFfmpeg(binary: string, args: string[], timeoutMs: number): Promise<void> {
@@ -109,6 +163,9 @@ export async function transcodeWebmToMp4(
     );
     const outputStat = await stat(outputPath);
     if (!outputStat.size) throw new Error('FFMPEG_EMPTY_OUTPUT');
+    // Never send a file merely because FFmpeg exited 0; probe the container,
+    // duration and codecs before making it available as a download.
+    await verifyMp4Output(outputPath, Math.min(options.timeoutMs ?? 15 * 60_000, 30_000));
     return { outputPath, size: outputStat.size, cleanup };
   } catch (error) {
     await cleanup();
