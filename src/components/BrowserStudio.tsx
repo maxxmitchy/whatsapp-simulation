@@ -240,7 +240,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const organicResultsSentinelRef = useRef<HTMLDivElement>(null);
   const relatedImagesSentinelRef = useRef<HTMLDivElement>(null);
   const previewScrollContainerRef = useRef<HTMLDivElement>(null);
-  const previewDragRef = useRef<{ pointerId: number; startY: number; startScrollTop: number; scroller: HTMLElement } | null>(null);
+  const previewDragRef = useRef<{ pointerId: number; startY: number; startScrollTop: number; scroller: HTMLElement; dragging: boolean } | null>(null);
   const scrollElapsedRef = useRef(0);
   const pendingImageSearchRestoreRef = useRef<{ sceneId: string; scrollTop: number; visibleCount: number } | null>(null);
   const preserveImageSearchPositionRef = useRef(false);
@@ -879,12 +879,25 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   };
   const activeContent = scene?.content;
   const organicResults = activeContent?.type === 'search-results' ? <>
-    <div className="chrome-organic-results">{(scrollBehavior?.onEnd === 'load-more' ? activeContent.results.slice(0, visibleOrganicResultCount) : activeContent.results).map(result => <article key={result.id}>
-    <div className="chrome-result-site">{result.favicon && resolveImageSource(result.favicon) ? <img src={resolveImageSource(result.favicon)} alt=""/> : <Globe size={17}/>}<span>{result.siteName}<small>{result.url}</small></span><button aria-label={'Options for '+result.title} onClick={()=>setToast('Result options: '+result.title)}><MoreVertical size={15}/></button></div>
-    <a href="#simulated-result" onClick={event => { event.preventDefault(); addScene('website'); }}>{result.title}</a>
-    <p>{result.snippet}</p>
-    {result.thumbnail && resolveImageSource(result.thumbnail) && <img className="chrome-organic-thumbnail" src={resolveImageSource(result.thumbnail)} alt=""/>}
-  </article>)}</div>
+    <div className="chrome-organic-results">
+      {(scrollBehavior?.onEnd === 'load-more' ? activeContent.results.slice(0, visibleOrganicResultCount) : activeContent.results).map(result => {
+        const thumbnail = result.thumbnail ? resolveImageSource(result.thumbnail) : undefined;
+        return <article key={result.id}>
+          <div className="chrome-result-site">
+            {result.favicon && resolveImageSource(result.favicon)
+              ? <img src={resolveImageSource(result.favicon)} alt=""/>
+              : <Globe size={17}/>}
+            <span>{result.siteName}<small>{result.url}</small></span>
+            <button aria-label={'Options for '+result.title} onClick={()=>setToast('Result options: '+result.title)}><MoreVertical size={15}/></button>
+          </div>
+          <a href="#simulated-result" onClick={event => { event.preventDefault(); addScene('website'); }}>{result.title}</a>
+          <div className={thumbnail ? 'chrome-organic-result-snippet has-thumbnail' : 'chrome-organic-result-snippet'}>
+            <p>{result.snippet}</p>
+            {thumbnail && <img className="chrome-organic-thumbnail" src={thumbnail} alt={result.title || 'Search result thumbnail'}/>}
+          </div>
+        </article>;
+      })}
+    </div>
     {scrollBehavior?.onEnd === 'load-more' && visibleOrganicResultCount < activeContent.results.length && <div className="chrome-organic-results-sentinel" ref={organicResultsSentinelRef}>Loading more results…</div>}
   </> : null;
 
@@ -1180,32 +1193,55 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           <div className={project.config.device === 'mobile' ? 'browser-device-frame mobile' : 'browser-device-frame desktop'}>
             <div className={isDark ? 'chrome-screen dark' : 'chrome-screen'} ref={previewScrollContainerRef}
               onPointerDown={event => {
+                // Native wheel and touch scrolling remain untouched. This handler only adds
+                // mouse drag-to-scroll for non-interactive areas of the preview.
                 if (event.pointerType !== 'mouse' || event.button !== 0) return;
-                const target = event.target;
-                if (!(target instanceof HTMLElement)) return;
-                if (target.closest('button,a,input,textarea,select,summary,[role="button"]')) return;
-                const nestedScroller = target.closest<HTMLElement>('.chrome-image-search,.chrome-image-preview');
+                const target = event.target instanceof Element ? event.target : null;
+                if (!target) return;
+                if (target.closest('button,a,input,textarea,select,summary,[role="button"],.chrome-image-product-carousel,.chrome-result-categories')) return;
+
+                const nestedScroller = target.closest<HTMLElement>('.chrome-image-search,.chrome-image-preview,.chrome-menu-overlay');
                 const scroller = nestedScroller ?? event.currentTarget;
+                if (scroller.scrollHeight <= scroller.clientHeight) return;
+
                 previewDragRef.current = {
                   pointerId: event.pointerId,
                   startY: event.clientY,
                   startScrollTop: scroller.scrollTop,
                   scroller,
+                  dragging: false,
                 };
-                event.currentTarget.setPointerCapture(event.pointerId);
-                event.preventDefault();
               }}
               onPointerMove={event => {
                 const drag = previewDragRef.current;
                 if (!drag || drag.pointerId !== event.pointerId) return;
+
                 const distance = drag.startY - event.clientY;
-                if (Math.abs(distance) > 2) drag.scroller.scrollTop = drag.startScrollTop + distance;
+                if (!drag.dragging && Math.abs(distance) < 5) return;
+
+                if (!drag.dragging) {
+                  drag.dragging = true;
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  event.currentTarget.classList.add('is-dragging');
+                }
+
+                drag.scroller.scrollTop = drag.startScrollTop + distance;
+                event.preventDefault();
               }}
               onPointerUp={event => {
-                if (previewDragRef.current?.pointerId === event.pointerId) previewDragRef.current = null;
+                if (previewDragRef.current?.pointerId === event.pointerId) {
+                  previewDragRef.current = null;
+                  event.currentTarget.classList.remove('is-dragging');
+                }
               }}
-              onPointerCancel={() => { previewDragRef.current = null; }}
-              onLostPointerCapture={() => { previewDragRef.current = null; }}>
+              onPointerCancel={() => {
+                previewDragRef.current = null;
+                previewScrollContainerRef.current?.classList.remove('is-dragging');
+              }}
+              onLostPointerCapture={() => {
+                previewDragRef.current = null;
+                previewScrollContainerRef.current?.classList.remove('is-dragging');
+              }}>
               <div className="chrome-topbar">
                 <button aria-label="Home" onClick={() => { const home = project.scenes.find(item => item.type === 'new-tab'); if (home) showSceneInPreview(home.id); }}><Home size={20}/></button>
                 {scene.type === 'image-preview' && activeContent?.type === 'image-preview' ? <>
