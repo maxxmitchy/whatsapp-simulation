@@ -107,6 +107,7 @@ const sceneContentSchema = z.discriminatedUnion('type', [
     query: z.string().max(500).default(''),
     originSceneId: z.string().trim().min(1).max(80),
     returnScrollTop: z.number().int().min(0).max(1_000_000).default(0),
+    returnVisibleImageCount: z.number().int().min(1).max(100).default(8),
     featured: imageSearchResultSchema,
     relatedImages: z.array(imageSearchResultSchema).max(100).default([]),
   }),
