@@ -53,6 +53,14 @@ test('accepts valid local and cloud advert references', () => {
     ...common,
     storage: { type: 'cloud', objectKey: 'users/user-123/advert/campaign.png' },
   }).success, true);
+  assert.equal(exportAdvertAssetReferenceSchema.safeParse({
+    ...common,
+    storage: {
+      type: 'cloud',
+      objectKey: 'users/user-123/advert/campaign.png',
+      localAssetId: '1dfb4d75-728e-465b-80f8-8f38c94475c9',
+    },
+  }).success, true);
 });
 
 test('requires a durable storage reference for every advert asset', () => {
