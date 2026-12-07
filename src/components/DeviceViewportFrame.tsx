@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { getMobileDevicePreset, type MobileDeviceModel } from '../lib/deviceProfiles';
-import './deviceViewport.css';
 
 export function DeviceViewportFrame({ deviceModel, frameInset = 0, className = '', enabled = true, children }: {
   deviceModel: MobileDeviceModel;
@@ -44,14 +43,30 @@ export function DeviceViewportFrame({ deviceModel, frameInset = 0, className = '
 
   return <div
     ref={stageRef}
-    className={`device-viewport-stage ${className}`.trim()}
+    className={className}
     data-device-model={deviceModel}
     data-device-pixel-ratio={preset.devicePixelRatio}
-    style={{ width: contentWidth * scale, height: contentHeight * scale }}
+    style={{
+      position: 'relative',
+      flex: '0 0 auto',
+      minWidth: 0,
+      marginInline: 'auto',
+      overflow: 'visible',
+      width: contentWidth * scale,
+      height: contentHeight * scale,
+    }}
   >
     <div
-      className="device-viewport-content"
-      style={{ width: contentWidth, height: contentHeight, transform: `scale(${scale})` }}
+      style={{
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        width: contentWidth,
+        height: contentHeight,
+        transform: `scale(${scale})`,
+        transformOrigin: 'top left',
+        minWidth: 0,
+      }}
     >
       {children}
     </div>
