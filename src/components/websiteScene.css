@@ -1164,3 +1164,25 @@
   }
 }
 
+/* Keep the mobile storefront controls distributed across the full header.
+   When the desktop navigation is hidden, the menu button must not collapse
+   beside the brand at the left edge. */
+@media (max-width: 540px) {
+  .website-header {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .website-header .website-brand {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: calc(100% - 52px);
+  }
+
+  .website-header .website-header-menu {
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+    margin-left: auto;
+  }
+}
