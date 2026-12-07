@@ -1226,7 +1226,7 @@ test('plays a real local background video and includes decoded video frames in G
   await expect(page.getByText(/Animated GIF ready/)).toBeVisible();
   await page.getByRole('tab', { name: 'Export' }).click();
   await page.getByRole('button', { name: 'Export WebM' }).click();
-  const webmPreview = page.getByRole('region', { name: 'WebM export preview' }).locator('video');
+  const webmPreview = page.getByLabel('WebM export preview');
   await expect(webmPreview).toBeVisible({ timeout: 90_000 });
   await expect(page.getByRole('link', { name: 'Download WebM' })).toBeVisible();
   await expect.poll(() => webmPreview.evaluate(video => (video as HTMLVideoElement).readyState), { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
