@@ -7,6 +7,7 @@ import {
   parseBrowserProjects,
   mergeBrowserProjects,
   getAutocompleteSuggestions,
+  getTypewriterVisibleText,
   createChromeMenuSequence,
   type BrowserProject,
   type BrowserScene,
@@ -26,7 +27,6 @@ import './browserStudio.css';
 type EditorTab = 'scenes' | 'content' | 'browser' | 'appearance' | 'export';
 
 const uid = () => crypto.randomUUID();
-const AUTO_SCROLL_PIXELS_PER_SECOND = 140;
 const chromeMenuItems = [
   ['new-tab', 'New tab'], ['incognito', 'New Incognito tab'], ['tab-group', 'Add tab to new group'],
   ['history', 'History'], ['clear', 'Delete browsing data'], ['downloads', 'Downloads'],
@@ -261,7 +261,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const relatedImagesSentinelRef = useRef<HTMLDivElement>(null);
   const previewScrollContainerRef = useRef<HTMLDivElement>(null);
   const previewDragRef = useRef<{ pointerId: number; startY: number; startScrollTop: number; scroller: HTMLElement; dragging: boolean } | null>(null);
-  const scrollElapsedRef = useRef(0);
+  const playbackElapsedRef = useRef(0);
   const pendingImageSearchRestoreRef = useRef<{ sceneId: string; scrollTop: number; visibleCount: number } | null>(null);
   const preserveImageSearchPositionRef = useRef(false);
 
@@ -432,7 +432,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   useEffect(() => {
     setVisibleOrganicResultCount(8);
     setVisibleRelatedImageCount(8);
-    scrollElapsedRef.current = 0;
+    playbackElapsedRef.current = 0;
 
     const pendingRestore = pendingImageSearchRestoreRef.current;
     if (scene?.id && pendingRestore?.sceneId === scene.id) {
@@ -504,36 +504,67 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   }, [scene?.id, scene?.content.type === 'search-results' ? scene.content.results.length : 0, visibleOrganicResultCount, scrollBehavior?.onEnd]);
 
   useEffect(() => {
-    if (!playing || !scene || !scrollBehavior?.enabled || !supportsTimedScrolling(scene.type)) return;
-    const screen = previewScrollContainerRef.current;
-    const scrollContainer = scene.type === 'image-search'
-      ? screen?.querySelector<HTMLElement>('.chrome-image-search')
-      : screen;
-    if (!scrollContainer) return;
+    if (!playing || !scene) return;
 
-    const duration = Math.min(scrollBehavior.durationMs, scene.durationMs);
+    const duration = Math.max(1, scene.durationMs);
+    const shouldScroll = Boolean(scrollBehavior?.enabled && supportsTimedScrolling(scene.type));
+    const scrollDuration = shouldScroll
+      ? Math.max(1, Math.min(scrollBehavior!.durationMs, duration))
+      : duration;
+    const screen = previewScrollContainerRef.current;
+    const scrollContainer = !shouldScroll
+      ? null
+      : scene.type === 'image-search'
+        ? screen?.querySelector<HTMLElement>('.chrome-image-search') ?? null
+        : screen;
     let animationFrame = 0;
     let previousTimestamp: number | null = null;
+    let lastProgressUpdate = 0;
+    let completed = false;
 
-    const advanceScroll = (timestamp: number) => {
+    const advancePlayback = (timestamp: number) => {
       if (previousTimestamp === null) previousTimestamp = timestamp;
       const delta = Math.max(0, timestamp - previousTimestamp);
       previousTimestamp = timestamp;
-      scrollElapsedRef.current += delta;
 
-      const maxScrollTop = Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight);
-      if (scrollContainer.scrollTop < maxScrollTop) {
-        scrollContainer.scrollTop = Math.min(maxScrollTop, scrollContainer.scrollTop + (delta * AUTO_SCROLL_PIXELS_PER_SECOND) / 1_000);
+      const elapsed = Math.min(duration, playbackElapsedRef.current + delta);
+      playbackElapsedRef.current = elapsed;
+
+      if (scrollContainer && elapsed <= scrollDuration) {
+        const maxScrollTop = Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight);
+        const ratio = Math.min(1, elapsed / scrollDuration);
+        const easedRatio = 1 - Math.pow(1 - ratio, 2);
+        scrollContainer.scrollTop = maxScrollTop * easedRatio;
       }
 
-      if (scrollElapsedRef.current < duration) {
-        animationFrame = window.requestAnimationFrame(advanceScroll);
+      if (elapsed - lastProgressUpdate >= 33 || elapsed >= duration) {
+        setSceneProgress((elapsed / duration) * 100);
+        lastProgressUpdate = elapsed;
+      }
+
+      if (elapsed < duration) {
+        animationFrame = window.requestAnimationFrame(advancePlayback);
+        return;
+      }
+
+      if (completed) return;
+      completed = true;
+      const sceneIndex = (project?.scenes ?? []).findIndex(item => item.id === scene.id);
+      const nextScene = project?.scenes[sceneIndex + 1];
+
+      if (nextScene) {
+        playbackElapsedRef.current = 0;
+        setSceneProgress(0);
+        setActiveSceneId(nextScene.id);
+      } else {
+        setSceneProgress(100);
+        setPlaying(false);
       }
     };
 
-    animationFrame = window.requestAnimationFrame(advanceScroll);
+    animationFrame = window.requestAnimationFrame(advancePlayback);
     return () => window.cancelAnimationFrame(animationFrame);
-  }, [playing, scene?.id, scene?.type, scene?.durationMs, scrollBehavior?.enabled, scrollBehavior?.durationMs]);
+  }, [playing, scene?.id, scene?.type, scene?.durationMs, scrollBehavior?.enabled, scrollBehavior?.durationMs, project?.scenes]);
 
   const updateProject = (updater: (current: BrowserProject) => BrowserProject) => {
     setProjects(current => current.map(item => item.id === projectId ? updater(item) : item));
@@ -1321,22 +1352,6 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const isDark = project?.config.theme === 'dark';
   const sortedScenes = useMemo(() => project?.scenes ?? [], [project?.scenes]);
 
-  useEffect(() => {
-    if (!playing || !scene) return;
-    const start = Date.now();
-    const duration = scene.durationMs;
-    const timer = window.setInterval(() => {
-      const progress = Math.min(100, ((Date.now() - start) / duration) * 100);
-      setSceneProgress(progress);
-      if (progress >= 100) {
-        const index = sortedScenes.findIndex(item => item.id === scene.id);
-        const next = sortedScenes[index + 1];
-        if (next) { setActiveSceneId(next.id); setSceneProgress(0); }
-        else { setPlaying(false); setSceneProgress(0); }
-      }
-    }, 50);
-    return () => window.clearInterval(timer);
-  }, [playing, scene?.id, scene?.durationMs, sortedScenes]);
 
   if (!project || !scene) return <section className="browser-studio"><div className="browser-studio-empty">Preparing browser studio…</div></section>;
 
@@ -1346,6 +1361,14 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       ? project.scenes.find(item => item.id === scene.tabOverviewSourceSceneId) ?? scene
       : scene;
   const previewContent = previewScene.content;
+  const liveAutocompleteQuery = previewContent.type === 'live-search-autocomplete'
+    ? (playing || sceneProgress > 0
+      ? getTypewriterVisibleText(previewContent.query, (sceneProgress / 100) * previewScene.durationMs)
+      : previewContent.query)
+    : '';
+  const showLiveAutocompleteCaret = previewContent.type === 'live-search-autocomplete'
+    && (playing || sceneProgress > 0)
+    && liveAutocompleteQuery.length < previewContent.query.length;
 
   return <section className="browser-studio">
     <header className="browser-studio-header">
@@ -1355,7 +1378,20 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       </div>
       <div className="browser-studio-actions">
         <span className="browser-save-indicator"><i/> {syncState === 'syncing' ? 'Syncing…' : syncState === 'saved' ? 'Saved to account' : syncState === 'error' ? 'Local copy · sync issue' : 'Saved locally'}</span>
-        <button className="browser-secondary-button" onClick={() => setPlaying(value => { if (value) return false; if (sceneProgress === 0) scrollElapsedRef.current = 0; return true; })}>{playing ? 'Pause' : 'Preview'} <span>▶</span></button>
+        <button className="browser-secondary-button" onClick={() => {
+          if (playing) {
+            setPlaying(false);
+            return;
+          }
+          if (sceneProgress >= 100) {
+            playbackElapsedRef.current = 0;
+            setSceneProgress(0);
+            previewScrollContainerRef.current?.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+          } else if (sceneProgress === 0) {
+            playbackElapsedRef.current = 0;
+          }
+          setPlaying(true);
+        }}>{playing ? 'Pause' : 'Preview'} <span>▶</span></button>
         <button className="browser-primary-button" onClick={() => { const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.json'; anchor.click(); URL.revokeObjectURL(url); }}>Export JSON</button>
       </div>
     </header>
@@ -1530,7 +1566,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           <div className="browser-preview-toolbar"><span>LIVE PREVIEW</span><span>{project.config.device === 'mobile' ? `${getMobilePreviewPreset(project.config.previewSize).label} · ${getMobilePreviewPreset(project.config.previewSize).viewportWidth} × ${getMobilePreviewPreset(project.config.previewSize).viewportHeight} CSS px` : 'Desktop · 16:9'}</span></div>
           <DeviceViewportFrame enabled={project.config.device === 'mobile'} previewSize={project.config.previewSize} frameInset={project.config.showDeviceFrame ? 16 : 0}>
             <div className={`browser-device-frame ${project.config.device === 'mobile' ? 'mobile' : 'desktop'} ${project.config.showDeviceFrame ? '' : 'no-frame'}`} style={project.config.device === 'mobile' ? { width: getMobilePreviewPreset(project.config.previewSize).viewportWidth + (project.config.showDeviceFrame ? 16 : 0), height: getMobilePreviewPreset(project.config.previewSize).viewportHeight + (project.config.showDeviceFrame ? 16 : 0) } : undefined}>
-            <div className={`${isDark ? 'chrome-screen dark' : 'chrome-screen'}${scene.type === 'tab-overview' ? ' tab-overview-active' : ''}`} style={project.config.device === 'mobile' ? { width: getMobilePreviewPreset(project.config.previewSize).viewportWidth, height: getMobilePreviewPreset(project.config.previewSize).viewportHeight, minHeight: 0, maxHeight: 'none' } : undefined} ref={previewScrollContainerRef}
+            <div className={`${isDark ? 'chrome-screen dark' : 'chrome-screen'}${scene.type === 'tab-overview' ? ' tab-overview-active' : ''}${previewScene.type === 'website' ? ' website-scrollable' : ''}`} style={project.config.device === 'mobile' ? { width: getMobilePreviewPreset(project.config.previewSize).viewportWidth, height: getMobilePreviewPreset(project.config.previewSize).viewportHeight, minHeight: 0, maxHeight: 'none' } : undefined} ref={previewScrollContainerRef}
               onPointerDown={event => {
                 // Native wheel and touch scrolling remain untouched. This handler only adds
                 // mouse drag-to-scroll for non-interactive areas of the preview.
@@ -1680,7 +1716,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 <form onSubmit={event => { event.preventDefault(); submitSearch(previewContent?.type === 'search-home' ? previewContent.query : searchDraft); }}><Search size={17}/><input aria-label="Google search query" value={previewContent?.type === 'search-home' ? previewContent.query : searchDraft} onChange={event => { const value = event.target.value; setSearchDraft(value); updateScene(current => current.content.type === 'search-home' ? ({ ...current, content: { ...current.content, query: value } }) : current); }} placeholder="Search Google or type a URL"/><Mic size={18}/></form>
                 {previewContent?.type === 'search-home' && project.config.searchSuggestions.length > 0 && <div className="chrome-suggestions">{project.config.searchSuggestions.filter(item => item.trim()).map(item => <button key={item} onClick={() => submitSearch(item)}><Search size={14}/>{item}</button>)}</div>}
                 <div className="chrome-search-actions"><button onClick={() => submitSearch(previewContent?.type === 'search-home' ? previewContent.query : searchDraft)}>Google Search</button><button onClick={() => submitSearch(previewContent?.type === 'search-home' ? previewContent.query : searchDraft)}>I'm Feeling Lucky</button></div>
-              </div>  : previewScene.type === 'live-search-autocomplete' && previewContent?.type === 'live-search-autocomplete' ? <section className="chrome-search-entry chrome-live-autocomplete"><form className="chrome-search-entry-bar" onSubmit={event => { event.preventDefault(); submitSearch(previewContent.query); }}><button type="button" aria-label="Back to search history" onClick={() => { const history = project.scenes.find(item => item.type === 'search-entry'); if (history) selectScene(history.id); }}><ArrowLeft size={20}/></button><input aria-label="Search Google or type URL" placeholder="Search Google or type URL" autoFocus value={previewContent.query} onChange={event => handleSearchDraftChange(event.target.value)}/>{previewContent.query && <button type="button" aria-label="Clear search" onClick={() => { setSearchDraft(''); handleSearchDraftChange(''); }}><X size={20}/></button>}<Mic size={21}/></form><div className="chrome-search-suggestion-list">{liveAutocompleteSuggestions.length ? liveAutocompleteSuggestions.map((suggestion,index) => <div className="chrome-search-suggestion" key={suggestion + index}><span className="chrome-search-suggestion-icon"><Search size={19}/></span><button className="chrome-search-suggestion-text" onClick={() => { setSearchDraft(suggestion); submitSearch(suggestion); }}>{suggestion}</button><button className="chrome-search-suggestion-insert" aria-label={'Use '+suggestion} onClick={() => { setSearchDraft(suggestion); handleSearchDraftChange(suggestion); }}><ArrowUpLeft size={21}/></button></div>) : <div className="chrome-search-suggestion-empty">{'No autocomplete suggestions yet. Add them in this scene’s Content panel or Browser settings.'}</div>}</div></section> : previewScene.type === 'search-results' && previewContent?.type === 'search-results' ? <div className="chrome-results">
+              </div>  : previewScene.type === 'live-search-autocomplete' && previewContent?.type === 'live-search-autocomplete' ? <section className={`chrome-search-entry chrome-live-autocomplete${showLiveAutocompleteCaret ? ' is-typing' : ''}`}><form className="chrome-search-entry-bar" onSubmit={event => { event.preventDefault(); setPlaying(false); submitSearch(previewContent.query); }}><button type="button" aria-label="Back to search history" onClick={() => { const history = project.scenes.find(item => item.type === 'search-entry'); if (history) selectScene(history.id); }}><ArrowLeft size={20}/></button><div className="chrome-autocomplete-input-wrap"><input aria-label="Search Google or type URL" placeholder="Search Google or type URL" autoFocus value={liveAutocompleteQuery} readOnly={playing} onChange={event => { playbackElapsedRef.current = 0; setSceneProgress(0); handleSearchDraftChange(event.target.value); }}/>{showLiveAutocompleteCaret && <span className="chrome-typewriter-caret" aria-hidden="true" style={{ left: `${liveAutocompleteQuery.length * 7.5}px` }}/>}</div>{previewContent.query && <button type="button" aria-label="Clear search" onClick={() => { setPlaying(false); playbackElapsedRef.current = 0; setSceneProgress(0); setSearchDraft(''); handleSearchDraftChange(''); }}><X size={20}/></button>}<Mic size={21}/></form><div className="chrome-search-suggestion-list">{liveAutocompleteSuggestions.length ? liveAutocompleteSuggestions.map((suggestion,index) => <div className="chrome-search-suggestion" key={suggestion + index}><span className="chrome-search-suggestion-icon"><Search size={19}/></span><button className="chrome-search-suggestion-text" onClick={() => { setPlaying(false); playbackElapsedRef.current = 0; setSceneProgress(0); setSearchDraft(suggestion); submitSearch(suggestion); }}>{suggestion}</button><button className="chrome-search-suggestion-insert" aria-label={'Use '+suggestion} onClick={() => { setPlaying(false); playbackElapsedRef.current = 0; setSceneProgress(0); setSearchDraft(suggestion); handleSearchDraftChange(suggestion); }}><ArrowUpLeft size={21}/></button></div>) : <div className="chrome-search-suggestion-empty">{'No autocomplete suggestions yet. Add them in this scene’s Content panel or Browser settings.'}</div>}</div></section> : previewScene.type === 'search-results' && previewContent?.type === 'search-results' ? <div className="chrome-results">
                 <div className="chrome-results-brand"><GoogleWordmark/><span>{project.config.accountInitial}</span></div>
                 <form className="chrome-results-search" onSubmit={event => { event.preventDefault(); submitSearch(searchDraft || previewContent.query); }}><Search size={18}/><input aria-label="Search results query" value={searchDraft || previewContent.query} onChange={event => setSearchDraft(event.target.value)}/><button type="button" aria-label="Clear search" onClick={() => setSearchDraft('')}><X size={17}/></button><Mic size={18}/></form>
                 <div className="chrome-result-categories">{['AI Mode','All','Images','News','Forums','Short videos','Shopping','Maps','Books'].map(item => <button key={item} className={previewContent.activeCategory === item ? 'active' : ''} onClick={() => item === 'Images' ? openImageSearchScene() : updateScene(current => current.content.type === 'search-results' ? ({ ...current, content: { ...current.content, activeCategory: item as typeof current.content.activeCategory } }) : current)}>{item}</button>)}</div>
@@ -1790,7 +1826,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
             </div>
           </div>
           </DeviceViewportFrame>
-          {playing && <div className="browser-playback"><div><span style={{ width: sceneProgress + '%' }}/></div><small>Playing: {scene.title}</small><button onClick={() => { setPlaying(false); setSceneProgress(0); scrollElapsedRef.current = 0; }}>Stop</button></div>}
+          {playing && <div className="browser-playback"><div><span style={{ width: sceneProgress + '%' }}/></div><small>Playing: {scene.title}</small><button onClick={() => { setPlaying(false); setSceneProgress(0); playbackElapsedRef.current = 0; previewScrollContainerRef.current?.scrollTo({ top: 0, left: 0, behavior: 'auto' }); }}>Stop</button></div>}
           <div className="browser-preview-hint">This is a fictional browser simulation. Search results and websites are creator-authored.</div>
         </div>
       </div>
