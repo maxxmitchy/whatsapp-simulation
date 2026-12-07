@@ -261,7 +261,11 @@ export function composeFrameIntoCanvas(
     || sourceWidth <= 0 || sourceHeight <= 0 || canvasWidth <= 0 || canvasHeight <= 0) {
     throw new Error('Invalid export canvas dimensions.');
   }
-  const padding = Math.min(canvasWidth, canvasHeight) * (72 / 1080);
+  const canvasRatio = canvasWidth / canvasHeight;
+  const isPhoneNativeCanvas = Math.abs(canvasRatio - 9 / 20) < 0.002;
+  // A phone-native canvas should use almost the full screen width. Social
+  // canvases keep the larger safe margin needed for platform overlays.
+  const padding = Math.min(canvasWidth, canvasHeight) * ((isPhoneNativeCanvas ? 24 : 72) / 1080);
   const scalePercent = clamp(Number.isFinite(settings.scalePercent) ? settings.scalePercent : 100, 50, 100);
   const fitScale = Math.min(
     (canvasWidth - padding * 2) / sourceWidth,
