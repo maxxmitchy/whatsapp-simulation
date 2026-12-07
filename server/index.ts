@@ -64,6 +64,9 @@ const allowedOrigins = new Set(
     .filter(Boolean),
 );
 let firebaseCerts: FirebaseCerts | undefined;
+// One FFmpeg job per Node instance prevents concurrent 4K conversions from
+// multiplying peak memory usage on small application instances.
+let mp4ConversionInProgress = false;
 
 app.disable('x-powered-by');
 app.use((req, res, next) => {
@@ -161,6 +164,12 @@ app.post(
       return;
     }
 
+    if (mp4ConversionInProgress) {
+      res.status(503).json({ error: 'MP4_CONVERSION_BUSY', message: 'Another MP4 export is being processed. Please retry in a moment. WebM remains available.' });
+      return;
+    }
+    mp4ConversionInProgress = true;
+
     let transcoded: Awaited<ReturnType<typeof transcodeWebmToMp4>> | undefined;
     try {
       transcoded = await transcodeWebmToMp4(input, bitrate);
@@ -187,6 +196,8 @@ app.post(
         console.error('MP4 conversion failed', { userId, error: code.slice(0, 1500) });
         res.status(500).json({ error: 'MP4_CONVERSION_FAILED', message: 'The video could not be converted to MP4. WebM is still available as an alternative.' });
       }
+    } finally {
+      mp4ConversionInProgress = false;
     }
   },
 );

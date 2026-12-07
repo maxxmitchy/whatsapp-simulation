@@ -29,12 +29,20 @@ export function buildFfmpegMp4Args(inputPath: string, outputPath: string, bitrat
   return [
     '-hide_banner',
     '-loglevel', 'error',
+    // Keep FFmpeg's decoder/filter working set small on memory-constrained
+    // application instances. A single filter thread avoids large frame pools.
+    '-filter_threads', '1',
+    '-filter_complex_threads', '1',
     '-y',
     '-i', inputPath,
     '-map', '0:v:0',
     '-map', '0:a:0?',
     '-c:v', 'libx264',
-    '-preset', 'veryfast',
+    // Ultrafast plus one encoder thread avoids x264's multi-frame lookahead
+    // and thread buffers, which can exhaust small Render instances at 4K.
+    '-preset', 'ultrafast',
+    '-tune', 'zerolatency',
+    '-threads:v', '1',
     '-profile:v', 'high',
     '-level:v', '5.1',
     '-pix_fmt', 'yuv420p',
