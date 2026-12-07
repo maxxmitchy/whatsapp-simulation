@@ -1,4 +1,4 @@
-import type { MobileDeviceModel } from './lib/deviceProfiles';
+import type { MobilePreviewSize } from './lib/deviceProfiles';
 
 export interface Message {
   id: string;
@@ -99,7 +99,7 @@ export interface ChatConfig {
   backgroundVideoCaption?: string;
   backgroundVideoUsername?: string;
   platform: 'whatsapp' | 'instagram' | 'imessage';
-  deviceModel?: MobileDeviceModel;
+  previewSize?: MobilePreviewSize;
   wpm?: number;           // Words per minute for pacing
   speedMultiplier?: number; // 1x, 1.5x, 2x
   soundEnabled?: boolean;
