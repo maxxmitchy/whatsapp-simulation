@@ -4,6 +4,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { OAuth2Client } from 'google-auth-library';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { Readable } from 'node:stream';
 import { z } from 'zod';
 import { createGeminiClient, generateConversationDraftFromPrompt } from './gemini';
 import { createR2PresignedUrl, deleteR2Object, inspectR2Object, uploadR2Object } from './r2';
@@ -12,6 +13,7 @@ import { withAssetRegistryLock, createAssetId, createAssetReferenceClaim, create
 import { isValidMediaSignature } from './mediaValidation';
 import { createOrderReference, createBachsCheckout, getBillingPlans, isPaymentMatch, verifyBachsCheckout, verifyBachsWebhook, type BillingPlan } from './billing';
 import { consumeRateLimit } from './rateLimitStore';
+import { BrowserProjectSchema } from '../src/lib/browserProject';
 import { isWebmPayload, MAX_WEBM_EXPORT_BYTES, normalizeMp4Bitrate, transcodeWebmToMp4 } from './videoExport';
 import { consumeBillingCredit, createBillingOrder, getBillingEntitlement, getBillingOrder, grantVerifiedBillingOrder, listBillingLedger, refundBillingCredit, updateBillingOrder } from './billingStore';
 
@@ -81,7 +83,7 @@ app.use((req, res, next) => {
   next();
 });
 type RawBodyRequest = Request & { rawBody?: Buffer };
-app.use(express.json({ limit: '32kb', strict: true, verify: (req, _res, buffer) => { (req as RawBodyRequest).rawBody = Buffer.from(buffer); } }));
+app.use(express.json({ limit: '32mb', strict: true, verify: (req, _res, buffer) => { (req as RawBodyRequest).rawBody = Buffer.from(buffer); } }));
 
 async function getFirebaseSigningCerts(): Promise<Record<string, string>> {
   if (firebaseCerts && firebaseCerts.expiresAt > Date.now()) return firebaseCerts.keys;
@@ -136,6 +138,63 @@ async function requireFirebaseUser(req: AuthenticatedRequest, res: Response, nex
     res.status(401).json({ error: 'INVALID_ID_TOKEN' }); return;
   }
 }
+
+
+app.post('/api/exports/browser-video', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  const userId = req.userId;
+  if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
+  const rendererUrl = process.env.CHROMIUM_RENDERER_URL;
+  const rendererToken = process.env.CHROMIUM_RENDERER_TOKEN;
+  if (!rendererUrl || !rendererToken) {
+    res.status(503).json({ error: 'CHROMIUM_RENDERER_NOT_CONFIGURED', message: 'Dedicated Chromium rendering is not enabled on this deployment yet.' });
+    return;
+  }
+  const project = BrowserProjectSchema.safeParse(req.body?.project);
+  if (!project.success) { res.status(400).json({ error: 'INVALID_BROWSER_PROJECT', message: 'The browser project could not be validated for rendering.' }); return; }
+  const ratio = req.body?.ratio;
+  const resolution = req.body?.resolution;
+  if (!['9:16', '1:1', '16:9'].includes(ratio) || !['1080p', '1440p', '4k'].includes(resolution)) {
+    res.status(400).json({ error: 'INVALID_RENDER_SETTINGS' }); return;
+  }
+  let allowed = false;
+  try { allowed = await consumeRateLimit(userId, 'chromium-browser-render', 1, 10 * 60_000); }
+  catch {
+    res.status(503).json({ error: 'RATE_LIMIT_STORAGE_UNAVAILABLE', message: 'Chromium rendering is temporarily unavailable.' });
+    return;
+  }
+  if (!allowed) {
+    res.status(429).json({ error: 'CHROMIUM_RENDER_RATE_LIMITED', message: 'Please wait before starting another dedicated Chromium render.' });
+    return;
+  }
+  try {
+    const upstream = await fetch(rendererUrl.replace(/\/$/, '') + '/render', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + rendererToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ project: project.data, ratio, resolution }),
+      signal: AbortSignal.timeout(240_000),
+    });
+    if (!upstream.ok) {
+      const detail = await upstream.json().catch(() => ({})) as { error?: string; message?: string };
+      res.status(upstream.status).json({
+        error: detail.error ?? 'CHROMIUM_RENDER_FAILED',
+        message: detail.message ?? 'The dedicated Chromium renderer could not complete this export.',
+      });
+      return;
+    }
+    if (!upstream.body) { res.status(502).json({ error: 'CHROMIUM_RENDER_EMPTY_RESPONSE' }); return; }
+    res.status(200);
+    res.setHeader('Content-Type', 'video/webm');
+    res.setHeader('Content-Disposition', 'attachment; filename="browser-chromium-render.webm"');
+    const length = upstream.headers.get('content-length');
+    if (length) res.setHeader('Content-Length', length);
+    Readable.fromWeb(upstream.body as import('node:stream/web').ReadableStream).pipe(res);
+  } catch (error) {
+    if (!res.headersSent) res.status(502).json({
+      error: 'CHROMIUM_RENDER_UNAVAILABLE',
+      message: error instanceof Error ? error.message : 'The Chromium rendering worker is unavailable.',
+    });
+  }
+});
 
 app.post(
   '/api/exports/mp4',
