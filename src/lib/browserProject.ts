@@ -342,6 +342,7 @@ export function createDefaultBrowserProject(id: string, now = new Date()): Brows
     version: 1,
     title: 'Untitled Google Search simulation',
     updatedAt: now.toISOString(),
+    exportSettings: DEFAULT_EXPORT_PROJECT_SETTINGS,
     config: { browser: 'chrome', device: 'mobile', previewSize: DEFAULT_MOBILE_PREVIEW_SIZE, theme: 'light', accountInitial: 'C', showDiscover: true, showDeviceFrame: true, searchSuggestions: [], tabs: [{ id: 'tab-new-tab', sceneId: 'scene-new-tab', title: 'New Tab', incognito: false }], tabGroups: [], activeTabId: 'tab-new-tab' },
     scenes: [{
       id: 'scene-new-tab',
