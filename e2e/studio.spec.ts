@@ -2637,3 +2637,76 @@ test('composes chat video and square image exports with a separate advert region
   expect(stillAdvertPixel[1]).toBeLessThan(90);
   expect(stillAdvertPixel[2]).toBeGreaterThan(180);
 });
+
+test('restores a guest advert asset and composition settings after reloading a conversation project', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.getByRole('textbox', { name: 'Project title' }).fill('Persistent advert project');
+  await page.getByRole('tab', { name: 'Export' }).click();
+  await page.getByLabel('Composition layout').selectOption('reels-background-ad');
+  await page.getByLabel('Advert image or video').setInputFiles({
+    name: 'persistent-campaign.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGP8z/CfgRTARJLqUQ2jGoaUBgBKTgIe/+Ao8QAAAABJRU5ErkJggg==', 'base64'),
+  });
+  await page.getByLabel('Advert headline').fill('Saved campaign headline');
+  await expect(page.locator('.export-advert-storage-status')).toHaveText('Saved on this device');
+  await expect(page.locator('.export-compose-ad-full-background img')).toBeVisible();
+
+  const savedProject = await page.evaluate(() => {
+    const projects = JSON.parse(localStorage.getItem('conversation-studio.projects.local.v2') ?? '[]') as Array<Record<string, any>>;
+    return projects.find(project => project.title === 'Persistent advert project');
+  });
+  expect(savedProject?.exportSettings?.ratio).toBe('9:16');
+  expect(savedProject?.exportSettings?.composition?.layoutMode).toBe('reels-background-ad');
+  expect(savedProject?.exportSettings?.composition?.advertHeadline).toBe('Saved campaign headline');
+  expect(savedProject?.exportSettings?.advertAsset?.storage?.type).toBe('local');
+  expect(savedProject?.exportSettings?.advertAsset?.storage?.assetId).toBeTruthy();
+  expect(JSON.stringify(savedProject)).not.toContain('blob:');
+
+  await page.reload();
+  await page.getByRole('tab', { name: 'Export' }).click();
+  await expect(page.getByLabel('Composition layout')).toHaveValue('reels-background-ad');
+  await expect(page.getByLabel('Advert headline')).toHaveValue('Saved campaign headline');
+  await expect(page.locator('.export-advert-storage-status')).toHaveText('Saved on this device');
+  await expect(page.locator('.export-advert-selected')).toContainText('persistent-campaign.png');
+  await expect(page.locator('.export-compose-ad-full-background img')).toBeVisible();
+});
+
+test('restores a guest advert asset and export layout when reopening a browser project', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
+  await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Export', exact: true }).click();
+  await page.getByLabel('Composition layout').selectOption('side-ad');
+  await page.getByLabel('Advert image or video').setInputFiles({
+    name: 'browser-campaign.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGP8z/CfgRTARJLqUQ2jGoaUBgBKTgIe/+Ao8QAAAABJRU5ErkJggg==', 'base64'),
+  });
+  await page.getByLabel('Advert headline').fill('Browser project advert');
+  await expect(page.locator('.export-advert-storage-status')).toHaveText('Saved on this device');
+  await expect(page.locator('.export-compose-ad-full-background img')).toBeVisible();
+
+  const savedProject = await page.evaluate(() => {
+    const projects = JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') ?? '[]') as Array<Record<string, any>>;
+    return projects[0];
+  });
+  expect(savedProject?.exportSettings?.ratio).toBe('9:16');
+  expect(savedProject?.exportSettings?.composition?.layoutMode).toBe('side-ad');
+  expect(savedProject?.exportSettings?.composition?.advertHeadline).toBe('Browser project advert');
+  expect(savedProject?.exportSettings?.advertAsset?.storage?.type).toBe('local');
+  expect(savedProject?.exportSettings?.advertAsset?.storage?.assetId).toBeTruthy();
+  expect(JSON.stringify(savedProject)).not.toContain('blob:');
+
+  await page.reload();
+  await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Export', exact: true }).click();
+  await expect(page.getByLabel('Composition layout')).toHaveValue('side-ad');
+  await expect(page.getByLabel('Advert headline')).toHaveValue('Browser project advert');
+  await expect(page.locator('.export-advert-storage-status')).toHaveText('Saved on this device');
+  await expect(page.locator('.export-advert-selected')).toContainText('browser-campaign.png');
+  await expect(page.locator('.export-compose-ad-full-background img, .export-compose-ad-region img')).toBeVisible();
+});
+
