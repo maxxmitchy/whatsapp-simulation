@@ -231,6 +231,50 @@ app.post(
 
     let transcoded: Awaited<ReturnType<typeof transcodeWebmToMp4>> | undefined;
     try {
+      const rendererUrl = process.env.CHROMIUM_RENDERER_URL?.replace(/\\/$/, '');
+      const rendererToken = process.env.CHROMIUM_RENDERER_TOKEN;
+      if (Boolean(rendererUrl) !== Boolean(rendererToken)) {
+        res.status(503).json({
+          error: 'MP4_CONVERTER_MISCONFIGURED',
+          message: 'The dedicated export worker URL and token must be configured together.',
+        });
+        return;
+      }
+
+      if (rendererUrl && rendererToken) {
+        const upstream = await fetch(rendererUrl + '/convert-mp4', {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer ' + rendererToken,
+            'Content-Type': 'video/webm',
+            'X-Export-Bitrate-Mbps': String(bitrate),
+          },
+          body: input,
+          signal: AbortSignal.timeout(15 * 60_000),
+        });
+        if (!upstream.ok) {
+          const detail = await upstream.json().catch(() => ({})) as { error?: string; message?: string };
+          res.status(upstream.status).json({
+            error: detail.error ?? 'MP4_CONVERSION_FAILED',
+            message: detail.message ?? 'The dedicated worker could not convert this video.',
+          });
+          return;
+        }
+        if (!upstream.body) {
+          res.status(502).json({ error: 'MP4_CONVERSION_EMPTY_RESPONSE', message: 'The dedicated worker returned an empty MP4 response.' });
+          return;
+        }
+        res.status(200);
+        res.setHeader('Content-Type', 'video/mp4');
+        res.setHeader('Content-Disposition', 'attachment; filename="conversation-studio.mp4"');
+        const length = upstream.headers.get('content-length');
+        if (length) res.setHeader('Content-Length', length);
+        Readable.fromWeb(upstream.body as import('node:stream/web').ReadableStream).pipe(res);
+        return;
+      }
+
+      // Local fallback keeps existing deployments working until the isolated
+      // renderer service has been provisioned and its URL/token configured.
       transcoded = await transcodeWebmToMp4(input, bitrate);
       res.status(200);
       res.setHeader('Content-Type', 'video/mp4');
