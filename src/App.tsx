@@ -1512,13 +1512,14 @@ export default function App() {
     let audioContext: AudioContext | null = null;
     const audioSources: AudioBufferSourceNode[] = [];
     try {
-      // Start/resume audio synchronously from the Export WebM click gesture.
+      // Start/resume audio synchronously from the export click gesture. MP4 always receives an AAC-compatible audio track, even when it is silent.
       // Deferring AudioContext creation until after an awaited module import can
       // lose browser user activation and leave resume() pending indefinitely.
-      const audioContextReady = audioSchedule.length
+      const needsAudioTrack = audioSchedule.length > 0 || format === 'mp4';
+      const audioContextReady = needsAudioTrack
         ? (() => {
             if (typeof window.AudioContext === 'undefined') {
-              throw new Error('This browser cannot mix voice-note audio into a video export.');
+              throw new Error('This browser cannot create the audio track required for this video export.');
             }
             audioContext = new AudioContext();
             return audioContext.resume();
