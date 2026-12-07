@@ -2431,7 +2431,7 @@ test('edits the website address and restores page scroll with back and forward n
   await viewport.evaluate(element => { element.scrollTop = 320; });
 
   await page.getByRole('button', { name: 'Edit website address' }).click();
-  const addressInput = page.getByRole('textbox', { name: 'Website address' });
+  const addressInput = page.locator('.website-address-edit input');
   await addressInput.fill('https://www.channelstv.com/stories/simulation-check');
   await addressInput.press('Enter');
 
