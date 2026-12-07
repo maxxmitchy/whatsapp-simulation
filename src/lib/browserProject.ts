@@ -408,22 +408,13 @@ export function mergeBrowserProjects(
 }
 
 /**
- * Combines scene-specific autocomplete entries with the browser-wide search
- * suggestions. Scene entries take precedence; both sources are filtered using
- * the same case-insensitive substring match.
+ * Combines scene-specific autocomplete entries with browser-wide suggestions.
+ * Suggestions are displayed as authored and are never matched against the
+ * text currently entered by the user.
  */
-export function getMatchingAutocompleteSuggestions(
+export function getAutocompleteSuggestions(
   sceneSuggestions: string[],
   browserSuggestions: string[],
-  query: string,
 ): string[] {
-  const normalizedQuery = query.trim().toLocaleLowerCase();
-  const seen = new Set<string>();
-  return [...sceneSuggestions, ...browserSuggestions].flatMap((suggestion) => {
-    const value = suggestion.trim();
-    const key = value.toLocaleLowerCase();
-    if (!value || seen.has(key) || (normalizedQuery && !key.includes(normalizedQuery))) return [];
-    seen.add(key);
-    return [value];
-  });
+  return [...sceneSuggestions, ...browserSuggestions].filter(suggestion => suggestion.trim().length > 0);
 }
