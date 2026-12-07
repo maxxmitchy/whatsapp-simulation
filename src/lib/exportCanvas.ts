@@ -133,8 +133,11 @@ export function getExportCaptureScale(
     sourceWidth <= 0 || sourceHeight <= 0 || canvasWidth <= 0 || canvasHeight <= 0) {
     throw new Error('Invalid export capture dimensions.');
   }
-  const targetWidth = settings.layoutMode === 'single-frame' ? canvasWidth : canvasWidth * settings.mainRegion.width;
-  const targetHeight = settings.layoutMode === 'single-frame' ? canvasHeight : canvasHeight * settings.mainRegion.height;
+  const mainBounds = settings.layoutMode === 'single-frame'
+    ? null
+    : getSafeRegion(settings.mainRegion, canvasWidth, canvasHeight);
+  const targetWidth = mainBounds?.width ?? canvasWidth;
+  const targetHeight = mainBounds?.height ?? canvasHeight;
   const padding = Math.min(targetWidth, targetHeight) * (72 / 1080);
   const fitScale = Math.min(
     (targetWidth - padding * 2) / sourceWidth,
@@ -183,15 +186,19 @@ function getVerticalOffset(position: ExportVerticalPosition, canvasHeight: numbe
 }
 
 function getSafeRegion(region: ExportRegion, canvasWidth: number, canvasHeight: number): FittedFrame {
-  const x = clamp(Number.isFinite(region.x) ? region.x : 0, 0, 1);
-  const y = clamp(Number.isFinite(region.y) ? region.y : 0, 0, 1);
+  const x = clamp(Number.isFinite(region.x) ? region.x : 0, 0, 0.98);
+  const y = clamp(Number.isFinite(region.y) ? region.y : 0, 0, 0.98);
   const width = clamp(Number.isFinite(region.width) ? region.width : 0.1, 0.02, 1 - x);
   const height = clamp(Number.isFinite(region.height) ? region.height : 0.1, 0.02, 1 - y);
+  const left = Math.round(x * canvasWidth);
+  const top = Math.round(y * canvasHeight);
+  const right = Math.min(canvasWidth, Math.round((x + width) * canvasWidth));
+  const bottom = Math.min(canvasHeight, Math.round((y + height) * canvasHeight));
   return {
-    x: Math.round(x * canvasWidth),
-    y: Math.round(y * canvasHeight),
-    width: Math.max(1, Math.round(width * canvasWidth)),
-    height: Math.max(1, Math.round(height * canvasHeight)),
+    x: left,
+    y: top,
+    width: Math.max(1, right - left),
+    height: Math.max(1, bottom - top),
   };
 }
 
@@ -209,10 +216,11 @@ export function composeFrameIntoRegion(
   }
   const bounds = getSafeRegion(region, canvasWidth, canvasHeight);
   const padding = Math.min(bounds.width, bounds.height) * (settings.frameMode === 'device' ? 0.012 : 0);
+  const scalePercent = clamp(Number.isFinite(settings.scalePercent) ? settings.scalePercent : 100, 50, 100);
   const scale = Math.min(
     (bounds.width - padding * 2) / sourceWidth,
     (bounds.height - padding * 2) / sourceHeight,
-  ) * (clamp(settings.scalePercent, 50, 100) / 100);
+  ) * (scalePercent / 100);
   const width = Math.max(1, Math.round(sourceWidth * scale));
   const height = Math.max(1, Math.round(sourceHeight * scale));
   return {
