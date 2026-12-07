@@ -245,7 +245,9 @@ function ItemCards({ items, resolveImageSource, onNavigate, onToast, accent, mod
 }) {
   return <div className={`website-item-cards ${mode}`}>
     {items.map(item => <article className="website-item-card" key={item.id}>
-      {item.image && <button type="button" className="website-item-card-image" onClick={() => item.url && onNavigate(item.url, item.title)}><WebsiteImage value={item.image} resolveImageSource={resolveImageSource} label={item.title || 'Website image'}/></button>}
+      <button type="button" className="website-item-card-image" onClick={() => item.url ? onNavigate(item.url, item.title) : onToast(item.title)}>
+        <WebsiteImage value={item.image} resolveImageSource={resolveImageSource} label={item.title || 'Website image'}/>
+      </button>
       {item.label && <small className="website-item-label">{item.label}</small>}
       <h3>{item.title || 'Untitled item'}</h3>
       {item.description && <p>{item.description}</p>}
@@ -415,10 +417,11 @@ function SectionHeading({ section }: { section: WebsiteSection }) {
   return <div className="website-section-heading">{section.eyebrow && <span>{section.eyebrow}</span>}<h2>{section.title}</h2>{section.subtitle && <p>{section.subtitle}</p>}</div>;
 }
 
-export function WebsiteScenePreview({ content, resolveImageSource, onNavigate, onToast }: {
+export function WebsiteScenePreview({ content, resolveImageSource, onNavigate, onSearch, onToast }: {
   content: WebsiteContent;
   resolveImageSource: (value?: string) => string;
   onNavigate: (url: string, title: string) => void;
+  onSearch: (query: string) => void;
   onToast: (message: string) => void;
 }) {
   const sections = content.sections.length ? content.sections : [{
@@ -435,12 +438,6 @@ export function WebsiteScenePreview({ content, resolveImageSource, onNavigate, o
     '--website-accent': safeColor(content.accentColor, '#e6b900'),
     '--website-surface': safeColor(content.surfaceColor, '#ffffff'),
   } as CSSProperties;
-  const onSearch = (query: string) => {
-    const next = query.trim();
-    if (!next) { onToast('Enter a search term first.'); return; }
-    onNavigate('https://www.google.com/search?q=' + encodeURIComponent(next), 'Search: ' + next);
-  };
-
   return <div className={`website-scene website-template-${content.template}`} style={style}>
     {sections.filter(section => section.enabled).map(section => <WebsiteSectionPreview
       key={section.id}
