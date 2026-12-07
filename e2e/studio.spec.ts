@@ -2403,6 +2403,7 @@ test('opens Chrome Tab Overview as a full-screen scene and supports grid/list, s
   await expect(page.locator('.browser-studio')).toBeVisible();
   await page.getByRole('button', { name: 'Tabs' }).click();
   await expect(page.locator('.chrome-tab-overview')).toBeVisible();
+  await expect(page.locator('.chrome-tab-miniature-newtab')).toBeVisible();
   await expect(page.locator('.chrome-topbar')).toBeHidden();
   await expect(page.locator('.chrome-tab-overview')).not.toHaveAttribute('role', 'dialog');
   await expect(page.getByRole('button', { name: 'Create new tab' })).toBeVisible();
@@ -2432,6 +2433,30 @@ test('adds Tab Overview from the scene library', async ({ page }) => {
   await page.getByRole('button', { name: /tab overview/i }).click();
   await expect(page.locator('.chrome-tab-overview')).toBeVisible();
 });
+
+test('shows a website miniature in Chrome Tab Overview and expands text-only ecommerce heroes', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.locator('.browser-add-scene').getByRole('button', { name: 'website', exact: true }).click();
+  await page.getByRole('button', { name: 'Content', exact: true }).click();
+  await page.getByLabel('PAGE EXPERIENCE').selectOption('ecommerce-home');
+
+  const hero = page.locator('.website-hero');
+  const heroCopy = hero.locator('.website-hero-copy:only-child');
+  await expect(heroCopy).toBeVisible();
+  const heroWidths = await hero.evaluate(element => ({
+    container: element.getBoundingClientRect().width,
+    copy: element.querySelector('.website-hero-copy')?.getBoundingClientRect().width ?? 0,
+  }));
+  expect(heroWidths.copy).toBeGreaterThan(heroWidths.container * 0.9);
+
+  await page.getByRole('button', { name: 'Tabs' }).click();
+  await expect(page.locator('.chrome-tab-miniature-website')).toBeVisible();
+});
+
 
 test('types live autocomplete queries progressively and resumes from the paused position', async ({ page }) => {
   await page.goto('/');
