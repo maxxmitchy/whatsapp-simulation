@@ -47,6 +47,24 @@ test('uses the selected generic preview size in both conversation and Chrome pre
   await expect.poll(() => browserScreen.evaluate(element => element.clientHeight)).toBe(956);
 });
 
+test('exports the current Chrome scene as a composed social canvas PNG', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
+  await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Export', exact: true }).click();
+
+  await expect(page.getByLabel('Export canvas ratio')).toBeVisible();
+  await page.getByLabel('Export canvas ratio').selectOption('1:1');
+  await page.getByLabel('Export capture mode').selectOption('screen');
+  await page.getByLabel('Export frame size').fill('85');
+  await page.getByLabel('Horizontal position').selectOption('right');
+  await page.getByLabel('Vertical position').selectOption('bottom');
+
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export scene PNG' }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\.png$/);
+});
+
 test('creates a conversation, edits a message and restores the project after reload', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Bring your conversations to life.' })).toBeVisible();
@@ -117,7 +135,8 @@ test('creates an editable project from a named template', async ({ page }) => {
   await page.getByRole('button', { name: /Pause/ }).click();
 
   await page.getByRole('tab', { name: 'Export' }).click();
-  await page.locator('.field').filter({ hasText: 'CANVAS RATIO' }).locator('select').selectOption('1:1');
+  await page.getByLabel('Export canvas ratio').selectOption('1:1');
+  await expect(page.getByLabel('Export capture mode')).toBeVisible();
   await page.getByRole('button', { name: 'Export WebM', exact: true }).click();
   const exportedVideo = page.locator('.video-export-result video');
   await expect(exportedVideo).toBeVisible({ timeout: 30_000 });
@@ -604,7 +623,9 @@ test('exposes accessible modal semantics and supports Escape dismissal', async (
   await expect(page.getByLabel('TIME')).toBeVisible();
   await expect(page.getByLabel(/MESSAGE DELAY/)).toBeVisible();
   await page.getByRole('tab', { name: 'Export' }).click();
-  await expect(page.getByLabel('CANVAS RATIO')).toBeVisible();
+  await expect(page.getByLabel('Export canvas ratio')).toBeVisible();
+  await expect(page.getByLabel('Export capture mode')).toBeVisible();
+  await expect(page.getByLabel('Export frame size')).toBeVisible();
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const transitionDuration = await page.locator('.btn.primary').first().evaluate(element => getComputedStyle(element).transitionDuration);
