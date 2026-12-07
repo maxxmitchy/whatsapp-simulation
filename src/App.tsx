@@ -13,8 +13,8 @@ import type { BrowserProject } from './lib/browserProject';
 import { accountProjectsKey, LEGACY_PROJECTS_KEY, LOCAL_PROJECTS_KEY, mergeProjectRecords, parseProjectRecords, type ProjectRecord } from './lib/projectStorage';
 import { buildConversationTimeline, buildMessageAudioSchedule } from './lib/timeline';
 import { drawExportComposition, getExportCanvasDimensions, getExportCaptureScale, type ExportCompositionSettings } from './lib/exportCanvas';
-import { DEFAULT_EXPORT_PROJECT_SETTINGS, mergeExportProjectSettings, type ExportProjectSettingsPatch } from './lib/exportProjectSettings';
-import { migrateLocalExportAdvertToCloud, resolveExportAdvertFile, storeExportAdvertFile } from './lib/exportAssetService';
+import { DEFAULT_EXPORT_PROJECT_SETTINGS, mergeExportProjectSettings } from './lib/exportProjectDefaults';
+import type { ExportProjectSettingsPatch } from './lib/exportProjectDefaults';
 import { createExportAdvertMediaElement, disposeExportAdvertMediaElement, startExportAdvertVideo, type ExportAdvertAsset, type ExportAdvertMedia } from './lib/exportAdvertMedia';
 import { ExportCompositionControls } from './components/ExportCompositionControls';
 import { TEMPLATES } from './lib/templates';
@@ -392,6 +392,7 @@ export default function App() {
 
     setAdvertUploadBusy(true);
     try {
+      const { storeExportAdvertFile } = await import('./lib/exportAssetService');
       const stored = await storeExportAdvertFile(file, firebaseSession);
       updateExportSettings({ advertAsset: stored.reference });
       if (advertAssetUrlRef.current) URL.revokeObjectURL(advertAssetUrlRef.current);
@@ -413,7 +414,7 @@ export default function App() {
       advertAssetUrlRef.current = null;
     }
     if (!reference) return;
-    void resolveExportAdvertFile(reference, firebaseSession)
+    void import('./lib/exportAssetService').then(({ resolveExportAdvertFile }) => resolveExportAdvertFile(reference, firebaseSession))
       .then(resolved => {
         if (cancelled || !resolved) {
           if (resolved?.objectUrl) URL.revokeObjectURL(resolved.url);
@@ -722,6 +723,7 @@ export default function App() {
         if (!reference || reference.storage.type !== 'local' || migratingAdvertAssetIdsRef.current.has(reference.id)) continue;
         migratingAdvertAssetIdsRef.current.add(reference.id);
         try {
+          const { migrateLocalExportAdvertToCloud } = await import('./lib/exportAssetService');
           const migrated = await migrateLocalExportAdvertToCloud(reference, firebaseSession);
           const nextProject = {
             ...project,
