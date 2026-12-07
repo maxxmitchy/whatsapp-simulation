@@ -8,6 +8,12 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { once } from 'node:events';
 import { BrowserProjectSchema, BROWSER_PROJECTS_KEY } from '../src/lib/browserProject';
 import { getMobilePreviewPreset } from '../src/lib/deviceProfiles';
+import {
+  isWebmPayload,
+  MAX_WEBM_EXPORT_BYTES,
+  normalizeMp4Bitrate,
+  transcodeWebmToMp4,
+} from '../server/videoExport';
 
 const app = express();
 const port = Number(process.env.CHROMIUM_RENDERER_PORT ?? 8090);
@@ -58,6 +64,69 @@ async function waitForPaint(page: Page): Promise<void> {
 }
 
 app.get('/healthz', (_req, res) => res.json({ ok: true, renderer: 'chromium' }));
+
+app.post(
+  '/convert-mp4',
+  express.raw({ type: 'video/webm', limit: MAX_WEBM_EXPORT_BYTES }),
+  async (req, res): Promise<void> => {
+    if (!secret || req.header('authorization') !== 'Bearer ' + secret) {
+      res.status(401).json({ error: 'UNAUTHORIZED' });
+      return;
+    }
+    if (renderInProgress) {
+      res.status(503).json({ error: 'EXPORT_WORKER_BUSY', message: 'Another export is running. Please retry shortly.' });
+      return;
+    }
+
+    const input = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    const bitrate = normalizeMp4Bitrate(req.header('x-export-bitrate-mbps'));
+    if (!bitrate) {
+      res.status(400).json({ error: 'INVALID_VIDEO_BITRATE', message: 'Choose 8, 12, 20 or 30 Mbps.' });
+      return;
+    }
+    if (!isWebmPayload(input)) {
+      res.status(400).json({ error: 'INVALID_WEBM_PAYLOAD', message: 'Upload a valid WebM video export.' });
+      return;
+    }
+    if (input.length > MAX_WEBM_EXPORT_BYTES) {
+      res.status(413).json({ error: 'VIDEO_EXPORT_TOO_LARGE', message: 'WebM source videos must be 200 MB or smaller.' });
+      return;
+    }
+
+    renderInProgress = true;
+    let converted: Awaited<ReturnType<typeof transcodeWebmToMp4>> | undefined;
+    try {
+      converted = await transcodeWebmToMp4(input, bitrate);
+      res.status(200);
+      res.setHeader('Content-Type', 'video/mp4');
+      res.setHeader('Content-Length', String(converted.size));
+      res.setHeader('Content-Disposition', 'attachment; filename="conversation-studio.mp4"');
+      res.download(converted.outputPath, 'conversation-studio.mp4', error => {
+        void converted?.cleanup();
+        renderInProgress = false;
+        if (error && !res.headersSent) {
+          res.status(500).json({ error: 'MP4_DOWNLOAD_FAILED', message: 'The converted video could not be downloaded.' });
+        }
+      });
+    } catch (error) {
+      await converted?.cleanup();
+      renderInProgress = false;
+      const code = error instanceof Error ? error.message : '';
+      if (code === 'FFMPEG_NOT_INSTALLED' || code === 'FFPROBE_NOT_INSTALLED') {
+        res.status(503).json({ error: 'MP4_CONVERTER_UNAVAILABLE', message: 'MP4 conversion is not configured on this worker.' });
+      } else if (code === 'FFMPEG_TIMEOUT' || code === 'FFPROBE_TIMEOUT') {
+        res.status(504).json({ error: 'MP4_CONVERSION_TIMEOUT', message: 'MP4 conversion or validation took too long.' });
+      } else if (code === 'INVALID_WEBM_PAYLOAD') {
+        res.status(400).json({ error: 'INVALID_WEBM_PAYLOAD' });
+      } else if (code === 'WEBM_EXPORT_TOO_LARGE') {
+        res.status(413).json({ error: 'VIDEO_EXPORT_TOO_LARGE', message: 'WebM source videos must be 200 MB or smaller.' });
+      } else {
+        console.error('MP4 conversion failed', code.slice(0, 1500));
+        res.status(500).json({ error: 'MP4_CONVERSION_FAILED', message: 'The video could not be converted to MP4.' });
+      }
+    }
+  },
+);
 
 app.post('/render', async (req, res): Promise<void> => {
   if (!secret || req.header('authorization') !== 'Bearer ' + secret) {
