@@ -639,7 +639,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const normalizeExternalUrl = (value?: string) => {
     const trimmed = value?.trim();
     if (!trimmed) return '';
-    return /^https?:\\/\\//i.test(trimmed) ? trimmed : 'https://' + trimmed;
+    return trimmed.startsWith('http://') || trimmed.startsWith('https://') ? trimmed : 'https://' + trimmed;
   };
   const shareImagePreview = async (image: ImageSearchResult) => {
     const shareUrl = normalizeExternalUrl(image.url) || window.location.href;
