@@ -1,8 +1,11 @@
 import type {
   CanvasRatio,
   ExportCompositionSettings,
+  ExportResolution,
+  ExportImageFormat,
+  ExportVideoBitrateMbps,
 } from '../lib/exportCanvas';
-import { getExportCanvasDimensions } from '../lib/exportCanvas';
+import { getExportCanvasDimensions, getSafeAreaInsets } from '../lib/exportCanvas';
 
 const BACKGROUND_PRESETS = [
   { label: 'Soft grey', value: '#f3f6f3' },
@@ -11,16 +14,30 @@ const BACKGROUND_PRESETS = [
   { label: 'Warm', value: '#f5efe6' },
 ];
 
-export function ExportCompositionControls({ ratio, onRatioChange, settings, onSettingsChange }: {
+export function ExportCompositionControls({
+  ratio, onRatioChange, settings, onSettingsChange,
+  resolution, onResolutionChange,
+  imageFormat, onImageFormatChange, jpegQuality, onJpegQualityChange,
+  videoBitrateMbps, onVideoBitrateChange,
+}: {
   ratio: CanvasRatio;
   onRatioChange: (ratio: CanvasRatio) => void;
   settings: ExportCompositionSettings;
   onSettingsChange: (settings: ExportCompositionSettings) => void;
+  resolution: ExportResolution;
+  onResolutionChange: (resolution: ExportResolution) => void;
+  imageFormat: ExportImageFormat;
+  onImageFormatChange: (format: ExportImageFormat) => void;
+  jpegQuality: number;
+  onJpegQualityChange: (quality: number) => void;
+  videoBitrateMbps: ExportVideoBitrateMbps;
+  onVideoBitrateChange: (bitrate: ExportVideoBitrateMbps) => void;
 }) {
   const update = (changes: Partial<ExportCompositionSettings>) => {
     onSettingsChange({ ...settings, ...changes });
   };
-  const dimensions = getExportCanvasDimensions(ratio);
+  const dimensions = getExportCanvasDimensions(ratio, resolution);
+  const safeInsets = getSafeAreaInsets(ratio, settings.safeArea);
   const frameWidth = (ratio === '9:16' ? 42 : ratio === '1:1' ? 35 : 25) * settings.scalePercent / 100;
 
   return <section className="export-composition-controls" aria-label="Export composition">
@@ -36,6 +53,39 @@ export function ExportCompositionControls({ ratio, onRatioChange, settings, onSe
         <option value="1:1">1:1 · Square · 1080 × 1080</option>
         <option value="16:9">16:9 · Landscape · 1920 × 1080</option>
       </select>
+    </label>
+
+    <label className="export-composition-field">
+      <span>OUTPUT RESOLUTION</span>
+      <select aria-label="Export resolution" value={resolution} onChange={event => onResolutionChange(event.target.value as ExportResolution)}>
+        <option value="1080p">1080p · Standard</option>
+        <option value="1440p">1440p · High resolution</option>
+        <option value="4k">4K · Maximum detail</option>
+      </select>
+      <small>{dimensions.width.toLocaleString()} × {dimensions.height.toLocaleString()} pixels. 1080p is the recommended default.</small>
+    </label>
+
+    <label className="export-composition-field">
+      <span>STILL IMAGE FORMAT</span>
+      <select aria-label="Still image format" value={imageFormat} onChange={event => onImageFormatChange(event.target.value as ExportImageFormat)}>
+        <option value="png">PNG · Lossless</option>
+        <option value="jpeg">JPEG · Smaller file</option>
+      </select>
+    </label>
+    {imageFormat === 'jpeg' && <label className="export-composition-field">
+      <span>JPEG QUALITY · {jpegQuality}%</span>
+      <input aria-label="JPEG quality" type="range" min="70" max="100" step="5" value={jpegQuality} onChange={event => onJpegQualityChange(Number(event.target.value))}/>
+    </label>}
+
+    <label className="export-composition-field">
+      <span>VIDEO BITRATE</span>
+      <select aria-label="Video bitrate" value={videoBitrateMbps} onChange={event => onVideoBitrateChange(Number(event.target.value) as ExportVideoBitrateMbps)}>
+        <option value="8">8 Mbps · Smaller file</option>
+        <option value="12">12 Mbps · Balanced</option>
+        <option value="20">20 Mbps · High quality</option>
+        <option value="30">30 Mbps · 4K quality</option>
+      </select>
+      <small>Higher bitrates preserve more detail but create larger MP4 files.</small>
     </label>
 
     <label className="export-composition-field">
@@ -64,6 +114,16 @@ export function ExportCompositionControls({ ratio, onRatioChange, settings, onSe
         </label>
       </div>
     </div>
+
+    <label className="export-composition-field">
+      <span>SOCIAL SAFE-AREA GUIDE</span>
+      <select aria-label="Social safe area" value={settings.safeArea} onChange={event => update({ safeArea: event.target.value as ExportCompositionSettings['safeArea'] })}>
+        <option value="none">Off</option>
+        <option value="instagram-reels">Instagram Reels</option>
+        <option value="tiktok">TikTok · 3 caption lines</option>
+      </select>
+      <small>Guides are only shown for 9:16 canvases and are never included in the downloaded file.</small>
+    </label>
 
     <label className="export-composition-field">
       <span>FRAME SIZE · {settings.scalePercent}%</span>
@@ -95,7 +155,14 @@ export function ExportCompositionControls({ ratio, onRatioChange, settings, onSe
       <div className="export-composition-preview" style={{
         aspectRatio: `${dimensions.width} / ${dimensions.height}`,
         backgroundColor: settings.backgroundColor,
+        position: 'relative',
       }}>
+        {safeInsets && <div className="export-compose-safe-area" aria-label="Social platform safe area" style={{
+          top: `${safeInsets.top * 100}%`,
+          right: `${safeInsets.right * 100}%`,
+          bottom: `${safeInsets.bottom * 100}%`,
+          left: `${safeInsets.left * 100}%`,
+        }}><span>KEEP KEY CONTENT INSIDE</span></div>}
         <div className={settings.frameMode === 'device' ? 'export-compose-frame device' : 'export-compose-frame screen'} style={{
           width: `${frameWidth}%`,
           justifySelf: settings.horizontalPosition === 'left' ? 'start' : settings.horizontalPosition === 'right' ? 'end' : 'center',
