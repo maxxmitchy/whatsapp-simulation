@@ -9,7 +9,7 @@ const shortcutSchema = z.object({
   id: z.string().trim().min(1).max(80),
   title: z.string().trim().min(1).max(60),
   url: z.string().trim().max(2_000),
-  icon: z.string().max(500).optional(),
+  icon: z.string().max(5_000_000).optional(),
 });
 
 const discoverCardSchema = z.object({
