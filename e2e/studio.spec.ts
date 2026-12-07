@@ -2332,6 +2332,7 @@ test('opens Chrome Tab Overview as a full-screen scene and supports grid/list, s
   await expect(page.locator('.browser-studio')).toBeVisible();
   await page.getByRole('button', { name: 'Tabs' }).click();
   await expect(page.locator('.chrome-tab-overview')).toBeVisible();
+  await expect(page.locator('.chrome-topbar')).toBeHidden();
   await expect(page.locator('.chrome-tab-overview')).not.toHaveAttribute('role', 'dialog');
   await expect(page.getByRole('button', { name: 'Create new tab' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Search your tabs' })).toBeVisible();
