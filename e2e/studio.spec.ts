@@ -2472,6 +2472,7 @@ test('exports the complete browser scene sequence as a playable WebM video', asy
   await page.getByRole('button', { name: 'Scenes', exact: true }).click();
   await page.locator('.browser-add-scene').getByRole('button', { name: 'search entry', exact: true }).click();
   await setCurrentSceneDuration();
+  await page.getByRole('button', { name: 'Scenes', exact: true }).click();
   await expect(page.locator('.browser-scene-row')).toHaveCount(2);
 
   await page.getByRole('button', { name: 'Export', exact: true }).click();
