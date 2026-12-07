@@ -916,13 +916,9 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   };
   const activateBrowserTab = (tabId: string) => {
     const selected = project.config.tabs.find(item => item.id === tabId); if (!selected) return;
-    const sourceOverview = scene?.type === 'tab-overview' ? scene.tabOverviewSourceSceneId : undefined;
-    const targetScene = sourceOverview
-      ? project.scenes.find(item => item.id === sourceOverview)
-      : undefined;
     setChromePage(null);
     setChromeSearchOpen(false);
-    setActiveSceneId(targetScene && targetScene.id !== selected.sceneId ? targetScene.id : selected.sceneId);
+    setActiveSceneId(selected.sceneId);
     setTabSwitcherOpen(false);
     setMenuOpen(false);
     setTab('content');
