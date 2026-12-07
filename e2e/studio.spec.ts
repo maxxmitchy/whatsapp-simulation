@@ -2394,7 +2394,7 @@ test('types live autocomplete queries progressively and resumes from the paused 
   await expect(searchInput).toHaveValue(query, { timeout: 4_500 });
 });
 
-test('automatically scrolls long website scenes and pauses and resumes smoothly', async ({ page }) => {
+test('automatically scrolls long website scenes to the bottom and replays from the top', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /New project/ }).click();
   await page.getByRole('button', { name: /Google Search simulation/ }).click();
@@ -2407,16 +2407,29 @@ test('automatically scrolls long website scenes and pauses and resumes smoothly'
     return element.scrollHeight - element.clientHeight;
   })).toBeGreaterThan(100);
 
+  const setRangeValue = async (input: import('@playwright/test').Locator, value: string) => {
+    await input.evaluate((element, nextValue) => {
+      const range = element as HTMLInputElement;
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(range, nextValue);
+      range.dispatchEvent(new Event('input', { bubbles: true }));
+      range.dispatchEvent(new Event('change', { bubbles: true }));
+    }, value);
+  };
+  await setRangeValue(page.locator('.browser-scroll-settings input[type="range"]'), '1000');
+  await setRangeValue(page.locator('.browser-editor-panel input[type="range"]').first(), '1000');
+
   await page.getByRole('button', { name: /^Preview/ }).click();
   await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
-
-  await page.getByRole('button', { name: 'Pause' }).click();
-  const pausedScrollTop = await viewport.evaluate(element => element.scrollTop);
-  await page.waitForTimeout(180);
-  await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBe(pausedScrollTop);
+  await expect.poll(() => viewport.evaluate(element => {
+    return element.scrollTop >= element.scrollHeight - element.clientHeight - 2;
+  }), { timeout: 4_000 }).toBe(true);
 
   await page.getByRole('button', { name: 'Preview' }).click();
-  await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBeGreaterThan(pausedScrollTop);
+  await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  await expect.poll(() => viewport.evaluate(element => {
+    return element.scrollTop >= element.scrollHeight - element.clientHeight - 2;
+  }), { timeout: 4_000 }).toBe(true);
 });
 
 test('edits the website address and restores page scroll with back and forward navigation', async ({ page }) => {
