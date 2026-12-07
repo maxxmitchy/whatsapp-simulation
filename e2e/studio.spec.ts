@@ -2554,3 +2554,87 @@ test('exports the complete browser scene sequence as a playable WebM video', asy
   await expect(page.locator('.browser-toast')).toContainText(/Full simulation video exported/);
 });
 
+test('composes chat video and square image exports with a separate advert region', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.getByRole('button', { name: /Add a message/ }).click();
+  await page.locator('.message-editor textarea').fill('The advert stays separate from the conversation.');
+
+  await page.getByRole('tab', { name: 'Export' }).click();
+  await page.getByLabel('Composition layout').selectOption('reels-background-ad');
+  await page.getByLabel('Advert image or video').setInputFiles({
+    name: 'conversation-advert.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGP8z/CfgRTARJLqUQ2jGoaUBgBKTgIe/+Ao8QAAAABJRU5ErkJggg==', 'base64'),
+  });
+  await page.getByLabel('Advert headline').fill('Sponsored offer');
+  await expect(page.locator('.export-compose-ad-full-background img')).toBeVisible();
+  await expect(page.locator('.export-compose-main-region')).toBeVisible();
+
+  await page.locator('.export-actions').getByRole('button', { name: 'Export WebM', exact: true }).click();
+  const exportedVideo = page.locator('.video-export-result video').first();
+  await expect(exportedVideo).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => exportedVideo.evaluate(video => (video as HTMLVideoElement).readyState), { timeout: 15_000 }).toBeGreaterThan(0);
+
+  const videoAdvertPixel = await exportedVideo.evaluate(async videoElement => {
+    const video = videoElement as HTMLVideoElement;
+    await new Promise<void>((resolve, reject) => {
+      if (video.readyState >= HTMLMediaElement.HAVE_METADATA) resolve();
+      else {
+        video.onloadedmetadata = () => resolve();
+        video.onerror = () => reject(new Error('Composed chat video could not be decoded.'));
+      }
+    });
+    video.currentTime = Math.min(0.25, video.duration / 2);
+    await new Promise<void>((resolve, reject) => {
+      video.onseeked = () => resolve();
+      video.onerror = () => reject(new Error('Could not seek the composed chat video.'));
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Could not inspect the composed chat video.');
+    context.drawImage(video, 0, 0);
+    return Array.from(context.getImageData(Math.floor(video.videoWidth * 0.94), Math.floor(video.videoHeight * 0.5), 1, 1).data);
+  });
+  expect(videoAdvertPixel[0]).toBeGreaterThan(180);
+  expect(videoAdvertPixel[1]).toBeLessThan(90);
+  expect(videoAdvertPixel[2]).toBeGreaterThan(180);
+
+  await page.getByLabel('Export canvas ratio').selectOption('1:1');
+  const imageDownloadPromise = page.waitForEvent('download');
+  await page.locator('.export-actions').getByRole('button', { name: 'Export PNG', exact: true }).click();
+  const imageDownload = await imageDownloadPromise;
+  const imagePath = await imageDownload.path();
+  expect(imagePath).toBeTruthy();
+  const imageBytes = await readFile(imagePath!);
+  expect([...imageBytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+  expect(imageBytes.readUInt32BE(16)).toBe(1080);
+  expect(imageBytes.readUInt32BE(20)).toBe(1080);
+
+  const stillAdvertPixel = await page.evaluate(async base64 => {
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    const image = new Image();
+    image.src = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Could not inspect the composed still image.');
+    context.drawImage(image, 0, 0);
+    const pixel = Array.from(context.getImageData(Math.floor(canvas.width * 0.94), Math.floor(canvas.height * 0.5), 1, 1).data);
+    URL.revokeObjectURL(image.src);
+    return pixel;
+  }, imageBytes.toString('base64'));
+  expect(stillAdvertPixel[0]).toBeGreaterThan(180);
+  expect(stillAdvertPixel[1]).toBeLessThan(90);
+  expect(stillAdvertPixel[2]).toBeGreaterThan(180);
+});
+
