@@ -37,3 +37,18 @@ Enable the client path by setting `VITE_CHROMIUM_RENDERER_ENABLED=true` at front
 The worker opens the actual application in Chromium, seeds the validated browser project into a clean browser context, and captures the `.browser-device-frame` element. This uses Chromium's own layout, font shaping, CSS and responsive rendering instead of DOM reconstruction through html2canvas.
 
 The first implementation captures scene progress deterministically. Complex interactions whose state is driven by wall-clock timers or external network resources still need dedicated frame-state coverage before claiming perfect fidelity. Website scrolling and embedded media should be validated with real output samples.
+
+## Visual comparison
+
+Use the repository helper to compare a reference phone recording with a generated export:
+
+```sh
+npm run compare:video-fidelity -- reference.mp4 generated.webm
+```
+
+The helper uses FFmpeg SSIM at 15 FPS by default and proportionally fits the reference to the candidate dimensions. It reports overall and per-frame summary metrics. Use the same project, scene sequence, starting point and timeline for both videos; comparing different content or different scroll positions is not a valid fidelity test. SSIM is a diagnostic metric, not a substitute for inspecting aligned frame overlays and the final video at full resolution.
+
+## Android recording stage
+
+The next-stage Android Chrome recording design is documented in [android/IMPLEMENTATION_PLAN.md](android/IMPLEMENTATION_PLAN.md). It remains a separate, opt-in worker design; the existing API and MP4 service do not host an Android emulator.
+
