@@ -1289,6 +1289,13 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     }
   };
   const currentPageUrl = !scene ? 'https://www.google.com/' : scene.content.type === 'website' ? scene.content.url : scene.content.type === 'search-results' ? 'https://www.google.com/search?q=' + encodeURIComponent(scene.content.query) : 'https://www.google.com/';
+  const resetPreviewScrollPosition = () => {
+    const screen = previewScrollContainerRef.current;
+    screen?.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    screen?.querySelectorAll<HTMLElement>('.chrome-image-search,.chrome-image-preview').forEach(element => {
+      element.scrollTop = 0;
+    });
+  };
   const exportCurrentScenePng = async () => {
     const screen = previewScrollContainerRef.current;
     if (!screen || exportBusy) return;
@@ -1386,9 +1393,10 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           if (sceneProgress >= 100) {
             playbackElapsedRef.current = 0;
             setSceneProgress(0);
-            previewScrollContainerRef.current?.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+            resetPreviewScrollPosition();
           } else if (sceneProgress === 0) {
             playbackElapsedRef.current = 0;
+            resetPreviewScrollPosition();
           }
           setPlaying(true);
         }}>{playing ? 'Pause' : 'Preview'} <span>▶</span></button>
@@ -1826,7 +1834,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
             </div>
           </div>
           </DeviceViewportFrame>
-          {playing && <div className="browser-playback"><div><span style={{ width: sceneProgress + '%' }}/></div><small>Playing: {scene.title}</small><button onClick={() => { setPlaying(false); setSceneProgress(0); playbackElapsedRef.current = 0; previewScrollContainerRef.current?.scrollTo({ top: 0, left: 0, behavior: 'auto' }); }}>Stop</button></div>}
+          {playing && <div className="browser-playback"><div><span style={{ width: sceneProgress + '%' }}/></div><small>Playing: {scene.title}</small><button onClick={() => { setPlaying(false); setSceneProgress(0); playbackElapsedRef.current = 0; resetPreviewScrollPosition(); }}>Stop</button></div>}
           <div className="browser-preview-hint">This is a fictional browser simulation. Search results and websites are creator-authored.</div>
         </div>
       </div>
