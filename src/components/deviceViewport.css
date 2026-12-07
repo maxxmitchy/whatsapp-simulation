@@ -1,0 +1,14 @@
+.device-viewport-stage {
+  position: relative;
+  flex: 0 0 auto;
+  min-width: 0;
+  margin-inline: auto;
+  overflow: visible;
+}
+.device-viewport-content {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+  min-width: 0;
+}
