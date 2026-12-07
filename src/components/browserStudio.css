@@ -467,7 +467,7 @@
 }
 
 .chrome-organic-result-snippet.has-thumbnail {
-  grid-template-columns: minmax(0, 1fr) clamp(58px, 22vw, 82px);
+  grid-template-columns: minmax(0, 1fr) clamp(58px, 22%, 82px);
 }
 
 .chrome-organic-result-snippet > p {
