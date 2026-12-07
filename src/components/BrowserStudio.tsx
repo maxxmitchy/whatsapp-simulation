@@ -14,6 +14,8 @@ import { listCloudBrowserProjects, saveCloudBrowserProject } from '../services/b
 import { getR2DownloadUrl, reconcileR2ProjectAssets, uploadImageToR2 } from '../services/r2Service';
 import { WebsiteSceneEditor, WebsiteScenePreview } from './WebsiteScene';
 import { DeviceViewportFrame } from './DeviceViewportFrame';
+import { ExportCompositionControls } from './ExportCompositionControls';
+import { DEFAULT_EXPORT_COMPOSITION, drawExportComposition, getExportCanvasDimensions, type CanvasRatio, type ExportCompositionSettings } from '../lib/exportCanvas';
 import { MOBILE_PREVIEW_PRESETS, getMobilePreviewPreset } from '../lib/deviceProfiles';
 import { createDefaultWebsiteContent } from '../lib/websiteScene';
 import type { WebsiteContent } from '../lib/browserProject';
@@ -235,6 +237,9 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const [sceneProgress, setSceneProgress] = useState(0);
   const [showSaved, setShowSaved] = useState(false);
   const [toast, setToast] = useState('');
+  const [exportRatio, setExportRatio] = useState<CanvasRatio>('9:16');
+  const [exportComposition, setExportComposition] = useState<ExportCompositionSettings>(DEFAULT_EXPORT_COMPOSITION);
+  const [exportBusy, setExportBusy] = useState(false);
   const [firebaseSession, setFirebaseSession] = useState<FirebaseSession | null>(null);
   const [cloudReady, setCloudReady] = useState(false);
   const [syncState, setSyncState] = useState<'local' | 'syncing' | 'saved' | 'error'>('local');
@@ -1079,6 +1084,40 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const visibleSearchSuggestions = (project?.config.searchSuggestions ?? []).filter(item => item.trim() && (!searchDraft.trim() || item.toLocaleLowerCase().includes(searchDraft.trim().toLocaleLowerCase())));
   const openChromePage = (page: ChromeUtilityPageName) => { setChromeSearchOpen(false); setChromePage(page); setMenuOpen(false); setTabSwitcherOpen(false); };
   const currentPageUrl = !scene ? 'https://www.google.com/' : scene.content.type === 'website' ? scene.content.url : scene.content.type === 'search-results' ? 'https://www.google.com/search?q=' + encodeURIComponent(scene.content.query) : 'https://www.google.com/';
+  const exportCurrentScenePng = async () => {
+    const screen = previewScrollContainerRef.current;
+    if (!screen || exportBusy) return;
+    const deviceFrame = screen.closest<HTMLElement>('.browser-device-frame');
+    const captureDevice = exportComposition.frameMode === 'device' && project.config.showDeviceFrame && deviceFrame;
+    const target = captureDevice ? deviceFrame : screen;
+    setExportBusy(true);
+    try {
+      const { default: html2canvas } = await import('html2canvas');
+      const source = await html2canvas(target, {
+        scale: 1.5,
+        backgroundColor: null,
+        useCORS: true,
+        logging: false,
+      });
+      const dimensions = getExportCanvasDimensions(exportRatio);
+      const canvas = document.createElement('canvas');
+      canvas.width = dimensions.width;
+      canvas.height = dimensions.height;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Could not create the export canvas.');
+      drawExportComposition(source, canvas, context, exportComposition);
+      const anchor = document.createElement('a');
+      anchor.href = canvas.toDataURL('image/png');
+      anchor.download = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-scene.png';
+      anchor.click();
+      setToast('Scene PNG exported · ' + dimensions.width + ' × ' + dimensions.height);
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Scene image export failed.');
+    } finally {
+      setExportBusy(false);
+    }
+  };
+
   const saveCurrentBookmark = () => { const title = scene.title || 'New Tab'; setChromeBookmarks(current => current.some(item => item.url === currentPageUrl) ? current : [...current, { title, url: currentPageUrl }]); setToast('Bookmark saved: ' + title); };
   const isDark = project?.config.theme === 'dark';
   const sortedScenes = useMemo(() => project?.scenes ?? [], [project?.scenes]);
@@ -1274,8 +1313,10 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
             <label className="browser-toggle"><input type="checkbox" checked={project.config.showDeviceFrame} onChange={event => updateProject(current => ({ ...current, config: { ...current.config, showDeviceFrame: event.target.checked } }))}/> Show device frame</label>
           </>}
           {tab === 'export' && <>
-            <div className="browser-panel-heading"><div><h2>Export</h2><p>Browser simulation output</p></div></div>
-            <div className="browser-export-card"><b>Project backup</b><p>Download an editable JSON copy. Video and image rendering will be connected to the shared export engine in a later phase.</p><button className="browser-primary-button" onClick={() => { const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'browser-simulation.json'; anchor.click(); URL.revokeObjectURL(url); }}><Download size={14}/> Export JSON</button></div>
+            <div className="browser-panel-heading"><div><h2>Export</h2><p>Save the current browser scene for social content</p></div></div>
+            <ExportCompositionControls ratio={exportRatio} onRatioChange={setExportRatio} settings={exportComposition} onSettingsChange={setExportComposition}/>
+            <div className="browser-export-card"><b>Current scene image</b><p>Export the visible Chrome scene as a PNG using the composition above. Scene playback video export is not connected yet.</p><button className="browser-primary-button" disabled={exportBusy} onClick={() => void exportCurrentScenePng()}><Download size={14}/> {exportBusy ? 'Rendering PNG…' : 'Export scene PNG'}</button></div>
+            <div className="browser-export-card"><b>Project backup</b><p>Download an editable JSON copy of every scene and its content.</p><button className="browser-secondary-button" onClick={() => { const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.json'; anchor.click(); URL.revokeObjectURL(url); }}><Download size={14}/> Export JSON</button></div>
           </>}
         </aside>
 
