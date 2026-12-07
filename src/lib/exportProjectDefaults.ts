@@ -14,7 +14,7 @@ export type ExportAdvertAssetReference = {
   mimeType: 'image/png' | 'image/jpeg' | 'image/webp' | 'video/mp4' | 'video/webm' | 'video/quicktime';
   size: number;
   storage:
-    | { type: 'cloud'; objectKey: string }
+    | { type: 'cloud'; objectKey: string; localAssetId?: string }
     | { type: 'local'; assetId: string };
 };
 
