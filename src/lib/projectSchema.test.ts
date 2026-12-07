@@ -24,6 +24,15 @@ test('accepts a valid conversation project', () => {
   assert.equal(result.success, true);
 });
 
+test('migrates legacy chat device models to the Standard preview size', () => {
+  const result = ChatStateSchema.safeParse({
+    ...validProject,
+    config: { ...validProject.config, deviceModel: 'pixel-9' },
+  });
+  assert.equal(result.success, true);
+  if (result.success) assert.equal(result.data.config.previewSize, 'standard');
+});
+
 test('accepts a supported mobile device model in conversation projects', () => {
   const result = ChatStateSchema.safeParse({
     ...validProject,
