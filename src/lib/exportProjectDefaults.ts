@@ -39,7 +39,7 @@ export const DEFAULT_EXPORT_PROJECT_SETTINGS: ExportProjectSettings = {
   resolution: '1080p',
   imageFormat: 'png',
   jpegQuality: 90,
-  videoBitrateMbps: 12,
+  videoBitrateMbps: 20,
   composition: { ...DEFAULT_EXPORT_COMPOSITION },
   advertAsset: null,
 };
