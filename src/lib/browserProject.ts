@@ -432,7 +432,7 @@ export function getTypewriterVisibleText(value: string, elapsedMs: number): stri
   let characterIndex = 0;
 
   for (const character of value) {
-    const isWhitespace = /\\s/.test(character);
+    const isWhitespace = /\s/.test(character);
     const isPunctuation = /[.,!?;:]/.test(character);
     const cadenceVariation = (characterIndex % 4) * 5;
     elapsed += isWhitespace ? 38 : 62 + cadenceVariation;
