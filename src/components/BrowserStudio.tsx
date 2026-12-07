@@ -24,7 +24,7 @@ import { convertWebmToMp4 } from '../services/videoExport';
 import { MOBILE_PREVIEW_PRESETS, getMobilePreviewPreset } from '../lib/deviceProfiles';
 import { createDefaultWebsiteContent } from '../lib/websiteScene';
 import type { WebsiteContent } from '../lib/browserProject';
-import { createExportAdvertMediaElement, disposeExportAdvertMediaElement, type ExportAdvertAsset } from '../lib/exportAdvertMedia';
+import { createExportAdvertMediaElement, disposeExportAdvertMediaElement, startExportAdvertVideo, type ExportAdvertAsset, type ExportAdvertMedia } from '../lib/exportAdvertMedia';
 import './browserStudio.css';
 
 type EditorTab = 'scenes' | 'content' | 'browser' | 'appearance' | 'export';
@@ -1546,7 +1546,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       void recordingResult.catch(() => undefined);
 
       recorder.start(250);
-      if (advertMedia instanceof HTMLVideoElement) await advertMedia.play();
+      if (advertMedia instanceof HTMLVideoElement) await startExportAdvertVideo(advertMedia);
       setVideoExportStatus('Recording scene 1 of ' + orderedScenes.length + '…');
       setPlaying(true);
       await waitForPaint();
@@ -1645,6 +1645,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const exportCurrentScenePng = async () => {
     const screen = previewScrollContainerRef.current;
     if (!screen || exportBusy) return;
+    let advertMedia: ExportAdvertMedia = null;
     const deviceFrame = screen.closest<HTMLElement>('.browser-device-frame');
     const captureDevice = exportComposition.frameMode === 'device' && project.config.showDeviceFrame && deviceFrame;
     const target = captureDevice ? deviceFrame : screen;
@@ -1664,13 +1665,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       canvas.height = dimensions.height;
       const context = canvas.getContext('2d');
       if (!context) throw new Error('Could not create the export canvas.');
-      const advertMedia = await createAdvertMediaElement(false);
+      advertMedia = await createAdvertMediaElement(false);
       drawExportComposition(source, canvas, context, exportComposition, advertMedia);
-      if (advertMedia instanceof HTMLVideoElement) {
-        advertMedia.pause();
-        advertMedia.removeAttribute('src');
-        advertMedia.load();
-      }
       const mimeType = exportImageFormat === 'jpeg' ? 'image/jpeg' : 'image/png';
       const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(
         result => result ? resolve(result) : reject(new Error('The image could not be encoded.')),
@@ -1688,6 +1684,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     } catch (error) {
       setToast(error instanceof Error ? error.message : 'Scene image export failed.');
     } finally {
+      disposeExportAdvertMediaElement(advertMedia);
       setExportBusy(false);
     }
   };
