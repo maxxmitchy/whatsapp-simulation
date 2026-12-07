@@ -14,7 +14,7 @@ import { accountProjectsKey, LEGACY_PROJECTS_KEY, LOCAL_PROJECTS_KEY, mergeProje
 import { buildConversationTimeline, buildMessageAudioSchedule } from './lib/timeline';
 import { drawExportComposition, getExportCanvasDimensions, getExportCaptureScale } from './lib/exportCanvas';
 import { DEFAULT_EXPORT_PROJECT_SETTINGS, mergeExportProjectSettings, type ExportProjectSettingsPatch } from './lib/exportProjectSettings';
-import { resolveExportAdvertFile, storeExportAdvertFile } from './lib/exportAssetService';
+import { migrateLocalExportAdvertToCloud, resolveExportAdvertFile, storeExportAdvertFile } from './lib/exportAssetService';
 import { createExportAdvertMediaElement, disposeExportAdvertMediaElement, startExportAdvertVideo, type ExportAdvertAsset, type ExportAdvertMedia } from './lib/exportAdvertMedia';
 import { ExportCompositionControls } from './components/ExportCompositionControls';
 import { TEMPLATES } from './lib/templates';
@@ -325,6 +325,7 @@ export default function App() {
   const [advertAssetPreview, setAdvertAssetPreview] = useState<ExportAdvertAsset | null>(null);
   const [advertUploadBusy, setAdvertUploadBusy] = useState(false);
   const advertAssetUrlRef = useRef<string | null>(null);
+  const migratingAdvertAssetIdsRef = useRef(new Set<string>());
   const [assetFilter, setAssetFilter] = useState<'all' | 'image' | 'video' | 'audio' | 'file'>('all');
   const [assetSearch, setAssetSearch] = useState('');
   const [webmBusy, setWebmBusy] = useState(false);
@@ -698,7 +699,7 @@ export default function App() {
     return () => window.clearTimeout(timer);
     // Debounce project writes; the browser-local copy remains available offline.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chat.state, activeId, firebaseSession, hydrated, cloudReady, active?.title]);
+  }, [chat.state, activeId, firebaseSession, hydrated, cloudReady, active?.title, active?.exportSettings]);
 
   useEffect(() => () => { if (webmUrl) URL.revokeObjectURL(webmUrl); }, [webmUrl]);
   useEffect(() => () => { if (mp4Url) URL.revokeObjectURL(mp4Url); }, [mp4Url]);
@@ -711,6 +712,39 @@ export default function App() {
     }
     recordingStreamRef.current?.getTracks().forEach(track => track.stop());
   }, []);
+
+  useEffect(() => {
+    if (!firebaseSession || !hydrated || !projects.length) return;
+    let cancelled = false;
+    const migrateLocalAdverts = async () => {
+      for (const project of projects) {
+        const reference = project.exportSettings?.advertAsset;
+        if (!reference || reference.storage.type !== 'local' || migratingAdvertAssetIdsRef.current.has(reference.id)) continue;
+        migratingAdvertAssetIdsRef.current.add(reference.id);
+        try {
+          const migrated = await migrateLocalExportAdvertToCloud(reference, firebaseSession);
+          const nextProject = {
+            ...project,
+            exportSettings: mergeExportProjectSettings(project.exportSettings, { advertAsset: migrated }),
+            updatedAt: new Date().toISOString(),
+          };
+          await saveCloudProject(firebaseSession, nextProject);
+          if (cancelled) return;
+          setProjects(current => current.map(item => item.id === project.id
+            && item.exportSettings.advertAsset?.id === reference.id
+            ? nextProject
+            : item));
+          notify('A local advert was migrated to your private cloud media library.');
+        } catch (error) {
+          if (!cancelled) notify(error instanceof Error ? error.message : 'A local advert could not be migrated to cloud storage.');
+        } finally {
+          migratingAdvertAssetIdsRef.current.delete(reference.id);
+        }
+      }
+    };
+    void migrateLocalAdverts();
+    return () => { cancelled = true; };
+  }, [projects, firebaseSession, hydrated]);
 
   useEffect(() => {
     if (!firebaseSession) return;
