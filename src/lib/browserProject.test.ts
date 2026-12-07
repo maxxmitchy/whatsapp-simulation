@@ -7,7 +7,7 @@ import {
   createDefaultBrowserProject,
   parseBrowserProjects,
   mergeBrowserProjects,
-  getMatchingAutocompleteSuggestions,
+  getAutocompleteSuggestions,
   createChromeMenuSequence,
 } from './browserProject';
 
@@ -591,22 +591,24 @@ test('persists the default Chrome tab and validates tab group references', () =>
 });
 
 
-test('combines scene and browser-wide autocomplete suggestions and filters them by query', () => {
+test('shows all configured autocomplete suggestions without matching the typed query', () => {
   assert.deepEqual(
-    getMatchingAutocompleteSuggestions(
-      ['weather today', 'Weather today', 'latest technology news', '   '],
-      ['weather forecast', 'population of South Korea', 'latest technology news'],
-      'WEATHER',
+    getAutocompleteSuggestions(
+      ['weather today', 'latest technology news', '   '],
+      ['population of South Korea', 'weather forecast'],
     ),
-    ['weather today', 'weather forecast'],
+    ['weather today', 'latest technology news', 'population of South Korea', 'weather forecast'],
   );
 });
 
-test('shows all configured autocomplete suggestions when the query is empty', () => {
-  assert.deepEqual(
-    getMatchingAutocompleteSuggestions(['first suggestion'], ['second suggestion'], ''),
-    ['first suggestion', 'second suggestion'],
-  );
+test('keeps autocomplete suggestions independent from arbitrary user-entered text', () => {
+  const suggestions = ['weather today', 'latest technology news'];
+  assert.deepEqual(getAutocompleteSuggestions(suggestions, []), suggestions);
+  assert.deepEqual(getAutocompleteSuggestions(suggestions, ['population of South Korea']), [
+    'weather today',
+    'latest technology news',
+    'population of South Korea',
+  ]);
 });
 
 
