@@ -11,7 +11,7 @@
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test src/lib/projectSchema.test.ts src/lib/deviceProfiles.test.ts src/lib/browserProject.test.ts src/lib/timeline.test.ts src/lib/reactionExport.test.ts server/r2.test.ts server/r2.integration.test.ts server/gemini.test.ts server/gemini.integration.test.ts server/firestore.test.ts server/firestore.emulator.test.ts server/mediaValidation.test.ts server/svgSanitizer.test.ts server/videoExport.test.ts server/billing.test.ts server/billingStore.emulator.test.ts server/rateLimitStore.test.ts server/rateLimitStore.emulator.test.ts src/lib/projectStorage.test.ts src/lib/exportCanvas.test.ts src/lib/gifEncoder.test.ts src/services/apiUrl.test.ts",
+    "test": "node --import tsx --test src/lib/projectSchema.test.ts src/lib/deviceProfiles.test.ts src/lib/browserProject.test.ts src/lib/timeline.test.ts src/lib/reactionExport.test.ts server/r2.test.ts server/r2.integration.test.ts server/gemini.test.ts server/gemini.integration.test.ts server/firestore.test.ts server/firestore.emulator.test.ts server/mediaValidation.test.ts server/svgSanitizer.test.ts server/videoExport.test.ts server/billing.test.ts server/billingStore.emulator.test.ts server/rateLimitStore.test.ts server/rateLimitStore.emulator.test.ts src/lib/projectStorage.test.ts src/lib/exportCanvas.test.ts src/lib/gifEncoder.test.ts src/lib/browserVideoExport.test.ts src/services/apiUrl.test.ts",
     "start": "tsx server/start.ts",
     "server:dev": "tsx watch server/index.ts",
     "test:e2e": "playwright test"
