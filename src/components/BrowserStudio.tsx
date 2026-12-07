@@ -1397,6 +1397,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     });
   };
   const handleAdvertAssetChange = (file: File | null) => {
+    if (exportBusy) return;
     if (!file) {
       if (advertAssetUrlRef.current) URL.revokeObjectURL(advertAssetUrlRef.current);
       advertAssetUrlRef.current = null;
@@ -1552,8 +1553,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       await waitForPaint();
       resetPreviewScrollPosition();
       if (document.fonts?.ready) await document.fonts.ready;
-      advertMedia = await createAdvertMediaElement(true);
-      if (advertMedia instanceof HTMLVideoElement) await waitForPaint();
+      advertMedia = await createAdvertMediaElement(false);
 
       const deviceFrame = screen.closest<HTMLElement>('.browser-device-frame');
       const captureDevice = exportComposition.frameMode === 'device' && project.config.showDeviceFrame && deviceFrame;
@@ -1605,6 +1605,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       void recordingResult.catch(() => undefined);
 
       recorder.start(250);
+      if (advertMedia instanceof HTMLVideoElement) await advertMedia.play();
       setVideoExportStatus('Recording scene 1 of ' + orderedScenes.length + '…');
       setPlaying(true);
       await waitForPaint();
