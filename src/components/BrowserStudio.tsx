@@ -575,94 +575,6 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       }),
     }));
   };
-  const openImagePreview = (image: ImageSearchResult) => {
-    if (!scene || !project) return;
-
-    if (scene.content.type === 'image-preview') {
-      const current = scene.content;
-      if (current.featured.id === image.id) return;
-      const relatedImages = current.relatedImages.filter(item => item.id !== image.id);
-      relatedImages.push(current.featured);
-      updateScene(item => item.content.type === 'image-preview'
-        ? { ...item, title: image.title || 'Image preview', content: { ...item.content, featured: image, relatedImages } }
-        : item);
-      setVisibleRelatedImageCount(8);
-      const page = previewScrollContainerRef.current?.querySelector<HTMLElement>('.chrome-image-preview');
-      if (page) page.scrollTop = 0;
-      return;
-    }
-
-    if (scene.content.type !== 'image-search') return;
-    const returnScrollTop = previewScrollContainerRef.current?.querySelector<HTMLElement>('.chrome-image-search')?.scrollTop ?? 0;
-    const relatedImages = scene.content.images.filter(item => item.id !== image.id);
-    const content: ImagePreviewContent = {
-      type: 'image-preview',
-      query: scene.content.query,
-      originSceneId: scene.id,
-      returnScrollTop,
-      featured: image,
-      relatedImages,
-    };
-    const existing = project.scenes.find(item => item.type === 'image-preview' && item.content.type === 'image-preview' && item.content.originSceneId === scene.id);
-    preserveImageSearchPositionRef.current = true;
-    if (existing) {
-      updateProject(current => ({
-        ...current,
-        updatedAt: new Date().toISOString(),
-        scenes: current.scenes.map(item => item.id === existing.id
-          ? { ...item, title: image.title || 'Image preview', content }
-          : item),
-      }));
-      showSceneInPreview(existing.id);
-      setVisibleRelatedImageCount(8);
-      return;
-    }
-    if (project.scenes.length >= 50) {
-      preserveImageSearchPositionRef.current = false;
-      setToast('This project has reached its 50-scene limit. Remove an unused scene before opening an image preview.');
-      return;
-    }
-    const next = newScene('image-preview', image.title || 'Image preview');
-    next.content = content;
-    navigateActiveTab(next);
-    setVisibleRelatedImageCount(8);
-  };
-  const closeImagePreview = () => {
-    if (scene?.content.type !== 'image-preview') return;
-    pendingImageSearchRestoreRef.current = {
-      sceneId: scene.content.originSceneId,
-      scrollTop: scene.content.returnScrollTop,
-      visibleCount: visibleImageCount,
-    };
-    showSceneInPreview(scene.content.originSceneId);
-  };
-  const normalizeExternalUrl = (value?: string) => {
-    const trimmed = value?.trim();
-    if (!trimmed) return '';
-    return trimmed.startsWith('http://') || trimmed.startsWith('https://') ? trimmed : 'https://' + trimmed;
-  };
-  const shareImagePreview = async (image: ImageSearchResult) => {
-    const shareUrl = normalizeExternalUrl(image.url) || window.location.href;
-    const shareData = { title: image.title || 'Image', text: image.source ? image.title + ' · ' + image.source : image.title, url: shareUrl };
-    if (navigator.share) {
-      try {
-        await navigator.share(shareData);
-      } catch (error) {
-        if (!(error instanceof DOMException && error.name === 'AbortError')) setToast('Could not open the share sheet.');
-      }
-      return;
-    }
-    if (navigator.clipboard?.writeText) {
-      try {
-        await navigator.clipboard.writeText(shareUrl);
-        setToast('Image link copied to clipboard.');
-      } catch {
-        setToast('Sharing is not available in this browser.');
-      }
-      return;
-    }
-    setToast('Sharing is not available in this browser.');
-  };
   const moveImageSearchItem = (collection: 'images' | 'sponsoredProducts', itemId: string, direction: -1 | 1) => updateScene(current => {
     if (current.content.type !== 'image-search') return current;
     if (collection === 'images') {
@@ -784,6 +696,95 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       }));
     }
     navigateActiveTab(next);
+  };
+
+  const openImagePreview = (image: ImageSearchResult) => {
+    if (!scene || !project) return;
+
+    if (scene.content.type === 'image-preview') {
+      const current = scene.content;
+      if (current.featured.id === image.id) return;
+      const relatedImages = current.relatedImages.filter(item => item.id !== image.id);
+      relatedImages.push(current.featured);
+      updateScene(item => item.content.type === 'image-preview'
+        ? { ...item, title: image.title || 'Image preview', content: { ...item.content, featured: image, relatedImages } }
+        : item);
+      setVisibleRelatedImageCount(8);
+      const page = previewScrollContainerRef.current?.querySelector<HTMLElement>('.chrome-image-preview');
+      if (page) page.scrollTop = 0;
+      return;
+    }
+
+    if (scene.content.type !== 'image-search') return;
+    const returnScrollTop = previewScrollContainerRef.current?.querySelector<HTMLElement>('.chrome-image-search')?.scrollTop ?? 0;
+    const relatedImages = scene.content.images.filter(item => item.id !== image.id);
+    const content: ImagePreviewContent = {
+      type: 'image-preview',
+      query: scene.content.query,
+      originSceneId: scene.id,
+      returnScrollTop,
+      featured: image,
+      relatedImages,
+    };
+    const existing = project.scenes.find(item => item.type === 'image-preview' && item.content.type === 'image-preview' && item.content.originSceneId === scene.id);
+    preserveImageSearchPositionRef.current = true;
+    if (existing) {
+      updateProject(current => ({
+        ...current,
+        updatedAt: new Date().toISOString(),
+        scenes: current.scenes.map(item => item.id === existing.id
+          ? { ...item, title: image.title || 'Image preview', content }
+          : item),
+      }));
+      showSceneInPreview(existing.id);
+      setVisibleRelatedImageCount(8);
+      return;
+    }
+    if (project.scenes.length >= 50) {
+      preserveImageSearchPositionRef.current = false;
+      setToast('This project has reached its 50-scene limit. Remove an unused scene before opening an image preview.');
+      return;
+    }
+    const next = newScene('image-preview', image.title || 'Image preview');
+    next.content = content;
+    navigateActiveTab(next);
+    setVisibleRelatedImageCount(8);
+  };
+  const closeImagePreview = () => {
+    if (scene?.content.type !== 'image-preview') return;
+    pendingImageSearchRestoreRef.current = {
+      sceneId: scene.content.originSceneId,
+      scrollTop: scene.content.returnScrollTop,
+      visibleCount: visibleImageCount,
+    };
+    showSceneInPreview(scene.content.originSceneId);
+  };
+  const normalizeExternalUrl = (value?: string) => {
+    const trimmed = value?.trim();
+    if (!trimmed) return '';
+    return trimmed.startsWith('http://') || trimmed.startsWith('https://') ? trimmed : 'https://' + trimmed;
+  };
+  const shareImagePreview = async (image: ImageSearchResult) => {
+    const shareUrl = normalizeExternalUrl(image.url) || window.location.href;
+    const shareData = { title: image.title || 'Image', text: image.source ? image.title + ' · ' + image.source : image.title, url: shareUrl };
+    if (navigator.share) {
+      try {
+        await navigator.share(shareData);
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === 'AbortError')) setToast('Could not open the share sheet.');
+      }
+      return;
+    }
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        setToast('Image link copied to clipboard.');
+      } catch {
+        setToast('Sharing is not available in this browser.');
+      }
+      return;
+    }
+    setToast('Sharing is not available in this browser.');
   };
   const createBrowserTab = (type: 'new-tab' | 'incognito' = 'new-tab', groupId?: string, keepSwitcherOpen = false) => {
     if (project.config.tabs.length >= 20) { setToast('Chrome simulation supports up to 20 tabs.'); return; }
