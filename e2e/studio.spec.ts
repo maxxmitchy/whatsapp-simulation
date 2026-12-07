@@ -2463,6 +2463,7 @@ test('exports the complete browser scene sequence as a playable WebM video', asy
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
     });
+    await expect(duration).toHaveValue('500');
   };
 
   await page.getByRole('button', { name: 'Content', exact: true }).click();
@@ -2510,6 +2511,6 @@ test('exports the complete browser scene sequence as a playable WebM video', asy
   expect(metadata.duration).toBeGreaterThan(0.7);
   expect(metadata.width).toBeGreaterThan(0);
   expect(metadata.height).toBeGreaterThan(0);
-  await expect(page.getByRole('status')).toContainText(/Full simulation video exported/);
+  await expect(page.locator('.browser-toast')).toContainText(/Full simulation video exported/);
 });
 
