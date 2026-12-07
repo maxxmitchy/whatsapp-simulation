@@ -2688,7 +2688,7 @@ test('restores a guest advert asset and export layout when reopening a browser p
   });
   await page.getByLabel('Advert headline').fill('Browser project advert');
   await expect(page.locator('.export-advert-storage-status')).toHaveText('Saved on this device');
-  await expect(page.locator('.export-compose-ad-full-background img')).toBeVisible();
+  await expect(page.locator('.export-compose-ad-region img')).toBeVisible();
 
   const savedProject = await page.evaluate(() => {
     const projects = JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') ?? '[]') as Array<Record<string, any>>;
