@@ -1,3 +1,5 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none);
+@source "./";
+@source "../index.html";
 @import "./studio.css";
 @layer base{*{border-color:#e8ece9;scrollbar-width:thin}}
