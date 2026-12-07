@@ -9,8 +9,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: web-application-ci-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: false
+  group: web-application-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   validate:
