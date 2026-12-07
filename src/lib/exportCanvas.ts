@@ -1,4 +1,8 @@
 export type CanvasRatio = '9:16' | '1:1' | '16:9';
+export type ExportResolution = '1080p' | '1440p' | '4k';
+export type ExportSafeArea = 'none' | 'instagram-reels' | 'tiktok';
+export type ExportImageFormat = 'png' | 'jpeg';
+export type ExportVideoBitrateMbps = 8 | 12 | 20 | 30;
 export type ExportFrameMode = 'device' | 'screen';
 export type ExportHorizontalPosition = 'left' | 'center' | 'right';
 export type ExportVerticalPosition = 'top' | 'center' | 'bottom';
@@ -21,6 +25,7 @@ export interface ExportCompositionSettings {
   scalePercent: number;
   horizontalPosition: ExportHorizontalPosition;
   verticalPosition: ExportVerticalPosition;
+  safeArea: ExportSafeArea;
 }
 
 export const DEFAULT_EXPORT_COMPOSITION: ExportCompositionSettings = {
@@ -29,15 +34,42 @@ export const DEFAULT_EXPORT_COMPOSITION: ExportCompositionSettings = {
   scalePercent: 100,
   horizontalPosition: 'center',
   verticalPosition: 'center',
+  safeArea: 'none',
 };
 
-export function getExportCanvasDimensions(ratio: CanvasRatio): CanvasDimensions {
+export function getExportCanvasDimensions(ratio: CanvasRatio, resolution: ExportResolution = '1080p'): CanvasDimensions {
+  const shortEdge = resolution === '4k' ? 2160 : resolution === '1440p' ? 1440 : 1080;
   switch (ratio) {
-    case '1:1': return { width: 1080, height: 1080 };
-    case '16:9': return { width: 1920, height: 1080 };
+    case '1:1': return { width: shortEdge, height: shortEdge };
+    case '16:9': return { width: Math.round(shortEdge * 16 / 9), height: shortEdge };
     case '9:16':
-    default: return { width: 1080, height: 1920 };
+    default: return { width: shortEdge, height: Math.round(shortEdge * 16 / 9) };
   }
+}
+
+export function getExportCaptureScale(
+  sourceWidth: number,
+  sourceHeight: number,
+  canvasWidth: number,
+  canvasHeight: number,
+  settings: ExportCompositionSettings = DEFAULT_EXPORT_COMPOSITION,
+): number {
+  if (![sourceWidth, sourceHeight, canvasWidth, canvasHeight].every(Number.isFinite) ||
+    sourceWidth <= 0 || sourceHeight <= 0 || canvasWidth <= 0 || canvasHeight <= 0) {
+    throw new Error('Invalid export capture dimensions.');
+  }
+  const padding = Math.min(canvasWidth, canvasHeight) * (72 / 1080);
+  const fitScale = Math.min(
+    (canvasWidth - padding * 2) / sourceWidth,
+    (canvasHeight - padding * 2) / sourceHeight,
+  );
+  return Math.max(1, Math.min(5, fitScale * (settings.scalePercent / 100)));
+}
+
+export function getSafeAreaInsets(ratio: CanvasRatio, safeArea: ExportSafeArea): { top: number; right: number; bottom: number; left: number } | null {
+  if (safeArea === 'none' || ratio !== '9:16') return null;
+  if (safeArea === 'instagram-reels') return { top: 0.14, right: 0.06, bottom: 0.35, left: 0.06 };
+  return { top: 108 / 1920, right: 120 / 1080, bottom: 356 / 1920, left: 56 / 1080 };
 }
 
 /** Fit a source frame inside an export canvas without cropping or distortion. */
