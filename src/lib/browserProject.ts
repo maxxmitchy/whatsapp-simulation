@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 const browserThemeSchema = z.enum(['light', 'dark', 'system']);
 const browserDeviceSchema = z.enum(['mobile', 'desktop']);
-const sceneTypeSchema = z.enum(['new-tab', 'search-entry', 'live-search-autocomplete', 'search-home', 'search-results', 'image-search', 'image-preview', 'incognito', 'browser-menu', 'history', 'bookmarks', 'website']);
+const sceneTypeSchema = z.enum(['new-tab', 'search-entry', 'live-search-autocomplete', 'search-home', 'search-results', 'image-search', 'image-preview', 'incognito', 'browser-menu', 'tab-overview', 'history', 'bookmarks', 'website']);
 
 const shortcutSchema = z.object({
   id: z.string().trim().min(1).max(80),
@@ -128,6 +128,7 @@ export type WebsiteItem = z.infer<typeof websiteItemSchema>;
 export type WebsiteContent = z.infer<typeof websiteSceneContentSchema>;
 
 const sceneContentSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('tab-overview') }),
   z.object({
     type: z.literal('new-tab'),
     shortcuts: z.array(shortcutSchema).max(20).default([]),
