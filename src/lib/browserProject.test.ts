@@ -21,10 +21,11 @@ test('creates a valid Chrome mobile new-tab project', () => {
 
 test('defaults old browser projects to Standard when no preview size was saved', () => {
   const project = createDefaultBrowserProject('legacy-device-selection');
-  const { previewSize: _previewSize, ...legacyConfig } = project.config;
+  const { previewSize: _previewSize, ...savedBeforePreviewSizes } = project.config;
+  const legacyConfig = { ...savedBeforePreviewSizes, deviceModel: 'pixel-9' };
   const parsed = BrowserProjectSchema.safeParse({ ...project, config: legacyConfig });
   assert.equal(parsed.success, true);
-  if (parsed.success) assert.equal(parsed.data.config.deviceModel, 'pixel-9');
+  if (parsed.success) assert.equal(parsed.data.config.previewSize, 'standard');
 });
 
 test('keeps legacy website scenes readable and supplies safe template defaults', () => {
