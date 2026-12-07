@@ -1619,8 +1619,10 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           scrollY: 0,
         });
         drawExportComposition(source, outputCanvas, outputContext, exportSettings.composition, advertMedia);
-        // requestFrame is issued only after the recorder is started. This
-        // ensures the initial composed image is not silently dropped.
+        // In manual capture mode, every completed DOM rasterization must be
+        // explicitly submitted to the track. Without this call the stream
+        // contains only the initial frame (or no usable encoded video).
+        requestCanvasFrame?.();
       };
 
       await captureFrame();
