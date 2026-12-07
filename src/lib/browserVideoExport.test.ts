@@ -4,6 +4,7 @@ import {
   BROWSER_VIDEO_CAPTURE_FPS,
   getBrowserVideoDurationMs,
   getBrowserVideoFrameIntervalMs,
+  getHtmlCaptureViewportDimensions,
   getSupportedBrowserVideoMimeType,
 } from './browserVideoExport';
 
@@ -33,4 +34,11 @@ test('uses a practical default frame rate and validates custom frame rates', () 
   assert.equal(getBrowserVideoFrameIntervalMs(), 1_000 / 15);
   assert.equal(getBrowserVideoFrameIntervalMs(30), 1_000 / 30);
   assert.throws(() => getBrowserVideoFrameIntervalMs(0), /between 1 and 60 FPS/);
+});
+
+test('uses the simulated device dimensions as the HTML capture viewport', () => {
+  assert.deepEqual(getHtmlCaptureViewportDimensions(412, 915), { width: 412, height: 915 });
+  assert.deepEqual(getHtmlCaptureViewportDimensions(428.4, 931.6), { width: 428, height: 932 });
+  assert.throws(() => getHtmlCaptureViewportDimensions(0, 900), /positive numbers/);
+  assert.throws(() => getHtmlCaptureViewportDimensions(400, Number.NaN), /positive numbers/);
 });

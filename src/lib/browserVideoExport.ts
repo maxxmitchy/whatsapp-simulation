@@ -1,5 +1,17 @@
 export const BROWSER_VIDEO_CAPTURE_FPS = 15;
 
+/**
+ * Return the CSS viewport used when rasterising a simulated browser subtree.
+ * The export renderer must evaluate media queries at the simulated device
+ * dimensions rather than the outer editor window dimensions.
+ */
+export function getHtmlCaptureViewportDimensions(width: number, height: number): { width: number; height: number } {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    throw new Error('HTML capture viewport dimensions must be positive numbers.');
+  }
+  return { width: Math.max(1, Math.round(width)), height: Math.max(1, Math.round(height)) };
+}
+
 export type BrowserVideoSceneDuration = {
   durationMs: number;
 };

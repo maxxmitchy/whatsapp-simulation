@@ -22,7 +22,7 @@ import { WebsiteSceneEditor, WebsiteScenePreview } from './WebsiteScene';
 import { DeviceViewportFrame } from './DeviceViewportFrame';
 import { ExportCompositionControls } from './ExportCompositionControls';
 import { drawExportComposition, getExportCanvasDimensions, getExportCaptureScale } from '../lib/exportCanvas';
-import { BROWSER_VIDEO_CAPTURE_FPS, getBrowserVideoDurationMs, getBrowserVideoFrameIntervalMs, getSupportedBrowserVideoMimeType } from '../lib/browserVideoExport';
+import { BROWSER_VIDEO_CAPTURE_FPS, getBrowserVideoDurationMs, getBrowserVideoFrameIntervalMs, getHtmlCaptureViewportDimensions, getSupportedBrowserVideoMimeType } from '../lib/browserVideoExport';
 import { convertWebmToMp4 } from '../services/videoExport';
 import { MOBILE_PREVIEW_PRESETS, getMobilePreviewPreset } from '../lib/deviceProfiles';
 import { createDefaultWebsiteContent } from '../lib/websiteScene';
@@ -1592,11 +1592,22 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       );
       const { default: html2canvas } = await import('html2canvas');
       const captureFrame = async () => {
+        const captureViewport = getHtmlCaptureViewportDimensions(
+          target.clientWidth || target.offsetWidth,
+          target.clientHeight || target.offsetHeight,
+        );
         const source = await html2canvas(target, {
           scale: captureScale,
           backgroundColor: null,
           useCORS: true,
           logging: false,
+          // html2canvas otherwise uses the editor's desktop window size when
+          // evaluating CSS media queries. Render the captured subtree at its
+          // real simulated device viewport so mobile breakpoints stay active.
+          windowWidth: captureViewport.width,
+          windowHeight: captureViewport.height,
+          scrollX: 0,
+          scrollY: 0,
         });
         drawExportComposition(source, outputCanvas, outputContext, exportSettings.composition, advertMedia);
       };
@@ -1734,11 +1745,21 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       const { default: html2canvas } = await import('html2canvas');
       const dimensions = getExportCanvasDimensions(exportSettings.ratio, exportSettings.resolution);
       const captureScale = getExportCaptureScale(target.offsetWidth, target.offsetHeight, dimensions.width, dimensions.height, exportSettings.composition);
+      const captureViewport = getHtmlCaptureViewportDimensions(
+        target.clientWidth || target.offsetWidth,
+        target.clientHeight || target.offsetHeight,
+      );
       const source = await html2canvas(target, {
         scale: captureScale,
         backgroundColor: null,
         useCORS: true,
         logging: false,
+        // Match CSS media-query evaluation to the simulated browser viewport,
+        // not the outer Conversation Studio editor window.
+        windowWidth: captureViewport.width,
+        windowHeight: captureViewport.height,
+        scrollX: 0,
+        scrollY: 0,
       });
       const canvas = document.createElement('canvas');
       canvas.width = dimensions.width;
