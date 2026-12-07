@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { getMobileDevicePreset, type MobileDeviceModel } from '../lib/deviceProfiles';
+import { getMobilePreviewPreset, type MobilePreviewSize } from '../lib/deviceProfiles';
 
-export function DeviceViewportFrame({ deviceModel, frameInset = 0, className = '', enabled = true, children }: {
-  deviceModel: MobileDeviceModel;
+export function DeviceViewportFrame({ previewSize, frameInset = 0, className = '', enabled = true, children }: {
+  previewSize: MobilePreviewSize;
   frameInset?: number;
   enabled?: boolean;
   className?: string;
   children: ReactNode;
 }) {
   const stageRef = useRef<HTMLDivElement>(null);
-  const preset = getMobileDevicePreset(deviceModel);
+  const preset = getMobilePreviewPreset(previewSize);
   const contentWidth = preset.viewportWidth + frameInset;
   const contentHeight = preset.viewportHeight + frameInset;
   const [scale, setScale] = useState(1);
@@ -44,8 +44,7 @@ export function DeviceViewportFrame({ deviceModel, frameInset = 0, className = '
   return <div
     ref={stageRef}
     className={className}
-    data-device-model={deviceModel}
-    data-device-pixel-ratio={preset.devicePixelRatio}
+    data-preview-size={previewSize}
     style={{
       position: 'relative',
       flex: '0 0 auto',
