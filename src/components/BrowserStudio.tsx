@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, Bookmark, Camera, ChevronDown, CircleHelp, Clock3, Download, EllipsisVertical, EyeOff, Globe, GripVertical, Home, Menu, Mic, MoreVertical, Plus, Search, Settings, Share2, Sparkles, Star, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, Bookmark, Camera, ChevronDown, CircleHelp, Clock3, Download, EllipsisVertical, EyeOff, Globe, GripVertical, Home, Menu, Mic, MoreVertical, Plus, Search, Settings, Share2, Sparkles, Star, Trash2, X } from 'lucide-react';
 import {
   BROWSER_PROJECTS_KEY,
   BrowserProjectSchema,
@@ -636,8 +636,13 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     };
     showSceneInPreview(scene.content.originSceneId);
   };
+  const normalizeExternalUrl = (value?: string) => {
+    const trimmed = value?.trim();
+    if (!trimmed) return '';
+    return /^https?:\\/\\//i.test(trimmed) ? trimmed : 'https://' + trimmed;
+  };
   const shareImagePreview = async (image: ImageSearchResult) => {
-    const shareUrl = image.url || image.image || window.location.href;
+    const shareUrl = normalizeExternalUrl(image.url) || window.location.href;
     const shareData = { title: image.title || 'Image', text: image.source ? image.title + ' · ' + image.source : image.title, url: shareUrl };
     if (navigator.share) {
       try {
@@ -1264,8 +1269,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                   </div>
                   <h2>{activeContent.featured.title || 'Image result'}</h2>
                   <div className="chrome-image-preview-actions">
-                    {activeContent.featured.url
-                      ? <a className="chrome-image-preview-visit" href={activeContent.featured.url} target="_blank" rel="noreferrer">Visit <ArrowUpRight size={15}/></a>
+                    {normalizeExternalUrl(activeContent.featured.url)
+                      ? <a className="chrome-image-preview-visit" href={normalizeExternalUrl(activeContent.featured.url)} target="_blank" rel="noreferrer">Visit <ArrowUpRight size={15}/></a>
                       : <button className="chrome-image-preview-visit" type="button" onClick={()=>setToast('Add the original webpage URL to this image in the Images editor.')}>Visit <ArrowUpRight size={15}/></button>}
                     <button type="button" aria-label="Share image" onClick={()=>{void shareImagePreview(activeContent.featured);}}><Share2 size={18}/> Share</button>
                     <button type="button" className={activeContent.featured.saved?'saved':''} aria-label={activeContent.featured.saved?'Remove saved image':'Save image'} onClick={()=>updateImagePreviewImage(activeContent.featured.id,{saved:!activeContent.featured.saved})}><Bookmark size={18}/> {activeContent.featured.saved?'Saved':'Save'}</button>
