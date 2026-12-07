@@ -1656,7 +1656,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       if (format === 'mp4') {
         setVideoExportStatus('Converting WebM to MP4…');
         try {
-          finalBlob = await convertWebmToMp4(webmBlob, firebaseSession!, exportVideoBitrate);
+          finalBlob = await convertWebmToMp4(webmBlob, firebaseSession!, exportSettings.videoBitrateMbps);
           extension = 'mp4';
         } catch (error) {
           downloadBlob(webmBlob, project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-simulation-' + exportSettings.resolution + '.webm');
@@ -1970,7 +1970,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           </>}
           {tab === 'export' && <>
             <div className="browser-panel-heading"><div><h2>Export</h2><p>Save the current browser scene for social content</p></div></div>
-            <ExportCompositionControls ratio={exportRatio} onRatioChange={setExportRatio} settings={exportSettings.composition} onSettingsChange={setExportComposition} resolution={exportSettings.resolution} onResolutionChange={setExportResolution} imageFormat={exportSettings.imageFormat} onImageFormatChange={setExportImageFormat} jpegQuality={exportJpegQuality} onJpegQualityChange={setExportJpegQuality} videoBitrateMbps={exportVideoBitrate} onVideoBitrateChange={setExportVideoBitrate} showVideoControls={true} advertAsset={advertAssetPreview} onAdvertAssetChange={file => void handleAdvertAssetChange(file)}/>
+            <ExportCompositionControls ratio={exportSettings.ratio} onRatioChange={ratio => updateExportSettings({ ratio })} settings={exportSettings.composition} onSettingsChange={composition => updateExportSettings({ composition })} resolution={exportSettings.resolution} onResolutionChange={resolution => updateExportSettings({ resolution })} imageFormat={exportSettings.imageFormat} onImageFormatChange={imageFormat => updateExportSettings({ imageFormat })} jpegQuality={exportSettings.jpegQuality} onJpegQualityChange={jpegQuality => updateExportSettings({ jpegQuality })} videoBitrateMbps={exportSettings.videoBitrateMbps} onVideoBitrateChange={videoBitrateMbps => updateExportSettings({ videoBitrateMbps })} showVideoControls={true} advertAsset={advertAssetPreview} onAdvertAssetChange={file => void handleAdvertAssetChange(file)} advertUploadBusy={advertUploadBusy} advertAssetStatus={project?.exportSettings.advertAsset?.storage.type === 'cloud' ? 'Saved to private cloud media' : project?.exportSettings.advertAsset?.storage.type === 'local' ? 'Saved on this device' : undefined}/>
             <div className="browser-export-card browser-video-export-card">
               <b>Full simulation video</b>
               <p>Record every scene in order using the actual Preview playback, including typewriter effects, automatic scrolling and scene transitions. Output: {BROWSER_VIDEO_CAPTURE_FPS} FPS WebM, composed with the settings above.</p>
