@@ -633,7 +633,9 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       ? null
       : scene.type === 'image-search'
         ? screen?.querySelector<HTMLElement>('.chrome-image-search') ?? null
-        : screen;
+        : scene.type === 'website'
+          ? screen?.querySelector<HTMLElement>('.website-scene') ?? null
+          : screen;
     let animationFrame = 0;
     let previousTimestamp: number | null = null;
     let lastProgressUpdate = 0;
@@ -2074,7 +2076,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 if (!target) return;
                 if (target.closest('button,a,input,textarea,select,summary,[role="button"],.chrome-image-product-carousel,.chrome-result-categories')) return;
 
-                const nestedScroller = target.closest('.chrome-image-search,.chrome-image-preview,.chrome-menu-overlay') as HTMLElement | null;
+                const nestedScroller = target.closest('.chrome-image-search,.chrome-image-preview,.chrome-menu-overlay,.website-scene') as HTMLElement | null;
                 const scroller = nestedScroller ?? event.currentTarget;
                 if (scroller.scrollHeight <= scroller.clientHeight) return;
 
