@@ -1,3 +1,4 @@
+import { MOBILE_DEVICE_IDS } from './deviceProfiles';
 import { z } from 'zod';
 
 const personSchema = z.object({
@@ -119,6 +120,7 @@ export const ChatStateSchema = z.object({
     backgroundVideoCaption: z.string().max(160).optional(),
     backgroundVideoUsername: z.string().max(40).optional(),
     platform: z.enum(['whatsapp', 'instagram', 'imessage']),
+    deviceModel: z.enum(MOBILE_DEVICE_IDS).optional(),
     wpm: z.number().finite().min(20).max(1000).optional(),
     speedMultiplier: z.number().finite().min(0.1).max(5).optional(),
     soundEnabled: z.boolean().optional(),
