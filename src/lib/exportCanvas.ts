@@ -71,14 +71,16 @@ export function getPresetExportRegions(
   if (layoutMode === 'reels-background-ad') {
     if (ratio === '9:16') {
       return {
-        mainRegion: { x: 0, y: 0.065, width: 0.84, height: 0.69 },
-        advertRegion: { x: 0.04, y: 0.79, width: 0.92, height: 0.17 },
+        // Give the browser/device preview most of the portrait canvas. The
+        // previous 69% height made the simulated browser look undersized.
+        mainRegion: { x: 0.03, y: 0.035, width: 0.94, height: 0.78 },
+        advertRegion: { x: 0.04, y: 0.84, width: 0.92, height: 0.12 },
       };
     }
     if (ratio === '1:1') {
       return {
-        mainRegion: { x: 0.035, y: 0.035, width: 0.72, height: 0.75 },
-        advertRegion: { x: 0.04, y: 0.82, width: 0.92, height: 0.14 },
+        mainRegion: { x: 0.03, y: 0.03, width: 0.94, height: 0.74 },
+        advertRegion: { x: 0.04, y: 0.80, width: 0.92, height: 0.16 },
       };
     }
     return {
@@ -143,7 +145,10 @@ export function getExportCaptureScale(
     (targetWidth - padding * 2) / sourceWidth,
     (targetHeight - padding * 2) / sourceHeight,
   );
-  return Math.max(1, Math.min(5, fitScale * (settings.scalePercent / 100)));
+  // Oversample the final placement slightly. The composed frame is reduced
+  // onto the output canvas afterwards, improving text edges and fine UI lines.
+  // Keep a hard ceiling because 4K canvas captures can otherwise exhaust RAM.
+  return Math.max(1, Math.min(6, fitScale * (settings.scalePercent / 100) * 1.25));
 }
 
 /** Fit a source frame inside an export canvas without cropping or distortion. */
