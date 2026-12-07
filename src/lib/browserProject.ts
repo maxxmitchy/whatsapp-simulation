@@ -198,8 +198,13 @@ export const BrowserProjectSchema = z.object({
         context.addIssue({ code: 'custom', path: ['scenes', index, 'actions', actionIndex, 'destinationSceneId'], message: 'Navigation actions must reference an existing scene.' });
       }
     });
-    if (scene.content.type === 'image-preview' && !sceneIds.has(scene.content.originSceneId)) {
-      context.addIssue({ code: 'custom', path: ['scenes', index, 'content', 'originSceneId'], message: 'Image preview scenes must return to an existing scene.' });
+    if (scene.content.type === 'image-preview') {
+      const originScene = project.scenes.find(candidate => candidate.id === scene.content.originSceneId);
+      if (!originScene) {
+        context.addIssue({ code: 'custom', path: ['scenes', index, 'content', 'originSceneId'], message: 'Image preview scenes must return to an existing scene.' });
+      } else if (originScene.type !== 'image-search') {
+        context.addIssue({ code: 'custom', path: ['scenes', index, 'content', 'originSceneId'], message: 'Image preview scenes must return to a Google Images results scene.' });
+      }
     }
   });
   const groupIds = new Set(project.config.tabGroups.map(group => group.id));
