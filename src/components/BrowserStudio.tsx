@@ -28,6 +28,12 @@ import './browserStudio.css';
 
 type EditorTab = 'scenes' | 'content' | 'browser' | 'appearance' | 'export';
 
+type AdvertAsset = {
+  url: string;
+  kind: 'image' | 'video';
+  name: string;
+};
+
 const uid = () => crypto.randomUUID();
 const chromeMenuItems = [
   ['new-tab', 'New tab'], ['incognito', 'New Incognito tab'], ['tab-group', 'Add tab to new group'],
@@ -253,6 +259,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const [exportJpegQuality, setExportJpegQuality] = useState(90);
   const [exportVideoBitrate, setExportVideoBitrate] = useState<ExportVideoBitrateMbps>(12);
   const [exportComposition, setExportComposition] = useState<ExportCompositionSettings>(DEFAULT_EXPORT_COMPOSITION);
+  const [advertAsset, setAdvertAsset] = useState<AdvertAsset | null>(null);
+  const advertAssetUrlRef = useRef<string | null>(null);
   const [exportBusy, setExportBusy] = useState(false);
   const [isVideoExporting, setIsVideoExporting] = useState(false);
   const [videoExportProgress, setVideoExportProgress] = useState(0);
@@ -273,6 +281,9 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const previewDragRef = useRef<{ pointerId: number; startY: number; startScrollTop: number; scroller: HTMLElement; dragging: boolean } | null>(null);
   const playbackElapsedRef = useRef(0);
   const videoRecorderRef = useRef<MediaRecorder | null>(null);
+  useEffect(() => () => {
+    if (advertAssetUrlRef.current) URL.revokeObjectURL(advertAssetUrlRef.current);
+  }, []);
   const websiteLoadingTimerRef = useRef<number | null>(null);
   const pageScrollPositionsRef = useRef<Record<string, number>>({});
   const pendingPageScrollRestoreRef = useRef<{ tabId: string; sceneId: string; scrollTop: number } | null>(null);
@@ -1385,6 +1396,87 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       element.scrollTop = 0;
     });
   };
+  const handleAdvertAssetChange = (file: File | null) => {
+    if (!file) {
+      if (advertAssetUrlRef.current) URL.revokeObjectURL(advertAssetUrlRef.current);
+      advertAssetUrlRef.current = null;
+      setAdvertAsset(null);
+      return;
+    }
+
+    const kind = file.type.startsWith('video/') ? 'video' : file.type.startsWith('image/') ? 'image' : null;
+    if (!kind) {
+      setToast('Choose a supported image or video file for the advert.');
+      return;
+    }
+    const sizeLimit = kind === 'video' ? 120 * 1024 * 1024 : 25 * 1024 * 1024;
+    if (file.size > sizeLimit) {
+      setToast(kind === 'video' ? 'Advert videos must be 120 MB or smaller.' : 'Advert images must be 25 MB or smaller.');
+      return;
+    }
+
+    const url = URL.createObjectURL(file);
+    if (advertAssetUrlRef.current) URL.revokeObjectURL(advertAssetUrlRef.current);
+    advertAssetUrlRef.current = url;
+    setAdvertAsset({ url, kind, name: file.name });
+  };
+
+  const createAdvertMediaElement = async (playVideo: boolean): Promise<HTMLImageElement | HTMLVideoElement | null> => {
+    if (!advertAsset) return null;
+
+    if (advertAsset.kind === 'image') {
+      const image = new Image();
+      image.decoding = 'async';
+      image.src = advertAsset.url;
+      try {
+        await image.decode();
+      } catch {
+        throw new Error('The advert image could not be decoded. Try a PNG, JPEG or WebP image.');
+      }
+      return image;
+    }
+
+    const video = document.createElement('video');
+    video.src = advertAsset.url;
+    video.muted = true;
+    video.loop = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    await new Promise<void>((resolve, reject) => {
+      if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+        resolve();
+        return;
+      }
+      const loaded = () => {
+        cleanup();
+        resolve();
+      };
+      const failed = () => {
+        cleanup();
+        reject(new Error('The advert video could not be loaded. Try an MP4 or WebM file.'));
+      };
+      const cleanup = () => {
+        video.removeEventListener('loadeddata', loaded);
+        video.removeEventListener('error', failed);
+      };
+      video.addEventListener('loadeddata', loaded, { once: true });
+      video.addEventListener('error', failed, { once: true });
+      video.load();
+    });
+
+    if (playVideo) {
+      try {
+        await video.play();
+      } catch {
+        throw new Error('The advert video could not start. Use a muted MP4 or WebM video.');
+      }
+    } else {
+      video.pause();
+      video.currentTime = 0;
+    }
+    return video;
+  };
+
   const exportProjectVideo = async (format: 'webm' | 'mp4') => {
     const screen = previewScrollContainerRef.current;
     if (!screen || exportBusy) return;
@@ -1439,6 +1531,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     let recordingStream: MediaStream | null = null;
     let recorder: MediaRecorder | null = null;
     let recordingResult: Promise<Blob> | null = null;
+    let advertMedia: HTMLImageElement | HTMLVideoElement | null = null;
 
     const waitForPaint = () => new Promise<void>(resolve => {
       window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
@@ -1459,6 +1552,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       await waitForPaint();
       resetPreviewScrollPosition();
       if (document.fonts?.ready) await document.fonts.ready;
+      advertMedia = await createAdvertMediaElement(true);
+      if (advertMedia instanceof HTMLVideoElement) await waitForPaint();
 
       const deviceFrame = screen.closest<HTMLElement>('.browser-device-frame');
       const captureDevice = exportComposition.frameMode === 'device' && project.config.showDeviceFrame && deviceFrame;
@@ -1482,7 +1577,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           useCORS: true,
           logging: false,
         });
-        drawExportComposition(source, outputCanvas, outputContext, exportComposition);
+        drawExportComposition(source, outputCanvas, outputContext, exportComposition, advertMedia);
       };
 
       await captureFrame();
@@ -1598,6 +1693,11 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         }
       }
       recordingStream?.getTracks().forEach(track => track.stop());
+      if (advertMedia instanceof HTMLVideoElement) {
+        advertMedia.pause();
+        advertMedia.removeAttribute('src');
+        advertMedia.load();
+      }
       videoRecorderRef.current = null;
       setIsVideoExporting(false);
       setExportBusy(false);
@@ -1626,7 +1726,13 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       canvas.height = dimensions.height;
       const context = canvas.getContext('2d');
       if (!context) throw new Error('Could not create the export canvas.');
-      drawExportComposition(source, canvas, context, exportComposition);
+      const advertMedia = await createAdvertMediaElement(false);
+      drawExportComposition(source, canvas, context, exportComposition, advertMedia);
+      if (advertMedia instanceof HTMLVideoElement) {
+        advertMedia.pause();
+        advertMedia.removeAttribute('src');
+        advertMedia.load();
+      }
       const mimeType = exportImageFormat === 'jpeg' ? 'image/jpeg' : 'image/png';
       const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(
         result => result ? resolve(result) : reject(new Error('The image could not be encoded.')),
@@ -1872,7 +1978,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           </>}
           {tab === 'export' && <>
             <div className="browser-panel-heading"><div><h2>Export</h2><p>Save the current browser scene for social content</p></div></div>
-            <ExportCompositionControls ratio={exportRatio} onRatioChange={setExportRatio} settings={exportComposition} onSettingsChange={setExportComposition} resolution={exportResolution} onResolutionChange={setExportResolution} imageFormat={exportImageFormat} onImageFormatChange={setExportImageFormat} jpegQuality={exportJpegQuality} onJpegQualityChange={setExportJpegQuality} videoBitrateMbps={exportVideoBitrate} onVideoBitrateChange={setExportVideoBitrate} showVideoControls={true}/>
+            <ExportCompositionControls ratio={exportRatio} onRatioChange={setExportRatio} settings={exportComposition} onSettingsChange={setExportComposition} resolution={exportResolution} onResolutionChange={setExportResolution} imageFormat={exportImageFormat} onImageFormatChange={setExportImageFormat} jpegQuality={exportJpegQuality} onJpegQualityChange={setExportJpegQuality} videoBitrateMbps={exportVideoBitrate} onVideoBitrateChange={setExportVideoBitrate} showVideoControls={true} advertAsset={advertAsset} onAdvertAssetChange={handleAdvertAssetChange}/>
             <div className="browser-export-card browser-video-export-card">
               <b>Full simulation video</b>
               <p>Record every scene in order using the actual Preview playback, including typewriter effects, automatic scrolling and scene transitions. Output: {BROWSER_VIDEO_CAPTURE_FPS} FPS WebM, composed with the settings above.</p>
