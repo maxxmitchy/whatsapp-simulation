@@ -746,3 +746,421 @@
   .website-section-editor > summary { gap: 7px; padding: 8px; }
   .website-section-summary-actions { gap: 3px; }
 }
+
+/* Mobile website scenes: editorial sizing, tighter section rhythm and reliable
+   text flow. The previous 8–10px body labels read like miniature desktop UI. */
+.website-scene {
+  font-size: 14px;
+  line-height: 1.5;
+  word-spacing: normal;
+  overflow-wrap: break-word;
+}
+.website-scene *,
+.website-scene *::before,
+.website-scene *::after {
+  box-sizing: border-box;
+  word-spacing: normal;
+}
+.website-header {
+  min-height: 52px;
+  gap: 8px;
+  padding: 8px 12px;
+}
+.website-brand {
+  min-width: 0;
+  max-width: 40%;
+}
+.website-brand strong {
+  font-size: 16px;
+  letter-spacing: -.25px;
+}
+.website-header nav {
+  gap: 2px;
+}
+.website-header nav button,
+.website-footer nav button {
+  padding: 6px 6px;
+  font-size: 10px;
+  line-height: 1.25;
+}
+.website-advertisement {
+  margin: 8px 10px;
+  min-height: 48px;
+  padding: 8px 9px;
+  gap: 5px;
+}
+.website-advertisement > span {
+  font-size: 9px;
+  letter-spacing: 1.1px;
+}
+.website-ad-placeholder {
+  padding: 5px;
+  gap: 5px;
+}
+.website-ad-placeholder b {
+  font-size: 17px;
+  line-height: 1.25;
+}
+.website-ad-placeholder p {
+  font-size: 12px;
+  line-height: 1.45;
+}
+.website-hero {
+  grid-template-columns: minmax(0, 1fr) minmax(100px, .72fr);
+  gap: 12px;
+  padding: 18px 13px;
+}
+.website-eyebrow,
+.website-article-meta > span,
+.website-product-detail-copy > span {
+  margin-bottom: 6px;
+  font-size: 10px;
+  letter-spacing: .8px;
+}
+.website-hero h1 {
+  font-size: clamp(23px, 5.6vw, 34px);
+  line-height: 1.12;
+  letter-spacing: -.55px;
+  overflow-wrap: anywhere;
+}
+.website-hero-subtitle {
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.website-action-button {
+  min-height: 38px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+.website-search {
+  margin: 9px 10px;
+  min-height: 48px;
+  padding: 4px 5px 4px 12px;
+  gap: 8px;
+}
+.website-search > svg {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+}
+.website-search input {
+  min-width: 0;
+  height: 36px;
+  padding: 0;
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: normal;
+  word-spacing: normal;
+}
+.website-search input::placeholder {
+  opacity: 1;
+}
+.website-search button {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 11px;
+}
+.website-breadcrumb {
+  padding: 10px 12px 4px;
+  font-size: 11px;
+}
+.website-article-meta {
+  padding: 14px 12px 10px;
+}
+.website-article-meta h1 {
+  font-size: clamp(22px, 5.3vw, 30px);
+  line-height: 1.2;
+  letter-spacing: -.35px;
+  overflow-wrap: anywhere;
+}
+.website-article-meta > small {
+  margin-top: 8px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.website-article-meta > p {
+  margin-top: 9px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.website-share-row {
+  gap: 8px;
+  margin-top: 8px;
+}
+.website-share-row button {
+  min-height: 30px;
+  padding: 4px 6px;
+  font-size: 11px;
+}
+.website-featured-image img {
+  max-height: 360px;
+}
+.website-featured-image figcaption {
+  padding: 6px 12px;
+  font-size: 10px;
+  line-height: 1.45;
+}
+.website-image-placeholder {
+  min-height: 96px;
+  padding: 14px;
+}
+.website-image-placeholder span {
+  font-size: 11px;
+  line-height: 1.4;
+}
+.website-article-body {
+  padding: 16px 13px 22px;
+}
+.website-article-body h2 {
+  margin-bottom: 10px;
+  font-size: 20px;
+  line-height: 1.28;
+}
+.website-rich-text {
+  font-size: 14px;
+  line-height: 1.65;
+  word-spacing: normal;
+}
+.website-rich-text p {
+  margin-bottom: 12px;
+  overflow-wrap: break-word;
+}
+.website-content-section {
+  padding: 16px 12px;
+}
+.website-section-heading {
+  margin-bottom: 11px;
+}
+.website-section-heading > span {
+  margin-bottom: 4px;
+  font-size: 10px;
+  letter-spacing: .8px;
+}
+.website-section-heading h2 {
+  font-size: 18px;
+  line-height: 1.3;
+  letter-spacing: -.15px;
+  overflow-wrap: anywhere;
+}
+.website-section-heading p {
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.website-headline-list button {
+  gap: 4px;
+  padding: 10px 1px;
+}
+.website-headline-list button > span {
+  font-size: 10px;
+}
+.website-headline-list button > b {
+  font-size: 15px;
+  line-height: 1.35;
+}
+.website-headline-list button > small {
+  font-size: 11px;
+  line-height: 1.45;
+}
+.website-item-cards {
+  gap: 8px;
+}
+.website-item-card {
+  padding: 8px;
+  border-radius: 9px;
+  gap: 6px;
+}
+.website-item-cards.carousel .website-item-card {
+  flex-basis: 46%;
+}
+.website-item-card-image img {
+  height: 100px;
+}
+.website-item-card h3 {
+  font-size: 13px;
+  line-height: 1.35;
+}
+.website-item-card p {
+  font-size: 11px;
+  line-height: 1.45;
+}
+.website-item-label {
+  padding: 3px 7px;
+  font-size: 10px;
+}
+.website-item-meta {
+  font-size: 10px;
+}
+.website-item-price {
+  font-size: 13px;
+}
+.website-item-link {
+  min-height: 28px;
+  padding: 4px 0 0;
+  gap: 4px;
+  font-size: 11px;
+}
+.website-simple-cards {
+  gap: 8px;
+}
+.website-simple-cards button {
+  min-height: 58px;
+  padding: 9px;
+  gap: 5px;
+}
+.website-simple-cards b {
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.website-simple-cards small {
+  font-size: 10px;
+  line-height: 1.4;
+}
+.website-simple-cards strong {
+  font-size: 12px;
+}
+.website-simple-cards img {
+  height: 72px;
+  object-fit: contain;
+}
+.website-pricing-list {
+  padding-top: 12px;
+}
+.website-pricing-list > button {
+  min-height: 52px;
+  padding: 8px 2px;
+  gap: 8px;
+}
+.website-pricing-list > button b {
+  font-size: 12px;
+  line-height: 1.35;
+}
+.website-pricing-list > button small {
+  font-size: 10px;
+  line-height: 1.4;
+}
+.website-pricing-list > button strong {
+  font-size: 12px;
+}
+.website-pharmacy-icon {
+  width: 30px;
+  height: 30px;
+  flex-basis: 30px;
+  font-size: 10px;
+}
+.website-drug-facts > div {
+  padding: 9px 10px;
+  gap: 4px;
+}
+.website-drug-facts b {
+  font-size: 11px;
+}
+.website-drug-facts span {
+  font-size: 12px;
+  line-height: 1.4;
+}
+.website-callout {
+  margin: 10px;
+  padding: 16px 14px;
+  gap: 7px;
+  border-radius: 11px;
+}
+.website-callout > span {
+  font-size: 10px;
+  letter-spacing: .8px;
+}
+.website-callout h2 {
+  font-size: 21px;
+}
+.website-callout .website-rich-text {
+  font-size: 13px;
+}
+.website-faq details {
+  padding: 10px 0;
+}
+.website-faq summary {
+  gap: 9px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.website-faq p {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.website-product-detail {
+  padding: 16px 12px;
+  gap: 12px;
+}
+.website-product-detail-copy h1 {
+  font-size: 20px;
+  line-height: 1.25;
+}
+.website-product-detail-copy > p {
+  font-size: 12px;
+  line-height: 1.45;
+}
+.website-product-detail-copy .website-rich-text {
+  font-size: 12px;
+}
+.website-variant {
+  padding: 8px;
+  gap: 7px;
+}
+.website-variant b {
+  font-size: 11px;
+}
+.website-variant small {
+  font-size: 10px;
+}
+.website-variant strong {
+  font-size: 11px;
+}
+.website-footer {
+  padding: 19px 13px;
+  gap: 9px;
+}
+.website-footer > strong {
+  font-size: 17px;
+}
+.website-footer p {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.website-footer nav {
+  gap: 7px;
+}
+.website-footer nav button {
+  font-size: 11px;
+}
+.website-footer > small {
+  font-size: 10px;
+}
+@media (max-width: 380px) {
+  .website-hero {
+    grid-template-columns: minmax(0, 1fr) minmax(86px, .6fr);
+    gap: 8px;
+    padding: 16px 11px;
+  }
+  .website-header {
+    gap: 6px;
+    padding: 7px 9px;
+  }
+  .website-brand {
+    max-width: 38%;
+  }
+  .website-brand strong {
+    font-size: 14px;
+  }
+  .website-header nav button {
+    padding: 5px 4px;
+    font-size: 9px;
+  }
+}
+
