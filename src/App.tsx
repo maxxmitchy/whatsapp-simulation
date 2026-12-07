@@ -108,7 +108,7 @@ async function capturePhoneFrame(
         const clonedPhone = clonedDocument.querySelector<HTMLElement>('.phone');
         if (clonedPhone) {
           // Keep the simulated status/app chrome, but remove only the outer hardware bezel.
-          clonedPhone.style.borderColor = 'transparent';
+          clonedPhone.style.border = '0';
           clonedPhone.style.borderRadius = '0';
           clonedPhone.style.boxShadow = 'none';
         }
