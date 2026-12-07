@@ -41,18 +41,20 @@ export function buildFfmpegMp4Args(inputPath: string, outputPath: string, bitrat
     '-map', '0:v:0',
     '-map', '0:a:0?',
     '-c:v', 'libx264',
-    // Ultrafast plus one encoder thread avoids x264's multi-frame lookahead
-    // and thread buffers, which can exhaust small Render instances at 4K.
-    '-preset', 'ultrafast',
-    '-tune', 'zerolatency',
+    // Use a quality-oriented preset without allowing an unbounded 4K
+    // lookahead buffer on the small production instance.
+    '-preset', 'fast',
     '-threads:v', '1',
+    '-crf', '16',
+    '-x264-params', 'rc-lookahead=10:sync-lookahead=0',
     '-profile:v', 'high',
     '-level:v', '5.1',
     '-pix_fmt', 'yuv420p',
     '-r', '30',
     '-fps_mode', 'cfr',
-    '-b:v', bitrateMbps + 'M',
-    '-maxrate', Math.round(bitrateMbps * 1.25) + 'M',
+    // CRF preserves fine UI text and edges; the selected bitrate is a hard
+    // rate-control ceiling rather than a low average target.
+    '-maxrate', bitrateMbps + 'M',
     '-bufsize', bitrateMbps * 2 + 'M',
     '-c:a', 'aac',
     '-b:a', '192k',
