@@ -53,3 +53,20 @@ export function getBrowserVideoFrameIntervalMs(fps = BROWSER_VIDEO_CAPTURE_FPS):
   }
   return 1_000 / fps;
 }
+
+/**
+ * Calculate the eased scroll position for a timed scene playback frame.
+ * The result is clamped so delayed animation frames still land at the bottom.
+ */
+export function getTimedScrollTop(
+  scrollHeight: number,
+  clientHeight: number,
+  elapsedMs: number,
+  durationMs: number,
+): number {
+  if (![scrollHeight, clientHeight, elapsedMs, durationMs].every(Number.isFinite) || durationMs <= 0) return 0;
+  const maxScrollTop = Math.max(0, scrollHeight - clientHeight);
+  const progress = Math.min(1, Math.max(0, elapsedMs / durationMs));
+  const easedProgress = 1 - Math.pow(1 - progress, 2);
+  return maxScrollTop * easedProgress;
+}

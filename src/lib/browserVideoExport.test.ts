@@ -5,6 +5,7 @@ import {
   getBrowserVideoDurationMs,
   getBrowserVideoFrameIntervalMs,
   getHtmlCaptureViewportDimensions,
+  getTimedScrollTop,
   getSupportedBrowserVideoMimeType,
 } from './browserVideoExport';
 
@@ -41,4 +42,13 @@ test('uses the simulated device dimensions as the HTML capture viewport', () => 
   assert.deepEqual(getHtmlCaptureViewportDimensions(428.4, 931.6), { width: 428, height: 932 });
   assert.throws(() => getHtmlCaptureViewportDimensions(0, 900), /positive numbers/);
   assert.throws(() => getHtmlCaptureViewportDimensions(400, Number.NaN), /positive numbers/);
+});
+
+test('timed scrolling eases toward the bottom and clamps after delayed frames', () => {
+  assert.equal(getTimedScrollTop(1_200, 400, 0, 10_000), 0);
+  assert.equal(getTimedScrollTop(1_200, 400, 10_000, 10_000), 800);
+  assert.equal(getTimedScrollTop(1_200, 400, 12_500, 10_000), 800);
+  assert.equal(getTimedScrollTop(300, 400, 5_000, 10_000), 0);
+  assert.equal(getTimedScrollTop(1_200, 400, -1_000, 10_000), 0);
+  assert.equal(getTimedScrollTop(1_200, 400, 5_000, 0), 0);
 });

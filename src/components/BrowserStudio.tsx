@@ -647,11 +647,16 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       const elapsed = Math.min(duration, playbackElapsedRef.current + delta);
       playbackElapsedRef.current = elapsed;
 
-      if (scrollContainer && elapsed <= scrollDuration) {
-        const maxScrollTop = Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight);
-        const ratio = Math.min(1, elapsed / scrollDuration);
-        const easedRatio = 1 - Math.pow(1 - ratio, 2);
-        scrollContainer.scrollTop = maxScrollTop * easedRatio;
+      if (scrollContainer) {
+        // Always apply the clamped position. If a tab is backgrounded or a
+        // frame is delayed past scrollDuration, the next frame must still
+        // finish at the bottom instead of leaving the page partially scrolled.
+        scrollContainer.scrollTop = getTimedScrollTop(
+          scrollContainer.scrollHeight,
+          scrollContainer.clientHeight,
+          elapsed,
+          scrollDuration,
+        );
       }
 
       if (elapsed - lastProgressUpdate >= 33 || elapsed >= duration) {
