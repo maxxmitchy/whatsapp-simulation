@@ -86,7 +86,7 @@ export function ExportCompositionControls({
         <option value="20">20 Mbps · High quality</option>
         <option value="30">30 Mbps · 4K quality</option>
       </select>
-      <small>Higher bitrates preserve more detail but create larger MP4 files. Recommended: 12 Mbps at 1080p, 20 Mbps at 1440p, 30 Mbps at 4K.</small>
+      <small>Higher bitrates preserve more detail but create larger video files. Recommended: 12 Mbps at 1080p, 20 Mbps at 1440p, 30 Mbps at 4K.</small>
     </label></>}
 
     <label className="export-composition-field">
