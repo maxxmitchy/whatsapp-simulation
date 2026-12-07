@@ -686,7 +686,7 @@ test('attaches an image from the device picker without requiring cloud sign-in',
   await expect(page.locator('.phone .wa-attachment-menu')).toBeVisible();
   await page.locator('.phone .wa-attachment-menu').getByRole('button', { name: 'Photos' }).click();
 
-  await page.locator('input[type="file"][accept*="image/jpeg"]').first().setInputFiles({
+  await page.getByLabel('Attach image to conversation').setInputFiles({
     name: 'phone-photo.png',
     mimeType: 'image/png',
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/S1sAAAAASUVORK5CYII=', 'base64'),
@@ -712,7 +712,7 @@ test('attaches a video from the device picker without requiring cloud sign-in', 
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: /Add a message/ }).click();
 
-  await page.locator('input[type="file"][accept*="video/mp4"]').first().setInputFiles({
+  await page.getByLabel('Attach video to selected message').setInputFiles({
     name: 'phone-video.mp4',
     mimeType: 'video/mp4',
     buffer: Buffer.from('0000ftypisom00000000'),
@@ -802,7 +802,7 @@ test('lists locally attached videos in the reusable media library', async ({ pag
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: /Add a message/ }).click();
 
-  await page.locator('input[type="file"][accept*="video/mp4"]').first().setInputFiles({
+  await page.getByLabel('Attach video to selected message').setInputFiles({
     name: 'library-video.mp4',
     mimeType: 'video/mp4',
     buffer: Buffer.from('0000ftypisom00000000'),
@@ -1141,7 +1141,7 @@ test('persists a locally attached image when the project is reloaded', async ({ 
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: /Add a message/ }).click();
-  await page.locator('input[type="file"][accept*="image/jpeg"]').first().setInputFiles({
+  await page.getByLabel('Attach image to conversation').setInputFiles({
     name: 'persistent-photo.png',
     mimeType: 'image/png',
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/S1sAAAAASUVORK5CYII=', 'base64'),
