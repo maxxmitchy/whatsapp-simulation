@@ -44,6 +44,13 @@ export const DEFAULT_EXPORT_PROJECT_SETTINGS: ExportProjectSettings = {
   advertAsset: null,
 };
 
+/** Browser projects use the native tall-phone ratio by default. Chat projects
+ * keep the social 9:16 default above. */
+export const DEFAULT_BROWSER_EXPORT_PROJECT_SETTINGS: ExportProjectSettings = {
+  ...DEFAULT_EXPORT_PROJECT_SETTINGS,
+  ratio: '9:20',
+};
+
 export function mergeExportProjectSettings(
   current: ExportProjectSettings | undefined,
   patch: ExportProjectSettingsPatch,
