@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, Bookmark, Camera, ChevronDown, CircleHelp, Clock3, Download, EllipsisVertical, EyeOff, Globe, GripVertical, Grid2X2, Home, List, Menu, Mic, MoreVertical, Plus, RotateCw, Search, Settings, Share2, Sparkles, Star, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, Bookmark, Camera, ChevronDown, CircleHelp, Clock3, Download, EllipsisVertical, EyeOff, Globe, GripVertical, Grid2X2, Home, List, LoaderCircle, Menu, Mic, MoreVertical, Plus, RotateCw, Search, Settings, Share2, Sparkles, Star, Trash2, Video, X } from 'lucide-react';
 import {
   BROWSER_PROJECTS_KEY,
   BrowserProjectSchema,
@@ -18,7 +18,9 @@ import { getR2DownloadUrl, reconcileR2ProjectAssets, uploadImageToR2 } from '../
 import { WebsiteSceneEditor, WebsiteScenePreview } from './WebsiteScene';
 import { DeviceViewportFrame } from './DeviceViewportFrame';
 import { ExportCompositionControls } from './ExportCompositionControls';
-import { DEFAULT_EXPORT_COMPOSITION, drawExportComposition, getExportCanvasDimensions, getExportCaptureScale, type CanvasRatio, type ExportCompositionSettings, type ExportResolution, type ExportImageFormat } from '../lib/exportCanvas';
+import { DEFAULT_EXPORT_COMPOSITION, drawExportComposition, getExportCanvasDimensions, getExportCaptureScale, type CanvasRatio, type ExportCompositionSettings, type ExportResolution, type ExportImageFormat, type ExportVideoBitrateMbps } from '../lib/exportCanvas';
+import { BROWSER_VIDEO_CAPTURE_FPS, getBrowserVideoDurationMs, getBrowserVideoFrameIntervalMs, getSupportedBrowserVideoMimeType } from '../lib/browserVideoExport';
+import { convertWebmToMp4 } from '../services/videoExport';
 import { MOBILE_PREVIEW_PRESETS, getMobilePreviewPreset } from '../lib/deviceProfiles';
 import { createDefaultWebsiteContent } from '../lib/websiteScene';
 import type { WebsiteContent } from '../lib/browserProject';
@@ -249,8 +251,13 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const [exportResolution, setExportResolution] = useState<ExportResolution>('1080p');
   const [exportImageFormat, setExportImageFormat] = useState<ExportImageFormat>('png');
   const [exportJpegQuality, setExportJpegQuality] = useState(90);
+  const [exportVideoBitrate, setExportVideoBitrate] = useState<ExportVideoBitrateMbps>(12);
   const [exportComposition, setExportComposition] = useState<ExportCompositionSettings>(DEFAULT_EXPORT_COMPOSITION);
   const [exportBusy, setExportBusy] = useState(false);
+  const [isVideoExporting, setIsVideoExporting] = useState(false);
+  const [videoExportProgress, setVideoExportProgress] = useState(0);
+  const [videoExportStatus, setVideoExportStatus] = useState('');
+  const cancelVideoExportRef = useRef(false);
   const [firebaseSession, setFirebaseSession] = useState<FirebaseSession | null>(null);
   const [cloudReady, setCloudReady] = useState(false);
   const [syncState, setSyncState] = useState<'local' | 'syncing' | 'saved' | 'error'>('local');
@@ -265,6 +272,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const previewScrollContainerRef = useRef<HTMLDivElement>(null);
   const previewDragRef = useRef<{ pointerId: number; startY: number; startScrollTop: number; scroller: HTMLElement; dragging: boolean } | null>(null);
   const playbackElapsedRef = useRef(0);
+  const videoRecorderRef = useRef<MediaRecorder | null>(null);
   const websiteLoadingTimerRef = useRef<number | null>(null);
   const pageScrollPositionsRef = useRef<Record<string, number>>({});
   const pendingPageScrollRestoreRef = useRef<{ tabId: string; sceneId: string; scrollTop: number } | null>(null);
