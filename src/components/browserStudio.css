@@ -514,3 +514,32 @@
     max-width: 100%;
   }
 }
+
+
+/* Website-scene browser chrome: real simulated back, forward, reload and address controls. */
+.website-browser-navigation {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+}
+.website-browser-navigation button {
+  width: 23px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: inherit;
+}
+.website-browser-navigation button:hover:not(:disabled) { background: #0000000c; }
+.website-browser-navigation button:disabled { opacity: .3; cursor: default; }
+.website-address-chip { min-width: 0; flex: 1 1 auto; }
+.website-address-chip span { font-size: 9px; }
+@media (max-width: 380px) {
+  .website-browser-navigation button { width: 20px; }
+  .website-address-chip span { font-size: 8px; }
+}
