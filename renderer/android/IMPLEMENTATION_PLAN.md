@@ -61,7 +61,7 @@ Use a fresh browser profile/context for each job. Pin the Android image, Chrome 
 
 ## Resolution and responsive-layout rules
 
-1080p and 4K must use the same logical CSS viewport for a given device preset. Change the physical pixel resolution and density together, then verify the actual runtime values (including `window.innerWidth`, `window.innerHeight` and `window.devicePixelRatio`) before capture.
+1080p and 4K must use the same logical CSS viewport for a given device preset. Change the physical pixel resolution and density together, then verify the actual runtime values (including `window.innerWidth`, `window.innerHeight` and `window.devicePixelRatio`) before capture. For the current Standard profile (412 × 924 CSS px), a phone-native 9:20 canvas produces 1080 × 2400 at 1080p and 2160 × 4800 at 4K; a 9:16 social canvas remains available but must letterbox or deliberately crop rather than stretch the phone surface.
 
 ADB supports display-size and display-density overrides for emulator testing; see https://developer.android.com/tools/adb
 
