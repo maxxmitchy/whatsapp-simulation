@@ -96,6 +96,38 @@ test('validates template-driven website sections, uploaded assets and editable n
   }
 });
 
+test('creates schema-valid starter content for all nine website templates', () => {
+  const templates = [
+    'news-article',
+    'healthcare-home',
+    'medication-detail',
+    'ecommerce-home',
+    'news-home',
+    'saas-landing',
+    'blog-editorial',
+    'business-services',
+    'shopping-product',
+  ] as const;
+  const project = createDefaultBrowserProject('all-website-templates');
+  const scenes = templates.map((template, index) => ({
+    id: 'website-template-' + index,
+    type: 'website' as const,
+    title: template,
+    durationMs: 4_000,
+    actions: [],
+    content: createDefaultWebsiteContent(template),
+  }));
+  const parsed = BrowserProjectSchema.safeParse({
+    ...project,
+    scenes: [...project.scenes, ...scenes],
+  });
+
+  assert.equal(parsed.success, true);
+  assert.equal(scenes.length, 9);
+  assert.ok(scenes.every(scene => scene.content.sections.length > 0));
+  assert.deepEqual(scenes.map(scene => scene.content.template), templates);
+});
+
 test('rejects invalid website section colours', () => {
   const project = createDefaultBrowserProject('invalid-website-theme');
   const content = createDefaultWebsiteContent('news-article');
