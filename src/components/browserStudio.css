@@ -613,3 +613,6 @@
   .export-composition-controls { padding: 11px; }
   .export-composition-preview { max-height: 180px; }
 }
+
+.browser-device-frame.no-frame { padding: 0; background: transparent; border-radius: 0; box-shadow: none; }
+.browser-device-frame.no-frame .chrome-screen { border-radius: 0; }
