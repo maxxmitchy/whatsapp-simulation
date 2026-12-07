@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DEFAULT_EXPORT_COMPOSITION } from './exportCanvas';
-import { DEFAULT_EXPORT_PROJECT_SETTINGS } from './exportProjectDefaults';
+import { DEFAULT_EXPORT_PROJECT_SETTINGS, DEFAULT_BROWSER_EXPORT_PROJECT_SETTINGS } from './exportProjectDefaults';
 import type { ExportProjectSettings } from './exportProjectDefaults';
 export type { ExportAdvertAssetReference, ExportProjectSettings, ExportProjectSettingsPatch, PersistedExportFormatTypes } from './exportProjectDefaults';
 
@@ -74,4 +74,4 @@ export const exportProjectSettingsSchema = exportProjectSettingsObjectSchema.tra
   value => value as ExportProjectSettings,
 );
 
-export { DEFAULT_EXPORT_PROJECT_SETTINGS };
+export { DEFAULT_EXPORT_PROJECT_SETTINGS, DEFAULT_BROWSER_EXPORT_PROJECT_SETTINGS };
