@@ -1,10 +1,11 @@
 import 'dotenv/config';
 import express from 'express';
 import { chromium, type Browser, type Page } from '@playwright/test';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { once } from 'node:events';
 import { BrowserProjectSchema, BROWSER_PROJECTS_KEY } from '../src/lib/browserProject';
 import { getMobilePreviewPreset } from '../src/lib/deviceProfiles';
 
@@ -18,23 +19,36 @@ let renderInProgress = false;
 
 app.use(express.json({ limit: '30mb' }));
 
-function encodeWebm(directory: string, outputPath: string, width: number, height: number): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const args = [
-      '-hide_banner', '-loglevel', 'error', '-y',
-      '-framerate', String(fps),
-      '-i', join(directory, 'frame-%06d.png'),
-      '-vf', `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,fps=${fps}`,
-      '-an', '-c:v', 'libvpx-vp9', '-deadline', 'good', '-cpu-used', '4',
-      '-crf', '20', '-b:v', '0', '-pix_fmt', 'yuv420p',
-      '-row-mt', '1', '-threads', '2', '-f', 'webm', outputPath,
-    ];
-    const child = spawn(process.env.FFMPEG_PATH ?? 'ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'] });
-    let stderr = '';
-    child.stderr?.on('data', chunk => { stderr = (stderr + String(chunk)).slice(-6000); });
+function createWebmEncoder(outputPath: string, width: number, height: number): {
+  writeFrame: (frame: Buffer) => Promise<void>;
+  finish: () => Promise<void>;
+  child: ChildProcessWithoutNullStreams;
+} {
+  const args = [
+    '-hide_banner', '-loglevel', 'error', '-y',
+    '-f', 'image2pipe', '-vcodec', 'png', '-framerate', String(fps), '-i', 'pipe:0',
+    '-vf', `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,fps=${fps}`,
+    '-an', '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '6',
+    '-crf', '20', '-b:v', '0', '-pix_fmt', 'yuv420p',
+    '-row-mt', '1', '-threads', '2', '-f', 'webm', outputPath,
+  ];
+  const child = spawn(process.env.FFMPEG_PATH ?? 'ffmpeg', args, { stdio: ['pipe', 'ignore', 'pipe'] });
+  let stderr = '';
+  child.stderr?.on('data', chunk => { stderr = (stderr + String(chunk)).slice(-6000); });
+  const completed = new Promise<void>((resolve, reject) => {
     child.once('error', reject);
     child.once('close', code => code === 0 ? resolve() : reject(new Error('WEBM_ENCODING_FAILED: ' + stderr)));
   });
+  return {
+    child,
+    async writeFrame(frame) {
+      if (!child.stdin.write(frame)) await once(child.stdin, 'drain');
+    },
+    async finish() {
+      child.stdin.end();
+      await completed;
+    },
+  };
 }
 
 async function waitForPaint(page: Page): Promise<void> {
@@ -105,8 +119,11 @@ app.post('/render', async (req, res): Promise<void> => {
     const target = page.locator('.browser-device-frame').first();
     await target.waitFor({ state: 'visible', timeout: 30_000 });
     await page.waitForFunction(() => typeof window.__CONVERSATION_STUDIO_SET_RENDER_FRAME__ === 'function' && typeof window.__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__ === 'function', null, { timeout: 15_000 });
+    const outputPath = join(directory, 'render.webm');
+    const encoder = createWebmEncoder(outputPath, width, height);
     let frame = 0;
-    for (const scene of project.scenes) {
+    try {
+      for (const scene of project.scenes) {
       const framesForScene = Math.max(1, Math.ceil(scene.durationMs / 1000 * fps));
       for (let index = 0; index < framesForScene; index += 1) {
         const progress = Math.min(100, index / Math.max(1, framesForScene - 1) * 100);
@@ -123,15 +140,17 @@ app.post('/render', async (req, res): Promise<void> => {
           return window.__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__!(screenshotBase64);
         }, screenshot.toString('base64'));
         if (!composedBase64) throw new Error('Chromium frame composition returned an empty image.');
-        await writeFile(
-          join(directory, `frame-${String(frame + 1).padStart(6, '0')}.png`),
-          Buffer.from(composedBase64, 'base64'),
-        );
+        await encoder.writeFrame(Buffer.from(composedBase64, 'base64'));
         frame += 1;
       }
+      }
+      if (frame < 1) throw new Error('Chromium produced no video frames.');
+      await encoder.finish();
+    } catch (error) {
+      encoder.child.stdin.destroy();
+      encoder.child.kill('SIGKILL');
+      throw error;
     }
-    const outputPath = join(directory, 'render.webm');
-    await encodeWebm(directory, outputPath, width, height);
     res.setHeader('Content-Type', 'video/webm');
     res.setHeader('Content-Disposition', 'attachment; filename="browser-chromium-render.webm"');
     res.sendFile(outputPath, error => {
