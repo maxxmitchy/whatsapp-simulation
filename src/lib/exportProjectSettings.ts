@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { DEFAULT_EXPORT_COMPOSITION } from './exportCanvas';
 import { DEFAULT_EXPORT_PROJECT_SETTINGS } from './exportProjectDefaults';
-import type { ExportAdvertAssetReference, ExportProjectSettings } from './exportProjectDefaults';
 export type { ExportAdvertAssetReference, ExportProjectSettings, ExportProjectSettingsPatch, PersistedExportFormatTypes } from './exportProjectDefaults';
 
 const regionSchema = z.object({
@@ -65,5 +64,4 @@ export const exportProjectSettingsSchema = z.object({
   advertAsset: exportAdvertAssetReferenceSchema.nullable().default(null),
 });
 
-export type { ExportAdvertAssetReference, ExportProjectSettings };
 export { DEFAULT_EXPORT_PROJECT_SETTINGS };
