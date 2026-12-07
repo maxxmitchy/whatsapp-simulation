@@ -358,7 +358,7 @@ function WebsiteSectionPreview({ section, content, resolveImageSource, onNavigat
     </button>)}</div>
   </section>;
 
-  if (section.type === 'product-grid' || section.type === 'product-carousel' || section.type === 'services' || section.type === 'feature-grid' || section.type === 'pricing' || section.type === 'testimonials' || section.type === 'reviews') return <section className="website-content-section" style={style}>
+  if (section.type === 'product-grid' || section.type === 'product-carousel' || section.type === 'services' || section.type === 'feature-grid' || section.type === 'pricing' || section.type === 'testimonials' || section.type === 'reviews') return <section className={`website-content-section website-${section.type}`} style={style}>
     <SectionHeading section={section}/>
     <ItemCards items={itemList} resolveImageSource={resolveImageSource} onNavigate={onNavigate} onToast={onToast} accent={accent} mode={section.type === 'product-carousel' ? 'carousel' : 'grid'}/>
   </section>;
