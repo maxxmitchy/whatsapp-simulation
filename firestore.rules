@@ -19,9 +19,12 @@ service cloud.firestore {
           && request.resource.data.schemaVersion == 1
           && request.resource.data.payloadJson is string
           && request.resource.data.payloadJson.size() <= 700000
+          && (!('exportSettingsJson' in request.resource.data)
+            || (request.resource.data.exportSettingsJson is string
+              && request.resource.data.exportSettingsJson.size() <= 25000))
           && request.resource.data.keys().hasOnly([
             'ownerUid', 'title', 'schemaVersion', 'status', 'payloadJson',
-            'createdAt', 'updatedAt', 'lastOpenedAt'
+            'exportSettingsJson', 'createdAt', 'updatedAt', 'lastOpenedAt'
           ]);
       }
 
