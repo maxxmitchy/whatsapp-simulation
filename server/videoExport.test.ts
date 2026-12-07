@@ -31,17 +31,20 @@ test('accepts only supported MP4 bitrate presets', () => {
 test('builds a fast-start H.264/AAC MP4 command with a fixed frame rate', () => {
   const args = buildFfmpegMp4Args('/tmp/input.webm', '/tmp/output.mp4', 20);
   assert.ok(args.includes('libx264'));
-  assert.ok(args.includes('fast'));
+  assert.ok(args.includes('ultrafast'));
   assert.ok(args.includes('-crf'));
-  assert.ok(args.includes('16'));
-  assert.ok(args.includes('rc-lookahead=10:sync-lookahead=0'));
-  assert.ok(args.includes('1'));
+  assert.ok(args.includes('19'));
   assert.ok(args.includes('-threads:v'));
   assert.ok(args.includes('-filter_threads'));
   assert.ok(args.includes('aac'));
   assert.ok(args.includes('yuv420p'));
   assert.ok(args.includes('+faststart'));
-  assert.ok(args.includes('30'));
+  assert.ok(args.includes('-vf'));
+  assert.ok(args.includes('settb=1/30,setpts=PTS'));
+  assert.ok(args.includes('-fps_mode'));
+  assert.ok(args.includes('passthrough'));
+  assert.ok(!args.includes('-r'));
+  assert.ok(!args.includes('cfr'));
   assert.ok(args.includes('20M'));
   assert.ok(!args.includes('-b:v'));
   assert.ok(args.includes('192k'));
@@ -61,9 +64,12 @@ test('converts a short WebM fixture into H.264/AAC MP4 when FFmpeg is installed'
   try {
     const fixture = spawnSync('ffmpeg', [
       '-hide_banner', '-loglevel', 'error', '-y',
-      '-f', 'lavfi', '-i', 'color=c=black:s=320x240:r=30:d=1',
+      // A low-frame-rate source represents real browser captures where
+      // rendering may produce variable intervals. Conversion must preserve
+      // those timestamps instead of duplicating frames to 30 FPS.
+      '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=3:duration=2',
       '-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000',
-      '-t', '1', '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8',
+      '-t', '2', '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8',
       '-c:a', 'libopus', '-f', 'webm', webmPath,
     ], { encoding: 'utf8' });
     assert.equal(fixture.status, 0, fixture.stderr);
@@ -77,13 +83,25 @@ test('converts a short WebM fixture into H.264/AAC MP4 when FFmpeg is installed'
 
     const probe = spawnSync('ffprobe', [
       '-v', 'error',
-      '-show_entries', 'stream=codec_name,codec_type',
-      '-of', 'csv=p=0',
+      '-show_entries', 'format=duration:stream=codec_name,codec_type,avg_frame_rate,width,height',
+      '-of', 'json',
       transcoded.outputPath,
     ], { encoding: 'utf8' });
     assert.equal(probe.status, 0, probe.stderr);
-    assert.match(probe.stdout, /h264,video/);
-    assert.match(probe.stdout, /aac,audio/);
+    const metadata = JSON.parse(probe.stdout) as {
+      streams: Array<{ codec_name: string; codec_type: string; avg_frame_rate?: string; width?: number; height?: number }>;
+      format: { duration?: string };
+    };
+    const video = metadata.streams.find(stream => stream.codec_type === 'video');
+    const audio = metadata.streams.find(stream => stream.codec_type === 'audio');
+    assert.equal(video?.codec_name, 'h264');
+    assert.equal(audio?.codec_name, 'aac');
+    assert.equal(video?.width, 320);
+    assert.equal(video?.height, 240);
+    const [rateNumerator, rateDenominator] = (video?.avg_frame_rate ?? '0/1').split('/').map(Number);
+    const averageFrameRate = rateDenominator ? rateNumerator / rateDenominator : 0;
+    assert.ok(averageFrameRate >= 2.5 && averageFrameRate <= 3.5, `Expected source cadence near 3 FPS, received ${averageFrameRate} FPS.`);
+    assert.ok(Number(metadata.format.duration) >= 1.8 && Number(metadata.format.duration) <= 2.2);
   } finally {
     await transcoded?.cleanup();
     await rm(directory, { recursive: true, force: true });
