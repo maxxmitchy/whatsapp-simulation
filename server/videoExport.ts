@@ -41,17 +41,19 @@ export function buildFfmpegMp4Args(inputPath: string, outputPath: string, bitrat
     '-map', '0:v:0',
     '-map', '0:a:0?',
     '-c:v', 'libx264',
-    // Use a quality-oriented preset without allowing an unbounded 4K
-    // lookahead buffer on the small production instance.
-    '-preset', 'fast',
+    // A single-threaded ultrafast encode keeps 4K conversion within the
+    // API instance's memory budget. CRF still preserves UI text and edges.
+    '-preset', 'ultrafast',
     '-threads:v', '1',
-    '-crf', '16',
-    '-x264-params', 'rc-lookahead=10:sync-lookahead=0',
+    '-crf', '19',
     '-profile:v', 'high',
     '-level:v', '5.1',
     '-pix_fmt', 'yuv420p',
-    '-r', '30',
-    '-fps_mode', 'cfr',
+    // Browser MediaRecorder timestamps are variable-rate. Normalize only the
+    // timestamp time base; do not duplicate every low-rate source frame to
+    // force 30 FPS. This materially reduces 4K conversion CPU and memory.
+    '-vf', 'settb=1/30,setpts=PTS',
+    '-fps_mode', 'passthrough',
     // CRF preserves fine UI text and edges; the selected bitrate is a hard
     // rate-control ceiling rather than a low average target.
     '-maxrate', bitrateMbps + 'M',
