@@ -1144,6 +1144,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         menu.id,
         ...project.scenes.filter(item => item.menuSequenceId && item.menuSequenceId === menu.menuSequenceId).map(item => item.id),
       ]),
+      ...project.scenes.filter(item => item.tabOverviewSourceSceneId === sceneId).map(item => item.id),
       ...project.scenes.filter(item => item.content.type === 'image-preview' && item.content.originSceneId === sceneId).map(item => item.id),
     ]);
     const remaining = project.scenes.filter(item => !removedIds.has(item.id));
