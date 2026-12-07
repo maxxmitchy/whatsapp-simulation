@@ -1,4 +1,4 @@
-import { exportProjectSettingsSchema, DEFAULT_EXPORT_PROJECT_SETTINGS } from '../lib/exportProjectSettings';
+import { DEFAULT_EXPORT_PROJECT_SETTINGS } from '../lib/exportProjectDefaults';
 import type { ChatState } from '../types';
 import { apiUrl } from './apiUrl';
 
@@ -172,29 +172,31 @@ export async function listCloudProjects(session: FirebaseSession): Promise<Cloud
   } while (pageToken);
 
   const { ChatStateSchema } = await import('../lib/projectSchema');
-  return documents.flatMap(document => {
+  const parsedProjects = await Promise.all(documents.map(async document => {
     try {
       const fields = document.fields ?? {};
       const parsed = ChatStateSchema.safeParse(JSON.parse(fields.payloadJson?.stringValue ?? ''));
-      if (!parsed.success) return [];
+      if (!parsed.success) return null;
       const id = document.name.split('/').pop();
-      if (!id) return [];
-      return [{
+      if (!id) return null;
+      return {
         id,
         title: fields.title?.stringValue ?? 'Untitled conversation',
         state: parsed.data,
-        exportSettings: parseStoredExportSettings(fields.exportSettingsJson?.stringValue),
+        exportSettings: await parseStoredExportSettings(fields.exportSettingsJson?.stringValue),
         updatedAt: fields.updatedAt?.timestampValue ?? new Date().toISOString(),
-      }];
+      };
     } catch {
-      return [];
+      return null;
     }
-  });
+  }));
+  return parsedProjects.filter((project): project is CloudProject => project !== null);
 }
 
-function parseStoredExportSettings(raw?: string): import('../lib/exportProjectSettings').ExportProjectSettings {
+async function parseStoredExportSettings(raw?: string): Promise<import('../lib/exportProjectDefaults').ExportProjectSettings> {
   if (!raw) return DEFAULT_EXPORT_PROJECT_SETTINGS;
   try {
+    const { exportProjectSettingsSchema } = await import('../lib/exportProjectSettings');
     return exportProjectSettingsSchema.parse(JSON.parse(raw));
   } catch {
     return DEFAULT_EXPORT_PROJECT_SETTINGS;
@@ -245,6 +247,8 @@ async function writeCloudProject(session: FirebaseSession, project: CloudProject
   collectAssetKeys(project.exportSettings, session.uid, assetKeys);
   const keys = [...assetKeys];
   await reconcileCloudAssetReferences(session, project.id, keys, 'prepare');
+  const { exportProjectSettingsSchema } = await import('../lib/exportProjectSettings');
+  const exportSettingsJson = JSON.stringify(exportProjectSettingsSchema.parse(project.exportSettings ?? DEFAULT_EXPORT_PROJECT_SETTINGS));
   const now = new Date().toISOString();
   const fields = {
     ownerUid: { stringValue: session.uid },
@@ -252,7 +256,7 @@ async function writeCloudProject(session: FirebaseSession, project: CloudProject
     schemaVersion: { integerValue: '1' },
     status: { stringValue: 'draft' },
     payloadJson: { stringValue: payloadJson },
-    exportSettingsJson: { stringValue: JSON.stringify(exportProjectSettingsSchema.parse(project.exportSettings ?? DEFAULT_EXPORT_PROJECT_SETTINGS)) },
+    exportSettingsJson: { stringValue: exportSettingsJson },
     updatedAt: { timestampValue: now },
     lastOpenedAt: { timestampValue: now },
   };
