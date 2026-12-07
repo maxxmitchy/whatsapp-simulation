@@ -2478,6 +2478,15 @@ test('exports the complete browser scene sequence as a playable WebM video', asy
   await page.locator('.browser-scene-row').filter({ hasText: 'Chrome New Tab' }).click();
 
   await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await page.getByLabel('Composition layout').selectOption('reels-background-ad');
+  await page.getByLabel('Advert image or video').setInputFiles({
+    name: 'magenta-advert.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGP8z/CfgRTARJLqUQ2jGoaUBgBKTgIe/+Ao8QAAAABJRU5ErkJggg==', 'base64'),
+  });
+  await page.getByLabel('Advert headline').fill('Sponsored offer');
+  await expect(page.locator('.export-compose-ad-full-background img')).toBeVisible();
+  await expect(page.locator('.export-compose-main-region')).toBeVisible();
   const exportButton = page.getByRole('button', { name: 'Export full video · WebM' });
   await expect(exportButton).toBeEnabled();
   await expect(page.locator('.browser-preview-area .chrome-new-tab')).toBeVisible();
@@ -2507,7 +2516,29 @@ test('exports the complete browser scene sequence as a playable WebM video', asy
         video.onloadedmetadata = () => resolve();
         video.onerror = () => reject(new Error('Exported WebM could not be decoded by the browser.'));
       });
-      return { duration: video.duration, width: video.videoWidth, height: video.videoHeight };
+      video.currentTime = Math.min(0.25, video.duration / 2);
+      await new Promise<void>((resolve, reject) => {
+        video.onseeked = () => resolve();
+        video.onerror = () => reject(new Error('Could not seek within the exported composition video.'));
+      });
+      const frameCanvas = document.createElement('canvas');
+      frameCanvas.width = video.videoWidth;
+      frameCanvas.height = video.videoHeight;
+      const frameContext = frameCanvas.getContext('2d');
+      if (!frameContext) throw new Error('Could not inspect the exported video frame.');
+      frameContext.drawImage(video, 0, 0);
+      const advertPixel = frameContext.getImageData(
+        Math.floor(video.videoWidth * 0.94),
+        Math.floor(video.videoHeight * 0.5),
+        1,
+        1,
+      ).data;
+      return {
+        duration: video.duration,
+        width: video.videoWidth,
+        height: video.videoHeight,
+        advertPixel: Array.from(advertPixel),
+      };
     } finally {
       video.remove();
       URL.revokeObjectURL(url);
@@ -2517,6 +2548,9 @@ test('exports the complete browser scene sequence as a playable WebM video', asy
   expect(metadata.duration).toBeGreaterThan(0.7);
   expect(metadata.width).toBeGreaterThan(0);
   expect(metadata.height).toBeGreaterThan(0);
+  expect(metadata.advertPixel[0]).toBeGreaterThan(180);
+  expect(metadata.advertPixel[1]).toBeLessThan(90);
+  expect(metadata.advertPixel[2]).toBeGreaterThan(180);
   await expect(page.locator('.browser-toast')).toContainText(/Full simulation video exported/);
 });
 
