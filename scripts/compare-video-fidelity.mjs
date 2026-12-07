@@ -100,7 +100,7 @@ async function main() {
       '-hide_banner', '-i', reference, '-i', candidate,
       '-filter_complex', filter, '-an', '-f', 'null', '-',
     ]);
-    const overall = stderr.match(/All:([0-9.]+)\\s+\\(([-0-9.]+)\\)/);
+    const overall = stderr.match(/All:([0-9.]+)\s+\(([-0-9.]+)\)/);
     if (!overall) throw new Error('FFmpeg did not return an overall SSIM result.');
     const stats = await readFile(statsPath, 'utf8');
     const frames = [...stats.matchAll(/All:([0-9.]+)/g)].map(match => Number(match[1]));
