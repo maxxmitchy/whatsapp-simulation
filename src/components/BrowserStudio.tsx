@@ -30,6 +30,12 @@ import type { WebsiteContent } from '../lib/browserProject';
 import { createExportAdvertMediaElement, disposeExportAdvertMediaElement, startExportAdvertVideo, type ExportAdvertAsset, type ExportAdvertMedia } from '../lib/exportAdvertMedia';
 import './browserStudio.css';
 
+declare global {
+  interface Window {
+    __CONVERSATION_STUDIO_SET_RENDER_FRAME__?: (sceneId: string, progress: number) => void;
+  }
+}
+
 type EditorTab = 'scenes' | 'content' | 'browser' | 'appearance' | 'export';
 
 const uid = () => crypto.randomUUID();
