@@ -224,11 +224,18 @@ function WebsiteImage({ value, resolveImageSource, label, className = '' }: {
   return src ? <img className={className} src={src} alt={label}/> : <PlaceholderImage label={label}/>;
 }
 
-function ActionButton({ label, url, onNavigate, accent }: {
-  label: string; url: string; onNavigate: (url: string, title: string) => void; accent: string;
+function ActionButton({ label, url, onNavigate, onToast, accent }: {
+  label: string;
+  url: string;
+  onNavigate: (url: string, title: string) => void;
+  onToast: (message: string) => void;
+  accent: string;
 }) {
   if (!label) return null;
-  return <button type="button" className="website-action-button" style={{ backgroundColor: accent }} onClick={() => url ? onNavigate(url, label) : undefined}>{label}<ArrowRight size={15}/></button>;
+  return <button type="button" className="website-action-button" style={{ backgroundColor: accent }} onClick={() => {
+    if (url) onNavigate(url, label);
+    else onToast('Add a destination URL for this button in the website section editor.');
+  }}>{label}<ArrowRight size={15}/></button>;
 }
 
 function TextContent({ text }: { text: string }) {
@@ -291,8 +298,8 @@ function WebsiteSectionPreview({ section, content, resolveImageSource, onNavigat
 
   if (section.type === 'advertisement') return <aside className="website-advertisement" style={style}>
     <span>{section.eyebrow || 'ADVERTISEMENT'}</span>
-    {section.image ? <button type="button" onClick={() => section.buttonUrl && onNavigate(section.buttonUrl, section.title)}><WebsiteImage value={section.image} resolveImageSource={resolveImageSource} label={section.title || 'Advertisement'}/></button> : <div className="website-ad-placeholder"><b>{section.title || 'Your sponsored message'}</b><p>{section.body}</p></div>}
-    <ActionButton label={section.buttonLabel} url={section.buttonUrl} onNavigate={onNavigate} accent={accent}/>
+    {section.image ? <button type="button" onClick={() => section.buttonUrl ? onNavigate(section.buttonUrl, section.title) : onToast('Add a destination URL for this advertisement in the website section editor.')}><WebsiteImage value={section.image} resolveImageSource={resolveImageSource} label={section.title || 'Advertisement'}/></button> : <div className="website-ad-placeholder"><b>{section.title || 'Your sponsored message'}</b><p>{section.body}</p></div>}
+    <ActionButton label={section.buttonLabel} url={section.buttonUrl} onNavigate={onNavigate} onToast={onToast} accent={accent}/>
   </aside>;
 
   if (section.type === 'hero') return <section className="website-hero" style={style}>
@@ -301,7 +308,7 @@ function WebsiteSectionPreview({ section, content, resolveImageSource, onNavigat
       <h1>{section.title}</h1>
       {section.subtitle && <p className="website-hero-subtitle">{section.subtitle}</p>}
       {section.body && <TextContent text={section.body}/>}
-      <ActionButton label={section.buttonLabel} url={section.buttonUrl} onNavigate={onNavigate} accent={accent}/>
+      <ActionButton label={section.buttonLabel} url={section.buttonUrl} onNavigate={onNavigate} onToast={onToast} accent={accent}/>
     </div>
     {section.image && <div className="website-hero-image"><WebsiteImage value={section.image} resolveImageSource={resolveImageSource} label={section.title || 'Hero image'}/></div>}
   </section>;
@@ -357,7 +364,7 @@ function WebsiteSectionPreview({ section, content, resolveImageSource, onNavigat
     {itemList.map((item, index) => <button type="button" key={item.id} onClick={() => item.url ? onNavigate(item.url, item.title) : onToast(item.title + (item.price ? ': ' + item.price : ''))}>
       <span className="website-pharmacy-icon">{item.label || index + 1}</span><span><b>{item.title}</b><small>{item.description}</small></span><strong>{item.price}</strong><ArrowRight size={15}/>
     </button>)}
-    {section.buttonLabel && <ActionButton label={section.buttonLabel} url={section.buttonUrl} onNavigate={onNavigate} accent={accent}/>}
+    {section.buttonLabel && <ActionButton label={section.buttonLabel} url={section.buttonUrl} onNavigate={onNavigate} onToast={onToast} accent={accent}/>}
   </section>;
 
   if (section.type === 'drug-facts') return <section className="website-content-section" style={style}>
@@ -368,7 +375,7 @@ function WebsiteSectionPreview({ section, content, resolveImageSource, onNavigat
   if (section.type === 'callout') return <section className="website-callout" style={style}>
     {section.eyebrow && <span>{section.eyebrow}</span>}<h2>{section.title}</h2>{section.body && <TextContent text={section.body}/>}
     {section.image && <WebsiteImage value={section.image} resolveImageSource={resolveImageSource} label={section.title}/>}
-    <ActionButton label={section.buttonLabel} url={section.buttonUrl} onNavigate={onNavigate} accent={accent}/>
+    <ActionButton label={section.buttonLabel} url={section.buttonUrl} onNavigate={onNavigate} onToast={onToast} accent={accent}/>
   </section>;
 
   if (section.type === 'product-detail') return <section className="website-product-detail" style={style}>
@@ -377,7 +384,7 @@ function WebsiteSectionPreview({ section, content, resolveImageSource, onNavigat
       {section.eyebrow && <span>{section.eyebrow}</span>}<h1>{section.title}</h1>
       {section.subtitle && <p>{section.subtitle}</p>}{section.body && <TextContent text={section.body}/>}
       {itemList.map(item => <button type="button" className="website-variant" key={item.id} onClick={() => onToast('Selected ' + item.title)}><span><b>{item.title}</b><small>{item.description}</small></span><strong>{item.price}</strong></button>)}
-      <ActionButton label={section.buttonLabel || 'Add to cart'} url={section.buttonUrl} onNavigate={onNavigate} accent={accent}/>
+      <ActionButton label={section.buttonLabel || 'Add to cart'} url={section.buttonUrl} onNavigate={onNavigate} onToast={onToast} accent={accent}/>
     </div>
   </section>;
 
@@ -401,7 +408,7 @@ function WebsiteSectionPreview({ section, content, resolveImageSource, onNavigat
     <SectionHeading section={section}/>
     {section.image && <WebsiteImage value={section.image} resolveImageSource={resolveImageSource} label={section.title}/>}
     <TextContent text={section.body || section.subtitle}/>
-    <ActionButton label={section.buttonLabel} url={section.buttonUrl} onNavigate={onNavigate} accent={accent}/>
+    <ActionButton label={section.buttonLabel} url={section.buttonUrl} onNavigate={onNavigate} onToast={onToast} accent={accent}/>
   </section>;
 
   if (section.type === 'footer') return <footer className="website-footer" style={style}>
