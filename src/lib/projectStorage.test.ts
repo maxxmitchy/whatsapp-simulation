@@ -1,3 +1,4 @@
+import { DEFAULT_EXPORT_PROJECT_SETTINGS } from './exportProjectSettings';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ChatState } from '../types';
@@ -18,7 +19,7 @@ const state: ChatState = {
 };
 
 const project = (id: string, updatedAt: string, title = id) => ({
-  id, title, state, updatedAt,
+  id, title, state, exportSettings: DEFAULT_EXPORT_PROJECT_SETTINGS, updatedAt,
 });
 
 test('uses separate local and account-specific project storage keys', () => {
