@@ -4,6 +4,7 @@ import { composeFrameIntoCanvas, composeFrameIntoRegion, fitFrameIntoCanvas, get
 
 test('returns standard portrait, square and landscape export dimensions', () => {
   assert.deepEqual(getExportCanvasDimensions('9:16'), { width: 1080, height: 1920 });
+  assert.deepEqual(getExportCanvasDimensions('9:20'), { width: 1080, height: 2400 });
   assert.deepEqual(getExportCanvasDimensions('1:1'), { width: 1080, height: 1080 });
   assert.deepEqual(getExportCanvasDimensions('16:9'), { width: 1920, height: 1080 });
 });
@@ -12,6 +13,7 @@ test('supports 1080p, 1440p and 4K output for portrait, square and landscape can
   assert.deepEqual(getExportCanvasDimensions('9:16', '1080p'), { width: 1080, height: 1920 });
   assert.deepEqual(getExportCanvasDimensions('9:16', '1440p'), { width: 1440, height: 2560 });
   assert.deepEqual(getExportCanvasDimensions('9:16', '4k'), { width: 2160, height: 3840 });
+  assert.deepEqual(getExportCanvasDimensions('9:20', '4k'), { width: 2160, height: 4800 });
   assert.deepEqual(getExportCanvasDimensions('1:1', '4k'), { width: 2160, height: 2160 });
   assert.deepEqual(getExportCanvasDimensions('16:9', '4k'), { width: 3840, height: 2160 });
 });
@@ -28,6 +30,7 @@ test('calculates a higher source capture scale for high-resolution output', () =
 test('provides platform safe-area guidance only for portrait social canvases', () => {
   assert.equal(getSafeAreaInsets('9:16', 'none'), null);
   assert.equal(getSafeAreaInsets('1:1', 'instagram-reels'), null);
+  assert.equal(getSafeAreaInsets('9:20', 'tiktok'), null);
   assert.deepEqual(getSafeAreaInsets('9:16', 'instagram-reels'), {
     top: 0.14, right: 0.06, bottom: 0.35, left: 0.06,
   });
@@ -45,6 +48,15 @@ test('fits a phone preview without cropping or distorting its aspect ratio', () 
   assert.equal(fitted.x, 96);
   assert.equal(fitted.y, 72);
   assert.ok(fitted.x >= 72 && fitted.y >= 72);
+});
+
+test('fits a standard phone viewport on a native 9:20 canvas without side gutters or distortion', () => {
+  const canvas = getExportCanvasDimensions('9:20');
+  const frame = composeFrameIntoCanvas(412, 924, canvas.width, canvas.height);
+  expectFrameWithinCanvas(frame, canvas.width, canvas.height);
+  assert.ok(Math.abs(frame.width / frame.height - 412 / 924) < 0.002);
+  assert.ok(frame.width / canvas.width > 0.85);
+  assert.ok(frame.width / canvas.width > composeFrameIntoCanvas(412, 924, 1080, 1920).width / 1080);
 });
 
 test('keeps the default composition centred and within the canvas', () => {
@@ -107,7 +119,7 @@ test('provides a portrait creator-over-advert preset matching the reference cont
 });
 
 test('provides sensible advert placements for bottom and side layouts on every canvas ratio', () => {
-  for (const ratio of ['9:16', '1:1', '16:9'] as const) {
+  for (const ratio of ['9:16', '9:20', '1:1', '16:9'] as const) {
     const bottom = getPresetExportRegions('bottom-ad', ratio);
     const side = getPresetExportRegions('side-ad', ratio);
     assert.ok(bottom.mainRegion.y + bottom.mainRegion.height <= bottom.advertRegion.y);
