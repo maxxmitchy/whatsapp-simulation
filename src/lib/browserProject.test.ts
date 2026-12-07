@@ -96,7 +96,7 @@ test('validates template-driven website sections, uploaded assets and editable n
   }
 });
 
-test('rejects invalid website section colours and unknown templates', () => {
+test('rejects invalid website section colours', () => {
   const project = createDefaultBrowserProject('invalid-website-theme');
   const content = createDefaultWebsiteContent('news-article');
   content.sections[0].backgroundColor = 'url(javascript:alert(1))';
@@ -109,6 +109,23 @@ test('rejects invalid website section colours and unknown templates', () => {
     content,
   });
   assert.equal(BrowserProjectSchema.safeParse(project).success, false);
+
+  const unknownTemplate = {
+    ...createDefaultWebsiteContent('news-article'),
+    template: 'unknown-template',
+  };
+  const invalidTemplateProject = {
+    ...createDefaultBrowserProject('unknown-website-template'),
+    scenes: [{
+      id: 'unknown-template-page',
+      type: 'website',
+      title: 'Unknown template',
+      durationMs: 4_000,
+      actions: [],
+      content: unknownTemplate,
+    }],
+  };
+  assert.equal(BrowserProjectSchema.safeParse(invalidTemplateProject).success, false);
 });
 
 
