@@ -2652,7 +2652,7 @@ test('composes conversation video and square image exports with a separate adver
   await page.getByLabel('Advert image or video').setInputFiles({
     name: 'conversation-advert.png',
     mimeType: 'image/png',
-    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGP8z/CfgRTARJLqUQ2jGoaUBgBKTgIe/+Ao8QAAAABK T gIe/+Ao8QAAAABJRU5ErkJggg=='.replace(/ /g, ''), 'base64'),
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGP8z/CfgRTARJLqUQ2jGoaUBgBKTgIe/+Ao8QAAAABJRU5ErkJggg==', 'base64'),
   });
   await page.getByLabel('Advert headline').fill('Sponsored offer');
   await expect(page.locator('.export-compose-ad-full-background img')).toBeVisible();
