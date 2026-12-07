@@ -12,10 +12,15 @@ test('accepts and preserves a valid SVG vector image', () => {
   assert.match(sanitized, /fill="#123456"/);
 });
 
-test('removes executable elements, event handlers and external references', () => {
-  const sanitized = decode(sanitizeSvg(encode('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(1)</script><foreignObject><div>bad</div></foreignObject><image href="https://evil.test/x.png"/><path d="M0 0" onclick="alert(1)" fill="url(https://evil.test/x)"/><path d="M1 1" fill="url(#paint)"/></svg>')));
-  assert.doesNotMatch(sanitized, /script|foreignObject|onload|onclick|evil\.test|url\(https:/i);
+test('strips event handlers and unsafe external references', () => {
+  const sanitized = decode(sanitizeSvg(encode('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><path d="M0 0" onclick="alert(1)" fill="url(https://evil.test/x)" href="https://evil.test/x"/><path d="M1 1" fill="url(#paint)"/></svg>')));
+  assert.doesNotMatch(sanitized, /onload|onclick|evil\.test|url\(https:/i);
   assert.match(sanitized, /url\(#paint\)/);
+});
+
+test('rejects SVG containing executable or embedded foreign content', () => {
+  assert.throws(() => sanitizeSvg(encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')), /UNSAFE_SVG/);
+  assert.throws(() => sanitizeSvg(encode('<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><div>bad</div></foreignObject></svg>')), /UNSAFE_SVG/);
 });
 
 test('rejects malformed XML, non-SVG roots and entity declarations', () => {
