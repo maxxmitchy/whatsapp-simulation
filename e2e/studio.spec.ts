@@ -2365,3 +2365,55 @@ test('adds Tab Overview from the scene library', async ({ page }) => {
   await page.getByRole('button', { name: /tab overview/i }).click();
   await expect(page.locator('.chrome-tab-overview')).toBeVisible();
 });
+
+test('types live autocomplete queries progressively and resumes from the paused position', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.locator('.browser-add-scene').getByRole('button', { name: 'live search autocomplete', exact: true }).click();
+  const query = 'weather in Lagos';
+  const queryEditor = page.locator('.browser-form-field').filter({ hasText: 'SEARCH QUERY' }).locator('input').first();
+  await queryEditor.fill(query);
+
+  await page.getByRole('button', { name: /^Preview/ }).click();
+  const searchInput = page.locator('.chrome-live-autocomplete').getByRole('textbox', { name: 'Search Google or type URL' });
+  await expect(searchInput).toBeVisible();
+  await expect.poll(async () => (await searchInput.inputValue()).length).toBeGreaterThan(0);
+  const partialQuery = await searchInput.inputValue();
+  expect(partialQuery.length).toBeLessThan(query.length);
+
+  await page.getByRole('button', { name: 'Pause' }).click();
+  const pausedQuery = await searchInput.inputValue();
+  await page.waitForTimeout(180);
+  await expect(searchInput).toHaveValue(pausedQuery);
+
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await expect(searchInput).toHaveValue(query, { timeout: 4_500 });
+});
+
+test('automatically scrolls long website scenes and pauses and resumes smoothly', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.locator('.browser-add-scene').getByRole('button', { name: 'website', exact: true }).click();
+  const viewport = page.locator('.chrome-screen.website-scrollable');
+  await expect(viewport).toBeVisible();
+  await expect.poll(() => viewport.evaluate(element => {
+    return element.scrollHeight - element.clientHeight;
+  })).toBeGreaterThan(100);
+
+  await page.getByRole('button', { name: /^Preview/ }).click();
+  await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+
+  await page.getByRole('button', { name: 'Pause' }).click();
+  const pausedScrollTop = await viewport.evaluate(element => element.scrollTop);
+  await page.waitForTimeout(180);
+  await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBe(pausedScrollTop);
+
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBeGreaterThan(pausedScrollTop);
+});
