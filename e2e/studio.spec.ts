@@ -2042,29 +2042,30 @@ test('creates a Google Search simulation and renders the Chrome mobile new-tab r
 });
 
 
-test('opens Chrome tabs, creates tab groups and runs overflow menu actions', async ({ page }) => {
+test('opens Chrome Tab Overview, manages tab groups and runs overflow menu actions', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /New project/ }).click();
   await page.getByRole('button', { name: /Google Search simulation/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
   await page.getByRole('button', { name: 'Tabs' }).click();
-  const switcher = page.getByRole('dialog', { name: 'Open tabs' });
-  await expect(switcher).toBeVisible();
-  await expect(switcher.getByText('1 tabs')).toBeVisible();
-  await switcher.getByRole('button', { name: 'New group' }).click();
-  await expect(switcher.getByRole('textbox', { name: 'Group name New group' })).toHaveValue('New group');
-  await switcher.getByRole('textbox', { name: 'Group name New group' }).fill('Research');
-  await switcher.getByRole('button', { name: 'Create new tab' }).click();
-  await expect(switcher.getByText('2 tabs')).toBeVisible();
-  await expect(switcher.getByRole('textbox', { name: 'Group name Research' })).toHaveValue('Research');
+  const overview = page.locator('.chrome-tab-overview');
+  await expect(overview).toBeVisible();
+  await expect(overview.getByText('1 tab', { exact: true })).toBeVisible();
+  await overview.getByRole('button', { name: 'New group' }).click();
+  await expect(overview.getByRole('textbox', { name: 'Group name New group' })).toHaveValue('New group');
+  await overview.getByRole('textbox', { name: 'Group name New group' }).fill('Research');
+  await overview.getByRole('button', { name: 'Create new tab' }).click();
+  await expect(overview.getByText('2 tabs', { exact: true })).toBeVisible();
+  await expect(overview.getByRole('textbox', { name: 'Group name Research' })).toHaveValue('Research');
 
-  await switcher.getByRole('button', { name: 'Close tab switcher' }).click();
+  await overview.locator('.chrome-tab-overview-card').first().getByRole('button', { name: /New Tab/ }).click();
+  await expect(overview).toHaveCount(0);
   await page.getByRole('button', { name: 'Chrome menu' }).click();
   await page.getByRole('button', { name: 'New Incognito tab' }).click();
   await expect(page.getByRole('heading', { name: "You've gone incognito" })).toBeVisible();
   await page.getByRole('button', { name: 'Tabs' }).click();
-  await expect(page.getByRole('dialog', { name: 'Open tabs' }).getByText('3 tabs')).toBeVisible();
+  await expect(page.locator('.chrome-tab-overview').getByText('3 tabs', { exact: true })).toBeVisible();
 });
 
 test('builds and persists a searchable Google results scene', async ({ page }) => {
@@ -2324,7 +2325,10 @@ test('reuses the existing Search History scene when the Chrome search bar is ope
 
 
 test('opens Chrome Tab Overview as a full-screen scene and supports grid/list, search, create and close', async ({ page }) => {
-  await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.locator('.browser-studio')).toBeVisible();
   await page.getByRole('button', { name: 'Tabs' }).click();
   await expect(page.locator('.chrome-tab-overview')).toBeVisible();
@@ -2348,7 +2352,10 @@ test('opens Chrome Tab Overview as a full-screen scene and supports grid/list, s
 });
 
 test('adds Tab Overview from the scene library', async ({ page }) => {
-  await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: 'Scenes', exact: true }).click();
   await page.getByRole('button', { name: /tab overview/i }).click();
   await expect(page.locator('.chrome-tab-overview')).toBeVisible();
