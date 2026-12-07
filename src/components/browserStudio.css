@@ -714,3 +714,57 @@
  .chrome-tab-overview-new{width:46px;height:46px;border-radius:16px}
  .chrome-tab-overview-create-group{height:36px;padding:0 9px;font-size:10px}
 }
+
+
+/* Website pages own a real scroll viewport; Chrome's controls remain pinned. */
+.chrome-screen.website-scrollable {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.chrome-screen.website-scrollable::-webkit-scrollbar { display: none; }
+.chrome-screen.website-scrollable > .chrome-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: inherit;
+}
+
+/* A desktop browser window needs a bounded viewport just like a mobile device. */
+.browser-device-frame.desktop .chrome-screen.website-scrollable {
+  height: min(78vh, 760px);
+  min-height: 440px;
+}
+
+/* Dedicated live-autocomplete typewriter caret. */
+.chrome-autocomplete-input-wrap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+}
+.chrome-autocomplete-input-wrap input {
+  width: 100%;
+  min-width: 0;
+  flex: 1;
+}
+.chrome-typewriter-caret {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 1.15em;
+  border-radius: 1px;
+  background: #1a73e8;
+  pointer-events: none;
+  transform: translateY(-50%);
+  animation: chrome-typewriter-blink 1s steps(2, start) infinite;
+}
+@keyframes chrome-typewriter-blink {
+  to { visibility: hidden; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chrome-typewriter-caret { animation: none; }
+}
