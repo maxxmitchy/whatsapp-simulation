@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import { chromium, type Browser, type Page } from '@playwright/test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
@@ -104,8 +104,7 @@ app.post('/render', async (req, res): Promise<void> => {
     await page.goto(targetUrl.toString(), { waitUntil: 'networkidle', timeout: 60_000 });
     const target = page.locator('.browser-device-frame').first();
     await target.waitFor({ state: 'visible', timeout: 30_000 });
-    await page.waitForFunction(() => typeof window.__CONVERSATION_STUDIO_SET_RENDER_FRAME__ === 'function', { timeout: 15_000 });
-    let elapsed = 0;
+    await page.waitForFunction(() => typeof window.__CONVERSATION_STUDIO_SET_RENDER_FRAME__ === 'function' && typeof window.__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__ === 'function', null, { timeout: 15_000 });
     let frame = 0;
     for (const scene of project.scenes) {
       const framesForScene = Math.max(1, Math.ceil(scene.durationMs / 1000 * fps));
@@ -115,13 +114,20 @@ app.post('/render', async (req, res): Promise<void> => {
           window.__CONVERSATION_STUDIO_SET_RENDER_FRAME__?.(sceneId, sceneProgress);
         }, { sceneId: scene.id, sceneProgress: progress });
         await waitForPaint(page);
-        await target.screenshot({
-          path: join(directory, `frame-${String(frame + 1).padStart(6, '0')}.png`),
+        const screenshot = await target.screenshot({
+          type: 'png',
           animations: 'disabled',
           timeout: 15_000,
         });
+        const composedBase64 = await page.evaluate(async screenshotBase64 => {
+          return window.__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__!(screenshotBase64);
+        }, screenshot.toString('base64'));
+        if (!composedBase64) throw new Error('Chromium frame composition returned an empty image.');
+        await writeFile(
+          join(directory, `frame-${String(frame + 1).padStart(6, '0')}.png`),
+          Buffer.from(composedBase64, 'base64'),
+        );
         frame += 1;
-        elapsed += 1000 / fps;
       }
     }
     const outputPath = join(directory, 'render.webm');
