@@ -12,6 +12,7 @@ const FIRESTORE_EMULATOR_URL = runtimeConfig?.firestoreEmulatorUrl || import.met
 const authApiBase = AUTH_EMULATOR_URL ? `${AUTH_EMULATOR_URL.replace(/\/+$/, '')}/identitytoolkit.googleapis.com/v1` : 'https://identitytoolkit.googleapis.com/v1';
 const tokenApiBase = AUTH_EMULATOR_URL ? `${AUTH_EMULATOR_URL.replace(/\/+$/, '')}/securetoken.googleapis.com/v1` : 'https://securetoken.googleapis.com/v1';
 const MAX_DOCUMENT_BYTES = 700_000;
+const MAX_EXPORT_SETTINGS_BYTES = 25_000;
 
 export type FirebaseSession = {
   uid: string;
@@ -239,17 +240,25 @@ async function reconcileCloudAssetReferences(
 }
 
 async function writeCloudProject(session: FirebaseSession, project: CloudProject): Promise<void> {
+  // Validate every client-enforced Firestore rule before preparing asset references.
+  // This keeps failed project writes from leaving unnecessary pending asset claims.
+  if (!session.uid.trim() || !project.id.trim()) {
+    throw new Error('Your sign-in session or project ID is invalid. Sign in again and retry.');
+  }
   const payloadJson = JSON.stringify(project.state);
   if (new Blob([payloadJson]).size > MAX_DOCUMENT_BYTES) {
     throw new Error('This project is too large for Firestore. Upload media to cloud storage before saving it.');
+  }
+  const { exportProjectSettingsSchema } = await import('../lib/exportProjectSettings');
+  const exportSettingsJson = JSON.stringify(exportProjectSettingsSchema.parse(project.exportSettings ?? DEFAULT_EXPORT_PROJECT_SETTINGS));
+  if (new Blob([exportSettingsJson]).size > MAX_EXPORT_SETTINGS_BYTES) {
+    throw new Error('Your export settings exceed the 25 KB cloud-save limit. Remove unusually large embedded settings and try again.');
   }
   const assetKeys = new Set<string>();
   collectAssetKeys(project.state, session.uid, assetKeys);
   collectAssetKeys(project.exportSettings, session.uid, assetKeys);
   const keys = [...assetKeys];
   await reconcileCloudAssetReferences(session, project.id, keys, 'prepare');
-  const { exportProjectSettingsSchema } = await import('../lib/exportProjectSettings');
-  const exportSettingsJson = JSON.stringify(exportProjectSettingsSchema.parse(project.exportSettings ?? DEFAULT_EXPORT_PROJECT_SETTINGS));
   const now = new Date().toISOString();
   const fields = {
     ownerUid: { stringValue: session.uid },
