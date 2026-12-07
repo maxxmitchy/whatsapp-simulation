@@ -946,7 +946,6 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       setActiveSceneId(existingMenu.id);
       setTab('content');
       setMenuOpen(false);
-      setPlaying(false);
       setSceneProgress(0);
       return;
     }
@@ -964,7 +963,6 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     setChromePage(null);
     setMenuOpen(false);
     setTabSwitcherOpen(false);
-    setPlaying(false);
     setSceneProgress(0);
   };
   const addScene = (type: BrowserScene['type']) => {
