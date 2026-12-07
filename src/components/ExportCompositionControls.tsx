@@ -219,7 +219,10 @@ export function ExportCompositionControls({
             aria-label="Advert image or video"
             type="file"
             accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime"
-            onChange={event => onAdvertAssetChange(event.target.files?.[0] ?? null)}
+            onChange={event => {
+              onAdvertAssetChange(event.currentTarget.files?.[0] ?? null);
+              event.currentTarget.value = '';
+            }}
           />
           <span>{advertAsset ? 'Replace advert media' : 'Choose advert image or video'}</span>
         </label>
