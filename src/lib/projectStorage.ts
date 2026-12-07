@@ -1,9 +1,11 @@
+import type { ExportProjectSettings } from './exportProjectSettings';
 import type { ChatState } from '../types';
 
 export type ProjectRecord = {
   id: string;
   title: string;
   state: ChatState;
+  exportSettings: ExportProjectSettings;
   updatedAt: string;
 };
 
