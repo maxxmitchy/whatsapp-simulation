@@ -1579,7 +1579,17 @@ export default function App() {
       const { default: html2canvas } = await import('html2canvas');
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       const dimensions = getExportCanvasDimensions(exportSettings.ratio, exportSettings.resolution);
-      const captureScale = getExportCaptureScale(phone.offsetWidth, phone.offsetHeight, dimensions.width, dimensions.height, exportSettings.composition);
+      // Rasterise the DOM at a practical density, then upscale into the final
+      // composition canvas. Capturing every intermediate video frame at 4K
+      // device scale makes background-video exports exceed browser test and
+      // real-world rendering timeouts without improving the final layout.
+      const captureScale = Math.min(2.25, getExportCaptureScale(
+        phone.offsetWidth,
+        phone.offsetHeight,
+        dimensions.width,
+        dimensions.height,
+        exportSettings.composition,
+      ));
       const frame = await capturePhoneFrame(phone, html2canvas, captureScale, exportSettings.composition.frameMode);
       const canvas = document.createElement('canvas');
       canvas.width = dimensions.width;
