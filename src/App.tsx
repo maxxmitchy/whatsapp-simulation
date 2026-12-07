@@ -1498,7 +1498,7 @@ export default function App() {
     const mimeType = format === 'mp4' ? (nativeMp4MimeType ?? webmMimeType) : webmMimeType;
     if (!mimeType) { notify(format === 'mp4' ? 'This browser does not support MP4 or WebM video recording.' : 'This browser does not support WebM encoding.'); return; }
     const requiresServerConversion = format === 'mp4' && mimeType.toLowerCase().startsWith('video/webm');
-    if (requiresServerConversion && !firebaseSession) { notify('Sign in to convert WebM to MP4. WebM export remains available without an account.'); return; }
+    if (requiresServerConversion && !firebaseSession) { setAuthError('Sign in to create MP4 exports. Your WebM export remains available without an account.'); setAuthOpen(true); return; }
 
     const previousCount = visibleCount;
     const audioSchedule = buildMessageAudioSchedule(chat.state.messages, timeline);
