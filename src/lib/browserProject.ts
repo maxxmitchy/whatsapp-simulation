@@ -366,3 +366,24 @@ export function mergeBrowserProjects(
   });
   return { projects, pending };
 }
+
+/**
+ * Combines scene-specific autocomplete entries with the browser-wide search
+ * suggestions. Scene entries take precedence; both sources are filtered using
+ * the same case-insensitive substring match.
+ */
+export function getMatchingAutocompleteSuggestions(
+  sceneSuggestions: string[],
+  browserSuggestions: string[],
+  query: string,
+): string[] {
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const seen = new Set<string>();
+  return [...sceneSuggestions, ...browserSuggestions].flatMap((suggestion) => {
+    const value = suggestion.trim();
+    const key = value.toLocaleLowerCase();
+    if (!value || seen.has(key) || (normalizedQuery && !key.includes(normalizedQuery))) return [];
+    seen.add(key);
+    return [value];
+  });
+}
