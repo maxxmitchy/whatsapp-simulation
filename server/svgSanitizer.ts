@@ -47,11 +47,11 @@ export function sanitizeSvg(bytes: Uint8Array): Uint8Array {
 
   const cleanElement = (element: NonNullable<typeof root>): void => {
     for (let index = element.childNodes.length - 1; index >= 0; index -= 1) {
-      const child = element.childNodes.item(index) as Parameters<typeof element.removeChild>[0];
+      const child = element.childNodes.item(index) as unknown as { nodeType: number; namespaceURI: string | null; localName: string | null };
       if (child.nodeType === 1) {
         const childElement = child as NonNullable<typeof root>;
         if (childElement.namespaceURI !== SVG_NAMESPACE || !ALLOWED_ELEMENTS.has(childElement.localName)) {
-          element.removeChild(child);
+          element.removeChild(child as never);
           continue;
         }
         cleanElement(childElement);
@@ -61,11 +61,11 @@ export function sanitizeSvg(bytes: Uint8Array): Uint8Array {
     }
 
     for (let index = element.attributes.length - 1; index >= 0; index -= 1) {
-      const attribute = element.attributes.item(index) as Parameters<typeof element.removeAttributeNode>[0];
+      const attribute = element.attributes.item(index) as unknown as { name: string; value: string };
       const name = attribute.name;
       const value = attribute.value.trim();
       if (!ALLOWED_ATTRIBUTES.has(name) || /^on/i.test(name)) {
-        element.removeAttributeNode(attribute);
+        element.removeAttributeNode(attribute as never);
         continue;
       }
       if (name === 'xmlns') {
