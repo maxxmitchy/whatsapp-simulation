@@ -2510,7 +2510,7 @@ test('edits the website address and restores page scroll with back and forward n
   await expect.poll(() => viewport.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(100);
   await viewport.evaluate(element => { element.scrollTop = 320; });
 
-  const addressInput = page.getByRole('textbox', { name: 'Website address' });
+  const addressInput = page.locator('.website-address-edit input[aria-label="Website address"]');
   await expect(addressInput).toBeVisible();
   await expect(addressInput).toHaveValue(/channelstv\.com/);
   await addressInput.fill('https://www.channelstv.com/stories/simulation-check');
