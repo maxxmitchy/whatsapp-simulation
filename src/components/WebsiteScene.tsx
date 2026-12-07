@@ -69,7 +69,7 @@ const sectionTypeLabels: Array<{ value: WebsiteSectionType; label: string }> = [
   { value: 'stats', label: 'Statistics' }, { value: 'about', label: 'About section' },
   { value: 'contact', label: 'Contact / CTA' }, { value: 'author', label: 'Author profile' },
   { value: 'related-articles', label: 'Related articles' }, { value: 'product-detail', label: 'Product detail' },
-  { value: 'reviews', label: 'Reviews' }, { value: 'footer', label: 'Footer' },
+  { value: 'reviews', label: 'Reviews' }, { value: 'tabs', label: 'Tabs / information panel' }, { value: 'footer', label: 'Footer' },
 ];
 
 export function WebsiteSceneEditor({ value, onChange, resolveImageSource, onUpload }: {
@@ -187,7 +187,7 @@ export function WebsiteSceneEditor({ value, onChange, resolveImageSource, onUplo
             <label><span>Background</span><input type="color" value={section.backgroundColor} onChange={event => patchSection(section.id, { backgroundColor: event.target.value })}/></label>
             <label><span>Text</span><input type="color" value={section.textColor} onChange={event => patchSection(section.id, { textColor: event.target.value })}/></label>
           </div>
-          {['category-grid','product-grid','product-carousel','brand-row','headline-list','latest-news','pharmacy-list','price-comparison','drug-facts','services','feature-grid','pricing','testimonials','faq','stats','related-articles','reviews','product-detail','trust-bar'].includes(section.type) && <>
+          {['category-grid','product-grid','product-carousel','brand-row','headline-list','latest-news','pharmacy-list','price-comparison','drug-facts','services','feature-grid','pricing','testimonials','faq','stats','related-articles','reviews','tabs','product-detail','trust-bar'].includes(section.type) && <>
             <div className="website-editor-subheading"><b>ITEMS ({section.items.length}/40)</b><button type="button" disabled={section.items.length >= 40} onClick={() => patchSection(section.id, { items: [...section.items, { id: crypto.randomUUID(), title: 'New item', description: '', price: '', label: '', meta: '', url: '' }] })}>+ Add item</button></div>
             {section.items.map((item, itemIndex) => <div className="website-item-editor" key={item.id}>
               <div className="website-item-editor-head"><b>Item {itemIndex + 1}</b><button type="button" aria-label="Remove item" onClick={() => patchSection(section.id, { items: section.items.filter(entry => entry.id !== item.id) })}>Remove</button></div>
@@ -265,6 +265,8 @@ function WebsiteSectionPreview({ section, content, resolveImageSource, onNavigat
   onSearch: (query: string) => void;
 }) {
   const [searchText, setSearchText] = useState('');
+  const [selectedTabId, setSelectedTabId] = useState(section.items[0]?.id ?? '');
+  const [menuOpen, setMenuOpen] = useState(false);
   const accent = safeColor(content.accentColor, '#e6b900');
   const primary = safeColor(content.primaryColor, '#116d55');
   const background = safeColor(section.backgroundColor, '#ffffff');
@@ -277,8 +279,12 @@ function WebsiteSectionPreview({ section, content, resolveImageSource, onNavigat
       {content.logo && <WebsiteImage value={content.logo} resolveImageSource={resolveImageSource} label={content.siteName}/>}
       <strong>{content.siteName}</strong>
     </button>
-    <nav>{content.navigation.map(link => <button key={link.id} type="button" onClick={() => link.url && onNavigate(link.url, link.label)}>{link.label}</button>)}</nav>
-    <button type="button" className="website-header-menu" aria-label="Open website menu" onClick={() => onToast('Website menu opened')}><Menu size={20}/></button>
+    <nav className={menuOpen ? 'open' : ''}>{content.navigation.map(link => <button key={link.id} type="button" onClick={() => {
+      setMenuOpen(false);
+      if (link.url) onNavigate(link.url, link.label);
+      else onToast('Add a destination URL for ' + link.label + ' in the website navigation editor.');
+    }}>{link.label}</button>)}</nav>
+    <button type="button" className="website-header-menu" aria-label="Toggle website menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)}>{menuOpen ? <X size={20}/> : <Menu size={20}/>}</button>
   </header>;
 
   if (section.type === 'advertisement') return <aside className="website-advertisement" style={style}>
@@ -372,6 +378,17 @@ function WebsiteSectionPreview({ section, content, resolveImageSource, onNavigat
       <ActionButton label={section.buttonLabel || 'Add to cart'} url={section.buttonUrl} onNavigate={onNavigate} accent={accent}/>
     </div>
   </section>;
+
+  if (section.type === 'tabs') {
+    const selectedTab = itemList.find(item => item.id === selectedTabId) ?? itemList[0];
+    return <section className="website-content-section website-tabs-section" style={style}>
+      <SectionHeading section={section}/>
+      <div className="website-tabs" role="tablist" aria-label={section.title || 'Website information tabs'}>
+        {itemList.map(item => <button type="button" role="tab" aria-selected={selectedTab?.id === item.id} className={selectedTab?.id === item.id ? 'active' : ''} key={item.id} onClick={() => setSelectedTabId(item.id)}>{item.title}</button>)}
+      </div>
+      {selectedTab && <div className="website-tab-panel" role="tabpanel"><h3>{selectedTab.title}</h3><p>{selectedTab.description}</p>{selectedTab.meta && <small>{selectedTab.meta}</small>}</div>}
+    </section>;
+  }
 
   if (section.type === 'faq') return <section className="website-content-section" style={style}>
     <SectionHeading section={section}/>
