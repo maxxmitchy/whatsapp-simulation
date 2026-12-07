@@ -1247,7 +1247,18 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     }
   };
 
-  const saveCurrentBookmark = () => { const title = scene.title || 'New Tab'; setChromeBookmarks(current => current.some(item => item.url === currentPageUrl) ? current : [...current, { title, url: currentPageUrl }]); setToast('Bookmark saved: ' + title); };
+  const saveCurrentBookmark = () => {
+    const sourceScene = scene?.type === 'browser-menu' && scene.menuBackgroundSceneId
+      ? project?.scenes.find(item => item.id === scene.menuBackgroundSceneId) ?? scene
+      : scene;
+    const title = sourceScene?.title || 'New Tab';
+    const url = !sourceScene ? 'https://www.google.com/'
+      : sourceScene.content.type === 'website' ? sourceScene.content.url
+      : sourceScene.content.type === 'search-results' ? 'https://www.google.com/search?q=' + encodeURIComponent(sourceScene.content.query)
+      : 'https://www.google.com/';
+    setChromeBookmarks(current => current.some(item => item.url === url) ? current : [...current, { title, url }]);
+    setToast('Bookmark saved: ' + title);
+  };
   useEffect(() => {
     previewScrollContainerRef.current?.scrollTo({ top: 0, left: 0, behavior: 'auto' });
   }, [scene?.id, chromePage, chromeSearchOpen, menuOpen, tabSwitcherOpen]);
