@@ -1,4 +1,4 @@
-import { exportProjectSettingsSchema, DEFAULT_EXPORT_PROJECT_SETTINGS } from './exportProjectSettings';
+import { DEFAULT_EXPORT_PROJECT_SETTINGS, exportProjectSettingsSchema } from './exportProjectSettings';
 import { MOBILE_PREVIEW_SIZE_IDS, DEFAULT_MOBILE_PREVIEW_SIZE } from './deviceProfiles';
 import { z } from 'zod';
 
