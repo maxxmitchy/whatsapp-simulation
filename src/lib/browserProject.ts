@@ -418,3 +418,30 @@ export function getAutocompleteSuggestions(
 ): string[] {
   return [...sceneSuggestions, ...browserSuggestions].filter(suggestion => suggestion.trim().length > 0);
 }
+
+/**
+ * Reveals a query progressively during a live-autocomplete scene.
+ * The small start delay and deterministic cadence variation make the typing
+ * feel human without introducing random playback that changes between renders.
+ */
+export function getTypewriterVisibleText(value: string, elapsedMs: number): string {
+  if (!value || !Number.isFinite(elapsedMs) || elapsedMs <= 0) return '';
+
+  let elapsed = 160;
+  let visible = '';
+  let characterIndex = 0;
+
+  for (const character of value) {
+    const isWhitespace = /\\s/.test(character);
+    const isPunctuation = /[.,!?;:]/.test(character);
+    const cadenceVariation = (characterIndex % 4) * 5;
+    elapsed += isWhitespace ? 38 : 62 + cadenceVariation;
+    if (isPunctuation) elapsed += 155;
+    if (elapsedMs < elapsed) break;
+
+    visible += character;
+    characterIndex += 1;
+  }
+
+  return visible;
+}
