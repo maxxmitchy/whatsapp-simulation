@@ -214,7 +214,7 @@ export function ExportCompositionControls({
       <div className="export-advert-editor">
         <div className="export-advert-editor-heading">
           <b>ADVERT MEDIA</b>
-          <small>Advert media is saved with this project. Images and videos up to 25 MB are supported.</small>
+          <small>Advert media is saved with this project. Images and videos up to 25 MB are supported. Select a multi-region composition above to include it in the export.</small>
         </div>
         <label className="export-advert-upload">
           <input
