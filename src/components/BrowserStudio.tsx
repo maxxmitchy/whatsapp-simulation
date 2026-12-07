@@ -189,7 +189,7 @@ function ChromeUtilityPage({ page, project, scenes, bookmarks, onBack, onOpenSce
   const [query, setQuery] = useState('');
   const [geminiAnswer, setGeminiAnswer] = useState('');
   const [historyRange, setHistoryRange] = useState('All time');
-  const historyScenes = historyCleared ? [] : [...scenes].reverse().filter(item => ['search-results', 'image-search', 'search-home', 'website'].includes(item.type));
+  const historyScenes = historyCleared ? [] : [...scenes].reverse().filter(item => !item.menuSequenceId && ['search-results', 'image-search', 'search-home', 'website'].includes(item.type));
   const sceneUrl = (item: BrowserScene) => item.content.type === 'website' ? item.content.url : item.content.type === 'search-results' ? 'google.com/search?q=' + encodeURIComponent(item.content.query) : item.content.type === 'image-search' ? 'google.com/search?tbm=isch&q=' + encodeURIComponent(item.content.query) : 'google.com';
   const pageTitle: Record<ChromeUtilityPageName, string> = {
     history: 'History', downloads: 'Downloads', bookmarks: 'Bookmarks', settings: 'Settings',
