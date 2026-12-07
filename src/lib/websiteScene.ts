@@ -100,6 +100,7 @@ export function createDefaultWebsiteContent(template: WebsiteTemplate = 'news-ar
       section('header', siteName, { backgroundColor: '#ffffff', textColor: '#1c4d29' }),
       section('breadcrumb', 'Home  /  Drugs  /  Medication prices', { eyebrow: 'Home  /  Drugs  /  Medication prices' }),
       section('article-meta', 'Furosemide', { eyebrow: 'Generic Lasix', subtitle: 'Used for cirrhosis, edema, heart failure, hypertension and other conditions.' }),
+      section('tabs', 'Medication information', { items: [item('Drug Info', 'General information, common uses and how the medication works.'), item('Side Effects', 'Common and serious side effects to discuss with a healthcare professional.'), item('Dosage', 'Dosage details and instructions from the prescribing professional.'), item('Medicare', 'Coverage information and plan considerations.')] }),
       section('price-comparison', 'Choose your pharmacy', { eyebrow: 'COMPARE PRICES', items: [
         item('CVS Pharmacy', 'With Companion', { price: '$0.00', label: 'Best price' }),
         item('Kroger Pharmacy', 'With Companion', { price: '$0.00' }),
