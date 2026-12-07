@@ -2056,11 +2056,15 @@ test('opens Chrome Tab Overview, manages tab groups and runs overflow menu actio
   await expect(overview.getByRole('textbox', { name: 'Group name New group' })).toHaveValue('New group');
   await overview.getByRole('textbox', { name: 'Group name New group' }).fill('Research');
   await overview.getByRole('button', { name: 'Create new tab' }).click();
-  await expect(overview.getByText('2 tabs', { exact: true })).toBeVisible();
-  await expect(overview.getByRole('textbox', { name: 'Group name Research' })).toHaveValue('Research');
-
-  await overview.locator('.chrome-tab-overview-card').first().getByRole('button', { name: /New Tab/ }).click();
   await expect(overview).toHaveCount(0);
+  await page.getByRole('button', { name: 'Tabs' }).click();
+  const updatedOverview = page.locator('.chrome-tab-overview');
+  await expect(updatedOverview.locator('small').filter({ hasText: /^2 tabs$/ })).toBeVisible();
+  await expect(updatedOverview.getByRole('textbox', { name: 'Group name Research' })).toHaveValue('Research');
+  
+
+  await updatedOverview.locator('.chrome-tab-overview-card').first().getByRole('button', { name: /New Tab/ }).click();
+  await expect(updatedOverview).toHaveCount(0);
   await page.getByRole('button', { name: 'Chrome menu' }).click();
   await page.getByRole('button', { name: 'New Incognito tab' }).click();
   await expect(page.getByRole('heading', { name: "You've gone incognito" })).toBeVisible();
