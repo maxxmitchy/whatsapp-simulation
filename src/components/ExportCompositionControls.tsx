@@ -89,7 +89,7 @@ export function ExportCompositionControls({
   };
   const dimensions = getExportCanvasDimensions(ratio, resolution);
   const safeInsets = getSafeAreaInsets(ratio, settings.safeArea);
-  const frameWidth = (ratio === '9:16' ? 42 : ratio === '1:1' ? 35 : 25) * settings.scalePercent / 100;
+  const frameWidth = (ratio === '9:16' || ratio === '9:20' ? 42 : ratio === '1:1' ? 35 : 25) * settings.scalePercent / 100;
   const multiRegion = settings.layoutMode !== 'single-frame';
 
   const changeRatio = (nextRatio: CanvasRatio) => {
@@ -118,12 +118,13 @@ export function ExportCompositionControls({
   return <section className="export-composition-controls" aria-label="Export composition">
     <div className="export-composition-heading">
       <b>EXPORT COMPOSITION</b>
-      <small>Arrange your simulation and advert together on one social canvas.</small>
+      <small>Choose a phone-native canvas or a social-video format without stretching the device screen.</small>
     </div>
 
     <label className="export-composition-field">
       <span>CANVAS FORMAT</span>
       <select aria-label="Export canvas ratio" value={ratio} onChange={event => changeRatio(event.target.value as CanvasRatio)}>
+        <option value="9:20">9:20 · Phone screen (full-height)</option>
         <option value="9:16">9:16 · Reels / TikTok</option>
         <option value="1:1">1:1 · Square</option>
         <option value="16:9">16:9 · Landscape</option>
