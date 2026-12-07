@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  BROWSER_VIDEO_CAPTURE_FPS,
+  getBrowserVideoDurationMs,
+  getBrowserVideoFrameIntervalMs,
+  getSupportedBrowserVideoMimeType,
+} from './browserVideoExport';
+
+test('sums ordered scene durations for the full browser simulation export', () => {
+  assert.equal(getBrowserVideoDurationMs([
+    { durationMs: 4_000 },
+    { durationMs: 2_500 },
+    { durationMs: 10_000 },
+  ]), 16_500);
+});
+
+test('rejects empty scenes and invalid scene durations', () => {
+  assert.throws(() => getBrowserVideoDurationMs([]), /at least one scene/);
+  assert.throws(() => getBrowserVideoDurationMs([{ durationMs: 0 }]), /valid playback duration/);
+  assert.throws(() => getBrowserVideoDurationMs([{ durationMs: Number.NaN }]), /valid playback duration/);
+});
+
+test('prefers VP9, falls back to VP8 and then generic WebM', () => {
+  const supported = new Set(['video/webm;codecs=vp8', 'video/webm']);
+  assert.equal(getSupportedBrowserVideoMimeType(type => supported.has(type)), 'video/webm;codecs=vp8');
+  assert.equal(getSupportedBrowserVideoMimeType(type => type === 'video/webm'), 'video/webm');
+  assert.equal(getSupportedBrowserVideoMimeType(() => false), '');
+});
+
+test('uses a practical default frame rate and validates custom frame rates', () => {
+  assert.equal(BROWSER_VIDEO_CAPTURE_FPS, 15);
+  assert.equal(getBrowserVideoFrameIntervalMs(), 1_000 / 15);
+  assert.equal(getBrowserVideoFrameIntervalMs(30), 1_000 / 30);
+  assert.throws(() => getBrowserVideoFrameIntervalMs(0), /between 1 and 60 FPS/);
+});
