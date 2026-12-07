@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DEFAULT_EXPORT_COMPOSITION } from './exportCanvas';
 import { DEFAULT_EXPORT_PROJECT_SETTINGS } from './exportProjectDefaults';
+import type { ExportProjectSettings } from './exportProjectDefaults';
 export type { ExportAdvertAssetReference, ExportProjectSettings, ExportProjectSettingsPatch, PersistedExportFormatTypes } from './exportProjectDefaults';
 
 const regionSchema = z.object({
@@ -53,7 +54,7 @@ export const exportAdvertAssetReferenceSchema = z.object({
   }
 });
 
-export const exportProjectSettingsSchema = z.object({
+const exportProjectSettingsObjectSchema = z.object({
   version: z.literal(1).default(1),
   ratio: z.enum(['9:16', '1:1', '16:9']).default('9:16'),
   resolution: z.enum(['1080p', '1440p', '4k']).default('1080p'),
@@ -63,5 +64,13 @@ export const exportProjectSettingsSchema = z.object({
   composition: exportCompositionSchema,
   advertAsset: exportAdvertAssetReferenceSchema.nullable().default(null),
 });
+
+// Zod's inferred output for the nested discriminated union can widen storage
+// to optional under the current Zod 4 TypeScript definitions. The schema's
+// runtime validation guarantees storage is present, so keep the public output
+// aligned with the canonical persisted project type.
+export const exportProjectSettingsSchema = exportProjectSettingsObjectSchema.transform(
+  value => value as ExportProjectSettings,
+);
 
 export { DEFAULT_EXPORT_PROJECT_SETTINGS };
