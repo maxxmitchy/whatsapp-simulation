@@ -22,7 +22,7 @@ import { WebsiteSceneEditor, WebsiteScenePreview } from './WebsiteScene';
 import { DeviceViewportFrame } from './DeviceViewportFrame';
 import { ExportCompositionControls } from './ExportCompositionControls';
 import { drawExportComposition, getExportCanvasDimensions, getExportCaptureScale } from '../lib/exportCanvas';
-import { BROWSER_VIDEO_CAPTURE_FPS, getBrowserVideoDurationMs, getBrowserVideoFrameIntervalMs, getHtmlCaptureViewportDimensions, getSupportedBrowserVideoMimeType } from '../lib/browserVideoExport';
+import { BROWSER_VIDEO_CAPTURE_FPS, getBrowserVideoDurationMs, getBrowserVideoFrameIntervalMs, getHtmlCaptureViewportDimensions, getTimedScrollTop, getSupportedBrowserVideoMimeType } from '../lib/browserVideoExport';
 import { convertWebmToMp4 } from '../services/videoExport';
 import { MOBILE_PREVIEW_PRESETS, getMobilePreviewPreset } from '../lib/deviceProfiles';
 import { createDefaultWebsiteContent } from '../lib/websiteScene';
