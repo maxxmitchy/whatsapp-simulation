@@ -362,6 +362,20 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   }, [projects, cloudReady]);
 
   useEffect(() => {
+    if (!cloudReady) return;
+    if (previousLocalAdvertAssetSignatureRef.current === localAdvertAssetSignature) return;
+    previousLocalAdvertAssetSignatureRef.current = localAdvertAssetSignature;
+    const timer = window.setTimeout(() => {
+      void import('../lib/exportAssetService')
+        .then(({ pruneUnusedWorkspaceExportAssets }) => pruneUnusedWorkspaceExportAssets())
+        .catch(() => {
+          // Cleanup is best-effort; a failure must never affect browser project persistence.
+        });
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [cloudReady, localAdvertAssetSignature]);
+
+  useEffect(() => {
     if (!cloudReady || !projectId) return;
     const url = new URL(window.location.href);
     url.pathname = '/';
@@ -410,6 +424,13 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     return () => window.clearTimeout(timer);
   }, [projects, firebaseSession, cloudReady, cloudSyncBlocked]);
 
+  const localAdvertAssetSignature = projects.flatMap(item => {
+    const asset = item.exportSettings?.advertAsset;
+    if (!asset) return [];
+    const localAssetId = asset.storage.type === 'local' ? asset.storage.assetId : asset.storage.localAssetId;
+    return localAssetId ? [item.id + ':' + localAssetId] : [];
+  }).sort().join('|');
+  const previousLocalAdvertAssetSignatureRef = useRef('[]');
   const project = projects.find(item => item.id === projectId);
   const exportSettings = project?.exportSettings ?? DEFAULT_EXPORT_PROJECT_SETTINGS;
   const scene = project?.scenes.find(item => item.id === activeSceneId) ?? project?.scenes[0];
