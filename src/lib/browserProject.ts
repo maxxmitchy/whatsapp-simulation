@@ -199,7 +199,8 @@ export const BrowserProjectSchema = z.object({
       }
     });
     if (scene.content.type === 'image-preview') {
-      const originScene = project.scenes.find(candidate => candidate.id === scene.content.originSceneId);
+      const originSceneId = scene.content.originSceneId;
+      const originScene = project.scenes.find(candidate => candidate.id === originSceneId);
       if (!originScene) {
         context.addIssue({ code: 'custom', path: ['scenes', index, 'content', 'originSceneId'], message: 'Image preview scenes must return to an existing scene.' });
       } else if (originScene.type !== 'image-search') {
