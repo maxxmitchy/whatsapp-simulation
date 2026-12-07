@@ -57,7 +57,7 @@ export const exportAdvertAssetReferenceSchema = z.object({
 
 const exportProjectSettingsObjectSchema = z.object({
   version: z.literal(1).default(1),
-  ratio: z.enum(['9:16', '1:1', '16:9']).default('9:16'),
+  ratio: z.enum(['9:16', '9:20', '1:1', '16:9']).default('9:16'),
   resolution: z.enum(['1080p', '1440p', '4k']).default('1080p'),
   imageFormat: z.enum(['png', 'jpeg']).default('png'),
   jpegQuality: z.number().int().min(70).max(100).default(90),
