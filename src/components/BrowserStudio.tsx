@@ -946,7 +946,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     const active = project.config.tabs.find(item => item.id === project.config.activeTabId); if (!active) return;
     const group = { id: uid(), title: 'New group', color: 'blue' as const };
     updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), config: { ...current.config, tabGroups: [...current.config.tabGroups, group], tabs: current.config.tabs.map(item => item.id === active.id ? { ...item, groupId: group.id } : item) } }));
-    setChromePage(null); setTabSwitcherOpen(true); setMenuOpen(false);
+    setChromePage(null); setTabSwitcherOpen(scene?.type === 'tab-overview' ? false : true); setMenuOpen(false);
   };
   const updateTabGroup = (groupId: string, title: string, color: 'grey' | 'blue' | 'red' | 'yellow' | 'green' | 'pink' | 'purple' | 'cyan') => updateProject(current => ({ ...current, config: { ...current.config, tabGroups: current.config.tabGroups.map(group => group.id === groupId ? { ...group, title, color } : group) } }));
   const removeTabGroup = (groupId: string) => updateProject(current => ({ ...current, config: { ...current.config, tabGroups: current.config.tabGroups.filter(group => group.id !== groupId), tabs: current.config.tabs.map(item => item.groupId === groupId ? { ...item, groupId: undefined } : item) } }));
@@ -1612,7 +1612,13 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           setChromeSearchOpen(false);
         }} onOpenScene={sceneId => selectScene(sceneId)} onOpenSettings={() => { setChromePage(null); setTab('browser'); }} onSetTheme={theme => updateProject(current => ({ ...current, config: { ...current.config, theme } }))} onSetDiscover={showDiscover => updateProject(current => ({ ...current, config: { ...current.config, showDiscover } }))} onSetDeviceFrame={showDeviceFrame => updateProject(current => ({ ...current, config: { ...current.config, showDeviceFrame } }))} onSetAccountInitial={accountInitial => updateProject(current => ({ ...current, config: { ...current.config, accountInitial: accountInitial || 'C' } }))} onClearData={() => { setChromeBookmarks([]); setHistoryCleared(true); setChromePage(null); setToast('Browsing data cleared in this simulation.'); }} onBookmark={saveCurrentBookmark} onToast={setToast} defaultBrowser={defaultBrowser} onSetDefaultBrowser={() => setDefaultBrowser(true)} historyCleared={historyCleared}/> : previewScene.type === 'tab-overview' ? <section className="chrome-tab-overview" aria-label="Chrome Tab Overview">
                 <div className="chrome-tab-overview-toolbar">
-                  <button type="button" className="chrome-tab-overview-new" aria-label="Create new tab" onClick={() => createBrowserTab('new-tab', undefined, false, true)}><Plus size={29}/></button>
+                  <div className="chrome-tab-overview-primary-actions">
+                    <button type="button" className="chrome-tab-overview-new" aria-label="Create new tab" onClick={() => {
+                      const activeGroupId = project.config.tabs.find(item => item.id === project.config.activeTabId)?.groupId;
+                      createBrowserTab('new-tab', activeGroupId, false, true);
+                    }}><Plus size={29}/></button>
+                    <button type="button" className="chrome-tab-overview-create-group" onClick={createTabGroup}><Plus size={15}/> New group</button>
+                  </div>
                   <div className="chrome-tab-overview-view-toggle" role="group" aria-label="Tab layout">
                     <button type="button" aria-label="Grid view" aria-pressed={tabOverviewLayout === 'grid'} className={tabOverviewLayout === 'grid' ? 'active' : ''} onClick={() => setTabOverviewLayout('grid')}><Grid2X2 size={23}/></button>
                     <button type="button" aria-label="List view" aria-pressed={tabOverviewLayout === 'list'} className={tabOverviewLayout === 'list' ? 'active' : ''} onClick={() => setTabOverviewLayout('list')}><List size={23}/></button>
@@ -1629,7 +1635,15 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                       return (item.title + ' ' + url).toLocaleLowerCase().includes(tabOverviewQuery.trim().toLocaleLowerCase());
                     });
                     return filteredTabs.length ? <section className="chrome-tab-overview-group" key={group.id}>
-                      <header><span className={'chrome-group-dot ' + group.color}/><b>{group.title}</b><small>{filteredTabs.length} tabs</small></header>
+                      <header>
+                        <span className={'chrome-group-dot ' + group.color}/>
+                        <input aria-label={'Group name ' + group.title} value={group.title} maxLength={60} onChange={event => updateTabGroup(group.id, event.target.value, group.color)}/>
+                        <select aria-label={'Group color ' + group.title} value={group.color} onChange={event => updateTabGroup(group.id, group.title, event.target.value as typeof group.color)}>
+                          <option value="grey">Grey</option><option value="blue">Blue</option><option value="red">Red</option><option value="yellow">Yellow</option><option value="green">Green</option><option value="pink">Pink</option><option value="purple">Purple</option><option value="cyan">Cyan</option>
+                        </select>
+                        <small>{filteredTabs.length} tabs</small>
+                        <button type="button" aria-label={'Remove group ' + group.title} onClick={() => removeTabGroup(group.id)}><Trash2 size={14}/></button>
+                      </header>
                       {filteredTabs.map(item => <article key={item.id} className={'chrome-tab-overview-card ' + (item.id === project.config.activeTabId ? 'active' : '')}>
                         <button type="button" className="chrome-tab-overview-open" onClick={() => activateBrowserTab(item.id)}>
                           <span className="chrome-tab-overview-card-title"><span className="chrome-tab-overview-favicon">{item.incognito ? <EyeOff size={15}/> : <Globe size={15}/>}</span><b>{item.title}</b>{item.incognito && <small>Incognito</small>}</span>
