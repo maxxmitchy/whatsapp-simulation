@@ -2510,20 +2510,21 @@ test('edits the website address and restores page scroll with back and forward n
   await expect.poll(() => viewport.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(100);
   await viewport.evaluate(element => { element.scrollTop = 320; });
 
-  await page.getByRole('button', { name: 'Edit website address' }).click();
-  const addressInput = page.locator('.website-address-edit input');
+  const addressInput = page.getByRole('textbox', { name: 'Website address' });
+  await expect(addressInput).toBeVisible();
+  await expect(addressInput).toHaveValue(/channelstv\.com/);
   await addressInput.fill('https://www.channelstv.com/stories/simulation-check');
   await addressInput.press('Enter');
 
   await expect(page.getByRole('status', { name: 'Loading website' })).toBeVisible();
-  await expect(page.locator('.website-address-chip')).toContainText('/stories/simulation-check');
+  await expect(addressInput).toHaveValue(/\/stories\/simulation-check/);
 
   await page.locator('.website-browser-navigation').getByRole('button', { name: 'Back', exact: true }).click();
-  await expect(page.locator('.website-address-chip')).toContainText('channelstv.com/');
+  await expect(addressInput).toHaveValue(/channelstv\.com\//);
   await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBeGreaterThan(250);
 
   await page.locator('.website-browser-navigation').getByRole('button', { name: 'Forward', exact: true }).click();
-  await expect(page.locator('.website-address-chip')).toContainText('/stories/simulation-check');
+  await expect(addressInput).toHaveValue(/\/stories\/simulation-check/);
 });
 
 test('exports the complete browser scene sequence as a playable WebM video', async ({ page }) => {
