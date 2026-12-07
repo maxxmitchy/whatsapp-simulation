@@ -245,7 +245,7 @@ app.post(
       }
 
       if (rendererUrl && rendererToken) {
-        let upstream: Response | undefined;
+        let upstream: Awaited<ReturnType<typeof fetch>> | undefined;
         try {
           upstream = await fetch(rendererUrl + '/convert-mp4', {
             method: 'POST',
