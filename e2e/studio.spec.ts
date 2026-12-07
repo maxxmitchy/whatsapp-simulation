@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 test('keeps Chrome search history and autocomplete fields visible below the toolbar', async ({ page }) => {
@@ -2445,3 +2446,70 @@ test('edits the website address and restores page scroll with back and forward n
   await page.locator('.website-browser-navigation').getByRole('button', { name: 'Forward', exact: true }).click();
   await expect(page.locator('.website-address-chip')).toContainText('/stories/simulation-check');
 });
+
+test('exports the complete browser scene sequence as a playable WebM video', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  const setCurrentSceneDuration = async () => {
+    const duration = page.locator('.browser-editor-panel input[type="range"]').first();
+    await expect(duration).toBeVisible();
+    await duration.evaluate(element => {
+      const input = element as HTMLInputElement;
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(input, '500');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  };
+
+  await page.getByRole('button', { name: 'Content', exact: true }).click();
+  await setCurrentSceneDuration();
+
+  await page.getByRole('button', { name: 'Scenes', exact: true }).click();
+  await page.locator('.browser-add-scene').getByRole('button', { name: 'search entry', exact: true }).click();
+  await setCurrentSceneDuration();
+  await expect(page.locator('.browser-scene-row')).toHaveCount(2);
+
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  const exportButton = page.getByRole('button', { name: 'Export full video · WebM' });
+  await expect(exportButton).toBeEnabled();
+  const downloadPromise = page.waitForEvent('download');
+  await exportButton.click();
+  const download = await downloadPromise;
+
+  expect(download.suggestedFilename()).toMatch(/-simulation-1080p\.webm$/);
+  const downloadPath = await download.path();
+  expect(downloadPath).toBeTruthy();
+  const bytes = await readFile(downloadPath!);
+  expect(bytes.length).toBeGreaterThan(1_000);
+  expect([...bytes.subarray(0, 4)]).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
+
+  const metadata = await page.evaluate(async (base64) => {
+    const binary = atob(base64);
+    const payload = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) payload[index] = binary.charCodeAt(index);
+    const url = URL.createObjectURL(new Blob([payload], { type: 'video/webm' }));
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+    video.src = url;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        video.onloadedmetadata = () => resolve();
+        video.onerror = () => reject(new Error('Exported WebM could not be decoded by the browser.'));
+      });
+      return { duration: video.duration, width: video.videoWidth, height: video.videoHeight };
+    } finally {
+      video.remove();
+      URL.revokeObjectURL(url);
+    }
+  }, bytes.toString('base64'));
+
+  expect(metadata.duration).toBeGreaterThan(0.7);
+  expect(metadata.width).toBeGreaterThan(0);
+  expect(metadata.height).toBeGreaterThan(0);
+  await expect(page.getByRole('status')).toContainText(/Full simulation video exported/);
+});
+
