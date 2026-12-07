@@ -116,6 +116,29 @@ test('provides sensible advert placements for bottom and side layouts on every c
   }
 });
 
+test('keeps imported custom regions inside the canvas when their values are invalid', () => {
+  const frame = composeFrameIntoRegion(400, 800, 1080, 1920, {
+    x: 1,
+    y: -2,
+    width: 2,
+    height: Number.NaN,
+  }, {
+    ...DEFAULT_EXPORT_COMPOSITION,
+    layoutMode: 'custom',
+    frameMode: 'screen',
+  });
+
+  expectFrameWithinCanvas(frame, 1080, 1920);
+});
+
+function expectFrameWithinCanvas(frame: { x: number; y: number; width: number; height: number }, width: number, height: number) {
+  assert.ok(frame.x >= 0);
+  assert.ok(frame.y >= 0);
+  assert.ok(frame.width > 0 && frame.height > 0);
+  assert.ok(frame.x + frame.width <= width);
+  assert.ok(frame.y + frame.height <= height);
+}
+
 test('fits main content within a custom region without cropping or distortion', () => {
   const region = { x: 0.05, y: 0.1, width: 0.8, height: 0.65 };
   const frame = composeFrameIntoRegion(412, 924, 1080, 1920, region, {
