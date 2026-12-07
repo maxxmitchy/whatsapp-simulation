@@ -119,7 +119,7 @@ export function getExportCanvasDimensions(ratio: CanvasRatio, resolution: Export
 export function getSafeAreaInsets(ratio: CanvasRatio, safeArea: ExportSafeArea): { top: number; right: number; bottom: number; left: number } | null {
   if (safeArea === 'none' || ratio !== '9:16') return null;
   if (safeArea === 'instagram-reels') return { top: 0.14, right: 0.06, bottom: 0.35, left: 0.06 };
-  return { top: 108 / 1920, right: 120 / 1080, bottom: 356 / 1920, left: 56 / 1920 };
+  return { top: 108 / 1920, right: 120 / 1080, bottom: 356 / 1920, left: 56 / 1080 };
 }
 
 export function getExportCaptureScale(
