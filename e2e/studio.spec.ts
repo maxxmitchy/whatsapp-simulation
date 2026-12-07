@@ -2417,3 +2417,31 @@ test('automatically scrolls long website scenes and pauses and resumes smoothly'
   await page.getByRole('button', { name: 'Preview' }).click();
   await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBeGreaterThan(pausedScrollTop);
 });
+
+test('edits the website address and restores page scroll with back and forward navigation', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.locator('.browser-add-scene').getByRole('button', { name: 'website', exact: true }).click();
+  const viewport = page.locator('.chrome-screen.website-scrollable');
+  await expect(viewport).toBeVisible();
+  await expect.poll(() => viewport.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(100);
+  await viewport.evaluate(element => { element.scrollTop = 320; });
+
+  await page.getByRole('button', { name: 'Edit website address' }).click();
+  const addressInput = page.getByRole('textbox', { name: 'Website address' });
+  await addressInput.fill('https://www.channelstv.com/stories/simulation-check');
+  await addressInput.press('Enter');
+
+  await expect(page.getByRole('status', { name: 'Loading website' })).toBeVisible();
+  await expect(page.locator('.website-address-chip')).toContainText('/stories/simulation-check');
+
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.locator('.website-address-chip')).toContainText('channelstv.com/');
+  await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBeGreaterThan(250);
+
+  await page.getByRole('button', { name: 'Forward' }).click();
+  await expect(page.locator('.website-address-chip')).toContainText('/stories/simulation-check');
+});
