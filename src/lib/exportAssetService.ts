@@ -4,7 +4,9 @@ import {
   deleteLocalExportAsset,
   getLocalExportAsset,
   saveLocalExportAsset,
+  pruneLocalExportAssets,
 } from './exportAssetDatabase';
+import { collectLocalExportAssetReferences, collectLocalExportAssetSources } from './exportAssetReferences';
 import type { ExportAdvertAssetReference } from './exportProjectSettings';
 
 export type ResolvedExportAdvertAsset = {
@@ -137,4 +139,23 @@ export async function removeLocalExportAdvert(reference: ExportAdvertAssetRefere
   } else if (reference?.storage.localAssetId) {
     await deleteLocalExportAsset(reference.storage.localAssetId);
   }
+}
+
+
+/**
+ * Remove local advert Blobs only after every persisted project store can be
+ * read and none of them references the asset. A damaged project record causes
+ * cleanup to fail closed so an advert is never deleted merely because its
+ * metadata could not be parsed.
+ */
+export async function pruneUnusedWorkspaceExportAssets(): Promise<number> {
+  if (typeof window === 'undefined' || typeof indexedDB === 'undefined') return 0;
+  let collection;
+  try {
+    collection = collectLocalExportAssetReferences(collectLocalExportAssetSources(window.localStorage));
+  } catch {
+    return 0;
+  }
+  if (!collection.safeToPrune) return 0;
+  return pruneLocalExportAssets(collection.assetIds);
 }
