@@ -1225,9 +1225,11 @@ test('plays a real local background video and includes decoded video frames in G
   await expect(page.locator('.gif-export-result img')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/Animated GIF ready/)).toBeVisible();
   await page.getByRole('tab', { name: 'Export' }).click();
+  const webmDownloadPromise = page.waitForEvent('download', { timeout: 60_000 });
   await page.getByRole('button', { name: 'Export WebM' }).click();
-  await expect(page.locator('.video-export-result video')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText(/WebM export ready/)).toBeVisible();
+  const webmDownload = await webmDownloadPromise;
+  expect(webmDownload.suggestedFilename()).toMatch(/background-video-export-simulation-1080p\.webm$/);
+  await expect(page.getByText(/Full simulation video exported/)).toBeVisible({ timeout: 10_000 });
   await page.getByRole('button', { name: /Asset library/ }).click();
   await page.getByRole('button', { name: 'Videos', exact: true }).click();
   const backgroundAsset = page.locator('.asset-card').filter({ hasText: 'Background video' });
