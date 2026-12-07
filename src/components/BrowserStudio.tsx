@@ -248,7 +248,11 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const [chromeSearchOpen, setChromeSearchOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [playing, setPlaying] = useState(false);
-  const [sceneProgress, setSceneProgress] = useState(0);
+  const [sceneProgress, setSceneProgress] = useState(() => {
+    const value = Number(new URLSearchParams(window.location.search).get('progress') ?? 0);
+    return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
+  });
+  const renderMode = new URLSearchParams(window.location.search).get('render') === '1';
   const [showSaved, setShowSaved] = useState(false);
   const [toast, setToast] = useState('');
   const [advertAssetPreview, setAdvertAssetPreview] = useState<ExportAdvertAsset | null>(null);
@@ -298,7 +302,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       let merged = saved.projects.length ? saved.projects : [createDefaultBrowserProject(uid())];
       if (saved.skipped) setToast('Some invalid browser projects were skipped.');
       try {
-        const session = await restoreFirebaseSession();
+        const session = renderMode ? null : await restoreFirebaseSession();
         if (cancelled) return;
         if (session) {
           setFirebaseSession(session);
@@ -341,6 +345,19 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     void initialise();
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    if (!renderMode) return;
+    window.__CONVERSATION_STUDIO_SET_RENDER_FRAME__ = (sceneId: string, progress: number) => {
+      setPlaying(false);
+      setActiveSceneId(sceneId);
+      setSceneProgress(Math.max(0, Math.min(100, progress)));
+      setChromeSearchOpen(false);
+      setMenuOpen(false);
+      setTabSwitcherOpen(false);
+    };
+    return () => { delete window.__CONVERSATION_STUDIO_SET_RENDER_FRAME__; };
+  }, [renderMode]);
 
   // Re-entering Google Search Studio from the workspace navigation should
   // return to the scene list, even when the currently loaded project was last
@@ -1855,7 +1872,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     && (playing || sceneProgress > 0)
     && liveAutocompleteQuery.length < previewContent.query.length;
 
-  return <section className="browser-studio">
+  return <section className={renderMode ? 'browser-studio browser-studio-render-surface' : 'browser-studio'} data-render-surface={renderMode ? 'true' : undefined}>
     <header className="browser-studio-header">
       <div className="browser-studio-title">
         <button className="browser-icon-button" aria-label="Show saved browser simulations" onClick={() => setShowSaved(value => !value)}><ArrowLeft size={17}/></button>
