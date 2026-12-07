@@ -83,9 +83,25 @@ export async function resolveExportAdvertFile(
   if (!reference) return null;
 
   if (reference.storage.type === 'cloud') {
-    if (!session) throw new Error('Sign in to restore this cloud advert.');
-    const url = await getR2DownloadUrl(reference.storage.objectKey, session);
-    return { url, kind: reference.kind, name: reference.name, objectUrl: false };
+    if (session) {
+      try {
+        const url = await getR2DownloadUrl(reference.storage.objectKey, session);
+        return { url, kind: reference.kind, name: reference.name, objectUrl: false };
+      } catch (error) {
+        if (!reference.storage.localAssetId) throw error;
+      }
+    } else if (!reference.storage.localAssetId) {
+      throw new Error('Sign in to restore this cloud advert.');
+    }
+
+    if (reference.storage.localAssetId) {
+      const record = await getLocalExportAsset(reference.storage.localAssetId);
+      if (record && record.size === reference.size && record.mimeType === reference.mimeType) {
+        const url = URL.createObjectURL(record.blob);
+        return { url, kind: reference.kind, name: reference.name, objectUrl: true };
+      }
+    }
+    throw new Error('This cloud advert is temporarily unavailable, and no local fallback copy exists. Reconnect or upload it again.');
   }
 
   const record = await getLocalExportAsset(reference.storage.assetId);
@@ -112,11 +128,13 @@ export async function migrateLocalExportAdvertToCloud(
     lastModified: Date.now(),
   });
   const objectKey = await uploadMediaToR2(file, session);
-  return { ...reference, storage: { type: 'cloud', objectKey } };
+  return { ...reference, storage: { type: 'cloud', objectKey, localAssetId: reference.storage.assetId } };
 }
 
 export async function removeLocalExportAdvert(reference: ExportAdvertAssetReference | null | undefined): Promise<void> {
   if (reference?.storage.type === 'local') {
     await deleteLocalExportAsset(reference.storage.assetId);
+  } else if (reference?.storage.localAssetId) {
+    await deleteLocalExportAsset(reference.storage.localAssetId);
   }
 }
