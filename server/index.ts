@@ -96,7 +96,7 @@ app.post('/api/exports/browser-video', requireFirebaseUser, express.json({ limit
   if (!project.success) { res.status(400).json({ error: 'INVALID_BROWSER_PROJECT', message: 'The browser project could not be validated for rendering.' }); return; }
   const ratio = req.body?.ratio;
   const resolution = req.body?.resolution;
-  if (!['9:16', '1:1', '16:9'].includes(ratio) || !['1080p', '1440p', '4k'].includes(resolution)) {
+  if (!['9:16', '9:20', '1:1', '16:9'].includes(ratio) || !['1080p', '1440p', '4k'].includes(resolution)) {
     res.status(400).json({ error: 'INVALID_RENDER_SETTINGS' }); return;
   }
   let allowed = false;
