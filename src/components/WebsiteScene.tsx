@@ -214,7 +214,11 @@ function safeColor(value: string, fallback: string): string {
 }
 
 function PlaceholderImage({ label }: { label: string }) {
-  return <div className="website-image-placeholder"><Globe size={24}/><span>{label}</span></div>;
+  const initial = label.trim().charAt(0).toLocaleUpperCase() || '•';
+  return <div className="website-image-placeholder" role="img" aria-label={label + ' image not supplied'}>
+    <span className="website-image-placeholder-mark" aria-hidden="true">{initial}</span>
+    <span>{label}</span>
+  </div>;
 }
 
 function WebsiteImage({ value, resolveImageSource, label, className = '' }: {
