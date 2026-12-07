@@ -37,8 +37,9 @@ test('uses the selected mobile model viewport in both conversation and Chrome pr
   await expect.poll(() => phone.evaluate(element => element.clientWidth)).toBe(440);
   await expect.poll(() => phone.evaluate(element => element.clientHeight)).toBe(956);
 
+  await page.getByRole('button', { name: 'Projects', exact: true }).click();
   await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
-  await page.getByRole('tab', { name: 'Browser', exact: true }).click();
+  await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Browser', exact: true }).click();
   const browserDeviceSelect = page.getByRole('combobox', { name: 'Mobile device model' });
   await browserDeviceSelect.selectOption('iphone-16-pro-max');
   const browserScreen = page.locator('.chrome-screen');
