@@ -55,6 +55,22 @@ test('accepts valid local and cloud advert references', () => {
   }).success, true);
 });
 
+test('requires a durable storage reference for every advert asset', () => {
+  const asset = {
+    id: 'c6f52e74-339a-4306-b605-f4bc9cd30e92',
+    name: 'campaign.png',
+    kind: 'image' as const,
+    mimeType: 'image/png' as const,
+    size: 1024,
+  };
+
+  assert.equal(exportAdvertAssetReferenceSchema.safeParse(asset).success, false);
+  assert.equal(exportAdvertAssetReferenceSchema.safeParse({
+    ...asset,
+    storage: { type: 'local', assetId: '1dfb4d75-728e-465b-80f8-8f38c94475c9' },
+  }).success, true);
+});
+
 test('rejects references with mismatched media types, invalid owners or excessive sizes', () => {
   const base = {
     id: 'c6f52e74-339a-4306-b605-f4bc9cd30e92',
