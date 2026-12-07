@@ -371,6 +371,7 @@ function drawAdvertCopy(
   context.textBaseline = 'top';
 
   let cursorY = panelY + padding;
+  if (headline) context.font = `700 ${headlineSize}px Arial, sans-serif`;
   const headlineLines = headline ? wrapAdvertText(context, headline, availableWidth, 2) : [];
   if (headlineLines.length) {
     context.font = `700 ${headlineSize}px Arial, sans-serif`;
