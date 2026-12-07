@@ -75,7 +75,7 @@ test('exports Browser Studio scenes as high-resolution JPEG with safe-area guida
   await page.getByLabel('Still image format').selectOption('jpeg');
   await page.getByLabel('JPEG quality').fill('85');
   await page.getByLabel('Social safe area').selectOption('instagram-reels');
-  await expect(page.getByText('2,560 × 1,440 pixels')).toHaveCount(0);
+  await expect(page.getByText('1,440 × 2,560 pixels')).toBeVisible();
   await expect(page.locator('.export-compose-safe-area')).toBeVisible();
 
   const downloadPromise = page.waitForEvent('download');
