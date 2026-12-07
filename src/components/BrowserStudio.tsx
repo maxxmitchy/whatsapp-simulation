@@ -42,58 +42,6 @@ type EditorTab = 'scenes' | 'content' | 'browser' | 'appearance' | 'export';
 
 const uid = () => crypto.randomUUID();
 
-/**
- * html2canvas does not consistently paint native input text at the same
- * baseline as Chromium, especially when the field is vertically centered in
- * a rounded search pill. Replace text inputs in the cloned capture document
- * with styled spans so the exported raster uses normal browser text layout.
- * The live preview DOM is never changed.
- */
-function replaceTextInputsInCanvasClone(source: HTMLElement, clone: HTMLElement): void {
-  const selector = 'input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"])';
-  const sourceInputs = Array.from(source.querySelectorAll<HTMLInputElement>(selector));
-  const clonedInputs = Array.from(clone.querySelectorAll<HTMLInputElement>(selector));
-
-  sourceInputs.forEach((sourceInput, index) => {
-    const clonedInput = clonedInputs[index];
-    if (!clonedInput) return;
-
-    const inputStyle = window.getComputedStyle(sourceInput);
-    const placeholderStyle = window.getComputedStyle(sourceInput, '::placeholder');
-    const text = sourceInput.value || sourceInput.placeholder || '';
-    const replacement = clone.ownerDocument.createElement('span');
-    replacement.className = 'canvas-capture-input-text';
-    replacement.textContent = text;
-    replacement.setAttribute('aria-hidden', 'true');
-
-    const copiedProperties = [
-      'box-sizing', 'width', 'min-width', 'max-width', 'height', 'min-height', 'max-height',
-      'flex', 'flex-grow', 'flex-shrink', 'flex-basis', 'align-self',
-      'margin', 'padding', 'border', 'border-radius',
-      'font-family', 'font-size', 'font-weight', 'font-style', 'font-variant',
-      'letter-spacing', 'text-align', 'text-transform', 'text-indent',
-      'background-color', 'color', 'opacity',
-    ];
-    for (const property of copiedProperties) {
-      const value = inputStyle.getPropertyValue(property);
-      if (value) replacement.style.setProperty(property, value);
-    }
-
-    replacement.style.display = 'flex';
-    replacement.style.alignItems = 'center';
-    replacement.style.lineHeight = inputStyle.lineHeight === 'normal' ? '1.35' : inputStyle.lineHeight;
-    replacement.style.whiteSpace = 'nowrap';
-    replacement.style.overflow = 'hidden';
-    replacement.style.textOverflow = 'clip';
-    replacement.style.minWidth = '0';
-    replacement.style.color = sourceInput.value
-      ? inputStyle.color
-      : (placeholderStyle.color || inputStyle.color);
-
-    clonedInput.replaceWith(replacement);
-  });
-}
-
 const chromeMenuItems = [
   ['new-tab', 'New tab'], ['incognito', 'New Incognito tab'], ['tab-group', 'Add tab to new group'],
   ['history', 'History'], ['clear', 'Delete browsing data'], ['downloads', 'Downloads'],
