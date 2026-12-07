@@ -1880,24 +1880,6 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const isDark = project?.config.theme === 'dark';
   const sortedScenes = useMemo(() => project?.scenes ?? [], [project?.scenes]);
 
-
-  if (!project || !scene) return <section className="browser-studio"><div className="browser-studio-empty">Preparing browser studio…</div></section>;
-
-  const previewScene = scene.type === 'browser-menu' && scene.menuBackgroundSceneId
-    ? project.scenes.find(item => item.id === scene.menuBackgroundSceneId) ?? scene
-    : scene.type === 'tab-overview' && scene.tabOverviewSourceSceneId
-      ? project.scenes.find(item => item.id === scene.tabOverviewSourceSceneId) ?? scene
-      : scene;
-  const previewContent = previewScene.content;
-  const liveAutocompleteQuery = previewContent.type === 'live-search-autocomplete'
-    ? (playing || sceneProgress > 0
-      ? getTypewriterVisibleText(previewContent.query, (sceneProgress / 100) * previewScene.durationMs)
-      : previewContent.query)
-    : '';
-  const showLiveAutocompleteCaret = previewContent.type === 'live-search-autocomplete'
-    && (playing || sceneProgress > 0)
-    && liveAutocompleteQuery.length < previewContent.query.length;
-
   useEffect(() => {
     if (!renderMode) return;
     window.__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__ = async screenshotBase64 => {
@@ -1921,6 +1903,23 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     };
     return () => { delete window.__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__; };
   }, [renderMode, exportSettings]);
+
+  if (!project || !scene) return <section className="browser-studio"><div className="browser-studio-empty">Preparing browser studio…</div></section>;
+
+  const previewScene = scene.type === 'browser-menu' && scene.menuBackgroundSceneId
+    ? project.scenes.find(item => item.id === scene.menuBackgroundSceneId) ?? scene
+    : scene.type === 'tab-overview' && scene.tabOverviewSourceSceneId
+      ? project.scenes.find(item => item.id === scene.tabOverviewSourceSceneId) ?? scene
+      : scene;
+  const previewContent = previewScene.content;
+  const liveAutocompleteQuery = previewContent.type === 'live-search-autocomplete'
+    ? (playing || sceneProgress > 0
+      ? getTypewriterVisibleText(previewContent.query, (sceneProgress / 100) * previewScene.durationMs)
+      : previewContent.query)
+    : '';
+  const showLiveAutocompleteCaret = previewContent.type === 'live-search-autocomplete'
+    && (playing || sceneProgress > 0)
+    && liveAutocompleteQuery.length < previewContent.query.length;
 
   return <section className={renderMode ? 'browser-studio browser-studio-render-surface' : 'browser-studio'} data-render-surface={renderMode ? 'true' : undefined}>
     <header className="browser-studio-header">
