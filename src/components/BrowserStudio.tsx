@@ -1658,13 +1658,17 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         throw new Error('The browser preview is not ready for video capture.');
       }
 
-      const captureScale = getExportCaptureScale(
+      // Capture the browser at a practical device-pixel density, then let the
+      // composition canvas scale it to the requested output resolution. Rendering
+      // every DOM frame at 4K made html2canvas take hundreds of milliseconds per
+      // frame, which produced 1–2 FPS recordings despite a 15 FPS stream.
+      const captureScale = Math.min(2.25, getExportCaptureScale(
         target.offsetWidth,
         target.offsetHeight,
         dimensions.width,
         dimensions.height,
         exportSettings.composition,
-      );
+      ));
       const { default: html2canvas } = await import('html2canvas');
       // When supported, request a video frame only after a fresh DOM render has
       // been composed. Automatic canvas sampling can otherwise record the same
@@ -1685,10 +1689,10 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           // real simulated device viewport so mobile breakpoints stay active.
           windowWidth: captureViewport.width,
           windowHeight: captureViewport.height,
-          // Use Chromium's native SVG foreignObject renderer for the cloned subtree.
-          // This preserves modern CSS colour functions, font shaping, word spacing
-          // and native input baselines instead of reimplementing them in html2canvas.
-          foreignObjectRendering: true,
+          // Keep html2canvas on its normal DOM renderer. Its foreignObject mode
+          // can return a mostly blank raster for this transformed device-frame
+          // subtree in Chromium; the advert is composed separately and can make
+          // that failure look like a successful export.
           scrollX: 0,
           scrollY: 0,
         });
