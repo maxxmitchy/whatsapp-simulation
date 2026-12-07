@@ -34,7 +34,12 @@ export function sanitizeSvg(bytes: Uint8Array): Uint8Array {
       if (level === 'error' || level === 'fatalError') parseError = true;
     },
   });
-  const document = parser.parseFromString(source, 'image/svg+xml');
+  let document;
+  try {
+    document = parser.parseFromString(source, 'image/svg+xml');
+  } catch {
+    throw new Error('INVALID_SVG');
+  }
   const root = document.documentElement;
   if (parseError || !root || root.localName !== 'svg' || root.namespaceURI !== SVG_NAMESPACE || document.doctype) {
     throw new Error('INVALID_SVG');
@@ -69,7 +74,7 @@ export function sanitizeSvg(bytes: Uint8Array): Uint8Array {
         if (!value.startsWith('#') || value.length < 2) element.removeAttributeNode(attribute);
         continue;
       }
-      if (name === 'fill' || name === 'stroke' || name === 'stop-color') {
+      if (name === 'fill' || name === 'stroke' || name === 'stop-color' || name === 'clip-path' || name === 'mask') {
         if (!SAFE_COLOR.test(value)) element.removeAttributeNode(attribute);
         continue;
       }
