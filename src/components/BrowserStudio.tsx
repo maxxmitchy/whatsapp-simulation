@@ -237,7 +237,6 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const [activeSceneId, setActiveSceneId] = useState(() => new URLSearchParams(window.location.search).get('scene') || '');
   const [pageHistory, setPageHistory] = useState<{ tabId: string; sceneIds: string[]; index: number }>({ tabId: '', sceneIds: [], index: -1 });
   const [pageReloadKey, setPageReloadKey] = useState(0);
-  const [addressEditing, setAddressEditing] = useState(false);
   const [addressDraft, setAddressDraft] = useState('');
   const [websiteLoading, setWebsiteLoading] = useState(false);
   const [draggedSceneId, setDraggedSceneId] = useState<string | null>(null);
@@ -2229,36 +2228,27 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                     <button type="button" aria-label="Forward" disabled={pageHistory.tabId !== project.config.activeTabId || pageHistory.index >= pageHistory.sceneIds.length - 1} onClick={() => navigatePageHistory(1)}><ArrowRight size={15}/></button>
                     <button type="button" aria-label="Reload" onClick={reloadWebsitePage}><RotateCw size={14}/></button>
                   </div>
-                  {addressEditing ? <form className="website-address-edit" onSubmit={event => {
+                  <form className="website-address-edit" onSubmit={event => {
                     event.preventDefault();
-                    const address = addressDraft.trim();
-                    setAddressEditing(false);
+                    const address = (addressDraft || previewContent.url || '').trim();
                     if (address) navigateWebsite(address, '');
+                    setAddressDraft('');
                   }}>
                     <Globe size={13}/>
                     <input
                       aria-label="Website address"
-                      autoFocus
-                      value={addressDraft}
+                      value={addressDraft || previewContent.url || ''}
                       placeholder="Search or enter web address"
                       onChange={event => setAddressDraft(event.target.value)}
                       onKeyDown={event => {
                         if (event.key === 'Escape') {
                           event.preventDefault();
-                          setAddressEditing(false);
+                          setAddressDraft('');
+                          event.currentTarget.blur();
                         }
                       }}
                     />
-                    <button type="submit" aria-label="Go to website"><ArrowRight size={15}/></button>
-                  </form> : <button
-                    type="button"
-                    className="chrome-address-chip website-address-chip"
-                    aria-label="Edit website address"
-                    onClick={() => {
-                      setAddressDraft(previewContent.url || '');
-                      setAddressEditing(true);
-                    }}
-                  ><Globe size={13}/><span>{previewContent.url || 'example.com'}</span></button>}
+                  </form>
                 </> : previewScene.type === 'image-preview' && previewContent?.type === 'image-preview' ? <>
                   <div className="chrome-address-chip"><Globe size={13}/><span>google.com/search?tbm=isch&amp;q={previewContent.query}</span></div>
                   <button aria-label="New tab" onClick={()=>createBrowserTab('new-tab')}><Plus size={20}/></button>
