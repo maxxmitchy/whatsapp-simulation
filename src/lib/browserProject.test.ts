@@ -146,9 +146,10 @@ test('rejects invalid website section colours', () => {
     ...createDefaultWebsiteContent('news-article'),
     template: 'unknown-template',
   };
+  const baseProject = createDefaultBrowserProject('unknown-website-template');
   const invalidTemplateProject = {
-    ...createDefaultBrowserProject('unknown-website-template'),
-    scenes: [{
+    ...baseProject,
+    scenes: [...baseProject.scenes, {
       id: 'unknown-template-page',
       type: 'website',
       title: 'Unknown template',
