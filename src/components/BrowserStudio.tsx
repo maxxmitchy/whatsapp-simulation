@@ -1322,8 +1322,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
 
         <div className="browser-preview-area">
           <div className="browser-preview-toolbar"><span>LIVE PREVIEW</span><span>{project.config.device === 'mobile' ? `${getMobilePreviewPreset(project.config.previewSize).label} · ${getMobilePreviewPreset(project.config.previewSize).viewportWidth} × ${getMobilePreviewPreset(project.config.previewSize).viewportHeight} CSS px` : 'Desktop · 16:9'}</span></div>
-          <DeviceViewportFrame enabled={project.config.device === 'mobile'} previewSize={project.config.previewSize} frameInset={16}>
-            <div className={project.config.device === 'mobile' ? 'browser-device-frame mobile' : 'browser-device-frame desktop'} style={project.config.device === 'mobile' ? { width: getMobilePreviewPreset(project.config.previewSize).viewportWidth + 16, height: getMobilePreviewPreset(project.config.previewSize).viewportHeight + 16 } : undefined}>
+          <DeviceViewportFrame enabled={project.config.device === 'mobile'} previewSize={project.config.previewSize} frameInset={project.config.showDeviceFrame ? 16 : 0}>
+            <div className={`browser-device-frame ${project.config.device === 'mobile' ? 'mobile' : 'desktop'} ${project.config.showDeviceFrame ? '' : 'no-frame'}`} style={project.config.device === 'mobile' ? { width: getMobilePreviewPreset(project.config.previewSize).viewportWidth + (project.config.showDeviceFrame ? 16 : 0), height: getMobilePreviewPreset(project.config.previewSize).viewportHeight + (project.config.showDeviceFrame ? 16 : 0) } : undefined}>
             <div className={isDark ? 'chrome-screen dark' : 'chrome-screen'} style={project.config.device === 'mobile' ? { width: getMobilePreviewPreset(project.config.previewSize).viewportWidth, height: getMobilePreviewPreset(project.config.previewSize).viewportHeight, minHeight: 0, maxHeight: 'none' } : undefined} ref={previewScrollContainerRef}
               onPointerDown={event => {
                 // Native wheel and touch scrolling remain untouched. This handler only adds
