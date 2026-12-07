@@ -768,3 +768,77 @@
 @media (prefers-reduced-motion: reduce) {
   .chrome-typewriter-caret { animation: none; }
 }
+
+/* Website navigation: an editable omnibox and a brief, indeterminate load bar. */
+.chrome-topbar .website-address-chip {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+  cursor: text;
+  font: inherit;
+}
+.website-address-edit {
+  min-width: 0;
+  height: 34px;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 9px;
+  border: 1px solid #8ab4f8;
+  border-radius: 18px;
+  background: #fff;
+  color: #5f6368;
+  box-shadow: 0 0 0 2px #1a73e81a;
+}
+.website-address-edit > svg { flex: 0 0 auto; }
+.website-address-edit input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #202124;
+  font: inherit;
+  font-size: 10px;
+}
+.website-address-edit button {
+  flex: 0 0 auto;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: #1a73e8;
+  display: grid;
+  place-items: center;
+}
+.chrome-screen.dark .website-address-edit {
+  background: #303134;
+  border-color: #8ab4f8;
+  color: #bdc1c6;
+}
+.chrome-screen.dark .website-address-edit input { color: #e8eaed; }
+
+.chrome-website-loading {
+  position: sticky;
+  top: 54px;
+  z-index: 12;
+  height: 2px;
+  margin-bottom: -2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.chrome-website-loading span {
+  display: block;
+  width: 34%;
+  height: 100%;
+  background: #1a73e8;
+  animation: chrome-website-loading 560ms cubic-bezier(.35, 0, .25, 1) forwards;
+}
+@keyframes chrome-website-loading {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(310%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chrome-website-loading span { animation-duration: 1ms; }
+}
