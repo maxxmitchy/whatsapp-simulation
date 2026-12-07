@@ -69,7 +69,7 @@ export const WebsiteSectionTypeSchema = z.enum([
   'featured-image', 'article-body', 'headline-list', 'latest-news', 'pharmacy-list',
   'price-comparison', 'drug-facts', 'callout', 'services', 'feature-grid', 'pricing',
   'testimonials', 'faq', 'stats', 'about', 'contact', 'author', 'related-articles',
-  'product-detail', 'reviews', 'footer',
+  'product-detail', 'reviews', 'tabs', 'footer',
 ]);
 
 const websiteItemSchema = z.object({
