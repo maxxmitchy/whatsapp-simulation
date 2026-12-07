@@ -210,7 +210,7 @@ export function ExportCompositionControls({
       </div>
     </div>
 
-    {multiRegion && <>
+    
       <div className="export-advert-editor">
         <div className="export-advert-editor-heading">
           <b>ADVERT MEDIA</b>
@@ -262,6 +262,7 @@ export function ExportCompositionControls({
         </label>
       </div>
 
+    {multiRegion && <>
       <RegionEditor
         label="Main content region"
         region={settings.mainRegion}
