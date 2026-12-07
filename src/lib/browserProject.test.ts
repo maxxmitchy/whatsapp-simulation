@@ -239,6 +239,14 @@ test('validates an individual Google Images preview scene and its return destina
       : item),
   };
   assert.equal(BrowserProjectSchema.safeParse(invalid).success, false);
+
+  const unrelatedOrigin = {
+    ...project,
+    scenes: project.scenes.map(item => item.id === 'image-preview-1' && item.content.type === 'image-preview'
+      ? { ...item, content: { ...item.content, originSceneId: 'scene-new-tab' } }
+      : item),
+  };
+  assert.equal(BrowserProjectSchema.safeParse(unrelatedOrigin).success, false);
 });
 
 test('persists uploaded image data in configurable SERP image modules', () => {
