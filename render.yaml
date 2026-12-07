@@ -30,6 +30,14 @@ services:
         sync: false
       - key: APP_PUBLIC_URL
         sync: false
+      # Optional private renderer. Configure both values together only after
+      # a separate, adequately sized renderer service has been provisioned.
+      - key: CHROMIUM_RENDERER_URL
+        sync: false
+      - key: CHROMIUM_RENDERER_TOKEN
+        sync: false
+      - key: VITE_CHROMIUM_RENDERER_ENABLED
+        value: "false"
       - key: R2_ACCOUNT_ID
         sync: false
       - key: R2_BUCKET_NAME
