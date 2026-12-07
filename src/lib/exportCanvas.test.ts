@@ -27,6 +27,13 @@ test('calculates a higher source capture scale for high-resolution output', () =
   assert.ok(fourK <= 6);
 });
 
+test('captures phone-native canvases at the same tighter margin used for composition', () => {
+  const socialScale = getExportCaptureScale(428, 940, 1080, 1920);
+  const phoneNativeScale = getExportCaptureScale(428, 940, 1080, 2400);
+  assert.ok(phoneNativeScale > socialScale);
+  assert.ok(phoneNativeScale <= 6);
+});
+
 test('provides platform safe-area guidance only for portrait social canvases', () => {
   assert.equal(getSafeAreaInsets('9:16', 'none'), null);
   assert.equal(getSafeAreaInsets('1:1', 'instagram-reels'), null);
