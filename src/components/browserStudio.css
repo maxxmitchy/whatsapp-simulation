@@ -395,7 +395,7 @@
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
-  touch-action: pan-y;
+  touch-action: pan-x pan-y;
   scroll-behavior: auto;
   cursor: grab;
 }
@@ -440,7 +440,7 @@
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
-  touch-action: pan-y;
+  touch-action: pan-x pan-y;
 }
 
 .chrome-image-preview {
@@ -449,12 +449,12 @@
 
 .chrome-result-categories {
   overscroll-behavior-x: contain;
-  touch-action: pan-x;
+  touch-action: pan-x pan-y;
 }
 
 .chrome-image-product-carousel {
   overscroll-behavior-x: contain;
-  touch-action: pan-x;
+  touch-action: pan-x pan-y;
 }
 
 /* Match Google's organic result layout: title first, then text and a right-aligned thumbnail. */
@@ -510,6 +510,5 @@
 @media (max-width: 650px) {
   .browser-device-frame {
     max-width: 100%;
-    touch-action: pan-y;
   }
 }
