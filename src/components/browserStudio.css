@@ -616,3 +616,21 @@
 
 .browser-device-frame.no-frame { padding: 0; background: transparent; border-radius: 0; box-shadow: none; }
 .browser-device-frame.no-frame .chrome-screen { border-radius: 0; }
+
+
+.export-compose-safe-area {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  place-items: start center;
+  border: 1.5px dashed #82d6a9;
+  background: #31b77910;
+  pointer-events: none;
+  color: #168356;
+  font-size: clamp(5px, .8vw, 8px);
+  font-weight: 800;
+  letter-spacing: .3px;
+  text-align: center;
+  overflow: hidden;
+}
+.export-compose-safe-area span { margin-top: 4px; padding: 2px 4px; border-radius: 3px; background: #f3fff8de; }
