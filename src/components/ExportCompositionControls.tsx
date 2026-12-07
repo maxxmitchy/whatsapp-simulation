@@ -230,6 +230,7 @@ export function ExportCompositionControls({
           />
           <span>{advertUploadBusy ? 'Saving advert…' : advertAsset ? 'Replace advert media' : 'Choose advert image or video'}</span>
         </label>
+        {advertAsset && <div className="export-advert-upload-preview">{previewMedia('export-advert-upload-preview-media')}<div><b>{advertAsset.kind === 'video' ? 'Video advert' : 'Image advert'}</b><small>{advertAsset.name}</small></div></div>}
         {advertAsset && <div className="export-advert-selected">
           <span>{advertAsset.kind === 'video' ? 'VIDEO' : 'IMAGE'} · {advertAsset.name}</span>
           <button type="button" disabled={advertUploadBusy} onClick={() => onAdvertAssetChange(null)}>Remove</button>
