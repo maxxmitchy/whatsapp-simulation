@@ -725,16 +725,17 @@ export default function App() {
         try {
           const { migrateLocalExportAdvertToCloud } = await import('./lib/exportAssetService');
           const migrated = await migrateLocalExportAdvertToCloud(reference, firebaseSession);
-          const nextProject = {
-            ...project,
-            exportSettings: mergeExportProjectSettings(project.exportSettings, { advertAsset: migrated }),
-            updatedAt: new Date().toISOString(),
-          };
-          await saveCloudProject(firebaseSession, nextProject);
           if (cancelled) return;
+          // Update the live project state first. The normal debounced cloud-save
+          // effect persists this exact current revision; writing the captured
+          // project snapshot here could overwrite edits made during the upload.
           setProjects(current => current.map(item => item.id === project.id
             && item.exportSettings.advertAsset?.id === reference.id
-            ? nextProject
+            ? {
+              ...item,
+              exportSettings: mergeExportProjectSettings(item.exportSettings, { advertAsset: migrated }),
+              updatedAt: new Date().toISOString(),
+            }
             : item));
           notify('A local advert was migrated to your private cloud media library.');
         } catch (error) {
