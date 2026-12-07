@@ -1200,7 +1200,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 if (!target) return;
                 if (target.closest('button,a,input,textarea,select,summary,[role="button"],.chrome-image-product-carousel,.chrome-result-categories')) return;
 
-                const nestedScroller = target.closest<HTMLElement>('.chrome-image-search,.chrome-image-preview,.chrome-menu-overlay');
+                const nestedScroller = target.closest('.chrome-image-search,.chrome-image-preview,.chrome-menu-overlay') as HTMLElement | null;
                 const scroller = nestedScroller ?? event.currentTarget;
                 if (scroller.scrollHeight <= scroller.clientHeight) return;
 
