@@ -7,6 +7,7 @@ import {
   createDefaultBrowserProject,
   parseBrowserProjects,
   mergeBrowserProjects,
+  getMatchingAutocompleteSuggestions,
 } from './browserProject';
 
 test('creates a valid Chrome mobile new-tab project', () => {
@@ -586,4 +587,23 @@ test('persists the default Chrome tab and validates tab group references', () =>
   assert.equal(BrowserProjectSchema.safeParse(invalid).success, false);
   const valid = { ...project, config: { ...project.config, tabGroups: [{ id: 'group-1', title: 'Research', color: 'blue' as const }], tabs: [{ ...project.config.tabs[0], groupId: 'group-1' }] } };
   assert.equal(BrowserProjectSchema.safeParse(valid).success, true);
+});
+
+
+test('combines scene and browser-wide autocomplete suggestions and filters them by query', () => {
+  assert.deepEqual(
+    getMatchingAutocompleteSuggestions(
+      ['weather today', 'Weather today', 'latest technology news', '   '],
+      ['weather forecast', 'population of South Korea', 'latest technology news'],
+      'WEATHER',
+    ),
+    ['weather today', 'weather forecast'],
+  );
+});
+
+test('shows all configured autocomplete suggestions when the query is empty', () => {
+  assert.deepEqual(
+    getMatchingAutocompleteSuggestions(['first suggestion'], ['second suggestion'], ''),
+    ['first suggestion', 'second suggestion'],
+  );
 });
