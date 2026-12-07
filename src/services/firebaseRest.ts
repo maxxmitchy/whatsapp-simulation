@@ -1,3 +1,4 @@
+import { exportProjectSettingsSchema, DEFAULT_EXPORT_PROJECT_SETTINGS } from '../lib/exportProjectSettings';
 import type { ChatState } from '../types';
 import { apiUrl } from './apiUrl';
 
@@ -23,6 +24,7 @@ export type CloudProject = {
   id: string;
   title: string;
   state: ChatState;
+  exportSettings: import('../lib/exportProjectSettings').ExportProjectSettings;
   updatedAt: string;
 };
 
@@ -181,6 +183,9 @@ export async function listCloudProjects(session: FirebaseSession): Promise<Cloud
         id,
         title: fields.title?.stringValue ?? 'Untitled conversation',
         state: parsed.data,
+        exportSettings: exportProjectSettingsSchema.catch(DEFAULT_EXPORT_PROJECT_SETTINGS).parse(
+          fields.exportSettingsJson?.stringValue ? JSON.parse(fields.exportSettingsJson.stringValue) : {},
+        ),
         updatedAt: fields.updatedAt?.timestampValue ?? new Date().toISOString(),
       }];
     } catch {
@@ -230,6 +235,7 @@ async function writeCloudProject(session: FirebaseSession, project: CloudProject
   }
   const assetKeys = new Set<string>();
   collectAssetKeys(project.state, session.uid, assetKeys);
+  collectAssetKeys(project.exportSettings, session.uid, assetKeys);
   const keys = [...assetKeys];
   await reconcileCloudAssetReferences(session, project.id, keys, 'prepare');
   const now = new Date().toISOString();
@@ -239,6 +245,7 @@ async function writeCloudProject(session: FirebaseSession, project: CloudProject
     schemaVersion: { integerValue: '1' },
     status: { stringValue: 'draft' },
     payloadJson: { stringValue: payloadJson },
+    exportSettingsJson: { stringValue: JSON.stringify(exportProjectSettingsSchema.parse(project.exportSettings ?? DEFAULT_EXPORT_PROJECT_SETTINGS)) },
     updatedAt: { timestampValue: now },
     lastOpenedAt: { timestampValue: now },
   };
