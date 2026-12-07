@@ -218,6 +218,7 @@ export const BrowserSceneSchema = z.object({
   title: z.string().trim().min(1).max(120),
   durationMs: z.number().int().min(500).max(120_000).default(4_000),
   menuBackgroundSceneId: z.string().trim().min(1).max(80).optional(),
+  tabOverviewSourceSceneId: z.string().trim().min(1).max(80).optional(),
   menuSequenceId: z.string().trim().min(1).max(80).optional(),
   scrollBehavior: z.object({
     enabled: z.boolean().default(false),
