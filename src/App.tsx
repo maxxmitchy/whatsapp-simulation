@@ -817,7 +817,6 @@ export default function App() {
     if (!hydrated) return;
     if (previousLocalAdvertAssetSignatureRef.current === localAdvertAssetSignature) return;
     previousLocalAdvertAssetSignatureRef.current = localAdvertAssetSignature;
-    let cancelled = false;
     const timer = window.setTimeout(() => {
       void import('./lib/exportAssetService')
         .then(({ pruneUnusedWorkspaceExportAssets }) => pruneUnusedWorkspaceExportAssets())
@@ -825,10 +824,7 @@ export default function App() {
           // Cleanup is best-effort; a failure must never affect project persistence or exports.
         });
     }, 400);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
+    return () => window.clearTimeout(timer);
   }, [hydrated, storageKey, localAdvertAssetSignature]);
 
   useEffect(() => {
