@@ -11,6 +11,7 @@ import {
   createChromeMenuSequence,
   type BrowserProject,
   type BrowserScene,
+  type BrowserAction,
 } from '../lib/browserProject';
 import { restoreFirebaseSession, type FirebaseSession } from '../services/firebaseRest';
 import { listCloudBrowserProjects, saveCloudBrowserProject } from '../services/browserFirebase';
@@ -22,23 +23,123 @@ import { WebsiteSceneEditor, WebsiteScenePreview } from './WebsiteScene';
 import { DeviceViewportFrame } from './DeviceViewportFrame';
 import { ExportCompositionControls } from './ExportCompositionControls';
 import { drawExportComposition, getExportCanvasDimensions, getExportCaptureScale } from '../lib/exportCanvas';
+import { getBrowserTimelineProgress, getNavigationActionAtTime, getScrollPositionAtTime, getTypedTextAtTime } from '../lib/browserRenderTimeline';
 import { BROWSER_VIDEO_CAPTURE_FPS, getBrowserVideoDurationMs, getBrowserVideoFrameIntervalMs, getHtmlCaptureViewportDimensions, getTimedScrollTop, getSupportedBrowserVideoMimeType } from '../lib/browserVideoExport';
 import { convertWebmToMp4 } from '../services/videoExport';
-import { renderBrowserProjectWithChromium } from '../services/browserChromiumRenderer';
+import { renderBrowserProjectWithChromium, type ChromiumRenderAdvertPayload, type ChromiumRenderAdvertSource } from '../services/browserChromiumRenderer';
 import { MOBILE_PREVIEW_PRESETS, getMobilePreviewPreset } from '../lib/deviceProfiles';
 import { createDefaultWebsiteContent } from '../lib/websiteScene';
 import type { WebsiteContent } from '../lib/browserProject';
 import { createExportAdvertMediaElement, disposeExportAdvertMediaElement, startExportAdvertVideo, type ExportAdvertAsset, type ExportAdvertMedia } from '../lib/exportAdvertMedia';
 import './browserStudio.css';
 
-declare global {
-  interface Window {
-    __CONVERSATION_STUDIO_SET_RENDER_FRAME__?: (sceneId: string, progress: number) => void;
-    __CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__?: (screenshotBase64: string) => Promise<string>;
+type BrowserActionRuntimeState = {
+  sceneId: string;
+  executedActions: Set<string>;
+  scrollStartPositions: Map<string, number>;
+};
+
+function createBrowserActionRuntimeState(sceneId: string): BrowserActionRuntimeState {
+  return { sceneId, executedActions: new Set(), scrollStartPositions: new Map() };
+}
+
+function applyBrowserActionToDocument(
+  action: BrowserAction,
+  elapsedMs: number,
+  state: BrowserActionRuntimeState,
+  strictTarget: boolean,
+): void {
+  if (action.type === 'navigate' || action.type === 'wait' || elapsedMs < action.atMs) return;
+
+  let target: Element | null = null;
+  try {
+    target = action.type === 'scroll' && action.target.trim() === 'window'
+      ? document.scrollingElement
+      : document.querySelector(action.target);
+  } catch {
+    if (strictTarget) throw new Error('Invalid CSS selector for timeline action: ' + action.target);
+    return;
+  }
+  if (!target) {
+    if (strictTarget) throw new Error('Timeline target was not found in the active browser scene: ' + action.target);
+    return;
+  }
+
+  if (action.type === 'tap') {
+    if (state.executedActions.has(action.id)) return;
+    const clickable = target as HTMLElement;
+    if (typeof clickable.click !== 'function') {
+      if (strictTarget) throw new Error('Timeline tap target is not clickable: ' + action.target);
+      return;
+    }
+    state.executedActions.add(action.id);
+    clickable.click();
+    return;
+  }
+
+  if (action.type === 'expand') {
+    if (state.executedActions.has(action.id)) return;
+    const details = target instanceof HTMLDetailsElement
+      ? target
+      : target instanceof HTMLSummaryElement
+        ? target.parentElement
+        : target.closest('details');
+    if (details instanceof HTMLDetailsElement) {
+      details.open = true;
+    } else {
+      const expanded = target.getAttribute('aria-expanded');
+      if (expanded !== 'true') (target as HTMLElement).click();
+    }
+    state.executedActions.add(action.id);
+    return;
+  }
+
+  if (action.type === 'type') {
+    const visibleText = getTypedTextAtTime(action, elapsedMs);
+    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+      const prototype = target instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;
+      if (target.value !== visibleText) {
+        setter?.call(target, visibleText);
+        target.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: visibleText }));
+        target.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      return;
+    }
+    if (target instanceof HTMLElement && target.isContentEditable) {
+      if (target.textContent !== visibleText) {
+        target.textContent = visibleText;
+        target.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: visibleText }));
+      }
+      return;
+    }
+    if (strictTarget) throw new Error('Timeline type target must be an input, textarea or contenteditable element: ' + action.target);
+    return;
+  }
+
+  if (action.type === 'scroll') {
+    const scroller = target as HTMLElement;
+    const start = state.scrollStartPositions.get(action.id) ?? scroller.scrollTop;
+    state.scrollStartPositions.set(action.id, start);
+    scroller.scrollTop = getScrollPositionAtTime(
+      action,
+      start,
+      Math.max(0, scroller.scrollHeight - scroller.clientHeight),
+      elapsedMs,
+    );
   }
 }
 
-type EditorTab = 'scenes' | 'content' | 'browser' | 'appearance' | 'export';
+declare global {
+  interface Window {
+    __CONVERSATION_STUDIO_SET_RENDER_FRAME__?: (sceneId: string, progress: number) => void;
+    __CONVERSATION_STUDIO_APPLY_RENDER_ACTION__?: (sceneId: string, action: BrowserAction, elapsedMs: number) => Promise<void>;
+    __CONVERSATION_STUDIO_PREPARE_RENDER_COMPOSITION__?: (advertAsset: ChromiumRenderAdvertPayload | null) => Promise<void>;
+    __CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__?: (screenshotBase64: string, elapsedMs: number) => Promise<string>;
+  }
+}
+
+type EditorTab = 'scenes' | 'content' | 'actions' | 'browser' | 'appearance' | 'export';
 
 const uid = () => crypto.randomUUID();
 
@@ -377,6 +478,10 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const previewDragRef = useRef<{ pointerId: number; startY: number; startScrollTop: number; scroller: HTMLElement; dragging: boolean } | null>(null);
   const playbackElapsedRef = useRef(0);
   const videoRecorderRef = useRef<MediaRecorder | null>(null);
+  const actionRuntimeRef = useRef<BrowserActionRuntimeState>(createBrowserActionRuntimeState(''));
+  const lastRenderSceneIdRef = useRef<string | null>(null);
+  const renderAdvertMediaRef = useRef<ExportAdvertMedia>(null);
+  const renderAdvertObjectUrlRef = useRef<string | null>(null);
   useEffect(() => () => {
     if (advertAssetUrlRef.current) URL.revokeObjectURL(advertAssetUrlRef.current);
   }, []);
@@ -453,9 +558,19 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       setPlaying(false);
       setActiveSceneId(sceneId);
       setSceneProgress(normalizedProgress);
-      setChromeSearchOpen(false);
-      setMenuOpen(false);
-      setTabSwitcherOpen(false);
+
+      // Preserve overlays and input state during a scene's action timeline.
+      // They are reset only at scene boundaries, so a scheduled tap remains
+      // visible in every subsequent frame instead of being immediately closed.
+      if (lastRenderSceneIdRef.current !== sceneId) {
+        lastRenderSceneIdRef.current = sceneId;
+        actionRuntimeRef.current = createBrowserActionRuntimeState(sceneId);
+        setChromeSearchOpen(false);
+        setChromePage(null);
+        setMenuOpen(false);
+        setTabSwitcherOpen(false);
+        setAddressDraft(null);
+      }
 
       // The export renderer supplies deterministic scene progress rather than
       // starting the interactive Preview timer. Keep every result module in the
@@ -486,7 +601,16 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         }
       }));
     };
-    return () => { delete window.__CONVERSATION_STUDIO_SET_RENDER_FRAME__; };
+    window.__CONVERSATION_STUDIO_APPLY_RENDER_ACTION__ = async (sceneId, action, elapsedMs) => {
+      if (actionRuntimeRef.current.sceneId !== sceneId) {
+        actionRuntimeRef.current = createBrowserActionRuntimeState(sceneId);
+      }
+      applyBrowserActionToDocument(action, elapsedMs, actionRuntimeRef.current, true);
+    };
+    return () => {
+      delete window.__CONVERSATION_STUDIO_SET_RENDER_FRAME__;
+      delete window.__CONVERSATION_STUDIO_APPLY_RENDER_ACTION__;
+    };
   }, [renderMode, projects, projectId]);
 
   // Re-entering Google Search Studio from the workspace navigation should
@@ -2095,7 +2219,67 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
 
   useEffect(() => {
     if (!renderMode) return;
-    window.__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__ = async screenshotBase64 => {
+    window.__CONVERSATION_STUDIO_PREPARE_RENDER_COMPOSITION__ = async advertAsset => {
+      disposeExportAdvertMediaElement(renderAdvertMediaRef.current);
+      renderAdvertMediaRef.current = null;
+      if (renderAdvertObjectUrlRef.current) {
+        URL.revokeObjectURL(renderAdvertObjectUrlRef.current);
+        renderAdvertObjectUrlRef.current = null;
+      }
+      if (!advertAsset) return;
+
+      const binary = atob(advertAsset.base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+      const mediaBlob = new Blob([bytes], { type: advertAsset.mimeType });
+      const objectUrl = URL.createObjectURL(mediaBlob);
+      renderAdvertObjectUrlRef.current = objectUrl;
+
+      if (advertAsset.kind === 'image') {
+        const image = new Image();
+        image.decoding = 'async';
+        image.src = objectUrl;
+        await image.decode();
+        if (!image.naturalWidth || !image.naturalHeight) throw new Error('The Chromium advert image has invalid dimensions.');
+        renderAdvertMediaRef.current = image;
+        return;
+      }
+
+      const video = document.createElement('video');
+      video.src = objectUrl;
+      video.muted = true;
+      video.loop = true;
+      video.playsInline = true;
+      video.preload = 'auto';
+      await new Promise<void>((resolve, reject) => {
+        const timeout = window.setTimeout(() => {
+          cleanup();
+          reject(new Error('The Chromium advert video took too long to load.'));
+        }, 20_000);
+        const cleanup = () => {
+          window.clearTimeout(timeout);
+          video.removeEventListener('loadeddata', loaded);
+          video.removeEventListener('error', failed);
+        };
+        const loaded = () => {
+          cleanup();
+          resolve();
+        };
+        const failed = () => {
+          cleanup();
+          reject(new Error('Chromium could not decode the advert video. Use MP4 or WebM.'));
+        };
+        video.addEventListener('loadeddata', loaded, { once: true });
+        video.addEventListener('error', failed, { once: true });
+        video.load();
+      });
+      if (!video.videoWidth || !video.videoHeight || !Number.isFinite(video.duration)) {
+        throw new Error('The Chromium advert video has invalid media metadata.');
+      }
+      renderAdvertMediaRef.current = video;
+    };
+
+    window.__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__ = async (screenshotBase64, elapsedMs) => {
       const image = new Image();
       image.src = 'data:image/png;base64,' + screenshotBase64;
       await image.decode();
@@ -2111,10 +2295,56 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       output.height = outputSize.height;
       const outputContext = output.getContext('2d');
       if (!outputContext) throw new Error('Could not prepare final Chromium export frame.');
-      drawExportComposition(source, output, outputContext, exportSettings.composition, null);
+
+      const advertMedia = renderAdvertMediaRef.current;
+      if (advertMedia instanceof HTMLVideoElement) {
+        const videoDuration = advertMedia.duration;
+        const targetTime = videoDuration > 0
+          ? Math.min(Math.max(0, videoDuration - 0.001), (Math.max(0, elapsedMs) / 1000) % videoDuration)
+          : 0;
+        if (Math.abs(advertMedia.currentTime - targetTime) > 0.025) {
+          await new Promise<void>((resolve, reject) => {
+            const timeout = window.setTimeout(() => {
+              cleanup();
+              reject(new Error('Chromium could not seek the advert video to the requested export frame.'));
+            }, 5_000);
+            const cleanup = () => {
+              window.clearTimeout(timeout);
+              advertMedia.removeEventListener('seeked', seeked);
+              advertMedia.removeEventListener('error', failed);
+            };
+            const seeked = () => {
+              cleanup();
+              resolve();
+            };
+            const failed = () => {
+              cleanup();
+              reject(new Error('Chromium failed while decoding an advert video frame.'));
+            };
+            advertMedia.addEventListener('seeked', seeked, { once: true });
+            advertMedia.addEventListener('error', failed, { once: true });
+            advertMedia.currentTime = targetTime;
+          });
+        }
+        if (typeof advertMedia.requestVideoFrameCallback === 'function') {
+          await new Promise<void>(resolve => advertMedia.requestVideoFrameCallback(() => resolve()));
+        }
+      }
+
+      drawExportComposition(source, output, outputContext, exportSettings.composition, advertMedia);
       return output.toDataURL('image/png').split(',')[1] ?? '';
     };
-    return () => { delete window.__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__; };
+
+    return () => {
+      delete window.__CONVERSATION_STUDIO_PREPARE_RENDER_COMPOSITION__;
+      delete window.__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__;
+      disposeExportAdvertMediaElement(renderAdvertMediaRef.current);
+      renderAdvertMediaRef.current = null;
+      if (renderAdvertObjectUrlRef.current) {
+        URL.revokeObjectURL(renderAdvertObjectUrlRef.current);
+        renderAdvertObjectUrlRef.current = null;
+      }
+    };
   }, [renderMode, exportSettings]);
 
   if (!project || !scene) return <section className="browser-studio"><div className="browser-studio-empty">Preparing browser studio…</div></section>;
