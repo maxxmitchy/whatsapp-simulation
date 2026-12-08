@@ -675,3 +675,79 @@
   flex: 1 1 auto;
   width: auto;
 }
+
+
+/* Export-safe WhatsApp alignment: every control centres its content on both axes. */
+.phone .chat-date {
+  display: grid !important;
+  place-items: center;
+  align-content: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 24px;
+  padding: 4px 12px;
+  line-height: 1.2;
+  text-align: center;
+}
+.phone .chat-bubble > small {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  min-height: 12px;
+  line-height: 1;
+  vertical-align: middle;
+}
+.phone .wa-message-status {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  margin-left: 1px;
+  line-height: 0;
+  vertical-align: middle;
+}
+.phone .wa-message-status svg {
+  display: block;
+  width: 11px;
+  height: 11px;
+  overflow: visible;
+  stroke: currentColor;
+}
+.phone .wa-message-status.read { color: #53bdeb; }
+.phone .wa-message-status.sent { color: #718078; }
+.phone > .chat-head .chat-head-actions button,
+.phone > .chat-input .chat-composer-pill > button,
+.phone > .chat-input .chat-mic-button,
+.phone > .chat-input .composer-send,
+.phone > .chat-input .wa-record-control {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+.phone > .chat-head .chat-head-actions button svg,
+.phone > .chat-input .chat-composer-pill > button svg,
+.phone > .chat-input .chat-mic-button svg,
+.phone > .chat-input .composer-send svg,
+.phone > .chat-input .wa-record-control svg {
+  display: block;
+  flex: 0 0 auto;
+  margin: 0;
+}
+.phone > .phone-top,
+.phone > .phone-top .phone-status-icons {
+  display: flex;
+  align-items: center;
+}
+.phone > .phone-top .phone-status-icons {
+  justify-content: flex-end;
+  gap: 4px;
+}
+.phone > .phone-top .phone-status-icons > * {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
