@@ -1752,7 +1752,7 @@
    viewport. Further products remain horizontally scrollable, never half-cut. */
 .website-template-ecommerce-home .website-product-carousel .website-item-card,
 .website-item-cards.carousel .website-item-card {
-  flex: 0 0 calc((100% - 10px) / 2);
+  flex: 0 0 calc((100% - 6px) / 2);
   min-width: 0;
   min-height: 0;
   height: auto;
@@ -1882,7 +1882,7 @@
 @media (max-width: 360px) {
   .website-template-ecommerce-home .website-product-carousel .website-item-card,
   .website-item-cards.carousel .website-item-card {
-    flex-basis: calc((100% - 8px) / 2);
+    flex-basis: calc((100% - 4px) / 2);
   }
 
   .website-item-card h3 {
