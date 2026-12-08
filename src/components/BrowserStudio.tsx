@@ -1922,7 +1922,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       // separate advert layouts and projects with a saved image/video advert.
       // The worker captures the native phone viewport and composes the advert
       // into each frame; the local renderer remains the guest/offline fallback.
-      if (firebaseSession) {
+      const dedicatedChromiumEnabled = import.meta.env.VITE_CHROMIUM_RENDERER_ENABLED?.trim().toLowerCase() !== 'false';
+      if (firebaseSession && dedicatedChromiumEnabled) {
         let chromiumWebm: Blob | null = null;
         try {
           const advertReference = project.exportSettings.advertAsset;
