@@ -894,6 +894,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   useEffect(() => {
     if (!playing || !scene) return;
 
+    actionRuntimeRef.current = createBrowserActionRuntimeState(scene.id);
     const duration = Math.max(1, scene.durationMs);
     const shouldScroll = Boolean(scrollBehavior?.enabled && supportsTimedScrolling(scene.type));
     const scrollDuration = shouldScroll
@@ -917,6 +918,19 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
 
       const elapsed = Math.min(duration, playbackElapsedRef.current + delta);
       playbackElapsedRef.current = elapsed;
+
+      const navigation = getNavigationActionAtTime(scene.actions, elapsed);
+      const actionDeadline = navigation?.atMs ?? elapsed;
+      for (const action of [...scene.actions].sort((a, b) => a.atMs - b.atMs)) {
+        if (action.type === 'navigate' || action.atMs > actionDeadline) continue;
+        applyBrowserActionToDocument(action, actionDeadline, actionRuntimeRef.current, false);
+      }
+      if (navigation) {
+        playbackElapsedRef.current = 0;
+        setSceneProgress(0);
+        setActiveSceneId(navigation.destinationSceneId);
+        return;
+      }
 
       if (scrollContainer) {
         // Always apply the clamped position. If a tab is backgrounded or a
