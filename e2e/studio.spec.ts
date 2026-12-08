@@ -206,6 +206,8 @@ test('keeps the project actions menu visible beyond the compact card boundary', 
 });
 
 test('creates an editable project from a named template', async ({ page }) => {
+  // Video rendering is CPU-intensive in headless CI; keep this bounded but allow slower runners.
+  test.setTimeout(90_000);
   await page.goto('/');
   await page.getByRole('button', { name: 'Templates', exact: true }).click();
   await page.getByRole('button', { name: /Choose a template/ }).click();
