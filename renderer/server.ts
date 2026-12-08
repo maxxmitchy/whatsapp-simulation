@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { once } from 'node:events';
-import { BrowserProjectSchema, BROWSER_PROJECTS_KEY, type BrowserAction } from '../src/lib/browserProject';
+import { BrowserProjectSchema, BROWSER_PROJECTS_KEY } from '../src/lib/browserProject';
 import { getNavigationActionAtTime } from '../src/lib/browserRenderTimeline';
 import { z } from 'zod';
 import { getMobilePreviewPreset } from '../src/lib/deviceProfiles';
