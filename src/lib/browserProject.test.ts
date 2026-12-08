@@ -537,6 +537,39 @@ test('rejects duplicate scene IDs and invalid navigation targets', () => {
   assert.equal(BrowserProjectSchema.safeParse(other).success, false);
 });
 
+test('validates the frame-timed interaction action timeline and one navigation cut per scene', () => {
+  const project = createDefaultBrowserProject('frame-timed-actions');
+  const source = project.scenes[0];
+  const destination = structuredClone(source);
+  destination.id = 'destination-scene';
+  destination.title = 'Destination page';
+  project.scenes.push(destination);
+  source.durationMs = 4_000;
+  source.actions = [
+    { id: 'tap-search', type: 'tap', target: '.chrome-search-pill input', atMs: 0 },
+    { id: 'type-query', type: 'type', target: '.chrome-search-entry-bar input', text: 'hello world', atMs: 250, durationMs: 750 },
+    { id: 'scroll-page', type: 'scroll', target: '.chrome-screen', offset: 500, atMs: 1_000, durationMs: 1_000 },
+    { id: 'wait', type: 'wait', atMs: 2_200, durationMs: 300 },
+    { id: 'expand', type: 'expand', target: 'details', atMs: 2_600 },
+    { id: 'navigate', type: 'navigate', destinationSceneId: destination.id, atMs: 3_500 },
+  ];
+  assert.equal(BrowserProjectSchema.safeParse(project).success, true);
+
+  const overlong = structuredClone(project);
+  const typeAction = overlong.scenes[0].actions.find(action => action.type === 'type');
+  if (typeAction?.type === 'type') typeAction.durationMs = 4_000;
+  assert.equal(BrowserProjectSchema.safeParse(overlong).success, false);
+
+  const multipleNavigations = structuredClone(project);
+  multipleNavigations.scenes[0].actions.push({
+    id: 'second-navigation',
+    type: 'navigate',
+    destinationSceneId: destination.id,
+    atMs: 3_750,
+  });
+  assert.equal(BrowserProjectSchema.safeParse(multipleNavigations).success, false);
+});
+
 test('rejects duplicate action IDs and actions outside the scene duration', () => {
   const project = createDefaultBrowserProject('browser-project-6');
   project.scenes[0].actions = [
