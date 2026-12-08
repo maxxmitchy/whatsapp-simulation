@@ -1310,6 +1310,10 @@ test('plays a real local background video and includes decoded video frames in G
   await expect(backgroundVideo).toHaveAttribute('loop', '');
   await expect.poll(() => backgroundVideo.evaluate(video => (video as HTMLVideoElement).playsInline)).toBe(true);
   await expect.poll(() => backgroundVideo.evaluate(video => (video as HTMLVideoElement).videoWidth), { timeout: 10_000 }).toBe(160);
+  // Simulate a preview that has metadata but is no longer actively advancing.
+  // Export must resume the muted source and wait for a drawable frame itself.
+  await backgroundVideo.evaluate(video => (video as HTMLVideoElement).pause());
+  await expect.poll(() => backgroundVideo.evaluate(video => (video as HTMLVideoElement).paused)).toBe(true);
   await expect(page.locator('.phone-reels-rail')).toBeVisible();
   await expect(page.locator('.phone-reels-caption')).toBeVisible();
   await expect(page.locator('.phone')).toHaveClass(/has-background-video/);
@@ -1321,6 +1325,7 @@ test('plays a real local background video and includes decoded video frames in G
   // that earlier success message for a GIF failure.
   await expect(page.locator('.toast')).toHaveCount(0, { timeout: 10_000 });
   await page.getByRole('button', { name: 'Export GIF' }).click();
+  await expect.poll(() => backgroundVideo.evaluate(video => (video as HTMLVideoElement).paused), { timeout: 15_000 }).toBe(false);
   const gifPreview = page.locator('.gif-export-result img');
   const gifFailure = page.locator('.toast');
   await expect.poll(async () =>

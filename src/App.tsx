@@ -64,6 +64,92 @@ const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(part
 const dateLabel = (date: string) => new Date(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const formatFileSize = (bytes: number) => bytes < 1024 * 1024 ? Math.max(1, Math.round(bytes / 1024)) + ' KB' : (bytes / (1024 * 1024)).toFixed(1) + ' MB';
 
+async function waitForBackgroundVideoFrame(video: HTMLVideoElement, timeoutMs = 20_000): Promise<void> {
+  const hasDrawableFrame = () =>
+    video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+    video.videoWidth > 0 &&
+    video.videoHeight > 0;
+
+  // Muted background videos are allowed to autoplay, but browser scheduling can
+  // leave a newly attached local WebM at HAVE_METADATA until playback is nudged.
+  // Resume it before checking readiness so export does not wait on an event that
+  // will never arrive while the element is paused.
+  if (video.ended) {
+    try { video.currentTime = 0; } catch { /* Metadata may still be loading. */ }
+  }
+  if (video.paused) {
+    try {
+      const playback = video.play();
+      void playback?.catch(() => undefined);
+    } catch {
+      // The readiness wait below will report a useful media error/timeout.
+    }
+  }
+
+  if (hasDrawableFrame()) return;
+
+  await new Promise<void>((resolve, reject) => {
+    let settled = false;
+    let animationFrame = 0;
+    const timeout = window.setTimeout(() => {
+      const state = `readyState=${video.readyState}, networkState=${video.networkState}, dimensions=${video.videoWidth}×${video.videoHeight}, paused=${video.paused}`;
+      finish(new Error(`The background video did not produce a frame for export within `${Math.round(timeoutMs / 1000)} seconds (${state}). Check that the video is playable, then try again.`));
+    }, timeoutMs);
+
+    const cleanup = () => {
+      window.clearTimeout(timeout);
+      if (animationFrame) window.cancelAnimationFrame(animationFrame);
+      video.removeEventListener('loadedmetadata', check);
+      video.removeEventListener('loadeddata', check);
+      video.removeEventListener('canplay', check);
+      video.removeEventListener('playing', check);
+      video.removeEventListener('timeupdate', check);
+      video.removeEventListener('seeked', check);
+      video.removeEventListener('error', failed);
+    };
+    const finish = (error?: Error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (error) reject(error);
+      else resolve();
+    };
+    const check = () => {
+      if (video.error) {
+        finish(new Error(`The background video could not be decoded for export (media error ${video.error.code}).`));
+        return;
+      }
+      if (hasDrawableFrame()) {
+        finish();
+        return;
+      }
+      // Poll as well as listening to media events. readyState may change between
+      // event registration and dispatch, or a browser may coalesce readiness events.
+      animationFrame = window.requestAnimationFrame(check);
+    };
+    const failed = () => {
+      const code = video.error?.code;
+      finish(new Error(code
+        ? `The background video could not be decoded for export (media error ${code}).`
+        : 'The background video could not be decoded for export.'));
+    };
+
+    video.addEventListener('loadedmetadata', check);
+    video.addEventListener('loadeddata', check);
+    video.addEventListener('canplay', check);
+    video.addEventListener('playing', check);
+    video.addEventListener('timeupdate', check);
+    video.addEventListener('seeked', check);
+    video.addEventListener('error', failed, { once: true });
+
+    if (video.readyState === HTMLMediaElement.HAVE_NOTHING &&
+        video.networkState === HTMLMediaElement.NETWORK_EMPTY) {
+      video.load();
+    }
+    check();
+  });
+}
+
 async function capturePhoneFrame(
   phone: HTMLElement,
   html2canvas: typeof import('html2canvas')['default'],
@@ -80,20 +166,7 @@ async function capturePhoneFrame(
   }
 
   const backgroundVideo = phone.querySelector<HTMLVideoElement>('.phone-background-video');
-  if (backgroundVideo && backgroundVideo.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
-    await new Promise<void>((resolve, reject) => {
-      const timeout = window.setTimeout(() => reject(new Error('The background video is still loading. Wait for its preview before exporting.')), 8_000);
-      const cleanup = () => {
-        backgroundVideo.removeEventListener('loadeddata', ready);
-        backgroundVideo.removeEventListener('error', failed);
-      };
-      const ready = () => { window.clearTimeout(timeout); cleanup(); resolve(); };
-      const failed = () => { window.clearTimeout(timeout); cleanup(); reject(new Error('The background video could not be decoded for export.')); };
-      backgroundVideo.addEventListener('loadeddata', ready, { once: true });
-      backgroundVideo.addEventListener('error', failed, { once: true });
-      if (backgroundVideo.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) ready();
-    });
-  }
+  if (backgroundVideo) await waitForBackgroundVideoFrame(backgroundVideo);
   if (backgroundVideo) {
     const probe = document.createElement('canvas');
     probe.width = 1;
