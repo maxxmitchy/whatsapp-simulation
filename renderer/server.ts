@@ -262,6 +262,7 @@ app.post('/render', async (req, res): Promise<void> => {
     const encoder = createWebmEncoder(outputPath, width, height);
     let frame = 0;
     const appliedNavigationScenes = new Set<string>();
+    const actionsWithPaintedResult = new Set<string>();
     const sceneBoundaries = project.scenes.map((scene, index) => ({
       scene,
       startMs: project.scenes.slice(0, index).reduce((sum, prior) => sum + prior.durationMs, 0),
@@ -299,6 +300,13 @@ app.post('/render', async (req, res): Promise<void> => {
             await page.evaluate(async ({ sourceSceneId, renderAction, currentElapsedMs }) => {
               await window.__CONVERSATION_STUDIO_APPLY_RENDER_ACTION__!(sourceSceneId, renderAction, currentElapsedMs);
             }, { sourceSceneId: scene.id, renderAction: action, currentElapsedMs: navigation.atMs });
+            const paintKey = scene.id + ':' + action.id;
+            if (!actionsWithPaintedResult.has(paintKey) && (
+              action.type === 'tap' || action.type === 'expand' || action.type === 'type'
+            )) {
+              await waitForPaint(page);
+              actionsWithPaintedResult.add(paintKey);
+            }
           }
           await waitForPaint(page);
           appliedNavigationScenes.add(scene.id);
@@ -312,6 +320,13 @@ app.post('/render', async (req, res): Promise<void> => {
             await page.evaluate(async ({ sourceSceneId, renderAction, currentElapsedMs }) => {
               await window.__CONVERSATION_STUDIO_APPLY_RENDER_ACTION__!(sourceSceneId, renderAction, currentElapsedMs);
             }, { sourceSceneId: scene.id, renderAction: action, currentElapsedMs: elapsedMs });
+            const paintKey = scene.id + ':' + action.id;
+            if (!actionsWithPaintedResult.has(paintKey) && (
+              action.type === 'tap' || action.type === 'expand' || action.type === 'type'
+            )) {
+              await waitForPaint(page);
+              actionsWithPaintedResult.add(paintKey);
+            }
           }
           await waitForPaint(page);
         }
