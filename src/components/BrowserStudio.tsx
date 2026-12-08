@@ -81,7 +81,7 @@ function applyBrowserActionToDocument(
     if (state.executedActions.has(action.id)) return;
     const details = target instanceof HTMLDetailsElement
       ? target
-      : target instanceof HTMLSummaryElement
+      : target instanceof HTMLElement && target.tagName === 'SUMMARY'
         ? target.parentElement
         : target.closest('details');
     if (details instanceof HTMLDetailsElement) {
