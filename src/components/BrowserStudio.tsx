@@ -448,7 +448,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     if (!renderMode) return;
     window.__CONVERSATION_STUDIO_SET_RENDER_FRAME__ = (sceneId: string, progress: number) => {
       const normalizedProgress = Math.max(0, Math.min(100, progress));
-      const selectedScene = project?.scenes.find(item => item.id === sceneId);
+      const selectedProject = projects.find(item => item.id === projectId);
+      const selectedScene = selectedProject?.scenes.find(item => item.id === sceneId);
       setPlaying(false);
       setActiveSceneId(sceneId);
       setSceneProgress(normalizedProgress);
@@ -486,7 +487,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       }));
     };
     return () => { delete window.__CONVERSATION_STUDIO_SET_RENDER_FRAME__; };
-  }, [renderMode, project?.scenes]);
+  }, [renderMode, projects, projectId]);
 
   // Re-entering Google Search Studio from the workspace navigation should
   // return to the scene list, even when the currently loaded project was last
