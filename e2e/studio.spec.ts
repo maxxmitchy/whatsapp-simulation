@@ -3099,6 +3099,7 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
   expect(newTabInitial.y).toBeLessThan(0.5);
 
   await page.locator('.browser-add-scene').getByRole('button', { name: 'search results', exact: true }).click();
+  await page.getByRole('button', { name: 'Scenes', exact: true }).click();
   const resultsAvatar = page.locator('.chrome-results-account');
   await expect(resultsAvatar).toBeVisible();
   const resultsInitial = await measureCenteredChild('.chrome-results-account');
