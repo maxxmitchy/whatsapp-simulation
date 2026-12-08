@@ -127,6 +127,8 @@ test('centres the rendered Chrome avatar, tab, shortcut and action-button glyphs
         buttonCenterX: buttonRect.left + buttonRect.width / 2,
         groupCenterY: (groupTop + groupBottom) / 2,
         buttonCenterY: buttonRect.top + buttonRect.height / 2,
+        iconCenterY: iconRect.top + iconRect.height / 2,
+        labelCenterY: labelRect.top + labelRect.height / 2,
         iconLabelGap: labelRect.left - iconRect.right,
       };
     }),
@@ -138,6 +140,7 @@ test('centres the rendered Chrome avatar, tab, shortcut and action-button glyphs
   for (const pill of pillMetrics) {
     expect(Math.abs(pill.groupCenterX - pill.buttonCenterX)).toBeLessThan(0.75);
     expect(Math.abs(pill.groupCenterY - pill.buttonCenterY)).toBeLessThan(0.75);
+    expect(Math.abs(pill.iconCenterY - pill.labelCenterY)).toBeLessThan(0.5);
     expect(pill.iconLabelGap).toBe(8);
   }
 });
