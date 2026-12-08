@@ -36,8 +36,6 @@ services:
         sync: false
       - key: CHROMIUM_RENDERER_TOKEN
         sync: false
-      - key: VITE_CHROMIUM_RENDERER_ENABLED
-        value: "false"
       - key: R2_ACCOUNT_ID
         sync: false
       - key: R2_BUCKET_NAME
