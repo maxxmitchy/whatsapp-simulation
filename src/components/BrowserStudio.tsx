@@ -33,6 +33,21 @@ import type { WebsiteContent } from '../lib/browserProject';
 import { createExportAdvertMediaElement, disposeExportAdvertMediaElement, startExportAdvertVideo, type ExportAdvertAsset, type ExportAdvertMedia } from '../lib/exportAdvertMedia';
 import './browserStudio.css';
 
+const CHROME_EXPORT_PAGE_BACKGROUND = '#f2f1f7';
+
+/**
+ * html2canvas captures a cloned DOM tree. Set the export-only page surface
+ * explicitly in that clone so the recorded video does not fall back to a
+ * near-white/transparent canvas background.
+ */
+function applyChromeExportPageBackground(clonedDocument: Document): void {
+  clonedDocument.querySelectorAll<HTMLElement>('.chrome-screen:not(.dark)').forEach(screen => {
+    screen.style.setProperty('background-color', CHROME_EXPORT_PAGE_BACKGROUND, 'important');
+    const topbar = screen.querySelector<HTMLElement>('.chrome-topbar');
+    topbar?.style.setProperty('background-color', CHROME_EXPORT_PAGE_BACKGROUND, 'important');
+  });
+}
+
 type BrowserActionRuntimeState = {
   sceneId: string;
   executedActions: Set<string>;
@@ -2112,6 +2127,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           // transformed subtree as a blank page. Remove it in the cloned capture
           // document and restore the native viewport dimensions before rasterizing.
           onclone: clonedDocument => {
+            applyChromeExportPageBackground(clonedDocument);
             const clonedTarget = clonedDocument.querySelector<HTMLElement>('[data-export-capture-target="true"]');
             const clonedScreen = clonedDocument.querySelector<HTMLElement>('[data-export-capture-screen="true"]');
             const stage = clonedTarget?.closest<HTMLElement>('[data-preview-size]');
@@ -2305,6 +2321,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         // not the outer Conversation Studio editor window.
         windowWidth: captureViewport.width,
         windowHeight: captureViewport.height,
+        onclone: clonedDocument => applyChromeExportPageBackground(clonedDocument),
         // Render the actual browser layout through Chromium's SVG foreignObject
         // path so CSS colours and text spacing are not reconstructed by the
         // html2canvas CSS parser.
@@ -2976,7 +2993,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 <footer className="chrome-tab-overview-footer"><span>{project.config.tabs.length} {project.config.tabs.length === 1 ? 'tab' : 'tabs'}</span></footer>
               </section> : (previewScene.type === 'new-tab' ? <div className="chrome-new-tab">
                 <GoogleWordmark/>
-                <form className="chrome-search-pill" onSubmit={event => { event.preventDefault(); submitSearch(searchDraft); }}><Search size={20}/><input aria-label="Search Google or type URL" placeholder="Search Google or type URL" value={searchDraft} onClick={openSearchEntry} readOnly onChange={event => setSearchDraft(event.target.value)}/><button type="button" className="chrome-lens-button" aria-label="Search with Lens" onClick={() => setToast('Google Lens is simulated in this preview.')}><Camera size={19}/></button></form>
+                <form className="chrome-search-pill" onSubmit={event => { event.preventDefault(); submitSearch(searchDraft); }}><button type="button" className="chrome-search-icon" aria-label="Open search" onClick={openSearchEntry}><Search size={20}/></button><input aria-label="Search Google or type URL" placeholder="Search Google or type URL" value={searchDraft} onClick={openSearchEntry} readOnly onChange={event => setSearchDraft(event.target.value)}/><button type="button" className="chrome-lens-button" aria-label="Search with Lens" onClick={() => setToast('Google Lens is simulated in this preview.')}><Camera size={19}/></button></form>
                 <div className="chrome-mode-pills"><button type="button" onClick={() => addScene('search-home')}><span className="chrome-mode-action-icon"><Sparkles size={18}/></span><span className="chrome-mode-action-label">AI Mode</span></button><button type="button" onClick={() => addScene('incognito')}><span className="chrome-mode-action-icon"><svg className="chrome-incognito-action-icon" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><circle cx="9" cy="9" r="6.4" fill="none" stroke="currentColor" strokeWidth="1.8"/><circle cx="9" cy="9" r="2.1" fill="currentColor"/></svg></span><span className="chrome-mode-action-label">Incognito</span></button></div>
                 <div className="chrome-shortcut-grid">{(previewContent?.type === 'new-tab' ? previewContent.shortcuts : []).map(shortcut => <button key={shortcut.id} onClick={() => openShortcut(shortcut)}><span className="chrome-shortcut-icon">{shortcut.icon ? <img src={resolveImageSource(shortcut.icon)} alt=""/> : <svg className="chrome-shortcut-letter-icon" viewBox="0 0 44 44" aria-hidden="true" focusable="false"><text x="22" y="22" textAnchor="middle" dominantBaseline="central">{shortcut.title.slice(0,1).toUpperCase()}</text></svg>}</span><small>{shortcut.title}</small></button>)}<button className="chrome-add-shortcut" onClick={() => { setTab('content'); setToast('Add and edit shortcuts in the Content panel.'); }}><span className="chrome-shortcut-icon"><Plus size={21}/></span><small>Add shortcut</small></button></div>
                 {project.config.showDiscover && previewContent?.type === 'new-tab' && <div className="chrome-discover-feed"><div className="chrome-discover-heading"><b>Discover</b><button aria-label="Discover feed options" onClick={() => setToast('Discover feed settings are available in the Browser panel.')}><MoreVertical size={17}/></button></div>{previewContent.discover.map(card => <article className="chrome-discover-card" key={card.id}><div className="chrome-discover-copy"><div className="chrome-discover-card-meta"><small>{card.publisher}{card.publishedAt ? ' · ' + card.publishedAt : ''}</small><span className="chrome-discover-card-actions"><button aria-label={`Share ${card.title}`} onClick={() => setToast('Share story: ' + card.title)}><Share2 size={13}/></button><button aria-label={`More options for ${card.title}`} onClick={() => setToast('More story options: ' + card.title)}><MoreVertical size={13}/></button></span></div><b>{card.title}</b><p>{card.description}</p></div>{card.image && resolveImageSource(card.image) ? <img className="chrome-discover-thumbnail" src={resolveImageSource(card.image)} alt=""/> : <div className="chrome-discover-image"><span>DISCOVER</span></div>}</article>)}</div>}
