@@ -42,6 +42,33 @@ type EditorTab = 'scenes' | 'content' | 'browser' | 'appearance' | 'export';
 
 const uid = () => crypto.randomUUID();
 
+type CaptureRegion = { x: number; y: number; width: number; height: number };
+
+function hasVisibleScenePixels(canvas: HTMLCanvasElement, region: CaptureRegion, scale: number): boolean {
+  const sample = document.createElement('canvas');
+  sample.width = 48;
+  sample.height = 80;
+  const context = sample.getContext('2d', { willReadFrequently: true });
+  if (!context) return false;
+
+  const left = Math.max(0, Math.round(region.x * scale));
+  const top = Math.max(0, Math.round(region.y * scale));
+  const width = Math.min(canvas.width - left, Math.round(region.width * scale));
+  const height = Math.min(canvas.height - top, Math.round(region.height * scale));
+  if (width < 1 || height < 1) return false;
+
+  context.drawImage(canvas, left, top, width, height, 0, 0, sample.width, sample.height);
+  const pixels = context.getImageData(0, 0, sample.width, sample.height).data;
+  let visiblePixels = 0;
+  for (let index = 0; index < pixels.length; index += 4) {
+    if (pixels[index] < 236 || pixels[index + 1] < 236 || pixels[index + 2] < 236) {
+      visiblePixels += 1;
+      if (visiblePixels >= 8) return true;
+    }
+  }
+  return false;
+}
+
 const chromeMenuItems = [
   ['new-tab', 'New tab'], ['incognito', 'New Incognito tab'], ['tab-group', 'Add tab to new group'],
   ['history', 'History'], ['clear', 'Delete browsing data'], ['downloads', 'Downloads'],
@@ -1643,6 +1670,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     let recordingResult: Promise<Blob> | null = null;
     let advertMedia: HTMLImageElement | HTMLVideoElement | null = null;
     let chromiumFallbackReason = '';
+    let captureTarget: HTMLElement | null = null;
+    let captureScreenRegion: CaptureRegion | null = null;
 
     const waitForPaint = () => new Promise<void>(resolve => {
       window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
@@ -1719,6 +1748,9 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       if (!target || target.offsetWidth < 1 || target.offsetHeight < 1) {
         throw new Error('The browser preview is not ready for video capture.');
       }
+      captureTarget = target;
+      captureTarget.setAttribute('data-export-capture-target', 'true');
+      screen.setAttribute('data-export-capture-screen', 'true');
 
       // Capture the browser at a practical device-pixel density, then let the
       // composition canvas scale it to the requested output resolution. Rendering
@@ -1757,7 +1789,53 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           // that failure look like a successful export.
           scrollX: 0,
           scrollY: 0,
+          // DeviceViewportFrame scales the live preview to fit the editor. That
+          // transform is presentation-only and html2canvas can rasterize the
+          // transformed subtree as a blank page. Remove it in the cloned capture
+          // document and restore the native viewport dimensions before rasterizing.
+          onclone: clonedDocument => {
+            const clonedTarget = clonedDocument.querySelector<HTMLElement>('[data-export-capture-target="true"]');
+            const clonedScreen = clonedDocument.querySelector<HTMLElement>('[data-export-capture-screen="true"]');
+            const stage = clonedTarget?.closest<HTMLElement>('[data-preview-size]');
+            if (stage) {
+              const preset = getMobilePreviewPreset(project.config.previewSize);
+              const inset = project.config.showDeviceFrame ? 16 : 0;
+              const naturalWidth = preset.viewportWidth + inset;
+              const naturalHeight = preset.viewportHeight + inset;
+              stage.style.width = naturalWidth + 'px';
+              stage.style.height = naturalHeight + 'px';
+              const scaledSurface = stage.firstElementChild as HTMLElement | null;
+              if (scaledSurface) {
+                scaledSurface.style.position = 'relative';
+                scaledSurface.style.top = '0';
+                scaledSurface.style.left = '0';
+                scaledSurface.style.width = naturalWidth + 'px';
+                scaledSurface.style.height = naturalHeight + 'px';
+                scaledSurface.style.transform = 'none';
+                scaledSurface.style.transformOrigin = 'top left';
+              }
+            }
+            if (clonedTarget && clonedScreen) {
+              const targetBounds = clonedTarget.getBoundingClientRect();
+              const screenBounds = clonedScreen.getBoundingClientRect();
+              captureScreenRegion = {
+                x: screenBounds.left - targetBounds.left,
+                y: screenBounds.top - targetBounds.top,
+                width: screenBounds.width,
+                height: screenBounds.height,
+              };
+            }
+          },
         });
+        const visibleRegion = captureScreenRegion ?? {
+          x: 0,
+          y: 0,
+          width: screen.clientWidth || screen.offsetWidth,
+          height: screen.clientHeight || screen.offsetHeight,
+        };
+        if (!hasVisibleScenePixels(source, visibleRegion, captureScale)) {
+          throw new Error('The browser scene was captured as a blank frame. No video was exported. Please retry after the preview finishes rendering.');
+        }
         drawExportComposition(source, outputCanvas, outputContext, exportSettings.composition, advertMedia);
         // In manual capture mode, every completed DOM rasterization must be
         // explicitly submitted to the track. Without this call the stream
@@ -1895,6 +1973,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       }
       recordingStream?.getTracks().forEach(track => track.stop());
       disposeExportAdvertMediaElement(advertMedia);
+      captureTarget?.removeAttribute('data-export-capture-target');
+      screen.removeAttribute('data-export-capture-screen');
       videoRecorderRef.current = null;
       setIsVideoExporting(false);
       setExportBusy(false);
