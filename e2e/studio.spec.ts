@@ -3111,6 +3111,9 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
   const tabCountInitial = await measureCenteredChild('.chrome-tab-count');
   expect(tabCountInitial.x).toBeLessThan(0.5);
   expect(tabCountInitial.y).toBeLessThan(0.5);
+  const counterOutline = await tabCount.locator(':scope > span').boundingBox();
+  expect(counterOutline?.width).toBe(27);
+  expect(counterOutline?.height).toBe(25);
 
   await page.locator('.browser-add-scene').getByRole('button', { name: 'tab overview', exact: true }).click();
   const firstCard = page.locator('.chrome-tab-overview-card').first();
