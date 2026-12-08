@@ -13,6 +13,29 @@ test('keeps Chrome search history and autocomplete fields visible below the tool
     const toolbar = element.closest('.chrome-screen')?.querySelector('.chrome-topbar');
     return toolbar ? element.getBoundingClientRect().top >= toolbar.getBoundingClientRect().bottom - 1 : false;
   })).toBe(true);
+  const historySurfaceMetrics = await historySearchBar.evaluate(element => {
+    const screen = element.closest('.chrome-screen') as HTMLElement;
+    const buttons = Array.from(element.querySelectorAll(':scope > button')) as HTMLElement[];
+    const input = element.querySelector('input') as HTMLInputElement;
+    const rect = (node: HTMLElement) => node.getBoundingClientRect();
+    const first = rect(buttons[0]);
+    const last = rect(buttons[buttons.length - 1]);
+    const field = rect(input);
+    return {
+      background: getComputedStyle(element).backgroundColor,
+      firstCenterY: first.top + first.height / 2,
+      inputCenterY: field.top + field.height / 2,
+      lastCenterY: last.top + last.height / 2,
+      firstWidth: first.width,
+      lastWidth: last.width,
+      screenBackground: getComputedStyle(screen).backgroundColor,
+    };
+  });
+  expect(historySurfaceMetrics.background).toBe('rgb(229, 228, 236)');
+  expect(historySurfaceMetrics.firstWidth).toBe(24);
+  expect(historySurfaceMetrics.lastWidth).toBe(24);
+  expect(Math.abs(historySurfaceMetrics.firstCenterY - historySurfaceMetrics.inputCenterY)).toBeLessThan(1);
+  expect(Math.abs(historySurfaceMetrics.lastCenterY - historySurfaceMetrics.inputCenterY)).toBeLessThan(1);
 
   await page.getByRole('button', { name: 'Scenes', exact: true }).click();
   await page.getByRole('button', { name: 'live search autocomplete', exact: true }).click();
