@@ -1576,3 +1576,320 @@
   height: 32px;
   line-height: 1;
 }
+
+
+/* Export-safe storefront layout: keep typography readable at the simulated
+   phone's native width and prevent clipped card copy in the video frames. */
+.website-scene {
+  width: 100%;
+  min-width: 0;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  letter-spacing: normal;
+  word-spacing: normal;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overflow-wrap: break-word;
+}
+
+.website-scene :where(p, small, b, strong, h1, h2, h3, a, button, span) {
+  letter-spacing: normal;
+  word-spacing: normal;
+  font-kerning: normal;
+}
+
+.website-advertisement {
+  width: auto;
+  min-width: 0;
+  min-height: 64px;
+  height: auto;
+  max-height: none;
+  align-items: stretch;
+  justify-content: center;
+  overflow: visible;
+}
+
+.website-advertisement > span {
+  font-size: 10px;
+  line-height: 1.3;
+  letter-spacing: 1px;
+}
+
+.website-advertisement > button {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.website-ad-placeholder {
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.website-ad-placeholder b {
+  max-width: 100%;
+  font-size: 18px;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.website-ad-placeholder p {
+  max-width: 42ch;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.website-hero-copy,
+.website-hero-subtitle,
+.website-rich-text,
+.website-rich-text p {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  line-height: 1.55;
+  overflow-wrap: break-word;
+}
+
+.website-hero h1 {
+  line-height: 1.16;
+  letter-spacing: normal;
+  overflow-wrap: break-word;
+}
+
+.website-section-heading {
+  min-width: 0;
+  margin-bottom: 12px;
+}
+
+.website-section-heading h2 {
+  font-size: 18px;
+  line-height: 1.35;
+  letter-spacing: normal;
+  overflow-wrap: break-word;
+}
+
+.website-section-heading p {
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: break-word;
+}
+
+.website-simple-cards {
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.website-simple-cards button {
+  min-width: 0;
+  min-height: 56px;
+  height: auto;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.website-simple-cards b {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.website-simple-cards small {
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.website-item-cards {
+  min-width: 0;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.website-item-cards.carousel {
+  display: flex;
+  width: auto;
+  max-width: none;
+  margin-inline: -12px;
+  padding: 0 12px 12px;
+  gap: 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 12px;
+  scrollbar-width: none;
+}
+
+.website-item-cards.carousel::-webkit-scrollbar {
+  display: none;
+}
+
+/* On the narrow pharmacy storefront, two complete products occupy the first
+   viewport. Further products remain horizontally scrollable, never half-cut. */
+.website-template-ecommerce-home .website-product-carousel .website-item-card,
+.website-item-cards.carousel .website-item-card {
+  flex: 0 0 calc((100% - 10px) / 2);
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  padding: 9px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 8px;
+  overflow: visible;
+  scroll-snap-align: start;
+}
+
+.website-item-card-image {
+  width: 100%;
+  min-width: 0;
+  min-height: 100px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.website-item-card-image > img {
+  display: block;
+  width: 100%;
+  height: 100px;
+  min-height: 100px;
+  object-fit: contain;
+}
+
+.website-item-card-image .website-image-placeholder {
+  width: 100%;
+  min-width: 0;
+  min-height: 100px;
+  height: 100px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.website-item-card h3,
+.website-item-card p,
+.website-item-card > small,
+.website-item-card > strong {
+  width: 100%;
+  min-width: 0;
+  margin-inline: 0;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: break-word;
+}
+
+.website-item-card h3 {
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 650;
+}
+
+.website-item-card p {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.website-item-card > small,
+.website-item-meta {
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.website-item-price {
+  min-width: 0;
+  margin-top: auto;
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+}
+
+.website-item-link {
+  min-height: 34px;
+  margin-top: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  line-height: 1.3;
+}
+
+.website-image-placeholder {
+  width: 100%;
+  min-width: 0;
+  min-height: 96px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px;
+  text-align: center;
+}
+
+.website-image-placeholder-mark {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  line-height: 1;
+}
+
+.website-image-placeholder > span:last-child {
+  max-width: 100%;
+  font-size: 11px;
+  line-height: 1.4;
+  overflow-wrap: break-word;
+}
+
+.website-scene-end {
+  min-height: 24px;
+  height: 24px;
+}
+
+@media (max-width: 360px) {
+  .website-template-ecommerce-home .website-product-carousel .website-item-card,
+  .website-item-cards.carousel .website-item-card {
+    flex-basis: calc((100% - 8px) / 2);
+  }
+
+  .website-item-card h3 {
+    font-size: 12px;
+  }
+
+  .website-item-price {
+    font-size: 13px;
+  }
+}
