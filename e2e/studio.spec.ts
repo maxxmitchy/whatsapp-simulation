@@ -1316,10 +1316,17 @@ test('plays a real local background video and includes decoded video frames in G
   const openChatButton = page.getByRole('button', { name: 'Open chat', exact: true });
   if (await openChatButton.count()) await openChatButton.click();
   await page.getByRole('tab', { name: 'Export' }).click();
+  // The upload confirmation uses the same global toast as export errors.
+  // Let it clear before starting the export so the assertion cannot mistake
+  // that earlier success message for a GIF failure.
+  await expect(page.locator('.toast')).toHaveCount(0, { timeout: 10_000 });
   await page.getByRole('button', { name: 'Export GIF' }).click();
   const gifPreview = page.locator('.gif-export-result img');
   const gifFailure = page.locator('.toast');
-  await expect.poll(async () => (await gifPreview.count()) > 0 || (await gifFailure.count()) > 0, { timeout: 30_000 }).toBe(true);
+  await expect.poll(async () =>
+    (await gifPreview.count()) > 0 ||
+    ((await gifFailure.count()) > 0 && Boolean((await gifFailure.innerText()).trim())),
+  { timeout: 30_000 }).toBe(true);
   if (!(await gifPreview.count())) {
     throw new Error('Background-video GIF export failed: ' + await gifFailure.first().innerText());
   }
