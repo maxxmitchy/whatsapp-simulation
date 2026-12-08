@@ -3137,10 +3137,11 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
   const phone = page.locator('.chrome-screen');
   await expect(phone).toBeVisible();
   const nativeBounds = await phone.evaluate(element => {
-    const bounds = element.getBoundingClientRect();
+    const phoneElement = element as HTMLElement;
+    const bounds = phoneElement.getBoundingClientRect();
     return {
-      width: element.offsetWidth,
-      height: element.offsetHeight,
+      width: phoneElement.offsetWidth,
+      height: phoneElement.offsetHeight,
       renderedWidth: bounds.width,
       renderedHeight: bounds.height,
       hasEditorFitWrapper: Boolean(element.closest('[data-preview-size]')),
