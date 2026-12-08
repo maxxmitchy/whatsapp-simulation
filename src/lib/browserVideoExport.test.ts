@@ -5,6 +5,7 @@ import {
   getBrowserVideoDurationMs,
   getBrowserVideoSceneFrameAtTime,
   getBrowserVideoFrameIntervalMs,
+  getBrowserVideoFrameTimestamps,
   getHtmlCaptureViewportDimensions,
   getTimedScrollTop,
   getSupportedBrowserVideoMimeType,
@@ -60,6 +61,28 @@ test('prefers VP9, falls back to VP8 and then generic WebM', () => {
   assert.equal(getSupportedBrowserVideoMimeType(() => false), '');
 });
 
+test('includes an exact capture timestamp at every scene boundary', () => {
+  const scenes = [
+    { durationMs: 500 },
+    { durationMs: 750 },
+    { durationMs: 1_000 },
+  ];
+  const timestamps = getBrowserVideoFrameTimestamps(scenes);
+  assert.equal(timestamps[0], 0);
+  assert.ok(timestamps.includes(500));
+  assert.ok(timestamps.includes(1_250));
+  assert.equal(timestamps[timestamps.length - 1], 2_250);
+  assert.equal(new Set(timestamps).size, timestamps.length);
+});
+
+test('keeps scenes shorter than a frame interval in the capture schedule', () => {
+  const timestamps = getBrowserVideoFrameTimestamps([
+    { durationMs: 10 },
+    { durationMs: 12 },
+    { durationMs: 15 },
+  ]);
+  assert.deepEqual(timestamps, [0, 10, 22, 37]);
+});
 test('uses a practical default frame rate and validates custom frame rates', () => {
   assert.equal(BROWSER_VIDEO_CAPTURE_FPS, 15);
   assert.equal(getBrowserVideoFrameIntervalMs(), 1_000 / 15);
