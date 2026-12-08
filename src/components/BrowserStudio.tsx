@@ -1000,6 +1000,46 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     if (!scene) return;
     updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), scenes: current.scenes.map(item => item.id === scene.id ? updater(item) : item) }));
   };
+  const addTimelineAction = (type: BrowserAction['type']) => {
+    if (!scene) return;
+    const atMs = 0;
+    const durationMs = Math.min(1_000, scene.durationMs);
+    let nextAction: BrowserAction;
+    const id = uid();
+    if (type === 'tap') nextAction = { id, type, target: '.chrome-search-pill', atMs };
+    else if (type === 'type') nextAction = {
+      id, type, target: 'input[aria-label="Search Google or type URL"]',
+      text: 'Search Google', atMs, durationMs,
+    };
+    else if (type === 'wait') nextAction = { id, type, atMs, durationMs: Math.max(1, durationMs) };
+    else if (type === 'scroll') nextAction = { id, type, target: '.chrome-screen', offset: 600, atMs, durationMs: Math.max(1, durationMs) };
+    else if (type === 'expand') nextAction = { id, type, target: 'details', atMs };
+    else {
+      const destination = project?.scenes.find(item => item.id !== scene.id);
+      if (!destination) {
+        setToast('Add another scene before creating a navigation action.');
+        return;
+      }
+      nextAction = { id, type, destinationSceneId: destination.id, atMs };
+    }
+    updateScene(current => ({ ...current, actions: [...current.actions, nextAction].sort((a, b) => a.atMs - b.atMs) }));
+  };
+  const updateTimelineAction = (actionId: string, updater: (action: BrowserAction) => BrowserAction) => updateScene(current => ({
+    ...current,
+    actions: current.actions.map(action => action.id === actionId ? updater(action) : action),
+  }));
+  const removeTimelineAction = (actionId: string) => updateScene(current => ({
+    ...current,
+    actions: current.actions.filter(action => action.id !== actionId),
+  }));
+  const moveTimelineAction = (actionId: string, direction: -1 | 1) => updateScene(current => {
+    const actions = [...current.actions].sort((a, b) => a.atMs - b.atMs);
+    const index = actions.findIndex(action => action.id === actionId);
+    const destination = index + direction;
+    if (index < 0 || destination < 0 || destination >= actions.length) return current;
+    [actions[index], actions[destination]] = [actions[destination], actions[index]];
+    return { ...current, actions };
+  });
   const updateScrollBehavior = (patch: Partial<NonNullable<BrowserScene['scrollBehavior']>>) => updateScene(current => {
     const next = { ...getSceneScrollBehavior(current), ...patch };
     return {
@@ -2396,7 +2436,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       <div className="browser-saved-grid">{projects.map(item => <button key={item.id} className={item.id === projectId ? 'browser-saved-card active' : 'browser-saved-card'} onClick={() => openProject(item.id)}><span className="browser-saved-icon"><Globe size={20}/></span><b>{item.title}</b><small>{item.scenes.length} scenes · Updated {new Date(item.updatedAt).toLocaleDateString()}</small></button>)}</div>
     </div> : <>
       <nav className="browser-editor-tabs" aria-label="Browser editor sections">
-        {([['scenes','Scenes'],['content','Content'],['browser','Browser'],['appearance','Appearance'],['export','Export']] as const).map(([id,label]) => <button key={id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>{label}</button>)}
+        {([['scenes','Scenes'],['content','Content'],['actions','Timeline'],['browser','Browser'],['appearance','Appearance'],['export','Export']] as const).map(([id,label]) => <button key={id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>{label}</button>)}
       </nav>
       <div className="browser-editor-layout">
         <aside className="browser-editor-panel">
@@ -2535,6 +2575,55 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 </div>)}
               </section>
             </>}
+          </>}
+          {tab === 'actions' && <>
+            <div className="browser-panel-heading"><div><h2>Scene timeline</h2><p>{scene.actions.length} actions · { (scene.durationMs / 1000).toFixed(1) } second scene</p></div></div>
+            <div className="browser-content-note">
+              Actions are timed from the start of this scene. Targets are CSS selectors inside the phone screen. The renderer replays them against fixed 15 FPS frame timestamps.
+            </div>
+            <div className="browser-add-scene browser-timeline-add">
+              <label>ADD TIMELINE ACTION</label>
+              {(['tap','type','scroll','expand','wait','navigate'] as const).map(type => <button key={type} onClick={() => addTimelineAction(type)}><Plus size={13}/>{type}</button>)}
+            </div>
+            {scene.actions.length === 0
+              ? <div className="browser-content-note">No interaction steps yet. Add a tap, typing, scroll, expand, wait or navigation action to animate this scene.</div>
+              : <section className="browser-content-section browser-timeline-list">
+                <div className="browser-content-section-head"><div><b>ORDERED ACTIONS</b><small>Actions are sorted by their timestamp when rendered.</small></div></div>
+                {[...scene.actions].sort((a,b) => a.atMs - b.atMs).map((action,index) => <div className="browser-edit-item browser-timeline-item" key={action.id}>
+                  <div className="browser-edit-item-head">
+                    <b>{String(index + 1).padStart(2,'0')} · {action.type.toUpperCase()}</b>
+                    <div className="browser-edit-item-actions">
+                      <button type="button" className="browser-order-button" aria-label={`Move timeline action ${index + 1} earlier`} disabled={index === 0} onClick={() => moveTimelineAction(action.id,-1)}><ArrowUp size={12}/></button>
+                      <button type="button" className="browser-order-button" aria-label={`Move timeline action ${index + 1} later`} disabled={index === scene.actions.length - 1} onClick={() => moveTimelineAction(action.id,1)}><ArrowDown size={12}/></button>
+                      <button type="button" className="browser-remove-button" aria-label={`Remove timeline action ${index + 1}`} onClick={() => removeTimelineAction(action.id)}><Trash2 size={13}/></button>
+                    </div>
+                  </div>
+                  <div className="browser-form-field">
+                    <label>START TIME · ms</label>
+                    <input aria-label={`Timeline action ${index + 1} start time`} type="number" min="0" max={scene.durationMs} step="50" value={action.atMs} onChange={event => {
+                      const atMs = Math.max(0, Math.min(scene.durationMs, Number(event.target.value) || 0));
+                      updateTimelineAction(action.id,current => current.type === 'navigate' || current.type === 'tap' || current.type === 'expand'
+                        ? { ...current, atMs }
+                        : { ...current, atMs, durationMs: Math.min(current.durationMs, Math.max(0, scene.durationMs - atMs)) });
+                    }}/>
+                  </div>
+                  {action.type === 'tap' || action.type === 'expand' || action.type === 'scroll' || action.type === 'type' ? <div className="browser-form-field">
+                    <label>CSS TARGET</label>
+                    <input aria-label={`Timeline action ${index + 1} CSS target`} value={action.target} onChange={event => updateTimelineAction(action.id,current => current.type === 'tap' || current.type === 'expand' || current.type === 'scroll' || current.type === 'type' ? { ...current, target: event.target.value } : current)}/>
+                    <small>Examples: .chrome-search-pill, input[aria-label="Search Google or type URL"], .chrome-screen</small>
+                  </div> : null}
+                  {action.type === 'type' && <>
+                    <div className="browser-form-field"><label>TEXT TO TYPE</label><textarea aria-label={`Timeline action ${index + 1} text`} rows={2} maxLength={500} value={action.text} onChange={event => updateTimelineAction(action.id,current => current.type === 'type' ? { ...current, text: event.target.value } : current)}/></div>
+                    <div className="browser-form-field"><label>TYPE DURATION · ms</label><input aria-label={`Timeline action ${index + 1} duration`} type="number" min="0" max={Math.max(0,scene.durationMs-action.atMs)} step="50" value={action.durationMs} onChange={event => updateTimelineAction(action.id,current => current.type === 'type' ? { ...current, durationMs: Math.max(0,Math.min(scene.durationMs-current.atMs,Number(event.target.value)||0)) } : current)}/></div>
+                  </>}
+                  {action.type === 'scroll' && <>
+                    <div className="browser-form-field"><label>SCROLL TO · px</label><input aria-label={`Timeline action ${index + 1} scroll offset`} type="number" min="-20000" max="20000" step="25" value={action.offset} onChange={event => updateTimelineAction(action.id,current => current.type === 'scroll' ? { ...current, offset: Number(event.target.value)||0 } : current)}/></div>
+                    <div className="browser-form-field"><label>SCROLL DURATION · ms</label><input aria-label={`Timeline action ${index + 1} duration`} type="number" min="0" max={Math.max(0,scene.durationMs-action.atMs)} step="50" value={action.durationMs} onChange={event => updateTimelineAction(action.id,current => current.type === 'scroll' ? { ...current, durationMs: Math.max(0,Math.min(scene.durationMs-current.atMs,Number(event.target.value)||0)) } : current)}/></div>
+                  </>}
+                  {action.type === 'wait' && <div className="browser-form-field"><label>WAIT DURATION · ms</label><input aria-label={`Timeline action ${index + 1} duration`} type="number" min="1" max={Math.max(1,scene.durationMs-action.atMs)} step="50" value={action.durationMs} onChange={event => updateTimelineAction(action.id,current => current.type === 'wait' ? { ...current, durationMs: Math.max(1,Math.min(scene.durationMs-current.atMs,Number(event.target.value)||1)) } : current)}/></div>}
+                  {action.type === 'navigate' && <div className="browser-form-field"><label>DESTINATION SCENE</label><select aria-label={`Timeline action ${index + 1} destination`} value={action.destinationSceneId} onChange={event => updateTimelineAction(action.id,current => current.type === 'navigate' ? { ...current, destinationSceneId: event.target.value } : current)}>{project.scenes.filter(item => item.id !== scene.id).map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select><small>At this time, the browser cuts to the selected scene for the remainder of the current scene's duration.</small></div>}
+                </div>)}
+              </section>}
           </>}
           {tab === 'browser' && <>
             <div className="browser-panel-heading"><div><h2>Browser</h2><p>Chrome environment settings</p></div></div>
