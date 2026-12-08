@@ -24,7 +24,7 @@ import { DeviceViewportFrame } from './DeviceViewportFrame';
 import { ExportCompositionControls } from './ExportCompositionControls';
 import { drawExportComposition, getExportCanvasDimensions, getExportCaptureScale } from '../lib/exportCanvas';
 import { getNavigationActionAtTime, getScrollPositionAtTime, getTypedTextAtTime } from '../lib/browserRenderTimeline';
-import { BROWSER_VIDEO_CAPTURE_FPS, getBrowserVideoDurationMs, getBrowserVideoFrameIntervalMs, getHtmlCaptureViewportDimensions, getTimedScrollTop, getSupportedBrowserVideoMimeType } from '../lib/browserVideoExport';
+import { BROWSER_VIDEO_CAPTURE_FPS, getBrowserVideoDurationMs, getBrowserVideoSceneFrameAtTime, getBrowserVideoFrameIntervalMs, getHtmlCaptureViewportDimensions, getTimedScrollTop, getSupportedBrowserVideoMimeType } from '../lib/browserVideoExport';
 import { convertWebmToMp4 } from '../services/videoExport';
 import { renderBrowserProjectWithChromium, type ChromiumRenderAdvertPayload, type ChromiumRenderAdvertSource } from '../services/browserChromiumRenderer';
 import { MOBILE_PREVIEW_PRESETS, getMobilePreviewPreset } from '../lib/deviceProfiles';
@@ -1900,6 +1900,79 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     const waitForPaint = () => new Promise<void>(resolve => {
       window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
     });
+    let localExportSceneId = '';
+    const preparedNavigationScenes = new Set<string>();
+    const setLocalExportSceneFrame = async (sceneId: string, progress: number) => {
+      const renderScene = orderedScenes.find(item => item.id === sceneId);
+      if (!renderScene) throw new Error('A video timeline action points to a scene that no longer exists.');
+
+      if (localExportSceneId !== sceneId) {
+        localExportSceneId = sceneId;
+        actionRuntimeRef.current = createBrowserActionRuntimeState(sceneId);
+        setChromeSearchOpen(false);
+        setChromePage(null);
+        setMenuOpen(false);
+        setTabSwitcherOpen(false);
+        setAddressDraft(null);
+      }
+
+      setPlaying(false);
+      setActiveSceneId(sceneId);
+      setSceneProgress(Math.max(0, Math.min(100, progress)));
+      setVisibleImageCount(100);
+      setVisibleOrganicResultCount(50);
+      setVisibleRelatedImageCount(100);
+      await waitForPaint();
+
+      const behavior = getSceneScrollBehavior(renderScene);
+      const scrollContainer = renderScene.type === 'image-search'
+        ? screen.querySelector<HTMLElement>('.chrome-image-search') ?? screen
+        : screen;
+      if (behavior.enabled && supportsTimedScrolling(renderScene.type)) {
+        const scrollDuration = Math.max(1, Math.min(behavior.durationMs, renderScene.durationMs));
+        scrollContainer.scrollTop = getTimedScrollTop(
+          scrollContainer.scrollHeight,
+          scrollContainer.clientHeight,
+          Math.max(0, Math.min(100, progress)) / 100 * scrollDuration,
+          scrollDuration,
+        );
+      } else {
+        scrollContainer.scrollTop = 0;
+      }
+    };
+    const applyLocalExportSceneActions = async (renderScene: BrowserScene, elapsedMs: number) => {
+      for (const action of [...renderScene.actions].sort((a, b) => a.atMs - b.atMs)) {
+        if (action.type === 'navigate' || action.atMs > elapsedMs) continue;
+        applyBrowserActionToDocument(action, elapsedMs, actionRuntimeRef.current, true);
+      }
+      await waitForPaint();
+    };
+    const renderLocalExportFrame = async (timelineElapsedMs: number): Promise<number> => {
+      const frame = getBrowserVideoSceneFrameAtTime(orderedScenes, timelineElapsedMs);
+      const renderScene = frame.scene;
+      const navigation = getNavigationActionAtTime(renderScene.actions, frame.sceneElapsedMs);
+
+      if (navigation) {
+        if (!preparedNavigationScenes.has(renderScene.id)) {
+          const navigationProgress = navigation.atMs / Math.max(1, renderScene.durationMs) * 100;
+          await setLocalExportSceneFrame(renderScene.id, navigationProgress);
+          await applyLocalExportSceneActions(renderScene, navigation.atMs);
+          preparedNavigationScenes.add(renderScene.id);
+        }
+
+        const destination = orderedScenes.find(item => item.id === navigation.destinationSceneId);
+        if (!destination) throw new Error('A video navigation action points to a missing scene.');
+        const destinationProgress = Math.min(100, Math.max(0,
+          (frame.sceneElapsedMs - navigation.atMs) / Math.max(1, renderScene.durationMs - navigation.atMs) * 100,
+        ));
+        await setLocalExportSceneFrame(destination.id, destinationProgress);
+      } else {
+        await setLocalExportSceneFrame(renderScene.id, frame.progress);
+        await applyLocalExportSceneActions(renderScene, frame.sceneElapsedMs);
+      }
+
+      return frame.sceneIndex;
+    };
     const downloadBlob = (blob: Blob, filename: string) => {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
