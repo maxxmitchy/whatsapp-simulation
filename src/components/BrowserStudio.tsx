@@ -926,9 +926,22 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         applyBrowserActionToDocument(action, actionDeadline, actionRuntimeRef.current, false);
       }
       if (navigation) {
-        playbackElapsedRef.current = 0;
-        setSceneProgress(0);
-        setActiveSceneId(navigation.destinationSceneId);
+        const destination = project?.scenes.find(item => item.id === navigation.destinationSceneId);
+        if (destination) {
+          playbackElapsedRef.current = 0;
+          setSceneProgress(0);
+          setActiveSceneId(destination.id);
+          setProjects(current => current.map(item => item.id !== projectId ? item : ({
+            ...item,
+            updatedAt: new Date().toISOString(),
+            config: {
+              ...item.config,
+              tabs: item.config.tabs.map(tabItem => tabItem.id === item.config.activeTabId
+                ? { ...tabItem, sceneId: destination.id, title: destination.title }
+                : tabItem),
+            },
+          })));
+        }
         return;
       }
 
@@ -1899,6 +1912,11 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     };
 
     try {
+      const savedAdvertReference = project.exportSettings.advertAsset;
+      if (savedAdvertReference && !advertAssetPreview) {
+        throw new Error('The saved advert is still being restored. Wait for the advert preview to load before exporting.');
+      }
+
       // Use dedicated Chromium for every authenticated export, including
       // separate advert layouts and projects with a saved image/video advert.
       // The worker captures the native phone viewport and composes the advert
@@ -1907,9 +1925,6 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         let chromiumWebm: Blob | null = null;
         try {
           const advertReference = project.exportSettings.advertAsset;
-          if (advertReference && !advertAssetPreview) {
-            throw new Error('The saved advert is still being restored. Wait for the advert preview to load before exporting.');
-          }
           const chromiumAdvertAsset: ChromiumRenderAdvertSource | null =
             advertReference && advertAssetPreview
               ? {
@@ -2358,6 +2373,40 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       const sourceContext = source.getContext('2d');
       if (!sourceContext) throw new Error('Could not prepare Chromium screenshot composition.');
       sourceContext.drawImage(image, 0, 0);
+
+      // Validate the phone viewport before drawing any advert or background.
+      // This prevents a valid advert from masking an empty/failed browser capture.
+      const device = document.querySelector<HTMLElement>('.browser-device-frame');
+      const phoneScreen = device?.querySelector<HTMLElement>('.chrome-screen');
+      if (!device || !phoneScreen) throw new Error('Chromium could not locate the captured phone viewport.');
+      const deviceBounds = device.getBoundingClientRect();
+      const screenBounds = phoneScreen.getBoundingClientRect();
+      const scaleX = image.naturalWidth / Math.max(1, deviceBounds.width);
+      const scaleY = image.naturalHeight / Math.max(1, deviceBounds.height);
+      const screenLeft = Math.max(0, Math.round((screenBounds.left - deviceBounds.left) * scaleX));
+      const screenTop = Math.max(0, Math.round((screenBounds.top - deviceBounds.top) * scaleY));
+      const screenWidth = Math.max(1, Math.min(source.width - screenLeft, Math.round(screenBounds.width * scaleX)));
+      const screenHeight = Math.max(1, Math.min(source.height - screenTop, Math.round(screenBounds.height * scaleY)));
+      const sample = document.createElement('canvas');
+      sample.width = 48;
+      sample.height = 80;
+      const sampleContext = sample.getContext('2d', { willReadFrequently: true });
+      if (!sampleContext || screenWidth < 1 || screenHeight < 1) {
+        throw new Error('Chromium could not validate the captured phone viewport.');
+      }
+      sampleContext.drawImage(source, screenLeft, screenTop, screenWidth, screenHeight, 0, 0, sample.width, sample.height);
+      const samplePixels = sampleContext.getImageData(0, 0, sample.width, sample.height).data;
+      let foregroundPixels = 0;
+      for (let pixel = 0; pixel < samplePixels.length; pixel += 4) {
+        if (samplePixels[pixel] < 236 || samplePixels[pixel + 1] < 236 || samplePixels[pixel + 2] < 236) {
+          foregroundPixels += 1;
+          if (foregroundPixels >= 8) break;
+        }
+      }
+      if (foregroundPixels < 8) {
+        throw new Error('Chromium captured a blank phone viewport. The advert was not composed and no video frame was accepted.');
+      }
+
       const outputSize = getExportCanvasDimensions(exportSettings.ratio, exportSettings.resolution);
       const output = document.createElement('canvas');
       output.width = outputSize.width;
