@@ -2618,6 +2618,7 @@ test('replays tap and progressive typing actions against the render-mode browser
   await page.getByRole('button', { name: /New project/ }).click();
   await page.getByRole('button', { name: /Google Search simulation/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.locator('.browser-device-frame')).toBeVisible();
 
   const project = await page.evaluate(() => {
     const projects = JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') || '[]');
@@ -2665,6 +2666,7 @@ test('composes image adverts inside the Chromium render frame callback', async (
   await page.getByRole('button', { name: /New project/ }).click();
   await page.getByRole('button', { name: /Google Search simulation/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.locator('.browser-device-frame')).toBeVisible();
 
   const project = await page.evaluate(() => {
     const key = 'conversation-studio.browser-projects.v1';
