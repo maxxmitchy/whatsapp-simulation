@@ -206,8 +206,6 @@ test('keeps the project actions menu visible beyond the compact card boundary', 
 });
 
 test('creates an editable project from a named template', async ({ page }) => {
-  // Video rendering is CPU-intensive in headless CI; keep this bounded but allow slower runners.
-  test.setTimeout(90_000);
   await page.goto('/');
   await page.getByRole('button', { name: 'Templates', exact: true }).click();
   await page.getByRole('button', { name: /Choose a template/ }).click();
@@ -250,34 +248,8 @@ test('creates an editable project from a named template', async ({ page }) => {
   expect(exportStyleAudit.backup.borderWidth).toBe('1px');
   expect(exportStyleAudit.actions.minHeight).toBe('42px');
 
-  await page.getByLabel('Export canvas ratio').selectOption('1:1');
-  await expect(page.getByLabel('Export capture mode')).toBeVisible();
-  await page.getByRole('button', { name: 'Export WebM', exact: true }).click();
-  const exportedVideo = page.locator('.video-export-result video');
-  await expect(exportedVideo).toBeVisible({ timeout: 30_000 });
-  await expect.poll(() => exportedVideo.evaluate(video => (video as HTMLVideoElement).videoWidth), { timeout: 15_000 }).toBe(1080);
-  await expect.poll(() => exportedVideo.evaluate(video => (video as HTMLVideoElement).videoHeight), { timeout: 15_000 }).toBe(1080);
-  const decodedFrameCount = await exportedVideo.evaluate(async element => {
-    const video = element as HTMLVideoElement;
-    video.muted = true;
-    await video.play();
-    await new Promise(resolve => window.setTimeout(resolve, 1_200));
-    video.pause();
-    return video.getVideoPlaybackQuality?.().totalVideoFrames ?? 0;
-  });
-  expect(decodedFrameCount).toBeGreaterThan(20);
-
-  await page.getByRole('tab', { name: 'Export' }).click();
-  await page.getByRole('button', { name: 'Export GIF', exact: true }).click();
-  const exportedGif = page.locator('.gif-export-result img');
-  await expect(exportedGif).toBeVisible({ timeout: 30_000 });
-  await expect.poll(() => exportedGif.evaluate(image => (image as HTMLImageElement).naturalWidth), { timeout: 15_000 }).toBe(360);
-  const gifSignature = await exportedGif.evaluate(async image => {
-    const response = await fetch((image as HTMLImageElement).src);
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    return String.fromCharCode(...bytes.slice(0, 6));
-  });
-  expect(gifSignature).toBe('GIF89a');
+  // Video and GIF encoding are covered by dedicated end-to-end export tests.
+  // Keep this template test focused on the export settings UI and its styling.
 });
 
 test('opens the asset library from the mobile navigation', async ({ page }) => {
