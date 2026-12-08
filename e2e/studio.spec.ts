@@ -2638,11 +2638,28 @@ test('exports the complete browser scene sequence as a playable WebM video', asy
         1,
         1,
       ).data;
+      // The advert can render correctly even when html2canvas captures a blank
+      // device subtree. Sample the browser's main composition region separately.
+      const mainBounds = {
+        left: Math.floor(video.videoWidth * 0.02),
+        top: Math.floor(video.videoHeight * 0.02),
+        right: Math.floor(video.videoWidth * 0.98),
+        bottom: Math.floor(video.videoHeight * 0.82),
+      };
+      let mainForegroundSamples = 0;
+      const sampleStep = 8;
+      for (let y = mainBounds.top; y < mainBounds.bottom; y += sampleStep) {
+        for (let x = mainBounds.left; x < mainBounds.right; x += sampleStep) {
+          const pixel = frameContext.getImageData(x, y, 1, 1).data;
+          if (pixel[0] < 220 || pixel[1] < 220 || pixel[2] < 220) mainForegroundSamples += 1;
+        }
+      }
       return {
         duration: video.duration,
         width: video.videoWidth,
         height: video.videoHeight,
         advertPixel: Array.from(advertPixel),
+        mainForegroundSamples,
       };
     } finally {
       video.remove();
@@ -2656,6 +2673,7 @@ test('exports the complete browser scene sequence as a playable WebM video', asy
   expect(metadata.advertPixel[0]).toBeGreaterThan(180);
   expect(metadata.advertPixel[1]).toBeLessThan(90);
   expect(metadata.advertPixel[2]).toBeGreaterThan(180);
+  expect(metadata.mainForegroundSamples).toBeGreaterThan(10);
   await expect(page.locator('.browser-toast')).toContainText(/Full simulation video exported/);
 });
 
