@@ -260,53 +260,63 @@ app.post('/render', async (req, res): Promise<void> => {
     const outputPath = join(directory, 'render.webm');
     const encoder = createWebmEncoder(outputPath, width, height);
     let frame = 0;
+    const sceneBoundaries = project.scenes.map((scene, index) => ({
+      scene,
+      startMs: project.scenes.slice(0, index).reduce((sum, prior) => sum + prior.durationMs, 0),
+    }));
     try {
-      for (const scene of project.scenes) {
-        const framesForScene = Math.max(1, Math.ceil(scene.durationMs / 1000 * fps));
-        for (let index = 0; index < framesForScene; index += 1) {
-          const elapsedMs = index / Math.max(1, framesForScene - 1) * scene.durationMs;
-          const progress = Math.min(100, elapsedMs / Math.max(1, scene.durationMs) * 100);
-          const navigation = getNavigationActionAtTime(scene.actions, elapsedMs);
-          const displayedSceneId = navigation?.destinationSceneId ?? scene.id;
-          const displayedProgress = navigation
-            ? Math.min(100, Math.max(0, (elapsedMs - navigation.atMs) / Math.max(1, scene.durationMs - navigation.atMs) * 100))
-            : progress;
-
-          await page.evaluate(({ sceneId, sceneProgress }) => {
-            window.__CONVERSATION_STUDIO_SET_RENDER_FRAME__?.(sceneId, sceneProgress);
-          }, { sceneId: displayedSceneId, sceneProgress: displayedProgress });
-          await waitForPaint(page);
-
-          // Actions are applied in their saved order once their absolute scene
-          // timestamp has arrived. A navigate action cuts to its destination and
-          // stops dispatching the previous scene's remaining actions.
-          if (!navigation) {
-            for (const action of [...scene.actions].sort((a, b) => a.atMs - b.atMs)) {
-              if (action.type === 'navigate' || action.atMs > elapsedMs) continue;
-              await page.evaluate(async ({ sourceSceneId, renderAction, currentElapsedMs }) => {
-                await window.__CONVERSATION_STUDIO_APPLY_RENDER_ACTION__!(sourceSceneId, renderAction, currentElapsedMs);
-              }, { sourceSceneId: scene.id, renderAction: action, currentElapsedMs: elapsedMs });
-            }
-            await waitForPaint(page);
-          }
-
-          const screenshot = await target.screenshot({
-            type: 'png',
-            animations: 'disabled',
-            timeout: 15_000,
-          });
-          const composedBase64 = await page.evaluate(async ({ screenshotBase64, timelineElapsedMs }) => {
-            return window.__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__!(screenshotBase64, timelineElapsedMs);
-          }, {
-            screenshotBase64: screenshot.toString('base64'),
-            timelineElapsedMs: frame * 1000 / fps,
-          });
-          if (!composedBase64) throw new Error('Chromium frame composition returned an empty image.');
-          await encoder.writeFrame(Buffer.from(composedBase64, 'base64'));
-          frame += 1;
+      // Drive one global clock. Per-scene ceil rounding adds extra frames at
+      // every scene boundary and slowly stretches the exported video's duration.
+      // A single frame index keeps the output exactly on the fixed 15 FPS grid.
+      for (let frameIndex = 0; frameIndex < frameCount; frameIndex += 1) {
+        const totalElapsedMs = frameIndex * 1000 / fps;
+        let active = sceneBoundaries[0];
+        for (const boundary of sceneBoundaries) {
+          if (boundary.startMs <= totalElapsedMs) active = boundary;
+          else break;
         }
+        const scene = active.scene;
+        const elapsedMs = Math.min(scene.durationMs, Math.max(0, totalElapsedMs - active.startMs));
+        const progress = Math.min(100, elapsedMs / Math.max(1, scene.durationMs) * 100);
+        const navigation = getNavigationActionAtTime(scene.actions, elapsedMs);
+        const displayedSceneId = navigation?.destinationSceneId ?? scene.id;
+        const displayedProgress = navigation
+          ? Math.min(100, Math.max(0, (elapsedMs - navigation.atMs) / Math.max(1, scene.durationMs - navigation.atMs) * 100))
+          : progress;
+
+        await page.evaluate(({ sceneId, sceneProgress }) => {
+          window.__CONVERSATION_STUDIO_SET_RENDER_FRAME__?.(sceneId, sceneProgress);
+        }, { sceneId: displayedSceneId, sceneProgress: displayedProgress });
+        await waitForPaint(page);
+
+        // Apply due actions in timestamp order. Navigations are represented by
+        // the scene selected above; all other actions operate on the active page
+        // until the next navigation boundary.
+        const actionDeadline = navigation?.atMs ?? elapsedMs;
+        for (const action of [...scene.actions].sort((a, b) => a.atMs - b.atMs)) {
+          if (action.type === 'navigate' || action.atMs > actionDeadline) continue;
+          await page.evaluate(async ({ sourceSceneId, renderAction, currentElapsedMs }) => {
+            await window.__CONVERSATION_STUDIO_APPLY_RENDER_ACTION__!(sourceSceneId, renderAction, currentElapsedMs);
+          }, { sourceSceneId: scene.id, renderAction: action, currentElapsedMs: actionDeadline });
+        }
+        if (!navigation) await waitForPaint(page);
+
+        const screenshot = await target.screenshot({
+          type: 'png',
+          animations: 'disabled',
+          timeout: 15_000,
+        });
+        const composedBase64 = await page.evaluate(async ({ screenshotBase64, timelineElapsedMs }) => {
+          return window.__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__!(screenshotBase64, timelineElapsedMs);
+        }, {
+          screenshotBase64: screenshot.toString('base64'),
+          timelineElapsedMs: totalElapsedMs,
+        });
+        if (!composedBase64) throw new Error('Chromium frame composition returned an empty image.');
+        await encoder.writeFrame(Buffer.from(composedBase64, 'base64'));
+        frame += 1;
       }
-      if (frame < 1) throw new Error('Chromium produced no video frames.');
+      if (frame !== frameCount) throw new Error('Chromium did not produce the expected number of video frames.');
       await encoder.finish();
     } catch (error) {
       encoder.child.stdin.destroy();
