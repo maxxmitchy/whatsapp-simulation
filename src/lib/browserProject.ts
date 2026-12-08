@@ -204,13 +204,16 @@ const sceneContentSchema = z.discriminatedUnion('type', [
   websiteSceneContentSchema,
 ]);
 
+const timelineTimeSchema = z.number().int().min(0).max(120_000);
+const timelineTargetSchema = z.string().trim().min(1).max(256);
+
 export const BrowserActionSchema = z.discriminatedUnion('type', [
-  z.object({ id: z.string().min(1).max(80), type: z.literal('tap'), target: z.string().min(1).max(120), atMs: z.number().int().min(0).max(60_000) }),
-  z.object({ id: z.string().min(1).max(80), type: z.literal('type'), target: z.string().min(1).max(120), text: z.string().max(500), atMs: z.number().int().min(0).max(60_000), durationMs: z.number().int().min(0).max(60_000).default(0) }),
-  z.object({ id: z.string().min(1).max(80), type: z.literal('wait'), atMs: z.number().int().min(0).max(60_000), durationMs: z.number().int().min(0).max(60_000) }),
-  z.object({ id: z.string().min(1).max(80), type: z.literal('scroll'), target: z.string().min(1).max(120), atMs: z.number().int().min(0).max(60_000), offset: z.number().int().min(-20_000).max(20_000) }),
-  z.object({ id: z.string().min(1).max(80), type: z.literal('navigate'), destinationSceneId: z.string().min(1).max(80), atMs: z.number().int().min(0).max(60_000) }),
-  z.object({ id: z.string().min(1).max(80), type: z.literal('expand'), target: z.string().min(1).max(120), atMs: z.number().int().min(0).max(60_000) }),
+  z.object({ id: z.string().min(1).max(80), type: z.literal('tap'), target: timelineTargetSchema, atMs: timelineTimeSchema }),
+  z.object({ id: z.string().min(1).max(80), type: z.literal('type'), target: timelineTargetSchema, text: z.string().max(500), atMs: timelineTimeSchema, durationMs: timelineTimeSchema.default(0) }),
+  z.object({ id: z.string().min(1).max(80), type: z.literal('wait'), atMs: timelineTimeSchema, durationMs: timelineTimeSchema.min(1) }),
+  z.object({ id: z.string().min(1).max(80), type: z.literal('scroll'), target: timelineTargetSchema, atMs: timelineTimeSchema, offset: z.number().int().min(-20_000).max(20_000), durationMs: timelineTimeSchema.default(600) }),
+  z.object({ id: z.string().min(1).max(80), type: z.literal('navigate'), destinationSceneId: z.string().min(1).max(80), atMs: timelineTimeSchema }),
+  z.object({ id: z.string().min(1).max(80), type: z.literal('expand'), target: timelineTargetSchema, atMs: timelineTimeSchema }),
 ]);
 
 export const BrowserSceneSchema = z.object({
@@ -237,6 +240,9 @@ export const BrowserSceneSchema = z.object({
     if (actionIds.has(action.id)) context.addIssue({ code: 'custom', path: ['actions', index, 'id'], message: 'Action IDs must be unique within a scene.' });
     actionIds.add(action.id);
     if (action.atMs > scene.durationMs) context.addIssue({ code: 'custom', path: ['actions', index, 'atMs'], message: 'Action must occur within the scene duration.' });
+    if ('durationMs' in action && action.atMs + action.durationMs > scene.durationMs) {
+      context.addIssue({ code: 'custom', path: ['actions', index, 'durationMs'], message: 'Action duration must finish within the scene duration.' });
+    }
   });
   if (scene.scrollBehavior?.enabled && scene.scrollBehavior.durationMs > scene.durationMs) {
     context.addIssue({ code: 'custom', path: ['scrollBehavior', 'durationMs'], message: 'Scene duration must be at least as long as its enabled scroll duration.' });
@@ -274,6 +280,8 @@ export const BrowserProjectSchema = z.object({
     scene.actions.forEach((action, actionIndex) => {
       if (action.type === 'navigate' && !sceneIds.has(action.destinationSceneId)) {
         context.addIssue({ code: 'custom', path: ['scenes', index, 'actions', actionIndex, 'destinationSceneId'], message: 'Navigation actions must reference an existing scene.' });
+      } else if (action.type === 'navigate' && action.destinationSceneId === scene.id) {
+        context.addIssue({ code: 'custom', path: ['scenes', index, 'actions', actionIndex, 'destinationSceneId'], message: 'A scene cannot navigate to itself.' });
       }
     });
     if (scene.content.type === 'image-preview') {
