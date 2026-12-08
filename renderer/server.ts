@@ -6,7 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { once } from 'node:events';
-import { BrowserProjectSchema, BROWSER_PROJECTS_KEY } from '../src/lib/browserProject';
+import { BrowserProjectSchema, BROWSER_PROJECTS_KEY, type BrowserAction } from '../src/lib/browserProject';
+import { getNavigationActionAtTime } from '../src/lib/browserRenderTimeline';
+import { z } from 'zod';
 import { getMobilePreviewPreset } from '../src/lib/deviceProfiles';
 import {
   isWebmPayload,
@@ -23,7 +25,22 @@ const maxDurationMs = 180_000;
 const fps = 15;
 let renderInProgress = false;
 
-app.use(express.json({ limit: '30mb' }));
+const renderAdvertPayloadSchema = z.object({
+  name: z.string().trim().min(1).max(180),
+  kind: z.enum(['image', 'video']),
+  mimeType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/webm', 'video/quicktime']),
+  size: z.number().int().min(1).max(25 * 1024 * 1024),
+  base64: z.string().min(4).max(36_000_000),
+}).superRefine((asset, context) => {
+  if (asset.kind === 'image' && !asset.mimeType.startsWith('image/')) {
+    context.addIssue({ code: 'custom', path: ['mimeType'], message: 'Image adverts require an image MIME type.' });
+  }
+  if (asset.kind === 'video' && !asset.mimeType.startsWith('video/')) {
+    context.addIssue({ code: 'custom', path: ['mimeType'], message: 'Video adverts require a video MIME type.' });
+  }
+});
+
+app.use(express.json({ limit: '48mb' }));
 
 function createWebmEncoder(outputPath: string, width: number, height: number): {
   writeFrame: (frame: Buffer) => Promise<void>;
@@ -143,6 +160,35 @@ app.post('/render', async (req, res): Promise<void> => {
     return;
   }
   const project = parsed.data;
+  const advertCandidate = req.body?.advertAsset ?? null;
+  let advertAsset: z.infer<typeof renderAdvertPayloadSchema> | null = null;
+  if (advertCandidate !== null) {
+    const parsedAdvert = renderAdvertPayloadSchema.safeParse(advertCandidate);
+    if (!parsedAdvert.success) {
+      res.status(400).json({ error: 'INVALID_RENDER_ADVERT', message: 'The advert payload is invalid or exceeds the 25 MB limit.' });
+      return;
+    }
+    advertAsset = parsedAdvert.data;
+  }
+  const expectedAdvert = project.exportSettings.advertAsset;
+  if (Boolean(expectedAdvert) !== Boolean(advertAsset)) {
+    res.status(400).json({ error: 'RENDER_ADVERT_MISMATCH', message: 'The advert payload must match the advert saved in this browser project.' });
+    return;
+  }
+  if (expectedAdvert && advertAsset) {
+    const bytes = Buffer.from(advertAsset.base64, 'base64');
+    if (
+      advertAsset.name !== expectedAdvert.name ||
+      advertAsset.kind !== expectedAdvert.kind ||
+      advertAsset.mimeType !== expectedAdvert.mimeType ||
+      advertAsset.size !== expectedAdvert.size ||
+      bytes.length !== expectedAdvert.size ||
+      bytes.toString('base64') !== advertAsset.base64
+    ) {
+      res.status(400).json({ error: 'RENDER_ADVERT_MISMATCH', message: 'The advert bytes do not match the saved project asset.' });
+      return;
+    }
+  }
   const ratio = req.body?.ratio === '1:1' || req.body?.ratio === '16:9' || req.body?.ratio === '9:20'
     ? req.body.ratio
     : '9:16';
@@ -189,31 +235,76 @@ app.post('/render', async (req, res): Promise<void> => {
     await page.goto(targetUrl.toString(), { waitUntil: 'networkidle', timeout: 60_000 });
     const target = page.locator('.browser-device-frame').first();
     await target.waitFor({ state: 'visible', timeout: 30_000 });
-    await page.waitForFunction(() => typeof window.__CONVERSATION_STUDIO_SET_RENDER_FRAME__ === 'function' && typeof window.__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__ === 'function', null, { timeout: 15_000 });
+    await page.waitForFunction(() =>
+      typeof window.__CONVERSATION_STUDIO_SET_RENDER_FRAME__ === 'function' &&
+      typeof window.__CONVERSATION_STUDIO_APPLY_RENDER_ACTION__ === 'function' &&
+      typeof window.__CONVERSATION_STUDIO_PREPARE_RENDER_COMPOSITION__ === 'function' &&
+      typeof window.__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__ === 'function',
+      null,
+      { timeout: 15_000 },
+    );
+    await page.evaluate(async asset => {
+      await window.__CONVERSATION_STUDIO_PREPARE_RENDER_COMPOSITION__!(asset);
+      await document.fonts?.ready;
+      await Promise.all(Array.from(document.images).map(image => {
+        if (image.complete && image.naturalWidth > 0) return Promise.resolve();
+        if (typeof image.decode === 'function') return image.decode().catch(() => undefined);
+        return new Promise<void>(resolve => {
+          image.addEventListener('load', () => resolve(), { once: true });
+          image.addEventListener('error', () => resolve(), { once: true });
+        });
+      }));
+    }, advertAsset);
+    await waitForPaint(page);
+
     const outputPath = join(directory, 'render.webm');
     const encoder = createWebmEncoder(outputPath, width, height);
     let frame = 0;
     try {
       for (const scene of project.scenes) {
-      const framesForScene = Math.max(1, Math.ceil(scene.durationMs / 1000 * fps));
-      for (let index = 0; index < framesForScene; index += 1) {
-        const progress = Math.min(100, index / Math.max(1, framesForScene - 1) * 100);
-        await page.evaluate(({ sceneId, sceneProgress }) => {
-          window.__CONVERSATION_STUDIO_SET_RENDER_FRAME__?.(sceneId, sceneProgress);
-        }, { sceneId: scene.id, sceneProgress: progress });
-        await waitForPaint(page);
-        const screenshot = await target.screenshot({
-          type: 'png',
-          animations: 'disabled',
-          timeout: 15_000,
-        });
-        const composedBase64 = await page.evaluate(async screenshotBase64 => {
-          return window.__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__!(screenshotBase64);
-        }, screenshot.toString('base64'));
-        if (!composedBase64) throw new Error('Chromium frame composition returned an empty image.');
-        await encoder.writeFrame(Buffer.from(composedBase64, 'base64'));
-        frame += 1;
-      }
+        const framesForScene = Math.max(1, Math.ceil(scene.durationMs / 1000 * fps));
+        for (let index = 0; index < framesForScene; index += 1) {
+          const elapsedMs = index / Math.max(1, framesForScene - 1) * scene.durationMs;
+          const progress = Math.min(100, elapsedMs / Math.max(1, scene.durationMs) * 100);
+          const navigation = getNavigationActionAtTime(scene.actions, elapsedMs);
+          const displayedSceneId = navigation?.destinationSceneId ?? scene.id;
+          const displayedProgress = navigation
+            ? Math.min(100, Math.max(0, (elapsedMs - navigation.atMs) / Math.max(1, scene.durationMs - navigation.atMs) * 100))
+            : progress;
+
+          await page.evaluate(({ sceneId, sceneProgress }) => {
+            window.__CONVERSATION_STUDIO_SET_RENDER_FRAME__?.(sceneId, sceneProgress);
+          }, { sceneId: displayedSceneId, sceneProgress: displayedProgress });
+          await waitForPaint(page);
+
+          // Actions are applied in their saved order once their absolute scene
+          // timestamp has arrived. A navigate action cuts to its destination and
+          // stops dispatching the previous scene's remaining actions.
+          if (!navigation) {
+            for (const action of [...scene.actions].sort((a, b) => a.atMs - b.atMs)) {
+              if (action.type === 'navigate' || action.atMs > elapsedMs) continue;
+              await page.evaluate(async ({ sourceSceneId, renderAction, currentElapsedMs }) => {
+                await window.__CONVERSATION_STUDIO_APPLY_RENDER_ACTION__!(sourceSceneId, renderAction, currentElapsedMs);
+              }, { sourceSceneId: scene.id, renderAction: action, currentElapsedMs: elapsedMs });
+            }
+            await waitForPaint(page);
+          }
+
+          const screenshot = await target.screenshot({
+            type: 'png',
+            animations: 'disabled',
+            timeout: 15_000,
+          });
+          const composedBase64 = await page.evaluate(async ({ screenshotBase64, timelineElapsedMs }) => {
+            return window.__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__!(screenshotBase64, timelineElapsedMs);
+          }, {
+            screenshotBase64: screenshot.toString('base64'),
+            timelineElapsedMs: frame * 1000 / fps,
+          });
+          if (!composedBase64) throw new Error('Chromium frame composition returned an empty image.');
+          await encoder.writeFrame(Buffer.from(composedBase64, 'base64'));
+          frame += 1;
+        }
       }
       if (frame < 1) throw new Error('Chromium produced no video frames.');
       await encoder.finish();
