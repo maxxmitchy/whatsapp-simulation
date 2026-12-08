@@ -3153,3 +3153,50 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
   expect(Math.abs(nativeBounds.renderedWidth - nativeBounds.width)).toBeLessThan(0.5);
   expect(Math.abs(nativeBounds.renderedHeight - nativeBounds.height)).toBeLessThan(0.5);
 });
+
+
+test('keeps the storefront product carousel horizontally contained while the page scrolls vertically', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.locator('.browser-add-scene').getByRole('button', { name: 'website', exact: true }).click();
+  await page.getByRole('button', { name: 'Content', exact: true }).click();
+  await page.getByLabel('PAGE EXPERIENCE').selectOption('ecommerce-home');
+
+  const viewport = page.locator('.chrome-screen.website-scrollable');
+  const carousel = page.locator('.website-product-carousel .website-item-cards.carousel');
+  await expect(viewport).toBeVisible();
+  await expect(carousel).toBeVisible();
+  await expect(carousel.locator('.website-item-card')).toHaveCount(3);
+
+  const layout = await carousel.evaluate(element => {
+    const viewportBounds = element.getBoundingClientRect();
+    const cards = Array.from(element.querySelectorAll<HTMLElement>('.website-item-card')).map(card => {
+      const bounds = card.getBoundingClientRect();
+      return { left: bounds.left, right: bounds.right, width: bounds.width };
+    });
+    return {
+      viewportLeft: viewportBounds.left,
+      viewportRight: viewportBounds.right,
+      clientWidth: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+      cards,
+    };
+  });
+  expect(layout.scrollWidth).toBeGreaterThan(layout.clientWidth);
+  expect(layout.cards[0].left).toBeGreaterThanOrEqual(layout.viewportLeft - 0.5);
+  expect(layout.cards[1].right).toBeLessThanOrEqual(layout.viewportRight + 0.5);
+  expect(layout.cards[2].left).toBeGreaterThanOrEqual(layout.viewportRight - 0.5);
+  expect(layout.cards[0].width).toBeGreaterThan(120);
+  expect(layout.cards[1].width).toBeGreaterThan(120);
+
+  const vertical = await viewport.evaluate(element => ({
+    clientHeight: element.clientHeight,
+    scrollHeight: element.scrollHeight,
+    overflowY: getComputedStyle(element).overflowY,
+  }));
+  expect(vertical.scrollHeight).toBeGreaterThan(vertical.clientHeight);
+  expect(['auto', 'scroll']).toContain(vertical.overflowY);
+});
