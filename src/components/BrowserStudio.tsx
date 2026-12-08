@@ -1029,6 +1029,10 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   };
   const addTimelineAction = (type: BrowserAction['type']) => {
     if (!scene) return;
+    if (type === 'navigate' && scene.actions.some(action => action.type === 'navigate')) {
+      setToast('This scene already has a navigation cut. Remove it before adding another.');
+      return;
+    }
     const atMs = 0;
     const durationMs = Math.min(1_000, scene.durationMs);
     let nextAction: BrowserAction;

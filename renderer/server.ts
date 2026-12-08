@@ -260,6 +260,7 @@ app.post('/render', async (req, res): Promise<void> => {
     const outputPath = join(directory, 'render.webm');
     const encoder = createWebmEncoder(outputPath, width, height);
     let frame = 0;
+    const appliedNavigationScenes = new Set<string>();
     const sceneBoundaries = project.scenes.map((scene, index) => ({
       scene,
       startMs: project.scenes.slice(0, index).reduce((sum, prior) => sum + prior.durationMs, 0),
@@ -284,22 +285,42 @@ app.post('/render', async (req, res): Promise<void> => {
           ? Math.min(100, Math.max(0, (elapsedMs - navigation.atMs) / Math.max(1, scene.durationMs - navigation.atMs) * 100))
           : progress;
 
-        await page.evaluate(({ sceneId, sceneProgress }) => {
-          window.__CONVERSATION_STUDIO_SET_RENDER_FRAME__?.(sceneId, sceneProgress);
-        }, { sceneId: displayedSceneId, sceneProgress: displayedProgress });
-        await waitForPaint(page);
-
-        // Apply due actions in timestamp order. Navigations are represented by
-        // the scene selected above; all other actions operate on the active page
-        // until the next navigation boundary.
-        const actionDeadline = navigation?.atMs ?? elapsedMs;
-        for (const action of [...scene.actions].sort((a, b) => a.atMs - b.atMs)) {
-          if (action.type === 'navigate' || action.atMs > actionDeadline) continue;
-          await page.evaluate(async ({ sourceSceneId, renderAction, currentElapsedMs }) => {
-            await window.__CONVERSATION_STUDIO_APPLY_RENDER_ACTION__!(sourceSceneId, renderAction, currentElapsedMs);
-          }, { sourceSceneId: scene.id, renderAction: action, currentElapsedMs: actionDeadline });
+        // Execute all source-page actions through the navigation timestamp once,
+        // before swapping the visible page. Subsequent frames retain the target
+        // scene and cannot replay an earlier tap after resetting its runtime.
+        if (navigation && !appliedNavigationScenes.has(scene.id)) {
+          await page.evaluate(({ sceneId, sceneProgress }) => {
+            window.__CONVERSATION_STUDIO_SET_RENDER_FRAME__?.(sceneId, sceneProgress);
+          }, { sceneId: scene.id, sceneProgress: Math.min(100, navigation.atMs / Math.max(1, scene.durationMs) * 100) });
+          await waitForPaint(page);
+          for (const action of [...scene.actions].sort((a, b) => a.atMs - b.atMs)) {
+            if (action.type === 'navigate' || action.atMs > navigation.atMs) continue;
+            await page.evaluate(async ({ sourceSceneId, renderAction, currentElapsedMs }) => {
+              await window.__CONVERSATION_STUDIO_APPLY_RENDER_ACTION__!(sourceSceneId, renderAction, currentElapsedMs);
+            }, { sourceSceneId: scene.id, renderAction: action, currentElapsedMs: navigation.atMs });
+          }
+          await waitForPaint(page);
+          appliedNavigationScenes.add(scene.id);
+        } else if (!navigation) {
+          await page.evaluate(({ sceneId, sceneProgress }) => {
+            window.__CONVERSATION_STUDIO_SET_RENDER_FRAME__?.(sceneId, sceneProgress);
+          }, { sceneId: scene.id, sceneProgress: progress });
+          await waitForPaint(page);
+          for (const action of [...scene.actions].sort((a, b) => a.atMs - b.atMs)) {
+            if (action.type === 'navigate' || action.atMs > elapsedMs) continue;
+            await page.evaluate(async ({ sourceSceneId, renderAction, currentElapsedMs }) => {
+              await window.__CONVERSATION_STUDIO_APPLY_RENDER_ACTION__!(sourceSceneId, renderAction, currentElapsedMs);
+            }, { sourceSceneId: scene.id, renderAction: action, currentElapsedMs: elapsedMs });
+          }
+          await waitForPaint(page);
         }
-        if (!navigation) await waitForPaint(page);
+
+        if (navigation) {
+          await page.evaluate(({ sceneId, sceneProgress }) => {
+            window.__CONVERSATION_STUDIO_SET_RENDER_FRAME__?.(sceneId, sceneProgress);
+          }, { sceneId: displayedSceneId, sceneProgress: displayedProgress });
+          await waitForPaint(page);
+        }
 
         const screenshot = await target.screenshot({
           type: 'png',

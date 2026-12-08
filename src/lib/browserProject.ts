@@ -235,6 +235,10 @@ export const BrowserSceneSchema = z.object({
   if (scene.type !== scene.content.type) {
     context.addIssue({ code: 'custom', path: ['content', 'type'], message: 'Scene type must match its content type.' });
   }
+  const navigationActions = scene.actions.filter(action => action.type === 'navigate');
+  if (navigationActions.length > 1) {
+    context.addIssue({ code: 'custom', path: ['actions'], message: 'A scene can contain only one navigation cut.' });
+  }
   const actionIds = new Set<string>();
   scene.actions.forEach((action, index) => {
     if (actionIds.has(action.id)) context.addIssue({ code: 'custom', path: ['actions', index, 'id'], message: 'Action IDs must be unique within a scene.' });
