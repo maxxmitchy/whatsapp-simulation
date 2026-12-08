@@ -88,7 +88,7 @@ async function waitForBackgroundVideoFrame(video: HTMLVideoElement, timeoutMs = 
 
   await new Promise<void>((resolve, reject) => {
     let settled = false;
-    let animationFrame = 0;
+    let pollTimer = 0;
     const timeout = window.setTimeout(() => {
       const state = `readyState=${video.readyState}, networkState=${video.networkState}, dimensions=${video.videoWidth}×${video.videoHeight}, paused=${video.paused}`;
       finish(new Error('The background video did not produce a frame for export within ' + Math.round(timeoutMs / 1000) + ' seconds (' + state + '). Check that the video is playable, then try again.'));
@@ -96,7 +96,7 @@ async function waitForBackgroundVideoFrame(video: HTMLVideoElement, timeoutMs = 
 
     const cleanup = () => {
       window.clearTimeout(timeout);
-      if (animationFrame) window.cancelAnimationFrame(animationFrame);
+      if (pollTimer) window.clearInterval(pollTimer);
       video.removeEventListener('loadedmetadata', check);
       video.removeEventListener('loadeddata', check);
       video.removeEventListener('canplay', check);
@@ -121,9 +121,8 @@ async function waitForBackgroundVideoFrame(video: HTMLVideoElement, timeoutMs = 
         finish();
         return;
       }
-      // Poll as well as listening to media events. readyState may change between
-      // event registration and dispatch, or a browser may coalesce readiness events.
-      animationFrame = window.requestAnimationFrame(check);
+      // The interval below also polls readiness. Keep this event callback
+      // side-effect-free so simultaneous events cannot create duplicate poll loops.
     };
     const failed = () => {
       const code = video.error?.code;
@@ -145,6 +144,7 @@ async function waitForBackgroundVideoFrame(video: HTMLVideoElement, timeoutMs = 
       video.load();
     }
     check();
+    pollTimer = window.setInterval(check, 50);
   });
 }
 
