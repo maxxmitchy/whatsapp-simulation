@@ -3780,3 +3780,16 @@
   height: 56px;
   min-height: 56px;
 }
+
+
+/* Keep the mode label's line box the same height as its icon slot.
+   This makes the visible label and SVG share the same vertical centre in the
+   editor and in the standalone Chromium export surface. */
+.chrome-mode-pills > button > .chrome-mode-action-label {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: 18px;
+  min-height: 18px;
+  line-height: 18px;
+}
