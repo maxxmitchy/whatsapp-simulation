@@ -3447,6 +3447,28 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
     expect(glyph.x).toBeLessThan(0.8);
     expect(glyph.y).toBeLessThan(0.8);
   }
+
+  // Measure the rendered text range, not just the span's flex box. This catches
+  // baseline/line-box drift that can leave the visible label below its icon.
+  const modeActionAlignment = await renderedNewTab.evaluate(element => {
+    return Array.from(element.querySelectorAll('.chrome-mode-pills > button')).map(button => {
+      const icon = button.querySelector('.chrome-mode-action-icon') as HTMLElement | null;
+      const label = button.querySelector('.chrome-mode-action-label') as HTMLElement | null;
+      if (!icon || !label) throw new Error('A New Tab mode icon or label is missing.');
+      const iconRect = icon.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const labelRect = range.getBoundingClientRect();
+      return {
+        iconCenterY: iconRect.top + iconRect.height / 2,
+        labelCenterY: labelRect.top + labelRect.height / 2,
+      };
+    });
+  });
+  expect(modeActionAlignment).toHaveLength(2);
+  for (const item of modeActionAlignment) {
+    expect(Math.abs(item.iconCenterY - item.labelCenterY)).toBeLessThan(1.5);
+  }
 });
 
 
