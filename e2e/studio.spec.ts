@@ -26,6 +26,100 @@ test('keeps Chrome search history and autocomplete fields visible below the tool
 });
 
 
+
+
+test('centres the rendered Chrome avatar, tab, shortcut and action-button glyphs', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
+
+  const measureSvgGlyph = async (selector: string, value?: string, index = 0) => {
+    const svg = page.locator(selector).nth(index);
+    await expect(svg).toBeVisible();
+    if (value !== undefined) {
+      await svg.locator('text').evaluate((node, text) => { node.textContent = text; }, value);
+    }
+    return svg.evaluate(element => {
+      const svgElement = element as SVGSVGElement;
+      const textElement = svgElement.querySelector('text') as SVGTextContentElement | null;
+      if (!textElement) throw new Error('SVG glyph text was not found.');
+      const glyph = textElement.getBBox();
+      const viewBox = svgElement.viewBox.baseVal;
+      return {
+        horizontalOffset: Math.abs(glyph.x + glyph.width / 2 - (viewBox.x + viewBox.width / 2)),
+        verticalOffset: Math.abs(glyph.y + glyph.height / 2 - (viewBox.y + viewBox.height / 2)),
+      };
+    });
+  };
+
+  const avatarSvg = page.locator('.chrome-account-initial-svg').first();
+  const originalInitial = await avatarSvg.locator('text').textContent();
+  for (const initial of ['C', 'M', 'W']) {
+    const metrics = await measureSvgGlyph('.chrome-account-initial-svg', initial);
+    expect(metrics.horizontalOffset).toBeLessThan(0.8);
+    expect(metrics.verticalOffset).toBeLessThan(0.8);
+  }
+  await avatarSvg.locator('text').evaluate((node, text) => { node.textContent = text; }, originalInitial ?? 'C');
+
+  const counterSvg = page.locator('.chrome-tab-count-svg').first();
+  const originalCount = await counterSvg.locator('text').textContent();
+  for (const count of ['1', '2', '9', '12']) {
+    const metrics = await measureSvgGlyph('.chrome-tab-count-svg', count);
+    expect(metrics.horizontalOffset).toBeLessThan(0.8);
+    expect(metrics.verticalOffset).toBeLessThan(0.8);
+  }
+  await counterSvg.locator('text').evaluate((node, text) => { node.textContent = text; }, originalCount ?? '2');
+
+  const shortcutGlyphs = page.locator('.chrome-shortcut-letter-icon');
+  await expect(shortcutGlyphs).toHaveCount(3);
+  for (const [index, letter] of ['Y', 'M', 'G'].entries()) {
+    const metrics = await measureSvgGlyph('.chrome-shortcut-letter-icon', letter, index);
+    expect(metrics.horizontalOffset).toBeLessThan(0.8);
+    expect(metrics.verticalOffset).toBeLessThan(0.8);
+  }
+
+  const shortcutIconBoxes = await page.locator('.chrome-shortcut-grid .chrome-shortcut-icon').evaluateAll(elements =>
+    elements.map(element => {
+      const rect = element.getBoundingClientRect();
+      return { width: rect.width, height: rect.height, centerY: rect.top + rect.height / 2 };
+    }),
+  );
+  expect(shortcutIconBoxes).toHaveLength(4);
+  for (const box of shortcutIconBoxes) {
+    expect(box.width).toBe(44);
+    expect(box.height).toBe(44);
+    expect(Math.abs(box.centerY - shortcutIconBoxes[0].centerY)).toBeLessThan(0.5);
+  }
+
+  const pillMetrics = await page.locator('.chrome-mode-pills > button').evaluateAll(buttons =>
+    buttons.map(button => {
+      const buttonRect = button.getBoundingClientRect();
+      const iconRect = button.querySelector('.chrome-mode-action-icon')!.getBoundingClientRect();
+      const labelRect = button.querySelector('.chrome-mode-action-label')!.getBoundingClientRect();
+      const groupTop = Math.min(iconRect.top, labelRect.top);
+      const groupBottom = Math.max(iconRect.bottom, labelRect.bottom);
+      return {
+        width: buttonRect.width,
+        height: buttonRect.height,
+        groupCenterX: (iconRect.left + labelRect.right) / 2,
+        buttonCenterX: buttonRect.left + buttonRect.width / 2,
+        groupCenterY: (groupTop + groupBottom) / 2,
+        buttonCenterY: buttonRect.top + buttonRect.height / 2,
+        iconLabelGap: labelRect.left - iconRect.right,
+      };
+    }),
+  );
+  expect(pillMetrics).toHaveLength(2);
+  expect(Math.abs(pillMetrics[0].width - pillMetrics[1].width)).toBeLessThan(0.5);
+  expect(pillMetrics[0].height).toBe(44);
+  expect(pillMetrics[1].height).toBe(44);
+  for (const pill of pillMetrics) {
+    expect(Math.abs(pill.groupCenterX - pill.buttonCenterX)).toBeLessThan(0.75);
+    expect(Math.abs(pill.groupCenterY - pill.buttonCenterY)).toBeLessThan(0.75);
+    expect(pill.iconLabelGap).toBe(8);
+  }
+});
+
+
 test('keeps Chrome new-tab search text and shortcut labels vertically aligned', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
@@ -3094,7 +3188,7 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
   await expect(newTabAvatar).toBeVisible();
   const measureCenteredChild = async (selector: string) => page.locator(selector).first().evaluate(element => {
     const parent = element.getBoundingClientRect();
-    const child = element.querySelector(':scope > span')?.getBoundingClientRect();
+    const child = element.querySelector(':scope > span, :scope > svg')?.getBoundingClientRect();
     if (!child) throw new Error('The centred label is missing.');
     return {
       x: Math.abs((parent.left + parent.width / 2) - (child.left + child.width / 2)),
@@ -3139,9 +3233,15 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
       id: string;
       scenes: Array<{ id: string; type: string }>;
     }>;
-    const project = projects.find(item => item.scenes.some(scene => scene.type === 'tab-overview'));
+    const project = projects.find(item =>
+      item.scenes.some(scene => scene.type === 'tab-overview') &&
+      item.scenes.some(scene => scene.type === 'new-tab')
+    );
     const scene = project?.scenes.find(item => item.type === 'tab-overview');
-    return project && scene ? { projectId: project.id, sceneId: scene.id } : null;
+    const newTabScene = project?.scenes.find(item => item.type === 'new-tab');
+    return project && scene && newTabScene
+      ? { projectId: project.id, sceneId: scene.id, newTabSceneId: newTabScene.id }
+      : null;
   });
   expect(renderTarget).not.toBeNull();
 
@@ -3164,6 +3264,43 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
   expect(nativeBounds.height).toBeGreaterThanOrEqual(812);
   expect(Math.abs(nativeBounds.renderedWidth - nativeBounds.width)).toBeLessThan(0.5);
   expect(Math.abs(nativeBounds.renderedHeight - nativeBounds.height)).toBeLessThan(0.5);
+
+  // Re-open the actual Chromium render route on New Tab and assert glyph
+  // geometry there too; editor-only layout success is not sufficient for MP4.
+  await page.goto('/?view=browser-editor&render=1&project=' + encodeURIComponent(renderTarget!.projectId) + '&scene=' + encodeURIComponent(renderTarget!.newTabSceneId));
+  const renderedNewTab = page.locator('.chrome-screen');
+  await expect(renderedNewTab).toBeVisible();
+  const renderGlyphMetrics = await renderedNewTab.evaluate(element => {
+    const read = (selector: string) => {
+      const svg = element.querySelector(selector) as SVGSVGElement | null;
+      const text = svg?.querySelector('text') as SVGTextContentElement | null;
+      if (!svg || !text) throw new Error('A rendered New Tab SVG glyph is missing: ' + selector);
+      const glyph = text.getBBox();
+      const viewBox = svg.viewBox.baseVal;
+      return {
+        x: Math.abs(glyph.x + glyph.width / 2 - (viewBox.x + viewBox.width / 2)),
+        y: Math.abs(glyph.y + glyph.height / 2 - (viewBox.y + viewBox.height / 2)),
+      };
+    };
+    return {
+      avatar: read('.chrome-account-initial-svg'),
+      counter: read('.chrome-tab-count-svg'),
+      shortcuts: Array.from(element.querySelectorAll('.chrome-shortcut-letter-icon')).map(svg => {
+        const text = svg.querySelector('text') as SVGTextContentElement | null;
+        if (!text) throw new Error('A shortcut SVG letter is missing.');
+        const glyph = text.getBBox();
+        const viewBox = (svg as SVGSVGElement).viewBox.baseVal;
+        return {
+          x: Math.abs(glyph.x + glyph.width / 2 - (viewBox.x + viewBox.width / 2)),
+          y: Math.abs(glyph.y + glyph.height / 2 - (viewBox.y + viewBox.height / 2)),
+        };
+      }),
+    };
+  });
+  for (const glyph of [renderGlyphMetrics.avatar, renderGlyphMetrics.counter, ...renderGlyphMetrics.shortcuts]) {
+    expect(glyph.x).toBeLessThan(0.8);
+    expect(glyph.y).toBeLessThan(0.8);
+  }
 });
 
 
