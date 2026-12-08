@@ -2918,7 +2918,35 @@ test('exports the complete browser scene sequence as a playable WebM video', asy
   await setCurrentSceneDuration();
   await page.getByRole('button', { name: 'Scenes', exact: true }).click();
   await expect(page.locator('.browser-scene-row')).toHaveCount(2);
+  await page.locator('.browser-add-scene').getByRole('button', { name: 'search results', exact: true }).click();
+  await setCurrentSceneDuration();
+  await page.getByRole('button', { name: 'Scenes', exact: true }).click();
+  await expect(page.locator('.browser-scene-row')).toHaveCount(3);
   await page.locator('.browser-scene-row').filter({ hasText: 'Chrome New Tab' }).click();
+
+  const expectedSceneIds = await page.locator('.browser-scene-row').evaluateAll(rows =>
+    rows.map(row => row.getAttribute('data-scene-id') ?? ''),
+  );
+  expect(expectedSceneIds).toHaveLength(3);
+
+  await page.evaluate(() => {
+    const screen = document.querySelector('.browser-preview-area .chrome-screen');
+    if (!screen) throw new Error('The live browser preview is missing.');
+    const state = window as typeof window & {
+      __browserExportSceneTrace?: string[];
+      __browserExportSceneObserver?: MutationObserver;
+    };
+    const initialId = screen.getAttribute('data-scene-id');
+    state.__browserExportSceneTrace = initialId ? [initialId] : [];
+    state.__browserExportSceneObserver?.disconnect();
+    state.__browserExportSceneObserver = new MutationObserver(() => {
+      const sceneId = screen.getAttribute('data-scene-id');
+      const trace = state.__browserExportSceneTrace ?? [];
+      if (sceneId && trace[trace.length - 1] !== sceneId) trace.push(sceneId);
+      state.__browserExportSceneTrace = trace;
+    });
+    state.__browserExportSceneObserver.observe(screen, { attributes: true, attributeFilter: ['data-scene-id'] });
+  });
 
   await page.getByRole('button', { name: 'Export', exact: true }).click();
   await page.getByLabel('Composition layout').selectOption('reels-background-ad');
@@ -2934,10 +2962,20 @@ test('exports the complete browser scene sequence as a playable WebM video', asy
   await expect(exportButton).toBeEnabled();
   await expect(page.locator('.browser-preview-area .chrome-new-tab')).toBeVisible();
   const secondSceneTransition = page.locator('.browser-preview-area .chrome-search-entry').waitFor({ state: 'visible' });
+  const thirdSceneTransition = page.locator('.browser-preview-area .chrome-results').waitFor({ state: 'visible' });
   const downloadPromise = page.waitForEvent('download');
   await exportButton.click();
-  await secondSceneTransition;
+  await Promise.all([secondSceneTransition, thirdSceneTransition]);
   const download = await downloadPromise;
+  const observedSceneIds = await page.evaluate(() => {
+    const state = window as typeof window & {
+      __browserExportSceneTrace?: string[];
+      __browserExportSceneObserver?: MutationObserver;
+    };
+    state.__browserExportSceneObserver?.disconnect();
+    return [...new Set(state.__browserExportSceneTrace ?? [])];
+  });
+  expect(observedSceneIds).toEqual(expectedSceneIds);
 
   expect(download.suggestedFilename()).toMatch(/-simulation-1080p\.webm$/);
   const downloadPath = await download.path();

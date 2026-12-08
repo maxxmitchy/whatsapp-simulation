@@ -24,7 +24,7 @@ import { DeviceViewportFrame } from './DeviceViewportFrame';
 import { ExportCompositionControls } from './ExportCompositionControls';
 import { drawExportComposition, getExportCanvasDimensions, getExportCaptureScale } from '../lib/exportCanvas';
 import { getNavigationActionAtTime, getScrollPositionAtTime, getTypedTextAtTime } from '../lib/browserRenderTimeline';
-import { BROWSER_VIDEO_CAPTURE_FPS, getBrowserVideoDurationMs, getBrowserVideoFrameIntervalMs, getHtmlCaptureViewportDimensions, getTimedScrollTop, getSupportedBrowserVideoMimeType } from '../lib/browserVideoExport';
+import { BROWSER_VIDEO_CAPTURE_FPS, getBrowserVideoDurationMs, getBrowserVideoSceneFrameAtTime, getBrowserVideoFrameTimestamps, getHtmlCaptureViewportDimensions, getTimedScrollTop, getSupportedBrowserVideoMimeType } from '../lib/browserVideoExport';
 import { convertWebmToMp4 } from '../services/videoExport';
 import { renderBrowserProjectWithChromium, type ChromiumRenderAdvertPayload, type ChromiumRenderAdvertSource } from '../services/browserChromiumRenderer';
 import { MOBILE_PREVIEW_PRESETS, getMobilePreviewPreset } from '../lib/deviceProfiles';
@@ -1900,6 +1900,79 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     const waitForPaint = () => new Promise<void>(resolve => {
       window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
     });
+    let localExportSceneId = '';
+    const preparedNavigationScenes = new Set<string>();
+    const setLocalExportSceneFrame = async (sceneId: string, progress: number) => {
+      const renderScene = orderedScenes.find(item => item.id === sceneId);
+      if (!renderScene) throw new Error('A video timeline action points to a scene that no longer exists.');
+
+      if (localExportSceneId !== sceneId) {
+        localExportSceneId = sceneId;
+        actionRuntimeRef.current = createBrowserActionRuntimeState(sceneId);
+        setChromeSearchOpen(false);
+        setChromePage(null);
+        setMenuOpen(false);
+        setTabSwitcherOpen(false);
+        setAddressDraft(null);
+      }
+
+      setPlaying(false);
+      setActiveSceneId(sceneId);
+      setSceneProgress(Math.max(0, Math.min(100, progress)));
+      setVisibleImageCount(100);
+      setVisibleOrganicResultCount(50);
+      setVisibleRelatedImageCount(100);
+      await waitForPaint();
+
+      const behavior = getSceneScrollBehavior(renderScene);
+      const scrollContainer = renderScene.type === 'image-search'
+        ? screen.querySelector<HTMLElement>('.chrome-image-search') ?? screen
+        : screen;
+      if (behavior.enabled && supportsTimedScrolling(renderScene.type)) {
+        const scrollDuration = Math.max(1, Math.min(behavior.durationMs, renderScene.durationMs));
+        scrollContainer.scrollTop = getTimedScrollTop(
+          scrollContainer.scrollHeight,
+          scrollContainer.clientHeight,
+          Math.max(0, Math.min(100, progress)) / 100 * scrollDuration,
+          scrollDuration,
+        );
+      } else {
+        scrollContainer.scrollTop = 0;
+      }
+    };
+    const applyLocalExportSceneActions = async (renderScene: BrowserScene, elapsedMs: number) => {
+      for (const action of [...renderScene.actions].sort((a, b) => a.atMs - b.atMs)) {
+        if (action.type === 'navigate' || action.atMs > elapsedMs) continue;
+        applyBrowserActionToDocument(action, elapsedMs, actionRuntimeRef.current, true);
+      }
+      await waitForPaint();
+    };
+    const renderLocalExportFrame = async (timelineElapsedMs: number): Promise<number> => {
+      const frame = getBrowserVideoSceneFrameAtTime(orderedScenes, timelineElapsedMs);
+      const renderScene = frame.scene;
+      const navigation = getNavigationActionAtTime(renderScene.actions, frame.sceneElapsedMs);
+
+      if (navigation) {
+        if (!preparedNavigationScenes.has(renderScene.id)) {
+          const navigationProgress = navigation.atMs / Math.max(1, renderScene.durationMs) * 100;
+          await setLocalExportSceneFrame(renderScene.id, navigationProgress);
+          await applyLocalExportSceneActions(renderScene, navigation.atMs);
+          preparedNavigationScenes.add(renderScene.id);
+        }
+
+        const destination = orderedScenes.find(item => item.id === navigation.destinationSceneId);
+        if (!destination) throw new Error('A video navigation action points to a missing scene.');
+        const destinationProgress = Math.min(100, Math.max(0,
+          (frame.sceneElapsedMs - navigation.atMs) / Math.max(1, renderScene.durationMs - navigation.atMs) * 100,
+        ));
+        await setLocalExportSceneFrame(destination.id, destinationProgress);
+      } else {
+        await setLocalExportSceneFrame(renderScene.id, frame.progress);
+        await applyLocalExportSceneActions(renderScene, frame.sceneElapsedMs);
+      }
+
+      return frame.sceneIndex;
+    };
     const downloadBlob = (blob: Blob, filename: string) => {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -2088,6 +2161,9 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         requestCanvasFrame?.();
       };
 
+      // Render the first ordered project scene explicitly before the initial
+      // frame. Do not depend on the interactive Preview timer to change scenes.
+      await renderLocalExportFrame(0);
       await captureFrame();
       // A zero-FPS canvas stream is manually driven so MediaRecorder cannot
       // sample stale frames between the asynchronous DOM captures. Fall back
@@ -2126,47 +2202,25 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       // Start with a real, fully composed frame after MediaRecorder is active.
       requestCanvasFrame?.();
       if (advertMedia instanceof HTMLVideoElement) await startExportAdvertVideo(advertMedia);
+      const frameTimestamps = getBrowserVideoFrameTimestamps(orderedScenes);
       setVideoExportStatus('Recording scene 1 of ' + orderedScenes.length + '…');
-      setPlaying(true);
-      await waitForPaint();
+      setVideoExportProgress(0);
 
-      const startedAt = performance.now();
-      const frameIntervalMs = getBrowserVideoFrameIntervalMs();
-      let nextCaptureAt = startedAt;
-      let lastSceneId = orderedScenes[0].id;
-
-      while (performance.now() - startedAt < totalDurationMs && !cancelVideoExportRef.current) {
-        await new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()));
-        const now = performance.now();
-        if (now < nextCaptureAt) continue;
-
-        // Give React and browser layout two paint opportunities to commit
-        // scene changes and animation state before rasterising the next frame.
-        await waitForPaint();
+      // Drive the scene sequence from one export-owned timeline. Every scene
+      // gets an explicit boundary frame, including scenes shorter than one
+      // nominal 15 FPS interval. Capture speed can no longer skip a scene.
+      for (let frameIndex = 1; frameIndex < frameTimestamps.length && !cancelVideoExportRef.current; frameIndex += 1) {
+        const elapsedMs = frameTimestamps[frameIndex];
+        const currentSceneIndex = await renderLocalExportFrame(elapsedMs);
+        const isFinalFrame = frameIndex === frameTimestamps.length - 1;
+        setVideoExportProgress(isFinalFrame ? 99 : Math.min(99, (elapsedMs / totalDurationMs) * 100));
+        setVideoExportStatus(isFinalFrame
+          ? 'Finalizing video · scene ' + (currentSceneIndex + 1) + ' of ' + orderedScenes.length + '…'
+          : 'Recording scene ' + (currentSceneIndex + 1) + ' of ' + orderedScenes.length + ' · ' + Math.round(elapsedMs / 1000) + 's');
         await captureFrame();
-        const elapsedMs = Math.min(totalDurationMs, Math.max(0, performance.now() - startedAt));
-        setVideoExportProgress(Math.min(99, (elapsedMs / totalDurationMs) * 100));
-
-        let currentSceneIndex = 0;
-        let sceneBoundaryMs = orderedScenes[0]?.durationMs ?? 0;
-        while (currentSceneIndex < orderedScenes.length - 1 && elapsedMs >= sceneBoundaryMs) {
-          currentSceneIndex += 1;
-          sceneBoundaryMs += orderedScenes[currentSceneIndex].durationMs;
-        }
-        const currentSceneId = orderedScenes[currentSceneIndex]?.id ?? lastSceneId;
-        if (currentSceneId !== lastSceneId) lastSceneId = currentSceneId;
-        setVideoExportStatus('Recording scene ' + (currentSceneIndex + 1) + ' of ' + orderedScenes.length + ' · ' + Math.round(elapsedMs / 1000) + 's');
-
-        nextCaptureAt = Math.max(nextCaptureAt + frameIntervalMs, performance.now());
       }
 
       setPlaying(false);
-      if (!cancelVideoExportRef.current) {
-        setSceneProgress(100);
-        setVideoExportStatus('Finalizing video…');
-        await waitForPaint();
-        await captureFrame();
-      }
 
       if (recorder.state !== 'inactive') recorder.stop();
       const webmBlob = await recordingResult;
@@ -2540,7 +2594,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         <aside className="browser-editor-panel">
           {tab === 'scenes' && <>
             <div className="browser-panel-heading"><div><h2>Scenes</h2><p>{project.scenes.length} scenes in this simulation</p></div><button className="browser-icon-button" aria-label="Add scene" onClick={() => addScene('search-results')}><Plus size={17}/></button></div>
-            <div className="browser-scene-list">{sortedScenes.map((item,index) => <div key={item.id} role="button" tabIndex={0} draggable onDragStart={event => { setDraggedSceneId(item.id); event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', item.id); }} onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; }} onDrop={event => { event.preventDefault(); const sourceId = draggedSceneId || event.dataTransfer.getData('text/plain'); moveScene(sourceId,item.id); setDraggedSceneId(null); }} onDragEnd={() => setDraggedSceneId(null)} className={`${item.id === scene.id ? 'browser-scene-row active' : 'browser-scene-row'}${draggedSceneId === item.id ? ' dragging' : ''}`} onClick={() => selectScene(item.id)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectScene(item.id); } }}><span className="browser-scene-drag-handle" aria-hidden="true"><GripVertical size={15}/></span><span>{String(index + 1).padStart(2,'0')}</span><div><b>{item.title}</b><small>{item.type.replaceAll('-', ' ')}</small></div><span className="browser-scene-actions"><button type="button" aria-label={`Move scene ${item.title} up`} disabled={index === 0} onClick={event => { event.stopPropagation(); moveScene(item.id,project.scenes[index - 1]?.id ?? item.id); }}><ArrowUp size={13}/></button><button type="button" aria-label={`Move scene ${item.title} down`} disabled={index === project.scenes.length - 1} onClick={event => { event.stopPropagation(); moveScene(item.id,project.scenes[index + 1]?.id ?? item.id); }}><ArrowDown size={13}/></button><button type="button" aria-label={`Delete scene ${item.title}`} disabled={project.scenes.length <= 1} onClick={event => { event.stopPropagation(); removeScene(item.id); }}><Trash2 size={14}/></button></span></div>)}</div>
+            <div className="browser-scene-list">{sortedScenes.map((item,index) => <div key={item.id} data-scene-id={item.id} role="button" tabIndex={0} draggable onDragStart={event => { setDraggedSceneId(item.id); event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', item.id); }} onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; }} onDrop={event => { event.preventDefault(); const sourceId = draggedSceneId || event.dataTransfer.getData('text/plain'); moveScene(sourceId,item.id); setDraggedSceneId(null); }} onDragEnd={() => setDraggedSceneId(null)} className={`${item.id === scene.id ? 'browser-scene-row active' : 'browser-scene-row'}${draggedSceneId === item.id ? ' dragging' : ''}`} onClick={() => selectScene(item.id)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectScene(item.id); } }}><span className="browser-scene-drag-handle" aria-hidden="true"><GripVertical size={15}/></span><span>{String(index + 1).padStart(2,'0')}</span><div><b>{item.title}</b><small>{item.type.replaceAll('-', ' ')}</small></div><span className="browser-scene-actions"><button type="button" aria-label={`Move scene ${item.title} up`} disabled={index === 0} onClick={event => { event.stopPropagation(); moveScene(item.id,project.scenes[index - 1]?.id ?? item.id); }}><ArrowUp size={13}/></button><button type="button" aria-label={`Move scene ${item.title} down`} disabled={index === project.scenes.length - 1} onClick={event => { event.stopPropagation(); moveScene(item.id,project.scenes[index + 1]?.id ?? item.id); }}><ArrowDown size={13}/></button><button type="button" aria-label={`Delete scene ${item.title}`} disabled={project.scenes.length <= 1} onClick={event => { event.stopPropagation(); removeScene(item.id); }}><Trash2 size={14}/></button></span></div>)}</div>
             <div className="browser-add-scene"><label>ADD A SCENE</label>{(['new-tab','search-entry','live-search-autocomplete','search-home','search-results','image-search','browser-menu','tab-overview','history','bookmarks','website'] as const).map(type => <button key={type} onClick={() => addScene(type)}><Plus size={13}/>{type.replaceAll('-', ' ')}</button>)}</div>
           </>}
           {tab === 'content' && <>
@@ -2760,7 +2814,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           <div className="browser-preview-toolbar"><span>LIVE PREVIEW</span><span>{project.config.device === 'mobile' ? `${getMobilePreviewPreset(project.config.previewSize).label} · ${getMobilePreviewPreset(project.config.previewSize).viewportWidth} × ${getMobilePreviewPreset(project.config.previewSize).viewportHeight} CSS px` : 'Desktop · 16:9'}</span></div>
           <DeviceViewportFrame enabled={project.config.device === 'mobile' && !renderMode} previewSize={project.config.previewSize} frameInset={project.config.showDeviceFrame ? 16 : 0}>
             <div className={`browser-device-frame ${project.config.device === 'mobile' ? 'mobile' : 'desktop'} ${project.config.showDeviceFrame ? '' : 'no-frame'}`} style={project.config.device === 'mobile' ? { width: getMobilePreviewPreset(project.config.previewSize).viewportWidth + (project.config.showDeviceFrame ? 16 : 0), height: getMobilePreviewPreset(project.config.previewSize).viewportHeight + (project.config.showDeviceFrame ? 16 : 0) } : undefined}>
-            <div className={`${isDark ? 'chrome-screen dark' : 'chrome-screen'}${scene.type === 'tab-overview' ? ' tab-overview-active' : ''}${previewScene.type === 'website' ? ' website-scrollable' : ''}`} style={project.config.device === 'mobile' ? { width: getMobilePreviewPreset(project.config.previewSize).viewportWidth, height: getMobilePreviewPreset(project.config.previewSize).viewportHeight, minHeight: 0, maxHeight: 'none' } : undefined} ref={previewScrollContainerRef}
+            <div data-scene-id={scene.id} className={`${isDark ? 'chrome-screen dark' : 'chrome-screen'}${scene.type === 'tab-overview' ? ' tab-overview-active' : ''}${previewScene.type === 'website' ? ' website-scrollable' : ''}`} style={project.config.device === 'mobile' ? { width: getMobilePreviewPreset(project.config.previewSize).viewportWidth, height: getMobilePreviewPreset(project.config.previewSize).viewportHeight, minHeight: 0, maxHeight: 'none' } : undefined} ref={previewScrollContainerRef}
               onPointerDown={event => {
                 // Native wheel and touch scrolling remain untouched. This handler only adds
                 // mouse drag-to-scroll for non-interactive areas of the preview.
