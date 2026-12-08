@@ -91,6 +91,35 @@ export function getSupportedBrowserVideoMimeType(
   }) ?? '';
 }
 
+/**
+ * Build a stable list of absolute capture timestamps. Every scene receives
+ * at least its boundary frame even when its duration is shorter than one
+ * frame interval, so no scene can disappear between sampled timestamps.
+ */
+export function getBrowserVideoFrameTimestamps(
+  scenes: readonly BrowserVideoSceneDuration[],
+  fps = BROWSER_VIDEO_CAPTURE_FPS,
+): number[] {
+  const frameIntervalMs = getBrowserVideoFrameIntervalMs(fps);
+  const totalDurationMs = getBrowserVideoDurationMs(scenes);
+  const timestamps = [0];
+  let sceneStartMs = 0;
+
+  scenes.forEach((scene, sceneIndex) => {
+    const durationMs = Math.max(1, Math.round(scene.durationMs));
+    const frameCount = Math.max(1, Math.ceil(durationMs / frameIntervalMs));
+    for (let localFrame = 1; localFrame < frameCount; localFrame += 1) {
+      const timestamp = sceneStartMs + localFrame * frameIntervalMs;
+      if (timestamp < sceneStartMs + durationMs) timestamps.push(timestamp);
+    }
+    sceneStartMs += durationMs;
+    if (sceneIndex < scenes.length - 1) timestamps.push(sceneStartMs);
+  });
+
+  if (timestamps[timestamps.length - 1] !== totalDurationMs) timestamps.push(totalDurationMs);
+  return timestamps;
+}
+
 export function getBrowserVideoFrameIntervalMs(fps = BROWSER_VIDEO_CAPTURE_FPS): number {
   if (!Number.isFinite(fps) || fps < 1 || fps > 60) {
     throw new Error('Video capture frame rate must be between 1 and 60 FPS.');
