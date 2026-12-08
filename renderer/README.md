@@ -23,7 +23,7 @@ Configure the main API with:
 
 The API proxies both browser-video renders (`POST /render`) and MP4 conversions (`POST /convert-mp4`) to this worker when the URL and token are both configured. The MP4 route keeps a single worker lock, validates the input WebM, transcodes it to H.264/AAC MP4, validates the output with FFprobe, and streams it back through the API. Without the worker URL/token, the API retains its local FFmpeg fallback for existing deployments.
 
-Enable the browser-rendered client path by setting `VITE_CHROMIUM_RENDERER_ENABLED=true` at frontend build time only after this worker is deployed and reachable. The client sends the project through the authenticated main API; the shared worker secret is never exposed to the browser. The worker is not deployed by the current free-only `render.yaml`; it must be provisioned as a separate service on a host with sufficient resources. Do not enable the client flag while the worker is unavailable.
+Authenticated Browser Studio video exports attempt the dedicated worker through the main API. The API returns `503 CHROMIUM_RENDERER_NOT_CONFIGURED` until both `CHROMIUM_RENDERER_URL` and `CHROMIUM_RENDERER_TOKEN` are present; Browser Studio then falls back to its local capture path. The browser sends advert bytes only to the authenticated main API, and the shared worker secret is never exposed to the browser. The worker is not deployed by the current free-only `render.yaml`; provision it as a separate private service on a host with sufficient resources before expecting dedicated Chromium exports to run.
 
 ## Resource and safety limits
 
