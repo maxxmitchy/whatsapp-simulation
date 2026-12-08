@@ -2587,6 +2587,152 @@ test('edits the website address and restores page scroll with back and forward n
   await expect(addressInput).toHaveValue(/\/stories\/simulation-check/);
 });
 
+test('edits a scene interaction timeline with typed targets and deterministic action timing', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Timeline', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Scene timeline' })).toBeVisible();
+  await page.getByRole('button', { name: 'type', exact: true }).click();
+
+  const target = page.getByRole('textbox', { name: 'Timeline action 1 CSS target' });
+  await expect(target).toHaveValue('input[aria-label="Search Google or type URL"]');
+  await target.fill('.chrome-search-entry-bar input');
+  await page.getByRole('textbox', { name: 'Timeline action 1 text' }).fill('careflux pharmacy');
+  await page.getByRole('spinbutton', { name: 'Timeline action 1 start time' }).fill('750');
+  await expect.poll(() => page.evaluate(() => {
+    const projects = JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') || '[]');
+    return projects[0]?.scenes[0]?.actions?.[0] ?? null;
+  })).toMatchObject({
+    type: 'type',
+    target: '.chrome-search-entry-bar input',
+    text: 'careflux pharmacy',
+    atMs: 750,
+  });
+});
+
+test('replays tap and progressive typing actions against the render-mode browser DOM', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  const project = await page.evaluate(() => {
+    const projects = JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') || '[]');
+    const current = projects[0];
+    current.scenes[0].actions = [
+      { id: 'tap-search', type: 'tap', target: '.chrome-search-pill button:first-child', atMs: 500 },
+      { id: 'type-query', type: 'type', target: '.chrome-search-entry-bar input', text: 'Hello world', atMs: 1_000, durationMs: 1_000 },
+    ];
+    localStorage.setItem('conversation-studio.browser-projects.v1', JSON.stringify(projects));
+    return { projectId: current.id, sceneId: current.scenes[0].id };
+  });
+  await page.goto('/?view=browser-editor&render=1&project=' + encodeURIComponent(project.projectId) + '&scene=' + encodeURIComponent(project.sceneId));
+  await page.waitForFunction(() =>
+    typeof (window as Window & { __CONVERSATION_STUDIO_APPLY_RENDER_ACTION__?: unknown }).__CONVERSATION_STUDIO_APPLY_RENDER_ACTION__ === 'function' &&
+    typeof (window as Window & { __CONVERSATION_STUDIO_SET_RENDER_FRAME__?: unknown }).__CONVERSATION_STUDIO_SET_RENDER_FRAME__ === 'function'
+  );
+
+  await page.evaluate(async sceneId => {
+    const w = window as Window & {
+      __CONVERSATION_STUDIO_SET_RENDER_FRAME__?: (id: string, progress: number) => void;
+      __CONVERSATION_STUDIO_APPLY_RENDER_ACTION__?: (id: string, action: { id: string; type: 'tap'; target: string; atMs: number }, elapsed: number) => Promise<void>;
+    };
+    w.__CONVERSATION_STUDIO_SET_RENDER_FRAME__?.(sceneId, 15);
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    await w.__CONVERSATION_STUDIO_APPLY_RENDER_ACTION__?.(sceneId, {
+      id: 'tap-search', type: 'tap', target: '.chrome-search-pill button:first-child', atMs: 500,
+    }, 500);
+  }, project.sceneId);
+  await expect(page.locator('.chrome-search-entry')).toBeVisible();
+
+  await page.evaluate(async sceneId => {
+    const w = window as Window & {
+      __CONVERSATION_STUDIO_APPLY_RENDER_ACTION__?: (id: string, action: { id: string; type: 'type'; target: string; text: string; atMs: number; durationMs: number }, elapsed: number) => Promise<void>;
+    };
+    await w.__CONVERSATION_STUDIO_APPLY_RENDER_ACTION__?.(sceneId, {
+      id: 'type-query', type: 'type', target: '.chrome-search-entry-bar input',
+      text: 'Hello world', atMs: 1_000, durationMs: 1_000,
+    }, 1_500);
+  }, project.sceneId);
+  await expect(page.locator('.chrome-search-entry-bar input')).toHaveValue('Hello');
+});
+
+test('composes image adverts inside the Chromium render frame callback', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  const project = await page.evaluate(() => {
+    const key = 'conversation-studio.browser-projects.v1';
+    const projects = JSON.parse(localStorage.getItem(key) || '[]');
+    projects[0].exportSettings.composition.layoutMode = 'bottom-ad';
+    projects[0].exportSettings.composition.advertHeadline = 'Chromium advert';
+    localStorage.setItem(key, JSON.stringify(projects));
+    return { projectId: projects[0].id, sceneId: projects[0].scenes[0].id };
+  });
+  await page.goto('/?view=browser-editor&render=1&project=' + encodeURIComponent(project.projectId) + '&scene=' + encodeURIComponent(project.sceneId));
+  await page.waitForFunction(() =>
+    typeof (window as Window & { __CONVERSATION_STUDIO_PREPARE_RENDER_COMPOSITION__?: unknown }).__CONVERSATION_STUDIO_PREPARE_RENDER_COMPOSITION__ === 'function' &&
+    typeof (window as Window & { __CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__?: unknown }).__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__ === 'function'
+  );
+
+  const payload = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 32;
+    canvas.height = 32;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = '#ff00ff';
+    context.fillRect(0, 0, 32, 32);
+    const base64 = canvas.toDataURL('image/png').split(',')[1];
+    return { base64, size: atob(base64).length };
+  });
+  await page.evaluate(async advert => {
+    const prepare = (window as Window & {
+      __CONVERSATION_STUDIO_PREPARE_RENDER_COMPOSITION__?: (asset: unknown) => Promise<void>;
+    }).__CONVERSATION_STUDIO_PREPARE_RENDER_COMPOSITION__;
+    await prepare?.({
+      name: 'campaign.png', kind: 'image', mimeType: 'image/png',
+      size: advert.size, base64: advert.base64,
+    });
+  }, payload);
+
+  const sourceBase64 = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 412;
+    canvas.height = 924;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = '#1467bd';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  const outputBase64 = await page.evaluate(async source => {
+    const compose = (window as Window & {
+      __CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__?: (shot: string, elapsed: number) => Promise<string>;
+    }).__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__;
+    return compose ? compose(source, 0) : '';
+  }, sourceBase64);
+  expect(outputBase64.length).toBeGreaterThan(100);
+  const sample = await page.evaluate(async base64 => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + base64;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    const pixel = context.getImageData(Math.floor(canvas.width * 0.1), Math.floor(canvas.height * 0.82), 1, 1).data;
+    return Array.from(pixel);
+  }, outputBase64);
+  expect(sample[0]).toBeGreaterThan(180);
+  expect(sample[2]).toBeGreaterThan(180);
+  expect(sample[1]).toBeLessThan(100);
+});
+
 test('exports the complete browser scene sequence as a playable WebM video', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /New project/ }).click();
