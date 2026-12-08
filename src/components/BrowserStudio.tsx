@@ -33,7 +33,7 @@ import type { WebsiteContent } from '../lib/browserProject';
 import { createExportAdvertMediaElement, disposeExportAdvertMediaElement, startExportAdvertVideo, type ExportAdvertAsset, type ExportAdvertMedia } from '../lib/exportAdvertMedia';
 import './browserStudio.css';
 
-const CHROME_EXPORT_PAGE_BACKGROUND = '#f2f1f7';
+const CHROME_EXPORT_PAGE_BACKGROUND = '#e5e4ec';
 
 /**
  * html2canvas captures a cloned DOM tree. Set the export-only page surface
