@@ -617,7 +617,7 @@
   white-space: nowrap;
 }
 .phone > .chat-input .chat-composer-pill > span.composer-typing {
-  max-height: 36px;
+  max-height: 72px;
   overflow: hidden;
   color: #26362c;
   text-overflow: clip;
