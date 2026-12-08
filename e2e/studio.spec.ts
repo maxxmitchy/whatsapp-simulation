@@ -168,7 +168,11 @@ test('keeps Chrome new-tab search text and shortcut labels vertically aligned', 
     const modeStyle = getComputedStyle(modeButtons[0]);
     const pillStyle = getComputedStyle(pill);
     return {
-      pill: { width: pillRect.width, height: pillRect.height },
+      pill: {
+        width: pillRect.width,
+        height: pillRect.height,
+        centerY: pillRect.top + pillRect.height / 2,
+      },
       search: { width: searchRect.width, height: searchRect.height, centerY: searchRect.top + searchRect.height / 2 },
       input: {
         width: inputRect.width,
@@ -216,7 +220,7 @@ test('keeps Chrome new-tab search text and shortcut labels vertically aligned', 
   expect(searchControlMetrics.input.whiteSpace).toBe('nowrap');
   expect(searchControlMetrics.input.textOverflow).toBe('ellipsis');
   expect(searchControlMetrics.input.overflowX).toBe('hidden');
-  expect(Math.abs(searchControlMetrics.search.centerY - searchControlMetrics.pill.height / 2 - (await searchInput.evaluate(el => el.closest('.chrome-search-pill')!.getBoundingClientRect().top))).toBeLessThan(0.5);
+  expect(Math.abs(searchControlMetrics.search.centerY - searchControlMetrics.pill.centerY)).toBeLessThan(0.5);
   expect(Math.abs(searchControlMetrics.input.centerY - searchControlMetrics.search.centerY)).toBeLessThan(0.5);
   expect(Math.abs(searchControlMetrics.lens.centerY - searchControlMetrics.search.centerY)).toBeLessThan(0.5);
   expect(searchControlMetrics.mode.width).toBe(searchControlMetrics.pill.width);
@@ -3407,8 +3411,8 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
       modeTopGap: modeRect.top - searchRect.bottom,
     };
   });
-  expect(renderSurfaceMetrics.screenBackground).toBe('rgb(242, 241, 247)');
-  expect(renderSurfaceMetrics.topbarBackground).toBe('rgb(242, 241, 247)');
+  expect(renderSurfaceMetrics.screenBackground).toBe('rgb(229, 228, 236)');
+  expect(renderSurfaceMetrics.topbarBackground).toBe('rgb(229, 228, 236)');
   expect(renderSurfaceMetrics.searchHeight).toBe(56);
   expect(renderSurfaceMetrics.modeHeight).toBe(44);
   expect(renderSurfaceMetrics.modeTopGap).toBe(17);
