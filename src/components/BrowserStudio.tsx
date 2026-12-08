@@ -2161,6 +2161,9 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         requestCanvasFrame?.();
       };
 
+      // Render the first ordered project scene explicitly before the initial
+      // frame. Do not depend on the interactive Preview timer to change scenes.
+      await renderLocalExportFrame(0);
       await captureFrame();
       // A zero-FPS canvas stream is manually driven so MediaRecorder cannot
       // sample stale frames between the asynchronous DOM captures. Fall back
@@ -2199,45 +2202,33 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       // Start with a real, fully composed frame after MediaRecorder is active.
       requestCanvasFrame?.();
       if (advertMedia instanceof HTMLVideoElement) await startExportAdvertVideo(advertMedia);
-      setVideoExportStatus('Recording scene 1 of ' + orderedScenes.length + '…');
-      setPlaying(true);
-      await waitForPaint();
-
-      const startedAt = performance.now();
       const frameIntervalMs = getBrowserVideoFrameIntervalMs();
-      let nextCaptureAt = startedAt;
-      let lastSceneId = orderedScenes[0].id;
+      const frameCount = Math.max(1, Math.ceil(totalDurationMs / frameIntervalMs));
+      setVideoExportStatus('Recording scene 1 of ' + orderedScenes.length + '…');
+      setVideoExportProgress(0);
 
-      while (performance.now() - startedAt < totalDurationMs && !cancelVideoExportRef.current) {
-        await new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()));
-        const now = performance.now();
-        if (now < nextCaptureAt) continue;
-
-        // Give React and browser layout two paint opportunities to commit
-        // scene changes and animation state before rasterising the next frame.
-        await waitForPaint();
-        await captureFrame();
-        const elapsedMs = Math.min(totalDurationMs, Math.max(0, performance.now() - startedAt));
+      // Drive the scene sequence from one export-owned timeline. The previous
+      // local fallback started Preview playback and separately captured by wall
+      // clock; a slow DOM raster could leave Preview on its first scene or skip
+      // later scenes before html2canvas had painted them. Each frame now chooses
+      // its scene from the ordered project timeline, commits React, applies due
+      // timeline actions/scroll, and only then submits that rendered frame.
+      for (let frameIndex = 1; frameIndex < frameCount && !cancelVideoExportRef.current; frameIndex += 1) {
+        const elapsedMs = Math.min(totalDurationMs, frameIndex * frameIntervalMs);
+        const currentSceneIndex = await renderLocalExportFrame(elapsedMs);
         setVideoExportProgress(Math.min(99, (elapsedMs / totalDurationMs) * 100));
-
-        let currentSceneIndex = 0;
-        let sceneBoundaryMs = orderedScenes[0]?.durationMs ?? 0;
-        while (currentSceneIndex < orderedScenes.length - 1 && elapsedMs >= sceneBoundaryMs) {
-          currentSceneIndex += 1;
-          sceneBoundaryMs += orderedScenes[currentSceneIndex].durationMs;
-        }
-        const currentSceneId = orderedScenes[currentSceneIndex]?.id ?? lastSceneId;
-        if (currentSceneId !== lastSceneId) lastSceneId = currentSceneId;
-        setVideoExportStatus('Recording scene ' + (currentSceneIndex + 1) + ' of ' + orderedScenes.length + ' · ' + Math.round(elapsedMs / 1000) + 's');
-
-        nextCaptureAt = Math.max(nextCaptureAt + frameIntervalMs, performance.now());
+        setVideoExportStatus(
+          'Recording scene ' + (currentSceneIndex + 1) + ' of ' + orderedScenes.length +
+          ' · ' + Math.round(elapsedMs / 1000) + 's',
+        );
+        await captureFrame();
       }
 
       setPlaying(false);
       if (!cancelVideoExportRef.current) {
-        setSceneProgress(100);
-        setVideoExportStatus('Finalizing video…');
-        await waitForPaint();
+        const currentSceneIndex = await renderLocalExportFrame(totalDurationMs);
+        setVideoExportProgress(99);
+        setVideoExportStatus('Finalizing video · scene ' + (currentSceneIndex + 1) + ' of ' + orderedScenes.length + '…');
         await captureFrame();
       }
 
@@ -2833,7 +2824,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           <div className="browser-preview-toolbar"><span>LIVE PREVIEW</span><span>{project.config.device === 'mobile' ? `${getMobilePreviewPreset(project.config.previewSize).label} · ${getMobilePreviewPreset(project.config.previewSize).viewportWidth} × ${getMobilePreviewPreset(project.config.previewSize).viewportHeight} CSS px` : 'Desktop · 16:9'}</span></div>
           <DeviceViewportFrame enabled={project.config.device === 'mobile' && !renderMode} previewSize={project.config.previewSize} frameInset={project.config.showDeviceFrame ? 16 : 0}>
             <div className={`browser-device-frame ${project.config.device === 'mobile' ? 'mobile' : 'desktop'} ${project.config.showDeviceFrame ? '' : 'no-frame'}`} style={project.config.device === 'mobile' ? { width: getMobilePreviewPreset(project.config.previewSize).viewportWidth + (project.config.showDeviceFrame ? 16 : 0), height: getMobilePreviewPreset(project.config.previewSize).viewportHeight + (project.config.showDeviceFrame ? 16 : 0) } : undefined}>
-            <div className={`${isDark ? 'chrome-screen dark' : 'chrome-screen'}${scene.type === 'tab-overview' ? ' tab-overview-active' : ''}${previewScene.type === 'website' ? ' website-scrollable' : ''}`} style={project.config.device === 'mobile' ? { width: getMobilePreviewPreset(project.config.previewSize).viewportWidth, height: getMobilePreviewPreset(project.config.previewSize).viewportHeight, minHeight: 0, maxHeight: 'none' } : undefined} ref={previewScrollContainerRef}
+            <div data-scene-id={scene.id} className={`${isDark ? 'chrome-screen dark' : 'chrome-screen'}${scene.type === 'tab-overview' ? ' tab-overview-active' : ''}${previewScene.type === 'website' ? ' website-scrollable' : ''}`} style={project.config.device === 'mobile' ? { width: getMobilePreviewPreset(project.config.previewSize).viewportWidth, height: getMobilePreviewPreset(project.config.previewSize).viewportHeight, minHeight: 0, maxHeight: 'none' } : undefined} ref={previewScrollContainerRef}
               onPointerDown={event => {
                 // Native wheel and touch scrolling remain untouched. This handler only adds
                 // mouse drag-to-scroll for non-interactive areas of the preview.
