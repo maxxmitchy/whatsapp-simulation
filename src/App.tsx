@@ -162,7 +162,7 @@ async function capturePhoneFrame(
   host.appendChild(clonedPhone);
   document.body.appendChild(host);
   try {
-    return await html2canvas(host, {
+    const captured = await html2canvas(host, {
       width: sourceWidth,
       height: sourceHeight,
       windowWidth: Math.max(window.innerWidth, sourceWidth),
@@ -173,13 +173,15 @@ async function capturePhoneFrame(
       backgroundColor: null,
       useCORS: true,
       logging: false,
-      foreignObjectRendering: true,
+      // Use html2canvas's normal DOM renderer. The foreignObject path can
+      // serialize this cloned phone as an empty/white surface in Chromium.
       ignoreElements: el => el.className === 'gif-export-result',
       onclone: clonedDocument => {
         const clonedHost = clonedDocument.querySelector<HTMLElement>('[data-export-capture-host]');
         const capturePhone = clonedDocument.querySelector<HTMLElement>('[data-export-capture-phone]');
-        if (clonedHost) clonedHost.style.visibility = 'visible';
+        if (clonedHost) clonedHost.style.setProperty('visibility', 'visible', 'important');
         if (capturePhone) {
+          capturePhone.style.setProperty('visibility', 'visible', 'important');
           capturePhone.style.setProperty('width', sourceWidth + 'px', 'important');
           capturePhone.style.setProperty('height', sourceHeight + 'px', 'important');
           capturePhone.style.setProperty('transform', 'none', 'important');
@@ -213,6 +215,32 @@ async function capturePhoneFrame(
         clonedVideo.replaceWith(snapshot);
       },
     });
+    // Never let an empty clone silently become a valid video frame. A real
+    // phone render contains dark UI details (status bar, header, text and/or
+    // device bezel); a blank/transparent canvas must stop export immediately.
+    const capturedContext = captured.getContext('2d', { willReadFrequently: true });
+    if (!capturedContext) throw new Error('Could not validate the captured WhatsApp preview.');
+    const sampleWidth = Math.min(captured.width, 160);
+    const sampleHeight = Math.min(captured.height, 160);
+    const sampleCanvas = document.createElement('canvas');
+    sampleCanvas.width = sampleWidth;
+    sampleCanvas.height = sampleHeight;
+    const sampleContext = sampleCanvas.getContext('2d', { willReadFrequently: true });
+    if (!sampleContext) throw new Error('Could not validate the captured WhatsApp preview.');
+    sampleContext.drawImage(captured, 0, 0, sampleWidth, sampleHeight);
+    const samplePixels = sampleContext.getImageData(0, 0, sampleWidth, sampleHeight).data;
+    let foregroundPixels = 0;
+    for (let index = 0; index < samplePixels.length; index += 4) {
+      if (samplePixels[index + 3] > 0 &&
+          (samplePixels[index] < 220 || samplePixels[index + 1] < 220 || samplePixels[index + 2] < 220)) {
+        foregroundPixels += 1;
+        if (foregroundPixels >= 12) break;
+      }
+    }
+    if (foregroundPixels < 12) {
+      throw new Error('The WhatsApp preview could not be captured. The exported video would be blank. Please retry after the preview finishes rendering.');
+    }
+    return captured;
   } finally {
     host.remove();
   }

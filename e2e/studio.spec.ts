@@ -331,6 +331,26 @@ test('includes an attached voice note as an audio track in WebM export', async (
   const exportedVideo = page.locator('.video-export-result video');
   await expect(exportedVideo).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => exportedVideo.evaluate(video => (video as HTMLVideoElement).readyState), { timeout: 15_000 }).toBeGreaterThan(0);
+  const renderedChatPixelCount = await exportedVideo.evaluate(async element => {
+    const video = element as HTMLVideoElement;
+    video.muted = true;
+    await video.play();
+    await new Promise(resolve => window.setTimeout(resolve, 350));
+    const canvas = document.createElement('canvas');
+    canvas.width = 160;
+    canvas.height = 160;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Could not inspect the exported video frame.');
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    let foreground = 0;
+    for (let index = 0; index < pixels.length; index += 4) {
+      if (pixels[index] < 220 || pixels[index + 1] < 220 || pixels[index + 2] < 220) foreground += 1;
+    }
+    video.pause();
+    return foreground;
+  });
+  expect(renderedChatPixelCount).toBeGreaterThan(100);
   const audioTrackCount = await exportedVideo.evaluate(video => {
     const stream = (video as HTMLVideoElement & { captureStream: () => MediaStream }).captureStream();
     const count = stream.getAudioTracks().length;
