@@ -2670,6 +2670,8 @@ test('composes image adverts inside the Chromium render frame callback', async (
     const key = 'conversation-studio.browser-projects.v1';
     const projects = JSON.parse(localStorage.getItem(key) || '[]');
     projects[0].exportSettings.composition.layoutMode = 'bottom-ad';
+    projects[0].exportSettings.composition.frameMode = 'screen';
+    projects[0].config.showDeviceFrame = true;
     projects[0].exportSettings.composition.advertHeadline = 'Chromium advert';
     localStorage.setItem(key, JSON.stringify(projects));
     return { projectId: projects[0].id, sceneId: projects[0].scenes[0].id };
@@ -2711,9 +2713,9 @@ test('composes image adverts inside the Chromium render frame callback', async (
   });
   const outputBase64 = await page.evaluate(async source => {
     const compose = (window as Window & {
-      __CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__?: (shot: string, elapsed: number) => Promise<string>;
+      __CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__?: (shot: string, elapsed: number, includesDeviceFrame: boolean) => Promise<string>;
     }).__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__;
-    return compose ? compose(source, 0) : '';
+    return compose ? compose(source, 0, false) : '';
   }, sourceBase64);
   expect(outputBase64.length).toBeGreaterThan(100);
   const sample = await page.evaluate(async base64 => {

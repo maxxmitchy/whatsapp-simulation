@@ -96,6 +96,9 @@ function applyBrowserActionToDocument(
 
   if (action.type === 'type') {
     const visibleText = getTypedTextAtTime(action, elapsedMs);
+    if (target instanceof HTMLElement && document.activeElement !== target) {
+      target.focus({ preventScroll: true });
+    }
     if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
       const prototype = target instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
       const setter = Object.getOwnPropertyDescriptor(prototype, 'value')?.set;
@@ -135,7 +138,7 @@ declare global {
     __CONVERSATION_STUDIO_SET_RENDER_FRAME__?: (sceneId: string, progress: number) => void;
     __CONVERSATION_STUDIO_APPLY_RENDER_ACTION__?: (sceneId: string, action: BrowserAction, elapsedMs: number) => Promise<void>;
     __CONVERSATION_STUDIO_PREPARE_RENDER_COMPOSITION__?: (advertAsset: ChromiumRenderAdvertPayload | null) => Promise<void>;
-    __CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__?: (screenshotBase64: string, elapsedMs: number) => Promise<string>;
+    __CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__?: (screenshotBase64: string, elapsedMs: number, includesDeviceFrame: boolean) => Promise<string>;
   }
 }
 
@@ -1063,14 +1066,6 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     ...current,
     actions: current.actions.filter(action => action.id !== actionId),
   }));
-  const moveTimelineAction = (actionId: string, direction: -1 | 1) => updateScene(current => {
-    const actions = [...current.actions].sort((a, b) => a.atMs - b.atMs);
-    const index = actions.findIndex(action => action.id === actionId);
-    const destination = index + direction;
-    if (index < 0 || destination < 0 || destination >= actions.length) return current;
-    [actions[index], actions[destination]] = [actions[destination], actions[index]];
-    return { ...current, actions };
-  });
   const updateScrollBehavior = (patch: Partial<NonNullable<BrowserScene['scrollBehavior']>>) => updateScene(current => {
     const next = { ...getSceneScrollBehavior(current), ...patch };
     return {
@@ -2367,7 +2362,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       renderAdvertMediaRef.current = video;
     };
 
-    window.__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__ = async (screenshotBase64, elapsedMs) => {
+    window.__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__ = async (screenshotBase64, elapsedMs, includesDeviceFrame) => {
       const image = new Image();
       image.src = 'data:image/png;base64,' + screenshotBase64;
       await image.decode();
@@ -2378,19 +2373,29 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       if (!sourceContext) throw new Error('Could not prepare Chromium screenshot composition.');
       sourceContext.drawImage(image, 0, 0);
 
-      // Validate the phone viewport before drawing any advert or background.
-      // This prevents a valid advert from masking an empty/failed browser capture.
-      const device = document.querySelector<HTMLElement>('.browser-device-frame');
-      const phoneScreen = device?.querySelector<HTMLElement>('.chrome-screen');
-      if (!device || !phoneScreen) throw new Error('Chromium could not locate the captured phone viewport.');
-      const deviceBounds = device.getBoundingClientRect();
-      const screenBounds = phoneScreen.getBoundingClientRect();
-      const scaleX = image.naturalWidth / Math.max(1, deviceBounds.width);
-      const scaleY = image.naturalHeight / Math.max(1, deviceBounds.height);
-      const screenLeft = Math.max(0, Math.round((screenBounds.left - deviceBounds.left) * scaleX));
-      const screenTop = Math.max(0, Math.round((screenBounds.top - deviceBounds.top) * scaleY));
-      const screenWidth = Math.max(1, Math.min(source.width - screenLeft, Math.round(screenBounds.width * scaleX)));
-      const screenHeight = Math.max(1, Math.min(source.height - screenTop, Math.round(screenBounds.height * scaleY)));
+      // Validate the browser pixels before drawing any advert or background.
+      // Device mode crops validation to the phone display; screen mode validates
+      // the entire screenshot because the device bezel is intentionally absent.
+      let screenRegion = { x: 0, y: 0, width: source.width, height: source.height };
+      if (includesDeviceFrame) {
+        const device = document.querySelector<HTMLElement>('.browser-device-frame');
+        const phoneScreen = device?.querySelector<HTMLElement>('.chrome-screen');
+        if (!device || !phoneScreen) throw new Error('Chromium could not locate the captured phone viewport.');
+        const deviceBounds = device.getBoundingClientRect();
+        const screenBounds = phoneScreen.getBoundingClientRect();
+        const scaleX = image.naturalWidth / Math.max(1, deviceBounds.width);
+        const scaleY = image.naturalHeight / Math.max(1, deviceBounds.height);
+        screenRegion = {
+          x: Math.max(0, Math.round((screenBounds.left - deviceBounds.left) * scaleX)),
+          y: Math.max(0, Math.round((screenBounds.top - deviceBounds.top) * scaleY)),
+          width: Math.max(1, Math.min(source.width, Math.round(screenBounds.width * scaleX))),
+          height: Math.max(1, Math.min(source.height, Math.round(screenBounds.height * scaleY))),
+        };
+      }
+      const screenLeft = screenRegion.x;
+      const screenTop = screenRegion.y;
+      const screenWidth = Math.max(1, Math.min(source.width - screenLeft, screenRegion.width));
+      const screenHeight = Math.max(1, Math.min(source.height - screenTop, screenRegion.height));
       const sample = document.createElement('canvas');
       sample.width = 48;
       sample.height = 80;
@@ -2448,12 +2453,16 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
             advertMedia.currentTime = targetTime;
           });
         }
-        if (typeof advertMedia.requestVideoFrameCallback === 'function') {
-          await new Promise<void>(resolve => advertMedia.requestVideoFrameCallback(() => resolve()));
-        }
+        // The video is intentionally paused and sampled by seeking. Waiting for
+        // requestVideoFrameCallback here can block forever when no new playback
+        // frame is submitted (for example, at the first frame at time zero).
+        await new Promise<void>(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve())));
       }
 
-      drawExportComposition(source, output, outputContext, exportSettings.composition, advertMedia);
+      const compositionSettings = project?.config.showDeviceFrame
+        ? exportSettings.composition
+        : { ...exportSettings.composition, frameMode: 'screen' as const };
+      drawExportComposition(source, output, outputContext, compositionSettings, advertMedia);
       return output.toDataURL('image/png').split(',')[1] ?? '';
     };
 
@@ -2675,8 +2684,6 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                   <div className="browser-edit-item-head">
                     <b>{String(index + 1).padStart(2,'0')} · {action.type.toUpperCase()}</b>
                     <div className="browser-edit-item-actions">
-                      <button type="button" className="browser-order-button" aria-label={`Move timeline action ${index + 1} earlier`} disabled={index === 0} onClick={() => moveTimelineAction(action.id,-1)}><ArrowUp size={12}/></button>
-                      <button type="button" className="browser-order-button" aria-label={`Move timeline action ${index + 1} later`} disabled={index === scene.actions.length - 1} onClick={() => moveTimelineAction(action.id,1)}><ArrowDown size={12}/></button>
                       <button type="button" className="browser-remove-button" aria-label={`Remove timeline action ${index + 1}`} onClick={() => removeTimelineAction(action.id)}><Trash2 size={13}/></button>
                     </div>
                   </div>

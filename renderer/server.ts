@@ -233,7 +233,8 @@ app.post('/render', async (req, res): Promise<void> => {
     targetUrl.searchParams.set('scene', firstScene.id);
     targetUrl.searchParams.set('render', '1');
     await page.goto(targetUrl.toString(), { waitUntil: 'networkidle', timeout: 60_000 });
-    const target = page.locator('.browser-device-frame').first();
+    const includesDeviceFrame = project.config.showDeviceFrame && project.exportSettings.composition.frameMode === 'device';
+    const target = page.locator(includesDeviceFrame ? '.browser-device-frame' : '.chrome-screen').first();
     await target.waitFor({ state: 'visible', timeout: 30_000 });
     await page.waitForFunction(() =>
       typeof window.__CONVERSATION_STUDIO_SET_RENDER_FRAME__ === 'function' &&
@@ -327,11 +328,12 @@ app.post('/render', async (req, res): Promise<void> => {
           animations: 'disabled',
           timeout: 15_000,
         });
-        const composedBase64 = await page.evaluate(async ({ screenshotBase64, timelineElapsedMs }) => {
-          return window.__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__!(screenshotBase64, timelineElapsedMs);
+        const composedBase64 = await page.evaluate(async ({ screenshotBase64, timelineElapsedMs, includesDeviceFrame: withDeviceFrame }) => {
+          return window.__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__!(screenshotBase64, timelineElapsedMs, withDeviceFrame);
         }, {
           screenshotBase64: screenshot.toString('base64'),
           timelineElapsedMs: totalElapsedMs,
+          includesDeviceFrame,
         });
         if (!composedBase64) throw new Error('Chromium frame composition returned an empty image.');
         await encoder.writeFrame(Buffer.from(composedBase64, 'base64'));

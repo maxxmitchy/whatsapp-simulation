@@ -59,7 +59,7 @@ The dedicated worker receives the saved advert media through the authenticated A
 
 ## Remaining constraints
 
-- Action targets are CSS selectors in the rendered browser document. Coordinate taps, pointer gestures, hover events and arbitrary keyboard sequences are not yet part of the action schema.
+- A scene currently supports at most one navigation cut. Action targets are CSS selectors in the rendered browser document. Coordinate taps, pointer gestures, hover events and arbitrary keyboard sequences are not yet part of the action schema.
 - `wait` is a timeline hold marker, not a separate delay added to the project duration.
 - The Chromium worker is a separate service and must be provisioned with sufficient memory/CPU and configured through `APP_PUBLIC_URL`, `CHROMIUM_RENDERER_URL` and `CHROMIUM_RENDERER_TOKEN`. The existing free-only web deployment does not automatically deploy that worker.
 - Real search-result images, short-video thumbnails and product pack shots must be supplied by the project or uploaded by the creator. CSS can make missing-media states deliberate, but cannot create authentic source media.
