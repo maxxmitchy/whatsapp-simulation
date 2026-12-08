@@ -32,8 +32,8 @@ test('centres the rendered Chrome avatar, tab, shortcut and action-button glyphs
   await page.goto('/');
   await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
 
-  const measureSvgGlyph = async (selector: string, value?: string) => {
-    const svg = page.locator(selector).first();
+  const measureSvgGlyph = async (selector: string, value?: string, index = 0) => {
+    const svg = page.locator(selector).nth(index);
     await expect(svg).toBeVisible();
     if (value !== undefined) {
       await svg.locator('text').evaluate((node, text) => { node.textContent = text; }, value);
@@ -72,10 +72,9 @@ test('centres the rendered Chrome avatar, tab, shortcut and action-button glyphs
   const shortcutGlyphs = page.locator('.chrome-shortcut-letter-icon');
   await expect(shortcutGlyphs).toHaveCount(3);
   for (const [index, letter] of ['Y', 'M', 'G'].entries()) {
-    const metrics = await measureSvgGlyph('.chrome-shortcut-letter-icon', letter);
+    const metrics = await measureSvgGlyph('.chrome-shortcut-letter-icon', letter, index);
     expect(metrics.horizontalOffset).toBeLessThan(0.8);
     expect(metrics.verticalOffset).toBeLessThan(0.8);
-    if (index < 2) await shortcutGlyphs.nth(index + 1).waitFor({ state: 'visible' });
   }
 
   const shortcutIconBoxes = await page.locator('.chrome-shortcut-grid .chrome-shortcut-icon').evaluateAll(elements =>
