@@ -1922,7 +1922,10 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       // separate advert layouts and projects with a saved image/video advert.
       // The worker captures the native phone viewport and composes the advert
       // into each frame; the local renderer remains the guest/offline fallback.
-      const dedicatedChromiumEnabled = import.meta.env.VITE_CHROMIUM_RENDERER_ENABLED?.trim().toLowerCase() !== 'false';
+      // This is a runtime capability, not a Vite build-time flag. The main
+      // server exposes only whether both private worker settings are present;
+      // its URL and shared token are never sent to the browser.
+      const dedicatedChromiumEnabled = window.__APP_CONFIG__?.chromiumRendererEnabled === true;
       if (firebaseSession && dedicatedChromiumEnabled) {
         let chromiumWebm: Blob | null = null;
         try {

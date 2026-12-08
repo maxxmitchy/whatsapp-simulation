@@ -8,7 +8,6 @@ interface ImportMetaEnv {
   readonly VITE_API_BASE_URL?: string;
   readonly VITE_FIREBASE_AUTH_EMULATOR_URL?: string;
   readonly VITE_FIRESTORE_EMULATOR_URL?: string;
-  readonly VITE_CHROMIUM_RENDERER_ENABLED?: string;
 }
 
 interface ImportMeta {
@@ -21,5 +20,6 @@ interface Window {
     firebaseProjectId?: string;
     authEmulatorUrl?: string;
     firestoreEmulatorUrl?: string;
+    chromiumRendererEnabled?: boolean;
   };
 }

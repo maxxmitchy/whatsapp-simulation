@@ -32,3 +32,21 @@ The Blueprint points `GOOGLE_APPLICATION_CREDENTIALS` at Render's runtime secret
 ## Test-tier limitations
 
 Render Free services sleep after 15 minutes without inbound traffic, take roughly a minute to wake, use ephemeral local filesystems, and cannot scale beyond one instance. Keep durable data in Firestore and R2. Treat this deployment as a test environment, not production. Before production, move the same container to an OVHcloud VPS and add persistent operational controls, backups, monitoring, and a deployment/rollback process.
+
+
+## Dedicated Chromium browser-video exports
+
+The main app exposes a runtime-only `chromiumRendererEnabled` capability through
+`/runtime-config.js`. It is true only when both `CHROMIUM_RENDERER_URL` and
+`CHROMIUM_RENDERER_TOKEN` are configured. The private worker URL and shared
+token are never sent to the browser.
+
+Authenticated Browser Studio exports call
+`/api/exports/browser-video` only when this runtime capability is true.
+Otherwise the export starts directly with the existing local browser-capture
+path. This avoids a predictable 503 when the optional private renderer has not
+been provisioned.
+
+Do not use `VITE_CHROMIUM_RENDERER_ENABLED` for this decision: Vite variables
+are substituted during the image build, while Render service environment
+values are supplied at runtime.

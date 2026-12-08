@@ -17,6 +17,7 @@ import { consumeRateLimit } from './rateLimitStore';
 import { BrowserProjectSchema } from '../src/lib/browserProject';
 import { isWebmPayload, MAX_WEBM_EXPORT_BYTES, normalizeMp4Bitrate, transcodeWebmToMp4 } from './videoExport';
 import { consumeBillingCredit, createBillingOrder, getBillingEntitlement, getBillingOrder, grantVerifiedBillingOrder, listBillingLedger, refundBillingCredit, updateBillingOrder } from './billingStore';
+import { createPublicRuntimeConfig } from './publicRuntimeConfig';
 
 type AuthenticatedRequest = Request & { userId?: string; email?: string };
 type FirebaseCerts = { keys: Record<string, string>; expiresAt: number };
@@ -865,10 +866,7 @@ export function attachStaticRoutes(): void {
   const distDirectory = resolve(process.cwd(), 'dist');
   app.get('/runtime-config.js', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    res.type('application/javascript').send(`window.__APP_CONFIG__ = ${JSON.stringify({
-      firebaseApiKey: process.env.FIREBASE_WEB_API_KEY || process.env.VITE_FIREBASE_API_KEY || '',
-      firebaseProjectId: process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || '',
-    })};`);
+    res.type('application/javascript').send(`window.__APP_CONFIG__ = ${JSON.stringify(createPublicRuntimeConfig())};`);
   });
   app.use(express.static(distDirectory, { index: false, maxAge: process.env.NODE_ENV === 'production' ? '1h' : 0 }));
   app.get('*', (req, res, next) => {
