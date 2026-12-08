@@ -2059,6 +2059,7 @@ export default function App() {
         drawExportComposition(frame, canvas, context, exportSettings.composition, advertMedia);
         encoder.addFrame(context.getImageData(0, 0, canvas.width, canvas.height).data, Math.max(20, durationMs));
       };
+      await addGifFrame(250);
       setGifProgress(5);
       for (let index = 1; index <= timeline.length; index += 1) {
         const entry = timeline[index - 1];
@@ -2074,14 +2075,14 @@ export default function App() {
         if (message.eventType === 'call') {
           setCallScreen(message.callType ?? 'voice');
           setPlaybackCallMessageId(message.id);
-          await addGifFrame(100);
           const callDuration = Math.max(1, message.callDurationSeconds ?? 5) * 1000;
-          await waitForGifTime(callDuration);
+          await addGifFrame(callDuration);
           setCallScreen(null);
           setPlaybackCallMessageId(null);
         } else if (outgoing) {
           const typingDuration = Math.min(1700, Math.max(700, entry.holdMs * .68));
-          await waitForGifTime(Math.max(0, entry.holdMs - typingDuration));
+          const startDelay = Math.max(0, entry.holdMs - typingDuration);
+          if (startDelay > 0) await addGifFrame(startDelay);
           const steps = Math.min(10, Math.max(4, Math.ceil(message.text.length / 5)));
           for (let step = 1; step <= steps; step++) {
             const visibleCharacters = Math.min(message.text.length, Math.max(1, Math.ceil(message.text.length * step / steps)));
@@ -2097,9 +2098,11 @@ export default function App() {
             ? groupMembers.find(member => member.id === message.senderId)?.name ?? personB.name
             : message.sender === 'B' ? personB.name : personA.name;
           setTypingSenderName(incomingSenderName);
-          await waitForGifTime(Math.max(0, entry.holdMs - 850));
+          const typingDuration = Math.min(850, entry.holdMs);
+          const startDelay = Math.max(0, entry.holdMs - typingDuration);
+          if (startDelay > 0) await addGifFrame(startDelay);
           setTyping(true);
-          await addGifFrame(Math.max(100, Math.min(850, entry.holdMs)));
+          await addGifFrame(Math.max(100, typingDuration));
           setTyping(false);
         }
 
@@ -2115,8 +2118,7 @@ export default function App() {
         }
         if (entry.sceneBreakAfter && index < timeline.length) {
           setPhoneScreen('home');
-          await addGifFrame(150);
-          await waitForGifTime(entry.sceneTransitionMs);
+          await addGifFrame(entry.sceneTransitionMs);
           setPhoneScreen('chat');
           await addGifFrame(150);
         }
