@@ -2485,6 +2485,41 @@ test('types live autocomplete queries progressively and resumes from the paused 
   await expect(searchInput).toHaveValue(query, { timeout: 4_500 });
 });
 
+test('maps Chromium render progress to deterministic website scrolling', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.locator('.browser-add-scene').getByRole('button', { name: 'website', exact: true }).click();
+
+  const project = await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') || '[]');
+    const selected = saved.find((item: { id: string; scenes: Array<{ id: string; type: string }> }) => item.scenes.some(scene => scene.type === 'website'));
+    const website = selected?.scenes.find((scene: { id: string; type: string }) => scene.type === 'website');
+    return selected && website ? { projectId: selected.id, sceneId: website.id } : null;
+  });
+  expect(project).not.toBeNull();
+  await page.goto('/?view=browser-editor&render=1&project=' + encodeURIComponent(project!.projectId) + '&scene=' + encodeURIComponent(project!.sceneId));
+
+  const viewport = page.locator('.chrome-screen.website-scrollable');
+  await expect(viewport).toBeVisible();
+  await expect.poll(() => viewport.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(100);
+  await page.waitForFunction(() => typeof (window as Window & { __CONVERSATION_STUDIO_SET_RENDER_FRAME__?: unknown }).__CONVERSATION_STUDIO_SET_RENDER_FRAME__ === 'function');
+
+  await page.evaluate(sceneId => {
+    (window as Window & { __CONVERSATION_STUDIO_SET_RENDER_FRAME__?: (id: string, progress: number) => void }).__CONVERSATION_STUDIO_SET_RENDER_FRAME__?.(sceneId, 60);
+  }, project!.sceneId);
+  await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+
+  await page.evaluate(sceneId => {
+    (window as Window & { __CONVERSATION_STUDIO_SET_RENDER_FRAME__?: (id: string, progress: number) => void }).__CONVERSATION_STUDIO_SET_RENDER_FRAME__?.(sceneId, 100);
+  }, project!.sceneId);
+  await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBeGreaterThan(100);
+  await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBeGreaterThanOrEqual(
+    await viewport.evaluate(element => element.scrollHeight - element.clientHeight) - 2,
+  );
+});
+
 test('automatically scrolls long website scenes to the bottom and replays from the top', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /New project/ }).click();
