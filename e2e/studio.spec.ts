@@ -2683,10 +2683,13 @@ test('exports the complete browser scene sequence as a playable WebM video', asy
       };
       let mainForegroundSamples = 0;
       const sampleStep = 8;
-      for (let y = mainBounds.top; y < mainBounds.bottom; y += sampleStep) {
-        for (let x = mainBounds.left; x < mainBounds.right; x += sampleStep) {
-          const pixel = frameContext.getImageData(x, y, 1, 1).data;
-          if (pixel[0] < 220 || pixel[1] < 220 || pixel[2] < 220) mainForegroundSamples += 1;
+      const mainWidth = mainBounds.right - mainBounds.left;
+      const mainHeight = mainBounds.bottom - mainBounds.top;
+      const mainPixels = frameContext.getImageData(mainBounds.left, mainBounds.top, mainWidth, mainHeight).data;
+      for (let y = 0; y < mainHeight; y += sampleStep) {
+        for (let x = 0; x < mainWidth; x += sampleStep) {
+          const offset = (y * mainWidth + x) * 4;
+          if (mainPixels[offset] < 220 || mainPixels[offset + 1] < 220 || mainPixels[offset + 2] < 220) mainForegroundSamples += 1;
         }
       }
       return {
