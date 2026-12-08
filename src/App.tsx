@@ -1923,8 +1923,12 @@ export default function App() {
           setTypingSenderName(incomingSenderName);
           await waitForExportTime(Math.max(0, entry.holdMs - 850));
           setTyping(true);
-          await paintPhoneFrame();
-          await waitForExportTime(Math.min(850, entry.holdMs));
+          const typingDuration = Math.min(850, entry.holdMs);
+          const typingFrames = Math.max(1, Math.ceil(typingDuration / 170));
+          for (let typingFrame = 0; typingFrame < typingFrames; typingFrame++) {
+            await paintPhoneFrame();
+            await waitForExportTime(typingDuration / typingFrames);
+          }
           setTyping(false);
         }
 
@@ -2101,7 +2105,10 @@ export default function App() {
           const startDelay = Math.max(0, entry.holdMs - typingDuration);
           if (startDelay > 0) await addGifFrame(startDelay);
           setTyping(true);
-          await addGifFrame(Math.max(100, typingDuration));
+          const typingFrames = Math.max(1, Math.ceil(typingDuration / 170));
+          for (let typingFrame = 0; typingFrame < typingFrames; typingFrame++) {
+            await addGifFrame(Math.max(40, typingDuration / typingFrames));
+          }
           setTyping(false);
         }
 
