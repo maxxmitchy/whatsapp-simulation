@@ -219,6 +219,35 @@ test('creates an editable project from a named template', async ({ page }) => {
   await page.getByRole('button', { name: /Pause/ }).click();
 
   await page.getByRole('tab', { name: 'Export' }).click();
+  const exportStyleAudit = await page.locator('.whatsapp-export-settings').evaluate(root => {
+    const style = (selector: string) => {
+      const element = root.querySelector(selector);
+      if (!element) throw new Error('Missing export styling target: ' + selector);
+      const computed = getComputedStyle(element);
+      return {
+        display: computed.display,
+        borderWidth: computed.borderTopWidth,
+        borderStyle: computed.borderTopStyle,
+        borderRadius: computed.borderTopLeftRadius,
+        minHeight: computed.minHeight,
+      };
+    };
+    return {
+      advertHeading: style('.export-advert-editor-heading'),
+      advertUpload: style('.export-advert-upload'),
+      selector: style('.export-composition-field select'),
+      preview: style('.export-composition-preview'),
+      backup: style('.project-backup'),
+      actions: style('.export-actions .export-button'),
+    };
+  });
+  expect(exportStyleAudit.advertHeading.display).toBe('grid');
+  expect(exportStyleAudit.advertUpload.borderStyle).toBe('dashed');
+  expect(exportStyleAudit.selector.borderWidth).toBe('1px');
+  expect(exportStyleAudit.preview.borderRadius).not.toBe('0px');
+  expect(exportStyleAudit.backup.borderWidth).toBe('1px');
+  expect(exportStyleAudit.actions.minHeight).toBe('42px');
+
   await page.getByLabel('Export canvas ratio').selectOption('1:1');
   await expect(page.getByLabel('Export capture mode')).toBeVisible();
   await page.getByRole('button', { name: 'Export WebM', exact: true }).click();

@@ -24,6 +24,7 @@ import type { FirebaseSession } from './services/firebaseRest';
 import { generateConversationDraft } from './services/aiService';
 import { getR2DownloadUrl, uploadImageToR2, uploadMediaToR2 } from './services/r2Service';
 import './studio.css';
+import './whatsappExport.css';
 
 type Project = ProjectRecord;
 type View = 'overview' | 'projects' | 'assets' | 'billing' | 'editor' | 'browser-editor';
