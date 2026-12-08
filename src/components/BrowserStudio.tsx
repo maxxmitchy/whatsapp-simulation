@@ -447,15 +447,46 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   useEffect(() => {
     if (!renderMode) return;
     window.__CONVERSATION_STUDIO_SET_RENDER_FRAME__ = (sceneId: string, progress: number) => {
+      const normalizedProgress = Math.max(0, Math.min(100, progress));
+      const selectedScene = project?.scenes.find(item => item.id === sceneId);
       setPlaying(false);
       setActiveSceneId(sceneId);
-      setSceneProgress(Math.max(0, Math.min(100, progress)));
+      setSceneProgress(normalizedProgress);
       setChromeSearchOpen(false);
       setMenuOpen(false);
       setTabSwitcherOpen(false);
+
+      // The export renderer supplies deterministic scene progress rather than
+      // starting the interactive Preview timer. Keep every result module in the
+      // render tree and map progress to the same eased scroll used by Preview.
+      setVisibleImageCount(100);
+      setVisibleOrganicResultCount(50);
+      setVisibleRelatedImageCount(100);
+      if (!selectedScene) return;
+
+      const behavior = getSceneScrollBehavior(selectedScene);
+      const scrollDuration = Math.max(1, Math.min(behavior.durationMs, selectedScene.durationMs));
+      const elapsed = normalizedProgress / 100 * scrollDuration;
+      window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+        const viewport = previewScrollContainerRef.current;
+        if (!viewport) return;
+        const scrollContainer = selectedScene.type === 'image-search'
+          ? viewport.querySelector<HTMLElement>('.chrome-image-search') ?? viewport
+          : viewport;
+        if (behavior.enabled && supportsTimedScrolling(selectedScene.type)) {
+          scrollContainer.scrollTop = getTimedScrollTop(
+            scrollContainer.scrollHeight,
+            scrollContainer.clientHeight,
+            elapsed,
+            scrollDuration,
+          );
+        } else {
+          scrollContainer.scrollTop = 0;
+        }
+      }));
     };
     return () => { delete window.__CONVERSATION_STUDIO_SET_RENDER_FRAME__; };
-  }, [renderMode]);
+  }, [renderMode, project?.scenes]);
 
   // Re-entering Google Search Studio from the workspace navigation should
   // return to the scene list, even when the currently loaded project was last
