@@ -2512,6 +2512,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           }
           if (sceneProgress >= 100) {
             playbackElapsedRef.current = 0;
+            actionRuntimeRef.current = createBrowserActionRuntimeState(scene.id);
             setSceneProgress(0);
             resetPreviewScrollPosition();
           } else if (sceneProgress === 0) {
@@ -3036,7 +3037,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
             </div>
           </div>
           </DeviceViewportFrame>
-          {playing && <div className="browser-playback"><div><span style={{ width: sceneProgress + '%' }}/></div><small>Playing: {scene.title}</small><button disabled={isVideoExporting} onClick={() => { setPlaying(false); setSceneProgress(0); playbackElapsedRef.current = 0; resetPreviewScrollPosition(); }}>Stop</button></div>}
+          {playing && <div className="browser-playback"><div><span style={{ width: sceneProgress + '%' }}/></div><small>Playing: {scene.title}</small><button disabled={isVideoExporting} onClick={() => { setPlaying(false); setSceneProgress(0); playbackElapsedRef.current = 0; actionRuntimeRef.current = createBrowserActionRuntimeState(scene.id); resetPreviewScrollPosition(); }}>Stop</button></div>}
           <div className="browser-preview-hint">This is a fictional browser simulation. Search results and websites are creator-authored.</div>
         </div>
       </div>
