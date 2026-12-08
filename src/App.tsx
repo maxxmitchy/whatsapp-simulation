@@ -93,7 +93,7 @@ async function waitForBackgroundVideoFrame(video: HTMLVideoElement, timeoutMs = 
     let animationFrame = 0;
     const timeout = window.setTimeout(() => {
       const state = `readyState=${video.readyState}, networkState=${video.networkState}, dimensions=${video.videoWidth}×${video.videoHeight}, paused=${video.paused}`;
-      finish(new Error(`The background video did not produce a frame for export within `${Math.round(timeoutMs / 1000)} seconds (${state}). Check that the video is playable, then try again.`));
+      finish(new Error('The background video did not produce a frame for export within ' + Math.round(timeoutMs / 1000) + ' seconds (' + state + '). Check that the video is playable, then try again.'));
     }, timeoutMs);
 
     const cleanup = () => {
