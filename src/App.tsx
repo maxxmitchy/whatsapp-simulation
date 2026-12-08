@@ -2052,7 +2052,6 @@ export default function App() {
       await waitForPaint();
       advertMedia = await createExportAdvertMediaElement(advertAssetPreview, false);
       if (advertMedia instanceof HTMLVideoElement) await startExportAdvertVideo(advertMedia);
-      const waitForGifTime = (durationMs: number) => new Promise<void>(resolve => window.setTimeout(resolve, Math.max(0, durationMs)));
       const addGifFrame = async (durationMs = 90) => {
         await waitForPaint();
         const frame = await capturePhoneFrame(phone, html2canvas, 1.5, exportSettings.composition.frameMode);
