@@ -1679,6 +1679,7 @@ export default function App() {
     setPlaying(false);
     setVisibleCount(chat.state.messages.length);
     try {
+      await import('./whatsapp.css');
       const { default: html2canvas } = await import('html2canvas');
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       const dimensions = getExportCanvasDimensions(exportSettings.ratio, exportSettings.resolution);
