@@ -56,3 +56,21 @@ The helper uses FFmpeg SSIM at 15 FPS by default and proportionally fits the ref
 
 The next-stage Android Chrome recording design is documented in [android/IMPLEMENTATION_PLAN.md](android/IMPLEMENTATION_PLAN.md). It remains a separate, opt-in worker design; the existing API and MP4 service do not host an Android emulator.
 
+
+
+## Deterministic interaction timeline and advert composition
+
+Browser scenes now replay their saved actions on one global 15 FPS clock. Actions are timestamped relative to the start of each scene:
+
+- `tap` clicks one CSS-selector target once when its timestamp is reached.
+- `type` progressively enters the configured text over its duration.
+- `scroll` interpolates the target scroll container from its starting position to the requested offset.
+- `expand` opens a details/summary region or activates an `aria-expanded` control.
+- `wait` reserves a hold interval in the scene timeline.
+- `navigate` cuts to the referenced scene at its timestamp for the remainder of the current scene interval.
+
+The same action helpers are used by interactive Preview and the isolated Chromium render page. Targets are CSS selectors scoped to the rendered document; invalid/missing targets fail a dedicated Chromium render rather than silently producing a different frame.
+
+The API validates the advert metadata and payload size against the advert reference persisted in the project, then forwards the private payload to the Chromium worker using its shared server-side token. The browser never receives that token. Chromium decodes the advert once, seeks video adverts to the timestamp for each output frame, and composes the phone capture, advert media and advert copy into a single final canvas before FFmpeg encoding.
+
+Authenticated exports use this path for single-frame and advert compositions alike. If the dedicated worker is not configured or unavailable, the client falls back to local capture; the saved advert remains part of that fallback. Guest exports continue to use local capture.
