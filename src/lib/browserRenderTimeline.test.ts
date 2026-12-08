@@ -22,7 +22,7 @@ test('typing reveals a deterministic prefix based on action time', () => {
   };
   assert.equal(getTypedTextAtTime(action, 499), '');
   assert.equal(getTypedTextAtTime(action, 500), '');
-  assert.equal(getTypedTextAtTime(action, 1_000), 'Search ');
+  assert.equal(getTypedTextAtTime(action, 1_000), 'Search');
   assert.equal(getTypedTextAtTime(action, 1_500), 'Search Google');
 });
 
