@@ -24,7 +24,7 @@ import { DeviceViewportFrame } from './DeviceViewportFrame';
 import { ExportCompositionControls } from './ExportCompositionControls';
 import { drawExportComposition, getExportCanvasDimensions, getExportCaptureScale } from '../lib/exportCanvas';
 import { getNavigationActionAtTime, getScrollPositionAtTime, getTypedTextAtTime } from '../lib/browserRenderTimeline';
-import { BROWSER_VIDEO_CAPTURE_FPS, getBrowserVideoDurationMs, getBrowserVideoSceneFrameAtTime, getBrowserVideoFrameIntervalMs, getHtmlCaptureViewportDimensions, getTimedScrollTop, getSupportedBrowserVideoMimeType } from '../lib/browserVideoExport';
+import { BROWSER_VIDEO_CAPTURE_FPS, getBrowserVideoDurationMs, getBrowserVideoSceneFrameAtTime, getBrowserVideoFrameIntervalMs, getBrowserVideoFrameTimestamps, getHtmlCaptureViewportDimensions, getTimedScrollTop, getSupportedBrowserVideoMimeType } from '../lib/browserVideoExport';
 import { convertWebmToMp4 } from '../services/videoExport';
 import { renderBrowserProjectWithChromium, type ChromiumRenderAdvertPayload, type ChromiumRenderAdvertSource } from '../services/browserChromiumRenderer';
 import { MOBILE_PREVIEW_PRESETS, getMobilePreviewPreset } from '../lib/deviceProfiles';
@@ -2202,35 +2202,25 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       // Start with a real, fully composed frame after MediaRecorder is active.
       requestCanvasFrame?.();
       if (advertMedia instanceof HTMLVideoElement) await startExportAdvertVideo(advertMedia);
-      const frameIntervalMs = getBrowserVideoFrameIntervalMs();
-      const frameCount = Math.max(1, Math.ceil(totalDurationMs / frameIntervalMs));
+      const frameTimestamps = getBrowserVideoFrameTimestamps(orderedScenes);
       setVideoExportStatus('Recording scene 1 of ' + orderedScenes.length + '…');
       setVideoExportProgress(0);
 
-      // Drive the scene sequence from one export-owned timeline. The previous
-      // local fallback started Preview playback and separately captured by wall
-      // clock; a slow DOM raster could leave Preview on its first scene or skip
-      // later scenes before html2canvas had painted them. Each frame now chooses
-      // its scene from the ordered project timeline, commits React, applies due
-      // timeline actions/scroll, and only then submits that rendered frame.
-      for (let frameIndex = 1; frameIndex < frameCount && !cancelVideoExportRef.current; frameIndex += 1) {
-        const elapsedMs = Math.min(totalDurationMs, frameIndex * frameIntervalMs);
+      // Drive the scene sequence from one export-owned timeline. Every scene
+      // gets an explicit boundary frame, including scenes shorter than one
+      // nominal 15 FPS interval. Capture speed can no longer skip a scene.
+      for (let frameIndex = 1; frameIndex < frameTimestamps.length && !cancelVideoExportRef.current; frameIndex += 1) {
+        const elapsedMs = frameTimestamps[frameIndex];
         const currentSceneIndex = await renderLocalExportFrame(elapsedMs);
-        setVideoExportProgress(Math.min(99, (elapsedMs / totalDurationMs) * 100));
-        setVideoExportStatus(
-          'Recording scene ' + (currentSceneIndex + 1) + ' of ' + orderedScenes.length +
-          ' · ' + Math.round(elapsedMs / 1000) + 's',
-        );
+        const isFinalFrame = frameIndex === frameTimestamps.length - 1;
+        setVideoExportProgress(isFinalFrame ? 99 : Math.min(99, (elapsedMs / totalDurationMs) * 100));
+        setVideoExportStatus(isFinalFrame
+          ? 'Finalizing video · scene ' + (currentSceneIndex + 1) + ' of ' + orderedScenes.length + '…'
+          : 'Recording scene ' + (currentSceneIndex + 1) + ' of ' + orderedScenes.length + ' · ' + Math.round(elapsedMs / 1000) + 's');
         await captureFrame();
       }
 
       setPlaying(false);
-      if (!cancelVideoExportRef.current) {
-        const currentSceneIndex = await renderLocalExportFrame(totalDurationMs);
-        setVideoExportProgress(99);
-        setVideoExportStatus('Finalizing video · scene ' + (currentSceneIndex + 1) + ' of ' + orderedScenes.length + '…');
-        await captureFrame();
-      }
 
       if (recorder.state !== 'inactive') recorder.stop();
       const webmBlob = await recordingResult;
