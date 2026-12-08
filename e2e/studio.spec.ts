@@ -226,6 +226,15 @@ test('creates an editable project from a named template', async ({ page }) => {
   await expect(exportedVideo).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => exportedVideo.evaluate(video => (video as HTMLVideoElement).videoWidth), { timeout: 15_000 }).toBe(1080);
   await expect.poll(() => exportedVideo.evaluate(video => (video as HTMLVideoElement).videoHeight), { timeout: 15_000 }).toBe(1080);
+  const decodedFrameCount = await exportedVideo.evaluate(async element => {
+    const video = element as HTMLVideoElement;
+    video.muted = true;
+    await video.play();
+    await new Promise(resolve => window.setTimeout(resolve, 1_200));
+    video.pause();
+    return video.getVideoPlaybackQuality?.().totalVideoFrames ?? 0;
+  });
+  expect(decodedFrameCount).toBeGreaterThan(20);
 
   await page.getByRole('tab', { name: 'Export' }).click();
   await page.getByRole('button', { name: 'Export GIF', exact: true }).click();
@@ -2890,6 +2899,8 @@ test('composes chat video and square image exports with a separate advert region
   await page.getByLabel('Advert headline').fill('Sponsored offer');
   await expect(page.locator('.export-compose-ad-full-background img')).toBeVisible();
   await expect(page.locator('.export-compose-main-region')).toBeVisible();
+  await expect.poll(() => page.locator('.export-compose-main-region').evaluate(element => getComputedStyle(element).position)).toBe('absolute');
+  await expect.poll(() => page.locator('.export-compose-ad-region').evaluate(element => getComputedStyle(element).position)).toBe('absolute');
 
   await page.locator('.export-actions').getByRole('button', { name: 'Export WebM', exact: true }).click();
   const exportedVideo = page.locator('.video-export-result video').first();

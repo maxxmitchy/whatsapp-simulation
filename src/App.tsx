@@ -69,8 +69,17 @@ async function capturePhoneFrame(
   scale: number,
   frameMode: ExportCompositionSettings['frameMode'] = 'device',
 ): Promise<HTMLCanvasElement> {
+  // The live phone is rendered inside DeviceViewportFrame, which scales it to
+  // fit the editor panel. Capture a native-size clone to avoid inherited
+  // transforms and overflow clipping from the editor's responsive layout.
+  const sourceWidth = phone.offsetWidth;
+  const sourceHeight = phone.offsetHeight;
+  if (sourceWidth < 1 || sourceHeight < 1) {
+    throw new Error('The WhatsApp phone preview has no measurable export dimensions.');
+  }
+
   const backgroundVideo = phone.querySelector<HTMLVideoElement>('.phone-background-video');
-  if (backgroundVideo && backgroundVideo.readyState < 2) {
+  if (backgroundVideo && backgroundVideo.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
     await new Promise<void>((resolve, reject) => {
       const timeout = window.setTimeout(() => reject(new Error('The background video is still loading. Wait for its preview before exporting.')), 8_000);
       const cleanup = () => {
@@ -98,51 +107,114 @@ async function capturePhoneFrame(
     }
   }
 
-  return html2canvas(phone, {
-    scale,
-    backgroundColor: null,
-    useCORS: true,
-    logging: false,
-    // Let Chromium perform the actual CSS layout and text shaping for the phone.
-    // This preserves modern CSS colour functions and native font/input metrics
-    // instead of asking html2canvas to reinterpret those styles.
-    foreignObjectRendering: true,
-    // The phone is the only export target. Ignore previously generated export previews
-    // elsewhere in the cloned document so a large animated GIF cannot stall WebM capture.
-    ignoreElements: el => el.className === 'gif-export-result',
-    onclone: clonedDocument => {
-      if (frameMode === 'screen') {
-        const clonedPhone = clonedDocument.querySelector<HTMLElement>('.phone');
-        if (clonedPhone) {
-          // Keep the simulated status/app chrome, but remove only the outer hardware bezel.
-          clonedPhone.style.border = '0';
-          clonedPhone.style.borderRadius = '0';
-          clonedPhone.style.boxShadow = 'none';
-        }
-      }
-      const clonedVideo = clonedDocument.querySelector<HTMLVideoElement>('.phone-background-video');
-      if (!clonedVideo || !backgroundVideo) return;
-      const videoBounds = backgroundVideo.getBoundingClientRect();
-      const targetWidth = Math.max(1, Math.round(videoBounds.width));
-      const targetHeight = Math.max(1, Math.round(videoBounds.height));
-      const snapshot = clonedDocument.createElement('canvas');
-      snapshot.width = targetWidth;
-      snapshot.height = targetHeight;
-      snapshot.className = clonedVideo.className;
-      snapshot.setAttribute('style', clonedVideo.getAttribute('style') ?? '');
-      snapshot.style.objectFit = 'fill';
-      snapshot.setAttribute('aria-hidden', 'true');
-      const context = snapshot.getContext('2d');
-      if (!context || backgroundVideo.videoWidth < 1 || backgroundVideo.videoHeight < 1) throw new Error('The background video has no decoded frame to export.');
-      const coverScale = Math.max(targetWidth / backgroundVideo.videoWidth, targetHeight / backgroundVideo.videoHeight);
-      const sourceWidth = targetWidth / coverScale;
-      const sourceHeight = targetHeight / coverScale;
-      const sourceX = (backgroundVideo.videoWidth - sourceWidth) / 2;
-      const sourceY = (backgroundVideo.videoHeight - sourceHeight) / 2;
-      context.drawImage(backgroundVideo, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, targetWidth, targetHeight);
-      clonedVideo.replaceWith(snapshot);
-    },
+  const host = document.createElement('div');
+  host.dataset.exportCaptureHost = 'true';
+  host.style.cssText = [
+    'position:fixed', 'top:0', 'left:0',
+    'width:' + sourceWidth + 'px', 'height:' + sourceHeight + 'px',
+    'overflow:visible', 'pointer-events:none', 'visibility:hidden',
+    'z-index:2147483647', 'contain:layout style',
+  ].join(';');
+
+  const clonedPhone = phone.cloneNode(true) as HTMLElement;
+  clonedPhone.dataset.exportCapturePhone = 'true';
+  clonedPhone.style.setProperty('position', 'relative', 'important');
+  clonedPhone.style.setProperty('left', '0', 'important');
+  clonedPhone.style.setProperty('top', '0', 'important');
+  clonedPhone.style.setProperty('width', sourceWidth + 'px', 'important');
+  clonedPhone.style.setProperty('height', sourceHeight + 'px', 'important');
+  clonedPhone.style.setProperty('max-width', 'none', 'important');
+  clonedPhone.style.setProperty('max-height', 'none', 'important');
+  clonedPhone.style.setProperty('min-width', '0', 'important');
+  clonedPhone.style.setProperty('min-height', '0', 'important');
+  clonedPhone.style.setProperty('margin', '0', 'important');
+  clonedPhone.style.setProperty('transform', 'none', 'important');
+  clonedPhone.style.setProperty('box-sizing', 'border-box', 'important');
+
+  // cloneNode does not copy live form-control properties or canvas pixels.
+  const sourceControls = phone.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input, textarea, select');
+  const clonedControls = clonedPhone.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input, textarea, select');
+  sourceControls.forEach((source, index) => {
+    const target = clonedControls[index];
+    if (!target) return;
+    if (source instanceof HTMLInputElement && target instanceof HTMLInputElement) {
+      target.value = source.value;
+      target.checked = source.checked;
+    } else if (source instanceof HTMLTextAreaElement && target instanceof HTMLTextAreaElement) {
+      target.value = source.value;
+    } else if (source instanceof HTMLSelectElement && target instanceof HTMLSelectElement) {
+      target.selectedIndex = source.selectedIndex;
+    }
   });
+  const sourceCanvases = phone.querySelectorAll('canvas');
+  const clonedCanvases = clonedPhone.querySelectorAll('canvas');
+  sourceCanvases.forEach((source, index) => {
+    const target = clonedCanvases[index];
+    const context = target?.getContext('2d');
+    if (target && context) {
+      target.width = source.width;
+      target.height = source.height;
+      context.drawImage(source, 0, 0);
+    }
+  });
+
+  host.appendChild(clonedPhone);
+  document.body.appendChild(host);
+  try {
+    return await html2canvas(host, {
+      width: sourceWidth,
+      height: sourceHeight,
+      windowWidth: Math.max(window.innerWidth, sourceWidth),
+      windowHeight: Math.max(window.innerHeight, sourceHeight),
+      scrollX: 0,
+      scrollY: 0,
+      scale,
+      backgroundColor: null,
+      useCORS: true,
+      logging: false,
+      foreignObjectRendering: true,
+      ignoreElements: el => el.className === 'gif-export-result',
+      onclone: clonedDocument => {
+        const clonedHost = clonedDocument.querySelector<HTMLElement>('[data-export-capture-host]');
+        const capturePhone = clonedDocument.querySelector<HTMLElement>('[data-export-capture-phone]');
+        if (clonedHost) clonedHost.style.visibility = 'visible';
+        if (capturePhone) {
+          capturePhone.style.setProperty('width', sourceWidth + 'px', 'important');
+          capturePhone.style.setProperty('height', sourceHeight + 'px', 'important');
+          capturePhone.style.setProperty('transform', 'none', 'important');
+          if (frameMode === 'screen') {
+            capturePhone.style.border = '0';
+            capturePhone.style.borderRadius = '0';
+            capturePhone.style.boxShadow = 'none';
+          }
+        }
+
+        const clonedVideo = capturePhone?.querySelector<HTMLVideoElement>('.phone-background-video');
+        if (!clonedVideo || !backgroundVideo || backgroundVideo.videoWidth < 1 || backgroundVideo.videoHeight < 1) return;
+        const videoBounds = clonedVideo.getBoundingClientRect();
+        const targetWidth = Math.max(1, Math.round(videoBounds.width));
+        const targetHeight = Math.max(1, Math.round(videoBounds.height));
+        const snapshot = clonedDocument.createElement('canvas');
+        snapshot.width = targetWidth;
+        snapshot.height = targetHeight;
+        snapshot.className = clonedVideo.className;
+        snapshot.setAttribute('style', clonedVideo.getAttribute('style') ?? '');
+        snapshot.style.objectFit = 'fill';
+        snapshot.setAttribute('aria-hidden', 'true');
+        const context = snapshot.getContext('2d');
+        if (!context) throw new Error('Could not prepare the background video frame.');
+        const coverScale = Math.max(targetWidth / backgroundVideo.videoWidth, targetHeight / backgroundVideo.videoHeight);
+        const sourceVideoWidth = targetWidth / coverScale;
+        const sourceVideoHeight = targetHeight / coverScale;
+        const sourceX = (backgroundVideo.videoWidth - sourceVideoWidth) / 2;
+        const sourceY = (backgroundVideo.videoHeight - sourceVideoHeight) / 2;
+        context.drawImage(backgroundVideo, sourceX, sourceY, sourceVideoWidth, sourceVideoHeight, 0, 0, targetWidth, targetHeight);
+        clonedVideo.replaceWith(snapshot);
+      },
+    });
+  } finally {
+    host.remove();
+  }
 }
 
 export default function App() {
@@ -1651,6 +1723,9 @@ export default function App() {
 
     let stream: MediaStream | null = null;
     let recorder: MediaRecorder | null = null;
+    let framePumpId: number | null = null;
+    let frameRequests = 0;
+    let recordingStartedAt = 0;
     let audioContext: AudioContext | null = null;
     let advertMedia: ExportAdvertMedia = null;
     const audioSources: AudioBufferSourceNode[] = [];
@@ -1698,7 +1773,28 @@ export default function App() {
       if (!context) throw new Error('Could not create the video canvas.');
       drawExportComposition(firstFrame, canvas, context, exportSettings.composition, advertMedia);
 
-      const canvasStream = canvas.captureStream(30);
+      let canvasStream = canvas.captureStream(0);
+      let videoTrack = canvasStream.getVideoTracks()[0] as (MediaStreamTrack & { requestFrame?: () => void }) | undefined;
+      if (typeof videoTrack?.requestFrame !== 'function') {
+        // Fallback for browsers without CanvasCaptureMediaStreamTrack.requestFrame.
+        // A one-level pixel pulse marks the canvas dirty but is imperceptible.
+        canvasStream.getTracks().forEach(track => track.stop());
+        canvasStream = canvas.captureStream(30);
+        videoTrack = canvasStream.getVideoTracks()[0] as (MediaStreamTrack & { requestFrame?: () => void }) | undefined;
+      }
+      if (!videoTrack) throw new Error('The browser could not create a video capture track.');
+      const requestVideoFrame = () => {
+        if (typeof videoTrack?.requestFrame === 'function') {
+          videoTrack.requestFrame();
+        } else {
+          context.save();
+          context.globalCompositeOperation = 'difference';
+          context.fillStyle = '#010101';
+          context.fillRect(0, 0, 1, 1);
+          context.restore();
+        }
+        frameRequests += 1;
+      };
       const audioDestination = audioContext?.createMediaStreamDestination();
       if (audioDestination) {
         stream = new MediaStream([
@@ -1720,6 +1816,9 @@ export default function App() {
       });
       void completed.catch(() => undefined);
       recorder.start(250);
+      recordingStartedAt = performance.now();
+      requestVideoFrame();
+      framePumpId = window.setInterval(requestVideoFrame, 1000 / 30);
       if (advertMedia instanceof HTMLVideoElement) await startExportAdvertVideo(advertMedia);
 
       if (audioContext && audioDestination && decodedAudio.length) {
@@ -1762,8 +1861,18 @@ export default function App() {
       const latestAudioEndMs = decodedAudio.reduce((latest, entry) => Math.max(latest, entry.startMs + entry.buffer.duration * 1000), 0);
       const trailingHoldMs = Math.max(500, latestAudioEndMs - timelineEndMs + 500);
       await new Promise(resolve => window.setTimeout(resolve, trailingHoldMs));
+      if (framePumpId !== null) {
+        window.clearInterval(framePumpId);
+        framePumpId = null;
+      }
+      const recordingDurationMs = Math.max(1, performance.now() - recordingStartedAt);
+      const minimumExpectedFrames = Math.max(2, Math.floor(recordingDurationMs / 1000 * 10));
+      if (frameRequests < minimumExpectedFrames) {
+        throw new Error('Video frame capture stalled. Please keep the studio open and try the export again.');
+      }
       recorder.stop();
       const blob = await completed;
+      if (blob.size < 2_048) throw new Error('The video recorder produced an incomplete export. Please try again.');
       if (format === 'mp4') {
         if (requiresServerConversion) {
           if (!firebaseSession) throw new Error('Sign in to finish MP4 conversion.');
@@ -1785,6 +1894,10 @@ export default function App() {
       if (recorder && recorder.state !== 'inactive') recorder.stop();
       notify(error instanceof Error ? error.message : (format.toUpperCase() + ' export failed. Please try again.'));
     } finally {
+      if (framePumpId !== null) {
+        window.clearInterval(framePumpId);
+        framePumpId = null;
+      }
       audioSources.forEach(source => { try { source.stop(); } catch { /* A completed source is already stopped. */ } });
       stream?.getTracks().forEach(track => track.stop());
       disposeExportAdvertMediaElement(advertMedia);
@@ -2292,7 +2405,7 @@ export default function App() {
             <div><div className="section-head compact"><h2>Add content</h2></div><div className="tool-grid"><button className="tool" onClick={() => { if (!selected) notify('Select a message first.'); else if (!firebaseSession) { setAuthError('Sign in to upload images to your private R2 media library.'); setAuthOpen(true); } else imageInputRef.current?.click(); }} disabled={uploadBusy}><ImagePlus/><b>{uploadBusy ? 'Uploading…' : 'Image'}</b><small>Private R2 media</small></button><button className="tool" onClick={() => { if (!selected) notify('Select a message first.'); else videoInputRef.current?.click(); }} disabled={uploadBusy}><Video/><b>Video</b><small>Attach a phone video</small></button><button className="tool" onClick={() => { if (!selected) notify('Select a message first.'); else audioInputRef.current?.click(); }} disabled={uploadBusy}><Mic/><b>Audio</b><small>Upload a voice note</small></button><button className={recording ? 'tool recording' : 'tool'} onClick={() => recording ? stopVoiceRecording() : void startVoiceRecording()} disabled={uploadBusy}><Mic/><b>{recording ? 'Stop recording' : uploadBusy ? 'Saving media…' : 'Voice note'}</b><small>{recording ? 'Tap to stop and upload' : 'Record an audio message'}</small></button><button className="tool" onClick={chooseFileAttachment} disabled={uploadBusy}><FileText/><b>{uploadBusy ? 'Uploading…' : 'PDF attachment'}</b><small>Private R2 file</small></button></div></div>
             </div>
             <div className="editor-tab-section" hidden={editorTab !== 'export'}>
-<div><div className="section-head compact"><h2>Export settings</h2></div><div className="project-backup"><div className="section-head compact"><h2>Project backup</h2></div><p>Download a JSON copy of this project to keep or import later.</p><button className="btn export-button" onClick={downloadJson}><Download size={14}/> Save project copy (JSON)</button></div><ExportCompositionControls ratio={exportSettings.ratio} onRatioChange={ratio => updateExportSettings({ ratio })} settings={exportSettings.composition} onSettingsChange={updateExportComposition} resolution={exportSettings.resolution} onResolutionChange={resolution => updateExportSettings({ resolution })} imageFormat={exportSettings.imageFormat} onImageFormatChange={imageFormat => updateExportSettings({ imageFormat })} jpegQuality={exportSettings.jpegQuality} onJpegQualityChange={jpegQuality => updateExportSettings({ jpegQuality })} videoBitrateMbps={exportSettings.videoBitrateMbps} onVideoBitrateChange={videoBitrateMbps => updateExportSettings({ videoBitrateMbps })} advertAsset={advertAssetPreview} onAdvertAssetChange={file => void handleAdvertAssetChange(file)} advertUploadBusy={advertUploadBusy} advertAssetStatus={active?.exportSettings.advertAsset?.storage.type === 'cloud' ? 'Saved to private cloud media' : active?.exportSettings.advertAsset?.storage.type === 'local' ? 'Saved on this device' : undefined}/><div className="export-actions"><button className="btn primary export-button" onClick={() => void exportPng()} disabled={webmBusy || mp4Busy || pngBusy || gifBusy || uploadBusy || advertUploadBusy || backgroundVideoLoading}>{pngBusy ? 'Rendering image…' : <><FileImage size={14}/> Export {exportSettings.imageFormat.toUpperCase()}</>}</button><button className="btn export-button" onClick={() => void exportVideo('mp4')} disabled={webmBusy || mp4Busy || uploadBusy || advertUploadBusy || pngBusy || gifBusy || backgroundVideoLoading} title="Export H.264/AAC MP4">{mp4Busy ? (webmProgress >= 100 ? 'Converting MP4…' : 'Rendering MP4 ' + webmProgress + '%') : <><Film size={14}/> Export MP4</>}</button><button className="btn export-button" onClick={() => void exportVideo('webm')} disabled={webmBusy || mp4Busy || uploadBusy || advertUploadBusy || pngBusy || gifBusy || backgroundVideoLoading}>{webmBusy ? 'Rendering WebM ' + webmProgress + '%' : <><Film size={14}/> Export WebM</>}</button><button className="btn export-button" onClick={() => void exportGif()} disabled={webmBusy || mp4Busy || uploadBusy || advertUploadBusy || pngBusy || gifBusy || backgroundVideoLoading}>{gifBusy ? 'Rendering GIF ' + gifProgress + '%' : <><ImagePlus size={14}/> Export GIF</>}</button></div>{(webmBusy || mp4Busy || gifBusy) && <div className="export-progress" role="progressbar" aria-label={mp4Busy ? 'MP4 export progress' : webmBusy ? 'WebM export progress' : 'GIF export progress'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={(webmBusy || mp4Busy) ? webmProgress : gifProgress}><span style={{ width: ((webmBusy || mp4Busy) ? webmProgress : gifProgress) + '%' }}/></div>}{mp4Url && <div className="video-export-result"><video src={mp4Url} controls aria-label="MP4 export preview"/><a className="btn" href={mp4Url} download={(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + exportSettings.resolution + '.mp4'}><Download size={13}/> Download MP4</a></div>}{webmUrl && <div className="video-export-result"><video src={webmUrl} controls aria-label="WebM export preview"/><a className="btn" href={webmUrl} download={(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + exportSettings.resolution + '.webm'}><Download size={13}/> Download WebM</a></div>}{gifUrl && <div className="gif-export-result"><img src={gifUrl} alt="Animated conversation GIF"/><a className="btn" href={gifUrl} download={(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.gif'}><Download size={13}/> Download GIF</a></div>}<div className="hint">This project is a fictional simulation. Keep the simulation context clear when sharing. MP4 uses H.264 video and AAC audio. Sign-in is required for server conversion; WebM source files are limited to 200 MB and conversions are rate-limited. WebM remains available as an alternative; animated GIFs are silent.</div></div></div>
+<div className="whatsapp-export-settings"><div className="section-head compact"><h2>Export settings</h2></div><div className="project-backup"><div className="section-head compact"><h2>Project backup</h2></div><p>Download a JSON copy of this project to keep or import later.</p><button className="btn export-button" onClick={downloadJson}><Download size={14}/> Save project copy (JSON)</button></div><ExportCompositionControls ratio={exportSettings.ratio} onRatioChange={ratio => updateExportSettings({ ratio })} settings={exportSettings.composition} onSettingsChange={updateExportComposition} resolution={exportSettings.resolution} onResolutionChange={resolution => updateExportSettings({ resolution })} imageFormat={exportSettings.imageFormat} onImageFormatChange={imageFormat => updateExportSettings({ imageFormat })} jpegQuality={exportSettings.jpegQuality} onJpegQualityChange={jpegQuality => updateExportSettings({ jpegQuality })} videoBitrateMbps={exportSettings.videoBitrateMbps} onVideoBitrateChange={videoBitrateMbps => updateExportSettings({ videoBitrateMbps })} advertAsset={advertAssetPreview} onAdvertAssetChange={file => void handleAdvertAssetChange(file)} advertUploadBusy={advertUploadBusy} advertAssetStatus={active?.exportSettings.advertAsset?.storage.type === 'cloud' ? 'Saved to private cloud media' : active?.exportSettings.advertAsset?.storage.type === 'local' ? 'Saved on this device' : undefined}/><div className="export-actions"><button className="btn primary export-button" onClick={() => void exportPng()} disabled={webmBusy || mp4Busy || pngBusy || gifBusy || uploadBusy || advertUploadBusy || backgroundVideoLoading}>{pngBusy ? 'Rendering image…' : <><FileImage size={14}/> Export {exportSettings.imageFormat.toUpperCase()}</>}</button><button className="btn export-button" onClick={() => void exportVideo('mp4')} disabled={webmBusy || mp4Busy || uploadBusy || advertUploadBusy || pngBusy || gifBusy || backgroundVideoLoading} title="Export H.264/AAC MP4">{mp4Busy ? (webmProgress >= 100 ? 'Converting MP4…' : 'Rendering MP4 ' + webmProgress + '%') : <><Film size={14}/> Export MP4</>}</button><button className="btn export-button" onClick={() => void exportVideo('webm')} disabled={webmBusy || mp4Busy || uploadBusy || advertUploadBusy || pngBusy || gifBusy || backgroundVideoLoading}>{webmBusy ? 'Rendering WebM ' + webmProgress + '%' : <><Film size={14}/> Export WebM</>}</button><button className="btn export-button" onClick={() => void exportGif()} disabled={webmBusy || mp4Busy || uploadBusy || advertUploadBusy || pngBusy || gifBusy || backgroundVideoLoading}>{gifBusy ? 'Rendering GIF ' + gifProgress + '%' : <><ImagePlus size={14}/> Export GIF</>}</button></div>{(webmBusy || mp4Busy || gifBusy) && <div className="export-progress" role="progressbar" aria-label={mp4Busy ? 'MP4 export progress' : webmBusy ? 'WebM export progress' : 'GIF export progress'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={(webmBusy || mp4Busy) ? webmProgress : gifProgress}><span style={{ width: ((webmBusy || mp4Busy) ? webmProgress : gifProgress) + '%' }}/></div>}{mp4Url && <div className="video-export-result"><video src={mp4Url} controls aria-label="MP4 export preview"/><a className="btn" href={mp4Url} download={(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + exportSettings.resolution + '.mp4'}><Download size={13}/> Download MP4</a></div>}{webmUrl && <div className="video-export-result"><video src={webmUrl} controls aria-label="WebM export preview"/><a className="btn" href={webmUrl} download={(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + exportSettings.resolution + '.webm'}><Download size={13}/> Download WebM</a></div>}{gifUrl && <div className="gif-export-result"><img src={gifUrl} alt="Animated conversation GIF"/><a className="btn" href={gifUrl} download={(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.gif'}><Download size={13}/> Download GIF</a></div>}<div className="hint">This project is a fictional simulation. Keep the simulation context clear when sharing. MP4 uses H.264 video and AAC audio. Sign-in is required for server conversion; WebM source files are limited to 200 MB and conversions are rate-limited. WebM remains available as an alternative; animated GIFs are silent.</div></div></div>
           </div></section>
         </div>
       </div>}
