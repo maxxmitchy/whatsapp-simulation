@@ -3780,3 +3780,12 @@
   height: 56px;
   min-height: 56px;
 }
+
+
+/* The Lucide SVGs are optically centred inside their 18px slots, but Arial's
+   rendered label ink sits lower than the line box in the Chromium export.
+   Lift the visible label so its text bounds share the icon's vertical centre. */
+.chrome-mode-pills > button > .chrome-mode-action-label {
+  position: relative;
+  top: -7px;
+}
