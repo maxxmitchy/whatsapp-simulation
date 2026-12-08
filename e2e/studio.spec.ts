@@ -2922,12 +2922,13 @@ test('exports the complete browser scene sequence as a playable WebM video', asy
   await setCurrentSceneDuration();
   await page.getByRole('button', { name: 'Scenes', exact: true }).click();
   await expect(page.locator('.browser-scene-row')).toHaveCount(3);
-  await page.locator('.browser-scene-row').filter({ hasText: 'Chrome New Tab' }).click();
-
   const expectedSceneIds = await page.locator('.browser-scene-row').evaluateAll(rows =>
     rows.map(row => row.getAttribute('data-scene-id') ?? ''),
   );
   expect(expectedSceneIds).toHaveLength(3);
+  // Selecting a scene switches the editor to the Content panel and removes
+  // the scene list, so capture the ordered IDs before selecting New Tab.
+  await page.locator('.browser-scene-row').filter({ hasText: 'Chrome New Tab' }).click();
 
   await page.evaluate(() => {
     const screen = document.querySelector('.browser-preview-area .chrome-screen');
