@@ -675,7 +675,3 @@
   flex: 1 1 auto;
   width: auto;
 }
-.phone-message-react-trigger,
-.phone-message-reaction-menu,
-.wa-emoji-menu,
-.wa-attachment-menu { display: none !important; }
