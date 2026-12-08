@@ -1899,22 +1899,37 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     };
 
     try {
-      // Prefer the isolated, real-Chromium worker for signed-in users whenever
-      // the project uses a single-frame composition it can reproduce faithfully.
-      // If the worker is not provisioned or is temporarily unavailable, continue
-      // with the native browser foreignObject capture below instead of failing.
-      if (
-        firebaseSession
-        && !advertAssetPreview
-        && exportSettings.composition.layoutMode === 'single-frame'
-      ) {
+      // Use dedicated Chromium for every authenticated export, including
+      // separate advert layouts and projects with a saved image/video advert.
+      // The worker captures the native phone viewport and composes the advert
+      // into each frame; the local renderer remains the guest/offline fallback.
+      if (firebaseSession) {
         let chromiumWebm: Blob | null = null;
         try {
-          setVideoExportStatus('Rendering with dedicated Chromium…');
-          chromiumWebm = await renderBrowserProjectWithChromium(project, exportSettings, firebaseSession);
+          const advertReference = project.exportSettings.advertAsset;
+          if (advertReference && !advertAssetPreview) {
+            throw new Error('The saved advert is still being restored. Wait for the advert preview to load before exporting.');
+          }
+          const chromiumAdvertAsset: ChromiumRenderAdvertSource | null =
+            advertReference && advertAssetPreview
+              ? {
+                  url: advertAssetPreview.url,
+                  name: advertAssetPreview.name,
+                  kind: advertAssetPreview.kind,
+                  mimeType: advertReference.mimeType,
+                  size: advertReference.size,
+                }
+              : null;
+          setVideoExportStatus('Rendering scenes and advert composition in Chromium…');
+          chromiumWebm = await renderBrowserProjectWithChromium(
+            project,
+            exportSettings,
+            firebaseSession,
+            chromiumAdvertAsset,
+          );
         } catch (rendererError) {
           chromiumFallbackReason = rendererError instanceof Error ? rendererError.message : 'Dedicated Chromium is unavailable.';
-          setVideoExportStatus('Dedicated Chromium unavailable · switching to browser capture…');
+          setVideoExportStatus('Dedicated Chromium unavailable · switching to local browser capture…');
         }
 
         if (chromiumWebm) {
