@@ -3074,3 +3074,81 @@ test('restores a guest advert asset and export layout when reopening a browser p
   await expect(page.locator('.export-compose-ad-full-background img, .export-compose-ad-region img')).toBeVisible();
 });
 
+
+
+test('keeps Chrome video-export scenes at native phone scale and centres avatar and tab controls', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  const newTabAvatar = page.locator('.chrome-account').first();
+  await expect(newTabAvatar).toBeVisible();
+  const measureCenteredChild = async (selector: string) => page.locator(selector).first().evaluate(element => {
+    const parent = element.getBoundingClientRect();
+    const child = element.querySelector(':scope > span')?.getBoundingClientRect();
+    if (!child) throw new Error('The centred label is missing.');
+    return {
+      x: Math.abs((parent.left + parent.width / 2) - (child.left + child.width / 2)),
+      y: Math.abs((parent.top + parent.height / 2) - (child.top + child.height / 2)),
+    };
+  });
+
+  const newTabInitial = await measureCenteredChild('.chrome-account');
+  expect(newTabInitial.x).toBeLessThan(0.5);
+  expect(newTabInitial.y).toBeLessThan(0.5);
+
+  await page.locator('.browser-add-scene').getByRole('button', { name: 'search results', exact: true }).click();
+  const resultsAvatar = page.locator('.chrome-results-account');
+  await expect(resultsAvatar).toBeVisible();
+  const resultsInitial = await measureCenteredChild('.chrome-results-account');
+  expect(resultsInitial.x).toBeLessThan(0.5);
+  expect(resultsInitial.y).toBeLessThan(0.5);
+
+  const tabCount = page.locator('.chrome-tab-count');
+  await expect(tabCount).toBeVisible();
+  const tabCountInitial = await measureCenteredChild('.chrome-tab-count');
+  expect(tabCountInitial.x).toBeLessThan(0.5);
+  expect(tabCountInitial.y).toBeLessThan(0.5);
+
+  await page.locator('.browser-add-scene').getByRole('button', { name: 'tab overview', exact: true }).click();
+  const firstCard = page.locator('.chrome-tab-overview-card').first();
+  await expect(firstCard).toBeVisible();
+  const tracks = await firstCard.evaluate(card => {
+    const header = card.querySelector('.chrome-tab-overview-card-title')?.getBoundingClientRect();
+    const preview = card.querySelector('.chrome-tab-overview-thumbnail')?.getBoundingClientRect();
+    if (!header || !preview) throw new Error('The tab-card header or preview is missing.');
+    return { headerBottom: header.bottom, previewTop: preview.top };
+  });
+  expect(tracks.previewTop).toBeGreaterThanOrEqual(tracks.headerBottom);
+
+  const renderTarget = await page.evaluate(() => {
+    const projects = JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') || '[]') as Array<{
+      id: string;
+      scenes: Array<{ id: string; type: string }>;
+    }>;
+    const project = projects.find(item => item.scenes.some(scene => scene.type === 'tab-overview'));
+    const scene = project?.scenes.find(item => item.type === 'tab-overview');
+    return project && scene ? { projectId: project.id, sceneId: scene.id } : null;
+  });
+  expect(renderTarget).not.toBeNull();
+
+  await page.goto('/?view=browser-editor&render=1&project=' + encodeURIComponent(renderTarget!.projectId) + '&scene=' + encodeURIComponent(renderTarget!.sceneId));
+  const phone = page.locator('.chrome-screen');
+  await expect(phone).toBeVisible();
+  const nativeBounds = await phone.evaluate(element => {
+    const bounds = element.getBoundingClientRect();
+    return {
+      width: element.offsetWidth,
+      height: element.offsetHeight,
+      renderedWidth: bounds.width,
+      renderedHeight: bounds.height,
+      hasEditorFitWrapper: Boolean(element.closest('[data-preview-size]')),
+    };
+  });
+  expect(nativeBounds.hasEditorFitWrapper).toBe(false);
+  expect(nativeBounds.width).toBeGreaterThanOrEqual(375);
+  expect(nativeBounds.height).toBeGreaterThanOrEqual(812);
+  expect(Math.abs(nativeBounds.renderedWidth - nativeBounds.width)).toBeLessThan(0.5);
+  expect(Math.abs(nativeBounds.renderedHeight - nativeBounds.height)).toBeLessThan(0.5);
+});
