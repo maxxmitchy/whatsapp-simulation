@@ -42,10 +42,26 @@ A browser simulation is a sequence of deterministic mobile-browser states, not a
 - Website heroes with no image must become a single-column, full-width layout.
 - The device frame and the browser viewport are different layers: device bezel belongs to the frame layer; browser content belongs to the viewport layer.
 
-## Known implementation gaps to track
+## Implemented action and composition contract
 
-- `BrowserActionSchema` defines `tap`, `type`, `wait`, `scroll`, `navigate` and `expand`, but the current Chromium worker does not replay those actions as a timeline. Treat action-driven scene animation as incomplete until a deterministic action-frame contract is implemented and tested.
-- Uploaded advert media is currently unavailable to the dedicated Chromium worker. Exports with a selected advert file therefore fall back to local DOM rasterization; that path is being hardened to remove the editor preview transform and reject blank browser frames. Full worker support for image/video advert assets is a separate follow-up.
+The selected scene's Timeline panel stores the following actions in absolute milliseconds from the start of the scene:
+
+- `tap` clicks the target CSS selector once when its timestamp is reached.
+- `type` progressively enters its text over the configured duration.
+- `scroll` interpolates the target scroll position from the position at action start to the requested offset.
+- `expand` opens a native `details` region or activates an `aria-expanded` control.
+- `wait` reserves a hold interval; it does not add time beyond the scene's configured duration.
+- `navigate` cuts to the referenced scene at the action timestamp. That destination remains visible for the remainder of the current scene interval; its own scene interval is still rendered in project order.
+
+Preview and the dedicated renderer use the same timeline math. The worker uses one global frame clock at 15 FPS across all scenes, rather than rounding each scene independently. This keeps scene boundaries on a single output time base.
+
+The dedicated worker receives the saved advert media through the authenticated API. The API validates its media type, byte count and identity against the advert reference stored in the project before forwarding it to the worker. Chromium decodes an image once or seeks a video to the timestamp associated with each output frame; the final phone/advert canvas is composed inside the Chromium page before FFmpeg encoding.
+
+## Remaining constraints
+
+- Action targets are CSS selectors in the rendered browser document. Coordinate taps, pointer gestures, hover events and arbitrary keyboard sequences are not yet part of the action schema.
+- `wait` is a timeline hold marker, not a separate delay added to the project duration.
+- The Chromium worker is a separate service and must be provisioned with sufficient memory/CPU and configured through `APP_PUBLIC_URL`, `CHROMIUM_RENDERER_URL` and `CHROMIUM_RENDERER_TOKEN`. The existing free-only web deployment does not automatically deploy that worker.
 - Real search-result images, short-video thumbnails and product pack shots must be supplied by the project or uploaded by the creator. CSS can make missing-media states deliberate, but cannot create authentic source media.
 
 ## Acceptance checks
