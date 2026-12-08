@@ -1,15 +1,13 @@
 import 'dotenv/config';
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { createPublicRuntimeConfig } from './publicRuntimeConfig';
 
 if (process.env.NODE_ENV === 'production' && (process.env.FIREBASE_AUTH_EMULATOR_HOST || process.env.FIRESTORE_EMULATOR_HOST)) {
   throw new Error('Firebase emulator endpoints must never be configured in production.');
 }
 
-const publicConfig = {
-  firebaseApiKey: process.env.FIREBASE_WEB_API_KEY ?? '',
-  firebaseProjectId: process.env.FIREBASE_PROJECT_ID ?? '',
-};
+const publicConfig = createPublicRuntimeConfig();
 
 await writeFile(
   resolve(process.cwd(), 'dist/runtime-config.js'),
