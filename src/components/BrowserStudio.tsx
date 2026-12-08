@@ -1020,9 +1020,9 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     const durationMs = Math.min(1_000, scene.durationMs);
     let nextAction: BrowserAction;
     const id = uid();
-    if (type === 'tap') nextAction = { id, type, target: '.chrome-search-pill', atMs };
+    if (type === 'tap') nextAction = { id, type, target: 'input[aria-label="Search Google or type URL"]', atMs };
     else if (type === 'type') nextAction = {
-      id, type, target: 'input[aria-label="Search Google or type URL"]',
+      id, type, target: '.chrome-search-entry-bar input',
       text: 'Search Google', atMs, durationMs,
     };
     else if (type === 'wait') nextAction = { id, type, atMs, durationMs: Math.max(1, durationMs) };
@@ -2630,7 +2630,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                   <div className="browser-form-field">
                     <label>START TIME · ms</label>
                     <input aria-label={`Timeline action ${index + 1} start time`} type="number" min="0" max={scene.durationMs} step="50" value={action.atMs} onChange={event => {
-                      const atMs = Math.max(0, Math.min(scene.durationMs, Number(event.target.value) || 0));
+                      const latestStart = action.type === 'wait' ? Math.max(0, scene.durationMs - 1) : scene.durationMs;
+                      const atMs = Math.max(0, Math.min(latestStart, Number(event.target.value) || 0));
                       updateTimelineAction(action.id,current => current.type === 'navigate' || current.type === 'tap' || current.type === 'expand'
                         ? { ...current, atMs }
                         : { ...current, atMs, durationMs: Math.min(current.durationMs, Math.max(0, scene.durationMs - atMs)) });
