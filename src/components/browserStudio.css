@@ -3361,3 +3361,210 @@
   font-size: 11px;
   font-weight: 600;
 }
+
+
+/* Chrome New Tab glyph centring.
+   SVG text uses the SVG central baseline so the visible letter outline is
+   centred in the icon's own coordinate system, not merely its CSS line box. */
+.chrome-topbar > .chrome-account {
+  box-sizing: border-box;
+  flex: 0 0 30px;
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  align-self: center;
+  overflow: visible;
+}
+
+.chrome-account-initial-svg,
+.chrome-results-account-initial-svg {
+  display: block;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+}
+
+.chrome-account-initial-svg text,
+.chrome-results-account-initial-svg text {
+  fill: currentColor;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+/* Keep the tab's existing compact outline, but render the numeral as SVG text
+   on the same central baseline used by the profile initials. */
+.chrome-topbar > .chrome-tab-count {
+  box-sizing: border-box;
+  border: 0 !important;
+  padding: 0 !important;
+  display: grid;
+  place-items: center;
+  overflow: visible;
+}
+
+.chrome-topbar > .chrome-tab-count > .chrome-tab-count-outline {
+  box-sizing: border-box;
+  flex: none;
+  width: 27px;
+  height: 25px;
+  min-width: 27px;
+  min-height: 25px;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 2px solid currentColor;
+  border-radius: 7px;
+  overflow: visible;
+}
+
+.chrome-tab-count-svg {
+  display: block;
+  flex: none;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+}
+
+.chrome-tab-count-svg text {
+  fill: currentColor;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+/* All four shortcuts share the same 44px icon slot. Letter shortcuts use
+   SVG text rather than a font baseline, while uploaded images and Plus remain
+   centred by the same parent grid. */
+.chrome-shortcut-grid > button {
+  box-sizing: border-box;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  text-align: center;
+}
+
+.chrome-shortcut-grid .chrome-shortcut-icon {
+  box-sizing: border-box;
+  flex: 0 0 44px;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  margin: 0 auto;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  overflow: visible;
+}
+
+.chrome-shortcut-icon > .chrome-shortcut-letter-icon {
+  display: block;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+}
+
+.chrome-shortcut-letter-icon text {
+  fill: currentColor;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 17px;
+  font-weight: 650;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.chrome-shortcut-grid > button > small {
+  display: block;
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 1.35em;
+  margin: 0;
+  padding: 0;
+  line-height: 1.35;
+  text-align: center;
+}
+
+/* Equal New Tab pills with a centred icon-and-label group. */
+.chrome-mode-pills {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 9px;
+}
+
+.chrome-mode-pills > button {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 999px;
+  line-height: 1;
+  text-align: center;
+}
+
+.chrome-mode-action-icon {
+  box-sizing: border-box;
+  flex: 0 0 18px;
+  width: 18px;
+  min-width: 18px;
+  height: 18px;
+  min-height: 18px;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  line-height: 0;
+}
+
+.chrome-mode-action-icon > svg {
+  display: block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+}
+
+.chrome-mode-action-label {
+  display: block;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
