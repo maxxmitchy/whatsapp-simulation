@@ -897,7 +897,9 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   useEffect(() => {
     if (!playing || !scene) return;
 
-    actionRuntimeRef.current = createBrowserActionRuntimeState(scene.id);
+    if (actionRuntimeRef.current.sceneId !== scene.id) {
+      actionRuntimeRef.current = createBrowserActionRuntimeState(scene.id);
+    }
     const duration = Math.max(1, scene.durationMs);
     const shouldScroll = Boolean(scrollBehavior?.enabled && supportsTimedScrolling(scene.type));
     const scrollDuration = shouldScroll
