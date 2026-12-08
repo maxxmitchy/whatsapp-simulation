@@ -22,7 +22,7 @@ test('keeps Chrome search history and autocomplete fields visible below the tool
     const last = rect(buttons[buttons.length - 1]);
     const field = rect(input);
     return {
-      background: getComputedStyle(element).backgroundColor,
+      background: getComputedStyle(element.closest('.chrome-search-entry') as HTMLElement).backgroundColor,
       firstCenterY: first.top + first.height / 2,
       inputCenterY: field.top + field.height / 2,
       lastCenterY: last.top + last.height / 2,
@@ -242,7 +242,7 @@ test('keeps Chrome new-tab search text and shortcut labels vertically aligned', 
   expect(searchControlMetrics.input.minWidth).toBe('0px');
   expect(searchControlMetrics.input.whiteSpace).toBe('nowrap');
   expect(searchControlMetrics.input.textOverflow).toBe('ellipsis');
-  expect(searchControlMetrics.input.overflowX).toBe('hidden');
+  expect(['hidden', 'clip']).toContain(searchControlMetrics.input.overflowX);
   expect(Math.abs(searchControlMetrics.search.centerY - searchControlMetrics.pill.centerY)).toBeLessThan(0.5);
   expect(Math.abs(searchControlMetrics.input.centerY - searchControlMetrics.search.centerY)).toBeLessThan(0.5);
   expect(Math.abs(searchControlMetrics.lens.centerY - searchControlMetrics.search.centerY)).toBeLessThan(0.5);

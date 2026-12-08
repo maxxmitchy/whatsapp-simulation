@@ -2303,32 +2303,90 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     const deviceFrame = screen.closest<HTMLElement>('.browser-device-frame');
     const captureDevice = exportSettings.composition.frameMode === 'device' && project.config.showDeviceFrame && deviceFrame;
     const target = captureDevice ? deviceFrame : screen;
+    if (!target || target.offsetWidth < 1 || target.offsetHeight < 1) {
+      setToast('The browser preview is not ready for image capture.');
+      return;
+    }
     setExportBusy(true);
+    target.setAttribute('data-export-capture-target', 'true');
+    screen.setAttribute('data-export-capture-screen', 'true');
     try {
+      // Wait until the current scene and its web fonts have completed layout.
+      await new Promise<void>(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve())));
+      if (document.fonts?.ready) await document.fonts.ready;
       const { default: html2canvas } = await import('html2canvas');
       const dimensions = getExportCanvasDimensions(exportSettings.ratio, exportSettings.resolution);
-      const captureScale = getExportCaptureScale(target.offsetWidth, target.offsetHeight, dimensions.width, dimensions.height, exportSettings.composition);
+      // Match the stable Chromium video path: rasterise at a bounded device
+      // density, then scale once into the final composition canvas.
+      const captureScale = Math.min(2.25, getExportCaptureScale(
+        target.offsetWidth,
+        target.offsetHeight,
+        dimensions.width,
+        dimensions.height,
+        exportSettings.composition,
+      ));
       const captureViewport = getHtmlCaptureViewportDimensions(
         screen.clientWidth || screen.offsetWidth,
         screen.clientHeight || screen.offsetHeight,
       );
+      let captureScreenRegion: CaptureRegion | null = null;
       const source = await html2canvas(target, {
         scale: captureScale,
         backgroundColor: null,
         useCORS: true,
         logging: false,
-        // Match CSS media-query evaluation to the simulated browser viewport,
-        // not the outer Conversation Studio editor window.
         windowWidth: captureViewport.width,
         windowHeight: captureViewport.height,
-        onclone: clonedDocument => applyChromeExportPageBackground(clonedDocument),
-        // Render the actual browser layout through Chromium's SVG foreignObject
-        // path so CSS colours and text spacing are not reconstructed by the
-        // html2canvas CSS parser.
-        foreignObjectRendering: true,
         scrollX: 0,
         scrollY: 0,
+        // The editor scales the device preview to fit its workspace. That
+        // transform is not part of the exported scene and can make html2canvas
+        // capture only a fragment. Remove it in the cloned document exactly as
+        // the dedicated Chromium video capture does.
+        onclone: clonedDocument => {
+          applyChromeExportPageBackground(clonedDocument);
+          const clonedTarget = clonedDocument.querySelector<HTMLElement>('[data-export-capture-target="true"]');
+          const clonedScreen = clonedDocument.querySelector<HTMLElement>('[data-export-capture-screen="true"]');
+          const stage = clonedTarget?.closest<HTMLElement>('[data-preview-size]');
+          if (stage) {
+            const preset = getMobilePreviewPreset(project.config.previewSize);
+            const inset = project.config.showDeviceFrame ? 16 : 0;
+            const naturalWidth = preset.viewportWidth + inset;
+            const naturalHeight = preset.viewportHeight + inset;
+            stage.style.width = naturalWidth + 'px';
+            stage.style.height = naturalHeight + 'px';
+            const scaledSurface = stage.firstElementChild as HTMLElement | null;
+            if (scaledSurface) {
+              scaledSurface.style.position = 'relative';
+              scaledSurface.style.top = '0';
+              scaledSurface.style.left = '0';
+              scaledSurface.style.width = naturalWidth + 'px';
+              scaledSurface.style.height = naturalHeight + 'px';
+              scaledSurface.style.transform = 'none';
+              scaledSurface.style.transformOrigin = 'top left';
+            }
+          }
+          if (clonedTarget && clonedScreen) {
+            const targetBounds = clonedTarget.getBoundingClientRect();
+            const screenBounds = clonedScreen.getBoundingClientRect();
+            captureScreenRegion = {
+              x: screenBounds.left - targetBounds.left,
+              y: screenBounds.top - targetBounds.top,
+              width: screenBounds.width,
+              height: screenBounds.height,
+            };
+          }
+        },
       });
+      const visibleRegion = captureScreenRegion ?? {
+        x: 0,
+        y: 0,
+        width: screen.clientWidth || screen.offsetWidth,
+        height: screen.clientHeight || screen.offsetHeight,
+      };
+      if (!hasVisibleScenePixels(source, visibleRegion, captureScale)) {
+        throw new Error('The browser scene was captured as a blank image. No PNG was exported. Please retry after the preview finishes rendering.');
+      }
       const canvas = document.createElement('canvas');
       canvas.width = dimensions.width;
       canvas.height = dimensions.height;
@@ -2353,6 +2411,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     } catch (error) {
       setToast(error instanceof Error ? error.message : 'Scene image export failed.');
     } finally {
+      target.removeAttribute('data-export-capture-target');
+      screen.removeAttribute('data-export-capture-screen');
       disposeExportAdvertMediaElement(advertMedia);
       setExportBusy(false);
     }
