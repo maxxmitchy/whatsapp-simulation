@@ -3738,7 +3738,7 @@
    content cards and page boundaries remain visible in MP4 and PNG captures.
    The normal editor preview and the dark theme keep their existing colours. */
 .browser-studio-render-surface {
-  --chrome-export-page-background: #f2f1f7;
+  --chrome-export-page-background: #e5e4ec;
 }
 
 .browser-studio-render-surface .chrome-screen:not(.dark),
