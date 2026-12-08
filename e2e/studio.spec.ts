@@ -145,8 +145,94 @@ test('keeps Chrome new-tab search text and shortcut labels vertically aligned', 
   expect(searchMetrics.inputHeight).toBeGreaterThanOrEqual(24);
   expect(searchMetrics.pillHeight).toBeGreaterThan(45);
   expect(searchMetrics.centerDifference).toBeLessThan(3);
-  expect(searchMetrics.lineHeight).not.toBe('normal');
-  expect(Number.parseFloat(searchMetrics.fontSize)).toBeGreaterThanOrEqual(15);
+  expect(searchMetrics.lineHeight).toBe('24px');
+  expect(Number.parseFloat(searchMetrics.fontSize)).toBe(16);
+
+  const searchControlMetrics = await searchInput.evaluate(input => {
+    const pill = input.closest('.chrome-search-pill') as HTMLElement | null;
+    const searchButton = pill?.querySelector('.chrome-search-icon') as HTMLElement | null;
+    const lensButton = pill?.querySelector('.chrome-lens-button') as HTMLElement | null;
+    const modePills = pill?.nextElementSibling as HTMLElement | null;
+    if (!pill || !searchButton || !lensButton || !modePills) {
+      throw new Error('The New Tab search controls are incomplete.');
+    }
+    const rect = (element: Element) => element.getBoundingClientRect();
+    const pillRect = rect(pill);
+    const searchRect = rect(searchButton);
+    const inputRect = rect(input);
+    const lensRect = rect(lensButton);
+    const modeRect = rect(modePills);
+    const modeButtons = Array.from(modePills.querySelectorAll('button'));
+    const buttonRects = modeButtons.map(rect);
+    const inputStyle = getComputedStyle(input);
+    const modeStyle = getComputedStyle(modeButtons[0]);
+    const pillStyle = getComputedStyle(pill);
+    return {
+      pill: {
+        width: pillRect.width,
+        height: pillRect.height,
+        centerY: pillRect.top + pillRect.height / 2,
+      },
+      search: { width: searchRect.width, height: searchRect.height, centerY: searchRect.top + searchRect.height / 2 },
+      input: {
+        width: inputRect.width,
+        height: inputRect.height,
+        centerY: inputRect.top + inputRect.height / 2,
+        leftGap: inputRect.left - searchRect.right,
+        rightGap: lensRect.left - inputRect.right,
+        flexGrow: inputStyle.flexGrow,
+        minWidth: inputStyle.minWidth,
+        fontSize: inputStyle.fontSize,
+        lineHeight: inputStyle.lineHeight,
+        whiteSpace: inputStyle.whiteSpace,
+        textOverflow: inputStyle.textOverflow,
+        overflowX: inputStyle.overflowX,
+      },
+      lens: { width: lensRect.width, height: lensRect.height, centerY: lensRect.top + lensRect.height / 2 },
+      paddingLeft: searchRect.left - pillRect.left,
+      paddingRight: pillRect.right - lensRect.right,
+      mode: {
+        width: modeRect.width,
+        topGap: modeRect.top - pillRect.bottom,
+        background: getComputedStyle(modeButtons[0]).backgroundColor,
+        pillBackground: pillStyle.backgroundColor,
+        borderRadius: modeStyle.borderRadius,
+        paddingLeft: modeStyle.paddingLeft,
+        paddingRight: modeStyle.paddingRight,
+        gap: modeStyle.gap,
+        buttons: buttonRects.map(button => ({ width: button.width, height: button.height })),
+      },
+    };
+  });
+  expect(searchControlMetrics.pill.height).toBe(56);
+  expect(searchControlMetrics.search.width).toBe(24);
+  expect(searchControlMetrics.search.height).toBe(40);
+  expect(searchControlMetrics.lens.width).toBe(40);
+  expect(searchControlMetrics.lens.height).toBe(40);
+  expect(searchControlMetrics.paddingLeft).toBe(12);
+  expect(searchControlMetrics.paddingRight).toBe(12);
+  expect(searchControlMetrics.input.leftGap).toBe(8);
+  expect(searchControlMetrics.input.rightGap).toBe(8);
+  expect(searchControlMetrics.input.height).toBe(24);
+  expect(searchControlMetrics.input.width).toBeGreaterThan(80);
+  expect(searchControlMetrics.input.flexGrow).toBe('1');
+  expect(searchControlMetrics.input.minWidth).toBe('0px');
+  expect(searchControlMetrics.input.whiteSpace).toBe('nowrap');
+  expect(searchControlMetrics.input.textOverflow).toBe('ellipsis');
+  expect(searchControlMetrics.input.overflowX).toBe('hidden');
+  expect(Math.abs(searchControlMetrics.search.centerY - searchControlMetrics.pill.centerY)).toBeLessThan(0.5);
+  expect(Math.abs(searchControlMetrics.input.centerY - searchControlMetrics.search.centerY)).toBeLessThan(0.5);
+  expect(Math.abs(searchControlMetrics.lens.centerY - searchControlMetrics.search.centerY)).toBeLessThan(0.5);
+  expect(searchControlMetrics.mode.width).toBe(searchControlMetrics.pill.width);
+  expect(searchControlMetrics.mode.topGap).toBe(17);
+  expect(searchControlMetrics.mode.buttons).toHaveLength(2);
+  expect(searchControlMetrics.mode.buttons[0].width).toBe(searchControlMetrics.mode.buttons[1].width);
+  for (const button of searchControlMetrics.mode.buttons) expect(button.height).toBe(44);
+  expect(searchControlMetrics.mode.background).toBe(searchControlMetrics.mode.pillBackground);
+  expect(searchControlMetrics.mode.borderRadius).toBe('999px');
+  expect(searchControlMetrics.mode.paddingLeft).toBe('8px');
+  expect(searchControlMetrics.mode.paddingRight).toBe('8px');
+  expect(searchControlMetrics.mode.gap).toBe('8px');
 
   const labels = page.locator('.chrome-shortcut-grid small');
   await expect(labels.first()).toBeVisible();
@@ -3309,6 +3395,27 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
   await page.goto('/?view=browser-editor&render=1&project=' + encodeURIComponent(renderTarget!.projectId) + '&scene=' + encodeURIComponent(renderTarget!.newTabSceneId));
   const renderedNewTab = page.locator('.chrome-screen');
   await expect(renderedNewTab).toBeVisible();
+  const renderSurfaceMetrics = await renderedNewTab.evaluate(element => {
+    const screen = element as HTMLElement;
+    const topbar = screen.querySelector('.chrome-topbar') as HTMLElement | null;
+    const search = screen.querySelector('.chrome-search-pill') as HTMLElement | null;
+    const modePills = screen.querySelector('.chrome-mode-pills') as HTMLElement | null;
+    if (!topbar || !search || !modePills) throw new Error('New Tab export controls are missing.');
+    const searchRect = search.getBoundingClientRect();
+    const modeRect = modePills.getBoundingClientRect();
+    return {
+      screenBackground: getComputedStyle(screen).backgroundColor,
+      topbarBackground: getComputedStyle(topbar).backgroundColor,
+      searchHeight: searchRect.height,
+      modeHeight: modePills.getBoundingClientRect().height,
+      modeTopGap: modeRect.top - searchRect.bottom,
+    };
+  });
+  expect(renderSurfaceMetrics.screenBackground).toBe('rgb(229, 228, 236)');
+  expect(renderSurfaceMetrics.topbarBackground).toBe('rgb(229, 228, 236)');
+  expect(renderSurfaceMetrics.searchHeight).toBe(56);
+  expect(renderSurfaceMetrics.modeHeight).toBe(44);
+  expect(renderSurfaceMetrics.modeTopGap).toBe(17);
   const renderGlyphMetrics = await renderedNewTab.evaluate(element => {
     const read = (selector: string) => {
       const svg = element.querySelector(selector) as SVGSVGElement | null;
