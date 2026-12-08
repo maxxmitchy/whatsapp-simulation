@@ -47,7 +47,7 @@ export interface ExportCompositionSettings {
 
 export const DEFAULT_EXPORT_COMPOSITION: ExportCompositionSettings = {
   frameMode: 'device',
-  backgroundColor: '#f3f6f3',
+  backgroundColor: '#17231d',
   scalePercent: 100,
   horizontalPosition: 'center',
   verticalPosition: 'center',
