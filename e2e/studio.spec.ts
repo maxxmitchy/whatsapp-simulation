@@ -2924,15 +2924,9 @@ test('exports the complete browser scene sequence as a playable WebM video', asy
   await expect(page.locator('.browser-scene-row')).toHaveCount(3);
   await page.locator('.browser-scene-row').filter({ hasText: 'Chrome New Tab' }).click();
 
-  const expectedSceneIds = await page.evaluate(() => {
-    const projects = JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') || '[]') as Array<{
-      id: string;
-      scenes: Array<{ id: string; title: string }>;
-    }>;
-    const activeProjectId = new URL(window.location.href).searchParams.get('project');
-    const project = projects.find(item => item.id === activeProjectId);
-    return project?.scenes.map(scene => scene.id) ?? [];
-  });
+  const expectedSceneIds = await page.locator('.browser-scene-row').evaluateAll(rows =>
+    rows.map(row => row.getAttribute('data-scene-id') ?? ''),
+  );
   expect(expectedSceneIds).toHaveLength(3);
 
   await page.evaluate(() => {
