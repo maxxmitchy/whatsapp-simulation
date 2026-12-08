@@ -1317,7 +1317,13 @@ test('plays a real local background video and includes decoded video frames in G
   if (await openChatButton.count()) await openChatButton.click();
   await page.getByRole('tab', { name: 'Export' }).click();
   await page.getByRole('button', { name: 'Export GIF' }).click();
-  await expect(page.locator('.gif-export-result img')).toBeVisible({ timeout: 30_000 });
+  const gifPreview = page.locator('.gif-export-result img');
+  const gifFailure = page.locator('.toast');
+  await expect.poll(async () => (await gifPreview.count()) > 0 || (await gifFailure.count()) > 0, { timeout: 30_000 }).toBe(true);
+  if (!(await gifPreview.count())) {
+    throw new Error('Background-video GIF export failed: ' + await gifFailure.first().innerText());
+  }
+  await expect(gifPreview).toBeVisible();
   await expect(page.getByText(/Animated GIF ready/)).toBeVisible();
   await page.getByRole('tab', { name: 'Export' }).click();
   await page.getByRole('button', { name: 'Export WebM' }).click();
