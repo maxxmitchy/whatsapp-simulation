@@ -2918,7 +2918,7 @@ test('exports the complete browser scene sequence as a playable WebM video', asy
   await setCurrentSceneDuration();
   await page.getByRole('button', { name: 'Scenes', exact: true }).click();
   await expect(page.locator('.browser-scene-row')).toHaveCount(2);
-  await page.locator('.browser-add-scene').getByRole('button', { name: 'search results', exact: true }).click();
+  await page.locator('.browser-add-scene').getByRole('button', { name: 'live search autocomplete', exact: true }).click();
   await setCurrentSceneDuration();
   await page.getByRole('button', { name: 'Scenes', exact: true }).click();
   await expect(page.locator('.browser-scene-row')).toHaveCount(3);
@@ -2962,7 +2962,7 @@ test('exports the complete browser scene sequence as a playable WebM video', asy
   await expect(exportButton).toBeEnabled();
   await expect(page.locator('.browser-preview-area .chrome-new-tab')).toBeVisible();
   const secondSceneTransition = page.locator('.browser-preview-area .chrome-search-entry').waitFor({ state: 'visible' });
-  const thirdSceneTransition = page.locator('.browser-preview-area .chrome-results').waitFor({ state: 'visible' });
+  const thirdSceneTransition = page.locator('.browser-preview-area .chrome-live-autocomplete').waitFor({ state: 'visible' });
   const downloadPromise = page.waitForEvent('download');
   await exportButton.click();
   await Promise.all([secondSceneTransition, thirdSceneTransition]);
