@@ -33,6 +33,21 @@ const mediaUploadSchema = z.object({
   mimeType: z.enum(supportedMediaTypes),
   size: z.number().int().min(1).max(25 * 1024 * 1024),
 });
+
+const browserRenderAdvertSchema = z.object({
+  name: z.string().trim().min(1).max(180),
+  kind: z.enum(['image', 'video']),
+  mimeType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/webm', 'video/quicktime']),
+  size: z.number().int().min(1).max(25 * 1024 * 1024),
+  base64: z.string().min(4).max(36_000_000),
+}).superRefine((asset, context) => {
+  if (asset.kind === 'image' && !asset.mimeType.startsWith('image/')) {
+    context.addIssue({ code: 'custom', path: ['mimeType'], message: 'Image adverts require an image MIME type.' });
+  }
+  if (asset.kind === 'video' && !asset.mimeType.startsWith('video/')) {
+    context.addIssue({ code: 'custom', path: ['mimeType'], message: 'Video adverts require a video MIME type.' });
+  }
+});
 const assetReferenceSchema = z.object({
   projectId: z.string().trim().min(1).max(128),
   objectKeys: z.array(z.string().min(1).max(300)).max(500),
@@ -84,7 +99,7 @@ app.use((req, res, next) => {
   next();
 });
 type RawBodyRequest = Request & { rawBody?: Buffer };
-app.post('/api/exports/browser-video', requireFirebaseUser, express.json({ limit: '32mb', strict: true }), async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+app.post('/api/exports/browser-video', requireFirebaseUser, express.json({ limit: '48mb', strict: true }), async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const userId = req.userId;
   if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
   const rendererUrl = process.env.CHROMIUM_RENDERER_URL;
@@ -100,6 +115,37 @@ app.post('/api/exports/browser-video', requireFirebaseUser, express.json({ limit
   if (!['9:16', '9:20', '1:1', '16:9'].includes(ratio) || !['1080p', '1440p', '4k'].includes(resolution)) {
     res.status(400).json({ error: 'INVALID_RENDER_SETTINGS' }); return;
   }
+
+  const expectedAdvert = project.data.exportSettings.advertAsset;
+  const advertCandidate = req.body?.advertAsset ?? null;
+  let advertAsset: z.infer<typeof browserRenderAdvertSchema> | null = null;
+  if (advertCandidate !== null) {
+    const parsedAdvert = browserRenderAdvertSchema.safeParse(advertCandidate);
+    if (!parsedAdvert.success) {
+      res.status(400).json({ error: 'INVALID_RENDER_ADVERT', message: 'The advert payload is invalid or exceeds the 25 MB limit.' });
+      return;
+    }
+    advertAsset = parsedAdvert.data;
+  }
+  if (Boolean(expectedAdvert) !== Boolean(advertAsset)) {
+    res.status(400).json({ error: 'RENDER_ADVERT_MISMATCH', message: 'The uploaded advert payload must match the advert saved in this browser project.' });
+    return;
+  }
+  if (expectedAdvert && advertAsset) {
+    const bytes = Buffer.from(advertAsset.base64, 'base64');
+    if (
+      advertAsset.name !== expectedAdvert.name ||
+      advertAsset.kind !== expectedAdvert.kind ||
+      advertAsset.mimeType !== expectedAdvert.mimeType ||
+      advertAsset.size !== expectedAdvert.size ||
+      bytes.length !== expectedAdvert.size ||
+      bytes.toString('base64') !== advertAsset.base64
+    ) {
+      res.status(400).json({ error: 'RENDER_ADVERT_MISMATCH', message: 'The uploaded advert does not match the saved project asset.' });
+      return;
+    }
+  }
+
   let allowed = false;
   try { allowed = await consumeRateLimit(userId, 'chromium-browser-render', 1, 10 * 60_000); }
   catch {
@@ -114,7 +160,7 @@ app.post('/api/exports/browser-video', requireFirebaseUser, express.json({ limit
     const upstream = await fetch(rendererUrl.replace(/\/$/, '') + '/render', {
       method: 'POST',
       headers: { 'Authorization': 'Bearer ' + rendererToken, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ project: project.data, ratio, resolution }),
+      body: JSON.stringify({ project: project.data, ratio, resolution, advertAsset }),
       signal: AbortSignal.timeout(240_000),
     });
     if (!upstream.ok) {
