@@ -2008,3 +2008,38 @@
 .chrome-screen.dark .chrome-serp-placeholder-image span {
   color: #bdc1c6;
 }
+
+/* Creator-editable frame-time action timeline. */
+.browser-timeline-add {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.browser-timeline-add button {
+  justify-content: center;
+  text-transform: capitalize;
+}
+.browser-timeline-list {
+  display: grid;
+  gap: 10px;
+}
+.browser-timeline-item {
+  min-width: 0;
+  padding: 12px;
+}
+.browser-timeline-item .browser-form-field {
+  margin: 9px 0;
+}
+.browser-timeline-item input,
+.browser-timeline-item textarea,
+.browser-timeline-item select {
+  min-width: 0;
+}
+.browser-timeline-item small {
+  color: #7b8980;
+  font-size: 9px;
+  line-height: 1.4;
+}
+@media (max-width: 420px) {
+  .browser-timeline-add {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
