@@ -1304,7 +1304,10 @@ test('plays a real local background video and includes decoded video frames in G
     buffer: Buffer.from(videoBase64, 'base64'),
   });
   await expect(page.getByText('Background video added to this local project.')).toBeVisible();
-  const backgroundVideo = page.locator('.phone-background-video');
+  // The frame capturer temporarily clones the phone and its video. Keep this
+  // locator scoped to the live preview so it remains unique during GIF capture.
+  const backgroundVideo = page.locator('.phone:not([data-export-capture-phone]) .phone-background-video');
+  await expect(backgroundVideo).toHaveCount(1);
   await expect(backgroundVideo).toBeVisible();
   await expect.poll(() => backgroundVideo.evaluate(video => (video as HTMLVideoElement).muted)).toBe(true);
   await expect(backgroundVideo).toHaveAttribute('loop', '');
