@@ -2598,7 +2598,7 @@ test('edits a scene interaction timeline with typed targets and deterministic ac
   await page.getByRole('button', { name: 'type', exact: true }).click();
 
   const target = page.getByRole('textbox', { name: 'Timeline action 1 CSS target' });
-  await expect(target).toHaveValue('input[aria-label="Search Google or type URL"]');
+  await expect(target).toHaveValue('.chrome-search-entry-bar input');
   await target.fill('.chrome-search-entry-bar input');
   await page.getByRole('textbox', { name: 'Timeline action 1 text' }).fill('careflux pharmacy');
   await page.getByRole('spinbutton', { name: 'Timeline action 1 start time' }).fill('750');
@@ -2623,7 +2623,7 @@ test('replays tap and progressive typing actions against the render-mode browser
     const projects = JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') || '[]');
     const current = projects[0];
     current.scenes[0].actions = [
-      { id: 'tap-search', type: 'tap', target: '.chrome-search-pill button:first-child', atMs: 500 },
+      { id: 'tap-search', type: 'tap', target: '.chrome-search-pill input', atMs: 500 },
       { id: 'type-query', type: 'type', target: '.chrome-search-entry-bar input', text: 'Hello world', atMs: 1_000, durationMs: 1_000 },
     ];
     localStorage.setItem('conversation-studio.browser-projects.v1', JSON.stringify(projects));
@@ -2643,7 +2643,7 @@ test('replays tap and progressive typing actions against the render-mode browser
     w.__CONVERSATION_STUDIO_SET_RENDER_FRAME__?.(sceneId, 15);
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     await w.__CONVERSATION_STUDIO_APPLY_RENDER_ACTION__?.(sceneId, {
-      id: 'tap-search', type: 'tap', target: '.chrome-search-pill button:first-child', atMs: 500,
+      id: 'tap-search', type: 'tap', target: '.chrome-search-pill input', atMs: 500,
     }, 500);
   }, project.sceneId);
   await expect(page.locator('.chrome-search-entry')).toBeVisible();
