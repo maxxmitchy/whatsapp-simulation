@@ -77,13 +77,11 @@ async function waitForBackgroundVideoFrame(video: HTMLVideoElement, timeoutMs = 
   if (video.ended) {
     try { video.currentTime = 0; } catch { /* Metadata may still be loading. */ }
   }
-  if (video.paused) {
-    try {
-      const playback = video.play();
-      void playback?.catch(() => undefined);
-    } catch {
-      // The readiness wait below will report a useful media error/timeout.
-    }
+  try {
+    const playback = video.play();
+    void playback?.catch(() => undefined);
+  } catch {
+    // The readiness wait below will report a useful media error/timeout.
   }
 
   if (hasDrawableFrame()) return;
