@@ -3745,3 +3745,38 @@
 .browser-studio-render-surface .chrome-screen:not(.dark) > .chrome-topbar {
   background-color: var(--chrome-export-page-background) !important;
 }
+
+/* Final reference-matched New Tab geometry.
+   The legacy .chrome-search-pill > button:first-child rule gives flex:1.
+   This more specific selector prevents the new search icon button from
+   stretching into the input area. Both visible icons use equal-width slots
+   so the outer horizontal padding is optically symmetric. */
+.chrome-search-pill > .chrome-search-icon:first-child {
+  box-sizing: border-box;
+  flex: 0 0 24px;
+  width: 24px;
+  min-width: 24px;
+  max-width: 24px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  margin: 0;
+}
+
+.chrome-search-pill > .chrome-lens-button:last-child {
+  box-sizing: border-box;
+  flex: 0 0 24px;
+  width: 24px;
+  min-width: 24px;
+  max-width: 24px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  margin: 0;
+}
+
+/* Both Chrome quick actions match the search pill's 56px control height. */
+.chrome-mode-pills > button {
+  height: 56px;
+  min-height: 56px;
+}

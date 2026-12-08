@@ -110,8 +110,8 @@ test('centres the rendered Chrome avatar, tab, shortcut and action-button glyphs
   );
   expect(pillMetrics).toHaveLength(2);
   expect(Math.abs(pillMetrics[0].width - pillMetrics[1].width)).toBeLessThan(0.5);
-  expect(pillMetrics[0].height).toBe(44);
-  expect(pillMetrics[1].height).toBe(44);
+  expect(pillMetrics[0].height).toBe(56);
+  expect(pillMetrics[1].height).toBe(56);
   for (const pill of pillMetrics) {
     expect(Math.abs(pill.groupCenterX - pill.buttonCenterX)).toBeLessThan(0.75);
     expect(Math.abs(pill.groupCenterY - pill.buttonCenterY)).toBeLessThan(0.75);
@@ -207,7 +207,7 @@ test('keeps Chrome new-tab search text and shortcut labels vertically aligned', 
   expect(searchControlMetrics.pill.height).toBe(56);
   expect(searchControlMetrics.search.width).toBe(24);
   expect(searchControlMetrics.search.height).toBe(40);
-  expect(searchControlMetrics.lens.width).toBe(40);
+  expect(searchControlMetrics.lens.width).toBe(24);
   expect(searchControlMetrics.lens.height).toBe(40);
   expect(searchControlMetrics.paddingLeft).toBe(12);
   expect(searchControlMetrics.paddingRight).toBe(12);
@@ -227,7 +227,7 @@ test('keeps Chrome new-tab search text and shortcut labels vertically aligned', 
   expect(searchControlMetrics.mode.topGap).toBe(17);
   expect(searchControlMetrics.mode.buttons).toHaveLength(2);
   expect(searchControlMetrics.mode.buttons[0].width).toBe(searchControlMetrics.mode.buttons[1].width);
-  for (const button of searchControlMetrics.mode.buttons) expect(button.height).toBe(44);
+  for (const button of searchControlMetrics.mode.buttons) expect(button.height).toBe(56);
   expect(searchControlMetrics.mode.background).toBe(searchControlMetrics.mode.pillBackground);
   expect(searchControlMetrics.mode.borderRadius).toBe('999px');
   expect(searchControlMetrics.mode.paddingLeft).toBe('8px');
@@ -3414,7 +3414,7 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
   expect(renderSurfaceMetrics.screenBackground).toBe('rgb(229, 228, 236)');
   expect(renderSurfaceMetrics.topbarBackground).toBe('rgb(229, 228, 236)');
   expect(renderSurfaceMetrics.searchHeight).toBe(56);
-  expect(renderSurfaceMetrics.modeHeight).toBe(44);
+  expect(renderSurfaceMetrics.modeHeight).toBe(56);
   expect(renderSurfaceMetrics.modeTopGap).toBe(17);
   const renderGlyphMetrics = await renderedNewTab.evaluate(element => {
     const read = (selector: string) => {
