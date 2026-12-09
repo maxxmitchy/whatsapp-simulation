@@ -1,0 +1,1489 @@
+# PROJECT NEON: FULL APPLICATION AUDIT, ARCHITECTURAL IMPROVEMENT AND PRODUCTION-GRADE REPAIR
+
+## Your role
+
+You are operating as a principal software architect, senior full-stack engineer, browser-rendering specialist, video encoding engineer, database architect, UI/UX engineer, performance engineer, and QA lead.
+
+You have been assigned responsibility for making this application a reliable, extensible, production-quality simulation platform.
+
+This is not a narrow bug-fixing exercise.
+
+You must study the entire application, understand how its systems work together, identify existing and potential weaknesses, correct the underlying problems, and establish an architecture that can support several different social media and browsing simulations without becoming difficult to maintain.
+
+Use your strongest reasoning and engineering capabilities. Do not settle for the first plausible explanation of a problem.
+
+The objective is to build an exceptional simulation platform where the in-app experience, project library, timeline, media, and exported videos all work reliably and consistently.
+
+---
+
+# 1. REPOSITORY, BRANCH AND WORKING RULES
+
+Repository:
+
+`maxxmitchy/whatsapp-simulation`
+
+**You must work on `main`.**
+
+The latest confirmed `main` commit at the time this assignment was prepared is:
+
+`c65de8d777065f5b7995614703fb7f19c0b8a5fd`
+
+The following branch was merged into `main`:
+
+`chore/cloud-run-api-origin`
+
+Merged PR:
+
+`https://github.com/maxxmitchy/whatsapp-simulation/pull/18`
+
+Do not use the old feature branch as your working target.
+
+Before modifying the application:
+
+1. Inspect the repository's current `main` HEAD.
+2. Pull or fetch the latest `main` state.
+3. Confirm the working tree is clean or carefully preserve any existing changes.
+4. Review the latest commits and understand the changes already included.
+5. Inspect the complete repository structure.
+6. Identify the application entry points, shared services, state management, persistence mechanisms, rendering systems, and deployment architecture.
+7. Read the relevant project documentation and tests.
+8. Establish a baseline of existing passing and failing tests.
+
+Do not force-push, reset `main`, rewrite its history, discard commits, or overwrite existing user work.
+
+Do not assume the repository has only two studios. Investigate every feature and application subsystem.
+
+Make changes on `main`, in coherent and reviewable commits.
+
+Do not report an implementation as successful merely because a file was modified or the project builds.
+
+---
+
+# 2. IMPORTANT CONTEXT: HOW TO INTERPRET MY OBSERVATIONS
+
+I am providing:
+
+- Screenshots of the project dashboard.
+- A WhatsApp conversation export: `the-london-offer-4k.mp4`.
+- A Google Search simulation export: `untitled-google-search-simulation-simulation-4k(1).mp4`.
+- The defects and observations described in this assignment.
+
+These are my observations of the application based on what I can currently see and the files I have supplied.
+
+**They are not a complete technical audit, and they should not be treated as a definitive list of all the defects or root causes in the application.**
+
+You must distinguish between:
+
+- Defects directly visible in the screenshots or videos.
+- Problems supported by the inspected source code.
+- Likely root causes that require reproduction.
+- Architectural risks that need further investigation.
+- Potential problems that have not yet been confirmed.
+
+Do not blindly assume every observation has the exact cause described in this prompt.
+
+Reproduce the issues where possible. Inspect the relevant code. Follow the full execution path. Challenge the assumptions in this brief where the evidence suggests another explanation.
+
+**Most importantly, independently analyse the entire application and identify additional problems that I have not noticed.**
+
+Look beyond the specific screenshots and exports.
+
+Identify defects involving:
+
+- Data integrity.
+- Project persistence.
+- State management.
+- Component lifecycle.
+- Firebase synchronization.
+- Rendering.
+- Export encoding.
+- Responsive behaviour.
+- UI consistency.
+- Performance.
+- Accessibility.
+- Security.
+- Error handling.
+- Testing.
+- Deployment.
+- Scalability.
+- Maintainability.
+
+Do not limit your investigation to the files mentioned below.
+
+Use engineering judgement to determine what else needs improvement to make this the best possible simulation platform.
+
+---
+
+# PART A — PROJECT LIBRARY, DATA INTEGRITY AND PERSISTENCE
+
+## 3. Resolve unintended project duplication
+
+This is a critical problem.
+
+Projects appear in the dashboard even when I have not intentionally created new projects.
+
+The supplied screenshots show:
+
+### Google Search projects
+
+Four Google Search simulations appear, all titled:
+
+`Untitled Google Search simulation`
+
+Their scene counts are:
+
+- 1 scene.
+- 1 scene.
+- 3 scenes.
+- 8 scenes.
+
+### Recent WhatsApp projects
+
+Several conversations are titled:
+
+`The London offer`
+
+They have different message counts, including five and seven messages.
+
+There are also other projects, including:
+
+- `The Rebellious Child`.
+- `Untitled conversation`.
+
+You must determine exactly why these records exist and whether they are legitimate separate projects or unintended duplicates.
+
+Do not use matching titles alone to determine duplication. Users must be allowed to create multiple projects with the same title.
+
+### 3.1 Audit initialization and hydration
+
+Pay particular attention to:
+
+- `src/App.tsx`
+- `src/components/BrowserStudio.tsx`
+- `src/lib/browserProject.ts`
+- `src/lib/projectStorage.ts`
+- `src/services/browserFirebase.ts`
+- `src/services/firebaseRest.ts`
+
+Investigate:
+
+- Default project creation.
+- Initial hydration.
+- React component mounting and unmounting.
+- React Strict Mode behaviour.
+- URL and route restoration.
+- Firebase session restoration.
+- Local storage.
+- Cloud project loading.
+- Local/cloud reconciliation.
+- Automatic persistence.
+- Import operations.
+- Duplicate operations.
+- Project deletion.
+- Retry mechanisms.
+
+One suspicious initialization pattern needs particular attention: Browser Studio has previously created a default project when local storage is empty and then proceeded to retrieve cloud projects.
+
+Determine whether this results in an unnecessary starter project when a user already has projects in Firebase.
+
+Investigate the same issue in WhatsApp Studio, including the default `The London offer` project.
+
+### 3.2 Establish a reliable project lifecycle
+
+The lifecycle must follow a deterministic sequence:
+
+1. Restore the user's authentication state.
+2. Retrieve local projects.
+3. Retrieve cloud projects when authenticated.
+4. Validate and reconcile records.
+5. Establish the final project collection.
+6. Create a starter project only when the final collection is genuinely empty.
+7. Persist the resolved collection.
+
+Creating a default project must be an explicit, controlled initialization operation, not a side effect of component mounting or navigation.
+
+Opening a studio, refreshing the dashboard, reopening a project, switching views, or restoring authentication must not create extra projects.
+
+### 3.3 Project identity and revision safety
+
+Review the project identity model.
+
+Where necessary, implement:
+
+- Stable project IDs.
+- Stable ownership identifiers.
+- Creation timestamps.
+- Updated timestamps.
+- Revision numbers or another reliable version mechanism.
+- Project provenance.
+- Idempotent creation.
+- Idempotent persistence.
+- Conflict detection.
+- Stale-write protection.
+- Safe deletion.
+- Correct local/cloud migration.
+
+A project must retain its identity across local storage, Firebase, browser refreshes, multiple devices, and account sessions.
+
+Do not silently delete projects based on matching content or title.
+
+Provide a diagnostic mechanism that can identify probable duplicate records and explain their origin.
+
+### 3.4 Multi-tab and multi-device behaviour
+
+Investigate concurrent editing.
+
+What happens when:
+
+- A user opens the same project in two browser tabs?
+- Two devices edit the same project?
+- A cloud save is delayed?
+- An older save finishes after a newer save?
+- A device goes offline and later reconnects?
+- A user signs out while an upload or save is pending?
+
+Prevent silent data loss and stale data overwrites.
+
+Use appropriate conflict handling and user feedback.
+
+### 3.5 Project lifecycle acceptance tests
+
+Test:
+
+- First visit with no local or cloud projects.
+- Existing cloud projects and empty local storage.
+- Existing local projects and no cloud projects.
+- Both local and cloud projects.
+- Refreshing the dashboard.
+- Repeatedly entering and leaving Google Search Studio.
+- Repeatedly entering and leaving WhatsApp Studio.
+- Authentication restoration.
+- Signing in after local work.
+- Signing out.
+- Multiple browser tabs.
+- Multiple devices.
+- Temporary network outages.
+- Firebase errors.
+- Repeated explicit project creation.
+- Project duplication.
+- Project import.
+- Project deletion.
+
+The project count and IDs must remain stable unless an intentional create, duplicate, import, or delete operation occurs.
+
+---
+
+# PART B — THE LONG-TERM PLATFORM ARCHITECTURE
+
+## 4. Do not build this application as a collection of unrelated simulations
+
+The existing WhatsApp and Google Chrome simulations are the foundation of a much larger product.
+
+The future goal is to expand this platform to support:
+
+- WhatsApp.
+- Google Chrome and Google Search.
+- Facebook.
+- Snapchat.
+- TikTok.
+- Instagram.
+
+I want this application to become a flexible, extensible social media and browser simulation platform.
+
+This needs to influence your architectural decisions now.
+
+Do not simply add more platform-specific components to a single enormous React application and fill the codebase with nested conditions.
+
+At the same time, do not overengineer a generic abstraction that makes every platform behave identically.
+
+Different platforms have different interface conventions, interaction models, content structures, timelines, and media behaviour.
+
+We need a shared foundation with strongly defined platform-specific implementations.
+
+## 4.1 Design a modular platform architecture
+
+Investigate whether the application should adopt a platform registry or equivalent modular architecture.
+
+Each platform module should have a clearly defined contract.
+
+Consider a structure that can support:
+
+- Platform identity and metadata.
+- Platform-specific design tokens.
+- Platform-specific navigation.
+- Platform-specific UI components.
+- Platform-specific state models.
+- Platform-specific interaction events.
+- Platform-specific timeline rules.
+- Platform-specific content schemas.
+- Platform-specific media rendering.
+- Platform-specific simulation actions.
+- Platform-specific export configuration.
+- Platform-specific project migrations.
+
+The common engine should provide reusable infrastructure for:
+
+- Project lifecycle.
+- Authentication and ownership.
+- Persistence.
+- Asset management.
+- Timeline scheduling.
+- Rendering orchestration.
+- Video/image encoding.
+- Export composition.
+- Testing.
+- Diagnostics.
+- Error reporting.
+
+Avoid large collections of conditions such as:
+
+`if platform === whatsapp`
+
+`if platform === instagram`
+
+`if platform === tiktok`
+
+scattered across unrelated components.
+
+Use a clear architecture that allows a new simulation module to be registered and integrated without rewriting the core application.
+
+## 4.2 Establish platform capability contracts
+
+Not every platform needs the same capabilities.
+
+Create a capability model that can express what each platform supports.
+
+For example:
+
+- Feed.
+- Stories.
+- Reels or short-form video.
+- Messaging.
+- Comments.
+- Reactions.
+- Sharing.
+- Calls.
+- Profiles.
+- Search.
+- Notifications.
+- Live sessions.
+- Media attachments.
+- Audio.
+- Video playback.
+- Navigation.
+- Timeline actions.
+
+The platform module should declare its capabilities.
+
+The shared engine should provide common infrastructure without forcing every platform to support every feature.
+
+## 4.3 Plan for the future platforms
+
+Design the system with the following future simulation experiences in mind.
+
+**Facebook simulation**
+
+Potential modules:
+
+- News Feed.
+- User profile.
+- Pages.
+- Groups.
+- Reactions.
+- Comments.
+- Shares.
+- Stories.
+- Notifications.
+- Messenger-style conversations.
+
+**Snapchat simulation**
+
+Potential modules:
+
+- Camera.
+- Snap creation.
+- Stories.
+- Chat.
+- Disappearing messages.
+- Streak indicators.
+- Friends.
+- Snap viewing states.
+
+**TikTok simulation**
+
+Potential modules:
+
+- For You feed.
+- Vertical video player.
+- Creator profiles.
+- Likes.
+- Comments.
+- Shares.
+- Follow interactions.
+- Live-stream simulation.
+- Video progression.
+
+**Instagram simulation**
+
+Potential modules:
+
+- Feed.
+- Stories.
+- Reels.
+- Explore.
+- Profiles.
+- Direct messages.
+- Likes.
+- Comments.
+- Saves.
+- Shares.
+- Follow interactions.
+
+These are future requirements, not permission to build four incomplete studios immediately.
+
+First, establish the correct reusable foundations and architecture.
+
+Produce a sensible phased implementation roadmap.
+
+The goal is to make adding the next platform straightforward, predictable, and maintainable.
+
+## 4.4 Preserve platform authenticity
+
+Do not make WhatsApp look like Instagram or make Instagram behave like TikTok.
+
+Each platform must have its own:
+
+- Correct visual language.
+- Component hierarchy.
+- Navigation.
+- Typography.
+- Spacing.
+- Interaction conventions.
+- Media behaviour.
+- Timeline events.
+- Export rendering.
+
+Reuse infrastructure, not the visual identity of unrelated platforms.
+
+---
+
+# PART C — AUTHORITATIVE SIMULATION AND RENDERING ENGINE
+
+## 5. Establish the simulation as the single source of truth
+
+This is the most important technical principle.
+
+The in-app simulation is the authoritative representation of the user's project.
+
+The exported image and video must be accurate representations of that simulation.
+
+The export must not reconstruct a similar-looking approximation using separate CSS, simplified canvas drawings, or independently maintained UI layouts.
+
+The system must be designed so that the live preview and export use the same underlying simulation state and rendering contract.
+
+## 5.1 Audit every rendering path
+
+Trace all rendering implementations, including:
+
+- WhatsApp preview.
+- WhatsApp image export.
+- WhatsApp GIF export.
+- WhatsApp WebM export.
+- WhatsApp MP4 export.
+- Google Chrome preview.
+- Google Chrome JSON export.
+- Google Chrome WebM export.
+- Google Chrome MP4 export.
+- Dedicated Chromium rendering.
+- Local rendering fallback.
+- Any legacy renderer.
+- Any background-video rendering path.
+
+Investigate:
+
+- `src/App.tsx`
+- `src/components/BrowserStudio.tsx`
+- `src/components/VideoExporter.tsx`
+- `src/components/DeviceViewportFrame.tsx`
+- `src/components/ExportCompositionControls.tsx`
+- `src/services/browserChromiumRenderer.ts`
+- `src/services/videoExport.ts`
+- `server/videoExport.ts`
+- `src/lib/browserVideoExport.ts`
+- `src/lib/exportCanvas.ts`
+- `src/lib/reactionExport.ts`
+- `src/lib/sceneRenderContract.ts`
+- `src/lib/sceneRenderContract.test.ts`
+- All related CSS and E2E tests.
+- Rendering server endpoints.
+- Deployment configuration.
+
+The repository's main branch already contains a scene-render contract. Study it carefully. Determine whether it is correctly implemented, whether the live preview actually follows it, and whether both export paths honour it.
+
+Do not replace working architecture without first understanding why it exists.
+
+## 5.2 Consolidate competing renderers
+
+There are currently multiple rendering approaches.
+
+WhatsApp's main export path uses a cloned phone DOM, `html2canvas`, canvas composition, and MediaRecorder.
+
+Google Chrome has a dedicated Chromium rendering option and a local `html2canvas` fallback.
+
+There is also a separate legacy canvas renderer in `VideoExporter.tsx`.
+
+Determine which implementations are active, which are legacy, and why more than one exists.
+
+Reduce architectural duplication.
+
+Where different renderers must remain, they must implement the same deterministic rendering contract.
+
+There must not be different visual definitions for:
+
+- Live preview.
+- Image export.
+- GIF export.
+- Video export.
+- Dedicated Chromium.
+- Local fallback.
+
+## 5.3 Preview/export parity
+
+The following must match:
+
+- DOM structure.
+- Layout.
+- Typography.
+- Font sizes.
+- Text wrapping.
+- Line height.
+- Spacing.
+- Icons.
+- Icon positioning.
+- Border radii.
+- Shadows.
+- Backgrounds.
+- Media dimensions.
+- Object-fit behaviour.
+- Scroll position.
+- Animation state.
+- Timeline state.
+- Device viewport.
+- Responsive breakpoints.
+
+Export-specific adjustments should only remove editor-specific transformations or controls.
+
+Do not independently redesign a simulation inside the exporter.
+
+Do not solve an export defect by creating a second visual layout that differs from the actual preview.
+
+---
+
+# PART D — WHATSAPP STUDIO
+
+## 6. Make the WhatsApp simulation visually accurate and functionally complete
+
+Use `the-london-offer-4k.mp4` as a defect reference.
+
+The exported video is not yet sufficiently faithful to the in-app WhatsApp simulation.
+
+Investigate the live WhatsApp interface too. Do not assume the preview itself is perfect.
+
+### 6.1 Phone status bar and chat header
+
+Audit:
+
+- Status bar dimensions.
+- Time.
+- Network indicator.
+- Wi-Fi indicator.
+- Battery.
+- Back button.
+- Contact avatar.
+- Contact name.
+- Online/typing status.
+- Voice-call button.
+- Video-call button.
+- Overflow menu.
+
+Ensure correct dimensions and alignment.
+
+All icons must be centred inside their containers.
+
+The status bar, chat header, and message region must not collide or compress.
+
+### 6.2 Message bubbles
+
+Audit:
+
+- Incoming messages.
+- Outgoing messages.
+- Short messages.
+- Long messages.
+- Emojis.
+- Images.
+- Videos.
+- Voice notes.
+- Files.
+- Calls.
+- Group conversations.
+- System events.
+- Reactions.
+
+Ensure:
+
+- Correct bubble widths.
+- Correct alignment.
+- Correct tails.
+- Consistent padding.
+- Natural text wrapping.
+- Proper timestamp placement.
+- No text/timestamp collisions.
+- Correct reaction positioning.
+- Correct sender grouping.
+- No clipping or distortion.
+
+### 6.3 Delivery and read indicators
+
+Outgoing messages must display the appropriate check marks.
+
+Verify:
+
+- Single grey check.
+- Double grey checks.
+- Double blue checks.
+- State transitions.
+- Correct alignment.
+- Correct size.
+- Correct position relative to timestamps.
+
+The exported video must never omit check marks visible in the live simulation.
+
+### 6.4 Composer and bottom controls
+
+The supplied video shows:
+
+- Vertically clipped composer text.
+- An apparently empty green action button where the expected microphone/send icon should appear.
+
+Investigate and permanently correct the entire row.
+
+Check:
+
+- Emoji button.
+- Attachment button.
+- Text input.
+- Placeholder.
+- Input padding.
+- Vertical centring.
+- Microphone.
+- Send.
+- Recording state.
+- Send transition.
+- Safe-area spacing.
+- Bottom clipping.
+- Device-frame boundaries.
+
+The send/microphone icon must be visible and centred inside its container.
+
+The input text must remain fully visible.
+
+Test empty, populated, focused, recording, and sending states.
+
+### 6.5 Media
+
+Ensure reliable rendering of:
+
+- Images.
+- Video attachments.
+- Voice notes.
+- Waveforms.
+- PDFs.
+- GIFs.
+- Background videos.
+
+Verify dimensions, aspect ratios, playback, loading, and export.
+
+A failed media resource must not silently become a blank or misleading visual.
+
+### 6.6 Conversation playback
+
+Synchronise:
+
+- Typing.
+- Message appearance.
+- Sending.
+- Reactions.
+- Voice playback.
+- Calls.
+- Missed calls.
+- Chat-list transitions.
+- Final hold.
+
+The final video must follow the intended conversation timeline, not the actual wall-clock processing time.
+
+---
+
+# PART E — GOOGLE CHROME AND GOOGLE SEARCH STUDIO
+
+## 7. Correct the complete browser simulation
+
+Use `untitled-google-search-simulation-simulation-4k(1).mp4` as a defect reference.
+
+Audit both the live simulation and export.
+
+### 7.1 Chrome toolbar
+
+Check:
+
+- Home.
+- Back.
+- Forward.
+- Refresh.
+- URL field.
+- Security/site indicator.
+- Tab count.
+- Menu.
+- Account controls.
+
+The three-part search field must have proper horizontal and vertical alignment:
+
+1. Search icon.
+2. Search/URL text.
+3. Google Lens/camera icon.
+
+The search text must never collide with either icon.
+
+### 7.2 New Tab page
+
+Correct:
+
+- Google wordmark.
+- Search field.
+- AI Mode.
+- AI Mode icon.
+- Incognito.
+- Incognito icon.
+- Shortcut grid.
+- Discover.
+
+AI Mode and its icon should be treated as one aligned control.
+
+Incognito and its icon should likewise be aligned.
+
+### 7.3 Search results
+
+Audit:
+
+- Search query.
+- Category rail.
+- AI Overview.
+- Result headings.
+- URLs.
+- Descriptions.
+- Favicons.
+- Thumbnails.
+- Featured snippets.
+- Knowledge panels.
+- People Also Ask.
+- Images.
+- Videos.
+- Products.
+- Related searches.
+
+Known observations from the supplied export:
+
+- A `C` profile initial appears duplicated.
+- Long search queries are cut off.
+- Category navigation is clipped at the right edge.
+- A South Korea population result appears to have an unrelated product thumbnail.
+- Some image and product areas appear empty or incomplete.
+
+Verify the source data and renderer separately.
+
+Do not alter legitimate user-authored content merely to hide rendering defects.
+
+### 7.4 Media and website scenes
+
+Correct:
+
+- Image sizing.
+- Aspect ratios.
+- Missing media states.
+- Video thumbnails.
+- Carousel overflow.
+- Product card layout.
+- Website hero layout.
+- Navigation.
+- Footer.
+- Scroll behaviour.
+
+Preserve actual scene content and the intended responsive design.
+
+### 7.5 Scene transitions and actions
+
+Investigate all browser scene types and timeline actions.
+
+Ensure the preview and export interpret the same state at the same timeline position.
+
+Investigate current limitations such as:
+
+- CSS-selector-only action targets.
+- Navigation cut restrictions.
+- Scroll timing.
+- Action ordering.
+- Tab state.
+- Scene history.
+- Back and forward navigation.
+- Overlay state.
+
+Propose improvements where the current action model is too restrictive.
+
+---
+
+# PART F — VIDEO TIMING, RENDERING PERFORMANCE AND ENCODING
+
+## 8. Fix the frame-rate and duration problem
+
+The supplied exports provide measurable evidence of a serious issue.
+
+### 8.1 Supplied video measurements
+
+**WhatsApp MP4**
+
+- Resolution: 2160 × 3840.
+- Duration: approximately 104.23 seconds.
+- Decoded video frames: 1,320.
+- Actual average: approximately 12.66 FPS.
+- Requested canvas stream rate: 30 FPS.
+
+**Google Chrome MP4**
+
+- Resolution: 2160 × 3840.
+- Duration: approximately 334.50 seconds.
+- Decoded video frames: 568.
+- Actual average: approximately 1.70 FPS.
+- Intended browser capture rate: 15 FPS.
+
+These measurements must be independently verified against the files.
+
+The nominal metadata frame rate must not be treated as proof of actual rendering performance.
+
+The Google export appears to be extending playback duration because asynchronous rendering takes too long.
+
+The WhatsApp export also falls short of its requested rate.
+
+### 8.2 Investigate every timing layer
+
+Investigate:
+
+- React updates.
+- DOM cloning.
+- `html2canvas`.
+- Image decode.
+- Font readiness.
+- Video frame readiness.
+- Scroll operations.
+- `requestAnimationFrame`.
+- `captureStream`.
+- `requestFrame`.
+- `MediaRecorder`.
+- Frame scheduling.
+- Presentation timestamps.
+- Audio scheduling.
+- FFmpeg conversion.
+- Dedicated Chromium rendering.
+- Local fallback.
+
+Measure the actual frame-rendering cost instead of guessing.
+
+### 8.3 Deterministic offline rendering
+
+The desired output duration must be determined by the authored simulation timeline.
+
+Rendering time must not leak into playback time.
+
+For example, a simulation intended to last 40 seconds must not become a five-minute video because the renderer took too long to capture the frames.
+
+Evaluate an offline frame-rendering pipeline:
+
+1. Establish the exact total simulation timeline.
+2. Generate predetermined frame timestamps.
+3. Set the simulation to the exact state for each timestamp.
+4. Wait for required assets and UI state.
+5. Capture the native viewport.
+6. Assign the correct output presentation timestamp.
+7. Encode frames at the target rate.
+8. Validate the resulting video.
+
+Evaluate Playwright/Chromium screenshots and FFmpeg with explicit timestamp handling, or another approach that provides reliable deterministic output.
+
+Do not simply increase a nominal FPS variable.
+
+Do not fill gaps by repeatedly recording stale frames and call that a successful 30 FPS export.
+
+### 8.4 Frame-rate targets
+
+The current intended targets are:
+
+- WhatsApp: 30 FPS.
+- Google Chrome: 15 FPS.
+
+Retain these targets unless measured evidence establishes a better design.
+
+Validate actual decoded FPS, frame count, timestamps, duration, and content.
+
+### 8.5 Performance optimisation
+
+Investigate:
+
+- Preloading assets.
+- Decoding images once.
+- Font caching.
+- Avoiding repeated DOM cloning.
+- Reducing unnecessary React updates.
+- Caching static scene content.
+- Avoiding redundant waits.
+- Reducing canvas overhead.
+- Reusing render resources safely.
+
+Do not sacrifice visual quality or timeline accuracy for speed.
+
+### 8.6 Audio integrity
+
+The supplied WhatsApp MP4 appears to contain an AAC stream of approximately 1.90 seconds while the video is about 104.23 seconds.
+
+Investigate and compare against the actual intended audio schedule.
+
+Validate:
+
+- Voice-note duration.
+- Start times.
+- End times.
+- Audio gaps.
+- Audio track lifetime.
+- MP4 and WebM consistency.
+- Audio/video synchronisation.
+
+Do not silently truncate audio or generate an unintended short audio stream.
+
+---
+
+# PART G — MEDIA READINESS, EXPORT COMPOSITION AND RESPONSIVE BEHAVIOUR
+
+## 9. Asset readiness
+
+A frame must not be captured until the content it requires is ready.
+
+Implement or improve readiness checks for:
+
+- Fonts.
+- Images.
+- SVG.
+- CSS background images.
+- Videos.
+- Animated media.
+- Audio.
+- Remote files.
+- Private media URLs.
+- Canvas content.
+
+A video element having metadata does not necessarily mean the required frame is decoded.
+
+Handle failed media properly and show a useful error.
+
+Never silently export blank or incomplete content.
+
+## 10. Export composition
+
+Audit:
+
+- Device-frame layout.
+- Screen-only layout.
+- Background fills.
+- Side adverts.
+- Top/bottom advert placement.
+- Advert image.
+- Advert video.
+- Advert headline.
+- Advert CTA.
+- Aspect ratios.
+- Resolution.
+- Bitrate.
+
+The composition must not distort or crop the underlying simulation.
+
+The advert and main simulation regions should be rendered and validated independently before being composed.
+
+Ensure that composition settings are respected consistently across both studios and future platform modules.
+
+---
+
+# PART H — FULL APPLICATION AUDIT
+
+## 11. Go beyond the known defects
+
+I want you to audit every meaningful part of the application.
+
+Do not stop when the reported duplication and export defects have been fixed.
+
+Inspect the dashboard, every studio, editor screens, media library, project menus, export screens, modals, navigation, authentication, billing, and other application sections.
+
+Look for:
+
+### 11.1 UI and UX
+
+- Inconsistent typography.
+- Broken hierarchy.
+- Misaligned icons.
+- Improperly centred content.
+- Weak borders.
+- Insufficient contrast.
+- Clipping.
+- Overflow.
+- Responsive defects.
+- Inconsistent component states.
+- Poor empty states.
+- Inadequate loading states.
+- Unclear errors.
+- Inconsistent button behaviour.
+- Unintended interaction gaps.
+
+### 11.2 Application state
+
+- Race conditions.
+- Stale closures.
+- Unnecessary re-renders.
+- Incorrect effect dependencies.
+- Memory leaks.
+- Missing cleanup.
+- Duplicated timers.
+- Uncancelled network requests.
+- State resets during navigation.
+- State leaking between projects.
+- Concurrent editor conflicts.
+
+### 11.3 Data and infrastructure
+
+- Schema validation.
+- Legacy migration.
+- Firebase failures.
+- R2 asset handling.
+- Asset ownership.
+- Project backups.
+- Local storage limits.
+- Firestore consistency.
+- API error handling.
+- Data deletion.
+- Authentication expiry.
+- Upload limits.
+- Recovery mechanisms.
+
+### 11.4 Security and privacy
+
+Review authentication and authorisation.
+
+Check ownership enforcement for projects and assets.
+
+Inspect server endpoints and API validation.
+
+Verify that credentials, access tokens, private storage URLs, or secrets are not accidentally exposed in browser bundles or logs.
+
+Keep simulation content separate from real platform accounts and private user data.
+
+### 11.5 Performance and scalability
+
+Investigate:
+
+- Large project loading.
+- Large message histories.
+- Numerous browser scenes.
+- Large media files.
+- Memory consumption.
+- Canvas allocation.
+- Image decoding.
+- Export duration.
+- Concurrent exports.
+- Cloud storage operations.
+- API request volume.
+
+The application should remain usable with much larger projects than the current examples.
+
+### 11.6 Accessibility
+
+Review:
+
+- Keyboard navigation.
+- Focus handling.
+- Labels.
+- Screen-reader accessibility.
+- Contrast.
+- Dialog behaviour.
+- Interaction semantics.
+- Reduced-motion preferences.
+
+### 11.7 Maintainability
+
+Look for:
+
+- Duplicate implementations.
+- Oversized components.
+- Repeated platform-specific conditions.
+- Poor separation of concerns.
+- Weakly typed interfaces.
+- Unnecessary dependencies.
+- Unclear service boundaries.
+- Dead code.
+- Legacy components.
+- Missing tests.
+
+Refactor where it provides a meaningful long-term improvement.
+
+Do not perform cosmetic refactoring that creates unnecessary risk.
+
+---
+
+# PART I — TESTING AND QUALITY ASSURANCE
+
+## 12. Establish an extensive regression suite
+
+Existing unit tests are not enough.
+
+The platform needs end-to-end tests that prove actual user workflows and exported results.
+
+### 12.1 Project lifecycle
+
+Test all project lifecycle cases described earlier, including local/cloud reconciliation, repeated navigation, project creation and deletion, and multiple devices.
+
+### 12.2 WhatsApp
+
+Test every important message type, UI state, interaction, reaction, media type, audio state, and call state.
+
+### 12.3 Google Chrome
+
+Test every browser scene, toolbar state, navigation mode, timeline action, result module, image state, scroll state, and website template.
+
+### 12.4 Future architecture
+
+Add contract tests proving that a new platform module can be introduced without breaking existing platform modules.
+
+Test that platform-specific components do not accidentally inherit unrelated visual styling or state.
+
+### 12.5 Visual parity
+
+For each important fixture, capture:
+
+- Live preview.
+- Exported frame at 0%.
+- Exported frame at 25%.
+- Exported frame at 50%.
+- Exported frame at 75%.
+- Exported frame at 100%.
+- Scene boundaries.
+- Interaction states.
+
+Compare the outputs at the same device dimensions and timeline positions.
+
+Use appropriate visual-difference tolerances, but fail the tests for meaningful layout, text, icon, media, or clipping differences.
+
+### 12.6 Encoding
+
+Use FFprobe or equivalent to verify:
+
+- Resolution.
+- Aspect ratio.
+- Actual decoded frame count.
+- Average FPS.
+- Constant-frame-rate behaviour.
+- Presentation timestamps.
+- Total duration.
+- Codec.
+- Audio duration.
+- Audio/video synchronisation.
+- Corrupt frames.
+- Blank frames.
+- Unexpected repeated frames.
+
+### 12.7 Performance benchmarks
+
+Measure:
+
+- Frame rendering duration.
+- Average frame processing time.
+- Slowest frame.
+- Asset readiness time.
+- Encoding time.
+- Total export time.
+- Actual playback FPS.
+- Memory consumption where possible.
+
+Test short, medium, and large simulations.
+
+---
+
+# PART J — EXISTING CI FAILURE AND RELEASE READINESS
+
+## 13. Investigate the known CI failure
+
+The latest known source-branch CI run before the merge was:
+
+`Web application CI — Run #1496`
+
+It completed with:
+
+- TypeScript validation: passed.
+- Project schema tests: passed.
+- Production build: passed.
+- Bundle budget check: passed.
+- Browser bundle secret verification: passed.
+- Production container build: passed.
+- Container startup/health verification: passed.
+- Browser end-to-end tests: failed.
+
+The browser suite reported:
+
+- 79 tests passed.
+- 1 test failed.
+
+The failing test was:
+
+`e2e/studio.spec.ts:1458`
+
+Test name:
+
+`plays a real local background video and includes decoded video frames in GIF and WebM exports`
+
+The failure occurred after clicking `Export WebM`.
+
+The test timed out waiting for:
+
+`getByLabel('WebM export preview')`
+
+The locator did not appear within 90 seconds.
+
+This is an important existing export defect.
+
+Reproduce it on the current `main` branch. Investigate the underlying reason, including background-video readiness, capture, MediaRecorder, export errors, and UI state transitions.
+
+Do not dismiss the failure because it occurs in the WhatsApp export path.
+
+Do not treat the old CI run as evidence that the current main branch has passed.
+
+Run CI on the latest main revision after the implementation.
+
+---
+
+# PART K — DEPLOYMENT AND RENDERER INFRASTRUCTURE
+
+## 14. Verify all rendering environments
+
+Test:
+
+1. Authenticated export with dedicated Chromium configured.
+2. Authenticated export without dedicated Chromium.
+3. Guest/local export.
+4. WebM.
+5. MP4.
+6. Image export.
+7. GIF export.
+8. Background video.
+9. Advert images.
+10. Advert videos.
+11. Every supported resolution and aspect ratio.
+12. WhatsApp.
+13. Google Chrome.
+
+The dedicated Chromium renderer is an optional separate service.
+
+Find out whether its source exists in another repository or deployment.
+
+Do not assume the main app can modify the worker if it cannot access the worker's source.
+
+If the worker needs changes, identify them explicitly and explain the dependency.
+
+The local fallback must not silently claim that it used the dedicated renderer.
+
+It must satisfy the agreed rendering contract or clearly report its limitations.
+
+---
+
+# PART L — IMPLEMENTATION STRATEGY
+
+## 15. Work in disciplined engineering phases
+
+Do not attempt a massive rewrite without understanding the code.
+
+Work through these phases:
+
+### Phase 1 — Repository and architecture discovery
+
+Inspect the whole codebase.
+
+Produce an internal dependency map and identify critical execution paths.
+
+Identify existing functionality that must be preserved.
+
+### Phase 2 — Reproduce and diagnose
+
+Reproduce the project duplication problem, export defects, rendering delays, and CI failure.
+
+Measure performance and gather evidence.
+
+Separate verified root causes from hypotheses.
+
+### Phase 3 — Architecture and remediation plan
+
+Prioritise the work according to:
+
+- Data integrity.
+- Core simulation correctness.
+- Export fidelity.
+- Export performance.
+- Application reliability.
+- Extensibility.
+- UX and accessibility.
+- Maintainability.
+
+Avoid unrelated refactors that delay critical fixes.
+
+### Phase 4 — Implement permanent fixes
+
+Implement project lifecycle, rendering, export, timing, asset readiness, and UI fixes.
+
+Preserve existing functionality.
+
+### Phase 5 — Establish extensible platform foundations
+
+Implement or improve the shared platform/module contracts.
+
+Ensure WhatsApp and Google Chrome remain correct implementations of the architecture.
+
+Provide a clear phased roadmap for Facebook, Snapchat, TikTok, and Instagram.
+
+### Phase 6 — Regression testing
+
+Run unit, integration, browser, visual, and encoding tests.
+
+### Phase 7 — Production verification
+
+Run build, CI, deployment checks, and video measurements.
+
+Review the final diff.
+
+---
+
+# PART M — REQUIRED FINAL REPORT
+
+## 16. Do not provide a generic completion statement
+
+Your final report must include:
+
+### 1. Full application audit
+
+List the major areas inspected and the additional issues you identified beyond my original observations.
+
+### 2. Root causes
+
+Explain the proven root causes of each major problem.
+
+Clearly separate confirmed findings from unresolved hypotheses.
+
+### 3. Project lifecycle
+
+Explain what caused unintended project creation and what was changed to prevent it.
+
+### 4. Rendering architecture
+
+Explain the final architecture and how live preview and export stay visually consistent.
+
+### 5. WhatsApp fixes
+
+Report every corrected visual, media, timeline, and export issue.
+
+### 6. Google Chrome fixes
+
+Report every corrected browser, search, website, media, timeline, and export issue.
+
+### 7. Performance evidence
+
+Provide before-and-after results, including:
+
+- Output duration.
+- Actual decoded frame count.
+- Average FPS.
+- Target FPS.
+- Resolution.
+- Encoding time.
+- Audio duration.
+- Audio/video synchronisation.
+- Any remaining performance limitations.
+
+### 8. Visual evidence
+
+Provide actual before-and-after screenshots or comparisons using the same project and timeline positions.
+
+### 9. CI and tests
+
+List the commands executed and their actual results.
+
+Provide the GitHub Actions run link.
+
+Do not report a test as passed if it was not executed or if it failed.
+
+### 10. Main branch changes
+
+Confirm:
+
+- All changes were made on `main`.
+- The final commit SHA.
+- Files modified.
+- Why each important file changed.
+- Whether deployment is ready.
+
+### 11. Future platform architecture
+
+Explain how Facebook, Snapchat, TikTok, and Instagram simulations can be added.
+
+Show the platform contract, shared infrastructure, platform isolation, and implementation roadmap.
+
+### 12. Remaining limitations
+
+Be explicit about unresolved issues and dependencies on external renderer services or deployment configuration.
+
+---
+
+# FINAL PRODUCT VISION
+
+I want to build more than a WhatsApp simulator or a Google Chrome simulator.
+
+I want a serious, extensible simulation platform capable of producing convincing, editable, timeline-driven recreations of different digital experiences.
+
+The platform must have:
+
+- A trustworthy project library.
+- Reliable persistence.
+- A modular platform architecture.
+- Accurate simulation interfaces.
+- Deterministic timelines.
+- Faithful media rendering.
+- Reliable export.
+- High-quality typography and layout.
+- Good performance.
+- Strong regression testing.
+- Clear separation between shared infrastructure and platform-specific behaviour.
+
+WhatsApp and Google Chrome are the starting point.
+
+The architecture must make it practical to expand into Facebook, Snapchat, TikTok, and Instagram without accumulating fragile code or compromising the existing studios.
+
+**Your observations must go beyond the defects I have supplied.** Examine the entire application and identify what would prevent it from becoming an excellent, scalable, reliable platform.
+
+Do not merely tell me what should be changed.
+
+Investigate, implement, test, measure, and provide evidence.
+
+Do not declare the assignment complete because an MP4 downloads or because a build passes.
+
+The final standard is that the platform works reliably, the project library preserves user data, every simulation matches its exported output, the video timeline is accurate, and the architecture is ready for future platforms.
+
+Work directly on the latest `main` branch. Preserve existing changes. Fix the underlying causes. Demonstrate the results.

@@ -5,6 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { timingSafeEqual } from 'node:crypto';
 import { once } from 'node:events';
 import { BrowserProjectSchema, BROWSER_PROJECTS_KEY } from '../src/lib/browserProject';
 import { getNavigationActionAtTime } from '../src/lib/browserRenderTimeline';
@@ -24,6 +25,14 @@ const appPublicUrl = process.env.APP_PUBLIC_URL ?? '';
 const maxDurationMs = 180_000;
 const fps = 15;
 let renderInProgress = false;
+
+function hasValidRendererAuth(headerValue: string | undefined): boolean {
+  if (!secret || !headerValue) return false;
+  const expected = Buffer.from('Bearer ' + secret, 'utf8');
+  const actual = Buffer.from(headerValue, 'utf8');
+  if (expected.length !== actual.length) return false;
+  return timingSafeEqual(expected, actual);
+}
 
 const renderAdvertPayloadSchema = z.object({
   name: z.string().trim().min(1).max(180),
@@ -86,7 +95,7 @@ app.post(
   '/convert-mp4',
   express.raw({ type: 'video/webm', limit: MAX_WEBM_EXPORT_BYTES }),
   async (req, res): Promise<void> => {
-    if (!secret || req.header('authorization') !== 'Bearer ' + secret) {
+    if (!hasValidRendererAuth(req.header('authorization'))) {
       res.status(401).json({ error: 'UNAUTHORIZED' });
       return;
     }
@@ -146,7 +155,7 @@ app.post(
 );
 
 app.post('/render', async (req, res): Promise<void> => {
-  if (!secret || req.header('authorization') !== 'Bearer ' + secret) {
+  if (!hasValidRendererAuth(req.header('authorization'))) {
     res.status(401).json({ error: 'UNAUTHORIZED' });
     return;
   }

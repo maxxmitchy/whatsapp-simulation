@@ -518,12 +518,15 @@
   color: #26372d;
   border-bottom: 1px solid #e4ebe5;
 }
-.phone > .chat-head .contact { flex: 0 0 32px; width: 32px; height: 32px; }
+.phone > .chat-head .wa-back { display: flex; align-items: center; justify-content: center; flex: 0 0 24px; width: 24px; height: 28px; padding: 0; color: #26372d; }
+.phone > .chat-head .wa-back svg { display: block; stroke: currentColor; }
+.phone.platform-instagram > .chat-head .wa-back { color: #fff; }
+.phone > .chat-head .contact { display: flex; align-items: center; justify-content: center; flex: 0 0 32px; width: 32px; height: 32px; line-height: 1; }
 .phone > .chat-head .wa-contact-copy { display: grid; min-width: 0; gap: 2px; }
 .phone > .chat-head .wa-contact-copy b { color: #26372d; font-size: 12px; line-height: 1.2; }
 .phone > .chat-head .wa-contact-copy small { color: #738078; font-size: 9px; line-height: 1.2; }
 .phone > .chat-head .chat-head-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 10px; margin-left: auto; color: #52635a; }
-.phone > .chat-head .chat-head-actions button { display: grid; place-items: center; width: 25px; height: 28px; padding: 0; color: #52635a; }
+.phone > .chat-head .chat-head-actions button { display: flex; align-items: center; justify-content: center; width: 25px; height: 28px; padding: 0; color: #52635a; }
 .phone > .chat-head .chat-head-actions svg { display: block; stroke: currentColor; }
 .phone > .chat-body {
   flex: 1 1 auto;
@@ -596,18 +599,21 @@
   display: block;
   flex: 1 1 auto;
   min-width: 0;
-  padding: 0 5px;
+  padding: 3px 5px;
   overflow: hidden;
   color: #7b8580;
-  font-size: 10px;
-  line-height: 1.3;
+  font-size: 11px;
+  line-height: 1.45;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .phone > .chat-input .chat-composer-pill > span.composer-typing {
-  max-height: 72px;
+  max-height: 76px;
+  padding: 3px 5px;
   overflow: hidden;
   color: #26362c;
+  font-size: 11px;
+  line-height: 1.45;
   text-overflow: clip;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -616,7 +622,7 @@
 .phone > .chat-input .chat-composer-pill > span .composer-caret {
   display: inline-block;
   width: 1px;
-  height: 11px;
+  height: 12px;
   margin-left: 2px;
   padding: 0;
   border: 0;
@@ -626,9 +632,10 @@
 }
 .phone > .chat-input .chat-mic-button,
 .phone > .chat-input .composer-send {
-  display: grid;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex: 0 0 38px;
-  place-items: center;
   width: 38px;
   height: 38px;
   min-width: 38px;
@@ -667,14 +674,13 @@
 
 /* Export-safe WhatsApp alignment: every control centres its content on both axes. */
 .phone .chat-date {
-  display: grid !important;
-  place-items: center;
-  align-content: center;
+  display: inline-flex !important;
+  align-items: center;
   justify-content: center;
   box-sizing: border-box;
   min-height: 24px;
   padding: 4px 12px;
-  line-height: 1.2;
+  line-height: 1.25;
   text-align: center;
 }
 .phone .chat-bubble > small {
@@ -687,9 +693,10 @@
   vertical-align: middle;
 }
 .phone .wa-message-status {
-  display: inline-grid;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: 0 0 auto;
-  place-items: center;
   width: 12px;
   height: 12px;
   margin-left: 1px;
@@ -710,9 +717,8 @@
 .phone > .chat-input .chat-mic-button,
 .phone > .chat-input .composer-send,
 .phone > .chat-input .wa-record-control {
-  display: grid;
-  place-items: center;
-  align-content: center;
+  display: flex;
+  align-items: center;
   justify-content: center;
   box-sizing: border-box;
 }

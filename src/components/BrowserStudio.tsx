@@ -4,8 +4,8 @@ import {
   BROWSER_PROJECTS_KEY,
   BrowserProjectSchema,
   createDefaultBrowserProject,
+  isUntouchedDefaultBrowserProject,
   parseBrowserProjects,
-  mergeBrowserProjects,
   getAutocompleteSuggestions,
   getTypewriterVisibleText,
   createChromeMenuSequence,
@@ -13,6 +13,7 @@ import {
   type BrowserScene,
   type BrowserAction,
 } from '../lib/browserProject';
+import { reconcileProjectLibrary, touchProjectRevision } from '../lib/projectLifecycle';
 import { restoreFirebaseSession, type FirebaseSession } from '../services/firebaseRest';
 import { listCloudBrowserProjects, saveCloudBrowserProject } from '../services/browserFirebase';
 import { getR2DownloadUrl, reconcileR2ProjectAssets, uploadImageToR2 } from '../services/r2Service';
@@ -25,6 +26,7 @@ import { ExportCompositionControls } from './ExportCompositionControls';
 import { drawExportComposition, getExportCanvasDimensions, getExportCaptureScale } from '../lib/exportCanvas';
 import { getNavigationActionAtTime, getScrollPositionAtTime, getTypedTextAtTime } from '../lib/browserRenderTimeline';
 import { BROWSER_VIDEO_CAPTURE_FPS, getBrowserVideoDurationMs, getBrowserVideoSceneFrameAtTime, getBrowserVideoFrameTimestamps, getTimedScrollTop, getSupportedBrowserVideoMimeType } from '../lib/browserVideoExport';
+import { deduplicateTimelineTimestamps, recordDeterministicTimelineToWebm, type DeterministicTimelineSegment } from '../lib/deterministicVideoRecorder';
 import { convertWebmToMp4 } from '../services/videoExport';
 import { renderBrowserProjectWithChromium, type ChromiumRenderAdvertPayload, type ChromiumRenderAdvertSource } from '../services/browserChromiumRenderer';
 import { MOBILE_PREVIEW_PRESETS, getMobilePreviewPreset } from '../lib/deviceProfiles';
@@ -52,6 +54,10 @@ const BROWSER_ELLIPSIS_SELECTORS = [
   '.chrome-tab-overview-card-title > b',
   '.chrome-tab-miniature-sitebar > b',
   '.chrome-tab-miniature-result-list b',
+];
+
+const BROWSER_SVG_TEXT_MIRROR_SELECTORS = [
+  '.chrome-mode-action-label',
 ];
 
 
@@ -532,29 +538,25 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     }
   }, []);
 
+  const dirtyProjectIdsRef = useRef(new Set<string>());
+  const saveEpochRef = useRef(0);
+
   useEffect(() => {
     let cancelled = false;
     const initialise = async () => {
+      // Deterministic hydration order: Auth -> Local -> Cloud -> Reconcile -> Starter only if empty.
       const saved = parseBrowserProjects(localStorage.getItem(BROWSER_PROJECTS_KEY));
-      let merged = saved.projects.length ? saved.projects : [createDefaultBrowserProject(uid())];
       if (saved.skipped) setToast('Some invalid browser projects were skipped.');
+      let session: FirebaseSession | null = null;
+      let cloudProjects: BrowserProject[] = [];
       try {
-        const session = renderMode ? null : await restoreFirebaseSession();
+        session = renderMode ? null : await restoreFirebaseSession();
         if (cancelled) return;
         if (session) {
           setFirebaseSession(session);
           setSyncState('syncing');
-          const cloudProjects = await listCloudBrowserProjects(session);
+          cloudProjects = await listCloudBrowserProjects(session);
           if (cancelled) return;
-          const reconciliation = mergeBrowserProjects(merged, cloudProjects);
-          merged = reconciliation.projects;
-          const pending = reconciliation.pending;
-          for (const item of pending) {
-            if (cancelled) return;
-            await saveCloudBrowserProject(session, item);
-          }
-          if (cancelled) return;
-          setSyncState('saved');
         }
       } catch (error) {
         if (!cancelled) {
@@ -563,6 +565,34 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         }
       }
       if (cancelled) return;
+
+      const reconciliation = reconcileProjectLibrary({
+        localProjects: saved.projects,
+        cloudProjects,
+        isAuthenticated: Boolean(session),
+        createStarter: () => createDefaultBrowserProject(uid(), new Date(), 'starter'),
+        isUntouchedStarter: isUntouchedDefaultBrowserProject,
+      });
+
+      let merged = reconciliation.projects;
+      if (session && reconciliation.dirtyToUpload.length) {
+        try {
+          for (const item of reconciliation.dirtyToUpload) {
+            if (cancelled) return;
+            await saveCloudBrowserProject(session, item);
+          }
+          if (!cancelled) setSyncState('saved');
+        } catch (error) {
+          if (!cancelled) {
+            setSyncState('error');
+            setToast(error instanceof Error ? error.message : 'Cloud browser projects could not be uploaded. Local projects remain available.');
+          }
+        }
+      } else if (session) {
+        setSyncState('saved');
+      }
+      if (cancelled) return;
+
       merged = merged.map(item => {
         if (item.config.tabs.length && item.config.activeTabId) return item;
         const firstScene = item.scenes[0];
@@ -720,16 +750,48 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   }, [projects]);
 
   useEffect(() => {
+    if (!cloudReady || typeof window === 'undefined') return;
+    const onStorage = (event: StorageEvent) => {
+      if (!event.url || !event.url.startsWith(window.location.origin)) return;
+      if (event.key !== BROWSER_PROJECTS_KEY || !event.newValue) return;
+      const parsed = parseBrowserProjects(event.newValue);
+      if (!parsed.projects.length) return;
+      setProjects(current => {
+        const byId = new Map<string, BrowserProject>(current.map(item => [item.id, item]));
+        for (const remote of parsed.projects) {
+          const existing = byId.get(remote.id);
+          if (!existing || Date.parse(remote.updatedAt) > Date.parse(existing.updatedAt)) {
+            byId.set(remote.id, remote);
+          }
+        }
+        return [...byId.values()].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+      });
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [cloudReady]);
+
+  useEffect(() => {
     if (!firebaseSession || !cloudReady || cloudSyncBlocked || !projects.length) return;
+    const dirtyProjects = projects.filter(item => dirtyProjectIdsRef.current.has(item.id));
+    if (!dirtyProjects.length) return;
+    const epoch = ++saveEpochRef.current;
     const timer = window.setTimeout(() => {
+      if (epoch !== saveEpochRef.current) return;
       setSyncState('syncing');
-      Promise.all(projects.map(async project => {
-        await saveCloudBrowserProject(firebaseSession, project);
-        const objectKeys = collectPrivateAssetKeys(project, 'users/' + firebaseSession.uid + '/');
-        await reconcileR2ProjectAssets(project.id, objectKeys, firebaseSession);
+      Promise.all(dirtyProjects.map(async dirtyProject => {
+        await saveCloudBrowserProject(firebaseSession, dirtyProject);
+        const objectKeys = collectPrivateAssetKeys(dirtyProject, 'users/' + firebaseSession.uid + '/');
+        await reconcileR2ProjectAssets(dirtyProject.id, objectKeys, firebaseSession);
+        if (epoch === saveEpochRef.current) {
+          dirtyProjectIdsRef.current.delete(dirtyProject.id);
+        }
       }))
-        .then(() => setSyncState('saved'))
+        .then(() => {
+          if (epoch === saveEpochRef.current) setSyncState('saved');
+        })
         .catch(error => {
+          if (epoch !== saveEpochRef.current) return;
           setSyncState('error');
           setToast(error instanceof Error ? error.message : 'Cloud save failed. Your local copy is still available.');
         });
@@ -1025,7 +1087,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   }, [playing, scene?.id, scene?.type, scene?.durationMs, scrollBehavior?.enabled, scrollBehavior?.durationMs, project?.scenes]);
 
   const updateProject = (updater: (current: BrowserProject) => BrowserProject) => {
-    setProjects(current => current.map(item => item.id === projectId ? updater(item) : item));
+    if (projectId) dirtyProjectIdsRef.current.add(projectId);
+    setProjects(current => current.map(item => item.id === projectId ? touchProjectRevision(updater(item)) : item));
   };
   const updateExportSettings = (patch: ExportProjectSettingsPatch) => {
     if (!projectId) return;
@@ -1651,8 +1714,14 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     setTab('content');
   };
   const createProject = () => {
-    const next = createDefaultBrowserProject(uid());
-    next.title = 'Untitled Google Search simulation';
+    const now = new Date();
+    const next: BrowserProject = {
+      ...createDefaultBrowserProject(uid(), now),
+      title: 'Untitled Google Search simulation',
+      revision: 1,
+      origin: 'user',
+    };
+    dirtyProjectIdsRef.current.add(next.id);
     setProjects(current => [next, ...current]);
     setProjectId(next.id);
     setActiveSceneId(next.scenes[0].id);
@@ -1891,7 +1960,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       return;
     }
 
-    const mimeType = getSupportedBrowserVideoMimeType(type => MediaRecorder.isTypeSupported(type));
+    const mimeType = getSupportedBrowserVideoMimeType(type => MediaRecorder.isTypeSupported(type), format === 'mp4');
     if (!mimeType) {
       setToast('This browser does not provide a supported WebM video encoder.');
       return;
@@ -1903,14 +1972,6 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     const originalImagePreviewScroll = screen.querySelector<HTMLElement>('.chrome-image-preview')?.scrollTop ?? 0;
     const orderedScenes = [...project.scenes];
     const dimensions = getExportCanvasDimensions(exportSettings.ratio, exportSettings.resolution);
-    const outputCanvas = document.createElement('canvas');
-    outputCanvas.width = dimensions.width;
-    outputCanvas.height = dimensions.height;
-    const outputContext = outputCanvas.getContext('2d');
-    if (!outputContext) {
-      setToast('Could not create the video export canvas.');
-      return;
-    }
 
     setExportBusy(true);
     setIsVideoExporting(true);
@@ -1922,13 +1983,23 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     setSceneProgress(0);
     setActiveSceneId(orderedScenes[0].id);
 
-    let recordingStream: MediaStream | null = null;
     let recorder: MediaRecorder | null = null;
-    let recordingResult: Promise<Blob> | null = null;
+    let audioContext: AudioContext | null = null;
     let advertMedia: HTMLImageElement | HTMLVideoElement | null = null;
     let chromiumFallbackReason = '';
     let captureTarget: HTMLElement | null = null;
     let captureScreenRegion: CaptureRegion | null = null;
+
+    // Create/resume AudioContext synchronously inside the export click gesture
+    // when exporting MP4 so local fallback recordings receive a continuous
+    // full-duration AAC audio track without blocking on user activation.
+    const includeLocalMp4Audio = format === 'mp4' && typeof window.AudioContext !== 'undefined';
+    const localAudioContextReady = includeLocalMp4Audio
+      ? (() => {
+          audioContext = new AudioContext();
+          return audioContext.resume().catch(() => undefined);
+        })()
+      : Promise.resolve();
 
     const waitForPaint = () => new Promise<void>(resolve => {
       window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
@@ -2138,15 +2209,12 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         exportSettings.composition,
       ));
       const { default: html2canvas } = await import('html2canvas');
-      // When supported, request a video frame only after a fresh DOM render has
-      // been composed. Automatic canvas sampling can otherwise record the same
-      // html2canvas image multiple times while the next asynchronous render runs.
-      let requestCanvasFrame: (() => void) | null = null;
-      const captureFrame = async () => {
+      const captureSceneCanvas = async (): Promise<HTMLCanvasElement> => {
         await waitForSceneRenderReadiness(target, { fontTimeoutMs: 500, imageTimeoutMs: 1_500 });
         const exportSnapshot = collectExportSourceSnapshot(target, {
           stickyHeaderRules: BROWSER_STICKY_HEADER_RULES,
           ellipsisSelectors: BROWSER_ELLIPSIS_SELECTORS,
+          svgTextMirrorSelectors: BROWSER_SVG_TEXT_MIRROR_SELECTORS,
         });
         const captureViewport = resolveSceneCaptureViewport(sourceWidth, sourceHeight);
         const source = await html2canvas(target, {
@@ -2154,15 +2222,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           backgroundColor: null,
           useCORS: true,
           logging: false,
-          // html2canvas otherwise uses the editor's desktop window size when
-          // evaluating CSS media queries. Render the captured subtree at its
-          // real simulated device viewport so mobile breakpoints stay active.
           windowWidth: captureViewport.width,
           windowHeight: captureViewport.height,
-          // Keep html2canvas on its normal DOM renderer. Its foreignObject mode
-          // can return a mostly blank raster for this transformed device-frame
-          // subtree in Chromium; the advert is composed separately and can make
-          // that failure look like a successful export.
           scrollX: 0,
           scrollY: 0,
           onclone: clonedDocument => {
@@ -2183,6 +2244,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 frameMode: exportSettings.composition.frameMode,
                 stripFrameBorderInScreenMode: false,
                 ellipsisSelectors: BROWSER_ELLIPSIS_SELECTORS,
+                svgTextMirrorSelectors: BROWSER_SVG_TEXT_MIRROR_SELECTORS,
                 stickyHeaderRules: BROWSER_STICKY_HEADER_RULES,
                 snapshot: exportSnapshot,
               });
@@ -2209,81 +2271,117 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         if (!hasVisibleScenePixels(source, visibleRegion, captureScale)) {
           throw new Error('The browser scene was captured as a blank frame. No video was exported. Please retry after the preview finishes rendering.');
         }
-        drawExportComposition(source, outputCanvas, outputContext, exportSettings.composition, advertMedia);
-        // In manual capture mode, every completed DOM rasterization must be
-        // explicitly submitted to the track. Without this call the stream
-        // contains only the initial frame (or no usable encoded video).
-        requestCanvasFrame?.();
+        return source;
       };
 
-      // Render the first ordered project scene explicitly before the initial
-      // frame. Do not depend on the interactive Preview timer to change scenes.
-      await renderLocalExportFrame(0);
-      await captureFrame();
-      // A zero-FPS canvas stream is manually driven so MediaRecorder cannot
-      // sample stale frames between the asynchronous DOM captures. Fall back
-      // to timed sampling on browsers without requestFrame support.
-      recordingStream = outputCanvas.captureStream(0);
-      const canvasTrack = recordingStream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack | undefined;
-      if (canvasTrack && typeof canvasTrack.requestFrame === 'function') {
-        requestCanvasFrame = () => canvasTrack.requestFrame();
-      } else {
-        recordingStream.getTracks().forEach(track => track.stop());
-        recordingStream = outputCanvas.captureStream(BROWSER_VIDEO_CAPTURE_FPS);
-      }
-      recorder = new MediaRecorder(recordingStream, {
-        mimeType,
-        videoBitsPerSecond: exportSettings.videoBitrateMbps * 1_000_000,
-      });
-      videoRecorderRef.current = recorder;
-
-      const chunks: Blob[] = [];
-      recordingResult = new Promise<Blob>((resolve, reject) => {
-        recorder!.ondataavailable = event => {
-          if (event.data.size > 0) chunks.push(event.data);
-        };
-        recorder!.onerror = () => {
-          reject(new Error('The browser video recorder reported an encoding error.'));
-        };
-        recorder!.onstop = () => {
-          const blob = new Blob(chunks, { type: recorder!.mimeType || mimeType });
-          if (!blob.size) reject(new Error('The video recording is empty. Check that the browser supports MediaRecorder.'));
-          else resolve(blob);
-        };
-      });
-      void recordingResult.catch(() => undefined);
-
-      recorder.start(250);
-      // Start with a real, fully composed frame after MediaRecorder is active.
-      requestCanvasFrame?.();
-      if (advertMedia instanceof HTMLVideoElement) await startExportAdvertVideo(advertMedia);
+      // Phase 1: Deduplicate consecutive identical timestamps across static
+      // holds while capturing every scene boundary, typed autocomplete step,
+      // timed scroll step, and action change offline before MediaRecorder starts.
       const frameTimestamps = getBrowserVideoFrameTimestamps(orderedScenes);
-      setVideoExportStatus('Recording scene 1 of ' + orderedScenes.length + '…');
+      const getTimelineVisualKey = (elapsedMs: number): string => {
+        const frame = getBrowserVideoSceneFrameAtTime(orderedScenes, elapsedMs);
+        const renderScene = frame.scene;
+        const navigation = getNavigationActionAtTime(renderScene.actions, frame.sceneElapsedMs);
+        const displayedScene = navigation
+          ? orderedScenes.find(item => item.id === navigation.destinationSceneId) ?? renderScene
+          : renderScene;
+        const displayedElapsedMs = navigation
+          ? Math.max(0, frame.sceneElapsedMs - navigation.atMs)
+          : frame.sceneElapsedMs;
+
+        const parts: string[] = [renderScene.id, displayedScene.id];
+        if (displayedScene.content.type === 'live-search-autocomplete') {
+          const typed = getTypewriterVisibleText(displayedScene.content.query, displayedElapsedMs);
+          parts.push(`auto:${typed}:${typed.length < displayedScene.content.query.length ? 1 : 0}`);
+        }
+        const scrollBehavior = getSceneScrollBehavior(displayedScene);
+        if (scrollBehavior.enabled && supportsTimedScrolling(displayedScene.type)) {
+          const scrollDuration = Math.max(1, Math.min(scrollBehavior.durationMs, displayedScene.durationMs));
+          const quantized = Math.round(Math.min(1, Math.max(0, displayedElapsedMs / scrollDuration)) * 60);
+          parts.push(`tscroll:${quantized}`);
+        }
+        for (const action of orderedActionsByScene.get(renderScene.id) ?? []) {
+          if (action.type === 'navigate') continue;
+          if (frame.sceneElapsedMs < action.atMs) {
+            parts.push(`a:${action.id}:0`);
+          } else if (action.durationMs && action.durationMs > 0) {
+            const actionProgress = Math.min(1, Math.max(0, (frame.sceneElapsedMs - action.atMs) / action.durationMs));
+            parts.push(`a:${action.id}:${Math.round(actionProgress * 60)}`);
+          } else {
+            parts.push(`a:${action.id}:1`);
+          }
+        }
+        return parts.join('|');
+      };
+
+      const captureWindows = deduplicateTimelineTimestamps(
+        frameTimestamps,
+        totalDurationMs,
+        elapsedMs => getTimelineVisualKey(elapsedMs),
+      );
+      const segments: DeterministicTimelineSegment[] = [];
+      setVideoExportStatus('Capturing scenes · 0%');
       setVideoExportProgress(0);
 
-      // Drive the scene sequence from one export-owned timeline. Every scene
-      // gets an explicit boundary frame, including scenes shorter than one
-      // nominal 15 FPS interval. Capture speed can no longer skip a scene.
-      for (let frameIndex = 1; frameIndex < frameTimestamps.length && !cancelVideoExportRef.current; frameIndex += 1) {
-        const elapsedMs = frameTimestamps[frameIndex];
-        const currentSceneIndex = await renderLocalExportFrame(elapsedMs);
-        const isFinalFrame = frameIndex === frameTimestamps.length - 1;
-        setVideoExportProgress(isFinalFrame ? 99 : Math.min(99, (elapsedMs / totalDurationMs) * 100));
-        setVideoExportStatus(isFinalFrame
-          ? 'Finalizing video · scene ' + (currentSceneIndex + 1) + ' of ' + orderedScenes.length + '…'
-          : 'Recording scene ' + (currentSceneIndex + 1) + ' of ' + orderedScenes.length + ' · ' + Math.round(elapsedMs / 1000) + 's');
-        await captureFrame();
+      for (let windowIndex = 0; windowIndex < captureWindows.length && !cancelVideoExportRef.current; windowIndex += 1) {
+        const win = captureWindows[windowIndex];
+        const currentSceneIndex = await renderLocalExportFrame(win.timestampMs);
+        const capturedCanvas = await captureSceneCanvas();
+        segments.push({
+          sourceFrame: capturedCanvas,
+          durationMs: win.durationMs,
+        });
+        const captureFraction = (windowIndex + 1) / Math.max(1, captureWindows.length);
+        setVideoExportProgress(Math.round(captureFraction * 55));
+        setVideoExportStatus('Capturing scene ' + (currentSceneIndex + 1) + ' of ' + orderedScenes.length + '…');
       }
 
       setPlaying(false);
-
-      if (recorder.state !== 'inactive') recorder.stop();
-      const webmBlob = await recordingResult;
       if (cancelVideoExportRef.current) {
         setToast('Video export canceled.');
         setVideoExportStatus('Export canceled');
         return;
       }
+
+      if (includeLocalMp4Audio) await localAudioContextReady;
+      setVideoExportStatus('Encoding deterministic ' + BROWSER_VIDEO_CAPTURE_FPS + ' FPS video…');
+
+      // Phase 2: Play back the pre-captured segments at exact authored duration
+      // and steady 15 FPS using fast drawImage compositing (zero html2canvas
+      // stalls during MediaRecorder encoding).
+      const recorded = await recordDeterministicTimelineToWebm({
+        segments,
+        width: dimensions.width,
+        height: dimensions.height,
+        fps: BROWSER_VIDEO_CAPTURE_FPS,
+        mimeType,
+        videoBitsPerSecond: exportSettings.videoBitrateMbps * 1_000_000,
+        audioContext,
+        includeAudioTrack: includeLocalMp4Audio,
+        hasDynamicBackground: advertMedia instanceof HTMLVideoElement,
+        renderFrame: (sourceFrame, targetCanvas, targetContext) => {
+          drawExportComposition(sourceFrame, targetCanvas, targetContext, exportSettings.composition, advertMedia);
+        },
+        onProgress: (fraction, elapsedMs) => {
+          setVideoExportProgress(Math.min(99, Math.round(55 + fraction * 44)));
+          setVideoExportStatus('Encoding video · ' + Math.round(elapsedMs / 1000) + 's / ' + Math.round(totalDurationMs / 1000) + 's');
+        },
+        shouldCancel: () => cancelVideoExportRef.current,
+        onRecorderCreated: created => {
+          recorder = created;
+          videoRecorderRef.current = created;
+        },
+        onPlaybackStart: async () => {
+          if (advertMedia instanceof HTMLVideoElement) await startExportAdvertVideo(advertMedia);
+        },
+      });
+
+      if (recorded.canceled || cancelVideoExportRef.current) {
+        setToast('Video export canceled.');
+        setVideoExportStatus('Export canceled');
+        return;
+      }
+      const webmBlob = recorded.blob;
 
       let finalBlob = webmBlob;
       let extension = 'webm';
@@ -2302,7 +2400,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       downloadBlob(finalBlob, filename);
       setVideoExportProgress(100);
       setVideoExportStatus('Export complete');
-      setToast('Full simulation video exported · ' + orderedScenes.length + ' scenes · ' + dimensions.width + ' × ' + dimensions.height + (chromiumFallbackReason ? ' · Browser capture used because dedicated Chromium was unavailable.' : ''));
+      setToast('Full simulation video exported · ' + orderedScenes.length + ' scenes · ' + dimensions.width + ' × ' + dimensions.height + (chromiumFallbackReason ? ' · Local browser capture used because dedicated Chromium was unavailable.' : ''));
     } catch (error) {
       setVideoExportStatus('Export failed');
       setToast(error instanceof Error ? error.message : 'The simulation video could not be exported.');
@@ -2325,7 +2423,9 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           // The recording already failed; there is no pending promise to resolve here.
         }
       }
-      recordingStream?.getTracks().forEach(track => track.stop());
+      if (audioContext && audioContext.state !== 'closed') {
+        await audioContext.close().catch(() => undefined);
+      }
       disposeExportAdvertMediaElement(advertMedia);
       captureTarget?.removeAttribute('data-export-capture-target');
       screen.removeAttribute('data-export-capture-screen');
@@ -2374,6 +2474,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       const exportSnapshot = collectExportSourceSnapshot(target, {
         stickyHeaderRules: BROWSER_STICKY_HEADER_RULES,
         ellipsisSelectors: BROWSER_ELLIPSIS_SELECTORS,
+        svgTextMirrorSelectors: BROWSER_SVG_TEXT_MIRROR_SELECTORS,
       });
       const captureViewport = resolveSceneCaptureViewport(sourceWidth, sourceHeight);
       let captureScreenRegion: CaptureRegion | null = null;
@@ -2404,6 +2505,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
               frameMode: exportSettings.composition.frameMode,
               stripFrameBorderInScreenMode: false,
               ellipsisSelectors: BROWSER_ELLIPSIS_SELECTORS,
+              svgTextMirrorSelectors: BROWSER_SVG_TEXT_MIRROR_SELECTORS,
               stickyHeaderRules: BROWSER_STICKY_HEADER_RULES,
               snapshot: exportSnapshot,
             });
@@ -3019,7 +3121,9 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                   <button aria-label="New tab" onClick={()=>createBrowserTab('new-tab')}><Plus size={20}/></button>
                 </> : <>
                   <div className="chrome-top-spacer"/>
-                  <span className="chrome-account" role="img" aria-label={`Profile ${project.config.accountInitial}`}><svg className="chrome-account-initial-svg" viewBox="0 0 30 30" aria-hidden="true" focusable="false"><text x="15" y="15" textAnchor="middle" dominantBaseline="central">{project.config.accountInitial}</text></svg></span>
+                  {previewScene.type !== 'search-results' && previewScene.type !== 'image-search' && (
+                    <span className="chrome-account" role="img" aria-label={`Profile ${project.config.accountInitial}`}><svg className="chrome-account-initial-svg" viewBox="0 0 30 30" aria-hidden="true" focusable="false"><text x="15" y="15" textAnchor="middle" dominantBaseline="central">{project.config.accountInitial}</text></svg></span>
+                  )}
                 </>}
                 <button aria-label="Tabs" onClick={openTabOverviewScene} className="chrome-tab-count"><span className="chrome-tab-count-outline" aria-hidden="true"><svg className="chrome-tab-count-svg" viewBox="0 0 27 25" focusable="false"><text x="13.5" y="12.5" textAnchor="middle" dominantBaseline="central">{project.config.tabs.length}</text></svg></span></button>
                 <button aria-label="Chrome menu" onClick={openChromeMenuScene}><MoreVertical size={21}/></button>
@@ -3158,7 +3262,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                   {previewContent.sponsoredProducts.length ? <div className="chrome-image-product-carousel">{previewContent.sponsoredProducts.map(product=><article key={product.id}>
                     <div className="chrome-image-product-photo">{product.image && resolveImageSource(product.image) ? <img src={resolveImageSource(product.image)} alt={product.title}/> : <div className="chrome-image-product-placeholder"><Camera size={25}/></div>}</div>
                     <b>{product.title||'Sponsored product'}</b><strong>{product.price}</strong><small>{product.merchant}</small>
-                    {product.shopUrl ? <a href={product.shopUrl} target="_blank" rel="noreferrer">Shop now</a> : <button onClick={()=>setToast('Add a Shop Now URL in the Sponsored Products editor.')}>Shop now</button>}
+                    {normalizeExternalUrl(product.shopUrl) ? <a href={normalizeExternalUrl(product.shopUrl)} target="_blank" rel="noreferrer">Shop now</a> : <button onClick={()=>setToast('Add a valid http(s) Shop Now URL in the Sponsored Products editor.')}>Shop now</button>}
                   </article>)}</div> : <div className="chrome-image-empty">Add sponsored product cards in the Content panel.</div>}
                 </section>
                 <section className="chrome-image-results">

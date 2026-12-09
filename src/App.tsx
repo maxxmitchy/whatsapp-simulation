@@ -11,6 +11,7 @@ const LazyVoiceRecorderControl = lazy(() => import('./components/VoiceRecorderCo
 import type { CallRecord, ChatState, Message, StatusUpdate } from './types';
 import type { BrowserProject } from './lib/browserProject';
 import { accountProjectsKey, LEGACY_PROJECTS_KEY, LOCAL_PROJECTS_KEY, mergeProjectRecords, parseProjectRecords, type ProjectRecord } from './lib/projectStorage';
+import { reconcileProjectLibrary, touchProjectRevision } from './lib/projectLifecycle';
 import { buildConversationTimeline, buildMessageAudioSchedule } from './lib/timeline';
 import { drawExportComposition, getExportCanvasDimensions, getExportCaptureScale, type ExportCompositionSettings } from './lib/exportCanvas';
 import { DEFAULT_EXPORT_PROJECT_SETTINGS, mergeExportProjectSettings } from './lib/exportProjectDefaults';
@@ -18,12 +19,14 @@ import type { ExportProjectSettingsPatch } from './lib/exportProjectDefaults';
 import { createExportAdvertMediaElement, disposeExportAdvertMediaElement, startExportAdvertVideo, type ExportAdvertAsset, type ExportAdvertMedia } from './lib/exportAdvertMedia';
 import { ExportCompositionControls } from './components/ExportCompositionControls';
 import { collectExportSourceSnapshot, normalizeExportCloneDOM, resolveSceneCaptureViewport, waitForSceneRenderReadiness } from './lib/sceneRenderContract';
+import { recordDeterministicTimelineToWebm, type DeterministicTimelineSegment } from './lib/deterministicVideoRecorder';
 import { TEMPLATES } from './lib/templates';
 import { authenticateWithFirebase, clearFirebaseSession, deleteCloudProject, listCloudProjects, restoreFirebaseSession, saveCloudProject } from './services/firebaseRest';
 import { loadBillingCatalog, loadBillingEntitlement, loadBillingLedger, loadBillingOrder, startBillingCheckout, type BillingEntitlement, type BillingLedgerEntry, type BillingOrderResult, type BillingPlan } from './services/billingService';
 import type { FirebaseSession } from './services/firebaseRest';
 import { generateConversationDraft } from './services/aiService';
 import { getR2DownloadUrl, uploadImageToR2, uploadMediaToR2 } from './services/r2Service';
+import { WHATSAPP_DEMO_STATE } from './platforms/whatsappPlatform';
 import './studio.css';
 import './whatsappExport.css';
 
@@ -47,20 +50,33 @@ function writeWorkspaceRoute(view: View, projectId = '', mode: 'push' | 'replace
   if (mode === 'push') window.history.pushState({ workspace: true }, '', url);
   else window.history.replaceState({ workspace: true }, '', url);
 }
-const demoState: ChatState = {
-  config: { personA: { name: 'Alex Morgan', avatar: 'A', avatarColor: '#d8e9dc', voiceName: 'Zephyr' }, personB: { name: 'Jamie Lee', avatar: 'J', avatarColor: '#e8e0f7', voiceName: 'Kore' }, background: '#edf2ed', platform: 'whatsapp', previewSize: DEFAULT_MOBILE_PREVIEW_SIZE, wpm: 180, speedMultiplier: 1, soundEnabled: true, ttsEnabled: false, bubbleOpacity: .9, isBackgroundVideoActive: false },
-  messages: [
-    { id: 'demo-1', sender: 'B', text: 'Are we still on for today?', timestamp: '09:41', isRead: true, delayMs: 4200 },
-    { id: 'demo-2', sender: 'A', text: "Wouldn't miss it.", timestamp: '09:42', isRead: true, delayMs: 3600 },
-    { id: 'demo-3', sender: 'B', text: 'I have something to tell you...', timestamp: '09:42', isRead: true, delayMs: 5100 },
-    { id: 'demo-4', sender: 'A', text: "Now I'm curious 👀", timestamp: '09:43', isRead: true, delayMs: 3000 },
-    { id: 'demo-5', sender: 'B', text: 'I got the job. The one in London.', timestamp: '09:44', isRead: true, delayMs: 6200 }
-  ]
-};
+const demoState: ChatState = WHATSAPP_DEMO_STATE;
 const LazyReactionEditor = lazy(() => import('./components/ReactionUI').then(module => ({ default: module.ReactionEditor })));
 const LazyReactionPlayback = lazy(() => import('./components/ReactionUI').then(module => ({ default: module.ReactionPlayback })));
 const LazyPeopleSettings = lazy(() => import('./components/PeopleSettings'));
 const uid = () => crypto.randomUUID();
+const createStarterConversationProject = (): Project => {
+  const now = new Date().toISOString();
+  return {
+    id: uid(),
+    title: 'The London offer',
+    state: demoState,
+    exportSettings: DEFAULT_EXPORT_PROJECT_SETTINGS,
+    updatedAt: now,
+    createdAt: now,
+    revision: 0,
+    origin: 'starter',
+  };
+};
+const isUntouchedDefaultConversationProject = (project: Project): boolean => {
+  if (project.origin === 'starter' && (project.revision ?? 0) === 0) return true;
+  if (project.origin && project.origin !== 'starter') return false;
+  if (project.title !== 'The London offer') return false;
+  if (project.state.messages.length !== demoState.messages.length) return false;
+  if (project.state.config.personB.name !== demoState.config.personB.name) return false;
+  if (project.state.config.personA.name !== demoState.config.personA.name) return false;
+  return project.state.messages.every((message, index) => message.text === demoState.messages[index]?.text);
+};
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() ?? '').join('') || '?';
 const dateLabel = (date: string) => new Date(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const formatFileSize = (bytes: number) => bytes < 1024 * 1024 ? Math.max(1, Math.round(bytes / 1024)) + ' KB' : (bytes / (1024 * 1024)).toFixed(1) + ' MB';
@@ -183,77 +199,27 @@ async function capturePhoneFrame(
 
   const exportSnapshot = collectExportSourceSnapshot(phone);
   const captureViewport = resolveSceneCaptureViewport(sourceWidth, sourceHeight);
+  const sourceCanvases = Array.from(phone.querySelectorAll('canvas'));
 
-  const host = document.createElement('div');
-  host.dataset.exportCaptureHost = 'true';
-  host.style.cssText = [
-    'position:fixed', 'top:0', 'left:0',
-    'width:' + sourceWidth + 'px', 'height:' + sourceHeight + 'px',
-    'overflow:visible', 'pointer-events:none', 'visibility:hidden',
-    'z-index:2147483647', 'contain:layout style',
-  ].join(';');
-
-  const clonedPhone = phone.cloneNode(true) as HTMLElement;
-  clonedPhone.dataset.exportCapturePhone = 'true';
-  clonedPhone.style.setProperty('position', 'relative', 'important');
-  clonedPhone.style.setProperty('left', '0', 'important');
-  clonedPhone.style.setProperty('top', '0', 'important');
-  clonedPhone.style.setProperty('width', sourceWidth + 'px', 'important');
-  clonedPhone.style.setProperty('height', sourceHeight + 'px', 'important');
-  clonedPhone.style.setProperty('max-width', 'none', 'important');
-  clonedPhone.style.setProperty('max-height', 'none', 'important');
-  clonedPhone.style.setProperty('min-width', '0', 'important');
-  clonedPhone.style.setProperty('min-height', '0', 'important');
-  clonedPhone.style.setProperty('margin', '0', 'important');
-  clonedPhone.style.setProperty('transform', 'none', 'important');
-  clonedPhone.style.setProperty('box-sizing', 'border-box', 'important');
-
-  // cloneNode does not copy live form-control properties or canvas pixels.
-  const sourceControls = phone.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input, textarea, select');
-  const clonedControls = clonedPhone.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input, textarea, select');
-  sourceControls.forEach((source, index) => {
-    const target = clonedControls[index];
-    if (!target) return;
-    if (source instanceof HTMLInputElement && target instanceof HTMLInputElement) {
-      target.value = source.value;
-      target.checked = source.checked;
-    } else if (source instanceof HTMLTextAreaElement && target instanceof HTMLTextAreaElement) {
-      target.value = source.value;
-    } else if (source instanceof HTMLSelectElement && target instanceof HTMLSelectElement) {
-      target.selectedIndex = source.selectedIndex;
-    }
-  });
-  const sourceCanvases = phone.querySelectorAll('canvas');
-  const clonedCanvases = clonedPhone.querySelectorAll('canvas');
-  sourceCanvases.forEach((source, index) => {
-    const target = clonedCanvases[index];
-    const context = target?.getContext('2d');
-    if (target && context) {
-      target.width = source.width;
-      target.height = source.height;
-      context.drawImage(source, 0, 0);
-    }
-  });
-
-  host.appendChild(clonedPhone);
-  document.body.appendChild(host);
+  // Capture the live visible phone directly (matching BrowserStudio's proven
+  // capture path) so html2canvas preserves every Lucide <svg> icon instead of
+  // dropping SVGs cloned into a visibility:hidden offscreen host.
+  // Use data-export-live-capture (not data-export-capture-phone) so E2E live
+  // background-video locators keep matching the live phone during capture.
+  phone.setAttribute('data-export-live-capture', 'true');
   try {
-    const captured = await html2canvas(host, {
-      width: sourceWidth,
-      height: sourceHeight,
-      windowWidth: captureViewport.width,
-      windowHeight: captureViewport.height,
-      scrollX: 0,
-      scrollY: 0,
+    const captured = await html2canvas(phone, {
       scale,
       backgroundColor: null,
       useCORS: true,
       logging: false,
-      // Use html2canvas's normal DOM renderer. The foreignObject path can
-      // serialize this cloned phone as an empty/white surface in Chromium.
+      windowWidth: captureViewport.width,
+      windowHeight: captureViewport.height,
+      scrollX: 0,
+      scrollY: 0,
       ignoreElements: el => el.className === 'gif-export-result',
       onclone: clonedDocument => {
-        const capturePhone = clonedDocument.querySelector<HTMLElement>('[data-export-capture-phone]');
+        const capturePhone = clonedDocument.querySelector<HTMLElement>('[data-export-live-capture="true"]');
         if (capturePhone) {
           normalizeExportCloneDOM({
             sourceRoot: phone,
@@ -270,6 +236,17 @@ async function capturePhoneFrame(
               '.wa-attachment-menu',
             ],
             snapshot: exportSnapshot,
+          });
+
+          const clonedCanvases = capturePhone.querySelectorAll('canvas');
+          sourceCanvases.forEach((source, index) => {
+            const target = clonedCanvases[index];
+            const context = target?.getContext('2d');
+            if (target && context && source.width > 0 && source.height > 0) {
+              target.width = source.width;
+              target.height = source.height;
+              context.drawImage(source, 0, 0);
+            }
           });
         }
 
@@ -323,7 +300,7 @@ async function capturePhoneFrame(
     }
     return captured;
   } finally {
-    host.remove();
+    phone.removeAttribute('data-export-live-capture');
   }
 }
 
@@ -540,23 +517,21 @@ export default function App() {
     if (!firebaseSession || view === 'browser-editor') return;
     let cancelled = false;
     void (async () => {
-      const [{ listCloudBrowserProjects }, { BROWSER_PROJECTS_KEY, parseBrowserProjects }] = await Promise.all([
+      const [{ listCloudBrowserProjects }, { BROWSER_PROJECTS_KEY, mergeBrowserProjects, parseBrowserProjects }] = await Promise.all([
         import('./services/browserFirebase'), import('./lib/browserProject'),
       ]);
       const cloud = await listCloudBrowserProjects(firebaseSession);
       if (cancelled) return;
       const local = parseBrowserProjects(localStorage.getItem(BROWSER_PROJECTS_KEY)).projects;
-      const merged = new Map(cloud.map(project => [project.id, project]));
-      for (const project of local) {
-        const remote = merged.get(project.id);
-        if (!remote || Date.parse(project.updatedAt) > Date.parse(remote.updatedAt)) merged.set(project.id, project);
-      }
-      setBrowserProjects([...merged.values()].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)));
+      const { projects: mergedBrowser } = mergeBrowserProjects(local, cloud);
+      setBrowserProjects(mergedBrowser);
     })().catch(error => { if (!cancelled) notify(error instanceof Error ? error.message : 'Browser projects could not be loaded.'); });
     return () => { cancelled = true; };
   }, [firebaseSession, view]);
   const toastTimer = useRef<number | undefined>(undefined);
   const saveSequence = useRef(0);
+  const dirtyProjectIdsRef = useRef(new Set<string>());
+  const lastSyncedChatStateRef = useRef<ChatState | null>(null);
   const localAdvertAssetSignature = [...projects, ...localWorkspaceProjects].flatMap(project => {
     const asset = project.exportSettings?.advertAsset;
     if (!asset) return [];
@@ -568,8 +543,9 @@ export default function App() {
   const exportSettings = active?.exportSettings ?? DEFAULT_EXPORT_PROJECT_SETTINGS;
   const updateExportSettings = (patch: ExportProjectSettingsPatch) => {
     if (!activeId) return;
+    dirtyProjectIdsRef.current.add(activeId);
     setProjects(current => current.map(project => project.id === activeId
-      ? { ...project, exportSettings: mergeExportProjectSettings(project.exportSettings, patch), updatedAt: new Date().toISOString() }
+      ? touchProjectRevision({ ...project, exportSettings: mergeExportProjectSettings(project.exportSettings, patch) })
       : project));
   };
   const updateExportComposition = (composition: typeof exportSettings.composition) => {
@@ -714,69 +690,74 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     const hydrateWorkspace = async () => {
+      const requestedProjectId = readWorkspaceRoute().projectId;
+      const initialMessageId = new URLSearchParams(window.location.search).get('message');
       const localResult = await parseProjectRecords(localStorage.getItem(LOCAL_PROJECTS_KEY));
       if (cancelled) return;
-      const initial: Project = { id: uid(), title: 'The London offer', state: demoState, exportSettings: DEFAULT_EXPORT_PROJECT_SETTINGS, updatedAt: new Date().toISOString() };
-      const initialProjects = localResult.records.length ? localResult.records : [initial];
-      const requestedProjectId = readWorkspaceRoute().projectId;
-      const initialActive = initialProjects.find(project => project.id === requestedProjectId) ?? initialProjects[0];
-      setProjects(initialProjects);
-      setLocalWorkspaceProjects(localResult.records);
-      setActiveId(initialActive.id);
-      chat.setFullState(initialActive.state);
-      const initialMessageId = new URLSearchParams(window.location.search).get('message');
-      setSelectedId(initialActive.state.messages.some(message => message.id === initialMessageId) ? initialMessageId! : initialActive.state.messages[0]?.id ?? '');
-      setVisibleCount(initialActive.state.messages.length);
       if (localResult.skipped) notify('Some damaged local project records were skipped. Other projects were preserved.');
-      setHydrated(true);
 
+      let resolvedLocalRecords = localResult.records;
+      if (!resolvedLocalRecords.length) {
+        const legacy = await parseProjectRecords(localStorage.getItem(LEGACY_PROJECTS_KEY));
+        if (cancelled) return;
+        if (legacy.records.length) {
+          resolvedLocalRecords = legacy.records;
+          localStorage.setItem(LOCAL_PROJECTS_KEY, JSON.stringify(legacy.records));
+          localStorage.removeItem(LEGACY_PROJECTS_KEY);
+          notify('Your previous local projects have been migrated.');
+        }
+      }
+
+      // Deterministic hydration order:
+      // 1. Auth -> 2. Local -> 3. Cloud -> 4. Reconcile -> 5. Create starter ONLY if empty.
+      let session: FirebaseSession | null = null;
       try {
-        const session = await restoreFirebaseSession();
-        if (cancelled) return;
-        if (!session) {
-          if (!localResult.records.length) {
-            const legacy = await parseProjectRecords(localStorage.getItem(LEGACY_PROJECTS_KEY));
-            if (cancelled) return;
-            if (legacy.records.length) {
-              setProjects(legacy.records);
-              setLocalWorkspaceProjects(legacy.records);
-              const legacyActive = legacy.records.find(project => project.id === requestedProjectId) ?? legacy.records[0];
-              setActiveId(legacyActive.id);
-              chat.setFullState(legacyActive.state);
-              setSelectedId(legacyActive.state.messages[0]?.id ?? '');
-              setVisibleCount(legacyActive.state.messages.length);
-              localStorage.setItem(LOCAL_PROJECTS_KEY, JSON.stringify(legacy.records));
-              localStorage.removeItem(LEGACY_PROJECTS_KEY);
-              notify('Your previous local projects have been migrated.');
-            } else {
-              setLocalWorkspaceProjects([initial]);
-            }
-          }
-          return;
-        }
-
-        const accountResult = await parseProjectRecords(localStorage.getItem(accountProjectsKey(session.uid)));
-        if (cancelled) return;
-        const merged = localResult.records.length
-          ? mergeProjectRecords(localResult.records, accountResult.records)
-          : accountResult.records.length ? accountResult.records : [initial];
-        setLocalWorkspaceProjects(localResult.records.length ? localResult.records : accountResult.records.length ? [] : [initial]);
-        setStorageKey(accountProjectsKey(session.uid));
-        setFirebaseSession(session);
-        if (accountResult.skipped) notify('Some damaged account project records were skipped.');
-        if (accountResult.records.length) {
-          setProjects(merged);
-          const accountActive = merged.find(project => project.id === requestedProjectId) ?? merged[0];
-          setActiveId(accountActive.id);
-          chat.setFullState(accountActive.state);
-          const accountMessageId = new URLSearchParams(window.location.search).get('message');
-          setSelectedId(accountActive.state.messages.some(message => message.id === accountMessageId) ? accountMessageId! : accountActive.state.messages[0]?.id ?? '');
-          setVisibleCount(accountActive.state.messages.length);
-        }
+        session = await restoreFirebaseSession();
       } catch {
         clearFirebaseSession();
         if (!cancelled) notify('Your cloud session expired. Please sign in again.');
       }
+      if (cancelled) return;
+
+      if (session) {
+        const accountResult = await parseProjectRecords(localStorage.getItem(accountProjectsKey(session.uid)));
+        if (cancelled) return;
+        if (accountResult.skipped) notify('Some damaged account project records were skipped.');
+        const combinedCached = mergeProjectRecords(resolvedLocalRecords, accountResult.records);
+        setLocalWorkspaceProjects(resolvedLocalRecords);
+        setStorageKey(accountProjectsKey(session.uid));
+        setProjects(combinedCached);
+        if (combinedCached.length) {
+          const cachedActive = combinedCached.find(project => project.id === requestedProjectId) ?? combinedCached[0];
+          setActiveId(cachedActive.id);
+          lastSyncedChatStateRef.current = cachedActive.state;
+          chat.setFullState(cachedActive.state);
+          setSelectedId(cachedActive.state.messages.some(message => message.id === initialMessageId) ? initialMessageId! : cachedActive.state.messages[0]?.id ?? '');
+          setVisibleCount(cachedActive.state.messages.length);
+        }
+        setFirebaseSession(session);
+        setHydrated(true);
+        return;
+      }
+
+      const localReconciliation = reconcileProjectLibrary({
+        localProjects: resolvedLocalRecords,
+        cloudProjects: [],
+        isAuthenticated: false,
+        createStarter: createStarterConversationProject,
+        isUntouchedStarter: isUntouchedDefaultConversationProject,
+      });
+      const initialActive = localReconciliation.projects.find(project => project.id === requestedProjectId) ?? localReconciliation.projects[0];
+      setProjects(localReconciliation.projects);
+      setLocalWorkspaceProjects(localReconciliation.projects);
+      if (initialActive) {
+        setActiveId(initialActive.id);
+        lastSyncedChatStateRef.current = initialActive.state;
+        chat.setFullState(initialActive.state);
+        setSelectedId(initialActive.state.messages.some(message => message.id === initialMessageId) ? initialMessageId! : initialActive.state.messages[0]?.id ?? '');
+        setVisibleCount(initialActive.state.messages.length);
+      }
+      setHydrated(true);
     };
     void hydrateWorkspace().catch(() => {
       if (!cancelled) {
@@ -790,67 +771,100 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!activeId || !projects.length) return;
-    setProjects(current => current.map(project => project.id === activeId ? { ...project, state: chat.state, updatedAt: new Date().toISOString() } : project));
+    if (!hydrated || !activeId || !projects.length) return;
+    // Never mutate updatedAt or revision on read-only open/hydration/project switch.
+    if (chat.state === lastSyncedChatStateRef.current) return;
+    const currentProject = projects.find(project => project.id === activeId);
+    if (!currentProject) return;
+    lastSyncedChatStateRef.current = chat.state;
+    dirtyProjectIdsRef.current.add(activeId);
+    setProjects(current => current.map(project => project.id === activeId
+      ? touchProjectRevision({ ...project, state: chat.state })
+      : project));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chat.state, activeId]);
+  }, [chat.state, activeId, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated || typeof window === 'undefined') return;
+    const handleStorage = (event: StorageEvent) => {
+      // Ignore synthetic/iframe storage events (e.g. about:blank html2canvas
+      // capture iframes); real cross-tab updates always come from this origin.
+      if (!event.url || !event.url.startsWith(window.location.origin)) return;
+      if (event.key === storageKey && event.newValue) {
+        void parseProjectRecords(event.newValue).then(({ records }) => {
+          if (!records.length) return;
+          setProjects(current => mergeProjectRecords(current, records));
+        });
+      }
+      if (event.key === 'conversation-studio.browser-projects.v1' && event.newValue) {
+        void import('./lib/browserProject').then(({ parseBrowserProjects }) => {
+          setBrowserProjects(parseBrowserProjects(event.newValue).projects);
+        });
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, [hydrated, storageKey]);
 
   useEffect(() => {
     if (!firebaseSession || !hydrated) { setCloudReady(false); return; }
     let cancelled = false;
+    const reconciliationEpoch = ++saveSequence.current;
     setCloudReady(false);
     setSyncProgress({ phase: 'loading', completed: 0, total: 0, detail: 'Checking your saved projects…' });
     (async () => {
       const cloudProjects = await listCloudProjects(firebaseSession);
-      if (cancelled) return;
-      setSyncProgress({ phase: 'reconciling', completed: 0, total: cloudProjects.length, detail: cloudProjects.length ? `Comparing ${cloudProjects.length} cloud projects with this device…` : `Preparing ${projects.length} projects for their first cloud backup…` });
-      if (cancelled) return;
-      if (cloudProjects.length) {
-        const cloudById = new Map(cloudProjects.map(project => [project.id, project]));
-        const mergedById = new Map(cloudProjects.map(project => [project.id, project]));
-        for (const localProject of projects) {
-          const cloudProject = cloudById.get(localProject.id);
-          if (!cloudProject || Date.parse(localProject.updatedAt) > Date.parse(cloudProject.updatedAt)) {
-            mergedById.set(localProject.id, localProject);
-          }
-        }
-        const merged = [...mergedById.values()].sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt));
-        const preferred = merged.find(project => project.id === activeId) ?? merged[0];
-        setProjects(merged);
-        if (preferred) {
-          setActiveId(preferred.id);
-          chat.setFullState(preferred.state);
-          setSelectedId(preferred.state.messages[0]?.id ?? '');
-          setVisibleCount(preferred.state.messages.length);
-        }
-        const pending = merged.filter(project => {
-          const cloudProject = cloudById.get(project.id);
-          return !cloudProject || Date.parse(project.updatedAt) > Date.parse(cloudProject.updatedAt);
-        });
-        setSyncProgress({ phase: 'reconciling', completed: 0, total: pending.length, detail: pending.length ? `Updating ${pending.length} changed project${pending.length === 1 ? '' : 's'} in the cloud…` : 'Your device and cloud library already match.' });
-        for (const [index, project] of pending.entries()) {
-          if (cancelled) return;
-          await saveCloudProject(firebaseSession, project);
-          setSyncProgress({ phase: 'reconciling', completed: index + 1, total: pending.length, detail: `Backed up ${index + 1} of ${pending.length} changed projects…` });
-        }
-        setSyncState('saved');
-        setSyncProgress({ phase: 'complete', completed: pending.length, total: pending.length, detail: 'Your projects are up to date on this device and in the cloud.' });
-        setCloudReady(true);
-        if (merged.length > cloudProjects.length) notify('Local and cloud projects have been safely combined.');
-      } else {
-        setSyncProgress({ phase: 'reconciling', completed: 0, total: projects.length, detail: `Backing up ${projects.length} local project${projects.length === 1 ? '' : 's'}…` });
-        for (const [index, project] of projects.entries()) {
-          if (cancelled) return;
-          await saveCloudProject(firebaseSession, project);
-          setSyncProgress({ phase: 'reconciling', completed: index + 1, total: projects.length, detail: `Backed up ${index + 1} of ${projects.length} projects…` });
-        }
-        setSyncState('saved');
-        setSyncProgress({ phase: 'complete', completed: projects.length, total: projects.length, detail: 'Your local projects are now backed up to the cloud.' });
-        setCloudReady(true);
-        notify('Your local projects are now backed up to Firebase.');
+      if (cancelled || reconciliationEpoch !== saveSequence.current) return;
+      const reconciliation = reconcileProjectLibrary({
+        localProjects: projects,
+        cloudProjects,
+        isAuthenticated: true,
+        createStarter: createStarterConversationProject,
+        isUntouchedStarter: isUntouchedDefaultConversationProject,
+      });
+      const merged = reconciliation.projects;
+      const pending = reconciliation.dirtyToUpload;
+      setSyncProgress({
+        phase: 'reconciling',
+        completed: 0,
+        total: pending.length,
+        detail: pending.length
+          ? `Updating ${pending.length} changed project${pending.length === 1 ? '' : 's'} in the cloud…`
+          : 'Your device and cloud library already match.',
+      });
+      const requestedProjectId = readWorkspaceRoute().projectId;
+      const preferred = merged.find(project => project.id === activeId)
+        ?? merged.find(project => project.id === requestedProjectId)
+        ?? merged[0];
+      setProjects(merged);
+      if (preferred) {
+        setActiveId(preferred.id);
+        lastSyncedChatStateRef.current = preferred.state;
+        chat.setFullState(preferred.state);
+        setSelectedId(preferred.state.messages[0]?.id ?? '');
+        setVisibleCount(preferred.state.messages.length);
       }
+      for (const [index, project] of pending.entries()) {
+        if (cancelled || reconciliationEpoch !== saveSequence.current) return;
+        await saveCloudProject(firebaseSession, project);
+        dirtyProjectIdsRef.current.delete(project.id);
+        setSyncProgress({ phase: 'reconciling', completed: index + 1, total: pending.length, detail: `Backed up ${index + 1} of ${pending.length} changed projects…` });
+      }
+      if (cancelled || reconciliationEpoch !== saveSequence.current) return;
+      setSyncState('saved');
+      setSyncProgress({
+        phase: 'complete',
+        completed: pending.length,
+        total: pending.length,
+        detail: pending.length
+          ? 'Your projects are up to date on this device and in the cloud.'
+          : 'Your cloud library is up to date.',
+      });
+      setCloudReady(true);
+      if (pending.length > 0 && cloudProjects.length > 0) notify('Local and cloud projects have been safely combined.');
+      else if (pending.length > 0 && cloudProjects.length === 0) notify('Your local projects are now backed up to Firebase.');
     })().catch(error => {
-      if (!cancelled) {
+      if (!cancelled && reconciliationEpoch === saveSequence.current) {
         setSyncState('error');
         setCloudReady(false);
         const reason = error instanceof Error ? error.message : 'Unknown cloud sync error.';
@@ -870,14 +884,21 @@ export default function App() {
 
   useEffect(() => {
     if (!firebaseSession || !hydrated || !cloudReady || !activeId) return;
+    if (!dirtyProjectIdsRef.current.has(activeId)) return;
     const project = projects.find(item => item.id === activeId);
     if (!project) return;
-    const snapshot = { ...project, state: chat.state, updatedAt: new Date().toISOString() };
+    const snapshot = { ...project, state: chat.state };
     const sequence = ++saveSequence.current;
     setSyncState('saving');
     const timer = window.setTimeout(() => {
+      if (sequence !== saveSequence.current) return;
       saveCloudProject(firebaseSession, snapshot)
-        .then(() => { if (sequence === saveSequence.current) setSyncState('saved'); })
+        .then(() => {
+          if (sequence === saveSequence.current) {
+            dirtyProjectIdsRef.current.delete(snapshot.id);
+            setSyncState('saved');
+          }
+        })
         .catch(error => {
           if (sequence !== saveSequence.current) return;
           setSyncState('error');
@@ -892,9 +913,9 @@ export default function App() {
         });
     }, 800);
     return () => window.clearTimeout(timer);
-    // Debounce project writes; the browser-local copy remains available offline.
+    // Debounce dirty project writes; read-only opens never trigger cloud writes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chat.state, activeId, firebaseSession, hydrated, cloudReady, active?.title, active?.exportSettings]);
+  }, [chat.state, activeId, firebaseSession, hydrated, cloudReady, active?.title, active?.exportSettings, active?.revision]);
 
   useEffect(() => () => { if (webmUrl) URL.revokeObjectURL(webmUrl); }, [webmUrl]);
   useEffect(() => () => { if (mp4Url) URL.revokeObjectURL(mp4Url); }, [mp4Url]);
@@ -1215,11 +1236,15 @@ export default function App() {
 
   const openProject = (project: Project) => {
     setActivePhoneChatId('current');
-    setActiveId(project.id); chat.setFullState(project.state); setSelectedId(project.state.messages[0]?.id ?? '');
+    setActiveId(project.id);
+    lastSyncedChatStateRef.current = project.state;
+    chat.setFullState(project.state);
+    setSelectedId(project.state.messages[0]?.id ?? '');
     setVisibleCount(project.state.messages.length); setPlaying(false); setPhoneScreen('chat'); navigate('editor', project.id);
   };
 
   const duplicateProject = (project: Project) => {
+    const now = new Date().toISOString();
     const copy: Project = {
       ...project,
       id: uid(),
@@ -1233,8 +1258,12 @@ export default function App() {
         },
         messages: project.state.messages.map(message => ({ ...message, id: uid() })),
       },
-      updatedAt: new Date().toISOString(),
+      createdAt: now,
+      updatedAt: now,
+      revision: 1,
+      origin: 'duplicated',
     };
+    dirtyProjectIdsRef.current.add(copy.id);
     setProjects(current => [copy, ...current]);
     setProjectMenuId(null);
     openProject(copy);
@@ -1251,6 +1280,7 @@ export default function App() {
         return;
       }
     }
+    dirtyProjectIdsRef.current.delete(project.id);
     const remaining = projects.filter(item => item.id !== project.id);
     setProjects(remaining);
     setProjectMenuId(null);
@@ -1258,7 +1288,9 @@ export default function App() {
       if (remaining[0]) openProject(remaining[0]);
       else {
         setActiveId('');
-        chat.setFullState({ ...demoState, messages: [] });
+        const emptyState = { ...demoState, messages: [] };
+        lastSyncedChatStateRef.current = emptyState;
+        chat.setFullState(emptyState);
         setSelectedId('');
         setVisibleCount(0);
         setPlaying(false);
@@ -1269,6 +1301,7 @@ export default function App() {
   };
   const createProject = (template?: ChatState, templateName?: string) => {
     const id = uid();
+    const now = new Date().toISOString();
     const state: ChatState = template
       ? {
           ...template,
@@ -1280,14 +1313,22 @@ export default function App() {
           messages: template.messages.map(message => ({ ...message, id: uid() })),
         }
       : { ...demoState, messages: [] };
-    const project = {
+    const project: Project = {
       id,
       title: templateName ? templateName + ' template' : 'Untitled conversation',
       state,
       exportSettings: DEFAULT_EXPORT_PROJECT_SETTINGS,
-      updatedAt: new Date().toISOString(),
+      createdAt: now,
+      updatedAt: now,
+      revision: 1,
+      origin: 'user',
     };
-    setProjects(current => [project, ...current]); setActivePhoneChatId('current'); setActiveId(id); chat.setFullState(state);
+    dirtyProjectIdsRef.current.add(id);
+    setProjects(current => [project, ...current]);
+    setActivePhoneChatId('current');
+    setActiveId(id);
+    lastSyncedChatStateRef.current = state;
+    chat.setFullState(state);
     setSelectedId(state.messages[0]?.id ?? '');
     setVisibleCount(state.messages.length); setPlaying(false); setPhoneScreen('chat'); setModal(null); navigate('editor', id);
     notify(templateName ? 'Template added to your projects' : 'New project created');
@@ -1812,7 +1853,7 @@ export default function App() {
       notify('Video recording is not supported in this browser.');
       return;
     }
-    const webmMimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(type => MediaRecorder.isTypeSupported(type));
+    const webmMimeType = ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8', 'video/webm;codecs=vp9', 'video/webm'].find(type => MediaRecorder.isTypeSupported(type));
     const nativeMp4MimeType = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E', 'video/mp4'].find(type => MediaRecorder.isTypeSupported(type));
     // Prefer a native MP4 encoder on browsers that provide one (notably some iOS browsers).
     // Otherwise render WebM and transcode server-side for a consistent H.264/AAC output.
@@ -1842,14 +1883,9 @@ export default function App() {
     setWebmUrl(null);
     setMp4Url(null);
 
-    let stream: MediaStream | null = null;
     let recorder: MediaRecorder | null = null;
-    let framePumpId: number | null = null;
-    let frameRequests = 0;
-    let recordingStartedAt = 0;
     let audioContext: AudioContext | null = null;
     let advertMedia: ExportAdvertMedia = null;
-    const audioSources: AudioBufferSourceNode[] = [];
     try {
       // Start/resume audio synchronously from the export click gesture. MP4 always receives an AAC-compatible audio track, even when it is silent.
       // Deferring AudioContext creation until after an awaited module import can
@@ -1877,89 +1913,62 @@ export default function App() {
           if (!sourceUrl) throw new Error('Wait for all voice notes to finish loading before exporting.');
           const response = await fetch(sourceUrl);
           if (!response.ok) throw new Error('A voice note could not be loaded for video export.');
-          const buffer = await audioContext.decodeAudioData(await response.arrayBuffer());
+          const buffer = await audioContext!.decodeAudioData(await response.arrayBuffer());
           decodedAudio.push({ buffer, startMs: entry.startMs });
         }
+        await audioContextReady;
+      } else if (needsAudioTrack) {
         await audioContextReady;
       }
 
       await waitForPaint();
       const dimensions = getExportCanvasDimensions(exportSettings.ratio, exportSettings.resolution);
-      const captureScale = getExportCaptureScale(phone.offsetWidth, phone.offsetHeight, dimensions.width, dimensions.height, exportSettings.composition);
+      // Cap rasterization density at 2.25x (matching BrowserStudio) so 1080p/4K
+      // exports stay crisp without starving Chromium's main thread.
+      const captureScale = Math.min(2.25, getExportCaptureScale(
+        phone.offsetWidth,
+        phone.offsetHeight,
+        dimensions.width,
+        dimensions.height,
+        exportSettings.composition,
+      ));
       advertMedia = await createExportAdvertMediaElement(advertAssetPreview, false);
-      const firstFrame = await capturePhoneFrame(phone, html2canvas, captureScale, exportSettings.composition.frameMode);
-      const canvas = document.createElement('canvas');
-      canvas.width = dimensions.width;
-      canvas.height = dimensions.height;
-      const context = canvas.getContext('2d');
-      if (!context) throw new Error('Could not create the video canvas.');
-      drawExportComposition(firstFrame, canvas, context, exportSettings.composition, advertMedia);
 
-      // Use the browser's native 30fps canvas capture clock instead of relying
-      // on requestFrame(), whose implementation is inconsistent in headless
-      // Chromium and can leave the recorder with a zero-frame stream. Every
-      // composition draw marks the canvas dirty; the tiny pulse below also
-      // keeps a frame flowing during holds without changing visible pixels.
-      const canvasStream = canvas.captureStream(30);
-      const videoTrack = canvasStream.getVideoTracks()[0];
-      if (!videoTrack) throw new Error('The browser could not create a video capture track.');
-      const requestVideoFrame = () => {
-        // Count every scheduled canvas refresh, including the first refresh
-        // immediately after MediaRecorder.start(). The recorder's state event
-        // can lag the synchronous start call in Chromium.
-        context.save();
-        context.globalCompositeOperation = 'difference';
-        context.fillStyle = '#010101';
-        context.fillRect(0, 0, 1, 1);
-        context.restore();
-        frameRequests += 1;
-      };
-      const waitForExportTime = (durationMs: number) => new Promise<void>(resolve => window.setTimeout(resolve, Math.max(0, durationMs)));
-      const paintPhoneFrame = async () => {
+      // Phase 1: Capture every distinct simulation state offline into an ordered
+      // deterministic timeline BEFORE MediaRecorder starts. Slow html2canvas
+      // work can never distort video duration or drop FPS below 30.
+      const segments: DeterministicTimelineSegment[] = [];
+      const hasBackgroundVideo = Boolean(phone.querySelector('.phone-background-video'));
+      const waitMs = (ms: number) => new Promise<void>(resolve => window.setTimeout(resolve, Math.max(0, ms)));
+
+      const captureAndHold = async (durationMs: number) => {
+        const safeDuration = Math.max(0, Math.round(durationMs));
         await waitForPaint();
-        const frame = await capturePhoneFrame(phone, html2canvas, captureScale, exportSettings.composition.frameMode);
-        drawExportComposition(frame, canvas, context, exportSettings.composition, advertMedia);
-        requestVideoFrame();
-      };
-      const audioDestination = audioContext?.createMediaStreamDestination();
-      if (audioDestination) {
-        stream = new MediaStream([
-          ...canvasStream.getVideoTracks(),
-          ...audioDestination.stream.getAudioTracks(),
-        ]);
-      } else {
-        stream = canvasStream;
-      }
-
-      recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: exportSettings.videoBitrateMbps * 1_000_000, audioBitsPerSecond: 192_000 });
-      const chunks: Blob[] = [];
-      const completed = new Promise<Blob>((resolve, reject) => {
-        recorder!.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-        recorder!.onerror = () => reject(new Error('The browser video recorder failed.'));
-        recorder!.onstop = () => chunks.length
-          ? resolve(new Blob(chunks, { type: mimeType }))
-          : reject(new Error('The video recorder produced no data.'));
-      });
-      void completed.catch(() => undefined);
-      recorder.start(250);
-      recordingStartedAt = performance.now();
-      requestVideoFrame();
-      framePumpId = window.setInterval(requestVideoFrame, 1000 / 30);
-      if (advertMedia instanceof HTMLVideoElement) await startExportAdvertVideo(advertMedia);
-
-      if (audioContext && audioDestination && decodedAudio.length) {
-        const audioStartTime = audioContext.currentTime + 0.45;
-        for (const entry of decodedAudio) {
-          const source = audioContext.createBufferSource();
-          source.buffer = entry.buffer;
-          source.connect(audioDestination);
-          source.start(audioStartTime + entry.startMs / 1000);
-          audioSources.push(source);
+        if (safeDuration <= 0) {
+          const frame = await capturePhoneFrame(phone, html2canvas, captureScale, exportSettings.composition.frameMode);
+          segments.push({ sourceFrame: frame, durationMs: 34 });
+          return;
         }
-      }
+        if (hasBackgroundVideo && safeDuration > 300) {
+          // Sample live playing background video frames across holds so motion
+          // stays visible without making capture exceed CI budgets.
+          const samples = Math.min(8, Math.max(2, Math.ceil(safeDuration / 350)));
+          const sliceMs = safeDuration / samples;
+          for (let sampleIndex = 0; sampleIndex < samples; sampleIndex += 1) {
+            if (sampleIndex > 0) await waitMs(Math.min(250, sliceMs));
+            const frame = await capturePhoneFrame(phone, html2canvas, captureScale, exportSettings.composition.frameMode);
+            segments.push({ sourceFrame: frame, durationMs: sliceMs });
+          }
+          return;
+        }
+        const frame = await capturePhoneFrame(phone, html2canvas, captureScale, exportSettings.composition.frameMode);
+        segments.push({ sourceFrame: frame, durationMs: safeDuration });
+      };
 
-      await waitForExportTime(450);
-      for (let index = 1; index <= timeline.length; index++) {
+      const leadInMs = 450;
+      await captureAndHold(leadInMs);
+
+      for (let index = 1; index <= timeline.length; index += 1) {
         const entry = timeline[index - 1];
         const message = chat.state.messages[index - 1];
         const outgoing = message.sender === 'A' && !message.senderId;
@@ -1974,24 +1983,21 @@ export default function App() {
           setCallScreen(message.callType ?? 'voice');
           setPlaybackCallMessageId(message.id);
           setCallElapsedSeconds(0);
-          await paintPhoneFrame();
-          await waitForExportTime(Math.max(1, message.callDurationSeconds ?? 5) * 1000);
+          await captureAndHold(Math.max(1, message.callDurationSeconds ?? 5) * 1000);
           setCallScreen(null);
           setPlaybackCallMessageId(null);
         } else if (outgoing) {
           const typingDuration = Math.min(1700, Math.max(700, entry.holdMs * .68));
           const startDelay = Math.max(0, entry.holdMs - typingDuration);
-          await waitForExportTime(startDelay);
+          if (startDelay > 0) await captureAndHold(startDelay);
           const steps = Math.min(12, Math.max(4, Math.ceil(message.text.length / 4)));
-          for (let step = 1; step <= steps; step++) {
+          for (let step = 1; step <= steps; step += 1) {
             const visibleCharacters = Math.min(message.text.length, Math.max(1, Math.ceil(message.text.length * step / steps)));
             setOutgoingDraft(message.text.slice(0, visibleCharacters));
-            await paintPhoneFrame();
-            await waitForExportTime(typingDuration / steps);
+            await captureAndHold(typingDuration / steps);
           }
           setSendPulse(true);
-          await paintPhoneFrame();
-          await waitForExportTime(180);
+          await captureAndHold(180);
           setSendPulse(false);
           setOutgoingDraft('');
         } else {
@@ -1999,54 +2005,70 @@ export default function App() {
             ? groupMembers.find(member => member.id === message.senderId)?.name ?? personB.name
             : message.sender === 'B' ? personB.name : personA.name;
           setTypingSenderName(incomingSenderName);
-          await waitForExportTime(Math.max(0, entry.holdMs - 850));
+          const preTypingDelay = Math.max(0, entry.holdMs - 850);
+          if (preTypingDelay > 0) await captureAndHold(preTypingDelay);
           setTyping(true);
           const typingDuration = Math.min(850, entry.holdMs);
-          const typingFrames = Math.max(1, Math.ceil(typingDuration / 170));
-          for (let typingFrame = 0; typingFrame < typingFrames; typingFrame++) {
-            await paintPhoneFrame();
-            await waitForExportTime(typingDuration / typingFrames);
-          }
+          await captureAndHold(typingDuration);
           setTyping(false);
         }
 
         setVisibleCount(index);
-        await paintPhoneFrame();
-
         const hasReaction = Boolean(message.reaction && (message.sender !== 'A' || message.senderId));
         if (hasReaction) {
           const framePlan = buildReactionFramePlan(entry, true);
           for (const framePlanItem of framePlan) {
             setReactionPlayback(framePlanItem.stage ? { messageId: message.id, stage: framePlanItem.stage, manual: true } : null);
-            await paintPhoneFrame();
-            if (framePlanItem.durationMs > 0) await waitForExportTime(framePlanItem.durationMs);
+            await captureAndHold(Math.max(100, framePlanItem.durationMs));
           }
+        } else if (index === timeline.length) {
+          const timelineEndMs = timeline[timeline.length - 1]?.endMs ?? 0;
+          const latestAudioEndMs = decodedAudio.reduce((latest, item) => Math.max(latest, item.startMs + item.buffer.duration * 1000), 0);
+          const trailingHoldMs = Math.max(500, latestAudioEndMs - timelineEndMs + 500);
+          await captureAndHold(trailingHoldMs);
+        } else {
+          await captureAndHold(200);
         }
+
         if (entry.sceneBreakAfter && index < timeline.length) {
           setPhoneScreen('home');
-          await paintPhoneFrame();
-          await waitForExportTime(entry.sceneTransitionMs);
+          await captureAndHold(entry.sceneTransitionMs);
           setPhoneScreen('chat');
-          await paintPhoneFrame();
+          await captureAndHold(180);
         }
-        setWebmProgress(Math.round((index / timeline.length) * 100));
+        setWebmProgress(Math.round((index / timeline.length) * 55));
       }
 
-      const timelineEndMs = timeline[timeline.length - 1]?.endMs ?? 0;
-      const latestAudioEndMs = decodedAudio.reduce((latest, entry) => Math.max(latest, entry.startMs + entry.buffer.duration * 1000), 0);
-      const trailingHoldMs = Math.max(500, latestAudioEndMs - timelineEndMs + 500);
-      await new Promise(resolve => window.setTimeout(resolve, trailingHoldMs));
-      if (framePumpId !== null) {
-        window.clearInterval(framePumpId);
-        framePumpId = null;
-      }
-      const recordingDurationMs = Math.max(1, performance.now() - recordingStartedAt);
-      const minimumExpectedFrames = Math.max(2, Math.floor(recordingDurationMs / 1000 * 10));
-      if (frameRequests < minimumExpectedFrames) {
-        throw new Error(`Video frame capture stalled (${frameRequests} refreshes over ${Math.round(recordingDurationMs)}ms; expected at least ${minimumExpectedFrames}). Please keep the studio open and try the export again.`);
-      }
-      recorder.stop();
-      const blob = await completed;
+      // Phase 2: Deterministic real-time 30 FPS encoding using only fast 2D
+      // drawImage compositing + continuous audio keep-alive.
+      const recorded = await recordDeterministicTimelineToWebm({
+        segments,
+        width: dimensions.width,
+        height: dimensions.height,
+        fps: 30,
+        mimeType,
+        videoBitsPerSecond: exportSettings.videoBitrateMbps * 1_000_000,
+        audioBitsPerSecond: 192_000,
+        audioContext,
+        includeAudioTrack: needsAudioTrack,
+        audioCues: decodedAudio,
+        audioLeadInMs: leadInMs,
+        hasDynamicBackground: advertMedia instanceof HTMLVideoElement,
+        renderFrame: (sourceFrame, outputCanvas, outputContext) => {
+          drawExportComposition(sourceFrame, outputCanvas, outputContext, exportSettings.composition, advertMedia);
+        },
+        onProgress: fraction => {
+          setWebmProgress(Math.min(99, Math.round(55 + fraction * 44)));
+        },
+        onRecorderCreated: created => {
+          recorder = created;
+        },
+        onPlaybackStart: async () => {
+          if (advertMedia instanceof HTMLVideoElement) await startExportAdvertVideo(advertMedia);
+        },
+      });
+
+      const blob = recorded.blob;
       if (blob.size < 2_048) throw new Error('The video recorder produced an incomplete export. Please try again.');
       if (format === 'mp4') {
         if (requiresServerConversion) {
@@ -2069,12 +2091,6 @@ export default function App() {
       if (recorder && recorder.state !== 'inactive') recorder.stop();
       notify(error instanceof Error ? error.message : (format.toUpperCase() + ' export failed. Please try again.'));
     } finally {
-      if (framePumpId !== null) {
-        window.clearInterval(framePumpId);
-        framePumpId = null;
-      }
-      audioSources.forEach(source => { try { source.stop(); } catch { /* A completed source is already stopped. */ } });
-      stream?.getTracks().forEach(track => track.stop());
       disposeExportAdvertMediaElement(advertMedia);
       if (audioContext && audioContext.state !== 'closed') await audioContext.close().catch(() => undefined);
       setVisibleCount(previousCount);
@@ -2239,8 +2255,10 @@ export default function App() {
       const validation = ChatStateSchema.safeParse(raw);
       if (!validation.success) throw new Error('This file is not a valid Conversation Studio project.');
       const parsed: ChatState = validation.data;
-      const project = { id: uid(), title: (file.name.replace(/\.json$/i, '') || 'Imported project').slice(0, 120), state: parsed, exportSettings: DEFAULT_EXPORT_PROJECT_SETTINGS, updatedAt: new Date().toISOString() };
-      setProjects(current => [project, ...current]); setActiveId(project.id); chat.setFullState(parsed);
+      const now = new Date().toISOString();
+      const project: Project = { id: uid(), title: (file.name.replace(/\.json$/i, '') || 'Imported project').slice(0, 120), state: parsed, exportSettings: DEFAULT_EXPORT_PROJECT_SETTINGS, createdAt: now, updatedAt: now, revision: 1, origin: 'imported' };
+      dirtyProjectIdsRef.current.add(project.id);
+      setProjects(current => [project, ...current]); setActiveId(project.id); lastSyncedChatStateRef.current = parsed; chat.setFullState(parsed);
       setSelectedId(parsed.messages[0]?.id ?? ''); setVisibleCount(parsed.messages.length); navigate('editor', project.id); notify('Project imported');
     } catch (error) { notify(error instanceof Error ? error.message : 'Could not import project'); }
   };
@@ -2268,20 +2286,26 @@ export default function App() {
     setAiBusy(true);
     try {
       const state = await generateConversationDraft(prompt, firebaseSession);
+      const now = new Date().toISOString();
       const project: Project = {
         id: uid(),
         title: `AI draft · ${prompt.trim().slice(0, 36)}`,
         state,
         exportSettings: DEFAULT_EXPORT_PROJECT_SETTINGS,
-        updatedAt: new Date().toISOString(),
+        createdAt: now,
+        updatedAt: now,
+        revision: 1,
+        origin: 'user',
       };
+      lastSyncedChatStateRef.current = state;
+      dirtyProjectIdsRef.current.add(project.id);
       setProjects(current => [project, ...current]);
       setActiveId(project.id);
       chat.setFullState(state);
       setSelectedId(state.messages[0]?.id ?? '');
       setVisibleCount(state.messages.length);
       setPlaying(false);
-      navigate('editor', activeId);
+      navigate('editor', project.id);
       setModal(null);
       setPrompt('');
       notify('AI draft created. Review and refine it before sharing.');
@@ -2315,12 +2339,12 @@ export default function App() {
   };
   const signOut = () => {
     saveSequence.current += 1;
+    dirtyProjectIdsRef.current.clear();
     clearFirebaseSession();
-    const localProjects = localWorkspaceProjects.length ? localWorkspaceProjects : [{
-      id: uid(), title: 'The London offer', state: demoState, exportSettings: DEFAULT_EXPORT_PROJECT_SETTINGS, updatedAt: new Date().toISOString(),
-    }];
+    const localProjects = localWorkspaceProjects.length ? localWorkspaceProjects : [createStarterConversationProject()];
     setProjects(localProjects);
     setActiveId(localProjects[0].id);
+    lastSyncedChatStateRef.current = localProjects[0].state;
     chat.setFullState(localProjects[0].state);
     setSelectedId(localProjects[0].state.messages[0]?.id ?? '');
     setVisibleCount(localProjects[0].state.messages.length);
@@ -2392,6 +2416,7 @@ export default function App() {
         const project = projects.find(item => item.id === route.projectId);
         if (project) {
           setActiveId(project.id);
+          lastSyncedChatStateRef.current = project.state;
           chat.setFullState(project.state);
           const requestedMessageId = new URLSearchParams(window.location.search).get('message');
           setSelectedId(project.state.messages.some(message => message.id === requestedMessageId) ? requestedMessageId! : project.state.messages[0]?.id ?? '');
@@ -2518,7 +2543,7 @@ export default function App() {
           </>
         )}
       </div> : <div className="workspace editor-workspace">
-        <div className="editor-head"><button className="back" onClick={() => navigate('projects')}><ArrowLeft size={15}/> Projects</button><div className="editor-title"><input aria-label="Project title" maxLength={120} value={title} onChange={event => setProjects(current => current.map(project => project.id === activeId ? { ...project, title: event.target.value } : project))}/><p>{firebaseSession ? (syncState === 'saving' ? 'Syncing to Firebase…' : syncState === 'error' ? 'Cloud sync needs attention · Local copy retained' : 'Synced to Firebase') : 'Saved locally'} · Fictional conversation simulation</p></div></div>
+        <div className="editor-head"><button className="back" onClick={() => navigate('projects')}><ArrowLeft size={15}/> Projects</button><div className="editor-title"><input aria-label="Project title" maxLength={120} value={title} onChange={event => { if (activeId) dirtyProjectIdsRef.current.add(activeId); setProjects(current => current.map(project => project.id === activeId ? touchProjectRevision({ ...project, title: event.target.value }) : project)); }}/><p>{firebaseSession ? (syncState === 'saving' ? 'Syncing to Firebase…' : syncState === 'error' ? 'Cloud sync needs attention · Local copy retained' : 'Synced to Firebase') : 'Saved locally'} · Fictional conversation simulation</p></div></div>
         <nav className="editor-tabs" aria-label="Editor sections" role="tablist">
           <button type="button" role="tab" aria-selected={editorTab === 'messages'} className={editorTab === 'messages' ? 'active' : ''} onClick={() => openEditorTab('messages')}><MessageCircle size={15}/> Messages</button>
           <button type="button" role="tab" aria-selected={editorTab === 'people'} className={editorTab === 'people' ? 'active' : ''} onClick={() => openEditorTab('people')}><Users size={15}/> People</button>

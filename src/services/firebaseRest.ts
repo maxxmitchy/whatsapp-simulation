@@ -28,6 +28,9 @@ export type CloudProject = {
   state: ChatState;
   exportSettings: import('../lib/exportProjectSettings').ExportProjectSettings;
   updatedAt: string;
+  createdAt?: string;
+  revision?: number;
+  origin?: import('../lib/projectLifecycle').ProjectOrigin;
 };
 
 type AuthResponse = {
@@ -181,12 +184,15 @@ export async function listCloudProjects(session: FirebaseSession): Promise<Cloud
       if (!parsed.success) return null;
       const id = document.name.split('/').pop();
       if (!id) return null;
+      const updatedAt = fields.updatedAt?.timestampValue ?? new Date().toISOString();
       return {
         id,
         title: fields.title?.stringValue ?? 'Untitled conversation',
         state: parsed.data as ChatState,
         exportSettings: await parseStoredExportSettings(fields.exportSettingsJson?.stringValue),
-        updatedAt: fields.updatedAt?.timestampValue ?? new Date().toISOString(),
+        updatedAt,
+        createdAt: fields.createdAt?.timestampValue ?? updatedAt,
+        origin: 'user',
       } as CloudProject;
     } catch {
       return null;
@@ -260,6 +266,9 @@ async function writeCloudProject(session: FirebaseSession, project: CloudProject
   const keys = [...assetKeys];
   await reconcileCloudAssetReferences(session, project.id, keys, 'prepare');
   const now = new Date().toISOString();
+  const createdAt = project.createdAt && Number.isFinite(Date.parse(project.createdAt))
+    ? project.createdAt
+    : now;
   const fields = {
     ownerUid: { stringValue: session.uid },
     title: { stringValue: project.title.slice(0, 120) },
@@ -267,6 +276,7 @@ async function writeCloudProject(session: FirebaseSession, project: CloudProject
     status: { stringValue: 'draft' },
     payloadJson: { stringValue: payloadJson },
     exportSettingsJson: { stringValue: exportSettingsJson },
+    createdAt: { timestampValue: createdAt },
     updatedAt: { timestampValue: now },
     lastOpenedAt: { timestampValue: now },
   };

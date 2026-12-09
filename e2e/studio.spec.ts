@@ -4180,3 +4180,52 @@ test('maintains canonical phone dimensions and identical PNG output proportions 
   expect(mobileBytes.readUInt32BE(20)).toBe(desktopOutSize.height);
 });
 
+test('never creates duplicate projects across reloads, dashboard/editor/Chrome navigation, or read-only opens', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: /My projects/ })).toBeVisible();
+
+  const readCounts = () => page.evaluate(() => {
+    const wa = JSON.parse(localStorage.getItem('conversation-studio.projects.local.v2') || '[]');
+    const chrome = JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') || '[]');
+    return {
+      waCount: Array.isArray(wa) ? wa.length : 0,
+      waFirstId: wa[0]?.id ?? '',
+      waFirstUpdatedAt: wa[0]?.updatedAt ?? '',
+      chromeCount: Array.isArray(chrome) ? chrome.length : 0,
+      chromeFirstId: chrome[0]?.id ?? '',
+      chromeFirstUpdatedAt: chrome[0]?.updatedAt ?? '',
+    };
+  });
+
+  // Initial fresh workspace seeds exactly 1 WhatsApp starter project and 0 Chrome projects.
+  await expect.poll(async () => (await readCounts()).waCount).toBe(1);
+  const initial = await readCounts();
+  expect(initial.waCount).toBe(1);
+
+  // Repeated reloads + switching between Overview, My projects, and Editor must NOT create duplicates or bump updatedAt on read-only open.
+  await page.reload();
+  await page.getByRole('button', { name: /My projects/ }).click();
+  await page.getByText('The London offer', { exact: true }).first().click();
+  await page.locator('.phone').first().waitFor({ state: 'visible' });
+  await page.waitForTimeout(300);
+  await page.reload();
+  await expect(page.locator('.phone').first()).toBeVisible();
+  const afterWaNav = await readCounts();
+  expect(afterWaNav.waCount).toBe(1);
+  expect(afterWaNav.waFirstId).toBe(initial.waFirstId);
+  expect(afterWaNav.waFirstUpdatedAt).toBe(initial.waFirstUpdatedAt);
+
+  // Navigate to Google Search studio -> seeds at most 1 Chrome starter, and repeated reloads keep it at 1 with unchanged updatedAt.
+  await page.goto('/?view=browser-editor');
+  await page.locator('.chrome-screen').first().waitFor({ state: 'visible' });
+  await expect.poll(async () => (await readCounts()).chromeCount).toBe(1);
+  const afterFirstChrome = await readCounts();
+  await page.reload();
+  await page.locator('.chrome-screen').first().waitFor({ state: 'visible' });
+  await page.waitForTimeout(300);
+  const afterSecondChrome = await readCounts();
+  expect(afterSecondChrome.chromeCount).toBe(1);
+  expect(afterSecondChrome.chromeFirstId).toBe(afterFirstChrome.chromeFirstId);
+  expect(afterSecondChrome.chromeFirstUpdatedAt).toBe(afterFirstChrome.chromeFirstUpdatedAt);
+  expect(afterSecondChrome.waCount).toBe(1);
+});

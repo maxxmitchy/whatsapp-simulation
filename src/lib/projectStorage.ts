@@ -1,5 +1,6 @@
 import type { ExportProjectSettings } from './exportProjectSettings';
 import type { ChatState } from '../types';
+import { compareProjectFreshness, type ProjectOrigin } from './projectLifecycle';
 
 export type ProjectRecord = {
   id: string;
@@ -7,6 +8,9 @@ export type ProjectRecord = {
   state: ChatState;
   exportSettings: ExportProjectSettings;
   updatedAt: string;
+  createdAt?: string;
+  revision?: number;
+  origin?: ProjectOrigin;
 };
 
 export const LOCAL_PROJECTS_KEY = 'conversation-studio.projects.local.v2';
@@ -22,7 +26,7 @@ function deduplicateProjects(records: readonly ProjectRecord[]): ProjectRecord[]
   const byId = new Map<string, ProjectRecord>();
   for (const project of records) {
     const current = byId.get(project.id);
-    if (!current || timestampValue(project) >= timestampValue(current)) {
+    if (!current || compareProjectFreshness(project, current) >= 0) {
       byId.set(project.id, project);
     }
   }

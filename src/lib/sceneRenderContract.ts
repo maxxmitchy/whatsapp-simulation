@@ -83,6 +83,101 @@ export function measureTextAdvancePx(
   return context.measureText(text).width;
 }
 
+function measureTextOpticalMetrics(
+  text: string,
+  font: string,
+): { ascent: number; descent: number } | null {
+  if (!text) return null;
+  const context = getMeasureContext();
+  if (!context) return null;
+  context.font = font;
+  const metrics = context.measureText(text);
+  const ascent = metrics.actualBoundingBoxAscent;
+  const descent = metrics.actualBoundingBoxDescent;
+  if (Number.isFinite(ascent) && Number.isFinite(descent) && ascent > 0) {
+    return { ascent, descent };
+  }
+  return null;
+}
+
+function createOpticallyCenteredSvgText(
+  doc: Document,
+  options: {
+    text: string;
+    width: number;
+    height: number;
+    font: string;
+    fontFamily: string;
+    fontSize: string;
+    fontWeight: string;
+    fontStyle: string;
+    letterSpacing: string;
+    color: string;
+    textAlign: string;
+  },
+): Element {
+  if (typeof doc.createElementNS !== 'function') {
+    const span = doc.createElement('span');
+    span.style.setProperty('display', 'block', 'important');
+    span.style.setProperty('width', '100%', 'important');
+    span.style.setProperty('font-family', options.fontFamily, 'important');
+    span.style.setProperty('font-size', options.fontSize, 'important');
+    span.style.setProperty('font-weight', options.fontWeight, 'important');
+    span.style.setProperty('font-style', options.fontStyle, 'important');
+    span.style.setProperty('letter-spacing', options.letterSpacing, 'important');
+    span.style.setProperty('line-height', '1', 'important');
+    span.style.setProperty('text-align', options.textAlign, 'important');
+    span.style.setProperty('color', options.color, 'important');
+    span.textContent = options.text;
+    return span;
+  }
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const safeWidth = Math.max(1, Math.ceil(options.width));
+  const safeHeight = Math.max(1, Math.ceil(options.height));
+  const svg = doc.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('xmlns', SVG_NS);
+  svg.setAttribute('width', String(safeWidth));
+  svg.setAttribute('height', String(safeHeight));
+  svg.setAttribute('viewBox', `0 0 ${safeWidth} ${safeHeight}`);
+  svg.style.setProperty('display', 'block', 'important');
+  svg.style.setProperty('width', `${safeWidth}px`, 'important');
+  svg.style.setProperty('height', `${safeHeight}px`, 'important');
+  svg.style.setProperty('overflow', 'visible', 'important');
+  svg.style.setProperty('flex-shrink', '0', 'important');
+
+  const textEl = doc.createElementNS(SVG_NS, 'text');
+  const align = options.textAlign;
+  const anchor = align === 'center' ? 'middle' : align === 'right' || align === 'end' ? 'end' : 'start';
+  const x = anchor === 'middle' ? safeWidth / 2 : anchor === 'end' ? safeWidth : 0;
+  textEl.setAttribute('x', String(x));
+  textEl.setAttribute('text-anchor', anchor);
+
+  const optical = measureTextOpticalMetrics(options.text, options.font);
+  if (optical) {
+    // Place the midpoint of the string's actual ink ascent and descent directly
+    // on the box's vertical centerline so Chromium's SVG rasterizer aligns text
+    // identically with adjacent Lucide SVG icons (bypassing html2canvas's
+    // legacy FontMetrics.baseline offset).
+    const baselineY = safeHeight / 2 + (optical.ascent - optical.descent) / 2;
+    textEl.setAttribute('y', baselineY.toFixed(2));
+  } else {
+    textEl.setAttribute('y', (safeHeight / 2).toFixed(2));
+    textEl.setAttribute('dominant-baseline', 'central');
+  }
+
+  textEl.setAttribute('fill', options.color);
+  textEl.style.fontFamily = options.fontFamily;
+  textEl.style.fontSize = options.fontSize;
+  textEl.style.fontWeight = options.fontWeight;
+  textEl.style.fontStyle = options.fontStyle;
+  if (options.letterSpacing && options.letterSpacing !== 'normal') {
+    textEl.style.letterSpacing = options.letterSpacing;
+  }
+  textEl.textContent = options.text;
+  svg.appendChild(textEl);
+  return svg;
+}
+
 export function truncateTextToWidth(
   text: string,
   availableWidth: number,
@@ -211,10 +306,26 @@ interface EllipsisMeasurement {
   font: string;
 }
 
+export interface SvgTextMirrorMeasurement {
+  path: number[];
+  text: string;
+  width: number;
+  height: number;
+  font: string;
+  fontFamily: string;
+  fontSize: string;
+  fontWeight: string;
+  fontStyle: string;
+  letterSpacing: string;
+  color: string;
+  textAlign: string;
+}
+
 export interface ExportSourceSnapshot {
   inputs: InputMeasurement[];
   scrollers: ScrollMeasurement[];
   ellipses: EllipsisMeasurement[];
+  svgTextMirrors?: SvgTextMirrorMeasurement[];
 }
 
 export interface NormalizeExportCloneOptions {
@@ -228,6 +339,7 @@ export interface NormalizeExportCloneOptions {
   freezeAnimations?: boolean;
   hideSelectors?: string[];
   ellipsisSelectors?: string[];
+  svgTextMirrorSelectors?: string[];
   stickyHeaderRules?: StickyHeaderRule[];
   snapshot?: ExportSourceSnapshot;
 }
@@ -281,6 +393,7 @@ export function collectExportSourceSnapshot(
   options: {
     stickyHeaderRules?: StickyHeaderRule[];
     ellipsisSelectors?: string[];
+    svgTextMirrorSelectors?: string[];
   } = {},
 ): ExportSourceSnapshot {
   const view = sourceRoot.ownerDocument.defaultView ?? window;
@@ -397,7 +510,48 @@ export function collectExportSourceSnapshot(
     });
   }
 
-  return { inputs, scrollers, ellipses };
+  const svgTextMirrors: SvgTextMirrorMeasurement[] = [];
+  for (const selector of options.svgTextMirrorSelectors ?? []) {
+    sourceRoot.querySelectorAll<HTMLElement>(selector).forEach(el => {
+      if (el.children.length > 0) return;
+      const text = (el.textContent ?? '').trim();
+      if (!text) return;
+      const path = getElementPath(sourceRoot, el);
+      if (!path) return;
+      const style = view.getComputedStyle(el);
+      const fontSize = style.fontSize || '12px';
+      const fontWeight = style.fontWeight || '500';
+      const fontStyle = style.fontStyle || 'normal';
+      const fontFamily = style.fontFamily || 'Arial, Helvetica, sans-serif';
+      const font = style.font && style.font.trim().length > 0
+        ? style.font
+        : `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`;
+      const width = Math.max(
+        el.offsetWidth || Math.ceil(el.getBoundingClientRect().width),
+        Math.ceil(measureTextAdvancePx(text, font)) + 2,
+      );
+      const height = Math.max(
+        18,
+        el.offsetHeight || Math.ceil(el.getBoundingClientRect().height),
+      );
+      svgTextMirrors.push({
+        path,
+        text,
+        width,
+        height,
+        font,
+        fontFamily,
+        fontSize,
+        fontWeight,
+        fontStyle,
+        letterSpacing: style.letterSpacing || 'normal',
+        color: style.color || (el.closest('.dark') ? '#e8eaed' : '#202124'),
+        textAlign: style.textAlign || 'left',
+      });
+    });
+  }
+
+  return { inputs, scrollers, ellipses, svgTextMirrors };
 }
 
 export function normalizeExportCloneDOM({
@@ -411,10 +565,15 @@ export function normalizeExportCloneDOM({
   freezeAnimations = true,
   hideSelectors = [],
   ellipsisSelectors = [],
+  svgTextMirrorSelectors = [],
   stickyHeaderRules = [],
   snapshot,
 }: NormalizeExportCloneOptions): void {
-  const resolvedSnapshot = snapshot ?? collectExportSourceSnapshot(sourceRoot, { stickyHeaderRules, ellipsisSelectors });
+  const resolvedSnapshot = snapshot ?? collectExportSourceSnapshot(sourceRoot, {
+    stickyHeaderRules,
+    ellipsisSelectors,
+    svgTextMirrorSelectors,
+  });
 
   // Resolve DOM node paths before mutating or removing any elements so indices stay 1:1.
   const resolvedInputs = resolvedSnapshot.inputs
@@ -432,6 +591,10 @@ export function normalizeExportCloneDOM({
   const resolvedEllipses = resolvedSnapshot.ellipses
     .map(item => ({ item, cloneEl: resolveElementPath<HTMLElement>(cloneRoot, item.path) }))
     .filter((entry): entry is { item: EllipsisMeasurement; cloneEl: HTMLElement } => Boolean(entry.cloneEl));
+
+  const resolvedSvgTextMirrors = (resolvedSnapshot.svgTextMirrors ?? [])
+    .map(item => ({ item, cloneEl: resolveElementPath<HTMLElement>(cloneRoot, item.path) }))
+    .filter((entry): entry is { item: SvgTextMirrorMeasurement; cloneEl: HTMLElement } => Boolean(entry.cloneEl));
 
   // Unscale DeviceViewportFrame wrapper and expose host when present.
   const host = cloneRoot.closest<HTMLElement>('[data-export-capture-host]');
@@ -537,24 +700,43 @@ export function normalizeExportCloneDOM({
     mirror.style.setProperty('overflow', 'visible', 'important');
     mirror.style.setProperty('white-space', 'nowrap', 'important');
 
-    const span = clonedDocument.createElement('span');
-    span.style.setProperty('display', 'block', 'important');
-    span.style.setProperty('width', '100%', 'important');
-    span.style.setProperty('min-width', '0', 'important');
-    span.style.setProperty('overflow', 'visible', 'important');
-    span.style.setProperty('white-space', 'nowrap', 'important');
-    span.style.setProperty('font-family', item.fontFamily, 'important');
-    span.style.setProperty('font-size', item.fontSize, 'important');
-    span.style.setProperty('font-weight', item.fontWeight, 'important');
-    span.style.setProperty('font-style', item.fontStyle, 'important');
-    span.style.setProperty('letter-spacing', item.letterSpacing, 'important');
-    span.style.setProperty('line-height', '1.15', 'important');
-    span.style.setProperty('text-align', item.textAlign, 'important');
-    span.style.setProperty('color', isPlaceholder ? item.placeholderColor : item.color, 'important');
-    span.textContent = displayText;
+    const mirrorHeight = Math.max(20, item.clientHeight);
+    const svgHeight = Math.max(18, mirrorHeight - item.paddingTop - item.paddingBottom);
+    const svgWidth = Math.max(
+      1,
+      contentWidth > 0 ? contentWidth : Math.ceil(measureTextAdvancePx(displayText, item.font)) + 4,
+    );
+    const svgText = createOpticallyCenteredSvgText(clonedDocument, {
+      text: displayText,
+      width: svgWidth,
+      height: svgHeight,
+      font: item.font,
+      fontFamily: item.fontFamily,
+      fontSize: item.fontSize,
+      fontWeight: item.fontWeight,
+      fontStyle: item.fontStyle,
+      letterSpacing: item.letterSpacing,
+      color: isPlaceholder ? item.placeholderColor : item.color,
+      textAlign: item.textAlign,
+    });
 
-    mirror.appendChild(span);
+    mirror.appendChild(svgText);
     cloneInput.replaceWith(mirror);
+  }
+
+  // Materialize single-line icon-aligned labels via optically centered SVG text
+  // inside the export clone so labels share the exact vertical ink centerline
+  // of flanking Lucide icons without html2canvas FontMetrics baseline drift.
+  for (const { item, cloneEl } of resolvedSvgTextMirrors) {
+    if (!cloneEl.isConnected) continue;
+    cloneEl.textContent = '';
+    cloneEl.style.setProperty('display', 'inline-flex', 'important');
+    cloneEl.style.setProperty('align-items', 'center', 'important');
+    cloneEl.style.setProperty('justify-content', 'center', 'important');
+    cloneEl.style.setProperty('height', `${item.height}px`, 'important');
+    cloneEl.style.setProperty('min-height', `${item.height}px`, 'important');
+    cloneEl.style.setProperty('line-height', '1', 'important');
+    cloneEl.appendChild(createOpticallyCenteredSvgText(clonedDocument, item));
   }
 
   // Materialize ellipsis truncation cleanly for leaf text nodes.

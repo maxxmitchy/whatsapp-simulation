@@ -186,4 +186,7 @@ export const ProjectRecordSchema = z.object({
   state: ChatStateSchema,
   exportSettings: exportProjectSettingsSchema.catch(DEFAULT_EXPORT_PROJECT_SETTINGS),
   updatedAt: z.string().min(1).max(40),
+  createdAt: z.string().min(1).max(40).optional(),
+  revision: z.number().int().min(0).max(1_000_000).optional(),
+  origin: z.enum(['starter', 'user', 'imported', 'duplicated']).optional(),
 });

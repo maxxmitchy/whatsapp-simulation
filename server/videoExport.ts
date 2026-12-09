@@ -25,7 +25,12 @@ export function normalizeMp4Bitrate(value: unknown): Mp4BitrateMbps | null {
   return parsed === 8 || parsed === 12 || parsed === 20 || parsed === 30 ? parsed : null;
 }
 
-export function buildFfmpegMp4Args(inputPath: string, outputPath: string, bitrateMbps: Mp4BitrateMbps): string[] {
+export function buildFfmpegMp4Args(
+  inputPath: string,
+  outputPath: string,
+  bitrateMbps: Mp4BitrateMbps,
+  options: { useLegacyVsync?: boolean } = {},
+): string[] {
   return [
     '-hide_banner',
     '-loglevel', 'error',
@@ -53,7 +58,7 @@ export function buildFfmpegMp4Args(inputPath: string, outputPath: string, bitrat
     // timestamp time base; do not duplicate every low-rate source frame to
     // force 30 FPS. This materially reduces 4K conversion CPU and memory.
     '-vf', 'settb=1/30,setpts=PTS',
-    '-fps_mode', 'passthrough',
+    options.useLegacyVsync ? '-vsync' : '-fps_mode', 'passthrough',
     // CRF preserves fine UI text and edges; the selected bitrate is a hard
     // rate-control ceiling rather than a low average target.
     '-maxrate', bitrateMbps + 'M',
@@ -67,6 +72,40 @@ export function buildFfmpegMp4Args(inputPath: string, outputPath: string, bitrat
     '-max_muxing_queue_size', '1024',
     outputPath,
   ];
+}
+
+const ffmpegLegacyVsyncCache = new Map<string, boolean>();
+
+async function shouldUseLegacyVsync(binary: string): Promise<boolean> {
+  const cached = ffmpegLegacyVsyncCache.get(binary);
+  if (cached !== undefined) return cached;
+  const legacy = await new Promise<boolean>(resolve => {
+    const child = spawn(binary, ['-version'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    const timeout = setTimeout(() => {
+      child.kill('SIGKILL');
+      resolve(false);
+    }, 3_000);
+    child.stdout?.on('data', chunk => { stdout += String(chunk); });
+    child.once('error', () => {
+      clearTimeout(timeout);
+      resolve(false);
+    });
+    child.once('close', () => {
+      clearTimeout(timeout);
+      const match = stdout.match(/ffmpeg version\s+(?:n)?(\d+)\.(\d+)/i);
+      if (!match) {
+        resolve(false);
+        return;
+      }
+      const major = Number.parseInt(match[1], 10);
+      const minor = Number.parseInt(match[2], 10);
+      // -fps_mode was introduced in FFmpeg 5.1; older builds require -vsync.
+      resolve(major < 5 || (major === 5 && minor < 1));
+    });
+  });
+  ffmpegLegacyVsyncCache.set(binary, legacy);
+  return legacy;
 }
 
 type FfprobeStream = { codec_name?: string; codec_type?: string; width?: number; height?: number };
@@ -160,9 +199,11 @@ export async function transcodeWebmToMp4(
 
   try {
     await writeFile(inputPath, input);
+    const binary = options.binary ?? process.env.FFMPEG_PATH ?? 'ffmpeg';
+    const useLegacyVsync = await shouldUseLegacyVsync(binary);
     await runFfmpeg(
-      options.binary ?? process.env.FFMPEG_PATH ?? 'ffmpeg',
-      buildFfmpegMp4Args(inputPath, outputPath, bitrateMbps),
+      binary,
+      buildFfmpegMp4Args(inputPath, outputPath, bitrateMbps, { useLegacyVsync }),
       options.timeoutMs ?? 15 * 60_000,
     );
     const outputStat = await stat(outputPath);

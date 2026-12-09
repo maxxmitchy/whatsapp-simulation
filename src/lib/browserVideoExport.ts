@@ -72,15 +72,24 @@ export function getBrowserVideoDurationMs(scenes: readonly BrowserVideoSceneDura
   }, 0);
 }
 
-/** Pick the best browser-native WebM codec without assuming VP9 support. */
+/** Pick the best browser-native WebM codec for real-time MediaRecorder throughput. */
 export function getSupportedBrowserVideoMimeType(
   isTypeSupported: (mimeType: string) => boolean,
+  includeAudio = false,
 ): string {
-  const candidates = [
-    'video/webm;codecs=vp9',
-    'video/webm;codecs=vp8',
-    'video/webm',
-  ];
+  const candidates = includeAudio
+    ? [
+        'video/webm;codecs=vp8,opus',
+        'video/webm;codecs=vp9,opus',
+        'video/webm;codecs=vp8',
+        'video/webm;codecs=vp9',
+        'video/webm',
+      ]
+    : [
+        'video/webm;codecs=vp8',
+        'video/webm;codecs=vp9',
+        'video/webm',
+      ];
 
   return candidates.find(candidate => {
     try {

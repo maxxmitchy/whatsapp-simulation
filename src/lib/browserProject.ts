@@ -259,6 +259,9 @@ export const BrowserProjectSchema = z.object({
   version: z.literal(1),
   title: z.string().trim().min(1).max(120),
   updatedAt: z.string().min(1).max(40),
+  createdAt: z.string().min(1).max(40).optional(),
+  revision: z.number().int().min(0).max(1_000_000).optional(),
+  origin: z.enum(['starter', 'user', 'imported', 'duplicated']).optional(),
   exportSettings: exportProjectSettingsSchema.catch(DEFAULT_BROWSER_EXPORT_PROJECT_SETTINGS),
   config: z.object({
     browser: z.literal('chrome').default('chrome'),
@@ -347,13 +350,21 @@ export function createChromeMenuSequence(
 
 export const BROWSER_PROJECTS_KEY = 'conversation-studio.browser-projects.v1';
 
-export function createDefaultBrowserProject(id: string, now = new Date()): BrowserProject {
+export function createDefaultBrowserProject(
+  id: string,
+  now = new Date(),
+  origin: 'starter' | 'user' = 'user',
+): BrowserProject {
+  const iso = now.toISOString();
   return {
     id,
     type: 'browser',
     version: 1,
     title: 'Untitled Google Search simulation',
-    updatedAt: now.toISOString(),
+    updatedAt: iso,
+    createdAt: iso,
+    revision: origin === 'starter' ? 0 : 1,
+    origin,
     exportSettings: DEFAULT_BROWSER_EXPORT_PROJECT_SETTINGS,
     config: { browser: 'chrome', device: 'mobile', previewSize: DEFAULT_MOBILE_PREVIEW_SIZE, theme: 'light', accountInitial: 'C', showDiscover: true, showDeviceFrame: true, searchSuggestions: [], tabs: [{ id: 'tab-new-tab', sceneId: 'scene-new-tab', title: 'New Tab', incognito: false }], tabGroups: [], activeTabId: 'tab-new-tab' },
     scenes: [{
@@ -402,6 +413,21 @@ export function parseBrowserProjects(raw: string | null): { projects: BrowserPro
 }
 
 
+export function isUntouchedDefaultBrowserProject(project: BrowserProject): boolean {
+  if (project.origin === 'starter' && (project.revision ?? 0) === 0) return true;
+  if (project.origin && project.origin !== 'starter') return false;
+  if (project.title !== 'Untitled Google Search simulation') return false;
+  if (project.scenes.length !== 1) return false;
+  const onlyScene = project.scenes[0];
+  return (
+    onlyScene.id === 'scene-new-tab' &&
+    onlyScene.type === 'new-tab' &&
+    onlyScene.title === 'Chrome New Tab' &&
+    onlyScene.actions.length === 0 &&
+    project.config.searchSuggestions.length === 0
+  );
+}
+
 export function mergeBrowserProjects(
   localProjects: readonly BrowserProject[],
   cloudProjects: readonly BrowserProject[],
@@ -410,6 +436,9 @@ export function mergeBrowserProjects(
   for (const project of cloudProjects) merged.set(project.id, project);
   for (const localProject of localProjects) {
     const cloudProject = merged.get(localProject.id);
+    if (!cloudProject && cloudProjects.length > 0 && isUntouchedDefaultBrowserProject(localProject)) {
+      continue;
+    }
     if (!cloudProject || Date.parse(localProject.updatedAt) > Date.parse(cloudProject.updatedAt)) {
       merged.set(localProject.id, localProject);
     }
@@ -417,6 +446,7 @@ export function mergeBrowserProjects(
   const projects = [...merged.values()].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
   const pending = projects.filter(project => {
     const cloudProject = cloudProjects.find(candidate => candidate.id === project.id);
+    if (!cloudProject && isUntouchedDefaultBrowserProject(project)) return false;
     return !cloudProject || Date.parse(project.updatedAt) > Date.parse(cloudProject.updatedAt);
   });
   return { projects, pending };

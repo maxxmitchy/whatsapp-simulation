@@ -3839,11 +3839,9 @@
    editor and in the standalone Chromium export surface. */
 .chrome-mode-pills > button > .chrome-mode-action-label {
   box-sizing: border-box;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  height: 18px;
-  min-height: 18px;
-  line-height: 18px;
+  line-height: 1;
 }
 
 
