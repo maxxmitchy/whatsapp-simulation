@@ -4032,8 +4032,12 @@
   gap: 4px;
 }
 .browser-studio-render-surface .chrome-tab-overview-primary-actions {
+  position: static;
+  inset: auto;
   grid-column: 1;
   grid-row: 1;
+  align-self: center;
+  transform: none;
   display: flex;
   align-items: center;
   justify-self: start;
@@ -4123,10 +4127,12 @@
 }
 .browser-studio-render-surface .chrome-tab-overview-menu {
   position: static;
+  inset: auto;
   grid-column: 3;
   grid-row: 1;
   justify-self: end;
   align-self: center;
+  transform: none;
   flex: 0 0 30px;
   width: 30px;
   min-width: 30px;
