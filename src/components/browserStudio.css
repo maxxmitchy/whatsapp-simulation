@@ -3989,9 +3989,9 @@
   gap: 5px;
   width: 100%;
   min-width: 0;
-  min-height: 13px;
+  min-height: 18px;
   margin: 0;
-  padding: 0 0 3px;
+  padding: 0 0 4px;
   overflow: visible;
   border-bottom: 1px solid #eff1ef;
 }
@@ -4013,10 +4013,10 @@
   margin: 0;
   padding: 0;
   font-size: 7px;
-  line-height: 1.25;
+  line-height: 1.5;
   font-weight: 400;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: visible;
+  text-overflow: clip;
   white-space: nowrap;
 }
 .browser-studio-render-surface .chrome-tab-overview-toolbar {
@@ -4040,9 +4040,11 @@
   width: 100%;
   max-width: 100%;
   min-width: 0;
+  height: 44px;
+  min-height: 44px;
   margin: 0;
   gap: 4px;
-  overflow: hidden;
+  overflow: visible;
 }
 .browser-studio-render-surface .chrome-tab-overview-new {
   align-self: center;
