@@ -48,6 +48,23 @@ function applyChromeExportPageBackground(clonedDocument: Document): void {
   });
 }
 
+/**
+ * Prepare html2canvas's isolated DOM clone with the same export-only surface
+ * styles used by the dedicated Chromium renderer. Never add this class to the
+ * live editor DOM: all changes remain inside html2canvas's cloned document.
+ */
+function prepareBrowserExportClone(clonedDocument: Document): void {
+  const renderSurface = clonedDocument.querySelector<HTMLElement>('.browser-studio');
+  if (!renderSurface) {
+    throw new Error('The browser export render surface is missing from the cloned document.');
+  }
+
+  renderSurface.classList.add('browser-studio-render-surface');
+  applyChromeExportPageBackground(clonedDocument);
+  applyChromeExportControlAlignment(clonedDocument);
+  applyChromeTabOverviewExportAlignment(clonedDocument);
+}
+
 /** Normalise compact Chrome controls only in html2canvas's export clone. */
 function applyChromeExportControlAlignment(doc: Document): void {
   // Use the same CSS Grid centring primitive that correctly centres the
@@ -2534,9 +2551,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           // transformed subtree as a blank page. Remove it in the cloned capture
           // document and restore the native viewport dimensions before rasterizing.
           onclone: clonedDocument => {
-            applyChromeExportPageBackground(clonedDocument);
-            applyChromeExportControlAlignment(clonedDocument);
-            applyChromeTabOverviewExportAlignment(clonedDocument);
+
+            prepareBrowserExportClone(clonedDocument);
             const clonedTarget = clonedDocument.querySelector<HTMLElement>('[data-export-capture-target="true"]');
             const clonedScreen = clonedDocument.querySelector<HTMLElement>('[data-export-capture-screen="true"]');
             const stage = clonedTarget?.closest<HTMLElement>('[data-preview-size]');
@@ -2753,9 +2769,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         // capture only a fragment. Remove it in the cloned document exactly as
         // the dedicated Chromium video capture does.
         onclone: clonedDocument => {
-          applyChromeExportPageBackground(clonedDocument);
-            applyChromeExportControlAlignment(clonedDocument);
-            applyChromeTabOverviewExportAlignment(clonedDocument);
+
+            prepareBrowserExportClone(clonedDocument);
           const clonedTarget = clonedDocument.querySelector<HTMLElement>('[data-export-capture-target="true"]');
           const clonedScreen = clonedDocument.querySelector<HTMLElement>('[data-export-capture-screen="true"]');
           const stage = clonedTarget?.closest<HTMLElement>('[data-preview-size]');
