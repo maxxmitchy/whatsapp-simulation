@@ -4278,6 +4278,8 @@
 }
 
 .browser-studio-render-surface .chrome-tab-overview-new > svg {
+  position: relative;
+  top: -2px;
   display: block;
   margin: 0;
 }
