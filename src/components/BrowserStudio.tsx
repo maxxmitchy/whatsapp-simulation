@@ -3108,7 +3108,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                       const activeGroupId = project.config.tabs.find(item => item.id === project.config.activeTabId)?.groupId;
                       createBrowserTab('new-tab', activeGroupId);
                     }}><Plus size={29}/></button>
-                    <button type="button" className="chrome-tab-overview-create-group" onClick={createTabGroup}><Plus size={15}/> New group</button>
+                    <button type="button" className="chrome-tab-overview-create-group" onClick={createTabGroup}><Plus size={15}/><span>New group</span></button>
                   </div>
                   <div className="chrome-tab-overview-view-toggle" role="group" aria-label="Tab layout">
                     <button type="button" aria-label="Grid view" aria-pressed={tabOverviewLayout === 'grid'} className={tabOverviewLayout === 'grid' ? 'active' : ''} onClick={() => setTabOverviewLayout('grid')}><Grid2X2 size={23}/></button>
