@@ -4230,6 +4230,19 @@
   }
 }
 
+/* Export-only optical alignment: Chromium rasterises the text glyphs below
+   the geometric centre of their control boxes. Lift the glyph-bearing elements
+   slightly so their visible ink centres align with the adjacent SVG icons. */
+.browser-studio-render-surface .chrome-search-pill > input {
+  position: relative;
+  top: -2px;
+}
+
+.browser-studio-render-surface .chrome-mode-action-label {
+  position: relative;
+  top: -4px;
+}
+
 /* Tab Overview export alignment overrides — scoped to the export render surface only. */
 
 /* Toolbar & top controls */
