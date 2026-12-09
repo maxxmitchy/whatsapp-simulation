@@ -1,3 +1,4 @@
+import { DEFAULT_EXPORT_PROJECT_SETTINGS } from './exportProjectDefaults';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ChatState } from '../types';
@@ -18,7 +19,7 @@ const state: ChatState = {
 };
 
 const project = (id: string, updatedAt: string, title = id) => ({
-  id, title, state, updatedAt,
+  id, title, state, exportSettings: DEFAULT_EXPORT_PROJECT_SETTINGS, updatedAt,
 });
 
 test('uses separate local and account-specific project storage keys', () => {
@@ -26,8 +27,8 @@ test('uses separate local and account-specific project storage keys', () => {
   assert.notEqual(accountProjectsKey('user-a'), accountProjectsKey('user-b'));
 });
 
-test('parses valid persisted projects and skips damaged records', () => {
-  const parsed = parseProjectRecords(JSON.stringify([
+test('parses valid persisted projects and skips damaged records', async () => {
+  const parsed = await parseProjectRecords(JSON.stringify([
     project('valid', '2026-12-03T12:00:00.000Z'),
     { id: 'broken', title: 'Broken', state: {}, updatedAt: 'today' },
   ]));
@@ -48,8 +49,8 @@ test('merges local and account projects without allowing stale copies to overwri
 });
 
 
-test('deduplicates repeated project IDs and prefers the newest valid revision', () => {
-  const parsed = parseProjectRecords(JSON.stringify([
+test('deduplicates repeated project IDs and prefers the newest valid revision', async () => {
+  const parsed = await parseProjectRecords(JSON.stringify([
     project('same', '2026-12-03T12:00:00.000Z', 'Older copy'),
     project('same', '2026-12-03T14:00:00.000Z', 'Newest copy'),
   ]));

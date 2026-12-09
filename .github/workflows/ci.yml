@@ -2,20 +2,20 @@ name: Web application CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, chore/cloud-run-api-origin]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: web-application-ci-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: false
+  group: web-application-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   validate:
     name: Typecheck and production build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Checkout

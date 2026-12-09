@@ -1,3 +1,5 @@
+import { exportProjectSettingsSchema, DEFAULT_EXPORT_PROJECT_SETTINGS } from './exportProjectSettings';
+import { MOBILE_PREVIEW_SIZE_IDS } from './deviceProfiles';
 import { z } from 'zod';
 
 const personSchema = z.object({
@@ -119,6 +121,7 @@ export const ChatStateSchema = z.object({
     backgroundVideoCaption: z.string().max(160).optional(),
     backgroundVideoUsername: z.string().max(40).optional(),
     platform: z.enum(['whatsapp', 'instagram', 'imessage']),
+    previewSize: z.enum(MOBILE_PREVIEW_SIZE_IDS).default('standard'),
     wpm: z.number().finite().min(20).max(1000).optional(),
     speedMultiplier: z.number().finite().min(0.1).max(5).optional(),
     soundEnabled: z.boolean().optional(),
@@ -181,5 +184,6 @@ export const ProjectRecordSchema = z.object({
   id: z.string().min(1).max(128),
   title: z.string().max(120),
   state: ChatStateSchema,
+  exportSettings: exportProjectSettingsSchema.catch(DEFAULT_EXPORT_PROJECT_SETTINGS),
   updatedAt: z.string().min(1).max(40),
 });

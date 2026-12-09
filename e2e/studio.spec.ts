@@ -1,4 +1,359 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+
+test('keeps Chrome search history and autocomplete fields visible below the toolbar', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
+
+  await page.getByRole('button', { name: 'search entry', exact: true }).click();
+  const historySearchBar = page.locator('.chrome-search-entry-bar');
+  await expect(historySearchBar).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Search Google or type URL' })).toBeVisible();
+  await expect.poll(() => historySearchBar.evaluate(element => {
+    const toolbar = element.closest('.chrome-screen')?.querySelector('.chrome-topbar');
+    return toolbar ? element.getBoundingClientRect().top >= toolbar.getBoundingClientRect().bottom - 1 : false;
+  })).toBe(true);
+  const historySurfaceMetrics = await historySearchBar.evaluate(element => {
+    const screen = element.closest('.chrome-screen') as HTMLElement;
+    const buttons = Array.from(element.querySelectorAll(':scope > button')) as HTMLElement[];
+    const input = element.querySelector('input') as HTMLInputElement;
+    const rect = (node: HTMLElement) => node.getBoundingClientRect();
+    const first = rect(buttons[0]);
+    const last = rect(buttons[buttons.length - 1]);
+    const field = rect(input);
+    return {
+      background: getComputedStyle(element.closest('.chrome-search-entry') as HTMLElement).backgroundColor,
+      firstCenterY: first.top + first.height / 2,
+      inputCenterY: field.top + field.height / 2,
+      lastCenterY: last.top + last.height / 2,
+      firstWidth: first.width,
+      lastWidth: last.width,
+      screenBackground: getComputedStyle(screen).backgroundColor,
+    };
+  });
+  expect(historySurfaceMetrics.background).toBe('rgb(229, 228, 236)');
+  expect(historySurfaceMetrics.firstWidth).toBe(24);
+  expect(historySurfaceMetrics.lastWidth).toBe(24);
+  expect(Math.abs(historySurfaceMetrics.firstCenterY - historySurfaceMetrics.inputCenterY)).toBeLessThan(1);
+  expect(Math.abs(historySurfaceMetrics.lastCenterY - historySurfaceMetrics.inputCenterY)).toBeLessThan(1);
+
+  await page.getByRole('button', { name: 'Scenes', exact: true }).click();
+  await page.getByRole('button', { name: 'live search autocomplete', exact: true }).click();
+  const autocompleteSearchBar = page.locator('.chrome-search-entry-bar');
+  await expect(autocompleteSearchBar).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Search Google or type URL' })).toBeVisible();
+  await expect.poll(() => autocompleteSearchBar.evaluate(element => {
+    const toolbar = element.closest('.chrome-screen')?.querySelector('.chrome-topbar');
+    return toolbar ? element.getBoundingClientRect().top >= toolbar.getBoundingClientRect().bottom - 1 : false;
+  })).toBe(true);
+});
+
+
+
+
+test('centres the rendered Chrome avatar, tab, shortcut and action-button glyphs', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
+
+  const measureSvgGlyph = async (selector: string, value?: string, index = 0) => {
+    const svg = page.locator(selector).nth(index);
+    await expect(svg).toBeVisible();
+    if (value !== undefined) {
+      await svg.locator('text').evaluate((node, text) => { node.textContent = text; }, value);
+    }
+    return svg.evaluate(element => {
+      const svgElement = element as SVGSVGElement;
+      const textElement = svgElement.querySelector('text') as SVGTextContentElement | null;
+      if (!textElement) throw new Error('SVG glyph text was not found.');
+      const glyph = textElement.getBBox();
+      const viewBox = svgElement.viewBox.baseVal;
+      return {
+        horizontalOffset: Math.abs(glyph.x + glyph.width / 2 - (viewBox.x + viewBox.width / 2)),
+        verticalOffset: Math.abs(glyph.y + glyph.height / 2 - (viewBox.y + viewBox.height / 2)),
+      };
+    });
+  };
+
+  const avatarSvg = page.locator('.chrome-account-initial-svg').first();
+  const originalInitial = await avatarSvg.locator('text').textContent();
+  for (const initial of ['C', 'M', 'W']) {
+    const metrics = await measureSvgGlyph('.chrome-account-initial-svg', initial);
+    expect(metrics.horizontalOffset).toBeLessThan(0.8);
+    expect(metrics.verticalOffset).toBeLessThan(0.8);
+  }
+  await avatarSvg.locator('text').evaluate((node, text) => { node.textContent = text; }, originalInitial ?? 'C');
+
+  const counterSvg = page.locator('.chrome-tab-count-svg').first();
+  const originalCount = await counterSvg.locator('text').textContent();
+  for (const count of ['1', '2', '9', '12']) {
+    const metrics = await measureSvgGlyph('.chrome-tab-count-svg', count);
+    expect(metrics.horizontalOffset).toBeLessThan(0.8);
+    expect(metrics.verticalOffset).toBeLessThan(0.8);
+  }
+  await counterSvg.locator('text').evaluate((node, text) => { node.textContent = text; }, originalCount ?? '2');
+
+  const shortcutGlyphs = page.locator('.chrome-shortcut-letter-icon');
+  await expect(shortcutGlyphs).toHaveCount(3);
+  for (const [index, letter] of ['Y', 'M', 'G'].entries()) {
+    const metrics = await measureSvgGlyph('.chrome-shortcut-letter-icon', letter, index);
+    expect(metrics.horizontalOffset).toBeLessThan(0.8);
+    expect(metrics.verticalOffset).toBeLessThan(0.8);
+  }
+
+  const shortcutIconBoxes = await page.locator('.chrome-shortcut-grid .chrome-shortcut-icon').evaluateAll(elements =>
+    elements.map(element => {
+      const rect = element.getBoundingClientRect();
+      return { width: rect.width, height: rect.height, centerY: rect.top + rect.height / 2 };
+    }),
+  );
+  expect(shortcutIconBoxes).toHaveLength(4);
+  for (const box of shortcutIconBoxes) {
+    expect(box.width).toBe(44);
+    expect(box.height).toBe(44);
+    expect(Math.abs(box.centerY - shortcutIconBoxes[0].centerY)).toBeLessThan(0.5);
+  }
+
+  const pillMetrics = await page.locator('.chrome-mode-pills > button').evaluateAll(buttons =>
+    buttons.map(button => {
+      const buttonRect = button.getBoundingClientRect();
+      const iconRect = button.querySelector('.chrome-mode-action-icon')!.getBoundingClientRect();
+      const labelRect = button.querySelector('.chrome-mode-action-label')!.getBoundingClientRect();
+      const groupTop = Math.min(iconRect.top, labelRect.top);
+      const groupBottom = Math.max(iconRect.bottom, labelRect.bottom);
+      return {
+        width: buttonRect.width,
+        height: buttonRect.height,
+        groupCenterX: (iconRect.left + labelRect.right) / 2,
+        buttonCenterX: buttonRect.left + buttonRect.width / 2,
+        groupCenterY: (groupTop + groupBottom) / 2,
+        buttonCenterY: buttonRect.top + buttonRect.height / 2,
+        iconCenterY: iconRect.top + iconRect.height / 2,
+        labelCenterY: labelRect.top + labelRect.height / 2,
+        iconLabelGap: labelRect.left - iconRect.right,
+      };
+    }),
+  );
+  expect(pillMetrics).toHaveLength(2);
+  expect(Math.abs(pillMetrics[0].width - pillMetrics[1].width)).toBeLessThan(0.5);
+  expect(pillMetrics[0].height).toBe(56);
+  expect(pillMetrics[1].height).toBe(56);
+  for (const pill of pillMetrics) {
+    expect(Math.abs(pill.groupCenterX - pill.buttonCenterX)).toBeLessThan(0.75);
+    expect(Math.abs(pill.groupCenterY - pill.buttonCenterY)).toBeLessThan(0.75);
+    expect(Math.abs(pill.iconCenterY - pill.labelCenterY)).toBeLessThan(0.5);
+    expect(pill.iconLabelGap).toBe(8);
+  }
+});
+
+
+test('keeps Chrome new-tab search text and shortcut labels vertically aligned', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
+
+  const searchInput = page.getByRole('textbox', { name: 'Search Google or type URL' });
+  await expect(searchInput).toBeVisible();
+  const searchMetrics = await searchInput.evaluate(input => {
+    const pill = input.closest('.chrome-search-pill');
+    if (!pill) throw new Error('Chrome search pill was not found.');
+    const inputRect = input.getBoundingClientRect();
+    const pillRect = pill.getBoundingClientRect();
+    const styles = window.getComputedStyle(input);
+    return {
+      inputHeight: inputRect.height,
+      pillHeight: pillRect.height,
+      centerDifference: Math.abs(
+        (inputRect.top + inputRect.height / 2) - (pillRect.top + pillRect.height / 2),
+      ),
+      lineHeight: styles.lineHeight,
+      fontSize: styles.fontSize,
+    };
+  });
+  expect(searchMetrics.inputHeight).toBeGreaterThanOrEqual(24);
+  expect(searchMetrics.pillHeight).toBeGreaterThan(45);
+  expect(searchMetrics.centerDifference).toBeLessThan(3);
+  expect(searchMetrics.lineHeight).toBe('24px');
+  expect(Number.parseFloat(searchMetrics.fontSize)).toBe(16);
+
+  const searchControlMetrics = await searchInput.evaluate(input => {
+    const pill = input.closest('.chrome-search-pill') as HTMLElement | null;
+    const searchButton = pill?.querySelector('.chrome-search-icon') as HTMLElement | null;
+    const lensButton = pill?.querySelector('.chrome-lens-button') as HTMLElement | null;
+    const modePills = pill?.nextElementSibling as HTMLElement | null;
+    if (!pill || !searchButton || !lensButton || !modePills) {
+      throw new Error('The New Tab search controls are incomplete.');
+    }
+    const rect = (element: Element) => element.getBoundingClientRect();
+    const pillRect = rect(pill);
+    const searchRect = rect(searchButton);
+    const inputRect = rect(input);
+    const lensRect = rect(lensButton);
+    const modeRect = rect(modePills);
+    const modeButtons = Array.from(modePills.querySelectorAll('button'));
+    const buttonRects = modeButtons.map(rect);
+    const inputStyle = getComputedStyle(input);
+    const modeStyle = getComputedStyle(modeButtons[0]);
+    const pillStyle = getComputedStyle(pill);
+    return {
+      pill: {
+        width: pillRect.width,
+        height: pillRect.height,
+        centerY: pillRect.top + pillRect.height / 2,
+      },
+      search: { width: searchRect.width, height: searchRect.height, centerY: searchRect.top + searchRect.height / 2 },
+      input: {
+        width: inputRect.width,
+        height: inputRect.height,
+        centerY: inputRect.top + inputRect.height / 2,
+        leftGap: inputRect.left - searchRect.right,
+        rightGap: lensRect.left - inputRect.right,
+        flexGrow: inputStyle.flexGrow,
+        minWidth: inputStyle.minWidth,
+        fontSize: inputStyle.fontSize,
+        lineHeight: inputStyle.lineHeight,
+        whiteSpace: inputStyle.whiteSpace,
+        textOverflow: inputStyle.textOverflow,
+        overflowX: inputStyle.overflowX,
+      },
+      lens: { width: lensRect.width, height: lensRect.height, centerY: lensRect.top + lensRect.height / 2 },
+      paddingLeft: searchRect.left - pillRect.left,
+      paddingRight: pillRect.right - lensRect.right,
+      mode: {
+        width: modeRect.width,
+        topGap: modeRect.top - pillRect.bottom,
+        background: getComputedStyle(modeButtons[0]).backgroundColor,
+        pillBackground: pillStyle.backgroundColor,
+        borderRadius: modeStyle.borderRadius,
+        paddingLeft: modeStyle.paddingLeft,
+        paddingRight: modeStyle.paddingRight,
+        gap: modeStyle.gap,
+        buttons: buttonRects.map(button => ({ width: button.width, height: button.height })),
+      },
+    };
+  });
+  expect(searchControlMetrics.pill.height).toBe(56);
+  expect(searchControlMetrics.search.width).toBe(24);
+  expect(searchControlMetrics.search.height).toBe(40);
+  expect(searchControlMetrics.lens.width).toBe(24);
+  expect(searchControlMetrics.lens.height).toBe(40);
+  expect(searchControlMetrics.paddingLeft).toBe(12);
+  expect(searchControlMetrics.paddingRight).toBe(12);
+  expect(searchControlMetrics.input.leftGap).toBe(8);
+  expect(searchControlMetrics.input.rightGap).toBe(8);
+  expect(searchControlMetrics.input.height).toBe(24);
+  expect(searchControlMetrics.input.width).toBeGreaterThan(80);
+  expect(searchControlMetrics.input.flexGrow).toBe('1');
+  expect(searchControlMetrics.input.minWidth).toBe('0px');
+  expect(searchControlMetrics.input.whiteSpace).toBe('nowrap');
+  expect(searchControlMetrics.input.textOverflow).toBe('ellipsis');
+  expect(['hidden', 'clip']).toContain(searchControlMetrics.input.overflowX);
+  expect(Math.abs(searchControlMetrics.search.centerY - searchControlMetrics.pill.centerY)).toBeLessThan(0.5);
+  expect(Math.abs(searchControlMetrics.input.centerY - searchControlMetrics.search.centerY)).toBeLessThan(0.5);
+  expect(Math.abs(searchControlMetrics.lens.centerY - searchControlMetrics.search.centerY)).toBeLessThan(0.5);
+  expect(searchControlMetrics.mode.width).toBe(searchControlMetrics.pill.width);
+  expect(searchControlMetrics.mode.topGap).toBe(17);
+  expect(searchControlMetrics.mode.buttons).toHaveLength(2);
+  expect(searchControlMetrics.mode.buttons[0].width).toBe(searchControlMetrics.mode.buttons[1].width);
+  for (const button of searchControlMetrics.mode.buttons) expect(button.height).toBe(56);
+  expect(searchControlMetrics.mode.background).toBe(searchControlMetrics.mode.pillBackground);
+  expect(searchControlMetrics.mode.borderRadius).toBe('999px');
+  expect(searchControlMetrics.mode.paddingLeft).toBe('8px');
+  expect(searchControlMetrics.mode.paddingRight).toBe('8px');
+  expect(searchControlMetrics.mode.gap).toBe('8px');
+
+  const labels = page.locator('.chrome-shortcut-grid small');
+  await expect(labels.first()).toBeVisible();
+  const labelMetrics = await labels.evaluateAll(elements => elements.map(element => {
+    const styles = window.getComputedStyle(element);
+    const rect = element.getBoundingClientRect();
+    return {
+      height: rect.height,
+      lineHeight: styles.lineHeight,
+      fontSize: styles.fontSize,
+      display: styles.display,
+    };
+  }));
+  expect(labelMetrics.length).toBeGreaterThan(0);
+  for (const metrics of labelMetrics) {
+    expect(metrics.height).toBeGreaterThan(10);
+    expect(metrics.lineHeight).not.toBe('normal');
+    expect(metrics.display).toBe('block');
+  }
+});
+
+test('defaults browser exports to a full-height 9:20 phone canvas', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
+  await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Export', exact: true }).click();
+
+  const ratio = page.getByRole('combobox', { name: 'Export canvas ratio' });
+  await expect(ratio).toHaveValue('9:20');
+  await expect(ratio.locator('option[value="9:20"]')).toHaveText('9:20 · Phone screen (full-height)');
+  await expect(page.getByText(/1,080 × 2,400 pixels/)).toBeVisible();
+
+  await ratio.selectOption('9:16');
+  await expect(page.getByText(/1,080 × 1,920 pixels/)).toBeVisible();
+});
+
+test('uses the selected generic preview size in both conversation and Chrome previews', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.getByRole('tab', { name: 'Media & style' }).click();
+  const chatDeviceSelect = page.getByRole('combobox', { name: 'Mobile preview size' });
+  await chatDeviceSelect.selectOption('large');
+  const phone = page.locator('.phone');
+  await expect.poll(() => phone.evaluate(element => element.clientWidth)).toBe(440);
+  await expect.poll(() => phone.evaluate(element => element.clientHeight)).toBe(956);
+
+  await page.locator('.editor-head .back').click();
+  await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
+  await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Browser', exact: true }).click();
+  const browserDeviceSelect = page.getByRole('combobox', { name: 'Mobile preview size' });
+  await browserDeviceSelect.selectOption('large');
+  const browserScreen = page.locator('.chrome-screen');
+  await expect.poll(() => browserScreen.evaluate(element => element.clientWidth)).toBe(440);
+  await expect.poll(() => browserScreen.evaluate(element => element.clientHeight)).toBe(956);
+});
+
+test('exports the current Chrome scene as a composed social canvas PNG', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
+  await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Export', exact: true }).click();
+
+  await expect(page.getByLabel('Export canvas ratio')).toBeVisible();
+  await page.getByLabel('Export canvas ratio').selectOption('1:1');
+  await page.getByLabel('Export capture mode').selectOption('screen');
+  await page.getByLabel('Export frame size').fill('85');
+  await page.getByLabel('Horizontal position').selectOption('right');
+  await page.getByLabel('Vertical position').selectOption('bottom');
+
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export scene PNG' }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\.png$/);
+});
+
+test('exports Browser Studio scenes as high-resolution JPEG with safe-area guidance', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
+  await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Export', exact: true }).click();
+
+  await page.getByLabel('Export canvas ratio').selectOption('9:16');
+  await page.getByLabel('Export resolution').selectOption('1440p');
+  await page.getByLabel('Still image format').selectOption('jpeg');
+  await page.getByLabel('JPEG quality').focus();
+  await page.keyboard.press('ArrowLeft');
+  await page.getByLabel('Social safe area').selectOption('instagram-reels');
+  await expect(page.getByText('1,440 × 2,560 pixels')).toBeVisible();
+  await expect(page.locator('.export-compose-safe-area')).toBeVisible();
+
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export scene JPEG' }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\.jpg$/);
+});
 
 test('creates a conversation, edits a message and restores the project after reload', async ({ page }) => {
   await page.goto('/');
@@ -69,25 +424,38 @@ test('creates an editable project from a named template', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Pause/ })).toBeVisible();
   await page.getByRole('button', { name: /Pause/ }).click();
 
-  await page.getByRole('tab', { name: 'Export' }).click();
-  await page.locator('.field').filter({ hasText: 'CANVAS RATIO' }).locator('select').selectOption('1:1');
-  await page.getByRole('button', { name: 'Export WebM', exact: true }).click();
-  const exportedVideo = page.locator('.video-export-result video');
-  await expect(exportedVideo).toBeVisible({ timeout: 30_000 });
-  await expect.poll(() => exportedVideo.evaluate(video => (video as HTMLVideoElement).videoWidth), { timeout: 15_000 }).toBe(1080);
-  await expect.poll(() => exportedVideo.evaluate(video => (video as HTMLVideoElement).videoHeight), { timeout: 15_000 }).toBe(1080);
-
-  await page.getByRole('tab', { name: 'Export' }).click();
-  await page.getByRole('button', { name: 'Export GIF', exact: true }).click();
-  const exportedGif = page.locator('.gif-export-result img');
-  await expect(exportedGif).toBeVisible({ timeout: 30_000 });
-  await expect.poll(() => exportedGif.evaluate(image => (image as HTMLImageElement).naturalWidth), { timeout: 15_000 }).toBe(360);
-  const gifSignature = await exportedGif.evaluate(async image => {
-    const response = await fetch((image as HTMLImageElement).src);
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    return String.fromCharCode(...bytes.slice(0, 6));
+  await page.getByRole('tab', { name: 'Export', exact: true }).click();
+  const exportStyleAudit = await page.locator('.whatsapp-export-settings').evaluate(root => {
+    const style = (selector: string) => {
+      const element = root.querySelector(selector);
+      if (!element) throw new Error('Missing export styling target: ' + selector);
+      const computed = getComputedStyle(element);
+      return {
+        display: computed.display,
+        borderWidth: computed.borderTopWidth,
+        borderStyle: computed.borderTopStyle,
+        borderRadius: computed.borderTopLeftRadius,
+        minHeight: computed.minHeight,
+      };
+    };
+    return {
+      advertHeading: style('.export-advert-editor-heading'),
+      advertUpload: style('.export-advert-upload'),
+      selector: style('.export-composition-field select'),
+      preview: style('.export-composition-preview'),
+      backup: style('.project-backup'),
+      actions: style('.export-actions .export-button'),
+    };
   });
-  expect(gifSignature).toBe('GIF89a');
+  expect(exportStyleAudit.advertHeading.display).toBe('grid');
+  expect(exportStyleAudit.advertUpload.borderStyle).toBe('dashed');
+  expect(exportStyleAudit.selector.borderWidth).toBe('1px');
+  expect(exportStyleAudit.preview.borderRadius).not.toBe('0px');
+  expect(exportStyleAudit.backup.borderWidth).toBe('1px');
+  expect(exportStyleAudit.actions.minHeight).toBe('42px');
+
+  // Video and GIF encoding are covered by dedicated end-to-end export tests.
+  // Keep this template test focused on the export settings UI and its styling.
 });
 
 test('opens the asset library from the mobile navigation', async ({ page }) => {
@@ -163,12 +531,32 @@ test('includes an attached voice note as an audio track in WebM export', async (
   await page.goto('/');
   await page.getByRole('button', { name: /My projects/ }).click();
   await page.getByText('Voice export project', { exact: true }).click();
-  await page.getByRole('tab', { name: 'Export' }).click();
+  await page.getByRole('tab', { name: 'Export', exact: true }).click();
   await page.getByRole('button', { name: 'Export WebM', exact: true }).click();
 
   const exportedVideo = page.locator('.video-export-result video');
   await expect(exportedVideo).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => exportedVideo.evaluate(video => (video as HTMLVideoElement).readyState), { timeout: 15_000 }).toBeGreaterThan(0);
+  const renderedChatPixelCount = await exportedVideo.evaluate(async element => {
+    const video = element as HTMLVideoElement;
+    video.muted = true;
+    await video.play();
+    await new Promise(resolve => window.setTimeout(resolve, 350));
+    const canvas = document.createElement('canvas');
+    canvas.width = 160;
+    canvas.height = 160;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Could not inspect the exported video frame.');
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    let foreground = 0;
+    for (let index = 0; index < pixels.length; index += 4) {
+      if (pixels[index] < 220 || pixels[index + 1] < 220 || pixels[index + 2] < 220) foreground += 1;
+    }
+    video.pause();
+    return foreground;
+  });
+  expect(renderedChatPixelCount).toBeGreaterThan(100);
   const audioTrackCount = await exportedVideo.evaluate(video => {
     const stream = (video as HTMLVideoElement & { captureStream: () => MediaStream }).captureStream();
     const count = stream.getAudioTracks().length;
@@ -557,7 +945,9 @@ test('exposes accessible modal semantics and supports Escape dismissal', async (
   await expect(page.getByLabel('TIME')).toBeVisible();
   await expect(page.getByLabel(/MESSAGE DELAY/)).toBeVisible();
   await page.getByRole('tab', { name: 'Export' }).click();
-  await expect(page.getByLabel('CANVAS RATIO')).toBeVisible();
+  await expect(page.getByLabel('Export canvas ratio')).toBeVisible();
+  await expect(page.getByLabel('Export capture mode')).toBeVisible();
+  await expect(page.getByLabel('Export frame size')).toBeVisible();
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const transitionDuration = await page.locator('.btn.primary').first().evaluate(element => getComputedStyle(element).transitionDuration);
@@ -597,7 +987,7 @@ test('attaches an image from the device picker without requiring cloud sign-in',
   await expect(page.locator('.phone .wa-attachment-menu')).toBeVisible();
   await page.locator('.phone .wa-attachment-menu').getByRole('button', { name: 'Photos' }).click();
 
-  await page.locator('input[type="file"][accept*="image/jpeg"]').first().setInputFiles({
+  await page.getByLabel('Attach image to conversation').setInputFiles({
     name: 'phone-photo.png',
     mimeType: 'image/png',
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/S1sAAAAASUVORK5CYII=', 'base64'),
@@ -623,7 +1013,7 @@ test('attaches a video from the device picker without requiring cloud sign-in', 
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: /Add a message/ }).click();
 
-  await page.locator('input[type="file"][accept*="video/mp4"]').first().setInputFiles({
+  await page.getByLabel('Attach video to selected message').setInputFiles({
     name: 'phone-video.mp4',
     mimeType: 'video/mp4',
     buffer: Buffer.from('0000ftypisom00000000'),
@@ -713,7 +1103,7 @@ test('lists locally attached videos in the reusable media library', async ({ pag
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: /Add a message/ }).click();
 
-  await page.locator('input[type="file"][accept*="video/mp4"]').first().setInputFiles({
+  await page.getByLabel('Attach video to selected message').setInputFiles({
     name: 'library-video.mp4',
     mimeType: 'video/mp4',
     buffer: Buffer.from('0000ftypisom00000000'),
@@ -1052,7 +1442,7 @@ test('persists a locally attached image when the project is reloaded', async ({ 
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: /Add a message/ }).click();
-  await page.locator('input[type="file"][accept*="image/jpeg"]').first().setInputFiles({
+  await page.getByLabel('Attach image to conversation').setInputFiles({
     name: 'persistent-photo.png',
     mimeType: 'image/png',
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/S1sAAAAASUVORK5CYII=', 'base64'),
@@ -1066,7 +1456,7 @@ test('persists a locally attached image when the project is reloaded', async ({ 
 
 
 test('plays a real local background video and includes decoded video frames in GIF and WebM exports', async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   await page.addInitScript(() => {
     localStorage.setItem('conversation-studio.projects.local.v2', JSON.stringify([{
       id: 'background-video-export',
@@ -1120,25 +1510,49 @@ test('plays a real local background video and includes decoded video frames in G
     buffer: Buffer.from(videoBase64, 'base64'),
   });
   await expect(page.getByText('Background video added to this local project.')).toBeVisible();
-  const backgroundVideo = page.locator('.phone-background-video');
+  // The frame capturer temporarily clones the phone and its video. Keep this
+  // locator scoped to the live preview so it remains unique during GIF capture.
+  const backgroundVideo = page.locator('.phone:not([data-export-capture-phone]) .phone-background-video');
+  await expect(backgroundVideo).toHaveCount(1);
   await expect(backgroundVideo).toBeVisible();
   await expect.poll(() => backgroundVideo.evaluate(video => (video as HTMLVideoElement).muted)).toBe(true);
   await expect(backgroundVideo).toHaveAttribute('loop', '');
   await expect.poll(() => backgroundVideo.evaluate(video => (video as HTMLVideoElement).playsInline)).toBe(true);
   await expect.poll(() => backgroundVideo.evaluate(video => (video as HTMLVideoElement).videoWidth), { timeout: 10_000 }).toBe(160);
+  // Simulate a preview that has metadata but is no longer actively advancing.
+  // Export must resume the muted source and wait for a drawable frame itself.
+  await backgroundVideo.evaluate(video => (video as HTMLVideoElement).pause());
+  await expect.poll(() => backgroundVideo.evaluate(video => (video as HTMLVideoElement).paused)).toBe(true);
   await expect(page.locator('.phone-reels-rail')).toBeVisible();
   await expect(page.locator('.phone-reels-caption')).toBeVisible();
   await expect(page.locator('.phone')).toHaveClass(/has-background-video/);
   const openChatButton = page.getByRole('button', { name: 'Open chat', exact: true });
   if (await openChatButton.count()) await openChatButton.click();
   await page.getByRole('tab', { name: 'Export' }).click();
+  // The upload confirmation uses the same global toast as export errors.
+  // Let it clear before starting the export so the assertion cannot mistake
+  // that earlier success message for a GIF failure.
+  await expect(page.locator('.toast')).toHaveCount(0, { timeout: 10_000 });
   await page.getByRole('button', { name: 'Export GIF' }).click();
-  await expect(page.locator('.gif-export-result img')).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => backgroundVideo.evaluate(video => (video as HTMLVideoElement).paused), { timeout: 15_000 }).toBe(false);
+  const gifPreview = page.locator('.gif-export-result img');
+  const gifFailure = page.locator('.toast');
+  await expect.poll(async () =>
+    (await gifPreview.count()) > 0 ||
+    ((await gifFailure.count()) > 0 && Boolean((await gifFailure.innerText()).trim())),
+  { timeout: 30_000 }).toBe(true);
+  if (!(await gifPreview.count())) {
+    throw new Error('Background-video GIF export failed: ' + await gifFailure.first().innerText());
+  }
+  await expect(gifPreview).toBeVisible();
   await expect(page.getByText(/Animated GIF ready/)).toBeVisible();
   await page.getByRole('tab', { name: 'Export' }).click();
   await page.getByRole('button', { name: 'Export WebM' }).click();
-  await expect(page.locator('.video-export-result video')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText(/WebM export ready/)).toBeVisible();
+  const webmPreview = page.getByLabel('WebM export preview');
+  await expect(webmPreview).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByRole('link', { name: 'Download WebM' })).toBeVisible();
+  await expect.poll(() => webmPreview.evaluate(video => (video as HTMLVideoElement).readyState), { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => webmPreview.evaluate(video => (video as HTMLVideoElement).duration), { timeout: 20_000 }).toBeGreaterThan(0);
   await page.getByRole('button', { name: /Asset library/ }).click();
   await page.getByRole('button', { name: 'Videos', exact: true }).click();
   const backgroundAsset = page.locator('.asset-card').filter({ hasText: 'Background video' });
@@ -1915,11 +2329,18 @@ test('edits Chrome New Tab shortcuts and Discover cards in the live preview', as
   await page.getByRole('textbox', { name: 'Shortcut title 4' }).fill('Careflux');
   await page.getByRole('textbox', { name: 'Shortcut URL 4' }).fill('https://careflux.ng');
   await expect(page.locator('.chrome-shortcut-grid')).toContainText('Careflux');
+  await expect(page.getByText('ICON URL (OPTIONAL)', { exact: true })).toHaveCount(0);
+  const imageBuffer = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/WioAAAAASUVORK5CYII=', 'base64');
+  await page.locator('.browser-image-upload-field input[type="file"]').nth(0).setInputFiles({ name: 'shortcut-icon.png', mimeType: 'image/png', buffer: imageBuffer });
+  await expect(page.locator('.chrome-shortcut-grid .chrome-shortcut-icon img')).toHaveCount(1);
 
   await page.getByRole('button', { name: 'Add story' }).click();
   await page.getByRole('textbox', { name: 'Discover publisher 2' }).fill('Careflux Health');
   await page.getByRole('textbox', { name: 'Discover title 2' }).fill('A new health update');
   await page.getByRole('textbox', { name: 'Discover description 2' }).fill('The latest update from Careflux.');
+  const discoverStoryEditor = page.locator('.browser-edit-item').filter({ has: page.getByRole('textbox', { name: 'Discover publisher 2' }) });
+  await discoverStoryEditor.locator('.browser-image-upload-field input[type="file"]').setInputFiles({ name: 'discover-story.png', mimeType: 'image/png', buffer: imageBuffer });
+  await expect(page.locator('.chrome-discover-feed .chrome-discover-thumbnail')).toHaveCount(1);
   await expect(page.locator('.chrome-discover-feed')).toContainText('A new health update');
   await expect(page.locator('.chrome-discover-feed')).toContainText('Careflux Health');
 });
@@ -1947,29 +2368,34 @@ test('creates a Google Search simulation and renders the Chrome mobile new-tab r
 });
 
 
-test('opens Chrome tabs, creates tab groups and runs overflow menu actions', async ({ page }) => {
+test('opens Chrome Tab Overview, manages tab groups and runs overflow menu actions', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /New project/ }).click();
   await page.getByRole('button', { name: /Google Search simulation/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
   await page.getByRole('button', { name: 'Tabs' }).click();
-  const switcher = page.getByRole('dialog', { name: 'Open tabs' });
-  await expect(switcher).toBeVisible();
-  await expect(switcher.getByText('1 tabs')).toBeVisible();
-  await switcher.getByRole('button', { name: 'New group' }).click();
-  await expect(switcher.getByRole('textbox', { name: 'Group name New group' })).toHaveValue('New group');
-  await switcher.getByRole('textbox', { name: 'Group name New group' }).fill('Research');
-  await switcher.getByRole('button', { name: 'Create new tab' }).click();
-  await expect(switcher.getByText('2 tabs')).toBeVisible();
-  await expect(switcher.getByRole('textbox', { name: 'Group name Research' })).toHaveValue('Research');
+  const overview = page.locator('.chrome-tab-overview');
+  await expect(overview).toBeVisible();
+  await expect(overview.getByText('1 tab', { exact: true })).toBeVisible();
+  await overview.getByRole('button', { name: 'New group' }).click();
+  await expect(overview.getByRole('textbox', { name: 'Group name New group' })).toHaveValue('New group');
+  await overview.getByRole('textbox', { name: 'Group name New group' }).fill('Research');
+  await overview.getByRole('button', { name: 'Create new tab' }).click();
+  await expect(overview).toHaveCount(0);
+  await page.getByRole('button', { name: 'Tabs' }).click();
+  const updatedOverview = page.locator('.chrome-tab-overview');
+  await expect(updatedOverview.locator('small').filter({ hasText: /^2 tabs$/ })).toBeVisible();
+  await expect(updatedOverview.getByRole('textbox', { name: 'Group name Research' })).toHaveValue('Research');
+  
 
-  await switcher.getByRole('button', { name: 'Close tab switcher' }).click();
+  await updatedOverview.locator('.chrome-tab-overview-card').first().locator('.chrome-tab-overview-open').click();
+  await expect(updatedOverview).toHaveCount(0);
   await page.getByRole('button', { name: 'Chrome menu' }).click();
   await page.getByRole('button', { name: 'New Incognito tab' }).click();
   await expect(page.getByRole('heading', { name: "You've gone incognito" })).toBeVisible();
   await page.getByRole('button', { name: 'Tabs' }).click();
-  await expect(page.getByRole('dialog', { name: 'Open tabs' }).getByText('3 tabs')).toBeVisible();
+  await expect(page.locator('.chrome-tab-overview').getByText('3 tabs', { exact: true })).toBeVisible();
 });
 
 test('builds and persists a searchable Google results scene', async ({ page }) => {
@@ -2225,4 +2651,1302 @@ test('reuses the existing Search History scene when the Chrome search bar is ope
   await page.getByRole('button', { name: 'Scenes', exact: true }).click();
   await expect(page.locator('.browser-scene-row').filter({ hasText: 'Search History' })).toHaveCount(1);
   await page.getByRole('button', { name: 'Content', exact: true }).click();
+});
+
+
+test('opens Chrome Tab Overview as a full-screen scene and supports grid/list, search, create and close', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.locator('.browser-studio')).toBeVisible();
+  await page.getByRole('button', { name: 'Tabs' }).click();
+  await expect(page.locator('.chrome-tab-overview')).toBeVisible();
+  await expect(page.locator('.chrome-tab-miniature-newtab')).toBeVisible();
+  await expect(page.locator('.chrome-topbar')).toBeHidden();
+  await expect(page.locator('.chrome-tab-overview')).not.toHaveAttribute('role', 'dialog');
+  await expect(page.getByRole('button', { name: 'Create new tab' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Search your tabs' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'List view' }).click();
+  await expect(page.locator('.chrome-tab-overview-tabs.list')).toBeVisible();
+  await page.getByRole('button', { name: 'Grid view' }).click();
+  await expect(page.locator('.chrome-tab-overview-tabs.grid')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Create new tab' }).click();
+  await expect(page.locator('.chrome-tab-overview')).toHaveCount(0);
+  await expect(page.locator('.chrome-tab-count')).toHaveText('2');
+
+  await page.getByRole('button', { name: 'Tabs' }).click();
+  await expect(page.locator('.chrome-tab-overview-card')).toHaveCount(2);
+  await page.locator('.chrome-tab-overview-card').filter({ hasText: 'New Tab' }).first().getByRole('button', { name: /Close/ }).click();
+  await expect(page.locator('.chrome-tab-count')).toHaveText('1');
+});
+
+test('adds Tab Overview from the scene library', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Scenes', exact: true }).click();
+  await page.getByRole('button', { name: /tab overview/i }).click();
+  await expect(page.locator('.chrome-tab-overview')).toBeVisible();
+});
+
+test('shows a website miniature in Chrome Tab Overview and expands text-only ecommerce heroes', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.locator('.browser-add-scene').getByRole('button', { name: 'website', exact: true }).click();
+  await page.getByRole('button', { name: 'Content', exact: true }).click();
+  await page.getByLabel('PAGE EXPERIENCE').selectOption('ecommerce-home');
+
+  const hero = page.locator('.website-hero');
+  const heroCopy = hero.locator('.website-hero-copy:only-child');
+  await expect(heroCopy).toBeVisible();
+  const heroWidths = await hero.evaluate(element => ({
+    container: element.getBoundingClientRect().width,
+    copy: element.querySelector('.website-hero-copy')?.getBoundingClientRect().width ?? 0,
+  }));
+  expect(heroWidths.copy).toBeGreaterThan(heroWidths.container * 0.9);
+
+  await page.getByRole('button', { name: 'Tabs' }).click();
+  await expect(page.locator('.chrome-tab-miniature-website')).toBeVisible();
+});
+
+
+test('types live autocomplete queries progressively and resumes from the paused position', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.locator('.browser-add-scene').getByRole('button', { name: 'live search autocomplete', exact: true }).click();
+  const query = 'weather in Lagos';
+  const queryEditor = page.locator('.browser-form-field').filter({ hasText: 'SEARCH QUERY' }).locator('input').first();
+  await queryEditor.fill(query);
+
+  await page.getByRole('button', { name: /^Preview/ }).click();
+  const searchInput = page.locator('.chrome-live-autocomplete').getByRole('textbox', { name: 'Search Google or type URL' });
+  await expect(searchInput).toBeVisible();
+  await expect.poll(async () => (await searchInput.inputValue()).length).toBeGreaterThan(0);
+  const partialQuery = await searchInput.inputValue();
+  expect(partialQuery.length).toBeLessThan(query.length);
+
+  await page.getByRole('button', { name: 'Pause' }).click();
+  const pausedQuery = await searchInput.inputValue();
+  await page.waitForTimeout(180);
+  await expect(searchInput).toHaveValue(pausedQuery);
+
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await expect(searchInput).toHaveValue(query, { timeout: 4_500 });
+});
+
+test('maps Chromium render progress to deterministic website scrolling', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.locator('.browser-add-scene').getByRole('button', { name: 'website', exact: true }).click();
+
+  const project = await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') || '[]');
+    const selected = saved.find((item: { id: string; scenes: Array<{ id: string; type: string }> }) => item.scenes.some(scene => scene.type === 'website'));
+    const website = selected?.scenes.find((scene: { id: string; type: string }) => scene.type === 'website');
+    return selected && website ? { projectId: selected.id, sceneId: website.id } : null;
+  });
+  expect(project).not.toBeNull();
+  await page.goto('/?view=browser-editor&render=1&project=' + encodeURIComponent(project!.projectId) + '&scene=' + encodeURIComponent(project!.sceneId));
+
+  const viewport = page.locator('.chrome-screen.website-scrollable');
+  await expect(viewport).toBeVisible();
+  await expect.poll(() => viewport.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(100);
+  await page.waitForFunction(() => typeof (window as Window & { __CONVERSATION_STUDIO_SET_RENDER_FRAME__?: unknown }).__CONVERSATION_STUDIO_SET_RENDER_FRAME__ === 'function');
+
+  await page.evaluate(sceneId => {
+    (window as Window & { __CONVERSATION_STUDIO_SET_RENDER_FRAME__?: (id: string, progress: number) => void }).__CONVERSATION_STUDIO_SET_RENDER_FRAME__?.(sceneId, 60);
+  }, project!.sceneId);
+  await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+
+  await page.evaluate(sceneId => {
+    (window as Window & { __CONVERSATION_STUDIO_SET_RENDER_FRAME__?: (id: string, progress: number) => void }).__CONVERSATION_STUDIO_SET_RENDER_FRAME__?.(sceneId, 100);
+  }, project!.sceneId);
+  await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBeGreaterThan(100);
+  await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBeGreaterThanOrEqual(
+    await viewport.evaluate(element => element.scrollHeight - element.clientHeight) - 2,
+  );
+});
+
+test('automatically scrolls long website scenes to the bottom and replays from the top', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.locator('.browser-add-scene').getByRole('button', { name: 'website', exact: true }).click();
+  const viewport = page.locator('.chrome-screen.website-scrollable');
+  await expect(viewport).toBeVisible();
+  await expect.poll(() => viewport.evaluate(element => {
+    return element.scrollHeight - element.clientHeight;
+  })).toBeGreaterThan(100);
+
+  const setRangeValue = async (input: import('@playwright/test').Locator, value: string) => {
+    await input.evaluate((element, nextValue) => {
+      const range = element as HTMLInputElement;
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(range, nextValue);
+      range.dispatchEvent(new Event('input', { bubbles: true }));
+      range.dispatchEvent(new Event('change', { bubbles: true }));
+    }, value);
+  };
+  await setRangeValue(page.locator('.browser-scroll-settings input[type="range"]'), '1000');
+  await setRangeValue(page.locator('.browser-editor-panel input[type="range"]').first(), '1000');
+
+  await page.getByRole('button', { name: /^Preview/ }).click();
+  await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  await expect.poll(() => viewport.evaluate(element => {
+    return element.scrollTop >= element.scrollHeight - element.clientHeight - 2;
+  }), { timeout: 4_000 }).toBe(true);
+
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  await expect.poll(() => viewport.evaluate(element => {
+    return element.scrollTop >= element.scrollHeight - element.clientHeight - 2;
+  }), { timeout: 4_000 }).toBe(true);
+});
+
+test('edits the website address and restores page scroll with back and forward navigation', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.locator('.browser-add-scene').getByRole('button', { name: 'website', exact: true }).click();
+  const viewport = page.locator('.chrome-screen.website-scrollable');
+  await expect(viewport).toBeVisible();
+  await expect.poll(() => viewport.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(100);
+  await viewport.evaluate(element => { element.scrollTop = 320; });
+
+  const addressInput = page.locator('.website-address-edit input[aria-label="Website address"]');
+  await expect(addressInput).toBeVisible();
+  await expect(addressInput).toHaveValue(/channelstv\.com/);
+  await addressInput.fill('https://www.channelstv.com/stories/simulation-check');
+  await addressInput.press('Enter');
+
+  await expect(page.getByRole('status', { name: 'Loading website' })).toBeVisible();
+  await expect(addressInput).toHaveValue(/\/stories\/simulation-check/);
+
+  await page.locator('.website-browser-navigation').getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(addressInput).toHaveValue(/channelstv\.com\//);
+  await expect.poll(() => viewport.evaluate(element => element.scrollTop)).toBeGreaterThan(250);
+
+  await page.locator('.website-browser-navigation').getByRole('button', { name: 'Forward', exact: true }).click();
+  await expect(addressInput).toHaveValue(/\/stories\/simulation-check/);
+});
+
+test('edits a scene interaction timeline with typed targets and deterministic action timing', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Timeline', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Scene timeline' })).toBeVisible();
+  await page.getByRole('button', { name: 'type', exact: true }).click();
+
+  const target = page.getByRole('textbox', { name: 'Timeline action 1 CSS target' });
+  await expect(target).toHaveValue('.chrome-search-entry-bar input');
+  await target.fill('.chrome-search-entry-bar input');
+  await page.getByRole('textbox', { name: 'Timeline action 1 text' }).fill('careflux pharmacy');
+  await page.getByRole('spinbutton', { name: 'Timeline action 1 start time' }).fill('750');
+  await expect.poll(() => page.evaluate(() => {
+    const projects = JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') || '[]');
+    return projects[0]?.scenes[0]?.actions?.[0] ?? null;
+  })).toMatchObject({
+    type: 'type',
+    target: '.chrome-search-entry-bar input',
+    text: 'careflux pharmacy',
+    atMs: 750,
+  });
+});
+
+test('replays tap and progressive typing actions against the render-mode browser DOM', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Browser project title' })).toHaveValue('Untitled Google Search simulation');
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') || '[]').length
+  )).toBeGreaterThan(0);
+
+  const project = await page.evaluate(() => {
+    const projects = JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') || '[]');
+    const current = projects[0];
+    current.scenes[0].actions = [
+      { id: 'tap-search', type: 'tap', target: '.chrome-search-pill input', atMs: 500 },
+      { id: 'type-query', type: 'type', target: '.chrome-search-entry-bar input', text: 'Hello world', atMs: 1_000, durationMs: 1_000 },
+    ];
+    localStorage.setItem('conversation-studio.browser-projects.v1', JSON.stringify(projects));
+    return { projectId: current.id, sceneId: current.scenes[0].id };
+  });
+  await page.goto('/?view=browser-editor&render=1&project=' + encodeURIComponent(project.projectId) + '&scene=' + encodeURIComponent(project.sceneId));
+  await page.waitForFunction(() =>
+    typeof (window as Window & { __CONVERSATION_STUDIO_APPLY_RENDER_ACTION__?: unknown }).__CONVERSATION_STUDIO_APPLY_RENDER_ACTION__ === 'function' &&
+    typeof (window as Window & { __CONVERSATION_STUDIO_SET_RENDER_FRAME__?: unknown }).__CONVERSATION_STUDIO_SET_RENDER_FRAME__ === 'function'
+  );
+
+  await page.evaluate(async sceneId => {
+    const w = window as Window & {
+      __CONVERSATION_STUDIO_SET_RENDER_FRAME__?: (id: string, progress: number) => void;
+      __CONVERSATION_STUDIO_APPLY_RENDER_ACTION__?: (id: string, action: { id: string; type: 'tap'; target: string; atMs: number }, elapsed: number) => Promise<void>;
+    };
+    w.__CONVERSATION_STUDIO_SET_RENDER_FRAME__?.(sceneId, 15);
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    await w.__CONVERSATION_STUDIO_APPLY_RENDER_ACTION__?.(sceneId, {
+      id: 'tap-search', type: 'tap', target: '.chrome-search-pill input', atMs: 500,
+    }, 500);
+  }, project.sceneId);
+  await expect(page.locator('.chrome-search-entry')).toBeVisible();
+
+  await page.evaluate(async sceneId => {
+    const w = window as Window & {
+      __CONVERSATION_STUDIO_APPLY_RENDER_ACTION__?: (id: string, action: { id: string; type: 'type'; target: string; text: string; atMs: number; durationMs: number }, elapsed: number) => Promise<void>;
+    };
+    await w.__CONVERSATION_STUDIO_APPLY_RENDER_ACTION__?.(sceneId, {
+      id: 'type-query', type: 'type', target: '.chrome-search-entry-bar input',
+      text: 'Hello world', atMs: 1_000, durationMs: 1_000,
+    }, 1_500);
+  }, project.sceneId);
+  await expect(page.locator('.chrome-search-entry-bar input')).toHaveValue('Hello');
+});
+
+test('composes image adverts inside the Chromium render frame callback', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Browser project title' })).toHaveValue('Untitled Google Search simulation');
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') || '[]').length
+  )).toBeGreaterThan(0);
+
+  const project = await page.evaluate(() => {
+    const key = 'conversation-studio.browser-projects.v1';
+    const projects = JSON.parse(localStorage.getItem(key) || '[]');
+    projects[0].exportSettings.composition.layoutMode = 'bottom-ad';
+    projects[0].exportSettings.composition.frameMode = 'screen';
+    projects[0].config.showDeviceFrame = true;
+    projects[0].exportSettings.composition.advertHeadline = 'Chromium advert';
+    localStorage.setItem(key, JSON.stringify(projects));
+    return { projectId: projects[0].id, sceneId: projects[0].scenes[0].id };
+  });
+  await page.goto('/?view=browser-editor&render=1&project=' + encodeURIComponent(project.projectId) + '&scene=' + encodeURIComponent(project.sceneId));
+  await page.waitForFunction(() =>
+    typeof (window as Window & { __CONVERSATION_STUDIO_PREPARE_RENDER_COMPOSITION__?: unknown }).__CONVERSATION_STUDIO_PREPARE_RENDER_COMPOSITION__ === 'function' &&
+    typeof (window as Window & { __CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__?: unknown }).__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__ === 'function'
+  );
+
+  const payload = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 32;
+    canvas.height = 32;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = '#ff00ff';
+    context.fillRect(0, 0, 32, 32);
+    const base64 = canvas.toDataURL('image/png').split(',')[1];
+    return { base64, size: atob(base64).length };
+  });
+  await page.evaluate(async advert => {
+    const prepare = (window as Window & {
+      __CONVERSATION_STUDIO_PREPARE_RENDER_COMPOSITION__?: (asset: unknown) => Promise<void>;
+    }).__CONVERSATION_STUDIO_PREPARE_RENDER_COMPOSITION__;
+    await prepare?.({
+      name: 'campaign.png', kind: 'image', mimeType: 'image/png',
+      size: advert.size, base64: advert.base64,
+    });
+  }, payload);
+
+  const sourceBase64 = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 412;
+    canvas.height = 924;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = '#1467bd';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  const outputBase64 = await page.evaluate(async source => {
+    const compose = (window as Window & {
+      __CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__?: (shot: string, elapsed: number, includesDeviceFrame: boolean) => Promise<string>;
+    }).__CONVERSATION_STUDIO_COMPOSE_RENDER_FRAME__;
+    return compose ? compose(source, 0, false) : '';
+  }, sourceBase64);
+  expect(outputBase64.length).toBeGreaterThan(100);
+  const sample = await page.evaluate(async base64 => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + base64;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    const pixel = context.getImageData(Math.floor(canvas.width * 0.1), Math.floor(canvas.height * 0.82), 1, 1).data;
+    return Array.from(pixel);
+  }, outputBase64);
+  expect(sample[0]).toBeGreaterThan(180);
+  expect(sample[2]).toBeGreaterThan(180);
+  expect(sample[1]).toBeLessThan(100);
+});
+
+test('exports the complete browser scene sequence as a playable WebM video', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  const setCurrentSceneDuration = async () => {
+    const duration = page.locator('.browser-editor-panel input[type="range"]').first();
+    await expect(duration).toBeVisible();
+    await duration.evaluate(element => {
+      const input = element as HTMLInputElement;
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(input, '500');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await expect(duration).toHaveValue('500');
+    await expect(page.locator('.browser-form-field').filter({ hasText: 'SCENE DURATION' })).toContainText('0.5s');
+  };
+
+  await page.getByRole('button', { name: 'Content', exact: true }).click();
+  await setCurrentSceneDuration();
+
+  await page.getByRole('button', { name: 'Scenes', exact: true }).click();
+  await page.locator('.browser-add-scene').getByRole('button', { name: 'search entry', exact: true }).click();
+  await setCurrentSceneDuration();
+  await page.getByRole('button', { name: 'Scenes', exact: true }).click();
+  await expect(page.locator('.browser-scene-row')).toHaveCount(2);
+  await page.locator('.browser-add-scene').getByRole('button', { name: 'live search autocomplete', exact: true }).click();
+  await setCurrentSceneDuration();
+  await page.getByRole('button', { name: 'Scenes', exact: true }).click();
+  await expect(page.locator('.browser-scene-row')).toHaveCount(3);
+  const expectedSceneIds = await page.locator('.browser-scene-row').evaluateAll(rows =>
+    rows.map(row => row.getAttribute('data-scene-id') ?? ''),
+  );
+  expect(expectedSceneIds).toHaveLength(3);
+  // Selecting a scene switches the editor to the Content panel and removes
+  // the scene list, so capture the ordered IDs before selecting New Tab.
+  await page.locator('.browser-scene-row').filter({ hasText: 'Chrome New Tab' }).click();
+
+  await page.evaluate(() => {
+    const screen = document.querySelector('.browser-preview-area .chrome-screen');
+    if (!screen) throw new Error('The live browser preview is missing.');
+    const state = window as typeof window & {
+      __browserExportSceneTrace?: string[];
+      __browserExportSceneObserver?: MutationObserver;
+    };
+    const initialId = screen.getAttribute('data-scene-id');
+    state.__browserExportSceneTrace = initialId ? [initialId] : [];
+    state.__browserExportSceneObserver?.disconnect();
+    state.__browserExportSceneObserver = new MutationObserver(() => {
+      const sceneId = screen.getAttribute('data-scene-id');
+      const trace = state.__browserExportSceneTrace ?? [];
+      if (sceneId && trace[trace.length - 1] !== sceneId) trace.push(sceneId);
+      state.__browserExportSceneTrace = trace;
+    });
+    state.__browserExportSceneObserver.observe(screen, { attributes: true, attributeFilter: ['data-scene-id'] });
+  });
+
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await page.getByLabel('Composition layout').selectOption('reels-background-ad');
+  await page.getByLabel('Advert image or video').setInputFiles({
+    name: 'magenta-advert.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGP8z/CfgRTARJLqUQ2jGoaUBgBKTgIe/+Ao8QAAAABJRU5ErkJggg==', 'base64'),
+  });
+  await page.getByLabel('Advert headline').fill('Sponsored offer');
+  await expect(page.locator('.export-compose-ad-full-background img')).toBeVisible();
+  await expect(page.locator('.export-compose-main-region')).toBeVisible();
+  const exportButton = page.getByRole('button', { name: 'Export full video · WebM' });
+  await expect(exportButton).toBeEnabled();
+  await expect(page.locator('.browser-preview-area .chrome-new-tab')).toBeVisible();
+  const secondSceneTransition = page.locator('.browser-preview-area .chrome-search-entry').waitFor({ state: 'visible' });
+  const thirdSceneTransition = page.locator('.browser-preview-area .chrome-live-autocomplete').waitFor({ state: 'visible' });
+  const downloadPromise = page.waitForEvent('download');
+  await exportButton.click();
+  await Promise.all([secondSceneTransition, thirdSceneTransition]);
+  const download = await downloadPromise;
+  const observedSceneIds = await page.evaluate(() => {
+    const state = window as typeof window & {
+      __browserExportSceneTrace?: string[];
+      __browserExportSceneObserver?: MutationObserver;
+    };
+    state.__browserExportSceneObserver?.disconnect();
+    return [...new Set(state.__browserExportSceneTrace ?? [])];
+  });
+  expect(observedSceneIds).toEqual(expectedSceneIds);
+
+  expect(download.suggestedFilename()).toMatch(/-simulation-1080p\.webm$/);
+  const downloadPath = await download.path();
+  expect(downloadPath).toBeTruthy();
+  const bytes = await readFile(downloadPath!);
+  expect(bytes.length).toBeGreaterThan(1_000);
+  expect([...bytes.subarray(0, 4)]).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
+
+  const metadata = await page.evaluate(async (base64) => {
+    const binary = atob(base64);
+    const payload = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) payload[index] = binary.charCodeAt(index);
+    const url = URL.createObjectURL(new Blob([payload], { type: 'video/webm' }));
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+    video.src = url;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        video.onloadedmetadata = () => resolve();
+        video.onerror = () => reject(new Error('Exported WebM could not be decoded by the browser.'));
+      });
+      video.currentTime = Math.min(0.25, video.duration / 2);
+      await new Promise<void>((resolve, reject) => {
+        video.onseeked = () => resolve();
+        video.onerror = () => reject(new Error('Could not seek within the exported composition video.'));
+      });
+      const frameCanvas = document.createElement('canvas');
+      frameCanvas.width = video.videoWidth;
+      frameCanvas.height = video.videoHeight;
+      const frameContext = frameCanvas.getContext('2d');
+      if (!frameContext) throw new Error('Could not inspect the exported video frame.');
+      frameContext.drawImage(video, 0, 0);
+      const advertPixel = frameContext.getImageData(
+        Math.floor(video.videoWidth * 0.94),
+        Math.floor(video.videoHeight * 0.5),
+        1,
+        1,
+      ).data;
+      // The advert can render correctly even when html2canvas captures a blank
+      // device subtree. Sample the browser's main composition region separately.
+      const mainBounds = {
+        left: Math.floor(video.videoWidth * 0.02),
+        top: Math.floor(video.videoHeight * 0.02),
+        right: Math.floor(video.videoWidth * 0.98),
+        bottom: Math.floor(video.videoHeight * 0.82),
+      };
+      let mainForegroundSamples = 0;
+      const sampleStep = 8;
+      const mainWidth = mainBounds.right - mainBounds.left;
+      const mainHeight = mainBounds.bottom - mainBounds.top;
+      const mainPixels = frameContext.getImageData(mainBounds.left, mainBounds.top, mainWidth, mainHeight).data;
+      for (let y = 0; y < mainHeight; y += sampleStep) {
+        for (let x = 0; x < mainWidth; x += sampleStep) {
+          const offset = (y * mainWidth + x) * 4;
+          if (mainPixels[offset] < 220 || mainPixels[offset + 1] < 220 || mainPixels[offset + 2] < 220) mainForegroundSamples += 1;
+        }
+      }
+      return {
+        duration: video.duration,
+        width: video.videoWidth,
+        height: video.videoHeight,
+        advertPixel: Array.from(advertPixel),
+        mainForegroundSamples,
+      };
+    } finally {
+      video.remove();
+      URL.revokeObjectURL(url);
+    }
+  }, bytes.toString('base64'));
+
+  expect(metadata.duration).toBeGreaterThan(0.7);
+  expect(metadata.width).toBeGreaterThan(0);
+  expect(metadata.height).toBeGreaterThan(0);
+  expect(metadata.advertPixel[0]).toBeGreaterThan(180);
+  expect(metadata.advertPixel[1]).toBeLessThan(90);
+  expect(metadata.advertPixel[2]).toBeGreaterThan(180);
+  expect(metadata.mainForegroundSamples).toBeGreaterThan(10);
+  await expect(page.locator('.browser-toast')).toContainText(/Full simulation video exported/);
+});
+
+test('composes chat video and square image exports with a separate advert region', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.getByRole('button', { name: /Add a message/ }).click();
+  await page.locator('.message-editor textarea').fill('The advert stays separate from the conversation.');
+
+  await page.getByRole('tab', { name: 'Export' }).click();
+  await page.getByLabel('Composition layout').selectOption('reels-background-ad');
+  await page.getByLabel('Advert image or video').setInputFiles({
+    name: 'conversation-advert.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGP8z/CfgRTARJLqUQ2jGoaUBgBKTgIe/+Ao8QAAAABJRU5ErkJggg==', 'base64'),
+  });
+  await page.getByLabel('Advert headline').fill('Sponsored offer');
+  await expect(page.locator('.export-compose-ad-full-background img')).toBeVisible();
+  await expect(page.locator('.export-compose-main-region')).toBeVisible();
+  await expect.poll(() => page.locator('.export-compose-main-region').evaluate(element => getComputedStyle(element).position)).toBe('absolute');
+  await expect.poll(() => page.locator('.export-compose-ad-region').evaluate(element => getComputedStyle(element).position)).toBe('absolute');
+
+  await page.locator('.export-actions').getByRole('button', { name: 'Export WebM', exact: true }).click();
+  const exportedVideo = page.locator('.video-export-result video').first();
+  await expect(exportedVideo).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => exportedVideo.evaluate(video => (video as HTMLVideoElement).readyState), { timeout: 15_000 }).toBeGreaterThan(0);
+
+  const videoAdvertPixel = await exportedVideo.evaluate(async videoElement => {
+    const video = videoElement as HTMLVideoElement;
+    await new Promise<void>((resolve, reject) => {
+      if (video.readyState >= HTMLMediaElement.HAVE_METADATA) resolve();
+      else {
+        video.onloadedmetadata = () => resolve();
+        video.onerror = () => reject(new Error('Composed chat video could not be decoded.'));
+      }
+    });
+    video.currentTime = Math.min(0.25, video.duration / 2);
+    await new Promise<void>((resolve, reject) => {
+      video.onseeked = () => resolve();
+      video.onerror = () => reject(new Error('Could not seek the composed chat video.'));
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Could not inspect the composed chat video.');
+    context.drawImage(video, 0, 0);
+    return Array.from(context.getImageData(Math.floor(video.videoWidth * 0.94), Math.floor(video.videoHeight * 0.5), 1, 1).data);
+  });
+  expect(videoAdvertPixel[0]).toBeGreaterThan(180);
+  expect(videoAdvertPixel[1]).toBeLessThan(90);
+  expect(videoAdvertPixel[2]).toBeGreaterThan(180);
+
+  await page.getByLabel('Export canvas ratio').selectOption('1:1');
+  const imageDownloadPromise = page.waitForEvent('download');
+  await page.locator('.export-actions').getByRole('button', { name: 'Export PNG', exact: true }).click();
+  const imageDownload = await imageDownloadPromise;
+  const imagePath = await imageDownload.path();
+  expect(imagePath).toBeTruthy();
+  const imageBytes = await readFile(imagePath!);
+  expect([...imageBytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+  expect(imageBytes.readUInt32BE(16)).toBe(1080);
+  expect(imageBytes.readUInt32BE(20)).toBe(1080);
+
+  const stillAdvertPixel = await page.evaluate(async base64 => {
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    const image = new Image();
+    image.src = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Could not inspect the composed still image.');
+    context.drawImage(image, 0, 0);
+    const pixel = Array.from(context.getImageData(Math.floor(canvas.width * 0.94), Math.floor(canvas.height * 0.5), 1, 1).data);
+    URL.revokeObjectURL(image.src);
+    return pixel;
+  }, imageBytes.toString('base64'));
+  expect(stillAdvertPixel[0]).toBeGreaterThan(180);
+  expect(stillAdvertPixel[1]).toBeLessThan(90);
+  expect(stillAdvertPixel[2]).toBeGreaterThan(180);
+});
+
+test('restores a guest advert asset and composition settings after reloading a conversation project', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.getByRole('textbox', { name: 'Project title' }).fill('Persistent advert project');
+  await page.getByRole('tab', { name: 'Export' }).click();
+  await page.getByLabel('Composition layout').selectOption('reels-background-ad');
+  await page.getByLabel('Advert image or video').setInputFiles({
+    name: 'persistent-campaign.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGP8z/CfgRTARJLqUQ2jGoaUBgBKTgIe/+Ao8QAAAABJRU5ErkJggg==', 'base64'),
+  });
+  await page.getByLabel('Advert headline').fill('Saved campaign headline');
+  await expect(page.locator('.export-advert-storage-status')).toHaveText('Saved on this device');
+  await expect(page.locator('.export-compose-ad-full-background img')).toBeVisible();
+
+  const savedProject = await page.evaluate(() => {
+    const projects = JSON.parse(localStorage.getItem('conversation-studio.projects.local.v2') ?? '[]') as Array<Record<string, any>>;
+    return projects.find(project => project.title === 'Persistent advert project');
+  });
+  expect(savedProject?.exportSettings?.ratio).toBe('9:16');
+  expect(savedProject?.exportSettings?.composition?.layoutMode).toBe('reels-background-ad');
+  expect(savedProject?.exportSettings?.composition?.advertHeadline).toBe('Saved campaign headline');
+  expect(savedProject?.exportSettings?.advertAsset?.storage?.type).toBe('local');
+  expect(savedProject?.exportSettings?.advertAsset?.storage?.assetId).toBeTruthy();
+  expect(JSON.stringify(savedProject)).not.toContain('blob:');
+
+  await page.reload();
+  await page.getByRole('tab', { name: 'Export' }).click();
+  await expect(page.getByLabel('Composition layout')).toHaveValue('reels-background-ad');
+  await expect(page.getByLabel('Advert headline')).toHaveValue('Saved campaign headline');
+  await expect(page.locator('.export-advert-storage-status')).toHaveText('Saved on this device');
+  await expect(page.locator('.export-advert-selected')).toContainText('persistent-campaign.png');
+  await expect(page.locator('.export-compose-ad-full-background img')).toBeVisible();
+});
+
+test('restores a guest advert asset and export layout when reopening a browser project', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
+  await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Export', exact: true }).click();
+  await page.getByLabel('Composition layout').selectOption('side-ad');
+  await page.getByLabel('Advert image or video').setInputFiles({
+    name: 'browser-campaign.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGP8z/CfgRTARJLqUQ2jGoaUBgBKTgIe/+Ao8QAAAABJRU5ErkJggg==', 'base64'),
+  });
+  await page.getByLabel('Advert headline').fill('Browser project advert');
+  await expect(page.locator('.export-advert-storage-status')).toHaveText('Saved on this device');
+  await expect(page.locator('.export-compose-ad-region img')).toBeVisible();
+
+  const savedProject = await page.evaluate(() => {
+    const projects = JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') ?? '[]') as Array<Record<string, any>>;
+    return projects[0];
+  });
+  expect(savedProject?.exportSettings?.ratio).toBe('9:20');
+  expect(savedProject?.exportSettings?.composition?.layoutMode).toBe('side-ad');
+  expect(savedProject?.exportSettings?.composition?.advertHeadline).toBe('Browser project advert');
+  expect(savedProject?.exportSettings?.advertAsset?.storage?.type).toBe('local');
+  expect(savedProject?.exportSettings?.advertAsset?.storage?.assetId).toBeTruthy();
+  expect(JSON.stringify(savedProject)).not.toContain('blob:');
+
+  await page.reload();
+  await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Export', exact: true }).click();
+  await expect(page.getByLabel('Composition layout')).toHaveValue('side-ad');
+  await expect(page.getByLabel('Advert headline')).toHaveValue('Browser project advert');
+  await expect(page.locator('.export-advert-storage-status')).toHaveText('Saved on this device');
+  await expect(page.locator('.export-advert-selected')).toContainText('browser-campaign.png');
+  await expect(page.locator('.export-compose-ad-full-background img, .export-compose-ad-region img')).toBeVisible();
+});
+
+
+
+test('keeps Chrome video-export scenes at native phone scale and centres avatar and tab controls', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  const newTabAvatar = page.locator('.chrome-account').first();
+  await expect(newTabAvatar).toBeVisible();
+  const measureCenteredChild = async (selector: string) => page.locator(selector).first().evaluate(element => {
+    const parent = element.getBoundingClientRect();
+    const child = element.querySelector(':scope > span, :scope > svg')?.getBoundingClientRect();
+    if (!child) throw new Error('The centred label is missing.');
+    return {
+      x: Math.abs((parent.left + parent.width / 2) - (child.left + child.width / 2)),
+      y: Math.abs((parent.top + parent.height / 2) - (child.top + child.height / 2)),
+    };
+  });
+
+  const newTabInitial = await measureCenteredChild('.chrome-account');
+  expect(newTabInitial.x).toBeLessThan(0.5);
+  expect(newTabInitial.y).toBeLessThan(0.5);
+
+  await page.locator('.browser-add-scene').getByRole('button', { name: 'search results', exact: true }).click();
+  await page.getByRole('button', { name: 'Scenes', exact: true }).click();
+  const resultsAvatar = page.locator('.chrome-results-account');
+  await expect(resultsAvatar).toBeVisible();
+  const resultsInitial = await measureCenteredChild('.chrome-results-account');
+  expect(resultsInitial.x).toBeLessThan(0.5);
+  expect(resultsInitial.y).toBeLessThan(0.5);
+
+  const tabCount = page.locator('.chrome-tab-count');
+  await expect(tabCount).toBeVisible();
+  const tabCountInitial = await measureCenteredChild('.chrome-tab-count');
+  expect(tabCountInitial.x).toBeLessThan(0.5);
+  expect(tabCountInitial.y).toBeLessThan(0.5);
+  const counterOutline = await tabCount.locator(':scope > span').boundingBox();
+  expect(counterOutline?.width).toBe(27);
+  expect(counterOutline?.height).toBe(25);
+
+  await page.locator('.browser-add-scene').getByRole('button', { name: 'tab overview', exact: true }).click();
+  const firstCard = page.locator('.chrome-tab-overview-card').first();
+  await expect(firstCard).toBeVisible();
+  const tracks = await firstCard.evaluate(card => {
+    const header = card.querySelector('.chrome-tab-overview-card-title')?.getBoundingClientRect();
+    const preview = card.querySelector('.chrome-tab-overview-thumbnail')?.getBoundingClientRect();
+    if (!header || !preview) throw new Error('The tab-card header or preview is missing.');
+    return { headerBottom: header.bottom, previewTop: preview.top };
+  });
+  expect(tracks.previewTop).toBeGreaterThanOrEqual(tracks.headerBottom);
+
+  const renderTarget = await page.evaluate(() => {
+    const projects = JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') || '[]') as Array<{
+      id: string;
+      scenes: Array<{
+        id: string;
+        type: string;
+        title?: string;
+        durationMs?: number;
+        actions?: unknown[];
+        content?: unknown;
+      }>;
+      config: {
+        tabs: Array<{ id: string; sceneId: string; title: string; groupId?: string; incognito?: boolean }>;
+        activeTabId?: string;
+      };
+    }>;
+    const project = projects.find(item =>
+      item.scenes.some(scene => scene.type === 'tab-overview') &&
+      item.scenes.some(scene => scene.type === 'new-tab')
+    );
+    const scene = project?.scenes.find(item => item.type === 'tab-overview');
+    const newTabScene = project?.scenes.find(item => item.type === 'new-tab');
+    const firstTab = project?.config.tabs[0];
+    if (!project || !scene || !newTabScene || !firstTab) return null;
+
+    const historySceneId = 'tab-overview-history-regression';
+    project.scenes.push({
+      id: historySceneId,
+      type: 'search-entry',
+      title: 'Search History',
+      durationMs: 4_000,
+      actions: [],
+      content: {
+        type: 'search-entry',
+        history: [
+          'What is the best form of magnesium glycinate?',
+          'How much has the tablet price changed?',
+        ],
+      },
+    });
+    project.config.tabs = [
+      { ...firstTab, sceneId: historySceneId, title: 'Search History' },
+      {
+        id: 'tab-overview-render-regression',
+        sceneId: scene.id,
+        title: 'Tab Overview',
+        incognito: false,
+      },
+    ];
+    project.config.activeTabId = 'tab-overview-render-regression';
+    localStorage.setItem('conversation-studio.browser-projects.v1', JSON.stringify(projects));
+
+    return { projectId: project.id, sceneId: scene.id, newTabSceneId: newTabScene.id };
+  });
+  expect(renderTarget).not.toBeNull();
+
+  // Reload the normal editor with the two-tab fixture, then export the actual
+  // current-scene PNG. This verifies the html2canvas clone, not just DOM boxes.
+  await page.goto('/?view=browser-editor&project=' + encodeURIComponent(renderTarget!.projectId) + '&scene=' + encodeURIComponent(renderTarget!.sceneId));
+  const liveOverview = page.locator('.chrome-tab-overview');
+  await expect(liveOverview).toBeVisible({ timeout: 30_000 });
+  const liveGroupAlignment = await liveOverview.locator('.chrome-tab-overview-create-group').evaluate(button => {
+    const icon = button.querySelector(':scope > svg')?.getBoundingClientRect();
+    const label = button.querySelector(':scope > span')?.getBoundingClientRect();
+    if (!icon || !label) throw new Error('New group icon or label is missing.');
+    return Math.abs((icon.top + icon.height / 2) - (label.top + label.height / 2));
+  });
+  expect(liveGroupAlignment).toBeLessThan(1);
+
+  const liveToolbarMetrics = await liveOverview.locator('.chrome-tab-overview-toolbar').evaluate(toolbar => {
+    const box = (selector: string) => {
+      const element = toolbar.querySelector(selector);
+      if (!element) throw new Error('Missing toolbar element: ' + selector);
+      const rect = element.getBoundingClientRect();
+      return { left: rect.left, right: rect.right, top: rect.top, width: rect.width, height: rect.height };
+    };
+    const toolbarRect = toolbar.getBoundingClientRect();
+    const primary = box('.chrome-tab-overview-primary-actions');
+    const view = box('.chrome-tab-overview-view-toggle');
+    const menu = box('.chrome-tab-overview-menu');
+    return {
+      centreDelta: Math.abs((view.left + view.width / 2) - (toolbarRect.left + toolbarRect.width / 2)),
+      leftClearance: view.left - primary.right,
+      rightClearance: menu.left - view.right,
+      selectorInsideToolbar: view.left >= toolbarRect.left && view.right <= toolbarRect.right,
+      primaryInsideToolbar: primary.left >= toolbarRect.left && primary.right <= toolbarRect.right,
+      menuInsideToolbar: menu.left >= toolbarRect.left && menu.right <= toolbarRect.right,
+    };
+  });
+  expect(liveToolbarMetrics.centreDelta).toBeLessThan(1);
+  expect(liveToolbarMetrics.leftClearance).toBeGreaterThanOrEqual(0);
+  expect(liveToolbarMetrics.rightClearance).toBeGreaterThanOrEqual(0);
+  expect(liveToolbarMetrics.selectorInsideToolbar).toBe(true);
+  expect(liveToolbarMetrics.primaryInsideToolbar).toBe(true);
+  expect(liveToolbarMetrics.menuInsideToolbar).toBe(true);
+
+  await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Export', exact: true }).click();
+  const sceneImageCard = page.locator('.browser-export-card').filter({ hasText: 'Current scene image' });
+  const downloadPromise = page.waitForEvent('download');
+  await sceneImageCard.getByRole('button', { name: 'Export scene PNG', exact: true }).click();
+  const download = await downloadPromise;
+  const path = await download.path();
+  expect(path).toBeTruthy();
+  const bytes = await readFile(path!);
+  expect([...bytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+  const exportedToolbarCentre = await page.evaluate(async base64 => {
+    const binary = atob(base64);
+    const data = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) data[i] = binary.charCodeAt(i);
+    const image = new Image();
+    const url = URL.createObjectURL(new Blob([data], { type: 'image/png' }));
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Could not inspect the Tab Overview PNG.');
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    const boundsFor = (
+      colour: [number, number, number],
+      yStart: number,
+      yEnd: number,
+      xStart = 0,
+      xEnd = canvas.width,
+    ) => {
+      let left = canvas.width, right = -1, top = canvas.height, bottom = -1;
+      for (let y = Math.max(0, yStart); y < Math.min(canvas.height, yEnd); y++) {
+        for (let x = Math.max(0, xStart); x < Math.min(canvas.width, xEnd); x++) {
+          const index = (y * canvas.width + x) * 4;
+          if (pixels[index] === colour[0] && pixels[index + 1] === colour[1] && pixels[index + 2] === colour[2]) {
+            left = Math.min(left, x); right = Math.max(right, x);
+            top = Math.min(top, y); bottom = Math.max(bottom, y);
+          }
+        }
+      }
+      return { left, right, top, bottom };
+    };
+    // The Tab Overview surface is #f8f9fc, while the grid/list control's
+    // unselected capsule is #ececf1. Both are unique in the top toolbar band.
+    const screen = boundsFor([248, 249, 252], 0, canvas.height);
+    if (screen.right <= screen.left) throw new Error('Could not locate the exported Tab Overview screen.');
+    // Keep the scan inside the toolbar itself. The tab-search field sits immediately below it
+    // and shares the same dark ink colours; including it falsely expands the icon bounds.
+    const toolbarBottom = screen.top + Math.round((screen.bottom - screen.top) * 0.08);
+    const screenCentre = (screen.left + screen.right) / 2;
+    // Measure the complete segmented-control capsule, including both the
+    // selected white segment and the neutral outer track. Comparing icon ink
+    // to the New Tab circle mixed different visual primitives and gave a false
+    // vertical-centre failure.
+    const toggleSurface = (() => {
+      let left = canvas.width, right = -1, top = canvas.height, bottom = -1;
+      const xStart = Math.max(0, Math.floor(screenCentre - 65));
+      const xEnd = Math.min(canvas.width, Math.ceil(screenCentre + 65));
+      for (let y = screen.top; y < Math.min(canvas.height, toolbarBottom); y++) {
+        for (let x = xStart; x < xEnd; x++) {
+          const index = (y * canvas.width + x) * 4;
+          const r = pixels[index], g = pixels[index + 1], b = pixels[index + 2];
+          const neutralTrack = r === 236 && g === 236 && b === 241;
+          const selectedTrack = r >= 252 && g >= 252 && b >= 252;
+          if (neutralTrack || selectedTrack) {
+            left = Math.min(left, x); right = Math.max(right, x);
+            top = Math.min(top, y); bottom = Math.max(bottom, y);
+          }
+        }
+      }
+      return { left, right, top, bottom };
+    })();
+    if (toggleSurface.right <= toggleSurface.left) throw new Error('Could not locate the complete exported grid/list selector capsule.');
+    const newTab = boundsFor([41, 69, 110], screen.top, toolbarBottom);
+    if (newTab.right <= newTab.left) throw new Error('Could not locate the exported New Tab button.');
+    const toggleCentre = (toggleSurface.left + toggleSurface.right) / 2;
+    URL.revokeObjectURL(url);
+    return {
+      screenCentre,
+      toggleCentre,
+      horizontalDelta: Math.abs(screenCentre - toggleCentre),
+      screenBounds: screen,
+      toggleBounds: toggleSurface,
+      newTabBounds: newTab,
+    };
+  }, bytes.toString('base64'));
+  expect(exportedToolbarCentre.horizontalDelta).toBeLessThan(2);
+
+  await page.goto('/?view=browser-editor&render=1&project=' + encodeURIComponent(renderTarget!.projectId) + '&scene=' + encodeURIComponent(renderTarget!.sceneId));
+  const phone = page.locator('.chrome-screen');
+  await expect(phone).toBeVisible();
+  const nativeBounds = await phone.evaluate(element => {
+    const phoneElement = element as HTMLElement;
+    const bounds = phoneElement.getBoundingClientRect();
+    return {
+      width: phoneElement.offsetWidth,
+      height: phoneElement.offsetHeight,
+      renderedWidth: bounds.width,
+      renderedHeight: bounds.height,
+      hasEditorFitWrapper: Boolean(element.closest('[data-preview-size]')),
+    };
+  });
+  expect(nativeBounds.hasEditorFitWrapper).toBe(false);
+  expect(nativeBounds.width).toBeGreaterThanOrEqual(375);
+  expect(nativeBounds.height).toBeGreaterThanOrEqual(812);
+  expect(Math.abs(nativeBounds.renderedWidth - nativeBounds.width)).toBeLessThan(0.5);
+  expect(Math.abs(nativeBounds.renderedHeight - nativeBounds.height)).toBeLessThan(0.5);
+
+  const tabOverviewMetrics = await page.locator('.chrome-tab-overview').evaluate(section => {
+    const rect = (element: Element) => {
+      const box = element.getBoundingClientRect();
+      return { left: box.left, top: box.top, right: box.right, bottom: box.bottom, width: box.width, height: box.height };
+    };
+    const textRect = (element: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const box = range.getBoundingClientRect();
+      return { top: box.top, bottom: box.bottom, height: box.height, centerY: box.top + box.height / 2 };
+    };
+    const toolbar = section.querySelector('.chrome-tab-overview-toolbar');
+    const search = section.querySelector('.chrome-tab-overview-search');
+    const footer = section.querySelector('.chrome-tab-overview-footer');
+    if (!toolbar || !search || !footer) throw new Error('Tab Overview toolbar, search or footer is missing.');
+    const toolbarRect = rect(toolbar);
+    const searchRect = rect(search);
+    const footerRect = rect(footer);
+    const toolbarControls = [
+      section.querySelector('.chrome-tab-overview-primary-actions'),
+      section.querySelector('.chrome-tab-overview-view-toggle'),
+      section.querySelector('.chrome-tab-overview-menu'),
+    ].map(element => {
+      if (!element) throw new Error('A Tab Overview toolbar control is missing.');
+      const box = rect(element);
+      return Math.abs((box.top + box.height / 2) - (toolbarRect.top + toolbarRect.height / 2));
+    });
+    const newTabButton = section.querySelector('.chrome-tab-overview-new');
+    if (!newTabButton) throw new Error('The New Tab button is missing.');
+    const newTabRect = rect(newTabButton);
+    const newTabUpwardOffset =
+      (toolbarRect.top + toolbarRect.height / 2) -
+      (newTabRect.top + newTabRect.height / 2);
+    const cards = Array.from(section.querySelectorAll('.chrome-tab-overview-card')).map(card => {
+      const header = card.querySelector('.chrome-tab-overview-card-title');
+      const label = header?.querySelector('b');
+      const favicon = header?.querySelector('.chrome-tab-overview-favicon');
+      const close = card.querySelector('.chrome-tab-overview-close');
+      const preview = card.querySelector('.chrome-tab-overview-thumbnail');
+      if (!header || !label || !favicon || !close || !preview) throw new Error('A Tab Overview card is missing its title, icon, close control or preview.');
+      const headerRect = rect(header);
+      const labelRect = textRect(label);
+      const faviconRect = rect(favicon);
+      const closeRect = rect(close);
+      const previewRect = rect(preview);
+      const closeCenterY = closeRect.top + closeRect.height / 2;
+      const headerCenterY = headerRect.top + headerRect.height / 2;
+      const history = card.querySelector('.chrome-tab-miniature-history');
+      const historyRows = Array.from(history?.querySelectorAll(':scope > span') ?? []).map(row => {
+        const rowLabel = row.querySelector('b');
+        if (!rowLabel) throw new Error('A Search History miniature row is missing its text.');
+        const rowRect = rect(row);
+        const rowTextRect = textRect(rowLabel);
+        const textStyle = getComputedStyle(rowLabel);
+        return {
+          textHeight: rowTextRect.height,
+          textWhiteSpace: textStyle.whiteSpace,
+          textOverflow: textStyle.textOverflow,
+          textClip: textStyle.overflow,
+          bulletCenterDifference: Math.abs(
+            (row.querySelector('i')!.getBoundingClientRect().top + row.querySelector('i')!.getBoundingClientRect().height / 2) -
+            (rowTextRect.top + rowTextRect.height / 2),
+          ),
+          fullyInsideRow: rowTextRect.top >= rowRect.top && rowTextRect.bottom <= rowRect.bottom,
+        };
+      });
+      return {
+        bounds: rect(card),
+        titleHeight: labelRect.height,
+        titleFullyInsideHeader: labelRect.top >= headerRect.top && labelRect.bottom <= headerRect.bottom,
+        titleFaviconCenterDifference: Math.abs(labelRect.centerY - (faviconRect.top + faviconRect.height / 2)),
+        closeHeaderCenterDifference: Math.abs(closeCenterY - headerCenterY),
+        closeInsideCard: closeRect.left >= rect(card).left && closeRect.right <= rect(card).right,
+        previewGap: previewRect.top - headerRect.bottom,
+        historyRows,
+      };
+    });
+    const searchIcon = search.querySelector('svg');
+    const searchInput = search.querySelector('input');
+    const footerLabel = footer.querySelector('span');
+    if (!searchIcon || !searchInput || !footerLabel) throw new Error('A Tab Overview search or footer element is missing.');
+    const searchIconRect = rect(searchIcon);
+    const searchInputRect = rect(searchInput);
+    const groupButton = section.querySelector('.chrome-tab-overview-create-group');
+    const groupPlus = groupButton?.querySelector('svg');
+    const groupLabel = groupButton?.querySelector(':scope > span');
+    if (!groupButton || !groupPlus || !groupLabel) throw new Error('The New group control is missing its icon or label.');
+    const groupIconRect = rect(groupPlus);
+    const groupLabelRect = rect(groupLabel);
+    const groupTextRect = { centerY: groupLabelRect.top + groupLabelRect.height / 2 };
+    const footerLabelRect = textRect(footerLabel);
+    return {
+      cards,
+      toolbarControlCenterDeltas: toolbarControls,
+      newTabUpwardOffset,
+      groupIconTextCenterDifference: Math.abs(
+        (groupIconRect.top + groupIconRect.height / 2) - groupTextRect.centerY,
+      ),
+      searchCenterDifference: Math.abs(
+        (searchIconRect.top + searchIconRect.height / 2) -
+        (searchInputRect.top + searchInputRect.height / 2),
+      ),
+      footerCenterDifference: Math.abs(
+        footerLabelRect.centerY - (footerRect.top + footerRect.height / 2),
+      ),
+      searchInsideSection: searchRect.left >= rect(section).left && searchRect.right <= rect(section).right,
+    };
+  });
+  expect(tabOverviewMetrics.cards).toHaveLength(2);
+  expect(tabOverviewMetrics.cards[0].historyRows).toHaveLength(2);
+  for (const card of tabOverviewMetrics.cards) {
+    expect(card.titleHeight).toBeGreaterThan(10);
+    expect(card.titleFullyInsideHeader).toBe(true);
+    expect(card.titleFaviconCenterDifference).toBeLessThan(2);
+    expect(card.closeHeaderCenterDifference).toBeLessThan(1.5);
+    expect(card.closeInsideCard).toBe(true);
+    expect(card.previewGap).toBeGreaterThanOrEqual(8);
+    for (const row of card.historyRows) {
+      expect(row.textHeight).toBeGreaterThan(6);
+      expect(row.textWhiteSpace).toBe('nowrap');
+      expect(row.textOverflow).toBe('ellipsis');
+      expect(row.textClip).toBe('hidden');
+      expect(row.bulletCenterDifference).toBeLessThan(2);
+      expect(row.fullyInsideRow).toBe(true);
+    }
+  }
+  expect(Math.abs(tabOverviewMetrics.cards[0].bounds.width - tabOverviewMetrics.cards[1].bounds.width)).toBeLessThan(1);
+  expect(Math.abs(tabOverviewMetrics.cards[0].bounds.top - tabOverviewMetrics.cards[1].bounds.top)).toBeLessThan(1);
+  tabOverviewMetrics.toolbarControlCenterDeltas.forEach((delta, index) => {
+    expect(delta, `Tab Overview toolbar control ${index + 1} vertical-centre delta`).toBeLessThan(1);
+  });
+  expect(tabOverviewMetrics.newTabUpwardOffset).toBeGreaterThanOrEqual(3);
+  expect(tabOverviewMetrics.newTabUpwardOffset).toBeLessThanOrEqual(5);
+  expect(tabOverviewMetrics.groupIconTextCenterDifference).toBeLessThan(2);
+  expect(tabOverviewMetrics.searchCenterDifference).toBeLessThan(1.5);
+  expect(tabOverviewMetrics.footerCenterDifference).toBeLessThan(1.5);
+  expect(tabOverviewMetrics.searchInsideSection).toBe(true);
+
+  // Re-open the actual Chromium render route on New Tab and assert glyph
+  // geometry there too; editor-only layout success is not sufficient for MP4.
+  await page.goto('/?view=browser-editor&render=1&project=' + encodeURIComponent(renderTarget!.projectId) + '&scene=' + encodeURIComponent(renderTarget!.newTabSceneId));
+  const renderedNewTab = page.locator('.chrome-screen');
+  await expect(renderedNewTab).toBeVisible();
+  const renderSurfaceMetrics = await renderedNewTab.evaluate(element => {
+    const screen = element as HTMLElement;
+    const topbar = screen.querySelector('.chrome-topbar') as HTMLElement | null;
+    const search = screen.querySelector('.chrome-search-pill') as HTMLElement | null;
+    const modePills = screen.querySelector('.chrome-mode-pills') as HTMLElement | null;
+    if (!topbar || !search || !modePills) throw new Error('New Tab export controls are missing.');
+    const searchRect = search.getBoundingClientRect();
+    const modeRect = modePills.getBoundingClientRect();
+    return {
+      screenBackground: getComputedStyle(screen).backgroundColor,
+      topbarBackground: getComputedStyle(topbar).backgroundColor,
+      searchHeight: searchRect.height,
+      modeHeight: modePills.getBoundingClientRect().height,
+      modeTopGap: modeRect.top - searchRect.bottom,
+    };
+  });
+  expect(renderSurfaceMetrics.screenBackground).toBe('rgb(229, 228, 236)');
+  expect(renderSurfaceMetrics.topbarBackground).toBe('rgb(229, 228, 236)');
+  expect(renderSurfaceMetrics.searchHeight).toBe(56);
+  expect(renderSurfaceMetrics.modeHeight).toBe(56);
+  expect(renderSurfaceMetrics.modeTopGap).toBe(17);
+  const renderGlyphMetrics = await renderedNewTab.evaluate(element => {
+    const read = (selector: string) => {
+      const svg = element.querySelector(selector) as SVGSVGElement | null;
+      const text = svg?.querySelector('text') as SVGTextContentElement | null;
+      if (!svg || !text) throw new Error('A rendered New Tab SVG glyph is missing: ' + selector);
+      const glyph = text.getBBox();
+      const viewBox = svg.viewBox.baseVal;
+      return {
+        x: Math.abs(glyph.x + glyph.width / 2 - (viewBox.x + viewBox.width / 2)),
+        y: Math.abs(glyph.y + glyph.height / 2 - (viewBox.y + viewBox.height / 2)),
+      };
+    };
+    return {
+      avatar: read('.chrome-account-initial-svg'),
+      counter: read('.chrome-tab-count-svg'),
+      shortcuts: Array.from(element.querySelectorAll('.chrome-shortcut-letter-icon')).map(svg => {
+        const text = svg.querySelector('text') as SVGTextContentElement | null;
+        if (!text) throw new Error('A shortcut SVG letter is missing.');
+        const glyph = text.getBBox();
+        const viewBox = (svg as SVGSVGElement).viewBox.baseVal;
+        return {
+          x: Math.abs(glyph.x + glyph.width / 2 - (viewBox.x + viewBox.width / 2)),
+          y: Math.abs(glyph.y + glyph.height / 2 - (viewBox.y + viewBox.height / 2)),
+        };
+      }),
+    };
+  });
+  for (const glyph of [renderGlyphMetrics.avatar, renderGlyphMetrics.counter, ...renderGlyphMetrics.shortcuts]) {
+    expect(glyph.x).toBeLessThan(0.8);
+    expect(glyph.y).toBeLessThan(0.8);
+  }
+  const modeActionAlignment = await renderedNewTab.evaluate(element => {
+    return Array.from(element.querySelectorAll('.chrome-mode-pills > button')).map(button => {
+      const icon = button.querySelector('.chrome-mode-action-icon') as HTMLElement | null;
+      const label = button.querySelector('.chrome-mode-action-label') as HTMLElement | null;
+      if (!icon || !label) throw new Error('A New Tab mode icon or label is missing.');
+      const iconRect = icon.getBoundingClientRect();
+      const labelRect = label.getBoundingClientRect();
+      return {
+        iconCenterY: iconRect.top + iconRect.height / 2,
+        labelBoxCenterY: labelRect.top + labelRect.height / 2,
+      };
+    });
+  });
+  expect(modeActionAlignment).toHaveLength(2);
+  for (const item of modeActionAlignment) {
+    expect(Math.abs(item.iconCenterY - item.labelBoxCenterY)).toBeLessThan(0.5);
+  }
+});
+
+
+test('keeps the storefront product carousel horizontally contained while the page scrolls vertically', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.locator('.browser-add-scene').getByRole('button', { name: 'website', exact: true }).click();
+  await page.getByRole('button', { name: 'Content', exact: true }).click();
+  await page.getByLabel('PAGE EXPERIENCE').selectOption('ecommerce-home');
+
+  const viewport = page.locator('.chrome-screen.website-scrollable');
+  const carousel = page.locator('.website-product-carousel .website-item-cards.carousel');
+  await expect(viewport).toBeVisible();
+  await expect(carousel).toBeVisible();
+  await expect(carousel.locator('.website-item-card')).toHaveCount(3);
+
+  const layout = await carousel.evaluate(element => {
+    const viewportBounds = element.getBoundingClientRect();
+    const cards = Array.from(element.querySelectorAll<HTMLElement>('.website-item-card')).map(card => {
+      const bounds = card.getBoundingClientRect();
+      return { left: bounds.left, right: bounds.right, width: bounds.width };
+    });
+    return {
+      viewportLeft: viewportBounds.left,
+      viewportRight: viewportBounds.right,
+      clientWidth: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+      cards,
+    };
+  });
+  expect(layout.scrollWidth).toBeGreaterThan(layout.clientWidth);
+  expect(layout.cards[0].left).toBeGreaterThanOrEqual(layout.viewportLeft - 0.5);
+  expect(layout.cards[1].right).toBeLessThanOrEqual(layout.viewportRight + 0.5);
+  expect(layout.cards[2].left).toBeGreaterThanOrEqual(layout.viewportRight - 0.5);
+  expect(layout.cards[0].width).toBeGreaterThan(120);
+  expect(layout.cards[1].width).toBeGreaterThan(120);
+
+  const vertical = await viewport.evaluate(element => ({
+    clientHeight: element.clientHeight,
+    scrollHeight: element.scrollHeight,
+    overflowY: getComputedStyle(element).overflowY,
+  }));
+  expect(vertical.scrollHeight).toBeGreaterThan(vertical.clientHeight);
+  expect(['auto', 'scroll']).toContain(vertical.overflowY);
+});
+
+
+
+test('exports Chrome New Tab search and mode labels on the same visual centreline as their icons', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  const screen = page.locator('.chrome-screen').first();
+  const controls = await screen.evaluate(element => {
+    const rect = (node: Element | null) => {
+      if (!node) throw new Error('A Chrome export alignment target is missing.');
+      const box = node.getBoundingClientRect();
+      return { left: box.left, top: box.top, width: box.width, height: box.height };
+    };
+    const search = element.querySelector('.chrome-search-pill');
+    const buttons = Array.from(element.querySelectorAll('.chrome-mode-pills > button'));
+    if (!search || buttons.length !== 2) throw new Error('The New Tab controls are incomplete.');
+    return {
+      screen: rect(element),
+      searchIcon: rect(search.querySelector('.chrome-search-icon svg')),
+      searchText: rect(search.querySelector('input')),
+      camera: rect(search.querySelector('.chrome-lens-button svg')),
+      aiIcon: rect(buttons[0].querySelector('.chrome-mode-action-icon svg')),
+      aiText: rect(buttons[0].querySelector('.chrome-mode-action-label')),
+      incognitoIcon: rect(buttons[1].querySelector('.chrome-mode-action-icon svg')),
+      incognitoText: rect(buttons[1].querySelector('.chrome-mode-action-label')),
+    };
+  });
+
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('.browser-export-card').filter({ hasText: 'Current scene image' }).getByRole('button', { name: 'Export scene PNG', exact: true }).click();
+  const download = await downloadPromise;
+  const path = await download.path();
+  expect(path).toBeTruthy();
+  const bytes = await readFile(path!);
+  expect([...bytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+
+  const inkCentres = await page.evaluate(async ({ base64, source }) => {
+    const binary = atob(base64);
+    const data = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) data[i] = binary.charCodeAt(i);
+    const image = new Image();
+    const url = URL.createObjectURL(new Blob([data], { type: 'image/png' }));
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Could not inspect the exported PNG.');
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+
+    // Locate the exported phone screen by its unique page-background colour.
+    let left = canvas.width, top = canvas.height, right = -1, bottom = -1;
+    for (let y = 0; y < canvas.height; y += 1) {
+      for (let x = 0; x < canvas.width; x += 1) {
+        const i = (y * canvas.width + x) * 4;
+        if (pixels[i] === 229 && pixels[i + 1] === 228 && pixels[i + 2] === 236) {
+          left = Math.min(left, x); right = Math.max(right, x);
+          top = Math.min(top, y); bottom = Math.max(bottom, y);
+        }
+      }
+    }
+    if (right <= left || bottom <= top) throw new Error('Could not locate the exported phone screen.');
+    const sx = (right - left + 1) / source.screen.width;
+    const sy = (bottom - top + 1) / source.screen.height;
+
+    const inkCentre = (box: {left:number;top:number;width:number;height:number}) => {
+      const x1 = Math.max(0, Math.floor(left + (box.left - source.screen.left) * sx));
+      const y1 = Math.max(0, Math.floor(top + (box.top - source.screen.top) * sy));
+      const x2 = Math.min(canvas.width, Math.ceil(x1 + box.width * sx));
+      const y2 = Math.min(canvas.height, Math.ceil(y1 + box.height * sy));
+      let minY = canvas.height, maxY = -1;
+      for (let y = y1; y < y2; y += 1) {
+        for (let x = x1; x < x2; x += 1) {
+          const i = (y * canvas.width + x) * 4;
+          if (pixels[i] < 105 && pixels[i + 1] < 105 && pixels[i + 2] < 115) {
+            minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+          }
+        }
+      }
+      if (maxY < minY) throw new Error('No visible ink found in an exported control region.');
+      return (minY + maxY) / 2;
+    };
+    const result: Record<string, number> = {};
+    for (const [key, box] of Object.entries(source)) {
+      if (key !== 'screen') result[key] = inkCentre(box as {left:number;top:number;width:number;height:number});
+    }
+    URL.revokeObjectURL(url);
+    return result;
+  }, { base64: bytes.toString('base64'), source: controls });
+
+  console.log('[New Tab export ink centres]', inkCentres);
+  for (const [first, second] of [
+    ['searchIcon', 'searchText'],
+    ['searchText', 'camera'],
+    ['aiIcon', 'aiText'],
+    ['incognitoIcon', 'incognitoText'],
+  ] as const) {
+    expect(Math.abs(inkCentres[first] - inkCentres[second]), first + ' vs ' + second + ' exported ink-centre delta').toBeLessThan(3);
+  }
 });

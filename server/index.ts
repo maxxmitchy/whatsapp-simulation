@@ -4,14 +4,20 @@ import type { NextFunction, Request, Response } from 'express';
 import { OAuth2Client } from 'google-auth-library';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { z } from 'zod';
 import { createGeminiClient, generateConversationDraftFromPrompt } from './gemini';
-import { createR2PresignedUrl, deleteR2Object, inspectR2Object } from './r2';
+import { createR2PresignedUrl, deleteR2Object, inspectR2Object, uploadR2Object } from './r2';
+import { sanitizeSvg } from './svgSanitizer';
 import { withAssetRegistryLock, createAssetId, createAssetReferenceClaim, createAssetReservation, deleteAssetRecord, deleteAssetReferenceClaim, deletePendingAssetReservation, getAsset, listAllAssets, listAssetReferenceClaims, listAssets, listProjectPayloads, saveAsset, type AssetRecord } from './firestore';
 import { isValidMediaSignature } from './mediaValidation';
 import { createOrderReference, createBachsCheckout, getBillingPlans, isPaymentMatch, verifyBachsCheckout, verifyBachsWebhook, type BillingPlan } from './billing';
 import { consumeRateLimit } from './rateLimitStore';
+import { BrowserProjectSchema } from '../src/lib/browserProject';
+import { isWebmPayload, MAX_WEBM_EXPORT_BYTES, normalizeMp4Bitrate, transcodeWebmToMp4 } from './videoExport';
 import { consumeBillingCredit, createBillingOrder, getBillingEntitlement, getBillingOrder, grantVerifiedBillingOrder, listBillingLedger, refundBillingCredit, updateBillingOrder } from './billingStore';
+import { createPublicRuntimeConfig } from './publicRuntimeConfig';
 
 type AuthenticatedRequest = Request & { userId?: string; email?: string };
 type FirebaseCerts = { keys: Record<string, string>; expiresAt: number };
@@ -19,7 +25,7 @@ type FirebaseCerts = { keys: Record<string, string>; expiresAt: number };
 const app = express();
 const expressPromptSchema = z.object({ prompt: z.string().trim().min(10).max(4000) });
 const supportedMediaTypes = [
-  'image/jpeg', 'image/png', 'image/webp', 'image/gif',
+  'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml',
   'audio/webm', 'audio/ogg', 'audio/wav', 'audio/mpeg', 'audio/mp4',
   'video/mp4', 'video/webm', 'video/quicktime', 'application/pdf',
 ] as const;
@@ -27,6 +33,21 @@ const mediaUploadSchema = z.object({
   filename: z.string().trim().min(1).max(128),
   mimeType: z.enum(supportedMediaTypes),
   size: z.number().int().min(1).max(25 * 1024 * 1024),
+});
+
+const browserRenderAdvertSchema = z.object({
+  name: z.string().trim().min(1).max(180),
+  kind: z.enum(['image', 'video']),
+  mimeType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/webm', 'video/quicktime']),
+  size: z.number().int().min(1).max(25 * 1024 * 1024),
+  base64: z.string().min(4).max(36_000_000),
+}).superRefine((asset, context) => {
+  if (asset.kind === 'image' && !asset.mimeType.startsWith('image/')) {
+    context.addIssue({ code: 'custom', path: ['mimeType'], message: 'Image adverts require an image MIME type.' });
+  }
+  if (asset.kind === 'video' && !asset.mimeType.startsWith('video/')) {
+    context.addIssue({ code: 'custom', path: ['mimeType'], message: 'Video adverts require a video MIME type.' });
+  }
 });
 const assetReferenceSchema = z.object({
   projectId: z.string().trim().min(1).max(128),
@@ -43,6 +64,7 @@ const mediaExtensions: Record<string, string> = {
   'image/png': 'png',
   'image/webp': 'webp',
   'image/gif': 'gif',
+  'image/svg+xml': 'svg',
   'audio/webm': 'webm',
   'audio/ogg': 'ogg',
   'audio/wav': 'wav',
@@ -61,6 +83,9 @@ const allowedOrigins = new Set(
     .filter(Boolean),
 );
 let firebaseCerts: FirebaseCerts | undefined;
+// One FFmpeg job per Node instance prevents concurrent 4K conversions from
+// multiplying peak memory usage on small application instances.
+let mp4ConversionInProgress = false;
 
 app.disable('x-powered-by');
 app.use((req, res, next) => {
@@ -68,13 +93,106 @@ app.use((req, res, next) => {
   if (origin && allowedOrigins.has(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
-    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Export-Bitrate-Mbps');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
   }
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
 });
 type RawBodyRequest = Request & { rawBody?: Buffer };
+app.post('/api/exports/browser-video', requireFirebaseUser, express.json({ limit: '48mb', strict: true }), async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  const userId = req.userId;
+  if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
+  const rendererUrl = process.env.CHROMIUM_RENDERER_URL;
+  const rendererToken = process.env.CHROMIUM_RENDERER_TOKEN;
+  if (!rendererUrl || !rendererToken) {
+    res.status(503).json({ error: 'CHROMIUM_RENDERER_NOT_CONFIGURED', message: 'Dedicated Chromium rendering is not enabled on this deployment yet.' });
+    return;
+  }
+  const project = BrowserProjectSchema.safeParse(req.body?.project);
+  if (!project.success) { res.status(400).json({ error: 'INVALID_BROWSER_PROJECT', message: 'The browser project could not be validated for rendering.' }); return; }
+  const ratio = req.body?.ratio;
+  const resolution = req.body?.resolution;
+  if (!['9:16', '9:20', '1:1', '16:9'].includes(ratio) || !['1080p', '1440p', '4k'].includes(resolution)) {
+    res.status(400).json({ error: 'INVALID_RENDER_SETTINGS' }); return;
+  }
+
+  const expectedAdvert = project.data.exportSettings.advertAsset;
+  const advertCandidate = req.body?.advertAsset ?? null;
+  let advertAsset: z.infer<typeof browserRenderAdvertSchema> | null = null;
+  if (advertCandidate !== null) {
+    const parsedAdvert = browserRenderAdvertSchema.safeParse(advertCandidate);
+    if (!parsedAdvert.success) {
+      res.status(400).json({ error: 'INVALID_RENDER_ADVERT', message: 'The advert payload is invalid or exceeds the 25 MB limit.' });
+      return;
+    }
+    advertAsset = parsedAdvert.data;
+  }
+  if (Boolean(expectedAdvert) !== Boolean(advertAsset)) {
+    res.status(400).json({ error: 'RENDER_ADVERT_MISMATCH', message: 'The uploaded advert payload must match the advert saved in this browser project.' });
+    return;
+  }
+  if (expectedAdvert && advertAsset) {
+    const bytes = Buffer.from(advertAsset.base64, 'base64');
+    if (
+      advertAsset.name !== expectedAdvert.name ||
+      advertAsset.kind !== expectedAdvert.kind ||
+      advertAsset.mimeType !== expectedAdvert.mimeType ||
+      advertAsset.size !== expectedAdvert.size ||
+      bytes.length !== expectedAdvert.size ||
+      bytes.toString('base64') !== advertAsset.base64
+    ) {
+      res.status(400).json({ error: 'RENDER_ADVERT_MISMATCH', message: 'The uploaded advert does not match the saved project asset.' });
+      return;
+    }
+  }
+
+  let allowed = false;
+  try { allowed = await consumeRateLimit(userId, 'chromium-browser-render', 1, 10 * 60_000); }
+  catch {
+    res.status(503).json({ error: 'RATE_LIMIT_STORAGE_UNAVAILABLE', message: 'Chromium rendering is temporarily unavailable.' });
+    return;
+  }
+  if (!allowed) {
+    res.status(429).json({ error: 'CHROMIUM_RENDER_RATE_LIMITED', message: 'Please wait before starting another dedicated Chromium render.' });
+    return;
+  }
+  try {
+    const upstream = await fetch(rendererUrl.replace(/\/$/, '') + '/render', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + rendererToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ project: project.data, ratio, resolution, advertAsset }),
+      signal: AbortSignal.timeout(240_000),
+    });
+    if (!upstream.ok) {
+      const detail = await upstream.json().catch(() => ({})) as { error?: string; message?: string };
+      res.status(upstream.status).json({
+        error: detail.error ?? 'CHROMIUM_RENDER_FAILED',
+        message: detail.message ?? 'The dedicated Chromium renderer could not complete this export.',
+      });
+      return;
+    }
+    if (!upstream.body) { res.status(502).json({ error: 'CHROMIUM_RENDER_EMPTY_RESPONSE' }); return; }
+    res.status(200);
+    res.setHeader('Content-Type', 'video/webm');
+    res.setHeader('Content-Disposition', 'attachment; filename="browser-chromium-render.webm"');
+    const length = upstream.headers.get('content-length');
+    if (length) res.setHeader('Content-Length', length);
+    try {
+      await pipeline(Readable.fromWeb(upstream.body as import('node:stream/web').ReadableStream), res);
+    } catch (streamError) {
+      // Once the video response starts, do not append a JSON error body to it.
+      res.destroy(streamError instanceof Error ? streamError : undefined);
+    }
+  } catch (error) {
+    if (!res.headersSent) res.status(502).json({
+      error: 'CHROMIUM_RENDER_UNAVAILABLE',
+      message: error instanceof Error ? error.message : 'The Chromium rendering worker is unavailable.',
+    });
+    else res.destroy(error instanceof Error ? error : undefined);
+  }
+});
+
 app.use(express.json({ limit: '32kb', strict: true, verify: (req, _res, buffer) => { (req as RawBodyRequest).rawBody = Buffer.from(buffer); } }));
 
 async function getFirebaseSigningCerts(): Promise<Record<string, string>> {
@@ -130,6 +248,135 @@ async function requireFirebaseUser(req: AuthenticatedRequest, res: Response, nex
     res.status(401).json({ error: 'INVALID_ID_TOKEN' }); return;
   }
 }
+
+
+app.post(
+  '/api/exports/mp4',
+  requireFirebaseUser,
+  express.raw({ type: 'video/webm', limit: MAX_WEBM_EXPORT_BYTES }),
+  async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    const userId = req.userId;
+    const input = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    const bitrate = normalizeMp4Bitrate(req.headers['x-export-bitrate-mbps']);
+    if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
+    if (!bitrate) { res.status(400).json({ error: 'INVALID_VIDEO_BITRATE', message: 'Choose 8, 12, 20 or 30 Mbps.' }); return; }
+    if (!isWebmPayload(input)) { res.status(400).json({ error: 'INVALID_WEBM_PAYLOAD', message: 'Upload a valid WebM video export.' }); return; }
+    if (input.length > MAX_WEBM_EXPORT_BYTES) {
+      res.status(413).json({ error: 'VIDEO_EXPORT_TOO_LARGE', message: 'WebM source videos must be 200 MB or smaller.' });
+      return;
+    }
+
+    let allowed = false;
+    try { allowed = await consumeRateLimit(userId, 'mp4-export', 3, 10 * 60_000); }
+    catch {
+      res.status(503).json({ error: 'RATE_LIMIT_STORAGE_UNAVAILABLE', message: 'MP4 export is temporarily unavailable. Please try again.' });
+      return;
+    }
+    if (!allowed) {
+      res.status(429).json({ error: 'MP4_EXPORT_RATE_LIMITED', message: 'You have reached the MP4 conversion limit. Try again in a few minutes.' });
+      return;
+    }
+
+    if (mp4ConversionInProgress) {
+      res.status(503).json({ error: 'MP4_CONVERSION_BUSY', message: 'Another MP4 export is being processed. Please retry in a moment. WebM remains available.' });
+      return;
+    }
+    mp4ConversionInProgress = true;
+
+    let transcoded: Awaited<ReturnType<typeof transcodeWebmToMp4>> | undefined;
+    try {
+      const rendererUrl = process.env.CHROMIUM_RENDERER_URL?.replace(/\/$/, '');
+      const rendererToken = process.env.CHROMIUM_RENDERER_TOKEN;
+      if (Boolean(rendererUrl) !== Boolean(rendererToken)) {
+        console.warn('Dedicated MP4 worker is partially configured; falling back to local FFmpeg.', { userId });
+      }
+
+      if (rendererUrl && rendererToken) {
+        let upstream: Awaited<ReturnType<typeof fetch>> | undefined;
+        try {
+          upstream = await fetch(rendererUrl + '/convert-mp4', {
+            method: 'POST',
+            headers: {
+              Authorization: 'Bearer ' + rendererToken,
+              'Content-Type': 'video/webm',
+              'X-Export-Bitrate-Mbps': String(bitrate),
+            },
+            body: input,
+            signal: AbortSignal.timeout(15 * 60_000),
+          });
+        } catch (workerError) {
+          // Worker DNS, connection and timeout failures must not disable the
+          // main container's already-installed FFmpeg converter.
+          console.warn('Dedicated MP4 worker unavailable; using local FFmpeg.', {
+            userId,
+            error: workerError instanceof Error ? workerError.message.slice(0, 500) : 'Unknown worker error',
+          });
+        }
+
+        if (upstream?.ok && upstream.body) {
+          res.status(200);
+          res.setHeader('Content-Type', 'video/mp4');
+          res.setHeader('Content-Disposition', 'attachment; filename="conversation-studio.mp4"');
+          const length = upstream.headers.get('content-length');
+          if (length) res.setHeader('Content-Length', length);
+          // Keep the single-conversion lock until the response has finished
+          // streaming, not merely until the upstream request has returned headers.
+          try {
+            await pipeline(Readable.fromWeb(upstream.body as import('node:stream/web').ReadableStream), res);
+          } catch (streamError) {
+            // The response has started; it cannot safely be replaced with a
+            // second conversion or a JSON body after a partial MP4 transfer.
+            res.destroy(streamError instanceof Error ? streamError : undefined);
+          }
+          return;
+        }
+
+        if (upstream) {
+          const detail = await upstream.json().catch(() => ({})) as { error?: string; message?: string };
+          console.warn('Dedicated MP4 worker did not complete conversion; using local FFmpeg.', {
+            userId,
+            status: upstream.status,
+            error: detail.error ?? 'MP4_WORKER_FAILED',
+            message: detail.message?.slice(0, 500),
+          });
+        }
+      }
+
+      // The application image includes FFmpeg. It remains the reliable fallback
+      // when the isolated worker is absent, busy, misconfigured or unreachable.
+      transcoded = await transcodeWebmToMp4(input, bitrate);
+      res.status(200);
+      res.setHeader('Content-Type', 'video/mp4');
+      res.setHeader('Content-Length', String(transcoded.size));
+      res.setHeader('Content-Disposition', 'attachment; filename="conversation-studio.mp4"');
+      res.download(transcoded.outputPath, 'conversation-studio.mp4', error => {
+        void transcoded?.cleanup();
+        if (error && !res.headersSent) {
+          res.status(500).json({ error: 'MP4_DOWNLOAD_FAILED', message: 'The converted video could not be downloaded.' });
+        }
+      });
+    } catch (error) {
+      await transcoded?.cleanup();
+      const code = error instanceof Error ? error.message : '';
+      if (res.headersSent) {
+        // A stream may fail after response headers have been sent. Destroy the
+        // socket instead of attempting to send a second JSON response.
+        res.destroy(error instanceof Error ? error : undefined);
+      } else if (code === 'FFMPEG_NOT_INSTALLED' || code === 'FFPROBE_NOT_INSTALLED') {
+        res.status(503).json({ error: 'MP4_CONVERTER_UNAVAILABLE', message: 'MP4 conversion is not configured on this server yet.' });
+      } else if (code === 'FFMPEG_TIMEOUT' || code === 'FFPROBE_TIMEOUT') {
+        res.status(504).json({ error: 'MP4_CONVERSION_TIMEOUT', message: 'The MP4 conversion or validation took too long. Try a lower resolution or bitrate.' });
+      } else if (code === 'INVALID_WEBM_PAYLOAD') {
+        res.status(400).json({ error: 'INVALID_WEBM_PAYLOAD' });
+      } else {
+        console.error('MP4 conversion failed', { userId, error: code.slice(0, 1500) });
+        res.status(500).json({ error: 'MP4_CONVERSION_FAILED', message: 'The video could not be converted to MP4. WebM is still available as an alternative.' });
+      }
+    } finally {
+      mp4ConversionInProgress = false;
+    }
+  },
+);
 
 app.post('/api/assets/upload-url', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const parsed = mediaUploadSchema.safeParse(req.body);
@@ -212,15 +459,28 @@ app.post('/api/assets/confirm', requireFirebaseUser, async (req: AuthenticatedRe
     }
     const object = await inspectR2Object(asset.bucketKey);
     if (!object.ok) { res.status(404).json({ error: 'UPLOAD_NOT_FOUND' }); return; }
-    const actualSize = Number(object.headers.get('content-length') ?? 0);
+    let actualSize = Number(object.headers.get('content-length') ?? 0);
     const actualType = (object.headers.get('content-type') ?? '').split(';')[0].trim();
     if (actualSize !== asset.byteSize || actualType !== asset.mediaType) {
       res.status(422).json({ error: 'ASSET_METADATA_MISMATCH' }); return;
     }
-    if (!(await hasValidMediaSignature(asset.bucketKey, asset.mediaType))) {
+    if (asset.mediaType === 'image/svg+xml') {
+      const sourceResponse = await fetch(await createR2PresignedUrl('GET', asset.bucketKey, 120));
+      if (!sourceResponse.ok) { res.status(422).json({ error: 'INVALID_MEDIA_CONTENT' }); return; }
+      let sanitized: Uint8Array;
+      try {
+        sanitized = sanitizeSvg(new Uint8Array(await sourceResponse.arrayBuffer()));
+      } catch {
+        await deleteR2Object(asset.bucketKey);
+        res.status(422).json({ error: 'INVALID_MEDIA_CONTENT', message: 'The SVG is malformed or contains unsafe content.' });
+        return;
+      }
+      await uploadR2Object(asset.bucketKey, sanitized, 'image/svg+xml');
+      actualSize = sanitized.byteLength;
+    } else if (!(await hasValidMediaSignature(asset.bucketKey, asset.mediaType))) {
       res.status(422).json({ error: 'INVALID_MEDIA_CONTENT' }); return;
     }
-    const readyAsset: AssetRecord = { ...asset, status: 'ready' };
+    const readyAsset: AssetRecord = { ...asset, byteSize: actualSize, status: 'ready' };
     await saveAsset(readyAsset);
     res.status(200).json({ assetId, objectKey: asset.bucketKey, size: actualSize, mimeType: actualType });
   } catch {
@@ -236,10 +496,12 @@ app.post('/api/assets/reconcile', requireFirebaseUser, async (req: Authenticated
   if (parsed.data.objectKeys.some(key => !key.startsWith(allowedPrefix) || key.includes('..'))) {
     res.status(400).json({ error: 'INVALID_ASSET_REFERENCES' }); return;
   }
+  let stage = 'claim';
   try {
     const references = new Set(parsed.data.objectKeys);
     await withAssetRegistryLock(userId, async () => {
       await createAssetReferenceClaim(userId, parsed.data.projectId, [...references], parsed.data.mode);
+      stage = 'list-assets';
       const assets = await listAssets(userId);
       for (const asset of assets) {
         const existingRefs = asset.projectRefs.filter(id => id !== parsed.data.projectId);
@@ -247,15 +509,23 @@ app.post('/api/assets/reconcile', requireFirebaseUser, async (req: Authenticated
           ? [...new Set([...existingRefs, ...(asset.status === 'ready' && references.has(asset.bucketKey) ? [parsed.data.projectId] : [])])]
           : [...new Set([...(asset.status === 'ready' && references.has(asset.bucketKey) ? [...existingRefs, parsed.data.projectId] : existingRefs)])];
         if (projectRefs.length !== asset.projectRefs.length || projectRefs.some((id, index) => id !== asset.projectRefs[index])) {
+          stage = 'save-asset';
           await saveAsset({ ...asset, projectRefs });
         }
       }
     });
+    stage = 'verify-assets';
     const assets = await listAssets(userId);
     const updated = assets.filter(asset => asset.projectRefs.includes(parsed.data.projectId)).length;
     res.status(200).json({ updated });
-  } catch {
-    res.status(503).json({ error: 'ASSET_REGISTRY_UNAVAILABLE', message: 'Asset references could not be synchronized.' });
+  } catch (error) {
+    const failure = error instanceof Error ? error.message : 'Unknown asset registry error';
+    const status = error && typeof error === 'object' && 'status' in error ? (error as { status?: unknown }).status : undefined;
+    console.error('Asset reference reconciliation failed', { stage, status, error: failure });
+    res.status(503).json({
+      error: 'ASSET_REGISTRY_UNAVAILABLE',
+      message: `Asset reference sync failed at ${stage}${typeof status === 'number' ? ` (Firestore HTTP ${status})` : ''}. Retry after checking the server logs.`,
+    });
   }
 });
 
@@ -513,7 +783,7 @@ app.get('/api/billing/orders/:reference', requireFirebaseUser, async (req: Authe
 // Bachs webhooks are signature-verified hints; checkout status is independently retrieved before credits are granted.
 app.post('/api/billing/webhook', async (req: RawBodyRequest, res: Response): Promise<void> => {
   const rawBody = req.rawBody;
-  if (!rawBody || !verifyBachsWebhook(rawBody, req.header('X-Bachs-Timestamp'), req.header('X-Bachs-Signature-V2') ?? req.header('X-Bachs-Signature'))) {
+  if (!rawBody || !verifyBachsWebhook(rawBody, req.headers)) {
     res.status(400).json({ error: 'INVALID_WEBHOOK_SIGNATURE' }); return;
   }
   const body = req.body as Record<string, unknown>;
@@ -596,7 +866,7 @@ export function attachStaticRoutes(): void {
   const distDirectory = resolve(process.cwd(), 'dist');
   app.get('/runtime-config.js', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    res.type('application/javascript').sendFile(join(distDirectory, 'runtime-config.js'));
+    res.type('application/javascript').send(`window.__APP_CONFIG__ = ${JSON.stringify(createPublicRuntimeConfig())};`);
   });
   app.use(express.static(distDirectory, { index: false, maxAge: process.env.NODE_ENV === 'production' ? '1h' : 0 }));
   app.get('*', (req, res, next) => {

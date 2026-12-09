@@ -1,0 +1,56 @@
+services:
+  - type: web
+    name: conversation-studio
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "10000"
+      - key: FIREBASE_PROJECT_ID
+        value: conv-studio-prod-26
+      - key: GOOGLE_APPLICATION_CREDENTIALS
+        value: /etc/secrets/firebase-service-account.json
+      - key: FIREBASE_WEB_API_KEY
+        sync: false
+      - key: VITE_FIREBASE_API_KEY
+        sync: false
+      - key: VITE_FIREBASE_PROJECT_ID
+        value: conv-studio-prod-26
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-4-hydrogen
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: APP_PUBLIC_URL
+        sync: false
+      # Optional private renderer. Configure both values together only after
+      # a separate, adequately sized renderer service has been provisioned.
+      - key: CHROMIUM_RENDERER_URL
+        sync: false
+      - key: CHROMIUM_RENDERER_TOKEN
+        sync: false
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_BUCKET_NAME
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_S3_ENDPOINT
+        sync: false
+      - key: BACHS_API_KEY
+        sync: false
+      - key: BACHS_WEBHOOK_SECRET
+        sync: false
+      - key: BILLING_PLANS_JSON
+        sync: false
+      - key: BILLING_ENFORCE_CREDITS
+        value: "false"

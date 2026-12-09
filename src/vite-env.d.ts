@@ -20,5 +20,6 @@ interface Window {
     firebaseProjectId?: string;
     authEmulatorUrl?: string;
     firestoreEmulatorUrl?: string;
+    chromiumRendererEnabled?: boolean;
   };
 }

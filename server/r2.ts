@@ -60,6 +60,23 @@ export async function createR2PresignedUrl(
   }
 }
 
+export async function uploadR2Object(key: string, body: Uint8Array, contentType: string): Promise<void> {
+  const settings = config();
+  const client = createClient(settings);
+
+  try {
+    await client.send(new PutObjectCommand({
+      Bucket: settings.bucket,
+      Key: key,
+      Body: body,
+      ContentType: contentType,
+      CacheControl: 'private, max-age=3600',
+    }));
+  } finally {
+    client.destroy();
+  }
+}
+
 export async function inspectR2Object(key: string): Promise<Response> {
   const settings = config();
   const client = createClient(settings);

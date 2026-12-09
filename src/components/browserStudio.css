@@ -1,4 +1,4 @@
-.browser-studio{padding:22px 28px 42px;max-width:1600px;margin:0 auto;color:#17211d}.browser-studio-header{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:18px}.browser-studio-title{display:flex;align-items:center;gap:12px;min-width:0}.browser-studio-title>div{display:grid;gap:2px;min-width:0}.browser-studio-title>div>span,.browser-preview-toolbar,.browser-add-scene>label{font-size:9px;letter-spacing:1.35px;font-weight:800;color:#89938d}.browser-studio-title input{border:0;background:transparent;color:#1c2b23;font-size:19px;font-weight:750;letter-spacing:-.5px;outline:none;min-width:0;width:min(520px,100%)}.browser-studio-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.browser-save-indicator{font-size:10px;color:#758079;display:flex;align-items:center;gap:6px;margin-right:6px}.browser-save-indicator i{width:6px;height:6px;border-radius:50%;background:#1b9b67}.browser-primary-button,.browser-secondary-button,.browser-icon-button{border:1px solid #e3e9e5;background:#fff;border-radius:9px;padding:9px 12px;color:#34443b;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer}.browser-primary-button{background:#147d59;border-color:#147d59;color:#fff}.browser-icon-button{width:36px;height:36px;padding:0}.browser-secondary-button:hover,.browser-icon-button:hover{background:#f4f7f5}.browser-editor-tabs{display:flex;gap:5px;border-bottom:1px solid #e5eae6;margin-bottom:16px;overflow-x:auto}.browser-editor-tabs button{background:none;border:0;padding:11px 14px;color:#78837c;font-size:12px;font-weight:650;white-space:nowrap;border-bottom:2px solid transparent}.browser-editor-tabs button.active{color:#147d59;border-color:#147d59}.browser-editor-layout{display:grid;grid-template-columns:minmax(270px,340px) minmax(0,1fr);gap:18px;align-items:start}.browser-editor-panel,.browser-preview-area{background:#fff;border:1px solid #e6ebe7;border-radius:15px;min-width:0}.browser-editor-panel{padding:17px;min-height:520px}.browser-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:17px}.browser-panel-heading h2{font-size:15px;margin:0 0 3px;letter-spacing:-.3px}.browser-panel-heading p{font-size:10px;color:#89938d;margin:0}.browser-scene-list{display:grid;gap:7px}.browser-scene-list>button{display:flex;align-items:center;gap:10px;text-align:left;padding:11px;border:1px solid #e8ede9;border-radius:10px;background:#fff;color:#34443b}.browser-scene-list>button.active{border-color:#a6d6bf;background:#f0f8f3}.browser-scene-list>button>span{font-size:10px;color:#8a958e;font-weight:800}.browser-scene-list>button div{display:grid;gap:3px}.browser-scene-list b{font-size:11px}.browser-scene-list small{font-size:9px;color:#8a958e;text-transform:capitalize}.browser-add-scene{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:21px}.browser-add-scene>label{grid-column:1/-1;margin-bottom:4px}.browser-add-scene button{border:1px solid #e7ece8;background:#fff;border-radius:7px;padding:8px 7px;text-align:left;font-size:10px;color:#526159;text-transform:capitalize;display:flex;align-items:center;gap:5px}.browser-add-scene button:hover{background:#f4f8f5}.browser-form-field{display:grid;gap:6px;margin:14px 0}.browser-form-field label{font-size:9px;font-weight:800;letter-spacing:1px;color:#7b8980}.browser-form-field input:not([type=range]),.browser-form-field textarea,.browser-form-field select{width:100%;border:1px solid #e0e7e2;border-radius:8px;padding:10px;background:#fff;color:#25352c;font-size:12px;outline-color:#91c9ac}.browser-form-field input[type=range]{width:100%;accent-color:#147d59}.browser-toggle{display:flex;align-items:center;gap:8px;margin:15px 0;color:#47574e;font-size:11px}.browser-toggle input{accent-color:#147d59}.browser-content-note,.browser-export-card{padding:13px;background:#f5f8f6;border:1px solid #e7ede9;border-radius:10px;font-size:11px;color:#68776e;line-height:1.6}.browser-export-card b{color:#25352c}.browser-export-card p{margin:7px 0 13px}.browser-preview-area{padding:15px;display:flex;flex-direction:column;align-items:center;min-height:600px;background:#f6f8f7}.browser-preview-toolbar{width:100%;display:flex;justify-content:space-between;margin-bottom:13px}.browser-device-frame{background:#171a1d;padding:8px;border-radius:30px;box-shadow:0 14px 40px rgba(17,30,23,.15);width:min(100%,390px)}.browser-device-frame.desktop{width:min(100%,900px);border-radius:15px}.chrome-screen{position:relative;overflow:hidden;border-radius:23px;background:#e9e8ef;min-height:650px;color:#202124;font-family:Arial,Helvetica,sans-serif}.browser-device-frame.desktop .chrome-screen{border-radius:9px;min-height:520px}.chrome-screen.dark{background:#202124;color:#e8eaed}.chrome-topbar{height:54px;display:flex;align-items:center;gap:13px;padding:0 13px}.chrome-topbar button{border:0;background:transparent;color:inherit;padding:5px;display:grid;place-items:center}.chrome-top-spacer{flex:1}.chrome-account{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#0867a8;color:#fff;font-size:13px}.chrome-tab-count{border:2px solid currentColor!important;border-radius:7px;width:27px;height:25px;font-size:11px}.chrome-new-tab{padding:46px 17px 22px;display:flex;align-items:center;flex-direction:column;gap:17px}.browser-google-logo{font-size:46px;font-weight:600;letter-spacing:-3px;line-height:1.15;margin-bottom:17px}.browser-google-logo span:nth-child(1),.browser-results-brand .browser-google-logo span:nth-child(1){color:#4285f4}.browser-google-logo span:nth-child(2){color:#ea4335}.browser-google-logo span:nth-child(3){color:#fbbc05}.browser-google-logo span:nth-child(4){color:#4285f4}.browser-google-logo span:nth-child(5){color:#34a853}.browser-google-logo span:nth-child(6){color:#ea4335}.browser-doodle{font-size:37px;font-weight:750;color:#4285f4;margin:5px 0 20px}.chrome-search-pill{width:100%;height:65px;border-radius:38px;background:#cfd2dd;display:flex;align-items:center;gap:16px;padding:0 20px;font-size:14px;cursor:pointer}.chrome-search-pill span{flex:1}.chrome-mode-pills{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:9px}.chrome-mode-pills button{border:0;border-radius:28px;background:#cfd2dd;color:inherit;padding:13px 8px;display:flex;justify-content:center;align-items:center;gap:8px;font-size:12px}.incognito-glyph{font-size:20px}.chrome-shortcuts{width:100%;padding:15px 0}.chrome-shortcuts button{border:0;background:#f8f7fc;border-radius:24px;width:100%;min-height:120px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:16px 28px;gap:8px;color:#444}.chrome-shortcuts button span{width:58px;height:58px;border-radius:50%;background:#eeedf3;display:grid;place-items:center}.chrome-discover-card{width:100%;border-radius:20px;overflow:hidden;background:#faf9ff;color:#292a2d}.chrome-discover-image{height:180px;background:linear-gradient(135deg,#1b164f,#ec3b9c 48%,#19b9b4);display:flex;align-items:flex-end;padding:13px;color:#fff;font-size:10px;font-weight:800;letter-spacing:2px}.chrome-discover-copy{padding:14px 16px;display:grid;gap:5px}.chrome-discover-copy p,.chrome-discover-copy b,.chrome-discover-copy small{margin:0}.chrome-discover-copy p,.chrome-discover-copy small{font-size:10px;color:#6d747c}.chrome-search-home{padding:95px 18px 25px;display:flex;align-items:center;flex-direction:column}.chrome-search-home .browser-google-logo{font-size:49px;margin-bottom:35px}.chrome-search-home form,.chrome-results-search{width:100%;height:49px;border:1px solid #dadce0;background:#fff;border-radius:28px;display:flex;align-items:center;gap:11px;padding:0 14px;color:#777}.chrome-search-home form input,.chrome-results-search input{border:0;outline:none;min-width:0;flex:1;background:transparent;color:#202124;font-size:14px}.chrome-suggestions{width:100%;background:#fff;border-radius:0 0 16px 16px;padding:6px 12px;box-shadow:0 6px 15px #00000012}.chrome-suggestions button{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:10px 3px;text-align:left;color:#3c4043;font-size:12px}.chrome-search-actions{display:flex;gap:8px;margin-top:22px}.chrome-search-actions button{border:1px solid #dadce0;border-radius:5px;background:#f8f9fa;padding:9px 12px;color:#3c4043;font-size:11px}.chrome-results{padding:13px 15px 35px}.chrome-results-brand{display:flex;align-items:center;justify-content:space-between;margin-bottom:13px}.chrome-results-brand .browser-google-logo{font-size:27px;letter-spacing:-2px;margin:0}.chrome-results-brand>span{width:27px;height:27px;border-radius:50%;background:#0867a8;color:#fff;display:grid;place-items:center;font-size:12px}.chrome-results-search{height:43px;box-shadow:0 2px 7px #00000010}.chrome-results-search button{border:0;background:transparent;color:#687078;padding:0}.chrome-result-categories{display:flex;gap:17px;overflow-x:auto;white-space:nowrap;margin:17px -15px 0;padding:0 15px 9px;border-bottom:1px solid #dadce0}.chrome-result-categories button{border:0;background:transparent;padding:4px 0;color:#5f6368;font-size:11px}.chrome-result-categories button.active{color:#202124;border-bottom:2px solid #202124;font-weight:700}.chrome-ai-overview{padding:18px 0 16px;border-bottom:7px solid #f0f1f3}.chrome-ai-overview>div{display:flex;align-items:center;gap:8px;color:#5f6368;font-size:14px;font-weight:650}.chrome-ai-overview>div svg{color:#4285f4}.chrome-ai-overview p{font-size:15px;line-height:1.55;color:#202124}.chrome-ai-overview small{display:inline-block;border-radius:15px;background:#f0f1f3;padding:5px 9px;margin-right:5px;font-size:9px;color:#555}.chrome-ai-overview button{width:100%;border:1px solid #d8dfe5;border-radius:30px;background:#fff;padding:12px;color:#27333a;margin-top:13px;display:flex;align-items:center;justify-content:center;gap:7px}.chrome-organic-results article{padding:17px 0;border-bottom:1px solid #e5e7e9}.chrome-result-site{display:flex;align-items:center;gap:8px;font-size:11px;color:#3c4043}.chrome-result-site>span{flex:1;display:grid;gap:2px}.chrome-result-site small{font-size:9px;color:#70757a}.chrome-organic-results article>a{display:block;color:#1a0dab;text-decoration:none;font-size:17px;margin:8px 0 5px}.chrome-organic-results article>p{font-size:12px;line-height:1.5;color:#4d5156;margin:0}.chrome-placeholder-scene{padding:100px 25px;text-align:center;color:#59655e}.chrome-placeholder-scene h3{font-size:18px}.chrome-placeholder-scene p{font-size:12px;line-height:1.6}.chrome-menu-overlay{position:absolute;z-index:4;top:8px;right:7px;bottom:8px;width:min(82%,330px);overflow-y:auto;background:#faf9ff;border-radius:24px;box-shadow:0 4px 20px #0000002b;padding:10px 12px 15px;color:#202124}.chrome-menu-toolbar{display:flex;justify-content:space-between;gap:3px;padding:5px 0 14px;border-bottom:1px solid #e0e0e6;margin-bottom:5px}.chrome-menu-toolbar button{border:0;border-radius:50%;width:38px;height:38px;background:#eeedf2;color:#292d31;display:grid;place-items:center}.chrome-menu-toolbar button span{font-size:25px}.chrome-menu-item{width:100%;min-height:47px;border:0;background:transparent;display:flex;align-items:center;gap:13px;text-align:left;padding:8px 7px;color:#292d32;font-size:13px}.chrome-menu-item span{width:24px;display:grid;place-items:center;color:#535b62}.chrome-menu-item svg{width:20px;height:20px}.chrome-menu-item:nth-child(5),.chrome-menu-item:nth-child(7),.chrome-menu-item:nth-child(9),.chrome-menu-item:nth-child(10),.chrome-menu-item:nth-child(13){border-bottom:1px solid #e2e1e7;padding-bottom:13px;margin-bottom:6px}.browser-playback{width:min(100%,520px);display:flex;align-items:center;gap:10px;margin-top:12px}.browser-playback>div{height:5px;border-radius:6px;background:#dfe7e1;flex:1;overflow:hidden}.browser-playback>div span{display:block;height:100%;background:#147d59}.browser-playback small{font-size:9px;color:#6e7a72}.browser-playback button{border:0;background:transparent;font-size:10px;color:#147d59}.browser-preview-hint{font-size:9px;color:#87928b;text-align:center;margin-top:13px}.browser-toast{position:fixed;z-index:20;bottom:22px;left:50%;transform:translateX(-50%);background:#172b21;color:#fff;padding:11px 14px;border-radius:10px;box-shadow:0 8px 25px #0002;font-size:11px;display:flex;align-items:center;gap:12px;max-width:min(90vw,500px)}.browser-toast button{border:0;background:transparent;color:#fff;display:grid;place-items:center}.browser-saved-panel{background:#fff;border:1px solid #e6ebe7;border-radius:15px;padding:20px;min-height:420px}.browser-saved-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}.browser-saved-card{border:1px solid #e6ebe7;border-radius:12px;padding:15px;background:#fff;display:grid;gap:8px;text-align:left;color:#26352c}.browser-saved-card.active{border-color:#9ecdb1;background:#f5faf6}.browser-saved-icon{width:38px;height:38px;border-radius:10px;background:#eaf5ed;color:#147d59;display:grid;place-items:center}.browser-saved-card b{font-size:12px}.browser-saved-card small{font-size:10px;color:#78847c}.browser-studio-empty{padding:50px;text-align:center;color:#78847c}
+.browser-studio{padding:22px 28px 42px;max-width:1600px;margin:0 auto;color:#17211d}.browser-studio-header{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:18px}.browser-studio-title{display:flex;align-items:center;gap:12px;min-width:0}.browser-studio-title>div{display:grid;gap:2px;min-width:0}.browser-studio-title>div>span,.browser-preview-toolbar,.browser-add-scene>label{font-size:9px;letter-spacing:1.35px;font-weight:800;color:#89938d}.browser-studio-title input{border:0;background:transparent;color:#1c2b23;font-size:19px;font-weight:750;letter-spacing:-.5px;outline:none;min-width:0;width:min(520px,100%)}.browser-studio-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.browser-save-indicator{font-size:10px;color:#758079;display:flex;align-items:center;gap:6px;margin-right:6px}.browser-save-indicator i{width:6px;height:6px;border-radius:50%;background:#1b9b67}.browser-primary-button,.browser-secondary-button,.browser-icon-button{border:1px solid #e3e9e5;background:#fff;border-radius:9px;padding:9px 12px;color:#34443b;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer}.browser-primary-button{background:#147d59;border-color:#147d59;color:#fff}.browser-icon-button{width:36px;height:36px;padding:0}.browser-secondary-button:hover,.browser-icon-button:hover{background:#f4f7f5}.browser-editor-tabs{display:flex;gap:5px;border-bottom:1px solid #e5eae6;margin-bottom:16px;overflow-x:auto}.browser-editor-tabs button{background:none;border:0;padding:11px 14px;color:#78837c;font-size:12px;font-weight:650;white-space:nowrap;border-bottom:2px solid transparent}.browser-editor-tabs button.active{color:#147d59;border-color:#147d59}.browser-editor-layout{display:grid;grid-template-columns:minmax(270px,340px) minmax(0,1fr);gap:18px;align-items:start}.browser-editor-panel,.browser-preview-area{background:#fff;border:1px solid #e6ebe7;border-radius:15px;min-width:0}.browser-editor-panel{padding:17px;min-height:520px}.browser-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:17px}.browser-panel-heading h2{font-size:15px;margin:0 0 3px;letter-spacing:-.3px}.browser-panel-heading p{font-size:10px;color:#89938d;margin:0}.browser-scene-list{display:grid;gap:7px}.browser-scene-list>button{display:flex;align-items:center;gap:10px;text-align:left;padding:11px;border:1px solid #e8ede9;border-radius:10px;background:#fff;color:#34443b}.browser-scene-list>button.active{border-color:#a6d6bf;background:#f0f8f3}.browser-scene-list>button>span{font-size:10px;color:#8a958e;font-weight:800}.browser-scene-list>button div{display:grid;gap:3px}.browser-scene-list b{font-size:11px}.browser-scene-list small{font-size:9px;color:#8a958e;text-transform:capitalize}.browser-add-scene{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:21px}.browser-add-scene>label{grid-column:1/-1;margin-bottom:4px}.browser-add-scene button{border:1px solid #e7ece8;background:#fff;border-radius:7px;padding:8px 7px;text-align:left;font-size:10px;color:#526159;text-transform:capitalize;display:flex;align-items:center;gap:5px}.browser-add-scene button:hover{background:#f4f8f5}.browser-form-field{display:grid;gap:6px;margin:14px 0}.browser-form-field label{font-size:9px;font-weight:800;letter-spacing:1px;color:#7b8980}.browser-form-field input:not([type=range]),.browser-form-field textarea,.browser-form-field select{width:100%;border:1px solid #e0e7e2;border-radius:8px;padding:10px;background:#fff;color:#25352c;font-size:12px;outline-color:#91c9ac}.browser-form-field input[type=range]{width:100%;accent-color:#147d59}.browser-toggle{display:flex;align-items:center;gap:8px;margin:15px 0;color:#47574e;font-size:11px}.browser-toggle input{accent-color:#147d59}.browser-content-note,.browser-export-card{padding:13px;background:#f5f8f6;border:1px solid #e7ede9;border-radius:10px;font-size:11px;color:#68776e;line-height:1.6}.browser-export-card b{color:#25352c}.browser-export-card p{margin:7px 0 13px}.browser-preview-area{padding:15px;display:flex;flex-direction:column;align-items:center;min-height:600px;background:#f6f8f7}.browser-preview-toolbar{width:100%;display:flex;justify-content:space-between;margin-bottom:13px}.browser-device-frame{background:#171a1d;padding:8px;border-radius:30px;box-shadow:0 14px 40px rgba(17,30,23,.15);width:min(100%,390px)}.browser-device-frame.desktop{width:min(100%,900px);border-radius:15px}.chrome-screen{position:relative;overflow:hidden;border-radius:23px;background:#e9e8ef;min-height:650px;color:#202124;font-family:Arial,Helvetica,sans-serif}.browser-device-frame.desktop .chrome-screen{border-radius:9px;min-height:520px}.chrome-screen.dark{background:#202124;color:#e8eaed}.chrome-topbar{height:54px;display:flex;align-items:center;gap:13px;padding:0 13px}.chrome-topbar button{border:0;background:transparent;color:inherit;padding:5px;display:grid;place-items:center}.chrome-top-spacer{flex:1}.chrome-account{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#0867a8;color:#fff;font-size:13px}.chrome-tab-count{border:2px solid currentColor!important;border-radius:7px;width:27px;height:25px;font-size:11px}.chrome-new-tab{padding:46px 17px 22px;display:flex;align-items:center;flex-direction:column;gap:17px}.browser-google-logo{font-size:46px;font-weight:600;letter-spacing:-3px;line-height:1.15;margin-bottom:17px}.browser-google-logo span:nth-child(1),.browser-results-brand .browser-google-logo span:nth-child(1){color:#4285f4}.browser-google-logo span:nth-child(2){color:#ea4335}.browser-google-logo span:nth-child(3){color:#fbbc05}.browser-google-logo span:nth-child(4){color:#4285f4}.browser-google-logo span:nth-child(5){color:#34a853}.browser-google-logo span:nth-child(6){color:#ea4335}.browser-doodle{font-size:37px;font-weight:750;color:#4285f4;margin:5px 0 20px}.chrome-search-pill{width:100%;height:65px;border-radius:38px;background:#cfd2dd;display:flex;align-items:center;gap:16px;padding:0 20px;font-size:14px;cursor:pointer}.chrome-search-pill span{flex:1}.chrome-mode-pills{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:9px}.chrome-mode-pills button{border:0;border-radius:28px;background:#cfd2dd;color:inherit;padding:13px 8px;display:flex;justify-content:center;align-items:center;gap:8px;font-size:12px}.incognito-glyph{font-size:20px}.chrome-shortcuts{width:100%;padding:15px 0}.chrome-shortcuts button{border:0;background:#f8f7fc;border-radius:24px;width:100%;min-height:120px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:16px 28px;gap:8px;color:#444}.chrome-shortcuts button span{width:58px;height:58px;border-radius:50%;background:#eeedf3;display:grid;place-items:center}.chrome-discover-card{width:100%;border-radius:20px;overflow:hidden;background:#faf9ff;color:#292a2d}.chrome-discover-image{height:180px;background:linear-gradient(135deg,#1b164f,#ec3b9c 48%,#19b9b4);display:flex;align-items:flex-end;padding:13px;color:#fff;font-size:10px;font-weight:800;letter-spacing:2px}.chrome-discover-copy{padding:14px 16px;display:grid;gap:5px}.chrome-discover-copy p,.chrome-discover-copy b,.chrome-discover-copy small{margin:0}.chrome-discover-copy p,.chrome-discover-copy small{font-size:10px;color:#6d747c}.chrome-search-home{padding:95px 18px 25px;display:flex;align-items:center;flex-direction:column}.chrome-search-home .browser-google-logo{font-size:49px;margin-bottom:35px}.chrome-search-home form,.chrome-results-search{width:100%;height:49px;border:1px solid #dadce0;background:#fff;border-radius:28px;display:flex;align-items:center;gap:11px;padding:0 14px;color:#777}.chrome-search-home form input,.chrome-results-search input{border:0;outline:none;min-width:0;flex:1;background:transparent;color:#202124;font-size:14px}.chrome-suggestions{width:100%;background:#fff;border-radius:0 0 16px 16px;padding:6px 12px;box-shadow:0 6px 15px #00000012}.chrome-suggestions button{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:10px 3px;text-align:left;color:#3c4043;font-size:12px}.chrome-search-actions{display:flex;gap:8px;margin-top:22px}.chrome-search-actions button{border:1px solid #dadce0;border-radius:5px;background:#f8f9fa;padding:9px 12px;color:#3c4043;font-size:11px}.chrome-results{padding:13px 15px 35px}.chrome-results-brand{display:flex;align-items:center;justify-content:space-between;margin-bottom:13px}.chrome-results-brand .browser-google-logo{font-size:27px;letter-spacing:-2px;margin:0}.chrome-results-brand>span{width:27px;height:27px;border-radius:50%;background:#0867a8;color:#fff;display:grid;place-items:center;font-size:12px}.chrome-results-search{height:43px;box-shadow:0 2px 7px #00000010}.chrome-results-search button{border:0;background:transparent;color:#687078;padding:0}.chrome-result-categories{display:flex;gap:17px;overflow-x:auto;white-space:nowrap;margin:17px -15px 0;padding:0 15px 9px;border-bottom:1px solid #dadce0}.chrome-result-categories button{border:0;background:transparent;padding:4px 0;color:#5f6368;font-size:11px}.chrome-result-categories button.active{color:#202124;border-bottom:2px solid #202124;font-weight:700}.chrome-ai-overview{padding:18px 0 16px;border-bottom:7px solid #f0f1f3}.chrome-ai-overview>div{display:flex;align-items:center;gap:8px;color:#5f6368;font-size:14px;font-weight:650}.chrome-ai-overview>div svg{color:#4285f4}.chrome-ai-overview p{font-size:15px;line-height:1.55;color:#202124}.chrome-ai-overview small{display:inline-block;border-radius:15px;background:#f0f1f3;padding:5px 9px;margin-right:5px;font-size:9px;color:#555}.chrome-ai-overview button{width:100%;border:1px solid #d8dfe5;border-radius:30px;background:#fff;padding:12px;color:#27333a;margin-top:13px;display:flex;align-items:center;justify-content:center;gap:7px}.chrome-organic-results article{padding:17px 0;border-bottom:1px solid #e5e7e9}.chrome-result-site{display:flex;align-items:center;gap:8px;font-size:11px;color:#3c4043}.chrome-result-site>span{flex:1;display:grid;gap:2px}.chrome-result-site small{font-size:9px;color:#70757a}.chrome-organic-results article>a{display:block;color:#1a0dab;text-decoration:none;font-size:17px;margin:8px 0 5px}.chrome-organic-results article>p{font-size:12px;line-height:1.5;color:#4d5156;margin:0}.chrome-placeholder-scene{padding:100px 25px;text-align:center;color:#59655e}.chrome-placeholder-scene h3{font-size:18px}.chrome-placeholder-scene p{font-size:12px;line-height:1.6}.chrome-menu-overlay{position:absolute;z-index:15;top:8px;right:7px;bottom:8px;width:min(82%,330px);overflow-y:auto;background:#faf9ff;border-radius:24px;box-shadow:0 4px 20px #0000002b;padding:10px 12px 15px;color:#202124}.chrome-menu-toolbar{display:flex;justify-content:space-between;gap:3px;padding:5px 0 14px;border-bottom:1px solid #e0e0e6;margin-bottom:5px}.chrome-menu-toolbar button{border:0;border-radius:50%;width:38px;height:38px;background:#eeedf2;color:#292d31;display:grid;place-items:center}.chrome-menu-toolbar button span{font-size:25px}.chrome-menu-item{width:100%;min-height:47px;border:0;background:transparent;display:flex;align-items:center;gap:13px;text-align:left;padding:8px 7px;color:#292d32;font-size:13px}.chrome-menu-item span{width:24px;display:grid;place-items:center;color:#535b62}.chrome-menu-item svg{width:20px;height:20px}.chrome-menu-item:nth-child(5),.chrome-menu-item:nth-child(7),.chrome-menu-item:nth-child(9),.chrome-menu-item:nth-child(10),.chrome-menu-item:nth-child(13){border-bottom:1px solid #e2e1e7;padding-bottom:13px;margin-bottom:6px}.browser-playback{width:min(100%,520px);display:flex;align-items:center;gap:10px;margin-top:12px}.browser-playback>div{height:5px;border-radius:6px;background:#dfe7e1;flex:1;overflow:hidden}.browser-playback>div span{display:block;height:100%;background:#147d59}.browser-playback small{font-size:9px;color:#6e7a72}.browser-playback button{border:0;background:transparent;font-size:10px;color:#147d59}.browser-preview-hint{font-size:9px;color:#87928b;text-align:center;margin-top:13px}.browser-toast{position:fixed;z-index:20;bottom:22px;left:50%;transform:translateX(-50%);background:#172b21;color:#fff;padding:11px 14px;border-radius:10px;box-shadow:0 8px 25px #0002;font-size:11px;display:flex;align-items:center;gap:12px;max-width:min(90vw,500px)}.browser-toast button{border:0;background:transparent;color:#fff;display:grid;place-items:center}.browser-saved-panel{background:#fff;border:1px solid #e6ebe7;border-radius:15px;padding:20px;min-height:420px}.browser-saved-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}.browser-saved-card{border:1px solid #e6ebe7;border-radius:12px;padding:15px;background:#fff;display:grid;gap:8px;text-align:left;color:#26352c}.browser-saved-card.active{border-color:#9ecdb1;background:#f5faf6}.browser-saved-icon{width:38px;height:38px;border-radius:10px;background:#eaf5ed;color:#147d59;display:grid;place-items:center}.browser-saved-card b{font-size:12px}.browser-saved-card small{font-size:10px;color:#78847c}.browser-studio-empty{padding:50px;text-align:center;color:#78847c}
 .chrome-screen.dark .chrome-search-pill,.chrome-screen.dark .chrome-mode-pills button{background:#34363a;color:#e8eaed}.chrome-screen.dark .chrome-shortcuts button,.chrome-screen.dark .chrome-discover-card{background:#303134;color:#e8eaed}.chrome-screen.dark .chrome-shortcuts button span{background:#414347}.chrome-screen.dark .chrome-search-home form,.chrome-screen.dark .chrome-results-search{background:#303134;border-color:#5f6368}.chrome-screen.dark .chrome-search-home form input,.chrome-screen.dark .chrome-results-search input{color:#e8eaed}.chrome-screen.dark .chrome-ai-overview p,.chrome-screen.dark .chrome-organic-results article>p{color:#bdc1c6}.chrome-screen.dark .chrome-result-categories button{color:#bdc1c6}.chrome-screen.dark .chrome-result-categories button.active{color:#e8eaed;border-color:#e8eaed}.chrome-screen.dark .chrome-ai-overview button{background:#303134;color:#e8eaed;border-color:#5f6368}.chrome-screen.dark .chrome-organic-results article>a{color:#8ab4f8}
 @media(max-width:900px){.browser-editor-layout{grid-template-columns:minmax(230px,290px) minmax(0,1fr)}.browser-studio{padding:17px 16px 35px}.browser-studio-header{align-items:flex-start}.browser-save-indicator{display:none}}
 @media(max-width:650px){.browser-studio{padding:13px 10px 28px}.browser-studio-header{flex-direction:column;align-items:stretch}.browser-studio-actions{justify-content:flex-end}.browser-editor-layout{grid-template-columns:1fr}.browser-editor-panel{min-height:0;order:2}.browser-preview-area{order:1;padding:10px;min-height:0}.browser-device-frame{width:min(100%,390px)}.chrome-screen{min-height:620px}.browser-studio-title input{font-size:16px}.browser-studio-actions .browser-primary-button,.browser-studio-actions .browser-secondary-button{padding:8px 10px}.browser-editor-tabs{margin-bottom:10px}.browser-preview-toolbar{font-size:8px}.chrome-new-tab{padding-top:38px}.browser-saved-panel{padding:14px}.browser-panel-heading{align-items:flex-start}}
@@ -13,14 +13,4252 @@
 
 .chrome-incognito-scene{min-height:560px;background:#202124;color:#e8eaed;padding:52px 25px 35px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:15px}.chrome-incognito-icon{width:76px;height:76px;border-radius:50%;background:#303134;display:grid;place-items:center;color:#bdc1c6}.chrome-incognito-scene h2{font-size:23px;font-weight:500;margin:6px 0 0}.chrome-incognito-scene>p{font-size:12px;line-height:1.6;color:#bdc1c6;max-width:310px;margin:0}.chrome-incognito-details{width:100%;max-width:330px;display:grid;gap:12px;margin:15px 0;text-align:left}.chrome-incognito-details>div{display:grid;grid-template-columns:24px 1fr;gap:10px;align-items:start}.chrome-incognito-details b{width:22px;height:22px;border-radius:50%;background:#3c4043;color:#e8eaed;display:grid;place-items:center;font-size:10px}.chrome-incognito-details span{font-size:11px;line-height:1.55;color:#bdc1c6}.chrome-incognito-scene>button{border:0;border-radius:22px;background:#a8c7fa;color:#202124;padding:11px 20px;font-size:11px;font-weight:700}
 
-.chrome-tab-switcher{position:absolute;z-index:5;inset:8px;background:#f8f9fc;color:#202124;border-radius:22px;box-shadow:0 6px 24px #0003;padding:15px;overflow-y:auto}.chrome-tab-switcher>header{display:flex;align-items:center;justify-content:space-between;font-size:15px;padding:3px 2px 14px}.chrome-tab-switcher button{border:0;background:transparent;color:inherit;display:inline-flex;align-items:center;justify-content:center;gap:6px}.chrome-tab-switcher>header button{width:32px;height:32px;border-radius:50%;background:#e9ebf0}.chrome-tab-switcher-actions{display:flex;gap:8px;margin-bottom:15px}.chrome-tab-switcher-actions button{background:#e8edf7;border-radius:20px;padding:9px 13px;font-size:11px;font-weight:650}.chrome-tab-group,.chrome-tab-list{display:grid;gap:7px;margin:12px 0}.chrome-tab-group-heading{display:flex;align-items:center;gap:7px;padding:5px 2px}.chrome-tab-group-heading input{min-width:0;flex:1;border:0;border-bottom:1px solid #d8dce3;background:transparent;padding:5px;font-size:12px;font-weight:700;color:#202124}.chrome-tab-group-heading select{border:1px solid #dfe2e8;border-radius:6px;background:#fff;padding:4px;font-size:10px}.chrome-tab-group-heading button{width:27px;height:27px}.chrome-group-dot{width:9px;height:9px;display:inline-block;border-radius:50%;background:#858b98}.chrome-group-dot.blue{background:#4285f4}.chrome-group-dot.red{background:#ea4335}.chrome-group-dot.yellow{background:#fbbc04}.chrome-group-dot.green{background:#34a853}.chrome-group-dot.pink{background:#e879a9}.chrome-group-dot.purple{background:#a142f4}.chrome-group-dot.cyan{background:#12a8b4}.chrome-tab-card{min-height:49px;display:flex;align-items:center;gap:5px;border:1px solid #e1e4ea;border-radius:12px;background:#fff;padding:5px 7px}.chrome-tab-card.active{border-color:#8ab4f8;background:#edf3fe}.chrome-tab-card button{font-size:10px;color:#58616d;padding:5px}.chrome-tab-card .chrome-tab-card-open{flex:1;min-width:0;justify-content:flex-start;text-align:left}.chrome-tab-card-open b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:600}.chrome-tab-card-open>span{width:28px;height:28px;border-radius:8px;background:#edf0f5;display:grid;place-items:center;flex:none}.chrome-tab-card>button:last-child{width:27px;height:27px;border-radius:50%}.chrome-tab-card>button:last-child:hover{background:#eceff4}
+.chrome-tab-switcher{position:absolute;z-index:12;inset:8px;background:#f8f9fc;color:#202124;border-radius:22px;box-shadow:0 6px 24px #0003;padding:15px;overflow-y:auto}.chrome-tab-switcher>header{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;font-size:15px;margin:-15px -15px 0;padding:18px 17px 14px;background:#f8f9fc}.chrome-tab-switcher button{border:0;background:transparent;color:inherit;display:inline-flex;align-items:center;justify-content:center;gap:6px}.chrome-tab-switcher>header button{width:32px;height:32px;border-radius:50%;background:#e9ebf0}.chrome-tab-switcher-actions{display:flex;gap:8px;margin-bottom:15px}.chrome-tab-switcher-actions button{background:#e8edf7;border-radius:20px;padding:9px 13px;font-size:11px;font-weight:650}.chrome-tab-group,.chrome-tab-list{display:grid;gap:7px;margin:12px 0}.chrome-tab-group-heading{display:flex;align-items:center;gap:7px;padding:5px 2px}.chrome-tab-group-heading input{min-width:0;flex:1;border:0;border-bottom:1px solid #d8dce3;background:transparent;padding:5px;font-size:12px;font-weight:700;color:#202124}.chrome-tab-group-heading select{border:1px solid #dfe2e8;border-radius:6px;background:#fff;padding:4px;font-size:10px}.chrome-tab-group-heading button{width:27px;height:27px}.chrome-group-dot{width:9px;height:9px;display:inline-block;border-radius:50%;background:#858b98}.chrome-group-dot.blue{background:#4285f4}.chrome-group-dot.red{background:#ea4335}.chrome-group-dot.yellow{background:#fbbc04}.chrome-group-dot.green{background:#34a853}.chrome-group-dot.pink{background:#e879a9}.chrome-group-dot.purple{background:#a142f4}.chrome-group-dot.cyan{background:#12a8b4}.chrome-tab-card{min-height:49px;display:flex;align-items:center;gap:5px;border:1px solid #e1e4ea;border-radius:12px;background:#fff;padding:5px 7px}.chrome-tab-card.active{border-color:#8ab4f8;background:#edf3fe}.chrome-tab-card button{font-size:10px;color:#58616d;padding:5px}.chrome-tab-card .chrome-tab-card-open{flex:1;min-width:0;justify-content:flex-start;text-align:left}.chrome-tab-card-open b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:600}.chrome-tab-card-open>span{width:28px;height:28px;border-radius:8px;background:#edf0f5;display:grid;place-items:center;flex:none}.chrome-tab-card>button:last-child{width:27px;height:27px;border-radius:50%}.chrome-tab-card>button:last-child:hover{background:#eceff4}
 
 
 /* Full-screen simulated Chrome utility pages opened from the overflow menu. */
-.chrome-utility-page{position:absolute;z-index:3;inset:0;overflow-y:auto;background:#fff;color:#202124;padding:0 0 28px;min-height:100%;font-size:13px}.chrome-utility-header{height:58px;display:flex;align-items:center;gap:14px;padding:0 15px;border-bottom:1px solid #e8eaed;position:sticky;top:0;background:#fff;z-index:1}.chrome-utility-header h2{font-size:18px;font-weight:500;flex:1;margin:0}.chrome-utility-header button{width:34px;height:34px;border:0;border-radius:50%;background:transparent;color:#5f6368;display:grid;place-items:center}.chrome-utility-header button:hover{background:#f1f3f4}.chrome-utility-intro{display:flex;align-items:center;gap:14px;padding:22px 18px 16px}.chrome-utility-intro>svg{color:#5f6368;flex:none}.chrome-utility-intro b{font-size:16px;font-weight:600}.chrome-utility-intro p{font-size:11px;line-height:1.5;color:#70757a;margin:5px 0 0}.chrome-utility-toolbar{display:flex;align-items:center;gap:8px;padding:0 16px 14px}.chrome-utility-toolbar button,.chrome-utility-toolbar select,.chrome-utility-clear-range select{border:1px solid #dadce0;border-radius:8px;background:#fff;color:#3c4043;padding:8px 10px;font-size:11px;display:inline-flex;align-items:center;gap:6px}.chrome-utility-list{padding:0 12px;display:grid;gap:3px}.chrome-utility-list>button{width:100%;min-height:62px;border:0;border-radius:10px;background:transparent;display:flex;align-items:center;gap:12px;text-align:left;padding:9px 7px;color:#202124}.chrome-utility-list>button:hover{background:#f8f9fa}.chrome-utility-list>button>span:nth-child(2){display:grid;gap:4px;flex:1;min-width:0}.chrome-utility-list b{font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chrome-utility-list small{font-size:10px;color:#70757a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chrome-utility-list>button>svg{color:#80868b}.chrome-utility-favicon{width:34px;height:34px;border-radius:50%;background:#f1f3f4;color:#5f6368;display:grid;place-items:center;flex:none}.chrome-utility-empty{min-height:260px;padding:30px 28px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;color:#5f6368}.chrome-utility-empty>svg{color:#9aa0a6}.chrome-utility-empty b{font-size:15px;color:#3c4043}.chrome-utility-empty p{font-size:11px;line-height:1.6;color:#70757a;max-width:280px;margin:0}.chrome-utility-text-action{display:block;border:0;background:transparent;color:#1a73e8;padding:16px;margin:0 auto;font-size:11px}.chrome-utility-info{margin:18px 16px;padding:14px;border:1px solid #dadce0;border-radius:10px;display:grid;gap:6px}.chrome-utility-info b{font-size:11px}.chrome-utility-info span{font-size:10px;line-height:1.5;color:#70757a}.chrome-utility-settings{padding:0 16px}.chrome-utility-settings label{min-height:66px;display:flex;align-items:center;justify-content:space-between;gap:14px;border-bottom:1px solid #f0f1f2}.chrome-utility-settings label>span{display:grid;gap:5px}.chrome-utility-settings label b{font-size:12px;font-weight:600}.chrome-utility-settings label small{font-size:10px;color:#70757a}.chrome-utility-settings select,.chrome-utility-settings input:not([type=checkbox]){max-width:112px;border:1px solid #dadce0;border-radius:7px;background:#fff;padding:8px;font-size:11px;color:#3c4043}.chrome-utility-settings input[type=checkbox]{width:18px;height:18px;accent-color:#1a73e8}.chrome-customise-preview{margin:0 16px 16px;border:1px solid #dadce0;border-radius:14px;background:#f8fafd;min-height:170px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:13px}.chrome-customise-preview .browser-google-logo{font-size:31px}.chrome-customise-preview>span{background:#fff;border:1px solid #dadce0;border-radius:24px;padding:11px 30px;color:#70757a;font-size:10px}.chrome-customise-preview>div{display:flex;gap:14px}.chrome-customise-preview i{width:26px;height:26px;border-radius:50%;background:#e8eaed}.chrome-customise-preview small{font-size:9px;color:#70757a}.chrome-help-search{margin:0 16px 14px;height:42px;border:1px solid #dadce0;border-radius:22px;display:flex;align-items:center;gap:9px;padding:0 13px;color:#70757a}.chrome-help-search input{border:0;outline:0;min-width:0;flex:1;font-size:11px}.chrome-help-list{gap:0}.chrome-clear-range{display:flex;align-items:center;justify-content:space-between;padding:0 16px 10px;font-size:11px}.chrome-utility-primary{border:0;border-radius:22px;background:#1a73e8;color:#fff;padding:11px 20px;font-size:11px;font-weight:600;margin:16px auto;display:block}.chrome-gemini-heading{text-align:center;padding:42px 22px 22px}.chrome-gemini-heading>span{width:48px;height:48px;margin:auto;border-radius:15px;background:#e8f0fe;color:#4285f4;display:grid;place-items:center}.chrome-gemini-heading h3{font-size:21px;font-weight:500;margin:18px 0 7px}.chrome-gemini-heading p{font-size:11px;color:#70757a}.chrome-gemini-compose{margin:10px 15px 15px;border:1px solid #dadce0;border-radius:22px;padding:12px;min-height:110px;display:flex;align-items:flex-end;gap:8px;box-shadow:0 2px 8px #0000000c}.chrome-gemini-compose textarea{flex:1;min-width:0;min-height:70px;resize:vertical;border:0;outline:0;font:inherit;font-size:12px}.chrome-gemini-compose button{width:34px;height:34px;border:0;border-radius:50%;background:#1a73e8;color:#fff;display:grid;place-items:center}.chrome-gemini-compose button:disabled{opacity:.4}.chrome-gemini-answer{margin:12px 17px;padding:14px;border-radius:12px;background:#f1f3f4;display:flex;gap:9px;color:#4285f4}.chrome-gemini-answer p{font-size:11px;line-height:1.6;color:#3c4043;margin:0}.chrome-gemini-suggestions{display:flex;flex-wrap:wrap;gap:7px;padding:0 16px}.chrome-gemini-suggestions button{border:1px solid #dadce0;border-radius:18px;background:#fff;color:#3c4043;padding:8px 10px;font-size:10px}
+.chrome-utility-page{position:absolute;z-index:12;inset:0;overflow-y:auto;background:#fff;color:#202124;padding:0 0 28px;min-height:100%;font-size:13px}.chrome-utility-header{height:58px;display:flex;align-items:center;gap:14px;padding:0 15px;border-bottom:1px solid #e8eaed;position:sticky;top:0;background:#fff;z-index:1}.chrome-utility-header h2{font-size:18px;font-weight:500;flex:1;margin:0}.chrome-utility-header button{width:34px;height:34px;border:0;border-radius:50%;background:transparent;color:#5f6368;display:grid;place-items:center}.chrome-utility-header button:hover{background:#f1f3f4}.chrome-utility-intro{display:flex;align-items:center;gap:14px;padding:22px 18px 16px}.chrome-utility-intro>svg{color:#5f6368;flex:none}.chrome-utility-intro b{font-size:16px;font-weight:600}.chrome-utility-intro p{font-size:11px;line-height:1.5;color:#70757a;margin:5px 0 0}.chrome-utility-toolbar{display:flex;align-items:center;gap:8px;padding:0 16px 14px}.chrome-utility-toolbar button,.chrome-utility-toolbar select,.chrome-utility-clear-range select{border:1px solid #dadce0;border-radius:8px;background:#fff;color:#3c4043;padding:8px 10px;font-size:11px;display:inline-flex;align-items:center;gap:6px}.chrome-utility-list{padding:0 12px;display:grid;gap:3px}.chrome-utility-list>button{width:100%;min-height:62px;border:0;border-radius:10px;background:transparent;display:flex;align-items:center;gap:12px;text-align:left;padding:9px 7px;color:#202124}.chrome-utility-list>button:hover{background:#f8f9fa}.chrome-utility-list>button>span:nth-child(2){display:grid;gap:4px;flex:1;min-width:0}.chrome-utility-list b{font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chrome-utility-list small{font-size:10px;color:#70757a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chrome-utility-list>button>svg{color:#80868b}.chrome-utility-favicon{width:34px;height:34px;border-radius:50%;background:#f1f3f4;color:#5f6368;display:grid;place-items:center;flex:none}.chrome-utility-empty{min-height:260px;padding:30px 28px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;color:#5f6368}.chrome-utility-empty>svg{color:#9aa0a6}.chrome-utility-empty b{font-size:15px;color:#3c4043}.chrome-utility-empty p{font-size:11px;line-height:1.6;color:#70757a;max-width:280px;margin:0}.chrome-utility-text-action{display:block;border:0;background:transparent;color:#1a73e8;padding:16px;margin:0 auto;font-size:11px}.chrome-utility-info{margin:18px 16px;padding:14px;border:1px solid #dadce0;border-radius:10px;display:grid;gap:6px}.chrome-utility-info b{font-size:11px}.chrome-utility-info span{font-size:10px;line-height:1.5;color:#70757a}.chrome-utility-settings{padding:0 16px}.chrome-utility-settings label{min-height:66px;display:flex;align-items:center;justify-content:space-between;gap:14px;border-bottom:1px solid #f0f1f2}.chrome-utility-settings label>span{display:grid;gap:5px}.chrome-utility-settings label b{font-size:12px;font-weight:600}.chrome-utility-settings label small{font-size:10px;color:#70757a}.chrome-utility-settings select,.chrome-utility-settings input:not([type=checkbox]){max-width:112px;border:1px solid #dadce0;border-radius:7px;background:#fff;padding:8px;font-size:11px;color:#3c4043}.chrome-utility-settings input[type=checkbox]{width:18px;height:18px;accent-color:#1a73e8}.chrome-customise-preview{margin:0 16px 16px;border:1px solid #dadce0;border-radius:14px;background:#f8fafd;min-height:170px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:13px}.chrome-customise-preview .browser-google-logo{font-size:31px}.chrome-customise-preview>span{background:#fff;border:1px solid #dadce0;border-radius:24px;padding:11px 30px;color:#70757a;font-size:10px}.chrome-customise-preview>div{display:flex;gap:14px}.chrome-customise-preview i{width:26px;height:26px;border-radius:50%;background:#e8eaed}.chrome-customise-preview small{font-size:9px;color:#70757a}.chrome-help-search{margin:0 16px 14px;height:42px;border:1px solid #dadce0;border-radius:22px;display:flex;align-items:center;gap:9px;padding:0 13px;color:#70757a}.chrome-help-search input{border:0;outline:0;min-width:0;flex:1;font-size:11px}.chrome-help-list{gap:0}.chrome-clear-range{display:flex;align-items:center;justify-content:space-between;padding:0 16px 10px;font-size:11px}.chrome-utility-primary{border:0;border-radius:22px;background:#1a73e8;color:#fff;padding:11px 20px;font-size:11px;font-weight:600;margin:16px auto;display:block}.chrome-gemini-heading{text-align:center;padding:42px 22px 22px}.chrome-gemini-heading>span{width:48px;height:48px;margin:auto;border-radius:15px;background:#e8f0fe;color:#4285f4;display:grid;place-items:center}.chrome-gemini-heading h3{font-size:21px;font-weight:500;margin:18px 0 7px}.chrome-gemini-heading p{font-size:11px;color:#70757a}.chrome-gemini-compose{margin:10px 15px 15px;border:1px solid #dadce0;border-radius:22px;padding:12px;min-height:110px;display:flex;align-items:flex-end;gap:8px;box-shadow:0 2px 8px #0000000c}.chrome-gemini-compose textarea{flex:1;min-width:0;min-height:70px;resize:vertical;border:0;outline:0;font:inherit;font-size:12px}.chrome-gemini-compose button{width:34px;height:34px;border:0;border-radius:50%;background:#1a73e8;color:#fff;display:grid;place-items:center}.chrome-gemini-compose button:disabled{opacity:.4}.chrome-gemini-answer{margin:12px 17px;padding:14px;border-radius:12px;background:#f1f3f4;display:flex;gap:9px;color:#4285f4}.chrome-gemini-answer p{font-size:11px;line-height:1.6;color:#3c4043;margin:0}.chrome-gemini-suggestions{display:flex;flex-wrap:wrap;gap:7px;padding:0 16px}.chrome-gemini-suggestions button{border:1px solid #dadce0;border-radius:18px;background:#fff;color:#3c4043;padding:8px 10px;font-size:10px}
 .chrome-screen.dark .chrome-utility-page{background:#202124;color:#e8eaed}.chrome-screen.dark .chrome-utility-header{background:#202124;border-color:#3c4043}.chrome-screen.dark .chrome-utility-header button,.chrome-screen.dark .chrome-utility-intro>svg,.chrome-screen.dark .chrome-utility-list>button>svg{color:#bdc1c6}.chrome-screen.dark .chrome-utility-intro p,.chrome-screen.dark .chrome-utility-list small,.chrome-screen.dark .chrome-utility-settings small,.chrome-screen.dark .chrome-utility-empty p,.chrome-screen.dark .chrome-utility-info span{color:#9aa0a6}.chrome-screen.dark .chrome-utility-list>button{color:#e8eaed}.chrome-screen.dark .chrome-utility-list>button:hover,.chrome-screen.dark .chrome-utility-favicon{background:#303134}.chrome-screen.dark .chrome-utility-settings label{border-color:#3c4043}.chrome-screen.dark .chrome-utility-settings select,.chrome-screen.dark .chrome-utility-settings input:not([type=checkbox]),.chrome-screen.dark .chrome-utility-toolbar select,.chrome-screen.dark .chrome-utility-toolbar button,.chrome-screen.dark .chrome-utility-info,.chrome-screen.dark .chrome-gemini-compose{background:#303134;border-color:#5f6368;color:#e8eaed}.chrome-screen.dark .chrome-utility-empty b,.chrome-screen.dark .chrome-utility-settings label b,.chrome-screen.dark .chrome-utility-info b{color:#e8eaed}.chrome-screen.dark .chrome-customise-preview{background:#303134;border-color:#5f6368}.chrome-screen.dark .chrome-customise-preview>span,.chrome-screen.dark .chrome-gemini-suggestions button{background:#202124;border-color:#5f6368;color:#e8eaed}.chrome-screen.dark .chrome-help-search{border-color:#5f6368}.chrome-screen.dark .chrome-help-search input,.chrome-screen.dark .chrome-gemini-compose textarea{background:transparent;color:#e8eaed}.chrome-screen.dark .chrome-gemini-answer{background:#303134}.chrome-screen.dark .chrome-gemini-answer p{color:#e8eaed}
 
 
 /* Chrome address-bar focus and owner-authored suggestion list. */
-.chrome-search-entry{position:absolute;z-index:4;inset:0;background:#f8f9fc;color:#202124;overflow-y:auto;padding:10px 0 24px}.chrome-search-entry-bar{height:48px;margin:0 10px 8px;padding:0 12px;display:flex;align-items:center;gap:12px;border-radius:22px;background:#fff;box-shadow:0 1px 4px #20212412}.chrome-search-entry-bar>button{flex:none;width:32px;height:38px;border:0;background:transparent;color:#202124;display:grid;place-items:center;padding:0}.chrome-search-entry-bar input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:#202124;font-size:15px;font-family:inherit}.chrome-search-entry-bar input::placeholder{color:#5f6368;opacity:1}.chrome-search-suggestion-list{margin:0 10px;background:#f8f9fc;border-radius:0 0 18px 18px;overflow:hidden}.chrome-search-suggestion{min-height:56px;display:flex;align-items:center;gap:17px;padding:9px 11px;border-bottom:1px solid #e5e7ed}.chrome-search-suggestion:last-child{border-bottom:0}.chrome-search-suggestion-icon{width:26px;flex:none;color:#5f6368;display:grid;place-items:center}.chrome-search-suggestion-text{flex:1;min-width:0;border:0;background:transparent;text-align:left;color:#202124;font-size:15px;line-height:1.45;font-weight:400;padding:7px 0;overflow-wrap:anywhere}.chrome-search-suggestion-text b{font-weight:700;color:#202124}.chrome-search-suggestion-insert{width:35px;height:40px;flex:none;border:0;background:transparent;color:#202124;display:grid;place-items:center}.chrome-search-suggestion-empty{padding:25px 16px;text-align:center;color:#5f6368;font-size:12px;line-height:1.5}.chrome-screen.dark .chrome-search-entry{background:#202124;color:#e8eaed}.chrome-screen.dark .chrome-search-entry-bar{background:#303134}.chrome-screen.dark .chrome-search-entry-bar>button,.chrome-screen.dark .chrome-search-entry-bar input,.chrome-screen.dark .chrome-search-suggestion-text,.chrome-screen.dark .chrome-search-suggestion-text b,.chrome-screen.dark .chrome-search-suggestion-insert{color:#e8eaed}.chrome-screen.dark .chrome-search-suggestion{border-color:#3c4043}.chrome-screen.dark .chrome-search-suggestion-icon,.chrome-screen.dark .chrome-search-suggestion-empty{color:#bdc1c6}
+.chrome-search-entry{position:absolute;z-index:4;inset:54px 0 0;background:#f8f9fc;color:#202124;overflow-y:auto;padding:10px 0 24px}.chrome-search-entry-bar{height:48px;margin:0 10px 8px;padding:0 12px;display:flex;align-items:center;gap:12px;border-radius:22px;background:#fff;box-shadow:0 1px 4px #20212412}.chrome-search-entry-bar>button{flex:none;width:32px;height:38px;border:0;background:transparent;color:#202124;display:grid;place-items:center;padding:0}.chrome-search-entry-bar input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:#202124;font-size:15px;font-family:inherit}.chrome-search-entry-bar input::placeholder{color:#5f6368;opacity:1}.chrome-search-suggestion-list{margin:0 10px;background:#f8f9fc;border-radius:0 0 18px 18px;overflow:hidden}.chrome-search-suggestion{min-height:56px;display:flex;align-items:center;gap:17px;padding:9px 11px;border-bottom:1px solid #e5e7ed}.chrome-search-suggestion:last-child{border-bottom:0}.chrome-search-suggestion-icon{width:26px;flex:none;color:#5f6368;display:grid;place-items:center}.chrome-search-suggestion-text{flex:1;min-width:0;border:0;background:transparent;text-align:left;color:#202124;font-size:15px;line-height:1.45;font-weight:400;padding:7px 0;overflow-wrap:anywhere}.chrome-search-suggestion-text b{font-weight:700;color:#202124}.chrome-search-suggestion-insert{width:35px;height:40px;flex:none;border:0;background:transparent;color:#202124;display:grid;place-items:center}.chrome-search-suggestion-empty{padding:25px 16px;text-align:center;color:#5f6368;font-size:12px;line-height:1.5}.chrome-screen.dark .chrome-search-entry{background:#202124;color:#e8eaed}.chrome-screen.dark .chrome-search-entry-bar{background:#303134}.chrome-screen.dark .chrome-search-entry-bar>button,.chrome-screen.dark .chrome-search-entry-bar input,.chrome-screen.dark .chrome-search-suggestion-text,.chrome-screen.dark .chrome-search-suggestion-text b,.chrome-screen.dark .chrome-search-suggestion-insert{color:#e8eaed}.chrome-screen.dark .chrome-search-suggestion{border-color:#3c4043}.chrome-screen.dark .chrome-search-suggestion-icon,.chrome-screen.dark .chrome-search-suggestion-empty{color:#bdc1c6}
 .browser-scene-list{display:grid;gap:5px}.browser-scene-row{width:100%;min-height:54px;border:1px solid transparent;border-radius:9px;padding:7px 9px;display:flex;align-items:center;gap:10px;text-align:left;cursor:pointer;color:inherit;background:transparent}.browser-scene-row:hover{background:#f5f7f6}.browser-scene-row.active{background:#edf5f0;border-color:#cfe1d5}.browser-scene-row>span:first-child{font-size:10px;color:#85918a;font-weight:700}.browser-scene-row>div{flex:1;min-width:0;display:grid;gap:3px}.browser-scene-row b{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.browser-scene-row small{font-size:9px;color:#87928b}.browser-scene-actions{display:flex;align-items:center}.browser-scene-actions button{width:28px;height:28px;border:0;border-radius:7px;background:transparent;color:#8a514d;display:grid;place-items:center;opacity:.65}.browser-scene-row:hover .browser-scene-actions button,.browser-scene-row.active .browser-scene-actions button{opacity:1}.browser-scene-actions button:disabled{opacity:.2;cursor:not-allowed}.browser-scene-actions button:hover:not(:disabled){background:#fbeceb}.browser-search-suggestion-editor .browser-edit-item{margin-top:9px}
+
+
+/* Scene ordering: visible drag affordance plus keyboard/touch-friendly move controls. */
+.browser-scene-row{touch-action:pan-y;}
+.browser-scene-row[draggable="true"]{cursor:grab;}
+.browser-scene-row.dragging{opacity:.45;border-style:dashed;border-color:#16845e;background:#eef8f1;}
+.browser-scene-drag-handle{display:grid;place-items:center;flex:0 0 16px;color:#9aa69e;cursor:grab;}
+.browser-scene-row:hover .browser-scene-drag-handle,.browser-scene-row.active .browser-scene-drag-handle{color:#16845e;}
+.browser-scene-actions{gap:1px;}
+.browser-scene-actions button{color:#718078;}
+.browser-scene-actions button:last-child{color:#8a514d;}
+.browser-scene-actions button:hover:not(:disabled){background:#eaf3ed;}
+@media(prefers-reduced-motion:reduce){.browser-scene-row{transition:none;}}
+
+/* Modular Google mobile SERP blocks. */
+.chrome-serp-section{padding:15px 0;border-bottom:7px solid #f0f1f3;color:#202124}.chrome-serp-section h3{font-size:17px;font-weight:500;margin:0 0 13px}
+.chrome-serp-people-also-ask details{border-bottom:1px solid #e8eaed;padding:13px 0}.chrome-serp-people-also-ask summary{font-size:13px;cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:10px}.chrome-serp-people-also-ask summary:after{content:'⌄';color:#70757a}.chrome-serp-people-also-ask p,.chrome-serp-featured p,.chrome-serp-knowledge p{font-size:12px;line-height:1.55;color:#5f6368;margin:9px 0 0}
+.chrome-serp-carousel{display:flex;gap:9px;overflow-x:auto;margin:0 -15px;padding:0 15px 5px;scroll-snap-type:x mandatory}.chrome-serp-carousel article{flex:0 0 46%;min-width:0;scroll-snap-align:start;display:grid;gap:6px}.chrome-serp-carousel img{width:100%;height:112px;object-fit:cover;border-radius:9px}.chrome-serp-carousel b{font-size:11px;font-weight:500;line-height:1.35}.chrome-serp-carousel small{font-size:9px;color:#70757a}.chrome-serp-placeholder-image{height:112px;border-radius:9px;background:#f1f3f4;color:#80868b;display:grid;place-items:center}
+.chrome-serp-related>div{display:flex;align-items:center;gap:12px;padding:13px 11px;border-bottom:1px solid #e8eaed;font-size:12px}.chrome-serp-related span{flex:1}.chrome-serp-featured,.chrome-serp-knowledge{padding:12px;border:1px solid #e8eaed;border-radius:12px;font-size:13px}.chrome-serp-knowledge img{width:100%;max-height:140px;object-fit:cover;border-radius:8px;margin-bottom:10px}.chrome-organic-results article{position:relative}.chrome-screen.dark .chrome-serp-section{color:#e8eaed;border-color:#3c4043}.chrome-screen.dark .chrome-serp-featured,.chrome-screen.dark .chrome-serp-knowledge{border-color:#5f6368}.chrome-screen.dark .chrome-serp-placeholder-image{background:#303134;color:#bdc1c6}.chrome-screen.dark .chrome-serp-section p{color:#bdc1c6}
+
+
+/* Upload-first image controls used by the browser content editor. */
+.browser-image-upload-field{gap:7px}
+.browser-image-upload-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.browser-image-upload-button{position:relative;display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:8px 11px;border:1px solid #cbd5ce;border-radius:8px;background:#f7faf8;color:#235a42;font-size:10px;font-weight:650;cursor:pointer;overflow:hidden}
+.browser-image-upload-button input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.browser-image-upload-button:has(input:disabled){opacity:.65;cursor:wait}
+.browser-image-remove{min-height:32px;padding:7px 10px;border:1px solid #e4d8d7;border-radius:8px;background:#fff;color:#98514e;font-size:10px}
+.browser-image-upload-preview{display:block;max-width:120px;max-height:92px;width:auto;height:auto;object-fit:contain;border:1px solid #e5e9e6;border-radius:8px;background:#fff;padding:3px}
+.browser-image-upload-pending,.browser-image-upload-error{font-size:9px;color:#748078}
+.browser-image-upload-error{color:#b42318}
+.browser-serp-image-editors{display:grid;gap:9px}
+.browser-serp-image-editors>.browser-edit-item{margin-top:0;padding:10px;background:#fbfcfb;border:1px solid #e8ede9;border-radius:9px}
+
+/* Google SERP: image module, organic result insertion and More Images navigation. */
+.chrome-serp-module-wrap{display:contents}
+.chrome-serp-image-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.chrome-serp-image-grid article{min-width:0;display:grid;align-content:start;gap:5px}
+.chrome-serp-image-grid article>button{width:100%;padding:0;border:0;border-radius:10px;overflow:hidden;background:transparent;text-align:left}
+.chrome-serp-image-grid article img{display:block;width:100%;height:auto;max-height:none;object-fit:contain;border-radius:10px;background:#f1f3f4}
+.chrome-serp-image-grid article b{font-size:10px;font-weight:500;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.chrome-serp-image-grid article small{font-size:9px;color:#70757a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chrome-serp-more{width:100%;min-height:36px;margin-top:10px;border:0;border-radius:22px;background:#f1f3f4;color:#202124;display:flex;align-items:center;justify-content:center;gap:8px;font-size:10px;font-weight:600}
+.chrome-serp-more:hover{background:#e8eaed}
+.chrome-organic-results{padding:14px 0 16px;border-bottom:7px solid #f0f1f3}
+.chrome-organic-results article{position:relative;padding:0 0 12px;margin:0 0 12px;border-bottom:1px solid #e8eaed}
+.chrome-organic-results article:last-child{margin-bottom:0;padding-bottom:0;border-bottom:0}
+.chrome-organic-results .chrome-result-site{display:flex;align-items:center;gap:8px;min-width:0;margin-bottom:7px}
+.chrome-organic-results .chrome-result-site>img{width:21px;height:21px;object-fit:contain;border-radius:50%}
+.chrome-organic-results .chrome-result-site>span{min-width:0;flex:1;display:grid;gap:2px;font-size:10px}
+.chrome-organic-results .chrome-result-site small{font-size:9px;color:#70757a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chrome-organic-results .chrome-result-site>button{border:0;background:transparent;color:#70757a;padding:4px}
+.chrome-organic-results article>a{display:block;color:#1a0dab;font-size:16px;line-height:1.3;text-decoration:none;margin:0 0 5px}
+.chrome-organic-results article>p{font-size:11px;line-height:1.5;color:#4d5156;margin:0;max-width:100%}
+.chrome-organic-results .chrome-organic-thumbnail{float:right;width:68px;height:68px;object-fit:cover;border-radius:8px;margin:0 0 6px 10px}
+.chrome-screen.dark .chrome-serp-more{background:#303134;color:#e8eaed}
+.chrome-screen.dark .chrome-serp-image-grid article small,.chrome-screen.dark .chrome-organic-results .chrome-result-site small{color:#9aa0a6}
+.chrome-screen.dark .chrome-organic-results{border-color:#3c4043}
+.chrome-screen.dark .chrome-organic-results article{border-color:#3c4043}
+.chrome-screen.dark .chrome-organic-results article>a{color:#8ab4f8}
+.chrome-screen.dark .chrome-organic-results article>p{color:#bdc1c6}
+
+/* Dedicated Google Images scene — product shopping rail and natural-ratio masonry cards. */
+.chrome-image-search{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;background:#fff;color:#202124;padding:10px 0 24px;scrollbar-width:thin}
+.chrome-image-search-brand{height:46px;margin:0 14px 8px;display:flex;align-items:center;justify-content:center;position:relative}
+.chrome-image-search-brand .browser-doodle{font-size:25px;line-height:1}
+.chrome-image-search-brand>span{position:absolute;right:0;width:29px;height:29px;border-radius:50%;display:grid;place-items:center;background:#1a73e8;color:#fff;font-size:12px;font-weight:600}
+.chrome-image-search .chrome-results-search{margin:0 10px 10px;height:42px}
+.chrome-image-search .chrome-result-categories{margin-bottom:10px}
+.chrome-image-sponsored{padding:8px 0 13px;border-bottom:7px solid #f0f1f3}
+.chrome-image-section-heading{display:flex;align-items:center;justify-content:space-between;padding:0 14px 9px}
+.chrome-image-section-heading h3{font-size:16px;font-weight:500;margin:0}
+.chrome-image-section-heading button{border:0;background:transparent;color:#5f6368;width:28px;height:28px;display:grid;place-items:center}
+.chrome-image-product-carousel{display:flex;gap:8px;overflow-x:auto;padding:0 13px 5px;scroll-snap-type:x mandatory}
+.chrome-image-product-carousel article{flex:0 0 44%;min-width:0;border:1px solid #dadce0;border-radius:10px;overflow:hidden;display:flex;flex-direction:column;scroll-snap-align:start;padding:0 0 9px}
+.chrome-image-product-photo{height:142px;background:#fff;display:grid;place-items:center;padding:8px}
+.chrome-image-product-photo img{display:block;width:100%;height:100%;object-fit:contain}
+.chrome-image-product-placeholder{width:100%;height:100%;background:#f8f9fa;color:#9aa0a6;display:grid;place-items:center;border-radius:7px}
+.chrome-image-product-carousel article>b{font-size:11px;font-weight:500;line-height:1.35;color:#3c4043;padding:0 9px;margin:4px 0 7px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:29px}
+.chrome-image-product-carousel article>strong{font-size:12px;font-weight:700;padding:0 9px;margin:0 0 5px}
+.chrome-image-product-carousel article>small{font-size:10px;padding:0 9px;color:#5f6368;min-height:15px}
+.chrome-image-product-carousel article>a,.chrome-image-product-carousel article>button{margin:8px 9px 0;padding:0;border:0;background:transparent;text-align:left;color:#1967d2;font-size:11px;text-decoration:none}
+.chrome-image-results{padding:10px 5px 0}
+.chrome-image-grid{columns:2;column-gap:8px;column-fill:balance}
+.chrome-image-card{display:inline-block;vertical-align:top;width:100%;break-inside:avoid;margin:0 0 12px;background:#fff;border-radius:11px;overflow:hidden}
+.chrome-image-card-photo{display:block;width:100%;padding:0;border:0;background:#f1f3f4;border-radius:10px;overflow:hidden;cursor:zoom-in}
+.chrome-image-card-photo>img{display:block;width:100%;height:auto;object-fit:contain;border-radius:10px}
+.chrome-image-placeholder{width:100%;min-height:150px;padding:20px 8px;background:#f1f3f4;color:#9aa0a6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:10px}
+.chrome-image-card-meta{display:flex;align-items:flex-start;gap:4px;padding:5px 2px 0;min-width:0}
+.chrome-image-card-meta>div{display:grid;gap:4px;flex:1;min-width:0}
+.chrome-image-card-meta b{font-size:10px;line-height:1.3;font-weight:500;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.chrome-image-card-meta small{font-size:9px;line-height:1.2;color:#70757a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chrome-image-card-meta>button{flex:none;width:25px;height:25px;padding:3px;border:0;border-radius:50%;background:transparent;color:#5f6368;display:grid;place-items:center}
+.chrome-image-card-meta>button.saved{color:#1a73e8;background:#e8f0fe}
+.chrome-image-grid-sentinel{min-height:24px;padding:9px 0 6px;text-align:center;color:#70757a;font-size:10px;clear:both}
+.chrome-image-empty{margin:12px 9px;padding:24px 15px;border:1px dashed #dadce0;border-radius:10px;text-align:center;color:#70757a;font-size:11px;line-height:1.5}
+.chrome-screen.dark .chrome-image-search{background:#202124;color:#e8eaed}
+.chrome-screen.dark .chrome-image-section-heading button{color:#bdc1c6}
+.chrome-screen.dark .chrome-image-product-carousel article{background:#202124;border-color:#5f6368}
+.chrome-screen.dark .chrome-image-product-carousel article>b,.chrome-screen.dark .chrome-image-product-carousel article>strong{color:#e8eaed}
+.chrome-screen.dark .chrome-image-product-carousel article>small,.chrome-screen.dark .chrome-image-card-meta small{color:#9aa0a6}
+.chrome-screen.dark .chrome-image-product-placeholder,.chrome-screen.dark .chrome-image-placeholder{background:#303134;color:#bdc1c6}
+.chrome-screen.dark .chrome-image-card{background:#202124}
+.chrome-screen.dark .chrome-image-empty{border-color:#5f6368;color:#bdc1c6}
+
+
+/* Google search category navigation: preserve natural tab widths and allow horizontal swiping. */
+.chrome-result-categories {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 22px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.chrome-result-categories::-webkit-scrollbar {
+  display: none;
+}
+
+.chrome-result-categories button {
+  flex: 0 0 auto;
+  min-width: max-content;
+  padding: 6px 1px 8px;
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+
+/* End-of-results state and browser editor scroll settings. */
+.chrome-organic-results-sentinel {
+  min-height: 28px;
+  padding: 10px 0 14px;
+  text-align: center;
+  color: #70757a;
+  font-size: 10px;
+}
+
+.browser-scroll-settings {
+  padding: 14px;
+  border: 1px solid #e6ebe7;
+  border-radius: 10px;
+  background: #fbfcfb;
+}
+
+.browser-scroll-settings .browser-content-section-head {
+  margin-bottom: 8px;
+}
+
+.browser-scroll-settings .browser-form-field small {
+  display: block;
+  margin-top: 7px;
+  color: #78847c;
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.browser-scroll-settings input[type=range] {
+  width: 100%;
+}
+
+.browser-scroll-settings select:disabled,
+.browser-scroll-settings input:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.chrome-screen.dark .browser-scroll-settings {
+  background: #242725;
+  border-color: #3c4043;
+}
+
+.chrome-screen.dark .chrome-organic-results-sentinel {
+  color: #9aa0a6;
+}
+
+
+/* Google Images individual image preview scene. */
+.chrome-address-chip {
+  min-width: 0;
+  height: 34px;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+  border: 1px solid #e3e5e8;
+  border-radius: 18px;
+  background: #fff;
+  color: #5f6368;
+  overflow: hidden;
+}
+.chrome-address-chip svg { flex: 0 0 auto; }
+.chrome-address-chip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; }
+.chrome-image-preview {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  background: #fff;
+  color: #202124;
+  padding: 62px 0 26px;
+}
+.chrome-image-preview-source {
+  min-height: 56px;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-bottom: 1px solid #f0f1f3;
+  background: #fff;
+}
+.chrome-image-preview-favicon {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: #5f6368;
+  background: #f1f3f4;
+}
+.chrome-image-preview-favicon img { width: 100%; height: 100%; object-fit: contain; }
+.chrome-image-preview-publisher { min-width: 0; flex: 1; display: grid; gap: 3px; }
+.chrome-image-preview-publisher b {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: #202124; font-size: 12px; font-weight: 600;
+}
+.chrome-image-preview-publisher small {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: #70757a; font-size: 9px;
+}
+.chrome-image-preview-source>button {
+  width: 32px; height: 34px; flex: 0 0 32px; padding: 0;
+  border: 0; border-radius: 50%; display: grid; place-items: center;
+  color: #5f6368; background: transparent;
+}
+.chrome-image-preview-source>button:hover { background: #f1f3f4; }
+.chrome-image-preview-featured { padding: 11px 12px 14px; border-bottom: 7px solid #f0f1f3; }
+.chrome-image-preview-photo {
+  position: relative; width: 100%; min-height: 180px; max-height: 48vh;
+  border-radius: 10px; overflow: hidden; display: grid; place-items: center;
+  background: #f8f9fa;
+}
+.chrome-image-preview-photo>img {
+  display: block; width: 100%; height: 100%; max-height: 48vh; object-fit: contain;
+}
+.chrome-image-preview-photo>.chrome-image-placeholder { width: 100%; min-height: 220px; }
+.chrome-image-preview-photo>button {
+  position: absolute; right: 12px; bottom: 12px; width: 40px; height: 40px;
+  border: 1px solid #dadce0; border-radius: 50%; display: grid; place-items: center;
+  color: #3c4043; background: #fff; box-shadow: 0 2px 7px #20212426;
+}
+.chrome-image-preview-featured>h2 {
+  margin: 13px 2px 10px; color: #202124; font-size: 16px;
+  font-weight: 500; line-height: 1.35;
+}
+.chrome-image-preview-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.chrome-image-preview-actions>a,.chrome-image-preview-actions>button {
+  min-height: 38px; padding: 0 13px; border: 1px solid #dadce0;
+  border-radius: 22px; display: inline-flex; align-items: center;
+  justify-content: center; gap: 7px; color: #3c4043; background: #fff;
+  font-size: 11px; text-decoration: none; cursor: pointer;
+}
+.chrome-image-preview-actions .chrome-image-preview-visit {
+  border-color: #1a73e8; color: #fff; background: #1a73e8;
+}
+.chrome-image-preview-actions>button.saved {
+  border-color: #d2e3fc; color: #1967d2; background: #e8f0fe;
+}
+.chrome-image-preview-related { padding: 14px 8px 0; }
+.chrome-image-preview-related>h3 {
+  margin: 0 5px 12px; color: #202124; font-size: 15px; font-weight: 500;
+}
+.chrome-image-preview-grid { columns: 2; column-gap: 8px; column-fill: balance; }
+.chrome-image-preview-card {
+  display: inline-block; vertical-align: top; width: 100%; break-inside: avoid;
+  margin: 0 0 12px; overflow: hidden; border-radius: 10px; background: #fff;
+}
+.chrome-image-preview-card-photo {
+  display: block; width: 100%; min-height: 80px; padding: 0; border: 0;
+  border-radius: 9px; overflow: hidden; background: #f1f3f4; cursor: pointer;
+}
+.chrome-image-preview-card-photo>img { display: block; width: 100%; height: auto; object-fit: contain; }
+.chrome-image-preview-card-photo>.chrome-image-placeholder { min-height: 130px; }
+.chrome-image-preview-card-meta { min-width: 0; display: flex; align-items: flex-start; gap: 3px; padding: 5px 1px 0; }
+.chrome-image-preview-card-meta>div { min-width: 0; flex: 1; display: grid; gap: 3px; }
+.chrome-image-preview-card-meta b {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden; color: #3c4043; font-size: 10px; font-weight: 500; line-height: 1.3;
+}
+.chrome-image-preview-card-meta small {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #70757a; font-size: 9px;
+}
+.chrome-image-preview-card-meta>button {
+  width: 25px; height: 25px; flex: 0 0 25px; padding: 3px;
+  border: 0; border-radius: 50%; display: grid; place-items: center;
+  color: #5f6368; background: transparent;
+}
+.chrome-image-preview-card-meta>button.saved { color: #1a73e8; background: #e8f0fe; }
+.chrome-image-preview-related .chrome-image-grid-sentinel { clear: both; }
+.chrome-screen.dark .chrome-address-chip,
+.chrome-screen.dark .chrome-image-preview,
+.chrome-screen.dark .chrome-image-preview-source,
+.chrome-screen.dark .chrome-image-preview-card { color: #e8eaed; background: #202124; }
+.chrome-screen.dark .chrome-address-chip,
+.chrome-screen.dark .chrome-image-preview-source { border-color: #3c4043; }
+.chrome-screen.dark .chrome-address-chip,
+.chrome-screen.dark .chrome-image-preview-publisher small,
+.chrome-screen.dark .chrome-image-preview-source>button,
+.chrome-screen.dark .chrome-image-preview-card-meta small { color: #bdc1c6; }
+.chrome-screen.dark .chrome-image-preview-publisher b,
+.chrome-screen.dark .chrome-image-preview-featured>h2,
+.chrome-screen.dark .chrome-image-preview-related>h3 { color: #e8eaed; }
+.chrome-screen.dark .chrome-image-preview-featured { border-color: #3c4043; }
+.chrome-screen.dark .chrome-image-preview-photo,
+.chrome-screen.dark .chrome-image-preview-card-photo { background: #303134; }
+.chrome-screen.dark .chrome-image-preview-actions>a,
+.chrome-screen.dark .chrome-image-preview-actions>button {
+  border-color: #5f6368; color: #e8eaed; background: #303134;
+}
+.chrome-screen.dark .chrome-image-preview-actions .chrome-image-preview-visit {
+  border-color: #8ab4f8; color: #202124; background: #8ab4f8;
+}
+.chrome-screen.dark .chrome-image-preview-card-meta b { color: #e8eaed; }
+.chrome-screen.dark .chrome-image-preview-card-meta>button.saved { color: #8ab4f8; background: #303f54; }
+@media(max-width:360px) {
+  .chrome-address-chip span { font-size: 9px; }
+  .chrome-image-preview-actions { gap: 6px; }
+  .chrome-image-preview-actions>a,.chrome-image-preview-actions>button { padding: 0 10px; font-size: 10px; }
+}
+
+
+/* Let wheel/touch gestures chain to the editor when the simulated page has no more content.
+   This is important for reaching the content editor below the device preview. */
+/* Keep the simulated browser viewport bounded and make each page own its vertical scroll. */
+.browser-preview-area {
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
+  min-width: 0;
+}
+
+.browser-device-frame {
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.chrome-screen {
+  position: relative;
+  box-sizing: border-box;
+  height: clamp(320px, calc(100dvh - 180px), 650px);
+  min-height: 0;
+  max-height: calc(100dvh - 120px);
+  isolation: isolate;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  touch-action: pan-x pan-y;
+  scroll-behavior: auto;
+  cursor: grab;
+}
+
+.browser-device-frame.mobile .chrome-screen {
+  height: clamp(320px, 72vh, 650px);
+  max-height: calc(100dvh - 120px);
+}
+
+.browser-device-frame.desktop .chrome-screen {
+  height: clamp(320px, 58vh, 520px);
+  max-height: calc(100dvh - 160px);
+}
+
+.chrome-screen.is-dragging {
+  cursor: grabbing;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.chrome-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  flex: 0 0 auto;
+  background: #e9e8ef;
+}
+
+.chrome-screen.dark .chrome-topbar {
+  background: #202124;
+}
+
+/* The image search and image detail pages are independent full-screen scrollers. */
+.chrome-image-search,
+.chrome-image-preview {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  touch-action: pan-x pan-y;
+}
+
+.chrome-image-preview {
+  z-index: 2;
+}
+
+.chrome-result-categories {
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
+}
+
+.chrome-image-product-carousel {
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
+}
+
+/* Match Google's organic result layout: title first, then text and a right-aligned thumbnail. */
+.chrome-organic-result-snippet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.chrome-organic-result-snippet.has-thumbnail {
+  grid-template-columns: minmax(0, 1fr) clamp(58px, 22%, 82px);
+}
+
+.chrome-organic-result-snippet > p {
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #4d5156;
+}
+
+.chrome-organic-results .chrome-organic-thumbnail {
+  display: block;
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  margin: 0;
+  border-radius: 8px;
+  object-fit: contain;
+  background: #f1f3f4;
+}
+
+.chrome-screen.dark .chrome-organic-result-snippet > p {
+  color: #bdc1c6;
+}
+
+.chrome-screen.dark .chrome-organic-results .chrome-organic-thumbnail {
+  background: #303134;
+}
+
+@media (max-width: 360px) {
+  .chrome-organic-result-snippet.has-thumbnail {
+    grid-template-columns: minmax(0, 1fr) 58px;
+  }
+}
+
+@media (max-width: 650px) {
+  .browser-device-frame {
+    max-width: 100%;
+  }
+}
+
+
+/* Website-scene browser chrome: real simulated back, forward, reload and address controls. */
+.website-browser-navigation {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+}
+.website-browser-navigation button {
+  width: 23px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: inherit;
+}
+.website-browser-navigation button:hover:not(:disabled) { background: #0000000c; }
+.website-browser-navigation button:disabled { opacity: .3; cursor: default; }
+.website-address-chip { min-width: 0; flex: 1 1 auto; }
+.website-address-chip span { font-size: 9px; }
+@media (max-width: 380px) {
+  .website-browser-navigation button { width: 20px; }
+  .website-address-chip span { font-size: 8px; }
+}
+
+/* Shared export composition controls: loaded only inside the studio editors. */
+.export-composition-controls {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0 15px;
+  padding: 13px;
+  border: 1px solid #e2e9e4;
+  border-radius: 12px;
+  background: #fbfcfb;
+}
+.export-composition-heading { display: grid; gap: 3px; }
+.export-composition-heading b { color: #26372d; font-size: 10px; letter-spacing: 1px; }
+.export-composition-heading small,
+.export-composition-field small { color: #79857d; font-size: 9px; line-height: 1.45; }
+.export-composition-field { display: grid; gap: 6px; min-width: 0; }
+.export-composition-field>span { color: #68766d; font-size: 9px; font-weight: 800; letter-spacing: .65px; }
+.export-composition-field select {
+  width: 100%;
+  min-width: 0;
+  min-height: 35px;
+  padding: 7px 9px;
+  border: 1px solid #dfe7e1;
+  border-radius: 7px;
+  background: #fff;
+  color: #26372d;
+  font-size: 10px;
+}
+.export-composition-field input[type="range"] { width: 100%; accent-color: #147d59; }
+.export-background-options { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.export-background-options>button {
+  width: 25px; height: 25px; padding: 0;
+  border: 2px solid #dce4de; border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #ffffff90;
+}
+.export-background-options>button.active { outline: 2px solid #147d59; outline-offset: 2px; }
+.export-custom-background { display: inline-flex; align-items: center; gap: 5px; color: #69776e; font-size: 9px; }
+.export-custom-background input { width: 26px; height: 26px; padding: 1px; border: 1px solid #dce4de; border-radius: 50%; background: #fff; }
+.export-composition-position { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+.export-composition-preview-wrap { display: grid; gap: 6px; margin-top: 2px; }
+.export-composition-preview-label { display: flex; align-items: center; justify-content: space-between; color: #78847c; font-size: 8px; font-weight: 800; letter-spacing: .65px; }
+.export-composition-preview-label small { color: #89938c; font-size: 8px; font-weight: 600; letter-spacing: 0; }
+.export-composition-preview {
+  width: 100%;
+  max-height: 220px;
+  padding: 9px;
+  border: 1px solid #dfe6e1;
+  border-radius: 9px;
+  display: grid;
+  overflow: hidden;
+}
+.export-compose-frame {
+  max-width: 100%;
+  max-height: 88%;
+  aspect-ratio: .46;
+  border-radius: 15px;
+  display: grid;
+  place-items: start center;
+  padding: 7px 5px;
+  background: #fff;
+  box-shadow: 0 4px 12px #101b1525;
+}
+.export-compose-frame.device { border: 5px solid #202a25; border-radius: 18px; }
+.export-compose-frame.screen { border: 1px solid #cfd8d1; border-radius: 5px; padding: 3px; }
+.export-compose-frame>span { width: 100%; height: 12%; border-radius: 5px; background: #eef2ef; }
+.export-compose-frame.device>span { height: 10%; }
+@media(max-width:650px) {
+  .export-composition-controls { padding: 11px; }
+  .export-composition-preview { max-height: 180px; }
+}
+
+.browser-device-frame.no-frame { padding: 0; background: transparent; border-radius: 0; box-shadow: none; }
+.browser-device-frame.no-frame .chrome-screen { border-radius: 0; }
+
+
+.export-compose-safe-area {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  place-items: start center;
+  border: 1.5px dashed #82d6a9;
+  background: #31b77910;
+  pointer-events: none;
+  color: #168356;
+  font-size: clamp(5px, .8vw, 8px);
+  font-weight: 800;
+  letter-spacing: .3px;
+  text-align: center;
+  overflow: hidden;
+}
+.export-compose-safe-area span { margin-top: 4px; padding: 2px 4px; border-radius: 3px; background: #f3fff8de; }
+
+
+/* Native-feeling, full-viewport Chrome Tab Overview scene. */
+.chrome-screen.tab-overview-active>.chrome-topbar{display:none}
+
+.chrome-tab-overview{position:absolute;z-index:5;inset:0;display:flex;flex-direction:column;min-height:0;height:100%;overflow:hidden;background:#f8f9fc;color:#202124;padding:8px 0 0}
+.chrome-tab-overview-toolbar{height:76px;flex:0 0 76px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 24px;gap:12px}
+.chrome-tab-overview-toolbar button{border:0;display:grid;place-items:center;color:#202124}
+.chrome-tab-overview-new{width:58px;height:58px;border-radius:20px;background:#29456e;color:#fff!important;justify-self:start}
+.chrome-tab-overview-view-toggle{display:flex;align-items:center;padding:6px;background:#ececf1;border-radius:22px;gap:3px}
+.chrome-tab-overview-view-toggle button{width:62px;height:54px;border-radius:17px;background:transparent}
+.chrome-tab-overview-view-toggle button.active{background:#fff;box-shadow:0 1px 4px #20212412}
+.chrome-tab-overview-menu{justify-self:end;width:42px;height:48px;background:transparent}
+.chrome-tab-overview-search{height:52px;flex:0 0 52px;margin:8px 24px 18px;border-radius:28px;background:#e9e9ef;display:flex;align-items:center;gap:12px;padding:0 19px;color:#60646d}
+.chrome-tab-overview-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#202124;font:inherit;font-size:17px}
+.chrome-tab-overview-search input::placeholder{color:#5f6368;opacity:1}
+.chrome-tab-overview-search button{border:0;background:transparent;display:grid;place-items:center;color:#5f6368}
+.chrome-tab-overview-tabs{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:0 24px 24px;scrollbar-width:thin}
+.chrome-tab-overview-tabs.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:16px}
+.chrome-tab-overview-group{grid-column:1/-1;display:contents}
+.chrome-tab-overview-group>header{grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:5px 2px;color:#30343b}
+.chrome-tab-overview-group>header small{margin-left:auto;color:#737985}
+.chrome-tab-overview-card{position:relative;min-width:0;min-height:190px;border-radius:28px;background:#e4e5ea;overflow:hidden;display:flex;flex-direction:column;border:2px solid transparent}
+.chrome-tab-overview-card.active{border-color:#8ab4f8;background:#eaf1fd}
+.chrome-tab-overview-open{width:100%;min-width:0;flex:1;display:flex;flex-direction:column;gap:10px;border:0;background:transparent;text-align:left;padding:10px;color:#202124}
+.chrome-tab-overview-card-title{display:flex;align-items:center;gap:9px;width:100%;min-width:0;height:32px}
+.chrome-tab-overview-card-title b{font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.chrome-tab-overview-card-title small{font-size:9px;color:#656b75}
+.chrome-tab-overview-favicon{width:26px;height:26px;border-radius:7px;background:#fff;display:grid;place-items:center;flex:none;color:#526078}
+.chrome-tab-overview-thumbnail{display:flex;align-items:center;justify-content:center;flex:1;min-height:130px;width:100%;border-radius:17px;background:#fff;color:#9aa0a6;overflow:hidden}
+.chrome-tab-overview-close{position:absolute;right:9px;top:8px;width:28px;height:28px;border:0;border-radius:50%;background:#e3e5e9;color:#4b515a;display:grid;place-items:center}
+.chrome-tab-overview-card.active .chrome-tab-overview-close{background:#d7e5fc}
+.chrome-tab-overview-tabs.list{display:flex;flex-direction:column;gap:8px}
+.chrome-tab-overview-tabs.list .chrome-tab-overview-group{display:block}
+.chrome-tab-overview-tabs.list .chrome-tab-overview-group>header{padding:10px 4px}
+.chrome-tab-overview-tabs.list .chrome-tab-overview-card{min-height:68px;flex-direction:row;border-radius:15px}
+.chrome-tab-overview-tabs.list .chrome-tab-overview-open{flex-direction:row;align-items:center;padding:8px 48px 8px 10px}
+.chrome-tab-overview-tabs.list .chrome-tab-overview-thumbnail{min-height:46px;width:58px;flex:none}
+.chrome-tab-overview-empty{grid-column:1/-1;min-height:200px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;color:#70757a;text-align:center}
+.chrome-tab-overview-empty b{color:#3c4043;font-size:14px}
+.chrome-tab-overview-empty span{font-size:11px}
+.chrome-tab-overview-footer{height:44px;flex:0 0 44px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;border-top:1px solid #e4e6eb;background:#f8f9fc;color:#5f6368;font-size:11px}
+.chrome-screen.dark .chrome-tab-overview{background:#202124;color:#e8eaed}
+.chrome-screen.dark .chrome-tab-overview-toolbar button{color:#e8eaed}
+.chrome-screen.dark .chrome-tab-overview-new{color:#fff!important;background:#405b85}
+.chrome-screen.dark .chrome-tab-overview-view-toggle,.chrome-screen.dark .chrome-tab-overview-search{background:#303134}
+.chrome-screen.dark .chrome-tab-overview-view-toggle button.active{background:#5f6368}
+.chrome-screen.dark .chrome-tab-overview-search input{color:#e8eaed}
+.chrome-screen.dark .chrome-tab-overview-card{background:#303134}
+.chrome-screen.dark .chrome-tab-overview-card.active{background:#28374d;border-color:#8ab4f8}
+.chrome-screen.dark .chrome-tab-overview-card-title b{color:#e8eaed}
+.chrome-screen.dark .chrome-tab-overview-thumbnail{background:#202124}
+.chrome-screen.dark .chrome-tab-overview-footer{background:#202124;border-color:#3c4043}
+.chrome-screen.dark .chrome-tab-overview-empty b{color:#e8eaed}
+@media(max-width:390px){
+ .chrome-tab-overview-toolbar{padding:0 14px}
+ .chrome-tab-overview-view-toggle button{width:48px}
+ .chrome-tab-overview-search{margin-left:14px;margin-right:14px}
+ .chrome-tab-overview-tabs{padding-left:14px;padding-right:14px;gap:10px}
+ .chrome-tab-overview-card{min-height:165px;border-radius:22px}
+ .chrome-tab-overview-thumbnail{min-height:110px}
+ .chrome-tab-overview-footer{padding:0 14px}
+}
+
+
+.chrome-tab-overview-toolbar{grid-template-columns:1fr auto 1fr}
+.chrome-tab-overview-primary-actions{display:flex;align-items:center;gap:9px;justify-self:start}
+.chrome-tab-overview-create-group{height:42px;padding:0 13px;border:1px solid #d7dbe3!important;border-radius:22px;background:#fff;color:#344054!important;display:flex!important;align-items:center;gap:5px;font-size:12px;font-weight:600;white-space:nowrap}
+.chrome-tab-overview-group>header{display:flex;align-items:center;gap:8px}
+.chrome-tab-overview-group>header input{min-width:0;width:min(180px,45%);border:0;border-bottom:1px solid transparent;background:transparent;color:inherit;font:inherit;font-weight:600;padding:3px 1px}
+.chrome-tab-overview-group>header input:focus{outline:0;border-bottom-color:#8ab4f8}
+.chrome-tab-overview-group>header select{max-width:76px;border:0;border-radius:7px;background:transparent;color:inherit;font-size:10px}
+.chrome-tab-overview-group>header>button{width:28px;height:28px;border:0;border-radius:50%;background:transparent;color:#777;display:grid;place-items:center}
+.chrome-screen.dark .chrome-tab-overview-create-group{background:#303134;color:#e8eaed!important;border-color:#5f6368!important}
+.chrome-screen.dark .chrome-tab-overview-group>header select{color:#e8eaed}
+@media(max-width:390px){
+ .chrome-tab-overview-primary-actions{gap:6px}
+ .chrome-tab-overview-new{width:46px;height:46px;border-radius:16px}
+ .chrome-tab-overview-create-group{height:36px;padding:0 9px;font-size:10px}
+}
+
+
+/* Website pages own a real scroll viewport; Chrome's controls remain pinned.
+   Keep scroll chaining enabled so the Studio page can take over at either boundary. */
+.chrome-screen.website-scrollable {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.chrome-screen.website-scrollable::-webkit-scrollbar { display: none; }
+.chrome-screen.website-scrollable > .chrome-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: inherit;
+}
+
+/* A desktop browser window needs a bounded viewport just like a mobile device. */
+.browser-device-frame.desktop .chrome-screen.website-scrollable {
+  height: min(78vh, 760px);
+  min-height: 440px;
+}
+
+/* Dedicated live-autocomplete typewriter caret. */
+.chrome-autocomplete-input-wrap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+}
+.chrome-autocomplete-input-wrap input {
+  width: 100%;
+  min-width: 0;
+  flex: 1;
+}
+.chrome-typewriter-caret {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 1.15em;
+  border-radius: 1px;
+  background: #1a73e8;
+  pointer-events: none;
+  transform: translateY(-50%);
+  animation: chrome-typewriter-blink 1s steps(2, start) infinite;
+}
+@keyframes chrome-typewriter-blink {
+  to { visibility: hidden; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chrome-typewriter-caret { animation: none; }
+}
+
+/* Website navigation: an editable omnibox and a brief, indeterminate load bar. */
+.chrome-topbar .website-address-chip {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0 10px;
+  border: 1px solid #e3e5e8;
+  border-radius: 18px;
+  background: #fff;
+  color: #5f6368;
+  text-align: left;
+  cursor: text;
+  font: inherit;
+}
+.website-address-edit {
+  min-width: 0;
+  height: 34px;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 9px;
+  border: 1px solid #8ab4f8;
+  border-radius: 18px;
+  background: #fff;
+  color: #5f6368;
+  box-shadow: 0 0 0 2px #1a73e81a;
+}
+.website-address-edit > svg { flex: 0 0 auto; }
+.website-address-edit input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #202124;
+  font: inherit;
+  font-size: 10px;
+}
+.website-address-edit button {
+  flex: 0 0 auto;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: #1a73e8;
+  display: grid;
+  place-items: center;
+}
+.chrome-screen.dark .website-address-edit {
+  background: #303134;
+  border-color: #8ab4f8;
+  color: #bdc1c6;
+}
+.chrome-screen.dark .website-address-edit input { color: #e8eaed; }
+
+.chrome-website-loading {
+  position: sticky;
+  top: 54px;
+  z-index: 12;
+  height: 2px;
+  margin-bottom: -2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.chrome-website-loading span {
+  display: block;
+  width: 34%;
+  height: 100%;
+  background: #1a73e8;
+  animation: chrome-website-loading 560ms cubic-bezier(.35, 0, .25, 1) forwards;
+}
+@keyframes chrome-website-loading {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(310%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chrome-website-loading span { animation-duration: 1ms; }
+}
+
+.browser-video-export-card {
+  display: grid;
+  gap: 10px;
+}
+.browser-video-export-card > b { color: #25352c; }
+.browser-video-export-card > p { margin: 0; }
+.browser-video-export-card > button { width: 100%; }
+.browser-video-export-card > small {
+  display: block;
+  color: #78847c;
+  font-size: 9px;
+  line-height: 1.5;
+}
+.browser-video-export-progress {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: #e2ebe5;
+}
+.browser-video-export-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #147d59;
+  transition: width 100ms linear;
+}
+.browser-video-export-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: #58675e;
+  font-size: 10px;
+}
+.browser-video-export-status > svg { flex: 0 0 auto; color: #147d59; }
+.browser-video-export-status > span { flex: 1; min-width: 0; }
+.browser-video-export-status > button {
+  flex: 0 0 auto;
+  border: 0;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: #fff;
+  color: #9b302b;
+  font-size: 9px;
+  font-weight: 700;
+}
+.browser-video-export-status > button:hover { background: #fff2f0; }
+
+/* Multi-region creator compositions */
+.export-composition-preview.multi-region {
+  display: block;
+  padding: 0;
+  min-height: 0;
+  isolation: isolate;
+}
+.export-compose-ad-full-background {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #17251f;
+}
+.export-compose-ad-media {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.export-compose-ad-region {
+  position: absolute;
+  z-index: 1;
+  overflow: hidden;
+  border: 1px solid #ffffff80;
+  border-radius: 5px;
+  box-shadow: 0 2px 8px #10251d24;
+}
+.export-compose-ad-copy {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  gap: 2px;
+  padding: 5px;
+  color: #fff;
+  background: #07130fc9;
+  font-size: clamp(5px, 1.8vw, 9px);
+  line-height: 1.2;
+}
+.export-compose-ad-copy strong {
+  display: block;
+  overflow: hidden;
+  max-height: 2.4em;
+  font-size: 1.15em;
+  font-weight: 800;
+}
+.export-compose-ad-copy small {
+  display: block;
+  overflow: hidden;
+  max-height: 2.4em;
+  color: #ffffffdb;
+  font-size: .82em;
+}
+.export-compose-ad-copy span {
+  justify-self: start;
+  margin-top: 2px;
+  padding: 2px 5px;
+  border-radius: 20px;
+  background: #b7f1cf;
+  color: #123f2d;
+  font-size: .72em;
+  font-weight: 900;
+}
+.export-compose-ad-placeholder {
+  position: absolute;
+  inset: 5px 4px auto;
+  z-index: 1;
+  color: #ffffff95;
+  text-align: center;
+  font-size: 7px;
+  font-weight: 900;
+  letter-spacing: .7px;
+}
+.export-compose-main-region {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #d3ded7;
+  border-radius: 5px;
+  box-shadow: 0 3px 12px #08140e55;
+}
+.export-compose-main-region.device {
+  padding: 4px;
+  border: 2px solid #202a25;
+  border-radius: 8px;
+}
+.export-compose-main-region span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(145deg,#f7faf8,#e7f1eb);
+  color: #577265;
+  font-size: clamp(6px, 2.2vw, 10px);
+  font-weight: 900;
+  letter-spacing: .6px;
+}
+.export-advert-editor {
+  display: grid;
+  gap: 9px;
+  padding: 10px;
+  border: 1px solid #e0e8e2;
+  border-radius: 9px;
+  background: #f8faf8;
+}
+.export-advert-editor-heading { display: grid; gap: 3px; }
+.export-advert-editor-heading b { color: #25352c; font-size: 9px; letter-spacing: .7px; }
+.export-advert-editor-heading small { color: #7a877f; font-size: 9px; line-height: 1.45; }
+.export-advert-upload {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px dashed #82ae96;
+  border-radius: 7px;
+  background: #fff;
+  color: #176b4c;
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 800;
+}
+.export-advert-upload:hover { background: #f0f8f3; border-color: #398863; }
+.export-advert-upload input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0,0,0,0);
+  white-space: nowrap;
+}
+.export-advert-selected {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  min-width: 0;
+  color: #58675e;
+  font-size: 9px;
+}
+.export-advert-selected span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.export-advert-selected button {
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 5px;
+  padding: 4px 7px;
+  background: #fff0ed;
+  color: #a33b32;
+  font-size: 9px;
+  font-weight: 800;
+}
+.export-region-editor {
+  border: 1px solid #e0e8e2;
+  border-radius: 8px;
+  background: #fff;
+}
+.export-region-editor summary {
+  padding: 9px 10px;
+  color: #31463a;
+  cursor: pointer;
+  font-size: 9px;
+  font-weight: 800;
+  list-style-position: inside;
+}
+.export-region-editor-fields {
+  display: grid;
+  gap: 9px;
+  padding: 0 10px 10px;
+}
+.export-region-editor-fields .export-composition-field { gap: 4px; }
+.export-region-editor-fields .export-composition-field span { font-size: 8px; }
+.export-region-editor-fields input[type="range"] { width: 100%; }
+@media(max-width:650px) {
+  .export-advert-editor { padding: 8px; }
+  .export-region-editor summary { padding: 8px; }
+}
+
+
+/* Advert editor fields: consistent, accessible controls instead of browser defaults. */
+.export-advert-editor .export-composition-field input:not([type="range"]):not([type="color"]),
+.export-advert-editor .export-composition-field textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 9px 11px;
+  border: 1px solid #cbd7ce;
+  border-radius: 8px;
+  outline: none;
+  background: #fff;
+  color: #26372d;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.45;
+  box-shadow: 0 1px 2px #14251a0a;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.export-advert-editor .export-composition-field textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+.export-advert-editor .export-composition-field input:not([type="range"]):not([type="color"]):focus,
+.export-advert-editor .export-composition-field textarea:focus {
+  border-color: #398863;
+  box-shadow: 0 0 0 3px #39886320;
+}
+.export-advert-editor .export-composition-field input::placeholder,
+.export-advert-editor .export-composition-field textarea::placeholder { color: #9aa59d; }
+.export-advert-upload {
+  position: relative;
+  box-sizing: border-box;
+  min-height: 48px;
+  border: 1px dashed #6eaa87;
+  border-radius: 9px;
+  background: #fff;
+  font-size: 11px;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+.export-advert-upload:focus-within {
+  outline: 3px solid #39886324;
+  border-color: #398863;
+}
+.export-advert-upload input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  clip: auto;
+  cursor: pointer;
+}
+.export-advert-upload-preview {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid #dce6df;
+  border-radius: 9px;
+  background: #fff;
+}
+.export-advert-upload-preview-media {
+  display: block;
+  flex: 0 0 64px;
+  width: 64px;
+  height: 64px;
+  border-radius: 6px;
+  background: #edf2ee;
+  object-fit: cover;
+}
+.export-advert-upload-preview > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.export-advert-upload-preview b {
+  color: #34463b;
+  font-size: 10px;
+}
+.export-advert-upload-preview small {
+  overflow: hidden;
+  color: #78847c;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.export-advert-selected {
+  padding-top: 2px;
+}
+.export-advert-storage-status {
+  color: #397653;
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+
+/* Isolated Chromium export surface: only the simulated browser is rasterized. */
+.browser-studio-render-surface{max-width:none;width:max-content;min-width:0;margin:0;padding:0;background:transparent;color:inherit}
+.browser-studio-render-surface>.browser-studio-header,.browser-studio-render-surface>.browser-editor-tabs,.browser-studio-render-surface>.browser-editor-layout>.browser-editor-panel,.browser-studio-render-surface .browser-preview-toolbar,.browser-studio-render-surface .browser-playback,.browser-studio-render-surface .browser-preview-hint{display:none!important}
+.browser-studio-render-surface .browser-editor-layout{display:block;margin:0;padding:0}
+.browser-studio-render-surface .browser-preview-area{display:flex;width:max-content;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
+.browser-studio-render-surface .browser-device-frame{flex:none;margin:0}
+
+/* Export-safe Chrome controls: keep form text and shortcut labels inside their
+   visual boxes at both normal preview size and high-DPI frame capture. */
+.chrome-screen,
+.chrome-screen * {
+  box-sizing: border-box;
+}
+.chrome-screen {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+.chrome-screen button,
+.chrome-screen input,
+.chrome-screen textarea,
+.chrome-screen select {
+  font-family: inherit;
+  letter-spacing: normal;
+}
+.chrome-search-pill {
+  min-height: 56px;
+  height: 56px;
+  gap: 12px;
+  padding: 0 14px;
+  overflow: visible;
+}
+.chrome-search-pill > svg {
+  flex: 0 0 20px;
+}
+.chrome-search-pill input {
+  display: block;
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  max-width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  line-height: 1.3;
+  font-size: 16px;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+  align-self: stretch;
+}
+.chrome-search-pill .chrome-lens-button {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.chrome-mode-pills button {
+  min-height: 44px;
+  padding: 10px 8px;
+  line-height: 1.25;
+}
+.chrome-shortcut-grid {
+  align-items: start;
+  row-gap: 12px;
+  overflow: visible;
+}
+.chrome-shortcut-grid > button {
+  min-width: 0;
+  min-height: 76px;
+  height: auto;
+  padding: 3px 2px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  line-height: 1.3;
+  overflow: visible;
+}
+.chrome-shortcut-icon {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+}
+.chrome-shortcut-grid small {
+  display: block;
+  width: 100%;
+  min-height: 1.35em;
+  max-width: 100%;
+  padding: 1px 0 2px;
+  font-size: 12px;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chrome-discover-card {
+  grid-template-columns: minmax(0, 1fr) 104px;
+  min-height: 104px;
+}
+.chrome-discover-copy {
+  min-width: 0;
+  padding: 12px;
+  gap: 7px;
+}
+.chrome-discover-card-meta {
+  min-width: 0;
+  min-height: 22px;
+  align-items: center;
+  gap: 5px;
+}
+.chrome-discover-card-meta > small {
+  min-width: 0;
+  font-size: 10px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.chrome-discover-card-actions {
+  flex: 0 0 auto;
+  align-items: center;
+}
+.chrome-discover-card-actions button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.chrome-discover-copy > b {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 14px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.chrome-discover-copy > p {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.chrome-search-entry-bar input,
+.chrome-results-search input,
+.chrome-search-home form input {
+  min-height: 0;
+  height: 100%;
+  padding-block: 0;
+  line-height: 1.35;
+  font-size: 16px;
+  box-sizing: border-box;
+}
+.chrome-search-suggestion-text {
+  min-height: 40px;
+  line-height: 1.45;
+  padding-block: 9px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 380px) {
+  .chrome-shortcut-grid {
+    column-gap: 2px;
+  }
+  .chrome-shortcut-grid small {
+    font-size: 11px;
+  }
+  .chrome-discover-card {
+    grid-template-columns: minmax(0, 1fr) 88px;
+  }
+  .chrome-discover-copy {
+    padding: 10px;
+  }
+}
+
+/* Consistent mobile browser geometry. Fixed icon boxes prevent baseline drift
+   between Lucide SVGs and text controls at device-pixel capture sizes. */
+.chrome-topbar {
+  height: 54px;
+  min-height: 54px;
+  padding: 0 10px;
+  gap: 8px;
+}
+.chrome-topbar > button {
+  box-sizing: border-box;
+  flex: 0 0 36px;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  line-height: 0;
+}
+.chrome-topbar > button svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.chrome-topbar .chrome-tab-count {
+  width: 28px;
+  min-width: 28px;
+  flex-basis: 28px;
+  height: 28px;
+  min-height: 28px;
+  line-height: 1;
+}
+.chrome-topbar .chrome-account {
+  width: 30px;
+  min-width: 30px;
+  flex-basis: 30px;
+  height: 30px;
+  min-height: 30px;
+  line-height: 1;
+}
+
+.chrome-search-entry {
+  inset-block-start: 54px;
+}
+.chrome-search-entry-bar {
+  box-sizing: border-box;
+  min-height: 50px;
+  height: 50px;
+  padding: 0 12px;
+  gap: 9px;
+  align-items: center;
+}
+.chrome-search-entry-bar > button {
+  flex: 0 0 34px;
+  width: 34px;
+  min-width: 34px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  line-height: 0;
+}
+.chrome-search-entry-bar > button svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+.chrome-search-entry-bar input,
+.chrome-search-home form input,
+.chrome-results-search input {
+  display: block;
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  min-height: 24px;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  align-self: center;
+  box-sizing: border-box;
+  background: transparent;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 24px;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-indent: 0;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.chrome-search-home form,
+.chrome-results-search {
+  box-sizing: border-box;
+  min-height: 50px;
+  height: 50px;
+  padding: 0 13px;
+  gap: 10px;
+  align-items: center;
+}
+.chrome-search-pill {
+  min-height: 56px;
+  height: 56px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+}
+.chrome-search-pill input {
+  height: auto;
+  min-height: 24px;
+  line-height: 24px;
+  align-self: center;
+  padding: 0;
+  margin: 0;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-indent: 0;
+}
+.chrome-results-search > button {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.chrome-results-search > button svg {
+  display: block;
+}
+
+/* Keep the browser's actual text shaping rules intact through both preview
+   and export. In particular, never collapse word spacing in creator content. */
+.chrome-screen,
+.chrome-screen * {
+  word-spacing: normal;
+  font-kerning: auto;
+}
+.chrome-screen input,
+.chrome-screen textarea {
+  letter-spacing: normal !important;
+  word-spacing: normal !important;
+  text-indent: 0 !important;
+}
+
+/* Short labels wrap rather than disappearing at the edge of their columns. */
+.chrome-shortcut-grid small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  text-align: center;
+}
+.chrome-shortcut-grid > button {
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 78px;
+}
+.chrome-discover-copy,
+.chrome-discover-copy > b,
+.chrome-discover-copy > p {
+  min-width: 0;
+}
+
+/* Website scene: let the simulated Chrome address field occupy the space
+   between navigation and the persistent tab/menu actions. */
+.chrome-topbar:has(.website-browser-navigation) {
+  width: 100%;
+  gap: 7px;
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+.chrome-topbar:has(.website-browser-navigation) > button[aria-label="Home"] {
+  flex: 0 0 28px;
+  width: 28px;
+  padding: 4px;
+}
+
+.chrome-topbar .website-browser-navigation {
+  flex: 0 0 auto;
+  gap: 0;
+}
+
+.chrome-topbar .website-address-chip {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex: 1 1 0%;
+  width: 0;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  gap: 7px;
+  border: 1px solid #dfe2e8;
+  border-radius: 18px;
+  background: #fff;
+  color: #5f6368;
+  overflow: hidden;
+}
+
+.chrome-topbar .website-address-chip svg {
+  flex: 0 0 14px;
+}
+
+.chrome-topbar .website-address-chip span {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.chrome-topbar > .chrome-tab-count {
+  flex: 0 0 27px;
+}
+
+.chrome-topbar > button[aria-label="Chrome menu"] {
+  flex: 0 0 28px;
+  width: 28px;
+}
+
+@media (max-width: 380px) {
+  .chrome-topbar:has(.website-browser-navigation) {
+    gap: 5px;
+    padding-left: 9px;
+    padding-right: 9px;
+  }
+
+  .chrome-topbar .website-address-chip {
+    padding: 0 8px;
+  }
+
+  .chrome-topbar .website-address-chip span {
+    font-size: 9px;
+  }
+}
+
+/* The website omnibox is always rendered as a full-width field, not a
+   globe-only collapsed button that expands after interaction. */
+.chrome-topbar .website-address-edit {
+  flex: 1 1 0%;
+  width: auto;
+  min-width: 0;
+  height: 34px;
+  border: 1px solid #dfe2e8;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.chrome-topbar .website-address-edit:focus-within {
+  border-color: #8ab4f8;
+  box-shadow: 0 0 0 2px #1a73e81a;
+}
+
+.chrome-topbar .website-address-edit input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 0%;
+  padding: 0;
+  text-overflow: ellipsis;
+}
+
+.chrome-topbar .website-address-edit > svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+}
+
+.chrome-screen.dark .chrome-topbar .website-address-edit {
+  background: #303134;
+  border-color: #5f6368;
+}
+
+.chrome-screen.dark .chrome-topbar .website-address-edit:focus-within {
+  border-color: #8ab4f8;
+}
+
+/* Tab Overview previews should identify the page instead of repeating a
+   generic globe placeholder for every open tab. */
+.chrome-tab-overview-card-title {
+  min-width: 0;
+  padding-right: 31px;
+}
+.chrome-tab-overview-card-title b {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.3;
+}
+.chrome-tab-overview-thumbnail {
+  min-width: 0;
+  min-height: 124px;
+  align-items: stretch;
+  justify-content: stretch;
+  padding: 7px;
+  background: #f1f3f4;
+}
+.chrome-tab-miniature {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 108px;
+  overflow: hidden;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 10px;
+  background: #fff;
+  color: #30343a;
+  text-align: left;
+  font-family: Arial, Helvetica, sans-serif;
+}
+.chrome-tab-miniature-empty,
+.chrome-tab-miniature-fallback {
+  align-content: center;
+  justify-items: center;
+  color: #78838d;
+  text-align: center;
+}
+.chrome-tab-miniature-empty span,
+.chrome-tab-miniature-fallback span {
+  font-size: 8px;
+  line-height: 1.25;
+}
+.chrome-tab-miniature-sitebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  min-width: 0;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #edf0ed;
+}
+.chrome-tab-miniature-sitebar b {
+  overflow: hidden;
+  font-size: 9px;
+  color: #3c6e2a;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chrome-tab-miniature-sitebar span { font-size: 10px; color: #59636d; }
+.chrome-tab-miniature-hero {
+  min-width: 0;
+  min-height: 39px;
+  display: grid;
+  align-content: center;
+  gap: 3px;
+  padding: 6px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.chrome-tab-miniature-hero small {
+  overflow: hidden;
+  color: #67736b;
+  font-size: 6px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chrome-tab-miniature-hero b {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #26352d;
+  font-size: 9px;
+  line-height: 1.25;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.chrome-tab-miniature-hero span {
+  overflow: hidden;
+  color: #6d7971;
+  font-size: 7px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chrome-tab-miniature-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.chrome-tab-miniature-cards span {
+  min-width: 0;
+  min-height: 27px;
+  padding: 4px;
+  border-radius: 5px;
+  background: #f3f6f3;
+  color: #46554b;
+  font-size: 6px;
+  line-height: 1.2;
+  overflow: hidden;
+}
+.chrome-tab-miniature-cards i {
+  display: block;
+  height: 10px;
+  margin-bottom: 3px;
+  border-radius: 3px;
+  background: #e5ece5;
+}
+.chrome-tab-miniature-google {
+  color: #4285f4;
+  font-size: 12px;
+  letter-spacing: -.3px;
+}
+.chrome-tab-miniature-search {
+  min-width: 0;
+  height: 17px;
+  display: block;
+  overflow: hidden;
+  padding: 3px 7px;
+  border-radius: 12px;
+  background: #f1f3f4;
+  color: #5e6871;
+  font-size: 7px;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chrome-tab-miniature-result-list,
+.chrome-tab-miniature-history {
+  display: grid;
+  gap: 5px;
+}
+.chrome-tab-miniature-result-list>span,
+.chrome-tab-miniature-history>span {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #eff1ef;
+}
+.chrome-tab-miniature-result-list b,
+.chrome-tab-miniature-history>span b {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #355fa1;
+  font-size: 7px;
+  line-height: 1.25;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+}
+.chrome-tab-miniature-result-list i {
+  overflow: hidden;
+  color: #7a847d;
+  font-size: 6px;
+  font-style: normal;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chrome-tab-miniature-history> b {
+  color: #303840;
+  font-size: 9px;
+}
+.chrome-tab-miniature-history>span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.chrome-tab-miniature-history>span i {
+  flex: 0 0 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #9aa4ae;
+}
+.chrome-tab-miniature-history>span b {
+  color: #56616a;
+  font-weight: 400;
+}
+.chrome-tab-miniature-images>div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+.chrome-tab-miniature-images>div i {
+  height: 27px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  background: linear-gradient(135deg, #edf3ef, #dfe8e1);
+  color: #718078;
+  font-size: 8px;
+  font-style: normal;
+}
+
+.chrome-serp-people-also-ask details {
+  padding: 13px 1px;
+}
+.chrome-serp-people-also-ask summary {
+  min-height: 25px;
+  align-items: center;
+  color: #202124;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.chrome-serp-people-also-ask p {
+  margin: 8px 0 0;
+  color: #5f6368;
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.chrome-serp-carousel {
+  gap: 10px;
+  padding-bottom: 9px;
+}
+.chrome-serp-carousel article {
+  flex: 0 0 min(46%, 176px);
+  align-content: start;
+  gap: 7px;
+}
+.chrome-serp-carousel article b {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.chrome-serp-carousel article small {
+  font-size: 10px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.chrome-serp-placeholder-image {
+  min-height: 94px;
+  height: 94px;
+  background: linear-gradient(145deg, #f3f5f3, #e9eeeb);
+  color: #87958c;
+}
+.chrome-serp-image-grid {
+  gap: 12px;
+}
+.chrome-serp-image-grid article {
+  gap: 7px;
+}
+.chrome-serp-image-grid article b {
+  font-size: 11px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.chrome-serp-image-grid article small {
+  font-size: 10px;
+  line-height: 1.3;
+}
+.chrome-serp-image-grid article>button:has(.chrome-serp-placeholder-image) {
+  background: linear-gradient(145deg, #f3f5f3, #e9eeeb);
+}
+.chrome-serp-related>div {
+  min-height: 47px;
+  gap: 11px;
+  padding: 11px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.chrome-organic-results .chrome-result-site>span {
+  font-size: 11px;
+}
+.chrome-organic-results .chrome-result-site small {
+  font-size: 10px;
+  line-height: 1.35;
+}
+.chrome-organic-results article>a {
+  font-size: 17px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.chrome-organic-results article>p {
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.chrome-screen.dark .chrome-tab-miniature {
+  background: #303134;
+  color: #e8eaed;
+}
+.chrome-screen.dark .chrome-tab-miniature-hero b,
+.chrome-screen.dark .chrome-tab-miniature-history> b { color: #e8eaed; }
+.chrome-screen.dark .chrome-tab-miniature-sitebar { border-color: #45484d; }
+.chrome-screen.dark .chrome-tab-miniature-cards span { background: #3b4140; color: #e8eaed; }
+.chrome-screen.dark .chrome-tab-miniature-search { background: #414347; color: #bdc1c6; }
+.chrome-screen.dark .chrome-tab-miniature-result-list b { color: #8ab4f8; }
+.chrome-screen.dark .chrome-serp-people-also-ask summary { color: #e8eaed; }
+.chrome-screen.dark .chrome-serp-people-also-ask p { color: #bdc1c6; }
+
+.chrome-serp-placeholder-image {
+  min-width: 0;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+}
+.chrome-serp-placeholder-image svg {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+}
+.chrome-serp-placeholder-image span {
+  max-width: 100%;
+  color: #7a867e;
+  font-size: 9px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.chrome-serp-carousel article .chrome-serp-placeholder-image {
+  width: 100%;
+}
+.chrome-serp-carousel article .chrome-serp-placeholder-image span {
+  font-size: 9px;
+}
+.chrome-serp-image-grid article .chrome-serp-placeholder-image {
+  width: 100%;
+}
+.chrome-serp-image-grid article .chrome-serp-placeholder-image span {
+  font-size: 9px;
+}
+.chrome-screen.dark .chrome-serp-placeholder-image span {
+  color: #bdc1c6;
+}
+
+/* Creator-editable frame-time action timeline. */
+.browser-timeline-add {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.browser-timeline-add button {
+  justify-content: center;
+  text-transform: capitalize;
+}
+.browser-timeline-list {
+  display: grid;
+  gap: 10px;
+}
+.browser-timeline-item {
+  min-width: 0;
+  padding: 12px;
+}
+.browser-timeline-item .browser-form-field {
+  margin: 9px 0;
+}
+.browser-timeline-item input,
+.browser-timeline-item textarea,
+.browser-timeline-item select {
+  min-width: 0;
+}
+.browser-timeline-item small {
+  color: #7b8980;
+  font-size: 9px;
+  line-height: 1.4;
+}
+@media (max-width: 420px) {
+  .browser-timeline-add {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+
+/* Final visual-alignment pass across Chrome mobile scenes.
+   These rules intentionally live after the earlier scene styles so one
+   predictable set of layout invariants wins over legacy per-scene overrides. */
+.chrome-screen {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  letter-spacing: normal;
+  word-spacing: normal;
+}
+.chrome-screen :is(p, small, b, strong, summary, h1, h2, h3, a, button) {
+  letter-spacing: normal;
+  word-spacing: normal;
+  font-kerning: normal;
+}
+.chrome-screen :is(p, summary, h1, h2, h3) {
+  overflow-wrap: break-word;
+}
+.chrome-screen button {
+  box-sizing: border-box;
+  line-height: 1.25;
+}
+
+/* Browser toolbar: every control owns a fixed box; glyphs are centered inside it. */
+.chrome-topbar {
+  display: flex;
+  align-items: center;
+  min-height: 54px;
+  height: 54px;
+  padding-inline: 10px;
+  gap: 8px;
+}
+.chrome-topbar > button {
+  flex: 0 0 36px;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  line-height: 0;
+}
+.chrome-topbar > button > svg {
+  display: block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.chrome-account,
+.chrome-results-account {
+  flex: 0 0 30px;
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  align-self: center;
+  border-radius: 50%;
+  background: #0867a8;
+  color: #fff;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  text-align: center;
+  font-kerning: none;
+}
+.chrome-account > span,
+.chrome-results-account > span {
+  display: block;
+  margin: 0;
+  padding: 0;
+  line-height: 1;
+  text-align: center;
+  transform: none;
+}
+.chrome-topbar .chrome-tab-count {
+  flex: 0 0 28px;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 !important;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1 !important;
+  text-align: center;
+}
+.chrome-tab-count > span {
+  display: block;
+  line-height: 1;
+  text-align: center;
+  transform: none;
+}
+.chrome-topbar > button[aria-label="Chrome menu"] {
+  flex: 0 0 28px;
+  width: 28px;
+  min-width: 28px;
+  padding: 0;
+}
+
+/* New Tab action pills: the icon and label are centered as one unit. */
+.chrome-mode-pills {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 9px;
+  width: 100%;
+}
+.chrome-mode-pills > button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 9px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 0;
+  border-radius: 24px;
+  font-size: 12px;
+  line-height: 1.2;
+  text-align: center;
+}
+.chrome-mode-pills > button > svg,
+.chrome-mode-pills .incognito-glyph {
+  flex: 0 0 17px;
+  width: 17px;
+  height: 17px;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+}
+
+/* Shortcut icon and caption are stacked, centered and allowed to grow naturally. */
+.chrome-shortcut-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+  justify-items: stretch;
+  column-gap: 4px;
+  row-gap: 10px;
+  padding: 12px 0 18px;
+  overflow: visible;
+}
+.chrome-shortcut-grid > button {
+  min-width: 0;
+  min-height: 76px;
+  height: auto;
+  padding: 3px 2px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  line-height: 1.3;
+  text-align: center;
+  overflow: visible;
+}
+.chrome-shortcut-icon {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  margin-inline: auto;
+}
+.chrome-shortcut-icon > img,
+.chrome-shortcut-icon > svg {
+  display: block;
+  max-width: 24px;
+  max-height: 24px;
+}
+.chrome-shortcut-grid small {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 1.35em;
+  max-width: 100%;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+/* Discover cards reserve real room for metadata, headline and summary. */
+.chrome-discover-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px;
+  align-items: stretch;
+  min-width: 0;
+  min-height: 126px;
+  height: auto;
+}
+.chrome-discover-copy {
+  min-width: 0;
+  min-height: 126px;
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 6px;
+}
+.chrome-discover-card-meta {
+  width: 100%;
+  min-width: 0;
+  min-height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+.chrome-discover-card-meta > small {
+  min-width: 0;
+  font-size: 10px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.chrome-discover-card-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.chrome-discover-card-actions > button {
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  line-height: 0;
+}
+.chrome-discover-copy > b {
+  display: -webkit-box;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+}
+.chrome-discover-copy > p {
+  display: -webkit-box;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 11px;
+  line-height: 1.4;
+  overflow-wrap: break-word;
+}
+.chrome-discover-thumbnail,
+.chrome-discover-card > .chrome-discover-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 126px;
+  object-fit: cover;
+}
+
+/* Tab Overview: keep the title row and preview in separate, non-overlapping tracks. */
+.chrome-tab-overview-toolbar {
+  display: grid;
+  /* Reserve a fixed centre track and equal side tracks. The left actions
+     are allowed to shrink inside their track instead of colliding with it. */
+  grid-template-columns: minmax(0, 1fr) 80px minmax(0, 1fr);
+  align-items: center;
+  min-height: 72px;
+  height: 72px;
+  padding: 0 12px;
+  gap: 4px;
+}
+.chrome-tab-overview-primary-actions {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+}
+.chrome-tab-overview-new {
+  flex: 0 0 38px;
+  width: 38px;
+  min-width: 38px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 9999px;
+  line-height: 0;
+}
+.chrome-tab-overview-new > svg {
+  display: block;
+  width: 25px;
+  height: 25px;
+}
+.chrome-tab-overview-create-group {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 36px;
+  height: 36px;
+  padding: 0 9px;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  overflow: hidden;
+  line-height: 1;
+}
+.chrome-tab-overview-create-group > span {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  line-height: 1;
+  white-space: nowrap;
+}
+.chrome-tab-overview-view-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.chrome-tab-overview-view-toggle > button {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  line-height: 0;
+}
+.chrome-tab-overview-menu {
+  justify-self: end;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  line-height: 0;
+}
+.chrome-tab-overview-card {
+  min-width: 0;
+  min-height: 190px;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.chrome-tab-overview-open {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 9px;
+}
+.chrome-tab-overview-card-title {
+  flex: 0 0 36px;
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  min-height: 36px;
+  padding-right: 34px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.chrome-tab-overview-card-title b {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: block;
+  font-size: 12px;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chrome-tab-overview-favicon {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+}
+.chrome-tab-overview-close {
+  z-index: 2;
+  top: 9px;
+  right: 9px;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  line-height: 0;
+}
+.chrome-tab-overview-thumbnail {
+  flex: 1 0 118px;
+  width: 100%;
+  min-width: 0;
+  min-height: 118px;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+  overflow: hidden;
+}
+.chrome-tab-overview-thumbnail > .chrome-tab-miniature {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+/* Search Results: predictable section rhythm, readable text and centered controls. */
+.chrome-results {
+  min-width: 0;
+  padding: 12px 15px 36px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.chrome-results-brand {
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.chrome-results-account {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+}
+.chrome-results-search {
+  min-width: 0;
+  min-height: 48px;
+  height: 48px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.chrome-results-search > svg,
+.chrome-results-search > button > svg {
+  display: block;
+  flex: 0 0 auto;
+}
+.chrome-results-search > input {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 24px;
+  line-height: 24px;
+  font-size: 15px;
+}
+.chrome-result-categories {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 20px;
+  margin-top: 14px;
+  padding: 0 15px 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.chrome-result-categories > button {
+  flex: 0 0 auto;
+  min-width: max-content;
+  padding: 6px 1px 8px;
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.chrome-ai-overview {
+  min-width: 0;
+  padding: 16px 0 15px;
+}
+.chrome-ai-overview > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  line-height: 1.3;
+}
+.chrome-ai-overview > div > svg {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+}
+.chrome-ai-overview > p {
+  margin: 10px 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+  letter-spacing: normal;
+  word-spacing: normal;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.chrome-ai-overview > button {
+  min-height: 42px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  line-height: 1.2;
+}
+.chrome-ai-overview > button > svg {
+  flex: 0 0 15px;
+  width: 15px;
+  height: 15px;
+}
+
+/* People Also Ask: question text and disclosure glyph occupy separate columns. */
+.chrome-serp-people-also-ask details {
+  padding: 0;
+  border-bottom: 1px solid #e8eaed;
+}
+.chrome-serp-people-also-ask details > summary {
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  list-style: none;
+  color: #202124;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.chrome-serp-people-also-ask details > summary::-webkit-details-marker {
+  display: none;
+}
+.chrome-serp-people-also-ask details > summary::after {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+}
+.chrome-serp-people-also-ask details[open] > summary::after {
+  transform: rotate(180deg);
+}
+.chrome-serp-people-also-ask details > p {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* Images module: stable preview boxes and independent, naturally sized captions. */
+.chrome-serp-image-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  column-gap: 12px;
+  row-gap: 16px;
+}
+.chrome-serp-image-grid > article {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+.chrome-serp-image-grid > article > button {
+  width: 100%;
+  min-width: 0;
+  min-height: 112px;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 0;
+  border-radius: 10px;
+}
+.chrome-serp-image-grid > article > button > img,
+.chrome-serp-image-grid > article > button > .chrome-serp-placeholder-image {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 112px;
+  align-items: center;
+  justify-content: center;
+  object-fit: cover;
+}
+.chrome-serp-placeholder-image {
+  min-width: 0;
+  gap: 7px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.chrome-serp-placeholder-image > svg {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+}
+.chrome-serp-image-grid article > b {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 500;
+  overflow-wrap: break-word;
+}
+.chrome-serp-image-grid article > small {
+  min-width: 0;
+  font-size: 10px;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.chrome-serp-more {
+  min-width: 0;
+  min-height: 42px;
+  margin: 10px auto 0;
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  line-height: 1.2;
+}
+.chrome-serp-more > svg {
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+}
+
+/* Short videos: keep a horizontal, scrollable rail without compressing card text. */
+.chrome-serp-carousel {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  margin-inline: -15px;
+  padding: 0 15px 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 15px;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.chrome-serp-carousel::-webkit-scrollbar {
+  display: none;
+}
+.chrome-serp-carousel > article {
+  flex: 0 0 min(46%, 176px);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  scroll-snap-align: start;
+}
+.chrome-serp-carousel > article > img,
+.chrome-serp-carousel > article > .chrome-serp-placeholder-image {
+  flex: 0 0 auto;
+  width: 100%;
+  height: 104px;
+  min-height: 104px;
+  border-radius: 9px;
+  object-fit: cover;
+}
+.chrome-serp-carousel > article > b {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 550;
+  overflow-wrap: break-word;
+}
+.chrome-serp-carousel > article > small {
+  min-width: 0;
+  font-size: 10px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.chrome-serp-related > div {
+  min-width: 0;
+  min-height: 48px;
+  padding: 9px 10px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.chrome-serp-related > div > svg {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+.chrome-serp-related > div > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.4;
+  overflow-wrap: break-word;
+}
+.chrome-serp-related > div > svg:last-child {
+  margin-left: auto;
+}
+.chrome-organic-results .chrome-result-site {
+  min-width: 0;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 8px;
+}
+.chrome-organic-results .chrome-result-site > img {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  display: block;
+  object-fit: contain;
+}
+.chrome-organic-results .chrome-result-site > span {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: grid;
+  gap: 2px;
+  line-height: 1.3;
+}
+.chrome-organic-results .chrome-result-site > button {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.chrome-organic-results article > a {
+  margin: 0 0 6px;
+  font-size: 17px;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+}
+.chrome-organic-results article > p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: break-word;
+}
+@media (max-width: 380px) {
+  .chrome-tab-overview-toolbar {
+    padding-inline: 10px;
+    gap: 5px;
+  }
+  .chrome-tab-overview-new {
+    flex-basis: 44px;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+  .chrome-tab-overview-create-group {
+    padding-inline: 7px;
+    font-size: 10px;
+  }
+  .chrome-tab-overview-view-toggle > button {
+    flex-basis: 34px;
+    width: 34px;
+    height: 36px;
+    min-height: 36px;
+  }
+  .chrome-tab-overview-menu {
+    flex-basis: 34px;
+    width: 34px;
+    height: 36px;
+    min-height: 36px;
+  }
+  .chrome-tab-overview-card {
+    min-height: 180px;
+  }
+  .chrome-tab-overview-thumbnail {
+    min-height: 108px;
+    flex-basis: 108px;
+  }
+  .chrome-discover-card {
+    grid-template-columns: minmax(0, 1fr) 82px;
+  }
+  .chrome-discover-copy {
+    padding: 9px;
+  }
+}
+
+
+/* Export fidelity: keep the captured phone in its native CSS-pixel coordinate
+   system. The editor may scale the preview to fit its panel, but the dedicated
+   Chromium render surface must never scale the device subtree. */
+.browser-studio-render-surface [data-preview-size] {
+  transform: none !important;
+}
+
+/* Text in video frames must retain browser-native sizing and word boundaries. */
+.chrome-screen {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  font-synthesis: none;
+}
+
+.chrome-screen :where(p, small, b, strong, summary, h1, h2, h3, a, button, span) {
+  word-spacing: normal;
+}
+
+/* Account initials and the tab number are centred by their actual boxes, not
+   nudged with fractional transforms that rasterise differently at export DPI. */
+.chrome-account > span,
+.chrome-results-account > span,
+.chrome-tab-count > span {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+  text-align: center;
+  transform: none;
+}
+
+/* Discover content is content-driven. Never crop a headline or description
+   merely because the adjacent thumbnail has a fixed minimum height. */
+.chrome-discover-card {
+  min-height: 0;
+  height: auto;
+  grid-template-columns: minmax(0, 1fr) minmax(96px, 104px);
+  align-items: stretch;
+}
+
+.chrome-discover-copy {
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  padding: 10px;
+  gap: 7px;
+}
+
+.chrome-discover-copy > b,
+.chrome-discover-copy > p {
+  display: block;
+  min-width: 0;
+  max-height: none;
+  margin: 0;
+  overflow: visible;
+  -webkit-box-orient: initial;
+  -webkit-line-clamp: unset;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.chrome-discover-copy > b {
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.chrome-discover-copy > p {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.chrome-discover-thumbnail,
+.chrome-discover-card > .chrome-discover-image {
+  min-height: 132px;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Tab Overview card headers have their own fixed track. The preview begins
+   only after that track and cannot paint over the favicon or title. */
+.chrome-tab-overview-card {
+  min-height: 204px;
+  height: auto;
+}
+
+.chrome-tab-overview-open {
+  min-height: 0;
+  display: grid;
+  grid-template-rows: 42px minmax(118px, 1fr);
+  align-content: stretch;
+  gap: 8px;
+  padding: 10px;
+}
+
+.chrome-tab-overview-card-title {
+  min-width: 0;
+  width: 100%;
+  min-height: 42px;
+  height: 42px;
+  padding-right: 36px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.chrome-tab-overview-card-title b {
+  min-width: 0;
+  flex: 1 1 auto;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chrome-tab-overview-favicon {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  line-height: 0;
+}
+
+.chrome-tab-overview-close {
+  z-index: 2;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  line-height: 0;
+}
+
+.chrome-tab-overview-thumbnail {
+  min-width: 0;
+  min-height: 118px;
+  width: 100%;
+  flex: 1 1 auto;
+  margin: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+  overflow: hidden;
+}
+
+/* Search Results: readable source rows, normal text wrapping and stable media
+   dimensions. These selectors match the actual nested DOM, not old markup. */
+.chrome-results,
+.chrome-serp-section,
+.chrome-organic-results {
+  min-width: 0;
+  word-spacing: normal;
+  overflow-wrap: break-word;
+}
+
+.chrome-results {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+.chrome-results-brand {
+  align-items: center;
+}
+
+.chrome-results-account {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+}
+
+.chrome-result-categories {
+  align-items: stretch;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+}
+
+.chrome-result-categories > button {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.3;
+}
+
+.chrome-ai-overview > p {
+  max-width: 100%;
+  margin: 10px 0 0;
+  line-height: 1.55;
+  letter-spacing: normal;
+  word-spacing: normal;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.chrome-ai-overview > button {
+  min-width: 0;
+  min-height: 44px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.chrome-serp-people-also-ask details {
+  min-width: 0;
+  padding: 0;
+}
+
+.chrome-serp-people-also-ask details > summary {
+  min-width: 0;
+  min-height: 48px;
+  padding: 11px 0;
+  align-items: center;
+  line-height: 1.45;
+  white-space: normal;
+  word-spacing: normal;
+  overflow-wrap: break-word;
+}
+
+.chrome-serp-people-also-ask details > summary::after {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  align-self: center;
+}
+
+.chrome-serp-people-also-ask details > p {
+  margin: 0 0 13px;
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: normal;
+  word-spacing: normal;
+  overflow-wrap: break-word;
+}
+
+.chrome-serp-image-grid {
+  align-items: start;
+  row-gap: 18px;
+}
+
+.chrome-serp-image-grid > article {
+  min-width: 0;
+  align-content: start;
+}
+
+.chrome-serp-image-grid > article > button {
+  min-height: 0;
+  aspect-ratio: 1;
+  overflow: hidden;
+}
+
+.chrome-serp-image-grid > article > button > img,
+.chrome-serp-image-grid > article > button > .chrome-serp-placeholder-image {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.chrome-serp-image-grid article > b {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: break-word;
+}
+
+.chrome-serp-image-grid article > small {
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.chrome-serp-placeholder-image {
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px;
+  text-align: center;
+}
+
+.chrome-serp-placeholder-image > svg {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  display: block;
+}
+
+.chrome-serp-carousel {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.chrome-serp-carousel > article {
+  flex: 0 0 calc((100% - 10px) / 2);
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  scroll-snap-align: start;
+}
+
+.chrome-serp-carousel > article > img,
+.chrome-serp-carousel > article > .chrome-serp-placeholder-image {
+  flex: 0 0 auto;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  aspect-ratio: 16 / 9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  object-fit: cover;
+}
+
+.chrome-serp-carousel > article > b {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: break-word;
+}
+
+.chrome-serp-carousel > article > small {
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.chrome-serp-related > div {
+  min-width: 0;
+  min-height: 50px;
+  padding: 10px 8px;
+  align-items: center;
+  line-height: 1.45;
+}
+
+.chrome-serp-related > div > span {
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+
+.chrome-serp-more {
+  min-height: 44px;
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  line-height: 1.3;
+}
+
+.chrome-organic-results .chrome-result-site {
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+}
+
+.chrome-organic-results .chrome-result-site > span {
+  min-width: 0;
+  flex: 1 1 auto;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.chrome-organic-results .chrome-result-site > span > small {
+  min-width: 0;
+  font-size: 10px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.chrome-organic-results article > a {
+  display: block;
+  margin: 5px 0 7px;
+  font-size: 17px;
+  line-height: 1.4;
+  letter-spacing: normal;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.chrome-organic-result-snippet {
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.chrome-organic-result-snippet > p {
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  letter-spacing: normal;
+  word-spacing: normal;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.chrome-organic-result-snippet.has-thumbnail {
+  grid-template-columns: minmax(0, 1fr) 68px;
+}
+
+.chrome-organic-result-snippet > .chrome-organic-thumbnail {
+  flex: 0 0 68px;
+  width: 68px;
+  height: 68px;
+  min-width: 68px;
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+
+/* Make every SVG icon a stable flex/grid item rather than a text baseline. */
+.chrome-screen button > svg {
+  display: block;
+  flex: 0 0 auto;
+}
+
+@media (max-width: 360px) {
+  .chrome-tab-overview-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto 34px;
+    gap: 4px;
+    padding-inline: 8px;
+  }
+
+  .chrome-tab-overview-create-group {
+    padding-inline: 6px;
+    font-size: 9px;
+  }
+
+  .chrome-tab-overview-view-toggle > button {
+    flex-basis: 32px;
+    width: 32px;
+  }
+
+  .chrome-tab-overview-menu {
+    flex-basis: 34px;
+    width: 34px;
+  }
+
+  .chrome-results {
+    padding-inline: 12px;
+  }
+
+  .chrome-organic-result-snippet.has-thumbnail {
+    grid-template-columns: minmax(0, 1fr) 60px;
+  }
+
+  .chrome-organic-result-snippet > .chrome-organic-thumbnail {
+    flex-basis: 60px;
+    width: 60px;
+    height: 60px;
+    min-width: 60px;
+  }
+}
+
+
+/* Keep the Chrome tab counter visually compact while the button retains a
+   larger touch target. The number is centred in this inner outlined box. */
+.chrome-topbar > .chrome-tab-count {
+  border: 0 !important;
+  padding: 0;
+}
+
+.chrome-topbar > .chrome-tab-count > span {
+  width: 27px;
+  height: 25px;
+  box-sizing: border-box;
+  border: 2px solid currentColor;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+
+/* Chrome New Tab glyph centring.
+   SVG text uses the SVG central baseline so the visible letter outline is
+   centred in the icon's own coordinate system, not merely its CSS line box. */
+.chrome-topbar > .chrome-account {
+  box-sizing: border-box;
+  flex: 0 0 30px;
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  align-self: center;
+  overflow: visible;
+}
+
+.chrome-account-initial-svg,
+.chrome-results-account-initial-svg {
+  display: block;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+}
+
+.chrome-account-initial-svg text,
+.chrome-results-account-initial-svg text {
+  fill: currentColor;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+/* Keep the tab's existing compact outline, but render the numeral as SVG text
+   on the same central baseline used by the profile initials. */
+.chrome-topbar > .chrome-tab-count {
+  box-sizing: border-box;
+  border: 0 !important;
+  padding: 0 !important;
+  display: grid;
+  place-items: center;
+  overflow: visible;
+}
+
+.chrome-topbar > .chrome-tab-count > .chrome-tab-count-outline {
+  box-sizing: border-box;
+  flex: none;
+  width: 27px;
+  height: 25px;
+  min-width: 27px;
+  min-height: 25px;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 2px solid currentColor;
+  border-radius: 7px;
+  overflow: visible;
+}
+
+.chrome-tab-count-svg {
+  display: block;
+  flex: none;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+}
+
+.chrome-tab-count-svg text {
+  fill: currentColor;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+/* All four shortcuts share the same 44px icon slot. Letter shortcuts use
+   SVG text rather than a font baseline, while uploaded images and Plus remain
+   centred by the same parent grid. */
+.chrome-shortcut-grid > button {
+  box-sizing: border-box;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  text-align: center;
+}
+
+.chrome-shortcut-grid .chrome-shortcut-icon {
+  box-sizing: border-box;
+  flex: 0 0 44px;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  margin: 0 auto;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  overflow: visible;
+}
+
+.chrome-shortcut-icon > .chrome-shortcut-letter-icon {
+  display: block;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+}
+
+.chrome-shortcut-letter-icon text {
+  fill: currentColor;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 17px;
+  font-weight: 650;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.chrome-shortcut-grid > button > small {
+  display: block;
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 1.35em;
+  margin: 0;
+  padding: 0;
+  line-height: 1.35;
+  text-align: center;
+}
+
+/* Equal New Tab pills with a centred icon-and-label group. */
+.chrome-mode-pills {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 9px;
+}
+
+.chrome-mode-pills > button {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 999px;
+  line-height: 1;
+  text-align: center;
+}
+
+.chrome-mode-action-icon {
+  box-sizing: border-box;
+  flex: 0 0 18px;
+  width: 18px;
+  min-width: 18px;
+  height: 18px;
+  min-height: 18px;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  line-height: 0;
+}
+
+.chrome-mode-action-icon > svg {
+  display: block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+}
+
+.chrome-mode-action-label {
+  display: block;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+
+/* Final Chrome New Tab search controls. Icon slots remain fixed while the
+   input alone absorbs width changes, so its text can never collide with Lens. */
+.chrome-search-pill {
+  box-sizing: border-box;
+  display: flex;
+  flex-flow: row nowrap;
+  align-items: center;
+  width: 100%;
+  height: 56px;
+  min-height: 56px;
+  margin: 0;
+  padding: 0 12px;
+  gap: 8px;
+  border-radius: 999px;
+}
+
+.chrome-search-pill > .chrome-search-icon {
+  box-sizing: border-box;
+  flex: 0 0 24px;
+  width: 24px;
+  min-width: 24px;
+  height: 40px;
+  min-height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  line-height: 0;
+}
+
+.chrome-search-pill > .chrome-search-icon > svg {
+  display: block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+
+.chrome-search-pill > input {
+  box-sizing: border-box;
+  display: block;
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  max-width: 100%;
+  height: 24px;
+  min-height: 24px;
+  align-self: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 24px;
+  letter-spacing: normal;
+  word-spacing: normal;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chrome-search-pill > .chrome-lens-button {
+  box-sizing: border-box;
+  flex: 0 0 40px;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  line-height: 0;
+}
+
+.chrome-search-pill > .chrome-lens-button > svg {
+  display: block;
+  flex: none;
+  width: 19px;
+  height: 19px;
+  margin: 0;
+}
+
+/* Keep both action pills truly symmetrical, even when fonts or labels change. */
+.chrome-mode-pills {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  width: 100%;
+  gap: 9px;
+}
+
+.chrome-mode-pills > button {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 8px;
+  gap: 8px;
+  border: 0;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.chrome-mode-pills .chrome-mode-action-icon {
+  box-sizing: border-box;
+  display: grid;
+  flex: 0 0 18px;
+  place-items: center;
+  width: 18px;
+  min-width: 18px;
+  height: 18px;
+  min-height: 18px;
+  margin: 0;
+  padding: 0;
+  line-height: 0;
+}
+
+.chrome-mode-pills .chrome-mode-action-icon > svg {
+  display: block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+}
+
+.chrome-mode-pills .chrome-mode-action-label {
+  display: block;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* The export-only browser page uses a cooler, slightly deeper off-white so
+   content cards and page boundaries remain visible in MP4 and PNG captures.
+   The normal editor preview and the dark theme keep their existing colours. */
+.browser-studio-render-surface {
+  --chrome-export-page-background: #e5e4ec;
+}
+
+.browser-studio-render-surface .chrome-screen:not(.dark),
+.browser-studio-render-surface .chrome-screen:not(.dark) > .chrome-topbar {
+  background-color: var(--chrome-export-page-background) !important;
+}
+
+/* Final reference-matched New Tab geometry.
+   The legacy .chrome-search-pill > button:first-child rule gives flex:1.
+   This more specific selector prevents the new search icon button from
+   stretching into the input area. Both visible icons use equal-width slots
+   so the outer horizontal padding is optically symmetric. */
+.chrome-search-pill > .chrome-search-icon:first-child {
+  box-sizing: border-box;
+  flex: 0 0 24px;
+  width: 24px;
+  min-width: 24px;
+  max-width: 24px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  margin: 0;
+}
+
+.chrome-search-pill > .chrome-lens-button:last-child {
+  box-sizing: border-box;
+  flex: 0 0 24px;
+  width: 24px;
+  min-width: 24px;
+  max-width: 24px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  margin: 0;
+}
+
+/* Both Chrome quick actions match the search pill's 56px control height. */
+.chrome-mode-pills > button {
+  height: 56px;
+  min-height: 56px;
+}
+
+
+/* Keep the mode label's line box the same height as its icon slot.
+   This makes the visible label and SVG share the same vertical centre in the
+   editor and in the standalone Chromium export surface. */
+.chrome-mode-pills > button > .chrome-mode-action-label {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: 18px;
+  min-height: 18px;
+  line-height: 18px;
+}
+
+
+/* Search History uses the same soft grey page surface as Chrome New Tab.
+   Keep the suggestion area continuous with the page, while retaining the
+   white search control as a distinct foreground surface. */
+.chrome-search-entry {
+  background-color: #e5e4ec;
+}
+.chrome-search-suggestion-list {
+  background-color: #e5e4ec;
+}
+
+/* Search History control row: fixed, equal icon slots flank the flexible
+   query field. This keeps the leading action, placeholder and Lens camera
+   on one shared horizontal centre line in preview and Chromium export. */
+.chrome-search-entry-bar {
+  box-sizing: border-box;
+  display: flex;
+  flex-flow: row nowrap;
+  align-items: center;
+  min-height: 50px;
+  height: 50px;
+  gap: 9px;
+}
+.chrome-search-entry-bar > button {
+  box-sizing: border-box;
+  display: grid;
+  flex: 0 0 24px;
+  place-items: center;
+  width: 24px;
+  min-width: 24px;
+  max-width: 24px;
+  height: 40px;
+  min-height: 40px;
+  margin: 0;
+  padding: 0;
+  line-height: 0;
+}
+.chrome-search-entry-bar > button > svg {
+  display: block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+.chrome-search-entry-bar > input {
+  box-sizing: border-box;
+  display: block;
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  height: 24px;
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  align-self: center;
+  line-height: 24px;
+}
+.chrome-screen.dark .chrome-search-entry,
+.chrome-screen.dark .chrome-search-suggestion-list {
+  background-color: #202124;
+}
+
+
+/* Export-renderer-only Tab Overview corrections.
+   These selectors cannot affect the editable/live simulator surface. */
+.browser-studio-render-surface .chrome-tab-overview-card {
+  min-width: 0;
+  min-height: 204px;
+  overflow: hidden;
+}
+.browser-studio-render-surface .chrome-tab-overview-open {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 44px minmax(118px, 1fr);
+  align-content: stretch;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  padding: 10px;
+}
+.browser-studio-render-surface .chrome-tab-overview-card-title {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  justify-items: stretch;
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 32px 0 0;
+  gap: 7px;
+  overflow: visible;
+  line-height: normal;
+}
+.browser-studio-render-surface .chrome-tab-overview-favicon {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  margin: 0;
+  line-height: 0;
+}
+.browser-studio-render-surface .chrome-tab-overview-card-title > b {
+  box-sizing: border-box;
+  display: grid;
+  align-items: center;
+  justify-items: start;
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.browser-studio-render-surface .chrome-tab-overview-card-title > small {
+  display: flex;
+  align-items: center;
+  height: 18px;
+  margin: 0;
+  line-height: 18px;
+}
+.browser-studio-render-surface .chrome-tab-overview-thumbnail {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 118px;
+  width: 100%;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+  overflow: hidden;
+}
+/* Keep miniature history rows in normal text flow in the export clone.
+   Fixed 11px text boxes and 16px rows clipped glyphs during html2canvas
+   rasterisation at the export device scale. */
+.browser-studio-render-surface .chrome-tab-miniature-history {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  align-content: flex-start;
+  gap: 5px;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+}
+.browser-studio-render-surface .chrome-tab-miniature-history > b {
+  display: block;
+  flex: 0 0 auto;
+  min-width: 0;
+  margin: 0 0 2px;
+  font-size: 9px;
+  line-height: 1.3;
+  overflow: visible;
+}
+.browser-studio-render-surface .chrome-tab-miniature-history > span {
+  box-sizing: border-box;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+  min-height: 18px;
+  margin: 0;
+  padding: 0 0 4px;
+  overflow: hidden;
+  border-bottom: 1px solid #eff1ef;
+}
+.browser-studio-render-surface .chrome-tab-miniature-history > span > i {
+  display: block;
+  flex: 0 0 5px;
+  width: 5px;
+  height: 5px;
+  margin: 0;
+}
+.browser-studio-render-surface .chrome-tab-miniature-history > span > b {
+  display: block;
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  font-size: 7px;
+  line-height: 1.5;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.browser-studio-render-surface .chrome-tab-overview-toolbar {
+  position: relative;
+  display: grid;
+  flex: 0 0 72px;
+  grid-template-columns: minmax(0, 1fr) 80px minmax(0, 1fr);
+  grid-template-rows: 72px;
+  align-items: center;
+  box-sizing: border-box;
+  height: 72px;
+  min-height: 72px;
+  padding-inline: 12px;
+  gap: 4px;
+}
+.browser-studio-render-surface .chrome-tab-overview-primary-actions {
+  position: static;
+  inset: auto;
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+  transform: none;
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  gap: 4px;
+  overflow: visible;
+}
+.browser-studio-render-surface .chrome-tab-overview-new {
+  align-self: center;
+  flex: 0 0 38px;
+  width: 38px;
+  min-width: 38px;
+  height: 38px;
+  min-height: 38px;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  transform: translateY(-4px);
+}
+.browser-studio-render-surface .chrome-tab-overview-new > svg {
+  display: block;
+  width: 23px;
+  height: 23px;
+  margin: 0;
+}
+.browser-studio-render-surface .chrome-tab-overview-create-group {
+  flex: 1 1 auto;
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  height: 32px;
+  min-height: 32px;
+  margin: 0;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  overflow: hidden;
+  font-size: 9px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.browser-studio-render-surface .chrome-tab-overview-create-group > svg {
+  display: block;
+  flex: 0 0 12px;
+  width: 12px;
+  height: 12px;
+  margin: 0;
+}
+.browser-studio-render-surface .chrome-tab-overview-view-toggle {
+  position: static;
+  inset: auto;
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: center;
+  align-self: center;
+  transform: none;
+  width: 80px;
+  min-width: 80px;
+  max-width: 80px;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.browser-studio-render-surface .chrome-tab-overview-view-toggle > button {
+  flex: 0 0 34px;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.browser-studio-render-surface .chrome-tab-overview-menu {
+  position: static;
+  inset: auto;
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  align-self: center;
+  transform: none;
+  flex: 0 0 30px;
+  width: 30px;
+  min-width: 30px;
+  height: 38px;
+  min-height: 38px;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.browser-studio-render-surface .chrome-tab-overview-search {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 19px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+  height: 52px;
+  min-height: 52px;
+  padding: 0 19px;
+  line-height: normal;
+}
+.browser-studio-render-surface .chrome-tab-overview-search > svg {
+  display: block;
+  width: 19px;
+  height: 19px;
+  margin: 0;
+}
+.browser-studio-render-surface .chrome-tab-overview-search > input {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  line-height: 1;
+  align-self: center;
+}
+.browser-studio-render-surface .chrome-tab-overview-search > button {
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  line-height: 0;
+}
+.browser-studio-render-surface .chrome-tab-overview-close {
+  top: 17px;
+  right: 9px;
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  line-height: 0;
+}
+.browser-studio-render-surface .chrome-tab-overview-miniature-fallback {
+  width: 100%;
+  height: 100%;
+  align-content: center;
+  justify-items: center;
+  gap: 6px;
+}
+@media (max-width: 360px) {
+  .browser-studio-render-surface .chrome-tab-overview-toolbar {
+    grid-template-columns: minmax(0, 1fr) 76px minmax(0, 1fr);
+    padding-inline: 8px;
+    gap: 3px;
+  }
+  .browser-studio-render-surface .chrome-tab-overview-new {
+    flex-basis: 34px;
+    width: 34px;
+    min-width: 34px;
+    height: 36px;
+    min-height: 36px;
+  }
+  .browser-studio-render-surface .chrome-tab-overview-create-group {
+    padding-inline: 2px;
+    gap: 2px;
+    font-size: 7.5px;
+  }
+  .browser-studio-render-surface .chrome-tab-overview-create-group > svg {
+    width: 10px;
+    height: 10px;
+  }
+  .browser-studio-render-surface .chrome-tab-overview-view-toggle {
+    width: 76px;
+    min-width: 76px;
+    max-width: 76px;
+  }
+  .browser-studio-render-surface .chrome-tab-overview-view-toggle > button {
+    flex-basis: 32px;
+    width: 32px;
+    min-width: 32px;
+    height: 34px;
+    min-height: 34px;
+  }
+  .browser-studio-render-surface .chrome-tab-overview-menu {
+    flex-basis: 28px;
+    width: 28px;
+    min-width: 28px;
+  }
+}
+
+/* Export-only optical alignment: Chromium rasterises the text glyphs below
+   the geometric centre of their control boxes. Lift the glyph-bearing elements
+   slightly so their visible ink centres align with the adjacent SVG icons. */
+.browser-studio-render-surface .chrome-search-pill > input {
+  position: relative;
+  top: -2px;
+}
+
+.browser-studio-render-surface .chrome-mode-action-label {
+  position: relative;
+}
+
+/* Each label has different glyph geometry, so align its visible ink
+   independently with its own adjacent icon in the exported PNG. */
+.browser-studio-render-surface.browser-studio-export-capture .chrome-mode-pills > button:first-child > .chrome-mode-action-label {
+  top: -4px;
+}
+
+.browser-studio-render-surface.browser-studio-export-capture .chrome-mode-pills > button:nth-child(2) > .chrome-mode-action-label {
+  top: -7.5px;
+}

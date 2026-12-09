@@ -1,17 +1,22 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Archive, ArrowDown, ArrowLeft, ArrowUp, Camera, Check, CheckCheck, CircleDot, Download, FileImage, Film, FolderOpen, ImagePlus, FileText, LayoutDashboard, Menu, MessageCircle, Mic, MoreHorizontal, MoreVertical, Pause, Paperclip, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Play, Plus, RotateCcw, Search, Send, Settings2, Smile, Sparkles, Trash2, Users, Video, X } from 'lucide-react';
+import { Archive, ArrowDown, ArrowLeft, ArrowUp, BatteryFull, Camera, Check, CheckCheck, CircleDot, Download, FileImage, Film, FolderOpen, ImagePlus, FileText, LayoutDashboard, Menu, MessageCircle, Mic, MoreHorizontal, MoreVertical, Pause, Paperclip, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Play, Plus, RotateCcw, Search, Send, Settings2, Signal, Smile, Sparkles, Trash2, Users, Video, Wifi, X } from 'lucide-react';
 import { useChat } from './lib/useChat';
 const LazyBrowserStudio = lazy(() => import('./components/BrowserStudio'));
 import { extractAudioWaveform } from './lib/audioWaveform';
+import { DeviceViewportFrame } from './components/DeviceViewportFrame';
+import { DEFAULT_MOBILE_PREVIEW_SIZE, MOBILE_PREVIEW_PRESETS, getMobilePreviewPreset } from './lib/deviceProfiles';
 import VoiceNoteBubble, { unlockVoiceNoteAudio } from './components/VoiceNoteBubble';
 const LazyVoiceRecorderControl = lazy(() => import('./components/VoiceRecorderControl'));
 import type { CallRecord, ChatState, Message, StatusUpdate } from './types';
-import { ChatStateSchema } from './lib/projectSchema';
 import type { BrowserProject } from './lib/browserProject';
 import { accountProjectsKey, LEGACY_PROJECTS_KEY, LOCAL_PROJECTS_KEY, mergeProjectRecords, parseProjectRecords, type ProjectRecord } from './lib/projectStorage';
 import { buildConversationTimeline, buildMessageAudioSchedule } from './lib/timeline';
-import { fitFrameIntoCanvas, getExportCanvasDimensions, type CanvasRatio } from './lib/exportCanvas';
+import { drawExportComposition, getExportCanvasDimensions, getExportCaptureScale, type ExportCompositionSettings } from './lib/exportCanvas';
+import { DEFAULT_EXPORT_PROJECT_SETTINGS, mergeExportProjectSettings } from './lib/exportProjectDefaults';
+import type { ExportProjectSettingsPatch } from './lib/exportProjectDefaults';
+import { createExportAdvertMediaElement, disposeExportAdvertMediaElement, startExportAdvertVideo, type ExportAdvertAsset, type ExportAdvertMedia } from './lib/exportAdvertMedia';
+import { ExportCompositionControls } from './components/ExportCompositionControls';
 import { TEMPLATES } from './lib/templates';
 import { authenticateWithFirebase, clearFirebaseSession, deleteCloudProject, listCloudProjects, restoreFirebaseSession, saveCloudProject } from './services/firebaseRest';
 import { loadBillingCatalog, loadBillingEntitlement, loadBillingLedger, loadBillingOrder, startBillingCheckout, type BillingEntitlement, type BillingLedgerEntry, type BillingOrderResult, type BillingPlan } from './services/billingService';
@@ -19,11 +24,30 @@ import type { FirebaseSession } from './services/firebaseRest';
 import { generateConversationDraft } from './services/aiService';
 import { getR2DownloadUrl, uploadImageToR2, uploadMediaToR2 } from './services/r2Service';
 import './studio.css';
+import './whatsappExport.css';
 
 type Project = ProjectRecord;
 type View = 'overview' | 'projects' | 'assets' | 'billing' | 'editor' | 'browser-editor';
+
+const VALID_VIEWS: View[] = ['overview', 'projects', 'assets', 'billing', 'editor', 'browser-editor'];
+function readWorkspaceRoute(): { view: View; projectId: string } {
+  if (typeof window === 'undefined') return { view: 'overview', projectId: '' };
+  const params = new URLSearchParams(window.location.search);
+  const candidate = params.get('view') as View | null;
+  const view = candidate && VALID_VIEWS.includes(candidate) ? candidate : 'overview';
+  return { view, projectId: params.get('project') ?? '' };
+}
+function writeWorkspaceRoute(view: View, projectId = '', mode: 'push' | 'replace' = 'push') {
+  const url = new URL(window.location.href);
+  url.pathname = '/';
+  url.search = '';
+  if (view !== 'overview') url.searchParams.set('view', view);
+  if (projectId) url.searchParams.set('project', projectId);
+  if (mode === 'push') window.history.pushState({ workspace: true }, '', url);
+  else window.history.replaceState({ workspace: true }, '', url);
+}
 const demoState: ChatState = {
-  config: { personA: { name: 'Alex Morgan', avatar: 'A', avatarColor: '#d8e9dc', voiceName: 'Zephyr' }, personB: { name: 'Jamie Lee', avatar: 'J', avatarColor: '#e8e0f7', voiceName: 'Kore' }, background: '#edf2ed', platform: 'whatsapp', wpm: 180, speedMultiplier: 1, soundEnabled: true, ttsEnabled: false, bubbleOpacity: .9, isBackgroundVideoActive: false },
+  config: { personA: { name: 'Alex Morgan', avatar: 'A', avatarColor: '#d8e9dc', voiceName: 'Zephyr' }, personB: { name: 'Jamie Lee', avatar: 'J', avatarColor: '#e8e0f7', voiceName: 'Kore' }, background: '#edf2ed', platform: 'whatsapp', previewSize: DEFAULT_MOBILE_PREVIEW_SIZE, wpm: 180, speedMultiplier: 1, soundEnabled: true, ttsEnabled: false, bubbleOpacity: .9, isBackgroundVideoActive: false },
   messages: [
     { id: 'demo-1', sender: 'B', text: 'Are we still on for today?', timestamp: '09:41', isRead: true, delayMs: 4200 },
     { id: 'demo-2', sender: 'A', text: "Wouldn't miss it.", timestamp: '09:42', isRead: true, delayMs: 3600 },
@@ -40,38 +64,107 @@ const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(part
 const dateLabel = (date: string) => new Date(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const formatFileSize = (bytes: number) => bytes < 1024 * 1024 ? Math.max(1, Math.round(bytes / 1024)) + ' KB' : (bytes / (1024 * 1024)).toFixed(1) + ' MB';
 
-function drawExportFrame(source: HTMLCanvasElement, canvas: HTMLCanvasElement, context: CanvasRenderingContext2D) {
-  context.fillStyle = '#f3f6f3';
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  const fitted = fitFrameIntoCanvas(source.width, source.height, canvas.width, canvas.height);
-  context.save();
-  context.shadowColor = 'rgba(15, 35, 25, 0.18)';
-  context.shadowBlur = 28;
-  context.shadowOffsetY = 12;
-  context.drawImage(source, fitted.x, fitted.y, fitted.width, fitted.height);
-  context.restore();
+async function waitForBackgroundVideoFrame(video: HTMLVideoElement, timeoutMs = 20_000): Promise<void> {
+  const hasDrawableFrame = () =>
+    video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+    video.videoWidth > 0 &&
+    video.videoHeight > 0;
+
+  // Muted background videos are allowed to autoplay, but browser scheduling can
+  // leave a newly attached local WebM at HAVE_METADATA until playback is nudged.
+  // Resume it before checking readiness so export does not wait on an event that
+  // will never arrive while the element is paused.
+  if (video.ended) {
+    try { video.currentTime = 0; } catch { /* Metadata may still be loading. */ }
+  }
+  try {
+    const playback = video.play();
+    void playback?.catch(() => undefined);
+  } catch {
+    // The readiness wait below will report a useful media error/timeout.
+  }
+
+  if (hasDrawableFrame()) return;
+
+  await new Promise<void>((resolve, reject) => {
+    let settled = false;
+    let pollTimer = 0;
+    const timeout = window.setTimeout(() => {
+      const state = `readyState=${video.readyState}, networkState=${video.networkState}, dimensions=${video.videoWidth}×${video.videoHeight}, paused=${video.paused}`;
+      finish(new Error('The background video did not produce a frame for export within ' + Math.round(timeoutMs / 1000) + ' seconds (' + state + '). Check that the video is playable, then try again.'));
+    }, timeoutMs);
+
+    const cleanup = () => {
+      window.clearTimeout(timeout);
+      if (pollTimer) window.clearInterval(pollTimer);
+      video.removeEventListener('loadedmetadata', check);
+      video.removeEventListener('loadeddata', check);
+      video.removeEventListener('canplay', check);
+      video.removeEventListener('playing', check);
+      video.removeEventListener('timeupdate', check);
+      video.removeEventListener('seeked', check);
+      video.removeEventListener('error', failed);
+    };
+    const finish = (error?: Error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (error) reject(error);
+      else resolve();
+    };
+    const check = () => {
+      if (video.error) {
+        finish(new Error(`The background video could not be decoded for export (media error ${video.error.code}).`));
+        return;
+      }
+      if (hasDrawableFrame()) {
+        finish();
+        return;
+      }
+      // The interval below also polls readiness. Keep this event callback
+      // side-effect-free so simultaneous events cannot create duplicate poll loops.
+    };
+    const failed = () => {
+      const code = video.error?.code;
+      finish(new Error(code
+        ? `The background video could not be decoded for export (media error ${code}).`
+        : 'The background video could not be decoded for export.'));
+    };
+
+    video.addEventListener('loadedmetadata', check);
+    video.addEventListener('loadeddata', check);
+    video.addEventListener('canplay', check);
+    video.addEventListener('playing', check);
+    video.addEventListener('timeupdate', check);
+    video.addEventListener('seeked', check);
+    video.addEventListener('error', failed, { once: true });
+
+    if (video.readyState === HTMLMediaElement.HAVE_NOTHING &&
+        video.networkState === HTMLMediaElement.NETWORK_EMPTY) {
+      video.load();
+    }
+    check();
+    pollTimer = window.setInterval(check, 50);
+  });
 }
 
 async function capturePhoneFrame(
   phone: HTMLElement,
   html2canvas: typeof import('html2canvas')['default'],
   scale: number,
+  frameMode: ExportCompositionSettings['frameMode'] = 'device',
 ): Promise<HTMLCanvasElement> {
-  const backgroundVideo = phone.querySelector<HTMLVideoElement>('.phone-background-video');
-  if (backgroundVideo && backgroundVideo.readyState < 2) {
-    await new Promise<void>((resolve, reject) => {
-      const timeout = window.setTimeout(() => reject(new Error('The background video is still loading. Wait for its preview before exporting.')), 8_000);
-      const cleanup = () => {
-        backgroundVideo.removeEventListener('loadeddata', ready);
-        backgroundVideo.removeEventListener('error', failed);
-      };
-      const ready = () => { window.clearTimeout(timeout); cleanup(); resolve(); };
-      const failed = () => { window.clearTimeout(timeout); cleanup(); reject(new Error('The background video could not be decoded for export.')); };
-      backgroundVideo.addEventListener('loadeddata', ready, { once: true });
-      backgroundVideo.addEventListener('error', failed, { once: true });
-      if (backgroundVideo.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) ready();
-    });
+  // The live phone is rendered inside DeviceViewportFrame, which scales it to
+  // fit the editor panel. Capture a native-size clone to avoid inherited
+  // transforms and overflow clipping from the editor's responsive layout.
+  const sourceWidth = phone.offsetWidth;
+  const sourceHeight = phone.offsetHeight;
+  if (sourceWidth < 1 || sourceHeight < 1) {
+    throw new Error('The WhatsApp phone preview has no measurable export dimensions.');
   }
+
+  const backgroundVideo = phone.querySelector<HTMLVideoElement>('.phone-background-video');
+  if (backgroundVideo) await waitForBackgroundVideoFrame(backgroundVideo);
   if (backgroundVideo) {
     const probe = document.createElement('canvas');
     probe.width = 1;
@@ -86,38 +179,143 @@ async function capturePhoneFrame(
     }
   }
 
-  return html2canvas(phone, {
-    scale,
-    backgroundColor: null,
-    useCORS: true,
-    logging: false,
-    // The phone is the only export target. Ignore previously generated export previews
-    // elsewhere in the cloned document so a large animated GIF cannot stall WebM capture.
-    ignoreElements: el => el.className === 'gif-export-result',
-    onclone: clonedDocument => {
-      const clonedVideo = clonedDocument.querySelector<HTMLVideoElement>('.phone-background-video');
-      if (!clonedVideo || !backgroundVideo) return;
-      const videoBounds = backgroundVideo.getBoundingClientRect();
-      const targetWidth = Math.max(1, Math.round(videoBounds.width));
-      const targetHeight = Math.max(1, Math.round(videoBounds.height));
-      const snapshot = clonedDocument.createElement('canvas');
-      snapshot.width = targetWidth;
-      snapshot.height = targetHeight;
-      snapshot.className = clonedVideo.className;
-      snapshot.setAttribute('style', clonedVideo.getAttribute('style') ?? '');
-      snapshot.style.objectFit = 'fill';
-      snapshot.setAttribute('aria-hidden', 'true');
-      const context = snapshot.getContext('2d');
-      if (!context || backgroundVideo.videoWidth < 1 || backgroundVideo.videoHeight < 1) throw new Error('The background video has no decoded frame to export.');
-      const coverScale = Math.max(targetWidth / backgroundVideo.videoWidth, targetHeight / backgroundVideo.videoHeight);
-      const sourceWidth = targetWidth / coverScale;
-      const sourceHeight = targetHeight / coverScale;
-      const sourceX = (backgroundVideo.videoWidth - sourceWidth) / 2;
-      const sourceY = (backgroundVideo.videoHeight - sourceHeight) / 2;
-      context.drawImage(backgroundVideo, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, targetWidth, targetHeight);
-      clonedVideo.replaceWith(snapshot);
-    },
+  const host = document.createElement('div');
+  host.dataset.exportCaptureHost = 'true';
+  host.style.cssText = [
+    'position:fixed', 'top:0', 'left:0',
+    'width:' + sourceWidth + 'px', 'height:' + sourceHeight + 'px',
+    'overflow:visible', 'pointer-events:none', 'visibility:hidden',
+    'z-index:2147483647', 'contain:layout style',
+  ].join(';');
+
+  const clonedPhone = phone.cloneNode(true) as HTMLElement;
+  clonedPhone.dataset.exportCapturePhone = 'true';
+  clonedPhone.style.setProperty('position', 'relative', 'important');
+  clonedPhone.style.setProperty('left', '0', 'important');
+  clonedPhone.style.setProperty('top', '0', 'important');
+  clonedPhone.style.setProperty('width', sourceWidth + 'px', 'important');
+  clonedPhone.style.setProperty('height', sourceHeight + 'px', 'important');
+  clonedPhone.style.setProperty('max-width', 'none', 'important');
+  clonedPhone.style.setProperty('max-height', 'none', 'important');
+  clonedPhone.style.setProperty('min-width', '0', 'important');
+  clonedPhone.style.setProperty('min-height', '0', 'important');
+  clonedPhone.style.setProperty('margin', '0', 'important');
+  clonedPhone.style.setProperty('transform', 'none', 'important');
+  clonedPhone.style.setProperty('box-sizing', 'border-box', 'important');
+
+  // cloneNode does not copy live form-control properties or canvas pixels.
+  const sourceControls = phone.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input, textarea, select');
+  const clonedControls = clonedPhone.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input, textarea, select');
+  sourceControls.forEach((source, index) => {
+    const target = clonedControls[index];
+    if (!target) return;
+    if (source instanceof HTMLInputElement && target instanceof HTMLInputElement) {
+      target.value = source.value;
+      target.checked = source.checked;
+    } else if (source instanceof HTMLTextAreaElement && target instanceof HTMLTextAreaElement) {
+      target.value = source.value;
+    } else if (source instanceof HTMLSelectElement && target instanceof HTMLSelectElement) {
+      target.selectedIndex = source.selectedIndex;
+    }
   });
+  const sourceCanvases = phone.querySelectorAll('canvas');
+  const clonedCanvases = clonedPhone.querySelectorAll('canvas');
+  sourceCanvases.forEach((source, index) => {
+    const target = clonedCanvases[index];
+    const context = target?.getContext('2d');
+    if (target && context) {
+      target.width = source.width;
+      target.height = source.height;
+      context.drawImage(source, 0, 0);
+    }
+  });
+
+  host.appendChild(clonedPhone);
+  document.body.appendChild(host);
+  try {
+    const captured = await html2canvas(host, {
+      width: sourceWidth,
+      height: sourceHeight,
+      windowWidth: Math.max(window.innerWidth, sourceWidth),
+      windowHeight: Math.max(window.innerHeight, sourceHeight),
+      scrollX: 0,
+      scrollY: 0,
+      scale,
+      backgroundColor: null,
+      useCORS: true,
+      logging: false,
+      // Use html2canvas's normal DOM renderer. The foreignObject path can
+      // serialize this cloned phone as an empty/white surface in Chromium.
+      ignoreElements: el => el.className === 'gif-export-result',
+      onclone: clonedDocument => {
+        const clonedHost = clonedDocument.querySelector<HTMLElement>('[data-export-capture-host]');
+        const capturePhone = clonedDocument.querySelector<HTMLElement>('[data-export-capture-phone]');
+        if (clonedHost) clonedHost.style.setProperty('visibility', 'visible', 'important');
+        if (capturePhone) {
+          capturePhone.querySelectorAll('.phone-message-react-trigger, .phone-message-reaction-menu, .wa-emoji-menu, .wa-attachment-menu').forEach(element => element.remove());
+          capturePhone.style.setProperty('visibility', 'visible', 'important');
+          capturePhone.style.setProperty('width', sourceWidth + 'px', 'important');
+          capturePhone.style.setProperty('height', sourceHeight + 'px', 'important');
+          capturePhone.style.setProperty('transform', 'none', 'important');
+          if (frameMode === 'screen') {
+            capturePhone.style.border = '0';
+            capturePhone.style.borderRadius = '0';
+            capturePhone.style.boxShadow = 'none';
+          }
+        }
+
+        const clonedVideo = capturePhone?.querySelector<HTMLVideoElement>('.phone-background-video');
+        if (!clonedVideo || !backgroundVideo || backgroundVideo.videoWidth < 1 || backgroundVideo.videoHeight < 1) return;
+        const videoBounds = clonedVideo.getBoundingClientRect();
+        const targetWidth = Math.max(1, Math.round(videoBounds.width));
+        const targetHeight = Math.max(1, Math.round(videoBounds.height));
+        const snapshot = clonedDocument.createElement('canvas');
+        snapshot.width = targetWidth;
+        snapshot.height = targetHeight;
+        snapshot.className = clonedVideo.className;
+        snapshot.setAttribute('style', clonedVideo.getAttribute('style') ?? '');
+        snapshot.style.objectFit = 'fill';
+        snapshot.setAttribute('aria-hidden', 'true');
+        const context = snapshot.getContext('2d');
+        if (!context) throw new Error('Could not prepare the background video frame.');
+        const coverScale = Math.max(targetWidth / backgroundVideo.videoWidth, targetHeight / backgroundVideo.videoHeight);
+        const sourceVideoWidth = targetWidth / coverScale;
+        const sourceVideoHeight = targetHeight / coverScale;
+        const sourceX = (backgroundVideo.videoWidth - sourceVideoWidth) / 2;
+        const sourceY = (backgroundVideo.videoHeight - sourceVideoHeight) / 2;
+        context.drawImage(backgroundVideo, sourceX, sourceY, sourceVideoWidth, sourceVideoHeight, 0, 0, targetWidth, targetHeight);
+        clonedVideo.replaceWith(snapshot);
+      },
+    });
+    // Never let an empty clone silently become a valid video frame. A real
+    // phone render contains dark UI details (status bar, header, text and/or
+    // device bezel); a blank/transparent canvas must stop export immediately.
+    const capturedContext = captured.getContext('2d', { willReadFrequently: true });
+    if (!capturedContext) throw new Error('Could not validate the captured WhatsApp preview.');
+    const sampleWidth = Math.min(captured.width, 160);
+    const sampleHeight = Math.min(captured.height, 160);
+    const sampleCanvas = document.createElement('canvas');
+    sampleCanvas.width = sampleWidth;
+    sampleCanvas.height = sampleHeight;
+    const sampleContext = sampleCanvas.getContext('2d', { willReadFrequently: true });
+    if (!sampleContext) throw new Error('Could not validate the captured WhatsApp preview.');
+    sampleContext.drawImage(captured, 0, 0, sampleWidth, sampleHeight);
+    const samplePixels = sampleContext.getImageData(0, 0, sampleWidth, sampleHeight).data;
+    let foregroundPixels = 0;
+    for (let index = 0; index < samplePixels.length; index += 4) {
+      if (samplePixels[index + 3] > 0 &&
+          (samplePixels[index] < 220 || samplePixels[index + 1] < 220 || samplePixels[index + 2] < 220)) {
+        foregroundPixels += 1;
+        if (foregroundPixels >= 12) break;
+      }
+    }
+    if (foregroundPixels < 12) {
+      throw new Error('The WhatsApp preview could not be captured. The exported video would be blank. Please retry after the preview finishes rendering.');
+    }
+    return captured;
+  } finally {
+    host.remove();
+  }
 }
 
 export default function App() {
@@ -125,13 +323,16 @@ export default function App() {
   const chat = useChat();
   const [projects, setProjects] = useState<Project[]>([]);
   const [browserProjects, setBrowserProjects] = useState<BrowserProject[]>([]);
-  const [browserInitialProjectId, setBrowserInitialProjectId] = useState('');
+  const [browserInitialProjectId, setBrowserInitialProjectId] = useState(() => readWorkspaceRoute().view === 'browser-editor' ? readWorkspaceRoute().projectId : '');
   const [browserProjectMenuId, setBrowserProjectMenuId] = useState<string | null>(null);
   const [localWorkspaceProjects, setLocalWorkspaceProjects] = useState<Project[]>([]);
   const [storageKey, setStorageKey] = useState(LOCAL_PROJECTS_KEY);
   const [activeId, setActiveId] = useState('');
-  const [view, setView] = useState<View>('overview');
-  const [editorTab, setEditorTab] = useState<'messages' | 'people' | 'chat-list' | 'media' | 'export'>('messages');
+  const [view, setView] = useState<View>(() => readWorkspaceRoute().view);
+  const [editorTab, setEditorTab] = useState<'messages' | 'people' | 'chat-list' | 'media' | 'export'>(() => {
+    const panel = new URLSearchParams(window.location.search).get('panel');
+    return panel === 'people' || panel === 'chat-list' || panel === 'media' || panel === 'export' ? panel : 'messages';
+  });
   const [mobileEditorTabOpen, setMobileEditorTabOpen] = useState(false);
   const openEditorTab = (tab: typeof editorTab) => { setEditorTab(tab); setMobileEditorTabOpen(typeof window !== 'undefined' && window.matchMedia('(max-width: 650px)').matches); };
   useEffect(() => {
@@ -145,12 +346,13 @@ export default function App() {
   const [modal, setModal] = useState<'create' | 'ai' | 'status' | null>(null);
   const [choice, setChoice] = useState<'blank' | 'template' | 'ai' | 'import' | 'browser'>('blank');
   const [templateKey, setTemplateKey] = useState(Object.keys(TEMPLATES)[0] ?? '');
-  const [selectedId, setSelectedId] = useState('demo-1');
+  const [selectedId, setSelectedId] = useState(() => new URLSearchParams(window.location.search).get('message') || 'demo-1');
   const [search, setSearch] = useState('');
   const [projectMenuId, setProjectMenuId] = useState<string | null>(null);
   const [toast, setToast] = useState('');
   const [prompt, setPrompt] = useState('');
   const [playing, setPlaying] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [typing, setTyping] = useState(false);
   const [typingSenderName, setTypingSenderName] = useState('');
   const [outgoingDraft, setOutgoingDraft] = useState('');
@@ -246,7 +448,7 @@ export default function App() {
     if (window.location.pathname === '/billing/return') {
       const reference = new URLSearchParams(window.location.search).get('reference') ?? '';
       if (/^CS-[A-F0-9]{32}$/.test(reference)) setBillingReference(reference);
-      setView('billing');
+      navigate('billing');
       window.history.replaceState({}, '', '/');
     }
   }, []);
@@ -298,17 +500,25 @@ export default function App() {
   const [gifBusy, setGifBusy] = useState(false);
   const [gifProgress, setGifProgress] = useState(0);
   const [gifUrl, setGifUrl] = useState<string | null>(null);
-  const [canvasRatio, setCanvasRatio] = useState<CanvasRatio>('9:16');
+  const [advertAssetPreview, setAdvertAssetPreview] = useState<ExportAdvertAsset | null>(null);
+  const [advertUploadBusy, setAdvertUploadBusy] = useState(false);
+  const advertAssetUrlRef = useRef<string | null>(null);
+  const migratingAdvertAssetIdsRef = useRef(new Set<string>());
   const [assetFilter, setAssetFilter] = useState<'all' | 'image' | 'video' | 'audio' | 'file'>('all');
   const [assetSearch, setAssetSearch] = useState('');
   const [webmBusy, setWebmBusy] = useState(false);
   const [webmProgress, setWebmProgress] = useState(0);
   const [webmUrl, setWebmUrl] = useState<string | null>(null);
+  const [mp4Busy, setMp4Busy] = useState(false);
+  const [mp4Url, setMp4Url] = useState<string | null>(null);
   const phoneRef = useRef<HTMLDivElement>(null);
   const phoneMessagesRef = useRef<HTMLDivElement>(null);
   const notificationShownWhileAwayRef = useRef(false);
   const lastNotifiedMessageIdRef = useRef<string | null>(null);
   const [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
+  useEffect(() => () => {
+    if (advertAssetUrlRef.current) URL.revokeObjectURL(advertAssetUrlRef.current);
+  }, []);
   useEffect(() => { if (view === 'editor') void Promise.all([import('./whatsapp.css'), import('./editor-tabs.css')]); }, [view]);
   useEffect(() => {
     let cancelled = false;
@@ -338,7 +548,71 @@ export default function App() {
   }, [firebaseSession, view]);
   const toastTimer = useRef<number | undefined>(undefined);
   const saveSequence = useRef(0);
+  const localAdvertAssetSignature = [...projects, ...localWorkspaceProjects].flatMap(project => {
+    const asset = project.exportSettings?.advertAsset;
+    if (!asset) return [];
+    const localAssetId = asset.storage.type === 'local' ? asset.storage.assetId : asset.storage.localAssetId;
+    return localAssetId ? [project.id + ':' + localAssetId] : [];
+  }).sort().join('|');
+  const previousLocalAdvertAssetSignatureRef = useRef('[]');
   const active = projects.find(project => project.id === activeId);
+  const exportSettings = active?.exportSettings ?? DEFAULT_EXPORT_PROJECT_SETTINGS;
+  const updateExportSettings = (patch: ExportProjectSettingsPatch) => {
+    if (!activeId) return;
+    setProjects(current => current.map(project => project.id === activeId
+      ? { ...project, exportSettings: mergeExportProjectSettings(project.exportSettings, patch), updatedAt: new Date().toISOString() }
+      : project));
+  };
+  const updateExportComposition = (composition: typeof exportSettings.composition) => {
+    updateExportSettings({ composition });
+  };
+  const handleAdvertAssetChange = async (file: File | null) => {
+    if (!file) {
+      updateExportSettings({ advertAsset: null });
+      if (advertAssetUrlRef.current) URL.revokeObjectURL(advertAssetUrlRef.current);
+      advertAssetUrlRef.current = null;
+      setAdvertAssetPreview(null);
+      return;
+    }
+
+    setAdvertUploadBusy(true);
+    try {
+      const { storeExportAdvertFile } = await import('./lib/exportAssetService');
+      const stored = await storeExportAdvertFile(file, firebaseSession);
+      updateExportSettings({ advertAsset: stored.reference });
+      if (advertAssetUrlRef.current) URL.revokeObjectURL(advertAssetUrlRef.current);
+      advertAssetUrlRef.current = stored.preview.objectUrl ? stored.preview.url : null;
+      setAdvertAssetPreview(stored.preview);
+      notify(firebaseSession ? 'Advert saved to your private media library.' : 'Advert saved on this device.');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'The advert could not be saved.');
+    } finally {
+      setAdvertUploadBusy(false);
+    }
+  };
+  useEffect(() => {
+    let cancelled = false;
+    const reference = active?.exportSettings?.advertAsset;
+    setAdvertAssetPreview(null);
+    if (advertAssetUrlRef.current) {
+      URL.revokeObjectURL(advertAssetUrlRef.current);
+      advertAssetUrlRef.current = null;
+    }
+    if (!reference) return;
+    void import('./lib/exportAssetService').then(({ resolveExportAdvertFile }) => resolveExportAdvertFile(reference, firebaseSession))
+      .then(resolved => {
+        if (cancelled || !resolved) {
+          if (resolved?.objectUrl) URL.revokeObjectURL(resolved.url);
+          return;
+        }
+        advertAssetUrlRef.current = resolved.objectUrl ? resolved.url : null;
+        setAdvertAssetPreview(resolved);
+      })
+      .catch(error => {
+        if (!cancelled) notify(error instanceof Error ? error.message : 'The saved advert could not be restored.');
+      });
+    return () => { cancelled = true; };
+  }, [activeId, active?.exportSettings?.advertAsset?.id, active?.exportSettings?.advertAsset?.storage.type, firebaseSession]);
   useEffect(() => {
     setActivePhoneChatId('current');
     setCallScreen(null);
@@ -429,60 +703,78 @@ export default function App() {
   const notify = (message: string) => { setToast(message); if (toastTimer.current) clearTimeout(toastTimer.current); toastTimer.current = window.setTimeout(() => setToast(''), 2300); };
 
   useEffect(() => {
-    const localResult = parseProjectRecords(localStorage.getItem(LOCAL_PROJECTS_KEY));
-    const initial: Project = { id: uid(), title: 'The London offer', state: demoState, updatedAt: new Date().toISOString() };
-    const initialProjects = localResult.records.length ? localResult.records : [initial];
-    setProjects(initialProjects);
-    setLocalWorkspaceProjects(localResult.records);
-    setActiveId(initialProjects[0].id);
-    chat.setFullState(initialProjects[0].state);
-    setSelectedId(initialProjects[0].state.messages[0]?.id ?? '');
-    setVisibleCount(initialProjects[0].state.messages.length);
-    if (localResult.skipped) notify('Some damaged local project records were skipped. Other projects were preserved.');
-    setHydrated(true);
-
     let cancelled = false;
-    restoreFirebaseSession().then(session => {
-      if (cancelled || !session) {
-        if (!cancelled && !localResult.records.length) {
-          const legacy = parseProjectRecords(localStorage.getItem(LEGACY_PROJECTS_KEY));
-          if (legacy.records.length) {
-            setProjects(legacy.records);
-            setLocalWorkspaceProjects(legacy.records);
-            setActiveId(legacy.records[0].id);
-            chat.setFullState(legacy.records[0].state);
-            setSelectedId(legacy.records[0].state.messages[0]?.id ?? '');
-            setVisibleCount(legacy.records[0].state.messages.length);
-            localStorage.setItem(LOCAL_PROJECTS_KEY, JSON.stringify(legacy.records));
-            localStorage.removeItem(LEGACY_PROJECTS_KEY);
-            notify('Your previous local projects have been migrated.');
-          } else {
-            setLocalWorkspaceProjects([initial]);
+    const hydrateWorkspace = async () => {
+      const localResult = await parseProjectRecords(localStorage.getItem(LOCAL_PROJECTS_KEY));
+      if (cancelled) return;
+      const initial: Project = { id: uid(), title: 'The London offer', state: demoState, exportSettings: DEFAULT_EXPORT_PROJECT_SETTINGS, updatedAt: new Date().toISOString() };
+      const initialProjects = localResult.records.length ? localResult.records : [initial];
+      const requestedProjectId = readWorkspaceRoute().projectId;
+      const initialActive = initialProjects.find(project => project.id === requestedProjectId) ?? initialProjects[0];
+      setProjects(initialProjects);
+      setLocalWorkspaceProjects(localResult.records);
+      setActiveId(initialActive.id);
+      chat.setFullState(initialActive.state);
+      const initialMessageId = new URLSearchParams(window.location.search).get('message');
+      setSelectedId(initialActive.state.messages.some(message => message.id === initialMessageId) ? initialMessageId! : initialActive.state.messages[0]?.id ?? '');
+      setVisibleCount(initialActive.state.messages.length);
+      if (localResult.skipped) notify('Some damaged local project records were skipped. Other projects were preserved.');
+      setHydrated(true);
+
+      try {
+        const session = await restoreFirebaseSession();
+        if (cancelled) return;
+        if (!session) {
+          if (!localResult.records.length) {
+            const legacy = await parseProjectRecords(localStorage.getItem(LEGACY_PROJECTS_KEY));
+            if (cancelled) return;
+            if (legacy.records.length) {
+              setProjects(legacy.records);
+              setLocalWorkspaceProjects(legacy.records);
+              const legacyActive = legacy.records.find(project => project.id === requestedProjectId) ?? legacy.records[0];
+              setActiveId(legacyActive.id);
+              chat.setFullState(legacyActive.state);
+              setSelectedId(legacyActive.state.messages[0]?.id ?? '');
+              setVisibleCount(legacyActive.state.messages.length);
+              localStorage.setItem(LOCAL_PROJECTS_KEY, JSON.stringify(legacy.records));
+              localStorage.removeItem(LEGACY_PROJECTS_KEY);
+              notify('Your previous local projects have been migrated.');
+            } else {
+              setLocalWorkspaceProjects([initial]);
+            }
           }
+          return;
         }
-        return;
-      }
 
-      const accountResult = parseProjectRecords(localStorage.getItem(accountProjectsKey(session.uid)));
-      const merged = localResult.records.length
-        ? mergeProjectRecords(localResult.records, accountResult.records)
-        : accountResult.records.length ? accountResult.records : [initial];
-      setLocalWorkspaceProjects(localResult.records.length ? localResult.records : accountResult.records.length ? [] : [initial]);
-      setStorageKey(accountProjectsKey(session.uid));
-      setFirebaseSession(session);
-      if (accountResult.skipped) notify('Some damaged account project records were skipped.');
-      if (accountResult.records.length) {
-        setProjects(merged);
-        setActiveId(merged[0].id);
-        chat.setFullState(merged[0].state);
-        setSelectedId(merged[0].state.messages[0]?.id ?? '');
-        setVisibleCount(merged[0].state.messages.length);
+        const accountResult = await parseProjectRecords(localStorage.getItem(accountProjectsKey(session.uid)));
+        if (cancelled) return;
+        const merged = localResult.records.length
+          ? mergeProjectRecords(localResult.records, accountResult.records)
+          : accountResult.records.length ? accountResult.records : [initial];
+        setLocalWorkspaceProjects(localResult.records.length ? localResult.records : accountResult.records.length ? [] : [initial]);
+        setStorageKey(accountProjectsKey(session.uid));
+        setFirebaseSession(session);
+        if (accountResult.skipped) notify('Some damaged account project records were skipped.');
+        if (accountResult.records.length) {
+          setProjects(merged);
+          const accountActive = merged.find(project => project.id === requestedProjectId) ?? merged[0];
+          setActiveId(accountActive.id);
+          chat.setFullState(accountActive.state);
+          const accountMessageId = new URLSearchParams(window.location.search).get('message');
+          setSelectedId(accountActive.state.messages.some(message => message.id === accountMessageId) ? accountMessageId! : accountActive.state.messages[0]?.id ?? '');
+          setVisibleCount(accountActive.state.messages.length);
+        }
+      } catch {
+        clearFirebaseSession();
+        if (!cancelled) notify('Your cloud session expired. Please sign in again.');
       }
-    }).catch(() => {
-      clearFirebaseSession();
-      if (!cancelled) notify('Your cloud session expired. Please sign in again.');
+    };
+    void hydrateWorkspace().catch(() => {
+      if (!cancelled) {
+        setHydrated(true);
+        notify('Saved projects could not be fully loaded. Your existing data has not been deleted.');
+      }
     });
-
     return () => { cancelled = true; };
     // Initial local hydration and session restoration are intentionally one-shot.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -552,8 +844,14 @@ export default function App() {
       if (!cancelled) {
         setSyncState('error');
         setCloudReady(false);
-        setSyncProgress(current => ({ ...current, phase: 'error', detail: 'Cloud sync could not finish. Your locally saved projects are still available.' }));
-        notify(error instanceof Error ? error.message : 'Could not load cloud projects.');
+        const reason = error instanceof Error ? error.message : 'Unknown cloud sync error.';
+        setSyncProgress(current => ({
+          ...current,
+          phase: 'error',
+          detail: `Cloud sync failed: ${reason} Your locally saved projects are still available.`,
+        }));
+        console.error('Cloud project sync failed:', error);
+        notify(reason);
       }
     });
     return () => { cancelled = true; };
@@ -574,15 +872,23 @@ export default function App() {
         .catch(error => {
           if (sequence !== saveSequence.current) return;
           setSyncState('error');
-          notify(error instanceof Error ? error.message : 'Cloud save failed. Your local copy is safe.');
+          const reason = error instanceof Error ? error.message : 'Unknown cloud save error.';
+          setSyncProgress(current => ({
+            ...current,
+            phase: 'error',
+            detail: `Cloud save failed: ${reason} Your locally saved projects are still available.`,
+          }));
+          console.error('Cloud project save failed:', error);
+          notify(reason);
         });
     }, 800);
     return () => window.clearTimeout(timer);
     // Debounce project writes; the browser-local copy remains available offline.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chat.state, activeId, firebaseSession, hydrated, cloudReady, active?.title]);
+  }, [chat.state, activeId, firebaseSession, hydrated, cloudReady, active?.title, active?.exportSettings]);
 
   useEffect(() => () => { if (webmUrl) URL.revokeObjectURL(webmUrl); }, [webmUrl]);
+  useEffect(() => () => { if (mp4Url) URL.revokeObjectURL(mp4Url); }, [mp4Url]);
   useEffect(() => () => { if (gifUrl) URL.revokeObjectURL(gifUrl); }, [gifUrl]);
   useEffect(() => () => {
     const recorder = recorderRef.current;
@@ -592,6 +898,41 @@ export default function App() {
     }
     recordingStreamRef.current?.getTracks().forEach(track => track.stop());
   }, []);
+
+  useEffect(() => {
+    if (!firebaseSession || !hydrated || !projects.length) return;
+    let cancelled = false;
+    const migrateLocalAdverts = async () => {
+      for (const project of projects) {
+        const reference = project.exportSettings?.advertAsset;
+        if (!reference || reference.storage.type !== 'local' || migratingAdvertAssetIdsRef.current.has(reference.id)) continue;
+        migratingAdvertAssetIdsRef.current.add(reference.id);
+        try {
+          const { migrateLocalExportAdvertToCloud } = await import('./lib/exportAssetService');
+          const migrated = await migrateLocalExportAdvertToCloud(reference, firebaseSession);
+          if (cancelled) return;
+          // Update the live project state first. The normal debounced cloud-save
+          // effect persists this exact current revision; writing the captured
+          // project snapshot here could overwrite edits made during the upload.
+          setProjects(current => current.map(item => item.id === project.id
+            && item.exportSettings.advertAsset?.id === reference.id
+            ? {
+              ...item,
+              exportSettings: mergeExportProjectSettings(item.exportSettings, { advertAsset: migrated }),
+              updatedAt: new Date().toISOString(),
+            }
+            : item));
+          notify('A local advert was migrated to your private cloud media library.');
+        } catch (error) {
+          if (!cancelled) notify(error instanceof Error ? error.message : 'A local advert could not be migrated to cloud storage.');
+        } finally {
+          migratingAdvertAssetIdsRef.current.delete(reference.id);
+        }
+      }
+    };
+    void migrateLocalAdverts();
+    return () => { cancelled = true; };
+  }, [projects, firebaseSession, hydrated]);
 
   useEffect(() => {
     if (!firebaseSession) return;
@@ -649,6 +990,21 @@ export default function App() {
       return updated ? [updated] : [];
     }));
   }, [projects, firebaseSession, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    if (previousLocalAdvertAssetSignatureRef.current === localAdvertAssetSignature) return;
+    previousLocalAdvertAssetSignatureRef.current = localAdvertAssetSignature;
+    const timer = window.setTimeout(() => {
+      void import('./lib/exportAssetService')
+        .then(({ pruneUnusedWorkspaceExportAssets }) => pruneUnusedWorkspaceExportAssets())
+        .catch(() => {
+          // Cleanup is best-effort; a failure must never affect project persistence or exports.
+        });
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [hydrated, storageKey, localAdvertAssetSignature]);
+
   useEffect(() => {
     const container = phoneMessagesRef.current;
     if (container) container.scrollTop = container.scrollHeight;
@@ -830,8 +1186,7 @@ export default function App() {
   const openBrowserProject = (project: BrowserProject) => {
     setBrowserInitialProjectId(project.id);
     setBrowserProjectMenuId(null);
-    setView('browser-editor');
-    setMobileNav(false);
+    navigate('browser-editor', project.id);
   };
   const removeBrowserProject = async (project: BrowserProject) => {
     if (!window.confirm('Delete "' + project.title + '"? This cannot be undone.')) return;
@@ -852,7 +1207,7 @@ export default function App() {
   const openProject = (project: Project) => {
     setActivePhoneChatId('current');
     setActiveId(project.id); chat.setFullState(project.state); setSelectedId(project.state.messages[0]?.id ?? '');
-    setVisibleCount(project.state.messages.length); setPlaying(false); setPhoneScreen('chat'); setView('editor');
+    setVisibleCount(project.state.messages.length); setPlaying(false); setPhoneScreen('chat'); navigate('editor', project.id);
   };
 
   const duplicateProject = (project: Project) => {
@@ -898,7 +1253,7 @@ export default function App() {
         setSelectedId('');
         setVisibleCount(0);
         setPlaying(false);
-        setView('overview');
+        navigate('overview');
       }
     }
     notify('Project deleted');
@@ -920,11 +1275,12 @@ export default function App() {
       id,
       title: templateName ? templateName + ' template' : 'Untitled conversation',
       state,
+      exportSettings: DEFAULT_EXPORT_PROJECT_SETTINGS,
       updatedAt: new Date().toISOString(),
     };
     setProjects(current => [project, ...current]); setActivePhoneChatId('current'); setActiveId(id); chat.setFullState(state);
     setSelectedId(state.messages[0]?.id ?? '');
-    setVisibleCount(state.messages.length); setPlaying(false); setPhoneScreen('chat'); setModal(null); setView('editor');
+    setVisibleCount(state.messages.length); setPlaying(false); setPhoneScreen('chat'); setModal(null); navigate('editor', id);
     notify(templateName ? 'Template added to your projects' : 'New project created');
   };
   const addMessage = () => {
@@ -1384,74 +1740,123 @@ export default function App() {
     anchor.href = url; anchor.download = `${(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`;
     anchor.click(); URL.revokeObjectURL(url); notify('Project JSON exported');
   };
+
   const exportPng = async () => {
     const phone = phoneRef.current;
-    if (!phone || pngBusy || webmBusy || gifBusy) return;
+    if (!phone || pngBusy || webmBusy || mp4Busy || gifBusy) return;
     const previousCount = visibleCount;
+    let advertMedia: ExportAdvertMedia = null;
     setPngBusy(true);
     setPlaying(false);
     setVisibleCount(chat.state.messages.length);
     try {
+      await import('./whatsapp.css');
       const { default: html2canvas } = await import('html2canvas');
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-      const frame = await capturePhoneFrame(phone, html2canvas, 1.5);
-      const dimensions = getExportCanvasDimensions(canvasRatio);
+      const dimensions = getExportCanvasDimensions(exportSettings.ratio, exportSettings.resolution);
+      // Rasterise the DOM at a practical density, then upscale into the final
+      // composition canvas. Capturing every intermediate video frame at 4K
+      // device scale makes background-video exports exceed browser test and
+      // real-world rendering timeouts without improving the final layout.
+      const captureScale = Math.min(2.25, getExportCaptureScale(
+        phone.offsetWidth,
+        phone.offsetHeight,
+        dimensions.width,
+        dimensions.height,
+        exportSettings.composition,
+      ));
+      const frame = await capturePhoneFrame(phone, html2canvas, captureScale, exportSettings.composition.frameMode);
       const canvas = document.createElement('canvas');
       canvas.width = dimensions.width;
       canvas.height = dimensions.height;
       const context = canvas.getContext('2d');
       if (!context) throw new Error('Could not create the export canvas.');
-      drawExportFrame(frame, canvas, context);
+      advertMedia = await createExportAdvertMediaElement(advertAssetPreview, false);
+      drawExportComposition(frame, canvas, context, exportSettings.composition, advertMedia);
+      const mimeType = exportSettings.imageFormat === 'jpeg' ? 'image/jpeg' : 'image/png';
+      const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(
+        result => result ? resolve(result) : reject(new Error('The image could not be encoded.')),
+        mimeType,
+        exportSettings.imageFormat === 'jpeg' ? exportSettings.jpegQuality / 100 : undefined,
+      ));
+      const downloadUrl = URL.createObjectURL(blob);
+      const extension = exportSettings.imageFormat === 'jpeg' ? 'jpg' : 'png';
       const anchor = document.createElement('a');
-      anchor.href = canvas.toDataURL('image/png');
-      anchor.download = `${(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`;
+      anchor.href = downloadUrl;
+      anchor.download = `${(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${exportSettings.resolution}.${extension}`;
       anchor.click();
-      notify('PNG export ready · ' + dimensions.width + ' × ' + dimensions.height);
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 30_000);
+      notify(exportSettings.imageFormat.toUpperCase() + ' export ready · ' + dimensions.width + ' × ' + dimensions.height);
     } catch (error) {
-      notify(error instanceof Error ? error.message : 'PNG export failed. Please try again.');
+      notify(error instanceof Error ? error.message : 'Image export failed. Please try again.');
     } finally {
+      disposeExportAdvertMediaElement(advertMedia);
       setVisibleCount(previousCount);
       setPngBusy(false);
     }
   };
-  const exportWebm = async () => {
+  const exportVideo = async (format: 'webm' | 'mp4') => {
     const phone = phoneRef.current;
     if (!phone || !chat.state.messages.length) { notify('Add messages before exporting a video.'); return; }
-    if (pngBusy || webmBusy || gifBusy) return;
+    if (pngBusy || webmBusy || mp4Busy || gifBusy) return;
     if (typeof MediaRecorder === 'undefined' || typeof HTMLCanvasElement.prototype.captureStream !== 'function') {
-      notify('WebM recording is not supported in this browser.');
+      notify('Video recording is not supported in this browser.');
       return;
     }
-    const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(type => MediaRecorder.isTypeSupported(type));
-    if (!mimeType) { notify('This browser does not support WebM encoding.'); return; }
+    const webmMimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(type => MediaRecorder.isTypeSupported(type));
+    const nativeMp4MimeType = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E', 'video/mp4'].find(type => MediaRecorder.isTypeSupported(type));
+    // Prefer a native MP4 encoder on browsers that provide one (notably some iOS browsers).
+    // Otherwise render WebM and transcode server-side for a consistent H.264/AAC output.
+    const mimeType = format === 'mp4' ? (nativeMp4MimeType ?? webmMimeType) : webmMimeType;
+    if (!mimeType) { notify(format === 'mp4' ? 'This browser does not support MP4 or WebM video recording.' : 'This browser does not support WebM encoding.'); return; }
+    const requiresServerConversion = format === 'mp4' && mimeType.toLowerCase().startsWith('video/webm');
+    if (requiresServerConversion && !firebaseSession) { setAuthError('Sign in to create MP4 exports. Your WebM export remains available without an account.'); setAuthOpen(true); return; }
 
     const previousCount = visibleCount;
     const audioSchedule = buildMessageAudioSchedule(chat.state.messages, timeline);
-    setWebmBusy(true);
+    setWebmBusy(format === 'webm');
+    setMp4Busy(format === 'mp4');
     setWebmProgress(0);
     setPlaying(false);
+    setExporting(true);
+    setTyping(false);
+    setTypingSenderName('');
+    setOutgoingDraft('');
+    setSendPulse(false);
+    setCallScreen(null);
+    setPlaybackCallMessageId(null);
+    setPhoneScreen('chat');
+    setReactionPlayback(null);
     setVisibleCount(0);
     if (webmUrl) URL.revokeObjectURL(webmUrl);
+    if (mp4Url) URL.revokeObjectURL(mp4Url);
     setWebmUrl(null);
+    setMp4Url(null);
 
     let stream: MediaStream | null = null;
     let recorder: MediaRecorder | null = null;
+    let framePumpId: number | null = null;
+    let frameRequests = 0;
+    let recordingStartedAt = 0;
     let audioContext: AudioContext | null = null;
+    let advertMedia: ExportAdvertMedia = null;
     const audioSources: AudioBufferSourceNode[] = [];
     try {
-      // Start/resume audio synchronously from the Export WebM click gesture.
+      // Start/resume audio synchronously from the export click gesture. MP4 always receives an AAC-compatible audio track, even when it is silent.
       // Deferring AudioContext creation until after an awaited module import can
       // lose browser user activation and leave resume() pending indefinitely.
-      const audioContextReady = audioSchedule.length
+      const needsAudioTrack = audioSchedule.length > 0 || format === 'mp4';
+      const audioContextReady = needsAudioTrack
         ? (() => {
             if (typeof window.AudioContext === 'undefined') {
-              throw new Error('This browser cannot mix voice-note audio into a video export.');
+              throw new Error('This browser cannot create the audio track required for this video export.');
             }
             audioContext = new AudioContext();
             return audioContext.resume();
           })()
         : Promise.resolve();
 
+      await import('./whatsapp.css');
       const { default: html2canvas } = await import('html2canvas');
       const { buildReactionFramePlan } = await import('./lib/reactionExport');
       const waitForPaint = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
@@ -1470,16 +1875,43 @@ export default function App() {
       }
 
       await waitForPaint();
-      const firstFrame = await capturePhoneFrame(phone, html2canvas, 1.5);
-      const dimensions = getExportCanvasDimensions(canvasRatio);
+      const dimensions = getExportCanvasDimensions(exportSettings.ratio, exportSettings.resolution);
+      const captureScale = getExportCaptureScale(phone.offsetWidth, phone.offsetHeight, dimensions.width, dimensions.height, exportSettings.composition);
+      advertMedia = await createExportAdvertMediaElement(advertAssetPreview, false);
+      const firstFrame = await capturePhoneFrame(phone, html2canvas, captureScale, exportSettings.composition.frameMode);
       const canvas = document.createElement('canvas');
       canvas.width = dimensions.width;
       canvas.height = dimensions.height;
       const context = canvas.getContext('2d');
       if (!context) throw new Error('Could not create the video canvas.');
-      drawExportFrame(firstFrame, canvas, context);
+      drawExportComposition(firstFrame, canvas, context, exportSettings.composition, advertMedia);
 
+      // Use the browser's native 30fps canvas capture clock instead of relying
+      // on requestFrame(), whose implementation is inconsistent in headless
+      // Chromium and can leave the recorder with a zero-frame stream. Every
+      // composition draw marks the canvas dirty; the tiny pulse below also
+      // keeps a frame flowing during holds without changing visible pixels.
       const canvasStream = canvas.captureStream(30);
+      const videoTrack = canvasStream.getVideoTracks()[0];
+      if (!videoTrack) throw new Error('The browser could not create a video capture track.');
+      const requestVideoFrame = () => {
+        // Count every scheduled canvas refresh, including the first refresh
+        // immediately after MediaRecorder.start(). The recorder's state event
+        // can lag the synchronous start call in Chromium.
+        context.save();
+        context.globalCompositeOperation = 'difference';
+        context.fillStyle = '#010101';
+        context.fillRect(0, 0, 1, 1);
+        context.restore();
+        frameRequests += 1;
+      };
+      const waitForExportTime = (durationMs: number) => new Promise<void>(resolve => window.setTimeout(resolve, Math.max(0, durationMs)));
+      const paintPhoneFrame = async () => {
+        await waitForPaint();
+        const frame = await capturePhoneFrame(phone, html2canvas, captureScale, exportSettings.composition.frameMode);
+        drawExportComposition(frame, canvas, context, exportSettings.composition, advertMedia);
+        requestVideoFrame();
+      };
       const audioDestination = audioContext?.createMediaStreamDestination();
       if (audioDestination) {
         stream = new MediaStream([
@@ -1490,7 +1922,7 @@ export default function App() {
         stream = canvasStream;
       }
 
-      recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 4_000_000, audioBitsPerSecond: 128_000 });
+      recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: exportSettings.videoBitrateMbps * 1_000_000, audioBitsPerSecond: 192_000 });
       const chunks: Blob[] = [];
       const completed = new Promise<Blob>((resolve, reject) => {
         recorder!.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
@@ -1501,6 +1933,10 @@ export default function App() {
       });
       void completed.catch(() => undefined);
       recorder.start(250);
+      recordingStartedAt = performance.now();
+      requestVideoFrame();
+      framePumpId = window.setInterval(requestVideoFrame, 1000 / 30);
+      if (advertMedia instanceof HTMLVideoElement) await startExportAdvertVideo(advertMedia);
 
       if (audioContext && audioDestination && decodedAudio.length) {
         const audioStartTime = audioContext.currentTime + 0.45;
@@ -1513,27 +1949,76 @@ export default function App() {
         }
       }
 
-      await new Promise(resolve => window.setTimeout(resolve, 450));
+      await waitForExportTime(450);
       for (let index = 1; index <= timeline.length; index++) {
         const entry = timeline[index - 1];
         const message = chat.state.messages[index - 1];
-        const framePlan = buildReactionFramePlan(entry, Boolean(message.reaction && (message.sender !== 'A' || message.senderId)));
+        const outgoing = message.sender === 'A' && !message.senderId;
+        setVisibleCount(index - 1);
+        setTyping(false);
+        setOutgoingDraft('');
+        setSendPulse(false);
+        setReactionPlayback(null);
+        setPhoneScreen('chat');
+
+        if (message.eventType === 'call') {
+          setCallScreen(message.callType ?? 'voice');
+          setPlaybackCallMessageId(message.id);
+          setCallElapsedSeconds(0);
+          await paintPhoneFrame();
+          await waitForExportTime(Math.max(1, message.callDurationSeconds ?? 5) * 1000);
+          setCallScreen(null);
+          setPlaybackCallMessageId(null);
+        } else if (outgoing) {
+          const typingDuration = Math.min(1700, Math.max(700, entry.holdMs * .68));
+          const startDelay = Math.max(0, entry.holdMs - typingDuration);
+          await waitForExportTime(startDelay);
+          const steps = Math.min(12, Math.max(4, Math.ceil(message.text.length / 4)));
+          for (let step = 1; step <= steps; step++) {
+            const visibleCharacters = Math.min(message.text.length, Math.max(1, Math.ceil(message.text.length * step / steps)));
+            setOutgoingDraft(message.text.slice(0, visibleCharacters));
+            await paintPhoneFrame();
+            await waitForExportTime(typingDuration / steps);
+          }
+          setSendPulse(true);
+          await paintPhoneFrame();
+          await waitForExportTime(180);
+          setSendPulse(false);
+          setOutgoingDraft('');
+        } else {
+          const incomingSenderName = message.senderId
+            ? groupMembers.find(member => member.id === message.senderId)?.name ?? personB.name
+            : message.sender === 'B' ? personB.name : personA.name;
+          setTypingSenderName(incomingSenderName);
+          await waitForExportTime(Math.max(0, entry.holdMs - 850));
+          setTyping(true);
+          const typingDuration = Math.min(850, entry.holdMs);
+          const typingFrames = Math.max(1, Math.ceil(typingDuration / 170));
+          for (let typingFrame = 0; typingFrame < typingFrames; typingFrame++) {
+            await paintPhoneFrame();
+            await waitForExportTime(typingDuration / typingFrames);
+          }
+          setTyping(false);
+        }
+
         setVisibleCount(index);
-        for (const framePlanItem of framePlan) {
-          setReactionPlayback(framePlanItem.stage ? { messageId: message.id, stage: framePlanItem.stage, manual: true } : null);
-          await waitForPaint();
-          const frame = await capturePhoneFrame(phone, html2canvas, 2);
-          drawExportFrame(frame, canvas, context);
-          if (framePlanItem.durationMs > 0) await new Promise(resolve => window.setTimeout(resolve, framePlanItem.durationMs));
+        await paintPhoneFrame();
+
+        const hasReaction = Boolean(message.reaction && (message.sender !== 'A' || message.senderId));
+        if (hasReaction) {
+          const framePlan = buildReactionFramePlan(entry, true);
+          for (const framePlanItem of framePlan) {
+            setReactionPlayback(framePlanItem.stage ? { messageId: message.id, stage: framePlanItem.stage, manual: true } : null);
+            await paintPhoneFrame();
+            if (framePlanItem.durationMs > 0) await waitForExportTime(framePlanItem.durationMs);
+          }
         }
         if (entry.sceneBreakAfter && index < timeline.length) {
           setPhoneScreen('home');
-          await waitForPaint();
-          const homeFrame = await capturePhoneFrame(phone, html2canvas, 2);
-          drawExportFrame(homeFrame, canvas, context);
-          await new Promise(resolve => window.setTimeout(resolve, entry.sceneTransitionMs));
+          await paintPhoneFrame();
+          await waitForExportTime(entry.sceneTransitionMs);
           setPhoneScreen('chat');
-          await waitForPaint();
+          await paintPhoneFrame();
         }
         setWebmProgress(Math.round((index / timeline.length) * 100));
       }
@@ -1542,28 +2027,66 @@ export default function App() {
       const latestAudioEndMs = decodedAudio.reduce((latest, entry) => Math.max(latest, entry.startMs + entry.buffer.duration * 1000), 0);
       const trailingHoldMs = Math.max(500, latestAudioEndMs - timelineEndMs + 500);
       await new Promise(resolve => window.setTimeout(resolve, trailingHoldMs));
+      if (framePumpId !== null) {
+        window.clearInterval(framePumpId);
+        framePumpId = null;
+      }
+      const recordingDurationMs = Math.max(1, performance.now() - recordingStartedAt);
+      const minimumExpectedFrames = Math.max(2, Math.floor(recordingDurationMs / 1000 * 10));
+      if (frameRequests < minimumExpectedFrames) {
+        throw new Error(`Video frame capture stalled (${frameRequests} refreshes over ${Math.round(recordingDurationMs)}ms; expected at least ${minimumExpectedFrames}). Please keep the studio open and try the export again.`);
+      }
       recorder.stop();
       const blob = await completed;
-      setWebmUrl(URL.createObjectURL(blob));
-      notify((audioSchedule.length ? 'WebM export ready with voice-note audio' : 'WebM export ready') + ' · ' + dimensions.width + ' × ' + dimensions.height);
+      if (blob.size < 2_048) throw new Error('The video recorder produced an incomplete export. Please try again.');
+      if (format === 'mp4') {
+        if (requiresServerConversion) {
+          if (!firebaseSession) throw new Error('Sign in to finish MP4 conversion.');
+          setWebmProgress(100);
+          const { convertWebmToMp4 } = await import('./services/videoExport');
+          const mp4 = await convertWebmToMp4(blob, firebaseSession, exportSettings.videoBitrateMbps);
+          setMp4Url(URL.createObjectURL(mp4));
+        } else {
+          // The browser recorded native H.264/AAC MP4; no server conversion is needed.
+          setMp4Url(URL.createObjectURL(blob));
+        }
+        setWebmProgress(100);
+        notify((audioSchedule.length ? 'MP4 export ready with voice-note audio' : 'MP4 export ready') + ' · ' + dimensions.width + ' × ' + dimensions.height);
+      } else {
+        setWebmUrl(URL.createObjectURL(blob));
+        notify((audioSchedule.length ? 'WebM export ready with voice-note audio' : 'WebM export ready') + ' · ' + dimensions.width + ' × ' + dimensions.height);
+      }
     } catch (error) {
       if (recorder && recorder.state !== 'inactive') recorder.stop();
-      notify(error instanceof Error ? error.message : 'WebM export failed. Please try again.');
+      notify(error instanceof Error ? error.message : (format.toUpperCase() + ' export failed. Please try again.'));
     } finally {
+      if (framePumpId !== null) {
+        window.clearInterval(framePumpId);
+        framePumpId = null;
+      }
       audioSources.forEach(source => { try { source.stop(); } catch { /* A completed source is already stopped. */ } });
       stream?.getTracks().forEach(track => track.stop());
+      disposeExportAdvertMediaElement(advertMedia);
       if (audioContext && audioContext.state !== 'closed') await audioContext.close().catch(() => undefined);
       setVisibleCount(previousCount);
       setReactionPlayback(null);
+      setTyping(false);
+      setOutgoingDraft('');
+      setSendPulse(false);
+      setCallScreen(null);
+      setPlaybackCallMessageId(null);
+      setExporting(false);
       setPlaying(false);
       setWebmBusy(false);
+      setMp4Busy(false);
     }
   };
 
   const exportGif = async () => {
     const phone = phoneRef.current;
     if (!phone || !chat.state.messages.length) { notify('Add messages before exporting an animated GIF.'); return; }
-    if (pngBusy || webmBusy || gifBusy || uploadBusy) return;
+    let advertMedia: ExportAdvertMedia = null;
+    if (pngBusy || webmBusy || mp4Busy || gifBusy || uploadBusy) return;
     if (chat.state.messages.length > 60) {
       notify('GIF export is limited to 60 messages. Split this conversation into shorter scenes.');
       return;
@@ -1573,14 +2096,24 @@ export default function App() {
     setGifBusy(true);
     setGifProgress(0);
     setPlaying(false);
+    setExporting(true);
+    setTyping(false);
+    setTypingSenderName('');
+    setOutgoingDraft('');
+    setSendPulse(false);
+    setCallScreen(null);
+    setPlaybackCallMessageId(null);
+    setPhoneScreen('chat');
+    setReactionPlayback(null);
     setVisibleCount(0);
     if (gifUrl) URL.revokeObjectURL(gifUrl);
     setGifUrl(null);
     try {
+      await import('./whatsapp.css');
       const { default: html2canvas } = await import('html2canvas');
       const { createConversationGifEncoder } = await import('./lib/gifEncoder');
       const { buildReactionFramePlan } = await import('./lib/reactionExport');
-      const dimensions = getExportCanvasDimensions(canvasRatio);
+      const dimensions = getExportCanvasDimensions(exportSettings.ratio, '1080p');
       const canvas = document.createElement('canvas');
       canvas.width = Math.round(dimensions.width / 3);
       canvas.height = Math.round(dimensions.height / 3);
@@ -1590,26 +2123,79 @@ export default function App() {
       const waitForPaint = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
       await waitForPaint();
+      advertMedia = await createExportAdvertMediaElement(advertAssetPreview, false);
+      if (advertMedia instanceof HTMLVideoElement) await startExportAdvertVideo(advertMedia);
+      const addGifFrame = async (durationMs = 90) => {
+        await waitForPaint();
+        const frame = await capturePhoneFrame(phone, html2canvas, 1.5, exportSettings.composition.frameMode);
+        drawExportComposition(frame, canvas, context, exportSettings.composition, advertMedia);
+        encoder.addFrame(context.getImageData(0, 0, canvas.width, canvas.height).data, Math.max(20, durationMs));
+      };
+      await addGifFrame(250);
       setGifProgress(5);
       for (let index = 1; index <= timeline.length; index += 1) {
         const entry = timeline[index - 1];
         const message = chat.state.messages[index - 1];
-        const framePlan = buildReactionFramePlan(entry, Boolean(message.reaction && (message.sender !== 'A' || message.senderId)));
+        const outgoing = message.sender === 'A' && !message.senderId;
+        setVisibleCount(index - 1);
+        setTyping(false);
+        setOutgoingDraft('');
+        setSendPulse(false);
+        setReactionPlayback(null);
+        setPhoneScreen('chat');
+
+        if (message.eventType === 'call') {
+          setCallScreen(message.callType ?? 'voice');
+          setPlaybackCallMessageId(message.id);
+          const callDuration = Math.max(1, message.callDurationSeconds ?? 5) * 1000;
+          await addGifFrame(callDuration);
+          setCallScreen(null);
+          setPlaybackCallMessageId(null);
+        } else if (outgoing) {
+          const typingDuration = Math.min(1700, Math.max(700, entry.holdMs * .68));
+          const startDelay = Math.max(0, entry.holdMs - typingDuration);
+          if (startDelay > 0) await addGifFrame(startDelay);
+          const steps = Math.min(10, Math.max(4, Math.ceil(message.text.length / 5)));
+          for (let step = 1; step <= steps; step++) {
+            const visibleCharacters = Math.min(message.text.length, Math.max(1, Math.ceil(message.text.length * step / steps)));
+            setOutgoingDraft(message.text.slice(0, visibleCharacters));
+            await addGifFrame(Math.max(40, typingDuration / steps));
+          }
+          setSendPulse(true);
+          await addGifFrame(120);
+          setSendPulse(false);
+          setOutgoingDraft('');
+        } else {
+          const incomingSenderName = message.senderId
+            ? groupMembers.find(member => member.id === message.senderId)?.name ?? personB.name
+            : message.sender === 'B' ? personB.name : personA.name;
+          setTypingSenderName(incomingSenderName);
+          const typingDuration = Math.min(850, entry.holdMs);
+          const startDelay = Math.max(0, entry.holdMs - typingDuration);
+          if (startDelay > 0) await addGifFrame(startDelay);
+          setTyping(true);
+          const typingFrames = Math.max(1, Math.ceil(typingDuration / 170));
+          for (let typingFrame = 0; typingFrame < typingFrames; typingFrame++) {
+            await addGifFrame(Math.max(40, typingDuration / typingFrames));
+          }
+          setTyping(false);
+        }
+
         setVisibleCount(index);
-        for (const framePlanItem of framePlan) {
-          setReactionPlayback(framePlanItem.stage ? { messageId: message.id, stage: framePlanItem.stage, manual: true } : null);
-          await waitForPaint();
-          const frame = await capturePhoneFrame(phone, html2canvas, 1.5);
-          drawExportFrame(frame, canvas, context);
-          encoder.addFrame(context.getImageData(0, 0, canvas.width, canvas.height).data, Math.max(20, framePlanItem.durationMs));
+        await addGifFrame(180);
+        const hasReaction = Boolean(message.reaction && (message.sender !== 'A' || message.senderId));
+        if (hasReaction) {
+          const framePlan = buildReactionFramePlan(entry, true);
+          for (const framePlanItem of framePlan) {
+            setReactionPlayback(framePlanItem.stage ? { messageId: message.id, stage: framePlanItem.stage, manual: true } : null);
+            await addGifFrame(Math.max(40, framePlanItem.durationMs));
+          }
         }
         if (entry.sceneBreakAfter && index < timeline.length) {
           setPhoneScreen('home');
-          await waitForPaint();
-          const homeFrame = await capturePhoneFrame(phone, html2canvas, 1.5);
-          drawExportFrame(homeFrame, canvas, context);
-          encoder.addFrame(context.getImageData(0, 0, canvas.width, canvas.height).data, entry.sceneTransitionMs);
+          await addGifFrame(entry.sceneTransitionMs);
           setPhoneScreen('chat');
+          await addGifFrame(150);
         }
         setGifProgress(30 + Math.round((index / timeline.length) * 70));
       }
@@ -1622,8 +2208,15 @@ export default function App() {
     } catch (error) {
       notify(error instanceof Error ? error.message : 'GIF export failed. Please try again.');
     } finally {
+      disposeExportAdvertMediaElement(advertMedia);
       setVisibleCount(previousCount);
       setReactionPlayback(null);
+      setTyping(false);
+      setOutgoingDraft('');
+      setSendPulse(false);
+      setCallScreen(null);
+      setPlaybackCallMessageId(null);
+      setExporting(false);
       setGifBusy(false);
     }
   };
@@ -1631,20 +2224,21 @@ export default function App() {
   const importProject = async (file?: File) => {
     if (!file) return;
     try {
+      const { ChatStateSchema } = await import('./lib/projectSchema');
       if (file.size > 2 * 1024 * 1024) throw new Error('Project file exceeds the 2 MB limit');
       const raw: unknown = JSON.parse(await file.text());
       const validation = ChatStateSchema.safeParse(raw);
       if (!validation.success) throw new Error('This file is not a valid Conversation Studio project.');
       const parsed: ChatState = validation.data;
-      const project = { id: uid(), title: (file.name.replace(/\.json$/i, '') || 'Imported project').slice(0, 120), state: parsed, updatedAt: new Date().toISOString() };
+      const project = { id: uid(), title: (file.name.replace(/\.json$/i, '') || 'Imported project').slice(0, 120), state: parsed, exportSettings: DEFAULT_EXPORT_PROJECT_SETTINGS, updatedAt: new Date().toISOString() };
       setProjects(current => [project, ...current]); setActiveId(project.id); chat.setFullState(parsed);
-      setSelectedId(parsed.messages[0]?.id ?? ''); setVisibleCount(parsed.messages.length); setView('editor'); notify('Project imported');
+      setSelectedId(parsed.messages[0]?.id ?? ''); setVisibleCount(parsed.messages.length); navigate('editor', project.id); notify('Project imported');
     } catch (error) { notify(error instanceof Error ? error.message : 'Could not import project'); }
   };
   const startCreate = () => {
     if (choice === 'import') { setModal(null); importRef.current?.click(); }
     else if (choice === 'ai') setModal('ai');
-    else if (choice === 'browser') { setModal(null); setView('browser-editor'); }
+    else if (choice === 'browser') { setModal(null); navigate('browser-editor'); }
     else if (choice === 'template') {
       const template = TEMPLATES[templateKey];
       if (!template) { notify('Choose a starter template first.'); return; }
@@ -1669,6 +2263,7 @@ export default function App() {
         id: uid(),
         title: `AI draft · ${prompt.trim().slice(0, 36)}`,
         state,
+        exportSettings: DEFAULT_EXPORT_PROJECT_SETTINGS,
         updatedAt: new Date().toISOString(),
       };
       setProjects(current => [project, ...current]);
@@ -1677,7 +2272,7 @@ export default function App() {
       setSelectedId(state.messages[0]?.id ?? '');
       setVisibleCount(state.messages.length);
       setPlaying(false);
-      setView('editor');
+      navigate('editor', activeId);
       setModal(null);
       setPrompt('');
       notify('AI draft created. Review and refine it before sharing.');
@@ -1685,7 +2280,7 @@ export default function App() {
       const message = error instanceof Error ? error.message : 'AI generation failed.';
       if (/out of AI credits/i.test(message)) {
         setModal(null);
-        setView('billing');
+        navigate('billing');
         setBillingError(message);
         notify('You are out of AI credits. Review your plans and credit balance.');
       } else notify(message);
@@ -1713,7 +2308,7 @@ export default function App() {
     saveSequence.current += 1;
     clearFirebaseSession();
     const localProjects = localWorkspaceProjects.length ? localWorkspaceProjects : [{
-      id: uid(), title: 'The London offer', state: demoState, updatedAt: new Date().toISOString(),
+      id: uid(), title: 'The London offer', state: demoState, exportSettings: DEFAULT_EXPORT_PROJECT_SETTINGS, updatedAt: new Date().toISOString(),
     }];
     setProjects(localProjects);
     setActiveId(localProjects[0].id);
@@ -1761,7 +2356,45 @@ export default function App() {
     } finally { setBillingBusy(false); }
   };
 
-  const navigate = (next: View) => { setView(next); setMobileNav(false); };
+  const navigate = (next: View, projectId = '') => {
+    setView(next);
+    if (next === 'browser-editor') setBrowserInitialProjectId(projectId);
+    writeWorkspaceRoute(next, projectId);
+    setMobileNav(false);
+  };
+
+  useEffect(() => {
+    if (!hydrated || view !== 'editor' || !activeId) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('view', 'editor');
+    url.searchParams.set('project', activeId);
+    url.searchParams.set('panel', editorTab);
+    if (selectedId) url.searchParams.set('message', selectedId);
+    else url.searchParams.delete('message');
+    window.history.replaceState({ workspace: true }, '', url);
+  }, [hydrated, view, activeId, editorTab, selectedId]);
+
+  useEffect(() => {
+    const restoreRoute = () => {
+      const route = readWorkspaceRoute();
+      setView(route.view);
+      if (route.view === 'browser-editor') setBrowserInitialProjectId(route.projectId);
+      if (route.view === 'editor' && route.projectId) {
+        const project = projects.find(item => item.id === route.projectId);
+        if (project) {
+          setActiveId(project.id);
+          chat.setFullState(project.state);
+          const requestedMessageId = new URLSearchParams(window.location.search).get('message');
+          setSelectedId(project.state.messages.some(message => message.id === requestedMessageId) ? requestedMessageId! : project.state.messages[0]?.id ?? '');
+          setVisibleCount(project.state.messages.length);
+          setPlaying(false);
+          setPhoneScreen('chat');
+        }
+      }
+    };
+    window.addEventListener('popstate', restoreRoute);
+    return () => window.removeEventListener('popstate', restoreRoute);
+  }, [projects]);
   const title = active?.title ?? 'Untitled conversation';
   const shown = chat.state.messages.slice(0, visibleCount);
   const formatCallDuration = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -1808,7 +2441,7 @@ export default function App() {
       </nav></div>
       <div className="nav-group"><div className="nav-label">Studio</div><nav className="nav">
         <button className={view === 'assets' ? 'active' : ''} onClick={() => navigate('assets')}><ImagePlus size={17}/><span className="nav-text">Asset library</span><span className="nav-count">{libraryAssets.length}</span></button>
-        <button className={view === 'browser-editor' ? 'active' : ''} onClick={() => setView('browser-editor')}><Search size={17}/><span className="nav-text">Google Search</span></button>
+        <button className={view === 'browser-editor' ? 'active' : ''} onClick={() => navigate('browser-editor')}><Search size={17}/><span className="nav-text">Google Search</span></button>
          <button onClick={() => { setChoice('ai'); setModal('create'); }}><Sparkles size={17}/><span className="nav-text">AI assistant</span></button>
         <button className={view === 'billing' ? 'active' : ''} onClick={() => navigate('billing')}><Settings2 size={17}/><span className="nav-text">Plans & credits</span></button>
       </nav></div>
@@ -1910,11 +2543,11 @@ export default function App() {
               {selected.sceneBreakAfter && <div className="field scene-transition-duration"><label htmlFor="scene-transition-ms">SCENE TRANSITION · {((selected.sceneTransitionMs ?? 1_100) / 1000).toFixed(1)}s</label><input id="scene-transition-ms" aria-label="Scene transition duration" type="range" min="500" max="5000" step="100" value={selected.sceneTransitionMs ?? 1_100} onChange={event => updateSelected({ sceneTransitionMs: Number(event.target.value) })}/><small>Choose the exact point where the chat list appears. Its display duration is used in preview, WebM and GIF exports.</small></div>}
             </div>}
           </div></section>
-          <section className="preview-column"><div className="phone-stage"><div className={`phone platform-${chat.state.config.platform}${backgroundVideoActive ? ' has-background-video' : ''}`} data-screen={phoneScreen} ref={phoneRef}>{backgroundVideoActive && <><video className="phone-background-video" src={backgroundVideoSource} crossOrigin="anonymous" autoPlay muted loop playsInline preload="auto" aria-hidden="true"/><div className="phone-video-scrim"/><div className="phone-reels-rail" aria-hidden="true"><span>♡<small>10K</small></span><span>◯<small>45</small></span><span>↗<small>475</small></span><span>▱<small>1,188</small></span></div><div className="phone-reels-caption"><b>@{backgroundUsername}</b><span>{backgroundCaption}</span></div></>}<div className="phone-top"><span>5:37</span><span className="phone-status-icons">▣ ▮ ▴ ●</span></div>{phoneNotification && chat.state.config.notificationsEnabled !== false && <div className="wa-notification-banner" role="status"><b>{phoneNotificationSender || phoneConversationName}</b><span>{phoneNotification}</span></div>}{phoneScreen === 'home' ? <><div className="wa-home-head"><b>WhatsApp</b><div><button aria-label="Open camera or photo picker" title="Camera" onClick={() => imageInputRef.current?.click()}><Camera size={23}/></button><button aria-label="More options" title="More options" onClick={() => setHomeMenuOpen(value => !value)}><MoreVertical size={23}/></button></div>{homeMenuOpen && <div className="wa-home-menu"><button onClick={() => { setShowArchivedChats(true); setHomeMenuOpen(false); }}>Archived chats</button><button onClick={() => { setPhoneSearch(''); setHomeMenuOpen(false); }}>Clear search</button></div>}</div>{phoneHomeTab === 'Chats' || phoneHomeTab === 'Communities' ? <><label className="wa-search"><Search size={22}/><input aria-label="Search chats" placeholder="Ask Meta AI or Search" value={phoneSearch} onChange={event => setPhoneSearch(event.target.value)}/></label>{phoneHomeTab === 'Chats' && <button className={'wa-archived-row' + (showArchivedChats ? ' selected' : '')} onClick={() => setShowArchivedChats(value => !value)}><Archive size={22}/><b>{showArchivedChats ? 'Back to chats' : 'Archived'}</b><span>{showArchivedChats ? <ArrowLeft size={16}/> : (chatListEntries.filter(entry => entry.archived).length + (chat.state.config.currentChatArchived ? 1 : 0) || '')}</span></button>}<div className={"wa-chat-list" + (chat.state.config.chatListScrollable === false ? " no-scroll" : "")} data-chat-count={phoneChatItems.length}>{phoneChatItems.length ? phoneChatItems.map(item => <button className={'wa-chat-row' + (item.active ? ' active' : '')} key={item.id} onClick={() => {
+          <section className="preview-column"><div className="phone-stage"><DeviceViewportFrame previewSize={chat.state.config.previewSize ?? DEFAULT_MOBILE_PREVIEW_SIZE} frameInset={14}><div className={`phone platform-${chat.state.config.platform} preview-${chat.state.config.previewSize ?? DEFAULT_MOBILE_PREVIEW_SIZE}${backgroundVideoActive ? ' has-background-video' : ''}`} style={{ width: getMobilePreviewPreset(chat.state.config.previewSize).viewportWidth + 14, height: getMobilePreviewPreset(chat.state.config.previewSize).viewportHeight + 14 }} data-screen={phoneScreen} ref={phoneRef}>{backgroundVideoActive && <><video className="phone-background-video" src={backgroundVideoSource} crossOrigin="anonymous" autoPlay muted loop playsInline preload="auto" aria-hidden="true"/><div className="phone-video-scrim"/><div className="phone-reels-rail" aria-hidden="true"><span>♡<small>10K</small></span><span>◯<small>45</small></span><span>↗<small>475</small></span><span>▱<small>1,188</small></span></div><div className="phone-reels-caption"><b>@{backgroundUsername}</b><span>{backgroundCaption}</span></div></>}<div className="phone-top"><span className="phone-time">5:37</span><span className="phone-status-icons" aria-label="Mobile network, Wi-Fi and battery"><Signal size={13} strokeWidth={2.4}/><Wifi size={14} strokeWidth={2.2}/><span className="phone-battery-percent">100%</span><BatteryFull size={17} strokeWidth={2}/></span></div>{phoneNotification && chat.state.config.notificationsEnabled !== false && <div className="wa-notification-banner" role="status"><b>{phoneNotificationSender || phoneConversationName}</b><span>{phoneNotification}</span></div>}{phoneScreen === 'home' ? <><div className="wa-home-head"><b>WhatsApp</b><div><button aria-label="Open camera or photo picker" title="Camera" onClick={() => imageInputRef.current?.click()}><Camera size={23}/></button><button aria-label="More options" title="More options" onClick={() => setHomeMenuOpen(value => !value)}><MoreVertical size={23}/></button></div>{homeMenuOpen && <div className="wa-home-menu"><button onClick={() => { setShowArchivedChats(true); setHomeMenuOpen(false); }}>Archived chats</button><button onClick={() => { setPhoneSearch(''); setHomeMenuOpen(false); }}>Clear search</button></div>}</div>{phoneHomeTab === 'Chats' || phoneHomeTab === 'Communities' ? <><label className="wa-search"><Search size={22}/><input aria-label="Search chats" placeholder="Ask Meta AI or Search" value={phoneSearch} onChange={event => setPhoneSearch(event.target.value)}/></label>{phoneHomeTab === 'Chats' && <button className={'wa-archived-row' + (showArchivedChats ? ' selected' : '')} onClick={() => setShowArchivedChats(value => !value)}><Archive size={22}/><b>{showArchivedChats ? 'Back to chats' : 'Archived'}</b><span>{showArchivedChats ? <ArrowLeft size={16}/> : (chatListEntries.filter(entry => entry.archived).length + (chat.state.config.currentChatArchived ? 1 : 0) || '')}</span></button>}<div className={"wa-chat-list" + (chat.state.config.chatListScrollable === false ? " no-scroll" : "")} data-chat-count={phoneChatItems.length}>{phoneChatItems.length ? phoneChatItems.map(item => <button className={'wa-chat-row' + (item.active ? ' active' : '')} key={item.id} onClick={() => {
         setPlaying(false); setShowArchivedChats(false);
         if (item.kind === 'project') { const project = projects.find(candidate => candidate.id === item.id); if (project) openProject(project); }
         else { setActivePhoneChatId(item.id); setPhoneScreen('chat'); setVisibleCount(item.kind === 'configured' ? (chatListEntries.find(entry => entry.id === item.id)?.messages?.length ?? 0) : chat.state.messages.length); }
-      }}><span className={'wa-avatar' + (item.statusRing === 'new' ? ' status-ring' : item.statusRing === 'viewed' ? ' status-viewed' : '')} style={{ background: item.groupName ? '#e2eee7' : item.person.avatarColor }}>{/^https?:|^data:|^blob:/.test(item.avatar || '') ? <img src={item.avatar} alt="" /> : item.groupName ? <Users size={22}/> : initials(item.person.name)}</span><span className="wa-chat-copy"><b>{item.groupName || item.person.name}</b><small>{item.lastMessageSender === 'A' && <span className="wa-preview-ticks">{item.lastMessageRead ? <CheckCheck size={16}/> : <Check size={16}/>}</span>}{item.groupName ? item.participantCount + ' participants · ' : ''}{item.preview}</small></span><span className="wa-chat-meta"><small>{item.time}</small>{item.unreadCount > 0 && <i aria-label={`${item.unreadCount} unread messages`}>{item.unreadCount}</i>}</span></button>) : <div className="wa-empty-state">{showArchivedChats ? 'No archived chats yet.' : phoneHomeTab === 'Communities' ? 'Your communities and group conversations will appear here.' : 'No chats match this search.'}</div>}</div></>: phoneHomeTab === 'Updates' ? <div className="wa-status-list"><b className="wa-list-heading">Status</b><div className="wa-status-row-wrap"><button className="wa-status-row" onClick={() => myStatuses.length ? openStatus(myStatuses[0].id) : openStatusComposer()}><span className={`wa-avatar ${myStatuses.length && myStatuses[0].viewed ? 'status-viewed' : 'status-ring'}`} style={{background:personA.avatarColor}}>{initials(personA.name)}</span><span className="wa-chat-copy"><b>My status</b><small>{myStatuses.length ? `${myStatuses.length} updates · ${dateLabel(myStatuses[0].createdAt)}` : 'Tap to add a status update'}</small></span></button><button className="wa-status-add-button" aria-label="Add status update" onClick={openStatusComposer}><Plus size={14}/></button></div><b className="wa-list-heading">Recent updates</b>{otherStatuses.length ? otherStatuses.map(status => { const person = statusPerson(status); return <button key={status.id} className="wa-status-row" onClick={() => openStatus(status.id)}><span className={`wa-avatar ${status.viewed ? 'status-viewed' : 'status-ring'}`} style={{background:person.avatarColor}}>{initials(person.name)}</span><span className="wa-chat-copy"><b>{person.name}</b><small>{dateLabel(status.createdAt)} · {status.text}</small></span></button>; }) : <div className="wa-empty-state">No recent updates yet. Add a status to start the story.</div>}</div> : <div className="wa-call-list"><b className="wa-list-heading">Recent</b>{callHistory.length ? callHistory.map(call => <button key={call.id} className="wa-call-row" onClick={() => startCall(call.type)}><span className="wa-avatar" style={{background:isGroupChat ? '#e2eee7' : personB.avatarColor}}>{call.type === 'video' ? <Video size={15}/> : <Phone size={15}/>}</span><span className="wa-chat-copy"><b>{isGroupChat ? groupName : personB.name}</b><small>{call.outcome === 'missed' ? 'Missed voice call' : `${call.direction === 'outgoing' ? 'Outgoing' : 'Incoming'} ${call.type} call`} · {dateLabel(call.createdAt)}{call.outcome !== 'missed' ? ` · ${formatCallDuration(call.durationSeconds)}` : ''}</small></span>{call.type === 'video' ? <Video size={15}/> : <Phone size={15}/>}</button>) : <div className="wa-empty-state">Your simulated calls will appear here after a call ends.</div>}</div>}<div className="wa-bottom-nav"><button className={phoneHomeTab === 'Chats' ? 'active' : ''} onClick={() => {setPhoneHomeTab('Chats');setShowArchivedChats(false);}}><MessageCircle size={23}/><small>Chats</small>{chat.state.messages.filter(message => message.sender === 'B' && !message.isRead).length > 0 && <i className="wa-nav-badge">99+</i>}</button><button className={phoneHomeTab === 'Updates' ? 'active' : ''} onClick={() => setPhoneHomeTab('Updates')}><CircleDot size={23}/><small>Updates</small>{otherStatuses.some(status => !status.viewed) && <i className="wa-nav-dot"/>}</button><button className={phoneHomeTab === 'Communities' ? 'active' : ''} onClick={() => {setPhoneHomeTab('Communities');setShowArchivedChats(false);}}><Users size={23}/><small>Communities</small></button><button className={phoneHomeTab === 'Calls' ? 'active' : ''} onClick={() => setPhoneHomeTab('Calls')}><Phone size={23}/><small>Calls</small></button></div>{(phoneHomeTab === 'Chats' || phoneHomeTab === 'Communities') && <><button className="wa-ai-fab" aria-label="Open Meta AI assistant" title="Meta AI" onClick={() => {setPrompt('');setModal('ai');}}><Sparkles size={25}/></button><button className="wa-new-chat-fab" aria-label="Create new chat" title="New chat" onClick={addChatListEntry}><Plus size={28}/></button></>}</>: <><div className="chat-head"><button className="wa-back" aria-label="Back to chats" onClick={() => { setPlaying(false); setPhoneHomeTab('Chats'); setPhoneScreen('home'); }}><ArrowLeft size={18}/></button><div className="contact" style={{ background: phoneConversationIsGroup ? '#e2eee7' : personB.avatarColor }}>{phoneConversationIsGroup ? <Users size={14}/> : initials(phoneConversationName)}</div><div className="wa-contact-copy"><b>{phoneConversationName}</b><small>{typing && playing ? <i className="contact-typing">{phoneConversationIsGroup ? `${typingSenderName || personB.name} is typing...` : 'typing...'}</i> : phoneConversationIsGroup ? `${phoneConversationParticipantCount} participants` : 'online'}</small></div><div className="chat-head-actions"><button aria-label="Start video call simulation" onClick={() => startCall('video')}><Video size={15}/></button><button aria-label="Start voice call simulation" onClick={() => startCall('voice')}><Phone size={14}/></button><button type="button" aria-label="More chat options" className="chat-head-more"><MoreVertical size={16}/></button></div></div><div className="chat-body" ref={phoneMessagesRef}><div className="chat-date">TODAY</div>{phoneShownMessages.map(message => {
+      }}><span className={'wa-avatar' + (item.statusRing === 'new' ? ' status-ring' : item.statusRing === 'viewed' ? ' status-viewed' : '')} style={{ background: item.groupName ? '#e2eee7' : item.person.avatarColor }}>{/^https?:|^data:|^blob:/.test(item.avatar || '') ? <img src={item.avatar} alt="" /> : item.groupName ? <Users size={22}/> : initials(item.person.name)}</span><span className="wa-chat-copy"><b>{item.groupName || item.person.name}</b><small>{item.lastMessageSender === 'A' && <span className="wa-preview-ticks">{item.lastMessageRead ? <CheckCheck size={16}/> : <Check size={16}/>}</span>}{item.groupName ? item.participantCount + ' participants · ' : ''}{item.preview}</small></span><span className="wa-chat-meta"><small>{item.time}</small>{item.unreadCount > 0 && <i aria-label={`${item.unreadCount} unread messages`}>{item.unreadCount}</i>}</span></button>) : <div className="wa-empty-state">{showArchivedChats ? 'No archived chats yet.' : phoneHomeTab === 'Communities' ? 'Your communities and group conversations will appear here.' : 'No chats match this search.'}</div>}</div></>: phoneHomeTab === 'Updates' ? <div className="wa-status-list"><b className="wa-list-heading">Status</b><div className="wa-status-row-wrap"><button className="wa-status-row" onClick={() => myStatuses.length ? openStatus(myStatuses[0].id) : openStatusComposer()}><span className={`wa-avatar ${myStatuses.length && myStatuses[0].viewed ? 'status-viewed' : 'status-ring'}`} style={{background:personA.avatarColor}}>{initials(personA.name)}</span><span className="wa-chat-copy"><b>My status</b><small>{myStatuses.length ? `${myStatuses.length} updates · ${dateLabel(myStatuses[0].createdAt)}` : 'Tap to add a status update'}</small></span></button><button className="wa-status-add-button" aria-label="Add status update" onClick={openStatusComposer}><Plus size={14}/></button></div><b className="wa-list-heading">Recent updates</b>{otherStatuses.length ? otherStatuses.map(status => { const person = statusPerson(status); return <button key={status.id} className="wa-status-row" onClick={() => openStatus(status.id)}><span className={`wa-avatar ${status.viewed ? 'status-viewed' : 'status-ring'}`} style={{background:person.avatarColor}}>{initials(person.name)}</span><span className="wa-chat-copy"><b>{person.name}</b><small>{dateLabel(status.createdAt)} · {status.text}</small></span></button>; }) : <div className="wa-empty-state">No recent updates yet. Add a status to start the story.</div>}</div> : <div className="wa-call-list"><b className="wa-list-heading">Recent</b>{callHistory.length ? callHistory.map(call => <button key={call.id} className="wa-call-row" onClick={() => startCall(call.type)}><span className="wa-avatar" style={{background:isGroupChat ? '#e2eee7' : personB.avatarColor}}>{call.type === 'video' ? <Video size={15}/> : <Phone size={15}/>}</span><span className="wa-chat-copy"><b>{isGroupChat ? groupName : personB.name}</b><small>{call.outcome === 'missed' ? 'Missed voice call' : `${call.direction === 'outgoing' ? 'Outgoing' : 'Incoming'} ${call.type} call`} · {dateLabel(call.createdAt)}{call.outcome !== 'missed' ? ` · ${formatCallDuration(call.durationSeconds)}` : ''}</small></span>{call.type === 'video' ? <Video size={15}/> : <Phone size={15}/>}</button>) : <div className="wa-empty-state">Your simulated calls will appear here after a call ends.</div>}</div>}<div className="wa-bottom-nav"><button className={phoneHomeTab === 'Chats' ? 'active' : ''} onClick={() => {setPhoneHomeTab('Chats');setShowArchivedChats(false);}}><MessageCircle size={23}/><small>Chats</small>{chat.state.messages.filter(message => message.sender === 'B' && !message.isRead).length > 0 && <i className="wa-nav-badge">99+</i>}</button><button className={phoneHomeTab === 'Updates' ? 'active' : ''} onClick={() => setPhoneHomeTab('Updates')}><CircleDot size={23}/><small>Updates</small>{otherStatuses.some(status => !status.viewed) && <i className="wa-nav-dot"/>}</button><button className={phoneHomeTab === 'Communities' ? 'active' : ''} onClick={() => {setPhoneHomeTab('Communities');setShowArchivedChats(false);}}><Users size={23}/><small>Communities</small></button><button className={phoneHomeTab === 'Calls' ? 'active' : ''} onClick={() => setPhoneHomeTab('Calls')}><Phone size={23}/><small>Calls</small></button></div>{(phoneHomeTab === 'Chats' || phoneHomeTab === 'Communities') && <><button className="wa-ai-fab" aria-label="Open Meta AI assistant" title="Meta AI" onClick={() => {setPrompt('');setModal('ai');}}><Sparkles size={25}/></button><button className="wa-new-chat-fab" aria-label="Create new chat" title="New chat" onClick={addChatListEntry}><Plus size={28}/></button></>}</>: <><div className="chat-head"><button className="wa-back" aria-label="Back to chats" onClick={() => { setPlaying(false); setPhoneHomeTab('Chats'); setPhoneScreen('home'); }}><ArrowLeft size={18}/></button><div className="contact" style={{ background: phoneConversationIsGroup ? '#e2eee7' : personB.avatarColor }}>{phoneConversationIsGroup ? <Users size={14}/> : initials(phoneConversationName)}</div><div className="wa-contact-copy"><b>{phoneConversationName}</b><small>{typing && (playing || exporting) ? <i className="contact-typing">{phoneConversationIsGroup ? `${typingSenderName || personB.name} is typing...` : 'typing...'}</i> : phoneConversationIsGroup ? `${phoneConversationParticipantCount} participants` : 'online'}</small></div><div className="chat-head-actions"><button aria-label="Start video call simulation" onClick={() => startCall('video')}><Video size={15}/></button><button aria-label="Start voice call simulation" onClick={() => startCall('voice')}><Phone size={14}/></button><button type="button" aria-label="More chat options" className="chat-head-more"><MoreVertical size={16}/></button></div></div><div className="chat-body" ref={phoneMessagesRef}><div className="chat-date">TODAY</div>{phoneShownMessages.map(message => {
                 const imageSource = message.imageUrl ? (message.imageUrl.startsWith('users/') ? assetUrls[message.imageUrl] : message.imageUrl) : undefined;
                 const videoSource = message.videoUrl ? (message.videoUrl.startsWith('users/') ? assetUrls[message.videoUrl] : message.videoUrl) : undefined;
                 const audioSource = message.audioUrl ? (message.audioUrl.startsWith('users/') ? assetUrls[message.audioUrl] : message.audioUrl) : undefined;
@@ -1939,9 +2572,9 @@ export default function App() {
                     {message.reaction && <button type="button" className="remove-reaction" aria-label="Remove reaction" onClick={() => updatePhoneMessageReaction(message.id)}>×</button>}
                   </div>}
                   <Suspense fallback={null}><LazyReactionPlayback reaction={message.reaction} stage={reactionStage} showStatic={showStaticReaction}/></Suspense>
-                  {message.eventType !== 'call' && <small>{!message.audioUrl && <>{message.duration ? message.duration + 's · ' : ''}{message.timestamp} {message.sender === 'A' ? (message.isRead ? <CheckCheck size={9}/> : <Check size={9}/>) : null}</>}</small>}
+                  {message.eventType !== 'call' && <small>{!message.audioUrl && <>{message.duration ? message.duration + 's · ' : ''}{message.timestamp} {message.sender === 'A' ? <span className={`wa-message-status ${message.isRead ? 'read' : 'sent'}`} aria-label={message.isRead ? 'Read' : 'Sent'}>{message.isRead ? <CheckCheck size={11} strokeWidth={2.4}/> : <Check size={11} strokeWidth={2.4}/>}</span> : null}</>}</small>}
                 </div>;
-              })}{typing && playing && <div className="chat-bubble theirs typing-indicator" aria-label={isGroupChat ? `${typingSenderName || personB.name} is typing` : 'Contact is typing'}><i/><i/><i/></div>}{!phoneConversationMessages.length && <div className="phone-empty">This conversation is empty. Add messages in Story settings.</div>}</div><div className="chat-input"><div className="chat-composer-pill"><button className="composer-emoji" aria-label="Open emoji and sticker picker" title="Emoji and stickers" onClick={() => setEmojiMenuOpen(value => !value)}><Smile size={17}/></button><span className={outgoingDraft ? 'composer-typing' : ''}>{outgoingDraft || 'Message'}{outgoingDraft && <i className="composer-caret"/>}</span><button aria-label="Open attachments" title="Open attachments" onClick={() => setAttachmentMenuOpen(value => !value)} disabled={uploadBusy}><Paperclip size={17}/></button><button aria-label="Open camera or image picker" title="Add a photo" onClick={() => { setAttachmentMenuOpen(false); imageInputRef.current?.click(); }} disabled={uploadBusy}><Camera size={18}/></button></div>{outgoingDraft ? <button className={sendPulse ? 'composer-send send-pulse' : 'composer-send'} aria-label="Send message" title="Send message"><Send size={15}/></button> : <Suspense fallback={<button className="composer-send" aria-label="Voice note" disabled><Mic size={15}/></button>}><LazyVoiceRecorderControl disabled={uploadBusy} onSend={sendPhoneVoiceNote}/></Suspense>}</div>{emojiMenuOpen && <div className="wa-emoji-menu" role="dialog" aria-label="Emoji and sticker picker">{['😀','😂','🥰','👍','❤️','🙏','🎉','🔥'].map(emoji => <button key={emoji} onClick={() => { setOutgoingDraft(value => value + emoji); setEmojiMenuOpen(false); }}>{emoji}</button>)}</div>}{attachmentMenuOpen && <div className="wa-attachment-menu" role="dialog" aria-label="Choose an attachment"><button onClick={() => { setAttachmentMenuOpen(false); imageInputRef.current?.click(); }}><ImagePlus size={17}/><span>Photos</span></button><button onClick={() => { setAttachmentMenuOpen(false); videoInputRef.current?.click(); }}><Video size={17}/><span>Videos</span></button><button onClick={() => { setAttachmentMenuOpen(false); chooseFileAttachment(); }}><FileText size={17}/><span>Document (PDF)</span></button></div>}</>}{callScreen && <div className="wa-call-overlay" role="dialog" aria-label={callScreen === 'video' ? 'Video call simulation' : 'Voice call simulation'}><div className="wa-call-avatar" style={{background:phoneConversationIsGroup ? '#e2eee7' : personB.avatarColor,color:phoneConversationIsGroup ? '#315441' : undefined}}>{phoneConversationIsGroup ? <Users size={26}/> : initials(phoneConversationName)}</div><b>{phoneConversationName}</b><span>{phoneConversationIsGroup ? phoneConversationParticipantCount + ' participants · ' : ''}{playbackCallMessageId ? (() => { const callMessage = chat.state.messages.find(message => message.id === playbackCallMessageId); const mode = callMessage?.callDisplayMode ?? 'calling'; return mode === 'duration' ? formatCallDuration(callElapsedSeconds) : callMessage?.sender !== 'A' || callMessage?.senderId ? 'Incoming call…' : mode === 'ringing' ? 'Ringing…' : 'Calling…'; })() : callScreen === 'video' ? 'Video calling…' : 'Calling…'}</span><div className="wa-call-actions">{callScreen === 'video' && <button aria-label={callCameraEnabled ? 'Turn camera off' : 'Turn camera on'} onClick={() => setCallCameraEnabled(value => !value)}><Video size={18}/></button>}<button aria-label={callMuted ? 'Unmute microphone' : 'Mute microphone'} onClick={() => setCallMuted(value => !value)}><Mic size={18}/></button><button className="wa-call-end" aria-label="End call simulation" onClick={playbackCallMessageId ? () => { setCallScreen(null); setPlaybackCallMessageId(null); setVisibleCount(c=>c+1); } : endCall}><Phone size={18}/></button></div></div>}</div></div>
+              })}{typing && (playing || exporting) && <div className="chat-bubble theirs typing-indicator" aria-label={isGroupChat ? `${typingSenderName || personB.name} is typing` : 'Contact is typing'}><i/><i/><i/></div>}{!phoneConversationMessages.length && <div className="phone-empty">This conversation is empty. Add messages in Story settings.</div>}</div><div className="chat-input"><div className="chat-composer-pill"><button className="composer-emoji" aria-label="Open emoji and sticker picker" title="Emoji and stickers" onClick={() => setEmojiMenuOpen(value => !value)}><Smile size={17}/></button><span className={outgoingDraft ? 'composer-typing' : ''}>{outgoingDraft || 'Message'}{outgoingDraft && <i className="composer-caret"/>}</span><button aria-label="Open attachments" title="Open attachments" onClick={() => setAttachmentMenuOpen(value => !value)} disabled={uploadBusy}><Paperclip size={17}/></button><button aria-label="Open camera or image picker" title="Add a photo" onClick={() => { setAttachmentMenuOpen(false); imageInputRef.current?.click(); }} disabled={uploadBusy}><Camera size={18}/></button></div>{outgoingDraft ? <button className={sendPulse ? 'composer-send send-pulse' : 'composer-send'} aria-label="Send message" title="Send message"><Send size={15}/></button> : <Suspense fallback={<button className="composer-send" aria-label="Voice note" disabled><Mic size={15}/></button>}><LazyVoiceRecorderControl disabled={uploadBusy} onSend={sendPhoneVoiceNote}/></Suspense>}</div>{emojiMenuOpen && <div className="wa-emoji-menu" role="dialog" aria-label="Emoji and sticker picker">{['😀','😂','🥰','👍','❤️','🙏','🎉','🔥'].map(emoji => <button key={emoji} onClick={() => { setOutgoingDraft(value => value + emoji); setEmojiMenuOpen(false); }}>{emoji}</button>)}</div>}{attachmentMenuOpen && <div className="wa-attachment-menu" role="dialog" aria-label="Choose an attachment"><button onClick={() => { setAttachmentMenuOpen(false); imageInputRef.current?.click(); }}><ImagePlus size={17}/><span>Photos</span></button><button onClick={() => { setAttachmentMenuOpen(false); videoInputRef.current?.click(); }}><Video size={17}/><span>Videos</span></button><button onClick={() => { setAttachmentMenuOpen(false); chooseFileAttachment(); }}><FileText size={17}/><span>Document (PDF)</span></button></div>}</>}{callScreen && <div className="wa-call-overlay" role="dialog" aria-label={callScreen === 'video' ? 'Video call simulation' : 'Voice call simulation'}><div className="wa-call-avatar" style={{background:phoneConversationIsGroup ? '#e2eee7' : personB.avatarColor,color:phoneConversationIsGroup ? '#315441' : undefined}}>{phoneConversationIsGroup ? <Users size={26}/> : initials(phoneConversationName)}</div><b>{phoneConversationName}</b><span>{phoneConversationIsGroup ? phoneConversationParticipantCount + ' participants · ' : ''}{playbackCallMessageId ? (() => { const callMessage = chat.state.messages.find(message => message.id === playbackCallMessageId); const mode = callMessage?.callDisplayMode ?? 'calling'; return mode === 'duration' ? formatCallDuration(callElapsedSeconds) : callMessage?.sender !== 'A' || callMessage?.senderId ? 'Incoming call…' : mode === 'ringing' ? 'Ringing…' : 'Calling…'; })() : callScreen === 'video' ? 'Video calling…' : 'Calling…'}</span><div className="wa-call-actions">{callScreen === 'video' && <button aria-label={callCameraEnabled ? 'Turn camera off' : 'Turn camera on'} onClick={() => setCallCameraEnabled(value => !value)}><Video size={18}/></button>}<button aria-label={callMuted ? 'Unmute microphone' : 'Mute microphone'} onClick={() => setCallMuted(value => !value)}><Mic size={18}/></button><button className="wa-call-end" aria-label="End call simulation" onClick={playbackCallMessageId ? () => { setCallScreen(null); setPlaybackCallMessageId(null); setVisibleCount(c=>c+1); } : endCall}><Phone size={18}/></button></div></div>}</div></DeviceViewportFrame></div>
             <div className="preview-controls"><button onClick={() => { setPlaying(false); setCallScreen(null); setPlaybackCallMessageId(null); setCallElapsedSeconds(0); setPhoneScreen('chat'); setVisibleCount(0); setReactionPlayback(null); setCompletedReactionIds(new Set()); setCompletedSceneTransitions([]); setSceneTransitionFor(null); notify('Preview restarted'); }}><RotateCcw size={13}/> Restart</button><button className="play" onClick={() => { if (!playing) { unlockVoiceNoteAudio(); if (visibleCount >= chat.state.messages.length) { setVisibleCount(0); setReactionPlayback(null); setCompletedReactionIds(new Set()); setCompletedSceneTransitions([]); setPhoneScreen('chat'); } else setPhoneScreen('chat'); setPhoneReactionTarget(null); setPlaying(true); } else setPlaying(false); }}>{playing ? <Pause size={13}/> : <Play size={13}/>} {playing ? 'Pause' : 'Preview'}</button><button onClick={() => setSpeed(current => current === 1 ? 1.5 : current === 1.5 ? 2 : 1)}>{speed}×</button><button onClick={() => { setPlaying(false); if (phoneScreen === 'chat') { setPhoneHomeTab('Chats'); setPhoneScreen('home'); } else setPhoneScreen('chat'); }}>{phoneScreen === 'chat' ? 'Chats' : 'Open chat'}</button></div>
           </section>
           <section className="panel right-panel" hidden={editorTab === 'messages'}><div className="panel-head"><div><b>{editorTab === 'people' ? 'People' : editorTab === 'chat-list' ? 'Chat list' : editorTab === 'media' ? 'Media & style' : 'Export settings'}</b><small>{editorTab === 'people' ? 'Manage participants and conversation behaviour' : editorTab === 'chat-list' ? 'Configure the WhatsApp home screen' : editorTab === 'media' ? 'Manage attachments and visual appearance' : 'Choose your export format and canvas'}</small></div><div className="editor-tab-header-actions"><Settings2 size={16}/><button type="button" className="editor-tab-close" aria-label="Close editor tab" onClick={() => setMobileEditorTabOpen(false)}><X size={18}/></button></div></div><div className="panel-content">
@@ -2007,20 +2640,21 @@ export default function App() {
               <div className="field"><label htmlFor="background-video-caption">VIDEO CAPTION</label><textarea id="background-video-caption" rows={2} maxLength={160} value={chat.state.config.backgroundVideoCaption ?? ''} onChange={event => chat.updateConfig({ backgroundVideoCaption: event.target.value })} placeholder="Use the latest conversation message when empty"/></div>
             </div>
             <div className="style-select-block"><div className="section-head compact"><h2>Messaging style</h2><span>Preview skin</span></div><select aria-label="Messaging style" value={chat.state.config.platform} onChange={event => chat.updateConfig({ platform: event.target.value as ChatState['config']['platform'] })}><option value="whatsapp">WhatsApp</option><option value="instagram">Instagram DM</option><option value="imessage">iMessage</option></select><p>The selected style is reflected in your live preview and exports.</p></div>
+            <div className="style-select-block"><div className="section-head compact"><h2>Phone preview size</h2><span>Layout width</span></div><select aria-label="Mobile preview size" value={chat.state.config.previewSize ?? DEFAULT_MOBILE_PREVIEW_SIZE} onChange={event => chat.updateConfig({ previewSize: event.target.value as ChatState['config']['previewSize'] })}>{MOBILE_PREVIEW_PRESETS.map(size => <option key={size.id} value={size.id}>{size.label} · {size.viewportWidth} × {size.viewportHeight}</option>)}</select><p>{getMobilePreviewPreset(chat.state.config.previewSize).description}. {getMobilePreviewPreset(chat.state.config.previewSize).viewportWidth} × {getMobilePreviewPreset(chat.state.config.previewSize).viewportHeight} CSS px.</p><small>This changes the simulated app's responsive layout, not the final export canvas dimensions.</small></div>
             <div><div className="section-head compact"><h2>Add content</h2></div><div className="tool-grid"><button className="tool" onClick={() => { if (!selected) notify('Select a message first.'); else if (!firebaseSession) { setAuthError('Sign in to upload images to your private R2 media library.'); setAuthOpen(true); } else imageInputRef.current?.click(); }} disabled={uploadBusy}><ImagePlus/><b>{uploadBusy ? 'Uploading…' : 'Image'}</b><small>Private R2 media</small></button><button className="tool" onClick={() => { if (!selected) notify('Select a message first.'); else videoInputRef.current?.click(); }} disabled={uploadBusy}><Video/><b>Video</b><small>Attach a phone video</small></button><button className="tool" onClick={() => { if (!selected) notify('Select a message first.'); else audioInputRef.current?.click(); }} disabled={uploadBusy}><Mic/><b>Audio</b><small>Upload a voice note</small></button><button className={recording ? 'tool recording' : 'tool'} onClick={() => recording ? stopVoiceRecording() : void startVoiceRecording()} disabled={uploadBusy}><Mic/><b>{recording ? 'Stop recording' : uploadBusy ? 'Saving media…' : 'Voice note'}</b><small>{recording ? 'Tap to stop and upload' : 'Record an audio message'}</small></button><button className="tool" onClick={chooseFileAttachment} disabled={uploadBusy}><FileText/><b>{uploadBusy ? 'Uploading…' : 'PDF attachment'}</b><small>Private R2 file</small></button></div></div>
             </div>
             <div className="editor-tab-section" hidden={editorTab !== 'export'}>
-<div><div className="section-head compact"><h2>Export settings</h2></div><div className="project-backup"><div className="section-head compact"><h2>Project backup</h2></div><p>Download a JSON copy of this project to keep or import later.</p><button className="btn export-button" onClick={downloadJson}><Download size={14}/> Save project copy (JSON)</button></div><div className="field"><label htmlFor="canvas-ratio">CANVAS RATIO</label><select id="canvas-ratio" value={canvasRatio} onChange={event => setCanvasRatio(event.target.value as CanvasRatio)}><option value="9:16">9:16 · Vertical · 1080 × 1920</option><option value="1:1">1:1 · Square · 1080 × 1080</option><option value="16:9">16:9 · Landscape · 1920 × 1080</option></select><small>Exports keep the full phone preview visible without cropping.</small></div><div className="export-actions"><button className="btn primary export-button" onClick={() => void exportPng()} disabled={webmBusy || pngBusy || gifBusy || uploadBusy || backgroundVideoLoading}>{pngBusy ? 'Rendering PNG…' : <><FileImage size={14}/> Export PNG</>}</button><button className="btn export-button" onClick={() => void exportWebm()} disabled={webmBusy || uploadBusy || pngBusy || gifBusy || backgroundVideoLoading}>{webmBusy ? 'Rendering ' + webmProgress + '%' : <><Film size={14}/> Export WebM</>}</button><button className="btn export-button" onClick={() => void exportGif()} disabled={webmBusy || uploadBusy || pngBusy || gifBusy || backgroundVideoLoading}>{gifBusy ? 'Rendering GIF ' + gifProgress + '%' : <><ImagePlus size={14}/> Export GIF</>}</button></div>{(webmBusy || gifBusy) && <div className="export-progress" role="progressbar" aria-label={webmBusy ? 'WebM export progress' : 'GIF export progress'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={webmBusy ? webmProgress : gifProgress}><span style={{ width: (webmBusy ? webmProgress : gifProgress) + '%' }}/></div>}{webmUrl && <div className="video-export-result"><video src={webmUrl} controls aria-label="WebM export preview"/><a className="btn" href={webmUrl} download={(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.webm'}><Download size={13}/> Download WebM</a></div>}{gifUrl && <div className="gif-export-result"><img src={gifUrl} alt="Animated conversation GIF"/><a className="btn" href={gifUrl} download={(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.gif'}><Download size={13}/> Download GIF</a></div>}<div className="hint">This project is a fictional simulation. Keep the simulation context clear when sharing. WebM exports include voice-note audio; animated GIFs are silent.</div></div></div>
+<div className="whatsapp-export-settings"><div className="section-head compact"><h2>Export settings</h2></div><div className="project-backup"><div className="section-head compact"><h2>Project backup</h2></div><p>Download a JSON copy of this project to keep or import later.</p><button className="btn export-button" onClick={downloadJson}><Download size={14}/> Save project copy (JSON)</button></div><ExportCompositionControls ratio={exportSettings.ratio} onRatioChange={ratio => updateExportSettings({ ratio })} settings={exportSettings.composition} onSettingsChange={updateExportComposition} resolution={exportSettings.resolution} onResolutionChange={resolution => updateExportSettings({ resolution })} imageFormat={exportSettings.imageFormat} onImageFormatChange={imageFormat => updateExportSettings({ imageFormat })} jpegQuality={exportSettings.jpegQuality} onJpegQualityChange={jpegQuality => updateExportSettings({ jpegQuality })} videoBitrateMbps={exportSettings.videoBitrateMbps} onVideoBitrateChange={videoBitrateMbps => updateExportSettings({ videoBitrateMbps })} advertAsset={advertAssetPreview} onAdvertAssetChange={file => void handleAdvertAssetChange(file)} advertUploadBusy={advertUploadBusy} advertAssetStatus={active?.exportSettings.advertAsset?.storage.type === 'cloud' ? 'Saved to private cloud media' : active?.exportSettings.advertAsset?.storage.type === 'local' ? 'Saved on this device' : undefined}/><div className="export-actions"><button className="btn primary export-button" onClick={() => void exportPng()} disabled={webmBusy || mp4Busy || pngBusy || gifBusy || uploadBusy || advertUploadBusy || backgroundVideoLoading}>{pngBusy ? 'Rendering image…' : <><FileImage size={14}/> Export {exportSettings.imageFormat.toUpperCase()}</>}</button><button className="btn export-button" onClick={() => void exportVideo('mp4')} disabled={webmBusy || mp4Busy || uploadBusy || advertUploadBusy || pngBusy || gifBusy || backgroundVideoLoading} title="Export H.264/AAC MP4">{mp4Busy ? (webmProgress >= 100 ? 'Converting MP4…' : 'Rendering MP4 ' + webmProgress + '%') : <><Film size={14}/> Export MP4</>}</button><button className="btn export-button" onClick={() => void exportVideo('webm')} disabled={webmBusy || mp4Busy || uploadBusy || advertUploadBusy || pngBusy || gifBusy || backgroundVideoLoading}>{webmBusy ? 'Rendering WebM ' + webmProgress + '%' : <><Film size={14}/> Export WebM</>}</button><button className="btn export-button" onClick={() => void exportGif()} disabled={webmBusy || mp4Busy || uploadBusy || advertUploadBusy || pngBusy || gifBusy || backgroundVideoLoading}>{gifBusy ? 'Rendering GIF ' + gifProgress + '%' : <><ImagePlus size={14}/> Export GIF</>}</button></div>{(webmBusy || mp4Busy || gifBusy) && <div className="export-progress" role="progressbar" aria-label={mp4Busy ? 'MP4 export progress' : webmBusy ? 'WebM export progress' : 'GIF export progress'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={(webmBusy || mp4Busy) ? webmProgress : gifProgress}><span style={{ width: ((webmBusy || mp4Busy) ? webmProgress : gifProgress) + '%' }}/></div>}{mp4Url && <div className="video-export-result"><video src={mp4Url} controls aria-label="MP4 export preview"/><a className="btn" href={mp4Url} download={(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + exportSettings.resolution + '.mp4'}><Download size={13}/> Download MP4</a></div>}{webmUrl && <div className="video-export-result"><video src={webmUrl} controls aria-label="WebM export preview"/><a className="btn" href={webmUrl} download={(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + exportSettings.resolution + '.webm'}><Download size={13}/> Download WebM</a></div>}{gifUrl && <div className="gif-export-result"><img src={gifUrl} alt="Animated conversation GIF"/><a className="btn" href={gifUrl} download={(active?.title ?? 'conversation').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.gif'}><Download size={13}/> Download GIF</a></div>}<div className="hint">This project is a fictional simulation. Keep the simulation context clear when sharing. MP4 uses H.264 video and AAC audio. Sign-in is required for server conversion; WebM source files are limited to 200 MB and conversions are rate-limited. WebM remains available as an alternative; animated GIFs are silent.</div></div></div>
           </div></section>
         </div>
       </div>}
       <footer className="app-footer"><span>© {new Date().getFullYear()} Conversation Studio</span></footer>
     </main>
     <input ref={importRef} type="file" accept="application/json,.json" hidden onChange={event => importProject(event.target.files?.[0])}/>
-    <input ref={imageInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={event => { void uploadSelectedImage(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
-     <input ref={messageImageInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={event => { void replaceSelectedImage(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
-    <input ref={videoInputRef} type="file" accept="video/mp4,video/webm,video/quicktime" hidden onChange={event => { void uploadSelectedVideo(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
-    <input ref={backgroundVideoInputRef} type="file" accept="video/mp4,video/webm,video/quicktime" hidden onChange={event => { void uploadSelectedBackgroundVideo(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
+    <input ref={imageInputRef} type="file" aria-label="Attach image to conversation" accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml,.svg" hidden onChange={event => { void uploadSelectedImage(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
+     <input ref={messageImageInputRef} type="file" aria-label="Replace selected message image" accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml,.svg" hidden onChange={event => { void replaceSelectedImage(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
+    <input ref={videoInputRef} type="file" aria-label="Attach video to selected message" accept="video/mp4,video/webm,video/quicktime" hidden onChange={event => { void uploadSelectedVideo(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
+    <input ref={backgroundVideoInputRef} type="file" aria-label="Choose background video" accept="video/mp4,video/webm,video/quicktime" hidden onChange={event => { void uploadSelectedBackgroundVideo(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
     <input ref={audioInputRef} type="file" accept="audio/webm,audio/ogg,audio/mp4,audio/mpeg,audio/wav,audio/aac" hidden onChange={event => { void uploadSelectedAudio(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
     <input ref={fileInputRef} type="file" accept="application/pdf,.pdf" hidden onChange={event => { void uploadSelectedFile(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
     {modal && createPortal(<div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setModal(null); }}><div className="modal" role="dialog" aria-modal="true" aria-labelledby={modal === 'create' ? 'create-dialog-title' : modal === 'status' ? 'status-dialog-title' : 'ai-dialog-title'}><button className="modal-close" aria-label="Close dialog" onClick={() => setModal(null)}><X size={17}/></button>{modal === 'create' ? <><div className="eyebrow">New project</div><h2 id="create-dialog-title">How do you want to begin?</h2><p>Choose a starting point. You can change every detail later.</p><div className="choice-grid">{([['blank','✳','Start from scratch','A clean canvas for your idea.'],['browser','🌐','Google Search simulation','Create an interactive Chrome browsing experience.'],['ai','✧','Generate with AI','Describe a scene and get a first draft.'],['template','▦','Choose a template','Use a story structure that works.'],['import','⇧','Import a project','Continue from a saved JSON file.']] as const).map(([value, icon, heading, description]) => <button key={value} className={`choice ${choice === value ? 'active' : ''}`} onClick={() => setChoice(value)}><span>{icon}</span><b>{heading}</b><small>{description}</small></button>)}</div>{choice === 'template' && <div className="field" style={{ marginTop: 15 }}><label htmlFor="starter-template">STARTER TEMPLATE</label><select id="starter-template" value={templateKey} onChange={event => setTemplateKey(event.target.value)}>{Object.keys(TEMPLATES).map(name => <option key={name} value={name}>{name}</option>)}</select><small style={{ display: 'block', marginTop: 6, color: 'var(--muted)' }}>Your own editable copy will be created with fresh message IDs.</small></div>}<div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" onClick={startCreate}>Continue <ArrowUp size={14}/></button></div></> : modal === 'status' ? <><div className="eyebrow">WhatsApp status</div><h2 id="status-dialog-title">Create a status update</h2><p>Write a short update and choose which participant shares it.</p><div className="field"><label htmlFor="status-sender">STATUS PARTICIPANT</label><select id="status-sender" aria-label="Status participant" value={statusSender} onChange={event => setStatusSender(event.target.value)}><option value="A">{personA.name}</option><option value="B">{personB.name}</option>{groupMembers.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></div><div className="field"><label htmlFor="status-text">STATUS TEXT</label><textarea id="status-text" rows={4} maxLength={500} value={statusDraft} onChange={event => setStatusDraft(event.target.value)} placeholder="Share a moment, thought or update…"/></div><div className="status-color-picker"><span>BACKGROUND</span>{['#075e54','#4f46e5','#b45309','#7c2d12','#1f2937'].map(color => <button key={color} type="button" aria-label={'Status background ' + color} aria-pressed={statusColor === color} style={{background:color}} onClick={() => setStatusColor(color)}/>)}</div><div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" disabled={!statusDraft.trim()} onClick={saveStatus}>Save status <Check size={14}/></button></div></> : <><div className="eyebrow">AI story assistant</div><h2 id="ai-dialog-title">What's the conversation about?</h2><p>Describe the scene, the people involved, and the feeling you want to create.</p><div className="field"><label htmlFor="ai-prompt">YOUR IDEA</label><textarea id="ai-prompt" rows={5} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Two friends discover that one of them has been accepted into their dream university..."/></div><div className="hint">{firebaseSession ? 'AI generation runs on the secure server. Your prompt is validated before a draft enters the editor.' : 'Sign in to use AI generation. Your Gemini API key stays on the server and is never sent to the browser.'}</div><div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" disabled={aiBusy || prompt.trim().length < 10} onClick={() => void generateAiDraft()}>{aiBusy ? 'Generating…' : 'Generate draft'} <Sparkles size={14}/></button></div></>}</div></div>, document.body)}

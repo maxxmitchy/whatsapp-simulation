@@ -150,3 +150,18 @@ Run #291 passed the complete configured gate on commit `04e18e5`, including the 
 - All programme development lands directly on `main` in focused commits.
 
 Deployment steps: see `docs/DEPLOYMENT.md`.
+
+
+## MP4 video exports
+
+Production Docker images install FFmpeg automatically. Local development environments must also have the `ffmpeg` executable available on `PATH` (or set `FFMPEG_PATH`).
+
+On Ubuntu / WSL:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y ffmpeg
+ffmpeg -version
+```
+
+Conversation MP4 exports are rendered as WebM in the browser and converted by the authenticated server to H.264 video with AAC audio. The conversion endpoint accepts WebM inputs up to 200 MB and limits each account to three conversions per ten-minute window. WebM downloads remain available without server-side conversion.

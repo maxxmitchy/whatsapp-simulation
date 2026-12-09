@@ -96,7 +96,7 @@ Reuse shared infrastructure for PNG, WebM, GIF and JSON. Support 9:16 mobile, 1:
 
 ### Phase 3 — Search Experience
 - [ ] Search homepage and light/dark themes.
-- [ ] Typing animation and autocomplete.
+- [x] Dedicated Live Search Autocomplete scene; typing in Search History creates/updates it automatically and carries matching suggestions forward.
 - [ ] Submission and loading transition.
 - [ ] Results page and category navigation.
 - [ ] AI Overview and organic results.
@@ -150,7 +150,7 @@ Reuse shared infrastructure for PNG, WebM, GIF and JSON. Support 9:16 mobile, 1:
 
 - The existing project model is conversation-shaped, so the browser domain is intentionally isolated.
 - Browser Studio retains its dedicated local browser-project store and synchronizes through `users/{uid}/browserProjects/{projectId}` when an existing Firebase session is available. Cloud documents use a separate `projectType: browser` payload validated with `BrowserProjectSchema`; they are not written into the conversation `projects` collection. Local and cloud copies are reconciled by `updatedAt`, with local data winning only when newer. Firestore rules enforce owner-only access. The unified dashboard lists browser projects separately, opens the selected project directly, and supports account-scoped cloud loading and deletion. The authenticated Firebase emulator suite passed in CI.
-- The New Tab editor now supports an editable address/search input, Lens affordance, creator-managed shortcuts (including ordering and optional icon URLs), and editable Discover cards. Search submission creates a results scene. AI Mode opens the search-home scene. Incognito opens a dedicated, schema-validated privacy scene and can be launched from the New Tab or Chrome menu. Some Chrome menu actions and tab controls remain placeholders.
+- The Search History input now creates or updates a dedicated Live Search Autocomplete scene as the user types, carries the query into that scene, and filters creator-defined suggestions live. The New Tab editor now supports an editable address/search input, Lens affordance, creator-managed shortcuts (including ordering and optional icon URLs), and editable Discover cards. Search submission creates a results scene. AI Mode opens the search-home scene. Incognito opens a dedicated, schema-validated privacy scene and can be launched from the New Tab or Chrome menu. Some Chrome menu actions and tab controls remain placeholders.
 - Latest verified implementation commit: `213a4d3` (CI run #887).
 - The first full CI run with the browser feature passed as run #844 on commit `62edd6d`.
 - Initial preview supports a Chrome-style New Tab, a search-home scene, a results scene with editable AI Overview and first organic result, and an overflow menu. Several menu actions are placeholders for Phase 2.

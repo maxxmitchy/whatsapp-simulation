@@ -1,3 +1,4 @@
+import { apiUrl } from './apiUrl';
 import { getFreshIdToken } from './firebaseRest';
 import type { FirebaseSession } from './firebaseRest';
 
@@ -9,7 +10,7 @@ type UploadIntent = {
 
 async function apiRequest<T>(path: string, session: FirebaseSession, init: RequestInit = {}): Promise<T> {
   const token = await getFreshIdToken(session);
-  const response = await fetch(path, {
+  const response = await fetch(apiUrl(path), {
     ...init,
     headers: {
       Authorization: 'Bearer ' + token,
@@ -25,7 +26,7 @@ async function apiRequest<T>(path: string, session: FirebaseSession, init: Reque
 export async function uploadMediaToR2(file: File, session: FirebaseSession): Promise<string> {
   const mimeType = file.type.split(';')[0].trim();
   const allowedTypes = [
-    'image/jpeg', 'image/png', 'image/webp', 'image/gif',
+    'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml',
     'audio/webm', 'audio/ogg', 'audio/wav', 'audio/mpeg', 'audio/mp4',
     'video/mp4', 'video/webm', 'video/quicktime', 'application/pdf',
   ];
@@ -58,4 +59,11 @@ export async function getR2DownloadUrl(objectKey: string, session: FirebaseSessi
   const query = new URLSearchParams({ key: objectKey });
   const result = await apiRequest<{ downloadUrl: string }>('/api/assets/download-url?' + query.toString(), session);
   return result.downloadUrl;
+}
+
+export async function reconcileR2ProjectAssets(projectId: string, objectKeys: string[], session: FirebaseSession): Promise<void> {
+  await apiRequest('/api/assets/reconcile', session, {
+    method: 'POST',
+    body: JSON.stringify({ projectId, objectKeys: [...new Set(objectKeys)], mode: 'finalize' }),
+  });
 }

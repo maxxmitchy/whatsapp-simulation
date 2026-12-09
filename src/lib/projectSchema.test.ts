@@ -1,6 +1,8 @@
+import { MOBILE_PREVIEW_SIZE_IDS } from './deviceProfiles';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ChatStateSchema, ProjectRecordSchema } from './projectSchema';
+import { DEFAULT_EXPORT_PROJECT_SETTINGS } from './exportProjectDefaults';
 
 const validProject = {
   config: {
@@ -21,6 +23,33 @@ const validProject = {
 test('accepts a valid conversation project', () => {
   const result = ChatStateSchema.safeParse(validProject);
   assert.equal(result.success, true);
+});
+
+test('migrates legacy chat device models to the Standard preview size', () => {
+  const result = ChatStateSchema.safeParse({
+    ...validProject,
+    config: { ...validProject.config, deviceModel: 'pixel-9' },
+  });
+  assert.equal(result.success, true);
+  if (result.success) assert.equal(result.data.config.previewSize, 'standard');
+});
+
+test('accepts a supported generic mobile preview size in conversation projects', () => {
+  const result = ChatStateSchema.safeParse({
+    ...validProject,
+    config: { ...validProject.config, previewSize: 'large' },
+  });
+  assert.equal(result.success, true);
+  if (result.success) assert.equal(result.data.config.previewSize, 'large');
+});
+
+test('rejects unsupported mobile preview size identifiers', () => {
+  const result = ChatStateSchema.safeParse({
+    ...validProject,
+    config: { ...validProject.config, previewSize: 'made-up-size' },
+  });
+  assert.equal(result.success, false);
+  assert.deepEqual(MOBILE_PREVIEW_SIZE_IDS, ['compact', 'standard', 'large']);
 });
 
 test('rejects missing participants and invalid platform values', () => {
@@ -64,6 +93,40 @@ test('validates persisted project envelopes without discarding their conversatio
     updatedAt: '2026-12-03T20:00:00.000Z',
   });
   assert.equal(result.success, true);
+  if (result.success) {
+    assert.deepEqual(result.data.exportSettings, DEFAULT_EXPORT_PROJECT_SETTINGS);
+  }
+});
+
+test('preserves project export settings in validated conversation records', () => {
+  const result = ProjectRecordSchema.safeParse({
+    id: 'project-export-settings',
+    title: 'A saved conversation',
+    state: validProject,
+    exportSettings: {
+      ratio: '1:1',
+      composition: { layoutMode: 'bottom-ad' },
+      advertAsset: null,
+    },
+    updatedAt: '2026-12-03T20:00:00.000Z',
+  });
+  assert.equal(result.success, true);
+  if (result.success) {
+    assert.equal(result.data.exportSettings.ratio, '1:1');
+    assert.equal(result.data.exportSettings.composition.layoutMode, 'bottom-ad');
+  }
+});
+
+test('recovers a conversation project with malformed optional export settings', () => {
+  const result = ProjectRecordSchema.safeParse({
+    id: 'project-export-settings-recovery',
+    title: 'Legacy project',
+    state: validProject,
+    exportSettings: { ratio: 'invalid' },
+    updatedAt: '2026-12-03T20:00:00.000Z',
+  });
+  assert.equal(result.success, true);
+  if (result.success) assert.deepEqual(result.data.exportSettings, DEFAULT_EXPORT_PROJECT_SETTINGS);
 });
 
 test('rejects persisted records with an invalid conversation payload', () => {

@@ -34,7 +34,7 @@ Subscribe to:
 
 Copy the endpoint signing secret into the server environment as `BACHS_WEBHOOK_SECRET`. This is separate from `BACHS_API_KEY`.
 
-The endpoint verifies the HMAC signature against the unmodified request body and checks the timestamp (five-minute tolerance). It then retrieves the checkout session from Bachs using the server API key and independently checks its reference, completed/succeeded status, amount and NGN currency before granting credits. The browser success redirect never grants credits.
+The endpoint uses Bachs' official `@bachs/sdk` webhook verifier against the unmodified request body and request headers. It supports the current `X-Bachs-Signature-V2` format, signing-secret rotation, and the documented five-minute timestamp tolerance; the SDK also supports the legacy signature headers. It then retrieves the checkout session from Bachs using the server API key and independently checks its reference, completed/succeeded status, amount and NGN currency before granting credits. The browser success redirect never grants credits.
 
 ## 3. Configure the commercial catalogue
 

@@ -1,5 +1,7 @@
-import { ChatStateSchema } from '../lib/projectSchema';
+import { DEFAULT_EXPORT_PROJECT_SETTINGS } from '../lib/exportProjectDefaults';
 import type { ChatState } from '../types';
+import type { ExportProjectSettings } from '../lib/exportProjectDefaults';
+import { apiUrl } from './apiUrl';
 
 const runtimeConfig = typeof window !== 'undefined' ? window.__APP_CONFIG__ : undefined;
 const API_KEY = runtimeConfig?.firebaseApiKey || import.meta.env.VITE_FIREBASE_API_KEY;
@@ -10,6 +12,7 @@ const FIRESTORE_EMULATOR_URL = runtimeConfig?.firestoreEmulatorUrl || import.met
 const authApiBase = AUTH_EMULATOR_URL ? `${AUTH_EMULATOR_URL.replace(/\/+$/, '')}/identitytoolkit.googleapis.com/v1` : 'https://identitytoolkit.googleapis.com/v1';
 const tokenApiBase = AUTH_EMULATOR_URL ? `${AUTH_EMULATOR_URL.replace(/\/+$/, '')}/securetoken.googleapis.com/v1` : 'https://securetoken.googleapis.com/v1';
 const MAX_DOCUMENT_BYTES = 700_000;
+const MAX_EXPORT_SETTINGS_BYTES = 25_000;
 
 export type FirebaseSession = {
   uid: string;
@@ -23,6 +26,7 @@ export type CloudProject = {
   id: string;
   title: string;
   state: ChatState;
+  exportSettings: import('../lib/exportProjectSettings').ExportProjectSettings;
   updatedAt: string;
 };
 
@@ -169,23 +173,36 @@ export async function listCloudProjects(session: FirebaseSession): Promise<Cloud
     }
   } while (pageToken);
 
-  return documents.flatMap(document => {
+  const { ChatStateSchema } = await import('../lib/projectSchema');
+  const parsedProjects = await Promise.all<CloudProject | null>(documents.map(async document => {
     try {
       const fields = document.fields ?? {};
       const parsed = ChatStateSchema.safeParse(JSON.parse(fields.payloadJson?.stringValue ?? ''));
-      if (!parsed.success) return [];
+      if (!parsed.success) return null;
       const id = document.name.split('/').pop();
-      if (!id) return [];
-      return [{
+      if (!id) return null;
+      return {
         id,
         title: fields.title?.stringValue ?? 'Untitled conversation',
-        state: parsed.data,
+        state: parsed.data as ChatState,
+        exportSettings: await parseStoredExportSettings(fields.exportSettingsJson?.stringValue),
         updatedAt: fields.updatedAt?.timestampValue ?? new Date().toISOString(),
-      }];
+      } as CloudProject;
     } catch {
-      return [];
+      return null;
     }
-  });
+  }));
+  return parsedProjects.filter((project): project is CloudProject => project !== null);
+}
+
+async function parseStoredExportSettings(raw?: string): Promise<ExportProjectSettings> {
+  if (!raw) return DEFAULT_EXPORT_PROJECT_SETTINGS;
+  try {
+    const { exportProjectSettingsSchema } = await import('../lib/exportProjectSettings');
+    return exportProjectSettingsSchema.parse(JSON.parse(raw));
+  } catch {
+    return DEFAULT_EXPORT_PROJECT_SETTINGS;
+  }
 }
 
 const saveQueues = new Map<string, Promise<void>>();
@@ -211,7 +228,7 @@ async function reconcileCloudAssetReferences(
   mode: 'prepare' | 'finalize',
 ): Promise<void> {
   const token = await getFreshIdToken(session);
-  const response = await fetch('/api/assets/reconcile', {
+  const response = await fetch(apiUrl('/api/assets/reconcile'), {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ projectId, objectKeys, mode }),
@@ -223,12 +240,23 @@ async function reconcileCloudAssetReferences(
 }
 
 async function writeCloudProject(session: FirebaseSession, project: CloudProject): Promise<void> {
+  // Validate every client-enforced Firestore rule before preparing asset references.
+  // This keeps failed project writes from leaving unnecessary pending asset claims.
+  if (!session.uid.trim() || !project.id.trim()) {
+    throw new Error('Your sign-in session or project ID is invalid. Sign in again and retry.');
+  }
   const payloadJson = JSON.stringify(project.state);
   if (new Blob([payloadJson]).size > MAX_DOCUMENT_BYTES) {
     throw new Error('This project is too large for Firestore. Upload media to cloud storage before saving it.');
   }
+  const { exportProjectSettingsSchema } = await import('../lib/exportProjectSettings');
+  const exportSettingsJson = JSON.stringify(exportProjectSettingsSchema.parse(project.exportSettings ?? DEFAULT_EXPORT_PROJECT_SETTINGS));
+  if (new Blob([exportSettingsJson]).size > MAX_EXPORT_SETTINGS_BYTES) {
+    throw new Error('Your export settings exceed the 25 KB cloud-save limit. Remove unusually large embedded settings and try again.');
+  }
   const assetKeys = new Set<string>();
   collectAssetKeys(project.state, session.uid, assetKeys);
+  collectAssetKeys(project.exportSettings, session.uid, assetKeys);
   const keys = [...assetKeys];
   await reconcileCloudAssetReferences(session, project.id, keys, 'prepare');
   const now = new Date().toISOString();
@@ -238,6 +266,7 @@ async function writeCloudProject(session: FirebaseSession, project: CloudProject
     schemaVersion: { integerValue: '1' },
     status: { stringValue: 'draft' },
     payloadJson: { stringValue: payloadJson },
+    exportSettingsJson: { stringValue: exportSettingsJson },
     updatedAt: { timestampValue: now },
     lastOpenedAt: { timestampValue: now },
   };

@@ -1,10 +1,11 @@
+import type { ExportProjectSettings } from './exportProjectSettings';
 import type { ChatState } from '../types';
-import { ProjectRecordSchema } from './projectSchema';
 
 export type ProjectRecord = {
   id: string;
   title: string;
   state: ChatState;
+  exportSettings: ExportProjectSettings;
   updatedAt: string;
 };
 
@@ -28,11 +29,12 @@ function deduplicateProjects(records: readonly ProjectRecord[]): ProjectRecord[]
   return [...byId.values()];
 }
 
-export function parseProjectRecords(raw: string | null): { records: ProjectRecord[]; skipped: boolean } {
+export async function parseProjectRecords(raw: string | null): Promise<{ records: ProjectRecord[]; skipped: boolean }> {
   if (!raw) return { records: [], skipped: false };
   try {
     const value: unknown = JSON.parse(raw);
     if (!Array.isArray(value)) return { records: [], skipped: true };
+    const { ProjectRecordSchema } = await import('./projectSchema');
     const valid = value.flatMap(record => {
       const parsed = ProjectRecordSchema.safeParse(record);
       return parsed.success ? [parsed.data as ProjectRecord] : [];

@@ -174,18 +174,34 @@ export async function createAssetReferenceClaim(
   const keys = mode === 'prepare'
     ? [...new Set([...previousKeys.flatMap(value => typeof value.stringValue === 'string' ? [value.stringValue] : []), ...objectKeys])]
     : [...new Set(objectKeys)];
-  await firestoreRequest(path, {
-    method: 'PATCH',
-    body: JSON.stringify({
-      name,
-      fields: {
-        ownerUid: { stringValue: uid },
-        projectId: { stringValue: projectIdValue },
-        objectKeys: { arrayValue: { values: keys.map(value => ({ stringValue: value })) } },
-        updatedAt: { timestampValue: new Date().toISOString() },
-      },
-    }),
+  // Firestore's documents.create endpoint rejects a caller-supplied
+  // document.name; the document ID is supplied through the documentId query.
+  const body = JSON.stringify({
+    fields: {
+      ownerUid: { stringValue: uid },
+      projectId: { stringValue: projectIdValue },
+      objectKeys: { arrayValue: { values: keys.map(value => ({ stringValue: value })) } },
+      updatedAt: { timestampValue: new Date().toISOString() },
+    },
   });
+
+  if (existing) {
+    await firestoreRequest(path, { method: 'PATCH', body });
+    return;
+  }
+
+  // Firestore PATCH updates an existing document; create the first claim through
+  // the parent collection endpoint. If another request wins the create race,
+  // fall back to PATCH so concurrent sync attempts remain safe.
+  try {
+    await firestoreRequest(
+      userPath(uid) + '/private?documentId=' + encodeURIComponent('assetReferences_' + projectIdValue),
+      { method: 'POST', body },
+    );
+  } catch (error) {
+    if (!(error instanceof Error) || (error as Error & { status?: number }).status !== 409) throw error;
+    await firestoreRequest(path, { method: 'PATCH', body });
+  }
 }
 
 export async function deleteAssetReferenceClaim(uid: string, projectIdValue: string): Promise<void> {

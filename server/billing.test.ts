@@ -76,11 +76,42 @@ test('Bachs checkout verification only accepts matching completed NGN orders', a
   }
 });
 
-test('Bachs webhook verification checks HMAC signature and timestamp', () => {
-  const rawBody = JSON.stringify({ id: 'evt_test', type: 'checkout.completed' });
+test('Bachs webhook verification accepts current V2 and legacy signatures and rejects tampering/replays', () => {
+  const rawBody = JSON.stringify({
+    id: 'evt_test',
+    type: 'checkout.completed',
+    created_at: new Date().toISOString(),
+    organization_id: 'org_test',
+    data: { checkout_id: 'chk_test_123' },
+  });
   const timestamp = String(Math.floor(Date.now() / 1000));
-  const signature = createHmac('sha256', 'webhook-secret').update(timestamp + '.' + rawBody).digest('hex');
-  assert.equal(verifyBachsWebhook(rawBody, timestamp, 't=' + timestamp + ',v1=' + signature, 'webhook-secret'), true);
-  assert.equal(verifyBachsWebhook(rawBody, timestamp, 'v1=' + '0'.repeat(64), 'webhook-secret'), false);
-  assert.equal(verifyBachsWebhook(rawBody, String(Number(timestamp) - 600), 'v1=' + signature, 'webhook-secret'), false);
+  const signature = createHmac('sha256', 'webhook-secret').update(timestamp + '.').update(rawBody).digest('hex');
+
+  assert.equal(verifyBachsWebhook(rawBody, {
+    'X-Bachs-Signature-V2': `t=${timestamp},v1=${signature}`,
+  }, 'webhook-secret'), true);
+
+  assert.equal(verifyBachsWebhook(rawBody, {
+    'X-Bachs-Timestamp': timestamp,
+    'X-Bachs-Signature': signature,
+  }, 'webhook-secret'), true);
+
+  assert.equal(verifyBachsWebhook(rawBody, {
+    'X-Bachs-Signature-V2': `t=${timestamp},v1=${'0'.repeat(64)}`,
+  }, 'webhook-secret'), false);
+
+  assert.equal(verifyBachsWebhook(rawBody, {
+    'X-Bachs-Signature-V2': `t=${Number(timestamp) - 600},v1=${signature}`,
+  }, 'webhook-secret'), false);
+
+  assert.equal(verifyBachsWebhook(rawBody + ' ', {
+    'X-Bachs-Signature-V2': `t=${timestamp},v1=${signature}`,
+  }, 'webhook-secret'), false);
+
+  // A malformed V2 header must not fall back to a valid legacy signature.
+  assert.equal(verifyBachsWebhook(rawBody, {
+    'X-Bachs-Signature-V2': 'malformed',
+    'X-Bachs-Timestamp': timestamp,
+    'X-Bachs-Signature': signature,
+  }, 'webhook-secret'), false);
 });
