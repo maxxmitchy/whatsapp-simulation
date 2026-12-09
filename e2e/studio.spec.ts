@@ -3499,10 +3499,16 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
     if (!context) throw new Error('Could not inspect the Tab Overview PNG.');
     context.drawImage(image, 0, 0);
     const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
-    const boundsFor = (colour: [number, number, number], yStart: number, yEnd: number) => {
+    const boundsFor = (
+      colour: [number, number, number],
+      yStart: number,
+      yEnd: number,
+      xStart = 0,
+      xEnd = canvas.width,
+    ) => {
       let left = canvas.width, right = -1, top = canvas.height, bottom = -1;
       for (let y = Math.max(0, yStart); y < Math.min(canvas.height, yEnd); y++) {
-        for (let x = 0; x < canvas.width; x++) {
+        for (let x = Math.max(0, xStart); x < Math.min(canvas.width, xEnd); x++) {
           const index = (y * canvas.width + x) * 4;
           if (pixels[index] === colour[0] && pixels[index + 1] === colour[1] && pixels[index + 2] === colour[2]) {
             left = Math.min(left, x); right = Math.max(right, x);
@@ -3517,11 +3523,13 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
     const screen = boundsFor([248, 249, 252], 0, canvas.height);
     if (screen.right <= screen.left) throw new Error('Could not locate the exported Tab Overview screen.');
     const toolbarBottom = screen.top + Math.round((screen.bottom - screen.top) * 0.18);
-    const toggle = boundsFor([236, 236, 241], screen.top, toolbarBottom);
+    const screenCentre = (screen.left + screen.right) / 2;
+    // Restrict the capsule scan to the central toolbar lane. The same neutral
+    // colour can occur in tab cards lower down, which must not widen its bounds.
+    const toggle = boundsFor([236, 236, 241], screen.top, toolbarBottom, screenCentre - 130, screenCentre + 130);
     if (toggle.right <= toggle.left) throw new Error('Could not locate the exported grid/list selector.');
     const newTab = boundsFor([41, 69, 110], screen.top, toolbarBottom);
     if (newTab.right <= newTab.left) throw new Error('Could not locate the exported New Tab button.');
-    const screenCentre = (screen.left + screen.right) / 2;
     const toggleCentre = (toggle.left + toggle.right) / 2;
     const toggleVerticalCentre = (toggle.top + toggle.bottom) / 2;
     const newTabVerticalCentre = (newTab.top + newTab.bottom) / 2;
