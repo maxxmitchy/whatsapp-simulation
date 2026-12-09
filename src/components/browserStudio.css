@@ -4022,6 +4022,7 @@
 .browser-studio-render-surface .chrome-tab-overview-toolbar {
   position: relative;
   display: grid;
+  flex: 0 0 72px;
   grid-template-columns: minmax(0, 1fr) 80px minmax(0, 1fr);
   grid-template-rows: 72px;
   align-items: center;
