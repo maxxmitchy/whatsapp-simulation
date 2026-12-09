@@ -304,29 +304,25 @@ function applyChromeTabOverviewExportAlignment(doc: Document): void {
     const groupButton = overview.querySelector<HTMLElement>('.chrome-tab-overview-create-group');
     if (groupButton) {
       groupButton.style.setProperty('box-sizing', 'border-box', 'important');
-      groupButton.style.setProperty('display', 'grid', 'important');
-      groupButton.style.setProperty('grid-template-columns', '18px auto', 'important');
-      groupButton.style.setProperty('grid-template-rows', '18px', 'important');
-      groupButton.style.setProperty('place-content', 'center', 'important');
-      groupButton.style.setProperty('place-items', 'center', 'important');
-      groupButton.style.setProperty('gap', '5px', 'important');
-      groupButton.style.setProperty('height', '38px', 'important');
-      groupButton.style.setProperty('min-height', '38px', 'important');
+      groupButton.style.setProperty('display', 'flex', 'important');
+      groupButton.style.setProperty('align-items', 'center', 'important');
+      groupButton.style.setProperty('justify-content', 'center', 'important');
+      groupButton.style.setProperty('gap', '4px', 'important');
+      groupButton.style.setProperty('min-width', '0', 'important');
+      groupButton.style.setProperty('height', '32px', 'important');
+      groupButton.style.setProperty('min-height', '32px', 'important');
+      groupButton.style.setProperty('margin', '0', 'important');
+      groupButton.style.setProperty('padding', '0 4px', 'important');
+      groupButton.style.setProperty('font-size', '9px', 'important');
       groupButton.style.setProperty('line-height', '1', 'important');
+      groupButton.style.setProperty('white-space', 'nowrap', 'important');
       const plus = groupButton.querySelector<SVGElement>('svg');
-      plus?.style.setProperty('display', 'block', 'important');
-      plus?.style.setProperty('width', '15px', 'important');
-      plus?.style.setProperty('height', '15px', 'important');
-      const text = groupButton.querySelector<HTMLElement>('span');
-      if (text) {
-        text.style.setProperty('display', 'grid', 'important');
-        text.style.setProperty('place-items', 'center', 'important');
-        text.style.setProperty('height', '18px', 'important');
-        text.style.setProperty('min-height', '18px', 'important');
-        text.style.setProperty('margin', '0', 'important');
-        text.style.setProperty('padding', '0', 'important');
-        text.style.setProperty('line-height', '1', 'important');
-        text.style.setProperty('white-space', 'nowrap', 'important');
+      if (plus) {
+        plus.style.setProperty('display', 'block', 'important');
+        plus.style.setProperty('flex', '0 0 12px', 'important');
+        plus.style.setProperty('width', '12px', 'important');
+        plus.style.setProperty('height', '12px', 'important');
+        plus.style.setProperty('margin', '0', 'important');
       }
     }
 
@@ -3471,7 +3467,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                       const activeGroupId = project.config.tabs.find(item => item.id === project.config.activeTabId)?.groupId;
                       createBrowserTab('new-tab', activeGroupId);
                     }}><Plus size={29}/></button>
-                    <button type="button" className="chrome-tab-overview-create-group" onClick={createTabGroup}><Plus size={15}/><span>New group</span></button>
+                    <button type="button" className="chrome-tab-overview-create-group" onClick={createTabGroup}><Plus size={15}/> New group</button>
                   </div>
                   <div className="chrome-tab-overview-view-toggle" role="group" aria-label="Tab layout">
                     <button type="button" aria-label="Grid view" aria-pressed={tabOverviewLayout === 'grid'} className={tabOverviewLayout === 'grid' ? 'active' : ''} onClick={() => setTabOverviewLayout('grid')}><Grid2X2 size={23}/></button>

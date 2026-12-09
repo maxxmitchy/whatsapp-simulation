@@ -2326,7 +2326,7 @@
 /* Tab Overview: keep the title row and preview in separate, non-overlapping tracks. */
 .chrome-tab-overview-toolbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto 40px;
   align-items: center;
   min-height: 72px;
   height: 72px;
@@ -3305,7 +3305,7 @@
 
 @media (max-width: 360px) {
   .chrome-tab-overview-toolbar {
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto 34px;
     gap: 4px;
     padding-inline: 8px;
   }
@@ -3857,8 +3857,8 @@
 }
 
 
-/* Tab Overview export fidelity: fixed text cells prevent card titles and
-   miniature history rows from being vertically cropped by Chromium rasterization. */
+/* Export-renderer-only Tab Overview corrections.
+   These selectors cannot affect the editable/live simulator surface. */
 .browser-studio-render-surface .chrome-tab-overview-card {
   min-width: 0;
   min-height: 204px;
@@ -3886,7 +3886,7 @@
   height: 44px;
   min-height: 44px;
   margin: 0;
-  padding: 0 40px 0 0;
+  padding: 0 32px 0 0;
   gap: 7px;
   overflow: visible;
   line-height: normal;
@@ -3904,13 +3904,17 @@
 }
 .browser-studio-render-surface .chrome-tab-overview-card-title > b {
   box-sizing: border-box;
-  display: block;
+  display: grid;
+  align-items: center;
+  justify-items: start;
+  width: 100%;
+  min-width: 0;
   height: 24px;
   min-height: 24px;
   margin: 0;
   padding: 0;
   font-size: 12px;
-  line-height: 24px;
+  line-height: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3971,14 +3975,18 @@
   margin: 0;
 }
 .browser-studio-render-surface .chrome-tab-miniature-history > span > b {
-  display: block;
+  display: grid;
+  align-items: center;
+  justify-items: start;
   box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
   height: 11px;
   min-height: 11px;
   margin: 0;
   padding: 0;
   font-size: 7px;
-  line-height: 11px;
+  line-height: 1;
   font-weight: 400;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3986,37 +3994,121 @@
   -webkit-line-clamp: unset;
   -webkit-box-orient: initial;
 }
-
-
-/* Tab Overview export polish: align compact labels to icon centres and keep
-   narrow-card text clipped with ellipses instead of being cut mid-word. */
-.browser-studio-render-surface .chrome-tab-overview-create-group {
+.browser-studio-render-surface .chrome-tab-overview-toolbar {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 80px minmax(0, 1fr);
+  grid-template-rows: 72px;
+  align-items: center;
   box-sizing: border-box;
-  display: grid !important;
-  grid-template-columns: 18px auto;
-  grid-template-rows: 18px;
-  place-content: center;
-  place-items: center;
-  gap: 5px;
+  height: 72px;
+  min-height: 72px;
+  padding-inline: 12px;
+  gap: 4px;
+}
+.browser-studio-render-surface .chrome-tab-overview-primary-actions {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  gap: 4px;
+  overflow: hidden;
+}
+.browser-studio-render-surface .chrome-tab-overview-new {
+  align-self: center;
+  flex: 0 0 38px;
+  width: 38px;
+  min-width: 38px;
   height: 38px;
   min-height: 38px;
+  margin: 0;
+  padding: 0;
+  transform: translateY(-4px);
+  display: grid;
+  place-items: center;
+}
+.browser-studio-render-surface .chrome-tab-overview-new > svg {
+  display: block;
+  width: 23px;
+  height: 23px;
+  margin: 0;
+}
+.browser-studio-render-surface .chrome-tab-overview-create-group {
+  flex: 1 1 auto;
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  height: 32px;
+  min-height: 32px;
+  margin: 0;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  overflow: hidden;
+  font-size: 9px;
   line-height: 1;
+  white-space: nowrap;
 }
 .browser-studio-render-surface .chrome-tab-overview-create-group > svg {
   display: block;
-  width: 15px;
-  height: 15px;
+  flex: 0 0 12px;
+  width: 12px;
+  height: 12px;
   margin: 0;
 }
-.browser-studio-render-surface .chrome-tab-overview-create-group > span {
-  display: grid;
-  place-items: center;
-  height: 18px;
-  min-height: 18px;
+.browser-studio-render-surface .chrome-tab-overview-view-toggle {
+  position: static;
+  inset: auto;
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: center;
+  align-self: center;
+  transform: none;
+  width: 80px;
+  min-width: 80px;
+  max-width: 80px;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.browser-studio-render-surface .chrome-tab-overview-view-toggle > button {
+  flex: 0 0 34px;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
   margin: 0;
   padding: 0;
-  line-height: 1;
-  white-space: nowrap;
+  display: grid;
+  place-items: center;
+}
+.browser-studio-render-surface .chrome-tab-overview-menu {
+  position: static;
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  align-self: center;
+  flex: 0 0 30px;
+  width: 30px;
+  min-width: 30px;
+  height: 38px;
+  min-height: 38px;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
 }
 .browser-studio-render-surface .chrome-tab-overview-search {
   box-sizing: border-box;
@@ -4054,24 +4146,6 @@
   padding: 0;
   line-height: 0;
 }
-.browser-studio-render-surface .chrome-tab-overview-card-title {
-  padding-right: 32px;
-}
-.browser-studio-render-surface .chrome-tab-overview-card-title > b {
-  display: grid;
-  align-items: center;
-  justify-items: start;
-  width: 100%;
-  min-width: 0;
-  height: 24px;
-  min-height: 24px;
-  margin: 0;
-  padding: 0;
-  line-height: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .browser-studio-render-surface .chrome-tab-overview-close {
   top: 17px;
   right: 9px;
@@ -4083,271 +4157,50 @@
   padding: 0;
   line-height: 0;
 }
-.browser-studio-render-surface .chrome-tab-miniature-history > span > b {
-  display: grid;
-  align-items: center;
-  justify-items: start;
-  width: 100%;
-  min-width: 0;
-  height: 11px;
-  min-height: 11px;
-  margin: 0;
-  padding: 0;
-  font-size: 7px;
-  line-height: 1;
-  font-weight: 400;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  -webkit-line-clamp: unset;
-  -webkit-box-orient: initial;
-}
-.browser-studio-render-surface .chrome-tab-miniature-fallback {
+.browser-studio-render-surface .chrome-tab-overview-miniature-fallback {
   width: 100%;
   height: 100%;
   align-content: center;
   justify-items: center;
   gap: 6px;
 }
-
-
-/* Keep the Tab Overview selector on the true screen centreline. At phone
-   widths, compact both side clusters enough to preserve clear non-overlapping
-   space around the centred selector. */
-@media (max-width: 560px) {
-  .chrome-tab-overview-toolbar {
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    gap: 4px;
-    padding-inline: 12px;
+@media (max-width: 360px) {
+  .browser-studio-render-surface .chrome-tab-overview-toolbar {
+    grid-template-columns: minmax(0, 1fr) 76px minmax(0, 1fr);
+    padding-inline: 8px;
+    gap: 3px;
   }
-  .chrome-tab-overview-primary-actions {
-    min-width: 0;
-    gap: 5px;
-  }
-  .chrome-tab-overview-new {
-    flex: 0 0 42px;
-    width: 42px;
-    height: 42px;
-    min-height: 42px;
-    border-radius: 15px;
-  }
-  .chrome-tab-overview-create-group {
-    min-width: 0;
+  .browser-studio-render-surface .chrome-tab-overview-new {
+    flex-basis: 34px;
+    width: 34px;
+    min-width: 34px;
     height: 36px;
     min-height: 36px;
-    padding-inline: 4px;
-    gap: 3px;
-    font-size: 9.5px;
   }
-  .chrome-tab-overview-create-group > svg {
-    flex: 0 0 13px;
-    width: 13px;
-    height: 13px;
-  }
-  .chrome-tab-overview-view-toggle {
-    padding: 4px;
+  .browser-studio-render-surface .chrome-tab-overview-create-group {
+    padding-inline: 2px;
     gap: 2px;
+    font-size: 7.5px;
   }
-  .chrome-tab-overview-view-toggle > button {
-    flex: 0 0 36px;
-    width: 36px;
-    height: 38px;
-    min-height: 38px;
+  .browser-studio-render-surface .chrome-tab-overview-create-group > svg {
+    width: 10px;
+    height: 10px;
   }
-  .chrome-tab-overview-menu {
-    flex: 0 0 34px;
-    width: 34px;
-    height: 38px;
-    min-height: 38px;
+  .browser-studio-render-surface .chrome-tab-overview-view-toggle {
+    width: 76px;
+    min-width: 76px;
+    max-width: 76px;
   }
-}
-
-/* The dedicated Chromium renderer uses this class; keep its parent grid
-   identical to the live component while letting the middle item centre itself. */
-.browser-studio-render-surface .chrome-tab-overview-toolbar {
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-}
-
-
-
-/* Stable Tab Overview toolbar: three normal grid tracks, no absolute positioning. */
-.chrome-tab-overview-toolbar {
-  position: relative !important;
-  display: grid !important;
-  grid-template-columns: minmax(0, 1fr) 80px minmax(0, 1fr) !important;
-  grid-template-rows: 72px !important;
-  align-items: center !important;
-  box-sizing: border-box !important;
-  height: 72px !important;
-  min-height: 72px !important;
-  padding-inline: 12px !important;
-  gap: 4px !important;
-}
-.chrome-tab-overview-primary-actions {
-  grid-column: 1 !important;
-  grid-row: 1 !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-self: start !important;
-  width: 100% !important;
-  max-width: 100% !important;
-  min-width: 0 !important;
-  margin: 0 !important;
-  gap: 4px !important;
-  overflow: hidden !important;
-}
-.chrome-tab-overview-new {
-  position: relative !important;
-  align-self: center !important;
-  flex: 0 0 38px !important;
-  width: 38px !important;
-  min-width: 38px !important;
-  height: 38px !important;
-  min-height: 38px !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  transform: translateY(-4px) !important;
-  display: grid !important;
-  place-items: center !important;
-}
-.chrome-tab-overview-new > svg {
-  display: block !important;
-  width: 23px !important;
-  height: 23px !important;
-  margin: 0 !important;
-}
-.chrome-tab-overview-create-group {
-  flex: 1 1 auto !important;
-  width: auto !important;
-  max-width: 100% !important;
-  min-width: 0 !important;
-  height: 32px !important;
-  min-height: 32px !important;
-  margin: 0 !important;
-  padding-inline: 4px !important;
-  display: grid !important;
-  grid-template-columns: 12px minmax(0, 1fr) !important;
-  grid-template-rows: 16px !important;
-  align-items: center !important;
-  justify-items: center !important;
-  gap: 3px !important;
-  overflow: hidden !important;
-  font-size: 8px !important;
-  line-height: 1 !important;
-  white-space: nowrap !important;
-}
-.chrome-tab-overview-create-group > svg {
-  display: block !important;
-  flex: none !important;
-  width: 12px !important;
-  height: 12px !important;
-  margin: 0 !important;
-}
-.chrome-tab-overview-create-group > span {
-  display: block !important;
-  min-width: 0 !important;
-  max-width: 100% !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
-  white-space: nowrap !important;
-  font-size: inherit !important;
-  line-height: 1 !important;
-}
-.chrome-tab-overview-view-toggle {
-  position: static !important;
-  inset: auto !important;
-  grid-column: 2 !important;
-  grid-row: 1 !important;
-  justify-self: center !important;
-  align-self: center !important;
-  transform: none !important;
-  width: 80px !important;
-  min-width: 80px !important;
-  max-width: 80px !important;
-  height: 44px !important;
-  min-height: 44px !important;
-  margin: 0 !important;
-  padding: 4px !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 2px !important;
-  z-index: auto !important;
-}
-.chrome-tab-overview-view-toggle > button {
-  flex: 0 0 34px !important;
-  width: 34px !important;
-  min-width: 34px !important;
-  height: 34px !important;
-  min-height: 34px !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  display: grid !important;
-  place-items: center !important;
-}
-.chrome-tab-overview-menu {
-  position: static !important;
-  grid-column: 3 !important;
-  grid-row: 1 !important;
-  justify-self: end !important;
-  align-self: center !important;
-  flex: 0 0 30px !important;
-  width: 30px !important;
-  min-width: 30px !important;
-  height: 38px !important;
-  min-height: 38px !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  display: grid !important;
-  place-items: center !important;
-}
-.browser-studio-render-surface .chrome-tab-overview-toolbar {
-  display: grid !important;
-  grid-template-columns: minmax(0, 1fr) 80px minmax(0, 1fr) !important;
-}
-
-/* On very narrow phones, preserve the centred selector and compress the
-   group label rather than allowing the two sides to collide. */
-@media (max-width: 360px) {
-  .chrome-tab-overview-toolbar {
-    grid-template-columns: minmax(0, 1fr) 76px minmax(0, 1fr) !important;
-    padding-inline: 8px !important;
-    gap: 3px !important;
+  .browser-studio-render-surface .chrome-tab-overview-view-toggle > button {
+    flex-basis: 32px;
+    width: 32px;
+    min-width: 32px;
+    height: 34px;
+    min-height: 34px;
   }
-  .chrome-tab-overview-new {
-    flex-basis: 34px !important;
-    width: 34px !important;
-    min-width: 34px !important;
-    height: 36px !important;
-    min-height: 36px !important;
-    transform: translateY(-4px) !important;
-  }
-  .chrome-tab-overview-create-group {
-    padding-inline: 2px !important;
-    gap: 2px !important;
-    font-size: 7.5px !important;
-  }
-  .chrome-tab-overview-create-group > svg {
-    width: 10px !important;
-    height: 10px !important;
-  }
-  .chrome-tab-overview-view-toggle {
-    width: 76px !important;
-    min-width: 76px !important;
-    max-width: 76px !important;
-  }
-  .chrome-tab-overview-view-toggle > button {
-    flex-basis: 32px !important;
-    width: 32px !important;
-    min-width: 32px !important;
-    height: 34px !important;
-    min-height: 34px !important;
-  }
-  .chrome-tab-overview-menu {
-    flex-basis: 28px !important;
-    width: 28px !important;
-    min-width: 28px !important;
+  .browser-studio-render-surface .chrome-tab-overview-menu {
+    flex-basis: 28px;
+    width: 28px;
+    min-width: 28px;
   }
 }
