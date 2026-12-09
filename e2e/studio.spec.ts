@@ -3524,32 +3524,39 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
     if (screen.right <= screen.left) throw new Error('Could not locate the exported Tab Overview screen.');
     const toolbarBottom = screen.top + Math.round((screen.bottom - screen.top) * 0.18);
     const screenCentre = (screen.left + screen.right) / 2;
-    // Restrict the capsule scan to the central 80% of the phone screen.
-    // The selector is wider than the previous fixed 260px lane at 1080p; the
-    // top-toolbar y-band already excludes matching surfaces in the tab cards.
-    const selectorHalfLane = (screen.right - screen.left + 1) * 0.4;
-    const toggle = boundsFor(
-      [236, 236, 241],
-      screen.top,
-      toolbarBottom,
-      Math.floor(screenCentre - selectorHalfLane),
-      Math.ceil(screenCentre + selectorHalfLane),
-    );
-    if (toggle.right <= toggle.left) throw new Error('Could not locate the exported grid/list selector.');
+    // Measure both visible SVG icons together rather than the selected
+    // capsule segment: the selected and unselected halves have different
+    // fills, so scanning one neutral fill measures only half the control.
+    const iconInk = (() => {
+      let left = canvas.width, right = -1, top = canvas.height, bottom = -1;
+      const xStart = Math.max(0, Math.floor(screenCentre - 65));
+      const xEnd = Math.min(canvas.width, Math.ceil(screenCentre + 65));
+      for (let y = screen.top; y < Math.min(canvas.height, toolbarBottom); y++) {
+        for (let x = xStart; x < xEnd; x++) {
+          const index = (y * canvas.width + x) * 4;
+          if (pixels[index] < 105 && pixels[index + 1] < 105 && pixels[index + 2] < 115) {
+            left = Math.min(left, x); right = Math.max(right, x);
+            top = Math.min(top, y); bottom = Math.max(bottom, y);
+          }
+        }
+      }
+      return { left, right, top, bottom };
+    })();
+    if (iconInk.right <= iconInk.left) throw new Error('Could not locate the exported grid/list icons.');
     const newTab = boundsFor([41, 69, 110], screen.top, toolbarBottom);
     if (newTab.right <= newTab.left) throw new Error('Could not locate the exported New Tab button.');
-    const toggleCentre = (toggle.left + toggle.right) / 2;
-    const toggleVerticalCentre = (toggle.top + toggle.bottom) / 2;
+    const iconCentre = (iconInk.left + iconInk.right) / 2;
+    const toggleVerticalCentre = (iconInk.top + iconInk.bottom) / 2;
     const newTabVerticalCentre = (newTab.top + newTab.bottom) / 2;
     URL.revokeObjectURL(url);
     return {
       screenCentre,
-      toggleCentre,
-      horizontalDelta: Math.abs(screenCentre - toggleCentre),
+      toggleCentre: iconCentre,
+      horizontalDelta: Math.abs(screenCentre - iconCentre),
       verticalDelta: Math.abs(toggleVerticalCentre - newTabVerticalCentre),
-      selectorHeight: toggle.bottom - toggle.top + 1,
+      selectorHeight: iconInk.bottom - iconInk.top + 1,
       screenBounds: screen,
-      toggleBounds: toggle,
+      toggleBounds: iconInk,
       newTabBounds: newTab,
     };
   }, bytes.toString('base64'));
