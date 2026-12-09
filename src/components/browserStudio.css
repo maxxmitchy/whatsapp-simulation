@@ -4263,8 +4263,11 @@
 }
 
 .browser-studio-render-surface .chrome-tab-overview-create-group > span {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  align-self: stretch;
+  height: 100%;
+  box-sizing: border-box;
   margin: 0;
   padding: 0;
   line-height: 1;
