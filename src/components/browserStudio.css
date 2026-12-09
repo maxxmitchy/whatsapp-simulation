@@ -3992,7 +3992,7 @@
   min-height: 18px;
   margin: 0;
   padding: 0 0 4px;
-  overflow: visible;
+  overflow: hidden;
   border-bottom: 1px solid #eff1ef;
 }
 .browser-studio-render-surface .chrome-tab-miniature-history > span > i {
@@ -4015,8 +4015,8 @@
   font-size: 7px;
   line-height: 1.5;
   font-weight: 400;
-  overflow: visible;
-  text-overflow: clip;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .browser-studio-render-surface .chrome-tab-overview-toolbar {
