@@ -4240,7 +4240,16 @@
 
 .browser-studio-render-surface .chrome-mode-action-label {
   position: relative;
-  top: -6px;
+}
+
+/* Each label has different glyph geometry, so align its visible ink
+   independently with its own adjacent icon in the exported PNG. */
+.browser-studio-render-surface .chrome-mode-pills > button:first-child > .chrome-mode-action-label {
+  top: -4px;
+}
+
+.browser-studio-render-surface .chrome-mode-pills > button:nth-child(2) > .chrome-mode-action-label {
+  top: -7.5px;
 }
 
 /* Tab Overview export alignment overrides — scoped to the export render surface only. */
