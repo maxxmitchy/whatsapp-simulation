@@ -182,8 +182,8 @@ function applyChromeTabOverviewExportAlignment(doc: Document): void {
         newTab.style.setProperty('height', '38px', 'important');
         newTab.style.setProperty('min-height', '38px', 'important');
         newTab.style.setProperty('margin', '0', 'important');
+        newTab.style.setProperty('margin-top', '-4px', 'important');
         newTab.style.setProperty('padding', '0', 'important');
-        newTab.style.setProperty('transform', 'translateY(-4px)', 'important');
       }
       const group = primary.querySelector<HTMLElement>('.chrome-tab-overview-create-group');
       if (group) {
