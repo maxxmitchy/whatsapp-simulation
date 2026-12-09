@@ -3451,18 +3451,21 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
     const primary = box('.chrome-tab-overview-primary-actions');
     const view = box('.chrome-tab-overview-view-toggle');
     const menu = box('.chrome-tab-overview-menu');
-    const tracks = getComputedStyle(toolbar).gridTemplateColumns.split(' ').map(Number);
     return {
       centreDelta: Math.abs((view.left + view.width / 2) - (toolbarRect.left + toolbarRect.width / 2)),
       leftClearance: view.left - primary.right,
       rightClearance: menu.left - view.right,
-      sideTrackDelta: Math.abs((tracks[0] ?? 0) - (tracks[2] ?? 0)),
+      selectorInsideToolbar: view.left >= toolbarRect.left && view.right <= toolbarRect.right,
+      primaryInsideToolbar: primary.left >= toolbarRect.left && primary.right <= toolbarRect.right,
+      menuInsideToolbar: menu.left >= toolbarRect.left && menu.right <= toolbarRect.right,
     };
   });
   expect(liveToolbarMetrics.centreDelta).toBeLessThan(1);
   expect(liveToolbarMetrics.leftClearance).toBeGreaterThanOrEqual(0);
   expect(liveToolbarMetrics.rightClearance).toBeGreaterThanOrEqual(0);
-  expect(liveToolbarMetrics.sideTrackDelta).toBeLessThan(1);
+  expect(liveToolbarMetrics.selectorInsideToolbar).toBe(true);
+  expect(liveToolbarMetrics.primaryInsideToolbar).toBe(true);
+  expect(liveToolbarMetrics.menuInsideToolbar).toBe(true);
 
   await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Export', exact: true }).click();
   const sceneImageCard = page.locator('.browser-export-card').filter({ hasText: 'Current scene image' });
@@ -3820,7 +3823,7 @@ test('exports Chrome New Tab search and mode labels on the same visual centrelin
 
   await page.getByRole('button', { name: 'Export', exact: true }).click();
   const downloadPromise = page.waitForEvent('download');
-  await page.locator('.export-actions').getByRole('button', { name: 'Export PNG', exact: true }).click();
+  await page.locator('.browser-export-card').filter({ hasText: 'Current scene image' }).getByRole('button', { name: 'Export scene PNG', exact: true }).click();
   const download = await downloadPromise;
   const path = await download.path();
   expect(path).toBeTruthy();

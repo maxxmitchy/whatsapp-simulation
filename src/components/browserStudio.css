@@ -4167,3 +4167,133 @@
 .browser-studio-render-surface .chrome-tab-overview-toolbar {
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
 }
+
+
+/* Final Tab Overview toolbar geometry. The centre control is anchored to the
+   actual toolbar midpoint; it is not positioned by the width of either side. */
+.chrome-tab-overview-toolbar {
+  position: relative !important;
+  display: flex !important;
+  grid-template-columns: none !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  box-sizing: border-box !important;
+}
+.chrome-tab-overview-primary-actions {
+  display: flex !important;
+  flex: 0 1 calc(50% - 56px) !important;
+  max-width: calc(50% - 56px) !important;
+  min-width: 0 !important;
+  justify-self: auto !important;
+  gap: 5px !important;
+}
+.chrome-tab-overview-view-toggle {
+  position: absolute !important;
+  left: 50% !important;
+  top: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  flex: 0 0 auto !important;
+  justify-self: auto !important;
+  margin: 0 !important;
+  z-index: 2;
+}
+.chrome-tab-overview-menu {
+  position: relative !important;
+  flex: 0 0 34px !important;
+  width: 34px !important;
+  min-width: 34px !important;
+  margin-left: auto !important;
+  justify-self: auto !important;
+}
+@media (max-width: 560px) {
+  .chrome-tab-overview-toolbar {
+    padding-inline: 12px !important;
+    gap: 0 !important;
+  }
+  .chrome-tab-overview-primary-actions {
+    flex: 0 1 calc(50% - 56px) !important;
+    max-width: calc(50% - 56px) !important;
+    gap: 5px !important;
+  }
+  .chrome-tab-overview-new {
+    flex: 0 0 42px !important;
+    width: 42px !important;
+    min-width: 42px !important;
+    height: 42px !important;
+    min-height: 42px !important;
+    border-radius: 15px !important;
+  }
+  .chrome-tab-overview-create-group {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    padding-inline: 4px !important;
+    gap: 3px !important;
+    font-size: 9px !important;
+    overflow: hidden !important;
+  }
+  .chrome-tab-overview-create-group > svg {
+    flex: 0 0 13px !important;
+    width: 13px !important;
+    height: 13px !important;
+  }
+  .chrome-tab-overview-create-group > span {
+    min-width: 0 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+  .chrome-tab-overview-view-toggle {
+    padding: 4px !important;
+    gap: 2px !important;
+  }
+  .chrome-tab-overview-view-toggle > button {
+    flex: 0 0 36px !important;
+    width: 36px !important;
+    height: 38px !important;
+    min-height: 38px !important;
+  }
+}
+@media (max-width: 360px) {
+  .chrome-tab-overview-primary-actions {
+    flex-basis: calc(50% - 56px) !important;
+    max-width: calc(50% - 56px) !important;
+    gap: 3px !important;
+  }
+  .chrome-tab-overview-new {
+    flex-basis: 36px !important;
+    width: 36px !important;
+    min-width: 36px !important;
+    height: 36px !important;
+    min-height: 36px !important;
+  }
+  .chrome-tab-overview-create-group {
+    padding-inline: 2px !important;
+    font-size: 8px !important;
+  }
+  .chrome-tab-overview-create-group > svg {
+    flex-basis: 11px !important;
+    width: 11px !important;
+    height: 11px !important;
+  }
+  .chrome-tab-overview-menu {
+    flex-basis: 30px !important;
+    width: 30px !important;
+    min-width: 30px !important;
+  }
+}
+
+/* Keep the scrollable card grid centred even when the browser reserves a
+   vertical scrollbar on the trailing edge. */
+.chrome-tab-overview-tabs {
+  scrollbar-gutter: stable both-edges;
+}
+.browser-studio-render-surface .chrome-tab-overview-toolbar {
+  position: relative !important;
+  display: flex !important;
+  grid-template-columns: none !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+}
