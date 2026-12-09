@@ -59,7 +59,7 @@ function prepareBrowserExportClone(clonedDocument: Document): void {
     throw new Error('The browser export render surface is missing from the cloned document.');
   }
 
-  renderSurface.classList.add('browser-studio-render-surface');
+  renderSurface.classList.add('browser-studio-render-surface', 'browser-studio-export-capture');
   applyChromeExportPageBackground(clonedDocument);
   applyChromeExportControlAlignment(clonedDocument);
 }
