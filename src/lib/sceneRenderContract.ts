@@ -113,6 +113,13 @@ export interface WaitForSceneRenderReadinessOptions {
   imageTimeoutMs?: number;
 }
 
+// Readiness is checked for every captured frame, but fonts and image sources
+// usually remain unchanged for dozens or hundreds of frames. Remember successful
+// readiness per resource so repeated frame captures do not repeatedly decode the
+// same images or await the same document font set.
+const decodedImageSources = new WeakMap<HTMLImageElement, string>();
+const readyFontSets = new WeakSet<FontFaceSet>();
+
 export async function waitForSceneRenderReadiness(
   root?: HTMLElement | null,
   options: WaitForSceneRenderReadinessOptions = {},
@@ -126,9 +133,10 @@ export async function waitForSceneRenderReadiness(
     });
   }
 
-  if (typeof document !== 'undefined' && document.fonts?.ready) {
+  if (typeof document !== 'undefined' && document.fonts?.ready && !readyFontSets.has(document.fonts)) {
+    const fontSet = document.fonts;
     await Promise.race([
-      document.fonts.ready.then(() => undefined).catch(() => undefined),
+      fontSet.ready.then(() => { readyFontSets.add(fontSet); }).catch(() => undefined),
       new Promise<void>(resolve => setTimeout(resolve, fontTimeoutMs)),
     ]);
   }
@@ -136,7 +144,7 @@ export async function waitForSceneRenderReadiness(
   if (!root) return;
   const images = Array.from(root.querySelectorAll('img')).filter(img => {
     const src = img.currentSrc || img.getAttribute('src') || '';
-    return src.length > 0;
+    return src.length > 0 && decodedImageSources.get(img) !== src;
   });
 
   if (!images.length) return;
@@ -144,6 +152,7 @@ export async function waitForSceneRenderReadiness(
   await Promise.race([
     Promise.all(
       images.map(async img => {
+        const source = img.currentSrc || img.getAttribute('src') || '';
         if (!img.complete) {
           await new Promise<void>(resolve => {
             const done = () => {
@@ -158,6 +167,9 @@ export async function waitForSceneRenderReadiness(
         if (typeof img.decode === 'function') {
           await img.decode().catch(() => undefined);
         }
+        // Cache only after the load/decode attempt completes. If the src changes,
+        // the new source is naturally checked on the next frame.
+        if (img.complete && source) decodedImageSources.set(img, source);
       }),
     ),
     new Promise<void>(resolve => setTimeout(resolve, imageTimeoutMs)),
