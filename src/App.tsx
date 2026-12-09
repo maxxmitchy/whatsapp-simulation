@@ -1886,26 +1886,21 @@ export default function App() {
       if (!context) throw new Error('Could not create the video canvas.');
       drawExportComposition(firstFrame, canvas, context, exportSettings.composition, advertMedia);
 
-      let canvasStream = canvas.captureStream(0);
-      let videoTrack = canvasStream.getVideoTracks()[0] as (MediaStreamTrack & { requestFrame?: () => void }) | undefined;
-      if (typeof videoTrack?.requestFrame !== 'function') {
-        // Fallback for browsers without CanvasCaptureMediaStreamTrack.requestFrame.
-        // A one-level pixel pulse marks the canvas dirty but is imperceptible.
-        canvasStream.getTracks().forEach(track => track.stop());
-        canvasStream = canvas.captureStream(30);
-        videoTrack = canvasStream.getVideoTracks()[0] as (MediaStreamTrack & { requestFrame?: () => void }) | undefined;
-      }
+      // Use the browser's native 30fps canvas capture clock instead of relying
+      // on requestFrame(), whose implementation is inconsistent in headless
+      // Chromium and can leave the recorder with a zero-frame stream. Every
+      // composition draw marks the canvas dirty; the tiny pulse below also
+      // keeps a frame flowing during holds without changing visible pixels.
+      const canvasStream = canvas.captureStream(30);
+      const videoTrack = canvasStream.getVideoTracks()[0];
       if (!videoTrack) throw new Error('The browser could not create a video capture track.');
       const requestVideoFrame = () => {
-        if (typeof videoTrack?.requestFrame === 'function') {
-          videoTrack.requestFrame();
-        } else {
-          context.save();
-          context.globalCompositeOperation = 'difference';
-          context.fillStyle = '#010101';
-          context.fillRect(0, 0, 1, 1);
-          context.restore();
-        }
+        if (recorder && recorder.state !== 'recording') return;
+        context.save();
+        context.globalCompositeOperation = 'difference';
+        context.fillStyle = '#010101';
+        context.fillRect(0, 0, 1, 1);
+        context.restore();
         frameRequests += 1;
       };
       const waitForExportTime = (durationMs: number) => new Promise<void>(resolve => window.setTimeout(resolve, Math.max(0, durationMs)));
