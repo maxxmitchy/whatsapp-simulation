@@ -452,65 +452,6 @@ function applyChromeTabOverviewExportAlignment(doc: Document): void {
       preview.style.setProperty('overflow', 'hidden', 'important');
     }
 
-    const history = card.querySelector<HTMLElement>('.chrome-tab-miniature-history');
-    if (history) {
-      history.style.setProperty('box-sizing', 'border-box', 'important');
-      history.style.setProperty('display', 'grid', 'important');
-      history.style.setProperty('align-content', 'start', 'important');
-      history.style.setProperty('gap', '5px', 'important');
-      history.style.setProperty('min-width', '0', 'important');
-      history.style.setProperty('min-height', '0', 'important');
-      history.style.setProperty('width', '100%', 'important');
-      history.style.setProperty('height', '100%', 'important');
-    }
-    history?.querySelectorAll<HTMLElement>(':scope > b').forEach(heading => {
-      heading.style.setProperty('display', 'block', 'important');
-      heading.style.setProperty('height', '14px', 'important');
-      heading.style.setProperty('min-height', '14px', 'important');
-      heading.style.setProperty('margin', '0', 'important');
-      heading.style.setProperty('font-size', '9px', 'important');
-      heading.style.setProperty('line-height', '14px', 'important');
-      heading.style.setProperty('overflow', 'visible', 'important');
-    });
-    history?.querySelectorAll<HTMLElement>(':scope > span').forEach(row => {
-      row.style.setProperty('box-sizing', 'border-box', 'important');
-      row.style.setProperty('display', 'grid', 'important');
-      row.style.setProperty('grid-template-columns', '5px minmax(0, 1fr)', 'important');
-      row.style.setProperty('align-items', 'center', 'important');
-      row.style.setProperty('column-gap', '5px', 'important');
-      row.style.setProperty('width', '100%', 'important');
-      row.style.setProperty('height', '16px', 'important');
-      row.style.setProperty('min-height', '16px', 'important');
-      row.style.setProperty('margin', '0', 'important');
-      row.style.setProperty('padding', '0 0 3px', 'important');
-      row.style.setProperty('overflow', 'visible', 'important');
-    });
-    history?.querySelectorAll<HTMLElement>(':scope > span > i').forEach(dot => {
-      dot.style.setProperty('display', 'block', 'important');
-      dot.style.setProperty('width', '5px', 'important');
-      dot.style.setProperty('height', '5px', 'important');
-      dot.style.setProperty('margin', '0', 'important');
-    });
-    history?.querySelectorAll<HTMLElement>(':scope > span > b').forEach(rowText => {
-      rowText.style.setProperty('display', 'grid', 'important');
-      rowText.style.setProperty('align-items', 'center', 'important');
-      rowText.style.setProperty('justify-items', 'start', 'important');
-      rowText.style.setProperty('width', '100%', 'important');
-      rowText.style.setProperty('min-width', '0', 'important');
-      rowText.style.setProperty('box-sizing', 'border-box', 'important');
-      rowText.style.setProperty('height', '11px', 'important');
-      rowText.style.setProperty('min-height', '11px', 'important');
-      rowText.style.setProperty('margin', '0', 'important');
-      rowText.style.setProperty('padding', '0', 'important');
-      rowText.style.setProperty('font-size', '7px', 'important');
-      rowText.style.setProperty('line-height', '1', 'important');
-      rowText.style.setProperty('font-weight', '400', 'important');
-      rowText.style.setProperty('overflow', 'hidden', 'important');
-      rowText.style.setProperty('text-overflow', 'ellipsis', 'important');
-      rowText.style.setProperty('white-space', 'nowrap', 'important');
-      rowText.style.setProperty('-webkit-line-clamp', 'unset', 'important');
-      rowText.style.setProperty('-webkit-box-orient', 'initial', 'important');
-    });
   });
 }
 
