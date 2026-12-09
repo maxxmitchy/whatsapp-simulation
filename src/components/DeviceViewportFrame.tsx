@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { getMobilePreviewPreset, type MobilePreviewSize } from '../lib/deviceProfiles';
 
-export function DeviceViewportFrame({ previewSize, frameInset = 0, className = '', enabled = true, children }: {
+export function DeviceViewportFrame({ previewSize, frameInset = 0, className = '', enabled = true, fitHeight = false, children }: {
   previewSize: MobilePreviewSize;
   frameInset?: number;
   enabled?: boolean;
+  fitHeight?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -26,7 +27,15 @@ export function DeviceViewportFrame({ previewSize, frameInset = 0, className = '
         (Number.parseFloat(parentStyle.paddingLeft) || 0) +
         (Number.parseFloat(parentStyle.paddingRight) || 0);
       const availableWidth = Math.max(160, parent.clientWidth - horizontalPadding);
-      setScale(Math.min(1, availableWidth / contentWidth));
+      if (fitHeight) {
+        const verticalPadding =
+          (Number.parseFloat(parentStyle.paddingTop) || 0) +
+          (Number.parseFloat(parentStyle.paddingBottom) || 0);
+        const availableHeight = Math.max(200, parent.clientHeight - verticalPadding);
+        setScale(Math.min(1, availableWidth / contentWidth, availableHeight / contentHeight));
+      } else {
+        setScale(Math.min(1, availableWidth / contentWidth));
+      }
     };
 
     measure();
@@ -37,7 +46,7 @@ export function DeviceViewportFrame({ previewSize, frameInset = 0, className = '
     }
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, [contentWidth, enabled]);
+  }, [contentWidth, contentHeight, enabled, fitHeight]);
 
   if (!enabled) return <>{children}</>;
 

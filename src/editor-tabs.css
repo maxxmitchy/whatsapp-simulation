@@ -12,7 +12,6 @@
 .editor-tab-section{min-width:0}
 .right-panel .panel-content{display:block}
 .preview-column .phone-stage{min-height:0}
-.preview-column .phone{max-width:100%}
 @media(max-width:1250px){
   .editor-layout{grid-template-columns:minmax(0,1fr) 340px}
   .editor-layout>.right-panel{grid-column:1;grid-row:1}
@@ -33,14 +32,12 @@
   .editor-layout>.preview-column .phone-stage{min-height:0}
   .preview-label{padding:0 3px 7px}
   .phone-stage{min-height:0;padding:8px}
-  .phone-stage .phone{width:auto;height:min(42svh,390px);max-height:390px;max-width:100%;aspect-ratio:265/535;min-width:0}
   .preview-controls{flex-wrap:wrap}
   .right-panel .panel-content{display:block}
 }
 @media(max-width:380px){
   .editor-tabs button{font-size:8px;padding-left:7px;padding-right:7px}
   .editor-layout>.preview-column{top:108px}
-  .phone-stage .phone{height:min(39svh,350px)}
 }
 
 
@@ -138,9 +135,6 @@
   }
   .editor-layout > .right-panel .panel-content {
     padding-bottom: calc(22px + env(safe-area-inset-bottom));
-  }
-  .phone-stage .phone {
-    height: min(72dvh, 620px) !important;
   }
 }
 

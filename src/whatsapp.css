@@ -54,7 +54,6 @@
 
 @media(max-width:650px){
   .phone-stage{min-height:0;padding:10px}
-  .phone{width:min(286px,100%);height:min(584px,calc(100dvh - 250px));min-height:480px}
 }
 
 .chat-video{display:block;width:100%;max-height:180px;object-fit:cover;border-radius:8px;margin-top:5px;background:#111}
@@ -194,7 +193,6 @@
 .wa-voice-transcript p{margin:5px 0 1px;color:#4b5a50;font-size:9px;line-height:1.4;white-space:pre-wrap}
 .chat-bubble:has(.wa-voice-note){padding:0;background:transparent;box-shadow:none;max-width:88%}
 .chat-bubble:has(.wa-voice-note)>small{display:none}
-@media(max-width:650px){.wa-voice-note{width:min(100%,238px);padding:7px 8px 6px}.wa-voice-waveform{height:27px}.wa-voice-avatar{width:28px;height:28px;flex-basis:28px}}
 
 
 /* Recording, locking, cancelling and previewing a voice note in the simulated phone composer. */
@@ -223,7 +221,6 @@
 .wa-record-preview-wave i{display:block;flex:1;min-width:1px;max-width:3px;border-radius:2px;background:#aab6bb}
 .wa-record-send{width:34px;height:34px;flex-basis:34px;border-radius:50%;background:#10ad83;color:#fff}
 .wa-record-send svg{width:18px;height:18px}
-@media(max-width:650px){.wa-recording-bar{gap:6px;padding:0 6px}.wa-recording-hint{font-size:9px}.wa-record-preview{height:68px;padding:6px 8px 5px}}
 
 
 .chat-input:has(.wa-recording-bar) .chat-composer-pill,.chat-input:has(.wa-record-preview) .chat-composer-pill{display:none}
@@ -323,7 +320,6 @@
 .wa-status-row-wrap{position:relative}
 .wa-status-add-button{position:absolute;left:48px;bottom:5px;width:21px;height:21px;border:2px solid white;border-radius:50%;background:#1eaa68;color:white;display:grid;place-items:center}
 .wa-call-row .wa-chat-copy small{display:block}
-@media(max-width:650px){.wa-home-head{height:58px;flex-basis:58px}.wa-search{margin-left:12px;margin-right:12px}.wa-archived-row{height:55px;min-height:55px;flex-basis:55px}.wa-chat-row{height:74px;min-height:74px}.wa-avatar{width:49px;height:49px;flex-basis:49px}.wa-bottom-nav{height:62px;min-height:62px;flex-basis:62px}}
 
 
 /* Compact chat-list scale: align the home screen with the tighter editor panels. */
@@ -358,14 +354,6 @@
 .wa-new-chat-fab{bottom:49px;width:50px;height:50px;border-radius:16px}
 .wa-new-chat-fab svg{width:24px;height:24px}
 .wa-status-row .wa-avatar,.wa-call-row .wa-avatar{width:44px;height:44px;flex-basis:44px}
-@media(max-width:650px){
-  .wa-home-head{height:54px;flex-basis:54px}
-  .wa-search{height:42px;min-height:42px;flex-basis:42px;margin-left:12px;margin-right:12px}
-  .wa-archived-row{height:50px;min-height:50px;flex-basis:50px}
-  .wa-chat-row{height:68px;min-height:68px}
-  .wa-avatar{width:44px;height:44px;flex-basis:44px}
-  .wa-bottom-nav{height:58px;min-height:58px;flex-basis:58px}
-}
 
 
 /* Discoverable in-chat controls for reacting to received messages. */
@@ -482,7 +470,7 @@
   background:#20ad68;
   color:#fff;
 }.chat-input .composer-send{background:#16865c}.chat-input .chat-mic-button svg{width:16px;height:16px}.chat-input .composer-send svg{width:15px;height:15px}.chat-input .chat-mic-button:disabled,
-.chat-input .composer-send:disabled{opacity:.55}.chat-input .composer-send.send-pulse{transform:scale(.88);background:#0b6846}@media(max-width:420px){.chat-input{gap:7px;padding:4px 5px}.chat-input .chat-composer-pill{gap:1px;padding-inline:2px}.chat-input .chat-composer-pill>button{flex-basis:23px;width:23px}.chat-input .chat-composer-pill>span{padding-inline:4px;font-size:9px}}/* Incoming-message reaction authoring and deterministic replay animation. */
+.chat-input .composer-send:disabled{opacity:.55}.chat-input .composer-send.send-pulse{transform:scale(.88);background:#0b6846}/* Incoming-message reaction authoring and deterministic replay animation. */
 .message-reaction-editor{margin:14px 0;padding:12px;border:1px solid #e2ebe4;border-radius:12px;background:#f8fbf9}.reaction-editor-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:9px}.reaction-editor-heading b{font-size:9px;letter-spacing:.6px;color:#66756b}.reaction-editor-heading button{border:0;background:transparent;color:#9a5b50;font-size:10px;font-weight:700;cursor:pointer}.reaction-choice-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.reaction-choice-row button{width:34px;height:34px;display:grid;place-items:center;border:1px solid #e1e9e3;border-radius:10px;background:#fff;font-size:18px;cursor:pointer;transition:background .15s,border-color .15s,transform .15s}.reaction-choice-row button:hover{transform:translateY(-1px);border-color:#9dc9af}.reaction-choice-row button.selected{background:#e3f4e9;border-color:#13845e;box-shadow:0 0 0 2px #13845e20}.reaction-delay-field{margin:10px 0 0}.reaction-delay-field input[type=range]{width:100%;accent-color:var(--green)}.reaction-delay-field small{display:block;margin-top:5px;color:var(--muted);font-size:9px;line-height:1.45}.chat-bubble{position:relative}.chat-reaction{position:absolute;z-index:4;right:8px;bottom:-12px;margin:0;min-width:25px;height:23px;padding:0 6px;border-radius:13px;font-size:13px;animation:chat-reaction-pop .24s cubic-bezier(.2,.8,.2,1)}.chat-bubble.theirs .chat-reaction{right:auto;left:8px}.chat-reaction-picker{position:absolute;z-index:5;left:6px;top:-39px;display:flex;align-items:center;gap:3px;padding:5px 6px;border:1px solid #e5ebe6;border-radius:18px;background:#fff;box-shadow:0 5px 18px #182b201c;white-space:nowrap;animation:chat-picker-in .18s ease-out}.chat-bubble.mine .chat-reaction-picker{left:auto;right:6px}.chat-reaction-picker span{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;font-size:14px;opacity:.72}.chat-reaction-picker.selected span.chosen{background:#dcf3e6;outline:1px solid #16865e;opacity:1;transform:scale(1.12)}@keyframes chat-picker-in{from{opacity:0;transform:translateY(5px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)}}@keyframes chat-reaction-pop{0%{opacity:0;transform:scale(.35) translateY(5px)}70%{opacity:1;transform:scale(1.18)}100%{transform:scale(1)}}@media(prefers-reduced-motion:reduce){.chat-reaction,.chat-reaction-picker,.reaction-choice-row button{animation:none;transition:none}}/* Per-conversation unread badge controls in Chat list settings. */
 .chat-unread-badge-editor{margin:12px 0;padding:12px;border:1px solid #dce9e0;border-radius:12px;background:linear-gradient(135deg,#f7fbf8,#eef7f1)}.chat-unread-badge-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}.chat-unread-badge-heading>div{display:grid;gap:3px}.chat-unread-badge-heading b{font-size:10px;letter-spacing:.55px;color:#3f5c4b}.chat-unread-badge-heading small,.chat-unread-badge-editor>small{font-size:9px;line-height:1.4;color:#78877d}.chat-unread-badge-preview{display:grid;place-items:center;min-width:31px;height:27px;padding:0 8px;border-radius:16px;background:#20a66a;color:white;font-size:12px;font-weight:800;font-variant-numeric:tabular-nums}.chat-unread-badge-controls{display:flex;align-items:center;gap:9px}.chat-unread-badge-controls>input{width:76px;min-height:35px;padding:6px 8px;border:1px solid #d6e2da;border-radius:8px;background:#fff;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}.chat-unread-presets{display:flex;gap:5px;flex-wrap:wrap}.chat-unread-presets button{min-width:31px;padding:6px 7px;border:1px solid #dce8e0;border-radius:7px;background:#fff;color:#53685b;font-size:10px;font-weight:700;cursor:pointer}.chat-unread-presets button.active{border-color:#13845e;background:#dff3e7;color:#087653}.chat-unread-badge-editor>small{display:block;margin-top:8px}/* WhatsApp message bubbles should size to their content, not fill the chat column. */
 .phone .chat-bubble{width:fit-content;max-width:82%;}

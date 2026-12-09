@@ -280,6 +280,7 @@ function WebsiteSectionPreview({ section, content, resolveImageSource, onNavigat
   const [searchText, setSearchText] = useState('');
   const [selectedTabId, setSelectedTabId] = useState(section.items[0]?.id ?? '');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [openFaqIds, setOpenFaqIds] = useState<Set<string>>(() => new Set());
   const accent = safeColor(content.accentColor, '#e6b900');
   const primary = safeColor(content.primaryColor, '#116d55');
   const background = safeColor(section.backgroundColor, '#ffffff');
@@ -405,7 +406,26 @@ function WebsiteSectionPreview({ section, content, resolveImageSource, onNavigat
 
   if (section.type === 'faq') return <section className="website-content-section" style={style}>
     <SectionHeading section={section}/>
-    <div className="website-faq">{itemList.map(item => <details key={item.id}><summary>{item.title}<ChevronDown size={17}/></summary><p>{item.description}</p></details>)}</div>
+    <div className="website-faq">{itemList.map(item => {
+      const isOpen = openFaqIds.has(item.id);
+      return <div className="website-faq-item" key={item.id}>
+        <button
+          type="button"
+          className={`website-faq-question${isOpen ? ' open' : ''}`}
+          aria-expanded={isOpen}
+          onClick={() => setOpenFaqIds(current => {
+            const next = new Set(current);
+            if (next.has(item.id)) next.delete(item.id);
+            else next.add(item.id);
+            return next;
+          })}
+        >
+          <span>{item.title}</span>
+          <ChevronDown size={17} aria-hidden="true"/>
+        </button>
+        {isOpen && <p className="website-faq-answer">{item.description}</p>}
+      </div>;
+    })}</div>
   </section>;
 
   if (section.type === 'about' || section.type === 'author' || section.type === 'contact') return <section className={`website-content-section website-${section.type}`} style={style}>

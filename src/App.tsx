@@ -17,6 +17,7 @@ import { DEFAULT_EXPORT_PROJECT_SETTINGS, mergeExportProjectSettings } from './l
 import type { ExportProjectSettingsPatch } from './lib/exportProjectDefaults';
 import { createExportAdvertMediaElement, disposeExportAdvertMediaElement, startExportAdvertVideo, type ExportAdvertAsset, type ExportAdvertMedia } from './lib/exportAdvertMedia';
 import { ExportCompositionControls } from './components/ExportCompositionControls';
+import { collectExportSourceSnapshot, normalizeExportCloneDOM, resolveSceneCaptureViewport, waitForSceneRenderReadiness } from './lib/sceneRenderContract';
 import { TEMPLATES } from './lib/templates';
 import { authenticateWithFirebase, clearFirebaseSession, deleteCloudProject, listCloudProjects, restoreFirebaseSession, saveCloudProject } from './services/firebaseRest';
 import { loadBillingCatalog, loadBillingEntitlement, loadBillingLedger, loadBillingOrder, startBillingCheckout, type BillingEntitlement, type BillingLedgerEntry, type BillingOrderResult, type BillingPlan } from './services/billingService';
@@ -157,6 +158,7 @@ async function capturePhoneFrame(
   // The live phone is rendered inside DeviceViewportFrame, which scales it to
   // fit the editor panel. Capture a native-size clone to avoid inherited
   // transforms and overflow clipping from the editor's responsive layout.
+  await waitForSceneRenderReadiness(phone);
   const sourceWidth = phone.offsetWidth;
   const sourceHeight = phone.offsetHeight;
   if (sourceWidth < 1 || sourceHeight < 1) {
@@ -178,6 +180,9 @@ async function capturePhoneFrame(
       throw new Error('This background video host does not allow secure cross-origin export. Upload the video to private media storage and try again.');
     }
   }
+
+  const exportSnapshot = collectExportSourceSnapshot(phone);
+  const captureViewport = resolveSceneCaptureViewport(sourceWidth, sourceHeight);
 
   const host = document.createElement('div');
   host.dataset.exportCaptureHost = 'true';
@@ -236,8 +241,8 @@ async function capturePhoneFrame(
     const captured = await html2canvas(host, {
       width: sourceWidth,
       height: sourceHeight,
-      windowWidth: Math.max(window.innerWidth, sourceWidth),
-      windowHeight: Math.max(window.innerHeight, sourceHeight),
+      windowWidth: captureViewport.width,
+      windowHeight: captureViewport.height,
       scrollX: 0,
       scrollY: 0,
       scale,
@@ -248,20 +253,24 @@ async function capturePhoneFrame(
       // serialize this cloned phone as an empty/white surface in Chromium.
       ignoreElements: el => el.className === 'gif-export-result',
       onclone: clonedDocument => {
-        const clonedHost = clonedDocument.querySelector<HTMLElement>('[data-export-capture-host]');
         const capturePhone = clonedDocument.querySelector<HTMLElement>('[data-export-capture-phone]');
-        if (clonedHost) clonedHost.style.setProperty('visibility', 'visible', 'important');
         if (capturePhone) {
-          capturePhone.querySelectorAll('.phone-message-react-trigger, .phone-message-reaction-menu, .wa-emoji-menu, .wa-attachment-menu').forEach(element => element.remove());
-          capturePhone.style.setProperty('visibility', 'visible', 'important');
-          capturePhone.style.setProperty('width', sourceWidth + 'px', 'important');
-          capturePhone.style.setProperty('height', sourceHeight + 'px', 'important');
-          capturePhone.style.setProperty('transform', 'none', 'important');
-          if (frameMode === 'screen') {
-            capturePhone.style.border = '0';
-            capturePhone.style.borderRadius = '0';
-            capturePhone.style.boxShadow = 'none';
-          }
+          normalizeExportCloneDOM({
+            sourceRoot: phone,
+            cloneRoot: capturePhone,
+            clonedDocument,
+            sourceWidth,
+            sourceHeight,
+            frameMode,
+            stripFrameBorderInScreenMode: true,
+            hideSelectors: [
+              '.phone-message-react-trigger',
+              '.phone-message-reaction-menu',
+              '.wa-emoji-menu',
+              '.wa-attachment-menu',
+            ],
+            snapshot: exportSnapshot,
+          });
         }
 
         const clonedVideo = capturePhone?.querySelector<HTMLVideoElement>('.phone-background-video');
@@ -1752,7 +1761,7 @@ export default function App() {
     try {
       await import('./whatsapp.css');
       const { default: html2canvas } = await import('html2canvas');
-      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      await waitForSceneRenderReadiness(phone);
       const dimensions = getExportCanvasDimensions(exportSettings.ratio, exportSettings.resolution);
       // Rasterise the DOM at a practical density, then upscale into the final
       // composition canvas. Capturing every intermediate video frame at 4K
@@ -2543,7 +2552,7 @@ export default function App() {
               {selected.sceneBreakAfter && <div className="field scene-transition-duration"><label htmlFor="scene-transition-ms">SCENE TRANSITION · {((selected.sceneTransitionMs ?? 1_100) / 1000).toFixed(1)}s</label><input id="scene-transition-ms" aria-label="Scene transition duration" type="range" min="500" max="5000" step="100" value={selected.sceneTransitionMs ?? 1_100} onChange={event => updateSelected({ sceneTransitionMs: Number(event.target.value) })}/><small>Choose the exact point where the chat list appears. Its display duration is used in preview, WebM and GIF exports.</small></div>}
             </div>}
           </div></section>
-          <section className="preview-column"><div className="phone-stage"><DeviceViewportFrame previewSize={chat.state.config.previewSize ?? DEFAULT_MOBILE_PREVIEW_SIZE} frameInset={14}><div className={`phone platform-${chat.state.config.platform} preview-${chat.state.config.previewSize ?? DEFAULT_MOBILE_PREVIEW_SIZE}${backgroundVideoActive ? ' has-background-video' : ''}`} style={{ width: getMobilePreviewPreset(chat.state.config.previewSize).viewportWidth + 14, height: getMobilePreviewPreset(chat.state.config.previewSize).viewportHeight + 14 }} data-screen={phoneScreen} ref={phoneRef}>{backgroundVideoActive && <><video className="phone-background-video" src={backgroundVideoSource} crossOrigin="anonymous" autoPlay muted loop playsInline preload="auto" aria-hidden="true"/><div className="phone-video-scrim"/><div className="phone-reels-rail" aria-hidden="true"><span>♡<small>10K</small></span><span>◯<small>45</small></span><span>↗<small>475</small></span><span>▱<small>1,188</small></span></div><div className="phone-reels-caption"><b>@{backgroundUsername}</b><span>{backgroundCaption}</span></div></>}<div className="phone-top"><span className="phone-time">5:37</span><span className="phone-status-icons" aria-label="Mobile network, Wi-Fi and battery"><Signal size={13} strokeWidth={2.4}/><Wifi size={14} strokeWidth={2.2}/><span className="phone-battery-percent">100%</span><BatteryFull size={17} strokeWidth={2}/></span></div>{phoneNotification && chat.state.config.notificationsEnabled !== false && <div className="wa-notification-banner" role="status"><b>{phoneNotificationSender || phoneConversationName}</b><span>{phoneNotification}</span></div>}{phoneScreen === 'home' ? <><div className="wa-home-head"><b>WhatsApp</b><div><button aria-label="Open camera or photo picker" title="Camera" onClick={() => imageInputRef.current?.click()}><Camera size={23}/></button><button aria-label="More options" title="More options" onClick={() => setHomeMenuOpen(value => !value)}><MoreVertical size={23}/></button></div>{homeMenuOpen && <div className="wa-home-menu"><button onClick={() => { setShowArchivedChats(true); setHomeMenuOpen(false); }}>Archived chats</button><button onClick={() => { setPhoneSearch(''); setHomeMenuOpen(false); }}>Clear search</button></div>}</div>{phoneHomeTab === 'Chats' || phoneHomeTab === 'Communities' ? <><label className="wa-search"><Search size={22}/><input aria-label="Search chats" placeholder="Ask Meta AI or Search" value={phoneSearch} onChange={event => setPhoneSearch(event.target.value)}/></label>{phoneHomeTab === 'Chats' && <button className={'wa-archived-row' + (showArchivedChats ? ' selected' : '')} onClick={() => setShowArchivedChats(value => !value)}><Archive size={22}/><b>{showArchivedChats ? 'Back to chats' : 'Archived'}</b><span>{showArchivedChats ? <ArrowLeft size={16}/> : (chatListEntries.filter(entry => entry.archived).length + (chat.state.config.currentChatArchived ? 1 : 0) || '')}</span></button>}<div className={"wa-chat-list" + (chat.state.config.chatListScrollable === false ? " no-scroll" : "")} data-chat-count={phoneChatItems.length}>{phoneChatItems.length ? phoneChatItems.map(item => <button className={'wa-chat-row' + (item.active ? ' active' : '')} key={item.id} onClick={() => {
+          <section className="preview-column"><div className="phone-stage"><DeviceViewportFrame previewSize={chat.state.config.previewSize ?? DEFAULT_MOBILE_PREVIEW_SIZE} frameInset={14} fitHeight><div className={`phone platform-${chat.state.config.platform} preview-${chat.state.config.previewSize ?? DEFAULT_MOBILE_PREVIEW_SIZE}${backgroundVideoActive ? ' has-background-video' : ''}`} style={{ width: getMobilePreviewPreset(chat.state.config.previewSize).viewportWidth + 14, height: getMobilePreviewPreset(chat.state.config.previewSize).viewportHeight + 14 }} data-screen={phoneScreen} ref={phoneRef}>{backgroundVideoActive && <><video className="phone-background-video" src={backgroundVideoSource} crossOrigin="anonymous" autoPlay muted loop playsInline preload="auto" aria-hidden="true"/><div className="phone-video-scrim"/><div className="phone-reels-rail" aria-hidden="true"><span>♡<small>10K</small></span><span>◯<small>45</small></span><span>↗<small>475</small></span><span>▱<small>1,188</small></span></div><div className="phone-reels-caption"><b>@{backgroundUsername}</b><span>{backgroundCaption}</span></div></>}<div className="phone-top"><span className="phone-time">5:37</span><span className="phone-status-icons" aria-label="Mobile network, Wi-Fi and battery"><Signal size={13} strokeWidth={2.4}/><Wifi size={14} strokeWidth={2.2}/><span className="phone-battery-percent">100%</span><BatteryFull size={17} strokeWidth={2}/></span></div>{phoneNotification && chat.state.config.notificationsEnabled !== false && <div className="wa-notification-banner" role="status"><b>{phoneNotificationSender || phoneConversationName}</b><span>{phoneNotification}</span></div>}{phoneScreen === 'home' ? <><div className="wa-home-head"><b>WhatsApp</b><div><button aria-label="Open camera or photo picker" title="Camera" onClick={() => imageInputRef.current?.click()}><Camera size={23}/></button><button aria-label="More options" title="More options" onClick={() => setHomeMenuOpen(value => !value)}><MoreVertical size={23}/></button></div>{homeMenuOpen && <div className="wa-home-menu"><button onClick={() => { setShowArchivedChats(true); setHomeMenuOpen(false); }}>Archived chats</button><button onClick={() => { setPhoneSearch(''); setHomeMenuOpen(false); }}>Clear search</button></div>}</div>{phoneHomeTab === 'Chats' || phoneHomeTab === 'Communities' ? <><label className="wa-search"><Search size={22}/><input aria-label="Search chats" placeholder="Ask Meta AI or Search" value={phoneSearch} onChange={event => setPhoneSearch(event.target.value)}/></label>{phoneHomeTab === 'Chats' && <button className={'wa-archived-row' + (showArchivedChats ? ' selected' : '')} onClick={() => setShowArchivedChats(value => !value)}><Archive size={22}/><b>{showArchivedChats ? 'Back to chats' : 'Archived'}</b><span>{showArchivedChats ? <ArrowLeft size={16}/> : (chatListEntries.filter(entry => entry.archived).length + (chat.state.config.currentChatArchived ? 1 : 0) || '')}</span></button>}<div className={"wa-chat-list" + (chat.state.config.chatListScrollable === false ? " no-scroll" : "")} data-chat-count={phoneChatItems.length}>{phoneChatItems.length ? phoneChatItems.map(item => <button className={'wa-chat-row' + (item.active ? ' active' : '')} key={item.id} onClick={() => {
         setPlaying(false); setShowArchivedChats(false);
         if (item.kind === 'project') { const project = projects.find(candidate => candidate.id === item.id); if (project) openProject(project); }
         else { setActivePhoneChatId(item.id); setPhoneScreen('chat'); setVisibleCount(item.kind === 'configured' ? (chatListEntries.find(entry => entry.id === item.id)?.messages?.length ?? 0) : chat.state.messages.length); }

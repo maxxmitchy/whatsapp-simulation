@@ -3715,8 +3715,7 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
   tabOverviewMetrics.toolbarControlCenterDeltas.forEach((delta, index) => {
     expect(delta, `Tab Overview toolbar control ${index + 1} vertical-centre delta`).toBeLessThan(1);
   });
-  expect(tabOverviewMetrics.newTabUpwardOffset).toBeGreaterThanOrEqual(3);
-  expect(tabOverviewMetrics.newTabUpwardOffset).toBeLessThanOrEqual(5);
+  expect(tabOverviewMetrics.newTabUpwardOffset).toBeLessThan(1);
   expect(tabOverviewMetrics.groupIconTextCenterDifference).toBeLessThan(2);
   expect(tabOverviewMetrics.searchCenterDifference).toBeLessThan(1.5);
   expect(tabOverviewMetrics.footerCenterDifference).toBeLessThan(1.5);
@@ -3950,3 +3949,234 @@ test('exports Chrome New Tab search and mode labels on the same visual centrelin
     expect(Math.abs(inkCentres[first] - inkCentres[second]), first + ' vs ' + second + ' exported ink-centre delta').toBeLessThan(3);
   }
 });
+
+test('preserves long input truncation, scrolled search results with expanded PAA, and website FAQ/URL fidelity in PNG exports', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  // 1. Live Search Autocomplete: long query must truncate cleanly with ellipsis before the clear button
+  await page.locator('.browser-add-scene').getByRole('button', { name: 'live search autocomplete', exact: true }).click();
+  const autoInput = page.locator('.chrome-search-entry-bar input[aria-label="Search Google or type URL"]');
+  await expect(autoInput).toBeVisible();
+  await autoInput.fill('Will Peter Obi win the 2027 presidential election in Nigeria');
+
+  const autoBoxes = await page.locator('.chrome-search-entry-bar').evaluate(bar => {
+    const input = bar.querySelector('input');
+    const clear = bar.querySelector('button[aria-label="Clear search"]');
+    const screen = bar.closest('.chrome-screen');
+    if (!input || !clear || !screen) throw new Error('Autocomplete bar elements missing.');
+    const ir = input.getBoundingClientRect();
+    const cr = clear.getBoundingClientRect();
+    const sr = screen.getBoundingClientRect();
+    return {
+      screen: { left: sr.left, top: sr.top, width: sr.width, height: sr.height },
+      input: { left: ir.left, top: ir.top, width: ir.width, height: ir.height },
+      clear: { left: cr.left, top: cr.top, width: cr.width, height: cr.height },
+    };
+  });
+
+  await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Export', exact: true }).click();
+  const autoDlPromise = page.waitForEvent('download');
+  await page.locator('.browser-export-card').filter({ hasText: 'Current scene image' }).getByRole('button', { name: 'Export scene PNG', exact: true }).click();
+  const autoPath = await (await autoDlPromise).path();
+  expect(autoPath).toBeTruthy();
+  const autoBytes = await readFile(autoPath!);
+  expect([...autoBytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+
+  const autoInkCheck = await page.evaluate(async ({ base64, boxes }) => {
+    const binary = atob(base64);
+    const data = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) data[i] = binary.charCodeAt(i);
+    const img = new Image();
+    const url = URL.createObjectURL(new Blob([data], { type: 'image/png' }));
+    img.src = url;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(img, 0, 0);
+    const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    // Locate screen rect (#e5e4ec Chrome search entry surface) cleanly.
+    let left = canvas.width, right = -1, top = canvas.height, bottom = -1;
+    for (let y = 0; y < canvas.height; y++) {
+      for (let x = 0; x < canvas.width; x++) {
+        const i = (y * canvas.width + x) * 4;
+        if (px[i] === 229 && px[i + 1] === 228 && px[i + 2] === 236) {
+          left = Math.min(left, x); right = Math.max(right, x);
+          top = Math.min(top, y); bottom = Math.max(bottom, y);
+        }
+      }
+    }
+    if (right <= left || bottom <= top) throw new Error('Could not locate Chrome autocomplete screen.');
+    const sx = (right - left + 1) / boxes.screen.width;
+    const sy = (bottom - top + 1) / boxes.screen.height;
+    const bandY1 = Math.floor(top + (boxes.input.top - boxes.screen.top) * sy) + 2;
+    const bandY2 = Math.ceil(top + (boxes.input.top + boxes.input.height - boxes.screen.top) * sy) - 2;
+    const inputX1 = Math.floor(left + (boxes.input.left - boxes.screen.left) * sx);
+    const inputX2 = Math.floor(left + (boxes.input.left + boxes.input.width - boxes.screen.left) * sx);
+    let rightmostInputInk = -1;
+    for (let y = bandY1; y < bandY2; y++) {
+      for (let x = inputX1; x < inputX2; x++) {
+        const i = (y * canvas.width + x) * 4;
+        if (px[i] < 140 && px[i + 1] < 140 && px[i + 2] < 150) {
+          rightmostInputInk = Math.max(rightmostInputInk, x);
+        }
+      }
+    }
+    const clearX1 = Math.floor(left + (boxes.clear.left - boxes.screen.left) * sx);
+    URL.revokeObjectURL(url);
+    return {
+      hasInputInk: rightmostInputInk > inputX1,
+      clearancePx: clearX1 - rightmostInputInk,
+    };
+  }, { base64: autoBytes.toString('base64'), boxes: autoBoxes });
+  expect(autoInkCheck.hasInputInk).toBe(true);
+  expect(autoInkCheck.clearancePx).toBeGreaterThanOrEqual(4);
+
+  // 2. Search Results: expand PAA + scroll offset preserved + pinned topbar
+  await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Scenes', exact: true }).click();
+  await page.locator('.browser-add-scene').getByRole('button', { name: 'search results', exact: true }).click();
+  const paaButton = page.locator('.chrome-paa-question').first();
+  await expect(paaButton).toBeVisible();
+  await expect(paaButton).toHaveAttribute('aria-expanded', 'false');
+  await paaButton.click();
+  await expect(paaButton).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('.chrome-paa-answer').first()).toBeVisible();
+
+  const serpScreen = page.locator('.chrome-screen').first();
+  await serpScreen.evaluate(element => {
+    element.scrollTop = 180;
+  });
+  await expect.poll(() => serpScreen.evaluate(el => el.scrollTop)).toBeGreaterThan(100);
+
+  await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Export', exact: true }).click();
+  const serpDlPromise = page.waitForEvent('download');
+  await page.locator('.browser-export-card').filter({ hasText: 'Current scene image' }).getByRole('button', { name: 'Export scene PNG', exact: true }).click();
+  const serpPath = await (await serpDlPromise).path();
+  expect(serpPath).toBeTruthy();
+  const serpBytes = await readFile(serpPath!);
+  expect([...serpBytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+
+  // 3. Website scene: controlled FAQ expansion + visible URL bar ink in export
+  await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Scenes', exact: true }).click();
+  await page.locator('.browser-add-scene').getByRole('button', { name: 'website', exact: true }).click();
+  await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Content', exact: true }).click();
+  await page.getByLabel('PAGE EXPERIENCE').selectOption('saas-landing');
+  const websiteAddressInput = page.locator('.website-address-edit input');
+  await expect(websiteAddressInput).toBeVisible();
+  const addressValue = await websiteAddressInput.inputValue();
+  expect(addressValue.length).toBeGreaterThan(5);
+
+  const faqButton = page.locator('.website-faq-question').first();
+  await expect(faqButton).toBeVisible();
+  await expect(faqButton).toHaveAttribute('aria-expanded', 'false');
+  await faqButton.click();
+  await expect(faqButton).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('.website-faq-answer').first()).toBeVisible();
+
+  const addressBox = await page.locator('.website-address-edit').evaluate(bar => {
+    const input = bar.querySelector('input');
+    const screen = bar.closest('.chrome-screen');
+    if (!input || !screen) throw new Error('Website address elements missing.');
+    const ir = input.getBoundingClientRect();
+    const sr = screen.getBoundingClientRect();
+    return {
+      screen: { left: sr.left, top: sr.top, width: sr.width, height: sr.height },
+      input: { left: ir.left, top: ir.top, width: ir.width, height: ir.height },
+    };
+  });
+
+  await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Export', exact: true }).click();
+  const webDlPromise = page.waitForEvent('download');
+  await page.locator('.browser-export-card').filter({ hasText: 'Current scene image' }).getByRole('button', { name: 'Export scene PNG', exact: true }).click();
+  const webPath = await (await webDlPromise).path();
+  expect(webPath).toBeTruthy();
+  const webBytes = await readFile(webPath!);
+  expect([...webBytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+
+  const webUrlHasInk = await page.evaluate(async ({ base64, boxes }) => {
+    const binary = atob(base64);
+    const data = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) data[i] = binary.charCodeAt(i);
+    const img = new Image();
+    const url = URL.createObjectURL(new Blob([data], { type: 'image/png' }));
+    img.src = url;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(img, 0, 0);
+    const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    // Topbar at top of .chrome-screen uses #e5e4ec across full screen width; derive uniform scale from it.
+    let left = canvas.width, right = -1, top = canvas.height;
+    for (let y = 0; y < canvas.height; y++) {
+      for (let x = 0; x < canvas.width; x++) {
+        const i = (y * canvas.width + x) * 4;
+        if (px[i] === 229 && px[i + 1] === 228 && px[i + 2] === 236) {
+          left = Math.min(left, x); right = Math.max(right, x);
+          top = Math.min(top, y);
+        }
+      }
+    }
+    if (right <= left) throw new Error('Could not locate website Chrome topbar.');
+    const scale = (right - left + 1) / boxes.screen.width;
+    const x1 = Math.floor(left + (boxes.input.left - boxes.screen.left) * scale) + 2;
+    const x2 = Math.floor(left + (boxes.input.left + boxes.input.width - boxes.screen.left) * scale) - 2;
+    const y1 = Math.floor(top + (boxes.input.top - boxes.screen.top) * scale) + 2;
+    const y2 = Math.ceil(top + (boxes.input.top + boxes.input.height - boxes.screen.top) * scale) - 2;
+    let inkPixels = 0;
+    for (let y = y1; y < y2; y++) {
+      for (let x = x1; x < x2; x++) {
+        const i = (y * canvas.width + x) * 4;
+        if (px[i] < 140 && px[i + 1] < 140 && px[i + 2] < 150) inkPixels += 1;
+      }
+    }
+    URL.revokeObjectURL(url);
+    return inkPixels;
+  }, { base64: webBytes.toString('base64'), boxes: addressBox });
+  expect(webUrlHasInk).toBeGreaterThan(20);
+});
+
+test('maintains canonical phone dimensions and identical PNG output proportions across desktop and mobile host viewports in WhatsApp Studio', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Start from scratch/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  const phone = page.locator('.phone').first();
+  await expect(phone).toBeVisible();
+  const desktopSize = await phone.evaluate(el => ({
+    clientWidth: el.clientWidth,
+    clientHeight: el.clientHeight,
+  }));
+  expect(desktopSize.clientWidth).toBeGreaterThanOrEqual(375);
+
+  await page.getByRole('tab', { name: 'Export' }).click();
+  const desktopDlPromise = page.waitForEvent('download');
+  await page.locator('.export-actions').getByRole('button', { name: 'Export PNG', exact: true }).click();
+  const desktopPath = await (await desktopDlPromise).path();
+  const desktopBytes = await readFile(desktopPath!);
+  expect([...desktopBytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+  const desktopOutSize = { width: desktopBytes.readUInt32BE(16), height: desktopBytes.readUInt32BE(20) };
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => phone.evaluate(el => el.clientWidth)).toBe(desktopSize.clientWidth);
+  await expect.poll(() => phone.evaluate(el => el.clientHeight)).toBe(desktopSize.clientHeight);
+  const mobileOutOfBounds = await phone.evaluate(el => el.getBoundingClientRect().width > window.innerWidth);
+  expect(mobileOutOfBounds).toBe(false);
+
+  await page.getByRole('tab', { name: 'Export' }).click();
+  const mobileDlPromise = page.waitForEvent('download');
+  await page.locator('.export-actions').getByRole('button', { name: 'Export PNG', exact: true }).click();
+  const mobilePath = await (await mobileDlPromise).path();
+  const mobileBytes = await readFile(mobilePath!);
+  expect([...mobileBytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+  expect(mobileBytes.readUInt32BE(16)).toBe(desktopOutSize.width);
+  expect(mobileBytes.readUInt32BE(20)).toBe(desktopOutSize.height);
+});
+

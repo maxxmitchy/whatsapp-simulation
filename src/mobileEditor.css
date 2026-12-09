@@ -104,14 +104,6 @@
     border-radius: 18px;
     overflow: hidden;
   }
-  .phone-stage .phone {
-    width: auto !important;
-    height: min(68dvh, 590px) !important;
-    max-width: 92% !important;
-    max-height: 100% !important;
-    aspect-ratio: 265 / 535;
-    flex: 0 1 auto;
-  }
   .preview-controls {
     flex: 0 0 auto;
     flex-wrap: nowrap;
@@ -268,7 +260,6 @@
   .editor-layout{grid-template-columns:minmax(0,1fr);gap:13px}
   .preview-column,.messages-panel,.right-panel{min-width:0;width:100%}
   .phone-stage{min-height:0;padding:clamp(10px,3.5vw,16px);width:100%}
-  .phone-stage .phone{width:min(265px,100%);height:auto;aspect-ratio:265/535;min-width:0}
   .phone-stage .chat-body{min-height:0;min-width:0}
   .phone-stage .chat-bubble{max-width:88%;overflow-wrap:anywhere;word-break:break-word}
   .preview-controls{flex-wrap:wrap}

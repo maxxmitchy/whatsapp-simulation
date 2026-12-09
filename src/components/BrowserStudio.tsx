@@ -24,172 +24,35 @@ import { DeviceViewportFrame } from './DeviceViewportFrame';
 import { ExportCompositionControls } from './ExportCompositionControls';
 import { drawExportComposition, getExportCanvasDimensions, getExportCaptureScale } from '../lib/exportCanvas';
 import { getNavigationActionAtTime, getScrollPositionAtTime, getTypedTextAtTime } from '../lib/browserRenderTimeline';
-import { BROWSER_VIDEO_CAPTURE_FPS, getBrowserVideoDurationMs, getBrowserVideoSceneFrameAtTime, getBrowserVideoFrameTimestamps, getHtmlCaptureViewportDimensions, getTimedScrollTop, getSupportedBrowserVideoMimeType } from '../lib/browserVideoExport';
+import { BROWSER_VIDEO_CAPTURE_FPS, getBrowserVideoDurationMs, getBrowserVideoSceneFrameAtTime, getBrowserVideoFrameTimestamps, getTimedScrollTop, getSupportedBrowserVideoMimeType } from '../lib/browserVideoExport';
 import { convertWebmToMp4 } from '../services/videoExport';
 import { renderBrowserProjectWithChromium, type ChromiumRenderAdvertPayload, type ChromiumRenderAdvertSource } from '../services/browserChromiumRenderer';
 import { MOBILE_PREVIEW_PRESETS, getMobilePreviewPreset } from '../lib/deviceProfiles';
 import { createDefaultWebsiteContent } from '../lib/websiteScene';
 import type { WebsiteContent } from '../lib/browserProject';
 import { createExportAdvertMediaElement, disposeExportAdvertMediaElement, startExportAdvertVideo, type ExportAdvertAsset, type ExportAdvertMedia } from '../lib/exportAdvertMedia';
+import {
+  DESKTOP_SCENE_DIMENSIONS,
+  collectExportSourceSnapshot,
+  measureTextAdvancePx,
+  normalizeExportCloneDOM,
+  resolveSceneCaptureViewport,
+  resolveSceneDimensions,
+  waitForSceneRenderReadiness,
+} from '../lib/sceneRenderContract';
 import './browserStudio.css';
 
-const CHROME_EXPORT_PAGE_BACKGROUND = '#e5e4ec';
+const BROWSER_STICKY_HEADER_RULES = [
+  { scrollerSelector: '.chrome-screen', headerSelector: '.chrome-topbar' },
+  { scrollerSelector: '.chrome-utility-page', headerSelector: '.chrome-utility-header' },
+];
 
-/**
- * html2canvas captures a cloned DOM tree. Set the export-only page surface
- * explicitly in that clone so the recorded video does not fall back to a
- * near-white/transparent canvas background.
- */
-function applyChromeExportPageBackground(clonedDocument: Document): void {
-  clonedDocument.querySelectorAll<HTMLElement>('.chrome-screen:not(.dark)').forEach(screen => {
-    screen.style.setProperty('background-color', CHROME_EXPORT_PAGE_BACKGROUND, 'important');
-    const topbar = screen.querySelector<HTMLElement>('.chrome-topbar');
-    topbar?.style.setProperty('background-color', CHROME_EXPORT_PAGE_BACKGROUND, 'important');
-  });
-}
-
-/**
- * Prepare html2canvas's isolated DOM clone with the same export-only surface
- * styles used by the dedicated Chromium renderer. Never add this class to the
- * live editor DOM: all changes remain inside html2canvas's cloned document.
- */
-function prepareBrowserExportClone(clonedDocument: Document): void {
-  const renderSurface = clonedDocument.querySelector<HTMLElement>('.browser-studio');
-  if (!renderSurface) {
-    throw new Error('The browser export render surface is missing from the cloned document.');
-  }
-
-  renderSurface.classList.add('browser-studio-render-surface', 'browser-studio-export-capture');
-  applyChromeExportPageBackground(clonedDocument);
-  applyChromeExportControlAlignment(clonedDocument);
-}
-
-/** Normalise compact Chrome controls only in html2canvas's export clone. */
-function applyChromeExportControlAlignment(doc: Document): void {
-  // Use the same CSS Grid centring primitive that correctly centres the
-  // YouTube "Y" shortcut glyph: place-items centres the actual child in a
-  // known cell instead of relying on a flex line box's font metrics.
-  doc.querySelectorAll<HTMLElement>('.chrome-search-pill').forEach(pill => {
-    pill.style.setProperty('display','grid','important');
-    pill.style.setProperty('grid-template-columns','24px minmax(0,1fr) 24px','important');
-    pill.style.setProperty('grid-template-rows','minmax(0,1fr)','important');
-    pill.style.setProperty('align-items','center','important');
-    pill.style.setProperty('column-gap','8px','important');
-    const search=pill.querySelector<HTMLElement>('.chrome-search-icon');
-    const input=pill.querySelector<HTMLElement>('input');
-    const camera=pill.querySelector<HTMLElement>('.chrome-lens-button');
-    [search,input,camera].forEach((el,index)=>{
-      if(!el)return;
-      el.style.setProperty('grid-row','1','important');
-      el.style.setProperty('align-self','center','important');
-      el.style.setProperty('margin','0','important');
-      el.style.setProperty('transform','none','important');
-      el.style.setProperty('min-height','0','important');
-      if(index===0)el.style.setProperty('grid-column','1','important');
-      if(index===1)el.style.setProperty('grid-column','2','important');
-      if(index===2)el.style.setProperty('grid-column','3','important');
-    });
-    [search,camera].forEach(el=>{
-      if(!el)return;
-      el.style.setProperty('display','grid','important');
-      el.style.setProperty('place-items','center','important');
-      el.style.setProperty('line-height','0','important');
-      el.querySelectorAll<SVGElement>('svg').forEach(svg=>{
-        svg.style.setProperty('display','block','important');
-        svg.style.setProperty('margin','0','important');
-        svg.style.setProperty('vertical-align','middle','important');
-      });
-    });
-    if(input){
-      input.style.setProperty('display','block','important');
-      input.style.setProperty('box-sizing','border-box','important');
-      // The preview's flex layout intentionally gives this input width:0.
-      // In the export grid it must instead fill the middle grid track or the
-      // placeholder collapses completely between the two icon columns.
-      input.style.setProperty('width','100%','important');
-      input.style.setProperty('max-width','100%','important');
-      input.style.setProperty('flex','none','important');
-      input.style.setProperty('color','inherit','important');
-      input.style.setProperty('height','24px','important');
-      input.style.setProperty('min-height','24px','important');
-      input.style.setProperty('padding','0','important');
-      input.style.setProperty('line-height','24px','important');
-    }
-  });
-  doc.querySelectorAll<HTMLElement>('.chrome-mode-pills > button').forEach(button=>{
-    button.style.setProperty('display','grid','important');
-    button.style.setProperty('grid-template-columns','18px auto','important');
-    button.style.setProperty('grid-template-rows','18px','important');
-    button.style.setProperty('place-content','center','important');
-    button.style.setProperty('place-items','center','important');
-    button.style.setProperty('column-gap','8px','important');
-    button.style.setProperty('line-height','1','important');
-    const icon=button.querySelector<HTMLElement>('.chrome-mode-action-icon');
-    const label=button.querySelector<HTMLElement>('.chrome-mode-action-label');
-    [icon,label].forEach((el,index)=>{
-      if(!el)return;
-      el.style.setProperty('align-self','center','important');
-      el.style.setProperty('margin','0','important');
-      el.style.setProperty('transform','none','important');
-      el.style.setProperty('grid-row','1','important');
-      el.style.setProperty('grid-column',String(index+1),'important');
-    });
-    if(icon){
-      icon.style.setProperty('display','grid','important');
-      icon.style.setProperty('place-items','center','important');
-      icon.style.setProperty('line-height','0','important');
-      icon.querySelectorAll<SVGElement>('svg').forEach(svg=>{
-        svg.style.setProperty('display','block','important');
-        svg.style.setProperty('margin','0','important');
-        svg.style.setProperty('vertical-align','middle','important');
-      });
-    }
-    if(label){
-      // As with the YouTube letter glyph, centre the rendered text inside
-      // a fixed grid cell instead of centring a flex line box.
-      label.style.setProperty('display','grid','important');
-      label.style.setProperty('place-items','center','important');
-      label.style.setProperty('height','18px','important');
-      label.style.setProperty('min-height','18px','important');
-      label.style.setProperty('padding','0','important');
-      label.style.setProperty('line-height','1','important');
-    }
-  });
-
-
-}
-
-/** Materialise CSS ellipses after the export clone has returned to native scale. */
-function applyBrowserExportTextEllipses(doc: Document): void {
-    // html2canvas does not consistently paint CSS text-overflow ellipses.
-    // Materialise the visible ellipsis in the isolated PNG clone so the raster
-    // matches the live Chromium scene without mutating the editor or project data.
-    const measureCanvas = doc.createElement('canvas');
-    const measureContext = measureCanvas.getContext('2d');
-    if (measureContext) {
-      doc.querySelectorAll<HTMLElement>('.chrome-tab-miniature-history > span > b').forEach(label => {
-        const text = label.textContent ?? '';
-        if (!text) return;
-        const availableWidth = label.getBoundingClientRect().width;
-        const style = doc.defaultView?.getComputedStyle(label);
-        if (!style || availableWidth <= 0) return;
-        measureContext.font = style.font;
-        const ellipsis = '…';
-        if (measureContext.measureText(text).width <= availableWidth) return;
-        let low = 0;
-        let high = text.length;
-        while (low < high) {
-          const middle = Math.ceil((low + high) / 2);
-          if (measureContext.measureText(text.slice(0, middle) + ellipsis).width <= availableWidth) {
-            low = middle;
-          } else {
-            high = middle - 1;
-          }
-        }
-        label.textContent = text.slice(0, low).trimEnd() + ellipsis;
-      });
-    }
-}
+const BROWSER_ELLIPSIS_SELECTORS = [
+  '.chrome-tab-miniature-history > span > b',
+  '.chrome-tab-overview-card-title > b',
+  '.chrome-tab-miniature-sitebar > b',
+  '.chrome-tab-miniature-result-list b',
+];
 
 
 
@@ -221,6 +84,9 @@ function applyBrowserActionToDocument(
     if (strictTarget) throw new Error('Invalid CSS selector for timeline action: ' + action.target);
     return;
   }
+  if (!target && action.type === 'expand' && (action.target.trim() === 'details' || action.target.trim() === 'summary')) {
+    target = document.querySelector('.chrome-paa-question, .website-faq-question');
+  }
   if (!target) {
     if (strictTarget) throw new Error('Timeline target was not found in the active browser scene: ' + action.target);
     return;
@@ -248,8 +114,11 @@ function applyBrowserActionToDocument(
     if (details instanceof HTMLDetailsElement) {
       details.open = true;
     } else {
-      const expanded = target.getAttribute('aria-expanded');
-      if (expanded !== 'true') (target as HTMLElement).click();
+      const toggleButton = target.matches('button[aria-expanded]')
+        ? target
+        : target.querySelector<HTMLElement>('button[aria-expanded]') ?? target;
+      const expanded = toggleButton.getAttribute('aria-expanded');
+      if (expanded !== 'true') (toggleButton as HTMLElement).click();
     }
     state.executedActions.add(action.id);
     return;
@@ -609,6 +478,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const [historyCleared, setHistoryCleared] = useState(false);
   const [searchDraft, setSearchDraft] = useState('');
   const [chromeSearchOpen, setChromeSearchOpen] = useState(false);
+  const [openPaaKeys, setOpenPaaKeys] = useState<Set<string>>(() => new Set());
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [playing, setPlaying] = useState(false);
   const [sceneProgress, setSceneProgress] = useState(() => {
@@ -734,6 +604,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         setMenuOpen(false);
         setTabSwitcherOpen(false);
         setAddressDraft(null);
+        setOpenPaaKeys(new Set());
       }
 
       // The export renderer supplies deterministic scene progress rather than
@@ -966,6 +837,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   useEffect(() => {
     setVisibleOrganicResultCount(8);
     setVisibleRelatedImageCount(8);
+    setOpenPaaKeys(new Set());
     playbackElapsedRef.current = 0;
 
     const pendingRestore = pendingImageSearchRestoreRef.current;
@@ -2075,6 +1947,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         setMenuOpen(false);
         setTabSwitcherOpen(false);
         setAddressDraft(null);
+        setOpenPaaKeys(new Set());
       }
 
       setPlaying(false);
@@ -2231,13 +2104,23 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       captureTarget.setAttribute('data-export-capture-target', 'true');
       screen.setAttribute('data-export-capture-screen', 'true');
 
+      await waitForSceneRenderReadiness(target);
+      const frameDims = resolveSceneDimensions(
+        project.config.device,
+        project.config.previewSize,
+        Boolean(captureDevice),
+        16,
+      );
+      const sourceWidth = captureDevice ? frameDims.deviceWidth : frameDims.viewportWidth;
+      const sourceHeight = captureDevice ? frameDims.deviceHeight : frameDims.viewportHeight;
+
       // Capture the browser at a practical device-pixel density, then let the
       // composition canvas scale it to the requested output resolution. Rendering
       // every DOM frame at 4K made html2canvas take hundreds of milliseconds per
       // frame, which produced 1–2 FPS recordings despite a 15 FPS stream.
       const captureScale = Math.min(2.25, getExportCaptureScale(
-        target.offsetWidth,
-        target.offsetHeight,
+        sourceWidth,
+        sourceHeight,
         dimensions.width,
         dimensions.height,
         exportSettings.composition,
@@ -2248,10 +2131,12 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       // html2canvas image multiple times while the next asynchronous render runs.
       let requestCanvasFrame: (() => void) | null = null;
       const captureFrame = async () => {
-        const captureViewport = getHtmlCaptureViewportDimensions(
-          screen.clientWidth || screen.offsetWidth,
-          screen.clientHeight || screen.offsetHeight,
-        );
+        await waitForSceneRenderReadiness(target, { fontTimeoutMs: 500, imageTimeoutMs: 1_500 });
+        const exportSnapshot = collectExportSourceSnapshot(target, {
+          stickyHeaderRules: BROWSER_STICKY_HEADER_RULES,
+          ellipsisSelectors: BROWSER_ELLIPSIS_SELECTORS,
+        });
+        const captureViewport = resolveSceneCaptureViewport(sourceWidth, sourceHeight);
         const source = await html2canvas(target, {
           scale: captureScale,
           backgroundColor: null,
@@ -2268,34 +2153,28 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           // that failure look like a successful export.
           scrollX: 0,
           scrollY: 0,
-          // DeviceViewportFrame scales the live preview to fit the editor. That
-          // transform is presentation-only and html2canvas can rasterize the
-          // transformed subtree as a blank page. Remove it in the cloned capture
-          // document and restore the native viewport dimensions before rasterizing.
           onclone: clonedDocument => {
-            prepareBrowserExportClone(clonedDocument);
+            const renderSurface = clonedDocument.querySelector<HTMLElement>('.browser-studio');
+            if (!renderSurface) {
+              throw new Error('The browser export render surface is missing from the cloned document.');
+            }
+            renderSurface.classList.add('browser-studio-render-surface', 'browser-studio-export-capture');
             const clonedTarget = clonedDocument.querySelector<HTMLElement>('[data-export-capture-target="true"]');
             const clonedScreen = clonedDocument.querySelector<HTMLElement>('[data-export-capture-screen="true"]');
-            const stage = clonedTarget?.closest<HTMLElement>('[data-preview-size]');
-            if (stage) {
-              const preset = getMobilePreviewPreset(project.config.previewSize);
-              const inset = project.config.showDeviceFrame ? 16 : 0;
-              const naturalWidth = preset.viewportWidth + inset;
-              const naturalHeight = preset.viewportHeight + inset;
-              stage.style.width = naturalWidth + 'px';
-              stage.style.height = naturalHeight + 'px';
-              const scaledSurface = stage.firstElementChild as HTMLElement | null;
-              if (scaledSurface) {
-                scaledSurface.style.position = 'relative';
-                scaledSurface.style.top = '0';
-                scaledSurface.style.left = '0';
-                scaledSurface.style.width = naturalWidth + 'px';
-                scaledSurface.style.height = naturalHeight + 'px';
-                scaledSurface.style.transform = 'none';
-                scaledSurface.style.transformOrigin = 'top left';
-              }
+            if (clonedTarget) {
+              normalizeExportCloneDOM({
+                sourceRoot: target,
+                cloneRoot: clonedTarget,
+                clonedDocument,
+                sourceWidth,
+                sourceHeight,
+                frameMode: exportSettings.composition.frameMode,
+                stripFrameBorderInScreenMode: false,
+                ellipsisSelectors: BROWSER_ELLIPSIS_SELECTORS,
+                stickyHeaderRules: BROWSER_STICKY_HEADER_RULES,
+                snapshot: exportSnapshot,
+              });
             }
-            applyBrowserExportTextEllipses(clonedDocument);
 
             if (clonedTarget && clonedScreen) {
               const targetBounds = clonedTarget.getBoundingClientRect();
@@ -2459,24 +2338,32 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     target.setAttribute('data-export-capture-target', 'true');
     screen.setAttribute('data-export-capture-screen', 'true');
     try {
-      // Wait until the current scene and its web fonts have completed layout.
-      await new Promise<void>(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve())));
-      if (document.fonts?.ready) await document.fonts.ready;
+      // Wait until the current scene, web fonts, and images have completed layout.
+      await waitForSceneRenderReadiness(target);
       const { default: html2canvas } = await import('html2canvas');
       const dimensions = getExportCanvasDimensions(exportSettings.ratio, exportSettings.resolution);
+      const frameDims = resolveSceneDimensions(
+        project.config.device,
+        project.config.previewSize,
+        Boolean(captureDevice),
+        16,
+      );
+      const sourceWidth = captureDevice ? frameDims.deviceWidth : frameDims.viewportWidth;
+      const sourceHeight = captureDevice ? frameDims.deviceHeight : frameDims.viewportHeight;
       // Match the stable Chromium video path: rasterise at a bounded device
       // density, then scale once into the final composition canvas.
       const captureScale = Math.min(2.25, getExportCaptureScale(
-        target.offsetWidth,
-        target.offsetHeight,
+        sourceWidth,
+        sourceHeight,
         dimensions.width,
         dimensions.height,
         exportSettings.composition,
       ));
-      const captureViewport = getHtmlCaptureViewportDimensions(
-        screen.clientWidth || screen.offsetWidth,
-        screen.clientHeight || screen.offsetHeight,
-      );
+      const exportSnapshot = collectExportSourceSnapshot(target, {
+        stickyHeaderRules: BROWSER_STICKY_HEADER_RULES,
+        ellipsisSelectors: BROWSER_ELLIPSIS_SELECTORS,
+      });
+      const captureViewport = resolveSceneCaptureViewport(sourceWidth, sourceHeight);
       let captureScreenRegion: CaptureRegion | null = null;
       const source = await html2canvas(target, {
         scale: captureScale,
@@ -2487,34 +2374,28 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         windowHeight: captureViewport.height,
         scrollX: 0,
         scrollY: 0,
-        // The editor scales the device preview to fit its workspace. That
-        // transform is not part of the exported scene and can make html2canvas
-        // capture only a fragment. Remove it in the cloned document exactly as
-        // the dedicated Chromium video capture does.
         onclone: clonedDocument => {
-          prepareBrowserExportClone(clonedDocument);
+          const renderSurface = clonedDocument.querySelector<HTMLElement>('.browser-studio');
+          if (!renderSurface) {
+            throw new Error('The browser export render surface is missing from the cloned document.');
+          }
+          renderSurface.classList.add('browser-studio-render-surface', 'browser-studio-export-capture');
           const clonedTarget = clonedDocument.querySelector<HTMLElement>('[data-export-capture-target="true"]');
           const clonedScreen = clonedDocument.querySelector<HTMLElement>('[data-export-capture-screen="true"]');
-          const stage = clonedTarget?.closest<HTMLElement>('[data-preview-size]');
-          if (stage) {
-            const preset = getMobilePreviewPreset(project.config.previewSize);
-            const inset = project.config.showDeviceFrame ? 16 : 0;
-            const naturalWidth = preset.viewportWidth + inset;
-            const naturalHeight = preset.viewportHeight + inset;
-            stage.style.width = naturalWidth + 'px';
-            stage.style.height = naturalHeight + 'px';
-            const scaledSurface = stage.firstElementChild as HTMLElement | null;
-            if (scaledSurface) {
-              scaledSurface.style.position = 'relative';
-              scaledSurface.style.top = '0';
-              scaledSurface.style.left = '0';
-              scaledSurface.style.width = naturalWidth + 'px';
-              scaledSurface.style.height = naturalHeight + 'px';
-              scaledSurface.style.transform = 'none';
-              scaledSurface.style.transformOrigin = 'top left';
-            }
+          if (clonedTarget) {
+            normalizeExportCloneDOM({
+              sourceRoot: target,
+              cloneRoot: clonedTarget,
+              clonedDocument,
+              sourceWidth,
+              sourceHeight,
+              frameMode: exportSettings.composition.frameMode,
+              stripFrameBorderInScreenMode: false,
+              ellipsisSelectors: BROWSER_ELLIPSIS_SELECTORS,
+              stickyHeaderRules: BROWSER_STICKY_HEADER_RULES,
+              snapshot: exportSnapshot,
+            });
           }
-          applyBrowserExportTextEllipses(clonedDocument);
 
           if (clonedTarget && clonedScreen) {
             const targetBounds = clonedTarget.getBoundingClientRect();
@@ -3041,7 +2922,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           <div className="browser-preview-toolbar"><span>LIVE PREVIEW</span><span>{project.config.device === 'mobile' ? `${getMobilePreviewPreset(project.config.previewSize).label} · ${getMobilePreviewPreset(project.config.previewSize).viewportWidth} × ${getMobilePreviewPreset(project.config.previewSize).viewportHeight} CSS px` : 'Desktop · 16:9'}</span></div>
           <DeviceViewportFrame enabled={project.config.device === 'mobile' && !renderMode} previewSize={project.config.previewSize} frameInset={project.config.showDeviceFrame ? 16 : 0}>
             <div className={`browser-device-frame ${project.config.device === 'mobile' ? 'mobile' : 'desktop'} ${project.config.showDeviceFrame ? '' : 'no-frame'}`} style={project.config.device === 'mobile' ? { width: getMobilePreviewPreset(project.config.previewSize).viewportWidth + (project.config.showDeviceFrame ? 16 : 0), height: getMobilePreviewPreset(project.config.previewSize).viewportHeight + (project.config.showDeviceFrame ? 16 : 0) } : undefined}>
-            <div data-scene-id={scene.id} className={`${isDark ? 'chrome-screen dark' : 'chrome-screen'}${scene.type === 'tab-overview' ? ' tab-overview-active' : ''}${previewScene.type === 'website' ? ' website-scrollable' : ''}`} style={project.config.device === 'mobile' ? { width: getMobilePreviewPreset(project.config.previewSize).viewportWidth, height: getMobilePreviewPreset(project.config.previewSize).viewportHeight, minHeight: 0, maxHeight: 'none' } : undefined} ref={previewScrollContainerRef}
+            <div data-scene-id={scene.id} className={`${isDark ? 'chrome-screen dark' : 'chrome-screen'}${scene.type === 'tab-overview' ? ' tab-overview-active' : ''}${previewScene.type === 'website' ? ' website-scrollable' : ''}`} style={project.config.device === 'mobile' ? { width: getMobilePreviewPreset(project.config.previewSize).viewportWidth, height: getMobilePreviewPreset(project.config.previewSize).viewportHeight, minHeight: 0, maxHeight: 'none' } : { height: DESKTOP_SCENE_DIMENSIONS.height, minHeight: DESKTOP_SCENE_DIMENSIONS.height, maxHeight: DESKTOP_SCENE_DIMENSIONS.height }} ref={previewScrollContainerRef}
               onPointerDown={event => {
                 // Native wheel and touch scrolling remain untouched. This handler only adds
                 // mouse drag-to-scroll for non-interactive areas of the preview.
@@ -3212,13 +3093,33 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 <form onSubmit={event => { event.preventDefault(); submitSearch(previewContent?.type === 'search-home' ? previewContent.query : searchDraft); }}><Search size={17}/><input aria-label="Google search query" value={previewContent?.type === 'search-home' ? previewContent.query : searchDraft} onChange={event => { const value = event.target.value; setSearchDraft(value); updateScene(current => current.content.type === 'search-home' ? ({ ...current, content: { ...current.content, query: value } }) : current); }} placeholder="Search Google or type a URL"/><Mic size={18}/></form>
                 {previewContent?.type === 'search-home' && project.config.searchSuggestions.length > 0 && <div className="chrome-suggestions">{project.config.searchSuggestions.filter(item => item.trim()).map(item => <button key={item} onClick={() => submitSearch(item)}><Search size={14}/>{item}</button>)}</div>}
                 <div className="chrome-search-actions"><button onClick={() => submitSearch(previewContent?.type === 'search-home' ? previewContent.query : searchDraft)}>Google Search</button><button onClick={() => submitSearch(previewContent?.type === 'search-home' ? previewContent.query : searchDraft)}>I'm Feeling Lucky</button></div>
-              </div>  : previewScene.type === 'live-search-autocomplete' && previewContent?.type === 'live-search-autocomplete' ? <section className={`chrome-search-entry chrome-live-autocomplete${showLiveAutocompleteCaret ? ' is-typing' : ''}`}><form className="chrome-search-entry-bar" onSubmit={event => { event.preventDefault(); setPlaying(false); submitSearch(previewContent.query); }}><button type="button" aria-label="Back to search history" onClick={() => { const history = project.scenes.find(item => item.type === 'search-entry'); if (history) selectScene(history.id); }}><ArrowLeft size={20}/></button><div className="chrome-autocomplete-input-wrap"><input aria-label="Search Google or type URL" placeholder="Search Google or type URL" autoFocus value={liveAutocompleteQuery} readOnly={playing} onChange={event => { playbackElapsedRef.current = 0; setSceneProgress(0); handleSearchDraftChange(event.target.value); }}/>{showLiveAutocompleteCaret && <span className="chrome-typewriter-caret" aria-hidden="true" style={{ left: `${liveAutocompleteQuery.length * 7.5}px` }}/>}</div>{previewContent.query && <button type="button" aria-label="Clear search" onClick={() => { setPlaying(false); playbackElapsedRef.current = 0; setSceneProgress(0); setSearchDraft(''); handleSearchDraftChange(''); }}><X size={20}/></button>}<Mic size={21}/></form><div className="chrome-search-suggestion-list">{liveAutocompleteSuggestions.length ? liveAutocompleteSuggestions.map((suggestion,index) => <div className="chrome-search-suggestion" key={suggestion + index}><span className="chrome-search-suggestion-icon"><Search size={19}/></span><button className="chrome-search-suggestion-text" onClick={() => { setPlaying(false); playbackElapsedRef.current = 0; setSceneProgress(0); setSearchDraft(suggestion); submitSearch(suggestion); }}>{suggestion}</button><button className="chrome-search-suggestion-insert" aria-label={'Use '+suggestion} onClick={() => { setPlaying(false); playbackElapsedRef.current = 0; setSceneProgress(0); setSearchDraft(suggestion); handleSearchDraftChange(suggestion); }}><ArrowUpLeft size={21}/></button></div>) : <div className="chrome-search-suggestion-empty">{'No autocomplete suggestions yet. Add them in this scene’s Content panel or Browser settings.'}</div>}</div></section> : previewScene.type === 'search-results' && previewContent?.type === 'search-results' ? <div className="chrome-results">
+              </div>  : previewScene.type === 'live-search-autocomplete' && previewContent?.type === 'live-search-autocomplete' ? <section className={`chrome-search-entry chrome-live-autocomplete${showLiveAutocompleteCaret ? ' is-typing' : ''}`}><form className="chrome-search-entry-bar" onSubmit={event => { event.preventDefault(); setPlaying(false); submitSearch(previewContent.query); }}><button type="button" aria-label="Back to search history" onClick={() => { const history = project.scenes.find(item => item.type === 'search-entry'); if (history) selectScene(history.id); }}><ArrowLeft size={20}/></button><div className="chrome-autocomplete-input-wrap"><input aria-label="Search Google or type URL" placeholder="Search Google or type URL" autoFocus value={liveAutocompleteQuery} readOnly={playing} onChange={event => { playbackElapsedRef.current = 0; setSceneProgress(0); handleSearchDraftChange(event.target.value); }}/>{showLiveAutocompleteCaret && <span className="chrome-typewriter-caret" aria-hidden="true" style={{ left: `min(calc(100% - 2px), ${measureTextAdvancePx(liveAutocompleteQuery, '400 15px Arial, Helvetica, sans-serif')}px)` }}/>}</div>{previewContent.query && <button type="button" aria-label="Clear search" onClick={() => { setPlaying(false); playbackElapsedRef.current = 0; setSceneProgress(0); setSearchDraft(''); handleSearchDraftChange(''); }}><X size={20}/></button>}<Mic size={21}/></form><div className="chrome-search-suggestion-list">{liveAutocompleteSuggestions.length ? liveAutocompleteSuggestions.map((suggestion,index) => <div className="chrome-search-suggestion" key={suggestion + index}><span className="chrome-search-suggestion-icon"><Search size={19}/></span><button className="chrome-search-suggestion-text" onClick={() => { setPlaying(false); playbackElapsedRef.current = 0; setSceneProgress(0); setSearchDraft(suggestion); submitSearch(suggestion); }}>{suggestion}</button><button className="chrome-search-suggestion-insert" aria-label={'Use '+suggestion} onClick={() => { setPlaying(false); playbackElapsedRef.current = 0; setSceneProgress(0); setSearchDraft(suggestion); handleSearchDraftChange(suggestion); }}><ArrowUpLeft size={21}/></button></div>) : <div className="chrome-search-suggestion-empty">{'No autocomplete suggestions yet. Add them in this scene’s Content panel or Browser settings.'}</div>}</div></section> : previewScene.type === 'search-results' && previewContent?.type === 'search-results' ? <div className="chrome-results">
                 <div className="chrome-results-brand"><GoogleWordmark/><span className="chrome-results-account" role="img" aria-label={`Profile ${project.config.accountInitial}`}><svg className="chrome-results-account-initial-svg" viewBox="0 0 30 30" aria-hidden="true" focusable="false"><text x="15" y="15" textAnchor="middle" dominantBaseline="central">{project.config.accountInitial}</text></svg></span></div>
                 <form className="chrome-results-search" onSubmit={event => { event.preventDefault(); submitSearch(searchDraft || previewContent.query); }}><Search size={18}/><input aria-label="Search results query" value={searchDraft || previewContent.query} onChange={event => setSearchDraft(event.target.value)}/><button type="button" aria-label="Clear search" onClick={() => setSearchDraft('')}><X size={17}/></button><Mic size={18}/></form>
                 <div className="chrome-result-categories">{['AI Mode','All','Images','News','Forums','Short videos','Shopping','Maps','Books'].map(item => <button key={item} className={previewContent.activeCategory === item ? 'active' : ''} onClick={() => item === 'Images' ? openImageSearchScene() : updateScene(current => current.content.type === 'search-results' ? ({ ...current, content: { ...current.content, activeCategory: item as typeof current.content.activeCategory } }) : current)}>{item}</button>)}</div>
                 {previewContent.aiOverview.enabled && <section className="chrome-ai-overview"><div><Sparkles size={17}/> AI Overview</div><p>{previewContent.aiOverview.answer}</p>{previewContent.aiOverview.sources.map(source => <small key={source.url}>{source.name}</small>)}<button onClick={() => updateScene(current => current.content.type === 'search-results' ? ({ ...current, content: { ...current.content, aiOverview: { ...current.content.aiOverview, expanded: !current.content.aiOverview.expanded } } }) : current)}>{previewContent.aiOverview.expanded ? 'Show less' : 'Show more'} <ChevronDown size={15}/></button></section>}
                 {previewContent.sections.filter(section=>section.enabled).map(section=><div className="chrome-serp-module-wrap" key={section.id}><section className={'chrome-serp-section chrome-serp-'+section.type}><h3>{section.title}</h3>
-                  {section.type==='people-also-ask'&&section.items.map((item,index)=><details key={index}><summary>{item.question||'Question'}</summary><p>{item.answer||''}</p></details>)}
+                  {section.type==='people-also-ask'&&section.items.map((item,index)=>{
+                    const paaKey = `${section.id}:${index}`;
+                    const isOpen = openPaaKeys.has(paaKey);
+                    return <div className="chrome-paa-item" key={index}>
+                      <button
+                        type="button"
+                        className={`chrome-paa-question${isOpen ? ' open' : ''}`}
+                        aria-expanded={isOpen}
+                        onClick={() => setOpenPaaKeys(current => {
+                          const next = new Set(current);
+                          if (next.has(paaKey)) next.delete(paaKey);
+                          else next.add(paaKey);
+                          return next;
+                        })}
+                      >
+                        <span>{item.question||'Question'}</span>
+                        <ChevronDown size={17} aria-hidden="true"/>
+                      </button>
+                      {isOpen && <p className="chrome-paa-answer">{item.answer||''}</p>}
+                    </div>;
+                  })}
                   {section.type==='images'&&<>
                     <div className="chrome-serp-image-grid">{section.items.slice(0,4).map((item,index)=><article key={index}>
                       <button type="button" onClick={()=>openImageSearchScene(section.items)} aria-label={'Open image results for '+(item.title||'image')}>{item.image && resolveImageSource(item.image) ? <img src={resolveImageSource(item.image)} alt={item.title||''}/> : <div className="chrome-serp-placeholder-image"><Camera size={22}/><span>Image preview not supplied</span></div>}</button>
