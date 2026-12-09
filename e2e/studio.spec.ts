@@ -3522,7 +3522,9 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
     // unselected capsule is #ececf1. Both are unique in the top toolbar band.
     const screen = boundsFor([248, 249, 252], 0, canvas.height);
     if (screen.right <= screen.left) throw new Error('Could not locate the exported Tab Overview screen.');
-    const toolbarBottom = screen.top + Math.round((screen.bottom - screen.top) * 0.18);
+    // Keep the scan inside the toolbar itself. The tab-search field sits immediately below it
+    // and shares the same dark ink colours; including it falsely expands the icon bounds.
+    const toolbarBottom = screen.top + Math.round((screen.bottom - screen.top) * 0.08);
     const screenCentre = (screen.left + screen.right) / 2;
     // Measure both visible SVG icons together rather than the selected
     // capsule segment: the selected and unselected halves have different
