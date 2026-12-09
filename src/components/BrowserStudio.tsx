@@ -48,6 +48,79 @@ function applyChromeExportPageBackground(clonedDocument: Document): void {
   });
 }
 
+/** Normalise compact Chrome controls only in html2canvas's export clone. */
+function applyChromeExportControlAlignment(doc: Document): void {
+  doc.querySelectorAll<HTMLElement>('.chrome-search-pill').forEach(pill => {
+    pill.style.setProperty('display','flex','important');
+    pill.style.setProperty('flex-direction','row','important');
+    pill.style.setProperty('flex-wrap','nowrap','important');
+    pill.style.setProperty('align-items','center','important');
+    const search=pill.querySelector<HTMLElement>('.chrome-search-icon');
+    const input=pill.querySelector<HTMLElement>('input');
+    const camera=pill.querySelector<HTMLElement>('.chrome-lens-button');
+    [search,input,camera].forEach(el=>{
+      if(!el)return;
+      el.style.setProperty('align-self','center','important');
+      el.style.setProperty('margin-block','0','important');
+      el.style.setProperty('transform','none','important');
+    });
+    [search,camera].forEach(el=>{
+      if(!el)return;
+      el.style.setProperty('display','flex','important');
+      el.style.setProperty('align-items','center','important');
+      el.style.setProperty('justify-content','center','important');
+      el.style.setProperty('line-height','0','important');
+      el.querySelectorAll<SVGElement>('svg').forEach(svg=>{
+        svg.style.setProperty('display','block','important');
+        svg.style.setProperty('flex','none','important');
+        svg.style.setProperty('vertical-align','middle','important');
+      });
+    });
+    if(input){
+      input.style.setProperty('display','block','important');
+      input.style.setProperty('box-sizing','border-box','important');
+      input.style.setProperty('height','24px','important');
+      input.style.setProperty('min-height','24px','important');
+      input.style.setProperty('padding-block','0','important');
+      input.style.setProperty('line-height','24px','important');
+    }
+  });
+  doc.querySelectorAll<HTMLElement>('.chrome-mode-pills > button').forEach(button=>{
+    button.style.setProperty('display','flex','important');
+    button.style.setProperty('align-items','center','important');
+    button.style.setProperty('justify-content','center','important');
+    button.style.setProperty('flex-wrap','nowrap','important');
+    button.style.setProperty('line-height','1','important');
+    const icon=button.querySelector<HTMLElement>('.chrome-mode-action-icon');
+    const label=button.querySelector<HTMLElement>('.chrome-mode-action-label');
+    [icon,label].forEach(el=>{
+      if(!el)return;
+      el.style.setProperty('align-self','center','important');
+      el.style.setProperty('margin-block','0','important');
+      el.style.setProperty('transform','none','important');
+    });
+    if(icon){
+      icon.style.setProperty('display','flex','important');
+      icon.style.setProperty('align-items','center','important');
+      icon.style.setProperty('justify-content','center','important');
+      icon.style.setProperty('line-height','0','important');
+      icon.querySelectorAll<SVGElement>('svg').forEach(svg=>{
+        svg.style.setProperty('display','block','important');
+        svg.style.setProperty('flex','none','important');
+        svg.style.setProperty('vertical-align','middle','important');
+      });
+    }
+    if(label){
+      label.style.setProperty('display','flex','important');
+      label.style.setProperty('align-items','center','important');
+      label.style.setProperty('height','18px','important');
+      label.style.setProperty('min-height','18px','important');
+      label.style.setProperty('padding-block','0','important');
+      label.style.setProperty('line-height','18px','important');
+    }
+  });
+}
+
 type BrowserActionRuntimeState = {
   sceneId: string;
   executedActions: Set<string>;
@@ -2128,6 +2201,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           // document and restore the native viewport dimensions before rasterizing.
           onclone: clonedDocument => {
             applyChromeExportPageBackground(clonedDocument);
+            applyChromeExportControlAlignment(clonedDocument);
             const clonedTarget = clonedDocument.querySelector<HTMLElement>('[data-export-capture-target="true"]');
             const clonedScreen = clonedDocument.querySelector<HTMLElement>('[data-export-capture-screen="true"]');
             const stage = clonedTarget?.closest<HTMLElement>('[data-preview-size]');
@@ -2345,6 +2419,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         // the dedicated Chromium video capture does.
         onclone: clonedDocument => {
           applyChromeExportPageBackground(clonedDocument);
+            applyChromeExportControlAlignment(clonedDocument);
           const clonedTarget = clonedDocument.querySelector<HTMLElement>('[data-export-capture-target="true"]');
           const clonedScreen = clonedDocument.querySelector<HTMLElement>('[data-export-capture-screen="true"]');
           const stage = clonedTarget?.closest<HTMLElement>('[data-preview-size]');
@@ -3054,7 +3129,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
               </section> : (previewScene.type === 'new-tab' ? <div className="chrome-new-tab">
                 <GoogleWordmark/>
                 <form className="chrome-search-pill" onSubmit={event => { event.preventDefault(); submitSearch(searchDraft); }}><button type="button" className="chrome-search-icon" aria-label="Open search" onClick={openSearchEntry}><Search size={20}/></button><input aria-label="Search Google or type URL" placeholder="Search Google or type URL" value={searchDraft} onClick={openSearchEntry} readOnly onChange={event => setSearchDraft(event.target.value)}/><button type="button" className="chrome-lens-button" aria-label="Search with Lens" onClick={() => setToast('Google Lens is simulated in this preview.')}><Camera size={19}/></button></form>
-                <div className="chrome-mode-pills"><button type="button" onClick={() => addScene('search-home')}><span className="chrome-mode-action-content"><span className="chrome-mode-action-icon"><Sparkles size={18}/></span><span className="chrome-mode-action-label">AI Mode</span></span></button><button type="button" onClick={() => addScene('incognito')}><span className="chrome-mode-action-content"><span className="chrome-mode-action-icon"><svg className="chrome-incognito-action-icon" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><circle cx="9" cy="9" r="6.4" fill="none" stroke="currentColor" strokeWidth="1.8"/><circle cx="9" cy="9" r="2.1" fill="currentColor"/></svg></span><span className="chrome-mode-action-label">Incognito</span></span></button></div>
+                <div className="chrome-mode-pills"><button type="button" onClick={() => addScene('search-home')}><span className="chrome-mode-action-icon"><Sparkles size={18}/></span><span className="chrome-mode-action-label">AI Mode</span></button><button type="button" onClick={() => addScene('incognito')}><span className="chrome-mode-action-icon"><svg className="chrome-incognito-action-icon" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><circle cx="9" cy="9" r="6.4" fill="none" stroke="currentColor" strokeWidth="1.8"/><circle cx="9" cy="9" r="2.1" fill="currentColor"/></svg></span><span className="chrome-mode-action-label">Incognito</span></button></div>
                 <div className="chrome-shortcut-grid">{(previewContent?.type === 'new-tab' ? previewContent.shortcuts : []).map(shortcut => <button key={shortcut.id} onClick={() => openShortcut(shortcut)}><span className="chrome-shortcut-icon">{shortcut.icon ? <img src={resolveImageSource(shortcut.icon)} alt=""/> : <svg className="chrome-shortcut-letter-icon" viewBox="0 0 44 44" aria-hidden="true" focusable="false"><text x="22" y="22" textAnchor="middle" dominantBaseline="central">{shortcut.title.slice(0,1).toUpperCase()}</text></svg>}</span><small>{shortcut.title}</small></button>)}<button className="chrome-add-shortcut" onClick={() => { setTab('content'); setToast('Add and edit shortcuts in the Content panel.'); }}><span className="chrome-shortcut-icon"><Plus size={21}/></span><small>Add shortcut</small></button></div>
                 {project.config.showDiscover && previewContent?.type === 'new-tab' && <div className="chrome-discover-feed"><div className="chrome-discover-heading"><b>Discover</b><button aria-label="Discover feed options" onClick={() => setToast('Discover feed settings are available in the Browser panel.')}><MoreVertical size={17}/></button></div>{previewContent.discover.map(card => <article className="chrome-discover-card" key={card.id}><div className="chrome-discover-copy"><div className="chrome-discover-card-meta"><small>{card.publisher}{card.publishedAt ? ' · ' + card.publishedAt : ''}</small><span className="chrome-discover-card-actions"><button aria-label={`Share ${card.title}`} onClick={() => setToast('Share story: ' + card.title)}><Share2 size={13}/></button><button aria-label={`More options for ${card.title}`} onClick={() => setToast('More story options: ' + card.title)}><MoreVertical size={13}/></button></span></div><b>{card.title}</b><p>{card.description}</p></div>{card.image && resolveImageSource(card.image) ? <img className="chrome-discover-thumbnail" src={resolveImageSource(card.image)} alt=""/> : <div className="chrome-discover-image"><span>DISCOVER</span></div>}</article>)}</div>}
               </div> : previewScene.type === 'search-home' ? <div className="chrome-search-home">
