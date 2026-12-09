@@ -424,7 +424,7 @@ test('creates an editable project from a named template', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Pause/ })).toBeVisible();
   await page.getByRole('button', { name: /Pause/ }).click();
 
-  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await page.getByRole('tab', { name: 'Export', exact: true }).click();
   const exportStyleAudit = await page.locator('.whatsapp-export-settings').evaluate(root => {
     const style = (selector: string) => {
       const element = root.querySelector(selector);
@@ -531,7 +531,7 @@ test('includes an attached voice note as an audio track in WebM export', async (
   await page.goto('/');
   await page.getByRole('button', { name: /My projects/ }).click();
   await page.getByText('Voice export project', { exact: true }).click();
-  await page.getByRole('tab', { name: 'Export' }).click();
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
   await page.getByRole('button', { name: 'Export WebM', exact: true }).click();
 
   const exportedVideo = page.locator('.video-export-result video');
@@ -3382,7 +3382,18 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
   const renderTarget = await page.evaluate(() => {
     const projects = JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') || '[]') as Array<{
       id: string;
-      scenes: Array<{ id: string; type: string }>;
+      scenes: Array<{
+        id: string;
+        type: string;
+        title?: string;
+        durationMs?: number;
+        actions?: unknown[];
+        content?: unknown;
+      }>;
+      config: {
+        tabs: Array<{ id: string; sceneId: string; title: string; groupId?: string; incognito?: boolean }>;
+        activeTabId?: string;
+      };
     }>;
     const project = projects.find(item =>
       item.scenes.some(scene => scene.type === 'tab-overview') &&
@@ -3390,9 +3401,37 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
     );
     const scene = project?.scenes.find(item => item.type === 'tab-overview');
     const newTabScene = project?.scenes.find(item => item.type === 'new-tab');
-    return project && scene && newTabScene
-      ? { projectId: project.id, sceneId: scene.id, newTabSceneId: newTabScene.id }
-      : null;
+    const firstTab = project?.config.tabs[0];
+    if (!project || !scene || !newTabScene || !firstTab) return null;
+
+    const historySceneId = 'tab-overview-history-regression';
+    project.scenes.push({
+      id: historySceneId,
+      type: 'search-entry',
+      title: 'Search History',
+      durationMs: 4_000,
+      actions: [],
+      content: {
+        type: 'search-entry',
+        history: [
+          'What is the best form of magnesium glycinate?',
+          'How much has the tablet price changed?',
+        ],
+      },
+    });
+    project.config.tabs = [
+      { ...firstTab, sceneId: historySceneId, title: 'Search History' },
+      {
+        id: 'tab-overview-render-regression',
+        sceneId: scene.id,
+        title: 'Tab Overview',
+        incognito: false,
+      },
+    ];
+    project.config.activeTabId = 'tab-overview-render-regression';
+    localStorage.setItem('conversation-studio.browser-projects.v1', JSON.stringify(projects));
+
+    return { projectId: project.id, sceneId: scene.id, newTabSceneId: newTabScene.id };
   });
   expect(renderTarget).not.toBeNull();
 
@@ -3415,6 +3454,107 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
   expect(nativeBounds.height).toBeGreaterThanOrEqual(812);
   expect(Math.abs(nativeBounds.renderedWidth - nativeBounds.width)).toBeLessThan(0.5);
   expect(Math.abs(nativeBounds.renderedHeight - nativeBounds.height)).toBeLessThan(0.5);
+
+  const tabOverviewMetrics = await page.locator('.chrome-tab-overview').evaluate(section => {
+    const rect = (element: Element) => {
+      const box = element.getBoundingClientRect();
+      return { left: box.left, top: box.top, right: box.right, bottom: box.bottom, width: box.width, height: box.height };
+    };
+    const textRect = (element: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const box = range.getBoundingClientRect();
+      return { top: box.top, bottom: box.bottom, height: box.height, centerY: box.top + box.height / 2 };
+    };
+    const toolbar = section.querySelector('.chrome-tab-overview-toolbar');
+    const search = section.querySelector('.chrome-tab-overview-search');
+    const footer = section.querySelector('.chrome-tab-overview-footer');
+    if (!toolbar || !search || !footer) throw new Error('Tab Overview toolbar, search or footer is missing.');
+    const toolbarRect = rect(toolbar);
+    const searchRect = rect(search);
+    const footerRect = rect(footer);
+    const toolbarControls = [
+      section.querySelector('.chrome-tab-overview-new'),
+      section.querySelector('.chrome-tab-overview-create-group'),
+      section.querySelector('.chrome-tab-overview-view-toggle'),
+      section.querySelector('.chrome-tab-overview-menu'),
+    ].map(element => {
+      if (!element) throw new Error('A Tab Overview toolbar control is missing.');
+      const box = rect(element);
+      return Math.abs((box.top + box.height / 2) - (toolbarRect.top + toolbarRect.height / 2));
+    });
+    const cards = Array.from(section.querySelectorAll('.chrome-tab-overview-card')).map(card => {
+      const header = card.querySelector('.chrome-tab-overview-card-title');
+      const label = header?.querySelector('b');
+      const favicon = header?.querySelector('.chrome-tab-overview-favicon');
+      const close = card.querySelector('.chrome-tab-overview-close');
+      const preview = card.querySelector('.chrome-tab-overview-thumbnail');
+      if (!header || !label || !favicon || !close || !preview) throw new Error('A Tab Overview card is missing its title, icon, close control or preview.');
+      const headerRect = rect(header);
+      const labelRect = textRect(label);
+      const faviconRect = rect(favicon);
+      const closeRect = rect(close);
+      const previewRect = rect(preview);
+      const history = card.querySelector('.chrome-tab-miniature-history');
+      const historyRows = Array.from(history?.querySelectorAll(':scope > span') ?? []).map(row => {
+        const rowLabel = row.querySelector('b');
+        if (!rowLabel) throw new Error('A Search History miniature row is missing its text.');
+        const rowRect = rect(row);
+        const rowTextRect = textRect(rowLabel);
+        return {
+          textHeight: rowTextRect.height,
+          fullyInsideRow: rowTextRect.top >= rowRect.top && rowTextRect.bottom <= rowRect.bottom,
+        };
+      });
+      return {
+        bounds: rect(card),
+        titleHeight: labelRect.height,
+        titleFullyInsideHeader: labelRect.top >= headerRect.top && labelRect.bottom <= headerRect.bottom,
+        titleFaviconCenterDifference: Math.abs(labelRect.centerY - (faviconRect.top + faviconRect.height / 2)),
+        closeInsideCard: closeRect.left >= rect(card).left && closeRect.right <= rect(card).right,
+        previewGap: previewRect.top - headerRect.bottom,
+        historyRows,
+      };
+    });
+    const searchIcon = search.querySelector('svg');
+    const searchInput = search.querySelector('input');
+    const footerLabel = footer.querySelector('span');
+    if (!searchIcon || !searchInput || !footerLabel) throw new Error('A Tab Overview search or footer element is missing.');
+    const searchIconRect = rect(searchIcon);
+    const searchInputRect = rect(searchInput);
+    const footerLabelRect = textRect(footerLabel);
+    return {
+      cards,
+      toolbarControlCenterDeltas: toolbarControls,
+      searchCenterDifference: Math.abs(
+        (searchIconRect.top + searchIconRect.height / 2) -
+        (searchInputRect.top + searchInputRect.height / 2),
+      ),
+      footerCenterDifference: Math.abs(
+        footerLabelRect.centerY - (footerRect.top + footerRect.height / 2),
+      ),
+      searchInsideSection: searchRect.left >= rect(section).left && searchRect.right <= rect(section).right,
+    };
+  });
+  expect(tabOverviewMetrics.cards).toHaveLength(2);
+  expect(tabOverviewMetrics.cards[0].historyRows).toHaveLength(2);
+  for (const card of tabOverviewMetrics.cards) {
+    expect(card.titleHeight).toBeGreaterThan(10);
+    expect(card.titleFullyInsideHeader).toBe(true);
+    expect(card.titleFaviconCenterDifference).toBeLessThan(2);
+    expect(card.closeInsideCard).toBe(true);
+    expect(card.previewGap).toBeGreaterThanOrEqual(8);
+    for (const row of card.historyRows) {
+      expect(row.textHeight).toBeGreaterThan(6);
+      expect(row.fullyInsideRow).toBe(true);
+    }
+  }
+  expect(Math.abs(tabOverviewMetrics.cards[0].bounds.width - tabOverviewMetrics.cards[1].bounds.width)).toBeLessThan(1);
+  expect(Math.abs(tabOverviewMetrics.cards[0].bounds.top - tabOverviewMetrics.cards[1].bounds.top)).toBeLessThan(1);
+  for (const delta of tabOverviewMetrics.toolbarControlCenterDeltas) expect(delta).toBeLessThan(1);
+  expect(tabOverviewMetrics.searchCenterDifference).toBeLessThan(1.5);
+  expect(tabOverviewMetrics.footerCenterDifference).toBeLessThan(1.5);
+  expect(tabOverviewMetrics.searchInsideSection).toBe(true);
 
   // Re-open the actual Chromium render route on New Tab and assert glyph
   // geometry there too; editor-only layout success is not sufficient for MP4.

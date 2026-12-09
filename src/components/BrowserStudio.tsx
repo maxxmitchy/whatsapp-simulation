@@ -141,6 +141,137 @@ function applyChromeExportControlAlignment(doc: Document): void {
   });
 }
 
+
+/** Stabilise Tab Overview text and thumbnail rows in the exported DOM clone. */
+function applyChromeTabOverviewExportAlignment(doc: Document): void {
+  doc.querySelectorAll<HTMLElement>('.chrome-tab-overview-card').forEach(card => {
+    const open = card.querySelector<HTMLElement>('.chrome-tab-overview-open');
+    const title = card.querySelector<HTMLElement>('.chrome-tab-overview-card-title');
+    const favicon = title?.querySelector<HTMLElement>('.chrome-tab-overview-favicon');
+    const label = title?.querySelector<HTMLElement>('b');
+    const preview = card.querySelector<HTMLElement>('.chrome-tab-overview-thumbnail');
+
+    if (open) {
+      open.style.setProperty('box-sizing', 'border-box', 'important');
+      open.style.setProperty('display', 'grid', 'important');
+      open.style.setProperty('grid-template-columns', 'minmax(0, 1fr)', 'important');
+      open.style.setProperty('grid-template-rows', '44px minmax(118px, 1fr)', 'important');
+      open.style.setProperty('align-content', 'stretch', 'important');
+      open.style.setProperty('align-items', 'stretch', 'important');
+      open.style.setProperty('gap', '8px', 'important');
+      open.style.setProperty('min-height', '0', 'important');
+      open.style.setProperty('padding', '10px', 'important');
+    }
+    if (title) {
+      title.style.setProperty('box-sizing', 'border-box', 'important');
+      title.style.setProperty('display', 'grid', 'important');
+      title.style.setProperty('grid-template-columns', '24px minmax(0, 1fr) auto', 'important');
+      title.style.setProperty('align-items', 'center', 'important');
+      title.style.setProperty('justify-items', 'stretch', 'important');
+      title.style.setProperty('width', '100%', 'important');
+      title.style.setProperty('height', '44px', 'important');
+      title.style.setProperty('min-height', '44px', 'important');
+      title.style.setProperty('margin', '0', 'important');
+      title.style.setProperty('padding', '0 40px 0 0', 'important');
+      title.style.setProperty('gap', '7px', 'important');
+      title.style.setProperty('overflow', 'visible', 'important');
+      title.style.setProperty('line-height', 'normal', 'important');
+    }
+    if (favicon) {
+      favicon.style.setProperty('box-sizing', 'border-box', 'important');
+      favicon.style.setProperty('display', 'grid', 'important');
+      favicon.style.setProperty('place-items', 'center', 'important');
+      favicon.style.setProperty('width', '24px', 'important');
+      favicon.style.setProperty('height', '24px', 'important');
+      favicon.style.setProperty('min-width', '24px', 'important');
+      favicon.style.setProperty('min-height', '24px', 'important');
+      favicon.style.setProperty('margin', '0', 'important');
+      favicon.style.setProperty('line-height', '0', 'important');
+    }
+    if (label) {
+      // Match the text line box to the favicon's 24px cell. This avoids
+      // clipping descenders when Chromium rasterizes the export at device DPI.
+      label.style.setProperty('box-sizing', 'border-box', 'important');
+      label.style.setProperty('display', 'block', 'important');
+      label.style.setProperty('height', '24px', 'important');
+      label.style.setProperty('min-height', '24px', 'important');
+      label.style.setProperty('margin', '0', 'important');
+      label.style.setProperty('padding', '0', 'important');
+      label.style.setProperty('font-size', '12px', 'important');
+      label.style.setProperty('line-height', '24px', 'important');
+      label.style.setProperty('overflow', 'hidden', 'important');
+      label.style.setProperty('text-overflow', 'ellipsis', 'important');
+      label.style.setProperty('white-space', 'nowrap', 'important');
+    }
+    if (preview) {
+      preview.style.setProperty('box-sizing', 'border-box', 'important');
+      preview.style.setProperty('min-width', '0', 'important');
+      preview.style.setProperty('min-height', '118px', 'important');
+      preview.style.setProperty('width', '100%', 'important');
+      preview.style.setProperty('display', 'flex', 'important');
+      preview.style.setProperty('align-items', 'stretch', 'important');
+      preview.style.setProperty('justify-content', 'stretch', 'important');
+      preview.style.setProperty('overflow', 'hidden', 'important');
+    }
+
+    const history = card.querySelector<HTMLElement>('.chrome-tab-miniature-history');
+    if (history) {
+      history.style.setProperty('box-sizing', 'border-box', 'important');
+      history.style.setProperty('display', 'grid', 'important');
+      history.style.setProperty('align-content', 'start', 'important');
+      history.style.setProperty('gap', '5px', 'important');
+      history.style.setProperty('min-width', '0', 'important');
+      history.style.setProperty('min-height', '0', 'important');
+      history.style.setProperty('width', '100%', 'important');
+      history.style.setProperty('height', '100%', 'important');
+    }
+    history?.querySelectorAll<HTMLElement>(':scope > b').forEach(heading => {
+      heading.style.setProperty('display', 'block', 'important');
+      heading.style.setProperty('height', '14px', 'important');
+      heading.style.setProperty('min-height', '14px', 'important');
+      heading.style.setProperty('margin', '0', 'important');
+      heading.style.setProperty('font-size', '9px', 'important');
+      heading.style.setProperty('line-height', '14px', 'important');
+      heading.style.setProperty('overflow', 'visible', 'important');
+    });
+    history?.querySelectorAll<HTMLElement>(':scope > span').forEach(row => {
+      row.style.setProperty('box-sizing', 'border-box', 'important');
+      row.style.setProperty('display', 'grid', 'important');
+      row.style.setProperty('grid-template-columns', '5px minmax(0, 1fr)', 'important');
+      row.style.setProperty('align-items', 'center', 'important');
+      row.style.setProperty('column-gap', '5px', 'important');
+      row.style.setProperty('width', '100%', 'important');
+      row.style.setProperty('height', '16px', 'important');
+      row.style.setProperty('min-height', '16px', 'important');
+      row.style.setProperty('margin', '0', 'important');
+      row.style.setProperty('padding', '0 0 3px', 'important');
+      row.style.setProperty('overflow', 'visible', 'important');
+    });
+    history?.querySelectorAll<HTMLElement>(':scope > span > i').forEach(dot => {
+      dot.style.setProperty('display', 'block', 'important');
+      dot.style.setProperty('width', '5px', 'important');
+      dot.style.setProperty('height', '5px', 'important');
+      dot.style.setProperty('margin', '0', 'important');
+    });
+    history?.querySelectorAll<HTMLElement>(':scope > span > b').forEach(rowText => {
+      rowText.style.setProperty('display', 'block', 'important');
+      rowText.style.setProperty('box-sizing', 'border-box', 'important');
+      rowText.style.setProperty('height', '11px', 'important');
+      rowText.style.setProperty('min-height', '11px', 'important');
+      rowText.style.setProperty('margin', '0', 'important');
+      rowText.style.setProperty('padding', '0', 'important');
+      rowText.style.setProperty('font-size', '7px', 'important');
+      rowText.style.setProperty('line-height', '11px', 'important');
+      rowText.style.setProperty('font-weight', '400', 'important');
+      rowText.style.setProperty('overflow', 'hidden', 'important');
+      rowText.style.setProperty('text-overflow', 'ellipsis', 'important');
+      rowText.style.setProperty('white-space', 'nowrap', 'important');
+      rowText.style.setProperty('-webkit-line-clamp', 'unset', 'important');
+      rowText.style.setProperty('-webkit-box-orient', 'initial', 'important');
+    });
+  });
+}
+
 type BrowserActionRuntimeState = {
   sceneId: string;
   executedActions: Set<string>;
@@ -2222,6 +2353,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           onclone: clonedDocument => {
             applyChromeExportPageBackground(clonedDocument);
             applyChromeExportControlAlignment(clonedDocument);
+            applyChromeTabOverviewExportAlignment(clonedDocument);
             const clonedTarget = clonedDocument.querySelector<HTMLElement>('[data-export-capture-target="true"]');
             const clonedScreen = clonedDocument.querySelector<HTMLElement>('[data-export-capture-screen="true"]');
             const stage = clonedTarget?.closest<HTMLElement>('[data-preview-size]');
@@ -2440,6 +2572,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         onclone: clonedDocument => {
           applyChromeExportPageBackground(clonedDocument);
             applyChromeExportControlAlignment(clonedDocument);
+            applyChromeTabOverviewExportAlignment(clonedDocument);
           const clonedTarget = clonedDocument.querySelector<HTMLElement>('[data-export-capture-target="true"]');
           const clonedScreen = clonedDocument.querySelector<HTMLElement>('[data-export-capture-screen="true"]');
           const stage = clonedTarget?.closest<HTMLElement>('[data-preview-size]');
