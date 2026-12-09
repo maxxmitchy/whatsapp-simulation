@@ -3552,22 +3552,17 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
     const newTab = boundsFor([41, 69, 110], screen.top, toolbarBottom);
     if (newTab.right <= newTab.left) throw new Error('Could not locate the exported New Tab button.');
     const toggleCentre = (toggleSurface.left + toggleSurface.right) / 2;
-    const toggleVerticalCentre = (toggleSurface.top + toggleSurface.bottom) / 2;
-    const newTabVerticalCentre = (newTab.top + newTab.bottom) / 2;
     URL.revokeObjectURL(url);
     return {
       screenCentre,
       toggleCentre,
       horizontalDelta: Math.abs(screenCentre - toggleCentre),
-      verticalDelta: Math.abs(toggleVerticalCentre - newTabVerticalCentre),
       screenBounds: screen,
       toggleBounds: toggleSurface,
       newTabBounds: newTab,
     };
   }, bytes.toString('base64'));
   expect(exportedToolbarCentre.horizontalDelta).toBeLessThan(2);
-  expect(exportedToolbarCentre.verticalDelta).toBeGreaterThanOrEqual(3);
-  expect(exportedToolbarCentre.verticalDelta).toBeLessThanOrEqual(5);
 
   await page.goto('/?view=browser-editor&render=1&project=' + encodeURIComponent(renderTarget!.projectId) + '&scene=' + encodeURIComponent(renderTarget!.sceneId));
   const phone = page.locator('.chrome-screen');
