@@ -2101,12 +2101,24 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         scrollContainer.scrollTop = 0;
       }
     };
+    // Sort each scene's actions once for the whole export. This function is
+    // called for every frame, so allocating and sorting the same action list
+    // repeatedly adds avoidable work to the capture hot path.
+    const orderedActionsByScene = new Map(
+      orderedScenes.map(scene => [scene.id, [...scene.actions].sort((a, b) => a.atMs - b.atMs)]),
+    );
     const applyLocalExportSceneActions = async (renderScene: BrowserScene, elapsedMs: number) => {
-      for (const action of [...renderScene.actions].sort((a, b) => a.atMs - b.atMs)) {
+      let appliedAction = false;
+      for (const action of orderedActionsByScene.get(renderScene.id) ?? []) {
         if (action.type === 'navigate' || action.atMs > elapsedMs) continue;
         applyBrowserActionToDocument(action, elapsedMs, actionRuntimeRef.current, true);
+        appliedAction = true;
       }
-      await waitForPaint();
+
+      // setLocalExportSceneFrame already waits for the scene's React update and
+      // paint. Only wait again when direct DOM actions changed the page; frames
+      // with no due actions can proceed straight to html2canvas capture.
+      if (appliedAction) await waitForPaint();
     };
     const renderLocalExportFrame = async (timelineElapsedMs: number): Promise<number> => {
       const frame = getBrowserVideoSceneFrameAtTime(orderedScenes, timelineElapsedMs);
