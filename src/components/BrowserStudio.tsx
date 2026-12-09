@@ -2551,7 +2551,6 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           // transformed subtree as a blank page. Remove it in the cloned capture
           // document and restore the native viewport dimensions before rasterizing.
           onclone: clonedDocument => {
-
             prepareBrowserExportClone(clonedDocument);
             const clonedTarget = clonedDocument.querySelector<HTMLElement>('[data-export-capture-target="true"]');
             const clonedScreen = clonedDocument.querySelector<HTMLElement>('[data-export-capture-screen="true"]');
