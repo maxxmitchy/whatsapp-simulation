@@ -3712,7 +3712,9 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
   }
   expect(Math.abs(tabOverviewMetrics.cards[0].bounds.width - tabOverviewMetrics.cards[1].bounds.width)).toBeLessThan(1);
   expect(Math.abs(tabOverviewMetrics.cards[0].bounds.top - tabOverviewMetrics.cards[1].bounds.top)).toBeLessThan(1);
-  for (const delta of tabOverviewMetrics.toolbarControlCenterDeltas) expect(delta).toBeLessThan(1);
+  tabOverviewMetrics.toolbarControlCenterDeltas.forEach((delta, index) => {
+    expect(delta, `Tab Overview toolbar control ${index + 1} vertical-centre delta`).toBeLessThan(1);
+  });
   expect(tabOverviewMetrics.newTabUpwardOffset).toBeGreaterThanOrEqual(3);
   expect(tabOverviewMetrics.newTabUpwardOffset).toBeLessThanOrEqual(5);
   expect(tabOverviewMetrics.groupIconTextCenterDifference).toBeLessThan(2);
