@@ -3936,10 +3936,15 @@
   justify-content: stretch;
   overflow: hidden;
 }
+/* Keep miniature history rows in normal text flow in the export clone.
+   Fixed 11px text boxes and 16px rows clipped glyphs during html2canvas
+   rasterisation at the export device scale. */
 .browser-studio-render-surface .chrome-tab-miniature-history {
   box-sizing: border-box;
-  display: grid;
-  align-content: start;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  align-content: flex-start;
   gap: 5px;
   min-width: 0;
   min-height: 0;
@@ -3948,51 +3953,50 @@
 }
 .browser-studio-render-surface .chrome-tab-miniature-history > b {
   display: block;
-  height: 14px;
-  min-height: 14px;
-  margin: 0;
+  flex: 0 0 auto;
+  min-width: 0;
+  margin: 0 0 2px;
   font-size: 9px;
-  line-height: 14px;
+  line-height: 1.3;
   overflow: visible;
 }
 .browser-studio-render-surface .chrome-tab-miniature-history > span {
   box-sizing: border-box;
-  display: grid;
-  grid-template-columns: 5px minmax(0, 1fr);
+  display: flex;
+  flex: 0 0 auto;
   align-items: center;
-  column-gap: 5px;
+  gap: 5px;
   width: 100%;
-  height: 16px;
-  min-height: 16px;
+  min-width: 0;
+  min-height: 13px;
   margin: 0;
   padding: 0 0 3px;
   overflow: visible;
+  border-bottom: 1px solid #eff1ef;
 }
 .browser-studio-render-surface .chrome-tab-miniature-history > span > i {
   display: block;
+  flex: 0 0 5px;
   width: 5px;
   height: 5px;
   margin: 0;
 }
 .browser-studio-render-surface .chrome-tab-miniature-history > span > b {
-  display: grid;
-  align-items: center;
-  justify-items: start;
+  display: block;
+  flex: 1 1 auto;
   box-sizing: border-box;
-  width: 100%;
+  width: auto;
   min-width: 0;
-  height: 11px;
-  min-height: 11px;
+  height: auto;
+  min-height: 0;
   margin: 0;
   padding: 0;
   font-size: 7px;
-  line-height: 1;
+  line-height: 1.25;
   font-weight: 400;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  -webkit-line-clamp: unset;
-  -webkit-box-orient: initial;
 }
 .browser-studio-render-surface .chrome-tab-overview-toolbar {
   position: relative;
