@@ -87,6 +87,13 @@ function applyChromeExportControlAlignment(doc: Document): void {
     if(input){
       input.style.setProperty('display','block','important');
       input.style.setProperty('box-sizing','border-box','important');
+      // The preview's flex layout intentionally gives this input width:0.
+      // In the export grid it must instead fill the middle grid track or the
+      // placeholder collapses completely between the two icon columns.
+      input.style.setProperty('width','100%','important');
+      input.style.setProperty('max-width','100%','important');
+      input.style.setProperty('flex','none','important');
+      input.style.setProperty('color','inherit','important');
       input.style.setProperty('height','24px','important');
       input.style.setProperty('min-height','24px','important');
       input.style.setProperty('padding','0','important');
