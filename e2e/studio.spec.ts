@@ -3440,6 +3440,14 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
   await page.goto('/?view=browser-editor&project=' + encodeURIComponent(renderTarget!.projectId) + '&scene=' + encodeURIComponent(renderTarget!.sceneId));
   const liveOverview = page.locator('.chrome-tab-overview');
   await expect(liveOverview).toBeVisible({ timeout: 30_000 });
+  const liveGroupAlignment = await liveOverview.locator('.chrome-tab-overview-create-group').evaluate(button => {
+    const icon = button.querySelector(':scope > svg')?.getBoundingClientRect();
+    const label = button.querySelector(':scope > span')?.getBoundingClientRect();
+    if (!icon || !label) throw new Error('New group icon or label is missing.');
+    return Math.abs((icon.top + icon.height / 2) - (label.top + label.height / 2));
+  });
+  expect(liveGroupAlignment).toBeLessThan(1);
+
   const liveToolbarMetrics = await liveOverview.locator('.chrome-tab-overview-toolbar').evaluate(toolbar => {
     const box = (selector: string) => {
       const element = toolbar.querySelector(selector);
@@ -3904,6 +3912,7 @@ test('exports Chrome New Tab search and mode labels on the same visual centrelin
     return result;
   }, { base64: bytes.toString('base64'), source: controls });
 
+  console.log('[New Tab export ink centres]', inkCentres);
   for (const [first, second] of [
     ['searchIcon', 'searchText'],
     ['searchText', 'camera'],
