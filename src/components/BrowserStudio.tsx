@@ -50,29 +50,37 @@ function applyChromeExportPageBackground(clonedDocument: Document): void {
 
 /** Normalise compact Chrome controls only in html2canvas's export clone. */
 function applyChromeExportControlAlignment(doc: Document): void {
+  // Use the same CSS Grid centring primitive that correctly centres the
+  // YouTube "Y" shortcut glyph: place-items centres the actual child in a
+  // known cell instead of relying on a flex line box's font metrics.
   doc.querySelectorAll<HTMLElement>('.chrome-search-pill').forEach(pill => {
-    pill.style.setProperty('display','flex','important');
-    pill.style.setProperty('flex-direction','row','important');
-    pill.style.setProperty('flex-wrap','nowrap','important');
+    pill.style.setProperty('display','grid','important');
+    pill.style.setProperty('grid-template-columns','24px minmax(0,1fr) 24px','important');
+    pill.style.setProperty('grid-template-rows','minmax(0,1fr)','important');
     pill.style.setProperty('align-items','center','important');
+    pill.style.setProperty('column-gap','8px','important');
     const search=pill.querySelector<HTMLElement>('.chrome-search-icon');
     const input=pill.querySelector<HTMLElement>('input');
     const camera=pill.querySelector<HTMLElement>('.chrome-lens-button');
-    [search,input,camera].forEach(el=>{
+    [search,input,camera].forEach((el,index)=>{
       if(!el)return;
+      el.style.setProperty('grid-row','1','important');
       el.style.setProperty('align-self','center','important');
-      el.style.setProperty('margin-block','0','important');
+      el.style.setProperty('margin','0','important');
       el.style.setProperty('transform','none','important');
+      el.style.setProperty('min-height','0','important');
+      if(index===0)el.style.setProperty('grid-column','1','important');
+      if(index===1)el.style.setProperty('grid-column','2','important');
+      if(index===2)el.style.setProperty('grid-column','3','important');
     });
     [search,camera].forEach(el=>{
       if(!el)return;
-      el.style.setProperty('display','flex','important');
-      el.style.setProperty('align-items','center','important');
-      el.style.setProperty('justify-content','center','important');
+      el.style.setProperty('display','grid','important');
+      el.style.setProperty('place-items','center','important');
       el.style.setProperty('line-height','0','important');
       el.querySelectorAll<SVGElement>('svg').forEach(svg=>{
         svg.style.setProperty('display','block','important');
-        svg.style.setProperty('flex','none','important');
+        svg.style.setProperty('margin','0','important');
         svg.style.setProperty('vertical-align','middle','important');
       });
     });
@@ -81,45 +89,46 @@ function applyChromeExportControlAlignment(doc: Document): void {
       input.style.setProperty('box-sizing','border-box','important');
       input.style.setProperty('height','24px','important');
       input.style.setProperty('min-height','24px','important');
-      input.style.setProperty('padding-block','0','important');
-      // Match the input's line box to its font size. A 24px line box
-      // centres the box, but leaves the visible glyph ink below the SVGs.
+      input.style.setProperty('padding','0','important');
       input.style.setProperty('line-height','1','important');
     }
   });
   doc.querySelectorAll<HTMLElement>('.chrome-mode-pills > button').forEach(button=>{
-    button.style.setProperty('display','flex','important');
-    button.style.setProperty('align-items','center','important');
-    button.style.setProperty('justify-content','center','important');
-    button.style.setProperty('flex-wrap','nowrap','important');
+    button.style.setProperty('display','grid','important');
+    button.style.setProperty('grid-template-columns','18px auto','important');
+    button.style.setProperty('grid-template-rows','18px','important');
+    button.style.setProperty('place-content','center','important');
+    button.style.setProperty('place-items','center','important');
+    button.style.setProperty('column-gap','8px','important');
     button.style.setProperty('line-height','1','important');
     const icon=button.querySelector<HTMLElement>('.chrome-mode-action-icon');
     const label=button.querySelector<HTMLElement>('.chrome-mode-action-label');
-    [icon,label].forEach(el=>{
+    [icon,label].forEach((el,index)=>{
       if(!el)return;
       el.style.setProperty('align-self','center','important');
-      el.style.setProperty('margin-block','0','important');
+      el.style.setProperty('margin','0','important');
       el.style.setProperty('transform','none','important');
+      el.style.setProperty('grid-row','1','important');
+      el.style.setProperty('grid-column',String(index+1),'important');
     });
     if(icon){
-      icon.style.setProperty('display','flex','important');
-      icon.style.setProperty('align-items','center','important');
-      icon.style.setProperty('justify-content','center','important');
+      icon.style.setProperty('display','grid','important');
+      icon.style.setProperty('place-items','center','important');
       icon.style.setProperty('line-height','0','important');
       icon.querySelectorAll<SVGElement>('svg').forEach(svg=>{
         svg.style.setProperty('display','block','important');
-        svg.style.setProperty('flex','none','important');
+        svg.style.setProperty('margin','0','important');
         svg.style.setProperty('vertical-align','middle','important');
       });
     }
     if(label){
-      // Preserve the original 1:1 font line-height in the export clone.
-      // Inflating this to the icon's 18px slot centres the line box rather
-      // than the visible glyphs, which is the source of the vertical drift.
-      label.style.setProperty('display','block','important');
-      label.style.setProperty('height','auto','important');
-      label.style.setProperty('min-height','0','important');
-      label.style.setProperty('padding-block','0','important');
+      // As with the YouTube letter glyph, centre the rendered text inside
+      // a fixed grid cell instead of centring a flex line box.
+      label.style.setProperty('display','grid','important');
+      label.style.setProperty('place-items','center','important');
+      label.style.setProperty('height','18px','important');
+      label.style.setProperty('min-height','18px','important');
+      label.style.setProperty('padding','0','important');
       label.style.setProperty('line-height','1','important');
     }
   });

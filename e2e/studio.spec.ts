@@ -424,7 +424,7 @@ test('creates an editable project from a named template', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Pause/ })).toBeVisible();
   await page.getByRole('button', { name: /Pause/ }).click();
 
-  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await page.getByRole('tab', { name: 'Export' }).click();
   const exportStyleAudit = await page.locator('.whatsapp-export-settings').evaluate(root => {
     const style = (selector: string) => {
       const element = root.querySelector(selector);
