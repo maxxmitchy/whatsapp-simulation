@@ -2326,7 +2326,7 @@
 /* Tab Overview: keep the title row and preview in separate, non-overlapping tracks. */
 .chrome-tab-overview-toolbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 40px;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   min-height: 72px;
   height: 72px;
@@ -3305,7 +3305,7 @@
 
 @media (max-width: 360px) {
   .chrome-tab-overview-toolbar {
-    grid-template-columns: minmax(0, 1fr) auto 34px;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     gap: 4px;
     padding-inline: 8px;
   }
@@ -4108,4 +4108,62 @@
   align-content: center;
   justify-items: center;
   gap: 6px;
+}
+
+
+/* Keep the Tab Overview selector on the true screen centreline. At phone
+   widths, compact both side clusters enough to preserve clear non-overlapping
+   space around the centred selector. */
+@media (max-width: 560px) {
+  .chrome-tab-overview-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 4px;
+    padding-inline: 12px;
+  }
+  .chrome-tab-overview-primary-actions {
+    min-width: 0;
+    gap: 5px;
+  }
+  .chrome-tab-overview-new {
+    flex: 0 0 42px;
+    width: 42px;
+    height: 42px;
+    min-height: 42px;
+    border-radius: 15px;
+  }
+  .chrome-tab-overview-create-group {
+    min-width: 0;
+    height: 36px;
+    min-height: 36px;
+    padding-inline: 4px;
+    gap: 3px;
+    font-size: 9.5px;
+  }
+  .chrome-tab-overview-create-group > svg {
+    flex: 0 0 13px;
+    width: 13px;
+    height: 13px;
+  }
+  .chrome-tab-overview-view-toggle {
+    padding: 4px;
+    gap: 2px;
+  }
+  .chrome-tab-overview-view-toggle > button {
+    flex: 0 0 36px;
+    width: 36px;
+    height: 38px;
+    min-height: 38px;
+  }
+  .chrome-tab-overview-menu {
+    flex: 0 0 34px;
+    width: 34px;
+    height: 38px;
+    min-height: 38px;
+  }
+}
+
+/* The dedicated Chromium renderer uses this class; keep its parent grid
+   identical to the live component while letting the middle item centre itself. */
+.browser-studio-render-surface .chrome-tab-overview-toolbar {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
 }

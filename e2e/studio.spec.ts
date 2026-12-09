@@ -531,7 +531,7 @@ test('includes an attached voice note as an audio track in WebM export', async (
   await page.goto('/');
   await page.getByRole('button', { name: /My projects/ }).click();
   await page.getByText('Voice export project', { exact: true }).click();
-  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await page.getByRole('tab', { name: 'Export', exact: true }).click();
   await page.getByRole('button', { name: 'Export WebM', exact: true }).click();
 
   const exportedVideo = page.locator('.video-export-result video');
@@ -3224,7 +3224,7 @@ test('composes chat video and square image exports with a separate advert region
 
   await page.getByLabel('Export canvas ratio').selectOption('1:1');
   const imageDownloadPromise = page.waitForEvent('download');
-  await page.locator('.export-actions').getByRole('button', { name: 'Export PNG', exact: true }).click();
+  await page.locator('.browser-export-card').filter({ hasText: 'Current scene image' }).getByRole('button', { name: 'Export scene PNG', exact: true }).click();
   const imageDownload = await imageDownloadPromise;
   const imagePath = await imageDownload.path();
   expect(imagePath).toBeTruthy();
@@ -3434,6 +3434,91 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
     return { projectId: project.id, sceneId: scene.id, newTabSceneId: newTabScene.id };
   });
   expect(renderTarget).not.toBeNull();
+
+  // Reload the normal editor with the two-tab fixture, then export the actual
+  // current-scene PNG. This verifies the html2canvas clone, not just DOM boxes.
+  await page.goto('/?view=browser-editor&project=' + encodeURIComponent(renderTarget!.projectId) + '&scene=' + encodeURIComponent(renderTarget!.sceneId));
+  const liveOverview = page.locator('.chrome-tab-overview');
+  await expect(liveOverview).toBeVisible({ timeout: 30_000 });
+  const liveToolbarMetrics = await liveOverview.locator('.chrome-tab-overview-toolbar').evaluate(toolbar => {
+    const box = (selector: string) => {
+      const element = toolbar.querySelector(selector);
+      if (!element) throw new Error('Missing toolbar element: ' + selector);
+      const rect = element.getBoundingClientRect();
+      return { left: rect.left, right: rect.right, top: rect.top, width: rect.width, height: rect.height };
+    };
+    const toolbarRect = toolbar.getBoundingClientRect();
+    const primary = box('.chrome-tab-overview-primary-actions');
+    const view = box('.chrome-tab-overview-view-toggle');
+    const menu = box('.chrome-tab-overview-menu');
+    const tracks = getComputedStyle(toolbar).gridTemplateColumns.split(' ').map(Number);
+    return {
+      centreDelta: Math.abs((view.left + view.width / 2) - (toolbarRect.left + toolbarRect.width / 2)),
+      leftClearance: view.left - primary.right,
+      rightClearance: menu.left - view.right,
+      sideTrackDelta: Math.abs((tracks[0] ?? 0) - (tracks[2] ?? 0)),
+    };
+  });
+  expect(liveToolbarMetrics.centreDelta).toBeLessThan(1);
+  expect(liveToolbarMetrics.leftClearance).toBeGreaterThanOrEqual(0);
+  expect(liveToolbarMetrics.rightClearance).toBeGreaterThanOrEqual(0);
+  expect(liveToolbarMetrics.sideTrackDelta).toBeLessThan(1);
+
+  await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Export', exact: true }).click();
+  const sceneImageCard = page.locator('.browser-export-card').filter({ hasText: 'Current scene image' });
+  const downloadPromise = page.waitForEvent('download');
+  await sceneImageCard.getByRole('button', { name: 'Export scene PNG', exact: true }).click();
+  const download = await downloadPromise;
+  const path = await download.path();
+  expect(path).toBeTruthy();
+  const bytes = await readFile(path!);
+  expect([...bytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+  const exportedToolbarCentre = await page.evaluate(async base64 => {
+    const binary = atob(base64);
+    const data = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) data[i] = binary.charCodeAt(i);
+    const image = new Image();
+    const url = URL.createObjectURL(new Blob([data], { type: 'image/png' }));
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Could not inspect the Tab Overview PNG.');
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    const boundsFor = (colour: [number, number, number], yStart: number, yEnd: number) => {
+      let left = canvas.width, right = -1, top = canvas.height, bottom = -1;
+      for (let y = Math.max(0, yStart); y < Math.min(canvas.height, yEnd); y++) {
+        for (let x = 0; x < canvas.width; x++) {
+          const index = (y * canvas.width + x) * 4;
+          if (pixels[index] === colour[0] && pixels[index + 1] === colour[1] && pixels[index + 2] === colour[2]) {
+            left = Math.min(left, x); right = Math.max(right, x);
+            top = Math.min(top, y); bottom = Math.max(bottom, y);
+          }
+        }
+      }
+      return { left, right, top, bottom };
+    };
+    // The Tab Overview surface is #f8f9fc, while the grid/list control's
+    // unselected capsule is #ececf1. Both are unique in the top toolbar band.
+    const screen = boundsFor([248, 249, 252], 0, canvas.height);
+    if (screen.right <= screen.left) throw new Error('Could not locate the exported Tab Overview screen.');
+    const toggle = boundsFor([236, 236, 241], screen.top, screen.top + Math.round((screen.bottom - screen.top) * 0.18));
+    if (toggle.right <= toggle.left) throw new Error('Could not locate the exported grid/list selector.');
+    const screenCentre = (screen.left + screen.right) / 2;
+    const toggleCentre = (toggle.left + toggle.right) / 2;
+    URL.revokeObjectURL(url);
+    return {
+      screenCentre,
+      toggleCentre,
+      horizontalDelta: Math.abs(screenCentre - toggleCentre),
+      screenBounds: screen,
+      toggleBounds: toggle,
+    };
+  }, bytes.toString('base64'));
+  expect(exportedToolbarCentre.horizontalDelta).toBeLessThan(2);
 
   await page.goto('/?view=browser-editor&render=1&project=' + encodeURIComponent(renderTarget!.projectId) + '&scene=' + encodeURIComponent(renderTarget!.sceneId));
   const phone = page.locator('.chrome-screen');

@@ -145,6 +145,70 @@ function applyChromeExportControlAlignment(doc: Document): void {
 /** Stabilise Tab Overview text and thumbnail rows in the exported DOM clone. */
 function applyChromeTabOverviewExportAlignment(doc: Document): void {
 
+  const toolbar = doc.querySelector<HTMLElement>('.chrome-tab-overview-toolbar');
+  if (toolbar) {
+    toolbar.style.setProperty('display', 'grid', 'important');
+    toolbar.style.setProperty('grid-template-columns', 'minmax(0, 1fr) auto minmax(0, 1fr)', 'important');
+    toolbar.style.setProperty('align-items', 'center', 'important');
+    toolbar.style.setProperty('box-sizing', 'border-box', 'important');
+    toolbar.style.setProperty('width', '100%', 'important');
+    const primary = toolbar.querySelector<HTMLElement>('.chrome-tab-overview-primary-actions');
+    const view = toolbar.querySelector<HTMLElement>('.chrome-tab-overview-view-toggle');
+    const menu = toolbar.querySelector<HTMLElement>('.chrome-tab-overview-menu');
+    if (primary) {
+      primary.style.setProperty('grid-column', '1', 'important');
+      primary.style.setProperty('justify-self', 'start', 'important');
+      primary.style.setProperty('min-width', '0', 'important');
+    }
+    if (view) {
+      view.style.setProperty('grid-column', '2', 'important');
+      view.style.setProperty('justify-self', 'center', 'important');
+      view.style.setProperty('align-self', 'center', 'important');
+    }
+    if (menu) {
+      menu.style.setProperty('grid-column', '3', 'important');
+      menu.style.setProperty('justify-self', 'end', 'important');
+      menu.style.setProperty('align-self', 'center', 'important');
+    }
+    if (toolbar.getBoundingClientRect().width <= 560 && primary && view) {
+      toolbar.style.setProperty('gap', '4px', 'important');
+      toolbar.style.setProperty('padding-inline', '12px', 'important');
+      primary.style.setProperty('gap', '5px', 'important');
+      const newTab = primary.querySelector<HTMLElement>('.chrome-tab-overview-new');
+      if (newTab) {
+        newTab.style.setProperty('flex', '0 0 42px', 'important');
+        newTab.style.setProperty('width', '42px', 'important');
+        newTab.style.setProperty('height', '42px', 'important');
+        newTab.style.setProperty('min-height', '42px', 'important');
+      }
+      const group = primary.querySelector<HTMLElement>('.chrome-tab-overview-create-group');
+      if (group) {
+        group.style.setProperty('height', '36px', 'important');
+        group.style.setProperty('min-height', '36px', 'important');
+        group.style.setProperty('padding-inline', '4px', 'important');
+        group.style.setProperty('gap', '3px', 'important');
+        group.style.setProperty('font-size', '9.5px', 'important');
+        const plus = group.querySelector<SVGElement>('svg');
+        plus?.style.setProperty('width', '13px', 'important');
+        plus?.style.setProperty('height', '13px', 'important');
+      }
+      view.style.setProperty('padding', '4px', 'important');
+      view.style.setProperty('gap', '2px', 'important');
+      view.querySelectorAll<HTMLElement>(':scope > button').forEach(button => {
+        button.style.setProperty('flex', '0 0 36px', 'important');
+        button.style.setProperty('width', '36px', 'important');
+        button.style.setProperty('height', '38px', 'important');
+        button.style.setProperty('min-height', '38px', 'important');
+      });
+      if (menu) {
+        menu.style.setProperty('flex', '0 0 34px', 'important');
+        menu.style.setProperty('width', '34px', 'important');
+        menu.style.setProperty('height', '38px', 'important');
+        menu.style.setProperty('min-height', '38px', 'important');
+      }
+    }
+  }
+
   const overview = doc.querySelector<HTMLElement>('.chrome-tab-overview');
   if (overview) {
     const groupButton = overview.querySelector<HTMLElement>('.chrome-tab-overview-create-group');
