@@ -3633,15 +3633,11 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
     const searchInputRect = rect(searchInput);
     const groupButton = section.querySelector('.chrome-tab-overview-create-group');
     const groupPlus = groupButton?.querySelector('svg');
-    const groupTextNode = groupButton
-      ? Array.from(groupButton.childNodes).find(node => node.nodeType === Node.TEXT_NODE && Boolean(node.textContent?.trim()))
-      : null;
-    if (!groupButton || !groupPlus || !groupTextNode) throw new Error('The New group control is missing its icon or label.');
+    const groupLabel = groupButton?.querySelector(':scope > span');
+    if (!groupButton || !groupPlus || !groupLabel) throw new Error('The New group control is missing its icon or label.');
     const groupIconRect = rect(groupPlus);
-    const groupTextRange = document.createRange();
-    groupTextRange.selectNodeContents(groupTextNode);
-    const groupTextBox = groupTextRange.getBoundingClientRect();
-    const groupTextRect = { centerY: groupTextBox.top + groupTextBox.height / 2 };
+    const groupLabelRect = rect(groupLabel);
+    const groupTextRect = { centerY: groupLabelRect.top + groupLabelRect.height / 2 };
     const footerLabelRect = textRect(footerLabel);
     return {
       cards,
