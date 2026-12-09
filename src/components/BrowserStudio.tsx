@@ -144,12 +144,96 @@ function applyChromeExportControlAlignment(doc: Document): void {
 
 /** Stabilise Tab Overview text and thumbnail rows in the exported DOM clone. */
 function applyChromeTabOverviewExportAlignment(doc: Document): void {
+
+  const overview = doc.querySelector<HTMLElement>('.chrome-tab-overview');
+  if (overview) {
+    const groupButton = overview.querySelector<HTMLElement>('.chrome-tab-overview-create-group');
+    if (groupButton) {
+      groupButton.style.setProperty('box-sizing', 'border-box', 'important');
+      groupButton.style.setProperty('display', 'grid', 'important');
+      groupButton.style.setProperty('grid-template-columns', '18px auto', 'important');
+      groupButton.style.setProperty('grid-template-rows', '18px', 'important');
+      groupButton.style.setProperty('place-content', 'center', 'important');
+      groupButton.style.setProperty('place-items', 'center', 'important');
+      groupButton.style.setProperty('gap', '5px', 'important');
+      groupButton.style.setProperty('height', '38px', 'important');
+      groupButton.style.setProperty('min-height', '38px', 'important');
+      groupButton.style.setProperty('line-height', '1', 'important');
+      const plus = groupButton.querySelector<SVGElement>('svg');
+      plus?.style.setProperty('display', 'block', 'important');
+      plus?.style.setProperty('width', '15px', 'important');
+      plus?.style.setProperty('height', '15px', 'important');
+      const text = groupButton.querySelector<HTMLElement>('span');
+      if (text) {
+        text.style.setProperty('display', 'grid', 'important');
+        text.style.setProperty('place-items', 'center', 'important');
+        text.style.setProperty('height', '18px', 'important');
+        text.style.setProperty('min-height', '18px', 'important');
+        text.style.setProperty('margin', '0', 'important');
+        text.style.setProperty('padding', '0', 'important');
+        text.style.setProperty('line-height', '1', 'important');
+        text.style.setProperty('white-space', 'nowrap', 'important');
+      }
+    }
+
+    const search = overview.querySelector<HTMLElement>('.chrome-tab-overview-search');
+    if (search) {
+      search.style.setProperty('box-sizing', 'border-box', 'important');
+      search.style.setProperty('display', 'grid', 'important');
+      search.style.setProperty('grid-template-columns', '19px minmax(0, 1fr) auto', 'important');
+      search.style.setProperty('align-items', 'center', 'important');
+      search.style.setProperty('column-gap', '12px', 'important');
+      search.style.setProperty('height', '52px', 'important');
+      search.style.setProperty('min-height', '52px', 'important');
+      search.style.setProperty('padding', '0 19px', 'important');
+      search.style.setProperty('line-height', 'normal', 'important');
+      const icon = search.querySelector<SVGElement>('svg');
+      icon?.style.setProperty('display', 'block', 'important');
+      icon?.style.setProperty('width', '19px', 'important');
+      icon?.style.setProperty('height', '19px', 'important');
+      icon?.style.setProperty('margin', '0', 'important');
+      const input = search.querySelector<HTMLInputElement>('input');
+      if (input) {
+        input.style.setProperty('box-sizing', 'border-box', 'important');
+        input.style.setProperty('display', 'block', 'important');
+        input.style.setProperty('width', '100%', 'important');
+        input.style.setProperty('min-width', '0', 'important');
+        input.style.setProperty('height', '24px', 'important');
+        input.style.setProperty('min-height', '24px', 'important');
+        input.style.setProperty('margin', '0', 'important');
+        input.style.setProperty('padding', '0', 'important');
+        input.style.setProperty('line-height', '1', 'important');
+        input.style.setProperty('align-self', 'center', 'important');
+      }
+      const clear = search.querySelector<HTMLElement>('button');
+      if (clear) {
+        clear.style.setProperty('display', 'grid', 'important');
+        clear.style.setProperty('place-items', 'center', 'important');
+        clear.style.setProperty('margin', '0', 'important');
+        clear.style.setProperty('padding', '0', 'important');
+        clear.style.setProperty('line-height', '0', 'important');
+      }
+    }
+  }
   doc.querySelectorAll<HTMLElement>('.chrome-tab-overview-card').forEach(card => {
     const open = card.querySelector<HTMLElement>('.chrome-tab-overview-open');
     const title = card.querySelector<HTMLElement>('.chrome-tab-overview-card-title');
     const favicon = title?.querySelector<HTMLElement>('.chrome-tab-overview-favicon');
     const label = title?.querySelector<HTMLElement>('b');
     const preview = card.querySelector<HTMLElement>('.chrome-tab-overview-thumbnail');
+
+    const close = card.querySelector<HTMLElement>('.chrome-tab-overview-close');
+    if (close) {
+      close.style.setProperty('top', '17px', 'important');
+      close.style.setProperty('right', '9px', 'important');
+      close.style.setProperty('width', '30px', 'important');
+      close.style.setProperty('height', '30px', 'important');
+      close.style.setProperty('min-height', '30px', 'important');
+      close.style.setProperty('display', 'grid', 'important');
+      close.style.setProperty('place-items', 'center', 'important');
+      close.style.setProperty('padding', '0', 'important');
+      close.style.setProperty('line-height', '0', 'important');
+    }
 
     if (open) {
       open.style.setProperty('box-sizing', 'border-box', 'important');
@@ -172,7 +256,7 @@ function applyChromeTabOverviewExportAlignment(doc: Document): void {
       title.style.setProperty('height', '44px', 'important');
       title.style.setProperty('min-height', '44px', 'important');
       title.style.setProperty('margin', '0', 'important');
-      title.style.setProperty('padding', '0 40px 0 0', 'important');
+      title.style.setProperty('padding', '0 32px 0 0', 'important');
       title.style.setProperty('gap', '7px', 'important');
       title.style.setProperty('overflow', 'visible', 'important');
       title.style.setProperty('line-height', 'normal', 'important');
@@ -192,13 +276,17 @@ function applyChromeTabOverviewExportAlignment(doc: Document): void {
       // Match the text line box to the favicon's 24px cell. This avoids
       // clipping descenders when Chromium rasterizes the export at device DPI.
       label.style.setProperty('box-sizing', 'border-box', 'important');
-      label.style.setProperty('display', 'block', 'important');
+      label.style.setProperty('display', 'grid', 'important');
+      label.style.setProperty('align-items', 'center', 'important');
+      label.style.setProperty('justify-items', 'start', 'important');
+      label.style.setProperty('width', '100%', 'important');
+      label.style.setProperty('min-width', '0', 'important');
       label.style.setProperty('height', '24px', 'important');
       label.style.setProperty('min-height', '24px', 'important');
       label.style.setProperty('margin', '0', 'important');
       label.style.setProperty('padding', '0', 'important');
       label.style.setProperty('font-size', '12px', 'important');
-      label.style.setProperty('line-height', '24px', 'important');
+      label.style.setProperty('line-height', '1', 'important');
       label.style.setProperty('overflow', 'hidden', 'important');
       label.style.setProperty('text-overflow', 'ellipsis', 'important');
       label.style.setProperty('white-space', 'nowrap', 'important');
@@ -254,14 +342,18 @@ function applyChromeTabOverviewExportAlignment(doc: Document): void {
       dot.style.setProperty('margin', '0', 'important');
     });
     history?.querySelectorAll<HTMLElement>(':scope > span > b').forEach(rowText => {
-      rowText.style.setProperty('display', 'block', 'important');
+      rowText.style.setProperty('display', 'grid', 'important');
+      rowText.style.setProperty('align-items', 'center', 'important');
+      rowText.style.setProperty('justify-items', 'start', 'important');
+      rowText.style.setProperty('width', '100%', 'important');
+      rowText.style.setProperty('min-width', '0', 'important');
       rowText.style.setProperty('box-sizing', 'border-box', 'important');
       rowText.style.setProperty('height', '11px', 'important');
       rowText.style.setProperty('min-height', '11px', 'important');
       rowText.style.setProperty('margin', '0', 'important');
       rowText.style.setProperty('padding', '0', 'important');
       rowText.style.setProperty('font-size', '7px', 'important');
-      rowText.style.setProperty('line-height', '11px', 'important');
+      rowText.style.setProperty('line-height', '1', 'important');
       rowText.style.setProperty('font-weight', '400', 'important');
       rowText.style.setProperty('overflow', 'hidden', 'important');
       rowText.style.setProperty('text-overflow', 'ellipsis', 'important');
@@ -3225,7 +3317,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                       const activeGroupId = project.config.tabs.find(item => item.id === project.config.activeTabId)?.groupId;
                       createBrowserTab('new-tab', activeGroupId);
                     }}><Plus size={29}/></button>
-                    <button type="button" className="chrome-tab-overview-create-group" onClick={createTabGroup}><Plus size={15}/> New group</button>
+                    <button type="button" className="chrome-tab-overview-create-group" onClick={createTabGroup}><Plus size={15}/><span>New group</span></button>
                   </div>
                   <div className="chrome-tab-overview-view-toggle" role="group" aria-label="Tab layout">
                     <button type="button" aria-label="Grid view" aria-pressed={tabOverviewLayout === 'grid'} className={tabOverviewLayout === 'grid' ? 'active' : ''} onClick={() => setTabOverviewLayout('grid')}><Grid2X2 size={23}/></button>

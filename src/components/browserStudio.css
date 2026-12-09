@@ -3986,3 +3986,126 @@
   -webkit-line-clamp: unset;
   -webkit-box-orient: initial;
 }
+
+
+/* Tab Overview export polish: align compact labels to icon centres and keep
+   narrow-card text clipped with ellipses instead of being cut mid-word. */
+.browser-studio-render-surface .chrome-tab-overview-create-group {
+  box-sizing: border-box;
+  display: grid !important;
+  grid-template-columns: 18px auto;
+  grid-template-rows: 18px;
+  place-content: center;
+  place-items: center;
+  gap: 5px;
+  height: 38px;
+  min-height: 38px;
+  line-height: 1;
+}
+.browser-studio-render-surface .chrome-tab-overview-create-group > svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+}
+.browser-studio-render-surface .chrome-tab-overview-create-group > span {
+  display: grid;
+  place-items: center;
+  height: 18px;
+  min-height: 18px;
+  margin: 0;
+  padding: 0;
+  line-height: 1;
+  white-space: nowrap;
+}
+.browser-studio-render-surface .chrome-tab-overview-search {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 19px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  height: 52px;
+  min-height: 52px;
+  padding: 0 19px;
+  line-height: normal;
+}
+.browser-studio-render-surface .chrome-tab-overview-search > svg {
+  display: block;
+  width: 19px;
+  height: 19px;
+  margin: 0;
+}
+.browser-studio-render-surface .chrome-tab-overview-search > input {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  line-height: 1;
+  align-self: center;
+}
+.browser-studio-render-surface .chrome-tab-overview-search > button {
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  line-height: 0;
+}
+.browser-studio-render-surface .chrome-tab-overview-card-title {
+  padding-right: 32px;
+}
+.browser-studio-render-surface .chrome-tab-overview-card-title > b {
+  display: grid;
+  align-items: center;
+  justify-items: start;
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  line-height: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.browser-studio-render-surface .chrome-tab-overview-close {
+  top: 17px;
+  right: 9px;
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  line-height: 0;
+}
+.browser-studio-render-surface .chrome-tab-miniature-history > span > b {
+  display: grid;
+  align-items: center;
+  justify-items: start;
+  width: 100%;
+  min-width: 0;
+  height: 11px;
+  min-height: 11px;
+  margin: 0;
+  padding: 0;
+  font-size: 7px;
+  line-height: 1;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  -webkit-line-clamp: unset;
+  -webkit-box-orient: initial;
+}
+.browser-studio-render-surface .chrome-tab-miniature-fallback {
+  width: 100%;
+  height: 100%;
+  align-content: center;
+  justify-items: center;
+  gap: 6px;
+}

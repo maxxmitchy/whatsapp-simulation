@@ -3495,6 +3495,8 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
       const faviconRect = rect(favicon);
       const closeRect = rect(close);
       const previewRect = rect(preview);
+      const closeCenterY = closeRect.top + closeRect.height / 2;
+      const headerCenterY = headerRect.top + headerRect.height / 2;
       const history = card.querySelector('.chrome-tab-miniature-history');
       const historyRows = Array.from(history?.querySelectorAll(':scope > span') ?? []).map(row => {
         const rowLabel = row.querySelector('b');
@@ -3503,6 +3505,10 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
         const rowTextRect = textRect(rowLabel);
         return {
           textHeight: rowTextRect.height,
+          bulletCenterDifference: Math.abs(
+            (row.querySelector('i')!.getBoundingClientRect().top + row.querySelector('i')!.getBoundingClientRect().height / 2) -
+            (rowTextRect.top + rowTextRect.height / 2),
+          ),
           fullyInsideRow: rowTextRect.top >= rowRect.top && rowTextRect.bottom <= rowRect.bottom,
         };
       });
@@ -3511,6 +3517,7 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
         titleHeight: labelRect.height,
         titleFullyInsideHeader: labelRect.top >= headerRect.top && labelRect.bottom <= headerRect.bottom,
         titleFaviconCenterDifference: Math.abs(labelRect.centerY - (faviconRect.top + faviconRect.height / 2)),
+        closeHeaderCenterDifference: Math.abs(closeCenterY - headerCenterY),
         closeInsideCard: closeRect.left >= rect(card).left && closeRect.right <= rect(card).right,
         previewGap: previewRect.top - headerRect.bottom,
         historyRows,
@@ -3522,10 +3529,19 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
     if (!searchIcon || !searchInput || !footerLabel) throw new Error('A Tab Overview search or footer element is missing.');
     const searchIconRect = rect(searchIcon);
     const searchInputRect = rect(searchInput);
+    const groupButton = section.querySelector('.chrome-tab-overview-create-group');
+    const groupPlus = groupButton?.querySelector('svg');
+    const groupText = groupButton?.querySelector('span');
+    if (!groupButton || !groupPlus || !groupText) throw new Error('The New group control is missing its icon or label.');
+    const groupIconRect = rect(groupPlus);
+    const groupTextRect = textRect(groupText);
     const footerLabelRect = textRect(footerLabel);
     return {
       cards,
       toolbarControlCenterDeltas: toolbarControls,
+      groupIconTextCenterDifference: Math.abs(
+        (groupIconRect.top + groupIconRect.height / 2) - groupTextRect.centerY,
+      ),
       searchCenterDifference: Math.abs(
         (searchIconRect.top + searchIconRect.height / 2) -
         (searchInputRect.top + searchInputRect.height / 2),
@@ -3542,16 +3558,19 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
     expect(card.titleHeight).toBeGreaterThan(10);
     expect(card.titleFullyInsideHeader).toBe(true);
     expect(card.titleFaviconCenterDifference).toBeLessThan(2);
+    expect(card.closeHeaderCenterDifference).toBeLessThan(1.5);
     expect(card.closeInsideCard).toBe(true);
     expect(card.previewGap).toBeGreaterThanOrEqual(8);
     for (const row of card.historyRows) {
       expect(row.textHeight).toBeGreaterThan(6);
+      expect(row.bulletCenterDifference).toBeLessThan(2);
       expect(row.fullyInsideRow).toBe(true);
     }
   }
   expect(Math.abs(tabOverviewMetrics.cards[0].bounds.width - tabOverviewMetrics.cards[1].bounds.width)).toBeLessThan(1);
   expect(Math.abs(tabOverviewMetrics.cards[0].bounds.top - tabOverviewMetrics.cards[1].bounds.top)).toBeLessThan(1);
   for (const delta of tabOverviewMetrics.toolbarControlCenterDeltas) expect(delta).toBeLessThan(1);
+  expect(tabOverviewMetrics.groupIconTextCenterDifference).toBeLessThan(2);
   expect(tabOverviewMetrics.searchCenterDifference).toBeLessThan(1.5);
   expect(tabOverviewMetrics.footerCenterDifference).toBeLessThan(1.5);
   expect(tabOverviewMetrics.searchInsideSection).toBe(true);
@@ -3714,7 +3733,7 @@ test('exports Chrome New Tab search and mode labels on the same visual centrelin
     };
   });
 
-  await page.getByRole('tab', { name: 'Export' }).click();
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
   const downloadPromise = page.waitForEvent('download');
   await page.locator('.export-actions').getByRole('button', { name: 'Export PNG', exact: true }).click();
   const download = await downloadPromise;
