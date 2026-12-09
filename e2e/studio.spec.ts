@@ -3543,3 +3543,108 @@ test('keeps the storefront product carousel horizontally contained while the pag
   expect(vertical.scrollHeight).toBeGreaterThan(vertical.clientHeight);
   expect(['auto', 'scroll']).toContain(vertical.overflowY);
 });
+
+
+
+test('exports Chrome New Tab search and mode labels on the same visual centreline as their icons', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  const screen = page.locator('.chrome-screen').first();
+  const controls = await screen.evaluate(element => {
+    const rect = (node: Element | null) => {
+      if (!node) throw new Error('A Chrome export alignment target is missing.');
+      const box = node.getBoundingClientRect();
+      return { left: box.left, top: box.top, width: box.width, height: box.height };
+    };
+    const search = element.querySelector('.chrome-search-pill');
+    const buttons = Array.from(element.querySelectorAll('.chrome-mode-pills > button'));
+    if (!search || buttons.length !== 2) throw new Error('The New Tab controls are incomplete.');
+    return {
+      screen: rect(element),
+      searchIcon: rect(search.querySelector('.chrome-search-icon svg')),
+      searchText: rect(search.querySelector('input')),
+      camera: rect(search.querySelector('.chrome-lens-button svg')),
+      aiIcon: rect(buttons[0].querySelector('.chrome-mode-action-icon svg')),
+      aiText: rect(buttons[0].querySelector('.chrome-mode-action-label')),
+      incognitoIcon: rect(buttons[1].querySelector('.chrome-mode-action-icon svg')),
+      incognitoText: rect(buttons[1].querySelector('.chrome-mode-action-label')),
+    };
+  });
+
+  await page.getByRole('tab', { name: 'Export' }).click();
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('.export-actions').getByRole('button', { name: 'Export PNG', exact: true }).click();
+  const download = await downloadPromise;
+  const path = await download.path();
+  expect(path).toBeTruthy();
+  const bytes = await readFile(path!);
+  expect([...bytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+
+  const inkCentres = await page.evaluate(async ({ base64, source }) => {
+    const binary = atob(base64);
+    const data = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) data[i] = binary.charCodeAt(i);
+    const image = new Image();
+    const url = URL.createObjectURL(new Blob([data], { type: 'image/png' }));
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Could not inspect the exported PNG.');
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+
+    // Locate the exported phone screen by its unique page-background colour.
+    let left = canvas.width, top = canvas.height, right = -1, bottom = -1;
+    for (let y = 0; y < canvas.height; y += 1) {
+      for (let x = 0; x < canvas.width; x += 1) {
+        const i = (y * canvas.width + x) * 4;
+        if (pixels[i] === 229 && pixels[i + 1] === 228 && pixels[i + 2] === 236) {
+          left = Math.min(left, x); right = Math.max(right, x);
+          top = Math.min(top, y); bottom = Math.max(bottom, y);
+        }
+      }
+    }
+    if (right <= left || bottom <= top) throw new Error('Could not locate the exported phone screen.');
+    const sx = (right - left + 1) / source.screen.width;
+    const sy = (bottom - top + 1) / source.screen.height;
+
+    const inkCentre = (box: {left:number;top:number;width:number;height:number}) => {
+      const x1 = Math.max(0, Math.floor(left + (box.left - source.screen.left) * sx));
+      const y1 = Math.max(0, Math.floor(top + (box.top - source.screen.top) * sy));
+      const x2 = Math.min(canvas.width, Math.ceil(x1 + box.width * sx));
+      const y2 = Math.min(canvas.height, Math.ceil(y1 + box.height * sy));
+      let minY = canvas.height, maxY = -1;
+      for (let y = y1; y < y2; y += 1) {
+        for (let x = x1; x < x2; x += 1) {
+          const i = (y * canvas.width + x) * 4;
+          if (pixels[i] < 105 && pixels[i + 1] < 105 && pixels[i + 2] < 115) {
+            minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+          }
+        }
+      }
+      if (maxY < minY) throw new Error('No visible ink found in an exported control region.');
+      return (minY + maxY) / 2;
+    };
+    const result: Record<string, number> = {};
+    for (const [key, box] of Object.entries(source)) {
+      if (key !== 'screen') result[key] = inkCentre(box as {left:number;top:number;width:number;height:number});
+    }
+    URL.revokeObjectURL(url);
+    return result;
+  }, { base64: bytes.toString('base64'), source: controls });
+
+  for (const [first, second] of [
+    ['searchIcon', 'searchText'],
+    ['searchText', 'camera'],
+    ['aiIcon', 'aiText'],
+    ['incognitoIcon', 'incognitoText'],
+  ] as const) {
+    expect(Math.abs(inkCentres[first] - inkCentres[second]), first + ' vs ' + second + ' exported ink-centre delta').toBeLessThan(3);
+  }
+});

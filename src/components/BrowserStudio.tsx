@@ -82,7 +82,9 @@ function applyChromeExportControlAlignment(doc: Document): void {
       input.style.setProperty('height','24px','important');
       input.style.setProperty('min-height','24px','important');
       input.style.setProperty('padding-block','0','important');
-      input.style.setProperty('line-height','24px','important');
+      // Match the input's line box to its font size. A 24px line box
+      // centres the box, but leaves the visible glyph ink below the SVGs.
+      input.style.setProperty('line-height','1','important');
     }
   });
   doc.querySelectorAll<HTMLElement>('.chrome-mode-pills > button').forEach(button=>{
@@ -111,12 +113,14 @@ function applyChromeExportControlAlignment(doc: Document): void {
       });
     }
     if(label){
-      label.style.setProperty('display','flex','important');
-      label.style.setProperty('align-items','center','important');
-      label.style.setProperty('height','18px','important');
-      label.style.setProperty('min-height','18px','important');
+      // Preserve the original 1:1 font line-height in the export clone.
+      // Inflating this to the icon's 18px slot centres the line box rather
+      // than the visible glyphs, which is the source of the vertical drift.
+      label.style.setProperty('display','block','important');
+      label.style.setProperty('height','auto','important');
+      label.style.setProperty('min-height','0','important');
       label.style.setProperty('padding-block','0','important');
-      label.style.setProperty('line-height','18px','important');
+      label.style.setProperty('line-height','1','important');
     }
   });
 }
