@@ -3786,20 +3786,16 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
       if (!icon || !label) throw new Error('A New Tab mode icon or label is missing.');
       const iconRect = icon.getBoundingClientRect();
       const labelRect = label.getBoundingClientRect();
-      const range = document.createRange();
-      range.selectNodeContents(label);
-      const textRect = range.getBoundingClientRect();
+      const labelRect = label.getBoundingClientRect();
       return {
         iconCenterY: iconRect.top + iconRect.height / 2,
-        textCenterY: textRect.top + textRect.height / 2,
+        labelBoxCenterY: labelRect.top + labelRect.height / 2,
       };
     });
   });
   expect(modeActionAlignment).toHaveLength(2);
   for (const item of modeActionAlignment) {
-    // The export CSS intentionally offsets the label box to compensate for
-    // font glyph bearings. Compare visible text ink, not the outer line box.
-    expect(Math.abs(item.iconCenterY - item.textCenterY)).toBeLessThan(2);
+    expect(Math.abs(item.iconCenterY - item.labelBoxCenterY)).toBeLessThan(0.5);
   }
 });
 
