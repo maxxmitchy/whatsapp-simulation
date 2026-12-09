@@ -156,35 +156,41 @@ function applyChromeExportControlAlignment(doc: Document): void {
     }
   });
 
-  // html2canvas does not consistently paint CSS text-overflow ellipses.
-  // Materialise the visible ellipsis in the isolated PNG clone so the raster
-  // matches the live Chromium scene without mutating the editor or project data.
-  const measureCanvas = doc.createElement('canvas');
-  const measureContext = measureCanvas.getContext('2d');
-  if (measureContext) {
-    doc.querySelectorAll<HTMLElement>('.chrome-tab-miniature-history > span > b').forEach(label => {
-      const text = label.textContent ?? '';
-      if (!text) return;
-      const availableWidth = label.getBoundingClientRect().width;
-      const style = doc.defaultView?.getComputedStyle(label);
-      if (!style || availableWidth <= 0) return;
-      measureContext.font = style.font;
-      const ellipsis = '…';
-      if (measureContext.measureText(text).width <= availableWidth) return;
-      let low = 0;
-      let high = text.length;
-      while (low < high) {
-        const middle = Math.ceil((low + high) / 2);
-        if (measureContext.measureText(text.slice(0, middle) + ellipsis).width <= availableWidth) {
-          low = middle;
-        } else {
-          high = middle - 1;
-        }
-      }
-      label.textContent = text.slice(0, low).trimEnd() + ellipsis;
-    });
-  }
+
 }
+
+/** Materialise CSS ellipses after the export clone has returned to native scale. */
+function applyBrowserExportTextEllipses(doc: Document): void {
+    // html2canvas does not consistently paint CSS text-overflow ellipses.
+    // Materialise the visible ellipsis in the isolated PNG clone so the raster
+    // matches the live Chromium scene without mutating the editor or project data.
+    const measureCanvas = doc.createElement('canvas');
+    const measureContext = measureCanvas.getContext('2d');
+    if (measureContext) {
+      doc.querySelectorAll<HTMLElement>('.chrome-tab-miniature-history > span > b').forEach(label => {
+        const text = label.textContent ?? '';
+        if (!text) return;
+        const availableWidth = label.getBoundingClientRect().width;
+        const style = doc.defaultView?.getComputedStyle(label);
+        if (!style || availableWidth <= 0) return;
+        measureContext.font = style.font;
+        const ellipsis = '…';
+        if (measureContext.measureText(text).width <= availableWidth) return;
+        let low = 0;
+        let high = text.length;
+        while (low < high) {
+          const middle = Math.ceil((low + high) / 2);
+          if (measureContext.measureText(text.slice(0, middle) + ellipsis).width <= availableWidth) {
+            low = middle;
+          } else {
+            high = middle - 1;
+          }
+        }
+        label.textContent = text.slice(0, low).trimEnd() + ellipsis;
+      });
+    }
+}
+
 
 
 /** Stabilise Tab Overview text and thumbnail rows in the exported DOM clone. */
@@ -2289,6 +2295,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 scaledSurface.style.transformOrigin = 'top left';
               }
             }
+            applyBrowserExportTextEllipses(clonedDocument);
+
             if (clonedTarget && clonedScreen) {
               const targetBounds = clonedTarget.getBoundingClientRect();
               const screenBounds = clonedScreen.getBoundingClientRect();
@@ -2506,6 +2514,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
               scaledSurface.style.transformOrigin = 'top left';
             }
           }
+          applyBrowserExportTextEllipses(clonedDocument);
+
           if (clonedTarget && clonedScreen) {
             const targetBounds = clonedTarget.getBoundingClientRect();
             const screenBounds = clonedScreen.getBoundingClientRect();
