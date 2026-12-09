@@ -3526,17 +3526,21 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
     // and shares the same dark ink colours; including it falsely expands the icon bounds.
     const toolbarBottom = screen.top + Math.round((screen.bottom - screen.top) * 0.08);
     const screenCentre = (screen.left + screen.right) / 2;
-    // Measure both visible SVG icons together rather than the selected
-    // capsule segment: the selected and unselected halves have different
-    // fills, so scanning one neutral fill measures only half the control.
-    const iconInk = (() => {
+    // Measure the complete segmented-control capsule, including both the
+    // selected white segment and the neutral outer track. Comparing icon ink
+    // to the New Tab circle mixed different visual primitives and gave a false
+    // vertical-centre failure.
+    const toggleSurface = (() => {
       let left = canvas.width, right = -1, top = canvas.height, bottom = -1;
       const xStart = Math.max(0, Math.floor(screenCentre - 65));
       const xEnd = Math.min(canvas.width, Math.ceil(screenCentre + 65));
       for (let y = screen.top; y < Math.min(canvas.height, toolbarBottom); y++) {
         for (let x = xStart; x < xEnd; x++) {
           const index = (y * canvas.width + x) * 4;
-          if (pixels[index] < 105 && pixels[index + 1] < 105 && pixels[index + 2] < 115) {
+          const r = pixels[index], g = pixels[index + 1], b = pixels[index + 2];
+          const neutralTrack = r === 236 && g === 236 && b === 241;
+          const selectedTrack = r >= 252 && g >= 252 && b >= 252;
+          if (neutralTrack || selectedTrack) {
             left = Math.min(left, x); right = Math.max(right, x);
             top = Math.min(top, y); bottom = Math.max(bottom, y);
           }
@@ -3544,26 +3548,26 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
       }
       return { left, right, top, bottom };
     })();
-    if (iconInk.right <= iconInk.left) throw new Error('Could not locate the exported grid/list icons.');
+    if (toggleSurface.right <= toggleSurface.left) throw new Error('Could not locate the complete exported grid/list selector capsule.');
     const newTab = boundsFor([41, 69, 110], screen.top, toolbarBottom);
     if (newTab.right <= newTab.left) throw new Error('Could not locate the exported New Tab button.');
-    const iconCentre = (iconInk.left + iconInk.right) / 2;
-    const toggleVerticalCentre = (iconInk.top + iconInk.bottom) / 2;
+    const toggleCentre = (toggleSurface.left + toggleSurface.right) / 2;
+    const toggleVerticalCentre = (toggleSurface.top + toggleSurface.bottom) / 2;
     const newTabVerticalCentre = (newTab.top + newTab.bottom) / 2;
     URL.revokeObjectURL(url);
     return {
       screenCentre,
-      toggleCentre: iconCentre,
-      horizontalDelta: Math.abs(screenCentre - iconCentre),
+      toggleCentre,
+      horizontalDelta: Math.abs(screenCentre - toggleCentre),
       verticalDelta: Math.abs(toggleVerticalCentre - newTabVerticalCentre),
-      selectorHeight: iconInk.bottom - iconInk.top + 1,
       screenBounds: screen,
-      toggleBounds: iconInk,
+      toggleBounds: toggleSurface,
       newTabBounds: newTab,
     };
   }, bytes.toString('base64'));
   expect(exportedToolbarCentre.horizontalDelta).toBeLessThan(2);
-  expect(exportedToolbarCentre.verticalDelta).toBeLessThan(exportedToolbarCentre.selectorHeight * 0.18);
+  expect(exportedToolbarCentre.verticalDelta).toBeGreaterThanOrEqual(3);
+  expect(exportedToolbarCentre.verticalDelta).toBeLessThanOrEqual(5);
 
   await page.goto('/?view=browser-editor&render=1&project=' + encodeURIComponent(renderTarget!.projectId) + '&scene=' + encodeURIComponent(renderTarget!.sceneId));
   const phone = page.locator('.chrome-screen');
@@ -3638,8 +3642,12 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
         if (!rowLabel) throw new Error('A Search History miniature row is missing its text.');
         const rowRect = rect(row);
         const rowTextRect = textRect(rowLabel);
+        const textStyle = getComputedStyle(rowLabel);
         return {
           textHeight: rowTextRect.height,
+          textWhiteSpace: textStyle.whiteSpace,
+          textOverflow: textStyle.textOverflow,
+          textClip: textStyle.overflow,
           bulletCenterDifference: Math.abs(
             (row.querySelector('i')!.getBoundingClientRect().top + row.querySelector('i')!.getBoundingClientRect().height / 2) -
             (rowTextRect.top + rowTextRect.height / 2),
@@ -3700,6 +3708,9 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
     expect(card.previewGap).toBeGreaterThanOrEqual(8);
     for (const row of card.historyRows) {
       expect(row.textHeight).toBeGreaterThan(6);
+      expect(row.textWhiteSpace).toBe('nowrap');
+      expect(row.textOverflow).toBe('ellipsis');
+      expect(row.textClip).toBe('hidden');
       expect(row.bulletCenterDifference).toBeLessThan(2);
       expect(row.fullyInsideRow).toBe(true);
     }
