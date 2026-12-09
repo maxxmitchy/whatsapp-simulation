@@ -4240,7 +4240,7 @@
 
 .browser-studio-render-surface .chrome-mode-action-label {
   position: relative;
-  top: -4px;
+  top: -6px;
 }
 
 /* Tab Overview export alignment overrides — scoped to the export render surface only. */
