@@ -3786,7 +3786,6 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
       if (!icon || !label) throw new Error('A New Tab mode icon or label is missing.');
       const iconRect = icon.getBoundingClientRect();
       const labelRect = label.getBoundingClientRect();
-      const labelRect = label.getBoundingClientRect();
       return {
         iconCenterY: iconRect.top + iconRect.height / 2,
         labelBoxCenterY: labelRect.top + labelRect.height / 2,
