@@ -3524,9 +3524,17 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
     if (screen.right <= screen.left) throw new Error('Could not locate the exported Tab Overview screen.');
     const toolbarBottom = screen.top + Math.round((screen.bottom - screen.top) * 0.18);
     const screenCentre = (screen.left + screen.right) / 2;
-    // Restrict the capsule scan to the central toolbar lane. The same neutral
-    // colour can occur in tab cards lower down, which must not widen its bounds.
-    const toggle = boundsFor([236, 236, 241], screen.top, toolbarBottom, screenCentre - 130, screenCentre + 130);
+    // Restrict the capsule scan to the central 80% of the phone screen.
+    // The selector is wider than the previous fixed 260px lane at 1080p; the
+    // top-toolbar y-band already excludes matching surfaces in the tab cards.
+    const selectorHalfLane = (screen.right - screen.left + 1) * 0.4;
+    const toggle = boundsFor(
+      [236, 236, 241],
+      screen.top,
+      toolbarBottom,
+      Math.floor(screenCentre - selectorHalfLane),
+      Math.ceil(screenCentre + selectorHalfLane),
+    );
     if (toggle.right <= toggle.left) throw new Error('Could not locate the exported grid/list selector.');
     const newTab = boundsFor([41, 69, 110], screen.top, toolbarBottom);
     if (newTab.right <= newTab.left) throw new Error('Could not locate the exported New Tab button.');
