@@ -3224,7 +3224,7 @@ test('composes chat video and square image exports with a separate advert region
 
   await page.getByLabel('Export canvas ratio').selectOption('1:1');
   const imageDownloadPromise = page.waitForEvent('download');
-  await page.locator('.browser-export-card').filter({ hasText: 'Current scene image' }).getByRole('button', { name: 'Export scene PNG', exact: true }).click();
+  await page.locator('.export-actions').getByRole('button', { name: 'Export PNG', exact: true }).click();
   const imageDownload = await imageDownloadPromise;
   const imagePath = await imageDownload.path();
   expect(imagePath).toBeTruthy();
@@ -3508,20 +3508,29 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
     // unselected capsule is #ececf1. Both are unique in the top toolbar band.
     const screen = boundsFor([248, 249, 252], 0, canvas.height);
     if (screen.right <= screen.left) throw new Error('Could not locate the exported Tab Overview screen.');
-    const toggle = boundsFor([236, 236, 241], screen.top, screen.top + Math.round((screen.bottom - screen.top) * 0.18));
+    const toolbarBottom = screen.top + Math.round((screen.bottom - screen.top) * 0.18);
+    const toggle = boundsFor([236, 236, 241], screen.top, toolbarBottom);
     if (toggle.right <= toggle.left) throw new Error('Could not locate the exported grid/list selector.');
+    const newTab = boundsFor([41, 69, 110], screen.top, toolbarBottom);
+    if (newTab.right <= newTab.left) throw new Error('Could not locate the exported New Tab button.');
     const screenCentre = (screen.left + screen.right) / 2;
     const toggleCentre = (toggle.left + toggle.right) / 2;
+    const toggleVerticalCentre = (toggle.top + toggle.bottom) / 2;
+    const newTabVerticalCentre = (newTab.top + newTab.bottom) / 2;
     URL.revokeObjectURL(url);
     return {
       screenCentre,
       toggleCentre,
       horizontalDelta: Math.abs(screenCentre - toggleCentre),
+      verticalDelta: Math.abs(toggleVerticalCentre - newTabVerticalCentre),
+      selectorHeight: toggle.bottom - toggle.top + 1,
       screenBounds: screen,
       toggleBounds: toggle,
+      newTabBounds: newTab,
     };
   }, bytes.toString('base64'));
   expect(exportedToolbarCentre.horizontalDelta).toBeLessThan(2);
+  expect(exportedToolbarCentre.verticalDelta).toBeLessThan(exportedToolbarCentre.selectorHeight * 0.18);
 
   await page.goto('/?view=browser-editor&render=1&project=' + encodeURIComponent(renderTarget!.projectId) + '&scene=' + encodeURIComponent(renderTarget!.sceneId));
   const phone = page.locator('.chrome-screen');
@@ -3562,8 +3571,7 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
     const searchRect = rect(search);
     const footerRect = rect(footer);
     const toolbarControls = [
-      section.querySelector('.chrome-tab-overview-new'),
-      section.querySelector('.chrome-tab-overview-create-group'),
+      section.querySelector('.chrome-tab-overview-primary-actions'),
       section.querySelector('.chrome-tab-overview-view-toggle'),
       section.querySelector('.chrome-tab-overview-menu'),
     ].map(element => {
@@ -3571,6 +3579,12 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
       const box = rect(element);
       return Math.abs((box.top + box.height / 2) - (toolbarRect.top + toolbarRect.height / 2));
     });
+    const newTabButton = section.querySelector('.chrome-tab-overview-new');
+    if (!newTabButton) throw new Error('The New Tab button is missing.');
+    const newTabRect = rect(newTabButton);
+    const newTabUpwardOffset =
+      (toolbarRect.top + toolbarRect.height / 2) -
+      (newTabRect.top + newTabRect.height / 2);
     const cards = Array.from(section.querySelectorAll('.chrome-tab-overview-card')).map(card => {
       const header = card.querySelector('.chrome-tab-overview-card-title');
       const label = header?.querySelector('b');
@@ -3627,6 +3641,7 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
     return {
       cards,
       toolbarControlCenterDeltas: toolbarControls,
+      newTabUpwardOffset,
       groupIconTextCenterDifference: Math.abs(
         (groupIconRect.top + groupIconRect.height / 2) - groupTextRect.centerY,
       ),
@@ -3658,6 +3673,8 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
   expect(Math.abs(tabOverviewMetrics.cards[0].bounds.width - tabOverviewMetrics.cards[1].bounds.width)).toBeLessThan(1);
   expect(Math.abs(tabOverviewMetrics.cards[0].bounds.top - tabOverviewMetrics.cards[1].bounds.top)).toBeLessThan(1);
   for (const delta of tabOverviewMetrics.toolbarControlCenterDeltas) expect(delta).toBeLessThan(1);
+  expect(tabOverviewMetrics.newTabUpwardOffset).toBeGreaterThanOrEqual(3);
+  expect(tabOverviewMetrics.newTabUpwardOffset).toBeLessThanOrEqual(5);
   expect(tabOverviewMetrics.groupIconTextCenterDifference).toBeLessThan(2);
   expect(tabOverviewMetrics.searchCenterDifference).toBeLessThan(1.5);
   expect(tabOverviewMetrics.footerCenterDifference).toBeLessThan(1.5);
