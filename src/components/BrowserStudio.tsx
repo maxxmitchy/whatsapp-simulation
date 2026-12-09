@@ -96,7 +96,7 @@ function applyChromeExportControlAlignment(doc: Document): void {
       input.style.setProperty('color','inherit','important');
       input.style.setProperty('height','24px','important');
       input.style.setProperty('min-height','24px','important');
-      input.style.setProperty('padding','0','important');
+      input.style.setProperty('padding','0.5px','important');
       input.style.setProperty('line-height','1','important');
     }
   });
