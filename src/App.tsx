@@ -1895,7 +1895,9 @@ export default function App() {
       const videoTrack = canvasStream.getVideoTracks()[0];
       if (!videoTrack) throw new Error('The browser could not create a video capture track.');
       const requestVideoFrame = () => {
-        if (recorder && recorder.state !== 'recording') return;
+        // Count every scheduled canvas refresh, including the first refresh
+        // immediately after MediaRecorder.start(). The recorder's state event
+        // can lag the synchronous start call in Chromium.
         context.save();
         context.globalCompositeOperation = 'difference';
         context.fillStyle = '#010101';
@@ -2032,7 +2034,7 @@ export default function App() {
       const recordingDurationMs = Math.max(1, performance.now() - recordingStartedAt);
       const minimumExpectedFrames = Math.max(2, Math.floor(recordingDurationMs / 1000 * 10));
       if (frameRequests < minimumExpectedFrames) {
-        throw new Error('Video frame capture stalled. Please keep the studio open and try the export again.');
+        throw new Error(`Video frame capture stalled (${frameRequests} refreshes over ${Math.round(recordingDurationMs)}ms; expected at least ${minimumExpectedFrames}). Please keep the studio open and try the export again.`);
       }
       recorder.stop();
       const blob = await completed;
