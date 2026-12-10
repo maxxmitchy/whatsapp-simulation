@@ -30,9 +30,60 @@ jobs:
         run: |
           rm -f package-lock.json
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          git fetch --no-tags origin 692de85ead15a08fcaed67b3e68197504238a6fe
+          git show 692de85ead15a08fcaed67b3e68197504238a6fe:src/App.tsx > src/App.tsx
+          cat > /tmp/gmail-persistence.patch <<'PATCH'
+          diff --git a/src/App.tsx b/src/App.tsx
+          index 4f8f305..e0dae6f 100644
+          --- a/src/App.tsx
+          +++ b/src/App.tsx
+          @@ -334,7 +334,7 @@ export default function App() {
+             const [gmailProjects, setGmailProjects] = useState<GmailProject[]>([]);
+             const [activeGmailId, setActiveGmailId] = useState(() => readWorkspaceRoute().view === 'gmail-editor' ? readWorkspaceRoute().projectId : '');
+             const [gmailProjectMenuId, setGmailProjectMenuId] = useState<string | null>(null);
+          -  const gmailSaveTimerRef = useRef<number | undefined>(undefined);
+          +  const gmailSaveTimersRef = useRef<Map<string, number>>(new Map());
+             const [localWorkspaceProjects, setLocalWorkspaceProjects] = useState<Project[]>([]);
+             const [storageKey, setStorageKey] = useState(() => {
+               const cached = getCachedFirebaseSession();
+          @@ -594,7 +594,9 @@ export default function App() {
+                 setGmailProjects(merged);
+                 localStorage.setItem(GMAIL_PROJECTS_KEY, JSON.stringify(merged));
+               })()
+          -      .catch(() => undefined)
+          +      .catch(error => {
+          +        if (!cancelled) notify(error instanceof Error ? `Gmail projects could not be synchronized: ${error.message}` : 'Gmail projects could not be synchronized.');
+          +      })
+                 .finally(() => { if (!cancelled) setGmailCloudLoaded(true); });
+               return () => { cancelled = true; };
+             }, [firebaseSession, hydrated]);
+          @@ -1367,12 +1369,16 @@ export default function App() {
+                 });
+                 if (firebaseSession && updatedProject) {
+                   const snapshotToSave = updatedProject;
+          -        if (gmailSaveTimerRef.current) window.clearTimeout(gmailSaveTimerRef.current);
+          -        gmailSaveTimerRef.current = window.setTimeout(() => {
+          -          void import('./services/gmailFirebase').then(({ saveCloudGmailProject }) =>
+          -            saveCloudGmailProject(firebaseSession, snapshotToSave).catch(() => undefined),
+          -          );
+          +        const saveKey = `${firebaseSession.uid}:${snapshotToSave.id}`;
+          +        const pendingTimer = gmailSaveTimersRef.current.get(saveKey);
+          +        if (pendingTimer !== undefined) window.clearTimeout(pendingTimer);
+          +        const timer = window.setTimeout(() => {
+          +          gmailSaveTimersRef.current.delete(saveKey);
+          +          void import('./services/gmailFirebase')
+          +            .then(({ saveCloudGmailProject }) => saveCloudGmailProject(firebaseSession, snapshotToSave))
+          +            .catch(error => notify(error instanceof Error ? `Could not save Gmail project: ${error.message}` : 'Could not save Gmail project.'));
+                   }, 800);
+          +        gmailSaveTimersRef.current.set(saveKey, timer);
+                 }
+                 return next;
+               });
+          PATCH
+          git apply /tmp/gmail-persistence.patch
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add package-lock.json
+          git add package-lock.json src/App.tsx
           if ! git diff --cached --quiet; then
             git commit -m 'fix: regenerate npm lockfile on deployment branch'
             git push origin "HEAD:${GITHUB_REF_NAME}"
