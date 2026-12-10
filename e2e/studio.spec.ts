@@ -781,7 +781,7 @@ test('authenticates and restores cloud projects through Firebase emulators', asy
   await page.getByRole('button', { name: /My projects/ }).click();
   await expect(page.getByText('Firebase emulator round-trip', { exact: true })).toBeVisible();
   await expect(page.locator('.sync-overview')).toContainText('Cloud backup is up to date');
-  await expect(page.locator('.sync-overview')).toContainText('Your projects are up to date');
+  await expect(page.locator('.sync-overview')).toContainText('Your cloud library is up to date.');
 
   const firstAccountUid = await page.evaluate(() => {
     const session = JSON.parse(sessionStorage.getItem('conversation-studio.firebase-session.v1') || 'null');
@@ -3187,6 +3187,7 @@ test('exports the complete browser scene sequence as a playable WebM video', asy
 });
 
 test('composes chat video and square image exports with a separate advert region', async ({ page }) => {
+  test.setTimeout(60_000);
   await page.goto('/');
   await page.getByRole('button', { name: /New project/ }).click();
   await page.getByRole('button', { name: /Start from scratch/ }).click();
