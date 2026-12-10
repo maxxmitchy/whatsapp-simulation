@@ -6,6 +6,7 @@ export interface Message {
   senderId?: string;      // Optional group-member ID for messages from additional participants
   text: string;
   imageUrl?: string;     // Remote image URL or owner-scoped private R2 object key
+  imageViewerDurationMs?: number; // Full-screen image-viewer scene duration; 0 disables the scene
   videoUrl?: string;     // Remote video URL or owner-scoped private R2 object key
   audioUrl?: string;     // Remote audio URL or owner-scoped private R2 object key
   messageType?: 'voice_note'; // Explicit voice-note discriminator; legacy audioUrl messages remain supported
