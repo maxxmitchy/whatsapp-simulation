@@ -56,6 +56,7 @@ const messageSchema = z.object({
   senderId: z.string().trim().min(1).max(80).optional(),
   text: z.string().max(10_000),
   imageUrl: z.string().max(5_000_000).optional(),
+  imageViewerDurationMs: z.number().int().min(0).max(10_000).optional(),
   videoUrl: z.string().max(5_000_000).optional(),
   audioUrl: z.string().max(5_000_000).optional(),
   messageType: z.literal('voice_note').optional(),
