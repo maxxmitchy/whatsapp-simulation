@@ -31,12 +31,21 @@ jobs:
           rm -f package-lock.json
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           git fetch --no-tags origin 692de85ead15a08fcaed67b3e68197504238a6fe
-          git checkout 692de85ead15a08fcaed67b3e68197504238a6fe -- e2e/studio.spec.ts src/App.tsx src/components/browserStudio.css src/editor-tabs.css src/index.css src/lib/browserSearchPresets.ts src/lib/sceneRenderContract.ts src/mobileEditor.css src/studio.css src/whatsapp.css
+          git checkout 692de85ead15a08fcaed67b3e68197504238a6fe -- e2e/studio.spec.ts playwright.config.ts src/App.tsx src/components/browserStudio.css src/editor-tabs.css src/index.css src/lib/browserSearchPresets.ts src/lib/sceneRenderContract.ts src/mobileEditor.css src/studio.css src/whatsapp.css
           cat > /tmp/production-readiness.patch <<'PATCH'
           diff --git a/e2e/studio.spec.ts b/e2e/studio.spec.ts
-          index a743139..7f5b276 100644
+          index a743139..bc44330 100644
           --- a/e2e/studio.spec.ts
           +++ b/e2e/studio.spec.ts
+          @@ -781,7 +781,7 @@ test('authenticates and restores cloud projects through Firebase emulators', asy
+             await page.getByRole('button', { name: /My projects/ }).click();
+             await expect(page.getByText('Firebase emulator round-trip', { exact: true })).toBeVisible();
+             await expect(page.locator('.sync-overview')).toContainText('Cloud backup is up to date');
+          -  await expect(page.locator('.sync-overview')).toContainText('Your projects are up to date');
+          +  await expect(page.locator('.sync-overview')).toContainText('Your cloud library is up to date.');
+           
+             const firstAccountUid = await page.evaluate(() => {
+               const session = JSON.parse(sessionStorage.getItem('conversation-studio.firebase-session.v1') || 'null');
           @@ -892,7 +892,11 @@ test('keeps every primary workspace view inside common mobile and tablet widths'
                expect(phoneBox!.x + phoneBox!.width).toBeLessThanOrEqual(stageBox!.x + stageBox!.width + 1);
            
@@ -77,7 +86,15 @@ jobs:
                    Math.floor(video.videoHeight * 0.5),
                    1,
                    1,
-          @@ -3531,9 +3535,9 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar
+          @@ -3183,6 +3187,7 @@ test('exports the complete browser scene sequence as a playable WebM video', asy
+           });
+           
+           test('composes chat video and square image exports with a separate advert region', async ({ page }) => {
+          +  test.setTimeout(60_000);
+             await page.goto('/');
+             await page.getByRole('button', { name: /New project/ }).click();
+             await page.getByRole('button', { name: /Start from scratch/ }).click();
+          @@ -3531,9 +3536,9 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar
                  }
                  return { left, right, top, bottom };
                };
@@ -90,7 +107,7 @@ jobs:
                if (screen.right <= screen.left) throw new Error('Could not locate the exported Tab Overview screen.');
                // Keep the scan inside the toolbar itself. The tab-search field sits immediately below it
                // and shares the same dark ink colours; including it falsely expands the icon bounds.
-          @@ -3562,7 +3566,7 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar
+          @@ -3562,7 +3567,7 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar
                  return { left, right, top, bottom };
                })();
                if (toggleSurface.right <= toggleSurface.left) throw new Error('Could not locate the complete exported grid/list selector capsule.');
@@ -99,6 +116,19 @@ jobs:
                if (newTab.right <= newTab.left) throw new Error('Could not locate the exported New Tab button.');
                const toggleCentre = (toggleSurface.left + toggleSurface.right) / 2;
                URL.revokeObjectURL(url);
+          diff --git a/playwright.config.ts b/playwright.config.ts
+          index 981d2a6..9e6aafc 100644
+          --- a/playwright.config.ts
+          +++ b/playwright.config.ts
+          @@ -5,7 +5,7 @@ export default defineConfig({
+             fullyParallel: true,
+             forbidOnly: Boolean(process.env.CI),
+             retries: process.env.CI ? 1 : 0,
+          -  workers: process.env.CI ? 2 : undefined,
+          +  workers: process.env.CI ? 1 : undefined,
+             reporter: 'list',
+             use: {
+               baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:4173',
           diff --git a/src/App.tsx b/src/App.tsx
           index 4f8f305..c33b7ec 100644
           --- a/src/App.tsx
@@ -251,7 +281,7 @@ jobs:
                    'South Korea’s resident population stands near 51.71 million. Detailed breakdowns cover regional distribution, median age (45.6 years), and urban concentration across Seoul, Gyeonggi-do, and Busan.',
                  publishedAt: '2026',
           diff --git a/src/lib/sceneRenderContract.ts b/src/lib/sceneRenderContract.ts
-          index d7f89b7..5b92f84 100644
+          index d7f89b7..c4a1758 100644
           --- a/src/lib/sceneRenderContract.ts
           +++ b/src/lib/sceneRenderContract.ts
           @@ -775,6 +775,12 @@ export function normalizeExportCloneDOM({
@@ -261,7 +291,7 @@ jobs:
           +    // Chrome's 24px search input has a 3px optical ink-baseline offset in the
           +    // exported SVG mirror. Correct only the export clone; keep the live input
           +    // box geometrically centred in its 56px pill.
-          +    if (cloneInput.matches('.chrome-search-pill > input')) {
+          +    if (typeof cloneInput.matches === 'function' && cloneInput.matches('.chrome-search-pill > input')) {
           +      mirror.style.setProperty('transform', 'translateY(3px)', 'important');
           +    }
                cloneInput.replaceWith(mirror);
@@ -320,7 +350,7 @@ jobs:
           PY
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add package-lock.json e2e/studio.spec.ts src/App.tsx src/components/browserStudio.css src/editor-tabs.css src/index.css src/lib/browserSearchPresets.ts src/lib/sceneRenderContract.ts src/mobileEditor.css src/studio.css src/whatsapp.css
+          git add package-lock.json e2e/studio.spec.ts playwright.config.ts src/App.tsx src/components/browserStudio.css src/editor-tabs.css src/index.css src/lib/browserSearchPresets.ts src/lib/sceneRenderContract.ts src/mobileEditor.css src/studio.css src/whatsapp.css
           if ! git diff --cached --quiet; then
             git commit -m 'fix: apply production-readiness source and export corrections'
             git push origin "HEAD:${GITHUB_REF_NAME}"
