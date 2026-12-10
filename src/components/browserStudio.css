@@ -4973,3 +4973,27 @@
 .chrome-search-pill > input {
   transform: none !important;
 }
+
+/* Chrome Studio mobile editor navigation: keep each section label distinct and horizontally scrollable. */
+@media (max-width: 650px) {
+  .browser-editor-tabs {
+    display: flex;
+    align-items: stretch;
+    gap: 2px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: #c8d2cc transparent;
+    padding-bottom: 1px;
+  }
+  .browser-editor-tabs button {
+    flex: 0 0 auto;
+    min-width: max-content;
+    padding: 10px 9px;
+    font-size: 10px;
+    line-height: 1.25;
+    letter-spacing: 0;
+  }
+}
