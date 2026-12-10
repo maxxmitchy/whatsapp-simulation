@@ -775,6 +775,12 @@ export function normalizeExportCloneDOM({
     });
 
     mirror.appendChild(svgText);
+    // Chrome's 24px search input has a 3px optical ink-baseline offset in the
+    // exported SVG mirror. Correct only the export clone; keep the live input
+    // box geometrically centred in its 56px pill.
+    if (cloneInput.matches('.chrome-search-pill > input')) {
+      mirror.style.setProperty('transform', 'translateY(3px)', 'important');
+    }
     cloneInput.replaceWith(mirror);
   }
 

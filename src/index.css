@@ -3,3 +3,20 @@
 @source "../index.html";
 @import "./studio.css";
 @layer base{*{border-color:#e8ece9;scrollbar-width:thin}}
+
+/* Keep the mobile editor close affordance available before lazy editor styles load. */
+@media (max-width: 650px) {
+  .editor-layout .editor-tab-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 34px;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 1px solid #dfe8e2;
+    border-radius: 8px;
+    background: #fff;
+    color: #526158;
+  }
+}

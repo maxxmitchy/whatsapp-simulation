@@ -335,6 +335,10 @@ export default function App() {
   const [activeGmailId, setActiveGmailId] = useState(() => readWorkspaceRoute().view === 'gmail-editor' ? readWorkspaceRoute().projectId : '');
   const [gmailProjectMenuId, setGmailProjectMenuId] = useState<string | null>(null);
   const gmailSaveTimersRef = useRef<Map<string, number>>(new Map());
+  useEffect(() => () => {
+    for (const timer of gmailSaveTimersRef.current.values()) window.clearTimeout(timer);
+    gmailSaveTimersRef.current.clear();
+  }, []);
   const [localWorkspaceProjects, setLocalWorkspaceProjects] = useState<Project[]>([]);
   const [storageKey, setStorageKey] = useState(() => {
     const cached = getCachedFirebaseSession();
@@ -589,10 +593,18 @@ export default function App() {
       ]);
       const cloud = await listCloudGmailProjects(firebaseSession);
       if (cancelled) return;
-      const local = parseGmailProjects(localStorage.getItem(GMAIL_PROJECTS_KEY));
-      const merged = mergeGmailProjects(local, cloud);
-      setGmailProjects(merged);
-      localStorage.setItem(GMAIL_PROJECTS_KEY, JSON.stringify(merged));
+      // Reconcile against the latest in-memory state, not only the localStorage
+      // snapshot captured before the network request. This preserves edits made
+      // while cloud hydration was in flight.
+      setGmailProjects(current => {
+        const local = mergeGmailProjects(
+          current,
+          parseGmailProjects(localStorage.getItem(GMAIL_PROJECTS_KEY)),
+        );
+        const merged = mergeGmailProjects(local, cloud);
+        localStorage.setItem(GMAIL_PROJECTS_KEY, JSON.stringify(merged));
+        return merged;
+      });
     })()
       .catch(error => {
         if (!cancelled) notify(error instanceof Error ? `Gmail projects could not be synchronized: ${error.message}` : 'Gmail projects could not be synchronized.');

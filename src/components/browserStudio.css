@@ -4964,3 +4964,12 @@
 .chrome-screen.dark .chrome-ai-overview-toggle-icon {
   color: #bdc1c6;
 }
+
+/* Optical text alignment in Chrome captures: browser inputs have a different
+   glyph ink box from their flex box, so correct the rendered text itself. */
+.chrome-search-entry-bar > input {
+  transform: none !important;
+}
+.chrome-search-pill > input {
+  transform: none !important;
+}

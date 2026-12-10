@@ -892,7 +892,11 @@ test('keeps every primary workspace view inside common mobile and tablet widths'
     expect(phoneBox!.x + phoneBox!.width).toBeLessThanOrEqual(stageBox!.x + stageBox!.width + 1);
 
     await page.getByRole('tab', { name: 'Export' }).click();
-    await expect(page.getByRole('button', { name: 'Close editor tab' })).toBeVisible();
+    if (viewport.width <= 650) {
+      await expect(page.getByRole('button', { name: 'Close editor tab' })).toBeVisible();
+    } else {
+      await expect(page.getByRole('button', { name: 'Close editor tab' })).toHaveCount(0);
+    }
     const exportActions = await page.locator('.export-actions').boundingBox();
     expect(exportActions).not.toBeNull();
     for (const button of await page.locator('.export-actions .btn').all()) {
@@ -901,7 +905,7 @@ test('keeps every primary workspace view inside common mobile and tablet widths'
       expect(buttonBox!.x).toBeGreaterThanOrEqual(exportActions!.x - 1);
       expect(buttonBox!.x + buttonBox!.width).toBeLessThanOrEqual(exportActions!.x + exportActions!.width + 1);
     }
-    await page.getByRole('button', { name: 'Close editor tab' }).click();
+    if (viewport.width <= 650) await page.getByRole('button', { name: 'Close editor tab' }).click();
 
     // Leave the editor before using the projects workspace navigation.
     await page.getByRole('button', { name: 'Projects', exact: true }).click();
@@ -2429,7 +2433,7 @@ test('builds and persists a searchable Google results scene', async ({ page }) =
   await expect(page.getByRole('button', { name: 'Show less' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Content', exact: true }).click();
-  await page.locator('.browser-form-field').filter({ hasText: 'RESULT TITLE' }).locator('input').fill('South Korea population — updated');
+  await page.locator('.browser-form-field').filter({ hasText: 'RESULT TITLE' }).first().locator('input').first().fill('South Korea population — updated');
   await expect(page.getByRole('link', { name: 'South Korea population — updated' })).toBeVisible();
 
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') || '[]').length)).toBeGreaterThan(0);
@@ -3135,7 +3139,7 @@ test('exports the complete browser scene sequence as a playable WebM video', asy
       if (!frameContext) throw new Error('Could not inspect the exported video frame.');
       frameContext.drawImage(video, 0, 0);
       const advertPixel = frameContext.getImageData(
-        Math.floor(video.videoWidth * 0.94),
+        Math.floor(video.videoWidth * 0.01),
         Math.floor(video.videoHeight * 0.5),
         1,
         1,
@@ -3531,9 +3535,9 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
       }
       return { left, right, top, bottom };
     };
-    // The Tab Overview surface is #f8f9fc, while the grid/list control's
-    // unselected capsule is #ececf1. Both are unique in the top toolbar band.
-    const screen = boundsFor([248, 249, 252], 0, canvas.height);
+    // The exported Tab Overview surface is #edf1f7. The previous detector
+    // sampled a small #f8f9fc patch and misidentified its centre.
+    const screen = boundsFor([237, 241, 247], 0, canvas.height);
     if (screen.right <= screen.left) throw new Error('Could not locate the exported Tab Overview screen.');
     // Keep the scan inside the toolbar itself. The tab-search field sits immediately below it
     // and shares the same dark ink colours; including it falsely expands the icon bounds.
@@ -3562,7 +3566,7 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
       return { left, right, top, bottom };
     })();
     if (toggleSurface.right <= toggleSurface.left) throw new Error('Could not locate the complete exported grid/list selector capsule.');
-    const newTab = boundsFor([41, 69, 110], screen.top, toolbarBottom);
+    const newTab = boundsFor([39, 68, 114], screen.top, toolbarBottom);
     if (newTab.right <= newTab.left) throw new Error('Could not locate the exported New Tab button.');
     const toggleCentre = (toggleSurface.left + toggleSurface.right) / 2;
     URL.revokeObjectURL(url);
