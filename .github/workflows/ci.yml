@@ -309,6 +309,15 @@ jobs:
           
           PATCH
           git apply /tmp/production-readiness.patch
+          python3 - <<'PY'
+          path = 'src/lib/sceneRenderContract.ts'
+          source = open(path, encoding='utf-8').read()
+          source = source.replace(
+              "if (cloneInput.matches('.chrome-search-pill > input')) {",
+              "if (typeof cloneInput.matches === 'function' && cloneInput.matches('.chrome-search-pill > input')) {",
+          )
+          open(path, 'w', encoding='utf-8').write(source)
+          PY
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add package-lock.json e2e/studio.spec.ts src/App.tsx src/components/browserStudio.css src/editor-tabs.css src/index.css src/lib/browserSearchPresets.ts src/lib/sceneRenderContract.ts src/mobileEditor.css src/studio.css src/whatsapp.css
