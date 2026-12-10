@@ -14,7 +14,7 @@ import type { BrowserProject } from './lib/browserProject';
 import type { GmailProject } from './lib/gmailProject';
 import { accountProjectsKey, LEGACY_PROJECTS_KEY, LOCAL_PROJECTS_KEY, mergeProjectRecords, parseProjectRecords, type ProjectRecord } from './lib/projectStorage';
 import { reconcileProjectLibrary, touchProjectRevision } from './lib/projectLifecycle';
-import { buildConversationTimeline, buildMessageAudioSchedule } from './lib/timeline';
+import { buildConversationTimeline, buildMessageAudioSchedule, getTimelineDuration } from './lib/timeline';
 import { drawExportComposition, getExportCanvasDimensions, getExportCaptureScale, type ExportCompositionSettings } from './lib/exportCanvas';
 import { DEFAULT_EXPORT_PROJECT_SETTINGS, mergeExportProjectSettings } from './lib/exportProjectDefaults';
 import type { ExportProjectSettingsPatch } from './lib/exportProjectDefaults';
@@ -2257,7 +2257,7 @@ export default function App() {
             await captureAndHold(Math.max(100, framePlanItem.durationMs));
           }
         } else if (index === timeline.length) {
-          const timelineEndMs = timeline[timeline.length - 1]?.endMs ?? 0;
+          const timelineEndMs = getTimelineDuration(timeline);
           const latestAudioEndMs = decodedAudio.reduce((latest, item) => Math.max(latest, item.startMs + item.buffer.duration * 1000), 0);
           const trailingHoldMs = Math.max(500, latestAudioEndMs - timelineEndMs + 500);
           await captureAndHold(trailingHoldMs);
