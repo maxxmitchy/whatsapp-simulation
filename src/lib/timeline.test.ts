@@ -105,3 +105,17 @@ test('schedules incoming reaction picker, selection and reveal as ordered timeli
     [6_400, 6_720, 6_900],
   );
 });
+
+test('adds a full-screen image viewer scene after image messages and supports disabling it', () => {
+  const timeline = buildConversationTimeline([
+    { ...message('photo-default', 2_000), imageUrl: 'data:image/png;base64,abc' },
+    { ...message('photo-custom', 2_000), imageUrl: 'data:image/png;base64,def', imageViewerDurationMs: 3_200 },
+    { ...message('photo-disabled', 2_000), imageUrl: 'data:image/png;base64,ghi', imageViewerDurationMs: 0 },
+    message('plain-text', 2_000),
+  ]);
+
+  assert.equal(timeline[0].imageViewerDurationMs, 1_800);
+  assert.equal(timeline[1].imageViewerDurationMs, 3_200);
+  assert.equal(timeline[2].imageViewerDurationMs, undefined);
+  assert.equal(timeline[3].imageViewerDurationMs, undefined);
+});
