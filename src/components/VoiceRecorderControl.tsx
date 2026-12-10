@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Mic, Pause, Send, Square, Trash2, Lock } from 'lucide-react';
+import { ArrowUp, Mic, Pause, Play, Send, Square, Trash2, Lock } from 'lucide-react';
 import { extractAudioWaveform } from '../lib/audioWaveform';
 
 type Props = {
@@ -178,7 +178,7 @@ export default function VoiceRecorderControl({ disabled = false, onSend }: Props
           if (!audio) return;
           if (audio.paused) void audio.play().then(() => setPreviewPlaying(true)).catch(() => undefined);
           else { audio.pause(); setPreviewPlaying(false); }
-        }}>{previewPlaying ? <Pause size={17}/> : <Square size={15} fill="currentColor"/>}</button>
+        }}>{previewPlaying ? <Pause size={17}/> : <Play size={16} fill="currentColor"/>}</button>
         <button type="button" className="wa-record-send" aria-label="Send voice note" onClick={() => void sendPreview()} disabled={mode === 'saving'}>{mode === 'saving' ? '…' : <Send size={18} fill="currentColor"/>}</button>
       </div>
     </div></div>

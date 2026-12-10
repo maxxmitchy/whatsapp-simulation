@@ -1378,3 +1378,39 @@
 }
 
 
+
+
+/* Keep the recorder's review/send state as the sole composer surface.
+   Explicit direct-child rules prevent the text composer and voice preview
+   from appearing side by side in the narrow phone viewport. */
+.phone > .chat-input:has(> .wa-record-control > .wa-record-preview) > .chat-composer-pill,
+.phone > .chat-input:has(> .wa-record-control > .wa-recording-bar) > .chat-composer-pill {
+  display: none !important;
+}
+.phone > .chat-input:has(> .wa-record-control > .wa-record-preview) > .wa-record-control,
+.phone > .chat-input:has(> .wa-record-control > .wa-recording-bar) > .wa-record-control {
+  flex: 1 1 100% !important;
+  width: 100% !important;
+  height: auto !important;
+  min-width: 0 !important;
+}
+.phone > .chat-input:has(> .wa-record-control > .wa-record-preview) > .wa-record-control > .wa-record-preview {
+  width: 100%;
+  min-width: 0;
+  height: 62px;
+  box-sizing: border-box;
+  grid-template-rows: minmax(0, 1fr) 30px;
+  padding: 6px 10px;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 16px;
+  box-shadow: 0 2px 7px rgba(10, 24, 19, .18);
+}
+.phone > .chat-input:has(> .wa-record-control > .wa-record-preview) {
+  gap: 0;
+}
+.phone > .chat-input:has(> .wa-record-control > .wa-record-preview) .wa-record-preview-wave {
+  gap: 2px;
+}
+.phone > .chat-input:has(> .wa-record-control > .wa-record-preview) .wa-record-preview-actions {
+  justify-content: space-between;
+}

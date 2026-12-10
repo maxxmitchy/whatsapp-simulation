@@ -1923,7 +1923,7 @@ export default function App() {
   };
 
   const startVoiceRecording = async () => {
-    if (!selected) { notify('Select a message before recording a voice note.'); return; }
+    if (view !== 'editor') { notify('Open a conversation before recording a voice note.'); return; }
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       notify('Voice recording is not supported in this browser.');
       return;
@@ -1939,7 +1939,6 @@ export default function App() {
       }
       const recorder = new MediaRecorder(stream, { mimeType });
       const chunks: BlobPart[] = [];
-      const targetMessageId = selected.id;
       const startedAt = Date.now();
       recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
       recorder.onerror = () => notify('Voice recording failed. Please try again.');
@@ -1968,7 +1967,9 @@ export default function App() {
             });
           }
           const waveform = await extractAudioWaveform(blob, 40);
-          chat.updateMessage(targetMessageId, {
+          const message: Message = {
+            id: uid(),
+            sender: 'A',
             text: '',
             messageType: 'voice_note',
             audioUrl,
@@ -1976,8 +1977,12 @@ export default function App() {
             audioWaveform: waveform,
             audioPlayed: false,
             duration: Math.max(1, Math.round((Date.now() - startedAt) / 1000)),
-          });
-          notify(firebaseSession ? 'Voice note saved to your media library.' : 'Voice note added to this local conversation.');
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
+            isRead: true,
+            delayMs: 0,
+          };
+          appendPhoneConversationItem(message);
+          notify(firebaseSession ? 'Voice note sent and saved to your media library.' : 'Voice note sent as a new conversation message.');
         } catch (error) {
           notify(error instanceof Error ? error.message : 'Voice note upload failed.');
         } finally {
