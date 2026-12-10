@@ -55,8 +55,10 @@ test('rejects empty scenes and invalid scene durations', () => {
 });
 
 test('prefers VP9, falls back to VP8 and then generic WebM', () => {
-  const supported = new Set(['video/webm;codecs=vp8', 'video/webm']);
-  assert.equal(getSupportedBrowserVideoMimeType(type => supported.has(type)), 'video/webm;codecs=vp8');
+  const allSupported = new Set(['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']);
+  assert.equal(getSupportedBrowserVideoMimeType(type => allSupported.has(type)), 'video/webm;codecs=vp9');
+  const vp8Only = new Set(['video/webm;codecs=vp8', 'video/webm']);
+  assert.equal(getSupportedBrowserVideoMimeType(type => vp8Only.has(type)), 'video/webm;codecs=vp8');
   assert.equal(getSupportedBrowserVideoMimeType(type => type === 'video/webm'), 'video/webm');
   assert.equal(getSupportedBrowserVideoMimeType(() => false), '');
 });

@@ -121,8 +121,8 @@ export function createDefaultWebsiteContent(template: WebsiteTemplate = 'news-ar
     ],
     'ecommerce-home': [
       section('header', siteName, { backgroundColor: '#ffffff', textColor: '#356b24' }),
-      section('advertisement', 'Always authentic products', { eyebrow: 'STORE PROMOTION', body: 'A slim campaign strip or trust message above the storefront.' , backgroundColor: '#4f8500', textColor: '#ffffff' }),
-      section('hero', '20% Off Nutricost', { eyebrow: 'LIMITED-TIME DEAL', subtitle: 'Select customer favourites. Add a campaign image and destination.', buttonLabel: 'Shop offers', backgroundColor: '#eaf2f9' }),
+      section('advertisement', 'Always authentic products', { eyebrow: 'STORE PROMOTION', body: 'A slim campaign strip or trust message above the storefront.' , backgroundColor: '#457a00', textColor: '#ffffff' }),
+      section('hero', '20% Off Nutricost', { eyebrow: 'LIMITED-TIME DEAL', subtitle: 'Select customer favourites. Add a campaign image and destination.', buttonLabel: 'Shop offers', backgroundColor: '#e2efe7' }),
       section('category-grid', 'Shop by category', { items: [
         item('Supplements'), item('Sports'), item('Bath & Personal Care'), item('Beauty'), item('Grocery'), item('Home'), item('Baby & Kids'), item('Pets'),
       ] }),
@@ -135,11 +135,11 @@ export function createDefaultWebsiteContent(template: WebsiteTemplate = 'news-ar
         item('High Absorption Magnesium', 'Doctor’s Best', { price: '₦35,774.36', label: 'Best seller' }),
         item('Omega-3 Premium Fish Oil', 'California Gold Nutrition', { price: '₦16,937.83' }),
       ] }),
-      section('trust-bar', 'iHerb Quality Promise', { items: [
+      section('trust-bar', 'iHerb Quality Promise', { backgroundColor: '#ffffff', items: [
         item('Authentic products'), item('Tested ingredients'), item('Preserved freshness'), item('Easy shopping'),
       ] }),
       section('brand-row', 'Professional brands', { items: [item('THORNE'), item('California Gold Nutrition'), item('Garden of Life')] }),
-      section('footer', siteName, { backgroundColor: '#eff5ef' }),
+      section('footer', siteName, { backgroundColor: '#dfeae1' }),
     ],
     'news-home': [
       section('header', siteName, { backgroundColor: '#ffffff', textColor: '#c8102e' }),
@@ -243,8 +243,8 @@ export function createDefaultWebsiteContent(template: WebsiteTemplate = 'news-ar
     template,
     siteName,
     primaryColor: templateColor,
-    accentColor: template === 'healthcare-home' || template === 'medication-detail' ? '#f5d300' : '#e6b900',
-    surfaceColor: '#ffffff',
+    accentColor: template === 'healthcare-home' || template === 'medication-detail' ? '#f5d300' : template === 'ecommerce-home' ? '#f2c200' : '#e6b900',
+    surfaceColor: template === 'ecommerce-home' || template === 'healthcare-home' || template === 'medication-detail' || template === 'shopping-product' ? '#edf2ee' : '#eff2f6',
     navigation,
     sections: templates[template],
   };

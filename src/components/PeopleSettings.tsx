@@ -1,7 +1,7 @@
 import { Plus, X } from 'lucide-react';
 import type { ChatState, GroupMember, Person } from '../types';
 
-const initials = (name: string) => name.trim().split(/\\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() ?? '').join('') || '?';
+const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() ?? '').join('') || '?';
 const hasImage = (value: string) => /^https?:|^data:|^blob:/.test(value);
 
 export default function PeopleSettings({

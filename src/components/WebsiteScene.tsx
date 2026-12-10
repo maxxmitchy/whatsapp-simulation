@@ -213,6 +213,19 @@ function safeColor(value: string, fallback: string): string {
   return /^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i.test(value) ? value : fallback;
 }
 
+function getReadableButtonTextColor(hex: string): string {
+  const clean = hex.replace('#', '');
+  const full = clean.length === 3
+    ? clean.split('').map(ch => ch + ch).join('')
+    : clean;
+  if (full.length !== 6) return '#ffffff';
+  const r = parseInt(full.slice(0, 2), 16) / 255;
+  const g = parseInt(full.slice(2, 4), 16) / 255;
+  const b = parseInt(full.slice(4, 6), 16) / 255;
+  const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+  return luminance > 0.58 ? '#182419' : '#ffffff';
+}
+
 function PlaceholderImage({ label }: { label: string }) {
   const initial = label.trim().charAt(0).toLocaleUpperCase() || '•';
   return <div className="website-image-placeholder" role="img" aria-label={label + ' image not supplied'}>
@@ -236,10 +249,11 @@ function ActionButton({ label, url, onNavigate, onToast, accent }: {
   accent: string;
 }) {
   if (!label) return null;
-  return <button type="button" className="website-action-button" style={{ backgroundColor: accent }} onClick={() => {
+  const textColor = getReadableButtonTextColor(accent);
+  return <button type="button" className="website-action-button" style={{ backgroundColor: accent, color: textColor }} onClick={() => {
     if (url) onNavigate(url, label);
     else onToast('Add a destination URL for this button in the website section editor.');
-  }}>{label}<ArrowRight size={15}/></button>;
+  }}><span className="website-action-button-label">{label}</span><ArrowRight size={15} className="website-action-button-icon" aria-hidden="true"/></button>;
 }
 
 function TextContent({ text }: { text: string }) {
@@ -264,7 +278,7 @@ function ItemCards({ items, resolveImageSource, onNavigate, onToast, accent, mod
       {item.description && <p>{item.description}</p>}
       {item.meta && <small className="website-item-meta">{item.meta}</small>}
       {item.price && <strong className="website-item-price">{item.price}</strong>}
-      {mode === 'grid' || mode === 'carousel' ? <button type="button" className="website-item-link" onClick={() => item.url ? onNavigate(item.url, item.title) : onToast(item.price ? `${item.title}: ${item.price}` : item.title)}>{item.price ? 'View details' : 'Learn more'} <ArrowRight size={13}/></button> : <button type="button" className="website-item-link" onClick={() => item.url ? onNavigate(item.url, item.title) : onToast(item.title)}>View <ArrowRight size={13}/></button>}
+      {mode === 'grid' || mode === 'carousel' ? <button type="button" className="website-item-link" onClick={() => item.url ? onNavigate(item.url, item.title) : onToast(item.price ? `${item.title}: ${item.price}` : item.title)}><span className="website-item-link-label">{item.price ? 'View details' : 'Learn more'}</span><ArrowRight size={13} aria-hidden="true"/></button> : <button type="button" className="website-item-link" onClick={() => item.url ? onNavigate(item.url, item.title) : onToast(item.title)}><span className="website-item-link-label">View</span><ArrowRight size={13} aria-hidden="true"/></button>}
     </article>)}
   </div>;
 }
@@ -307,20 +321,25 @@ function WebsiteSectionPreview({ section, content, resolveImageSource, onNavigat
     <ActionButton label={section.buttonLabel} url={section.buttonUrl} onNavigate={onNavigate} onToast={onToast} accent={accent}/>
   </aside>;
 
-  if (section.type === 'hero') return <section className="website-hero" style={style}>
-    <div className="website-hero-copy">
-      {section.eyebrow && <span className="website-eyebrow" style={{ color: primary }}>{section.eyebrow}</span>}
-      <h1>{section.title}</h1>
-      {section.subtitle && <p className="website-hero-subtitle">{section.subtitle}</p>}
-      {section.body && <TextContent text={section.body}/>}
-      <ActionButton label={section.buttonLabel} url={section.buttonUrl} onNavigate={onNavigate} onToast={onToast} accent={accent}/>
-    </div>
-    {section.image && <div className="website-hero-image"><WebsiteImage value={section.image} resolveImageSource={resolveImageSource} label={section.title || 'Hero image'}/></div>}
-  </section>;
+  if (section.type === 'hero') {
+    const heroStyle: CSSProperties = background.toLowerCase() === '#ffffff' || background.toLowerCase() === '#fff'
+      ? { color: foreground }
+      : style;
+    return <section className="website-hero" style={heroStyle}>
+      <div className="website-hero-copy">
+        {section.eyebrow && <span className="website-eyebrow" style={{ color: primary }}>{section.eyebrow}</span>}
+        <h1>{section.title}</h1>
+        {section.subtitle && <p className="website-hero-subtitle">{section.subtitle}</p>}
+        {section.body && <TextContent text={section.body}/>}
+        <ActionButton label={section.buttonLabel} url={section.buttonUrl} onNavigate={onNavigate} onToast={onToast} accent={accent}/>
+      </div>
+      {section.image && <div className="website-hero-image"><WebsiteImage value={section.image} resolveImageSource={resolveImageSource} label={section.title || 'Hero image'}/></div>}
+    </section>;
+  }
 
   if (section.type === 'search') return <form className="website-search" style={style} onSubmit={event => { event.preventDefault(); onSearch(searchText); }}>
     <Search size={18}/><input aria-label={section.title || 'Search website'} placeholder={section.subtitle || 'Search medicines, products or services'} value={searchText} onChange={event => setSearchText(event.target.value)}/>
-    <button type="submit">{section.buttonLabel || 'Search'}</button>
+    <button type="submit"><span className="website-search-submit-label">{section.buttonLabel || 'Search'}</span></button>
   </form>;
 
   if (section.type === 'breadcrumb') return <div className="website-breadcrumb" style={style}>{section.eyebrow || section.title}</div>;
@@ -353,10 +372,15 @@ function WebsiteSectionPreview({ section, content, resolveImageSource, onNavigat
 
   if (section.type === 'category-grid' || section.type === 'brand-row' || section.type === 'trust-bar' || section.type === 'stats') return <section className={`website-content-section website-${section.type}`} style={style}>
     <SectionHeading section={section}/>
-    <div className="website-simple-cards">{itemList.map(item => <button type="button" key={item.id} onClick={() => item.url ? onNavigate(item.url, item.title) : onToast(item.title)}>
-      {item.image && <WebsiteImage value={item.image} resolveImageSource={resolveImageSource} label={item.title}/>}
-      <b>{item.title}</b>{item.description && <small>{item.description}</small>}{item.price && <strong>{item.price}</strong>}
-    </button>)}</div>
+    <div className="website-simple-cards">{itemList.map(item => {
+      const initial = item.title.trim().charAt(0).toLocaleUpperCase() || '•';
+      return <button type="button" key={item.id} onClick={() => item.url ? onNavigate(item.url, item.title) : onToast(item.title)}>
+        {item.image
+          ? <WebsiteImage value={item.image} resolveImageSource={resolveImageSource} label={item.title}/>
+          : section.type === 'category-grid' && <span className="website-category-badge" aria-hidden="true">{initial}</span>}
+        <span className="website-simple-card-copy"><b>{item.title}</b>{item.description && <small>{item.description}</small>}{item.price && <strong>{item.price}</strong>}</span>
+      </button>;
+    })}</div>
   </section>;
 
   if (section.type === 'product-grid' || section.type === 'product-carousel' || section.type === 'services' || section.type === 'feature-grid' || section.type === 'pricing' || section.type === 'testimonials' || section.type === 'reviews') return <section className={`website-content-section website-${section.type}`} style={style}>
@@ -464,10 +488,16 @@ export function WebsiteScenePreview({ content, resolveImageSource, onNavigate, o
     subtitle: '', body: content.body, buttonLabel: '', buttonUrl: '', backgroundColor: '#ffffff',
     textColor: '#202124', items: [],
   }] as WebsiteSection[];
+  const rawSurface = safeColor(content.surfaceColor, '#ffffff').toLowerCase();
+  const isNeutralCanvas = rawSurface === '#ffffff' || rawSurface === '#fff';
+  const defaultCanvas =
+    content.template === 'ecommerce-home' || content.template === 'healthcare-home' || content.template === 'medication-detail' || content.template === 'shopping-product'
+      ? '#edf2ee'
+      : '#eff2f6';
   const style = {
     '--website-primary': safeColor(content.primaryColor, '#116d55'),
     '--website-accent': safeColor(content.accentColor, '#e6b900'),
-    '--website-surface': safeColor(content.surfaceColor, '#ffffff'),
+    '--website-surface': isNeutralCanvas ? defaultCanvas : rawSurface,
   } as CSSProperties;
   return <div className={`website-scene website-template-${content.template}`} style={style}>
     {sections.filter(section => section.enabled).map(section => <div key={section.id} style={{ display: 'contents' }}>

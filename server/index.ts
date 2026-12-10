@@ -96,7 +96,7 @@ app.use((req, res, next) => {
   if (origin && allowedOrigins.has(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
-    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Export-Bitrate-Mbps');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, X-Firebase-Id-Token, Content-Type, X-Export-Bitrate-Mbps');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
   }
   if (req.method === 'OPTIONS') return res.sendStatus(204);
@@ -212,8 +212,11 @@ async function getFirebaseSigningCerts(): Promise<Record<string, string>> {
 async function requireFirebaseUser(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
   const projectId = process.env.FIREBASE_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT;
   if (!projectId) { res.status(503).json({ error: 'AUTH_NOT_CONFIGURED', message: 'Authentication is not configured.' }); return; }
-  const [scheme, token] = (req.headers.authorization ?? '').split(' ');
-  if (scheme !== 'Bearer' || !token) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
+  const customTokenHeader = req.headers['x-firebase-id-token'];
+  const customToken = typeof customTokenHeader === 'string' ? customTokenHeader.trim() : '';
+  const [scheme, bearerToken] = (req.headers.authorization ?? '').split(' ');
+  const token = customToken || (scheme === 'Bearer' ? bearerToken : '');
+  if (!token) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
 
   if (process.env.FIREBASE_AUTH_EMULATOR_HOST && process.env.NODE_ENV !== 'production') {
     try {

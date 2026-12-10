@@ -40,6 +40,10 @@ async function startDevServer() {
     appType: 'spa',
   });
 
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API_ROUTE_NOT_FOUND', message: 'The requested API endpoint does not exist.' });
+  });
+
   app.use(vite.middlewares);
 
   app.listen(port, host, () => {

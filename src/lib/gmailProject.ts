@@ -235,6 +235,13 @@ export interface GmailNotificationBanner {
   progress: number;
 }
 
+export interface GmailKeyboardKeyPress {
+  keyId: string;
+  popupLabel: string;
+  shifted: boolean;
+  seq: number;
+}
+
 export interface GmailPlaybackSnapshot {
   elapsedMs: number;
   totalDurationMs: number;
@@ -257,6 +264,7 @@ export interface GmailPlaybackSnapshot {
   notificationBanner: GmailNotificationBanner | null;
   snackbarText: string | null;
   showKeyboard: boolean;
+  activeKeyboardKey: GmailKeyboardKeyPress | null;
 }
 
 export type GmailPresetId = 'order-receipt' | 'job-offer' | 'security-alert' | 'newsletter-digest';
@@ -851,6 +859,48 @@ function sliceTypedText(fullText: string, progress: number): string {
   return fullText.slice(0, count);
 }
 
+function mapCharToKeyboardKey(ch: string, seq: number): GmailKeyboardKeyPress {
+  if (ch >= 'a' && ch <= 'z') {
+    return { keyId: ch, popupLabel: ch, shifted: false, seq };
+  }
+  if (ch >= 'A' && ch <= 'Z') {
+    return { keyId: ch.toLowerCase(), popupLabel: ch, shifted: true, seq };
+  }
+  if (ch === ' ') {
+    return { keyId: 'space', popupLabel: '', shifted: false, seq };
+  }
+  if (ch === '\n' || ch === '\r') {
+    return { keyId: 'enter', popupLabel: '', shifted: false, seq };
+  }
+  if (ch === ',' || ch === '.') {
+    return { keyId: ch, popupLabel: ch, shifted: false, seq };
+  }
+  return { keyId: 'symbols', popupLabel: ch, shifted: false, seq };
+}
+
+function computeActiveKeyboardKey(
+  fullText: string,
+  typedCount: number,
+  progress: number,
+  showKeyboard: boolean,
+  roundingMode: 'floor' | 'round' = 'floor',
+): GmailKeyboardKeyPress | null {
+  if (!showKeyboard || !fullText || typedCount <= 0) return null;
+  const clamped = Math.max(0, Math.min(1, progress));
+  // Release the final key cleanly right as typing finishes.
+  if (clamped >= 0.985) return null;
+
+  const exactPos = fullText.length * clamped;
+  const slotStart = roundingMode === 'round' ? Math.max(0, typedCount - 0.5) : typedCount;
+  const phase = exactPos - slotStart;
+  // Hold the key tap depressed for ~72% of each character's dwell window, then
+  // briefly release so consecutive taps (including double letters) read clearly.
+  if (phase < -0.05 || phase > 0.72) return null;
+
+  const charIndex = Math.min(fullText.length - 1, Math.max(0, typedCount - 1));
+  return mapCharToKeyboardKey(fullText[charIndex], charIndex + 1);
+}
+
 /**
  * Pure deterministic playback evaluator.
  * Given a GmailProject and elapsedMs, returns the exact UI state for real-time
@@ -900,6 +950,7 @@ export function evaluateGmailTimelineAtTime(
   let notificationBanner: GmailNotificationBanner | null = null;
   let snackbarText: string | null = null;
   let showKeyboard = false;
+  let activeKeyboardKey: GmailKeyboardKeyPress | null = null;
 
   const findThread = (threadId?: string) => {
     if (threadId) {
@@ -918,6 +969,7 @@ export function evaluateGmailTimelineAtTime(
     notificationBanner = null;
     snackbarText = null;
     showKeyboard = false;
+    activeKeyboardKey = null;
     searchFilterSheet = 'none';
 
     switch (act.type) {
@@ -1113,6 +1165,13 @@ export function evaluateGmailTimelineAtTime(
         };
         if (isCurrent && (act.showKeyboard ?? project.config.showKeyboardWhenTyping)) {
           showKeyboard = true;
+          activeKeyboardKey = computeActiveKeyboardKey(
+            fullTo + fullSubject + fullBody,
+            typedChars,
+            progress,
+            true,
+            'round',
+          );
         }
         break;
       }
@@ -1195,6 +1254,13 @@ export function evaluateGmailTimelineAtTime(
         };
         if (isCurrent && (act.showKeyboard ?? project.config.showKeyboardWhenTyping)) {
           showKeyboard = true;
+          activeKeyboardKey = computeActiveKeyboardKey(
+            fullBody,
+            typedBody.length,
+            progress,
+            true,
+            'floor',
+          );
         }
         break;
       }
@@ -1273,6 +1339,13 @@ export function evaluateGmailTimelineAtTime(
         searchFilterSheet = 'none';
         if (isCurrent && (act.showKeyboard ?? project.config.showKeyboardWhenTyping)) {
           showKeyboard = true;
+          activeKeyboardKey = computeActiveKeyboardKey(
+            targetQuery,
+            searchQuery.length,
+            progress,
+            true,
+            'floor',
+          );
         }
         break;
       }
@@ -1330,6 +1403,7 @@ export function evaluateGmailTimelineAtTime(
     notificationBanner,
     snackbarText,
     showKeyboard,
+    activeKeyboardKey,
   };
 }
 

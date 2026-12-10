@@ -12,6 +12,48 @@ export function isValidMp4Payload(bytes: Uint8Array): boolean {
   );
 }
 
+export function buildMp4AuthHeaders(
+  token: string,
+  bitrateMbps: ExportVideoBitrateMbps,
+  targetUrl: string,
+  currentHostname = typeof window !== 'undefined' ? window.location.hostname : '',
+  mode: 'auto' | 'bearer' | 'custom-only' = 'auto',
+): Record<string, string> {
+  const baseHeaders: Record<string, string> = {
+    'Content-Type': 'video/webm',
+    'X-Export-Bitrate-Mbps': String(bitrateMbps),
+  };
+
+  if (mode === 'custom-only') {
+    return { ...baseHeaders, 'X-Firebase-Id-Token': token };
+  }
+  if (mode === 'bearer') {
+    return { ...baseHeaders, Authorization: `Bearer ${token}`, 'X-Firebase-Id-Token': token };
+  }
+
+  let isSameOriginOrRunApp = !/^https?:\/\//i.test(targetUrl);
+  if (!isSameOriginOrRunApp) {
+    try {
+      const parsed = new URL(targetUrl);
+      isSameOriginOrRunApp =
+        parsed.hostname === currentHostname || parsed.hostname.endsWith('.run.app');
+    } catch {
+      isSameOriginOrRunApp = false;
+    }
+  } else if (currentHostname && !currentHostname.endsWith('.run.app')) {
+    // Local/self-hosted same-origin servers accept X-Firebase-Id-Token directly.
+    isSameOriginOrRunApp = true;
+  }
+
+  // On same-origin and *.run.app preview proxies, avoid sending `Authorization: Bearer`
+  // with a Firebase JWT because upstream IAM proxies can intercept it and return an HTML
+  // interstitial page instead of forwarding the request to Express.
+  if (isSameOriginOrRunApp) {
+    return { ...baseHeaders, 'X-Firebase-Id-Token': token };
+  }
+  return { ...baseHeaders, Authorization: `Bearer ${token}`, 'X-Firebase-Id-Token': token };
+}
+
 export async function convertWebmToMp4(
   webm: Blob,
   session: FirebaseSession,
@@ -24,23 +66,44 @@ export async function convertWebmToMp4(
   if (webm.size > 200 * 1024 * 1024) throw new Error('This video is too large for MP4 conversion. Try a shorter video or lower resolution.');
 
   const token = await getFreshIdToken(session);
-  const response = await fetch(apiUrl('/api/exports/mp4'), {
-    method: 'POST',
-    headers: {
-      Authorization: 'Bearer ' + token,
-      'Content-Type': 'video/webm',
-      'X-Export-Bitrate-Mbps': String(bitrateMbps),
-    },
-    body: webm,
-  });
+  const endpoint = apiUrl('/api/exports/mp4');
+
+  const sendRequest = (mode: 'auto' | 'bearer' | 'custom-only') =>
+    fetch(endpoint, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: buildMp4AuthHeaders(token, bitrateMbps, endpoint, undefined, mode),
+      body: webm,
+    });
+
+  let response = await sendRequest('auto');
+
+  // If a legacy external backend only inspects `Authorization: Bearer`, retry once with Bearer.
+  if (response.status === 401 && !endpoint.includes('.run.app') && /^https?:\/\//i.test(endpoint)) {
+    response = await sendRequest('bearer');
+  }
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({})) as { message?: string; error?: string };
     throw new Error(error.message ?? error.error ?? 'MP4 conversion failed. WebM remains available as an alternative.');
   }
 
-  const buffer = await response.arrayBuffer();
-  const bytes = new Uint8Array(buffer);
+  let buffer = await response.arrayBuffer();
+  let bytes = new Uint8Array(buffer);
+
+  // If an upstream proxy returned an HTML page when Authorization was sent, retry with X-Firebase-Id-Token only.
+  if (!isValidMp4Payload(bytes) && (response.headers.get('content-type') ?? '').includes('text/html')) {
+    const retryResponse = await sendRequest('custom-only');
+    if (retryResponse.ok) {
+      const retryBuffer = await retryResponse.arrayBuffer();
+      const retryBytes = new Uint8Array(retryBuffer);
+      if (isValidMp4Payload(retryBytes)) {
+        buffer = retryBuffer;
+        bytes = retryBytes;
+      }
+    }
+  }
+
   if (!isValidMp4Payload(bytes)) {
     const contentType = response.headers.get('content-type') ?? 'unknown';
     throw new Error(

@@ -4,11 +4,11 @@ import type { ExportProjectSettings } from '../lib/exportProjectDefaults';
 import { apiUrl } from './apiUrl';
 
 const runtimeConfig = typeof window !== 'undefined' ? window.__APP_CONFIG__ : undefined;
-const API_KEY = runtimeConfig?.firebaseApiKey || import.meta.env.VITE_FIREBASE_API_KEY;
-const PROJECT_ID = runtimeConfig?.firebaseProjectId || import.meta.env.VITE_FIREBASE_PROJECT_ID;
+const API_KEY = runtimeConfig?.firebaseApiKey || (typeof import.meta.env !== 'undefined' ? import.meta.env.VITE_FIREBASE_API_KEY : undefined);
+const PROJECT_ID = runtimeConfig?.firebaseProjectId || (typeof import.meta.env !== 'undefined' ? import.meta.env.VITE_FIREBASE_PROJECT_ID : undefined);
 const SESSION_KEY = 'conversation-studio.firebase-session.v1';
-const AUTH_EMULATOR_URL = runtimeConfig?.authEmulatorUrl || import.meta.env.VITE_FIREBASE_AUTH_EMULATOR_URL;
-const FIRESTORE_EMULATOR_URL = runtimeConfig?.firestoreEmulatorUrl || import.meta.env.VITE_FIRESTORE_EMULATOR_URL;
+const AUTH_EMULATOR_URL = runtimeConfig?.authEmulatorUrl || (typeof import.meta.env !== 'undefined' ? import.meta.env.VITE_FIREBASE_AUTH_EMULATOR_URL : undefined);
+const FIRESTORE_EMULATOR_URL = runtimeConfig?.firestoreEmulatorUrl || (typeof import.meta.env !== 'undefined' ? import.meta.env.VITE_FIRESTORE_EMULATOR_URL : undefined);
 const authApiBase = AUTH_EMULATOR_URL ? `${AUTH_EMULATOR_URL.replace(/\/+$/, '')}/identitytoolkit.googleapis.com/v1` : 'https://identitytoolkit.googleapis.com/v1';
 const tokenApiBase = AUTH_EMULATOR_URL ? `${AUTH_EMULATOR_URL.replace(/\/+$/, '')}/securetoken.googleapis.com/v1` : 'https://securetoken.googleapis.com/v1';
 const MAX_DOCUMENT_BYTES = 700_000;
@@ -57,19 +57,52 @@ function toSession(response: AuthResponse): FirebaseSession {
 }
 
 function storeSession(session: FirebaseSession) {
+  if (typeof sessionStorage === 'undefined') return;
   sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
 }
 
 export function clearFirebaseSession() {
+  if (typeof sessionStorage === 'undefined') return;
   sessionStorage.removeItem(SESSION_KEY);
 }
 
-export async function restoreFirebaseSession(): Promise<FirebaseSession | null> {
+/**
+ * Synchronously reads a stored Firebase session from sessionStorage so React
+ * components can initialize directly into the signed-in UI on page refresh
+ * without flickering through a logged-out frame.
+ */
+export function getCachedFirebaseSession(): FirebaseSession | null {
+  if (typeof sessionStorage === 'undefined') return null;
   const raw = sessionStorage.getItem(SESSION_KEY);
   if (!raw) return null;
   try {
-    const session = JSON.parse(raw) as FirebaseSession;
-    if (!session.refreshToken || !session.uid) return null;
+    const parsed = JSON.parse(raw) as Partial<FirebaseSession>;
+    if (
+      typeof parsed.uid !== 'string' || !parsed.uid.trim() ||
+      typeof parsed.email !== 'string' || !parsed.email.trim() ||
+      typeof parsed.idToken !== 'string' || !parsed.idToken.trim() ||
+      typeof parsed.refreshToken !== 'string' || !parsed.refreshToken.trim() ||
+      typeof parsed.expiresAt !== 'number' || !Number.isFinite(parsed.expiresAt)
+    ) {
+      return null;
+    }
+    return parsed as FirebaseSession;
+  } catch {
+    return null;
+  }
+}
+
+const pendingRefreshes = new Map<string, Promise<FirebaseSession>>();
+
+export async function restoreFirebaseSession(): Promise<FirebaseSession | null> {
+  const session = getCachedFirebaseSession();
+  if (!session) {
+    if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(SESSION_KEY)) {
+      clearFirebaseSession();
+    }
+    return null;
+  }
+  try {
     if (session.expiresAt > Date.now() + 60_000) return session;
     return await refreshFirebaseSession(session);
   } catch {
@@ -79,23 +112,33 @@ export async function restoreFirebaseSession(): Promise<FirebaseSession | null> 
 }
 
 async function refreshFirebaseSession(session: FirebaseSession): Promise<FirebaseSession> {
-  const { apiKey } = requireFirebaseConfig();
-  const response = await fetch(`${tokenApiBase}/token?key=${encodeURIComponent(apiKey)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: session.refreshToken }),
-  });
-  const body = await response.json() as { id_token?: string; refresh_token?: string; user_id?: string; expires_in?: string; error?: { message?: string } };
-  if (!response.ok || !body.id_token || !body.refresh_token || !body.user_id) throw new Error(body.error?.message ?? 'Your session has expired. Please sign in again.');
-  const next: FirebaseSession = {
-    uid: body.user_id,
-    email: session.email,
-    idToken: body.id_token,
-    refreshToken: body.refresh_token,
-    expiresAt: Date.now() + Number(body.expires_in ?? 3600) * 1000,
-  };
-  storeSession(next);
-  return next;
+  const existing = pendingRefreshes.get(session.refreshToken);
+  if (existing) return existing;
+  const request = (async () => {
+    const { apiKey } = requireFirebaseConfig();
+    const response = await fetch(`${tokenApiBase}/token?key=${encodeURIComponent(apiKey)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: session.refreshToken }),
+    });
+    const body = await response.json() as { id_token?: string; refresh_token?: string; user_id?: string; expires_in?: string; error?: { message?: string } };
+    if (!response.ok || !body.id_token || !body.refresh_token || !body.user_id) throw new Error(body.error?.message ?? 'Your session has expired. Please sign in again.');
+    const next: FirebaseSession = {
+      uid: body.user_id,
+      email: session.email,
+      idToken: body.id_token,
+      refreshToken: body.refresh_token,
+      expiresAt: Date.now() + Number(body.expires_in ?? 3600) * 1000,
+    };
+    storeSession(next);
+    return next;
+  })();
+  pendingRefreshes.set(session.refreshToken, request);
+  try {
+    return await request;
+  } finally {
+    pendingRefreshes.delete(session.refreshToken);
+  }
 }
 
 export async function getFreshIdToken(session: FirebaseSession): Promise<string> {

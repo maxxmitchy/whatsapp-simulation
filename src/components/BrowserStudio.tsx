@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, Bookmark, Camera, ChevronDown, CircleHelp, Clock3, Download, EllipsisVertical, EyeOff, Globe, GripVertical, Grid2X2, Home, List, LoaderCircle, Menu, Mic, MoreVertical, Plus, RotateCw, Search, Settings, Share2, Sparkles, Star, Trash2, Video, Package, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, Bookmark, Camera, ChevronDown, ChevronUp, CircleHelp, Clock3, Download, EllipsisVertical, EyeOff, Globe, GripVertical, Grid2X2, Home, List, LoaderCircle, Menu, Mic, MoreVertical, Plus, RotateCw, Search, Settings, Share2, Sparkles, Star, Trash2, Video, Package, X } from 'lucide-react';
 import {
   BROWSER_PROJECTS_KEY,
   BrowserProjectSchema,
@@ -14,7 +14,7 @@ import {
   type BrowserAction,
 } from '../lib/browserProject';
 import { reconcileProjectLibrary, touchProjectRevision } from '../lib/projectLifecycle';
-import { restoreFirebaseSession, type FirebaseSession } from '../services/firebaseRest';
+import { getCachedFirebaseSession, restoreFirebaseSession, type FirebaseSession } from '../services/firebaseRest';
 import { listCloudBrowserProjects, saveCloudBrowserProject } from '../services/browserFirebase';
 import { getR2DownloadUrl, reconcileR2ProjectAssets, uploadImageToR2 } from '../services/r2Service';
 import { DEFAULT_BROWSER_EXPORT_PROJECT_SETTINGS, mergeExportProjectSettings } from '../lib/exportProjectDefaults';
@@ -54,13 +54,26 @@ const BROWSER_STICKY_HEADER_RULES = [
 
 const BROWSER_ELLIPSIS_SELECTORS = [
   '.chrome-tab-miniature-history > span > b',
-  '.chrome-tab-overview-card-title > b',
   '.chrome-tab-miniature-sitebar > b',
   '.chrome-tab-miniature-result-list b',
 ];
 
 const BROWSER_SVG_TEXT_MIRROR_SELECTORS = [
   '.chrome-mode-action-label',
+  '.chrome-tab-overview-create-group > span',
+  '.chrome-tab-overview-card-title > b',
+  '.chrome-tab-overview-footer > span',
+  '.chrome-tab-miniature-newtab .chrome-tab-miniature-search',
+  '.chrome-tab-miniature-shortcuts > span',
+  '.chrome-ai-overview-heading-label',
+  '.chrome-ai-overview-source',
+  '.chrome-ai-overview-toggle-label',
+  '.website-action-button-label',
+  '.website-item-link-label',
+  '.website-item-label',
+  '.website-search-submit-label',
+  '.website-category-badge',
+  '.website-image-placeholder-mark',
 ];
 
 
@@ -256,11 +269,24 @@ function BrowserTabThumbnail({ scene }: { scene?: BrowserScene }) {
     </div>;
   }
 
-  if (content.type === 'new-tab') {
+  if (content.type === 'new-tab' || content.type === 'search-home' || content.type === 'tab-overview') {
+    const shortcuts = content.type === 'new-tab' ? content.shortcuts.slice(0, 4) : [
+      { id: 'g', title: 'Google' },
+      { id: 'y', title: 'YouTube' },
+      { id: 'm', title: 'Maps' },
+      { id: 'n', title: 'News' },
+    ];
     return <div className="chrome-tab-miniature chrome-tab-miniature-newtab">
-      <b className="chrome-tab-miniature-google">Google</b>
-      <span className="chrome-tab-miniature-search">Search Google or type URL</span>
-      <div>{content.shortcuts.slice(0, 4).map(shortcut => <span key={shortcut.id}>{shortcut.title.slice(0, 1)}</span>)}</div>
+      <b className="chrome-tab-miniature-google" aria-hidden="true">
+        <span style={{ color: '#4285f4' }}>G</span>
+        <span style={{ color: '#ea4335' }}>o</span>
+        <span style={{ color: '#fbbc05' }}>o</span>
+        <span style={{ color: '#4285f4' }}>g</span>
+        <span style={{ color: '#34a853' }}>l</span>
+        <span style={{ color: '#ea4335' }}>e</span>
+      </b>
+      <span className="chrome-tab-miniature-search">Search or type URL</span>
+      <div className="chrome-tab-miniature-shortcuts">{shortcuts.map(shortcut => <span key={shortcut.id}>{shortcut.title.slice(0, 1)}</span>)}</div>
     </div>;
   }
 
@@ -277,6 +303,14 @@ function BrowserTabThumbnail({ scene }: { scene?: BrowserScene }) {
       <b>Google Images</b>
       <span>{content.query}</span>
       <div>{content.images.slice(0, 4).map(item => <i key={item.id}>{item.title.slice(0, 1)}</i>)}</div>
+    </div>;
+  }
+
+  if (content.type === 'incognito') {
+    return <div className="chrome-tab-miniature chrome-tab-miniature-incognito">
+      <EyeOff size={18}/>
+      <b>Incognito</b>
+      <span>Private browsing</span>
     </div>;
   }
 
@@ -493,9 +527,9 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const [videoExportProgress, setVideoExportProgress] = useState(0);
   const [videoExportStatus, setVideoExportStatus] = useState('');
   const cancelVideoExportRef = useRef(false);
-  const [firebaseSession, setFirebaseSession] = useState<FirebaseSession | null>(null);
+  const [firebaseSession, setFirebaseSession] = useState<FirebaseSession | null>(() => (renderMode ? null : getCachedFirebaseSession()));
   const [cloudReady, setCloudReady] = useState(false);
-  const [syncState, setSyncState] = useState<'local' | 'syncing' | 'saved' | 'error'>('local');
+  const [syncState, setSyncState] = useState<'local' | 'syncing' | 'saved' | 'error'>(() => (!renderMode && getCachedFirebaseSession() ? 'syncing' : 'local'));
   const [cloudSyncBlocked, setCloudSyncBlocked] = useState(false);
   const [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
   const [visibleImageCount, setVisibleImageCount] = useState(8);
@@ -543,10 +577,21 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         session = renderMode ? null : await restoreFirebaseSession();
         if (cancelled) return;
         if (session) {
-          setFirebaseSession(session);
+          const validatedSession = session;
+          setFirebaseSession(current =>
+            current &&
+            current.uid === validatedSession.uid &&
+            current.idToken === validatedSession.idToken &&
+            current.expiresAt === validatedSession.expiresAt
+              ? current
+              : validatedSession
+          );
           setSyncState('syncing');
-          cloudProjects = await listCloudBrowserProjects(session);
+          cloudProjects = await listCloudBrowserProjects(validatedSession);
           if (cancelled) return;
+        } else {
+          setFirebaseSession(null);
+          setSyncState('local');
         }
       } catch (error) {
         if (!cancelled) {
@@ -812,7 +857,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       URL.revokeObjectURL(advertAssetUrlRef.current);
       advertAssetUrlRef.current = null;
     }
-    if (!reference) return;
+    if (!reference || !cloudReady) return;
     void resolveExportAdvertFile(reference, firebaseSession)
       .then(resolved => {
         if (cancelled || !resolved) {
@@ -826,7 +871,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         if (!cancelled) setToast(error instanceof Error ? error.message : 'The saved advert could not be restored.');
       });
     return () => { cancelled = true; };
-  }, [projectId, project?.exportSettings?.advertAsset?.id, project?.exportSettings?.advertAsset?.storage.type, firebaseSession]);
+  }, [projectId, project?.exportSettings?.advertAsset?.id, project?.exportSettings?.advertAsset?.storage.type, firebaseSession, cloudReady]);
 
   useEffect(() => {
     if (!firebaseSession || !cloudReady || !projects.length) return;
@@ -872,7 +917,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     });
   };
   useEffect(() => {
-    if (!firebaseSession || !projects.length) return;
+    if (!firebaseSession || !cloudReady || !projects.length) return;
     const ownerPrefix = 'users/' + firebaseSession.uid + '/';
     const keys: string[] = [];
     projects.forEach(item => collectPrivateAssetKeys(item, ownerPrefix).forEach(key => keys.push(key)));
@@ -884,7 +929,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       .then(entries => { if (!cancelled) setAssetUrls(current => ({ ...current, ...Object.fromEntries(entries) })); })
       .catch(error => { if (!cancelled) setToast(error instanceof Error ? error.message : 'Could not load an uploaded image.'); });
     return () => { cancelled = true; };
-  }, [projects, firebaseSession, assetUrls]);
+  }, [projects, firebaseSession, cloudReady, assetUrls]);
 
   useEffect(() => {
     setVisibleOrganicResultCount(8);
@@ -2780,7 +2825,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     </header>
 
     {showSaved ? <div className="browser-saved-panel">
-      <div className="browser-panel-heading"><div><h2>Browser simulations</h2><p>{firebaseSession ? "Your browser simulations · synced to your account" : "Your locally saved Google Search projects"}</p></div><button className="browser-primary-button" onClick={createProject}><Plus size={15}/> New simulation</button></div>
+      <div className="browser-panel-heading"><div><h2>Browser simulations</h2><p>{!cloudReady ? <span className="skeleton skeleton-inline skeleton-w-lg" aria-hidden="true"/> : firebaseSession ? "Your browser simulations · synced to your account" : "Your locally saved Google Search projects"}</p></div><button className="browser-primary-button" onClick={createProject}><Plus size={15}/> New simulation</button></div>
       <div className="browser-saved-grid">{projects.map(item => <button key={item.id} className={item.id === projectId ? 'browser-saved-card active' : 'browser-saved-card'} onClick={() => openProject(item.id)}><span className="browser-saved-icon"><Globe size={20}/></span><b>{item.title}</b><small>{item.scenes.length} scenes · Updated {new Date(item.updatedAt).toLocaleDateString()}</small></button>)}</div>
     </div> : <>
       <nav className="browser-editor-tabs" aria-label="Browser editor sections">
@@ -2996,8 +3041,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 <div className="browser-video-export-status" role="status"><LoaderCircle size={14}/><span>{videoExportStatus || 'Preparing video…'}</span><button type="button" onClick={() => { cancelVideoExportRef.current = true; setVideoExportStatus('Stopping export…'); }}>Cancel</button></div>
               </> : <>
                 <button className="browser-primary-button" disabled={exportBusy || playing} onClick={() => void exportProjectVideo('webm')}><Video size={14}/> Export full video · WebM</button>
-                <button className="browser-secondary-button" disabled={exportBusy || playing || !firebaseSession} onClick={() => void exportProjectVideo('mp4')}><Video size={14}/> Export full video · MP4</button>
-                {!firebaseSession && <small>WebM exports directly in your browser. MP4 conversion is available after signing in.</small>}
+                <button className="browser-secondary-button" disabled={exportBusy || playing || !cloudReady || !firebaseSession} onClick={() => void exportProjectVideo('mp4')}><Video size={14}/> Export full video · MP4</button>
+                {!cloudReady ? <small><span className="skeleton skeleton-inline skeleton-w-lg" aria-hidden="true"/></small> : !firebaseSession && <small>WebM exports directly in your browser. MP4 conversion is available after signing in.</small>}
                 {playing && <small>Stop Preview before starting an export so the recording begins at the first scene.</small>}
               </>}
             </div>
@@ -3188,7 +3233,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 <div className="chrome-results-brand"><GoogleWordmark/><span className="chrome-results-account" role="img" aria-label={`Profile ${project.config.accountInitial}`}><svg className="chrome-results-account-initial-svg" viewBox="0 0 30 30" aria-hidden="true" focusable="false"><text x="15" y="15" textAnchor="middle" dominantBaseline="central">{project.config.accountInitial}</text></svg></span></div>
                 <form className="chrome-results-search" onSubmit={event => { event.preventDefault(); const nextQuery = (resultsQueryDraft ?? previewContent.query).trim(); setResultsQueryDraft(null); submitSearch(nextQuery); }}><Search size={18}/><input aria-label="Search results query" value={(playing || isVideoExporting) ? previewContent.query : (resultsQueryDraft ?? previewContent.query)} onChange={event => setResultsQueryDraft(event.target.value)} onBlur={() => setResultsQueryDraft(null)}/><button type="button" aria-label="Clear search" onClick={() => setResultsQueryDraft('')}><X size={17}/></button><Mic size={18}/></form>
                 <div className="chrome-result-categories">{['AI Mode','All','Images','News','Forums','Short videos','Shopping','Maps','Books'].map(item => <button key={item} className={previewContent.activeCategory === item ? 'active' : ''} onClick={() => item === 'Images' ? openImageSearchScene() : updateScene(current => current.content.type === 'search-results' ? ({ ...current, content: { ...current.content, activeCategory: item as typeof current.content.activeCategory } }) : current)}>{item}</button>)}</div>
-                {previewContent.aiOverview.enabled && <section className="chrome-ai-overview"><div><Sparkles size={17}/> AI Overview</div><p>{previewContent.aiOverview.answer}</p>{previewContent.aiOverview.sources.map(source => <small key={source.url}>{source.name}</small>)}<button onClick={() => updateScene(current => current.content.type === 'search-results' ? ({ ...current, content: { ...current.content, aiOverview: { ...current.content.aiOverview, expanded: !current.content.aiOverview.expanded } } }) : current)}>{previewContent.aiOverview.expanded ? 'Show less' : 'Show more'} <ChevronDown size={15}/></button></section>}
+                {previewContent.aiOverview.enabled && <section className="chrome-ai-overview"><div className="chrome-ai-overview-heading"><Sparkles size={17} aria-hidden="true"/><span className="chrome-ai-overview-heading-label">AI Overview</span></div><p className="chrome-ai-overview-answer">{previewContent.aiOverview.answer}</p>{previewContent.aiOverview.sources.length > 0 && <div className="chrome-ai-overview-sources">{previewContent.aiOverview.sources.map(source => <small key={source.url} className="chrome-ai-overview-source">{source.name}</small>)}</div>}<button type="button" className={`chrome-ai-overview-toggle${previewContent.aiOverview.expanded ? ' expanded' : ''}`} onClick={() => updateScene(current => current.content.type === 'search-results' ? ({ ...current, content: { ...current.content, aiOverview: { ...current.content.aiOverview, expanded: !current.content.aiOverview.expanded } } }) : current)}><span className="chrome-ai-overview-toggle-label">{previewContent.aiOverview.expanded ? 'Show less' : 'Show more'}</span>{previewContent.aiOverview.expanded ? <ChevronUp size={16} className="chrome-ai-overview-toggle-icon" aria-hidden="true"/> : <ChevronDown size={16} className="chrome-ai-overview-toggle-icon" aria-hidden="true"/>}</button></section>}
                 {previewContent.sections.filter(section=>section.enabled).map(section=><div className="chrome-serp-module-wrap" key={section.id}><section className={'chrome-serp-section chrome-serp-'+section.type}><h3>{section.title}</h3>
                   {section.type==='people-also-ask'&&section.items.map((item,index)=>{
                     const paaKey = `${section.id}:${index}`;

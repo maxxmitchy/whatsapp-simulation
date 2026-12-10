@@ -4397,3 +4397,570 @@
   border-bottom-color: #303134;
 }
 
+/* ==========================================================================
+   CHROME TAB OVERVIEW & AI OVERVIEW — MATERIAL YOU REALISM (PREVIEW + EXPORT)
+   ========================================================================== */
+
+.chrome-screen.tab-overview-active {
+  background: #edf1f7;
+}
+.chrome-screen.dark.tab-overview-active {
+  background: #1f2124;
+}
+.chrome-screen:has(.chrome-mobile-status-bar) > .chrome-tab-overview {
+  top: 28px;
+  height: calc(100% - 28px);
+}
+.chrome-tab-overview,
+.browser-studio-render-surface .chrome-tab-overview {
+  background: #edf1f7;
+  color: #1f2329;
+  padding-top: 4px;
+}
+.chrome-tab-overview-toolbar,
+.browser-studio-render-surface .chrome-tab-overview-toolbar {
+  height: 58px;
+  min-height: 58px;
+  flex: 0 0 58px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-rows: 58px;
+  align-items: center;
+  padding: 0 14px;
+  gap: 8px;
+  box-sizing: border-box;
+}
+.chrome-tab-overview-primary-actions,
+.browser-studio-render-surface .chrome-tab-overview-primary-actions {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+  height: 40px;
+  min-height: 40px;
+}
+.chrome-tab-overview-new,
+.browser-studio-render-surface .chrome-tab-overview-new {
+  flex: 0 0 38px;
+  width: 38px;
+  min-width: 38px;
+  height: 38px;
+  min-height: 38px;
+  border-radius: 50%;
+  background: #274472;
+  color: #ffffff !important;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  box-shadow: 0 2px 6px rgba(39, 68, 114, 0.24);
+}
+.chrome-tab-overview-new > svg,
+.browser-studio-render-surface .chrome-tab-overview-new > svg {
+  width: 21px;
+  height: 21px;
+  display: block;
+}
+.chrome-tab-overview-create-group,
+.browser-studio-render-surface .chrome-tab-overview-create-group {
+  flex: 0 0 auto;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid #cdd6e4 !important;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #243042 !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+.chrome-tab-overview-create-group > svg,
+.browser-studio-render-surface .chrome-tab-overview-create-group > svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  display: block;
+}
+.chrome-tab-overview-create-group > span,
+.browser-studio-render-surface .chrome-tab-overview-create-group > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.chrome-tab-overview-view-toggle,
+.browser-studio-render-surface .chrome-tab-overview-view-toggle {
+  width: 82px;
+  min-width: 82px;
+  max-width: 82px;
+  height: 38px;
+  min-height: 38px;
+  padding: 3px;
+  border-radius: 999px;
+  background: #dde4ef;
+  border: 1px solid #cfd8e6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  box-sizing: border-box;
+}
+.chrome-tab-overview-view-toggle > button,
+.browser-studio-render-surface .chrome-tab-overview-view-toggle > button {
+  flex: 0 0 36px;
+  width: 36px;
+  min-width: 36px;
+  height: 30px;
+  min-height: 30px;
+  border-radius: 999px;
+  background: transparent;
+  color: #4b5563;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.chrome-tab-overview-view-toggle > button > svg,
+.browser-studio-render-surface .chrome-tab-overview-view-toggle > button > svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+.chrome-tab-overview-view-toggle > button.active,
+.browser-studio-render-surface .chrome-tab-overview-view-toggle > button.active {
+  background: #ffffff;
+  color: #1f2937;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.14);
+}
+.chrome-tab-overview-menu,
+.browser-studio-render-surface .chrome-tab-overview-menu {
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
+  border-radius: 50%;
+  background: transparent;
+  color: #374151;
+  display: grid;
+  place-items: center;
+  justify-self: end;
+}
+.chrome-tab-overview-search,
+.browser-studio-render-surface .chrome-tab-overview-search {
+  height: 44px;
+  min-height: 44px;
+  flex: 0 0 44px;
+  margin: 4px 14px 14px;
+  padding: 0 15px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #d2dbe8;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  color: #5f6368;
+}
+.chrome-tab-overview-search > svg,
+.browser-studio-render-surface .chrome-tab-overview-search > svg {
+  width: 17px;
+  height: 17px;
+  color: #5f6368;
+}
+.chrome-tab-overview-search > input,
+.browser-studio-render-surface .chrome-tab-overview-search > input {
+  font-size: 14.5px;
+  color: #202124;
+}
+.chrome-tab-overview-tabs,
+.browser-studio-render-surface .chrome-tab-overview-tabs {
+  padding: 0 14px 18px;
+}
+.chrome-tab-overview-tabs.grid,
+.browser-studio-render-surface .chrome-tab-overview-tabs.grid {
+  gap: 12px;
+}
+.chrome-tab-overview-card,
+.browser-studio-render-surface .chrome-tab-overview-card {
+  min-height: 204px;
+  border-radius: 20px;
+  background: #dfe6f0;
+  border: 1.5px solid #cfd8e6;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  overflow: hidden;
+}
+.chrome-tab-overview-card.active,
+.browser-studio-render-surface .chrome-tab-overview-card.active {
+  background: #d7e5fb;
+  border: 2px solid #4285f4;
+  box-shadow: 0 4px 14px rgba(26, 115, 232, 0.16);
+}
+.chrome-tab-overview-open,
+.browser-studio-render-surface .chrome-tab-overview-open {
+  padding: 8px 8px 8px;
+  gap: 7px;
+}
+.chrome-tab-overview-card-title,
+.browser-studio-render-surface .chrome-tab-overview-card-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  min-height: 26px;
+  padding-right: 28px;
+  box-sizing: border-box;
+}
+.chrome-tab-overview-favicon,
+.browser-studio-render-surface .chrome-tab-overview-favicon {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #4b5a72;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+.chrome-tab-overview-favicon > svg,
+.browser-studio-render-surface .chrome-tab-overview-favicon > svg {
+  width: 13px;
+  height: 13px;
+  display: block;
+}
+.chrome-tab-overview-card-title > b,
+.browser-studio-render-surface .chrome-tab-overview-card-title > b {
+  flex: 1 1 0%;
+  min-width: 0;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  color: #1f242c;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chrome-tab-overview-close,
+.browser-studio-render-surface .chrome-tab-overview-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.72);
+  color: #475467;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.chrome-tab-overview-card.active .chrome-tab-overview-close,
+.browser-studio-render-surface .chrome-tab-overview-card.active .chrome-tab-overview-close {
+  background: rgba(255, 255, 255, 0.84);
+  color: #1d4ed8;
+}
+.chrome-tab-overview-close > svg,
+.browser-studio-render-surface .chrome-tab-overview-close > svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+.chrome-tab-overview-thumbnail,
+.browser-studio-render-surface .chrome-tab-overview-thumbnail {
+  border-radius: 13px;
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  min-height: 146px;
+  overflow: hidden;
+}
+.chrome-tab-miniature-newtab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 10px;
+  text-align: center;
+  background: #ffffff;
+}
+.chrome-tab-miniature-newtab .chrome-tab-miniature-google {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+  line-height: 1.1;
+}
+.chrome-tab-miniature-newtab .chrome-tab-miniature-search {
+  width: 100%;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #f1f4f9;
+  border: 1px solid #dfe5ef;
+  color: #5f6368;
+  font-size: 7.5px;
+  line-height: 1;
+  padding: 0 8px;
+}
+.chrome-tab-miniature-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(4, 20px);
+  gap: 6px;
+  margin-top: 2px;
+}
+.chrome-tab-miniature-shortcuts > span {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #edf2fa;
+  color: #3b5998;
+  font-size: 8px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+.chrome-tab-miniature-incognito {
+  background: #202124;
+  color: #e8eaed;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+  gap: 4px;
+}
+.chrome-tab-miniature-incognito b {
+  font-size: 10px;
+  color: #ffffff;
+}
+.chrome-tab-miniature-incognito span {
+  font-size: 7.5px;
+  color: #9aa0a6;
+}
+.chrome-tab-miniature-history,
+.browser-studio-render-surface .chrome-tab-miniature-history {
+  padding: 10px 9px;
+  gap: 4px;
+  background: #ffffff;
+}
+.chrome-tab-miniature-history > b,
+.browser-studio-render-surface .chrome-tab-miniature-history > b {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #1f2937;
+  line-height: 1.35;
+  margin-bottom: 3px;
+}
+.chrome-tab-miniature-history > span,
+.browser-studio-render-surface .chrome-tab-miniature-history > span {
+  min-height: 22px;
+  padding: 4px 0;
+  border-bottom: 1px solid #eef1f5;
+  overflow: visible;
+}
+.chrome-tab-miniature-history > span > b,
+.browser-studio-render-surface .chrome-tab-miniature-history > span > b {
+  font-size: 8.5px;
+  line-height: 1.5;
+  padding-bottom: 2px;
+  color: #4b5563;
+}
+.chrome-tab-overview-footer,
+.browser-studio-render-surface .chrome-tab-overview-footer {
+  height: 40px;
+  min-height: 40px;
+  flex: 0 0 40px;
+  padding: 0 16px;
+  background: #e4eaf4;
+  border-top: 1px solid #cfd8e6;
+  color: #475467;
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.chrome-tab-overview-footer > span,
+.browser-studio-render-surface .chrome-tab-overview-footer > span {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  line-height: 1;
+}
+
+.chrome-screen.dark .chrome-tab-overview,
+.chrome-screen.dark .browser-studio-render-surface .chrome-tab-overview {
+  background: #1f2124;
+  color: #e8eaed;
+}
+.chrome-screen.dark .chrome-tab-overview-create-group {
+  background: #2b2e33;
+  border-color: #4a4e57 !important;
+  color: #e8eaed !important;
+}
+.chrome-screen.dark .chrome-tab-overview-view-toggle {
+  background: #2b2e33;
+  border-color: #3f434a;
+}
+.chrome-screen.dark .chrome-tab-overview-view-toggle > button {
+  color: #9aa0a6;
+}
+.chrome-screen.dark .chrome-tab-overview-view-toggle > button.active {
+  background: #434750;
+  color: #ffffff;
+}
+.chrome-screen.dark .chrome-tab-overview-search {
+  background: #2b2e33;
+  border-color: #434750;
+}
+.chrome-screen.dark .chrome-tab-overview-card {
+  background: #2c3037;
+  border-color: #3f444d;
+}
+.chrome-screen.dark .chrome-tab-overview-card.active {
+  background: #243652;
+  border-color: #8ab4f8;
+}
+.chrome-screen.dark .chrome-tab-overview-favicon {
+  background: #3a3f47;
+  color: #d2d6dc;
+}
+.chrome-screen.dark .chrome-tab-overview-card-title > b {
+  color: #e8eaed;
+}
+.chrome-screen.dark .chrome-tab-overview-close {
+  background: rgba(255, 255, 255, 0.12);
+  color: #d2d6dc;
+}
+.chrome-screen.dark .chrome-tab-overview-footer {
+  background: #1a1c1f;
+  border-top-color: #34373d;
+  color: #9aa0a6;
+}
+
+/* AI Overview on Search Results: centered heading, spaced source pills,
+   and optically centered Show less / Show more chevron button. */
+.chrome-ai-overview {
+  margin: 0 -15px;
+  padding: 16px 15px 16px;
+  background: linear-gradient(180deg, #f3f7ff 0%, #f9fbff 100%);
+  border-bottom: 5px solid #edf0f5;
+}
+.chrome-ai-overview-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  color: #3c4043;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+}
+.chrome-ai-overview-heading > svg {
+  flex: 0 0 17px;
+  width: 17px;
+  height: 17px;
+  color: #4285f4;
+  display: block;
+}
+.chrome-ai-overview-heading-label {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  line-height: 1;
+}
+.chrome-ai-overview-answer {
+  margin: 10px 0 0;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: #202124;
+}
+.chrome-ai-overview-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.chrome-ai-overview .chrome-ai-overview-source {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  margin: 0;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: #e8effc;
+  border: 1px solid #d0ddf5;
+  color: #2c3a4f;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  text-align: center;
+  box-sizing: border-box;
+}
+.chrome-ai-overview .chrome-ai-overview-toggle {
+  width: 100%;
+  height: 42px;
+  min-height: 42px;
+  margin-top: 14px;
+  padding: 0 16px;
+  border: 1px solid #ced8e8;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #1f2937;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  box-sizing: border-box;
+}
+.chrome-ai-overview-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  line-height: 1;
+  text-align: center;
+}
+.chrome-ai-overview-toggle-icon {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  display: block;
+  color: #4b5563;
+}
+.chrome-screen.dark .chrome-ai-overview {
+  background: linear-gradient(180deg, #252b38 0%, #20242c 100%);
+  border-bottom-color: #303134;
+}
+.chrome-screen.dark .chrome-ai-overview-heading {
+  color: #e8eaed;
+}
+.chrome-screen.dark .chrome-ai-overview-answer {
+  color: #e8eaed;
+}
+.chrome-screen.dark .chrome-ai-overview .chrome-ai-overview-source {
+  background: #30394a;
+  border-color: #42506b;
+  color: #d2e3fc;
+}
+.chrome-screen.dark .chrome-ai-overview .chrome-ai-overview-toggle {
+  background: #2b2f38;
+  border-color: #49505e;
+  color: #e8eaed;
+}
+.chrome-screen.dark .chrome-ai-overview-toggle-icon {
+  color: #bdc1c6;
+}

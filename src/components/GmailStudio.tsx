@@ -52,7 +52,7 @@ import {
   recordDeterministicTimelineToWebm,
   type DeterministicTimelineSegment,
 } from '../lib/deterministicVideoRecorder';
-import { convertWebmToMp4 } from '../services/videoExport';
+import { convertWebmToMp4, isValidMp4Payload } from '../services/videoExport';
 import type { FirebaseSession } from '../services/firebaseRest';
 import './gmailStudio.css';
 
@@ -99,12 +99,31 @@ function formatTimecode(ms: number): string {
   return `${mins}:${secs}`;
 }
 
-function getGmailRecorderMimeType(includeAudio: boolean): string {
+function getGmailRecorderMimeType(format: 'webm' | 'mp4', includeAudio: boolean): string {
   if (typeof MediaRecorder === 'undefined') return 'video/webm';
-  const candidates = includeAudio
-    ? ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm']
-    : ['video/webm;codecs=vp8', 'video/webm;codecs=vp9', 'video/webm'];
-  return candidates.find(type => MediaRecorder.isTypeSupported(type)) || 'video/webm';
+  const webmCandidates = includeAudio
+    ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp8', 'video/webm']
+    : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+  if (format === 'mp4') {
+    const mp4Candidates = includeAudio
+      ? ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E', 'video/mp4']
+      : ['video/mp4;codecs=avc1.42E01E', 'video/mp4'];
+    const nativeMp4 = mp4Candidates.find(type => {
+      try {
+        return MediaRecorder.isTypeSupported(type);
+      } catch {
+        return false;
+      }
+    });
+    if (nativeMp4) return nativeMp4;
+  }
+  return webmCandidates.find(type => {
+    try {
+      return MediaRecorder.isTypeSupported(type);
+    } catch {
+      return false;
+    }
+  }) || 'video/webm';
 }
 
 function getGmailActionStartMs(project: GmailProject, actionIndex: number): number {
@@ -672,7 +691,8 @@ export default function GmailStudio({
       '.gm-chip',
       '.gm-snackbar-text',
       '.gm-kb-suggest-item',
-      '.gm-kb-key',
+      '.gm-kb-key-label',
+      '.gm-kb-popup',
     ];
     const snapshot = collectExportSourceSnapshot(target, {
       ellipsisSelectors,
@@ -743,7 +763,12 @@ export default function GmailStudio({
   };
 
   const handleExportVideo = async (format: 'webm' | 'mp4') => {
-    if (format === 'mp4' && !session) {
+    const AudioCtor = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    const includeAudio = format === 'mp4' && typeof AudioCtor === 'function';
+    const mimeType = getGmailRecorderMimeType(format, includeAudio);
+    const requiresServerConversion = format === 'mp4' && !mimeType.toLowerCase().startsWith('video/mp4');
+
+    if (requiresServerConversion && !session) {
       onRequireSignIn?.('Sign in to convert Gmail simulation recordings to MP4, or export WebM directly.');
       return;
     }
@@ -790,6 +815,9 @@ export default function GmailStudio({
           notif: snap.notificationBanner ? snap.notificationBanner.threadId : null,
           snack: snap.snackbarText,
           kb: snap.showKeyboard,
+          key: snap.activeKeyboardKey
+            ? `${snap.activeKeyboardKey.keyId}:${snap.activeKeyboardKey.seq}:${snap.activeKeyboardKey.shifted ? 1 : 0}`
+            : null,
           vis: snap.threads.map(t => `${t.id}:${t.folder}:${t.unread}:${t.starred}:${t.startsHiddenUntilArrival}:${t.messages.length}`),
         });
       });
@@ -808,14 +836,11 @@ export default function GmailStudio({
       setExportElapsedOverrideMs(null);
 
       const advertMedia = await loadAdvertCanvasSource();
-      const AudioCtor = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      const includeAudio = format === 'mp4' && typeof AudioCtor === 'function';
       if (includeAudio && AudioCtor) {
         audioCtx = new AudioCtor();
       }
-      const mimeType = getGmailRecorderMimeType(includeAudio);
 
-      setExportStatus(`Encoding ${dimensions.width}×${dimensions.height} video at ${targetFps} FPS…`);
+      setExportStatus(`Encoding ${dimensions.width}×${dimensions.height} ${format.toUpperCase()} video at ${targetFps} FPS…`);
       const recorded = await recordDeterministicTimelineToWebm({
         segments,
         width: dimensions.width,
@@ -829,7 +854,7 @@ export default function GmailStudio({
           drawExportComposition(sourceFrame, outCanvas, outCtx, exportSettings.composition, advertMedia);
         },
         onProgress: fraction => {
-          const pct = Math.min(95, 60 + Math.round(fraction * (format === 'mp4' ? 28 : 38)));
+          const pct = Math.min(95, 60 + Math.round(fraction * (requiresServerConversion ? 28 : 38)));
           setExportStatus(`Encoding video (${pct}%)…`);
         },
         shouldCancel: () => cancelExportRef.current,
@@ -840,7 +865,20 @@ export default function GmailStudio({
         return;
       }
 
-      if (format === 'mp4' && session) {
+      if (format === 'mp4') {
+        if (!requiresServerConversion) {
+          const nativeBytes = new Uint8Array(await recorded.blob.arrayBuffer());
+          if (isValidMp4Payload(nativeBytes)) {
+            const mp4Blob = new Blob([nativeBytes], { type: 'video/mp4' });
+            downloadBlob(mp4Blob, `${slugifyTitle(project.title)}-${exportSettings.ratio.replace(':', 'x')}.mp4`);
+            setExportStatus(`Exported ${dimensions.width}×${dimensions.height} MP4 (${(mp4Blob.size / (1024 * 1024)).toFixed(2)} MB).`);
+            return;
+          }
+        }
+        if (!session) {
+          onRequireSignIn?.('Sign in to finish MP4 conversion, or export WebM directly.');
+          return;
+        }
         setExportStatus('Converting recording to MP4 (H.264 / AAC)…');
         const mp4Blob = await convertWebmToMp4(recorded.blob, session, exportSettings.videoBitrateMbps);
         downloadBlob(mp4Blob, `${slugifyTitle(project.title)}-${exportSettings.ratio.replace(':', 'x')}.mp4`);
@@ -1861,7 +1899,7 @@ export default function GmailStudio({
                     height: 924,
                     borderRadius: deviceRadius,
                     overflow: 'hidden',
-                    background: '#f6f8fc',
+                    background: '#e9eef6',
                   }}
                 >
                   <GmailPhoneScreen

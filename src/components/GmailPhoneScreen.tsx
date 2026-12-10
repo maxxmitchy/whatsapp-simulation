@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   getGmailThreadSnippet,
   type GmailAttachment,
   type GmailCategory,
   type GmailFolder,
+  type GmailKeyboardKeyPress,
   type GmailMessage,
   type GmailPlaybackSnapshot,
   type GmailProject,
@@ -269,12 +270,74 @@ function EmptyInboxIllustration() {
   );
 }
 
-function CompactAndroidKeyboard() {
+function CompactAndroidKeyboard({
+  activeKey,
+  interactive = false,
+}: {
+  activeKey: GmailKeyboardKeyPress | null;
+  interactive?: boolean;
+}) {
+  const [manualTap, setManualTap] = useState<GmailKeyboardKeyPress | null>(null);
+  const manualTimerRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (manualTimerRef.current !== null) {
+      window.clearTimeout(manualTimerRef.current);
+    }
+  }, []);
+
+  const effectiveKey = activeKey ?? manualTap;
+  const isShifted = Boolean(effectiveKey?.shifted);
+
+  const triggerManualTap = (keyId: string, popupLabel: string) => {
+    if (!interactive) return;
+    if (manualTimerRef.current !== null) window.clearTimeout(manualTimerRef.current);
+    setManualTap({ keyId, popupLabel, shifted: false, seq: Date.now() });
+    manualTimerRef.current = window.setTimeout(() => {
+      setManualTap(null);
+      manualTimerRef.current = null;
+    }, 180);
+  };
+
   const rows = [
     ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
     ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
     ['⇧', 'z', 'x', 'c', 'v', 'b', 'n', 'm', '⌫'],
   ];
+
+  const renderKey = (
+    keyId: string,
+    displayLabel: string,
+    extraClass = '',
+    edgeAlign: 'center' | 'left' | 'right' = 'center',
+    popupDefault = '',
+  ) => {
+    const isPressed = effectiveKey?.keyId === keyId;
+    const isShiftActive = keyId === 'shift' && isShifted;
+    const popupText = isPressed ? effectiveKey?.popupLabel : '';
+    return (
+      <span
+        key={keyId}
+        className={`gm-kb-key ${extraClass} ${isPressed ? 'is-pressed' : ''} ${isShiftActive ? 'is-shifted' : ''}`.trim()}
+        data-key-id={keyId}
+        data-pressed={isPressed ? 'true' : undefined}
+        onClick={() => triggerManualTap(keyId, popupDefault)}
+      >
+        <span className="gm-kb-key-label">{displayLabel}</span>
+        {isPressed && (
+          <span className="gm-kb-touch-indicator" aria-hidden="true">
+            <span className="gm-kb-touch-dot" />
+          </span>
+        )}
+        {isPressed && popupText && (
+          <span className={`gm-kb-popup align-${edgeAlign}`} aria-hidden="true">
+            {popupText}
+          </span>
+        )}
+      </span>
+    );
+  };
+
   return (
     <div className="gm-keyboard" aria-hidden="true">
       <div className="gm-kb-suggest">
@@ -286,19 +349,25 @@ function CompactAndroidKeyboard() {
       </div>
       {rows.map((row, idx) => (
         <div key={idx} className={`gm-kb-row row-${idx}`}>
-          {row.map(key => (
-            <span key={key} className={`gm-kb-key ${key === '⇧' || key === '⌫' ? 'special' : ''}`}>
-              {key}
-            </span>
-          ))}
+          {row.map(key => {
+            if (key === '⇧') {
+              return renderKey('shift', '⇧', 'special', 'left', '');
+            }
+            if (key === '⌫') {
+              return renderKey('backspace', '⌫', 'special', 'right', '');
+            }
+            const label = isShifted ? key.toUpperCase() : key;
+            const align = key === 'q' ? 'left' : key === 'p' ? 'right' : 'center';
+            return renderKey(key, label, '', align, label);
+          })}
         </div>
       ))}
       <div className="gm-kb-row row-bottom">
-        <span className="gm-kb-key special wide">?123</span>
-        <span className="gm-kb-key">,</span>
-        <span className="gm-kb-key space">English</span>
-        <span className="gm-kb-key">.</span>
-        <span className="gm-kb-key action">↵</span>
+        {renderKey('symbols', '?123', 'special wide', 'left', '')}
+        {renderKey(',', ',', '', 'center', ',')}
+        {renderKey('space', 'English', 'space', 'center', '')}
+        {renderKey('.', '.', '', 'center', '.')}
+        {renderKey('enter', '↵', 'action', 'right', '')}
       </div>
     </div>
   );
@@ -1171,7 +1240,9 @@ export const GmailPhoneScreen: React.FC<GmailPhoneScreenProps> = ({
       </div>
 
       {/* On-screen Android Keyboard during live typing */}
-      {snapshot.showKeyboard && <CompactAndroidKeyboard />}
+      {snapshot.showKeyboard && (
+        <CompactAndroidKeyboard activeKey={snapshot.activeKeyboardKey} interactive={interactive} />
+      )}
 
       {/* Material 3 Bottom Navigation Bar */}
       {showBottomNav && (

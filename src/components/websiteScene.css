@@ -1893,3 +1893,454 @@
     font-size: 13px;
   }
 }
+
+/* ==========================================================================
+   FLAGSHIP WEBSITE REALISM & SECTION CONTRAST (ALL TEMPLATES, PREVIEW + EXPORT)
+   ========================================================================== */
+
+.website-scene {
+  background: var(--website-surface, #edf2ee);
+  color: #1c2420;
+}
+
+.website-header {
+  background: #ffffff;
+  border-bottom: 1px solid #d9e2dc;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05);
+  padding: 10px 14px;
+  position: relative;
+}
+
+.browser-device-frame.mobile .website-header {
+  width: 100%;
+  justify-content: space-between;
+}
+
+.browser-device-frame.mobile .website-header nav:not(.open) {
+  display: none;
+}
+
+.browser-device-frame.mobile .website-header nav.open {
+  display: flex;
+  position: absolute;
+  z-index: 15;
+  top: 100%;
+  left: 0;
+  right: 0;
+  padding: 8px 12px 12px;
+  border-bottom: 1px solid #d9e2dc;
+  background: #ffffff;
+  box-shadow: 0 8px 16px rgba(15, 23, 42, 0.12);
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.browser-device-frame.mobile .website-header-menu {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  margin-left: auto;
+}
+
+.website-brand strong {
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.website-header-menu {
+  border-radius: 9px;
+  background: #f3f6f4;
+  border: 1px solid #dde5df;
+}
+
+.website-advertisement {
+  margin: 12px 12px 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.1);
+}
+
+.website-advertisement > span {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  opacity: 0.86;
+}
+
+.website-ad-placeholder {
+  padding: 4px 4px 2px;
+  gap: 4px;
+}
+
+.website-ad-placeholder b {
+  font-size: 16.5px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.website-ad-placeholder p {
+  font-size: 11.5px;
+  line-height: 1.45;
+  opacity: 0.92;
+}
+
+.website-hero {
+  margin: 0 12px 12px;
+  padding: 20px 16px;
+  border-radius: 16px;
+  border: 1px solid #cbd9d1;
+  background: linear-gradient(145deg, #e3f0e7 0%, #e4eff7 100%);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+}
+
+.website-template-saas-landing .website-hero {
+  background: linear-gradient(145deg, #e7ecff 0%, #eef2ff 100%);
+  border-color: #cbd5f0;
+}
+
+.website-template-healthcare-home .website-hero {
+  border-color: #e6d89a;
+}
+
+.website-hero .website-eyebrow {
+  display: inline-block;
+  margin-bottom: 8px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.website-hero h1 {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.16;
+  letter-spacing: -0.02em;
+  color: #162019;
+}
+
+.website-hero-subtitle {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #3a4a40;
+}
+
+.website-action-button {
+  height: 40px;
+  min-height: 40px;
+  width: fit-content;
+  margin-top: 14px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  box-shadow: 0 2px 7px rgba(15, 23, 42, 0.14);
+  box-sizing: border-box;
+}
+
+.website-action-button-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.website-action-button-icon {
+  flex: 0 0 15px;
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+
+.website-search {
+  margin: 12px 12px 10px;
+  background: #ffffff;
+  border: 1px solid #cdd7d0;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+}
+
+.website-search button {
+  height: 34px;
+  min-height: 34px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.website-search-submit-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  line-height: 1;
+}
+
+.website-content-section {
+  margin: 0 12px 12px;
+  padding: 16px 14px;
+  border-radius: 16px;
+  border: 1px solid #d9e2dc;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+}
+
+.website-section-heading {
+  margin-bottom: 12px;
+}
+
+.website-section-heading h2 {
+  font-size: 17px;
+  font-weight: 800;
+  color: #18231c;
+  letter-spacing: -0.015em;
+}
+
+.website-section-heading p {
+  color: #4f5f55;
+}
+
+/* Category grid tiles: crisp tinted cards with visible border & subtle badge. */
+.website-category-grid .website-simple-cards,
+.website-template-ecommerce-home .website-category-grid .website-simple-cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.website-category-grid .website-simple-cards button,
+.website-template-ecommerce-home .website-category-grid .website-simple-cards button {
+  min-height: 54px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1px solid #cddcc9;
+  background: #eaf2e7;
+  color: #1f331e;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  text-align: left;
+  box-shadow: 0 1px 2px rgba(24, 52, 28, 0.05);
+}
+
+.website-template-healthcare-home .website-category-grid .website-simple-cards button {
+  background: #edf5ef;
+  border-color: #cde0d2;
+  color: #1b3623;
+}
+
+.website-category-badge {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid #cfe0cb;
+  color: var(--website-primary, #356b24);
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.website-simple-card-copy {
+  min-width: 0;
+  flex: 1 1 0%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.website-category-grid .website-simple-cards b,
+.website-template-ecommerce-home .website-category-grid .website-simple-cards b {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #1d2f1e;
+}
+
+/* Product cards & carousels: crisp elevation, tinted media well, centered pill CTA. */
+.website-item-card {
+  border: 1px solid #d3ddd6;
+  border-radius: 13px;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+  padding: 10px;
+}
+
+.website-item-card-image {
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1px solid #d5e0d8;
+  background: #edf3ee;
+}
+
+.website-image-placeholder {
+  background: linear-gradient(145deg, #ecf3ed 0%, #dde8df 100%);
+  color: #4d6053;
+}
+
+.website-image-placeholder-mark {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #cad8cd;
+  color: var(--website-primary, #356b24);
+  font-size: 17px !important;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  box-shadow: 0 2px 6px rgba(24, 52, 34, 0.09);
+}
+
+.website-item-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: #e6f2dc;
+  border: 1px solid #c7dfb4;
+  color: #2f5e16;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.website-item-card h3 {
+  color: #19241d;
+  font-weight: 700;
+}
+
+.website-item-card p {
+  color: #4f5f55;
+}
+
+.website-item-price {
+  color: #142018;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.website-item-link {
+  width: 100%;
+  height: 32px;
+  min-height: 32px;
+  margin-top: auto;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid #cbe0d2;
+  background: #edf5ef;
+  color: var(--website-primary, #2c641f);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  box-sizing: border-box;
+}
+
+.website-item-link-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* Trust bar, brand chips, stats, and news/editorial cards. */
+.website-trust-bar .website-simple-cards button {
+  background: #eaf3ec;
+  border: 1px solid #cde0d1;
+  border-radius: 11px;
+  justify-content: center;
+  text-align: center;
+}
+
+.website-trust-bar .website-simple-card-copy {
+  align-items: center;
+}
+
+.website-brand-row .website-simple-cards button {
+  background: #eef3ef;
+  border: 1px solid #cfdcd3;
+  border-radius: 999px;
+  justify-content: center;
+  text-align: center;
+  min-height: 44px;
+  padding: 8px 14px;
+}
+
+.website-brand-row .website-simple-card-copy {
+  align-items: center;
+}
+
+.website-stats .website-simple-cards button {
+  background: #eef2fa;
+  border: 1px solid #d4def2;
+  border-radius: 12px;
+  justify-content: center;
+  text-align: center;
+}
+
+.website-stats .website-simple-card-copy {
+  align-items: center;
+}
+
+.website-article-meta,
+.website-article-body,
+.website-product-detail {
+  margin: 0 12px 12px;
+  border-radius: 16px;
+  border: 1px solid #dde3e7;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+}
+
+.website-featured-image {
+  margin: 0 12px 12px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid #dde3e7;
+}
+
+.website-callout {
+  margin: 0 12px 12px;
+  border-radius: 16px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08);
+}
+
+.website-footer {
+  margin-top: 4px;
+  border-top: 1px solid #d5dfd7;
+}
+

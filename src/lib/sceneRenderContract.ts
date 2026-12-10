@@ -364,9 +364,23 @@ function getElementPath(root: HTMLElement, target: Element): number[] | null {
 function resolveElementPath<T extends Element = HTMLElement>(root: HTMLElement, path: number[]): T | null {
   let current: Element = root;
   for (const index of path) {
-    const child = current.children.item(index);
-    if (!child) return null;
-    current = child;
+    // html2canvas materializes ::before/::after pseudo-elements as synthetic
+    // <html2canvaspseudoelement> children in the clone before calling onclone.
+    // Skip them so path indices remain 1:1 with the live source DOM.
+    let realIndex = 0;
+    let matched: Element | null = null;
+    for (let i = 0; i < current.children.length; i += 1) {
+      const candidate = current.children.item(i);
+      if (!candidate) continue;
+      if (candidate.tagName.toLowerCase() === 'html2canvaspseudoelement') continue;
+      if (realIndex === index) {
+        matched = candidate;
+        break;
+      }
+      realIndex += 1;
+    }
+    if (!matched) return null;
+    current = matched;
   }
   return current as T;
 }
@@ -542,16 +556,40 @@ export function collectExportSourceSnapshot(
       const outerHeight = el.offsetHeight || Math.ceil(rect.height);
       const innerWidth = Math.max(0, outerWidth - padLeft - padRight - borderLeft - borderRight);
       const innerHeight = Math.max(12, outerHeight - padTop - padBottom - borderTop - borderBottom);
-      const width = Math.max(
-        innerWidth,
-        Math.ceil(measureTextAdvancePx(text, font)) + 2,
-      );
+      let lineBoxCount = 1;
+      try {
+        const range = sourceRoot.ownerDocument.createRange();
+        range.selectNodeContents(el);
+        const rects = Array.from(range.getClientRects()).filter(r => r.width > 0.5 && r.height > 0.5);
+        if (rects.length > 1) {
+          // Group rects by distinct vertical line baselines (> 4px apart)
+          const tops: number[] = [];
+          for (const r of rects) {
+            if (!tops.some(top => Math.abs(top - r.top) < 4)) tops.push(r.top);
+          }
+          lineBoxCount = tops.length;
+        }
+      } catch {
+        lineBoxCount = 1;
+      }
+      if (text.includes('\n') || lineBoxCount > 1) return;
+      const isTruncated = innerWidth > 0 && el.scrollWidth > el.clientWidth + 1;
+      const displayText = isTruncated
+        ? truncateTextToWidth(text, Math.max(0, innerWidth - 1), candidate => measureTextAdvancePx(candidate, font))
+        : text;
+      const width = isTruncated
+        ? innerWidth
+        : Math.max(
+            innerWidth,
+            Math.ceil(measureTextAdvancePx(displayText, font)) + 2,
+          );
       const height = innerHeight;
-      const isFlexCentered = style.display.includes('flex') && style.justifyContent === 'center';
-      const textAlign = isFlexCentered ? 'center' : (style.textAlign || 'left');
+      const isBoxCentered = (style.display.includes('flex') && style.justifyContent === 'center')
+        || (style.display.includes('grid') && (style.justifyItems === 'center' || style.justifyContent === 'center'));
+      const textAlign = isBoxCentered ? 'center' : (style.textAlign || 'left');
       svgTextMirrors.push({
         path,
-        text,
+        text: displayText,
         width,
         height,
         boxHeight: Math.max(height, outerHeight),
@@ -746,11 +784,16 @@ export function normalizeExportCloneDOM({
   for (const { item, cloneEl } of resolvedSvgTextMirrors) {
     if (!cloneEl.isConnected) continue;
     const targetHeight = item.boxHeight ?? item.height;
+    const justifyContent = item.textAlign === 'center'
+      ? 'center'
+      : item.textAlign === 'right' || item.textAlign === 'end'
+        ? 'flex-end'
+        : 'flex-start';
     cloneEl.textContent = '';
     cloneEl.style.setProperty('box-sizing', 'border-box', 'important');
     cloneEl.style.setProperty('display', 'inline-flex', 'important');
     cloneEl.style.setProperty('align-items', 'center', 'important');
-    cloneEl.style.setProperty('justify-content', 'center', 'important');
+    cloneEl.style.setProperty('justify-content', justifyContent, 'important');
     cloneEl.style.setProperty('height', `${targetHeight}px`, 'important');
     cloneEl.style.setProperty('min-height', `${targetHeight}px`, 'important');
     cloneEl.style.setProperty('line-height', '1', 'important');

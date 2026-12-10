@@ -23,7 +23,7 @@ import { ExportCompositionControls } from './components/ExportCompositionControl
 import { collectExportSourceSnapshot, normalizeExportCloneDOM, resolveSceneCaptureViewport, waitForSceneRenderReadiness } from './lib/sceneRenderContract';
 import { recordDeterministicTimelineToWebm, type DeterministicTimelineSegment } from './lib/deterministicVideoRecorder';
 import { TEMPLATES } from './lib/templates';
-import { authenticateWithFirebase, clearFirebaseSession, deleteCloudProject, listCloudProjects, restoreFirebaseSession, saveCloudProject } from './services/firebaseRest';
+import { authenticateWithFirebase, clearFirebaseSession, deleteCloudProject, getCachedFirebaseSession, listCloudProjects, restoreFirebaseSession, saveCloudProject } from './services/firebaseRest';
 import { loadBillingCatalog, loadBillingEntitlement, loadBillingLedger, loadBillingOrder, startBillingCheckout, type BillingEntitlement, type BillingLedgerEntry, type BillingOrderResult, type BillingPlan } from './services/billingService';
 import type { FirebaseSession } from './services/firebaseRest';
 import { generateConversationDraft } from './services/aiService';
@@ -56,6 +56,7 @@ const demoState: ChatState = WHATSAPP_DEMO_STATE;
 const LazyReactionEditor = lazy(() => import('./components/ReactionUI').then(module => ({ default: module.ReactionEditor })));
 const LazyReactionPlayback = lazy(() => import('./components/ReactionUI').then(module => ({ default: module.ReactionPlayback })));
 const LazyPeopleSettings = lazy(() => import('./components/PeopleSettings'));
+const LazyWhatsAppKeyboard = lazy(() => import('./components/WhatsAppKeyboard'));
 const uid = () => crypto.randomUUID();
 const createStarterConversationProject = (): Project => {
   const now = new Date().toISOString();
@@ -167,6 +168,20 @@ async function waitForBackgroundVideoFrame(video: HTMLVideoElement, timeoutMs = 
   });
 }
 
+const WHATSAPP_SVG_TEXT_MIRROR_SELECTORS = [
+  '.wa-contact-initials',
+  '.wa-avatar-initials',
+  '.chat-date',
+  '.chat-bubble-text',
+  '.wa-bubble-time-text',
+  '.wa-composer-placeholder',
+  '.phone-time',
+  '.phone-battery-percent',
+  '.wa-kb-key-label',
+  '.wa-kb-popup',
+  '.wa-kb-suggest-item',
+];
+
 async function capturePhoneFrame(
   phone: HTMLElement,
   html2canvas: typeof import('html2canvas')['default'],
@@ -199,7 +214,9 @@ async function capturePhoneFrame(
     }
   }
 
-  const exportSnapshot = collectExportSourceSnapshot(phone);
+  const exportSnapshot = collectExportSourceSnapshot(phone, {
+    svgTextMirrorSelectors: WHATSAPP_SVG_TEXT_MIRROR_SELECTORS,
+  });
   const captureViewport = resolveSceneCaptureViewport(sourceWidth, sourceHeight);
   const sourceCanvases = Array.from(phone.querySelectorAll('canvas'));
 
@@ -237,6 +254,7 @@ async function capturePhoneFrame(
               '.wa-emoji-menu',
               '.wa-attachment-menu',
             ],
+            svgTextMirrorSelectors: WHATSAPP_SVG_TEXT_MIRROR_SELECTORS,
             snapshot: exportSnapshot,
           });
 
@@ -318,7 +336,10 @@ export default function App() {
   const [gmailProjectMenuId, setGmailProjectMenuId] = useState<string | null>(null);
   const gmailSaveTimerRef = useRef<number | undefined>(undefined);
   const [localWorkspaceProjects, setLocalWorkspaceProjects] = useState<Project[]>([]);
-  const [storageKey, setStorageKey] = useState(LOCAL_PROJECTS_KEY);
+  const [storageKey, setStorageKey] = useState(() => {
+    const cached = getCachedFirebaseSession();
+    return cached ? accountProjectsKey(cached.uid) : LOCAL_PROJECTS_KEY;
+  });
   const [activeId, setActiveId] = useState('');
   const [view, setView] = useState<View>(() => readWorkspaceRoute().view);
   const [editorTab, setEditorTab] = useState<'messages' | 'people' | 'chat-list' | 'media' | 'export'>(() => {
@@ -350,6 +371,7 @@ export default function App() {
   const [typing, setTyping] = useState(false);
   const [typingSenderName, setTypingSenderName] = useState('');
   const [outgoingDraft, setOutgoingDraft] = useState('');
+  const [outgoingTyping, setOutgoingTyping] = useState(false);
   const [sendPulse, setSendPulse] = useState(false);
   const [callScreen, setCallScreen] = useState<'voice' | 'video' | null>(null);
   const [callStartedAt, setCallStartedAt] = useState<number | null>(null);
@@ -382,7 +404,9 @@ export default function App() {
   const [mobileNav, setMobileNav] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [cloudReady, setCloudReady] = useState(false);
-  const [firebaseSession, setFirebaseSession] = useState<FirebaseSession | null>(null);
+  const [browserCloudLoaded, setBrowserCloudLoaded] = useState(false);
+  const [gmailCloudLoaded, setGmailCloudLoaded] = useState(false);
+  const [firebaseSession, setFirebaseSession] = useState<FirebaseSession | null>(() => getCachedFirebaseSession());
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [authEmail, setAuthEmail] = useState('');
@@ -448,7 +472,7 @@ export default function App() {
     }
   }, []);
   useEffect(() => {
-    if (view !== 'billing' || !firebaseSession) return;
+    if (view !== 'billing' || !firebaseSession || !hydrated) return;
     let active = true;
     setBillingLoading(true);
     setBillingError('');
@@ -462,9 +486,9 @@ export default function App() {
       .catch(error => { if (active) setBillingError(error instanceof Error ? error.message : 'Billing information could not be loaded.'); })
       .finally(() => { if (active) setBillingLoading(false); });
     return () => { active = false; };
-  }, [view, firebaseSession]);
+  }, [view, firebaseSession, hydrated]);
   useEffect(() => {
-    if (!firebaseSession || !billingReference) return;
+    if (!firebaseSession || !hydrated || !billingReference) return;
     let active = true;
     loadBillingOrder(firebaseSession, billingReference)
       .then(result => {
@@ -475,7 +499,7 @@ export default function App() {
       })
       .catch(error => { if (active) setBillingError(error instanceof Error ? error.message : 'Payment status could not be checked.'); });
     return () => { active = false; };
-  }, [firebaseSession, billingReference]);
+  }, [firebaseSession, hydrated, billingReference]);
 
   const [aiBusy, setAiBusy] = useState(false);
   const [syncState, setSyncState] = useState<'local' | 'saving' | 'saved' | 'error'>('local');
@@ -514,7 +538,7 @@ export default function App() {
   useEffect(() => () => {
     if (advertAssetUrlRef.current) URL.revokeObjectURL(advertAssetUrlRef.current);
   }, []);
-  useEffect(() => { if (view === 'editor') void Promise.all([import('./whatsapp.css'), import('./editor-tabs.css')]); }, [view]);
+  useEffect(() => { if (view === 'editor') void Promise.all([import('./whatsapp.css'), import('./editor-tabs.css'), import('./components/WhatsAppKeyboard')]); }, [view]);
   useEffect(() => {
     let cancelled = false;
     import('./lib/browserProject').then(({ BROWSER_PROJECTS_KEY, parseBrowserProjects }) => {
@@ -523,8 +547,13 @@ export default function App() {
     return () => { cancelled = true; };
   }, [view, firebaseSession]);
   useEffect(() => {
-    if (!firebaseSession || view === 'browser-editor') return;
+    if (!firebaseSession) {
+      setBrowserCloudLoaded(true);
+      return;
+    }
+    if (!hydrated || view === 'browser-editor') return;
     let cancelled = false;
+    setBrowserCloudLoaded(false);
     void (async () => {
       const [{ listCloudBrowserProjects }, { BROWSER_PROJECTS_KEY, mergeBrowserProjects, parseBrowserProjects }] = await Promise.all([
         import('./services/browserFirebase'), import('./lib/browserProject'),
@@ -534,9 +563,11 @@ export default function App() {
       const local = parseBrowserProjects(localStorage.getItem(BROWSER_PROJECTS_KEY)).projects;
       const { projects: mergedBrowser } = mergeBrowserProjects(local, cloud);
       setBrowserProjects(mergedBrowser);
-    })().catch(error => { if (!cancelled) notify(error instanceof Error ? error.message : 'Browser projects could not be loaded.'); });
+    })()
+      .catch(error => { if (!cancelled) notify(error instanceof Error ? error.message : 'Browser projects could not be loaded.'); })
+      .finally(() => { if (!cancelled) setBrowserCloudLoaded(true); });
     return () => { cancelled = true; };
-  }, [firebaseSession, view]);
+  }, [firebaseSession, hydrated, view]);
   useEffect(() => {
     let cancelled = false;
     import('./lib/gmailProject').then(({ GMAIL_PROJECTS_KEY, parseGmailProjects }) => {
@@ -545,8 +576,13 @@ export default function App() {
     return () => { cancelled = true; };
   }, [firebaseSession]);
   useEffect(() => {
-    if (!firebaseSession) return;
+    if (!firebaseSession) {
+      setGmailCloudLoaded(true);
+      return;
+    }
+    if (!hydrated) return;
     let cancelled = false;
+    setGmailCloudLoaded(false);
     void (async () => {
       const [{ listCloudGmailProjects }, { GMAIL_PROJECTS_KEY, mergeGmailProjects, parseGmailProjects }] = await Promise.all([
         import('./services/gmailFirebase'), import('./lib/gmailProject'),
@@ -557,9 +593,11 @@ export default function App() {
       const merged = mergeGmailProjects(local, cloud);
       setGmailProjects(merged);
       localStorage.setItem(GMAIL_PROJECTS_KEY, JSON.stringify(merged));
-    })().catch(() => undefined);
+    })()
+      .catch(() => undefined)
+      .finally(() => { if (!cancelled) setGmailCloudLoaded(true); });
     return () => { cancelled = true; };
-  }, [firebaseSession]);
+  }, [firebaseSession, hydrated]);
   useEffect(() => {
     if (view !== 'gmail-editor') return;
     let cancelled = false;
@@ -635,7 +673,7 @@ export default function App() {
       URL.revokeObjectURL(advertAssetUrlRef.current);
       advertAssetUrlRef.current = null;
     }
-    if (!reference) return;
+    if (!reference || !hydrated) return;
     void import('./lib/exportAssetService').then(({ resolveExportAdvertFile }) => resolveExportAdvertFile(reference, firebaseSession))
       .then(resolved => {
         if (cancelled || !resolved) {
@@ -649,7 +687,7 @@ export default function App() {
         if (!cancelled) notify(error instanceof Error ? error.message : 'The saved advert could not be restored.');
       });
     return () => { cancelled = true; };
-  }, [activeId, active?.exportSettings?.advertAsset?.id, active?.exportSettings?.advertAsset?.storage.type, firebaseSession]);
+  }, [activeId, active?.exportSettings?.advertAsset?.id, active?.exportSettings?.advertAsset?.storage.type, firebaseSession, hydrated]);
   useEffect(() => {
     setActivePhoneChatId('current');
     setCallScreen(null);
@@ -762,12 +800,12 @@ export default function App() {
 
       // Deterministic hydration order:
       // 1. Auth -> 2. Local -> 3. Cloud -> 4. Reconcile -> 5. Create starter ONLY if empty.
+      const hadCachedSession = Boolean(getCachedFirebaseSession());
       let session: FirebaseSession | null = null;
       try {
         session = await restoreFirebaseSession();
       } catch {
         clearFirebaseSession();
-        if (!cancelled) notify('Your cloud session expired. Please sign in again.');
       }
       if (cancelled) return;
 
@@ -787,10 +825,24 @@ export default function App() {
           setSelectedId(cachedActive.state.messages.some(message => message.id === initialMessageId) ? initialMessageId! : cachedActive.state.messages[0]?.id ?? '');
           setVisibleCount(cachedActive.state.messages.length);
         }
-        setFirebaseSession(session);
+        const validatedSession = session;
+        setFirebaseSession(current =>
+          current &&
+          current.uid === validatedSession.uid &&
+          current.idToken === validatedSession.idToken &&
+          current.expiresAt === validatedSession.expiresAt
+            ? current
+            : validatedSession
+        );
         setHydrated(true);
         return;
       }
+
+      if (hadCachedSession) {
+        notify('Your cloud session expired. Please sign in again.');
+      }
+      setFirebaseSession(null);
+      setStorageKey(LOCAL_PROJECTS_KEY);
 
       const localReconciliation = reconcileProjectLibrary({
         localProjects: resolvedLocalRecords,
@@ -1090,13 +1142,14 @@ export default function App() {
   useEffect(() => {
     const container = phoneMessagesRef.current;
     if (container) container.scrollTop = container.scrollHeight;
-  }, [visibleCount, chat.state.messages]);
+  }, [visibleCount, chat.state.messages, typing, outgoingTyping, outgoingDraft]);
 
   useEffect(() => {
-    if (!playing) { setTyping(false); setTypingSenderName(''); setOutgoingDraft(''); setSendPulse(false); return; }
+    if (!playing) { setTyping(false); setTypingSenderName(''); setOutgoingDraft(''); setOutgoingTyping(false); setSendPulse(false); return; }
     if (visibleCount >= chat.state.messages.length) {
       setTyping(false);
       setOutgoingDraft('');
+      setOutgoingTyping(false);
       const finalMessage = chat.state.messages.at(-1);
       const finalMessageHasReaction = Boolean(finalMessage?.reaction && (finalMessage.sender !== 'A' || finalMessage.senderId));
       // Leave the last voice note audible and give the final reaction a visible
@@ -1127,6 +1180,7 @@ export default function App() {
     if (previousEntry?.sceneBreakAfter && !completedSceneTransitions.includes(previousEntry.messageId)) {
       setTyping(false);
       setOutgoingDraft('');
+      setOutgoingTyping(false);
       setPhoneScreen('home');
       setPhoneHomeTab('Chats');
       setSceneTransitionFor(previousEntry.messageId);
@@ -1141,6 +1195,7 @@ export default function App() {
       if (missedCall) {
         setTyping(false);
         setOutgoingDraft('');
+        setOutgoingTyping(false);
         setSendPulse(false);
         setCallScreen(null);
         setPlaybackCallMessageId(null);
@@ -1153,6 +1208,7 @@ export default function App() {
       const callStartedAtMs = Date.now();
       setTyping(false);
       setOutgoingDraft('');
+      setOutgoingTyping(false);
       setSendPulse(false);
       setCallScreen(currentMessage.callType ?? 'voice');
       setPlaybackCallMessageId(currentMessage.id);
@@ -1173,6 +1229,7 @@ export default function App() {
     const messageTimer = window.setTimeout(() => {
       setTyping(false);
       setOutgoingDraft('');
+      setOutgoingTyping(false);
       setSendPulse(false);
       setReactionPlayback(currentMessage.reaction && !outgoing ? { messageId: currentMessage.id, stage: 'waiting' } : null);
       setVisibleCount(count => Math.min(count + 1, timeline.length));
@@ -1180,11 +1237,12 @@ export default function App() {
     let typingTimer: number | undefined;
     let draftInterval: number | undefined;
     let sendTimer: number | undefined;
-    if (outgoing) {
+    if (outgoing && currentMessage.text.trim().length > 0) {
       const typingDuration = Math.min(1_700, Math.max(700, currentEntry.holdMs * .68));
       const startDelay = Math.max(0, currentEntry.holdMs - typingDuration);
       const startedAt = Date.now() + startDelay;
       typingTimer = window.setTimeout(() => {
+        setOutgoingTyping(true);
         setOutgoingDraft('');
         draftInterval = window.setInterval(() => {
           const progress = Math.min(1, (Date.now() - startedAt) / typingDuration);
@@ -1193,11 +1251,14 @@ export default function App() {
           if (progress >= 1) {
             if (draftInterval) window.clearInterval(draftInterval);
             setSendPulse(true);
-            sendTimer = window.setTimeout(() => setSendPulse(false), 180);
+            sendTimer = window.setTimeout(() => {
+              setSendPulse(false);
+              setOutgoingTyping(false);
+            }, 180);
           }
         }, 35);
       }, startDelay);
-    } else {
+    } else if (!outgoing) {
       const incomingSenderName = currentMessage.senderId
         ? groupMembers.find(member => member.id === currentMessage.senderId)?.name ?? personB.name
         : currentMessage.sender === 'B' ? personB.name : personA.name;
@@ -1944,7 +2005,7 @@ export default function App() {
     setPlaying(false);
     setVisibleCount(chat.state.messages.length);
     try {
-      await import('./whatsapp.css');
+      await Promise.all([import('./whatsapp.css'), import('./components/WhatsAppKeyboard')]);
       const { default: html2canvas } = await import('html2canvas');
       await waitForSceneRenderReadiness(phone);
       const dimensions = getExportCanvasDimensions(exportSettings.ratio, exportSettings.resolution);
@@ -1997,7 +2058,7 @@ export default function App() {
       notify('Video recording is not supported in this browser.');
       return;
     }
-    const webmMimeType = ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8', 'video/webm;codecs=vp9', 'video/webm'].find(type => MediaRecorder.isTypeSupported(type));
+    const webmMimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp8', 'video/webm'].find(type => MediaRecorder.isTypeSupported(type));
     const nativeMp4MimeType = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E', 'video/mp4'].find(type => MediaRecorder.isTypeSupported(type));
     // Prefer a native MP4 encoder on browsers that provide one (notably some iOS browsers).
     // Otherwise render WebM and transcode server-side for a consistent H.264/AAC output.
@@ -2016,6 +2077,7 @@ export default function App() {
     setTyping(false);
     setTypingSenderName('');
     setOutgoingDraft('');
+    setOutgoingTyping(false);
     setSendPulse(false);
     setCallScreen(null);
     setPlaybackCallMessageId(null);
@@ -2119,6 +2181,7 @@ export default function App() {
         setVisibleCount(index - 1);
         setTyping(false);
         setOutgoingDraft('');
+        setOutgoingTyping(false);
         setSendPulse(false);
         setReactionPlayback(null);
         setPhoneScreen('chat');
@@ -2130,11 +2193,12 @@ export default function App() {
           await captureAndHold(Math.max(1, message.callDurationSeconds ?? 5) * 1000);
           setCallScreen(null);
           setPlaybackCallMessageId(null);
-        } else if (outgoing) {
+        } else if (outgoing && message.text.trim().length > 0) {
           const typingDuration = Math.min(1700, Math.max(700, entry.holdMs * .68));
           const startDelay = Math.max(0, entry.holdMs - typingDuration);
           if (startDelay > 0) await captureAndHold(startDelay);
-          const steps = Math.min(12, Math.max(4, Math.ceil(message.text.length / 4)));
+          setOutgoingTyping(true);
+          const steps = Math.min(18, Math.max(6, Math.ceil(message.text.length / 2)));
           for (let step = 1; step <= steps; step += 1) {
             const visibleCharacters = Math.min(message.text.length, Math.max(1, Math.ceil(message.text.length * step / steps)));
             setOutgoingDraft(message.text.slice(0, visibleCharacters));
@@ -2144,6 +2208,9 @@ export default function App() {
           await captureAndHold(180);
           setSendPulse(false);
           setOutgoingDraft('');
+          setOutgoingTyping(false);
+        } else if (outgoing) {
+          await captureAndHold(Math.min(500, entry.holdMs));
         } else {
           const incomingSenderName = message.senderId
             ? groupMembers.find(member => member.id === message.senderId)?.name ?? personB.name
@@ -2241,6 +2308,7 @@ export default function App() {
       setReactionPlayback(null);
       setTyping(false);
       setOutgoingDraft('');
+      setOutgoingTyping(false);
       setSendPulse(false);
       setCallScreen(null);
       setPlaybackCallMessageId(null);
@@ -2269,6 +2337,7 @@ export default function App() {
     setTyping(false);
     setTypingSenderName('');
     setOutgoingDraft('');
+    setOutgoingTyping(false);
     setSendPulse(false);
     setCallScreen(null);
     setPlaybackCallMessageId(null);
@@ -2278,7 +2347,7 @@ export default function App() {
     if (gifUrl) URL.revokeObjectURL(gifUrl);
     setGifUrl(null);
     try {
-      await import('./whatsapp.css');
+      await Promise.all([import('./whatsapp.css'), import('./components/WhatsAppKeyboard')]);
       const { default: html2canvas } = await import('html2canvas');
       const { createConversationGifEncoder } = await import('./lib/gifEncoder');
       const { buildReactionFramePlan } = await import('./lib/reactionExport');
@@ -2309,6 +2378,7 @@ export default function App() {
         setVisibleCount(index - 1);
         setTyping(false);
         setOutgoingDraft('');
+        setOutgoingTyping(false);
         setSendPulse(false);
         setReactionPlayback(null);
         setPhoneScreen('chat');
@@ -2320,11 +2390,12 @@ export default function App() {
           await addGifFrame(callDuration);
           setCallScreen(null);
           setPlaybackCallMessageId(null);
-        } else if (outgoing) {
+        } else if (outgoing && message.text.trim().length > 0) {
           const typingDuration = Math.min(1700, Math.max(700, entry.holdMs * .68));
           const startDelay = Math.max(0, entry.holdMs - typingDuration);
           if (startDelay > 0) await addGifFrame(startDelay);
-          const steps = Math.min(10, Math.max(4, Math.ceil(message.text.length / 5)));
+          setOutgoingTyping(true);
+          const steps = Math.min(14, Math.max(5, Math.ceil(message.text.length / 3)));
           for (let step = 1; step <= steps; step++) {
             const visibleCharacters = Math.min(message.text.length, Math.max(1, Math.ceil(message.text.length * step / steps)));
             setOutgoingDraft(message.text.slice(0, visibleCharacters));
@@ -2334,6 +2405,9 @@ export default function App() {
           await addGifFrame(120);
           setSendPulse(false);
           setOutgoingDraft('');
+          setOutgoingTyping(false);
+        } else if (outgoing) {
+          await addGifFrame(Math.min(400, entry.holdMs));
         } else {
           const incomingSenderName = message.senderId
             ? groupMembers.find(member => member.id === message.senderId)?.name ?? personB.name
@@ -2382,6 +2456,7 @@ export default function App() {
       setReactionPlayback(null);
       setTyping(false);
       setOutgoingDraft('');
+      setOutgoingTyping(false);
       setSendPulse(false);
       setCallScreen(null);
       setPlaybackCallMessageId(null);
@@ -2610,36 +2685,122 @@ export default function App() {
   const phoneConversationIsGroup = activePhoneChatEntry?.isGroup ?? isGroupChat;
   const phoneConversationParticipantCount = activePhoneChatEntry?.isGroup ? (activePhoneChatEntry.participantNames?.length ?? 2) + 1 : groupMembers.length + 2;
 
+  const authPending = !hydrated;
+  const statsLoading = !hydrated || (Boolean(firebaseSession) && !cloudReady && projects.length === 0);
+  const gmailSectionLoading = !hydrated || (Boolean(firebaseSession) && !gmailCloudLoaded && gmailProjects.length === 0);
+  const browserSectionLoading = !hydrated || (Boolean(firebaseSession) && !browserCloudLoaded && browserProjects.length === 0);
+  const projectsSectionLoading = !hydrated || (Boolean(firebaseSession) && !cloudReady && projects.length === 0);
+
+  const renderProjectCardSkeletons = (count: number, keyPrefix: string) => (
+    <>
+      {Array.from({ length: count }, (_, idx) => (
+        <article className="project skeleton-card" key={`${keyPrefix}-${idx}`} aria-hidden="true">
+          <div className="project-body">
+            <div className="project-card-top">
+              <span className="skeleton skeleton-card-pill"/>
+              <span className="skeleton skeleton-card-dots"/>
+            </div>
+            <span className="skeleton skeleton-card-title"/>
+            <span className="skeleton skeleton-card-title-short"/>
+            <div className="skeleton-card-meta">
+              <span className="skeleton skeleton-w-sm"/>
+              <span className="skeleton skeleton-w-xs"/>
+            </div>
+            <div className="skeleton-card-foot">
+              <span className="skeleton skeleton-card-badge"/>
+              <span className="skeleton-card-avatars">
+                <span className="skeleton"/>
+                <span className="skeleton"/>
+              </span>
+            </div>
+          </div>
+        </article>
+      ))}
+    </>
+  );
+
+  const renderAssetCardSkeletons = (count: number) => (
+    <div className="asset-grid" aria-busy="true" aria-label="Loading media library">
+      {Array.from({ length: count }, (_, idx) => (
+        <article className="asset-card skeleton-card" key={`asset-skel-${idx}`} aria-hidden="true">
+          <span className="skeleton skeleton-asset-preview"/>
+          <div className="asset-card-body">
+            <span className="skeleton skeleton-asset-line"/>
+            <span className="skeleton skeleton-asset-sub"/>
+            <span className="skeleton skeleton-asset-btn"/>
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+
+  const renderBillingSkeleton = () => (
+    <div className="billing-skeleton-stack" aria-busy="true" aria-label="Loading billing and plans">
+      <div className="billing-balance" aria-hidden="true">
+        <div>
+          <span className="skeleton skeleton-billing-eyebrow"/>
+          <span className="skeleton skeleton-billing-balance"/>
+          <span className="skeleton skeleton-billing-sub"/>
+        </div>
+        <span className="skeleton skeleton-billing-btn"/>
+      </div>
+      <div className="billing-grid" aria-hidden="true">
+        {Array.from({ length: 3 }, (_, idx) => (
+          <article className="billing-card skeleton-card" key={`billing-skel-${idx}`}>
+            <span className="skeleton skeleton-billing-eyebrow"/>
+            <span className="skeleton skeleton-billing-card-title"/>
+            <span className="skeleton skeleton-billing-card-desc"/>
+            <span className="skeleton skeleton-billing-card-desc-short"/>
+            <span className="skeleton skeleton-billing-price"/>
+            <span className="skeleton skeleton-billing-cta"/>
+          </article>
+        ))}
+      </div>
+      <div className="billing-ledger" aria-hidden="true">
+        <div className="section-head compact"><div><h2>Credit activity</h2><span>Purchases and AI usage recorded against your account</span></div></div>
+        {Array.from({ length: 3 }, (_, idx) => (
+          <div className="skeleton-ledger-row" key={`ledger-skel-${idx}`}>
+            <div className="skeleton-ledger-left">
+              <span className="skeleton skeleton-ledger-title"/>
+              <span className="skeleton skeleton-ledger-meta"/>
+            </div>
+            <span className="skeleton skeleton-ledger-amount"/>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
   return <div className="app-shell">
     <aside className={`sidebar ${mobileNav ? 'sidebar-open' : ''}`}>
       <div className="brand"><div className="brand-mark"><MessageCircle size={19}/></div><div><div className="brand-name">conversation studio</div><div className="brand-sub">CREATE · TELL · SHARE</div></div></div>
       <div className="nav-group"><div className="nav-label">Workspace</div><nav className="nav">
         <button className={view === 'overview' ? 'active' : ''} onClick={() => navigate('overview')}><LayoutDashboard size={17}/><span className="nav-text">Overview</span></button>
-        <button className={view === 'projects' ? 'active' : ''} onClick={() => navigate('projects')}><FolderOpen size={17}/><span className="nav-text">My projects</span><span className="nav-count">{projects.length + browserProjects.length + gmailProjects.length}</span></button>
+        <button className={view === 'projects' ? 'active' : ''} onClick={() => navigate('projects')}><FolderOpen size={17}/><span className="nav-text">My projects</span>{statsLoading ? <span className="skeleton-dark skeleton-count" aria-hidden="true"/> : <span className="nav-count">{projects.length + browserProjects.length + gmailProjects.length}</span>}</button>
         <button onClick={() => { setChoice('template'); setModal('create'); }}><Sparkles size={17}/><span className="nav-text">Templates</span></button>
       </nav></div>
       <div className="nav-group"><div className="nav-label">Studio</div><nav className="nav">
-        <button className={view === 'assets' ? 'active' : ''} onClick={() => navigate('assets')}><ImagePlus size={17}/><span className="nav-text">Asset library</span><span className="nav-count">{libraryAssets.length}</span></button>
+        <button className={view === 'assets' ? 'active' : ''} onClick={() => navigate('assets')}><ImagePlus size={17}/><span className="nav-text">Asset library</span>{statsLoading ? <span className="skeleton-dark skeleton-count" aria-hidden="true"/> : <span className="nav-count">{libraryAssets.length}</span>}</button>
         <button className={view === 'browser-editor' ? 'active' : ''} onClick={() => navigate('browser-editor')}><Search size={17}/><span className="nav-text">Google Search</span></button>
         <button className={view === 'gmail-editor' ? 'active' : ''} onClick={() => navigate('gmail-editor')}><Mail size={17}/><span className="nav-text">Gmail Simulation</span></button>
          <button onClick={() => { setChoice('ai'); setModal('create'); }}><Sparkles size={17}/><span className="nav-text">AI assistant</span></button>
         <button className={view === 'billing' ? 'active' : ''} onClick={() => navigate('billing')}><Settings2 size={17}/><span className="nav-text">Plans & credits</span></button>
       </nav></div>
-      <div className="side-bottom"><div className="usage"><strong>{firebaseSession ? 'Cloud workspace' : 'Studio workspace'}</strong><p>{firebaseSession ? 'Your projects sync to your Firebase account.' : 'Sign in to back up projects across devices.'}</p><div className="meter"><span/></div><small>{firebaseSession ? 'Firebase · Connected' : 'Browser storage · Local only'}</small></div><button className="profile profile-action" onClick={() => { if (firebaseSession) signOut(); else { setAuthError(''); setAuthOpen(true); } }}><div className="profile-avatar">{firebaseSession ? initials(firebaseSession.email) : 'M'}</div><div><b>{firebaseSession ? firebaseSession.email : 'My workspace'}</b><small>{firebaseSession ? 'Sign out' : 'Sign in / Create account'}</small></div><MoreHorizontal size={17}/></button></div>
+      {authPending ? <div className="side-bottom" aria-busy="true" aria-label="Loading account status"><div className="usage skeleton-usage" aria-hidden="true"><span className="skeleton-dark skeleton-usage-title"/><span className="skeleton-dark skeleton-usage-copy"/><span className="skeleton-dark skeleton-usage-copy-short"/><span className="skeleton-dark skeleton-usage-meter"/><span className="skeleton-dark skeleton-usage-foot"/></div><div className="skeleton-profile" aria-hidden="true"><span className="skeleton-dark skeleton-avatar"/><div className="skeleton-profile-lines"><span className="skeleton-dark skeleton-profile-name"/><span className="skeleton-dark skeleton-profile-sub"/></div></div></div> : <div className="side-bottom"><div className="usage"><strong>{firebaseSession ? 'Cloud workspace' : 'Studio workspace'}</strong><p>{firebaseSession ? 'Your projects sync to your Firebase account.' : 'Sign in to back up projects across devices.'}</p><div className="meter"><span/></div><small>{firebaseSession ? 'Firebase · Connected' : 'Browser storage · Local only'}</small></div><button className="profile profile-action" onClick={() => { if (firebaseSession) signOut(); else { setAuthError(''); setAuthOpen(true); } }}><div className="profile-avatar">{firebaseSession ? initials(firebaseSession.email) : 'M'}</div><div><b>{firebaseSession ? firebaseSession.email : 'My workspace'}</b><small>{firebaseSession ? 'Sign out' : 'Sign in / Create account'}</small></div><MoreHorizontal size={17}/></button></div>}
     </aside>
     {mobileNav && <button className="mobile-nav-backdrop" aria-label="Close navigation" onClick={() => setMobileNav(false)}/>}
     <main className="main-area">
-      <header className="topbar"><div className="topbar-left"><button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label="Toggle navigation"><Menu size={19}/></button><div className="crumb"><button className="crumb-workspace" onClick={() => navigate('overview')} aria-label="Back to Workspace overview">Workspace</button> <span>/</span> <b>{view === 'editor' ? 'Editor' : view === 'browser-editor' ? 'Google Search Studio' : view === 'gmail-editor' ? 'Gmail Simulation Studio' : view === 'projects' ? 'My projects' : view === 'assets' ? 'Asset library' : view === 'billing' ? 'Plans & credits' : 'Overview'}</b></div></div><div className="top-actions"><span className="save-state" role="status" aria-live="polite" data-cloud-ready={firebaseSession && cloudReady ? 'true' : 'false'}><span className={syncState === 'error' ? 'sync-error' : ''}/>{firebaseSession ? (syncState === 'error' ? 'Sync issue' : !cloudReady ? 'Connecting…' : syncState === 'saving' ? 'Syncing…' : 'Cloud synced') : 'Saved locally'}</span>{view !== 'browser-editor' && view !== 'gmail-editor' && <button className="btn" onClick={downloadJson}><Download size={14}/> Export JSON</button>}<button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> New project</button></div></header>
+      <header className="topbar"><div className="topbar-left"><button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label="Toggle navigation"><Menu size={19}/></button><div className="crumb"><button className="crumb-workspace" onClick={() => navigate('overview')} aria-label="Back to Workspace overview">Workspace</button> <span>/</span> <b>{view === 'editor' ? 'Editor' : view === 'browser-editor' ? 'Google Search Studio' : view === 'gmail-editor' ? 'Gmail Simulation Studio' : view === 'projects' ? 'My projects' : view === 'assets' ? 'Asset library' : view === 'billing' ? 'Plans & credits' : 'Overview'}</b></div></div><div className="top-actions"><span className="save-state" role="status" aria-live="polite" aria-busy={authPending} data-cloud-ready={firebaseSession && cloudReady ? 'true' : 'false'}>{authPending ? <><span className="skeleton skeleton-dot" aria-hidden="true"/><span className="skeleton skeleton-inline skeleton-w-sm" aria-hidden="true"/></> : <><span className={syncState === 'error' ? 'sync-error' : ''}/>{firebaseSession ? (syncState === 'error' ? 'Sync issue' : !cloudReady ? 'Connecting…' : syncState === 'saving' ? 'Syncing…' : 'Cloud synced') : 'Saved locally'}</>}</span>{view !== 'browser-editor' && view !== 'gmail-editor' && <button className="btn" onClick={downloadJson}><Download size={14}/> Export JSON</button>}<button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> New project</button></div></header>
       {view === 'browser-editor' ? <Suspense fallback={<div className="workspace"><div className="empty-state">Preparing Google Search Studio…</div></div>}><LazyBrowserStudio initialProjectId={browserInitialProjectId}/></Suspense> : view === 'gmail-editor' ? (() => { const activeGmail = gmailProjects.find(p => p.id === activeGmailId) ?? gmailProjects[0]; return activeGmail ? <Suspense fallback={<div className="workspace"><div className="empty-state">Preparing Gmail Simulation Studio…</div></div>}><LazyGmailStudio project={activeGmail} onChange={updateActiveGmailProject} session={firebaseSession} onRequireSignIn={reason => { setAuthError(reason); setAuthOpen(true); }}/></Suspense> : <div className="workspace"><div className="empty-state">Preparing Gmail Simulation Studio…</div></div>; })() : view !== 'editor' ? <div className="workspace">
         <section className="page-head"><div><div className="eyebrow">YOUR CREATIVE WORKSPACE</div><h1>{view === 'projects' ? 'Your projects' : view === 'assets' ? 'Your media library' : view === 'billing' ? 'Plans & credits' : 'Bring your conversations to life.'}</h1><p>{view === 'projects' ? 'Pick up where you left off, or start something new.' : view === 'assets' ? 'Every image attached to your conversations, collected in one place.' : view === 'billing' ? 'Manage your credit balance and choose the right plan for your next stories.' : 'A creative space for stories, scenes and conversations worth sharing.'}</p></div><div className="head-actions"><button className="btn" onClick={() => { setChoice('template'); setModal('create'); }}>Explore templates</button><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> Create project</button></div></section>
         {view === 'billing' ? (
            <section className="billing-panel">
-             {!firebaseSession ? <div className="empty-state"><b>Sign in to manage your plan</b><span>Your purchases and credit balance are linked to your studio account.</span><button className="btn primary" onClick={() => { setAuthError(''); setAuthOpen(true); }}>Sign in</button></div> : <>
+             {authPending ? renderBillingSkeleton() : !firebaseSession ? <div className="empty-state"><b>Sign in to manage your plan</b><span>Your purchases and credit balance are linked to your studio account.</span><button className="btn primary" onClick={() => { setAuthError(''); setAuthOpen(true); }}>Sign in</button></div> : billingLoading ? renderBillingSkeleton() : <>
                <div className="billing-balance"><div><small>AVAILABLE CREDITS</small><strong>{billingEntitlement?.creditsBalance ?? '—'}</strong><span>{billingEntitlement?.activePlanId ? 'Active plan: ' + billingEntitlement.activePlanId : 'No active plan yet'}</span></div><button className="btn" onClick={() => { void loadBillingEntitlement(firebaseSession).then(setBillingEntitlement).catch(error => setBillingError(error instanceof Error ? error.message : 'Balance could not be refreshed.')); }} disabled={billingLoading}>Refresh balance</button></div>
                {billingReference && <div className="billing-status" role="status"><div><b>Recent checkout</b><span>{billingOrder?.status ?? 'Checking payment status'} · {billingReference}</span>{billingNotice && <small>{billingNotice}</small>}</div><button className="btn" onClick={() => void refreshBillingOrder()} disabled={billingBusy}>Check payment</button></div>}
                <div className="billing-customer"><div className="section-head compact"><div><h2>Billing details</h2><span>Used only to create your hosted TransactPay checkout</span></div></div><div className="field-row"><div className="field"><label htmlFor="billing-first-name">FIRST NAME</label><input id="billing-first-name" value={billingCustomer.firstName} onChange={event => setBillingCustomer(current => ({...current,firstName:event.target.value}))} autoComplete="given-name"/></div><div className="field"><label htmlFor="billing-last-name">LAST NAME</label><input id="billing-last-name" value={billingCustomer.lastName} onChange={event => setBillingCustomer(current => ({...current,lastName:event.target.value}))} autoComplete="family-name"/></div><div className="field"><label htmlFor="billing-mobile">MOBILE NUMBER</label><input id="billing-mobile" value={billingCustomer.mobile} onChange={event => setBillingCustomer(current => ({...current,mobile:event.target.value}))} placeholder="+2348012345678" autoComplete="tel"/></div></div></div>
                {billingError && <div className="billing-error" role="alert">{billingError}</div>}
-               {billingLoading ? <div className="empty-state">Loading your plans and balance…</div> : billingPlans.length ? <div className="billing-grid">{billingPlans.map(plan => <article className="billing-card" key={plan.id}><div className="eyebrow">{plan.durationDays ? plan.durationDays + ' DAY ACCESS' : 'CREDIT PACK'}</div><h2>{plan.name}</h2><p>{plan.description}</p><strong>{new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:2}).format(plan.amountMinor / 100)}</strong><span>{plan.credits.toLocaleString()} credits</span><button className="btn primary" onClick={() => void beginPlanCheckout(plan.id)} disabled={billingBusy}>{billingBusy ? 'Opening checkout…' : 'Continue to payment'}</button></article>)}</div> : <div className="empty-state"><b>Plans are not available yet</b><span>The payment system is connected. The administrator still needs to configure the approved prices and credit allowances.</span></div>}
+               {billingPlans.length ? <div className="billing-grid">{billingPlans.map(plan => <article className="billing-card" key={plan.id}><div className="eyebrow">{plan.durationDays ? plan.durationDays + ' DAY ACCESS' : 'CREDIT PACK'}</div><h2>{plan.name}</h2><p>{plan.description}</p><strong>{new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:2}).format(plan.amountMinor / 100)}</strong><span>{plan.credits.toLocaleString()} credits</span><button className="btn primary" onClick={() => void beginPlanCheckout(plan.id)} disabled={billingBusy}>{billingBusy ? 'Opening checkout…' : 'Continue to payment'}</button></article>)}</div> : <div className="empty-state"><b>Plans are not available yet</b><span>The payment system is connected. The administrator still needs to configure the approved prices and credit allowances.</span></div>}
                <div className="billing-ledger">
                  <div className="section-head compact"><div><h2>Credit activity</h2><span>Purchases and AI usage recorded against your account</span></div></div>
                  {billingLedger.length ? <div className="billing-ledger-list">{billingLedger.map(entry => <div className="billing-ledger-row" key={entry.id}><div><b>{entry.type === 'purchase' ? 'Credit purchase' : 'AI generation'}</b><small>{new Date(entry.createdAt).toLocaleString()} {entry.reference ? ' · ' + entry.reference : ''} {entry.refunded ? ' · Refunded' : ''}</small></div><strong className={entry.amount < 0 ? 'negative' : 'positive'}>{entry.amount > 0 ? '+' : ''}{entry.amount.toLocaleString()}</strong></div>)}</div> : <div className="billing-ledger-empty">Your credit purchases and AI usage will appear here.</div>}
@@ -2649,7 +2810,7 @@ export default function App() {
            </section>
          ) : view === 'assets' ? (
           <section className="asset-library">
-            <div className="section-head"><div><h2>Media library</h2><span>{libraryAssets.length} images, videos, voice notes and PDFs across your projects</span></div><span>Private project media</span></div>
+            <div className="section-head"><div><h2>Media library</h2><span>{projectsSectionLoading ? <span className="skeleton skeleton-inline skeleton-w-lg" aria-hidden="true"/> : `${libraryAssets.length} images, videos, voice notes and PDFs across your projects`}</span></div><span>Private project media</span></div>
             <div className="asset-toolbar">
               <div className="asset-filters">
                 {([['all','All'],['image','Images'],['video','Videos'],['audio','Voice notes'],['file','PDFs']] as const).map(([value,label]) => <button key={value} className={assetFilter === value ? 'active' : ''} aria-pressed={assetFilter === value} onClick={() => setAssetFilter(value)}>{label}</button>)}
@@ -2657,7 +2818,7 @@ export default function App() {
               <label className="search-box"><Search size={14}/><input aria-label="Search media" placeholder="Search media" value={assetSearch} onChange={event => setAssetSearch(event.target.value)}/></label>
             </div>
             <div className="asset-target"><div><small>ATTACHMENT TARGET</small><b>{active?.title ?? 'No active project'}</b><span>{selected?.text || selected?.fileName || 'Select a message in the editor'}</span></div><button className="btn" onClick={() => navigate('editor')}>Change target</button></div>
-            {filteredLibraryAssets.length ? <div className="asset-grid">{filteredLibraryAssets.map(asset => {
+            {projectsSectionLoading ? renderAssetCardSkeletons(4) : filteredLibraryAssets.length ? <div className="asset-grid">{filteredLibraryAssets.map(asset => {
               const source = asset.key.startsWith('users/') ? assetUrls[asset.key] : asset.key;
               return <article className="asset-card" key={asset.id}>
                 <div className="asset-preview">{source ? (asset.kind === 'audio' ? <audio className="asset-audio" src={source} controls preload="metadata" aria-label="Voice note playback"/> : asset.kind === 'video' ? <video className="asset-video" src={source} controls playsInline preload="metadata" aria-label="Conversation video preview"/> : asset.kind === 'file' ? <a className="asset-file-preview" href={source} target="_blank" rel="noreferrer"><FileText size={30}/><span>{asset.description}</span><small>Open PDF</small></a> : <img src={source} alt={asset.description} loading="lazy"/>) : <div className="asset-placeholder">{asset.kind === 'audio' ? <Mic size={22}/> : asset.kind === 'video' ? <Film size={22}/> : asset.kind === 'file' ? <FileText size={22}/> : <ImagePlus size={22}/>}<span>{firebaseSession ? 'Loading private media…' : 'Sign in to load private media'}</span></div>}</div>
@@ -2667,33 +2828,33 @@ export default function App() {
           </section>
         ) : (
           <>
-        {firebaseSession && <section className={`sync-overview sync-${syncProgress.phase}`} role="status" aria-live="polite"><div className="sync-overview-copy"><span className="sync-overview-icon">{syncProgress.phase === 'error' ? '!' : syncProgress.phase === 'complete' ? '✓' : '↻'}</span><div><b>{syncProgress.phase === 'error' ? 'Sync needs attention' : syncProgress.phase === 'complete' ? 'Cloud backup is up to date' : syncProgress.phase === 'reconciling' ? 'Updating your project library' : 'Checking your cloud library'}</b><span>{syncProgress.detail || 'Your local projects remain available while cloud sync runs.'}</span></div></div>{syncProgress.phase === 'reconciling' && syncProgress.total > 0 && <div className="sync-overview-progress" aria-label={`Synced ${syncProgress.completed} of ${syncProgress.total} projects`}><div><span>{syncProgress.completed} of {syncProgress.total}</span><b>{Math.round(syncProgress.completed / syncProgress.total * 100)}%</b></div><i><span style={{ width: `${Math.round(syncProgress.completed / syncProgress.total * 100)}%` }}/></i></div>}{syncProgress.phase === 'error' && <button className="btn" onClick={() => setFirebaseSession(current => current ? { ...current } : current)}>Retry sync</button>}</section>}
-        <section className="stats">
-          <div className="stat"><div className="stat-top">Total projects <span className="stat-icon"><FolderOpen size={15}/></span></div><strong>{(projects.length + browserProjects.length + gmailProjects.length).toString().padStart(2, '0')}</strong><small>Across all studios</small></div>
-          <div className="stat"><div className="stat-top">Conversations <span className="stat-icon"><MessageCircle size={15}/></span></div><strong>{projects.reduce((sum, project) => sum + project.state.messages.length, 0)}</strong><small>Across all projects</small></div>
-          <div className="stat"><div className="stat-top">Media assets <span className="stat-icon"><ImagePlus size={15}/></span></div><strong>{projects.reduce((sum, project) => sum + project.state.messages.filter(message => message.imageUrl || message.videoUrl || message.audioUrl || message.fileUrl).length + (project.state.config.backgroundVideo ? 1 : 0), 0)}</strong><small>Images, videos, voice notes and files</small></div>
+        {!authPending && firebaseSession && <section className={`sync-overview sync-${syncProgress.phase}`} role="status" aria-live="polite"><div className="sync-overview-copy"><span className="sync-overview-icon">{syncProgress.phase === 'error' ? '!' : syncProgress.phase === 'complete' ? '✓' : '↻'}</span><div><b>{syncProgress.phase === 'error' ? 'Sync needs attention' : syncProgress.phase === 'complete' ? 'Cloud backup is up to date' : syncProgress.phase === 'reconciling' ? 'Updating your project library' : 'Checking your cloud library'}</b><span>{syncProgress.detail || 'Your local projects remain available while cloud sync runs.'}</span></div></div>{syncProgress.phase === 'reconciling' && syncProgress.total > 0 && <div className="sync-overview-progress" aria-label={`Synced ${syncProgress.completed} of ${syncProgress.total} projects`}><div><span>{syncProgress.completed} of {syncProgress.total}</span><b>{Math.round(syncProgress.completed / syncProgress.total * 100)}%</b></div><i><span style={{ width: `${Math.round(syncProgress.completed / syncProgress.total * 100)}%` }}/></i></div>}{syncProgress.phase === 'error' && <button className="btn" onClick={() => setFirebaseSession(current => current ? { ...current } : current)}>Retry sync</button>}</section>}
+        <section className="stats" aria-busy={statsLoading}>
+          <div className="stat"><div className="stat-top">Total projects <span className="stat-icon"><FolderOpen size={15}/></span></div>{statsLoading ? <span className="skeleton skeleton-stat-value" aria-hidden="true"/> : <strong>{(projects.length + browserProjects.length + gmailProjects.length).toString().padStart(2, '0')}</strong>}<small>Across all studios</small></div>
+          <div className="stat"><div className="stat-top">Conversations <span className="stat-icon"><MessageCircle size={15}/></span></div>{statsLoading ? <span className="skeleton skeleton-stat-value" aria-hidden="true"/> : <strong>{projects.reduce((sum, project) => sum + project.state.messages.length, 0)}</strong>}<small>Across all projects</small></div>
+          <div className="stat"><div className="stat-top">Media assets <span className="stat-icon"><ImagePlus size={15}/></span></div>{statsLoading ? <span className="skeleton skeleton-stat-value" aria-hidden="true"/> : <strong>{projects.reduce((sum, project) => sum + project.state.messages.filter(message => message.imageUrl || message.videoUrl || message.audioUrl || message.fileUrl).length + (project.state.config.backgroundVideo ? 1 : 0), 0)}</strong>}<small>Images, videos, voice notes and files</small></div>
           <div className="stat"><div className="stat-top">Exports <span className="stat-icon"><Film size={15}/></span></div><strong>—</strong><small>Ready when you are</small></div>
         </section>
         <section className="browser-project-library">
-          <div className="section-head"><div><h2>Gmail simulations</h2><span>{gmailProjects.length} email simulation{gmailProjects.length === 1 ? '' : 's'} · Interactive Material 3 mobile inbox &amp; MP4 export</span></div><button className="btn" onClick={() => void createAndOpenGmailProject()}>New Gmail Simulation <ArrowUp size={13}/></button></div>
-          {gmailProjects.length ? <div className="project-grid">{gmailProjects.map(project => <article className={`project ${gmailProjectMenuId === project.id ? 'project-menu-open' : ''}`} key={project.id} onClick={() => openGmailProject(project)} tabIndex={0} onKeyDown={event => { if (event.key === 'Enter') openGmailProject(project); }}><div className="project-body"><div className="project-card-top"><span className="project-platform">Gmail · Mobile</span><button className="dots" aria-label="Gmail project options" aria-expanded={gmailProjectMenuId === project.id} onClick={event => { event.stopPropagation(); setGmailProjectMenuId(current => current === project.id ? null : project.id); }}><MoreHorizontal size={17}/></button></div><div className="project-card-title">{project.title}</div>{gmailProjectMenuId === project.id && <div className="project-menu" onClick={event => event.stopPropagation()}><button onClick={() => openGmailProject(project)}>Open project</button><button className="danger" onClick={() => removeGmailProject(project)}>Delete project</button></div>}<div className="project-meta"><span>{project.threads.length} threads · {project.timeline.length} steps</span><span>Edited {dateLabel(project.updatedAt)}</span></div><div className="project-foot"><span className="pill">Gmail simulation</span><span className="people"><i><Mail size={12}/></i></span></div></div></article>)}</div> : <div className="empty-state"><Mail size={25}/><b>No Gmail simulations yet</b><span>Create an interactive mobile Gmail story with incoming email notifications, threads, replies, and MP4 export.</span><button className="btn primary" onClick={() => void createAndOpenGmailProject()}>Create Gmail simulation</button></div>}
+          <div className="section-head"><div><h2>Gmail simulations</h2><span>{gmailSectionLoading ? <span className="skeleton skeleton-inline skeleton-w-lg" aria-hidden="true"/> : `${gmailProjects.length} email simulation${gmailProjects.length === 1 ? '' : 's'} · Interactive Material 3 mobile inbox & MP4 export`}</span></div><button className="btn" onClick={() => void createAndOpenGmailProject()}>New Gmail Simulation <ArrowUp size={13}/></button></div>
+          {gmailSectionLoading ? <div className="project-grid" aria-busy="true" aria-label="Loading Gmail simulations">{renderProjectCardSkeletons(2, 'gmail-skel')}</div> : gmailProjects.length ? <div className="project-grid">{gmailProjects.map(project => <article className={`project ${gmailProjectMenuId === project.id ? 'project-menu-open' : ''}`} key={project.id} onClick={() => openGmailProject(project)} tabIndex={0} onKeyDown={event => { if (event.key === 'Enter') openGmailProject(project); }}><div className="project-body"><div className="project-card-top"><span className="project-platform">Gmail · Mobile</span><button className="dots" aria-label="Gmail project options" aria-expanded={gmailProjectMenuId === project.id} onClick={event => { event.stopPropagation(); setGmailProjectMenuId(current => current === project.id ? null : project.id); }}><MoreHorizontal size={17}/></button></div><div className="project-card-title">{project.title}</div>{gmailProjectMenuId === project.id && <div className="project-menu" onClick={event => event.stopPropagation()}><button onClick={() => openGmailProject(project)}>Open project</button><button className="danger" onClick={() => removeGmailProject(project)}>Delete project</button></div>}<div className="project-meta"><span>{project.threads.length} threads · {project.timeline.length} steps</span><span>Edited {dateLabel(project.updatedAt)}</span></div><div className="project-foot"><span className="pill">Gmail simulation</span><span className="people"><i><Mail size={12}/></i></span></div></div></article>)}</div> : <div className="empty-state"><Mail size={25}/><b>No Gmail simulations yet</b><span>Create an interactive mobile Gmail story with incoming email notifications, threads, replies, and MP4 export.</span><button className="btn primary" onClick={() => void createAndOpenGmailProject()}>Create Gmail simulation</button></div>}
         </section>
         <section className="browser-project-library">
-          <div className="section-head"><div><h2>Google Search projects</h2><span>{browserProjects.length} browser simulation{browserProjects.length === 1 ? '' : 's'} · Separate from conversation projects</span></div><button className="btn" onClick={() => { setBrowserInitialProjectId(''); navigate('browser-editor'); }}>Open Google Search Studio <ArrowUp size={13}/></button></div>
-          {browserProjects.length ? <div className="project-grid">{browserProjects.map(project => <article className={`project ${browserProjectMenuId === project.id ? 'project-menu-open' : ''}`} key={project.id} onClick={() => openBrowserProject(project)} tabIndex={0} onKeyDown={event => { if (event.key === 'Enter') openBrowserProject(project); }}><div className="project-body"><div className="project-card-top"><span className="project-platform">Google Search · Chrome</span><button className="dots" aria-label="Browser project options" aria-expanded={browserProjectMenuId === project.id} onClick={event => { event.stopPropagation(); setBrowserProjectMenuId(current => current === project.id ? null : project.id); }}><MoreHorizontal size={17}/></button></div><div className="project-card-title">{project.title}</div>{browserProjectMenuId === project.id && <div className="project-menu" onClick={event => event.stopPropagation()}><button onClick={() => openBrowserProject(project)}>Open project</button><button className="danger" onClick={() => void removeBrowserProject(project)}>Delete project</button></div>}<div className="project-meta"><span>{project.scenes.length} scenes</span><span>Edited {dateLabel(project.updatedAt)}</span></div><div className="project-foot"><span className="pill">Browser simulation</span><span className="people"><i><Search size={12}/></i></span></div></div></article>)}</div> : <div className="empty-state"><Search size={25}/><b>No Google Search projects yet</b><span>Create a Chrome and Google Search simulation. Browser projects stay separate from WhatsApp conversations.</span><button className="btn primary" onClick={() => { setBrowserInitialProjectId(''); navigate('browser-editor'); }}>Create browser project</button></div>}
+          <div className="section-head"><div><h2>Google Search projects</h2><span>{browserSectionLoading ? <span className="skeleton skeleton-inline skeleton-w-lg" aria-hidden="true"/> : `${browserProjects.length} browser simulation${browserProjects.length === 1 ? '' : 's'} · Separate from conversation projects`}</span></div><button className="btn" onClick={() => { setBrowserInitialProjectId(''); navigate('browser-editor'); }}>Open Google Search Studio <ArrowUp size={13}/></button></div>
+          {browserSectionLoading ? <div className="project-grid" aria-busy="true" aria-label="Loading Google Search projects">{renderProjectCardSkeletons(2, 'browser-skel')}</div> : browserProjects.length ? <div className="project-grid">{browserProjects.map(project => <article className={`project ${browserProjectMenuId === project.id ? 'project-menu-open' : ''}`} key={project.id} onClick={() => openBrowserProject(project)} tabIndex={0} onKeyDown={event => { if (event.key === 'Enter') openBrowserProject(project); }}><div className="project-body"><div className="project-card-top"><span className="project-platform">Google Search · Chrome</span><button className="dots" aria-label="Browser project options" aria-expanded={browserProjectMenuId === project.id} onClick={event => { event.stopPropagation(); setBrowserProjectMenuId(current => current === project.id ? null : project.id); }}><MoreHorizontal size={17}/></button></div><div className="project-card-title">{project.title}</div>{browserProjectMenuId === project.id && <div className="project-menu" onClick={event => event.stopPropagation()}><button onClick={() => openBrowserProject(project)}>Open project</button><button className="danger" onClick={() => void removeBrowserProject(project)}>Delete project</button></div>}<div className="project-meta"><span>{project.scenes.length} scenes</span><span>Edited {dateLabel(project.updatedAt)}</span></div><div className="project-foot"><span className="pill">Browser simulation</span><span className="people"><i><Search size={12}/></i></span></div></div></article>)}</div> : <div className="empty-state"><Search size={25}/><b>No Google Search projects yet</b><span>Create a Chrome and Google Search simulation. Browser projects stay separate from WhatsApp conversations.</span><button className="btn primary" onClick={() => { setBrowserInitialProjectId(''); navigate('browser-editor'); }}>Create browser project</button></div>}
         </section>
-        <div className="section-head"><div><h2>{view === 'projects' ? 'Project library' : 'Recent projects'}</h2><span>{view === 'projects' ? `${filtered.length} projects` : 'Your latest creative work'}</span></div><div className="library-tools"><label className="search-box"><Search size={14}/><input aria-label="Search projects" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search projects"/></label><button className="btn" onClick={() => navigate('projects')}>View all <ArrowUp size={13}/></button></div></div>
-        <section className="project-grid">
+        <div className="section-head"><div><h2>{view === 'projects' ? 'Project library' : 'Recent projects'}</h2><span>{projectsSectionLoading ? <span className="skeleton skeleton-inline skeleton-w-md" aria-hidden="true"/> : view === 'projects' ? `${filtered.length} projects` : 'Your latest creative work'}</span></div><div className="library-tools"><label className="search-box"><Search size={14}/><input aria-label="Search projects" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search projects"/></label><button className="btn" onClick={() => navigate('projects')}>View all <ArrowUp size={13}/></button></div></div>
+        <section className="project-grid" aria-busy={projectsSectionLoading}>
           <button className="project create-card" onClick={() => { setChoice('blank'); setModal('create'); }}><div className="create-plus"><Plus size={23}/></div><b>Create a new project</b><span>Start with a blank conversation</span></button>
-          {filtered.map((project, index) => <article className={`project ${projectMenuId === project.id ? 'project-menu-open' : ''}`} key={project.id} onClick={() => openProject(project)} tabIndex={0} onKeyDown={event => { if (event.key === 'Enter') openProject(project); }}>
+          {projectsSectionLoading ? renderProjectCardSkeletons(3, 'project-skel') : filtered.map((project, index) => <article className={`project ${projectMenuId === project.id ? 'project-menu-open' : ''}`} key={project.id} onClick={() => openProject(project)} tabIndex={0} onKeyDown={event => { if (event.key === 'Enter') openProject(project); }}>
             <div className="project-body"><div className="project-card-top"><span className="project-platform">{project.state.config.groupMembers?.length ? (project.state.config.groupName?.trim() || 'Group chat') : project.state.config.platform}</span><button className="dots" aria-label="Project options" aria-expanded={projectMenuId === project.id} onClick={event => { event.stopPropagation(); setProjectMenuId(current => current === project.id ? null : project.id); }}><MoreHorizontal size={17}/></button></div><div className="project-card-title">{project.title}</div>{projectMenuId === project.id && <div className="project-menu" onClick={event => event.stopPropagation()}><button onClick={() => duplicateProject(project)}>Duplicate project</button><button className="danger" onClick={() => void removeProject(project)}>Delete project</button></div>}<div className="project-meta"><span>{project.state.messages.length} messages</span><span>Edited {dateLabel(project.updatedAt)}</span></div><div className="project-foot"><span className="pill">Draft</span><span className="people" aria-label={[project.state.config.personA.name, project.state.config.personB.name, ...(project.state.config.groupMembers ?? []).map(member => member.name)].join(', ')}><i>{initials(project.state.config.personA.name)}</i><i>{initials(project.state.config.personB.name)}</i>{(project.state.config.groupMembers ?? []).slice(0, 2).map(member => <i key={member.id}>{initials(member.name)}</i>)}</span></div></div>
           </article>)}
         </section>
-        {!filtered.length && <div className="empty-state"><FolderOpen size={25}/><b>No projects found</b><span>Try another search or create a new conversation.</span></div>}
+        {!projectsSectionLoading && !filtered.length && <div className="empty-state"><FolderOpen size={25}/><b>No projects found</b><span>Try another search or create a new conversation.</span></div>}
           </>
         )}
       </div> : <div className="workspace editor-workspace">
-        <div className="editor-head"><button className="back" onClick={() => navigate('projects')}><ArrowLeft size={15}/> Projects</button><div className="editor-title"><input aria-label="Project title" maxLength={120} value={title} onChange={event => { if (activeId) dirtyProjectIdsRef.current.add(activeId); setProjects(current => current.map(project => project.id === activeId ? touchProjectRevision({ ...project, title: event.target.value }) : project)); }}/><p>{firebaseSession ? (syncState === 'saving' ? 'Syncing to Firebase…' : syncState === 'error' ? 'Cloud sync needs attention · Local copy retained' : 'Synced to Firebase') : 'Saved locally'} · Fictional conversation simulation</p></div></div>
+        <div className="editor-head"><button className="back" onClick={() => navigate('projects')}><ArrowLeft size={15}/> Projects</button><div className="editor-title"><input aria-label="Project title" maxLength={120} value={title} onChange={event => { if (activeId) dirtyProjectIdsRef.current.add(activeId); setProjects(current => current.map(project => project.id === activeId ? touchProjectRevision({ ...project, title: event.target.value }) : project)); }}/><p>{authPending ? <span className="skeleton skeleton-inline skeleton-w-md" aria-hidden="true"/> : firebaseSession ? (syncState === 'saving' ? 'Syncing to Firebase…' : syncState === 'error' ? 'Cloud sync needs attention · Local copy retained' : !cloudReady ? 'Connecting to Firebase…' : 'Synced to Firebase') : 'Saved locally'} · Fictional conversation simulation</p></div></div>
         <nav className="editor-tabs" aria-label="Editor sections" role="tablist">
           <button type="button" role="tab" aria-selected={editorTab === 'messages'} className={editorTab === 'messages' ? 'active' : ''} onClick={() => openEditorTab('messages')}><MessageCircle size={15}/> Messages</button>
           <button type="button" role="tab" aria-selected={editorTab === 'people'} className={editorTab === 'people' ? 'active' : ''} onClick={() => openEditorTab('people')}><Users size={15}/> People</button>
@@ -2731,7 +2892,7 @@ export default function App() {
         setPlaying(false); setShowArchivedChats(false);
         if (item.kind === 'project') { const project = projects.find(candidate => candidate.id === item.id); if (project) openProject(project); }
         else { setActivePhoneChatId(item.id); setPhoneScreen('chat'); setVisibleCount(item.kind === 'configured' ? (chatListEntries.find(entry => entry.id === item.id)?.messages?.length ?? 0) : chat.state.messages.length); }
-      }}><span className={'wa-avatar' + (item.statusRing === 'new' ? ' status-ring' : item.statusRing === 'viewed' ? ' status-viewed' : '')} style={{ background: item.groupName ? '#e2eee7' : item.person.avatarColor }}>{/^https?:|^data:|^blob:/.test(item.avatar || '') ? <img src={item.avatar} alt="" /> : item.groupName ? <Users size={22}/> : initials(item.person.name)}</span><span className="wa-chat-copy"><b>{item.groupName || item.person.name}</b><small>{item.lastMessageSender === 'A' && <span className="wa-preview-ticks">{item.lastMessageRead ? <CheckCheck size={16}/> : <Check size={16}/>}</span>}{item.groupName ? item.participantCount + ' participants · ' : ''}{item.preview}</small></span><span className="wa-chat-meta"><small>{item.time}</small>{item.unreadCount > 0 && <i aria-label={`${item.unreadCount} unread messages`}>{item.unreadCount}</i>}</span></button>) : <div className="wa-empty-state">{showArchivedChats ? 'No archived chats yet.' : phoneHomeTab === 'Communities' ? 'Your communities and group conversations will appear here.' : 'No chats match this search.'}</div>}</div></>: phoneHomeTab === 'Updates' ? <div className="wa-status-list"><b className="wa-list-heading">Status</b><div className="wa-status-row-wrap"><button className="wa-status-row" onClick={() => myStatuses.length ? openStatus(myStatuses[0].id) : openStatusComposer()}><span className={`wa-avatar ${myStatuses.length && myStatuses[0].viewed ? 'status-viewed' : 'status-ring'}`} style={{background:personA.avatarColor}}>{initials(personA.name)}</span><span className="wa-chat-copy"><b>My status</b><small>{myStatuses.length ? `${myStatuses.length} updates · ${dateLabel(myStatuses[0].createdAt)}` : 'Tap to add a status update'}</small></span></button><button className="wa-status-add-button" aria-label="Add status update" onClick={openStatusComposer}><Plus size={14}/></button></div><b className="wa-list-heading">Recent updates</b>{otherStatuses.length ? otherStatuses.map(status => { const person = statusPerson(status); return <button key={status.id} className="wa-status-row" onClick={() => openStatus(status.id)}><span className={`wa-avatar ${status.viewed ? 'status-viewed' : 'status-ring'}`} style={{background:person.avatarColor}}>{initials(person.name)}</span><span className="wa-chat-copy"><b>{person.name}</b><small>{dateLabel(status.createdAt)} · {status.text}</small></span></button>; }) : <div className="wa-empty-state">No recent updates yet. Add a status to start the story.</div>}</div> : <div className="wa-call-list"><b className="wa-list-heading">Recent</b>{callHistory.length ? callHistory.map(call => <button key={call.id} className="wa-call-row" onClick={() => startCall(call.type)}><span className="wa-avatar" style={{background:isGroupChat ? '#e2eee7' : personB.avatarColor}}>{call.type === 'video' ? <Video size={15}/> : <Phone size={15}/>}</span><span className="wa-chat-copy"><b>{isGroupChat ? groupName : personB.name}</b><small>{call.outcome === 'missed' ? 'Missed voice call' : `${call.direction === 'outgoing' ? 'Outgoing' : 'Incoming'} ${call.type} call`} · {dateLabel(call.createdAt)}{call.outcome !== 'missed' ? ` · ${formatCallDuration(call.durationSeconds)}` : ''}</small></span>{call.type === 'video' ? <Video size={15}/> : <Phone size={15}/>}</button>) : <div className="wa-empty-state">Your simulated calls will appear here after a call ends.</div>}</div>}<div className="wa-bottom-nav"><button className={phoneHomeTab === 'Chats' ? 'active' : ''} onClick={() => {setPhoneHomeTab('Chats');setShowArchivedChats(false);}}><MessageCircle size={23}/><small>Chats</small>{chat.state.messages.filter(message => message.sender === 'B' && !message.isRead).length > 0 && <i className="wa-nav-badge">99+</i>}</button><button className={phoneHomeTab === 'Updates' ? 'active' : ''} onClick={() => setPhoneHomeTab('Updates')}><CircleDot size={23}/><small>Updates</small>{otherStatuses.some(status => !status.viewed) && <i className="wa-nav-dot"/>}</button><button className={phoneHomeTab === 'Communities' ? 'active' : ''} onClick={() => {setPhoneHomeTab('Communities');setShowArchivedChats(false);}}><Users size={23}/><small>Communities</small></button><button className={phoneHomeTab === 'Calls' ? 'active' : ''} onClick={() => setPhoneHomeTab('Calls')}><Phone size={23}/><small>Calls</small></button></div>{(phoneHomeTab === 'Chats' || phoneHomeTab === 'Communities') && <><button className="wa-ai-fab" aria-label="Open Meta AI assistant" title="Meta AI" onClick={() => {setPrompt('');setModal('ai');}}><Sparkles size={25}/></button><button className="wa-new-chat-fab" aria-label="Create new chat" title="New chat" onClick={addChatListEntry}><Plus size={28}/></button></>}</>: <><div className="chat-head"><button className="wa-back" aria-label="Back to chats" onClick={() => { setPlaying(false); setPhoneHomeTab('Chats'); setPhoneScreen('home'); }}><ArrowLeft size={18}/></button><div className="contact" style={{ background: phoneConversationIsGroup ? '#e2eee7' : personB.avatarColor }}>{phoneConversationIsGroup ? <Users size={14}/> : initials(phoneConversationName)}</div><div className="wa-contact-copy"><b>{phoneConversationName}</b><small>{typing && (playing || exporting) ? <i className="contact-typing">{phoneConversationIsGroup ? `${typingSenderName || personB.name} is typing...` : 'typing...'}</i> : phoneConversationIsGroup ? `${phoneConversationParticipantCount} participants` : 'online'}</small></div><div className="chat-head-actions"><button aria-label="Start video call simulation" onClick={() => startCall('video')}><Video size={15}/></button><button aria-label="Start voice call simulation" onClick={() => startCall('voice')}><Phone size={14}/></button><button type="button" aria-label="More chat options" className="chat-head-more"><MoreVertical size={16}/></button></div></div><div className="chat-body" ref={phoneMessagesRef}><div className="chat-date">TODAY</div>{phoneShownMessages.map(message => {
+      }}><span className={'wa-avatar' + (item.statusRing === 'new' ? ' status-ring' : item.statusRing === 'viewed' ? ' status-viewed' : '')} style={{ background: item.groupName ? '#e2eee7' : item.person.avatarColor }}>{/^https?:|^data:|^blob:/.test(item.avatar || '') ? <img src={item.avatar} alt="" /> : item.groupName ? <Users size={22}/> : <span className="wa-avatar-initials">{initials(item.person.name)}</span>}</span><span className="wa-chat-copy"><b>{item.groupName || item.person.name}</b><small>{item.lastMessageSender === 'A' && <span className="wa-preview-ticks">{item.lastMessageRead ? <CheckCheck size={16}/> : <Check size={16}/>}</span>}{item.groupName ? item.participantCount + ' participants · ' : ''}{item.preview}</small></span><span className="wa-chat-meta"><small>{item.time}</small>{item.unreadCount > 0 && <i aria-label={`${item.unreadCount} unread messages`}>{item.unreadCount}</i>}</span></button>) : <div className="wa-empty-state">{showArchivedChats ? 'No archived chats yet.' : phoneHomeTab === 'Communities' ? 'Your communities and group conversations will appear here.' : 'No chats match this search.'}</div>}</div></>: phoneHomeTab === 'Updates' ? <div className="wa-status-list"><b className="wa-list-heading">Status</b><div className="wa-status-row-wrap"><button className="wa-status-row" onClick={() => myStatuses.length ? openStatus(myStatuses[0].id) : openStatusComposer()}><span className={`wa-avatar ${myStatuses.length && myStatuses[0].viewed ? 'status-viewed' : 'status-ring'}`} style={{background:personA.avatarColor}}><span className="wa-avatar-initials">{initials(personA.name)}</span></span><span className="wa-chat-copy"><b>My status</b><small>{myStatuses.length ? `${myStatuses.length} updates · ${dateLabel(myStatuses[0].createdAt)}` : 'Tap to add a status update'}</small></span></button><button className="wa-status-add-button" aria-label="Add status update" onClick={openStatusComposer}><Plus size={14}/></button></div><b className="wa-list-heading">Recent updates</b>{otherStatuses.length ? otherStatuses.map(status => { const person = statusPerson(status); return <button key={status.id} className="wa-status-row" onClick={() => openStatus(status.id)}><span className={`wa-avatar ${status.viewed ? 'status-viewed' : 'status-ring'}`} style={{background:person.avatarColor}}><span className="wa-avatar-initials">{initials(person.name)}</span></span><span className="wa-chat-copy"><b>{person.name}</b><small>{dateLabel(status.createdAt)} · {status.text}</small></span></button>; }) : <div className="wa-empty-state">No recent updates yet. Add a status to start the story.</div>}</div> : <div className="wa-call-list"><b className="wa-list-heading">Recent</b>{callHistory.length ? callHistory.map(call => <button key={call.id} className="wa-call-row" onClick={() => startCall(call.type)}><span className="wa-avatar" style={{background:isGroupChat ? '#e2eee7' : personB.avatarColor}}>{call.type === 'video' ? <Video size={15}/> : <Phone size={15}/>}</span><span className="wa-chat-copy"><b>{isGroupChat ? groupName : personB.name}</b><small>{call.outcome === 'missed' ? 'Missed voice call' : `${call.direction === 'outgoing' ? 'Outgoing' : 'Incoming'} ${call.type} call`} · {dateLabel(call.createdAt)}{call.outcome !== 'missed' ? ` · ${formatCallDuration(call.durationSeconds)}` : ''}</small></span>{call.type === 'video' ? <Video size={15}/> : <Phone size={15}/>}</button>) : <div className="wa-empty-state">Your simulated calls will appear here after a call ends.</div>}</div>}<div className="wa-bottom-nav"><button className={phoneHomeTab === 'Chats' ? 'active' : ''} onClick={() => {setPhoneHomeTab('Chats');setShowArchivedChats(false);}}><MessageCircle size={23}/><small>Chats</small>{chat.state.messages.filter(message => message.sender === 'B' && !message.isRead).length > 0 && <i className="wa-nav-badge">99+</i>}</button><button className={phoneHomeTab === 'Updates' ? 'active' : ''} onClick={() => setPhoneHomeTab('Updates')}><CircleDot size={23}/><small>Updates</small>{otherStatuses.some(status => !status.viewed) && <i className="wa-nav-dot"/>}</button><button className={phoneHomeTab === 'Communities' ? 'active' : ''} onClick={() => {setPhoneHomeTab('Communities');setShowArchivedChats(false);}}><Users size={23}/><small>Communities</small></button><button className={phoneHomeTab === 'Calls' ? 'active' : ''} onClick={() => setPhoneHomeTab('Calls')}><Phone size={23}/><small>Calls</small></button></div>{(phoneHomeTab === 'Chats' || phoneHomeTab === 'Communities') && <><button className="wa-ai-fab" aria-label="Open Meta AI assistant" title="Meta AI" onClick={() => {setPrompt('');setModal('ai');}}><Sparkles size={25}/></button><button className="wa-new-chat-fab" aria-label="Create new chat" title="New chat" onClick={addChatListEntry}><Plus size={28}/></button></>}</>: <><div className="chat-head"><button className="wa-back" aria-label="Back to chats" onClick={() => { setPlaying(false); setPhoneHomeTab('Chats'); setPhoneScreen('home'); }}><ArrowLeft size={18}/></button><div className="contact" style={{ background: phoneConversationIsGroup ? '#e2eee7' : personB.avatarColor }}>{phoneConversationIsGroup ? <Users size={14}/> : /^https?:|^data:|^blob:/.test(personB.avatar || '') && activePhoneChatId === 'current' ? <img src={personB.avatar} alt="" className="wa-contact-photo" /> : <span className="wa-contact-initials">{initials(phoneConversationName)}</span>}</div><div className="wa-contact-copy"><b>{phoneConversationName}</b><small>{typing && (playing || exporting) ? <i className="contact-typing">{phoneConversationIsGroup ? `${typingSenderName || personB.name} is typing...` : 'typing...'}</i> : phoneConversationIsGroup ? `${phoneConversationParticipantCount} participants` : 'online'}</small></div><div className="chat-head-actions"><button aria-label="Start video call simulation" onClick={() => startCall('video')}><Video size={15}/></button><button aria-label="Start voice call simulation" onClick={() => startCall('voice')}><Phone size={14}/></button><button type="button" aria-label="More chat options" className="chat-head-more"><MoreVertical size={16}/></button></div></div><div className="chat-body" ref={phoneMessagesRef}><div className="chat-date">TODAY</div>{phoneShownMessages.map(message => {
                 const imageSource = message.imageUrl ? (message.imageUrl.startsWith('users/') ? assetUrls[message.imageUrl] : message.imageUrl) : undefined;
                 const videoSource = message.videoUrl ? (message.videoUrl.startsWith('users/') ? assetUrls[message.videoUrl] : message.videoUrl) : undefined;
                 const audioSource = message.audioUrl ? (message.audioUrl.startsWith('users/') ? assetUrls[message.audioUrl] : message.audioUrl) : undefined;
@@ -2757,9 +2918,9 @@ export default function App() {
                     {message.reaction && <button type="button" className="remove-reaction" aria-label="Remove reaction" onClick={() => updatePhoneMessageReaction(message.id)}>×</button>}
                   </div>}
                   <Suspense fallback={null}><LazyReactionPlayback reaction={message.reaction} stage={reactionStage} showStatic={showStaticReaction}/></Suspense>
-                  {message.eventType !== 'call' && <small>{!message.audioUrl && <>{message.duration ? message.duration + 's · ' : ''}{message.timestamp} {message.sender === 'A' ? <span className={`wa-message-status ${message.isRead ? 'read' : 'sent'}`} aria-label={message.isRead ? 'Read' : 'Sent'}>{message.isRead ? <CheckCheck size={11} strokeWidth={2.4}/> : <Check size={11} strokeWidth={2.4}/>}</span> : null}</>}</small>}
+                  {message.eventType !== 'call' && <small>{!message.audioUrl && <><span className="wa-bubble-time-text">{message.duration ? message.duration + 's · ' : ''}{message.timestamp}</span>{message.sender === 'A' ? <span className={`wa-message-status ${message.isRead ? 'read' : 'sent'}`} aria-label={message.isRead ? 'Read' : 'Sent'}>{message.isRead ? <CheckCheck size={11} strokeWidth={2.4}/> : <Check size={11} strokeWidth={2.4}/>}</span> : null}</>}</small>}
                 </div>;
-              })}{typing && (playing || exporting) && <div className="chat-bubble theirs typing-indicator" aria-label={isGroupChat ? `${typingSenderName || personB.name} is typing` : 'Contact is typing'}><i/><i/><i/></div>}{!phoneConversationMessages.length && <div className="phone-empty">This conversation is empty. Add messages in Story settings.</div>}</div><div className="chat-input"><div className="chat-composer-pill"><button className="composer-emoji" aria-label="Open emoji and sticker picker" title="Emoji and stickers" onClick={() => setEmojiMenuOpen(value => !value)}><Smile size={17}/></button><span className={outgoingDraft ? 'composer-typing' : ''}>{outgoingDraft || 'Message'}{outgoingDraft && <i className="composer-caret"/>}</span><button aria-label="Open attachments" title="Open attachments" onClick={() => setAttachmentMenuOpen(value => !value)} disabled={uploadBusy}><Paperclip size={17}/></button><button aria-label="Open camera or image picker" title="Add a photo" onClick={() => { setAttachmentMenuOpen(false); imageInputRef.current?.click(); }} disabled={uploadBusy}><Camera size={18}/></button></div>{outgoingDraft ? <button className={sendPulse ? 'composer-send send-pulse' : 'composer-send'} aria-label="Send message" title="Send message"><Send size={15}/></button> : <Suspense fallback={<button className="composer-send" aria-label="Voice note" disabled><Mic size={15}/></button>}><LazyVoiceRecorderControl disabled={uploadBusy} onSend={sendPhoneVoiceNote}/></Suspense>}</div>{emojiMenuOpen && <div className="wa-emoji-menu" role="dialog" aria-label="Emoji and sticker picker">{['😀','😂','🥰','👍','❤️','🙏','🎉','🔥'].map(emoji => <button key={emoji} onClick={() => { setOutgoingDraft(value => value + emoji); setEmojiMenuOpen(false); }}>{emoji}</button>)}</div>}{attachmentMenuOpen && <div className="wa-attachment-menu" role="dialog" aria-label="Choose an attachment"><button onClick={() => { setAttachmentMenuOpen(false); imageInputRef.current?.click(); }}><ImagePlus size={17}/><span>Photos</span></button><button onClick={() => { setAttachmentMenuOpen(false); videoInputRef.current?.click(); }}><Video size={17}/><span>Videos</span></button><button onClick={() => { setAttachmentMenuOpen(false); chooseFileAttachment(); }}><FileText size={17}/><span>Document (PDF)</span></button></div>}</>}{callScreen && <div className="wa-call-overlay" role="dialog" aria-label={callScreen === 'video' ? 'Video call simulation' : 'Voice call simulation'}><div className="wa-call-encryption">End-to-end encrypted</div><div className="wa-call-hero"><div className="wa-call-avatar" style={{background:phoneConversationIsGroup ? '#e2eee7' : personB.avatarColor,color:phoneConversationIsGroup ? '#315441' : undefined}}>{phoneConversationIsGroup ? <Users size={34}/> : initials(phoneConversationName)}</div><b>{phoneConversationName}</b><span>{phoneConversationIsGroup ? phoneConversationParticipantCount + ' participants · ' : ''}{playbackCallMessageId ? (() => { const callMessage = chat.state.messages.find(message => message.id === playbackCallMessageId); const mode = callMessage?.callDisplayMode ?? 'calling'; return mode === 'duration' ? formatCallDuration(callElapsedSeconds) : callMessage?.sender !== 'A' || callMessage?.senderId ? 'Incoming call…' : mode === 'ringing' ? 'Ringing…' : 'Calling…'; })() : callScreen === 'video' ? 'Video calling…' : 'Calling…'}</span></div><div className="wa-call-actions"><button type="button" aria-label={callCameraEnabled ? 'Turn camera off' : 'Turn camera on'} className={callScreen === 'video' && callCameraEnabled ? 'active' : ''} onClick={() => setCallCameraEnabled(value => !value)}><Video size={20}/></button><button type="button" aria-label={callMuted ? 'Unmute microphone' : 'Mute microphone'} className={callMuted ? 'active' : ''} onClick={() => setCallMuted(value => !value)}><Mic size={20}/></button><button type="button" className="wa-call-end" aria-label="End call simulation" onClick={playbackCallMessageId ? () => { setCallScreen(null); setPlaybackCallMessageId(null); setVisibleCount(c=>c+1); } : endCall}><Phone size={20}/></button></div></div>}</div></DeviceViewportFrame></div>
+              })}{typing && (playing || exporting) && <div className="chat-bubble theirs typing-indicator" aria-label={isGroupChat ? `${typingSenderName || personB.name} is typing` : 'Contact is typing'}><i/><i/><i/></div>}{!phoneConversationMessages.length && <div className="phone-empty">This conversation is empty. Add messages in Story settings.</div>}</div><div className="chat-input"><div className="chat-composer-pill"><button className="composer-emoji" aria-label="Open emoji and sticker picker" title="Emoji and stickers" onClick={() => setEmojiMenuOpen(value => !value)}><Smile size={17}/></button><span className={outgoingDraft ? 'composer-typing' : 'wa-composer-placeholder'}>{outgoingDraft || 'Message'}{outgoingDraft && <i className="composer-caret"/>}</span><button aria-label="Open attachments" title="Open attachments" onClick={() => setAttachmentMenuOpen(value => !value)} disabled={uploadBusy}><Paperclip size={17}/></button><button aria-label="Open camera or image picker" title="Add a photo" onClick={() => { setAttachmentMenuOpen(false); imageInputRef.current?.click(); }} disabled={uploadBusy}><Camera size={18}/></button></div>{outgoingDraft ? <button className={sendPulse ? 'composer-send send-pulse' : 'composer-send'} aria-label="Send message" title="Send message"><Send size={15}/></button> : <Suspense fallback={<button className="composer-send" aria-label="Voice note" disabled><Mic size={15}/></button>}><LazyVoiceRecorderControl disabled={uploadBusy} onSend={sendPhoneVoiceNote}/></Suspense>}</div>{outgoingTyping && !callScreen && <Suspense fallback={null}><LazyWhatsAppKeyboard draft={outgoingDraft} sendPulse={sendPulse} /></Suspense>}{emojiMenuOpen && <div className="wa-emoji-menu" role="dialog" aria-label="Emoji and sticker picker">{['😀','😂','🥰','👍','❤️','🙏','🎉','🔥'].map(emoji => <button key={emoji} onClick={() => { setOutgoingDraft(value => value + emoji); setEmojiMenuOpen(false); }}>{emoji}</button>)}</div>}{attachmentMenuOpen && <div className="wa-attachment-menu" role="dialog" aria-label="Choose an attachment"><button onClick={() => { setAttachmentMenuOpen(false); imageInputRef.current?.click(); }}><ImagePlus size={17}/><span>Photos</span></button><button onClick={() => { setAttachmentMenuOpen(false); videoInputRef.current?.click(); }}><Video size={17}/><span>Videos</span></button><button onClick={() => { setAttachmentMenuOpen(false); chooseFileAttachment(); }}><FileText size={17}/><span>Document (PDF)</span></button></div>}</>}{callScreen && <div className="wa-call-overlay" role="dialog" aria-label={callScreen === 'video' ? 'Video call simulation' : 'Voice call simulation'}><div className="wa-call-encryption">End-to-end encrypted</div><div className="wa-call-hero"><div className="wa-call-avatar" style={{background:phoneConversationIsGroup ? '#e2eee7' : personB.avatarColor,color:phoneConversationIsGroup ? '#315441' : undefined}}>{phoneConversationIsGroup ? <Users size={34}/> : initials(phoneConversationName)}</div><b>{phoneConversationName}</b><span>{phoneConversationIsGroup ? phoneConversationParticipantCount + ' participants · ' : ''}{playbackCallMessageId ? (() => { const callMessage = chat.state.messages.find(message => message.id === playbackCallMessageId); const mode = callMessage?.callDisplayMode ?? 'calling'; return mode === 'duration' ? formatCallDuration(callElapsedSeconds) : callMessage?.sender !== 'A' || callMessage?.senderId ? 'Incoming call…' : mode === 'ringing' ? 'Ringing…' : 'Calling…'; })() : callScreen === 'video' ? 'Video calling…' : 'Calling…'}</span></div><div className="wa-call-actions"><button type="button" aria-label={callCameraEnabled ? 'Turn camera off' : 'Turn camera on'} className={callScreen === 'video' && callCameraEnabled ? 'active' : ''} onClick={() => setCallCameraEnabled(value => !value)}><Video size={20}/></button><button type="button" aria-label={callMuted ? 'Unmute microphone' : 'Mute microphone'} className={callMuted ? 'active' : ''} onClick={() => setCallMuted(value => !value)}><Mic size={20}/></button><button type="button" className="wa-call-end" aria-label="End call simulation" onClick={playbackCallMessageId ? () => { setCallScreen(null); setPlaybackCallMessageId(null); setVisibleCount(c=>c+1); } : endCall}><Phone size={20}/></button></div></div>}</div></DeviceViewportFrame></div>
             <div className="preview-controls"><button onClick={() => { setPlaying(false); setCallScreen(null); setPlaybackCallMessageId(null); setCallElapsedSeconds(0); setPhoneScreen('chat'); setVisibleCount(0); setReactionPlayback(null); setCompletedReactionIds(new Set()); setCompletedSceneTransitions([]); setSceneTransitionFor(null); notify('Preview restarted'); }}><RotateCcw size={13}/> Restart</button><button className="play" onClick={() => { if (!playing) { unlockVoiceNoteAudio(); if (visibleCount >= chat.state.messages.length) { setVisibleCount(0); setReactionPlayback(null); setCompletedReactionIds(new Set()); setCompletedSceneTransitions([]); setPhoneScreen('chat'); } else setPhoneScreen('chat'); setPhoneReactionTarget(null); setPlaying(true); } else setPlaying(false); }}>{playing ? <Pause size={13}/> : <Play size={13}/>} {playing ? 'Pause' : 'Preview'}</button><button onClick={() => setSpeed(current => current === 1 ? 1.5 : current === 1.5 ? 2 : 1)}>{speed}×</button><button onClick={() => { setPlaying(false); if (phoneScreen === 'chat') { setPhoneHomeTab('Chats'); setPhoneScreen('home'); } else setPhoneScreen('chat'); }}>{phoneScreen === 'chat' ? 'Chats' : 'Open chat'}</button></div>
           </section>
           <section className="panel right-panel" hidden={editorTab === 'messages'}><div className="panel-head"><div><b>{editorTab === 'people' ? 'People' : editorTab === 'chat-list' ? 'Chat list' : editorTab === 'media' ? 'Media & style' : 'Export settings'}</b><small>{editorTab === 'people' ? 'Manage participants and conversation behaviour' : editorTab === 'chat-list' ? 'Configure the WhatsApp home screen' : editorTab === 'media' ? 'Manage attachments and visual appearance' : 'Choose your export format and canvas'}</small></div><div className="editor-tab-header-actions"><Settings2 size={16}/><button type="button" className="editor-tab-close" aria-label="Close editor tab" onClick={() => setMobileEditorTabOpen(false)}><X size={18}/></button></div></div><div className="panel-content">

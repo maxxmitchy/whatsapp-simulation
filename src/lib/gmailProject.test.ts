@@ -98,3 +98,48 @@ test('supports 4:5 (1080x1350) alongside 9:16, 1:1, and 16:9 export dimensions',
   assert.deepEqual(getExportCanvasDimensions('1:1', '1080p'), { width: 1080, height: 1080 });
   assert.deepEqual(getExportCanvasDimensions('16:9', '1080p'), { width: 1920, height: 1080 });
 });
+
+test('simulates deterministic keyboard key clicks while typing and releases when idle or hidden', () => {
+  const project = createDefaultGmailProject('gm_kb_test', new Date('2026-12-09T10:00:00Z'));
+  // Inbox screen has keyboard hidden -> activeKeyboardKey must be null
+  const inboxSnap = evaluateGmailTimelineAtTime(project, 300);
+  assert.equal(inboxSnap.showKeyboard, false);
+  assert.equal(inboxSnap.activeKeyboardKey, null);
+
+  // Action 4 is reply-thread ("Hi! Please leave...") starting at 9000ms, duration 3600ms
+  const replyStartMs = 1800 + 2600 + 2600 + 2000;
+  const fullBody = project.timeline[4].bodyText ?? '';
+  assert.ok(fullBody.startsWith('Hi! '));
+
+  // Sample right after first char 'H' is typed (uppercase -> keyId 'h', shifted true, popupLabel 'H')
+  const firstCharMs = replyStartMs + Math.ceil((1.15 / fullBody.length) * 3600);
+  const sH = evaluateGmailTimelineAtTime(project, firstCharMs);
+  assert.equal(sH.showKeyboard, true);
+  assert.equal(sH.activeKeyboardKey?.keyId, 'h');
+  assert.equal(sH.activeKeyboardKey?.popupLabel, 'H');
+  assert.equal(sH.activeKeyboardKey?.shifted, true);
+
+  // Sample right after '!' (index 2, char 3 -> keyId 'symbols', popupLabel '!')
+  const bangCharMs = replyStartMs + Math.ceil((3.15 / fullBody.length) * 3600);
+  const sBang = evaluateGmailTimelineAtTime(project, bangCharMs);
+  assert.equal(sBang.activeKeyboardKey?.keyId, 'symbols');
+  assert.equal(sBang.activeKeyboardKey?.popupLabel, '!');
+  assert.equal(sBang.activeKeyboardKey?.shifted, false);
+
+  // Sample right after space ' ' (index 3, char 4 -> keyId 'space', no popupLabel)
+  const spaceCharMs = replyStartMs + Math.ceil((4.15 / fullBody.length) * 3600);
+  const sSpace = evaluateGmailTimelineAtTime(project, spaceCharMs);
+  assert.equal(sSpace.activeKeyboardKey?.keyId, 'space');
+  assert.equal(sSpace.activeKeyboardKey?.popupLabel, '');
+
+  // Sample during release phase between taps (~85% through char dwell -> null)
+  const releaseMs = replyStartMs + Math.ceil((1.88 / fullBody.length) * 3600);
+  const sRelease = evaluateGmailTimelineAtTime(project, releaseMs);
+  assert.equal(sRelease.showKeyboard, true);
+  assert.equal(sRelease.activeKeyboardKey, null);
+
+  // Sample right at the end of typing -> key is cleanly released
+  const endTypingSnap = evaluateGmailTimelineAtTime(project, replyStartMs + 3590);
+  assert.equal(endTypingSnap.activeKeyboardKey, null);
+});
+

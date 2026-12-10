@@ -163,7 +163,7 @@ export async function recordDeterministicTimelineToWebm(
   const outputCanvas = document.createElement('canvas');
   outputCanvas.width = width;
   outputCanvas.height = height;
-  const outputContext = outputCanvas.getContext('2d');
+  const outputContext = outputCanvas.getContext('2d', { alpha: false });
   if (!outputContext) {
     throw new Error('Could not create the deterministic video composition canvas.');
   }
