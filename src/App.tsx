@@ -31,11 +31,6 @@ import { getR2DownloadUrl, uploadImageToR2, uploadMediaToR2 } from './services/r
 import { WHATSAPP_DEMO_STATE } from './platforms/whatsappPlatform';
 import './studio.css';
 import './whatsappExport.css';
-// Load the WhatsApp editor's layout-critical styles with the application entry.
-// Deferring these imports until a React effect caused the editor to paint unstyled.
-import './whatsapp.css';
-import './editor-tabs.css';
-import './mobileEditor.css';
 
 type Project = ProjectRecord;
 type View = 'overview' | 'projects' | 'assets' | 'billing' | 'editor' | 'browser-editor' | 'gmail-editor';
@@ -351,6 +346,7 @@ export default function App() {
   });
   const [activeId, setActiveId] = useState('');
   const [view, setView] = useState<View>(() => readWorkspaceRoute().view);
+  const [whatsappStylesReady, setWhatsappStylesReady] = useState(false);
   const [editorTab, setEditorTab] = useState<'messages' | 'people' | 'chat-list' | 'media' | 'export'>(() => {
     const panel = new URLSearchParams(window.location.search).get('panel');
     return panel === 'people' || panel === 'chat-list' || panel === 'media' || panel === 'export' ? panel : 'messages';
@@ -542,7 +538,22 @@ export default function App() {
   useEffect(() => () => {
     if (advertAssetUrlRef.current) URL.revokeObjectURL(advertAssetUrlRef.current);
   }, []);
-  useEffect(() => { if (view === 'editor') void import('./components/WhatsAppKeyboard'); }, [view]);
+  useEffect(() => {
+    if (view !== 'editor') {
+      setWhatsappStylesReady(false);
+      return;
+    }
+    let cancelled = false;
+    void Promise.all([
+      import('./whatsapp.css'),
+      import('./editor-tabs.css'),
+      import('./mobileEditor.css'),
+      import('./components/WhatsAppKeyboard'),
+    ]).then(() => {
+      if (!cancelled) setWhatsappStylesReady(true);
+    });
+    return () => { cancelled = true; };
+  }, [view]);
   useEffect(() => {
     let cancelled = false;
     import('./lib/browserProject').then(({ BROWSER_PROJECTS_KEY, parseBrowserProjects }) => {
@@ -2909,6 +2920,14 @@ export default function App() {
         {!projectsSectionLoading && !filtered.length && <div className="empty-state"><FolderOpen size={25}/><b>No projects found</b><span>Try another search or create a new conversation.</span></div>}
           </>
         )}
+      </div> : !whatsappStylesReady ? <div className="workspace editor-workspace" role="status" aria-live="polite" aria-label="Preparing WhatsApp editor" style={{display:'grid',placeItems:'center',minHeight:'60vh',background:'#f5f7f5'}}>
+        <div style={{width:'min(320px,100%)',display:'grid',gap:12,padding:24,borderRadius:16,background:'#fff',border:'1px solid #e5ece7'}}>
+          <div style={{height:12,width:'48%',borderRadius:8,background:'#e7eee9'}}/>
+          <div style={{height:34,width:'100%',borderRadius:9,background:'#f0f4f1'}}/>
+          <div style={{height:340,width:'100%',borderRadius:18,background:'linear-gradient(90deg,#edf2ee 25%,#f7f9f7 50%,#edf2ee 75%)',backgroundSize:'200% 100%'}}/>
+          <div style={{height:10,width:'62%',borderRadius:8,background:'#e7eee9'}}/>
+          <span style={{fontSize:12,color:'#718078',textAlign:'center'}}>Preparing conversation simulator…</span>
+        </div>
       </div> : <div className="workspace editor-workspace">
         <div className="editor-head"><button className="back" onClick={() => navigate('projects')}><ArrowLeft size={15}/> Projects</button><div className="editor-title"><input aria-label="Project title" maxLength={120} value={title} onChange={event => { if (activeId) dirtyProjectIdsRef.current.add(activeId); setProjects(current => current.map(project => project.id === activeId ? touchProjectRevision({ ...project, title: event.target.value }) : project)); }}/><p>{authPending ? <span className="skeleton skeleton-inline skeleton-w-md" aria-hidden="true"/> : firebaseSession ? (syncState === 'saving' ? 'Syncing to Firebase…' : syncState === 'error' ? 'Cloud sync needs attention · Local copy retained' : !cloudReady ? 'Connecting to Firebase…' : 'Synced to Firebase') : 'Saved locally'} · Fictional conversation simulation</p></div></div>
         <nav className="editor-tabs" aria-label="Editor sections" role="tablist">
