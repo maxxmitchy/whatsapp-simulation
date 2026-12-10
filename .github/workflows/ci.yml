@@ -28,12 +28,12 @@ jobs:
       - name: Repair lockfile on the isolated deployment branch
         if: github.ref == 'refs/heads/chore/cloud-run-api-origin'
         run: |
-          if ! node -e "JSON.parse(require('node:fs').readFileSync('package-lock.json', 'utf8'))" >/dev/null 2>&1; then
-            rm -f package-lock.json
-            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-            git config user.name 'github-actions[bot]'
-            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git add package-lock.json
+          rm -f package-lock.json
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add package-lock.json
+          if ! git diff --cached --quiet; then
             git commit -m 'fix: regenerate npm lockfile on deployment branch'
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
