@@ -2240,6 +2240,15 @@ export default function App() {
         }
 
         setVisibleCount(index);
+        if (entry.imageViewerDurationMs && message.imageUrl) {
+          const imageSource = message.imageUrl.startsWith('users/') ? assetUrls[message.imageUrl] : message.imageUrl;
+          if (imageSource) {
+            setActiveImageViewer({ messageId: message.id, src: imageSource, alt: message.text.trim() || 'Shared photo' });
+            await captureAndHold(entry.imageViewerDurationMs);
+            setActiveImageViewer(null);
+            await captureAndHold(90);
+          }
+        }
         const hasReaction = Boolean(message.reaction && (message.sender !== 'A' || message.senderId));
         if (hasReaction) {
           const framePlan = buildReactionFramePlan(entry, true);
@@ -2327,6 +2336,7 @@ export default function App() {
       setSendPulse(false);
       setCallScreen(null);
       setPlaybackCallMessageId(null);
+      setActiveImageViewer(null);
       setExporting(false);
       setPlaying(false);
       setWebmBusy(false);
@@ -2441,6 +2451,15 @@ export default function App() {
 
         setVisibleCount(index);
         await addGifFrame(180);
+        if (entry.imageViewerDurationMs && message.imageUrl) {
+          const imageSource = message.imageUrl.startsWith('users/') ? assetUrls[message.imageUrl] : message.imageUrl;
+          if (imageSource) {
+            setActiveImageViewer({ messageId: message.id, src: imageSource, alt: message.text.trim() || 'Shared photo' });
+            await addGifFrame(entry.imageViewerDurationMs);
+            setActiveImageViewer(null);
+            await addGifFrame(90);
+          }
+        }
         const hasReaction = Boolean(message.reaction && (message.sender !== 'A' || message.senderId));
         if (hasReaction) {
           const framePlan = buildReactionFramePlan(entry, true);
@@ -2475,6 +2494,7 @@ export default function App() {
       setSendPulse(false);
       setCallScreen(null);
       setPlaybackCallMessageId(null);
+      setActiveImageViewer(null);
       setExporting(false);
       setGifBusy(false);
     }
