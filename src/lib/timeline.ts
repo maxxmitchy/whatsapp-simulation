@@ -13,6 +13,7 @@ export type TimelineEntry = {
   holdMs: number;
   sceneBreakAfter: boolean;
   sceneTransitionMs: number;
+  imageViewerDurationMs?: number;
   reactionPickerAtMs?: number;
   reactionSelectedAtMs?: number;
   reactionVisibleAtMs?: number;
@@ -59,6 +60,9 @@ export function buildConversationTimeline(
         };
       })() : {}),
       sceneBreakAfter: Boolean(message.sceneBreakAfter),
+      ...(message.imageUrl && message.imageViewerDurationMs !== 0 ? {
+        imageViewerDurationMs: Math.min(10_000, Math.max(0, Math.round(message.imageViewerDurationMs ?? 1_800))),
+      } : {}),
       sceneTransitionMs: Math.min(
         MAX_SCENE_TRANSITION_MS,
         Math.max(
