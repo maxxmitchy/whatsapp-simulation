@@ -33,3 +33,52 @@ html,body{max-width:100%;overflow-x:clip}.app-shell,.main-area,.workspace,.edito
 .skeleton-ledger-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-top:1px solid var(--line)}.skeleton-ledger-left{display:grid;gap:6px;flex:1}.skeleton-ledger-title{height:13px;width:36%}.skeleton-ledger-meta{height:10px;width:52%}.skeleton-ledger-amount{height:14px;width:54px}
 @media(max-width:900px){.skeleton-profile-lines,.skeleton-usage,.skeleton-count{display:none}.skeleton-profile{justify-content:center}}
 @media(max-width:650px){.sidebar.sidebar-open .skeleton-usage{display:grid}.sidebar.sidebar-open .skeleton-profile{justify-content:flex-start}.sidebar.sidebar-open .skeleton-profile-lines,.sidebar.sidebar-open .skeleton-count{display:grid}}
+/* Mobile drawer: make the signed-in account visible directly below the brand. */
+.mobile-account-profile,
+.mobile-account-skeleton { order: 5; }
+@media (max-width: 650px) {
+  .sidebar.sidebar-open > .brand { order: 0; }
+  .sidebar.sidebar-open > .mobile-account-profile,
+  .sidebar.sidebar-open > .mobile-account-skeleton {
+    order: 1;
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    flex: 0 0 auto;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 8px;
+    margin: -14px 0 0;
+    border: 1px solid #2a4a3c;
+    border-radius: 12px;
+    background: #1a382c;
+  }
+  .sidebar.sidebar-open > .mobile-account-profile > div:not(.profile-avatar) {
+    display: block;
+    min-width: 0;
+    flex: 1;
+  }
+  .sidebar.sidebar-open > .mobile-account-profile b {
+    display: block;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    font-size: 11px;
+    line-height: 1.35;
+  }
+  .sidebar.sidebar-open > .mobile-account-profile small {
+    display: block;
+    margin-top: 3px;
+    font-size: 10px;
+  }
+  .sidebar.sidebar-open > .mobile-account-profile > svg { flex: 0 0 auto; }
+  .sidebar.sidebar-open > .nav-group { order: 2; }
+  .sidebar.sidebar-open > .side-bottom { order: 3; }
+  .sidebar.sidebar-open > .side-bottom .usage { display: block; }
+  .sidebar.sidebar-open > .mobile-account-skeleton .skeleton-profile-lines {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+  }
+}
