@@ -7,6 +7,7 @@ import {
   resolveSceneCaptureViewport,
   resolveSceneDimensions,
   truncateTextToWidth,
+  waitForSceneRenderReadiness,
   type ExportSourceSnapshot,
 } from './sceneRenderContract';
 
@@ -311,4 +312,49 @@ test('normalizeExportCloneDOM mirrors inputs, materializes sticky scroll, unscal
   assert.equal(viewport.style.getPropertyValue('height'), '870px');
   assert.equal(track?.style.getPropertyValue('margin-top') || (track as unknown as { style: Record<string, string> })?.style?.marginTop, '-140px');
   assert.equal(overlay.parentElement, cloneRoot);
+});
+
+
+test('waitForSceneRenderReadiness decodes unchanged image sources only once across frames', async () => {
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  let decodeCount = 0;
+  const image = {
+    currentSrc: 'https://assets.example.test/scene-image.webp',
+    complete: true,
+    decode: async () => { decodeCount += 1; },
+    getAttribute: (name: string) => name === 'src' ? 'https://assets.example.test/scene-image.webp' : null,
+  } as unknown as HTMLImageElement;
+  const fonts = { ready: Promise.resolve() } as unknown as FontFaceSet;
+  const root = {
+    querySelectorAll: (selector: string) => selector === 'img' ? [image] : [],
+  } as unknown as HTMLElement;
+
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { requestAnimationFrame: (callback: FrameRequestCallback) => callback(0) },
+  });
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { fonts },
+  });
+
+  try {
+    await waitForSceneRenderReadiness(root);
+    await waitForSceneRenderReadiness(root);
+    assert.equal(decodeCount, 1);
+
+    Object.defineProperty(image, 'currentSrc', { configurable: true, value: 'https://assets.example.test/updated-image.webp' });
+    Object.defineProperty(image, 'getAttribute', {
+      configurable: true,
+      value: (name: string) => name === 'src' ? 'https://assets.example.test/updated-image.webp' : null,
+    });
+    await waitForSceneRenderReadiness(root);
+    assert.equal(decodeCount, 2);
+  } finally {
+    if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+    if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument);
+    else Reflect.deleteProperty(globalThis, 'document');
+  }
 });
