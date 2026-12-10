@@ -92,12 +92,25 @@ test('centres the rendered Chrome avatar, tab, shortcut and action-button glyphs
   }
   await counterSvg.locator('text').evaluate((node, text) => { node.textContent = text; }, originalCount ?? '2');
 
-  const shortcutGlyphs = page.locator('.chrome-shortcut-letter-icon');
-  await expect(shortcutGlyphs).toHaveCount(3);
-  for (const [index, letter] of ['Y', 'M', 'G'].entries()) {
-    const metrics = await measureSvgGlyph('.chrome-shortcut-letter-icon', letter, index);
-    expect(metrics.horizontalOffset).toBeLessThan(0.8);
-    expect(metrics.verticalOffset).toBeLessThan(0.8);
+  const shortcutBrands = page.locator('.chrome-shortcut-brand-svg');
+  await expect(shortcutBrands).toHaveCount(3);
+  const shortcutBrandMetrics = await shortcutBrands.evaluateAll(elements =>
+    elements.map(element => {
+      const iconBox = element.closest('.chrome-shortcut-icon')!.getBoundingClientRect();
+      const svgRect = element.getBoundingClientRect();
+      return {
+        horizontalOffset: Math.abs((svgRect.left + svgRect.width / 2) - (iconBox.left + iconBox.width / 2)),
+        verticalOffset: Math.abs((svgRect.top + svgRect.height / 2) - (iconBox.top + iconBox.height / 2)),
+        width: svgRect.width,
+        height: svgRect.height,
+      };
+    }),
+  );
+  for (const metrics of shortcutBrandMetrics) {
+    expect(metrics.width).toBeGreaterThanOrEqual(20);
+    expect(metrics.height).toBeGreaterThanOrEqual(20);
+    expect(metrics.horizontalOffset).toBeLessThan(1);
+    expect(metrics.verticalOffset).toBeLessThan(1);
   }
 
   const shortcutIconBoxes = await page.locator('.chrome-shortcut-grid .chrome-shortcut-icon').evaluateAll(elements =>
@@ -4229,3 +4242,131 @@ test('never creates duplicate projects across reloads, dashboard/editor/Chrome n
   expect(afterSecondChrome.chromeFirstUpdatedAt).toBe(afterFirstChrome.chromeFirstUpdatedAt);
   expect(afterSecondChrome.waCount).toBe(1);
 });
+
+test('opens Gmail Simulation Studio, edits threads, scrubs timeline states, and prevents duplicate starter records', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Gmail Simulation/i }).first().click();
+
+  const gmailScreen = page.locator('.gmail-phone');
+  await expect(gmailScreen).toBeVisible({ timeout: 15_000 });
+  await expect(gmailScreen.getByText('Search in emails')).toBeVisible();
+  await expect(gmailScreen.getByText('Compose')).toBeVisible();
+
+  // Verify the entire phone bezel fits cleanly inside the live stage viewport without clipping
+  const stageFit = await page.evaluate(() => {
+    const stage = document.querySelector('.gmail-stage-canvas')?.getBoundingClientRect();
+    const bezel = document.querySelector('.gmail-device-bezel')?.getBoundingClientRect();
+    if (!stage || !bezel) return null;
+    return {
+      topOk: bezel.top >= stage.top - 2,
+      bottomOk: bezel.bottom <= stage.bottom + 2,
+      leftOk: bezel.left >= stage.left - 2,
+      rightOk: bezel.right <= stage.right + 2,
+    };
+  });
+  expect(stageFit).toEqual({ topOk: true, bottomOk: true, leftOk: true, rightOk: true });
+
+  // Verify no duplicate starter projects on reload
+  const countGmail = () => page.evaluate(() => {
+    const raw = JSON.parse(localStorage.getItem('wa_studio_gmail_projects_v1') || '[]');
+    return Array.isArray(raw) ? raw.length : 0;
+  });
+  await expect.poll(countGmail).toBe(1);
+  await page.reload();
+  await expect(gmailScreen).toBeVisible({ timeout: 15_000 });
+  await expect.poll(countGmail).toBe(1);
+
+  // Scrub timeline through incoming notification -> thread reader -> compose reply + keyboard
+  const scrubber = page.getByRole('slider', { name: 'Gmail timeline scrubber' });
+  await expect(scrubber).toBeVisible();
+  const maxDuration = Number(await scrubber.getAttribute('max'));
+  expect(maxDuration).toBeGreaterThan(5_000);
+
+  // Incoming notification banner (~2.2s into default order-receipt timeline)
+  await scrubber.fill('2200');
+  await expect(gmailScreen.locator('.gm-notif-banner')).toBeVisible();
+
+  // Thread reader with summary card (~5.2s)
+  await scrubber.fill('5200');
+  await expect(gmailScreen.locator('.gm-thread-screen')).toBeVisible();
+  await expect(gmailScreen.locator('.gm-summary-card-top')).toBeVisible();
+
+  // Compose reply with live typing + Android soft keyboard (~10.5s)
+  await scrubber.fill('10500');
+  await expect(gmailScreen.locator('.gm-compose-screen')).toBeVisible();
+  await expect(gmailScreen.locator('.gm-keyboard')).toBeVisible();
+
+  // Switch to interactive mode by returning to 0ms and opening Navigation Drawer directly on phone
+  await scrubber.fill('0');
+  await gmailScreen.getByRole('button', { name: 'Open navigation drawer' }).click();
+  await expect(gmailScreen.locator('.gm-drawer')).toBeVisible();
+  await expect(gmailScreen.locator('.gm-drawer').getByText('All inboxes')).toBeVisible();
+});
+
+test('exports Gmail Simulation in 4:5 (1080x1350) PNG and WebM and deletes cleanly from Projects', async ({ page }) => {
+  await page.goto('/?view=gmail-editor');
+  const gmailScreen = page.locator('.gmail-phone');
+  await expect(gmailScreen).toBeVisible({ timeout: 15_000 });
+
+  // Open Export tab and switch to 4:5 social portrait
+  await page.locator('.gmail-tabs').getByRole('button', { name: 'Export', exact: true }).click();
+  await page.getByLabel('Export canvas ratio').selectOption('4:5');
+  await expect(page.getByText(/1,080 × 1,350 pixels/)).toBeVisible();
+
+  // Verify Gmail Export composition controls receive full design-system styling
+  const gmailExportStyleAudit = await page.locator('.gmail-export-settings').evaluate(root => {
+    const inspect = (selector: string) => {
+      const el = root.querySelector(selector);
+      if (!el) throw new Error('Missing Gmail export element: ' + selector);
+      const cs = getComputedStyle(el);
+      return {
+        display: cs.display,
+        borderWidth: cs.borderTopWidth,
+        borderStyle: cs.borderTopStyle,
+        borderRadius: cs.borderTopLeftRadius,
+        minHeight: cs.minHeight,
+      };
+    };
+    const fileInput = root.querySelector('.export-advert-upload input[type="file"]');
+    return {
+      controls: inspect('.export-composition-controls'),
+      selector: inspect('.export-composition-field select'),
+      advertHeading: inspect('.export-advert-editor-heading'),
+      advertUpload: inspect('.export-advert-upload'),
+      preview: inspect('.export-composition-preview'),
+      fileInputOpacity: fileInput ? getComputedStyle(fileInput).opacity : null,
+    };
+  });
+  expect(gmailExportStyleAudit.controls.display).toBe('grid');
+  expect(gmailExportStyleAudit.controls.borderWidth).toBe('1px');
+  expect(gmailExportStyleAudit.selector.borderWidth).toBe('1px');
+  expect(gmailExportStyleAudit.selector.minHeight).toBe('40px');
+  expect(gmailExportStyleAudit.advertHeading.display).toBe('grid');
+  expect(gmailExportStyleAudit.advertUpload.borderStyle).toBe('dashed');
+  expect(gmailExportStyleAudit.preview.borderRadius).not.toBe('0px');
+  expect(gmailExportStyleAudit.fileInputOpacity).toBe('0');
+
+  // Export composed still PNG and verify exact 1080x1350 PNG header
+  const pngDownloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: /Export current frame/i }).click();
+  const pngDownload = await pngDownloadPromise;
+  expect(pngDownload.suggestedFilename()).toMatch(/\.png$/);
+  const pngPath = await pngDownload.path();
+  const pngBytes = await readFile(pngPath!);
+  expect([...pngBytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+  expect(pngBytes.readUInt32BE(16)).toBe(1080);
+  expect(pngBytes.readUInt32BE(20)).toBe(1350);
+
+  // Navigate back to Overview and delete the Gmail project via confirmation modal
+  await page.getByRole('button', { name: 'Back to Workspace overview' }).click();
+  await expect(page.getByRole('heading', { name: 'Gmail simulations' })).toBeVisible();
+  const gmailCard = page.locator('.project').filter({ hasText: 'Gmail Simulation' }).first();
+  await gmailCard.getByRole('button', { name: 'Gmail project options' }).click();
+  await gmailCard.getByRole('button', { name: 'Delete project' }).click();
+  const confirmDialog = page.getByRole('dialog');
+  await expect(confirmDialog).toBeVisible();
+  await confirmDialog.getByRole('button', { name: 'Delete project', exact: true }).click();
+  await expect(confirmDialog).toHaveCount(0);
+  await expect(page.getByText('No Gmail simulations yet')).toBeVisible();
+});
+

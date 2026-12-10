@@ -10,8 +10,8 @@ import {
   whatsappPlatformDescriptor,
 } from './index';
 
-test('registers WhatsApp and Chrome as active studios and social platforms as planned', () => {
-  assert.deepEqual(ACTIVE_PLATFORMS.map(p => p.id), ['whatsapp', 'chrome']);
+test('registers WhatsApp, Chrome, and Gmail as active studios and social platforms as planned', () => {
+  assert.deepEqual(ACTIVE_PLATFORMS.map(p => p.id), ['whatsapp', 'chrome', 'gmail']);
   assert.deepEqual(PLANNED_PLATFORMS.map(p => p.id), ['facebook', 'snapchat', 'tiktok', 'instagram']);
 });
 
@@ -22,6 +22,9 @@ test('exposes accurate capability flags per studio', () => {
   assert.equal(platformSupportsCapability('chrome', 'dedicatedChromiumWorker'), true);
   assert.equal(platformSupportsCapability('chrome', 'multiDevice'), true);
   assert.equal(platformSupportsCapability('chrome', 'voiceNotes'), false);
+  assert.equal(platformSupportsCapability('gmail', 'mp4Export'), true);
+  assert.equal(platformSupportsCapability('gmail', 'sceneTimeline'), true);
+  assert.equal(platformSupportsCapability('gmail', 'cloudSync'), true);
   assert.equal(platformSupportsCapability('tiktok', 'pngExport'), false);
 });
 

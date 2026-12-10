@@ -320,7 +320,7 @@ export default function VoiceNoteBubble({
                 } else if (audioRef.current) audioRef.current.currentTime = Math.max(0, audioRef.current.currentTime - 5);
               }
             }}>
-            {bars.map((height, index) => <i key={index} style={{ height: `${Math.max(3, Math.min(32, height))}px`, opacity: index / bars.length <= progress ? 1 : .38 }} />)}
+            {bars.map((height, index) => <i key={index} style={{ height: `${Math.max(3, Math.min(32, height))}px`, opacity: index / bars.length <= progress ? 1 : 0.68 }} />)}
             <span className="wa-voice-progress-dot" style={{ left: `${progress * 100}%` }}/>
           </div>
           <div className="wa-voice-meta">

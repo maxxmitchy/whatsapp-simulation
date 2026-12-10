@@ -745,3 +745,227 @@
   align-items: center;
   justify-content: center;
 }
+
+/* Flagship WhatsApp visual fidelity: warm authentic wallpaper, crisp elevation,
+   descender-safe contact headers, and full-bleed dark-emerald call screen. */
+.phone {
+  border-radius: 40px;
+  overflow: hidden;
+  background: #efeae2;
+}
+.phone > .phone-top {
+  position: relative;
+  z-index: 2;
+  background: #f7f8f7;
+  color: #111b21;
+  padding: 0 18px;
+}
+.phone.in-call > .phone-top {
+  background: transparent;
+  color: #ffffff;
+}
+.phone.in-call > .phone-top .phone-time,
+.phone.in-call > .phone-top .phone-status-icons,
+.phone.in-call > .phone-top .phone-status-icons svg {
+  color: #ffffff;
+}
+.phone > .chat-head {
+  background: #ffffff;
+  border-bottom: 1px solid #e9edef;
+  min-height: 58px;
+  padding: 8px 12px 8px 8px;
+}
+.phone > .chat-head .wa-contact-copy {
+  gap: 1px;
+  overflow: visible;
+}
+.phone > .chat-head .wa-contact-copy b {
+  color: #111b21;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.38;
+  padding-bottom: 1px;
+  letter-spacing: -0.01em;
+}
+.phone > .chat-head .wa-contact-copy small {
+  color: #667781;
+  font-size: 11px;
+  line-height: 1.28;
+}
+.phone > .chat-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px 12px 14px;
+  background-color: #efeae2;
+  background-image:
+    radial-gradient(circle at 20% 24%, rgba(186, 174, 156, 0.24) 1px, transparent 1.2px),
+    radial-gradient(circle at 76% 72%, rgba(186, 174, 156, 0.22) 1px, transparent 1.2px),
+    radial-gradient(circle at 50% 48%, rgba(204, 193, 176, 0.14) 1.5px, transparent 1.7px);
+  background-size: 28px 28px;
+}
+.phone > .chat-body > .chat-date {
+  align-self: center;
+  margin: 2px auto 10px;
+  padding: 5px 12px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #54656f;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  box-shadow: 0 1px 2px rgba(17, 27, 33, 0.09);
+}
+.phone .chat-bubble {
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 8px 11px 7px;
+  border-radius: 12px;
+  color: #111b21;
+  max-width: 82%;
+  box-shadow: 0 1px 1.5px rgba(17, 27, 33, 0.12);
+}
+.phone .chat-bubble.mine {
+  align-self: flex-end;
+  background: #d9fdd3;
+  border-top-right-radius: 3px;
+}
+.phone .chat-bubble.theirs {
+  align-self: flex-start;
+  background: #ffffff;
+  border-top-left-radius: 3px;
+}
+.phone .chat-bubble-text {
+  display: inline;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.phone .chat-bubble.has-media {
+  padding: 4px 4px 7px;
+  max-width: 78%;
+}
+.phone .chat-bubble.has-media .chat-image,
+.phone .chat-bubble.has-media .chat-video {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 240px;
+  object-fit: cover;
+  border-radius: 9px;
+  margin: 0 0 4px;
+}
+.phone .chat-bubble.has-media .chat-bubble-text {
+  display: block;
+  padding: 2px 6px 0;
+}
+.phone .chat-bubble > small {
+  float: right;
+  margin: 4px 0 -2px 10px;
+  color: #667781;
+  font-size: 9.5px;
+  font-weight: 500;
+}
+.phone .chat-bubble.has-media > small {
+  margin-right: 6px;
+}
+.phone .chat-bubble.typing-indicator {
+  padding: 11px 14px;
+  min-width: 52px;
+  gap: 5px;
+}
+.phone .chat-bubble.typing-indicator i {
+  width: 6px;
+  height: 6px;
+  background: #667781;
+}
+.phone .wa-voice-waveform i {
+  background: #4b5d66;
+}
+.phone .wa-voice-note.mine .wa-voice-waveform i {
+  background: #2f6c56;
+}
+.phone > .chat-input {
+  background: #f0f2f5;
+  border-top: 1px solid #e2e6ea;
+  padding: 7px 8px 9px;
+}
+.phone > .chat-input .chat-composer-pill {
+  box-shadow: 0 1px 2px rgba(17, 27, 33, 0.08);
+}
+.phone > .chat-input .chat-composer-pill > span {
+  font-size: 13px;
+  color: #667781;
+}
+.phone > .chat-input .chat-composer-pill > span.composer-typing {
+  font-size: 13px;
+  color: #111b21;
+}
+.phone > .wa-call-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 48px 24px 36px;
+  border-radius: 0;
+  background: radial-gradient(circle at 50% 24%, #134e44 0%, #0b2c27 58%, #071d1a 100%);
+  color: #ffffff;
+}
+.phone > .wa-call-overlay .wa-call-encryption {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: rgba(233, 245, 241, 0.78);
+}
+.phone > .wa-call-overlay .wa-call-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: -18px;
+}
+.phone > .wa-call-overlay .wa-call-avatar {
+  width: 104px;
+  height: 104px;
+  border: 3px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.34);
+  font-size: 30px;
+}
+.phone > .wa-call-overlay .wa-call-hero > b {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+.phone > .wa-call-overlay .wa-call-hero > span {
+  font-size: 13px;
+  color: rgba(226, 244, 238, 0.85);
+}
+.phone > .wa-call-overlay .wa-call-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  margin-top: 0;
+  padding: 14px 24px;
+  border-radius: 32px;
+  background: rgba(255, 255, 255, 0.11);
+  backdrop-filter: blur(10px);
+}
+.phone > .wa-call-overlay .wa-call-actions button {
+  width: 50px;
+  height: 50px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+.phone > .wa-call-overlay .wa-call-actions button.active {
+  background: #ffffff;
+  color: #0b2c27;
+}
+.phone > .wa-call-overlay .wa-call-actions button.wa-call-end {
+  background: #ef4444;
+  color: #ffffff;
+}
+

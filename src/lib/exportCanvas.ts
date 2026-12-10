@@ -1,4 +1,4 @@
-export type CanvasRatio = '9:16' | '9:20' | '1:1' | '16:9';
+export type CanvasRatio = '9:16' | '9:20' | '4:5' | '1:1' | '16:9';
 export type ExportResolution = '1080p' | '1440p' | '4k';
 export type ExportSafeArea = 'none' | 'instagram-reels' | 'tiktok';
 export type ExportImageFormat = 'png' | 'jpeg';
@@ -31,6 +31,9 @@ export type FittedFrame = {
 export interface ExportCompositionSettings {
   frameMode: ExportFrameMode;
   backgroundColor: string;
+  backgroundStyle?: 'solid' | 'gradient';
+  backgroundGradientEnd?: string;
+  paddingPercent?: number;
   scalePercent: number;
   horizontalPosition: ExportHorizontalPosition;
   verticalPosition: ExportVerticalPosition;
@@ -47,7 +50,9 @@ export interface ExportCompositionSettings {
 
 export const DEFAULT_EXPORT_COMPOSITION: ExportCompositionSettings = {
   frameMode: 'device',
-  backgroundColor: '#17231d',
+  backgroundColor: '#111827',
+  backgroundStyle: 'gradient',
+  backgroundGradientEnd: '#1e293b',
   scalePercent: 100,
   horizontalPosition: 'center',
   verticalPosition: 'center',
@@ -83,6 +88,12 @@ export function getPresetExportRegions(
         advertRegion: { x: 0.04, y: 0.84, width: 0.92, height: 0.12 },
       };
     }
+    if (ratio === '4:5') {
+      return {
+        mainRegion: { x: 0.03, y: 0.03, width: 0.94, height: 0.76 },
+        advertRegion: { x: 0.04, y: 0.82, width: 0.92, height: 0.14 },
+      };
+    }
     if (ratio === '1:1') {
       return {
         mainRegion: { x: 0.03, y: 0.03, width: 0.94, height: 0.74 },
@@ -103,8 +114,8 @@ export function getPresetExportRegions(
       };
     }
     return {
-      mainRegion: { x: 0.04, y: 0.04, width: 0.92, height: ratio === '9:16' ? 0.65 : 0.61 },
-      advertRegion: { x: 0.04, y: ratio === '9:16' ? 0.74 : 0.70, width: 0.92, height: ratio === '9:16' ? 0.22 : 0.26 },
+      mainRegion: { x: 0.04, y: 0.04, width: 0.92, height: ratio === '9:16' ? 0.65 : ratio === '4:5' ? 0.63 : 0.61 },
+      advertRegion: { x: 0.04, y: ratio === '9:16' ? 0.74 : ratio === '4:5' ? 0.72 : 0.70, width: 0.92, height: ratio === '9:16' ? 0.22 : ratio === '4:5' ? 0.24 : 0.26 },
     };
   }
 
@@ -124,6 +135,7 @@ export function getExportCanvasDimensions(ratio: CanvasRatio, resolution: Export
   const shortEdge = resolution === '4k' ? 2160 : resolution === '1440p' ? 1440 : 1080;
   switch (ratio) {
     case '1:1': return { width: shortEdge, height: shortEdge };
+    case '4:5': return { width: shortEdge, height: Math.round(shortEdge * 5 / 4) };
     case '16:9': return { width: Math.round(shortEdge * 16 / 9), height: shortEdge };
     case '9:20': return { width: shortEdge, height: Math.round(shortEdge * 20 / 9) };
     case '9:16':
@@ -267,7 +279,12 @@ export function composeFrameIntoCanvas(
   const isPhoneNativeCanvas = Math.abs(canvasRatio - 9 / 20) < 0.002;
   // A phone-native canvas should use almost the full screen width. Social
   // canvases keep the larger safe margin needed for platform overlays.
-  const padding = Math.min(canvasWidth, canvasHeight) * ((isPhoneNativeCanvas ? 24 : 72) / 1080);
+  const customPadding = typeof settings.paddingPercent === 'number' && Number.isFinite(settings.paddingPercent)
+    ? Math.min(canvasWidth, canvasHeight) * (clamp(settings.paddingPercent, 0, 20) / 100)
+    : null;
+  const padding = customPadding !== null
+    ? customPadding
+    : Math.min(canvasWidth, canvasHeight) * ((isPhoneNativeCanvas ? 24 : 72) / 1080);
   const scalePercent = clamp(Number.isFinite(settings.scalePercent) ? settings.scalePercent : 100, 50, 100);
   const fitScale = Math.min(
     (canvasWidth - padding * 2) / sourceWidth,
@@ -460,7 +477,14 @@ export function drawExportComposition(
   const advertBackgroundColor = /^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i.test(settings.advertBackgroundColor)
     ? settings.advertBackgroundColor
     : '#10231d';
-  context.fillStyle = backgroundColor;
+  if (settings.backgroundStyle === 'gradient' && settings.backgroundGradientEnd && /^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i.test(settings.backgroundGradientEnd)) {
+    const gradient = context.createLinearGradient(0, 0, canvas.width, canvas.height);
+    gradient.addColorStop(0, backgroundColor);
+    gradient.addColorStop(1, settings.backgroundGradientEnd);
+    context.fillStyle = gradient;
+  } else {
+    context.fillStyle = backgroundColor;
+  }
   context.fillRect(0, 0, canvas.width, canvas.height);
 
   if (settings.layoutMode === 'single-frame') {

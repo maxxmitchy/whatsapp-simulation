@@ -56,8 +56,15 @@ export function mergeExportProjectSettings(
   patch: ExportProjectSettingsPatch,
 ): ExportProjectSettings {
   const base = current ?? DEFAULT_EXPORT_PROJECT_SETTINGS;
-  const baseComposition = base.composition.backgroundColor.toLowerCase() === '#f3f6f3'
-    ? { ...base.composition, backgroundColor: DEFAULT_EXPORT_COMPOSITION.backgroundColor }
+  const bgLower = base.composition.backgroundColor.toLowerCase();
+  const isLegacyDefaultBg = (bgLower === '#f3f6f3' || bgLower === '#17231d') && !base.composition.backgroundStyle;
+  const baseComposition = isLegacyDefaultBg
+    ? {
+        ...base.composition,
+        backgroundColor: DEFAULT_EXPORT_COMPOSITION.backgroundColor,
+        backgroundStyle: DEFAULT_EXPORT_COMPOSITION.backgroundStyle,
+        backgroundGradientEnd: DEFAULT_EXPORT_COMPOSITION.backgroundGradientEnd,
+      }
     : base.composition;
   return {
     ...base,

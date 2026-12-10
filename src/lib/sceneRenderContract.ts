@@ -311,6 +311,7 @@ export interface SvgTextMirrorMeasurement {
   text: string;
   width: number;
   height: number;
+  boxHeight?: number;
   font: string;
   fontFamily: string;
   fontSize: string;
@@ -496,6 +497,8 @@ export function collectExportSourceSnapshot(
   for (const selector of options.ellipsisSelectors ?? []) {
     sourceRoot.querySelectorAll<HTMLElement>(selector).forEach(el => {
       if (el.children.length > 0) return;
+      // Do not artificially truncate text that fits cleanly in the live browser.
+      if (el.scrollWidth > 0 && el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1) return;
       const path = getElementPath(sourceRoot, el);
       if (!path) return;
       const style = view.getComputedStyle(el);
@@ -526,19 +529,32 @@ export function collectExportSourceSnapshot(
       const font = style.font && style.font.trim().length > 0
         ? style.font
         : `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`;
+      const padLeft = Number.parseFloat(style.paddingLeft) || 0;
+      const padRight = Number.parseFloat(style.paddingRight) || 0;
+      const padTop = Number.parseFloat(style.paddingTop) || 0;
+      const padBottom = Number.parseFloat(style.paddingBottom) || 0;
+      const borderLeft = Number.parseFloat(style.borderLeftWidth) || 0;
+      const borderRight = Number.parseFloat(style.borderRightWidth) || 0;
+      const borderTop = Number.parseFloat(style.borderTopWidth) || 0;
+      const borderBottom = Number.parseFloat(style.borderBottomWidth) || 0;
+      const rect = el.getBoundingClientRect();
+      const outerWidth = el.offsetWidth || Math.ceil(rect.width);
+      const outerHeight = el.offsetHeight || Math.ceil(rect.height);
+      const innerWidth = Math.max(0, outerWidth - padLeft - padRight - borderLeft - borderRight);
+      const innerHeight = Math.max(12, outerHeight - padTop - padBottom - borderTop - borderBottom);
       const width = Math.max(
-        el.offsetWidth || Math.ceil(el.getBoundingClientRect().width),
+        innerWidth,
         Math.ceil(measureTextAdvancePx(text, font)) + 2,
       );
-      const height = Math.max(
-        18,
-        el.offsetHeight || Math.ceil(el.getBoundingClientRect().height),
-      );
+      const height = innerHeight;
+      const isFlexCentered = style.display.includes('flex') && style.justifyContent === 'center';
+      const textAlign = isFlexCentered ? 'center' : (style.textAlign || 'left');
       svgTextMirrors.push({
         path,
         text,
         width,
         height,
+        boxHeight: Math.max(height, outerHeight),
         font,
         fontFamily,
         fontSize,
@@ -546,7 +562,7 @@ export function collectExportSourceSnapshot(
         fontStyle,
         letterSpacing: style.letterSpacing || 'normal',
         color: style.color || (el.closest('.dark') ? '#e8eaed' : '#202124'),
-        textAlign: style.textAlign || 'left',
+        textAlign,
       });
     });
   }
@@ -729,12 +745,14 @@ export function normalizeExportCloneDOM({
   // of flanking Lucide icons without html2canvas FontMetrics baseline drift.
   for (const { item, cloneEl } of resolvedSvgTextMirrors) {
     if (!cloneEl.isConnected) continue;
+    const targetHeight = item.boxHeight ?? item.height;
     cloneEl.textContent = '';
+    cloneEl.style.setProperty('box-sizing', 'border-box', 'important');
     cloneEl.style.setProperty('display', 'inline-flex', 'important');
     cloneEl.style.setProperty('align-items', 'center', 'important');
     cloneEl.style.setProperty('justify-content', 'center', 'important');
-    cloneEl.style.setProperty('height', `${item.height}px`, 'important');
-    cloneEl.style.setProperty('min-height', `${item.height}px`, 'important');
+    cloneEl.style.setProperty('height', `${targetHeight}px`, 'important');
+    cloneEl.style.setProperty('min-height', `${targetHeight}px`, 'important');
     cloneEl.style.setProperty('line-height', '1', 'important');
     cloneEl.appendChild(createOpticallyCenteredSvgText(clonedDocument, item));
   }

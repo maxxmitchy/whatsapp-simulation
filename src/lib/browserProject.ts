@@ -380,13 +380,29 @@ export function createDefaultBrowserProject(
           { id: 'shortcut-maps', title: 'Maps', url: 'https://maps.google.com' },
           { id: 'shortcut-gmail', title: 'Gmail', url: 'https://mail.google.com' },
         ],
-        discover: [{
-          id: 'discover-featured',
-          publisher: 'DiscussingFilm',
-          title: 'First teaser for the next big screen adventure',
-          description: 'A featured story in your Discover feed.',
-          publishedAt: '1d',
-        }],
+        discover: [
+          {
+            id: 'discover-featured',
+            publisher: 'TechRadar',
+            title: 'Next-generation battery tech pushes flagship phones past two full days',
+            description: 'Silicon-carbon cells are entering mainstream smartphones with faster thermals and slimmer profiles.',
+            publishedAt: '2h',
+          },
+          {
+            id: 'discover-travel',
+            publisher: 'National Geographic',
+            title: 'How Seoul redesigned its riverfront transit corridors for walkable neighborhoods',
+            description: 'Urban planners highlight greenways, night buses, and high-frequency rail links across the metro area.',
+            publishedAt: '5h',
+          },
+          {
+            id: 'discover-science',
+            publisher: 'Nature Briefing',
+            title: 'Evening light habits matter more for sleep depth than bedtime alone',
+            description: 'New wearable-study findings trace melatonin timing across 18,000 participants.',
+            publishedAt: '1d',
+          },
+        ],
       },
     }],
   };

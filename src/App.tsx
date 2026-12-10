@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Archive, ArrowDown, ArrowLeft, ArrowUp, BatteryFull, Camera, Check, CheckCheck, CircleDot, Download, FileImage, Film, FolderOpen, ImagePlus, FileText, LayoutDashboard, Menu, MessageCircle, Mic, MoreHorizontal, MoreVertical, Pause, Paperclip, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Play, Plus, RotateCcw, Search, Send, Settings2, Signal, Smile, Sparkles, Trash2, Users, Video, Wifi, X } from 'lucide-react';
+import { Archive, ArrowDown, ArrowLeft, ArrowUp, BatteryFull, Camera, Check, CheckCheck, CircleDot, Download, FileImage, Film, FolderOpen, ImagePlus, FileText, LayoutDashboard, Mail, Menu, MessageCircle, Mic, MoreHorizontal, MoreVertical, Pause, Paperclip, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Play, Plus, RotateCcw, Search, Send, Settings2, Signal, Smile, Sparkles, Trash2, Users, Video, Wifi, X } from 'lucide-react';
 import { useChat } from './lib/useChat';
 const LazyBrowserStudio = lazy(() => import('./components/BrowserStudio'));
+const LazyGmailStudio = lazy(() => import('./components/GmailStudio'));
 import { extractAudioWaveform } from './lib/audioWaveform';
 import { DeviceViewportFrame } from './components/DeviceViewportFrame';
 import { DEFAULT_MOBILE_PREVIEW_SIZE, MOBILE_PREVIEW_PRESETS, getMobilePreviewPreset } from './lib/deviceProfiles';
@@ -10,6 +11,7 @@ import VoiceNoteBubble, { unlockVoiceNoteAudio } from './components/VoiceNoteBub
 const LazyVoiceRecorderControl = lazy(() => import('./components/VoiceRecorderControl'));
 import type { CallRecord, ChatState, Message, StatusUpdate } from './types';
 import type { BrowserProject } from './lib/browserProject';
+import type { GmailProject } from './lib/gmailProject';
 import { accountProjectsKey, LEGACY_PROJECTS_KEY, LOCAL_PROJECTS_KEY, mergeProjectRecords, parseProjectRecords, type ProjectRecord } from './lib/projectStorage';
 import { reconcileProjectLibrary, touchProjectRevision } from './lib/projectLifecycle';
 import { buildConversationTimeline, buildMessageAudioSchedule } from './lib/timeline';
@@ -31,9 +33,9 @@ import './studio.css';
 import './whatsappExport.css';
 
 type Project = ProjectRecord;
-type View = 'overview' | 'projects' | 'assets' | 'billing' | 'editor' | 'browser-editor';
+type View = 'overview' | 'projects' | 'assets' | 'billing' | 'editor' | 'browser-editor' | 'gmail-editor';
 
-const VALID_VIEWS: View[] = ['overview', 'projects', 'assets', 'billing', 'editor', 'browser-editor'];
+const VALID_VIEWS: View[] = ['overview', 'projects', 'assets', 'billing', 'editor', 'browser-editor', 'gmail-editor'];
 function readWorkspaceRoute(): { view: View; projectId: string } {
   if (typeof window === 'undefined') return { view: 'overview', projectId: '' };
   const params = new URLSearchParams(window.location.search);
@@ -311,6 +313,10 @@ export default function App() {
   const [browserProjects, setBrowserProjects] = useState<BrowserProject[]>([]);
   const [browserInitialProjectId, setBrowserInitialProjectId] = useState(() => readWorkspaceRoute().view === 'browser-editor' ? readWorkspaceRoute().projectId : '');
   const [browserProjectMenuId, setBrowserProjectMenuId] = useState<string | null>(null);
+  const [gmailProjects, setGmailProjects] = useState<GmailProject[]>([]);
+  const [activeGmailId, setActiveGmailId] = useState(() => readWorkspaceRoute().view === 'gmail-editor' ? readWorkspaceRoute().projectId : '');
+  const [gmailProjectMenuId, setGmailProjectMenuId] = useState<string | null>(null);
+  const gmailSaveTimerRef = useRef<number | undefined>(undefined);
   const [localWorkspaceProjects, setLocalWorkspaceProjects] = useState<Project[]>([]);
   const [storageKey, setStorageKey] = useState(LOCAL_PROJECTS_KEY);
   const [activeId, setActiveId] = useState('');
@@ -330,11 +336,13 @@ export default function App() {
     return () => mobileViewport.removeEventListener('change', loadMobileEditorStyles);
   }, []);
   const [modal, setModal] = useState<'create' | 'ai' | 'status' | null>(null);
-  const [choice, setChoice] = useState<'blank' | 'template' | 'ai' | 'import' | 'browser'>('blank');
+  const [choice, setChoice] = useState<'blank' | 'template' | 'ai' | 'import' | 'browser' | 'gmail'>('blank');
   const [templateKey, setTemplateKey] = useState(Object.keys(TEMPLATES)[0] ?? '');
   const [selectedId, setSelectedId] = useState(() => new URLSearchParams(window.location.search).get('message') || 'demo-1');
   const [search, setSearch] = useState('');
   const [projectMenuId, setProjectMenuId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ kind: 'whatsapp'; project: Project } | { kind: 'browser'; project: BrowserProject } | { kind: 'gmail'; project: GmailProject } | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [toast, setToast] = useState('');
   const [prompt, setPrompt] = useState('');
   const [playing, setPlaying] = useState(false);
@@ -392,7 +400,7 @@ export default function App() {
   const [billingOrder, setBillingOrder] = useState<BillingOrderResult | null>(null);
   const [billingCustomer, setBillingCustomer] = useState({ firstName: '', lastName: '', mobile: '' });
   useEffect(() => {
-    if (!modal && !authOpen && !activeStatusId) return;
+    if (!modal && !authOpen && !activeStatusId && !pendingDelete) return;
     const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]');
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const getFocusable = () => dialog
@@ -402,7 +410,8 @@ export default function App() {
 
     const handleDialogKeys = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        if (authOpen) setAuthOpen(false);
+        if (pendingDelete && !deleteBusy) setPendingDelete(null);
+        else if (authOpen) setAuthOpen(false);
         else if (activeStatusId) setActiveStatusId(null);
         else setModal(null);
         return;
@@ -428,7 +437,7 @@ export default function App() {
       window.removeEventListener('keydown', handleDialogKeys);
       previousFocus?.focus();
     };
-  }, [modal, authOpen, activeStatusId]);
+  }, [modal, authOpen, activeStatusId, pendingDelete, deleteBusy]);
 
   useEffect(() => {
     if (window.location.pathname === '/billing/return') {
@@ -528,6 +537,49 @@ export default function App() {
     })().catch(error => { if (!cancelled) notify(error instanceof Error ? error.message : 'Browser projects could not be loaded.'); });
     return () => { cancelled = true; };
   }, [firebaseSession, view]);
+  useEffect(() => {
+    let cancelled = false;
+    import('./lib/gmailProject').then(({ GMAIL_PROJECTS_KEY, parseGmailProjects }) => {
+      if (!cancelled) setGmailProjects(parseGmailProjects(localStorage.getItem(GMAIL_PROJECTS_KEY)));
+    });
+    return () => { cancelled = true; };
+  }, [firebaseSession]);
+  useEffect(() => {
+    if (!firebaseSession) return;
+    let cancelled = false;
+    void (async () => {
+      const [{ listCloudGmailProjects }, { GMAIL_PROJECTS_KEY, mergeGmailProjects, parseGmailProjects }] = await Promise.all([
+        import('./services/gmailFirebase'), import('./lib/gmailProject'),
+      ]);
+      const cloud = await listCloudGmailProjects(firebaseSession);
+      if (cancelled) return;
+      const local = parseGmailProjects(localStorage.getItem(GMAIL_PROJECTS_KEY));
+      const merged = mergeGmailProjects(local, cloud);
+      setGmailProjects(merged);
+      localStorage.setItem(GMAIL_PROJECTS_KEY, JSON.stringify(merged));
+    })().catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [firebaseSession]);
+  useEffect(() => {
+    if (view !== 'gmail-editor') return;
+    let cancelled = false;
+    void (async () => {
+      const { GMAIL_PROJECTS_KEY, createDefaultGmailProject, parseGmailProjects } = await import('./lib/gmailProject');
+      if (cancelled) return;
+      setGmailProjects(current => {
+        const base = current.length ? current : parseGmailProjects(localStorage.getItem(GMAIL_PROJECTS_KEY));
+        if (base.length) {
+          setActiveGmailId(prev => (prev && base.some(p => p.id === prev) ? prev : base[0].id));
+          return base;
+        }
+        const starter = createDefaultGmailProject();
+        localStorage.setItem(GMAIL_PROJECTS_KEY, JSON.stringify([starter]));
+        setActiveGmailId(starter.id);
+        return [starter];
+      });
+    })();
+    return () => { cancelled = true; };
+  }, [view]);
   const toastTimer = useRef<number | undefined>(undefined);
   const saveSequence = useRef(0);
   const dirtyProjectIdsRef = useRef(new Set<string>());
@@ -1218,20 +1270,55 @@ export default function App() {
     setBrowserProjectMenuId(null);
     navigate('browser-editor', project.id);
   };
-  const removeBrowserProject = async (project: BrowserProject) => {
-    if (!window.confirm('Delete "' + project.title + '"? This cannot be undone.')) return;
-    const [{ BROWSER_PROJECTS_KEY, parseBrowserProjects }, { deleteCloudBrowserProject }] = await Promise.all([
-      import('./lib/browserProject'), import('./services/browserFirebase'),
-    ]);
-    if (firebaseSession) {
-      try { await deleteCloudBrowserProject(firebaseSession, project.id); }
-      catch (error) { notify(error instanceof Error ? error.message : 'Could not delete the cloud browser project.'); return; }
-    }
-    const remaining = browserProjects.filter(item => item.id !== project.id);
-    setBrowserProjects(remaining);
-    localStorage.setItem(BROWSER_PROJECTS_KEY, JSON.stringify(parseBrowserProjects(localStorage.getItem(BROWSER_PROJECTS_KEY)).projects.filter(item => item.id !== project.id)));
+  const removeBrowserProject = (project: BrowserProject) => {
     setBrowserProjectMenuId(null);
-    notify('Browser project deleted');
+    setPendingDelete({ kind: 'browser', project });
+  };
+  const openGmailProject = (project: GmailProject) => {
+    setActiveGmailId(project.id);
+    setGmailProjectMenuId(null);
+    navigate('gmail-editor', project.id);
+  };
+  const createAndOpenGmailProject = async () => {
+    const { GMAIL_PROJECTS_KEY, createDefaultGmailProject } = await import('./lib/gmailProject');
+    const created = createDefaultGmailProject();
+    setGmailProjects(current => {
+      const next = [created, ...current];
+      localStorage.setItem(GMAIL_PROJECTS_KEY, JSON.stringify(next));
+      return next;
+    });
+    setActiveGmailId(created.id);
+    navigate('gmail-editor', created.id);
+    notify('Gmail simulation created');
+  };
+  const updateActiveGmailProject = (updater: (current: GmailProject) => GmailProject) => {
+    setGmailProjects(current => {
+      const targetId = activeGmailId || current[0]?.id;
+      if (!targetId) return current;
+      let updatedProject: GmailProject | null = null;
+      const next = current.map(item => {
+        if (item.id !== targetId) return item;
+        updatedProject = updater(item);
+        return updatedProject;
+      });
+      void import('./lib/gmailProject').then(({ GMAIL_PROJECTS_KEY }) => {
+        localStorage.setItem(GMAIL_PROJECTS_KEY, JSON.stringify(next));
+      });
+      if (firebaseSession && updatedProject) {
+        const snapshotToSave = updatedProject;
+        if (gmailSaveTimerRef.current) window.clearTimeout(gmailSaveTimerRef.current);
+        gmailSaveTimerRef.current = window.setTimeout(() => {
+          void import('./services/gmailFirebase').then(({ saveCloudGmailProject }) =>
+            saveCloudGmailProject(firebaseSession, snapshotToSave).catch(() => undefined),
+          );
+        }, 800);
+      }
+      return next;
+    });
+  };
+  const removeGmailProject = (project: GmailProject) => {
+    setGmailProjectMenuId(null);
+    setPendingDelete({ kind: 'gmail', project });
   };
 
   const openProject = (project: Project) => {
@@ -1270,34 +1357,91 @@ export default function App() {
     notify('Project duplicated');
   };
 
-  const removeProject = async (project: Project) => {
-    if (!window.confirm('Delete "' + project.title + '"? This cannot be undone.')) return;
-    if (firebaseSession) {
-      try {
-        await deleteCloudProject(firebaseSession, project.id);
-      } catch (error) {
-        notify(error instanceof Error ? error.message : 'Could not delete the cloud project.');
+  const removeProject = (project: Project) => {
+    setProjectMenuId(null);
+    setPendingDelete({ kind: 'whatsapp', project });
+  };
+
+  const confirmPendingDelete = async () => {
+    if (!pendingDelete || deleteBusy) return;
+    setDeleteBusy(true);
+    try {
+      if (pendingDelete.kind === 'gmail') {
+        const project = pendingDelete.project;
+        const [{ GMAIL_PROJECTS_KEY, parseGmailProjects }, { deleteCloudGmailProject }] = await Promise.all([
+          import('./lib/gmailProject'), import('./services/gmailFirebase'),
+        ]);
+        if (firebaseSession) {
+          try {
+            await deleteCloudGmailProject(firebaseSession, project.id);
+          } catch (error) {
+            notify(error instanceof Error ? error.message : 'Could not delete the cloud Gmail project.');
+            return;
+          }
+        }
+        setGmailProjects(current => current.filter(item => item.id !== project.id));
+        if (activeGmailId === project.id) setActiveGmailId('');
+        const remainingLocal = parseGmailProjects(localStorage.getItem(GMAIL_PROJECTS_KEY)).filter(item => item.id !== project.id);
+        if (remainingLocal.length) localStorage.setItem(GMAIL_PROJECTS_KEY, JSON.stringify(remainingLocal));
+        else localStorage.removeItem(GMAIL_PROJECTS_KEY);
+        setPendingDelete(null);
+        notify('Gmail simulation deleted');
         return;
       }
-    }
-    dirtyProjectIdsRef.current.delete(project.id);
-    const remaining = projects.filter(item => item.id !== project.id);
-    setProjects(remaining);
-    setProjectMenuId(null);
-    if (activeId === project.id) {
-      if (remaining[0]) openProject(remaining[0]);
-      else {
-        setActiveId('');
-        const emptyState = { ...demoState, messages: [] };
-        lastSyncedChatStateRef.current = emptyState;
-        chat.setFullState(emptyState);
-        setSelectedId('');
-        setVisibleCount(0);
-        setPlaying(false);
-        navigate('overview');
+
+      if (pendingDelete.kind === 'browser') {
+        const project = pendingDelete.project;
+        const [{ BROWSER_PROJECTS_KEY, parseBrowserProjects }, { deleteCloudBrowserProject }] = await Promise.all([
+          import('./lib/browserProject'), import('./services/browserFirebase'),
+        ]);
+        if (firebaseSession) {
+          try {
+            await deleteCloudBrowserProject(firebaseSession, project.id);
+          } catch (error) {
+            notify(error instanceof Error ? error.message : 'Could not delete the cloud browser project.');
+            return;
+          }
+        }
+        setBrowserProjects(current => current.filter(item => item.id !== project.id));
+        if (browserInitialProjectId === project.id) setBrowserInitialProjectId('');
+        const remainingLocal = parseBrowserProjects(localStorage.getItem(BROWSER_PROJECTS_KEY)).projects.filter(item => item.id !== project.id);
+        if (remainingLocal.length) localStorage.setItem(BROWSER_PROJECTS_KEY, JSON.stringify(remainingLocal));
+        else localStorage.removeItem(BROWSER_PROJECTS_KEY);
+        setPendingDelete(null);
+        notify('Browser project deleted');
+        return;
       }
+
+      const project = pendingDelete.project;
+      if (firebaseSession) {
+        try {
+          await deleteCloudProject(firebaseSession, project.id);
+        } catch (error) {
+          notify(error instanceof Error ? error.message : 'Could not delete the cloud project.');
+          return;
+        }
+      }
+      dirtyProjectIdsRef.current.delete(project.id);
+      const remaining = projects.filter(item => item.id !== project.id);
+      setProjects(remaining);
+      setPendingDelete(null);
+      if (activeId === project.id) {
+        if (remaining[0]) openProject(remaining[0]);
+        else {
+          setActiveId('');
+          const emptyState = { ...demoState, messages: [] };
+          lastSyncedChatStateRef.current = emptyState;
+          chat.setFullState(emptyState);
+          setSelectedId('');
+          setVisibleCount(0);
+          setPlaying(false);
+          navigate('overview');
+        }
+      }
+      notify('Project deleted');
+    } finally {
+      setDeleteBusy(false);
     }
-    notify('Project deleted');
   };
   const createProject = (template?: ChatState, templateName?: string) => {
     const id = uid();
@@ -2266,6 +2410,7 @@ export default function App() {
     if (choice === 'import') { setModal(null); importRef.current?.click(); }
     else if (choice === 'ai') setModal('ai');
     else if (choice === 'browser') { setModal(null); navigate('browser-editor'); }
+    else if (choice === 'gmail') { setModal(null); void createAndOpenGmailProject(); }
     else if (choice === 'template') {
       const template = TEMPLATES[templateKey];
       if (!template) { notify('Choose a starter template first.'); return; }
@@ -2470,12 +2615,13 @@ export default function App() {
       <div className="brand"><div className="brand-mark"><MessageCircle size={19}/></div><div><div className="brand-name">conversation studio</div><div className="brand-sub">CREATE · TELL · SHARE</div></div></div>
       <div className="nav-group"><div className="nav-label">Workspace</div><nav className="nav">
         <button className={view === 'overview' ? 'active' : ''} onClick={() => navigate('overview')}><LayoutDashboard size={17}/><span className="nav-text">Overview</span></button>
-        <button className={view === 'projects' ? 'active' : ''} onClick={() => navigate('projects')}><FolderOpen size={17}/><span className="nav-text">My projects</span><span className="nav-count">{projects.length + browserProjects.length}</span></button>
+        <button className={view === 'projects' ? 'active' : ''} onClick={() => navigate('projects')}><FolderOpen size={17}/><span className="nav-text">My projects</span><span className="nav-count">{projects.length + browserProjects.length + gmailProjects.length}</span></button>
         <button onClick={() => { setChoice('template'); setModal('create'); }}><Sparkles size={17}/><span className="nav-text">Templates</span></button>
       </nav></div>
       <div className="nav-group"><div className="nav-label">Studio</div><nav className="nav">
         <button className={view === 'assets' ? 'active' : ''} onClick={() => navigate('assets')}><ImagePlus size={17}/><span className="nav-text">Asset library</span><span className="nav-count">{libraryAssets.length}</span></button>
         <button className={view === 'browser-editor' ? 'active' : ''} onClick={() => navigate('browser-editor')}><Search size={17}/><span className="nav-text">Google Search</span></button>
+        <button className={view === 'gmail-editor' ? 'active' : ''} onClick={() => navigate('gmail-editor')}><Mail size={17}/><span className="nav-text">Gmail Simulation</span></button>
          <button onClick={() => { setChoice('ai'); setModal('create'); }}><Sparkles size={17}/><span className="nav-text">AI assistant</span></button>
         <button className={view === 'billing' ? 'active' : ''} onClick={() => navigate('billing')}><Settings2 size={17}/><span className="nav-text">Plans & credits</span></button>
       </nav></div>
@@ -2483,8 +2629,8 @@ export default function App() {
     </aside>
     {mobileNav && <button className="mobile-nav-backdrop" aria-label="Close navigation" onClick={() => setMobileNav(false)}/>}
     <main className="main-area">
-      <header className="topbar"><div className="topbar-left"><button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label="Toggle navigation"><Menu size={19}/></button><div className="crumb"><button className="crumb-workspace" onClick={() => navigate('overview')} aria-label="Back to Workspace overview">Workspace</button> <span>/</span> <b>{view === 'editor' ? 'Editor' : view === 'browser-editor' ? 'Google Search Studio' : view === 'projects' ? 'My projects' : view === 'assets' ? 'Asset library' : view === 'billing' ? 'Plans & credits' : 'Overview'}</b></div></div><div className="top-actions"><span className="save-state" role="status" aria-live="polite" data-cloud-ready={firebaseSession && cloudReady ? 'true' : 'false'}><span className={syncState === 'error' ? 'sync-error' : ''}/>{firebaseSession ? (syncState === 'error' ? 'Sync issue' : !cloudReady ? 'Connecting…' : syncState === 'saving' ? 'Syncing…' : 'Cloud synced') : 'Saved locally'}</span>{view !== 'browser-editor' && <button className="btn" onClick={downloadJson}><Download size={14}/> Export JSON</button>}<button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> New project</button></div></header>
-      {view === 'browser-editor' ? <Suspense fallback={<div className="workspace"><div className="empty-state">Preparing Google Search Studio…</div></div>}><LazyBrowserStudio initialProjectId={browserInitialProjectId}/></Suspense> : view !== 'editor' ? <div className="workspace">
+      <header className="topbar"><div className="topbar-left"><button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label="Toggle navigation"><Menu size={19}/></button><div className="crumb"><button className="crumb-workspace" onClick={() => navigate('overview')} aria-label="Back to Workspace overview">Workspace</button> <span>/</span> <b>{view === 'editor' ? 'Editor' : view === 'browser-editor' ? 'Google Search Studio' : view === 'gmail-editor' ? 'Gmail Simulation Studio' : view === 'projects' ? 'My projects' : view === 'assets' ? 'Asset library' : view === 'billing' ? 'Plans & credits' : 'Overview'}</b></div></div><div className="top-actions"><span className="save-state" role="status" aria-live="polite" data-cloud-ready={firebaseSession && cloudReady ? 'true' : 'false'}><span className={syncState === 'error' ? 'sync-error' : ''}/>{firebaseSession ? (syncState === 'error' ? 'Sync issue' : !cloudReady ? 'Connecting…' : syncState === 'saving' ? 'Syncing…' : 'Cloud synced') : 'Saved locally'}</span>{view !== 'browser-editor' && view !== 'gmail-editor' && <button className="btn" onClick={downloadJson}><Download size={14}/> Export JSON</button>}<button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> New project</button></div></header>
+      {view === 'browser-editor' ? <Suspense fallback={<div className="workspace"><div className="empty-state">Preparing Google Search Studio…</div></div>}><LazyBrowserStudio initialProjectId={browserInitialProjectId}/></Suspense> : view === 'gmail-editor' ? (() => { const activeGmail = gmailProjects.find(p => p.id === activeGmailId) ?? gmailProjects[0]; return activeGmail ? <Suspense fallback={<div className="workspace"><div className="empty-state">Preparing Gmail Simulation Studio…</div></div>}><LazyGmailStudio project={activeGmail} onChange={updateActiveGmailProject} session={firebaseSession} onRequireSignIn={reason => { setAuthError(reason); setAuthOpen(true); }}/></Suspense> : <div className="workspace"><div className="empty-state">Preparing Gmail Simulation Studio…</div></div>; })() : view !== 'editor' ? <div className="workspace">
         <section className="page-head"><div><div className="eyebrow">YOUR CREATIVE WORKSPACE</div><h1>{view === 'projects' ? 'Your projects' : view === 'assets' ? 'Your media library' : view === 'billing' ? 'Plans & credits' : 'Bring your conversations to life.'}</h1><p>{view === 'projects' ? 'Pick up where you left off, or start something new.' : view === 'assets' ? 'Every image attached to your conversations, collected in one place.' : view === 'billing' ? 'Manage your credit balance and choose the right plan for your next stories.' : 'A creative space for stories, scenes and conversations worth sharing.'}</p></div><div className="head-actions"><button className="btn" onClick={() => { setChoice('template'); setModal('create'); }}>Explore templates</button><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> Create project</button></div></section>
         {view === 'billing' ? (
            <section className="billing-panel">
@@ -2523,10 +2669,14 @@ export default function App() {
           <>
         {firebaseSession && <section className={`sync-overview sync-${syncProgress.phase}`} role="status" aria-live="polite"><div className="sync-overview-copy"><span className="sync-overview-icon">{syncProgress.phase === 'error' ? '!' : syncProgress.phase === 'complete' ? '✓' : '↻'}</span><div><b>{syncProgress.phase === 'error' ? 'Sync needs attention' : syncProgress.phase === 'complete' ? 'Cloud backup is up to date' : syncProgress.phase === 'reconciling' ? 'Updating your project library' : 'Checking your cloud library'}</b><span>{syncProgress.detail || 'Your local projects remain available while cloud sync runs.'}</span></div></div>{syncProgress.phase === 'reconciling' && syncProgress.total > 0 && <div className="sync-overview-progress" aria-label={`Synced ${syncProgress.completed} of ${syncProgress.total} projects`}><div><span>{syncProgress.completed} of {syncProgress.total}</span><b>{Math.round(syncProgress.completed / syncProgress.total * 100)}%</b></div><i><span style={{ width: `${Math.round(syncProgress.completed / syncProgress.total * 100)}%` }}/></i></div>}{syncProgress.phase === 'error' && <button className="btn" onClick={() => setFirebaseSession(current => current ? { ...current } : current)}>Retry sync</button>}</section>}
         <section className="stats">
-          <div className="stat"><div className="stat-top">Total projects <span className="stat-icon"><FolderOpen size={15}/></span></div><strong>{(projects.length + browserProjects.length).toString().padStart(2, '0')}</strong><small>Across both studios</small></div>
+          <div className="stat"><div className="stat-top">Total projects <span className="stat-icon"><FolderOpen size={15}/></span></div><strong>{(projects.length + browserProjects.length + gmailProjects.length).toString().padStart(2, '0')}</strong><small>Across all studios</small></div>
           <div className="stat"><div className="stat-top">Conversations <span className="stat-icon"><MessageCircle size={15}/></span></div><strong>{projects.reduce((sum, project) => sum + project.state.messages.length, 0)}</strong><small>Across all projects</small></div>
           <div className="stat"><div className="stat-top">Media assets <span className="stat-icon"><ImagePlus size={15}/></span></div><strong>{projects.reduce((sum, project) => sum + project.state.messages.filter(message => message.imageUrl || message.videoUrl || message.audioUrl || message.fileUrl).length + (project.state.config.backgroundVideo ? 1 : 0), 0)}</strong><small>Images, videos, voice notes and files</small></div>
           <div className="stat"><div className="stat-top">Exports <span className="stat-icon"><Film size={15}/></span></div><strong>—</strong><small>Ready when you are</small></div>
+        </section>
+        <section className="browser-project-library">
+          <div className="section-head"><div><h2>Gmail simulations</h2><span>{gmailProjects.length} email simulation{gmailProjects.length === 1 ? '' : 's'} · Interactive Material 3 mobile inbox &amp; MP4 export</span></div><button className="btn" onClick={() => void createAndOpenGmailProject()}>New Gmail Simulation <ArrowUp size={13}/></button></div>
+          {gmailProjects.length ? <div className="project-grid">{gmailProjects.map(project => <article className={`project ${gmailProjectMenuId === project.id ? 'project-menu-open' : ''}`} key={project.id} onClick={() => openGmailProject(project)} tabIndex={0} onKeyDown={event => { if (event.key === 'Enter') openGmailProject(project); }}><div className="project-body"><div className="project-card-top"><span className="project-platform">Gmail · Mobile</span><button className="dots" aria-label="Gmail project options" aria-expanded={gmailProjectMenuId === project.id} onClick={event => { event.stopPropagation(); setGmailProjectMenuId(current => current === project.id ? null : project.id); }}><MoreHorizontal size={17}/></button></div><div className="project-card-title">{project.title}</div>{gmailProjectMenuId === project.id && <div className="project-menu" onClick={event => event.stopPropagation()}><button onClick={() => openGmailProject(project)}>Open project</button><button className="danger" onClick={() => removeGmailProject(project)}>Delete project</button></div>}<div className="project-meta"><span>{project.threads.length} threads · {project.timeline.length} steps</span><span>Edited {dateLabel(project.updatedAt)}</span></div><div className="project-foot"><span className="pill">Gmail simulation</span><span className="people"><i><Mail size={12}/></i></span></div></div></article>)}</div> : <div className="empty-state"><Mail size={25}/><b>No Gmail simulations yet</b><span>Create an interactive mobile Gmail story with incoming email notifications, threads, replies, and MP4 export.</span><button className="btn primary" onClick={() => void createAndOpenGmailProject()}>Create Gmail simulation</button></div>}
         </section>
         <section className="browser-project-library">
           <div className="section-head"><div><h2>Google Search projects</h2><span>{browserProjects.length} browser simulation{browserProjects.length === 1 ? '' : 's'} · Separate from conversation projects</span></div><button className="btn" onClick={() => { setBrowserInitialProjectId(''); navigate('browser-editor'); }}>Open Google Search Studio <ArrowUp size={13}/></button></div>
@@ -2577,7 +2727,7 @@ export default function App() {
               {selected.sceneBreakAfter && <div className="field scene-transition-duration"><label htmlFor="scene-transition-ms">SCENE TRANSITION · {((selected.sceneTransitionMs ?? 1_100) / 1000).toFixed(1)}s</label><input id="scene-transition-ms" aria-label="Scene transition duration" type="range" min="500" max="5000" step="100" value={selected.sceneTransitionMs ?? 1_100} onChange={event => updateSelected({ sceneTransitionMs: Number(event.target.value) })}/><small>Choose the exact point where the chat list appears. Its display duration is used in preview, WebM and GIF exports.</small></div>}
             </div>}
           </div></section>
-          <section className="preview-column"><div className="phone-stage"><DeviceViewportFrame previewSize={chat.state.config.previewSize ?? DEFAULT_MOBILE_PREVIEW_SIZE} frameInset={14} fitHeight><div className={`phone platform-${chat.state.config.platform} preview-${chat.state.config.previewSize ?? DEFAULT_MOBILE_PREVIEW_SIZE}${backgroundVideoActive ? ' has-background-video' : ''}`} style={{ width: getMobilePreviewPreset(chat.state.config.previewSize).viewportWidth + 14, height: getMobilePreviewPreset(chat.state.config.previewSize).viewportHeight + 14 }} data-screen={phoneScreen} ref={phoneRef}>{backgroundVideoActive && <><video className="phone-background-video" src={backgroundVideoSource} crossOrigin="anonymous" autoPlay muted loop playsInline preload="auto" aria-hidden="true"/><div className="phone-video-scrim"/><div className="phone-reels-rail" aria-hidden="true"><span>♡<small>10K</small></span><span>◯<small>45</small></span><span>↗<small>475</small></span><span>▱<small>1,188</small></span></div><div className="phone-reels-caption"><b>@{backgroundUsername}</b><span>{backgroundCaption}</span></div></>}<div className="phone-top"><span className="phone-time">5:37</span><span className="phone-status-icons" aria-label="Mobile network, Wi-Fi and battery"><Signal size={13} strokeWidth={2.4}/><Wifi size={14} strokeWidth={2.2}/><span className="phone-battery-percent">100%</span><BatteryFull size={17} strokeWidth={2}/></span></div>{phoneNotification && chat.state.config.notificationsEnabled !== false && <div className="wa-notification-banner" role="status"><b>{phoneNotificationSender || phoneConversationName}</b><span>{phoneNotification}</span></div>}{phoneScreen === 'home' ? <><div className="wa-home-head"><b>WhatsApp</b><div><button aria-label="Open camera or photo picker" title="Camera" onClick={() => imageInputRef.current?.click()}><Camera size={23}/></button><button aria-label="More options" title="More options" onClick={() => setHomeMenuOpen(value => !value)}><MoreVertical size={23}/></button></div>{homeMenuOpen && <div className="wa-home-menu"><button onClick={() => { setShowArchivedChats(true); setHomeMenuOpen(false); }}>Archived chats</button><button onClick={() => { setPhoneSearch(''); setHomeMenuOpen(false); }}>Clear search</button></div>}</div>{phoneHomeTab === 'Chats' || phoneHomeTab === 'Communities' ? <><label className="wa-search"><Search size={22}/><input aria-label="Search chats" placeholder="Ask Meta AI or Search" value={phoneSearch} onChange={event => setPhoneSearch(event.target.value)}/></label>{phoneHomeTab === 'Chats' && <button className={'wa-archived-row' + (showArchivedChats ? ' selected' : '')} onClick={() => setShowArchivedChats(value => !value)}><Archive size={22}/><b>{showArchivedChats ? 'Back to chats' : 'Archived'}</b><span>{showArchivedChats ? <ArrowLeft size={16}/> : (chatListEntries.filter(entry => entry.archived).length + (chat.state.config.currentChatArchived ? 1 : 0) || '')}</span></button>}<div className={"wa-chat-list" + (chat.state.config.chatListScrollable === false ? " no-scroll" : "")} data-chat-count={phoneChatItems.length}>{phoneChatItems.length ? phoneChatItems.map(item => <button className={'wa-chat-row' + (item.active ? ' active' : '')} key={item.id} onClick={() => {
+          <section className="preview-column"><div className="phone-stage"><DeviceViewportFrame previewSize={chat.state.config.previewSize ?? DEFAULT_MOBILE_PREVIEW_SIZE} frameInset={14} fitHeight><div className={`phone platform-${chat.state.config.platform} preview-${chat.state.config.previewSize ?? DEFAULT_MOBILE_PREVIEW_SIZE}${backgroundVideoActive ? ' has-background-video' : ''}${callScreen ? ' in-call' : ''}`} style={{ width: getMobilePreviewPreset(chat.state.config.previewSize).viewportWidth + 14, height: getMobilePreviewPreset(chat.state.config.previewSize).viewportHeight + 14 }} data-screen={phoneScreen} ref={phoneRef}>{backgroundVideoActive && <><video className="phone-background-video" src={backgroundVideoSource} crossOrigin="anonymous" autoPlay muted loop playsInline preload="auto" aria-hidden="true"/><div className="phone-video-scrim"/><div className="phone-reels-rail" aria-hidden="true"><span>♡<small>10K</small></span><span>◯<small>45</small></span><span>↗<small>475</small></span><span>▱<small>1,188</small></span></div><div className="phone-reels-caption"><b>@{backgroundUsername}</b><span>{backgroundCaption}</span></div></>}<div className="phone-top"><span className="phone-time">5:37</span><span className="phone-status-icons" aria-label="Mobile network, Wi-Fi and battery"><Signal size={13} strokeWidth={2.4}/><Wifi size={14} strokeWidth={2.2}/><span className="phone-battery-percent">100%</span><BatteryFull size={17} strokeWidth={2}/></span></div>{phoneNotification && chat.state.config.notificationsEnabled !== false && <div className="wa-notification-banner" role="status"><b>{phoneNotificationSender || phoneConversationName}</b><span>{phoneNotification}</span></div>}{phoneScreen === 'home' ? <><div className="wa-home-head"><b>WhatsApp</b><div><button aria-label="Open camera or photo picker" title="Camera" onClick={() => imageInputRef.current?.click()}><Camera size={23}/></button><button aria-label="More options" title="More options" onClick={() => setHomeMenuOpen(value => !value)}><MoreVertical size={23}/></button></div>{homeMenuOpen && <div className="wa-home-menu"><button onClick={() => { setShowArchivedChats(true); setHomeMenuOpen(false); }}>Archived chats</button><button onClick={() => { setPhoneSearch(''); setHomeMenuOpen(false); }}>Clear search</button></div>}</div>{phoneHomeTab === 'Chats' || phoneHomeTab === 'Communities' ? <><label className="wa-search"><Search size={22}/><input aria-label="Search chats" placeholder="Ask Meta AI or Search" value={phoneSearch} onChange={event => setPhoneSearch(event.target.value)}/></label>{phoneHomeTab === 'Chats' && <button className={'wa-archived-row' + (showArchivedChats ? ' selected' : '')} onClick={() => setShowArchivedChats(value => !value)}><Archive size={22}/><b>{showArchivedChats ? 'Back to chats' : 'Archived'}</b><span>{showArchivedChats ? <ArrowLeft size={16}/> : (chatListEntries.filter(entry => entry.archived).length + (chat.state.config.currentChatArchived ? 1 : 0) || '')}</span></button>}<div className={"wa-chat-list" + (chat.state.config.chatListScrollable === false ? " no-scroll" : "")} data-chat-count={phoneChatItems.length}>{phoneChatItems.length ? phoneChatItems.map(item => <button className={'wa-chat-row' + (item.active ? ' active' : '')} key={item.id} onClick={() => {
         setPlaying(false); setShowArchivedChats(false);
         if (item.kind === 'project') { const project = projects.find(candidate => candidate.id === item.id); if (project) openProject(project); }
         else { setActivePhoneChatId(item.id); setPhoneScreen('chat'); setVisibleCount(item.kind === 'configured' ? (chatListEntries.find(entry => entry.id === item.id)?.messages?.length ?? 0) : chat.state.messages.length); }
@@ -2589,8 +2739,9 @@ export default function App() {
                 const isMine = message.sender === 'A' && !message.senderId;
                 const reactionStage = reactionPlayback?.messageId === message.id ? reactionPlayback.stage : null;
                 const showStaticReaction = Boolean(message.reaction && !gifBusy && !webmBusy && (!playing || completedReactionIds.has(message.id)));
-                return <div key={message.id} className={message.eventType === 'call' ? `wa-call-event ${isMine ? 'mine' : 'theirs'} ${(message.sender !== 'A' || Boolean(message.senderId)) && message.callOutcome === 'missed' ? 'missed' : ''}` : `chat-bubble ${isMine ? 'mine' : 'theirs'}`}>
-                  {message.eventType === 'call' ? (() => { const incoming = message.sender !== 'A' || Boolean(message.senderId); const missed = incoming && message.callOutcome === 'missed'; const duration = Math.max(0, message.callDurationSeconds ?? 0); const videoCall = message.callType === 'video'; return <><span className="wa-call-event-icon">{missed ? <PhoneMissed size={17}/> : videoCall ? <Video size={17}/> : incoming ? <PhoneIncoming size={17}/> : <PhoneOutgoing size={17}/>}</span><span className="wa-call-event-copy"><b>{missed ? 'Missed voice call' : videoCall ? 'Video call' : 'Voice call'}</b><span>{missed ? 'Tap to call back' : `${duration} secs`}</span></span><small>{message.timestamp}</small></>; })() : <>{isGroupChat && !isMine && !message.audioUrl && <b className="chat-sender-name">{senderPerson.name}</b>}{!message.audioUrl && message.text}</>}
+                const hasMedia = Boolean(message.imageUrl || message.videoUrl);
+                return <div key={message.id} className={message.eventType === 'call' ? `wa-call-event ${isMine ? 'mine' : 'theirs'} ${(message.sender !== 'A' || Boolean(message.senderId)) && message.callOutcome === 'missed' ? 'missed' : ''}` : `chat-bubble ${isMine ? 'mine' : 'theirs'}${hasMedia ? ' has-media' : message.audioUrl ? ' has-audio' : ' text-only'}`}>
+                  {message.eventType === 'call' ? (() => { const incoming = message.sender !== 'A' || Boolean(message.senderId); const missed = incoming && message.callOutcome === 'missed'; const duration = Math.max(0, message.callDurationSeconds ?? 0); const videoCall = message.callType === 'video'; return <><span className="wa-call-event-icon">{missed ? <PhoneMissed size={17}/> : videoCall ? <Video size={17}/> : incoming ? <PhoneIncoming size={17}/> : <PhoneOutgoing size={17}/>}</span><span className="wa-call-event-copy"><b>{missed ? 'Missed voice call' : videoCall ? 'Video call' : 'Voice call'}</b><span>{missed ? 'Tap to call back' : `${duration} secs`}</span></span><small>{message.timestamp}</small></>; })() : <>{isGroupChat && !isMine && !message.audioUrl && <b className="chat-sender-name">{senderPerson.name}</b>}{!message.audioUrl && message.text && <span className="chat-bubble-text">{message.text}</span>}</>}
                   {message.imageUrl && (imageSource ? <img className="chat-image" crossOrigin="anonymous" src={imageSource} alt="Shared conversation media"/> : <span className="image-loading">Loading image…</span>)}
                   {message.videoUrl && (videoSource ? <video className="chat-video" controls playsInline preload="metadata" crossOrigin="anonymous" src={videoSource}/> : <span className="image-loading">Loading video…</span>)}
                   {message.audioUrl && (audioSource ? <VoiceNoteBubble audioUrl={audioSource} duration={message.duration} sender={message.sender} person={senderPerson} timestamp={message.timestamp} isRead={message.isRead} played={message.audioPlayed} transcript={message.audioTranscript} waveform={message.audioWaveform} autoPlay={playing && activePhoneChatId === 'current' && phoneScreen === 'chat' && !sceneTransitionFor && chat.state.messages[visibleCount - 1]?.id === message.id} onAutoPlayError={() => notify('Browser blocked automatic audio. Tap the voice note to play it.')} onPlayed={() => { if (!message.audioPlayed) markPhoneVoiceNotePlayed(message.id); }}/> : <span className="image-loading">Loading voice note…</span>)}
@@ -2608,7 +2759,7 @@ export default function App() {
                   <Suspense fallback={null}><LazyReactionPlayback reaction={message.reaction} stage={reactionStage} showStatic={showStaticReaction}/></Suspense>
                   {message.eventType !== 'call' && <small>{!message.audioUrl && <>{message.duration ? message.duration + 's · ' : ''}{message.timestamp} {message.sender === 'A' ? <span className={`wa-message-status ${message.isRead ? 'read' : 'sent'}`} aria-label={message.isRead ? 'Read' : 'Sent'}>{message.isRead ? <CheckCheck size={11} strokeWidth={2.4}/> : <Check size={11} strokeWidth={2.4}/>}</span> : null}</>}</small>}
                 </div>;
-              })}{typing && (playing || exporting) && <div className="chat-bubble theirs typing-indicator" aria-label={isGroupChat ? `${typingSenderName || personB.name} is typing` : 'Contact is typing'}><i/><i/><i/></div>}{!phoneConversationMessages.length && <div className="phone-empty">This conversation is empty. Add messages in Story settings.</div>}</div><div className="chat-input"><div className="chat-composer-pill"><button className="composer-emoji" aria-label="Open emoji and sticker picker" title="Emoji and stickers" onClick={() => setEmojiMenuOpen(value => !value)}><Smile size={17}/></button><span className={outgoingDraft ? 'composer-typing' : ''}>{outgoingDraft || 'Message'}{outgoingDraft && <i className="composer-caret"/>}</span><button aria-label="Open attachments" title="Open attachments" onClick={() => setAttachmentMenuOpen(value => !value)} disabled={uploadBusy}><Paperclip size={17}/></button><button aria-label="Open camera or image picker" title="Add a photo" onClick={() => { setAttachmentMenuOpen(false); imageInputRef.current?.click(); }} disabled={uploadBusy}><Camera size={18}/></button></div>{outgoingDraft ? <button className={sendPulse ? 'composer-send send-pulse' : 'composer-send'} aria-label="Send message" title="Send message"><Send size={15}/></button> : <Suspense fallback={<button className="composer-send" aria-label="Voice note" disabled><Mic size={15}/></button>}><LazyVoiceRecorderControl disabled={uploadBusy} onSend={sendPhoneVoiceNote}/></Suspense>}</div>{emojiMenuOpen && <div className="wa-emoji-menu" role="dialog" aria-label="Emoji and sticker picker">{['😀','😂','🥰','👍','❤️','🙏','🎉','🔥'].map(emoji => <button key={emoji} onClick={() => { setOutgoingDraft(value => value + emoji); setEmojiMenuOpen(false); }}>{emoji}</button>)}</div>}{attachmentMenuOpen && <div className="wa-attachment-menu" role="dialog" aria-label="Choose an attachment"><button onClick={() => { setAttachmentMenuOpen(false); imageInputRef.current?.click(); }}><ImagePlus size={17}/><span>Photos</span></button><button onClick={() => { setAttachmentMenuOpen(false); videoInputRef.current?.click(); }}><Video size={17}/><span>Videos</span></button><button onClick={() => { setAttachmentMenuOpen(false); chooseFileAttachment(); }}><FileText size={17}/><span>Document (PDF)</span></button></div>}</>}{callScreen && <div className="wa-call-overlay" role="dialog" aria-label={callScreen === 'video' ? 'Video call simulation' : 'Voice call simulation'}><div className="wa-call-avatar" style={{background:phoneConversationIsGroup ? '#e2eee7' : personB.avatarColor,color:phoneConversationIsGroup ? '#315441' : undefined}}>{phoneConversationIsGroup ? <Users size={26}/> : initials(phoneConversationName)}</div><b>{phoneConversationName}</b><span>{phoneConversationIsGroup ? phoneConversationParticipantCount + ' participants · ' : ''}{playbackCallMessageId ? (() => { const callMessage = chat.state.messages.find(message => message.id === playbackCallMessageId); const mode = callMessage?.callDisplayMode ?? 'calling'; return mode === 'duration' ? formatCallDuration(callElapsedSeconds) : callMessage?.sender !== 'A' || callMessage?.senderId ? 'Incoming call…' : mode === 'ringing' ? 'Ringing…' : 'Calling…'; })() : callScreen === 'video' ? 'Video calling…' : 'Calling…'}</span><div className="wa-call-actions">{callScreen === 'video' && <button aria-label={callCameraEnabled ? 'Turn camera off' : 'Turn camera on'} onClick={() => setCallCameraEnabled(value => !value)}><Video size={18}/></button>}<button aria-label={callMuted ? 'Unmute microphone' : 'Mute microphone'} onClick={() => setCallMuted(value => !value)}><Mic size={18}/></button><button className="wa-call-end" aria-label="End call simulation" onClick={playbackCallMessageId ? () => { setCallScreen(null); setPlaybackCallMessageId(null); setVisibleCount(c=>c+1); } : endCall}><Phone size={18}/></button></div></div>}</div></DeviceViewportFrame></div>
+              })}{typing && (playing || exporting) && <div className="chat-bubble theirs typing-indicator" aria-label={isGroupChat ? `${typingSenderName || personB.name} is typing` : 'Contact is typing'}><i/><i/><i/></div>}{!phoneConversationMessages.length && <div className="phone-empty">This conversation is empty. Add messages in Story settings.</div>}</div><div className="chat-input"><div className="chat-composer-pill"><button className="composer-emoji" aria-label="Open emoji and sticker picker" title="Emoji and stickers" onClick={() => setEmojiMenuOpen(value => !value)}><Smile size={17}/></button><span className={outgoingDraft ? 'composer-typing' : ''}>{outgoingDraft || 'Message'}{outgoingDraft && <i className="composer-caret"/>}</span><button aria-label="Open attachments" title="Open attachments" onClick={() => setAttachmentMenuOpen(value => !value)} disabled={uploadBusy}><Paperclip size={17}/></button><button aria-label="Open camera or image picker" title="Add a photo" onClick={() => { setAttachmentMenuOpen(false); imageInputRef.current?.click(); }} disabled={uploadBusy}><Camera size={18}/></button></div>{outgoingDraft ? <button className={sendPulse ? 'composer-send send-pulse' : 'composer-send'} aria-label="Send message" title="Send message"><Send size={15}/></button> : <Suspense fallback={<button className="composer-send" aria-label="Voice note" disabled><Mic size={15}/></button>}><LazyVoiceRecorderControl disabled={uploadBusy} onSend={sendPhoneVoiceNote}/></Suspense>}</div>{emojiMenuOpen && <div className="wa-emoji-menu" role="dialog" aria-label="Emoji and sticker picker">{['😀','😂','🥰','👍','❤️','🙏','🎉','🔥'].map(emoji => <button key={emoji} onClick={() => { setOutgoingDraft(value => value + emoji); setEmojiMenuOpen(false); }}>{emoji}</button>)}</div>}{attachmentMenuOpen && <div className="wa-attachment-menu" role="dialog" aria-label="Choose an attachment"><button onClick={() => { setAttachmentMenuOpen(false); imageInputRef.current?.click(); }}><ImagePlus size={17}/><span>Photos</span></button><button onClick={() => { setAttachmentMenuOpen(false); videoInputRef.current?.click(); }}><Video size={17}/><span>Videos</span></button><button onClick={() => { setAttachmentMenuOpen(false); chooseFileAttachment(); }}><FileText size={17}/><span>Document (PDF)</span></button></div>}</>}{callScreen && <div className="wa-call-overlay" role="dialog" aria-label={callScreen === 'video' ? 'Video call simulation' : 'Voice call simulation'}><div className="wa-call-encryption">End-to-end encrypted</div><div className="wa-call-hero"><div className="wa-call-avatar" style={{background:phoneConversationIsGroup ? '#e2eee7' : personB.avatarColor,color:phoneConversationIsGroup ? '#315441' : undefined}}>{phoneConversationIsGroup ? <Users size={34}/> : initials(phoneConversationName)}</div><b>{phoneConversationName}</b><span>{phoneConversationIsGroup ? phoneConversationParticipantCount + ' participants · ' : ''}{playbackCallMessageId ? (() => { const callMessage = chat.state.messages.find(message => message.id === playbackCallMessageId); const mode = callMessage?.callDisplayMode ?? 'calling'; return mode === 'duration' ? formatCallDuration(callElapsedSeconds) : callMessage?.sender !== 'A' || callMessage?.senderId ? 'Incoming call…' : mode === 'ringing' ? 'Ringing…' : 'Calling…'; })() : callScreen === 'video' ? 'Video calling…' : 'Calling…'}</span></div><div className="wa-call-actions"><button type="button" aria-label={callCameraEnabled ? 'Turn camera off' : 'Turn camera on'} className={callScreen === 'video' && callCameraEnabled ? 'active' : ''} onClick={() => setCallCameraEnabled(value => !value)}><Video size={20}/></button><button type="button" aria-label={callMuted ? 'Unmute microphone' : 'Mute microphone'} className={callMuted ? 'active' : ''} onClick={() => setCallMuted(value => !value)}><Mic size={20}/></button><button type="button" className="wa-call-end" aria-label="End call simulation" onClick={playbackCallMessageId ? () => { setCallScreen(null); setPlaybackCallMessageId(null); setVisibleCount(c=>c+1); } : endCall}><Phone size={20}/></button></div></div>}</div></DeviceViewportFrame></div>
             <div className="preview-controls"><button onClick={() => { setPlaying(false); setCallScreen(null); setPlaybackCallMessageId(null); setCallElapsedSeconds(0); setPhoneScreen('chat'); setVisibleCount(0); setReactionPlayback(null); setCompletedReactionIds(new Set()); setCompletedSceneTransitions([]); setSceneTransitionFor(null); notify('Preview restarted'); }}><RotateCcw size={13}/> Restart</button><button className="play" onClick={() => { if (!playing) { unlockVoiceNoteAudio(); if (visibleCount >= chat.state.messages.length) { setVisibleCount(0); setReactionPlayback(null); setCompletedReactionIds(new Set()); setCompletedSceneTransitions([]); setPhoneScreen('chat'); } else setPhoneScreen('chat'); setPhoneReactionTarget(null); setPlaying(true); } else setPlaying(false); }}>{playing ? <Pause size={13}/> : <Play size={13}/>} {playing ? 'Pause' : 'Preview'}</button><button onClick={() => setSpeed(current => current === 1 ? 1.5 : current === 1.5 ? 2 : 1)}>{speed}×</button><button onClick={() => { setPlaying(false); if (phoneScreen === 'chat') { setPhoneHomeTab('Chats'); setPhoneScreen('home'); } else setPhoneScreen('chat'); }}>{phoneScreen === 'chat' ? 'Chats' : 'Open chat'}</button></div>
           </section>
           <section className="panel right-panel" hidden={editorTab === 'messages'}><div className="panel-head"><div><b>{editorTab === 'people' ? 'People' : editorTab === 'chat-list' ? 'Chat list' : editorTab === 'media' ? 'Media & style' : 'Export settings'}</b><small>{editorTab === 'people' ? 'Manage participants and conversation behaviour' : editorTab === 'chat-list' ? 'Configure the WhatsApp home screen' : editorTab === 'media' ? 'Manage attachments and visual appearance' : 'Choose your export format and canvas'}</small></div><div className="editor-tab-header-actions"><Settings2 size={16}/><button type="button" className="editor-tab-close" aria-label="Close editor tab" onClick={() => setMobileEditorTabOpen(false)}><X size={18}/></button></div></div><div className="panel-content">
@@ -2691,9 +2842,10 @@ export default function App() {
     <input ref={backgroundVideoInputRef} type="file" aria-label="Choose background video" accept="video/mp4,video/webm,video/quicktime" hidden onChange={event => { void uploadSelectedBackgroundVideo(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
     <input ref={audioInputRef} type="file" accept="audio/webm,audio/ogg,audio/mp4,audio/mpeg,audio/wav,audio/aac" hidden onChange={event => { void uploadSelectedAudio(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
     <input ref={fileInputRef} type="file" accept="application/pdf,.pdf" hidden onChange={event => { void uploadSelectedFile(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
-    {modal && createPortal(<div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setModal(null); }}><div className="modal" role="dialog" aria-modal="true" aria-labelledby={modal === 'create' ? 'create-dialog-title' : modal === 'status' ? 'status-dialog-title' : 'ai-dialog-title'}><button className="modal-close" aria-label="Close dialog" onClick={() => setModal(null)}><X size={17}/></button>{modal === 'create' ? <><div className="eyebrow">New project</div><h2 id="create-dialog-title">How do you want to begin?</h2><p>Choose a starting point. You can change every detail later.</p><div className="choice-grid">{([['blank','✳','Start from scratch','A clean canvas for your idea.'],['browser','🌐','Google Search simulation','Create an interactive Chrome browsing experience.'],['ai','✧','Generate with AI','Describe a scene and get a first draft.'],['template','▦','Choose a template','Use a story structure that works.'],['import','⇧','Import a project','Continue from a saved JSON file.']] as const).map(([value, icon, heading, description]) => <button key={value} className={`choice ${choice === value ? 'active' : ''}`} onClick={() => setChoice(value)}><span>{icon}</span><b>{heading}</b><small>{description}</small></button>)}</div>{choice === 'template' && <div className="field" style={{ marginTop: 15 }}><label htmlFor="starter-template">STARTER TEMPLATE</label><select id="starter-template" value={templateKey} onChange={event => setTemplateKey(event.target.value)}>{Object.keys(TEMPLATES).map(name => <option key={name} value={name}>{name}</option>)}</select><small style={{ display: 'block', marginTop: 6, color: 'var(--muted)' }}>Your own editable copy will be created with fresh message IDs.</small></div>}<div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" onClick={startCreate}>Continue <ArrowUp size={14}/></button></div></> : modal === 'status' ? <><div className="eyebrow">WhatsApp status</div><h2 id="status-dialog-title">Create a status update</h2><p>Write a short update and choose which participant shares it.</p><div className="field"><label htmlFor="status-sender">STATUS PARTICIPANT</label><select id="status-sender" aria-label="Status participant" value={statusSender} onChange={event => setStatusSender(event.target.value)}><option value="A">{personA.name}</option><option value="B">{personB.name}</option>{groupMembers.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></div><div className="field"><label htmlFor="status-text">STATUS TEXT</label><textarea id="status-text" rows={4} maxLength={500} value={statusDraft} onChange={event => setStatusDraft(event.target.value)} placeholder="Share a moment, thought or update…"/></div><div className="status-color-picker"><span>BACKGROUND</span>{['#075e54','#4f46e5','#b45309','#7c2d12','#1f2937'].map(color => <button key={color} type="button" aria-label={'Status background ' + color} aria-pressed={statusColor === color} style={{background:color}} onClick={() => setStatusColor(color)}/>)}</div><div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" disabled={!statusDraft.trim()} onClick={saveStatus}>Save status <Check size={14}/></button></div></> : <><div className="eyebrow">AI story assistant</div><h2 id="ai-dialog-title">What's the conversation about?</h2><p>Describe the scene, the people involved, and the feeling you want to create.</p><div className="field"><label htmlFor="ai-prompt">YOUR IDEA</label><textarea id="ai-prompt" rows={5} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Two friends discover that one of them has been accepted into their dream university..."/></div><div className="hint">{firebaseSession ? 'AI generation runs on the secure server. Your prompt is validated before a draft enters the editor.' : 'Sign in to use AI generation. Your Gemini API key stays on the server and is never sent to the browser.'}</div><div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" disabled={aiBusy || prompt.trim().length < 10} onClick={() => void generateAiDraft()}>{aiBusy ? 'Generating…' : 'Generate draft'} <Sparkles size={14}/></button></div></>}</div></div>, document.body)}
+    {modal && createPortal(<div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setModal(null); }}><div className="modal" role="dialog" aria-modal="true" aria-labelledby={modal === 'create' ? 'create-dialog-title' : modal === 'status' ? 'status-dialog-title' : 'ai-dialog-title'}><button className="modal-close" aria-label="Close dialog" onClick={() => setModal(null)}><X size={17}/></button>{modal === 'create' ? <><div className="eyebrow">New project</div><h2 id="create-dialog-title">How do you want to begin?</h2><p>Choose a starting point. You can change every detail later.</p><div className="choice-grid">{([['blank','✳','Start from scratch','A clean canvas for your idea.'],['gmail','✉','Gmail simulation','Create a realistic Material 3 mobile Gmail experience.'],['browser','🌐','Google Search simulation','Create an interactive Chrome browsing experience.'],['ai','✧','Generate with AI','Describe a scene and get a first draft.'],['template','▦','Choose a template','Use a story structure that works.'],['import','⇧','Import a project','Continue from a saved JSON file.']] as const).map(([value, icon, heading, description]) => <button key={value} className={`choice ${choice === value ? 'active' : ''}`} onClick={() => setChoice(value)}><span>{icon}</span><b>{heading}</b><small>{description}</small></button>)}</div>{choice === 'template' && <div className="field" style={{ marginTop: 15 }}><label htmlFor="starter-template">STARTER TEMPLATE</label><select id="starter-template" value={templateKey} onChange={event => setTemplateKey(event.target.value)}>{Object.keys(TEMPLATES).map(name => <option key={name} value={name}>{name}</option>)}</select><small style={{ display: 'block', marginTop: 6, color: 'var(--muted)' }}>Your own editable copy will be created with fresh message IDs.</small></div>}<div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" onClick={startCreate}>Continue <ArrowUp size={14}/></button></div></> : modal === 'status' ? <><div className="eyebrow">WhatsApp status</div><h2 id="status-dialog-title">Create a status update</h2><p>Write a short update and choose which participant shares it.</p><div className="field"><label htmlFor="status-sender">STATUS PARTICIPANT</label><select id="status-sender" aria-label="Status participant" value={statusSender} onChange={event => setStatusSender(event.target.value)}><option value="A">{personA.name}</option><option value="B">{personB.name}</option>{groupMembers.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></div><div className="field"><label htmlFor="status-text">STATUS TEXT</label><textarea id="status-text" rows={4} maxLength={500} value={statusDraft} onChange={event => setStatusDraft(event.target.value)} placeholder="Share a moment, thought or update…"/></div><div className="status-color-picker"><span>BACKGROUND</span>{['#075e54','#4f46e5','#b45309','#7c2d12','#1f2937'].map(color => <button key={color} type="button" aria-label={'Status background ' + color} aria-pressed={statusColor === color} style={{background:color}} onClick={() => setStatusColor(color)}/>)}</div><div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" disabled={!statusDraft.trim()} onClick={saveStatus}>Save status <Check size={14}/></button></div></> : <><div className="eyebrow">AI story assistant</div><h2 id="ai-dialog-title">What's the conversation about?</h2><p>Describe the scene, the people involved, and the feeling you want to create.</p><div className="field"><label htmlFor="ai-prompt">YOUR IDEA</label><textarea id="ai-prompt" rows={5} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Two friends discover that one of them has been accepted into their dream university..."/></div><div className="hint">{firebaseSession ? 'AI generation runs on the secure server. Your prompt is validated before a draft enters the editor.' : 'Sign in to use AI generation. Your Gemini API key stays on the server and is never sent to the browser.'}</div><div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" disabled={aiBusy || prompt.trim().length < 10} onClick={() => void generateAiDraft()}>{aiBusy ? 'Generating…' : 'Generate draft'} <Sparkles size={14}/></button></div></>}</div></div>, document.body)}
     {activeStatus && activeStatusPerson && <div className="wa-status-viewer" role="dialog" aria-modal="true" aria-label="Status update"><div className="wa-status-viewer-top"><span><b>{activeStatusPerson.name}</b><small>{dateLabel(activeStatus.createdAt)}</small></span><button aria-label="Close status viewer" onClick={() => setActiveStatusId(null)}><X size={18}/></button></div><div className="wa-status-viewer-card" style={{background:activeStatus.backgroundColor}}><p>{activeStatus.text}</p></div></div>}
     {authOpen && createPortal(<div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setAuthOpen(false); }}><div className="modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-dialog-title"><button className="modal-close" aria-label="Close dialog" onClick={() => setAuthOpen(false)}><X size={17}/></button><div className="eyebrow">YOUR CREATIVE WORKSPACE</div><h2 id="auth-dialog-title">{authMode === 'signin' ? 'Welcome back.' : 'Create your studio account.'}</h2><p>Sign in to sync your projects securely with Firebase.</p><form onSubmit={event => { event.preventDefault(); void submitAuth(); }}><div className="field"><label htmlFor="auth-email">EMAIL ADDRESS</label><input id="auth-email" type="email" required autoComplete="email" value={authEmail} onChange={event => setAuthEmail(event.target.value)} placeholder="you@example.com"/></div><div className="field"><label htmlFor="auth-password">PASSWORD</label><input id="auth-password" type="password" required minLength={6} autoComplete={authMode === 'signin' ? 'current-password' : 'new-password'} value={authPassword} onChange={event => setAuthPassword(event.target.value)} placeholder="At least 6 characters"/></div>{authError && <div className="auth-error">{authError}</div>}<div className="modal-actions"><button type="button" className="btn" onClick={() => setAuthOpen(false)}>Cancel</button><button type="submit" className="btn primary" disabled={authBusy}>{authBusy ? 'Please wait…' : authMode === 'signin' ? 'Sign in' : 'Create account'}</button></div></form><button className="auth-switch" onClick={() => { setAuthMode(current => current === 'signin' ? 'signup' : 'signin'); setAuthError(''); }}>{authMode === 'signin' ? 'New here? Create an account' : 'Already registered? Sign in'}</button></div></div>, document.body)}
+    {pendingDelete && createPortal(<div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !deleteBusy) setPendingDelete(null); }}><div className="modal delete-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="delete-dialog-title"><button className="modal-close" aria-label="Close dialog" disabled={deleteBusy} onClick={() => setPendingDelete(null)}><X size={17}/></button><div className="eyebrow">Delete project</div><h2 id="delete-dialog-title">Delete &ldquo;{pendingDelete.project.title}&rdquo;?</h2><p>This permanently removes the {pendingDelete.kind === 'browser' ? 'browser simulation' : pendingDelete.kind === 'gmail' ? 'Gmail simulation' : 'conversation project'} and cannot be undone.</p><div className="modal-actions"><button type="button" className="btn" disabled={deleteBusy} onClick={() => setPendingDelete(null)}>Cancel</button><button type="button" className="btn danger" disabled={deleteBusy} onClick={() => void confirmPendingDelete()}>{deleteBusy ? 'Deleting…' : 'Delete project'}</button></div></div></div>, document.body)}
     {toast && <div className="toast" role="status" aria-live="polite" aria-atomic="true"><Check size={15}/>{toast}</div>}
   </div>;
 }

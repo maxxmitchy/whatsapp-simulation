@@ -264,7 +264,9 @@ async function writeCloudProject(session: FirebaseSession, project: CloudProject
   collectAssetKeys(project.state, session.uid, assetKeys);
   collectAssetKeys(project.exportSettings, session.uid, assetKeys);
   const keys = [...assetKeys];
-  await reconcileCloudAssetReferences(session, project.id, keys, 'prepare');
+  if (keys.length > 0) {
+    await reconcileCloudAssetReferences(session, project.id, keys, 'prepare');
+  }
   const now = new Date().toISOString();
   const createdAt = project.createdAt && Number.isFinite(Date.parse(project.createdAt))
     ? project.createdAt
@@ -304,7 +306,16 @@ export function saveCloudProject(session: FirebaseSession, project: CloudProject
 }
 
 export async function deleteCloudProject(session: FirebaseSession, projectId: string): Promise<void> {
-  await firestoreFetch(session, documentsUrl(session, `/${encodeURIComponent(projectId)}`), { method: 'DELETE' });
+  try {
+    await firestoreFetch(session, documentsUrl(session, `/${encodeURIComponent(projectId)}`), { method: 'DELETE' });
+  } catch (error) {
+    if (!(error instanceof Error) || !/404|not[_ ]found/i.test(error.message)) throw error;
+  }
   // Finalize the now-unreferenced project claim only after successful deletion.
-  await reconcileCloudAssetReferences(session, projectId, [], 'finalize');
+  // Best-effort so an unconfigured/unavailable server asset registry never blocks project deletion.
+  try {
+    await reconcileCloudAssetReferences(session, projectId, [], 'finalize');
+  } catch {
+    // Project document has already been deleted in Firestore.
+  }
 }

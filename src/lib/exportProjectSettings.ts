@@ -14,6 +14,9 @@ const regionSchema = z.object({
 const exportCompositionSchema = z.object({
   frameMode: z.enum(['device', 'screen']).default(DEFAULT_EXPORT_COMPOSITION.frameMode),
   backgroundColor: z.string().regex(/^#[0-9a-f]{6}$/i).default(DEFAULT_EXPORT_COMPOSITION.backgroundColor),
+  backgroundStyle: z.enum(['solid', 'gradient']).optional(),
+  backgroundGradientEnd: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
+  paddingPercent: z.number().finite().min(0).max(20).optional(),
   scalePercent: z.number().finite().min(50).max(100).default(DEFAULT_EXPORT_COMPOSITION.scalePercent),
   horizontalPosition: z.enum(['left', 'center', 'right']).default(DEFAULT_EXPORT_COMPOSITION.horizontalPosition),
   verticalPosition: z.enum(['top', 'center', 'bottom']).default(DEFAULT_EXPORT_COMPOSITION.verticalPosition),
@@ -57,7 +60,7 @@ export const exportAdvertAssetReferenceSchema = z.object({
 
 const exportProjectSettingsObjectSchema = z.object({
   version: z.literal(1).default(1),
-  ratio: z.enum(['9:16', '9:20', '1:1', '16:9']).default('9:16'),
+  ratio: z.enum(['9:16', '9:20', '4:5', '1:1', '16:9']).default('9:16'),
   resolution: z.enum(['1080p', '1440p', '4k']).default('1080p'),
   imageFormat: z.enum(['png', 'jpeg']).default('png'),
   jpegQuality: z.number().int().min(70).max(100).default(90),

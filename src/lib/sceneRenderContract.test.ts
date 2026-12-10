@@ -312,3 +312,51 @@ test('normalizeExportCloneDOM mirrors inputs, materializes sticky scroll, unscal
   assert.equal(track?.style.getPropertyValue('margin-top') || (track as unknown as { style: Record<string, string> })?.style?.marginTop, '-140px');
   assert.equal(overlay.parentElement, cloneRoot);
 });
+
+test('normalizeExportCloneDOM preserves padded pill boxHeight for svgTextMirrors', () => {
+  const head = new MockElement('head');
+  const cloneRoot = new MockElement('div', { class: 'gmail-phone' });
+  const pill = new MockElement('span', { class: 'gm-cat-pill' });
+  pill.textContent = '18 new';
+  cloneRoot.appendChild(pill);
+
+  const mockDocument = {
+    head,
+    createElement: (tag: string) => new MockElement(tag),
+  } as unknown as Document;
+
+  normalizeExportCloneDOM({
+    sourceRoot: cloneRoot as unknown as HTMLElement,
+    cloneRoot: cloneRoot as unknown as HTMLElement,
+    clonedDocument: mockDocument,
+    sourceWidth: 412,
+    sourceHeight: 924,
+    snapshot: {
+      inputs: [],
+      scrollers: [],
+      ellipses: [],
+      svgTextMirrors: [
+        {
+          path: [0],
+          text: '18 new',
+          width: 36,
+          height: 16,
+          boxHeight: 22,
+          font: '700 11px Roboto, sans-serif',
+          fontFamily: 'Roboto, sans-serif',
+          fontSize: '11px',
+          fontWeight: '700',
+          fontStyle: 'normal',
+          letterSpacing: 'normal',
+          color: '#ffffff',
+          textAlign: 'center',
+        },
+      ],
+    },
+  });
+
+  assert.equal(pill.style.getPropertyValue('box-sizing'), 'border-box');
+  assert.equal(pill.style.getPropertyValue('height'), '22px');
+  assert.equal(pill.style.getPropertyValue('min-height'), '22px');
+  assert.equal(pill.children[0]?.textContent, '18 new');
+});

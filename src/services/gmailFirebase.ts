@@ -1,0 +1,108 @@
+import { GmailProjectSchema, type GmailProject } from '../lib/gmailProject';
+import { getFreshIdToken, type FirebaseSession } from './firebaseRest';
+
+const MAX_GMAIL_PROJECT_BYTES = 700_000;
+const saveQueues = new Map<string, Promise<void>>();
+
+function gmailDocumentsUrl(session: FirebaseSession, suffix = ''): string {
+  const runtimeConfig = typeof window !== 'undefined' ? window.__APP_CONFIG__ : undefined;
+  const projectId = runtimeConfig?.firebaseProjectId || import.meta.env.VITE_FIREBASE_PROJECT_ID;
+  const emulator = runtimeConfig?.firestoreEmulatorUrl || import.meta.env.VITE_FIRESTORE_EMULATOR_URL;
+  if (!projectId) throw new Error('Firebase project ID is not configured.');
+  const base = emulator ? emulator.replace(/\/+$/, '') : 'https://firestore.googleapis.com';
+  return `${base}/v1/projects/${projectId}/databases/(default)/documents/users/${encodeURIComponent(session.uid)}/gmailProjects${suffix}`;
+}
+
+async function gmailFirestoreFetch(session: FirebaseSession, url: string, init: RequestInit = {}) {
+  const token = await getFreshIdToken(session);
+  const response = await fetch(url, {
+    ...init,
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...init.headers },
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({})) as { error?: { message?: string } };
+    throw new Error(body.error?.message ?? `Gmail project sync failed (${response.status}).`);
+  }
+  if (response.status === 204 || init.method === 'DELETE') return null;
+  const body = await response.text();
+  return body ? JSON.parse(body) as Record<string, unknown> : null;
+}
+
+type FirestoreDocument = {
+  name: string;
+  fields?: Record<string, { stringValue?: string; timestampValue?: string; integerValue?: string }>;
+};
+
+export async function listCloudGmailProjects(session: FirebaseSession): Promise<GmailProject[]> {
+  let pageToken: string | undefined;
+  const documents: FirestoreDocument[] = [];
+  let pageCount = 0;
+  do {
+    const params = new URLSearchParams({ pageSize: '1000' });
+    if (pageToken) params.set('pageToken', pageToken);
+    const result = await gmailFirestoreFetch(session, gmailDocumentsUrl(session, '?' + params.toString())) as { documents?: FirestoreDocument[]; nextPageToken?: string } | null;
+    documents.push(...(result?.documents ?? []));
+    pageToken = result?.nextPageToken;
+    pageCount += 1;
+    if (pageToken && pageCount >= 100) throw new Error('Your Gmail library exceeds the 100,000-project retrieval safety limit.');
+  } while (pageToken);
+
+  return documents.flatMap(document => {
+    try {
+      const fields = document.fields ?? {};
+      const parsed = GmailProjectSchema.safeParse(JSON.parse(fields.payloadJson?.stringValue ?? ''));
+      if (!parsed.success) return [];
+      const id = document.name.split('/').pop();
+      if (!id || parsed.data.id !== id) return [];
+      return [{ ...parsed.data, updatedAt: fields.updatedAt?.timestampValue ?? parsed.data.updatedAt }];
+    } catch {
+      return [];
+    }
+  }).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+}
+
+async function writeCloudGmailProject(session: FirebaseSession, project: GmailProject): Promise<void> {
+  const parsed = GmailProjectSchema.safeParse(project);
+  if (!parsed.success) throw new Error('This Gmail project is invalid and cannot be synchronized.');
+  const payloadJson = JSON.stringify(parsed.data);
+  if (new Blob([payloadJson]).size > MAX_GMAIL_PROJECT_BYTES) {
+    throw new Error('This Gmail project is too large for Firestore. Reduce embedded media or use cloud media storage.');
+  }
+  const now = new Date().toISOString();
+  const body = JSON.stringify({
+    fields: {
+      ownerUid: { stringValue: session.uid },
+      title: { stringValue: parsed.data.title.slice(0, 120) },
+      schemaVersion: { integerValue: '1' },
+      projectType: { stringValue: 'gmail' },
+      payloadJson: { stringValue: payloadJson },
+      updatedAt: { timestampValue: now },
+    },
+  });
+  const documentUrl = gmailDocumentsUrl(session, '/' + encodeURIComponent(parsed.data.id));
+  try {
+    await gmailFirestoreFetch(session, documentUrl, { method: 'PATCH', body });
+  } catch (error) {
+    if (!(error instanceof Error) || !/404|not[_ ]found/i.test(error.message)) throw error;
+    await gmailFirestoreFetch(session, gmailDocumentsUrl(session, '?documentId=' + encodeURIComponent(parsed.data.id)), { method: 'POST', body });
+  }
+}
+
+export function saveCloudGmailProject(session: FirebaseSession, project: GmailProject): Promise<void> {
+  const key = session.uid + ':' + project.id;
+  const previous = saveQueues.get(key) ?? Promise.resolve();
+  const queued = previous.catch(() => undefined).then(() => writeCloudGmailProject(session, project));
+  saveQueues.set(key, queued);
+  return queued.finally(() => {
+    if (saveQueues.get(key) === queued) saveQueues.delete(key);
+  });
+}
+
+export async function deleteCloudGmailProject(session: FirebaseSession, projectId: string): Promise<void> {
+  try {
+    await gmailFirestoreFetch(session, gmailDocumentsUrl(session, '/' + encodeURIComponent(projectId)), { method: 'DELETE' });
+  } catch (error) {
+    if (error instanceof Error && /404|not[_ ]found/i.test(error.message)) return;
+    throw error;
+  }
+}

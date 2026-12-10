@@ -11,10 +11,11 @@ import type {
 import { getExportCanvasDimensions, getPresetExportRegions, getSafeAreaInsets } from '../lib/exportCanvas';
 
 const BACKGROUND_PRESETS = [
-  { label: 'Soft grey', value: '#f3f6f3' },
-  { label: 'White', value: '#ffffff' },
-  { label: 'Ink', value: '#111827' },
-  { label: 'Warm', value: '#f5efe6' },
+  { label: 'Studio slate', value: '#111827', style: 'gradient' as const, gradientEnd: '#1e293b' },
+  { label: 'Soft neutral', value: '#f3f6f3', style: 'solid' as const },
+  { label: 'Pure white', value: '#ffffff', style: 'solid' as const },
+  { label: 'Midnight ink', value: '#0b1120', style: 'solid' as const },
+  { label: 'Warm sand', value: '#f5efe6', style: 'solid' as const },
 ];
 
 type AdvertAssetPreview = {
@@ -89,7 +90,7 @@ export function ExportCompositionControls({
   };
   const dimensions = getExportCanvasDimensions(ratio, resolution);
   const safeInsets = getSafeAreaInsets(ratio, settings.safeArea);
-  const frameWidth = (ratio === '9:16' || ratio === '9:20' ? 42 : ratio === '1:1' ? 35 : 25) * settings.scalePercent / 100;
+  const frameWidth = (ratio === '9:16' || ratio === '9:20' ? 42 : ratio === '4:5' ? 38 : ratio === '1:1' ? 35 : 25) * settings.scalePercent / 100;
   const multiRegion = settings.layoutMode !== 'single-frame';
 
   const changeRatio = (nextRatio: CanvasRatio) => {
@@ -125,9 +126,10 @@ export function ExportCompositionControls({
       <span>CANVAS FORMAT</span>
       <select aria-label="Export canvas ratio" value={ratio} onChange={event => changeRatio(event.target.value as CanvasRatio)}>
         <option value="9:20">9:20 · Phone screen (full-height)</option>
-        <option value="9:16">9:16 · Reels / TikTok</option>
-        <option value="1:1">1:1 · Square</option>
-        <option value="16:9">16:9 · Landscape</option>
+        <option value="9:16">9:16 · Reels / TikTok (1080×1920)</option>
+        <option value="4:5">4:5 · Feed portrait (1080×1350)</option>
+        <option value="1:1">1:1 · Square (1080×1080)</option>
+        <option value="16:9">16:9 · Landscape (1920×1080)</option>
       </select>
     </label>
 
@@ -186,9 +188,16 @@ export function ExportCompositionControls({
 
     <label className="export-composition-field">
       <span>CAPTURE</span>
-      <select aria-label="Export capture mode" value={settings.frameMode} onChange={event => update({ frameMode: event.target.value as ExportCompositionSettings['frameMode'] })}>
+      <select aria-label="Export capture mode" value={settings.frameMode} onChange={event => {
+        const nextMode = event.target.value as ExportCompositionSettings['frameMode'];
+        if (nextMode === 'screen') {
+          update({ frameMode: nextMode, paddingPercent: 0 });
+        } else {
+          update({ frameMode: nextMode, paddingPercent: (settings.paddingPercent ?? 0) === 0 ? 5 : settings.paddingPercent });
+        }
+      }}>
         <option value="device">Full phone / browser frame</option>
-        <option value="screen">Screen only · no outer frame</option>
+        <option value="screen">Screen only · full-bleed recording</option>
       </select>
     </label>
 
@@ -196,19 +205,52 @@ export function ExportCompositionControls({
       <span>BACKGROUND</span>
       <div className="export-background-options">
         {BACKGROUND_PRESETS.map(preset => <button
-          key={preset.value}
+          key={preset.label}
           type="button"
-          className={settings.backgroundColor.toLowerCase() === preset.value ? 'active' : ''}
+          className={
+            settings.backgroundColor.toLowerCase() === preset.value &&
+            (preset.style === 'gradient' ? settings.backgroundStyle === 'gradient' : settings.backgroundStyle !== 'gradient')
+              ? 'active'
+              : ''
+          }
           aria-label={preset.label + ' background'}
           title={preset.label}
-          style={{ backgroundColor: preset.value }}
-          onClick={() => update({ backgroundColor: preset.value })}
+          style={preset.style === 'gradient' && preset.gradientEnd
+            ? { background: `linear-gradient(135deg, ${preset.value}, ${preset.gradientEnd})` }
+            : { backgroundColor: preset.value }}
+          onClick={() => update(
+            preset.style === 'gradient' && preset.gradientEnd
+              ? { backgroundColor: preset.value, backgroundStyle: 'gradient', backgroundGradientEnd: preset.gradientEnd }
+              : { backgroundColor: preset.value, backgroundStyle: 'solid' },
+          )}
         />)}
         <label className="export-custom-background">
           <input aria-label="Custom export background" type="color" value={settings.backgroundColor} onChange={event => update({ backgroundColor: event.target.value })}/>
           <span>Custom</span>
         </label>
+        <button
+          type="button"
+          className={settings.backgroundStyle === 'gradient' ? 'active' : ''}
+          aria-label="Gradient background"
+          title="Gradient background"
+          style={{ background: `linear-gradient(135deg, ${settings.backgroundColor}, ${settings.backgroundGradientEnd || '#304352'})` }}
+          onClick={() => update({
+            backgroundStyle: settings.backgroundStyle === 'gradient' ? 'solid' : 'gradient',
+            backgroundGradientEnd: settings.backgroundGradientEnd || '#304352',
+          })}
+        />
       </div>
+      {settings.backgroundStyle === 'gradient' && (
+        <label className="export-custom-background" style={{ marginTop: 6 }}>
+          <input
+            aria-label="Gradient end color"
+            type="color"
+            value={settings.backgroundGradientEnd || '#304352'}
+            onChange={event => update({ backgroundGradientEnd: event.target.value })}
+          />
+          <span>Gradient end</span>
+        </label>
+      )}
     </div>
 
     
@@ -293,6 +335,18 @@ export function ExportCompositionControls({
         <input aria-label="Export frame size" type="range" min="60" max="100" step="5" value={settings.scalePercent} onChange={event => update({ scalePercent: Number(event.target.value) })}/>
         <small>100% fits the largest size that stays fully inside the canvas.</small>
       </label>
+      <label className="export-composition-field">
+        <span>CANVAS PADDING · {settings.paddingPercent ?? 6}%</span>
+        <input
+          aria-label="Export canvas padding"
+          type="range"
+          min="0"
+          max="18"
+          step="1"
+          value={settings.paddingPercent ?? 6}
+          onChange={event => update({ paddingPercent: Number(event.target.value) })}
+        />
+      </label>
       <div className="export-composition-position">
         <label className="export-composition-field">
           <span>HORIZONTAL</span>
@@ -317,7 +371,9 @@ export function ExportCompositionControls({
       <div className="export-composition-preview-label"><span>COMPOSITION PREVIEW</span><small>{dimensions.width} × {dimensions.height}</small></div>
       <div className={multiRegion ? 'export-composition-preview multi-region' : 'export-composition-preview'} style={{
         aspectRatio: `${dimensions.width} / ${dimensions.height}`,
-        backgroundColor: settings.backgroundColor,
+        background: settings.backgroundStyle === 'gradient' && settings.backgroundGradientEnd
+          ? `linear-gradient(135deg, ${settings.backgroundColor}, ${settings.backgroundGradientEnd})`
+          : settings.backgroundColor,
         position: 'relative',
       }}>
         {multiRegion ? <>

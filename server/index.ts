@@ -4,6 +4,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { OAuth2Client } from 'google-auth-library';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { createReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { z } from 'zod';
@@ -319,6 +320,7 @@ app.post(
           res.status(200);
           res.setHeader('Content-Type', 'video/mp4');
           res.setHeader('Content-Disposition', 'attachment; filename="conversation-studio.mp4"');
+          res.setHeader('Cache-Control', 'no-store');
           const length = upstream.headers.get('content-length');
           if (length) res.setHeader('Content-Length', length);
           // Keep the single-conversion lock until the response has finished
@@ -351,14 +353,9 @@ app.post(
       res.setHeader('Content-Type', 'video/mp4');
       res.setHeader('Content-Length', String(transcoded.size));
       res.setHeader('Content-Disposition', 'attachment; filename="conversation-studio.mp4"');
-      res.download(transcoded.outputPath, 'conversation-studio.mp4', error => {
-        void transcoded?.cleanup();
-        if (error && !res.headersSent) {
-          res.status(500).json({ error: 'MP4_DOWNLOAD_FAILED', message: 'The converted video could not be downloaded.' });
-        }
-      });
+      res.setHeader('Cache-Control', 'no-store');
+      await pipeline(createReadStream(transcoded.outputPath), res);
     } catch (error) {
-      await transcoded?.cleanup();
       const code = error instanceof Error ? error.message : '';
       if (res.headersSent) {
         // A stream may fail after response headers have been sent. Destroy the
@@ -375,6 +372,9 @@ app.post(
         res.status(500).json({ error: 'MP4_CONVERSION_FAILED', message: 'The video could not be converted to MP4. WebM is still available as an alternative.' });
       }
     } finally {
+      if (transcoded) {
+        await transcoded.cleanup().catch(() => undefined);
+      }
       mp4ConversionInProgress = false;
     }
   },
@@ -490,6 +490,28 @@ app.post('/api/assets/confirm', requireFirebaseUser, async (req: AuthenticatedRe
   }
 });
 
+function isAssetRegistryIdentityUnavailable(error: unknown): boolean {
+  const status = error && typeof error === 'object' && 'status' in error
+    ? (error as { status?: unknown }).status
+    : undefined;
+  const code = error && typeof error === 'object' && 'code' in error
+    ? String((error as { code?: unknown }).code ?? '')
+    : '';
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return status === 403 ||
+    code === 'PERMISSION_DENIED' ||
+    /missing or insufficient permissions|FIREBASE_NOT_CONFIGURED|FIRESTORE_SERVICE_IDENTITY_UNAVAILABLE/i.test(message);
+}
+
+function isR2RegistryConfigured(): boolean {
+  return Boolean(
+    process.env.R2_BUCKET_NAME &&
+    process.env.R2_ACCESS_KEY_ID &&
+    process.env.R2_SECRET_ACCESS_KEY &&
+    (process.env.R2_S3_ENDPOINT || process.env.R2_ACCOUNT_ID),
+  );
+}
+
 app.post('/api/assets/reconcile', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const parsed = assetReferenceSchema.safeParse(req.body);
   const userId = req.userId;
@@ -497,6 +519,10 @@ app.post('/api/assets/reconcile', requireFirebaseUser, async (req: Authenticated
   const allowedPrefix = 'users/' + userId + '/';
   if (parsed.data.objectKeys.some(key => !key.startsWith(allowedPrefix) || key.includes('..'))) {
     res.status(400).json({ error: 'INVALID_ASSET_REFERENCES' }); return;
+  }
+  if (!isR2RegistryConfigured() && parsed.data.objectKeys.length === 0) {
+    res.status(200).json({ updated: 0, skipped: true });
+    return;
   }
   let stage = 'claim';
   try {
@@ -521,6 +547,10 @@ app.post('/api/assets/reconcile', requireFirebaseUser, async (req: Authenticated
     const updated = assets.filter(asset => asset.projectRefs.includes(parsed.data.projectId)).length;
     res.status(200).json({ updated });
   } catch (error) {
+    if (isAssetRegistryIdentityUnavailable(error)) {
+      res.status(200).json({ updated: 0, skipped: true });
+      return;
+    }
     const failure = error instanceof Error ? error.message : 'Unknown asset registry error';
     const status = error && typeof error === 'object' && 'status' in error ? (error as { status?: unknown }).status : undefined;
     console.error('Asset reference reconciliation failed', { stage, status, error: failure });
@@ -536,7 +566,11 @@ app.get('/api/assets', requireFirebaseUser, async (req: AuthenticatedRequest, re
   try {
     const assets = await listAssets(req.userId);
     res.status(200).json({ assets: assets.map(({ id, mediaType, byteSize, status, createdAt, projectRefs }) => ({ id, mediaType, byteSize, status, createdAt, projectRefs })) });
-  } catch {
+  } catch (error) {
+    if (isAssetRegistryIdentityUnavailable(error)) {
+      res.status(200).json({ assets: [] });
+      return;
+    }
     res.status(503).json({ error: 'ASSET_REGISTRY_UNAVAILABLE' });
   }
 });

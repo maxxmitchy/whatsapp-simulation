@@ -2,6 +2,16 @@ import { apiUrl } from './apiUrl';
 import { getFreshIdToken, type FirebaseSession } from './firebaseRest';
 import type { ExportVideoBitrateMbps } from '../lib/exportCanvas';
 
+export function isValidMp4Payload(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 12 &&
+    bytes[4] === 0x66 && // f
+    bytes[5] === 0x74 && // t
+    bytes[6] === 0x79 && // y
+    bytes[7] === 0x70 // p
+  );
+}
+
 export async function convertWebmToMp4(
   webm: Blob,
   session: FirebaseSession,
@@ -28,9 +38,14 @@ export async function convertWebmToMp4(
     const error = await response.json().catch(() => ({})) as { message?: string; error?: string };
     throw new Error(error.message ?? error.error ?? 'MP4 conversion failed. WebM remains available as an alternative.');
   }
-  const mp4 = await response.blob();
-  if (!mp4.size || (mp4.type && !mp4.type.includes('video/mp4'))) {
-    throw new Error('The server returned an invalid MP4 file.');
+
+  const buffer = await response.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  if (!isValidMp4Payload(bytes)) {
+    const contentType = response.headers.get('content-type') ?? 'unknown';
+    throw new Error(
+      `The server returned an invalid MP4 file (${bytes.length} bytes, type: ${contentType}). WebM remains available as an alternative.`,
+    );
   }
-  return mp4;
+  return new Blob([buffer], { type: 'video/mp4' });
 }

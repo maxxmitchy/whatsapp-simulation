@@ -97,5 +97,10 @@ export function saveCloudBrowserProject(session: FirebaseSession, project: Brows
 }
 
 export async function deleteCloudBrowserProject(session: FirebaseSession, projectId: string): Promise<void> {
-  await browserFirestoreFetch(session, browserDocumentsUrl(session, '/' + encodeURIComponent(projectId)), { method: 'DELETE' });
+  try {
+    await browserFirestoreFetch(session, browserDocumentsUrl(session, '/' + encodeURIComponent(projectId)), { method: 'DELETE' });
+  } catch (error) {
+    if (error instanceof Error && /404|not[_ ]found/i.test(error.message)) return;
+    throw error;
+  }
 }

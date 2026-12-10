@@ -1,4 +1,4 @@
-export type ActivePlatformId = 'whatsapp' | 'chrome';
+export type ActivePlatformId = 'whatsapp' | 'chrome' | 'gmail';
 export type PlannedPlatformId = 'facebook' | 'snapchat' | 'tiktok' | 'instagram';
 export type PlatformId = ActivePlatformId | PlannedPlatformId;
 
@@ -27,7 +27,7 @@ export interface PlatformStudioDescriptor<TProject = unknown> {
   category: PlatformCategory;
   status: PlatformStatus;
   description: string;
-  workspaceRouteView: 'editor' | 'browser-editor' | null;
+  workspaceRouteView: 'editor' | 'browser-editor' | 'gmail-editor' | null;
   localStorageKey: string | null;
   firestoreCollection: string | null;
   defaultTargetFps: number;

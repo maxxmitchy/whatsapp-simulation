@@ -42,9 +42,12 @@ import {
   resolveSceneDimensions,
   waitForSceneRenderReadiness,
 } from '../lib/sceneRenderContract';
+import { buildCoherentSearchResultsContent } from '../lib/browserSearchPresets';
+import { BrandShortcutIcon, ChromeMobileStatusBar, EditorialArtworkThumb } from './BrowserVisuals';
 import './browserStudio.css';
 
 const BROWSER_STICKY_HEADER_RULES = [
+  { scrollerSelector: '.chrome-screen', headerSelector: '.chrome-mobile-status-bar' },
   { scrollerSelector: '.chrome-screen', headerSelector: '.chrome-topbar' },
   { scrollerSelector: '.chrome-utility-page', headerSelector: '.chrome-utility-header' },
 ];
@@ -378,28 +381,13 @@ function newScene(type: BrowserScene['type'], title: string): BrowserScene {
     },
   };
   if (type === 'incognito') return { ...base, type, content: { type, heading: "You've gone incognito", description: 'Now you can browse privately on this device. Other people who use this device will not see your activity.', details: ['Chrome will not save your browsing history, cookies and site data, or information entered in forms.', 'Your activity might still be visible to websites you visit, your employer or school, or your internet service provider.'] } };
-  if (type === 'search-results') return { ...base, type, content: { type, query: 'magnesium glycinate', activeCategory: 'All', aiOverview: { enabled: false, answer: 'Magnesium glycinate is a form of magnesium commonly used to support magnesium intake. Individual benefits and responses vary.', expanded: false, sources: [{ name: 'Healthline', url: 'https://www.healthline.com/' }] }, results: [{ id: uid(), siteName: 'Healthline', url: 'https://www.healthline.com/nutrition/magnesium-glycinate', title: 'Magnesium Glycinate: Benefits, Side Effects, Uses, and More', snippet: 'Learn about magnesium glycinate, its potential uses, side effects and what to consider.', sponsored: false }], sections: [
-    { id: uid(), type: 'people-also-ask', enabled: true, title: 'People also ask', items: [{ question: 'What is magnesium glycinate used to treat?', answer: 'Magnesium glycinate is a magnesium supplement.' }, { question: 'What happens if you take magnesium glycinate every day?', answer: 'Follow the product label and advice from a qualified healthcare professional.' }, { question: 'What are the signs of lacking magnesium?', answer: 'Symptoms can vary and should be assessed in context.' }, { question: 'What to avoid when taking magnesium glycinate?', answer: 'Check for possible interactions and follow professional advice.' }] },
-    { id: uid(), type: 'images', enabled: true, title: 'Images', items: [
-      { title: 'NOW Foods Magnesium Glycinate', image: '', source: 'iHerb' },
-      { title: 'Magnesium Glycinate Capsules', image: '', source: 'Solgar' },
-      { title: 'High Absorption Magnesium Glycinate', image: '', source: "Nature's Bounty" },
-      { title: 'Magnesium Glycinate Benefits and Side Effects', image: '', source: 'Passion Health Primary' },
-      { title: "Nature's Field Magnesium Glycinate", image: '', source: "Nature's Field Online" },
-      { title: 'Trace Magnesium Glycinate', image: '', source: 'iHerb' },
-      { title: 'Metagenics Magnesium Glycinate', image: '', source: 'Metagenics UK' },
-      { title: 'Magnesium Glycinate Capsules', image: '', source: 'Amazon.com' },
-    ] },
-    { id: uid(), type: 'videos', enabled: true, title: 'Short videos', items: [{ title: 'What Makes Magnesium Glycinate So Well...', thumbnail: '', duration: '0:18', source: 'YouTube · A&D Med...' }, { title: 'Magnesium Glycinate: Can It Really Help You Sleep?', thumbnail: '', duration: '1:44', source: 'Facebook · DCN' }, { title: 'Magnesium and daily wellness', thumbnail: '', duration: '0:22', source: 'Instagram' }] },
-    { id: uid(), type: 'related-searches', enabled: true, title: 'People also search for', items: [{ query: 'Magnesium glycinate benefits' }, { query: 'Magnesium glycinate vs citrate' }, { query: 'Magnesium glycinate side effects' }, { query: 'Magnesium glycinate for sleep' }, { query: 'Magnesium glycinate vs bisglycinate' }, { query: 'Magnesium glycinate for women' }] },
-    { id: uid(), type: 'products', enabled: false, title: 'Sponsored Products', items: [
-      { title: "Nature's Field Magnesium Glycinate 400mg", price: '₦33,200.00', image: '', source: 'Apex Pharmalabs' },
-      { title: 'High Absorption Magnesium Glycinate 500mg', price: '₦11,500.00', image: '', source: 'Konga.com' },
-      { title: 'Magnesium Glycinate Capsules', price: '₦25,000.00', image: '', source: 'Apex Pharmalabs' },
-    ] },
-    { id: uid(), type: 'featured-snippet', enabled: false, title: 'Featured snippet', items: [{ heading: 'What is magnesium glycinate?', text: 'A form of magnesium bound to glycine.' }] },
-    { id: uid(), type: 'knowledge-panel', enabled: false, title: 'Knowledge panel', items: [{ heading: 'Magnesium glycinate', description: 'A magnesium supplement form.', image: '' }] },
-  ] } };
+  if (type === 'search-results') {
+    return {
+      ...base,
+      type,
+      content: buildCoherentSearchResultsContent('population of South Korea'),
+    };
+  }
   if (type === 'browser-menu') return { ...base, type, content: { type, items: chromeMenuItems.map(([id, label]) => ({ id, label, enabled: true, separatorAfter: ['tab-group', 'clear', 'recent', 'gemini', 'help'].includes(id) })) } };
   if (type === 'tab-overview') return { ...base, type, title: 'Tab Overview', durationMs: 4_000, content: { type } };
   if (type === 'history') return { ...base, type, content: { type, entries: [] } };
@@ -483,7 +471,9 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const [defaultBrowser, setDefaultBrowser] = useState(false);
   const [historyCleared, setHistoryCleared] = useState(false);
   const [searchDraft, setSearchDraft] = useState('');
+  const [resultsQueryDraft, setResultsQueryDraft] = useState<string | null>(null);
   const [chromeSearchOpen, setChromeSearchOpen] = useState(false);
+  useEffect(() => { setResultsQueryDraft(null); }, [activeSceneId]);
   const [openPaaKeys, setOpenPaaKeys] = useState<Set<string>>(() => new Set());
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -1740,35 +1730,12 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     const clean = query.trim();
     if (!clean) return;
     setChromeSearchOpen(false);
-    const existing = project?.scenes.find(item => item.type === 'search-results' && item.content.type === 'search-results' && item.content.query === clean);
+    setResultsQueryDraft(null);
+    const existing = project?.scenes.find(item => item.type === 'search-results' && item.content.type === 'search-results' && item.content.query.toLocaleLowerCase() === clean.toLocaleLowerCase());
     if (existing) { selectScene(existing.id); setSearchDraft(clean); return; }
 
     const next = newScene('search-results', 'Results: ' + clean);
-    if (next.content.type === 'search-results') {
-      const normalizedQuery = clean.toLocaleLowerCase();
-      next.content.query = clean;
-      next.content.aiOverview = {
-        ...next.content.aiOverview,
-        enabled: true,
-        answer: normalizedQuery === 'population of south korea'
-          ? 'South Korea has a population of roughly 51.6 million people in 2026.'
-          : 'A simulated overview for "' + clean + '". Edit this summary in the Content panel.',
-      };
-      const firstResult = next.content.results[0];
-      if (firstResult) {
-        next.content.results = [{
-          ...firstResult,
-          siteName: normalizedQuery === 'population of south korea' ? 'Worldometer' : 'Google Search',
-          url: normalizedQuery === 'population of south korea'
-            ? 'https://www.worldometers.info/world-population/south-korea-population/'
-            : 'https://www.google.com/search?q=' + encodeURIComponent(clean),
-          title: normalizedQuery === 'population of south korea' ? 'South Korea Population (2026)' : 'Search results for "' + clean + '"',
-          snippet: normalizedQuery === 'population of south korea'
-            ? 'The current population of the Republic of Korea, with estimates and demographic data.'
-            : 'An editable sample result for "' + clean + '".',
-        }, ...next.content.results.slice(1)];
-      }
-    }
+    next.content = buildCoherentSearchResultsContent(clean);
     navigateActiveTab(next);
     setSearchDraft(clean);
     setTab('content');
@@ -2209,8 +2176,12 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         exportSettings.composition,
       ));
       const { default: html2canvas } = await import('html2canvas');
-      const captureSceneCanvas = async (): Promise<HTMLCanvasElement> => {
-        await waitForSceneRenderReadiness(target, { fontTimeoutMs: 500, imageTimeoutMs: 1_500 });
+      let lastReadySceneIndex = -1;
+      const captureSceneCanvas = async (sceneIndex: number): Promise<HTMLCanvasElement> => {
+        if (sceneIndex !== lastReadySceneIndex) {
+          await waitForSceneRenderReadiness(target, { fontTimeoutMs: 400, imageTimeoutMs: 1_200 });
+          lastReadySceneIndex = sceneIndex;
+        }
         const exportSnapshot = collectExportSourceSnapshot(target, {
           stickyHeaderRules: BROWSER_STICKY_HEADER_RULES,
           ellipsisSelectors: BROWSER_ELLIPSIS_SELECTORS,
@@ -2277,7 +2248,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       // Phase 1: Deduplicate consecutive identical timestamps across static
       // holds while capturing every scene boundary, typed autocomplete step,
       // timed scroll step, and action change offline before MediaRecorder starts.
-      const frameTimestamps = getBrowserVideoFrameTimestamps(orderedScenes);
+      const captureSampleFps = 12;
+      const frameTimestamps = getBrowserVideoFrameTimestamps(orderedScenes, captureSampleFps);
       const getTimelineVisualKey = (elapsedMs: number): string => {
         const frame = getBrowserVideoSceneFrameAtTime(orderedScenes, elapsedMs);
         const renderScene = frame.scene;
@@ -2297,7 +2269,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         const scrollBehavior = getSceneScrollBehavior(displayedScene);
         if (scrollBehavior.enabled && supportsTimedScrolling(displayedScene.type)) {
           const scrollDuration = Math.max(1, Math.min(scrollBehavior.durationMs, displayedScene.durationMs));
-          const quantized = Math.round(Math.min(1, Math.max(0, displayedElapsedMs / scrollDuration)) * 60);
+          const scrollSteps = Math.min(18, Math.max(8, Math.round(scrollDuration / 550)));
+          const quantized = Math.round(Math.min(1, Math.max(0, displayedElapsedMs / scrollDuration)) * scrollSteps);
           parts.push(`tscroll:${quantized}`);
         }
         for (const action of orderedActionsByScene.get(renderScene.id) ?? []) {
@@ -2306,7 +2279,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
             parts.push(`a:${action.id}:0`);
           } else if (action.durationMs && action.durationMs > 0) {
             const actionProgress = Math.min(1, Math.max(0, (frame.sceneElapsedMs - action.atMs) / action.durationMs));
-            parts.push(`a:${action.id}:${Math.round(actionProgress * 60)}`);
+            parts.push(`a:${action.id}:${Math.round(actionProgress * 18)}`);
           } else {
             parts.push(`a:${action.id}:1`);
           }
@@ -2326,7 +2299,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       for (let windowIndex = 0; windowIndex < captureWindows.length && !cancelVideoExportRef.current; windowIndex += 1) {
         const win = captureWindows[windowIndex];
         const currentSceneIndex = await renderLocalExportFrame(win.timestampMs);
-        const capturedCanvas = await captureSceneCanvas();
+        const capturedCanvas = await captureSceneCanvas(currentSceneIndex);
         segments.push({
           sourceFrame: capturedCanvas,
           durationMs: win.durationMs,
@@ -2344,16 +2317,17 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       }
 
       if (includeLocalMp4Audio) await localAudioContextReady;
-      setVideoExportStatus('Encoding deterministic ' + BROWSER_VIDEO_CAPTURE_FPS + ' FPS video…');
+      const encodeFps = Math.max(30, BROWSER_VIDEO_CAPTURE_FPS);
+      setVideoExportStatus('Encoding deterministic ' + encodeFps + ' FPS video…');
 
       // Phase 2: Play back the pre-captured segments at exact authored duration
-      // and steady 15 FPS using fast drawImage compositing (zero html2canvas
+      // and steady 30 FPS using fast drawImage compositing (zero html2canvas
       // stalls during MediaRecorder encoding).
       const recorded = await recordDeterministicTimelineToWebm({
         segments,
         width: dimensions.width,
         height: dimensions.height,
-        fps: BROWSER_VIDEO_CAPTURE_FPS,
+        fps: encodeFps,
         mimeType,
         videoBitsPerSecond: exportSettings.videoBitrateMbps * 1_000_000,
         audioContext,
@@ -3087,6 +3061,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 previewDragRef.current = null;
                 previewScrollContainerRef.current?.classList.remove('is-dragging');
               }}>
+              {project.config.device === 'mobile' && <ChromeMobileStatusBar dark={project.config.theme === 'dark'} />}
               <div className="chrome-topbar">
                 <button aria-label="Home" onClick={() => { const home = project.scenes.find(item => item.type === 'new-tab'); if (home) showSceneInPreview(home.id); }}><Home size={20}/></button>
                 {previewScene.type === 'website' && previewContent?.type === 'website' ? <>
@@ -3202,8 +3177,8 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 <GoogleWordmark/>
                 <form className="chrome-search-pill" onSubmit={event => { event.preventDefault(); submitSearch(searchDraft); }}><button type="button" className="chrome-search-icon" aria-label="Open search" onClick={openSearchEntry}><Search size={20}/></button><input aria-label="Search Google or type URL" placeholder="Search Google or type URL" value={searchDraft} onClick={openSearchEntry} readOnly onChange={event => setSearchDraft(event.target.value)}/><button type="button" className="chrome-lens-button" aria-label="Search with Lens" onClick={() => setToast('Google Lens is simulated in this preview.')}><Camera size={19}/></button></form>
                 <div className="chrome-mode-pills"><button type="button" onClick={() => addScene('search-home')}><span className="chrome-mode-action-icon"><Sparkles size={18}/></span><span className="chrome-mode-action-label">AI Mode</span></button><button type="button" onClick={() => addScene('incognito')}><span className="chrome-mode-action-icon"><svg className="chrome-incognito-action-icon" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><circle cx="9" cy="9" r="6.4" fill="none" stroke="currentColor" strokeWidth="1.8"/><circle cx="9" cy="9" r="2.1" fill="currentColor"/></svg></span><span className="chrome-mode-action-label">Incognito</span></button></div>
-                <div className="chrome-shortcut-grid">{(previewContent?.type === 'new-tab' ? previewContent.shortcuts : []).map(shortcut => <button key={shortcut.id} onClick={() => openShortcut(shortcut)}><span className="chrome-shortcut-icon">{shortcut.icon ? <img src={resolveImageSource(shortcut.icon)} alt=""/> : <svg className="chrome-shortcut-letter-icon" viewBox="0 0 44 44" aria-hidden="true" focusable="false"><text x="22" y="22" textAnchor="middle" dominantBaseline="central">{shortcut.title.slice(0,1).toUpperCase()}</text></svg>}</span><small>{shortcut.title}</small></button>)}<button className="chrome-add-shortcut" onClick={() => { setTab('content'); setToast('Add and edit shortcuts in the Content panel.'); }}><span className="chrome-shortcut-icon"><Plus size={21}/></span><small>Add shortcut</small></button></div>
-                {project.config.showDiscover && previewContent?.type === 'new-tab' && <div className="chrome-discover-feed"><div className="chrome-discover-heading"><b>Discover</b><button aria-label="Discover feed options" onClick={() => setToast('Discover feed settings are available in the Browser panel.')}><MoreVertical size={17}/></button></div>{previewContent.discover.map(card => <article className="chrome-discover-card" key={card.id}><div className="chrome-discover-copy"><div className="chrome-discover-card-meta"><small>{card.publisher}{card.publishedAt ? ' · ' + card.publishedAt : ''}</small><span className="chrome-discover-card-actions"><button aria-label={`Share ${card.title}`} onClick={() => setToast('Share story: ' + card.title)}><Share2 size={13}/></button><button aria-label={`More options for ${card.title}`} onClick={() => setToast('More story options: ' + card.title)}><MoreVertical size={13}/></button></span></div><b>{card.title}</b><p>{card.description}</p></div>{card.image && resolveImageSource(card.image) ? <img className="chrome-discover-thumbnail" src={resolveImageSource(card.image)} alt=""/> : <div className="chrome-discover-image"><span>DISCOVER</span></div>}</article>)}</div>}
+                <div className="chrome-shortcut-grid">{(previewContent?.type === 'new-tab' ? previewContent.shortcuts : []).map(shortcut => <button key={shortcut.id} onClick={() => openShortcut(shortcut)}><span className="chrome-shortcut-icon">{shortcut.icon ? <img src={resolveImageSource(shortcut.icon)} alt=""/> : <BrandShortcutIcon label={shortcut.title} url={shortcut.url}/>}</span><small>{shortcut.title}</small></button>)}<button className="chrome-add-shortcut" onClick={() => { setTab('content'); setToast('Add and edit shortcuts in the Content panel.'); }}><span className="chrome-shortcut-icon"><Plus size={21}/></span><small>Add shortcut</small></button></div>
+                {project.config.showDiscover && previewContent?.type === 'new-tab' && <div className="chrome-discover-feed"><div className="chrome-discover-heading"><b>Discover</b><button aria-label="Discover feed options" onClick={() => setToast('Discover feed settings are available in the Browser panel.')}><MoreVertical size={17}/></button></div>{previewContent.discover.map(card => <article className="chrome-discover-card" key={card.id}><div className="chrome-discover-copy"><div className="chrome-discover-card-meta"><small>{card.publisher}{card.publishedAt ? ' · ' + card.publishedAt : ''}</small><span className="chrome-discover-card-actions"><button aria-label={`Share ${card.title}`} onClick={() => setToast('Share story: ' + card.title)}><Share2 size={13}/></button><button aria-label={`More options for ${card.title}`} onClick={() => setToast('More story options: ' + card.title)}><MoreVertical size={13}/></button></span></div><b>{card.title}</b><p>{card.description}</p></div>{card.image && resolveImageSource(card.image) ? <img className="chrome-discover-thumbnail" src={resolveImageSource(card.image)} alt=""/> : <div className="chrome-discover-image"><EditorialArtworkThumb title={card.title} subtitle={card.publisher} aspect="square"/></div>}</article>)}</div>}
               </div> : previewScene.type === 'search-home' ? <div className="chrome-search-home">
                 <GoogleWordmark/>
                 <form onSubmit={event => { event.preventDefault(); submitSearch(previewContent?.type === 'search-home' ? previewContent.query : searchDraft); }}><Search size={17}/><input aria-label="Google search query" value={previewContent?.type === 'search-home' ? previewContent.query : searchDraft} onChange={event => { const value = event.target.value; setSearchDraft(value); updateScene(current => current.content.type === 'search-home' ? ({ ...current, content: { ...current.content, query: value } }) : current); }} placeholder="Search Google or type a URL"/><Mic size={18}/></form>
@@ -3211,7 +3186,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 <div className="chrome-search-actions"><button onClick={() => submitSearch(previewContent?.type === 'search-home' ? previewContent.query : searchDraft)}>Google Search</button><button onClick={() => submitSearch(previewContent?.type === 'search-home' ? previewContent.query : searchDraft)}>I'm Feeling Lucky</button></div>
               </div>  : previewScene.type === 'live-search-autocomplete' && previewContent?.type === 'live-search-autocomplete' ? <section className={`chrome-search-entry chrome-live-autocomplete${showLiveAutocompleteCaret ? ' is-typing' : ''}`}><form className="chrome-search-entry-bar" onSubmit={event => { event.preventDefault(); setPlaying(false); submitSearch(previewContent.query); }}><button type="button" aria-label="Back to search history" onClick={() => { const history = project.scenes.find(item => item.type === 'search-entry'); if (history) selectScene(history.id); }}><ArrowLeft size={20}/></button><div className="chrome-autocomplete-input-wrap"><input aria-label="Search Google or type URL" placeholder="Search Google or type URL" autoFocus value={liveAutocompleteQuery} readOnly={playing} onChange={event => { playbackElapsedRef.current = 0; setSceneProgress(0); handleSearchDraftChange(event.target.value); }}/>{showLiveAutocompleteCaret && <span className="chrome-typewriter-caret" aria-hidden="true" style={{ left: `min(calc(100% - 2px), ${measureTextAdvancePx(liveAutocompleteQuery, '400 15px Arial, Helvetica, sans-serif')}px)` }}/>}</div>{previewContent.query && <button type="button" aria-label="Clear search" onClick={() => { setPlaying(false); playbackElapsedRef.current = 0; setSceneProgress(0); setSearchDraft(''); handleSearchDraftChange(''); }}><X size={20}/></button>}<Mic size={21}/></form><div className="chrome-search-suggestion-list">{liveAutocompleteSuggestions.length ? liveAutocompleteSuggestions.map((suggestion,index) => <div className="chrome-search-suggestion" key={suggestion + index}><span className="chrome-search-suggestion-icon"><Search size={19}/></span><button className="chrome-search-suggestion-text" onClick={() => { setPlaying(false); playbackElapsedRef.current = 0; setSceneProgress(0); setSearchDraft(suggestion); submitSearch(suggestion); }}>{suggestion}</button><button className="chrome-search-suggestion-insert" aria-label={'Use '+suggestion} onClick={() => { setPlaying(false); playbackElapsedRef.current = 0; setSceneProgress(0); setSearchDraft(suggestion); handleSearchDraftChange(suggestion); }}><ArrowUpLeft size={21}/></button></div>) : <div className="chrome-search-suggestion-empty">{'No autocomplete suggestions yet. Add them in this scene’s Content panel or Browser settings.'}</div>}</div></section> : previewScene.type === 'search-results' && previewContent?.type === 'search-results' ? <div className="chrome-results">
                 <div className="chrome-results-brand"><GoogleWordmark/><span className="chrome-results-account" role="img" aria-label={`Profile ${project.config.accountInitial}`}><svg className="chrome-results-account-initial-svg" viewBox="0 0 30 30" aria-hidden="true" focusable="false"><text x="15" y="15" textAnchor="middle" dominantBaseline="central">{project.config.accountInitial}</text></svg></span></div>
-                <form className="chrome-results-search" onSubmit={event => { event.preventDefault(); submitSearch(searchDraft || previewContent.query); }}><Search size={18}/><input aria-label="Search results query" value={searchDraft || previewContent.query} onChange={event => setSearchDraft(event.target.value)}/><button type="button" aria-label="Clear search" onClick={() => setSearchDraft('')}><X size={17}/></button><Mic size={18}/></form>
+                <form className="chrome-results-search" onSubmit={event => { event.preventDefault(); const nextQuery = (resultsQueryDraft ?? previewContent.query).trim(); setResultsQueryDraft(null); submitSearch(nextQuery); }}><Search size={18}/><input aria-label="Search results query" value={(playing || isVideoExporting) ? previewContent.query : (resultsQueryDraft ?? previewContent.query)} onChange={event => setResultsQueryDraft(event.target.value)} onBlur={() => setResultsQueryDraft(null)}/><button type="button" aria-label="Clear search" onClick={() => setResultsQueryDraft('')}><X size={17}/></button><Mic size={18}/></form>
                 <div className="chrome-result-categories">{['AI Mode','All','Images','News','Forums','Short videos','Shopping','Maps','Books'].map(item => <button key={item} className={previewContent.activeCategory === item ? 'active' : ''} onClick={() => item === 'Images' ? openImageSearchScene() : updateScene(current => current.content.type === 'search-results' ? ({ ...current, content: { ...current.content, activeCategory: item as typeof current.content.activeCategory } }) : current)}>{item}</button>)}</div>
                 {previewContent.aiOverview.enabled && <section className="chrome-ai-overview"><div><Sparkles size={17}/> AI Overview</div><p>{previewContent.aiOverview.answer}</p>{previewContent.aiOverview.sources.map(source => <small key={source.url}>{source.name}</small>)}<button onClick={() => updateScene(current => current.content.type === 'search-results' ? ({ ...current, content: { ...current.content, aiOverview: { ...current.content.aiOverview, expanded: !current.content.aiOverview.expanded } } }) : current)}>{previewContent.aiOverview.expanded ? 'Show less' : 'Show more'} <ChevronDown size={15}/></button></section>}
                 {previewContent.sections.filter(section=>section.enabled).map(section=><div className="chrome-serp-module-wrap" key={section.id}><section className={'chrome-serp-section chrome-serp-'+section.type}><h3>{section.title}</h3>
@@ -3238,17 +3213,17 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                   })}
                   {section.type==='images'&&<>
                     <div className="chrome-serp-image-grid">{section.items.slice(0,4).map((item,index)=><article key={index}>
-                      <button type="button" onClick={()=>openImageSearchScene(section.items)} aria-label={'Open image results for '+(item.title||'image')}>{item.image && resolveImageSource(item.image) ? <img src={resolveImageSource(item.image)} alt={item.title||''}/> : <div className="chrome-serp-placeholder-image"><Camera size={22}/><span>Image preview not supplied</span></div>}</button>
+                      <button type="button" onClick={()=>openImageSearchScene(section.items)} aria-label={'Open image results for '+(item.title||'image')}>{item.image && resolveImageSource(item.image) ? <img src={resolveImageSource(item.image)} alt={item.title||''}/> : <div className="chrome-serp-placeholder-image"><EditorialArtworkThumb title={item.title||previewContent.query} subtitle={item.source} theme={item.theme} aspect="landscape"/></div>}</button>
                       <b>{item.title||'Image result'}</b><small>{item.source||''}</small>
                     </article>)}</div>
                     <button className="chrome-serp-more" onClick={()=>openImageSearchScene(section.items)}>More images <ArrowRight size={14}/></button>
                   </>}
                   {section.type==='videos'&&<>
-                    <div className="chrome-serp-carousel">{section.items.map((item,index)=><article key={index}>{item.thumbnail && resolveImageSource(item.thumbnail) ? <img src={resolveImageSource(item.thumbnail)} alt={item.title||''}/>:<div className="chrome-serp-placeholder-image"><Video size={22}/><span>Video preview not supplied</span></div>}<b>{item.title||'Video result'}</b><small>{item.source||'Video'} · {item.duration||'0:30'}</small></article>)}</div>
+                    <div className="chrome-serp-carousel">{section.items.map((item,index)=><article key={index}>{item.thumbnail && resolveImageSource(item.thumbnail) ? <img src={resolveImageSource(item.thumbnail)} alt={item.title||''}/>:<div className="chrome-serp-placeholder-image"><EditorialArtworkThumb title={item.title||previewContent.query} subtitle={item.channel||item.source} theme={item.theme} badge={item.duration||'0:48'} aspect="portrait"/></div>}<b>{item.title||'Video result'}</b><small>{item.channel||item.source||'Video'} · {item.duration||'0:48'}</small></article>)}</div>
                     <button className="chrome-serp-more" onClick={()=>{setTab('content');setToast('Edit the Short videos module in the Content panel.')}}>More short videos <ArrowRight size={14}/></button>
                   </>}
-                  {section.type==='related-searches'&&<div className="chrome-serp-related">{section.items.map((item,index)=><div key={index}><Search size={15}/><span>{item.query||item.title||'Related search'}</span><ArrowUpLeft size={15}/></div>)}</div>}
-                  {section.type==='products'&&<div className="chrome-serp-carousel">{section.items.map((item,index)=><article key={index}>{item.image && resolveImageSource(item.image) ? <img src={resolveImageSource(item.image)} alt={item.title||''}/>:<div className="chrome-serp-placeholder-image"><Package size={22}/><span>Product image not supplied</span></div>}<b>{item.title||'Product result'}</b><small>{item.price||''} {item.source||''}</small></article>)}</div>}
+                  {section.type==='related-searches'&&<div className="chrome-serp-related">{section.items.map((item,index)=><div key={index}><Search size={15}/><span>{item.text||item.query||item.title||'Related search'}</span><ArrowUpLeft size={15}/></div>)}</div>}
+                  {section.type==='products'&&<div className="chrome-serp-carousel">{section.items.map((item,index)=><article key={index}>{item.image && resolveImageSource(item.image) ? <img src={resolveImageSource(item.image)} alt={item.title||''}/>:<div className="chrome-serp-placeholder-image"><EditorialArtworkThumb title={item.title||previewContent.query} subtitle={item.source} theme={item.theme} aspect="square"/></div>}<b>{item.title||'Product result'}</b><small>{item.price||''} {item.source||''}</small></article>)}</div>}
                   {section.type==='featured-snippet'&&section.items.map((item,index)=><div className="chrome-serp-featured" key={index}><b>{item.heading||''}</b><p>{item.text||''}</p></div>)}
                   {section.type==='knowledge-panel'&&section.items.map((item,index)=><div className="chrome-serp-knowledge" key={index}>{item.image && resolveImageSource(item.image) && <img src={resolveImageSource(item.image)} alt=""/>}<b>{item.heading||''}</b><p>{item.description||''}</p></div>)}
                 </section>{section.type==='images' && previewContent.sections.find(item=>item.enabled&&item.type==='images')?.id===section.id && organicResults}</div>)}
@@ -3268,7 +3243,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 <section className="chrome-image-results">
                   <div className="chrome-image-grid">{(scrollBehavior?.onEnd === 'load-more' ? previewContent.images.slice(0,visibleImageCount) : previewContent.images).map(imageItem=><article className="chrome-image-card" key={imageItem.id}>
                     <button type="button" className="chrome-image-card-photo" onClick={()=>openImagePreview(imageItem)} aria-label={'Preview '+imageItem.title}>
-                      {imageItem.image && resolveImageSource(imageItem.image) ? <img loading="lazy" src={resolveImageSource(imageItem.image)} alt={imageItem.title}/> : <div className="chrome-image-placeholder"><Camera size={26}/><span>Upload an image</span></div>}
+                      {imageItem.image && resolveImageSource(imageItem.image) ? <img loading="lazy" src={resolveImageSource(imageItem.image)} alt={imageItem.title}/> : <div className="chrome-image-placeholder"><EditorialArtworkThumb title={imageItem.title||previewContent.query} subtitle={imageItem.source} aspect="landscape"/></div>}
                     </button>
                     <div className="chrome-image-card-meta"><div><b>{imageItem.title||'Image result'}</b><small>{imageItem.source}</small></div><button className={imageItem.saved?'saved':''} aria-label={imageItem.saved?'Remove saved image':'Save image'} onClick={()=>updateImageSearchResult(imageItem.id,{saved:!imageItem.saved})}><Bookmark size={17}/></button></div>
                   </article>)}</div>
@@ -3294,7 +3269,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                   <div className="chrome-image-preview-photo">
                     {previewContent.featured.image && resolveImageSource(previewContent.featured.image)
                       ? <img src={resolveImageSource(previewContent.featured.image)} alt={previewContent.featured.title || 'Selected image'}/>
-                      : <div className="chrome-image-placeholder"><Camera size={30}/><span>Upload an image in the Images editor</span></div>}
+                      : <div className="chrome-image-placeholder"><EditorialArtworkThumb title={previewContent.featured.title||previewContent.query} subtitle={previewContent.featured.source} aspect="landscape"/></div>}
                     <button type="button" aria-label="Search image with Google Lens" onClick={()=>setToast('Google Lens visual search is simulated in this preview.')}><Camera size={18}/></button>
                   </div>
                   <h2>{previewContent.featured.title || 'Image result'}</h2>
@@ -3313,7 +3288,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                       <button type="button" className="chrome-image-preview-card-photo" onClick={()=>openImagePreview(relatedImage)} aria-label={'Preview '+relatedImage.title}>
                         {relatedImage.image && resolveImageSource(relatedImage.image)
                           ? <img loading="lazy" src={resolveImageSource(relatedImage.image)} alt={relatedImage.title}/>
-                          : <div className="chrome-image-placeholder"><Camera size={22}/></div>}
+                          : <div className="chrome-image-placeholder"><EditorialArtworkThumb title={relatedImage.title||previewContent.query} subtitle={relatedImage.source} aspect="landscape"/></div>}
                       </button>
                       <div className="chrome-image-preview-card-meta">
                         <div><b>{relatedImage.title || 'Related image'}</b><small>{relatedImage.source}</small></div>

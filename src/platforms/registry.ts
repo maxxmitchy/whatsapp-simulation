@@ -1,4 +1,5 @@
 import { chromePlatformDescriptor } from './chromePlatform';
+import { gmailPlatformDescriptor } from './gmailPlatform';
 import { whatsappPlatformDescriptor } from './whatsappPlatform';
 import type {
   ActivePlatformId,
@@ -48,6 +49,7 @@ function createPlannedDescriptor(
 export const PLATFORM_REGISTRY: Readonly<Record<PlatformId, PlatformStudioDescriptor<any>>> = {
   whatsapp: whatsappPlatformDescriptor,
   chrome: chromePlatformDescriptor,
+  gmail: gmailPlatformDescriptor,
   facebook: createPlannedDescriptor(
     'facebook',
     'Facebook Feed & Messenger Studio',

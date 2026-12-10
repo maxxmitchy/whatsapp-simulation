@@ -171,8 +171,19 @@ export async function recordDeterministicTimelineToWebm(
   // Paint the first frame before attaching captureStream so frame 0 is never blank.
   renderFrame(segments[0].sourceFrame, outputCanvas, outputContext, 0);
 
-  const canvasStream = outputCanvas.captureStream(safeFps);
-  const videoTrack = canvasStream.getVideoTracks()[0];
+  // Prefer manual frame-push captureStream(0) when CanvasCaptureMediaStreamTrack.requestFrame
+  // is supported. This prevents Chromium's internal auto-capture timer from double-capturing
+  // frames alongside our explicit loop, which previously saturated the encoder on 4K exports.
+  let canvasStream = outputCanvas.captureStream(0);
+  let videoTrack = canvasStream.getVideoTracks()[0];
+  const supportsManualRequestFrame = Boolean(
+    videoTrack && typeof (videoTrack as MediaStreamTrack & { requestFrame?: () => void }).requestFrame === 'function',
+  );
+  if (!supportsManualRequestFrame) {
+    canvasStream.getTracks().forEach(track => track.stop());
+    canvasStream = outputCanvas.captureStream(safeFps);
+    videoTrack = canvasStream.getVideoTracks()[0];
+  }
   if (!videoTrack) {
     canvasStream.getTracks().forEach(track => track.stop());
     throw new Error('The browser could not create a video capture track.');
@@ -317,22 +328,30 @@ export async function recordDeterministicTimelineToWebm(
     paintAtElapsed(0);
 
     await new Promise<void>(resolve => {
-      const intervalId = window.setInterval(() => {
+      let frameIndex = 1;
+      let timerId: number | null = null;
+      const tick = () => {
         if (shouldCancel?.()) {
           canceled = true;
-          window.clearInterval(intervalId);
+          if (timerId !== null) window.clearTimeout(timerId);
           resolve();
           return;
         }
         const elapsedMs = performance.now() - playbackStartedAt;
         if (elapsedMs >= totalDurationMs) {
           paintAtElapsed(totalDurationMs);
-          window.clearInterval(intervalId);
+          if (timerId !== null) window.clearTimeout(timerId);
           resolve();
           return;
         }
         paintAtElapsed(elapsedMs);
-      }, frameIntervalMs);
+        const nowAfterPaint = performance.now() - playbackStartedAt;
+        frameIndex = Math.max(frameIndex + 1, Math.floor(nowAfterPaint / frameIntervalMs) + 1);
+        const nextTargetMs = Math.min(totalDurationMs, frameIndex * frameIntervalMs);
+        const delayMs = Math.max(1, nextTargetMs - nowAfterPaint);
+        timerId = window.setTimeout(tick, delayMs);
+      };
+      timerId = window.setTimeout(tick, Math.max(1, frameIntervalMs));
     });
 
     const actualDurationMs = Math.max(1, performance.now() - playbackStartedAt);
