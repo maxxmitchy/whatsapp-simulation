@@ -118,4 +118,22 @@ test('adds a full-screen image viewer scene after image messages and supports di
   assert.equal(timeline[1].imageViewerDurationMs, 3_200);
   assert.equal(timeline[2].imageViewerDurationMs, undefined);
   assert.equal(timeline[3].imageViewerDurationMs, undefined);
+  assert.equal(timeline[1].startMs, 3_800);
+  assert.equal(timeline[2].startMs, 9_000);
+});
+
+test('includes image-viewer scenes in following message and audio offsets and final duration', () => {
+  const messages = [
+    { ...message('photo', 2_000), imageUrl: 'data:image/png;base64,abc' },
+    { ...message('voice', 2_000), audioUrl: 'users/u/voice.webm' },
+    { ...message('last-photo', 2_000), imageUrl: 'data:image/png;base64,def', imageViewerDurationMs: 2_500 },
+  ];
+  const timeline = buildConversationTimeline(messages);
+
+  assert.equal(timeline[1].startMs, 3_800);
+  assert.equal(timeline[2].startMs, 5_800);
+  assert.equal(getTimelineDuration(timeline), 10_300);
+  assert.deepEqual(buildMessageAudioSchedule(messages, timeline), [
+    { messageId: 'voice', audioUrl: 'users/u/voice.webm', startMs: 3_800 },
+  ]);
 });
