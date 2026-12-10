@@ -31,6 +31,11 @@ import { getR2DownloadUrl, uploadImageToR2, uploadMediaToR2 } from './services/r
 import { WHATSAPP_DEMO_STATE } from './platforms/whatsappPlatform';
 import './studio.css';
 import './whatsappExport.css';
+// Load the WhatsApp editor's layout-critical styles with the application entry.
+// Deferring these imports until a React effect caused the editor to paint unstyled.
+import './whatsapp.css';
+import './editor-tabs.css';
+import './mobileEditor.css';
 
 type Project = ProjectRecord;
 type View = 'overview' | 'projects' | 'assets' | 'billing' | 'editor' | 'browser-editor' | 'gmail-editor';
@@ -348,14 +353,6 @@ export default function App() {
   });
   const [mobileEditorTabOpen, setMobileEditorTabOpen] = useState(false);
   const openEditorTab = (tab: typeof editorTab) => { setEditorTab(tab); setMobileEditorTabOpen(typeof window !== 'undefined' && window.matchMedia('(max-width: 650px)').matches); };
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const mobileViewport = window.matchMedia('(max-width: 650px)');
-    const loadMobileEditorStyles = () => { if (mobileViewport.matches) void import('./mobileEditor.css'); };
-    loadMobileEditorStyles();
-    mobileViewport.addEventListener('change', loadMobileEditorStyles);
-    return () => mobileViewport.removeEventListener('change', loadMobileEditorStyles);
-  }, []);
   const [modal, setModal] = useState<'create' | 'ai' | 'status' | null>(null);
   const [choice, setChoice] = useState<'blank' | 'template' | 'ai' | 'import' | 'browser' | 'gmail'>('blank');
   const [templateKey, setTemplateKey] = useState(Object.keys(TEMPLATES)[0] ?? '');
@@ -538,7 +535,7 @@ export default function App() {
   useEffect(() => () => {
     if (advertAssetUrlRef.current) URL.revokeObjectURL(advertAssetUrlRef.current);
   }, []);
-  useEffect(() => { if (view === 'editor') void Promise.all([import('./whatsapp.css'), import('./editor-tabs.css'), import('./components/WhatsAppKeyboard')]); }, [view]);
+  useEffect(() => { if (view === 'editor') void import('./components/WhatsAppKeyboard'); }, [view]);
   useEffect(() => {
     let cancelled = false;
     import('./lib/browserProject').then(({ BROWSER_PROJECTS_KEY, parseBrowserProjects }) => {
