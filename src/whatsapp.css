@@ -111,7 +111,15 @@
 .status-color-picker>span{font-size:9px;font-weight:800;color:var(--muted);margin-right:auto}
 .status-color-picker button{width:25px;height:25px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #d9e2dc}
 .status-color-picker button[aria-pressed=true]{box-shadow:0 0 0 2px var(--green)}
-.wa-status-viewer{position:absolute;inset:25px 0 0;z-index:8;display:flex;flex-direction:column;padding:12px;background:#17251e;color:#fff}
+.wa-status-viewer{position:absolute;inset:25px 0 0;z-index:8;display:flex;flex-direction:column;padding:12px;background:#17251e;color:#fff;overflow:hidden}
+.wa-image-viewer{position:absolute;inset:25px 0 0;z-index:12;display:grid;place-items:center;padding:30px 10px 12px;background:rgba(0,0,0,.96);cursor:zoom-out}
+.wa-image-viewer>img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;border-radius:7px;box-shadow:0 8px 28px #0008;cursor:default}
+.wa-image-viewer-close{position:absolute;z-index:1;top:7px;right:8px;width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:50%;background:#ffffff20;color:#fff;cursor:pointer}
+.image-viewer-scene-toggle{display:flex;align-items:flex-start;gap:8px;margin-top:10px;padding:9px;border:1px solid #e0e9e2;border-radius:9px;background:#f5faf6;color:#526057;font-size:10px;line-height:1.4}
+.image-viewer-scene-toggle input{margin:1px 0 0;accent-color:var(--green);flex:0 0 auto}
+.image-viewer-duration{margin-top:8px;padding:9px;border:1px solid #e5ece7;border-radius:9px;background:#fff}
+.image-viewer-duration input{width:100%;accent-color:var(--green)}
+.image-viewer-duration small{display:block;margin-top:5px;color:var(--muted);font-size:9px;line-height:1.4}
 .wa-status-viewer-top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:3px 0 12px}
 .wa-status-viewer-top span{display:grid;gap:3px}
 .wa-status-viewer-top b{font-size:10px}
@@ -1018,9 +1026,31 @@
   width: 100%;
   height: auto;
   max-height: 240px;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: 7px;
+  margin: 0;
+}
+.phone .chat-image-open {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  padding: 0;
   margin: 0 0 4px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  line-height: 0;
+  cursor: zoom-in;
+}
+.phone .chat-image-open .chat-image {
+  width: 100%;
+  height: auto;
+  max-height: 240px;
+  object-fit: contain;
+}
+.phone .chat-bubble.has-media .chat-image-caption {
+  padding: 2px 6px 0;
 }
 .phone .chat-bubble.has-media .chat-bubble-text {
   display: block;
