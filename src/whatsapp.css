@@ -1445,17 +1445,21 @@
   justify-content: space-between;
 }
 
-/* Voice notes: match WhatsApp's familiar avatar / play / waveform / metadata rhythm. */
+/* Sent voice notes follow the compact WhatsApp bubble: avatar, play, waveform,
+   then duration and delivery metadata on one quiet baseline. */
 .wa-voice-note {
+  position: relative;
   width: min(100%, 264px);
   box-sizing: border-box;
-  padding: 9px 11px 8px;
+  padding: 8px 10px 7px;
+  border-radius: 9px;
 }
 .wa-voice-main {
+  position: relative;
   display: grid;
-  grid-template-columns: 38px 30px minmax(0, 1fr);
+  grid-template-columns: 38px 28px minmax(0, 1fr);
   align-items: center;
-  column-gap: 9px;
+  column-gap: 8px;
 }
 .wa-voice-avatar {
   width: 38px;
@@ -1479,10 +1483,11 @@
   height: 14px;
 }
 .wa-voice-play {
-  width: 30px;
-  height: 30px;
-  flex-basis: 30px;
+  width: 28px;
+  height: 28px;
+  flex-basis: 28px;
   color: #54635b;
+  justify-self: center;
 }
 .wa-voice-play svg {
   width: 25px;
@@ -1492,24 +1497,44 @@
   gap: 5px;
 }
 .wa-voice-waveform {
-  height: 34px;
+  height: 25px;
   gap: 2px;
 }
 .wa-voice-waveform i {
-  max-width: 3px;
-  min-width: 2px;
+  max-width: 2px;
+  min-width: 1.5px;
+  max-height: 14px;
 }
 .wa-voice-progress-dot {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
 }
 .wa-voice-meta {
-  min-height: 13px;
-  font-size: 10px;
-  gap: 8px;
+  min-height: 12px;
+  font-size: 9px;
+  gap: 7px;
 }
 .wa-voice-speed {
-  display: none !important;
+  position: absolute;
+  z-index: 2;
+  top: -3px;
+  right: -3px;
+  min-width: 27px;
+  padding: 3px 5px;
+  border: 0;
+  border-radius: 12px;
+  background: #64716a;
+  color: #fff;
+  font-size: 8px;
+  font-weight: 800;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s ease;
+}
+.wa-voice-note:focus-within .wa-voice-speed,
+.wa-voice-note:has(.wa-voice-play[aria-label="Pause voice note"]) .wa-voice-speed {
+  opacity: 1;
+  pointer-events: auto;
 }
 .chat-bubble:has(.wa-voice-note) {
   width: fit-content;
