@@ -65,7 +65,7 @@ const VideoMessageBubble = React.memo(function VideoMessageBubble({
           />
         ) : (
           <video
-            className="wa-video-bubble-media"
+            className="wa-video-bubble-media chat-video"
             src={videoUrl}
             muted
             playsInline
