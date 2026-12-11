@@ -1812,7 +1812,7 @@ export default function App() {
   }, [activeSimFrame, visibleCount, playing, phoneScreen, phoneHomeTab, activePhoneChatId, chat.state.messages, groupMembers, personB.name, chat.state.config.notificationsEnabled]);
   useEffect(() => {
     if (!phoneNotification) return;
-    const timer = window.setTimeout(() => setPhoneNotification(''), 700);
+    const timer = window.setTimeout(() => setPhoneNotification(''), 2_500);
     return () => window.clearTimeout(timer);
   }, [phoneNotification]);
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
