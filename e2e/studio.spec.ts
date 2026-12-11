@@ -1883,7 +1883,7 @@ test('records, previews and sends a WhatsApp voice note from the mobile composer
   await speedControl.focus();
   await expect(speedControl).toHaveCSS('opacity', '1');
   await speedControl.click();
-  await expect(voiceNote.locator('.wa-voice-speed')).toHaveText('1.5×');
+  await expect(voiceNote.locator('.wa-voice-speed')).toHaveText('1.5x');
   // Voice-note transcript controls live in the Messages editor sheet on mobile.
   await page.getByRole('tab', { name: 'Messages' }).click();
   await expect(page.getByRole('textbox', { name: 'VOICE NOTE TRANSCRIPT' })).toBeVisible();
