@@ -1892,7 +1892,7 @@ test('records, previews and sends a WhatsApp voice note from the mobile composer
   // interacting with the preview's transcript toggle.
   await page.getByRole('button', { name: 'Close editor tab' }).click();
   await expect(page.locator('.editor-tab-backdrop')).toHaveCount(0);
-  await voiceNote.getByRole('button', { name: 'View transcript' }).click();
+  await voiceNote.getByRole('button', { name: 'Transcript', exact: true }).click();
   await expect(voiceNote).toContainText('Meet me outside.');
   await expect(voiceNote).toHaveClass(/mine/);
   await page.getByRole('tab', { name: 'Messages' }).click();
@@ -2249,13 +2249,25 @@ test('records reactions only on received messages and replays picker, selection 
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
   await expect(page.locator('.phone .phone-message-react-trigger')).toHaveCount(0);
   await expect(page.locator('.phone .phone-message-reaction-menu')).toHaveCount(0);
-  const picker = page.locator('.phone .chat-reaction-picker');
-  await expect(picker).toBeVisible({ timeout: 8_000 });
+
+  // Scrub to exact timeline instants so the short picker/selection stages
+  // are asserted deterministically rather than racing animation scheduling.
+  const scrubber = page.locator('.preview-scrubber');
+  const seekTo = async (timeMs: number) => scrubber.evaluate((element, value) => {
+    const input = element as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(input, String(value));
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, timeMs);
+
+  const firstReactionBubble = page.locator('.phone .chat-bubble.theirs').filter({ hasText: 'Are we still meeting today?' });
+  await seekTo(4_100);
+  await expect(page.locator('.phone .chat-reaction-picker.picker')).toBeVisible();
+  await seekTo(4_400);
   await expect(page.locator('.phone .chat-reaction-picker.selected .chosen')).toContainText('❤️');
-  await expect(page.locator('.phone .chat-bubble.theirs .chat-reaction')).toContainText('❤️', { timeout: 8_000 });
-  // The final-message transition returns to the chat list; verify the reaction
-  // remains rendered on its original bubble throughout the reaction playback.
-  await expect(page.locator('.phone .chat-bubble.theirs').filter({ hasText: 'Are we still meeting today?' }).locator('.chat-reaction')).toContainText('❤️', { timeout: 8_000 });
+  await seekTo(4_600);
+  await expect(firstReactionBubble.locator('.chat-reaction')).toContainText('❤️');
   await expect(page.locator('.phone .phone-message-react-trigger')).toHaveCount(0);
 });
 
