@@ -1,0 +1,37 @@
+name: Repair dependency lockfile
+
+on:
+  push:
+    branches: [chore/cloud-run-api-origin]
+    paths:
+      - '.github/workflows/repair-lockfile.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: repair-dependency-lockfile
+  cancel-in-progress: false
+
+jobs:
+  repair:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Regenerate lockfile from package manifest
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Commit repaired lockfile and remove temporary workflow
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git rm .github/workflows/repair-lockfile.yml
+          git commit -m "fix: synchronize npm dependency lockfile"
+          git push origin HEAD:chore/cloud-run-api-origin
