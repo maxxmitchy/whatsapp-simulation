@@ -1242,12 +1242,12 @@ export default function App() {
       return;
     }
     if (!currentEntry || !currentMessage) { setPlaying(false); return; }
-    // Reveal the image first. The next effect pass sees it as previousEntry and
-    // starts the click-delay timer only after React has rendered it in the chat.
+    // Mark this image for the post-delivery viewer sequence, but do not reveal
+    // it immediately. Let the ordinary message timer and incoming typing indicator
+    // run first; when that timer advances visibleCount, the image is actually in
+    // the chat and the click-delay timer can begin.
     if (currentEntry.imageViewerDurationMs && currentMessage.imageUrl && !completedImageViewerIds.includes(currentMessage.id)) {
       pendingImageViewerMessageIdRef.current = currentMessage.id;
-      setVisibleCount(count => Math.min(count + 1, timeline.length));
-      return;
     }
     if (currentMessage.eventType === 'call') {
       const incomingCall = currentMessage.sender !== 'A' || Boolean(currentMessage.senderId);
