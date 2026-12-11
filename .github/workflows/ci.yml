@@ -3,6 +3,8 @@ name: Web application CI
 on:
   push:
     branches: [main, chore/cloud-run-api-origin, fix/production-readiness]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
