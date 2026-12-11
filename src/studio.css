@@ -84,3 +84,28 @@ html,body{max-width:100%;overflow-x:clip}.app-shell,.main-area,.workspace,.edito
     min-width: 0;
   }
 }
+
+/* Mobile dashboard studio actions: give section CTAs their own row instead of
+   squeezing them beside long headings and descriptions. */
+@media(max-width:650px){
+  .browser-project-library>.section-head{
+    align-items:stretch;
+    flex-direction:column;
+    gap:10px;
+    margin:22px 0 14px;
+  }
+  .browser-project-library>.section-head>div{
+    width:100%;
+  }
+  .browser-project-library>.section-head>.btn{
+    display:flex;
+    width:100%;
+    min-height:44px;
+    padding:11px 14px;
+    justify-content:center;
+    white-space:normal;
+    text-align:center;
+    line-height:1.35;
+  }
+}
+
