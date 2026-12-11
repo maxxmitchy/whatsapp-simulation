@@ -32,6 +32,8 @@
   .editor-layout>.messages-panel,.editor-layout>.right-panel{order:1;position:relative;z-index:auto;width:100%}
   .editor-layout>.preview-column{order:2;position:static;z-index:auto;width:100%;padding:7px 0 0;background:transparent}
   .editor-layout>.preview-column .phone-stage{min-height:0}
+  /* The close control must be available immediately; mobileEditor.css is lazy-loaded. */
+  .editor-tab-close{display:inline-flex;align-items:center;justify-content:center;flex:0 0 34px;width:34px;height:34px;padding:0;border:1px solid #dfe8e2;border-radius:8px;background:#fff;color:#526158}
   .preview-label{padding:0 3px 7px}
   .phone-stage{min-height:0;padding:8px}
   .preview-controls{flex-wrap:wrap}
@@ -550,9 +552,13 @@
 }
 .people-switch input {
   position: absolute;
+  inset: 0;
+  z-index: 1;
   opacity: 0;
-  width: 0;
-  height: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
 }
 .people-switch span {
   position: relative;

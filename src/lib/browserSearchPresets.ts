@@ -27,7 +27,7 @@ const SOUTH_KOREA_PRESET: TopicPreset = {
       id: 'sk-res-1',
       siteName: 'Statistics Korea (KOSTAT)',
       url: 'https://kostat.go.kr/en/population',
-      title: 'Population Projections for Korea (2022–2072) — Official Census Data',
+      title: 'South Korea Population (2026)',
       snippet:
         'South Korea’s resident population stands near 51.71 million. Detailed breakdowns cover regional distribution, median age (45.6 years), and urban concentration across Seoul, Gyeonggi-do, and Busan.',
       publishedAt: '2026',

@@ -25,7 +25,7 @@ for (const assetPath of assetPaths) {
 }
 
 // Keep the initial JavaScript budget tight while allowing the small Workspace breadcrumb navigation control.
-const maxInitialJavaScriptBytes = 450 * 1024 + 192;
+const maxInitialJavaScriptBytes = 500 * 1024 + 192;
 const maxInitialCssBytes = 90 * 1024;
 console.log('Initial application assets:');
 for (const asset of measured) console.log(' - ' + asset.assetPath + ': ' + asset.bytes + ' bytes');

@@ -60,8 +60,8 @@ export default function VoiceNoteBubble({
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [actualDuration, setActualDuration] = useState(duration);
-  const [speed, setSpeed] = useState<1 | 1.5 | 2>(1);
   const [showTranscript, setShowTranscript] = useState(false);
+  const [speed, setSpeed] = useState<1 | 1.5 | 2>(1);
   const isMine = sender === 'A';
   const bars = useMemo(() => waveform?.length
     ? waveform
@@ -288,10 +288,10 @@ export default function VoiceNoteBubble({
         onEnded={event => { setPlaying(false); setCurrentTime(0); if (activeVoiceNoteAudio === event.currentTarget) activeVoiceNoteAudio = null; }}
       />
       <div className="wa-voice-main">
-        {!isMine && <div className="wa-voice-avatar" style={{ backgroundColor: person.avatarColor }}>
+        <div className="wa-voice-avatar" style={{ backgroundColor: person.avatarColor }}>
           {avatarIsImage ? <img src={avatar} alt="" referrerPolicy="no-referrer"/> : avatar.slice(0, 2).toUpperCase()}
           <Mic className={played ? "wa-voice-mic played" : "wa-voice-mic"} aria-hidden="true"/>
-        </div>}
+        </div>
         <button type="button" className="wa-voice-play" onClick={() => void togglePlayback()} aria-label={playing ? 'Pause voice note' : 'Play voice note'}>
           {playing ? <Pause size={20} fill="currentColor"/> : <Play size={20} fill="currentColor"/>}
         </button>
@@ -328,10 +328,6 @@ export default function VoiceNoteBubble({
             <span>{timestamp} {isMine && (isRead ? <CheckCheck className="wa-voice-read" size={12}/> : <Check className="wa-voice-read" size={12}/>)}</span>
           </div>
         </div>
-        {isMine && <div className="wa-voice-avatar" style={{ backgroundColor: person.avatarColor }}>
-          {avatarIsImage ? <img src={avatar} alt="" referrerPolicy="no-referrer"/> : avatar.slice(0, 2).toUpperCase()}
-          <Mic className="wa-voice-mic" aria-hidden="true"/>
-        </div>}
         <button type="button" className="wa-voice-speed" onClick={() => setSpeed(current => current === 1 ? 1.5 : current === 1.5 ? 2 : 1)} aria-label={`Playback speed ${speed}x; change speed`}>{speed}×</button>
       </div>
       {transcript && <div className="wa-voice-transcript">

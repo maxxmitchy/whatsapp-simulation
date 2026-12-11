@@ -111,7 +111,15 @@
 .status-color-picker>span{font-size:9px;font-weight:800;color:var(--muted);margin-right:auto}
 .status-color-picker button{width:25px;height:25px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #d9e2dc}
 .status-color-picker button[aria-pressed=true]{box-shadow:0 0 0 2px var(--green)}
-.wa-status-viewer{position:absolute;inset:25px 0 0;z-index:8;display:flex;flex-direction:column;padding:12px;background:#17251e;color:#fff}
+.wa-status-viewer{position:absolute;inset:25px 0 0;z-index:8;display:flex;flex-direction:column;padding:12px;background:#17251e;color:#fff;overflow:hidden}
+.wa-image-viewer{position:absolute;inset:25px 0 0;z-index:12;display:grid;place-items:center;padding:30px 10px 12px;background:rgba(0,0,0,.96);cursor:zoom-out}
+.wa-image-viewer>img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;border-radius:7px;box-shadow:0 8px 28px #0008;cursor:default}
+.wa-image-viewer-close{position:absolute;z-index:1;top:7px;right:8px;width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:50%;background:#ffffff20;color:#fff;cursor:pointer}
+.image-viewer-scene-toggle{display:flex;align-items:flex-start;gap:8px;margin-top:10px;padding:9px;border:1px solid #e0e9e2;border-radius:9px;background:#f5faf6;color:#526057;font-size:10px;line-height:1.4}
+.image-viewer-scene-toggle input{margin:1px 0 0;accent-color:var(--green);flex:0 0 auto}
+.image-viewer-duration{margin-top:8px;padding:9px;border:1px solid #e5ece7;border-radius:9px;background:#fff}
+.image-viewer-duration input{width:100%;accent-color:var(--green)}
+.image-viewer-duration small{display:block;margin-top:5px;color:var(--muted);font-size:9px;line-height:1.4}
 .wa-status-viewer-top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:3px 0 12px}
 .wa-status-viewer-top span{display:grid;gap:3px}
 .wa-status-viewer-top b{font-size:10px}
@@ -1018,9 +1026,31 @@
   width: 100%;
   height: auto;
   max-height: 240px;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: 7px;
+  margin: 0;
+}
+.phone .chat-image-open {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  padding: 0;
   margin: 0 0 4px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  line-height: 0;
+  cursor: zoom-in;
+}
+.phone .chat-image-open .chat-image {
+  width: 100%;
+  height: auto;
+  max-height: 240px;
+  object-fit: contain;
+}
+.phone .chat-bubble.has-media .chat-image-caption {
+  padding: 2px 6px 0;
 }
 .phone .chat-bubble.has-media .chat-bubble-text {
   display: block;
@@ -1373,8 +1403,201 @@
   color: #0b2c27;
 }
 .phone > .wa-call-overlay .wa-call-actions button.wa-call-end {
-  background: #ef4444;
+  background: #e5484d;
   color: #ffffff;
 }
 
+
+
+
+/* Keep the recorder's review/send state as the sole composer surface.
+   Explicit direct-child rules prevent the text composer and voice preview
+   from appearing side by side in the narrow phone viewport. */
+.phone > .chat-input:has(> .wa-record-control > .wa-record-preview) > .chat-composer-pill,
+.phone > .chat-input:has(> .wa-record-control > .wa-recording-bar) > .chat-composer-pill {
+  display: none !important;
+}
+.phone > .chat-input:has(> .wa-record-control > .wa-record-preview) > .wa-record-control,
+.phone > .chat-input:has(> .wa-record-control > .wa-recording-bar) > .wa-record-control {
+  flex: 1 1 100% !important;
+  width: 100% !important;
+  height: auto !important;
+  min-width: 0 !important;
+}
+.phone > .chat-input:has(> .wa-record-control > .wa-record-preview) > .wa-record-control > .wa-record-preview {
+  width: 100%;
+  min-width: 0;
+  height: 62px;
+  box-sizing: border-box;
+  grid-template-rows: minmax(0, 1fr) 30px;
+  padding: 6px 10px;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 16px;
+  box-shadow: 0 2px 7px rgba(10, 24, 19, .18);
+}
+.phone > .chat-input:has(> .wa-record-control > .wa-record-preview) {
+  gap: 0;
+}
+.phone > .chat-input:has(> .wa-record-control > .wa-record-preview) .wa-record-preview-wave {
+  gap: 2px;
+}
+.phone > .chat-input:has(> .wa-record-control > .wa-record-preview) .wa-record-preview-actions {
+  justify-content: space-between;
+}
+
+/* Sent voice notes follow the compact WhatsApp bubble: avatar, play, waveform,
+   then duration and delivery metadata on one quiet baseline. */
+.wa-voice-note {
+  position: relative;
+  width: min(100%, 264px);
+  box-sizing: border-box;
+  padding: 8px 10px 7px;
+  border-radius: 9px;
+}
+.wa-voice-main {
+  position: relative;
+  display: grid;
+  grid-template-columns: 38px 28px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+}
+.wa-voice-avatar {
+  width: 38px;
+  height: 38px;
+  flex-basis: 38px;
+  overflow: visible;
+  border-radius: 50%;
+  font-size: 10px;
+}
+.wa-voice-avatar > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+.wa-voice-mic {
+  right: -3px;
+  bottom: -2px;
+  width: 14px;
+  height: 14px;
+}
+.wa-voice-play {
+  width: 28px;
+  height: 28px;
+  flex-basis: 28px;
+  color: #54635b;
+  justify-self: center;
+}
+.wa-voice-play svg {
+  width: 25px;
+  height: 25px;
+}
+.wa-voice-track {
+  gap: 5px;
+}
+.wa-voice-waveform {
+  height: 25px;
+  gap: 2px;
+}
+.wa-voice-waveform i {
+  max-width: 2px;
+  min-width: 1.5px;
+  max-height: 14px;
+}
+.wa-voice-progress-dot {
+  width: 8px;
+  height: 8px;
+}
+.wa-voice-meta {
+  min-height: 12px;
+  font-size: 9px;
+  gap: 7px;
+}
+.wa-voice-speed {
+  position: absolute;
+  z-index: 2;
+  top: -3px;
+  right: -3px;
+  min-width: 27px;
+  padding: 3px 5px;
+  border: 0;
+  border-radius: 12px;
+  background: #64716a;
+  color: #fff;
+  font-size: 8px;
+  font-weight: 800;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s ease;
+}
+.wa-voice-note:focus-within .wa-voice-speed,
+.wa-voice-note:has(.wa-voice-play[aria-label="Pause voice note"]) .wa-voice-speed {
+  opacity: 1;
+  pointer-events: auto;
+}
+.chat-bubble:has(.wa-voice-note) {
+  width: fit-content;
+  max-width: 92%;
+}
+
+/* The recording review is deliberately taller, with distinct waveform and action rows. */
+.wa-record-preview {
+  height: 82px;
+  min-height: 82px;
+  box-sizing: border-box;
+  grid-template-rows: minmax(0, 1fr) 34px;
+  gap: 7px;
+  padding: 9px 13px 8px;
+  border-radius: 18px;
+}
+.wa-record-preview-top {
+  gap: 13px;
+}
+.wa-record-preview-top > span {
+  min-width: 34px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.wa-record-preview-wave {
+  height: 32px;
+  gap: 2.5px;
+}
+.wa-record-preview-wave i {
+  max-width: 4px;
+  min-width: 2px;
+}
+.wa-record-preview-actions {
+  min-height: 34px;
+  padding: 0 2px;
+}
+.wa-record-discard,
+.wa-record-preview-play,
+.wa-record-send {
+  width: 34px;
+  height: 34px;
+  flex-basis: 34px;
+}
+.wa-record-preview-play {
+  width: 36px;
+  height: 36px;
+  flex-basis: 36px;
+}
+.wa-record-send {
+  width: 36px;
+  height: 36px;
+  flex-basis: 36px;
+}
+.wa-record-preview-play svg,
+.wa-record-send svg {
+  width: 19px;
+  height: 19px;
+}
+.phone > .chat-input:has(> .wa-record-control > .wa-record-preview) > .wa-record-control > .wa-record-preview {
+  height: 82px;
+  min-height: 82px;
+  grid-template-rows: minmax(0, 1fr) 34px;
+  gap: 7px;
+  padding: 9px 13px 8px;
+}
 

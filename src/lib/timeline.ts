@@ -13,6 +13,8 @@ export type TimelineEntry = {
   holdMs: number;
   sceneBreakAfter: boolean;
   sceneTransitionMs: number;
+  imageViewerDelayMs?: number;
+  imageViewerDurationMs?: number;
   reactionPickerAtMs?: number;
   reactionSelectedAtMs?: number;
   reactionVisibleAtMs?: number;
@@ -59,6 +61,10 @@ export function buildConversationTimeline(
         };
       })() : {}),
       sceneBreakAfter: Boolean(message.sceneBreakAfter),
+      ...(message.imageUrl && message.imageViewerDurationMs !== 0 ? {
+        imageViewerDelayMs: Math.min(10_000, Math.max(0, Math.round(message.imageViewerDelayMs ?? 2_000))),
+        imageViewerDurationMs: Math.min(10_000, Math.max(0, Math.round(message.imageViewerDurationMs ?? 1_800))),
+      } : {}),
       sceneTransitionMs: Math.min(
         MAX_SCENE_TRANSITION_MS,
         Math.max(
@@ -69,13 +75,15 @@ export function buildConversationTimeline(
         ),
       ),
     };
-    cursor = entry.endMs + (entry.sceneBreakAfter && index < messages.length - 1 ? entry.sceneTransitionMs : 0);
+    cursor = entry.endMs + (entry.imageViewerDelayMs ?? 0) + (entry.imageViewerDurationMs ?? 0) + (entry.sceneBreakAfter && index < messages.length - 1 ? entry.sceneTransitionMs : 0);
     return entry;
   });
 }
 
 export function getTimelineDuration(timeline: readonly TimelineEntry[]): number {
-  return timeline.length ? timeline[timeline.length - 1].endMs : 0;
+  if (!timeline.length) return 0;
+  const lastEntry = timeline[timeline.length - 1];
+  return lastEntry.endMs + (lastEntry.imageViewerDelayMs ?? 0) + (lastEntry.imageViewerDurationMs ?? 0);
 }
 
 

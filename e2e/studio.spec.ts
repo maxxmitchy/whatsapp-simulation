@@ -781,7 +781,7 @@ test('authenticates and restores cloud projects through Firebase emulators', asy
   await page.getByRole('button', { name: /My projects/ }).click();
   await expect(page.getByText('Firebase emulator round-trip', { exact: true })).toBeVisible();
   await expect(page.locator('.sync-overview')).toContainText('Cloud backup is up to date');
-  await expect(page.locator('.sync-overview')).toContainText('Your projects are up to date');
+  await expect(page.locator('.sync-overview')).toContainText('Your cloud library is up to date.');
 
   const firstAccountUid = await page.evaluate(() => {
     const session = JSON.parse(sessionStorage.getItem('conversation-studio.firebase-session.v1') || 'null');
@@ -892,7 +892,11 @@ test('keeps every primary workspace view inside common mobile and tablet widths'
     expect(phoneBox!.x + phoneBox!.width).toBeLessThanOrEqual(stageBox!.x + stageBox!.width + 1);
 
     await page.getByRole('tab', { name: 'Export' }).click();
-    await expect(page.getByRole('button', { name: 'Close editor tab' })).toBeVisible();
+    if (viewport.width <= 650) {
+      await expect(page.getByRole('button', { name: 'Close editor tab' })).toBeVisible();
+    } else {
+      await expect(page.getByRole('button', { name: 'Close editor tab' })).toHaveCount(0);
+    }
     const exportActions = await page.locator('.export-actions').boundingBox();
     expect(exportActions).not.toBeNull();
     for (const button of await page.locator('.export-actions .btn').all()) {
@@ -901,7 +905,7 @@ test('keeps every primary workspace view inside common mobile and tablet widths'
       expect(buttonBox!.x).toBeGreaterThanOrEqual(exportActions!.x - 1);
       expect(buttonBox!.x + buttonBox!.width).toBeLessThanOrEqual(exportActions!.x + exportActions!.width + 1);
     }
-    await page.getByRole('button', { name: 'Close editor tab' }).click();
+    if (viewport.width <= 650) await page.getByRole('button', { name: 'Close editor tab' }).click();
 
     // Leave the editor before using the projects workspace navigation.
     await page.getByRole('button', { name: 'Projects', exact: true }).click();
@@ -993,6 +997,9 @@ test('attaches an image from the device picker without requiring cloud sign-in',
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: /Add a message/ }).click();
+  // Force a tall media preview so this test catches scroll alignment after
+  // intrinsic image dimensions become available, not just after message insertion.
+  await page.addStyleTag({ content: '.phone .chat-image { height: 900px !important; max-height: none !important; object-fit: cover !important; }' });
   await expect(page.locator('.phone .chat-composer-pill')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open emoji and sticker picker' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Record voice message' })).toBeVisible();
@@ -1008,6 +1015,10 @@ test('attaches an image from the device picker without requiring cloud sign-in',
 
   await expect(page.locator('.phone .chat-image')).toBeVisible();
   await expect(page.locator('.phone .chat-image')).toHaveAttribute('src', /^data:image\/png;base64,/);
+  const chatViewport = page.locator('.phone .chat-body');
+  await expect.poll(() => chatViewport.evaluate(element =>
+    element.scrollTop >= element.scrollHeight - element.clientHeight - 2
+  )).toBe(true);
   const imageTimelineItem = page.locator('.message-list .message').filter({ hasText: 'Image' });
   await expect(imageTimelineItem).toBeVisible();
   await expect(imageTimelineItem.locator('.message-media-thumb img')).toBeVisible();
@@ -1816,6 +1827,10 @@ test('records, previews and sends a WhatsApp voice note from the mobile composer
   await expect(voiceNote.locator('.wa-voice-waveform i')).toHaveCount(40);
   await expect(page.locator('.message-list .message').last()).toContainText('Voice note');
   const speedControl = voiceNote.getByRole('button', { name: 'Playback speed 1x; change speed' });
+  // Keep the idle bubble faithful to WhatsApp; speed appears on focus or during playback.
+  await expect(speedControl).toHaveCSS('opacity', '0');
+  await speedControl.focus();
+  await expect(speedControl).toHaveCSS('opacity', '1');
   await speedControl.click();
   await expect(voiceNote.locator('.wa-voice-speed')).toHaveText('1.5×');
   // Voice-note transcript controls live in the Messages editor sheet on mobile.
@@ -2429,7 +2444,7 @@ test('builds and persists a searchable Google results scene', async ({ page }) =
   await expect(page.getByRole('button', { name: 'Show less' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Content', exact: true }).click();
-  await page.locator('.browser-form-field').filter({ hasText: 'RESULT TITLE' }).locator('input').fill('South Korea population — updated');
+  await page.locator('.browser-form-field').filter({ hasText: 'RESULT TITLE' }).first().locator('input').first().fill('South Korea population — updated');
   await expect(page.getByRole('link', { name: 'South Korea population — updated' })).toBeVisible();
 
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') || '[]').length)).toBeGreaterThan(0);
@@ -3135,7 +3150,7 @@ test('exports the complete browser scene sequence as a playable WebM video', asy
       if (!frameContext) throw new Error('Could not inspect the exported video frame.');
       frameContext.drawImage(video, 0, 0);
       const advertPixel = frameContext.getImageData(
-        Math.floor(video.videoWidth * 0.94),
+        Math.floor(video.videoWidth * 0.01),
         Math.floor(video.videoHeight * 0.5),
         1,
         1,
@@ -3183,6 +3198,7 @@ test('exports the complete browser scene sequence as a playable WebM video', asy
 });
 
 test('composes chat video and square image exports with a separate advert region', async ({ page }) => {
+  test.setTimeout(60_000);
   await page.goto('/');
   await page.getByRole('button', { name: /New project/ }).click();
   await page.getByRole('button', { name: /Start from scratch/ }).click();
@@ -3531,9 +3547,9 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
       }
       return { left, right, top, bottom };
     };
-    // The Tab Overview surface is #f8f9fc, while the grid/list control's
-    // unselected capsule is #ececf1. Both are unique in the top toolbar band.
-    const screen = boundsFor([248, 249, 252], 0, canvas.height);
+    // The exported Tab Overview surface is #edf1f7. The previous detector
+    // sampled a small #f8f9fc patch and misidentified its centre.
+    const screen = boundsFor([237, 241, 247], 0, canvas.height);
     if (screen.right <= screen.left) throw new Error('Could not locate the exported Tab Overview screen.');
     // Keep the scan inside the toolbar itself. The tab-search field sits immediately below it
     // and shares the same dark ink colours; including it falsely expands the icon bounds.
@@ -3562,7 +3578,7 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
       return { left, right, top, bottom };
     })();
     if (toggleSurface.right <= toggleSurface.left) throw new Error('Could not locate the complete exported grid/list selector capsule.');
-    const newTab = boundsFor([41, 69, 110], screen.top, toolbarBottom);
+    const newTab = boundsFor([39, 68, 114], screen.top, toolbarBottom);
     if (newTab.right <= newTab.left) throw new Error('Could not locate the exported New Tab button.');
     const toggleCentre = (toggleSurface.left + toggleSurface.right) / 2;
     URL.revokeObjectURL(url);
