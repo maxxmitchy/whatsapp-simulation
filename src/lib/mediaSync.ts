@@ -1,10 +1,54 @@
 import type { ChatState, Message } from '../types';
 import { isLocalMediaKey } from './localMediaStore';
+import { isAbortError } from '../services/r2Service';
 
 export interface CollectedMediaKeys {
   r2Keys: string[];
   foreignR2Keys: string[];
   localKeys: string[];
+}
+
+export interface PrioritizedMediaKeys {
+  activeR2Keys: string[];
+  backgroundR2Keys: string[];
+  activeLocalKeys: string[];
+  backgroundLocalKeys: string[];
+  foreignR2Keys: string[];
+}
+
+export type LocalMediaMigrationStatus =
+  | 'pending'
+  | 'uploading'
+  | 'uploaded'
+  | 'failed'
+  | 'missing-local'
+  | 'synced';
+
+export interface LocalMediaMigrationEntry {
+  status: LocalMediaMigrationStatus;
+  error?: string;
+  objectKey?: string;
+}
+
+export type WorkspaceCloudSyncSummaryStatus =
+  | 'local'
+  | 'connecting'
+  | 'saving'
+  | 'syncing-media'
+  | 'media-failed'
+  | 'media-missing'
+  | 'registry-degraded'
+  | 'error'
+  | 'synced';
+
+export interface WorkspaceCloudSyncSummary {
+  status: WorkspaceCloudSyncSummaryStatus;
+  label: string;
+  detail: string;
+  pendingLocalCount: number;
+  failedLocalCount: number;
+  missingLocalCount: number;
+  canRetryMedia: boolean;
 }
 
 function classifyRef(
@@ -97,6 +141,40 @@ export function collectWorkspaceMediaKeys(
   };
 }
 
+export function collectPrioritizedMediaKeys(
+  activeState: ChatState | null | undefined,
+  otherStates: readonly ChatState[],
+  ownerUid?: string | null,
+): PrioritizedMediaKeys {
+  const active = activeState
+    ? collectChatStateMediaKeys(activeState, ownerUid)
+    : { r2Keys: [], foreignR2Keys: [], localKeys: [] };
+  const activeR2Set = new Set(active.r2Keys);
+  const activeLocalSet = new Set(active.localKeys);
+  const foreignR2Set = new Set(active.foreignR2Keys);
+  const backgroundR2Set = new Set<string>();
+  const backgroundLocalSet = new Set<string>();
+
+  for (const state of otherStates) {
+    const found = collectChatStateMediaKeys(state, ownerUid);
+    found.r2Keys.forEach(key => {
+      if (!activeR2Set.has(key)) backgroundR2Set.add(key);
+    });
+    found.localKeys.forEach(key => {
+      if (!activeLocalSet.has(key)) backgroundLocalSet.add(key);
+    });
+    found.foreignR2Keys.forEach(key => foreignR2Set.add(key));
+  }
+
+  return {
+    activeR2Keys: active.r2Keys,
+    backgroundR2Keys: [...backgroundR2Set],
+    activeLocalKeys: active.localKeys,
+    backgroundLocalKeys: [...backgroundLocalSet],
+    foreignR2Keys: [...foreignR2Set],
+  };
+}
+
 function replaceMessageMediaKeys(
   messages: readonly Message[],
   replacements: ReadonlyMap<string, string>,
@@ -134,15 +212,32 @@ export function replaceChatStateMediaKeys(
 
   const nextBgVideo = state.config.backgroundVideo ? replacements.get(state.config.backgroundVideo) : undefined;
   const nextBgImage = state.config.backgroundImage ? replacements.get(state.config.backgroundImage) : undefined;
-  if (nextBgVideo || nextBgImage) changed = true;
+  const nextPersonAAvatar = state.config.personA.avatar ? replacements.get(state.config.personA.avatar) : undefined;
+  const nextPersonBAvatar = state.config.personB.avatar ? replacements.get(state.config.personB.avatar) : undefined;
+  if (nextBgVideo || nextBgImage || nextPersonAAvatar || nextPersonBAvatar) changed = true;
+
+  let groupMembersChanged = false;
+  const nextGroupMembers = state.config.groupMembers?.map(member => {
+    const nextAvatar = member.avatar ? replacements.get(member.avatar) : undefined;
+    if (!nextAvatar) return member;
+    groupMembersChanged = true;
+    return { ...member, avatar: nextAvatar };
+  });
+  if (groupMembersChanged) changed = true;
 
   let entriesChanged = false;
   const nextEntries = state.config.chatListEntries?.map(entry => {
-    if (!entry.messages?.length) return entry;
-    const entryRes = replaceMessageMediaKeys(entry.messages, replacements);
-    if (!entryRes.changed) return entry;
+    const nextEntryAvatar = entry.avatar ? replacements.get(entry.avatar) : undefined;
+    const entryRes = entry.messages?.length
+      ? replaceMessageMediaKeys(entry.messages, replacements)
+      : { messages: entry.messages, changed: false };
+    if (!nextEntryAvatar && !entryRes.changed) return entry;
     entriesChanged = true;
-    return { ...entry, messages: entryRes.messages };
+    return {
+      ...entry,
+      ...(nextEntryAvatar ? { avatar: nextEntryAvatar } : {}),
+      ...(entryRes.changed ? { messages: entryRes.messages } : {}),
+    };
   });
   if (entriesChanged) changed = true;
 
@@ -155,6 +250,9 @@ export function replaceChatStateMediaKeys(
         ...state.config,
         ...(nextBgVideo ? { backgroundVideo: nextBgVideo } : {}),
         ...(nextBgImage ? { backgroundImage: nextBgImage } : {}),
+        ...(nextPersonAAvatar ? { personA: { ...state.config.personA, avatar: nextPersonAAvatar } } : {}),
+        ...(nextPersonBAvatar ? { personB: { ...state.config.personB, avatar: nextPersonBAvatar } } : {}),
+        ...(groupMembersChanged && nextGroupMembers ? { groupMembers: nextGroupMembers } : {}),
         ...(entriesChanged && nextEntries ? { chatListEntries: nextEntries } : {}),
       },
       messages: messageResult.messages,
@@ -162,40 +260,238 @@ export function replaceChatStateMediaKeys(
   };
 }
 
+export interface ProgressiveResolutionOptions {
+  missingReason?: string;
+  timeoutMs?: number;
+  concurrency?: number;
+  signal?: AbortSignal;
+  onResolved?: (key: string, url: string) => void;
+  onFailed?: (key: string, reason: string) => void;
+}
+
 /**
- * Resolve every media key independently so one missing or unavailable asset
- * never blocks all other images, voice notes, videos, or PDFs in the workspace.
+ * Resolve every media key independently and progressively: each key delivers
+ * its result immediately via callbacks as soon as it settles, with its own
+ * timeout and cancellation so one slow or hanging asset never blocks others.
+ */
+export async function resolveMediaProgressively(
+  keys: readonly string[],
+  resolver: (key: string, signal: AbortSignal) => Promise<string | null>,
+  options: ProgressiveResolutionOptions = {},
+): Promise<{ resolved: Record<string, string>; failed: Record<string, string> }> {
+  const {
+    missingReason = 'Media file could not be loaded.',
+    timeoutMs = 15_000,
+    concurrency = 6,
+    signal: parentSignal,
+    onResolved,
+    onFailed,
+  } = options;
+
+  const resolved: Record<string, string> = {};
+  const failed: Record<string, string> = {};
+  if (!keys.length || parentSignal?.aborted) {
+    return { resolved, failed };
+  }
+
+  let cursor = 0;
+  const workerCount = Math.min(Math.max(1, concurrency), keys.length);
+
+  const runWorker = async () => {
+    while (cursor < keys.length && !parentSignal?.aborted) {
+      const key = keys[cursor++];
+      const controller = new AbortController();
+      let timedOut = false;
+
+      const onParentAbort = () => controller.abort(parentSignal?.reason);
+      if (parentSignal) {
+        if (parentSignal.aborted) {
+          controller.abort(parentSignal.reason);
+        } else {
+          parentSignal.addEventListener('abort', onParentAbort, { once: true });
+        }
+      }
+
+      const timer = timeoutMs > 0
+        ? setTimeout(() => {
+          timedOut = true;
+          controller.abort(new Error('Media request timed out.'));
+        }, timeoutMs)
+        : null;
+
+      try {
+        const url = await resolver(key, controller.signal);
+        if (parentSignal?.aborted) return;
+        if (url) {
+          resolved[key] = url;
+          onResolved?.(key, url);
+        } else {
+          failed[key] = missingReason;
+          onFailed?.(key, missingReason);
+        }
+      } catch (error) {
+        if (parentSignal?.aborted) return;
+        if (timedOut) {
+          const reason = 'Media request timed out. Tap Retry to try again.';
+          failed[key] = reason;
+          onFailed?.(key, reason);
+        } else if (!isAbortError(error)) {
+          const reason = error instanceof Error && error.message
+            ? error.message
+            : missingReason;
+          failed[key] = reason;
+          onFailed?.(key, reason);
+        }
+      } finally {
+        if (timer !== null) clearTimeout(timer);
+        if (parentSignal) parentSignal.removeEventListener('abort', onParentAbort);
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+  return { resolved, failed };
+}
+
+/**
+ * Backward-compatible batch wrapper around progressive media resolution.
  */
 export async function resolveMediaBatch(
   keys: readonly string[],
   resolver: (key: string) => Promise<string | null>,
   missingReason = 'Media file could not be loaded.',
 ): Promise<{ resolved: Record<string, string>; failed: Record<string, string> }> {
-  const settled = await Promise.allSettled(
-    keys.map(async key => {
-      const url = await resolver(key);
-      return { key, url };
-    }),
-  );
-
-  const resolved: Record<string, string> = {};
-  const failed: Record<string, string> = {};
-
-  settled.forEach((outcome, index) => {
-    const key = keys[index];
-    if (outcome.status === 'fulfilled') {
-      if (outcome.value.url) {
-        resolved[key] = outcome.value.url;
-      } else {
-        failed[key] = missingReason;
-      }
-    } else {
-      const reason = outcome.reason instanceof Error && outcome.reason.message
-        ? outcome.reason.message
-        : missingReason;
-      failed[key] = reason;
-    }
+  return resolveMediaProgressively(keys, key => resolver(key), {
+    missingReason,
+    timeoutMs: 0,
+    concurrency: Math.max(1, keys.length),
   });
+}
 
-  return { resolved, failed };
+export function summarizeWorkspaceCloudSync(params: {
+  signedIn: boolean;
+  cloudReady: boolean;
+  syncState: 'local' | 'saving' | 'saved' | 'error';
+  localMediaKeys: readonly string[];
+  migrationStates: Readonly<Record<string, LocalMediaMigrationEntry>>;
+  registryDegradedReason?: string | null;
+}): WorkspaceCloudSyncSummary {
+  const { signedIn, cloudReady, syncState, localMediaKeys, migrationStates, registryDegradedReason } = params;
+
+  let pendingLocalCount = 0;
+  let failedLocalCount = 0;
+  let missingLocalCount = 0;
+
+  for (const key of localMediaKeys) {
+    const state = migrationStates[key]?.status ?? 'pending';
+    if (state === 'failed') failedLocalCount += 1;
+    else if (state === 'missing-local') missingLocalCount += 1;
+    else if (state !== 'synced') pendingLocalCount += 1;
+  }
+
+  if (!signedIn) {
+    return {
+      status: 'local',
+      label: 'Saved locally',
+      detail: 'Sign in to back up projects and media across devices.',
+      pendingLocalCount,
+      failedLocalCount,
+      missingLocalCount,
+      canRetryMedia: false,
+    };
+  }
+
+  if (syncState === 'error') {
+    return {
+      status: 'error',
+      label: 'Sync issue',
+      detail: 'Cloud project sync needs attention. Your local copy is retained.',
+      pendingLocalCount,
+      failedLocalCount,
+      missingLocalCount,
+      canRetryMedia: failedLocalCount > 0,
+    };
+  }
+
+  if (!cloudReady) {
+    return {
+      status: 'connecting',
+      label: 'Connecting…',
+      detail: 'Checking your saved cloud projects…',
+      pendingLocalCount,
+      failedLocalCount,
+      missingLocalCount,
+      canRetryMedia: false,
+    };
+  }
+
+  if (pendingLocalCount > 0) {
+    return {
+      status: 'syncing-media',
+      label: 'Syncing media…',
+      detail: `Uploading ${pendingLocalCount} local media file${pendingLocalCount === 1 ? '' : 's'} to cloud storage…`,
+      pendingLocalCount,
+      failedLocalCount,
+      missingLocalCount,
+      canRetryMedia: false,
+    };
+  }
+
+  if (failedLocalCount > 0) {
+    return {
+      status: 'media-failed',
+      label: 'Media sync incomplete',
+      detail: `${failedLocalCount} local media file${failedLocalCount === 1 ? '' : 's'} could not be uploaded to R2 yet. Your project text is saved; retry media sync to back up across devices.`,
+      pendingLocalCount,
+      failedLocalCount,
+      missingLocalCount,
+      canRetryMedia: true,
+    };
+  }
+
+  if (missingLocalCount > 0) {
+    return {
+      status: 'media-missing',
+      label: 'Local media missing',
+      detail: `${missingLocalCount} media file${missingLocalCount === 1 ? '' : 's'} exist only on another browser or device. Re-upload to restore cloud backup.`,
+      pendingLocalCount,
+      failedLocalCount,
+      missingLocalCount,
+      canRetryMedia: false,
+    };
+  }
+
+  if (syncState === 'saving') {
+    return {
+      status: 'saving',
+      label: 'Syncing…',
+      detail: 'Saving project changes to Firebase…',
+      pendingLocalCount,
+      failedLocalCount,
+      missingLocalCount,
+      canRetryMedia: false,
+    };
+  }
+
+  if (registryDegradedReason) {
+    return {
+      status: 'registry-degraded',
+      label: 'Cloud saved · Registry degraded',
+      detail: registryDegradedReason,
+      pendingLocalCount,
+      failedLocalCount,
+      missingLocalCount,
+      canRetryMedia: false,
+    };
+  }
+
+  return {
+    status: 'synced',
+    label: 'Cloud synced',
+    detail: 'Your projects and cloud media are up to date.',
+    pendingLocalCount,
+    failedLocalCount,
+    missingLocalCount,
+    canRetryMedia: false,
+  };
 }

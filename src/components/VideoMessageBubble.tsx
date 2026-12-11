@@ -14,6 +14,8 @@ export interface VideoMessageBubbleProps {
   isRead: boolean;
   onOpenViewer: () => void;
   onMediaLoad?: () => void;
+  onMediaError?: () => void;
+  onThumbnailError?: () => void;
 }
 
 const VideoMessageBubble = React.memo(function VideoMessageBubble({
@@ -28,6 +30,8 @@ const VideoMessageBubble = React.memo(function VideoMessageBubble({
   isRead,
   onOpenViewer,
   onMediaLoad,
+  onMediaError,
+  onThumbnailError,
 }: VideoMessageBubbleProps) {
   const mine = sender === 'A';
   const cleanCaption = caption?.trim() && caption.trim().toLowerCase() !== 'video' ? caption.trim() : '';
@@ -57,6 +61,7 @@ const VideoMessageBubble = React.memo(function VideoMessageBubble({
             src={thumbnailUrl}
             alt={cleanCaption || 'Video thumbnail'}
             onLoad={onMediaLoad}
+            onError={onThumbnailError}
           />
         ) : (
           <video
@@ -67,6 +72,7 @@ const VideoMessageBubble = React.memo(function VideoMessageBubble({
             preload="metadata"
             crossOrigin={isRemote ? 'anonymous' : undefined}
             onLoadedMetadata={onMediaLoad}
+            onError={onMediaError}
           />
         )}
         <span className="wa-video-scrim" aria-hidden="true" />

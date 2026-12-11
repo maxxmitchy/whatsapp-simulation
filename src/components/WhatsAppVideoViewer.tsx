@@ -13,6 +13,7 @@ export interface WhatsAppVideoViewerProps {
   simulationTimeSec?: number;
   simulationPaused?: boolean;
   exporting?: boolean;
+  onMediaError?: () => void;
   onClose: () => void;
 }
 
@@ -26,9 +27,11 @@ export default function WhatsAppVideoViewer({
   simulationTimeSec,
   simulationPaused = false,
   exporting = false,
+  onMediaError,
   onClose,
 }: WhatsAppVideoViewerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const reportedErrorSrcRef = useRef<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(exporting);
   const [currentTime, setCurrentTime] = useState(0);
@@ -39,6 +42,7 @@ export default function WhatsAppVideoViewer({
   const isRemote = /^https?:\/\//i.test(src);
 
   useEffect(() => {
+    reportedErrorSrcRef.current = null;
     setLoadError(null);
   }, [src]);
 
@@ -223,7 +227,13 @@ export default function WhatsAppVideoViewer({
               if (!exporting) setPlaying(false);
             }}
             onEnded={() => setPlaying(false)}
-            onError={() => setLoadError('This video could not be played in this browser.')}
+            onError={() => {
+              if (reportedErrorSrcRef.current !== src) {
+                reportedErrorSrcRef.current = src;
+                onMediaError?.();
+              }
+              setLoadError('This video could not be played in this browser.');
+            }}
           />
         )}
         {!playing && !loadError && !exporting && (

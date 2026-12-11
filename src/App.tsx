@@ -20,7 +20,7 @@ import { accountProjectsKey, LEGACY_PROJECTS_KEY, LOCAL_PROJECTS_KEY, mergeProje
 import { reconcileProjectLibrary, touchProjectRevision } from './lib/projectLifecycle';
 import { buildConversationTimeline, buildDeterministicExportSlices, buildMessageAudioSchedule, getTimelineDuration, resolveSimulationStateAtTime, type SimulationFrameState } from './lib/timeline';
 import { getLocalMediaObjectUrl, getLocalMediaRecord, isLocalMediaKey, saveLocalMediaBlob } from './lib/localMediaStore';
-import { collectChatStateMediaKeys, collectWorkspaceMediaKeys, replaceChatStateMediaKeys, resolveMediaBatch } from './lib/mediaSync';
+import { collectChatStateMediaKeys, collectPrioritizedMediaKeys, collectWorkspaceMediaKeys, replaceChatStateMediaKeys, resolveMediaProgressively, summarizeWorkspaceCloudSync, type LocalMediaMigrationEntry } from './lib/mediaSync';
 import { createCompactThumbnailDataUrl, extractVideoMetadata, formatMediaDuration, validateAudioFile, validateVideoFile } from './lib/videoMetadata';
 import { drawExportComposition, getExportCanvasDimensions, getExportCaptureScale, type ExportCompositionSettings } from './lib/exportCanvas';
 import { DEFAULT_EXPORT_PROJECT_SETTINGS, mergeExportProjectSettings } from './lib/exportProjectDefaults';
@@ -34,7 +34,7 @@ import { authenticateWithFirebase, clearFirebaseSession, deleteCloudProject, get
 import { loadBillingCatalog, loadBillingEntitlement, loadBillingLedger, loadBillingOrder, startBillingCheckout, type BillingEntitlement, type BillingLedgerEntry, type BillingOrderResult, type BillingPlan } from './services/billingService';
 import type { FirebaseSession } from './services/firebaseRest';
 import { generateConversationDraft } from './services/aiService';
-import { getR2DownloadUrl, uploadImageToR2, uploadMediaToR2 } from './services/r2Service';
+import { getR2DownloadUrlWithMeta, isAbortError, uploadMediaToR2WithMeta } from './services/r2Service';
 import { WHATSAPP_DEMO_STATE } from './platforms/whatsappPlatform';
 import './studio.css';
 import './whatsappExport.css';
@@ -419,7 +419,7 @@ export default function App() {
   const [callCameraEnabled, setCallCameraEnabled] = useState(true);
   const [activeStatusId, setActiveStatusId] = useState<string | null>(null);
   const [activeImageViewer, setActiveImageViewer] = useState<{ messageId: string; src: string; alt: string } | null>(null);
-  const [manualVideoViewer, setManualVideoViewer] = useState<{ messageId: string; src: string; poster?: string; senderName: string; timestamp: string; caption?: string; duration?: number } | null>(null);
+  const [manualVideoViewer, setManualVideoViewer] = useState<{ messageId: string; videoKey?: string; posterKey?: string; src: string; poster?: string; senderName: string; timestamp: string; caption?: string; duration?: number } | null>(null);
   const [stagedMediaMode, setStagedMediaMode] = useState<'audio' | 'video' | null>(null);
   const [backgroundVideoError, setBackgroundVideoError] = useState<string | null>(null);
   const [simActive, setSimActive] = useState(false);
@@ -589,10 +589,18 @@ export default function App() {
   const [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
   const [assetErrors, setAssetErrors] = useState<Record<string, string>>({});
   const [mediaRetryNonce, setMediaRetryNonce] = useState(0);
-  const inFlightAssetKeysRef = useRef(new Set<string>());
+  const [localMigrationStates, setLocalMigrationStates] = useState<Record<string, LocalMediaMigrationEntry>>({});
+  const [migrationRetryNonce, setMigrationRetryNonce] = useState(0);
+  const [registryDegradedReason, setRegistryDegradedReason] = useState<string | null>(null);
+  const assetUrlsRef = useRef(assetUrls);
+  assetUrlsRef.current = assetUrls;
+  const assetErrorsRef = useRef(assetErrors);
+  assetErrorsRef.current = assetErrors;
+  const localMigrationStatesRef = useRef(localMigrationStates);
+  localMigrationStatesRef.current = localMigrationStates;
+  const inFlightAssetControllersRef = useRef(new Map<string, AbortController>());
   const retriedSignedUrlKeysRef = useRef(new Set<string>());
   const migratingLocalMediaKeysRef = useRef(new Set<string>());
-  const failedMigrationLocalKeysRef = useRef(new Set<string>());
   useEffect(() => () => {
     if (advertAssetUrlRef.current) URL.revokeObjectURL(advertAssetUrlRef.current);
   }, []);
@@ -874,12 +882,33 @@ export default function App() {
       if (!firebaseSession) return 'Sign in to load this private media.';
       if (!ref.startsWith('users/' + firebaseSession.uid + '/')) return 'This media belongs to a different account.';
     }
+    if (isLocalMediaKey(ref) && localMigrationStates[ref]?.status === 'missing-local') {
+      return localMigrationStates[ref]?.error ?? 'Saved on another device or cleared from browser storage. Re-upload to restore.';
+    }
     return assetErrors[ref] ?? null;
+  };
+  const retryFailedLocalMigrations = () => {
+    setLocalMigrationStates(current => {
+      let changed = false;
+      const next = { ...current };
+      for (const [key, entry] of Object.entries(current)) {
+        if (entry.status === 'failed') {
+          next[key] = { status: 'pending' };
+          changed = true;
+        }
+      }
+      return changed ? next : current;
+    });
+    setMigrationRetryNonce(value => value + 1);
   };
   const retryMediaAsset = (ref?: string) => {
     if (!ref) return;
+    const activeController = inFlightAssetControllersRef.current.get(ref);
+    if (activeController) {
+      activeController.abort();
+      inFlightAssetControllersRef.current.delete(ref);
+    }
     retriedSignedUrlKeysRef.current.delete(ref);
-    inFlightAssetKeysRef.current.delete(ref);
     setAssetErrors(current => {
       if (!(ref in current)) return current;
       const next = { ...current };
@@ -892,22 +921,73 @@ export default function App() {
       delete next[ref];
       return next;
     });
+    if (isLocalMediaKey(ref)) {
+      setLocalMigrationStates(current => {
+        if (current[ref]?.status !== 'failed') return current;
+        return { ...current, [ref]: { status: 'pending' } };
+      });
+      setMigrationRetryNonce(value => value + 1);
+    }
     setMediaRetryNonce(value => value + 1);
   };
-  const handleResolvedImageError = (ref?: string) => {
-    if (!ref || !ref.startsWith('users/') || !firebaseSession) return;
-    if (!retriedSignedUrlKeysRef.current.has(ref)) {
-      retriedSignedUrlKeysRef.current.add(ref);
+  const handleResolvedMediaError = (
+    ref: string | undefined,
+    kind: 'image' | 'audio' | 'video' | 'thumbnail' | 'background-video' = 'image',
+  ) => {
+    if (!ref) return;
+    const labels: Record<typeof kind, string> = {
+      image: 'Image could not be loaded from cloud storage.',
+      audio: 'Voice note could not be loaded from cloud storage.',
+      video: 'Video could not be loaded from cloud storage.',
+      thumbnail: 'Video thumbnail could not be loaded from cloud storage.',
+      'background-video': 'Background video could not be loaded from cloud storage.',
+    };
+    if (ref.startsWith('users/') && firebaseSession && ref.startsWith('users/' + firebaseSession.uid + '/')) {
+      if (!retriedSignedUrlKeysRef.current.has(ref)) {
+        retriedSignedUrlKeysRef.current.add(ref);
+        const existingController = inFlightAssetControllersRef.current.get(ref);
+        if (existingController) {
+          existingController.abort();
+          inFlightAssetControllersRef.current.delete(ref);
+        }
+        setAssetUrls(current => {
+          if (!(ref in current)) return current;
+          const next = { ...current };
+          delete next[ref];
+          return next;
+        });
+        setAssetErrors(current => {
+          if (!(ref in current)) return current;
+          const next = { ...current };
+          delete next[ref];
+          return next;
+        });
+        setMediaRetryNonce(value => value + 1);
+        return;
+      }
       setAssetUrls(current => {
         if (!(ref in current)) return current;
         const next = { ...current };
         delete next[ref];
         return next;
       });
-      setMediaRetryNonce(value => value + 1);
+      setAssetErrors(current => ({ ...current, [ref]: labels[kind] }));
+      if (kind === 'background-video') setBackgroundVideoError(labels[kind]);
       return;
     }
-    setAssetErrors(current => ({ ...current, [ref]: 'Image could not be loaded from cloud storage.' }));
+    if (kind === 'background-video') {
+      setBackgroundVideoError('This video format could not be decoded by the browser. Try an MP4 (H.264) or WebM video.');
+      return;
+    }
+    if (isLocalMediaKey(ref)) {
+      setAssetUrls(current => {
+        if (!(ref in current)) return current;
+        const next = { ...current };
+        delete next[ref];
+        return next;
+      });
+    }
+    setAssetErrors(current => ({ ...current, [ref]: labels[kind] }));
   };
   const backgroundVideoKey = chat.state.config.backgroundVideo ?? '';
   const backgroundVideoSource = resolveMediaUrl(backgroundVideoKey) ?? '';
@@ -1077,11 +1157,76 @@ export default function App() {
           ? `Updating ${pending.length} changed project${pending.length === 1 ? '' : 's'} in the cloud…`
           : 'Your device and cloud library already match.',
       });
+      const pendingReplacements = new Map<string, string>();
+      const preparedPending: Project[] = [];
+      let anyRegistryDegraded = false;
+      let lastRegistryWarning: string | null = null;
+      for (const project of pending) {
+        if (cancelled || reconciliationEpoch !== saveSequence.current) return;
+        const localKeys = collectChatStateMediaKeys(project.state, firebaseSession.uid).localKeys;
+        for (const localKey of localKeys) {
+          if (pendingReplacements.has(localKey) || migratingLocalMediaKeysRef.current.has(localKey)) continue;
+          const existingStatus = localMigrationStatesRef.current[localKey]?.status;
+          if (existingStatus === 'missing-local' || existingStatus === 'synced') continue;
+          migratingLocalMediaKeysRef.current.add(localKey);
+          setLocalMigrationStates(current => ({ ...current, [localKey]: { status: 'uploading' } }));
+          try {
+            const record = await getLocalMediaRecord(localKey);
+            if (!record?.blob) {
+              setLocalMigrationStates(current => ({
+                ...current,
+                [localKey]: {
+                  status: 'missing-local',
+                  error: 'Saved on another device or cleared from browser storage. Re-upload to restore.',
+                },
+              }));
+              continue;
+            }
+            const file = new File([record.blob], record.name || 'media', {
+              type: record.mimeType || record.blob.type || 'application/octet-stream',
+              lastModified: Date.now(),
+            });
+            const uploaded = await uploadMediaToR2WithMeta(file, firebaseSession, record.mimeType);
+            if (cancelled) return;
+            if (uploaded.registryStatus === 'degraded') {
+              anyRegistryDegraded = true;
+              lastRegistryWarning = uploaded.registryWarning ?? 'Media uploaded to R2, but server asset-registry synchronization is degraded.';
+            }
+            const previewUrl = assetUrlsRef.current[localKey] || (await getLocalMediaObjectUrl(localKey)) || URL.createObjectURL(record.blob);
+            setAssetUrls(current => ({ ...current, [uploaded.objectKey]: previewUrl }));
+            pendingReplacements.set(localKey, uploaded.objectKey);
+            setLocalMigrationStates(current => ({
+              ...current,
+              [localKey]: { status: 'uploaded', objectKey: uploaded.objectKey },
+            }));
+          } catch (uploadError) {
+            const reason = uploadError instanceof Error ? uploadError.message : 'Local media upload failed.';
+            setLocalMigrationStates(current => ({
+              ...current,
+              [localKey]: { status: 'failed', error: reason },
+            }));
+          } finally {
+            migratingLocalMediaKeysRef.current.delete(localKey);
+          }
+        }
+        const replaced = replaceChatStateMediaKeys(project.state, pendingReplacements);
+        preparedPending.push(replaced.changed ? touchProjectRevision({ ...project, state: replaced.state }) : project);
+      }
+
+      const reconciledMerged = pendingReplacements.size
+        ? merged.map(project => {
+          const updatedPending = preparedPending.find(candidate => candidate.id === project.id);
+          if (updatedPending) return updatedPending;
+          const replaced = replaceChatStateMediaKeys(project.state, pendingReplacements);
+          return replaced.changed ? touchProjectRevision({ ...project, state: replaced.state }) : project;
+        })
+        : merged;
+
       const requestedProjectId = readWorkspaceRoute().projectId;
-      const preferred = merged.find(project => project.id === activeId)
-        ?? merged.find(project => project.id === requestedProjectId)
-        ?? merged[0];
-      setProjects(merged);
+      const preferred = reconciledMerged.find(project => project.id === activeId)
+        ?? reconciledMerged.find(project => project.id === requestedProjectId)
+        ?? reconciledMerged[0];
+      setProjects(reconciledMerged);
       if (preferred) {
         setActiveId(preferred.id);
         lastSyncedChatStateRef.current = preferred.state;
@@ -1089,25 +1234,39 @@ export default function App() {
         setSelectedId(preferred.state.messages[0]?.id ?? '');
         setVisibleCount(preferred.state.messages.length);
       }
-      for (const [index, project] of pending.entries()) {
+      for (const [index, project] of preparedPending.entries()) {
         if (cancelled || reconciliationEpoch !== saveSequence.current) return;
-        await saveCloudProject(firebaseSession, project);
+        const saveResult = await saveCloudProject(firebaseSession, project);
+        if (saveResult.registryStatus === 'degraded') {
+          anyRegistryDegraded = true;
+          lastRegistryWarning = saveResult.registryWarning ?? 'Project saved, but server asset-registry synchronization is degraded.';
+        }
         dirtyProjectIdsRef.current.delete(project.id);
-        setSyncProgress({ phase: 'reconciling', completed: index + 1, total: pending.length, detail: `Backed up ${index + 1} of ${pending.length} changed projects…` });
+        setSyncProgress({ phase: 'reconciling', completed: index + 1, total: preparedPending.length, detail: `Backed up ${index + 1} of ${preparedPending.length} changed projects…` });
       }
       if (cancelled || reconciliationEpoch !== saveSequence.current) return;
+      if (pendingReplacements.size) {
+        setLocalMigrationStates(current => {
+          const next = { ...current };
+          for (const [localKey, objectKey] of pendingReplacements.entries()) {
+            next[localKey] = { status: 'synced', objectKey };
+          }
+          return next;
+        });
+      }
+      setRegistryDegradedReason(anyRegistryDegraded ? lastRegistryWarning : null);
       setSyncState('saved');
       setSyncProgress({
         phase: 'complete',
-        completed: pending.length,
-        total: pending.length,
-        detail: pending.length
+        completed: preparedPending.length,
+        total: preparedPending.length,
+        detail: preparedPending.length
           ? 'Your projects are up to date on this device and in the cloud.'
           : 'Your cloud library is up to date.',
       });
       setCloudReady(true);
-      if (pending.length > 0 && cloudProjects.length > 0) notify('Local and cloud projects have been safely combined.');
-      else if (pending.length > 0 && cloudProjects.length === 0) notify('Your local projects are now backed up to Firebase.');
+      if (preparedPending.length > 0 && cloudProjects.length > 0) notify('Local and cloud projects have been safely combined.');
+      else if (preparedPending.length > 0 && cloudProjects.length === 0) notify('Your local projects are now backed up to Firebase.');
     })().catch(error => {
       if (!cancelled && reconciliationEpoch === saveSequence.current) {
         setSyncState('error');
@@ -1138,10 +1297,26 @@ export default function App() {
     const timer = window.setTimeout(() => {
       if (sequence !== saveSequence.current) return;
       saveCloudProject(firebaseSession, snapshot)
-        .then(() => {
+        .then(result => {
           if (sequence === saveSequence.current) {
             dirtyProjectIdsRef.current.delete(snapshot.id);
             setSyncState('saved');
+            if (result.registryStatus === 'degraded') {
+              setRegistryDegradedReason(result.registryWarning ?? 'Project saved, but server asset-registry synchronization is degraded.');
+            } else {
+              setRegistryDegradedReason(null);
+            }
+            setLocalMigrationStates(current => {
+              let changed = false;
+              const next = { ...current };
+              for (const [key, entry] of Object.entries(current)) {
+                if (entry.status === 'uploaded') {
+                  next[key] = { ...entry, status: 'synced' };
+                  changed = true;
+                }
+              }
+              return changed ? next : current;
+            });
           }
         })
         .catch(error => {
@@ -1211,86 +1386,148 @@ export default function App() {
 
   useEffect(() => {
     setAssetErrors({});
+    setLocalMigrationStates({});
+    setRegistryDegradedReason(null);
     retriedSignedUrlKeysRef.current.clear();
-    failedMigrationLocalKeysRef.current.clear();
+    inFlightAssetControllersRef.current.forEach(controller => controller.abort());
+    inFlightAssetControllersRef.current.clear();
+    return () => {
+      inFlightAssetControllersRef.current.forEach(controller => controller.abort());
+      inFlightAssetControllersRef.current.clear();
+    };
+  }, [firebaseSession?.uid]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !firebaseSession) return;
+    const handleOnline = () => {
+      retryFailedLocalMigrations();
+      setMediaRetryNonce(value => value + 1);
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [firebaseSession?.uid]);
 
   useEffect(() => {
     if (!firebaseSession) return;
-    const { r2Keys } = collectWorkspaceMediaKeys(
-      [chat.state, ...projects.map(project => project.state)],
+    const otherStates = view === 'assets'
+      ? projects.filter(project => project.id !== activeId).map(project => project.state)
+      : [];
+    const { activeR2Keys, backgroundR2Keys } = collectPrioritizedMediaKeys(
+      chat.state,
+      otherStates,
       firebaseSession.uid,
     );
-    const missing = r2Keys.filter(
-      key => !assetUrls[key] && !assetErrors[key] && !inFlightAssetKeysRef.current.has(key),
+    const orderedKeys = [...activeR2Keys, ...backgroundR2Keys];
+    const missing = orderedKeys.filter(
+      key =>
+        !assetUrlsRef.current[key] &&
+        !assetErrorsRef.current[key] &&
+        !inFlightAssetControllersRef.current.has(key),
     );
     if (!missing.length) return;
-    missing.forEach(key => inFlightAssetKeysRef.current.add(key));
-    let cancelled = false;
-    void resolveMediaBatch(
+    const batchController = new AbortController();
+    missing.forEach(key => inFlightAssetControllersRef.current.set(key, batchController));
+    void resolveMediaProgressively(
       missing,
-      key => getR2DownloadUrl(key, firebaseSession),
-      'Media file could not be loaded from cloud storage.',
-    ).then(({ resolved, failed }) => {
-      missing.forEach(key => inFlightAssetKeysRef.current.delete(key));
-      if (cancelled) return;
-      if (Object.keys(resolved).length) {
-        setAssetUrls(current => ({ ...current, ...resolved }));
-        setAssetErrors(current => {
-          let changed = false;
-          const next = { ...current };
-          for (const key of Object.keys(resolved)) {
-            if (key in next) {
-              delete next[key];
-              changed = true;
-            }
+      async (key, signal) => {
+        const result = await getR2DownloadUrlWithMeta(key, firebaseSession, { signal });
+        if (result.registryStatus === 'degraded' && result.registryWarning) {
+          setRegistryDegradedReason(current => current ?? result.registryWarning ?? null);
+        }
+        return result.downloadUrl;
+      },
+      {
+        signal: batchController.signal,
+        missingReason: 'Media file could not be loaded from cloud storage.',
+        onResolved: (key, url) => {
+          if (inFlightAssetControllersRef.current.get(key) === batchController) {
+            inFlightAssetControllersRef.current.delete(key);
           }
-          return changed ? next : current;
+          setAssetUrls(current => (current[key] === url ? current : { ...current, [key]: url }));
+          setAssetErrors(current => {
+            if (!(key in current)) return current;
+            const next = { ...current };
+            delete next[key];
+            return next;
+          });
+        },
+        onFailed: (key, reason) => {
+          if (inFlightAssetControllersRef.current.get(key) === batchController) {
+            inFlightAssetControllersRef.current.delete(key);
+          }
+          setAssetErrors(current => (current[key] === reason ? current : { ...current, [key]: reason }));
+        },
+      },
+    ).catch(error => {
+      if (!isAbortError(error)) {
+        missing.forEach(key => {
+          if (inFlightAssetControllersRef.current.get(key) === batchController) {
+            inFlightAssetControllersRef.current.delete(key);
+          }
         });
       }
-      const failedKeys = Object.keys(failed);
-      if (failedKeys.length) {
-        setAssetErrors(current => ({ ...current, ...failed }));
-        notify(failed[failedKeys[0]] ?? 'Some cloud media files could not be loaded.');
-      }
+    }).finally(() => {
+      missing.forEach(key => {
+        if (inFlightAssetControllersRef.current.get(key) === batchController) {
+          inFlightAssetControllersRef.current.delete(key);
+        }
+      });
     });
-    return () => {
-      cancelled = true;
-      missing.forEach(key => inFlightAssetKeysRef.current.delete(key));
-    };
-  }, [projects, chat.state, firebaseSession, assetUrls, assetErrors, mediaRetryNonce]);
+  }, [projects, chat.state, activeId, view, firebaseSession, mediaRetryNonce]);
 
-  // Hydrate persistent local IndexedDB media blobs (local-media:*) into cached object URLs.
+  // Hydrate persistent local IndexedDB media blobs (local-media:*) progressively into cached object URLs.
   useEffect(() => {
-    const { localKeys } = collectWorkspaceMediaKeys(
-      [chat.state, ...projects.map(project => project.state)],
+    const otherStates = view === 'assets'
+      ? projects.filter(project => project.id !== activeId).map(project => project.state)
+      : [];
+    const { activeLocalKeys, backgroundLocalKeys } = collectPrioritizedMediaKeys(
+      chat.state,
+      otherStates,
       firebaseSession?.uid,
     );
-    const missing = localKeys.filter(
-      key => !assetUrls[key] && !assetErrors[key] && !inFlightAssetKeysRef.current.has(key),
+    const orderedKeys = [...activeLocalKeys, ...backgroundLocalKeys];
+    const missing = orderedKeys.filter(
+      key =>
+        !assetUrlsRef.current[key] &&
+        !assetErrorsRef.current[key] &&
+        !inFlightAssetControllersRef.current.has(key),
     );
     if (!missing.length) return;
-    missing.forEach(key => inFlightAssetKeysRef.current.add(key));
-    let cancelled = false;
-    void resolveMediaBatch(
+    const batchController = new AbortController();
+    missing.forEach(key => inFlightAssetControllersRef.current.set(key, batchController));
+    const missingLocalMessage = 'Saved on another device or cleared from browser storage. Re-upload to restore.';
+    void resolveMediaProgressively(
       missing,
       key => getLocalMediaObjectUrl(key),
-      'Saved on another device or cleared from browser storage. Re-upload to restore.',
-    ).then(({ resolved, failed }) => {
-      missing.forEach(key => inFlightAssetKeysRef.current.delete(key));
-      if (cancelled) return;
-      if (Object.keys(resolved).length) {
-        setAssetUrls(current => ({ ...current, ...resolved }));
-      }
-      if (Object.keys(failed).length) {
-        setAssetErrors(current => ({ ...current, ...failed }));
-      }
+      {
+        signal: batchController.signal,
+        missingReason: missingLocalMessage,
+        onResolved: (key, url) => {
+          if (inFlightAssetControllersRef.current.get(key) === batchController) {
+            inFlightAssetControllersRef.current.delete(key);
+          }
+          setAssetUrls(current => (current[key] === url ? current : { ...current, [key]: url }));
+        },
+        onFailed: (key, reason) => {
+          if (inFlightAssetControllersRef.current.get(key) === batchController) {
+            inFlightAssetControllersRef.current.delete(key);
+          }
+          setAssetErrors(current => (current[key] === reason ? current : { ...current, [key]: reason }));
+          setLocalMigrationStates(current => {
+            if (current[key]?.status === 'missing-local') return current;
+            return { ...current, [key]: { status: 'missing-local', error: reason } };
+          });
+        },
+      },
+    ).finally(() => {
+      missing.forEach(key => {
+        if (inFlightAssetControllersRef.current.get(key) === batchController) {
+          inFlightAssetControllersRef.current.delete(key);
+        }
+      });
     });
-    return () => {
-      cancelled = true;
-      missing.forEach(key => inFlightAssetKeysRef.current.delete(key));
-    };
-  }, [projects, chat.state, firebaseSession?.uid, assetUrls, assetErrors, mediaRetryNonce]);
+  }, [projects, chat.state, activeId, view, firebaseSession?.uid, mediaRetryNonce]);
 
   // Automatically migrate locally recorded/uploaded media (local-media:*) to R2 once signed in
   // so Firestore cloud projects never reference browser-local IndexedDB keys across devices.
@@ -1298,62 +1535,106 @@ export default function App() {
     if (!firebaseSession || !hydrated || !cloudReady || !projects.length) return;
     let cancelled = false;
     const migrateLocalMessageMedia = async () => {
-      const candidateKeys = new Set<string>();
-      for (const project of projects) {
-        const found = collectChatStateMediaKeys(project.state, firebaseSession.uid);
-        found.localKeys.forEach(key => {
-          if (!migratingLocalMediaKeysRef.current.has(key) && !failedMigrationLocalKeysRef.current.has(key)) {
-            candidateKeys.add(key);
-          }
-        });
-      }
-      if (!candidateKeys.size) return;
+      const prioritized = collectPrioritizedMediaKeys(
+        chat.state,
+        projects.filter(project => project.id !== activeId).map(project => project.state),
+        firebaseSession.uid,
+      );
+      const orderedLocalKeys = [...prioritized.activeLocalKeys, ...prioritized.backgroundLocalKeys];
+      const candidateKeys = orderedLocalKeys.filter(key => {
+        if (migratingLocalMediaKeysRef.current.has(key)) return false;
+        const status = localMigrationStatesRef.current[key]?.status;
+        return !status || status === 'pending';
+      });
+      if (!candidateKeys.length) return;
 
       const replacements = new Map<string, string>();
       for (const localKey of candidateKeys) {
         if (cancelled) return;
         migratingLocalMediaKeysRef.current.add(localKey);
+        setLocalMigrationStates(current => ({ ...current, [localKey]: { status: 'uploading' } }));
         try {
           const record = await getLocalMediaRecord(localKey);
           if (!record?.blob) {
-            failedMigrationLocalKeysRef.current.add(localKey);
+            setLocalMigrationStates(current => ({
+              ...current,
+              [localKey]: {
+                status: 'missing-local',
+                error: 'Saved on another device or cleared from browser storage. Re-upload to restore.',
+              },
+            }));
             continue;
           }
           const file = new File([record.blob], record.name || 'media', {
             type: record.mimeType || record.blob.type || 'application/octet-stream',
             lastModified: Date.now(),
           });
-          const objectKey = await uploadMediaToR2(file, firebaseSession, record.mimeType);
+          const uploaded = await uploadMediaToR2WithMeta(file, firebaseSession, record.mimeType);
           if (cancelled) return;
-          const previewUrl = assetUrls[localKey] || (await getLocalMediaObjectUrl(localKey)) || URL.createObjectURL(record.blob);
-          setAssetUrls(current => ({ ...current, [objectKey]: previewUrl }));
-          replacements.set(localKey, objectKey);
+          if (uploaded.registryStatus === 'degraded') {
+            setRegistryDegradedReason(uploaded.registryWarning ?? 'Media uploaded to R2, but server asset-registry synchronization is degraded.');
+          }
+          const previewUrl = assetUrlsRef.current[localKey] || (await getLocalMediaObjectUrl(localKey)) || URL.createObjectURL(record.blob);
+          setAssetUrls(current => ({ ...current, [uploaded.objectKey]: previewUrl }));
+          replacements.set(localKey, uploaded.objectKey);
+          setLocalMigrationStates(current => ({
+            ...current,
+            [localKey]: { status: 'uploaded', objectKey: uploaded.objectKey },
+          }));
         } catch (error) {
-          failedMigrationLocalKeysRef.current.add(localKey);
-          console.warn('Local media cloud migration skipped for key', localKey, error);
+          const reason = error instanceof Error ? error.message : 'Local media upload failed.';
+          setLocalMigrationStates(current => ({
+            ...current,
+            [localKey]: { status: 'failed', error: reason },
+          }));
+          console.warn('Local media cloud migration failed for key', localKey, error);
         } finally {
           migratingLocalMediaKeysRef.current.delete(localKey);
         }
       }
 
       if (cancelled || !replacements.size) return;
+      const changedProjects: Project[] = [];
       setProjects(current => current.map(project => {
         const replaced = replaceChatStateMediaKeys(project.state, replacements);
         if (!replaced.changed) return project;
         dirtyProjectIdsRef.current.add(project.id);
-        return touchProjectRevision({ ...project, state: replaced.state });
+        const updatedProject = touchProjectRevision({ ...project, state: replaced.state });
+        if (project.id !== activeId) changedProjects.push(updatedProject);
+        return updatedProject;
       }));
       const activeReplaced = replaceChatStateMediaKeys(chat.state, replacements);
       if (activeReplaced.changed) {
         lastSyncedChatStateRef.current = activeReplaced.state;
         chat.setFullState(activeReplaced.state);
       }
+      for (const backgroundProject of changedProjects) {
+        if (cancelled) return;
+        try {
+          const saveResult = await saveCloudProject(firebaseSession, backgroundProject);
+          dirtyProjectIdsRef.current.delete(backgroundProject.id);
+          if (saveResult.registryStatus === 'degraded') {
+            setRegistryDegradedReason(saveResult.registryWarning ?? 'Project saved, but server asset-registry synchronization is degraded.');
+          }
+        } catch (error) {
+          console.warn('Background migrated project save deferred:', error);
+        }
+      }
+      if (!activeReplaced.changed && !cancelled) {
+        setLocalMigrationStates(current => {
+          const next = { ...current };
+          for (const [localKey, objectKey] of replacements.entries()) {
+            next[localKey] = { status: 'synced', objectKey };
+          }
+          return next;
+        });
+      }
       notify('Local voice notes and media were synced to your cloud library.');
     };
     void migrateLocalMessageMedia();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projects, firebaseSession, hydrated, cloudReady]);
+  }, [projects, chat.state, activeId, firebaseSession, hydrated, cloudReady, migrationRetryNonce]);
 
   // Keep WhatsApp background video cleanly loaded and synchronized with preview playback.
   useEffect(() => {
@@ -1918,9 +2199,12 @@ export default function App() {
 
   const persistLocalOrCloudMedia = async (file: File, mimeType: string): Promise<string> => {
     if (firebaseSession) {
-      const objectKey = await uploadMediaToR2(file, firebaseSession, mimeType);
-      cacheUploadedMediaPreview(objectKey, file);
-      return objectKey;
+      const uploaded = await uploadMediaToR2WithMeta(file, firebaseSession, mimeType);
+      if (uploaded.registryStatus === 'degraded') {
+        setRegistryDegradedReason(uploaded.registryWarning ?? 'Media uploaded to R2, but server asset-registry synchronization is degraded.');
+      }
+      cacheUploadedMediaPreview(uploaded.objectKey, file);
+      return uploaded.objectKey;
     }
     const stored = await saveLocalMediaBlob(file, file.name, mimeType);
     if (isLocalMediaKey(stored.key)) {
@@ -2037,7 +2321,11 @@ export default function App() {
     try {
       let imageUrl: string;
       if (firebaseSession) {
-        imageUrl = await uploadImageToR2(file, firebaseSession);
+        const uploaded = await uploadMediaToR2WithMeta(file, firebaseSession, file.type);
+        if (uploaded.registryStatus === 'degraded') {
+          setRegistryDegradedReason(uploaded.registryWarning ?? 'Image uploaded to R2, but server asset-registry synchronization is degraded.');
+        }
+        imageUrl = uploaded.objectKey;
         cacheUploadedMediaPreview(imageUrl, file);
       }
       else imageUrl = await new Promise<string>((resolve, reject) => {
@@ -2076,7 +2364,11 @@ export default function App() {
     }
     setUploadBusy(true);
     try {
-      const objectKey = await uploadImageToR2(file, firebaseSession);
+      const uploaded = await uploadMediaToR2WithMeta(file, firebaseSession, file.type);
+      if (uploaded.registryStatus === 'degraded') {
+        setRegistryDegradedReason(uploaded.registryWarning ?? 'Image uploaded to R2, but server asset-registry synchronization is degraded.');
+      }
+      const objectKey = uploaded.objectKey;
       cacheUploadedMediaPreview(objectKey, file);
       appendPhoneConversationItem({ id: uid(), sender: 'A', text: '', imageUrl: objectKey, imageViewerDelayMs: 2_000, imageViewerDurationMs: 1_800, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }), isRead: true, delayMs: 3_200 });
       notify('Image uploaded and added as a new conversation item.');
@@ -2171,10 +2463,13 @@ export default function App() {
     if (file.type !== 'application/pdf') { notify('Only PDF attachments are supported right now.'); return; }
     setUploadBusy(true);
     try {
-      const objectKey = await uploadMediaToR2(file, firebaseSession, 'application/pdf');
-      cacheUploadedMediaPreview(objectKey, file);
+      const uploaded = await uploadMediaToR2WithMeta(file, firebaseSession, 'application/pdf');
+      if (uploaded.registryStatus === 'degraded') {
+        setRegistryDegradedReason(uploaded.registryWarning ?? 'PDF uploaded to R2, but server asset-registry synchronization is degraded.');
+      }
+      cacheUploadedMediaPreview(uploaded.objectKey, file);
       updateSelected({
-        fileUrl: objectKey,
+        fileUrl: uploaded.objectKey,
         fileName: file.name.slice(0, 200),
         fileMimeType: 'application/pdf',
         fileSize: file.size,
@@ -2256,7 +2551,11 @@ export default function App() {
           const file = new File([blob], 'voice-note-' + Date.now() + '.' + extension, { type: normalizedType });
           let audioUrl: string;
           if (firebaseSession) {
-            audioUrl = await uploadMediaToR2(file, firebaseSession, normalizedType);
+            const uploaded = await uploadMediaToR2WithMeta(file, firebaseSession, normalizedType);
+            if (uploaded.registryStatus === 'degraded') {
+              setRegistryDegradedReason(uploaded.registryWarning ?? 'Voice note uploaded to R2, but server asset-registry synchronization is degraded.');
+            }
+            audioUrl = uploaded.objectKey;
             cacheUploadedMediaPreview(audioUrl, file);
           } else {
             if (blob.size > 3 * 1024 * 1024) throw new Error('Local voice notes must be under 3 MB. Sign in for private uploads up to 25 MB.');
@@ -2970,6 +3269,7 @@ export default function App() {
       if (!msg || !src) return null;
       return {
         messageId: msg.id,
+        videoKey: msg.videoUrl,
         src,
         poster: resolveMediaUrl(msg.videoThumbnailUrl),
         senderName: messagePerson(msg).name,
@@ -2979,11 +3279,46 @@ export default function App() {
         simulationTimeSec: activeSimFrame.activeVideoViewer.videoTimeSec,
       };
     }
-    return manualVideoViewer ? { ...manualVideoViewer, simulationTimeSec: undefined as number | undefined } : null;
+    if (!manualVideoViewer) return null;
+    const liveSrc = resolveMediaUrl(manualVideoViewer.videoKey) ?? manualVideoViewer.src;
+    const livePoster = resolveMediaUrl(manualVideoViewer.posterKey) ?? manualVideoViewer.poster;
+    return {
+      ...manualVideoViewer,
+      src: liveSrc,
+      poster: livePoster,
+      simulationTimeSec: undefined as number | undefined,
+    };
   })();
   const phoneConversationName = activePhoneChatEntry?.name ?? (isGroupChat ? groupName : personB.name);
   const phoneConversationIsGroup = activePhoneChatEntry?.isGroup ?? isGroupChat;
   const phoneConversationParticipantCount = activePhoneChatEntry?.isGroup ? (activePhoneChatEntry.participantNames?.length ?? 2) + 1 : groupMembers.length + 2;
+
+  const workspaceLocalMediaKeys = useMemo(
+    () => collectWorkspaceMediaKeys([chat.state, ...projects.map(project => project.state)], firebaseSession?.uid).localKeys,
+    [chat.state, projects, firebaseSession?.uid],
+  );
+  const cloudSyncSummary = useMemo(
+    () => summarizeWorkspaceCloudSync({
+      signedIn: Boolean(firebaseSession),
+      cloudReady,
+      syncState,
+      localMediaKeys: workspaceLocalMediaKeys,
+      migrationStates: localMigrationStates,
+      registryDegradedReason,
+    }),
+    [firebaseSession, cloudReady, syncState, workspaceLocalMediaKeys, localMigrationStates, registryDegradedReason],
+  );
+  const canRetryMediaKey = (ref?: string): boolean => {
+    if (!ref) return false;
+    if (ref.startsWith('users/')) {
+      return Boolean(firebaseSession && ref.startsWith('users/' + firebaseSession.uid + '/'));
+    }
+    if (isLocalMediaKey(ref)) {
+      return localMigrationStates[ref]?.status === 'failed';
+    }
+    return false;
+  };
+  const resolvedPersonBAvatar = resolveMediaUrl(personB.avatar) ?? personB.avatar;
 
   const authPending = !hydrated;
   const statsLoading = !hydrated || (Boolean(firebaseSession) && !cloudReady && projects.length === 0);
@@ -3091,7 +3426,7 @@ export default function App() {
     </aside>
     {mobileNav && <button className="mobile-nav-backdrop" aria-label="Close navigation" onClick={() => setMobileNav(false)}/>}
     <main className="main-area">
-      <header className="topbar"><div className="topbar-left"><button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label="Toggle navigation"><Menu size={19}/></button><div className="crumb"><button className="crumb-workspace" onClick={() => navigate('overview')} aria-label="Back to Workspace overview">Workspace</button> <span>/</span> <b>{view === 'editor' ? 'Editor' : view === 'browser-editor' ? 'Google Search Studio' : view === 'gmail-editor' ? 'Gmail Simulation Studio' : view === 'projects' ? 'My projects' : view === 'assets' ? 'Asset library' : view === 'billing' ? 'Plans & credits' : 'Overview'}</b></div></div><div className="top-actions"><span className="save-state" role="status" aria-live="polite" aria-busy={authPending} data-cloud-ready={firebaseSession && cloudReady ? 'true' : 'false'}>{authPending ? <><span className="skeleton skeleton-dot" aria-hidden="true"/><span className="skeleton skeleton-inline skeleton-w-sm" aria-hidden="true"/></> : <><span className={syncState === 'error' ? 'sync-error' : ''}/>{firebaseSession ? (syncState === 'error' ? 'Sync issue' : !cloudReady ? 'Connecting…' : syncState === 'saving' ? 'Syncing…' : 'Cloud synced') : 'Saved locally'}</>}</span>{view !== 'browser-editor' && view !== 'gmail-editor' && <button className="btn" onClick={downloadJson}><Download size={14}/> Export JSON</button>}<button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> New project</button></div></header>
+      <header className="topbar"><div className="topbar-left"><button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label="Toggle navigation"><Menu size={19}/></button><div className="crumb"><button className="crumb-workspace" onClick={() => navigate('overview')} aria-label="Back to Workspace overview">Workspace</button> <span>/</span> <b>{view === 'editor' ? 'Editor' : view === 'browser-editor' ? 'Google Search Studio' : view === 'gmail-editor' ? 'Gmail Simulation Studio' : view === 'projects' ? 'My projects' : view === 'assets' ? 'Asset library' : view === 'billing' ? 'Plans & credits' : 'Overview'}</b></div></div><div className="top-actions"><span className="save-state" role="status" aria-live="polite" aria-busy={authPending} title={cloudSyncSummary.detail} data-cloud-ready={firebaseSession && cloudReady && cloudSyncSummary.status === 'synced' ? 'true' : 'false'}>{authPending ? <><span className="skeleton skeleton-dot" aria-hidden="true"/><span className="skeleton skeleton-inline skeleton-w-sm" aria-hidden="true"/></> : <><span className={cloudSyncSummary.status === 'error' || cloudSyncSummary.status === 'media-failed' || cloudSyncSummary.status === 'media-missing' || cloudSyncSummary.status === 'registry-degraded' ? 'sync-error' : ''}/>{cloudSyncSummary.label}</>}</span>{view !== 'browser-editor' && view !== 'gmail-editor' && <button className="btn" onClick={downloadJson}><Download size={14}/> Export JSON</button>}<button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> New project</button></div></header>
       {view === 'browser-editor' ? <Suspense fallback={<div className="workspace"><div className="empty-state">Preparing Google Search Studio…</div></div>}><LazyBrowserStudio initialProjectId={browserInitialProjectId}/></Suspense> : view === 'gmail-editor' ? (() => { const activeGmail = gmailProjects.find(p => p.id === activeGmailId) ?? gmailProjects[0]; return activeGmail ? <Suspense fallback={<div className="workspace"><div className="empty-state">Preparing Gmail Simulation Studio…</div></div>}><LazyGmailStudio project={activeGmail} onChange={updateActiveGmailProject} session={firebaseSession} onRequireSignIn={reason => { setAuthError(reason); setAuthOpen(true); }}/></Suspense> : <div className="workspace"><div className="empty-state">Preparing Gmail Simulation Studio…</div></div>; })() : view !== 'editor' ? <div className="workspace">
         <section className="page-head"><div><div className="eyebrow">YOUR CREATIVE WORKSPACE</div><h1>{view === 'projects' ? 'Your projects' : view === 'assets' ? 'Your media library' : view === 'billing' ? 'Plans & credits' : 'Bring your conversations to life.'}</h1><p>{view === 'projects' ? 'Pick up where you left off, or start something new.' : view === 'assets' ? 'Every image attached to your conversations, collected in one place.' : view === 'billing' ? 'Manage your credit balance and choose the right plan for your next stories.' : 'A creative space for stories, scenes and conversations worth sharing.'}</p></div><div className="head-actions"><button className="btn" onClick={() => { setChoice('template'); setModal('create'); }}>Explore templates</button><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> Create project</button></div></section>
         {view === 'billing' ? (
@@ -3121,15 +3456,38 @@ export default function App() {
             <div className="asset-target"><div><small>ATTACHMENT TARGET</small><b>{active?.title ?? 'No active project'}</b><span>{selected?.text || selected?.fileName || 'Select a message in the editor'}</span></div><button className="btn" onClick={() => navigate('editor')}>Change target</button></div>
             {projectsSectionLoading ? renderAssetCardSkeletons(4) : filteredLibraryAssets.length ? <div className="asset-grid">{filteredLibraryAssets.map(asset => {
               const source = resolveMediaUrl(asset.key);
+              const failure = getMediaFailureReason(asset.key);
               return <article className="asset-card" key={asset.id}>
-                <div className="asset-preview">{source ? (asset.kind === 'audio' ? <audio className="asset-audio" src={source} controls preload="metadata" aria-label="Voice note playback"/> : asset.kind === 'video' ? <video className="asset-video" src={source} controls playsInline preload="metadata" aria-label="Conversation video preview"/> : asset.kind === 'file' ? <a className="asset-file-preview" href={source} target="_blank" rel="noreferrer"><FileText size={30}/><span>{asset.description}</span><small>Open PDF</small></a> : <img src={source} alt={asset.description} loading="lazy"/>) : <div className="asset-placeholder">{asset.kind === 'audio' ? <Mic size={22}/> : asset.kind === 'video' ? <Film size={22}/> : asset.kind === 'file' ? <FileText size={22}/> : <ImagePlus size={22}/>}<span>{firebaseSession ? 'Loading private media…' : 'Sign in to load private media'}</span></div>}</div>
+                <div className="asset-preview">{source ? (asset.kind === 'audio' ? <audio className="asset-audio" src={source} controls preload="metadata" aria-label="Voice note playback" onError={() => handleResolvedMediaError(asset.key, 'audio')}/> : asset.kind === 'video' ? <video className="asset-video" src={source} controls playsInline preload="metadata" aria-label="Conversation video preview" onError={() => handleResolvedMediaError(asset.key, 'video')}/> : asset.kind === 'file' ? <a className="asset-file-preview" href={source} target="_blank" rel="noreferrer"><FileText size={30}/><span>{asset.description}</span><small>Open PDF</small></a> : <img src={source} alt={asset.description} loading="lazy" onError={() => handleResolvedMediaError(asset.key, 'image')}/>) : failure ? <div className="asset-placeholder media-failed" title={failure}>{asset.kind === 'audio' ? <Mic size={22}/> : asset.kind === 'video' ? <Film size={22}/> : asset.kind === 'file' ? <FileText size={22}/> : <ImagePlus size={22}/>}<span>{failure}</span>{canRetryMediaKey(asset.key) && <button type="button" className="media-retry-btn" onClick={() => retryMediaAsset(asset.key)}>Retry</button>}</div> : <div className="asset-placeholder">{asset.kind === 'audio' ? <Mic size={22}/> : asset.kind === 'video' ? <Film size={22}/> : asset.kind === 'file' ? <FileText size={22}/> : <ImagePlus size={22}/>}<span>{firebaseSession || isLocalMediaKey(asset.key) ? 'Loading private media…' : 'Sign in to load private media'}</span></div>}</div>
                 <div className="asset-card-body"><b>{asset.projectTitle}</b><span>{asset.kind === 'audio' ? 'Voice note · ' : asset.kind === 'video' ? 'Video · ' : asset.kind === 'file' ? 'PDF · ' : 'Image · '}{asset.description}</span><button className="btn primary" disabled={!selected || !active} onClick={() => attachLibraryAsset(asset)}>Attach to selected message</button><button className="btn" onClick={() => { const project = projects.find(item => item.id === asset.projectId); if (project) openProject(project); }}>Open project <ArrowUp size={12}/></button></div>
               </article>;
             })}</div> : libraryAssets.length ? <div className="empty-state"><Search size={25}/><b>No matching media</b><span>Try another search or switch the media filter.</span><button className="btn" onClick={() => { setAssetSearch(''); setAssetFilter('all'); }}>Clear filters</button></div> : <div className="empty-state"><ImagePlus size={25}/><b>Your asset library is empty</b><span>Images, videos, voice notes and PDFs you attach to conversations will appear here, ready to reuse and review.</span><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}>Create a project</button></div>}
           </section>
         ) : (
           <>
-        {!authPending && firebaseSession && <section className={`sync-overview sync-${syncProgress.phase}`} role="status" aria-live="polite"><div className="sync-overview-copy"><span className="sync-overview-icon">{syncProgress.phase === 'error' ? '!' : syncProgress.phase === 'complete' ? '✓' : '↻'}</span><div><b>{syncProgress.phase === 'error' ? 'Sync needs attention' : syncProgress.phase === 'complete' ? 'Cloud backup is up to date' : syncProgress.phase === 'reconciling' ? 'Updating your project library' : 'Checking your cloud library'}</b><span>{syncProgress.detail || 'Your local projects remain available while cloud sync runs.'}</span></div></div>{syncProgress.phase === 'reconciling' && syncProgress.total > 0 && <div className="sync-overview-progress" aria-label={`Synced ${syncProgress.completed} of ${syncProgress.total} projects`}><div><span>{syncProgress.completed} of {syncProgress.total}</span><b>{Math.round(syncProgress.completed / syncProgress.total * 100)}%</b></div><i><span style={{ width: `${Math.round(syncProgress.completed / syncProgress.total * 100)}%` }}/></i></div>}{syncProgress.phase === 'error' && <button className="btn" onClick={() => setFirebaseSession(current => current ? { ...current } : current)}>Retry sync</button>}</section>}
+        {!authPending && firebaseSession && (() => {
+          const hasMediaOrRegistryWarning = cloudSyncSummary.status === 'media-failed' || cloudSyncSummary.status === 'media-missing' || cloudSyncSummary.status === 'registry-degraded';
+          const effectivePhase = syncProgress.phase === 'error' || hasMediaOrRegistryWarning
+            ? 'error'
+            : cloudSyncSummary.status === 'syncing-media'
+              ? 'reconciling'
+              : syncProgress.phase;
+          const heading = syncProgress.phase === 'error'
+            ? 'Sync needs attention'
+            : cloudSyncSummary.status === 'syncing-media'
+              ? 'Uploading local media to cloud storage'
+              : hasMediaOrRegistryWarning
+                ? cloudSyncSummary.label
+                : syncProgress.phase === 'complete'
+                  ? 'Cloud backup is up to date'
+                  : syncProgress.phase === 'reconciling'
+                    ? 'Updating your project library'
+                    : 'Checking your cloud library';
+          const detailText = (hasMediaOrRegistryWarning || cloudSyncSummary.status === 'syncing-media')
+            ? cloudSyncSummary.detail
+            : (syncProgress.detail || 'Your local projects remain available while cloud sync runs.');
+          return <section className={`sync-overview sync-${effectivePhase}`} role="status" aria-live="polite"><div className="sync-overview-copy"><span className="sync-overview-icon">{effectivePhase === 'error' ? '!' : effectivePhase === 'complete' ? '✓' : '↻'}</span><div><b>{heading}</b><span>{detailText}</span></div></div>{syncProgress.phase === 'reconciling' && syncProgress.total > 0 && <div className="sync-overview-progress" aria-label={`Synced ${syncProgress.completed} of ${syncProgress.total} projects`}><div><span>{syncProgress.completed} of {syncProgress.total}</span><b>{Math.round(syncProgress.completed / syncProgress.total * 100)}%</b></div><i><span style={{ width: `${Math.round(syncProgress.completed / syncProgress.total * 100)}%` }}/></i></div>}{syncProgress.phase === 'error' && <button className="btn" onClick={() => setFirebaseSession(current => current ? { ...current } : current)}>Retry sync</button>}{cloudSyncSummary.canRetryMedia && <button className="btn" onClick={retryFailedLocalMigrations}>Retry media sync</button>}</section>;
+        })()}
         <section className="stats" aria-busy={statsLoading}>
           <div className="stat"><div className="stat-top">Total projects <span className="stat-icon"><FolderOpen size={15}/></span></div>{statsLoading ? <span className="skeleton skeleton-stat-value" aria-hidden="true"/> : <strong>{(projects.length + browserProjects.length + gmailProjects.length).toString().padStart(2, '0')}</strong>}<small>Across all studios</small></div>
           <div className="stat"><div className="stat-top">Conversations <span className="stat-icon"><MessageCircle size={15}/></span></div>{statsLoading ? <span className="skeleton skeleton-stat-value" aria-hidden="true"/> : <strong>{projects.reduce((sum, project) => sum + project.state.messages.length, 0)}</strong>}<small>Across all projects</small></div>
@@ -3163,7 +3521,7 @@ export default function App() {
           <span style={{fontSize:12,color:'#718078',textAlign:'center'}}>Preparing conversation simulator…</span>
         </div>
       </div> : <div className="workspace editor-workspace">
-        <div className="editor-head"><button className="back" onClick={() => navigate('projects')}><ArrowLeft size={15}/> Projects</button><div className="editor-title"><input aria-label="Project title" maxLength={120} value={title} onChange={event => { if (activeId) dirtyProjectIdsRef.current.add(activeId); setProjects(current => current.map(project => project.id === activeId ? touchProjectRevision({ ...project, title: event.target.value }) : project)); }}/><p>{authPending ? <span className="skeleton skeleton-inline skeleton-w-md" aria-hidden="true"/> : firebaseSession ? (syncState === 'saving' ? 'Syncing to Firebase…' : syncState === 'error' ? 'Cloud sync needs attention · Local copy retained' : !cloudReady ? 'Connecting to Firebase…' : 'Synced to Firebase') : 'Saved locally'} · Fictional conversation simulation</p></div></div>
+        <div className="editor-head"><button className="back" onClick={() => navigate('projects')}><ArrowLeft size={15}/> Projects</button><div className="editor-title"><input aria-label="Project title" maxLength={120} value={title} onChange={event => { if (activeId) dirtyProjectIdsRef.current.add(activeId); setProjects(current => current.map(project => project.id === activeId ? touchProjectRevision({ ...project, title: event.target.value }) : project)); }}/><p title={cloudSyncSummary.detail}>{authPending ? <span className="skeleton skeleton-inline skeleton-w-md" aria-hidden="true"/> : cloudSyncSummary.status === 'synced' ? 'Synced to Firebase' : cloudSyncSummary.label}{!authPending && cloudSyncSummary.canRetryMedia && <> · <button type="button" className="media-retry-btn" onClick={retryFailedLocalMigrations}>Retry media sync</button></>} · Fictional conversation simulation</p></div></div>
         <nav className="editor-tabs" aria-label="Editor sections" role="tablist">
           <button type="button" role="tab" aria-selected={editorTab === 'messages'} className={editorTab === 'messages' ? 'active' : ''} onClick={() => openEditorTab('messages')}><MessageCircle size={15}/> Messages</button>
           <button type="button" role="tab" aria-selected={editorTab === 'people'} className={editorTab === 'people' ? 'active' : ''} onClick={() => openEditorTab('people')}><Users size={15}/> People</button>
@@ -3175,7 +3533,7 @@ export default function App() {
           {mobileEditorTabOpen && <button type="button" className="editor-tab-backdrop" aria-label="Close editor settings" onClick={() => setMobileEditorTabOpen(false)}/> }
           <section className="panel messages-panel" hidden={editorTab !== 'messages'}><div className="panel-head"><div><b>Conversation</b><small>{chat.state.messages.length} messages · Select to edit</small></div><button type="button" className="editor-tab-close" aria-label="Close editor tab" onClick={() => setMobileEditorTabOpen(false)}><X size={18}/></button></div><div className="panel-content">
             <div className="timeline-label"><span>Today</span><span>{chat.state.messages.length} items</span></div>
-            <div className="message-list">{chat.state.messages.map((message, index) => { const person = messagePerson(message); const thumbnail = resolveMediaUrl(message.imageUrl) ?? resolveMediaUrl(message.videoThumbnailUrl); return <button key={message.id} className={`message ${selected?.id === message.id ? 'selected' : ''}`} onClick={() => setSelectedId(message.id)}><div className="msg-avatar" style={{ background: person.avatarColor }}>{initials(person.name)}</div><div className="msg-info"><b>{person.name} <span>· {message.eventType === 'call' ? (message.callOutcome === 'missed' ? 'Missed voice call' : message.callType === 'video' ? 'Video call' : 'Voice call') : message.imageUrl ? 'Image' : message.videoUrl ? 'Video' : message.audioUrl ? 'Voice note' : message.fileUrl ? 'PDF' : 'Text'}</span></b><p>{message.audioUrl ? `Voice message${message.duration ? ` · ${formatMediaDuration(message.duration)}` : ''}` : message.videoUrl ? (message.text || `Video${message.duration ? ` · ${formatMediaDuration(message.duration)}` : ''}`) : message.text || 'Media message'}</p>{(message.imageUrl || message.videoThumbnailUrl) && <span className="message-media-thumb">{thumbnail ? <img src={thumbnail} alt={message.videoUrl ? 'Video thumbnail' : 'Conversation image thumbnail'}/> : 'Loading media preview…'}</span>}</div><span className="msg-time">{message.timestamp}</span><span className="message-index">{index + 1}</span></button>; })}</div>
+            <div className="message-list">{chat.state.messages.map((message, index) => { const person = messagePerson(message); const thumbRef = message.imageUrl ?? message.videoThumbnailUrl; const thumbnail = resolveMediaUrl(thumbRef); const thumbFailure = getMediaFailureReason(thumbRef); return <button key={message.id} className={`message ${selected?.id === message.id ? 'selected' : ''}`} onClick={() => setSelectedId(message.id)}><div className="msg-avatar" style={{ background: person.avatarColor }}>{initials(person.name)}</div><div className="msg-info"><b>{person.name} <span>· {message.eventType === 'call' ? (message.callOutcome === 'missed' ? 'Missed voice call' : message.callType === 'video' ? 'Video call' : 'Voice call') : message.imageUrl ? 'Image' : message.videoUrl ? 'Video' : message.audioUrl ? 'Voice note' : message.fileUrl ? 'PDF' : 'Text'}</span></b><p>{message.audioUrl ? `Voice message${message.duration ? ` · ${formatMediaDuration(message.duration)}` : ''}` : message.videoUrl ? (message.text || `Video${message.duration ? ` · ${formatMediaDuration(message.duration)}` : ''}`) : message.text || 'Media message'}</p>{thumbRef && <span className="message-media-thumb">{thumbnail ? <img src={thumbnail} alt={message.videoUrl ? 'Video thumbnail' : 'Conversation image thumbnail'} onError={() => handleResolvedMediaError(thumbRef, message.imageUrl ? 'image' : 'thumbnail')}/> : thumbFailure ? 'Media preview unavailable' : 'Loading media preview…'}</span>}</div><span className="msg-time">{message.timestamp}</span><span className="message-index">{index + 1}</span></button>; })}</div>
             <button className="add-message" onClick={addMessage}><Plus size={15}/> Add a message</button>
             <div className="add-media-actions">
               <button type="button" className={stagedMediaMode === 'audio' ? 'active' : ''} onClick={() => setStagedMediaMode(current => current === 'audio' ? null : 'audio')}><Mic size={13}/> + Voice note</button>
@@ -3185,9 +3543,9 @@ export default function App() {
             <div className="add-call-actions"><button type="button" onClick={() => addCallEvent('incoming')}><PhoneIncoming size={13}/> Incoming call</button><button type="button" onClick={() => addCallEvent('incoming', 'missed')}><PhoneMissed size={13}/> Missed call</button><button type="button" onClick={() => addCallEvent('outgoing')}><PhoneOutgoing size={13}/> Outgoing call</button></div>
             {selected && <div className="message-editor"><div className="editor-subhead"><b>Edit selected message</b><div><button onClick={() => moveMessage(-1)} title="Move up" aria-label="Move message up"><ArrowUp size={14}/></button><button onClick={() => moveMessage(1)} title="Move down" aria-label="Move message down"><ArrowDown size={14}/></button><button aria-label="Delete selected message" onClick={() => { chat.removeMessage(selected.id); setSelectedId(chat.state.messages.find(message => message.id !== selected.id)?.id ?? ''); notify('Message removed'); }} title="Delete message"><Trash2 size={14}/></button></div></div>
               <div className="field"><label htmlFor="message-text">MESSAGE TEXT</label><textarea id="message-text" rows={3} value={selected.text} onChange={event => updateSelected({ text: event.target.value })}/></div>
-              {selected.audioUrl && <section className="field message-media-editor voice-note-editor" aria-label="Voice note settings"><label className="voice-note-editor-title">VOICE NOTE</label><div className="message-media-preview voice-note-player"><audio className="asset-audio" controls preload="metadata" aria-label="Voice note audio preview" src={resolveMediaUrl(selected.audioUrl)}/></div><div className="message-media-actions voice-note-editor-actions"><button type="button" className="btn" onClick={() => audioInputRef.current?.click()} disabled={uploadBusy}><Mic size={13}/>{uploadBusy ? 'Uploading…' : 'Replace audio'}</button><button type="button" className="btn" onClick={() => { updateSelected({ audioUrl: undefined, audioMimeType: undefined, audioWaveform: undefined, audioTranscript: undefined, audioPlayed: undefined, messageType: undefined, duration: undefined }); notify('Voice note removed from this message.'); }}><Trash2 size={13}/> Remove voice note</button></div><div className="field voice-note-transcript-field"><label htmlFor="audio-transcript">VOICE NOTE TRANSCRIPT</label><textarea id="audio-transcript" rows={3} maxLength={5000} value={selected.audioTranscript ?? ''} onChange={event => updateSelected({ audioTranscript: event.target.value })} placeholder="Optional transcript shown beneath the voice note"/></div><label className="chat-list-scroll-toggle voice-note-played-toggle"><input type="checkbox" checked={Boolean(selected.audioPlayed)} onChange={event => updateSelected({ audioPlayed: event.target.checked })}/> Mark voice note as played</label><small className="voice-note-editor-hint">Playback speed, waveform, transcript visibility and played state are preserved in the project.</small></section>}
-              {selected.videoUrl && <section className="field message-media-editor video-message-editor" aria-label="Video attachment settings"><label>VIDEO ATTACHMENT</label><div className="message-media-preview">{resolveMediaUrl(selected.videoUrl) ? <video className="asset-video" controls playsInline preload="metadata" poster={resolveMediaUrl(selected.videoThumbnailUrl)} src={resolveMediaUrl(selected.videoUrl)}/> : getMediaFailureReason(selected.videoUrl) ? <span className="media-error-inline">{getMediaFailureReason(selected.videoUrl)} {selected.videoUrl.startsWith('users/') && firebaseSession && <button type="button" className="media-retry-btn" onClick={() => retryMediaAsset(selected.videoUrl)}>Retry</button>}</span> : <span>Loading video preview…</span>}</div><div className="message-media-actions"><button type="button" className="btn" onClick={() => videoInputRef.current?.click()} disabled={uploadBusy}><Video size={13}/>{uploadBusy ? 'Uploading…' : 'Replace video'}</button><button type="button" className="btn" onClick={() => videoThumbInputRef.current?.click()} disabled={uploadBusy}><ImagePlus size={13}/> Thumbnail</button><button type="button" className="btn" onClick={() => { updateSelected({ videoUrl: undefined, videoThumbnailUrl: undefined, videoWidth: undefined, videoHeight: undefined, videoMimeType: undefined, videoViewerDelayMs: undefined, videoViewerDurationMs: undefined, duration: undefined }); notify('Video removed from this message.'); }}><Trash2 size={13}/> Remove</button></div><label className="image-viewer-scene-toggle"><input type="checkbox" checked={selected.videoViewerDurationMs !== 0} onChange={event => updateSelected({ videoViewerDelayMs: selected.videoViewerDelayMs ?? 1_000, videoViewerDurationMs: event.target.checked ? Math.min(12_000, Math.max(2_000, Math.round((selected.duration ?? 4) * 1_000))) : 0 })}/> Open full-screen WhatsApp video viewer in preview and export</label>{selected.videoViewerDurationMs !== 0 && <><div className="field image-viewer-duration"><label htmlFor="video-viewer-delay">VIDEO CLICK DELAY · {((selected.videoViewerDelayMs ?? 1_000) / 1000).toFixed(1)}s</label><input id="video-viewer-delay" type="range" min="0" max="5000" step="100" value={selected.videoViewerDelayMs ?? 1_000} onChange={event => updateSelected({ videoViewerDelayMs: Number(event.target.value) })}/><small>Wait after the video bubble appears in chat before opening the video viewer.</small></div><div className="field image-viewer-duration"><label htmlFor="video-viewer-duration">VIDEO PLAY DURATION · {((selected.videoViewerDurationMs ?? Math.min(12_000, Math.max(2_000, Math.round((selected.duration ?? 4) * 1_000)))) / 1000).toFixed(1)}s</label><input id="video-viewer-duration" type="range" min="1000" max="15000" step="500" value={selected.videoViewerDurationMs ?? Math.min(12_000, Math.max(2_000, Math.round((selected.duration ?? 4) * 1_000)))} onChange={event => updateSelected({ videoViewerDurationMs: Number(event.target.value) })}/><small>Plays inside the WhatsApp Video Viewer during preview and video export before continuing.</small></div></>}</section>}
-               {selected.imageUrl && <div className="field message-media-editor"><label>IMAGE ATTACHMENT</label><div className="message-media-preview">{resolveMediaUrl(selected.imageUrl) ? <img src={resolveMediaUrl(selected.imageUrl)} alt="Selected conversation attachment" onError={() => handleResolvedImageError(selected.imageUrl)}/> : getMediaFailureReason(selected.imageUrl) ? <span className="media-error-inline">{getMediaFailureReason(selected.imageUrl)} {selected.imageUrl.startsWith('users/') && firebaseSession && <button type="button" className="media-retry-btn" onClick={() => retryMediaAsset(selected.imageUrl)}>Retry</button>}</span> : <span>Loading image preview…</span>}</div><div className="message-media-actions"><button className="btn" onClick={() => messageImageInputRef.current?.click()} disabled={uploadBusy}><ImagePlus size={13}/>{uploadBusy ? 'Uploading…' : 'Replace image'}</button><button className="btn" onClick={() => { updateSelected({ imageUrl: undefined, imageViewerDurationMs: undefined }); notify('Image removed from this message.'); }}><Trash2 size={13}/> Remove image</button></div><label className="image-viewer-scene-toggle"><input type="checkbox" checked={selected.imageViewerDurationMs !== 0} onChange={event => updateSelected({ imageViewerDelayMs: selected.imageViewerDelayMs ?? 2_000, imageViewerDurationMs: event.target.checked ? 1_800 : 0 })}/> Include full-screen image-view scene in preview and export</label>{selected.imageViewerDurationMs !== 0 && <><div className="field image-viewer-duration"><label htmlFor="image-viewer-delay">IMAGE CLICK DELAY · {((selected.imageViewerDelayMs ?? 2_000) / 1000).toFixed(1)}s</label><input id="image-viewer-delay" type="range" min="0" max="5000" step="100" value={selected.imageViewerDelayMs ?? 2_000} onChange={event => updateSelected({ imageViewerDelayMs: Number(event.target.value) })}/><small>Wait after the image appears in chat before opening it. Set to 0s for an immediate click.</small></div><div className="field image-viewer-duration"><label htmlFor="image-viewer-duration">IMAGE VIEW DURATION · {((selected.imageViewerDurationMs ?? 1_800) / 1000).toFixed(1)}s</label><input id="image-viewer-duration" type="range" min="800" max="5000" step="100" value={selected.imageViewerDurationMs ?? 1_800} onChange={event => updateSelected({ imageViewerDurationMs: Number(event.target.value) })}/><small>After the image opens, it stays visible for this duration, then the normal message delay runs before the next message.</small></div></>}</div>}
+              {selected.audioUrl && <section className="field message-media-editor voice-note-editor" aria-label="Voice note settings"><label className="voice-note-editor-title">VOICE NOTE</label><div className="message-media-preview voice-note-player">{resolveMediaUrl(selected.audioUrl) ? <audio className="asset-audio" controls preload="metadata" aria-label="Voice note audio preview" src={resolveMediaUrl(selected.audioUrl)} onError={() => handleResolvedMediaError(selected.audioUrl, 'audio')}/> : getMediaFailureReason(selected.audioUrl) ? <span className="media-error-inline">{getMediaFailureReason(selected.audioUrl)} {canRetryMediaKey(selected.audioUrl) && <button type="button" className="media-retry-btn" onClick={() => retryMediaAsset(selected.audioUrl)}>Retry</button>}</span> : <span>Loading voice note preview…</span>}</div><div className="message-media-actions voice-note-editor-actions"><button type="button" className="btn" onClick={() => audioInputRef.current?.click()} disabled={uploadBusy}><Mic size={13}/>{uploadBusy ? 'Uploading…' : 'Replace audio'}</button><button type="button" className="btn" onClick={() => { updateSelected({ audioUrl: undefined, audioMimeType: undefined, audioWaveform: undefined, audioTranscript: undefined, audioPlayed: undefined, messageType: undefined, duration: undefined }); notify('Voice note removed from this message.'); }}><Trash2 size={13}/> Remove voice note</button></div><div className="field voice-note-transcript-field"><label htmlFor="audio-transcript">VOICE NOTE TRANSCRIPT</label><textarea id="audio-transcript" rows={3} maxLength={5000} value={selected.audioTranscript ?? ''} onChange={event => updateSelected({ audioTranscript: event.target.value })} placeholder="Optional transcript shown beneath the voice note"/></div><label className="chat-list-scroll-toggle voice-note-played-toggle"><input type="checkbox" checked={Boolean(selected.audioPlayed)} onChange={event => updateSelected({ audioPlayed: event.target.checked })}/> Mark voice note as played</label><small className="voice-note-editor-hint">Playback speed, waveform, transcript visibility and played state are preserved in the project.</small></section>}
+              {selected.videoUrl && <section className="field message-media-editor video-message-editor" aria-label="Video attachment settings"><label>VIDEO ATTACHMENT</label><div className="message-media-preview">{resolveMediaUrl(selected.videoUrl) ? <video className="asset-video" controls playsInline preload="metadata" poster={resolveMediaUrl(selected.videoThumbnailUrl)} src={resolveMediaUrl(selected.videoUrl)} onError={() => handleResolvedMediaError(selected.videoUrl, 'video')}/> : getMediaFailureReason(selected.videoUrl) ? <span className="media-error-inline">{getMediaFailureReason(selected.videoUrl)} {canRetryMediaKey(selected.videoUrl) && <button type="button" className="media-retry-btn" onClick={() => retryMediaAsset(selected.videoUrl)}>Retry</button>}</span> : <span>Loading video preview…</span>}</div><div className="message-media-actions"><button type="button" className="btn" onClick={() => videoInputRef.current?.click()} disabled={uploadBusy}><Video size={13}/>{uploadBusy ? 'Uploading…' : 'Replace video'}</button><button type="button" className="btn" onClick={() => videoThumbInputRef.current?.click()} disabled={uploadBusy}><ImagePlus size={13}/> Thumbnail</button><button type="button" className="btn" onClick={() => { updateSelected({ videoUrl: undefined, videoThumbnailUrl: undefined, videoWidth: undefined, videoHeight: undefined, videoMimeType: undefined, videoViewerDelayMs: undefined, videoViewerDurationMs: undefined, duration: undefined }); notify('Video removed from this message.'); }}><Trash2 size={13}/> Remove</button></div><label className="image-viewer-scene-toggle"><input type="checkbox" checked={selected.videoViewerDurationMs !== 0} onChange={event => updateSelected({ videoViewerDelayMs: selected.videoViewerDelayMs ?? 1_000, videoViewerDurationMs: event.target.checked ? Math.min(12_000, Math.max(2_000, Math.round((selected.duration ?? 4) * 1_000))) : 0 })}/> Open full-screen WhatsApp video viewer in preview and export</label>{selected.videoViewerDurationMs !== 0 && <><div className="field image-viewer-duration"><label htmlFor="video-viewer-delay">VIDEO CLICK DELAY · {((selected.videoViewerDelayMs ?? 1_000) / 1000).toFixed(1)}s</label><input id="video-viewer-delay" type="range" min="0" max="5000" step="100" value={selected.videoViewerDelayMs ?? 1_000} onChange={event => updateSelected({ videoViewerDelayMs: Number(event.target.value) })}/><small>Wait after the video bubble appears in chat before opening the video viewer.</small></div><div className="field image-viewer-duration"><label htmlFor="video-viewer-duration">VIDEO PLAY DURATION · {((selected.videoViewerDurationMs ?? Math.min(12_000, Math.max(2_000, Math.round((selected.duration ?? 4) * 1_000)))) / 1000).toFixed(1)}s</label><input id="video-viewer-duration" type="range" min="1000" max="15000" step="500" value={selected.videoViewerDurationMs ?? Math.min(12_000, Math.max(2_000, Math.round((selected.duration ?? 4) * 1_000)))} onChange={event => updateSelected({ videoViewerDurationMs: Number(event.target.value) })}/><small>Plays inside the WhatsApp Video Viewer during preview and video export before continuing.</small></div></>}</section>}
+               {selected.imageUrl && <div className="field message-media-editor"><label>IMAGE ATTACHMENT</label><div className="message-media-preview">{resolveMediaUrl(selected.imageUrl) ? <img src={resolveMediaUrl(selected.imageUrl)} alt="Selected conversation attachment" onError={() => handleResolvedMediaError(selected.imageUrl, 'image')}/> : getMediaFailureReason(selected.imageUrl) ? <span className="media-error-inline">{getMediaFailureReason(selected.imageUrl)} {canRetryMediaKey(selected.imageUrl) && <button type="button" className="media-retry-btn" onClick={() => retryMediaAsset(selected.imageUrl)}>Retry</button>}</span> : <span>Loading image preview…</span>}</div><div className="message-media-actions"><button className="btn" onClick={() => messageImageInputRef.current?.click()} disabled={uploadBusy}><ImagePlus size={13}/>{uploadBusy ? 'Uploading…' : 'Replace image'}</button><button className="btn" onClick={() => { updateSelected({ imageUrl: undefined, imageViewerDurationMs: undefined }); notify('Image removed from this message.'); }}><Trash2 size={13}/> Remove image</button></div><label className="image-viewer-scene-toggle"><input type="checkbox" checked={selected.imageViewerDurationMs !== 0} onChange={event => updateSelected({ imageViewerDelayMs: selected.imageViewerDelayMs ?? 2_000, imageViewerDurationMs: event.target.checked ? 1_800 : 0 })}/> Include full-screen image-view scene in preview and export</label>{selected.imageViewerDurationMs !== 0 && <><div className="field image-viewer-duration"><label htmlFor="image-viewer-delay">IMAGE CLICK DELAY · {((selected.imageViewerDelayMs ?? 2_000) / 1000).toFixed(1)}s</label><input id="image-viewer-delay" type="range" min="0" max="5000" step="100" value={selected.imageViewerDelayMs ?? 2_000} onChange={event => updateSelected({ imageViewerDelayMs: Number(event.target.value) })}/><small>Wait after the image appears in chat before opening it. Set to 0s for an immediate click.</small></div><div className="field image-viewer-duration"><label htmlFor="image-viewer-duration">IMAGE VIEW DURATION · {((selected.imageViewerDurationMs ?? 1_800) / 1000).toFixed(1)}s</label><input id="image-viewer-duration" type="range" min="800" max="5000" step="100" value={selected.imageViewerDurationMs ?? 1_800} onChange={event => updateSelected({ imageViewerDurationMs: Number(event.target.value) })}/><small>After the image opens, it stays visible for this duration, then the normal message delay runs before the next message.</small></div></>}</div>}
               <div className="field-row"><div className="field"><label htmlFor="message-sender">SENDER</label><select id="message-sender" value={selected.senderId ?? selected.sender} onChange={event => { const value = event.target.value; updateSelected(value === 'A' || value === 'B' ? { sender: value, senderId: undefined, ...(value === 'A' ? { callOutcome: 'completed' as const } : {}) } : { sender: 'B', senderId: value }); }}><option value="A">{personA.name}</option><option value="B">{personB.name}</option>{groupMembers.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></div><div className="field"><label htmlFor="message-time">TIME</label><input id="message-time" value={selected.timestamp} onChange={event => updateSelected({ timestamp: event.target.value })}/></div></div>
               {selected.eventType === 'call' ? <div className="call-event-editor">
                 {(selected.sender !== 'A' || Boolean(selected.senderId)) && <div className="field"><label htmlFor="call-outcome">INCOMING CALL OUTCOME</label><select id="call-outcome" aria-label="Incoming call outcome" value={selected.callOutcome ?? 'completed'} onChange={event => updateSelected({ callOutcome: event.target.value as NonNullable<Message['callOutcome']>, callDurationSeconds: event.target.value === 'missed' ? 0 : Math.max(1, selected.callDurationSeconds || 23) })}><option value="completed">{selected.callType === 'video' ? 'Video call (answered)' : 'Voice call (answered)'}</option>{selected.callType !== 'video' && <option value="missed">Missed voice call</option>}</select><small>Choose whether the contact's call was answered or missed.</small></div>}
@@ -3204,16 +3562,17 @@ export default function App() {
               {selected.sceneBreakAfter && <div className="field scene-transition-duration"><label htmlFor="scene-transition-ms">SCENE TRANSITION · {((selected.sceneTransitionMs ?? 1_100) / 1000).toFixed(1)}s</label><input id="scene-transition-ms" aria-label="Scene transition duration" type="range" min="500" max="5000" step="100" value={selected.sceneTransitionMs ?? 1_100} onChange={event => updateSelected({ sceneTransitionMs: Number(event.target.value) })}/><small>Choose the exact point where the chat list appears. Its display duration is used in preview, WebM and GIF exports.</small></div>}
             </div>}
           </div></section>
-          <section className="preview-column"><div className="phone-stage"><DeviceViewportFrame previewSize={chat.state.config.previewSize ?? DEFAULT_MOBILE_PREVIEW_SIZE} frameInset={14} fitHeight><div className={`phone platform-${chat.state.config.platform} preview-${chat.state.config.previewSize ?? DEFAULT_MOBILE_PREVIEW_SIZE}${backgroundVideoActive ? ' has-background-video' : ''}${effectiveCallScreen ? ' in-call' : ''}`} style={{ width: getMobilePreviewPreset(chat.state.config.previewSize).viewportWidth + 14, height: getMobilePreviewPreset(chat.state.config.previewSize).viewportHeight + 14 }} data-screen={effectivePhoneScreen} ref={phoneRef}>{backgroundVideoActive && <><video ref={backgroundVideoRef} className="phone-background-video" src={backgroundVideoSource} crossOrigin={/^https?:\/\//i.test(backgroundVideoSource) ? 'anonymous' : undefined} autoPlay muted loop playsInline preload="auto" aria-hidden="true" onError={() => setBackgroundVideoError('This video format could not be decoded by the browser. Try an MP4 (H.264) or WebM video.')}/><div className="phone-video-scrim"/><div className="phone-reels-rail" aria-hidden="true"><span>♡<small>10K</small></span><span>◯<small>45</small></span><span>↗<small>475</small></span><span>▱<small>1,188</small></span></div><div className="phone-reels-caption"><b>@{backgroundUsername}</b><span>{backgroundCaption}</span></div></>}<div className="phone-top"><span className="phone-time">5:37</span><span className="phone-status-icons" aria-label="Mobile network, Wi-Fi and battery"><Signal size={13} strokeWidth={2.4}/><Wifi size={14} strokeWidth={2.2}/><span className="phone-battery-percent">100%</span><BatteryFull size={17} strokeWidth={2}/></span></div>{phoneNotification && chat.state.config.notificationsEnabled !== false && <div className="wa-notification-banner" role="status"><b>{phoneNotificationSender || phoneConversationName}</b><span>{phoneNotification}</span></div>}{effectivePhoneScreen === 'home' ? <><div className="wa-home-head"><b>WhatsApp</b><div><button aria-label="Open camera or photo picker" title="Camera" onClick={() => imageInputRef.current?.click()}><Camera size={23}/></button><button aria-label="More options" title="More options" onClick={() => setHomeMenuOpen(value => !value)}><MoreVertical size={23}/></button></div>{homeMenuOpen && <div className="wa-home-menu"><button onClick={() => { setShowArchivedChats(true); setHomeMenuOpen(false); }}>Archived chats</button><button onClick={() => { setPhoneSearch(''); setHomeMenuOpen(false); }}>Clear search</button></div>}</div>{phoneHomeTab === 'Chats' || phoneHomeTab === 'Communities' ? <><label className="wa-search"><Search size={22}/><input aria-label="Search chats" placeholder="Ask Meta AI or Search" value={phoneSearch} onChange={event => setPhoneSearch(event.target.value)}/></label>{phoneHomeTab === 'Chats' && <button className={'wa-archived-row' + (showArchivedChats ? ' selected' : '')} onClick={() => setShowArchivedChats(value => !value)}><Archive size={22}/><b>{showArchivedChats ? 'Back to chats' : 'Archived'}</b><span>{showArchivedChats ? <ArrowLeft size={16}/> : (chatListEntries.filter(entry => entry.archived).length + (chat.state.config.currentChatArchived ? 1 : 0) || '')}</span></button>}<div className={"wa-chat-list" + (chat.state.config.chatListScrollable === false ? " no-scroll" : "")} data-chat-count={phoneChatItems.length}>{phoneChatItems.length ? phoneChatItems.map(item => <button className={'wa-chat-row' + (item.active ? ' active' : '')} key={item.id} onClick={() => {
+          <section className="preview-column"><div className="phone-stage"><DeviceViewportFrame previewSize={chat.state.config.previewSize ?? DEFAULT_MOBILE_PREVIEW_SIZE} frameInset={14} fitHeight><div className={`phone platform-${chat.state.config.platform} preview-${chat.state.config.previewSize ?? DEFAULT_MOBILE_PREVIEW_SIZE}${backgroundVideoActive ? ' has-background-video' : ''}${effectiveCallScreen ? ' in-call' : ''}`} style={{ width: getMobilePreviewPreset(chat.state.config.previewSize).viewportWidth + 14, height: getMobilePreviewPreset(chat.state.config.previewSize).viewportHeight + 14 }} data-screen={effectivePhoneScreen} ref={phoneRef}>{backgroundVideoActive && <><video ref={backgroundVideoRef} className="phone-background-video" src={backgroundVideoSource} crossOrigin={/^https?:\/\//i.test(backgroundVideoSource) ? 'anonymous' : undefined} autoPlay muted loop playsInline preload="auto" aria-hidden="true" onError={() => handleResolvedMediaError(backgroundVideoKey, 'background-video')}/><div className="phone-video-scrim"/><div className="phone-reels-rail" aria-hidden="true"><span>♡<small>10K</small></span><span>◯<small>45</small></span><span>↗<small>475</small></span><span>▱<small>1,188</small></span></div><div className="phone-reels-caption"><b>@{backgroundUsername}</b><span>{backgroundCaption}</span></div></>}<div className="phone-top"><span className="phone-time">5:37</span><span className="phone-status-icons" aria-label="Mobile network, Wi-Fi and battery"><Signal size={13} strokeWidth={2.4}/><Wifi size={14} strokeWidth={2.2}/><span className="phone-battery-percent">100%</span><BatteryFull size={17} strokeWidth={2}/></span></div>{phoneNotification && chat.state.config.notificationsEnabled !== false && <div className="wa-notification-banner" role="status"><b>{phoneNotificationSender || phoneConversationName}</b><span>{phoneNotification}</span></div>}{effectivePhoneScreen === 'home' ? <><div className="wa-home-head"><b>WhatsApp</b><div><button aria-label="Open camera or photo picker" title="Camera" onClick={() => imageInputRef.current?.click()}><Camera size={23}/></button><button aria-label="More options" title="More options" onClick={() => setHomeMenuOpen(value => !value)}><MoreVertical size={23}/></button></div>{homeMenuOpen && <div className="wa-home-menu"><button onClick={() => { setShowArchivedChats(true); setHomeMenuOpen(false); }}>Archived chats</button><button onClick={() => { setPhoneSearch(''); setHomeMenuOpen(false); }}>Clear search</button></div>}</div>{phoneHomeTab === 'Chats' || phoneHomeTab === 'Communities' ? <><label className="wa-search"><Search size={22}/><input aria-label="Search chats" placeholder="Ask Meta AI or Search" value={phoneSearch} onChange={event => setPhoneSearch(event.target.value)}/></label>{phoneHomeTab === 'Chats' && <button className={'wa-archived-row' + (showArchivedChats ? ' selected' : '')} onClick={() => setShowArchivedChats(value => !value)}><Archive size={22}/><b>{showArchivedChats ? 'Back to chats' : 'Archived'}</b><span>{showArchivedChats ? <ArrowLeft size={16}/> : (chatListEntries.filter(entry => entry.archived).length + (chat.state.config.currentChatArchived ? 1 : 0) || '')}</span></button>}<div className={"wa-chat-list" + (chat.state.config.chatListScrollable === false ? " no-scroll" : "")} data-chat-count={phoneChatItems.length}>{phoneChatItems.length ? phoneChatItems.map(item => { const resolvedItemAvatar = resolveMediaUrl(item.avatar) ?? item.avatar; return <button className={'wa-chat-row' + (item.active ? ' active' : '')} key={item.id} onClick={() => {
         stopAllVoiceNotePlayback(); setPlaying(false); setSimActive(false); setShowArchivedChats(false);
         if (item.kind === 'project') { const project = projects.find(candidate => candidate.id === item.id); if (project) openProject(project); }
         else { setActivePhoneChatId(item.id); setPhoneScreen('chat'); setVisibleCount(item.kind === 'configured' ? (chatListEntries.find(entry => entry.id === item.id)?.messages?.length ?? 0) : chat.state.messages.length); }
-      }}><span className={'wa-avatar' + (item.statusRing === 'new' ? ' status-ring' : item.statusRing === 'viewed' ? ' status-viewed' : '')} style={{ background: item.groupName ? '#e2eee7' : item.person.avatarColor }}>{/^https?:|^data:|^blob:/.test(item.avatar || '') ? <img src={item.avatar} alt="" /> : item.groupName ? <Users size={22}/> : <span className="wa-avatar-initials">{initials(item.person.name)}</span>}</span><span className="wa-chat-copy"><b>{item.groupName || item.person.name}</b><small>{item.lastMessageSender === 'A' && <span className="wa-preview-ticks">{item.lastMessageRead ? <CheckCheck size={16}/> : <Check size={16}/>}</span>}{item.groupName ? item.participantCount + ' participants · ' : ''}{item.preview}</small></span><span className="wa-chat-meta"><small>{item.time}</small>{item.unreadCount > 0 && <i aria-label={`${item.unreadCount} unread messages`}>{item.unreadCount}</i>}</span></button>) : <div className="wa-empty-state">{showArchivedChats ? 'No archived chats yet.' : phoneHomeTab === 'Communities' ? 'Your communities and group conversations will appear here.' : 'No chats match this search.'}</div>}</div></>: phoneHomeTab === 'Updates' ? <div className="wa-status-list"><b className="wa-list-heading">Status</b><div className="wa-status-row-wrap"><button className="wa-status-row" onClick={() => myStatuses.length ? openStatus(myStatuses[0].id) : openStatusComposer()}><span className={`wa-avatar ${myStatuses.length && myStatuses[0].viewed ? 'status-viewed' : 'status-ring'}`} style={{background:personA.avatarColor}}><span className="wa-avatar-initials">{initials(personA.name)}</span></span><span className="wa-chat-copy"><b>My status</b><small>{myStatuses.length ? `${myStatuses.length} updates · ${dateLabel(myStatuses[0].createdAt)}` : 'Tap to add a status update'}</small></span></button><button className="wa-status-add-button" aria-label="Add status update" onClick={openStatusComposer}><Plus size={14}/></button></div><b className="wa-list-heading">Recent updates</b>{otherStatuses.length ? otherStatuses.map(status => { const person = statusPerson(status); return <button key={status.id} className="wa-status-row" onClick={() => openStatus(status.id)}><span className={`wa-avatar ${status.viewed ? 'status-viewed' : 'status-ring'}`} style={{background:person.avatarColor}}><span className="wa-avatar-initials">{initials(person.name)}</span></span><span className="wa-chat-copy"><b>{person.name}</b><small>{dateLabel(status.createdAt)} · {status.text}</small></span></button>; }) : <div className="wa-empty-state">No recent updates yet. Add a status to start the story.</div>}</div> : <div className="wa-call-list"><b className="wa-list-heading">Recent</b>{callHistory.length ? callHistory.map(call => <button key={call.id} className="wa-call-row" onClick={() => startCall(call.type)}><span className="wa-avatar" style={{background:isGroupChat ? '#e2eee7' : personB.avatarColor}}>{call.type === 'video' ? <Video size={15}/> : <Phone size={15}/>}</span><span className="wa-chat-copy"><b>{isGroupChat ? groupName : personB.name}</b><small>{call.outcome === 'missed' ? 'Missed voice call' : `${call.direction === 'outgoing' ? 'Outgoing' : 'Incoming'} ${call.type} call`} · {dateLabel(call.createdAt)}{call.outcome !== 'missed' ? ` · ${formatCallDuration(call.durationSeconds)}` : ''}</small></span>{call.type === 'video' ? <Video size={15}/> : <Phone size={15}/>}</button>) : <div className="wa-empty-state">Your simulated calls will appear here after a call ends.</div>}</div>}<div className="wa-bottom-nav"><button className={phoneHomeTab === 'Chats' ? 'active' : ''} onClick={() => {setPhoneHomeTab('Chats');setShowArchivedChats(false);}}><MessageCircle size={23}/><small>Chats</small>{chat.state.messages.filter(message => message.sender === 'B' && !message.isRead).length > 0 && <i className="wa-nav-badge">99+</i>}</button><button className={phoneHomeTab === 'Updates' ? 'active' : ''} onClick={() => setPhoneHomeTab('Updates')}><CircleDot size={23}/><small>Updates</small>{otherStatuses.some(status => !status.viewed) && <i className="wa-nav-dot"/>}</button><button className={phoneHomeTab === 'Communities' ? 'active' : ''} onClick={() => {setPhoneHomeTab('Communities');setShowArchivedChats(false);}}><Users size={23}/><small>Communities</small></button><button className={phoneHomeTab === 'Calls' ? 'active' : ''} onClick={() => setPhoneHomeTab('Calls')}><Phone size={23}/><small>Calls</small></button></div>{(phoneHomeTab === 'Chats' || phoneHomeTab === 'Communities') && <><button className="wa-ai-fab" aria-label="Open Meta AI assistant" title="Meta AI" onClick={() => {setPrompt('');setModal('ai');}}><Sparkles size={25}/></button><button className="wa-new-chat-fab" aria-label="Create new chat" title="New chat" onClick={addChatListEntry}><Plus size={28}/></button></>}</>: <><div className="chat-head"><button className="wa-back" aria-label="Back to chats" onClick={() => { stopAllVoiceNotePlayback(); setPlaying(false); setSimActive(false); setPhoneHomeTab('Chats'); setPhoneScreen('home'); }}><ArrowLeft size={18}/></button><div className="contact" style={{ background: phoneConversationIsGroup ? '#e2eee7' : personB.avatarColor }}>{phoneConversationIsGroup ? <Users size={14}/> : /^https?:|^data:|^blob:/.test(personB.avatar || '') && activePhoneChatId === 'current' ? <img src={personB.avatar} alt="" className="wa-contact-photo" /> : <span className="wa-contact-initials">{initials(phoneConversationName)}</span>}</div><div className="wa-contact-copy"><b>{phoneConversationName}</b><small>{effectiveIncomingTyping ? <i className="contact-typing">{phoneConversationIsGroup ? `${effectiveTypingSenderName || personB.name} is ${effectiveIncomingRecordingAudio ? 'recording audio...' : 'typing...'}` : (effectiveIncomingRecordingAudio ? 'recording audio...' : 'typing...')}</i> : phoneConversationIsGroup ? `${phoneConversationParticipantCount} participants` : 'online'}</small></div><div className="chat-head-actions"><button aria-label="Start video call simulation" onClick={() => startCall('video')}><Video size={15}/></button><button aria-label="Start voice call simulation" onClick={() => startCall('voice')}><Phone size={14}/></button><button type="button" aria-label="More chat options" className="chat-head-more"><MoreVertical size={16}/></button></div></div><div className="chat-body" ref={phoneMessagesRef}><div className="chat-date">TODAY</div>{phoneShownMessages.map(message => {
+      }}><span className={'wa-avatar' + (item.statusRing === 'new' ? ' status-ring' : item.statusRing === 'viewed' ? ' status-viewed' : '')} style={{ background: item.groupName ? '#e2eee7' : item.person.avatarColor }}>{/^https?:|^data:|^blob:/.test(resolvedItemAvatar || '') ? <img src={resolvedItemAvatar} alt="" onError={() => handleResolvedMediaError(item.avatar, 'image')} /> : item.groupName ? <Users size={22}/> : <span className="wa-avatar-initials">{initials(item.person.name)}</span>}</span><span className="wa-chat-copy"><b>{item.groupName || item.person.name}</b><small>{item.lastMessageSender === 'A' && <span className="wa-preview-ticks">{item.lastMessageRead ? <CheckCheck size={16}/> : <Check size={16}/>}</span>}{item.groupName ? item.participantCount + ' participants · ' : ''}{item.preview}</small></span><span className="wa-chat-meta"><small>{item.time}</small>{item.unreadCount > 0 && <i aria-label={`${item.unreadCount} unread messages`}>{item.unreadCount}</i>}</span></button>; }) : <div className="wa-empty-state">{showArchivedChats ? 'No archived chats yet.' : phoneHomeTab === 'Communities' ? 'Your communities and group conversations will appear here.' : 'No chats match this search.'}</div>}</div></>: phoneHomeTab === 'Updates' ? <div className="wa-status-list"><b className="wa-list-heading">Status</b><div className="wa-status-row-wrap"><button className="wa-status-row" onClick={() => myStatuses.length ? openStatus(myStatuses[0].id) : openStatusComposer()}><span className={`wa-avatar ${myStatuses.length && myStatuses[0].viewed ? 'status-viewed' : 'status-ring'}`} style={{background:personA.avatarColor}}><span className="wa-avatar-initials">{initials(personA.name)}</span></span><span className="wa-chat-copy"><b>My status</b><small>{myStatuses.length ? `${myStatuses.length} updates · ${dateLabel(myStatuses[0].createdAt)}` : 'Tap to add a status update'}</small></span></button><button className="wa-status-add-button" aria-label="Add status update" onClick={openStatusComposer}><Plus size={14}/></button></div><b className="wa-list-heading">Recent updates</b>{otherStatuses.length ? otherStatuses.map(status => { const person = statusPerson(status); return <button key={status.id} className="wa-status-row" onClick={() => openStatus(status.id)}><span className={`wa-avatar ${status.viewed ? 'status-viewed' : 'status-ring'}`} style={{background:person.avatarColor}}><span className="wa-avatar-initials">{initials(person.name)}</span></span><span className="wa-chat-copy"><b>{person.name}</b><small>{dateLabel(status.createdAt)} · {status.text}</small></span></button>; }) : <div className="wa-empty-state">No recent updates yet. Add a status to start the story.</div>}</div> : <div className="wa-call-list"><b className="wa-list-heading">Recent</b>{callHistory.length ? callHistory.map(call => <button key={call.id} className="wa-call-row" onClick={() => startCall(call.type)}><span className="wa-avatar" style={{background:isGroupChat ? '#e2eee7' : personB.avatarColor}}>{call.type === 'video' ? <Video size={15}/> : <Phone size={15}/>}</span><span className="wa-chat-copy"><b>{isGroupChat ? groupName : personB.name}</b><small>{call.outcome === 'missed' ? 'Missed voice call' : `${call.direction === 'outgoing' ? 'Outgoing' : 'Incoming'} ${call.type} call`} · {dateLabel(call.createdAt)}{call.outcome !== 'missed' ? ` · ${formatCallDuration(call.durationSeconds)}` : ''}</small></span>{call.type === 'video' ? <Video size={15}/> : <Phone size={15}/>}</button>) : <div className="wa-empty-state">Your simulated calls will appear here after a call ends.</div>}</div>}<div className="wa-bottom-nav"><button className={phoneHomeTab === 'Chats' ? 'active' : ''} onClick={() => {setPhoneHomeTab('Chats');setShowArchivedChats(false);}}><MessageCircle size={23}/><small>Chats</small>{chat.state.messages.filter(message => message.sender === 'B' && !message.isRead).length > 0 && <i className="wa-nav-badge">99+</i>}</button><button className={phoneHomeTab === 'Updates' ? 'active' : ''} onClick={() => setPhoneHomeTab('Updates')}><CircleDot size={23}/><small>Updates</small>{otherStatuses.some(status => !status.viewed) && <i className="wa-nav-dot"/>}</button><button className={phoneHomeTab === 'Communities' ? 'active' : ''} onClick={() => {setPhoneHomeTab('Communities');setShowArchivedChats(false);}}><Users size={23}/><small>Communities</small></button><button className={phoneHomeTab === 'Calls' ? 'active' : ''} onClick={() => setPhoneHomeTab('Calls')}><Phone size={23}/><small>Calls</small></button></div>{(phoneHomeTab === 'Chats' || phoneHomeTab === 'Communities') && <><button className="wa-ai-fab" aria-label="Open Meta AI assistant" title="Meta AI" onClick={() => {setPrompt('');setModal('ai');}}><Sparkles size={25}/></button><button className="wa-new-chat-fab" aria-label="Create new chat" title="New chat" onClick={addChatListEntry}><Plus size={28}/></button></>}</>: <><div className="chat-head"><button className="wa-back" aria-label="Back to chats" onClick={() => { stopAllVoiceNotePlayback(); setPlaying(false); setSimActive(false); setPhoneHomeTab('Chats'); setPhoneScreen('home'); }}><ArrowLeft size={18}/></button><div className="contact" style={{ background: phoneConversationIsGroup ? '#e2eee7' : personB.avatarColor }}>{phoneConversationIsGroup ? <Users size={14}/> : /^https?:|^data:|^blob:/.test(resolvedPersonBAvatar || '') && activePhoneChatId === 'current' ? <img src={resolvedPersonBAvatar} alt="" className="wa-contact-photo" onError={() => handleResolvedMediaError(personB.avatar, 'image')} /> : <span className="wa-contact-initials">{initials(phoneConversationName)}</span>}</div><div className="wa-contact-copy"><b>{phoneConversationName}</b><small>{effectiveIncomingTyping ? <i className="contact-typing">{phoneConversationIsGroup ? `${effectiveTypingSenderName || personB.name} is ${effectiveIncomingRecordingAudio ? 'recording audio...' : 'typing...'}` : (effectiveIncomingRecordingAudio ? 'recording audio...' : 'typing...')}</i> : phoneConversationIsGroup ? `${phoneConversationParticipantCount} participants` : 'online'}</small></div><div className="chat-head-actions"><button aria-label="Start video call simulation" onClick={() => startCall('video')}><Video size={15}/></button><button aria-label="Start voice call simulation" onClick={() => startCall('voice')}><Phone size={14}/></button><button type="button" aria-label="More chat options" className="chat-head-more"><MoreVertical size={16}/></button></div></div><div className="chat-body" ref={phoneMessagesRef}><div className="chat-date">TODAY</div>{phoneShownMessages.map(message => {
                 const imageSource = resolveMediaUrl(message.imageUrl);
                 const videoSource = resolveMediaUrl(message.videoUrl);
                 const videoThumbSource = resolveMediaUrl(message.videoThumbnailUrl);
                 const audioSource = resolveMediaUrl(message.audioUrl);
-                const senderPerson = activePhoneChatId !== 'current' && message.sender === 'B' ? { ...personB, name: phoneConversationName, avatar: initials(phoneConversationName), avatarColor: phoneConversationIsGroup ? '#e2eee7' : '#dce9e2' } : messagePerson(message);
+                const rawSenderPerson = activePhoneChatId !== 'current' && message.sender === 'B' ? { ...personB, name: phoneConversationName, avatar: initials(phoneConversationName), avatarColor: phoneConversationIsGroup ? '#e2eee7' : '#dce9e2' } : messagePerson(message);
+                const senderPerson = { ...rawSenderPerson, avatar: resolveMediaUrl(rawSenderPerson.avatar) ?? rawSenderPerson.avatar };
                 const isMine = message.sender === 'A' && !message.senderId;
                 const reactionStage = activeSimFrame
                   ? (activeSimFrame.reactionStages[message.id] ?? null)
@@ -3223,17 +3582,17 @@ export default function App() {
                 const simAudioMatch = activeSimFrame?.activeAudio?.messageId === message.id ? activeSimFrame.activeAudio : null;
                 return <div key={message.id} className={message.eventType === 'call' ? `wa-call-event ${isMine ? 'mine' : 'theirs'} ${(message.sender !== 'A' || Boolean(message.senderId)) && message.callOutcome === 'missed' ? 'missed' : ''}` : `chat-bubble ${isMine ? 'mine' : 'theirs'}${hasMedia ? ' has-media' : message.audioUrl ? ' has-audio' : ' text-only'}${message.videoUrl ? ' has-video' : ''}`}>
                   {message.eventType === 'call' ? (() => { const incoming = message.sender !== 'A' || Boolean(message.senderId); const missed = incoming && message.callOutcome === 'missed'; const duration = Math.max(0, message.callDurationSeconds ?? 0); const videoCall = message.callType === 'video'; return <><span className="wa-call-event-icon">{missed ? <PhoneMissed size={17}/> : videoCall ? <Video size={17}/> : incoming ? <PhoneIncoming size={17}/> : <PhoneOutgoing size={17}/>}</span><span className="wa-call-event-copy"><b>{missed ? 'Missed voice call' : videoCall ? 'Video call' : 'Voice call'}</b><span>{missed ? 'Tap to call back' : `${duration} secs`}</span></span><small>{message.timestamp}</small></>; })() : <>{isGroupChat && !isMine && !message.audioUrl && <b className="chat-sender-name">{senderPerson.name}</b>}{!message.audioUrl && !message.videoUrl && message.text && !message.imageUrl && <span className="chat-bubble-text">{message.text}</span>}</>}
-                  {message.imageUrl && (imageSource ? <button type="button" className="chat-image-open" aria-label={message.text.trim() ? 'Open image: ' + message.text : 'Open image'} onClick={() => setActiveImageViewer({ messageId: message.id, src: imageSource, alt: message.text.trim() || 'Shared photo' })}><img className="chat-image" crossOrigin={/^https?:\/\//i.test(imageSource) ? 'anonymous' : undefined} src={imageSource} alt={message.text.trim() || 'Shared conversation media'} onLoad={scrollPhoneConversationToBottom} onError={() => handleResolvedImageError(message.imageUrl)}/></button> : getMediaFailureReason(message.imageUrl) ? <span className="image-loading media-failed" title={getMediaFailureReason(message.imageUrl) ?? undefined}><span>Image unavailable</span>{message.imageUrl.startsWith('users/') && firebaseSession && <button type="button" className="media-retry-btn" onClick={() => retryMediaAsset(message.imageUrl)}>Retry</button>}</span> : <span className="image-loading">Loading image…</span>)}
+                  {message.imageUrl && (imageSource ? <button type="button" className="chat-image-open" aria-label={message.text.trim() ? 'Open image: ' + message.text : 'Open image'} onClick={() => setActiveImageViewer({ messageId: message.id, src: imageSource, alt: message.text.trim() || 'Shared photo' })}><img className="chat-image" crossOrigin={/^https?:\/\//i.test(imageSource) ? 'anonymous' : undefined} src={imageSource} alt={message.text.trim() || 'Shared conversation media'} onLoad={scrollPhoneConversationToBottom} onError={() => handleResolvedMediaError(message.imageUrl, 'image')}/></button> : getMediaFailureReason(message.imageUrl) ? <span className="image-loading media-failed" title={getMediaFailureReason(message.imageUrl) ?? undefined}><span>Image unavailable</span>{canRetryMediaKey(message.imageUrl) && <button type="button" className="media-retry-btn" onClick={() => retryMediaAsset(message.imageUrl)}>Retry</button>}</span> : <span className="image-loading">Loading image…</span>)}
                   {message.imageUrl && message.text.trim() && message.text.trim().toLowerCase() !== 'photo' && <span className="chat-bubble-text chat-image-caption">{message.text}</span>}
-                  {message.videoUrl && (videoSource ? <VideoMessageBubble videoUrl={videoSource} thumbnailUrl={videoThumbSource} width={message.videoWidth} height={message.videoHeight} duration={message.duration} caption={message.text} sender={isMine ? 'A' : 'B'} timestamp={message.timestamp} isRead={message.isRead} onOpenViewer={() => setManualVideoViewer({ messageId: message.id, src: videoSource, poster: videoThumbSource, senderName: senderPerson.name, timestamp: message.timestamp, caption: message.text, duration: message.duration })} onMediaLoad={scrollPhoneConversationToBottom}/> : getMediaFailureReason(message.videoUrl) ? <span className="image-loading media-failed" title={getMediaFailureReason(message.videoUrl) ?? undefined}><span>Video unavailable</span>{message.videoUrl.startsWith('users/') && firebaseSession && <button type="button" className="media-retry-btn" onClick={() => retryMediaAsset(message.videoUrl)}>Retry</button>}</span> : <span className="image-loading">Loading video…</span>)}
-                  {message.audioUrl && (audioSource ? <VoiceNoteBubble audioUrl={audioSource} duration={message.duration} sender={isMine ? 'A' : 'B'} person={senderPerson} timestamp={message.timestamp} isRead={message.isRead} played={message.audioPlayed} transcript={message.audioTranscript} waveform={message.audioWaveform} simulationPlayback={activeSimFrame ? { active: Boolean(simAudioMatch), paused: !playing && !exporting, offsetSec: simAudioMatch?.offsetSec ?? 0, exporting } : undefined} onAutoPlayError={() => notify('Browser blocked automatic audio. Tap the voice note to play it.')} onPlayed={() => { if (!message.audioPlayed) markPhoneVoiceNotePlayed(message.id); }}/> : getMediaFailureReason(message.audioUrl) ? <span className="image-loading media-failed" title={getMediaFailureReason(message.audioUrl) ?? undefined}><span>Voice note unavailable</span>{message.audioUrl.startsWith('users/') && firebaseSession && <button type="button" className="media-retry-btn" onClick={() => retryMediaAsset(message.audioUrl)}>Retry</button>}</span> : <span className="image-loading">Loading voice note…</span>)}
+                  {message.videoUrl && (videoSource ? <VideoMessageBubble videoUrl={videoSource} thumbnailUrl={videoThumbSource} width={message.videoWidth} height={message.videoHeight} duration={message.duration} caption={message.text} sender={isMine ? 'A' : 'B'} timestamp={message.timestamp} isRead={message.isRead} onOpenViewer={() => setManualVideoViewer({ messageId: message.id, videoKey: message.videoUrl, posterKey: message.videoThumbnailUrl, src: videoSource, poster: videoThumbSource, senderName: senderPerson.name, timestamp: message.timestamp, caption: message.text, duration: message.duration })} onMediaLoad={scrollPhoneConversationToBottom} onMediaError={() => handleResolvedMediaError(message.videoUrl, 'video')} onThumbnailError={() => handleResolvedMediaError(message.videoThumbnailUrl, 'thumbnail')}/> : getMediaFailureReason(message.videoUrl) ? <span className="image-loading media-failed" title={getMediaFailureReason(message.videoUrl) ?? undefined}><span>Video unavailable</span>{canRetryMediaKey(message.videoUrl) && <button type="button" className="media-retry-btn" onClick={() => retryMediaAsset(message.videoUrl)}>Retry</button>}</span> : <span className="image-loading">Loading video…</span>)}
+                  {message.audioUrl && (audioSource ? <VoiceNoteBubble audioUrl={audioSource} duration={message.duration} sender={isMine ? 'A' : 'B'} person={senderPerson} timestamp={message.timestamp} isRead={message.isRead} played={message.audioPlayed} transcript={message.audioTranscript} waveform={message.audioWaveform} simulationPlayback={activeSimFrame ? { active: Boolean(simAudioMatch), paused: !playing && !exporting, offsetSec: simAudioMatch?.offsetSec ?? 0, exporting } : undefined} onAutoPlayError={() => notify('Browser blocked automatic audio. Tap the voice note to play it.')} onMediaError={() => handleResolvedMediaError(message.audioUrl, 'audio')} onPlayed={() => { if (!message.audioPlayed) markPhoneVoiceNotePlayed(message.id); }}/> : getMediaFailureReason(message.audioUrl) ? <span className="image-loading media-failed" title={getMediaFailureReason(message.audioUrl) ?? undefined}><span>Voice note unavailable</span>{canRetryMediaKey(message.audioUrl) && <button type="button" className="media-retry-btn" onClick={() => retryMediaAsset(message.audioUrl)}>Retry</button>}</span> : <span className="image-loading">Loading voice note…</span>)}
                   {message.fileUrl && (() => {
                     const fileSource = resolveMediaUrl(message.fileUrl);
                     const fileFailure = getMediaFailureReason(message.fileUrl);
                     return fileSource
                       ? <a className="chat-file" href={fileSource} target="_blank" rel="noreferrer"><FileText size={17}/><span>{message.fileName || 'PDF attachment'}</span><small>{message.fileSize ? formatFileSize(message.fileSize) : 'PDF'}</small></a>
                       : fileFailure
-                        ? <span className="image-loading media-failed" title={fileFailure}><span>PDF unavailable</span>{message.fileUrl.startsWith('users/') && firebaseSession && <button type="button" className="media-retry-btn" onClick={() => retryMediaAsset(message.fileUrl)}>Retry</button>}</span>
+                        ? <span className="image-loading media-failed" title={fileFailure}><span>PDF unavailable</span>{canRetryMediaKey(message.fileUrl) && <button type="button" className="media-retry-btn" onClick={() => retryMediaAsset(message.fileUrl)}>Retry</button>}</span>
                         : <span className="image-loading">Loading PDF attachment…</span>;
                   })()}
                   {!playing && !exporting && message.eventType !== 'call' && !isMine && <button type="button" className="phone-message-react-trigger" aria-label={message.reaction ? 'Change message reaction' : 'React to message'} title={message.reaction ? 'Change reaction' : 'React to message'} onClick={() => setPhoneReactionTarget(current => current === message.id ? null : message.id)}><Smile size={13}/><span>{message.reaction ? 'Change' : 'React'}</span></button>}
@@ -3244,7 +3603,7 @@ export default function App() {
                   <Suspense fallback={null}><LazyReactionPlayback reaction={message.reaction} stage={reactionStage} showStatic={showStaticReaction}/></Suspense>
                   {message.eventType !== 'call' && !message.audioUrl && !message.videoUrl && <small><span className="wa-bubble-time-text">{message.duration ? message.duration + 's · ' : ''}{message.timestamp}</span>{isMine ? <span className={`wa-message-status ${message.isRead ? 'read' : 'sent'}`} aria-label={message.isRead ? 'Read' : 'Sent'}>{message.isRead ? <CheckCheck size={11} strokeWidth={2.4}/> : <Check size={11} strokeWidth={2.4}/>}</span> : null}</small>}
                 </div>;
-              })}{effectiveIncomingTyping && <div className="chat-bubble theirs typing-indicator" aria-label={isGroupChat ? `${effectiveTypingSenderName || personB.name} is typing` : 'Contact is typing'}><i/><i/><i/></div>}{!phoneConversationMessages.length && <div className="phone-empty">This conversation is empty. Add messages in Story settings.</div>}</div><div className="chat-input"><div className="chat-composer-pill"><button className="composer-emoji" aria-label="Open emoji and sticker picker" title="Emoji and stickers" onClick={() => setEmojiMenuOpen(value => !value)}><Smile size={17}/></button><div className="wa-composer-input-slot">{effectiveOutgoingDraft ? <span className="composer-typing"><span className="composer-typing-text">{effectiveOutgoingDraft}</span><i className="composer-caret" aria-hidden="true"/></span> : <span className="wa-composer-placeholder">Message</span>}</div><button aria-label="Open attachments" title="Open attachments" onClick={() => setAttachmentMenuOpen(value => !value)} disabled={uploadBusy}><Paperclip size={17}/></button><button aria-label="Open camera or image picker" title="Add a photo" onClick={() => { setAttachmentMenuOpen(false); imageInputRef.current?.click(); }} disabled={uploadBusy}><Camera size={18}/></button></div>{effectiveOutgoingDraft ? <button className={effectiveSendPulse ? 'composer-send send-pulse' : 'composer-send'} aria-label="Send message" title="Send message"><Send size={15}/></button> : <Suspense fallback={<button className="composer-send" aria-label="Voice note" disabled><Mic size={15}/></button>}><LazyVoiceRecorderControl disabled={uploadBusy} onSend={sendPhoneVoiceNote}/></Suspense>}</div>{effectiveOutgoingTyping && !effectiveCallScreen && <Suspense fallback={null}><LazyWhatsAppKeyboard draft={effectiveOutgoingDraft} sendPulse={effectiveSendPulse} /></Suspense>}{emojiMenuOpen && <div className="wa-emoji-menu" role="dialog" aria-label="Emoji and sticker picker">{['😀','😂','🥰','👍','❤️','🙏','🎉','🔥'].map(emoji => <button key={emoji} onClick={() => { setOutgoingDraft(value => value + emoji); setEmojiMenuOpen(false); }}>{emoji}</button>)}</div>}{attachmentMenuOpen && <div className="wa-attachment-menu" role="dialog" aria-label="Choose an attachment"><button onClick={() => { setAttachmentMenuOpen(false); imageInputRef.current?.click(); }}><ImagePlus size={17}/><span>Photos</span></button><button onClick={() => { setAttachmentMenuOpen(false); videoInputRef.current?.click(); }}><Video size={17}/><span>Videos</span></button><button onClick={() => { setAttachmentMenuOpen(false); chooseFileAttachment(); }}><FileText size={17}/><span>Document (PDF)</span></button></div>}</>}{effectiveCallScreen && <div className="wa-call-overlay" role="dialog" aria-label={effectiveCallScreen === 'video' ? 'Video call simulation' : 'Voice call simulation'}><div className="wa-call-encryption">End-to-end encrypted</div><div className="wa-call-hero"><div className="wa-call-avatar" style={{background:phoneConversationIsGroup ? '#e2eee7' : personB.avatarColor,color:phoneConversationIsGroup ? '#315441' : undefined}}>{phoneConversationIsGroup ? <Users size={34}/> : initials(phoneConversationName)}</div><b>{phoneConversationName}</b><span>{phoneConversationIsGroup ? phoneConversationParticipantCount + ' participants · ' : ''}{effectiveCallMessageId ? (() => { const callMessage = chat.state.messages.find(message => message.id === effectiveCallMessageId); const mode = callMessage?.callDisplayMode ?? 'calling'; return mode === 'duration' ? formatCallDuration(effectiveCallElapsedSeconds) : callMessage?.sender !== 'A' || callMessage?.senderId ? 'Incoming call…' : mode === 'ringing' ? 'Ringing…' : 'Calling…'; })() : effectiveCallScreen === 'video' ? 'Video calling…' : 'Calling…'}</span></div><div className="wa-call-actions"><button type="button" aria-label={callCameraEnabled ? 'Turn camera off' : 'Turn camera on'} className={effectiveCallScreen === 'video' && callCameraEnabled ? 'active' : ''} onClick={() => setCallCameraEnabled(value => !value)}><Video size={20}/></button><button type="button" aria-label={callMuted ? 'Unmute microphone' : 'Mute microphone'} className={callMuted ? 'active' : ''} onClick={() => setCallMuted(value => !value)}><Mic size={20}/></button><button type="button" className="wa-call-end" aria-label="End call simulation" onClick={effectiveCallMessageId ? () => { stopAllVoiceNotePlayback(); setPlaying(false); setSimActive(false); setCallScreen(null); setPlaybackCallMessageId(null); setVisibleCount(c=>c+1); } : endCall}><Phone size={20}/></button></div></div>}{activeStatus && activeStatusPerson && <div className="wa-status-viewer" role="dialog" aria-modal="true" aria-label="Status update" onMouseDown={event => { if (event.target === event.currentTarget) setActiveStatusId(null); }}><div className="wa-status-viewer-top"><span><b>{activeStatusPerson.name}</b><small>{dateLabel(activeStatus.createdAt)}</small></span><button aria-label="Close status viewer" onClick={() => setActiveStatusId(null)}><X size={18}/></button></div><div className="wa-status-viewer-card" style={{background:activeStatus.backgroundColor}}><p>{activeStatus.text}</p></div></div>}{effectiveImageViewer && <div className="wa-image-viewer" role="dialog" aria-modal="true" aria-label="Full-screen image" onMouseDown={event => { if (event.target === event.currentTarget) { if (activeSimFrame) { setPlaying(false); setSimActive(false); } setActiveImageViewer(null); } }}><button type="button" className="wa-image-viewer-close" aria-label="Close image" onClick={() => { if (activeSimFrame) { setPlaying(false); setSimActive(false); } setActiveImageViewer(null); }}><X size={20}/></button><img src={effectiveImageViewer.src} alt={effectiveImageViewer.alt} onClick={event => event.stopPropagation()}/></div>}{effectiveVideoViewer && <Suspense fallback={null}><LazyWhatsAppVideoViewer src={effectiveVideoViewer.src} poster={effectiveVideoViewer.poster} senderName={effectiveVideoViewer.senderName} timestamp={effectiveVideoViewer.timestamp} caption={effectiveVideoViewer.caption} duration={effectiveVideoViewer.duration} simulationTimeSec={effectiveVideoViewer.simulationTimeSec} simulationPaused={simActive && !playing && !exporting} exporting={exporting} onClose={() => { if (activeSimFrame) { stopAllVoiceNotePlayback(); setPlaying(false); setSimActive(false); } setManualVideoViewer(null); }}/></Suspense>}</div></DeviceViewportFrame></div>
+              })}{effectiveIncomingTyping && <div className="chat-bubble theirs typing-indicator" aria-label={isGroupChat ? `${effectiveTypingSenderName || personB.name} is typing` : 'Contact is typing'}><i/><i/><i/></div>}{!phoneConversationMessages.length && <div className="phone-empty">This conversation is empty. Add messages in Story settings.</div>}</div><div className="chat-input"><div className="chat-composer-pill"><button className="composer-emoji" aria-label="Open emoji and sticker picker" title="Emoji and stickers" onClick={() => setEmojiMenuOpen(value => !value)}><Smile size={17}/></button><div className="wa-composer-input-slot">{effectiveOutgoingDraft ? <span className="composer-typing"><span className="composer-typing-text">{effectiveOutgoingDraft}</span><i className="composer-caret" aria-hidden="true"/></span> : <span className="wa-composer-placeholder">Message</span>}</div><button aria-label="Open attachments" title="Open attachments" onClick={() => setAttachmentMenuOpen(value => !value)} disabled={uploadBusy}><Paperclip size={17}/></button><button aria-label="Open camera or image picker" title="Add a photo" onClick={() => { setAttachmentMenuOpen(false); imageInputRef.current?.click(); }} disabled={uploadBusy}><Camera size={18}/></button></div>{effectiveOutgoingDraft ? <button className={effectiveSendPulse ? 'composer-send send-pulse' : 'composer-send'} aria-label="Send message" title="Send message"><Send size={15}/></button> : <Suspense fallback={<button className="composer-send" aria-label="Voice note" disabled><Mic size={15}/></button>}><LazyVoiceRecorderControl disabled={uploadBusy} onSend={sendPhoneVoiceNote}/></Suspense>}</div>{effectiveOutgoingTyping && !effectiveCallScreen && <Suspense fallback={null}><LazyWhatsAppKeyboard draft={effectiveOutgoingDraft} sendPulse={effectiveSendPulse} /></Suspense>}{emojiMenuOpen && <div className="wa-emoji-menu" role="dialog" aria-label="Emoji and sticker picker">{['😀','😂','🥰','👍','❤️','🙏','🎉','🔥'].map(emoji => <button key={emoji} onClick={() => { setOutgoingDraft(value => value + emoji); setEmojiMenuOpen(false); }}>{emoji}</button>)}</div>}{attachmentMenuOpen && <div className="wa-attachment-menu" role="dialog" aria-label="Choose an attachment"><button onClick={() => { setAttachmentMenuOpen(false); imageInputRef.current?.click(); }}><ImagePlus size={17}/><span>Photos</span></button><button onClick={() => { setAttachmentMenuOpen(false); videoInputRef.current?.click(); }}><Video size={17}/><span>Videos</span></button><button onClick={() => { setAttachmentMenuOpen(false); chooseFileAttachment(); }}><FileText size={17}/><span>Document (PDF)</span></button></div>}</>}{effectiveCallScreen && <div className="wa-call-overlay" role="dialog" aria-label={effectiveCallScreen === 'video' ? 'Video call simulation' : 'Voice call simulation'}><div className="wa-call-encryption">End-to-end encrypted</div><div className="wa-call-hero"><div className="wa-call-avatar" style={{background:phoneConversationIsGroup ? '#e2eee7' : personB.avatarColor,color:phoneConversationIsGroup ? '#315441' : undefined}}>{phoneConversationIsGroup ? <Users size={34}/> : initials(phoneConversationName)}</div><b>{phoneConversationName}</b><span>{phoneConversationIsGroup ? phoneConversationParticipantCount + ' participants · ' : ''}{effectiveCallMessageId ? (() => { const callMessage = chat.state.messages.find(message => message.id === effectiveCallMessageId); const mode = callMessage?.callDisplayMode ?? 'calling'; return mode === 'duration' ? formatCallDuration(effectiveCallElapsedSeconds) : callMessage?.sender !== 'A' || callMessage?.senderId ? 'Incoming call…' : mode === 'ringing' ? 'Ringing…' : 'Calling…'; })() : effectiveCallScreen === 'video' ? 'Video calling…' : 'Calling…'}</span></div><div className="wa-call-actions"><button type="button" aria-label={callCameraEnabled ? 'Turn camera off' : 'Turn camera on'} className={effectiveCallScreen === 'video' && callCameraEnabled ? 'active' : ''} onClick={() => setCallCameraEnabled(value => !value)}><Video size={20}/></button><button type="button" aria-label={callMuted ? 'Unmute microphone' : 'Mute microphone'} className={callMuted ? 'active' : ''} onClick={() => setCallMuted(value => !value)}><Mic size={20}/></button><button type="button" className="wa-call-end" aria-label="End call simulation" onClick={effectiveCallMessageId ? () => { stopAllVoiceNotePlayback(); setPlaying(false); setSimActive(false); setCallScreen(null); setPlaybackCallMessageId(null); setVisibleCount(c=>c+1); } : endCall}><Phone size={20}/></button></div></div>}{activeStatus && activeStatusPerson && <div className="wa-status-viewer" role="dialog" aria-modal="true" aria-label="Status update" onMouseDown={event => { if (event.target === event.currentTarget) setActiveStatusId(null); }}><div className="wa-status-viewer-top"><span><b>{activeStatusPerson.name}</b><small>{dateLabel(activeStatus.createdAt)}</small></span><button aria-label="Close status viewer" onClick={() => setActiveStatusId(null)}><X size={18}/></button></div><div className="wa-status-viewer-card" style={{background:activeStatus.backgroundColor}}><p>{activeStatus.text}</p></div></div>}{effectiveImageViewer && <div className="wa-image-viewer" role="dialog" aria-modal="true" aria-label="Full-screen image" onMouseDown={event => { if (event.target === event.currentTarget) { if (activeSimFrame) { setPlaying(false); setSimActive(false); } setActiveImageViewer(null); } }}><button type="button" className="wa-image-viewer-close" aria-label="Close image" onClick={() => { if (activeSimFrame) { setPlaying(false); setSimActive(false); } setActiveImageViewer(null); }}><X size={20}/></button><img src={effectiveImageViewer.src} alt={effectiveImageViewer.alt} onClick={event => event.stopPropagation()}/></div>}{effectiveVideoViewer && <Suspense fallback={null}><LazyWhatsAppVideoViewer src={effectiveVideoViewer.src} poster={effectiveVideoViewer.poster} senderName={effectiveVideoViewer.senderName} timestamp={effectiveVideoViewer.timestamp} caption={effectiveVideoViewer.caption} duration={effectiveVideoViewer.duration} simulationTimeSec={effectiveVideoViewer.simulationTimeSec} simulationPaused={simActive && !playing && !exporting} exporting={exporting} onMediaError={() => handleResolvedMediaError(effectiveVideoViewer.videoKey, 'video')} onClose={() => { if (activeSimFrame) { stopAllVoiceNotePlayback(); setPlaying(false); setSimActive(false); } setManualVideoViewer(null); }}/></Suspense>}</div></DeviceViewportFrame></div>
             <div className="preview-controls"><button onClick={() => { stopAllVoiceNotePlayback(); setPlaying(false); setSimActive(true); simTimeMsRef.current = 0; setSimTimeMs(0); setCallScreen(null); setPlaybackCallMessageId(null); setCallElapsedSeconds(0); setPhoneScreen('chat'); setVisibleCount(0); setReactionPlayback(null); setCompletedReactionIds(new Set()); setCompletedSceneTransitions([]); setCompletedImageViewerIds([]); setActiveImageViewer(null); setManualVideoViewer(null); setSceneTransitionFor(null); notify('Preview restarted'); }}><RotateCcw size={13}/> Restart</button><button className="play" onClick={() => { if (!playing) { unlockVoiceNoteAudio(); setManualVideoViewer(null); setActiveImageViewer(null); setPhoneReactionTarget(null); setPhoneScreen('chat'); if (!simActive || simTimeMsRef.current >= timelineDurationMs) { simTimeMsRef.current = 0; setSimTimeMs(0); } setSimActive(true); setPlaying(true); } else { stopAllVoiceNotePlayback(); setPlaying(false); } }}>{playing ? <Pause size={13}/> : <Play size={13}/>} {playing ? 'Pause' : 'Preview'}</button><button onClick={() => setSpeed(current => current === 1 ? 1.5 : current === 1.5 ? 2 : 1)}>{speed}×</button><button onClick={() => { stopAllVoiceNotePlayback(); setPlaying(false); setSimActive(false); if (effectivePhoneScreen === 'chat') { setPhoneHomeTab('Chats'); setPhoneScreen('home'); } else setPhoneScreen('chat'); }}>{effectivePhoneScreen === 'chat' ? 'Chats' : 'Open chat'}</button></div>
             {timelineDurationMs > 0 && <div className="preview-scrubber-row"><span className="preview-scrubber-time">{formatMediaDuration((simActive ? simTimeMs : timelineDurationMs) / 1000)}</span><input type="range" className="preview-scrubber" aria-label="Simulation timeline scrubber" min={0} max={timelineDurationMs} step={50} value={simActive ? Math.min(timelineDurationMs, Math.round(simTimeMs)) : timelineDurationMs} onChange={event => { stopAllVoiceNotePlayback(); setPlaying(false); setManualVideoViewer(null); setActiveImageViewer(null); const nextMs = Number(event.target.value); setSimActive(true); simTimeMsRef.current = nextMs; setSimTimeMs(nextMs); }}/><span className="preview-scrubber-time">{formatMediaDuration(timelineDurationMs / 1000)}</span></div>}
           </section>
@@ -3306,7 +3665,7 @@ export default function App() {
                 {backgroundVideoKey && <button className="btn" onClick={() => { setBackgroundVideoError(null); chat.updateConfig({ backgroundVideo: undefined, isBackgroundVideoActive: false }); }}>Remove</button>}
               </div>
               {backgroundVideoLoading && <small className="background-video-loading" role="status">{isLocalMediaKey(backgroundVideoKey) ? 'Restoring your local background video…' : firebaseSession ? 'Preparing your private background video…' : 'Sign in with the account that owns this private video to load it.'}</small>}
-              {backgroundVideoError && <small className="background-video-error" role="alert">{backgroundVideoError}</small>}
+              {(backgroundVideoError || getMediaFailureReason(backgroundVideoKey)) && <small className="background-video-error" role="alert">{backgroundVideoError || getMediaFailureReason(backgroundVideoKey)}{canRetryMediaKey(backgroundVideoKey) && <> <button type="button" className="media-retry-btn" onClick={() => { setBackgroundVideoError(null); retryMediaAsset(backgroundVideoKey); }}>Retry</button></>}</small>}
               {backgroundVideoKey && <label className="background-video-toggle"><input aria-label="Enable background video" type="checkbox" checked={chat.state.config.isBackgroundVideoActive !== false} onChange={event => chat.updateConfig({ isBackgroundVideoActive: event.target.checked })}/> Play video behind the conversation</label>}
               <div className="field"><label htmlFor="background-video-username">VIDEO CREATOR / HANDLE</label><input id="background-video-username" maxLength={40} value={chat.state.config.backgroundVideoUsername ?? ''} onChange={event => chat.updateConfig({ backgroundVideoUsername: event.target.value })} placeholder={personB.name.toLowerCase().replace(/\\s+/g, '')}/></div>
               <div className="field"><label htmlFor="background-video-caption">VIDEO CAPTION</label><textarea id="background-video-caption" rows={2} maxLength={160} value={chat.state.config.backgroundVideoCaption ?? ''} onChange={event => chat.updateConfig({ backgroundVideoCaption: event.target.value })} placeholder="Use the latest conversation message when empty"/></div>

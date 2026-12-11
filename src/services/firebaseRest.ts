@@ -141,8 +141,10 @@ async function refreshFirebaseSession(session: FirebaseSession): Promise<Firebas
   }
 }
 
-export async function getFreshIdToken(session: FirebaseSession): Promise<string> {
-  const fresh = session.expiresAt > Date.now() + 60_000 ? session : await refreshFirebaseSession(session);
+export async function getFreshIdToken(session: FirebaseSession, forceRefresh = false): Promise<string> {
+  const fresh = !forceRefresh && session.expiresAt > Date.now() + 60_000
+    ? session
+    : await refreshFirebaseSession(session);
   Object.assign(session, fresh);
   return fresh.idToken;
 }
@@ -181,11 +183,17 @@ function documentsUrl(session: FirebaseSession, suffix = '') {
 }
 
 async function firestoreFetch(session: FirebaseSession, url: string, init: RequestInit = {}) {
-  const token = await getFreshIdToken(session);
-  const response = await fetch(url, {
-    ...init,
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...init.headers },
-  });
+  const execute = async (forceRefresh: boolean) => {
+    const token = await getFreshIdToken(session, forceRefresh);
+    return fetch(url, {
+      ...init,
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...init.headers },
+    });
+  };
+  let response = await execute(false);
+  if (response.status === 401) {
+    response = await execute(true);
+  }
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as { error?: { message?: string } };
     throw new Error(body.error?.message ?? `Cloud project request failed (${response.status}).`);
@@ -254,7 +262,12 @@ async function parseStoredExportSettings(raw?: string): Promise<ExportProjectSet
   }
 }
 
-const saveQueues = new Map<string, Promise<void>>();
+export type CloudProjectSaveResult = {
+  registryStatus: 'synced' | 'degraded';
+  registryWarning?: string;
+};
+
+const saveQueues = new Map<string, Promise<CloudProjectSaveResult>>();
 
 function collectAssetKeys(value: unknown, uid: string, keys: Set<string>): void {
   if (typeof value === 'string') {
@@ -275,20 +288,39 @@ async function reconcileCloudAssetReferences(
   projectId: string,
   objectKeys: string[],
   mode: 'prepare' | 'finalize',
-): Promise<void> {
-  const token = await getFreshIdToken(session);
-  const response = await fetch(apiUrl('/api/assets/reconcile'), {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ projectId, objectKeys, mode }),
-  });
+): Promise<CloudProjectSaveResult> {
+  const execute = async (forceRefresh: boolean) => {
+    const token = await getFreshIdToken(session, forceRefresh);
+    return fetch(apiUrl('/api/assets/reconcile'), {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ projectId, objectKeys, mode }),
+    });
+  };
+  let response = await execute(false);
+  if (response.status === 401) {
+    response = await execute(true);
+  }
+  const body = await response.json().catch(() => ({})) as {
+    message?: string;
+    error?: string;
+    skipped?: boolean;
+    registryStatus?: 'synced' | 'degraded';
+    registryWarning?: string;
+  };
   if (!response.ok) {
-    const body = await response.json().catch(() => ({})) as { message?: string; error?: string };
     throw new Error(body.message ?? body.error ?? 'Cloud asset references could not be synchronized.');
   }
+  const degraded = body.registryStatus === 'degraded' || Boolean(body.skipped);
+  return {
+    registryStatus: degraded ? 'degraded' : 'synced',
+    registryWarning: body.registryWarning ?? (degraded
+      ? 'Project saved, but server asset-registry synchronization is degraded.'
+      : undefined),
+  };
 }
 
-async function writeCloudProject(session: FirebaseSession, project: CloudProject): Promise<void> {
+async function writeCloudProject(session: FirebaseSession, project: CloudProject): Promise<CloudProjectSaveResult> {
   // Validate every client-enforced Firestore rule before preparing asset references.
   // This keeps failed project writes from leaving unnecessary pending asset claims.
   if (!session.uid.trim() || !project.id.trim()) {
@@ -307,8 +339,9 @@ async function writeCloudProject(session: FirebaseSession, project: CloudProject
   collectAssetKeys(project.state, session.uid, assetKeys);
   collectAssetKeys(project.exportSettings, session.uid, assetKeys);
   const keys = [...assetKeys];
+  let prepareResult: CloudProjectSaveResult = { registryStatus: 'synced' };
   if (keys.length > 0) {
-    await reconcileCloudAssetReferences(session, project.id, keys, 'prepare');
+    prepareResult = await reconcileCloudAssetReferences(session, project.id, keys, 'prepare');
   }
   const now = new Date().toISOString();
   const createdAt = project.createdAt && Number.isFinite(Date.parse(project.createdAt))
@@ -335,13 +368,20 @@ async function writeCloudProject(session: FirebaseSession, project: CloudProject
   }
   // Finalize only after Firestore accepted the new project document. If this fails,
   // the prepare claim remains conservative and prevents premature asset deletion.
-  await reconcileCloudAssetReferences(session, project.id, keys, 'finalize');
+  const finalizeResult = await reconcileCloudAssetReferences(session, project.id, keys, 'finalize');
+  if (prepareResult.registryStatus === 'degraded' || finalizeResult.registryStatus === 'degraded') {
+    return {
+      registryStatus: 'degraded',
+      registryWarning: finalizeResult.registryWarning ?? prepareResult.registryWarning,
+    };
+  }
+  return { registryStatus: 'synced' };
 }
 
-export function saveCloudProject(session: FirebaseSession, project: CloudProject): Promise<void> {
+export function saveCloudProject(session: FirebaseSession, project: CloudProject): Promise<CloudProjectSaveResult> {
   const queueKey = session.uid + ':' + project.id;
-  const previous = saveQueues.get(queueKey) ?? Promise.resolve();
-  const queued = previous.catch(() => undefined).then(() => writeCloudProject(session, project));
+  const previous = saveQueues.get(queueKey) ?? Promise.resolve<CloudProjectSaveResult>({ registryStatus: 'synced' });
+  const queued = previous.catch(() => ({ registryStatus: 'synced' as const })).then(() => writeCloudProject(session, project));
   saveQueues.set(queueKey, queued);
   return queued.finally(() => {
     if (saveQueues.get(queueKey) === queued) saveQueues.delete(queueKey);

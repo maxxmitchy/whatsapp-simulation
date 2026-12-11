@@ -99,6 +99,7 @@ export interface VoiceNoteBubbleProps {
   /** Authoritative timeline playback state from the simulation clock. */
   simulationPlayback?: VoiceNoteSimulationPlayback;
   onAutoPlayError?: () => void;
+  onMediaError?: (reason: string) => void;
   onPlayed?: () => void;
 }
 
@@ -140,6 +141,7 @@ const VoiceNoteBubble = React.memo(function VoiceNoteBubble({
   autoPlay,
   simulationPlayback,
   onAutoPlayError,
+  onMediaError,
   onPlayed,
 }: VoiceNoteBubbleProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -153,9 +155,23 @@ const VoiceNoteBubble = React.memo(function VoiceNoteBubble({
   const [showTranscript, setShowTranscript] = useState(false);
 
   const onAutoPlayErrorRef = useRef(onAutoPlayError);
+  const onMediaErrorRef = useRef(onMediaError);
   const onPlayedRef = useRef(onPlayed);
+  const reportedErrorUrlRef = useRef<string | null>(null);
   onAutoPlayErrorRef.current = onAutoPlayError;
+  onMediaErrorRef.current = onMediaError;
   onPlayedRef.current = onPlayed;
+
+  const reportMediaError = useCallback((reason: string) => {
+    if (reportedErrorUrlRef.current === audioUrl) return;
+    reportedErrorUrlRef.current = audioUrl;
+    setPlaying(false);
+    onMediaErrorRef.current?.(reason);
+  }, [audioUrl]);
+
+  useEffect(() => {
+    reportedErrorUrlRef.current = null;
+  }, [audioUrl]);
 
   const speed = SPEEDS[speedIndex];
   const bars = useMemo(
@@ -345,8 +361,11 @@ const VoiceNoteBubble = React.memo(function VoiceNoteBubble({
           setPlaying(true);
           onPlayedRef.current?.();
         }
-      } catch {
-        if (!cancelled) onAutoPlayErrorRef.current?.();
+      } catch (error) {
+        if (cancelled) return;
+        const isAutoplayBlock = error instanceof Error && error.name === 'NotAllowedError' && !audio.error;
+        if (isAutoplayBlock) onAutoPlayErrorRef.current?.();
+        else reportMediaError('Voice note could not be loaded.');
       }
     };
 
@@ -354,7 +373,7 @@ const VoiceNoteBubble = React.memo(function VoiceNoteBubble({
     return () => {
       cancelled = true;
     };
-  }, [hasSimulationControl, isExportMode, simActive, simPaused, simOffset, speed, totalDuration, startWebAudioAt, stopPlayback, stopWebAudio]);
+  }, [hasSimulationControl, isExportMode, simActive, simPaused, simOffset, speed, totalDuration, startWebAudioAt, stopPlayback, stopWebAudio, reportMediaError]);
 
   // Legacy autoPlay fallback (only when simulationPlayback prop is not supplied).
   useEffect(() => {
@@ -380,8 +399,11 @@ const VoiceNoteBubble = React.memo(function VoiceNoteBubble({
       try {
         await audio.play();
         if (!cancelled) onPlayedRef.current?.();
-      } catch {
-        if (!cancelled) onAutoPlayErrorRef.current?.();
+      } catch (error) {
+        if (cancelled) return;
+        const isAutoplayBlock = error instanceof Error && error.name === 'NotAllowedError' && !audio.error;
+        if (isAutoplayBlock) onAutoPlayErrorRef.current?.();
+        else reportMediaError('Voice note could not be loaded.');
       }
     };
 
@@ -393,7 +415,7 @@ const VoiceNoteBubble = React.memo(function VoiceNoteBubble({
         audioRef.current.pause();
       }
     };
-  }, [hasSimulationControl, autoPlay, audioUrl, speed, startWebAudioAt, stopWebAudio]);
+  }, [hasSimulationControl, autoPlay, audioUrl, speed, startWebAudioAt, stopWebAudio, reportMediaError]);
 
   const togglePlay = async () => {
     const audio = audioRef.current;
@@ -411,12 +433,16 @@ const VoiceNoteBubble = React.memo(function VoiceNoteBubble({
       await audio.play();
       setPlaying(true);
       onPlayedRef.current?.();
-    } catch {
+    } catch (playError) {
       try {
         const started = await startWebAudioAt(currentTime, speed);
-        if (!started) onAutoPlayErrorRef.current?.();
+        if (!started) {
+          const isAutoplayBlock = playError instanceof Error && playError.name === 'NotAllowedError' && !audio.error;
+          if (isAutoplayBlock) onAutoPlayErrorRef.current?.();
+          else reportMediaError('Voice note could not be loaded.');
+        }
       } catch {
-        onAutoPlayErrorRef.current?.();
+        reportMediaError('Voice note could not be loaded.');
       }
     }
   };
@@ -540,6 +566,7 @@ const VoiceNoteBubble = React.memo(function VoiceNoteBubble({
           setPlaying(false);
           setCurrentTime(0);
         }}
+        onError={() => reportMediaError('Voice note could not be loaded.')}
       />
       <div className="wa-voice-main">
         {avatarElement}

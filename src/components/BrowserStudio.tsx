@@ -16,8 +16,8 @@ import {
 import { reconcileProjectLibrary, touchProjectRevision } from '../lib/projectLifecycle';
 import { getCachedFirebaseSession, restoreFirebaseSession, type FirebaseSession } from '../services/firebaseRest';
 import { listCloudBrowserProjects, saveCloudBrowserProject } from '../services/browserFirebase';
-import { getR2DownloadUrl, reconcileR2ProjectAssets, uploadImageToR2 } from '../services/r2Service';
-import { resolveMediaBatch } from '../lib/mediaSync';
+import { getR2DownloadUrl, isAbortError, reconcileR2ProjectAssets, uploadImageToR2 } from '../services/r2Service';
+import { resolveMediaProgressively } from '../lib/mediaSync';
 import { DEFAULT_BROWSER_EXPORT_PROJECT_SETTINGS, mergeExportProjectSettings } from '../lib/exportProjectDefaults';
 import type { ExportProjectSettingsPatch } from '../lib/exportProjectDefaults';
 import { migrateLocalExportAdvertToCloud, resolveExportAdvertFile, storeExportAdvertFile } from '../lib/exportAssetService';
@@ -815,16 +815,23 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     const timer = window.setTimeout(() => {
       if (epoch !== saveEpochRef.current) return;
       setSyncState('syncing');
+      let registryWarning: string | undefined;
       Promise.all(dirtyProjects.map(async dirtyProject => {
         await saveCloudBrowserProject(firebaseSession, dirtyProject);
         const objectKeys = collectPrivateAssetKeys(dirtyProject, 'users/' + firebaseSession.uid + '/');
-        await reconcileR2ProjectAssets(dirtyProject.id, objectKeys, firebaseSession);
+        const reconcile = await reconcileR2ProjectAssets(dirtyProject.id, objectKeys, firebaseSession);
+        if (reconcile.registryStatus === 'degraded' && reconcile.registryWarning) {
+          registryWarning = reconcile.registryWarning;
+        }
         if (epoch === saveEpochRef.current) {
           dirtyProjectIdsRef.current.delete(dirtyProject.id);
         }
       }))
         .then(() => {
-          if (epoch === saveEpochRef.current) setSyncState('saved');
+          if (epoch === saveEpochRef.current) {
+            setSyncState('saved');
+            if (registryWarning) setToast(registryWarning);
+          }
         })
         .catch(error => {
           if (epoch !== saveEpochRef.current) return;
@@ -918,31 +925,71 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     });
   };
   const failedBrowserAssetKeysRef = useRef(new Set<string>());
+  const browserAssetUrlsRef = useRef(assetUrls);
+  browserAssetUrlsRef.current = assetUrls;
+  const inFlightBrowserAssetsRef = useRef(new Map<string, AbortController>());
   useEffect(() => {
     failedBrowserAssetKeysRef.current.clear();
+    inFlightBrowserAssetsRef.current.forEach(controller => controller.abort());
+    inFlightBrowserAssetsRef.current.clear();
+    return () => {
+      inFlightBrowserAssetsRef.current.forEach(controller => controller.abort());
+      inFlightBrowserAssetsRef.current.clear();
+    };
   }, [firebaseSession?.uid]);
   useEffect(() => {
     if (!firebaseSession || !cloudReady || !projects.length) return;
     const ownerPrefix = 'users/' + firebaseSession.uid + '/';
-    const keys: string[] = [];
-    projects.forEach(item => collectPrivateAssetKeys(item, ownerPrefix).forEach(key => keys.push(key)));
-    const uniqueKeys: string[] = Array.from(new Set<string>(keys));
-    const missing: string[] = uniqueKeys.filter((key: string) => !assetUrls[key] && !failedBrowserAssetKeysRef.current.has(key));
-    if (!missing.length) return;
-    let cancelled = false;
-    void resolveMediaBatch(missing, key => getR2DownloadUrl(key, firebaseSession)).then(({ resolved, failed }) => {
-      if (cancelled) return;
-      if (Object.keys(resolved).length) {
-        setAssetUrls(current => ({ ...current, ...resolved }));
-      }
-      const failedKeys = Object.keys(failed);
-      if (failedKeys.length) {
-        failedKeys.forEach(key => failedBrowserAssetKeysRef.current.add(key));
-        setToast(failed[failedKeys[0]] ?? 'Could not load an uploaded image.');
-      }
+    const orderedProjects = project
+      ? [project, ...projects.filter(item => item.id !== project.id)]
+      : projects;
+    const uniqueKeys: string[] = [];
+    const seen = new Set<string>();
+    orderedProjects.forEach(item => {
+      collectPrivateAssetKeys(item, ownerPrefix).forEach(key => {
+        if (!seen.has(key)) {
+          seen.add(key);
+          uniqueKeys.push(key);
+        }
+      });
     });
-    return () => { cancelled = true; };
-  }, [projects, firebaseSession, cloudReady, assetUrls]);
+    const missing = uniqueKeys.filter(
+      key =>
+        !browserAssetUrlsRef.current[key] &&
+        !failedBrowserAssetKeysRef.current.has(key) &&
+        !inFlightBrowserAssetsRef.current.has(key),
+    );
+    if (!missing.length) return;
+    const batchController = new AbortController();
+    missing.forEach(key => inFlightBrowserAssetsRef.current.set(key, batchController));
+    void resolveMediaProgressively(
+      missing,
+      (key, signal) => getR2DownloadUrl(key, firebaseSession, { signal }),
+      {
+        signal: batchController.signal,
+        missingReason: 'Could not load an uploaded image.',
+        onResolved: (key, url) => {
+          inFlightBrowserAssetsRef.current.delete(key);
+          setAssetUrls(current => (current[key] === url ? current : { ...current, [key]: url }));
+        },
+        onFailed: (key, reason) => {
+          inFlightBrowserAssetsRef.current.delete(key);
+          failedBrowserAssetKeysRef.current.add(key);
+          setToast(reason);
+        },
+      },
+    ).catch(error => {
+      if (!isAbortError(error)) {
+        missing.forEach(key => inFlightBrowserAssetsRef.current.delete(key));
+      }
+    }).finally(() => {
+      missing.forEach(key => {
+        if (inFlightBrowserAssetsRef.current.get(key) === batchController) {
+          inFlightBrowserAssetsRef.current.delete(key);
+        }
+      });
+    });
+  }, [projects, project, firebaseSession, cloudReady]);
 
   useEffect(() => {
     setVisibleOrganicResultCount(8);
