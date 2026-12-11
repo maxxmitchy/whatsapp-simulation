@@ -1237,8 +1237,6 @@ export default function App() {
       setSceneTransitionFor(previousEntry.messageId);
       return;
     }
-    const currentEntry = timeline[visibleCount];
-    const currentMessage = chat.state.messages[visibleCount];
     if (!currentEntry || !currentMessage) { setPlaying(false); return; }
     if (currentMessage.eventType === 'call') {
       const incomingCall = currentMessage.sender !== 'A' || Boolean(currentMessage.senderId);
