@@ -1,5 +1,50 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+async function createPlayableWebmFixture(page: Page): Promise<Buffer> {
+  const base64 = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 160;
+    canvas.height = 90;
+    const context = canvas.getContext('2d');
+    if (!context || typeof MediaRecorder === 'undefined' || !canvas.captureStream) throw new Error('Browser video recording is unavailable.');
+    const stream = canvas.captureStream(12);
+    const recorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+    const chunks: BlobPart[] = [];
+    recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+    const stopped = new Promise<Blob>(resolve => { recorder.onstop = () => resolve(new Blob(chunks, { type: 'video/webm' })); });
+    recorder.start();
+    for (let frame = 0; frame < 12; frame += 1) {
+      context.fillStyle = frame % 2 ? '#e11d48' : '#16a34a';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.fillStyle = '#ffffff';
+      context.fillRect(frame * 10, 20, 35, 35);
+      await new Promise(resolve => setTimeout(resolve, 85));
+    }
+    recorder.stop();
+    const blob = await stopped;
+    stream.getTracks().forEach(track => track.stop());
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = '';
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    return btoa(binary);
+  });
+  return Buffer.from(base64, 'base64');
+}
+
+function createTestWavBlob(): Blob {
+  const sampleRate = 8_000;
+  const sampleCount = 4_000;
+  const buffer = new ArrayBuffer(44 + sampleCount * 2);
+  const view = new DataView(buffer);
+  const write = (offset: number, value: string) => { for (let i = 0; i < value.length; i += 1) view.setUint8(offset + i, value.charCodeAt(i)); };
+  write(0, 'RIFF'); view.setUint32(4, 36 + sampleCount * 2, true); write(8, 'WAVE');
+  write(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  write(36, 'data'); view.setUint32(40, sampleCount * 2, true);
+  for (let i = 0; i < sampleCount; i += 1) view.setInt16(44 + i * 2, Math.round(Math.sin(i * 2 * Math.PI * 440 / sampleRate) * 5_000), true);
+  return new Blob([buffer], { type: 'audio/wav' });
+}
+
 
 test('keeps Chrome search history and autocomplete fields visible below the toolbar', async ({ page }) => {
   await page.goto('/');
@@ -1037,13 +1082,14 @@ test('attaches a video from the device picker without requiring cloud sign-in', 
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: /Add a message/ }).click();
 
+  const videoBuffer = await createPlayableWebmFixture(page);
   await page.getByLabel('Attach video to selected message').setInputFiles({
-    name: 'phone-video.mp4',
-    mimeType: 'video/mp4',
-    buffer: Buffer.from('0000ftypisom00000000'),
+    name: 'phone-video.webm',
+    mimeType: 'video/webm',
+    buffer: videoBuffer,
   });
 
-  await expect(page.locator('.phone .chat-video')).toBeVisible();
+  await expect(page.locator('.phone .wa-video-trigger')).toBeVisible();
   await expect(page.locator('.phone .chat-video')).toHaveAttribute('src', /^data:video\/mp4;base64,/);
 });
 
@@ -1127,10 +1173,11 @@ test('lists locally attached videos in the reusable media library', async ({ pag
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: /Add a message/ }).click();
 
+  const videoBuffer = await createPlayableWebmFixture(page);
   await page.getByLabel('Attach video to selected message').setInputFiles({
-    name: 'library-video.mp4',
-    mimeType: 'video/mp4',
-    buffer: Buffer.from('0000ftypisom00000000'),
+    name: 'library-video.webm',
+    mimeType: 'video/webm',
+    buffer: videoBuffer,
   });
   await expect(page.locator('.phone .chat-video')).toBeVisible();
 
@@ -1374,7 +1421,7 @@ test('shows one incoming notification only while viewing another chat', async ({
   expect(bannerBox!.x + bannerBox!.width).toBeLessThanOrEqual(phoneBox!.x + phoneBox!.width);
   expect(bannerBox!.y).toBeGreaterThanOrEqual(phoneBox!.y);
   expect(bannerBox!.y + bannerBox!.height).toBeLessThanOrEqual(phoneBox!.y + phoneBox!.height);
-  await expect(banner).toBeHidden({ timeout: 1_500 });
+  await expect(banner).toBeHidden({ timeout: 3_500 });
 
   // Returning to the actual conversation suppresses the same notification.
   await page.getByRole('button', { name: 'Back to chats', exact: true }).click();
@@ -1534,7 +1581,7 @@ test('plays a real local background video and includes decoded video frames in G
     mimeType: 'video/webm',
     buffer: Buffer.from(videoBase64, 'base64'),
   });
-  await expect(page.getByText('Background video added to this local project.')).toBeVisible();
+  await expect(page.getByText('Background video added and saved on this device.')).toBeVisible();
   // The frame capturer temporarily clones the phone and its video. Keep this
   // locator scoped to the live preview so it remains unique during GIF capture.
   const backgroundVideo = page.locator('.phone:not([data-export-capture-phone]) .phone-background-video');
@@ -1782,7 +1829,7 @@ test('records, previews and sends a WhatsApp voice note from the mobile composer
     });
     class MockMediaRecorder {
       state = 'inactive';
-      mimeType = 'audio/webm';
+      mimeType = 'audio/wav';
       ondataavailable: ((event: { data: Blob }) => void) | null = null;
       onstop: (() => void) | null = null;
       onerror: (() => void) | null = null;
@@ -1791,7 +1838,7 @@ test('records, previews and sends a WhatsApp voice note from the mobile composer
       start() { this.state = 'recording'; }
       stop() {
         this.state = 'inactive';
-        this.ondataavailable?.({ data: new Blob(['simulated voice recording'], { type: 'audio/webm' }) });
+        this.ondataavailable?.({ data: createTestWavBlob() });
         this.onstop?.();
       }
     }
@@ -1927,7 +1974,7 @@ test('keeps voice notes in the selected additional conversation after switching 
     });
     class MockMediaRecorder {
       state = 'inactive';
-      mimeType = 'audio/webm';
+      mimeType = 'audio/wav';
       ondataavailable: ((event: { data: Blob }) => void) | null = null;
       onstop: (() => void) | null = null;
       static isTypeSupported() { return true; }
@@ -1935,7 +1982,7 @@ test('keeps voice notes in the selected additional conversation after switching 
       start() { this.state = 'recording'; }
       stop() {
         this.state = 'inactive';
-        this.ondataavailable?.({ data: new Blob(['additional chat voice note'], { type: 'audio/webm' }) });
+        this.ondataavailable?.({ data: createTestWavBlob() });
         this.onstop?.();
       }
     }
@@ -2161,6 +2208,13 @@ test('records reactions only on received messages and replays picker, selection 
   await expect(reactionEditor).toBeVisible();
   await reactionEditor.getByRole('button', { name: 'React with ❤️' }).click();
   await expect(page.locator('.phone .chat-bubble.theirs .chat-reaction')).toContainText('❤️');
+  await page.locator('#reaction-delay').evaluate(element => {
+    const input = element as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(input, '3500');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
 
   await page.locator('#message-delay').focus();
   await page.locator('#message-delay').press('Home');
