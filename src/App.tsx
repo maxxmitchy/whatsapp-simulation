@@ -1167,8 +1167,23 @@ export default function App() {
 
   useEffect(() => {
     const container = phoneMessagesRef.current;
-    if (container) container.scrollTop = container.scrollHeight;
+    if (!container) return;
+    // Defer until React has committed the new message layout. Media dimensions
+    // may still change after this pass; the media onLoad handlers below perform
+    // a second bottom alignment once the browser knows their intrinsic size.
+    const frame = window.requestAnimationFrame(() => {
+      container.scrollTop = container.scrollHeight;
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [visibleCount, chat.state.messages, typing, outgoingTyping, outgoingDraft]);
+
+  const scrollPhoneConversationToBottom = () => {
+    const container = phoneMessagesRef.current;
+    if (!container) return;
+    window.requestAnimationFrame(() => {
+      container.scrollTop = container.scrollHeight;
+    });
+  };
 
   useEffect(() => {
     if (!playing) { setTyping(false); setTypingSenderName(''); setOutgoingDraft(''); setOutgoingTyping(false); setSendPulse(false); return; }
@@ -3005,9 +3020,9 @@ export default function App() {
                 const hasMedia = Boolean(message.imageUrl || message.videoUrl);
                 return <div key={message.id} className={message.eventType === 'call' ? `wa-call-event ${isMine ? 'mine' : 'theirs'} ${(message.sender !== 'A' || Boolean(message.senderId)) && message.callOutcome === 'missed' ? 'missed' : ''}` : `chat-bubble ${isMine ? 'mine' : 'theirs'}${hasMedia ? ' has-media' : message.audioUrl ? ' has-audio' : ' text-only'}`}>
                   {message.eventType === 'call' ? (() => { const incoming = message.sender !== 'A' || Boolean(message.senderId); const missed = incoming && message.callOutcome === 'missed'; const duration = Math.max(0, message.callDurationSeconds ?? 0); const videoCall = message.callType === 'video'; return <><span className="wa-call-event-icon">{missed ? <PhoneMissed size={17}/> : videoCall ? <Video size={17}/> : incoming ? <PhoneIncoming size={17}/> : <PhoneOutgoing size={17}/>}</span><span className="wa-call-event-copy"><b>{missed ? 'Missed voice call' : videoCall ? 'Video call' : 'Voice call'}</b><span>{missed ? 'Tap to call back' : `${duration} secs`}</span></span><small>{message.timestamp}</small></>; })() : <>{isGroupChat && !isMine && !message.audioUrl && <b className="chat-sender-name">{senderPerson.name}</b>}{!message.audioUrl && message.text && !message.imageUrl && <span className="chat-bubble-text">{message.text}</span>}</>}
-                  {message.imageUrl && (imageSource ? <button type="button" className="chat-image-open" aria-label={message.text.trim() ? 'Open image: ' + message.text : 'Open image'} onClick={() => setActiveImageViewer({ messageId: message.id, src: imageSource, alt: message.text.trim() || 'Shared photo' })}><img className="chat-image" crossOrigin="anonymous" src={imageSource} alt={message.text.trim() || 'Shared conversation media'}/></button> : <span className="image-loading">Loading image…</span>)}
+                  {message.imageUrl && (imageSource ? <button type="button" className="chat-image-open" aria-label={message.text.trim() ? 'Open image: ' + message.text : 'Open image'} onClick={() => setActiveImageViewer({ messageId: message.id, src: imageSource, alt: message.text.trim() || 'Shared photo' })}><img className="chat-image" crossOrigin="anonymous" src={imageSource} alt={message.text.trim() || 'Shared conversation media'} onLoad={scrollPhoneConversationToBottom}/></button> : <span className="image-loading">Loading image…</span>)}
                   {message.imageUrl && message.text.trim() && message.text.trim().toLowerCase() !== 'photo' && <span className="chat-bubble-text chat-image-caption">{message.text}</span>}
-                  {message.videoUrl && (videoSource ? <video className="chat-video" controls playsInline preload="metadata" crossOrigin="anonymous" src={videoSource}/> : <span className="image-loading">Loading video…</span>)}
+                  {message.videoUrl && (videoSource ? <video className="chat-video" controls playsInline preload="metadata" crossOrigin="anonymous" src={videoSource} onLoadedMetadata={scrollPhoneConversationToBottom}/> : <span className="image-loading">Loading video…</span>)}
                   {message.audioUrl && (audioSource ? <VoiceNoteBubble audioUrl={audioSource} duration={message.duration} sender={message.sender} person={senderPerson} timestamp={message.timestamp} isRead={message.isRead} played={message.audioPlayed} transcript={message.audioTranscript} waveform={message.audioWaveform} autoPlay={playing && activePhoneChatId === 'current' && phoneScreen === 'chat' && !sceneTransitionFor && chat.state.messages[visibleCount - 1]?.id === message.id} onAutoPlayError={() => notify('Browser blocked automatic audio. Tap the voice note to play it.')} onPlayed={() => { if (!message.audioPlayed) markPhoneVoiceNotePlayed(message.id); }}/> : <span className="image-loading">Loading voice note…</span>)}
                   {message.fileUrl && (() => {
                     const fileSource = message.fileUrl.startsWith('users/') ? assetUrls[message.fileUrl] : message.fileUrl;
