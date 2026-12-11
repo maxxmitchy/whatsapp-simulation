@@ -6,6 +6,7 @@ export interface Message {
   senderId?: string;      // Optional group-member ID for messages from additional participants
   text: string;
   imageUrl?: string;     // Remote image URL or owner-scoped private R2 object key
+  imageViewerDelayMs?: number; // Delay after image appears before opening the full-screen viewer; 0 opens immediately
   imageViewerDurationMs?: number; // Full-screen image-viewer scene duration; 0 disables the scene
   videoUrl?: string;     // Remote video URL or owner-scoped private R2 object key
   audioUrl?: string;     // Remote audio URL or owner-scoped private R2 object key

@@ -109,17 +109,19 @@ test('schedules incoming reaction picker, selection and reveal as ordered timeli
 test('adds a full-screen image viewer scene after image messages and supports disabling it', () => {
   const timeline = buildConversationTimeline([
     { ...message('photo-default', 2_000), imageUrl: 'data:image/png;base64,abc' },
-    { ...message('photo-custom', 2_000), imageUrl: 'data:image/png;base64,def', imageViewerDurationMs: 3_200 },
+    { ...message('photo-custom', 2_000), imageUrl: 'data:image/png;base64,def', imageViewerDelayMs: 0, imageViewerDurationMs: 3_200 },
     { ...message('photo-disabled', 2_000), imageUrl: 'data:image/png;base64,ghi', imageViewerDurationMs: 0 },
     message('plain-text', 2_000),
   ]);
 
+  assert.equal(timeline[0].imageViewerDelayMs, 2_000);
   assert.equal(timeline[0].imageViewerDurationMs, 1_800);
+  assert.equal(timeline[1].imageViewerDelayMs, 0);
   assert.equal(timeline[1].imageViewerDurationMs, 3_200);
   assert.equal(timeline[2].imageViewerDurationMs, undefined);
   assert.equal(timeline[3].imageViewerDurationMs, undefined);
-  assert.equal(timeline[1].startMs, 3_800);
-  assert.equal(timeline[2].startMs, 9_000);
+  assert.equal(timeline[1].startMs, 5_800);
+  assert.equal(timeline[2].startMs, 11_000);
 });
 
 test('includes image-viewer scenes in following message and audio offsets and final duration', () => {
@@ -130,10 +132,10 @@ test('includes image-viewer scenes in following message and audio offsets and fi
   ];
   const timeline = buildConversationTimeline(messages);
 
-  assert.equal(timeline[1].startMs, 3_800);
-  assert.equal(timeline[2].startMs, 5_800);
-  assert.equal(getTimelineDuration(timeline), 10_300);
+  assert.equal(timeline[1].startMs, 5_800);
+  assert.equal(timeline[2].startMs, 7_800);
+  assert.equal(getTimelineDuration(timeline), 14_300);
   assert.deepEqual(buildMessageAudioSchedule(messages, timeline), [
-    { messageId: 'voice', audioUrl: 'users/u/voice.webm', startMs: 3_800 },
+    { messageId: 'voice', audioUrl: 'users/u/voice.webm', startMs: 5_800 },
   ]);
 });
