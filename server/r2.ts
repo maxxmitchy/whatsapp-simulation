@@ -15,7 +15,7 @@ function config() {
   const endpoint = process.env.R2_S3_ENDPOINT ||
     (accountId ? `https://${accountId}.r2.cloudflarestorage.com` : '');
 
-  if (!accountId || !bucket || !accessKey || !secretKey || !endpoint) {
+  if (!bucket || !accessKey || !secretKey || !endpoint) {
     throw new Error('R2_NOT_CONFIGURED');
   }
 

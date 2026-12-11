@@ -11,7 +11,9 @@ export function isValidMediaSignature(bytes: Uint8Array, mimeType: string): bool
   if (mimeType === 'audio/wav') return text(bytes, 0, 4) === 'RIFF' && text(bytes, 8, 12) === 'WAVE';
   if (mimeType === 'audio/mpeg') return text(bytes, 0, 3) === 'ID3' || (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0);
   if (mimeType === 'audio/mp4' || mimeType === 'video/mp4' || mimeType === 'video/quicktime') return text(bytes, 4, 8) === 'ftyp';
+  if (mimeType === 'audio/aac') return (bytes[0] === 0xff && (bytes[1] & 0xf6) === 0xf0) || text(bytes, 4, 8) === 'ftyp';
   if (mimeType === 'video/webm') return bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
+  if (mimeType === 'video/ogg') return text(bytes, 0, 4) === 'OggS';
   if (mimeType === 'application/pdf') return text(bytes, 0, 5) === '%PDF-';
   return false;
 }

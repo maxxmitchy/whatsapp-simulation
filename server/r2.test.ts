@@ -46,3 +46,25 @@ test('refuses to create presigned URLs when required R2 credentials are missing'
     }
   }
 });
+
+test('allows R2_S3_ENDPOINT to be configured without R2_ACCOUNT_ID', async () => {
+  const prevAccountId = process.env.R2_ACCOUNT_ID;
+  const prevEndpoint = process.env.R2_S3_ENDPOINT;
+  delete process.env.R2_ACCOUNT_ID;
+  process.env.R2_S3_ENDPOINT = 'https://custom-r2.r2.cloudflarestorage.com';
+
+  try {
+    const result = new URL(
+      await createR2PresignedUrl('GET', 'users/user-789/voice.webm', 300),
+    );
+    assert.equal(result.hostname, 'custom-r2.r2.cloudflarestorage.com');
+    assert.equal(result.pathname, '/studio-private/users/user-789/voice.webm');
+  } finally {
+    if (prevAccountId !== undefined) process.env.R2_ACCOUNT_ID = prevAccountId;
+    if (prevEndpoint !== undefined) {
+      process.env.R2_S3_ENDPOINT = prevEndpoint;
+    } else {
+      delete process.env.R2_S3_ENDPOINT;
+    }
+  }
+});

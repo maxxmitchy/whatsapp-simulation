@@ -7,14 +7,21 @@ const LazyGmailStudio = lazy(() => import('./components/GmailStudio'));
 import { extractAudioWaveform } from './lib/audioWaveform';
 import { DeviceViewportFrame } from './components/DeviceViewportFrame';
 import { DEFAULT_MOBILE_PREVIEW_SIZE, MOBILE_PREVIEW_PRESETS, getMobilePreviewPreset } from './lib/deviceProfiles';
-import VoiceNoteBubble, { unlockVoiceNoteAudio } from './components/VoiceNoteBubble';
+import VoiceNoteBubble, { stopAllVoiceNotePlayback, unlockVoiceNoteAudio } from './components/VoiceNoteBubble';
+import VideoMessageBubble from './components/VideoMessageBubble';
 const LazyVoiceRecorderControl = lazy(() => import('./components/VoiceRecorderControl'));
+const LazyWhatsAppVideoViewer = lazy(() => import('./components/WhatsAppVideoViewer'));
+const LazyMediaMessageComposer = lazy(() => import('./components/MediaMessageComposer'));
+import type { StagedVideoPayload, StagedVoiceNotePayload } from './components/MediaMessageComposer';
 import type { CallRecord, ChatState, Message, StatusUpdate } from './types';
 import type { BrowserProject } from './lib/browserProject';
 import type { GmailProject } from './lib/gmailProject';
 import { accountProjectsKey, LEGACY_PROJECTS_KEY, LOCAL_PROJECTS_KEY, mergeProjectRecords, parseProjectRecords, type ProjectRecord } from './lib/projectStorage';
 import { reconcileProjectLibrary, touchProjectRevision } from './lib/projectLifecycle';
-import { buildConversationTimeline, buildMessageAudioSchedule, getTimelineDuration } from './lib/timeline';
+import { buildConversationTimeline, buildDeterministicExportSlices, buildMessageAudioSchedule, getTimelineDuration, resolveSimulationStateAtTime, type SimulationFrameState } from './lib/timeline';
+import { getLocalMediaObjectUrl, getLocalMediaRecord, isLocalMediaKey, saveLocalMediaBlob } from './lib/localMediaStore';
+import { collectChatStateMediaKeys, collectWorkspaceMediaKeys, replaceChatStateMediaKeys, resolveMediaBatch } from './lib/mediaSync';
+import { createCompactThumbnailDataUrl, extractVideoMetadata, formatMediaDuration, validateAudioFile, validateVideoFile } from './lib/videoMetadata';
 import { drawExportComposition, getExportCanvasDimensions, getExportCaptureScale, type ExportCompositionSettings } from './lib/exportCanvas';
 import { DEFAULT_EXPORT_PROJECT_SETTINGS, mergeExportProjectSettings } from './lib/exportProjectDefaults';
 import type { ExportProjectSettingsPatch } from './lib/exportProjectDefaults';
@@ -175,6 +182,7 @@ const WHATSAPP_SVG_TEXT_MIRROR_SELECTORS = [
   '.chat-bubble-text',
   '.wa-bubble-time-text',
   '.wa-composer-placeholder',
+  '.composer-typing-text',
   '.phone-time',
   '.phone-battery-percent',
   '.wa-kb-key-label',
@@ -211,6 +219,28 @@ async function capturePhoneFrame(
       probeContext.getImageData(0, 0, 1, 1);
     } catch {
       throw new Error('This background video host does not allow secure cross-origin export. Upload the video to private media storage and try again.');
+    }
+  }
+  const bgVideoChildIndex = backgroundVideo ? Array.from(phone.children).indexOf(backgroundVideo) : -1;
+  let backgroundVideoDataUrl: string | null = null;
+  if (
+    backgroundVideo &&
+    backgroundVideo.videoWidth > 0 &&
+    backgroundVideo.videoHeight > 0 &&
+    backgroundVideo.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
+  ) {
+    const bgCanvas = document.createElement('canvas');
+    bgCanvas.width = Math.max(1, Math.round(sourceWidth * Math.min(2, scale)));
+    bgCanvas.height = Math.max(1, Math.round(sourceHeight * Math.min(2, scale)));
+    const bgContext = bgCanvas.getContext('2d');
+    if (bgContext) {
+      const coverScale = Math.max(bgCanvas.width / backgroundVideo.videoWidth, bgCanvas.height / backgroundVideo.videoHeight);
+      const srcW = bgCanvas.width / coverScale;
+      const srcH = bgCanvas.height / coverScale;
+      const srcX = (backgroundVideo.videoWidth - srcW) / 2;
+      const srcY = (backgroundVideo.videoHeight - srcH) / 2;
+      bgContext.drawImage(backgroundVideo, srcX, srcY, srcW, srcH, 0, 0, bgCanvas.width, bgCanvas.height);
+      backgroundVideoDataUrl = bgCanvas.toDataURL('image/jpeg', 0.92);
     }
   }
 
@@ -253,9 +283,42 @@ async function capturePhoneFrame(
               '.phone-message-reaction-menu',
               '.wa-emoji-menu',
               '.wa-attachment-menu',
+              '.wa-video-viewer-seek-input',
             ],
             svgTextMirrorSelectors: WHATSAPP_SVG_TEXT_MIRROR_SELECTORS,
             snapshot: exportSnapshot,
+          });
+
+          // Remove the unclassed position:static <canvas> that html2canvas auto-creates
+          // from <video class="phone-background-video"> AFTER path-based DOM normalization,
+          // and apply the live video frame as .phone's CSS background so chat UI stays on top.
+          if (bgVideoChildIndex >= 0) {
+            const clonedBgNode = capturePhone.children[bgVideoChildIndex];
+            if (clonedBgNode && (clonedBgNode.tagName === 'CANVAS' || clonedBgNode.tagName === 'VIDEO')) {
+              clonedBgNode.remove();
+            }
+          }
+          if (backgroundVideoDataUrl) {
+            capturePhone.style.setProperty('background-image', `url("${backgroundVideoDataUrl}")`, 'important');
+            capturePhone.style.setProperty('background-size', '100% 100%', 'important');
+            capturePhone.style.setProperty('background-position', 'center center', 'important');
+            capturePhone.style.setProperty('background-repeat', 'no-repeat', 'important');
+          }
+
+          // Preserve layout styling for any <video> (e.g., video viewer or bubble fallback)
+          // that html2canvas auto-converted into an unclassed <canvas>.
+          capturePhone.querySelectorAll<HTMLCanvasElement>('.wa-video-viewer-stage > canvas').forEach(canvas => {
+            canvas.style.setProperty('max-width', '100%', 'important');
+            canvas.style.setProperty('max-height', '100%', 'important');
+            canvas.style.setProperty('width', 'auto', 'important');
+            canvas.style.setProperty('height', 'auto', 'important');
+            canvas.style.setProperty('display', 'block', 'important');
+            canvas.style.setProperty('border-radius', '4px', 'important');
+          });
+          capturePhone.querySelectorAll<HTMLCanvasElement>('.wa-video-trigger > canvas').forEach(canvas => {
+            canvas.style.setProperty('width', '100%', 'important');
+            canvas.style.setProperty('height', '100%', 'important');
+            canvas.style.setProperty('display', 'block', 'important');
           });
 
           const clonedCanvases = capturePhone.querySelectorAll('canvas');
@@ -269,28 +332,6 @@ async function capturePhoneFrame(
             }
           });
         }
-
-        const clonedVideo = capturePhone?.querySelector<HTMLVideoElement>('.phone-background-video');
-        if (!clonedVideo || !backgroundVideo || backgroundVideo.videoWidth < 1 || backgroundVideo.videoHeight < 1) return;
-        const videoBounds = clonedVideo.getBoundingClientRect();
-        const targetWidth = Math.max(1, Math.round(videoBounds.width));
-        const targetHeight = Math.max(1, Math.round(videoBounds.height));
-        const snapshot = clonedDocument.createElement('canvas');
-        snapshot.width = targetWidth;
-        snapshot.height = targetHeight;
-        snapshot.className = clonedVideo.className;
-        snapshot.setAttribute('style', clonedVideo.getAttribute('style') ?? '');
-        snapshot.style.objectFit = 'fill';
-        snapshot.setAttribute('aria-hidden', 'true');
-        const context = snapshot.getContext('2d');
-        if (!context) throw new Error('Could not prepare the background video frame.');
-        const coverScale = Math.max(targetWidth / backgroundVideo.videoWidth, targetHeight / backgroundVideo.videoHeight);
-        const sourceVideoWidth = targetWidth / coverScale;
-        const sourceVideoHeight = targetHeight / coverScale;
-        const sourceX = (backgroundVideo.videoWidth - sourceVideoWidth) / 2;
-        const sourceY = (backgroundVideo.videoHeight - sourceVideoHeight) / 2;
-        context.drawImage(backgroundVideo, sourceX, sourceY, sourceVideoWidth, sourceVideoHeight, 0, 0, targetWidth, targetHeight);
-        clonedVideo.replaceWith(snapshot);
       },
     });
     // Never let an empty clone silently become a valid video frame. A real
@@ -378,6 +419,15 @@ export default function App() {
   const [callCameraEnabled, setCallCameraEnabled] = useState(true);
   const [activeStatusId, setActiveStatusId] = useState<string | null>(null);
   const [activeImageViewer, setActiveImageViewer] = useState<{ messageId: string; src: string; alt: string } | null>(null);
+  const [manualVideoViewer, setManualVideoViewer] = useState<{ messageId: string; src: string; poster?: string; senderName: string; timestamp: string; caption?: string; duration?: number } | null>(null);
+  const [stagedMediaMode, setStagedMediaMode] = useState<'audio' | 'video' | null>(null);
+  const [backgroundVideoError, setBackgroundVideoError] = useState<string | null>(null);
+  const [simActive, setSimActive] = useState(false);
+  const [simTimeMs, setSimTimeMs] = useState(0);
+  const simTimeMsRef = useRef(0);
+  const [exportSimFrame, setExportSimFrame] = useState<SimulationFrameState | null>(null);
+  const backgroundVideoRef = useRef<HTMLVideoElement>(null);
+  const videoThumbInputRef = useRef<HTMLInputElement>(null);
   const [completedImageViewerIds, setCompletedImageViewerIds] = useState<string[]>([]);
   const pendingImageViewerMessageIdRef = useRef<string | null>(null);
   const [statusDraft, setStatusDraft] = useState('');
@@ -424,7 +474,7 @@ export default function App() {
   const [billingOrder, setBillingOrder] = useState<BillingOrderResult | null>(null);
   const [billingCustomer, setBillingCustomer] = useState({ firstName: '', lastName: '', mobile: '' });
   useEffect(() => {
-    if (!modal && !authOpen && !activeStatusId && !activeImageViewer && !pendingDelete) return;
+    if (!modal && !authOpen && !activeStatusId && !activeImageViewer && !manualVideoViewer && !pendingDelete) return;
     const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]');
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const getFocusable = () => dialog
@@ -436,6 +486,7 @@ export default function App() {
       if (event.key === 'Escape') {
         if (pendingDelete && !deleteBusy) setPendingDelete(null);
         else if (authOpen) setAuthOpen(false);
+        else if (manualVideoViewer) setManualVideoViewer(null);
         else if (activeImageViewer) setActiveImageViewer(null);
         else if (activeStatusId) setActiveStatusId(null);
         else setModal(null);
@@ -462,7 +513,7 @@ export default function App() {
       window.removeEventListener('keydown', handleDialogKeys);
       previousFocus?.focus();
     };
-  }, [modal, authOpen, activeStatusId, activeImageViewer, pendingDelete, deleteBusy]);
+  }, [modal, authOpen, activeStatusId, activeImageViewer, manualVideoViewer, pendingDelete, deleteBusy]);
 
   useEffect(() => {
     if (window.location.pathname === '/billing/return') {
@@ -536,6 +587,12 @@ export default function App() {
   const notificationShownWhileAwayRef = useRef(false);
   const lastNotifiedMessageIdRef = useRef<string | null>(null);
   const [assetUrls, setAssetUrls] = useState<Record<string, string>>({});
+  const [assetErrors, setAssetErrors] = useState<Record<string, string>>({});
+  const [mediaRetryNonce, setMediaRetryNonce] = useState(0);
+  const inFlightAssetKeysRef = useRef(new Set<string>());
+  const retriedSignedUrlKeysRef = useRef(new Set<string>());
+  const migratingLocalMediaKeysRef = useRef(new Set<string>());
+  const failedMigrationLocalKeysRef = useRef(new Set<string>());
   useEffect(() => () => {
     if (advertAssetUrlRef.current) URL.revokeObjectURL(advertAssetUrlRef.current);
   }, []);
@@ -800,13 +857,65 @@ export default function App() {
     return matchesType && matchesQuery;
   }), [libraryAssets, assetFilter, assetSearch]);
   const timeline = useMemo(() => buildConversationTimeline(chat.state.messages, speed), [chat.state.messages, speed]);
+  const timelineDurationMs = useMemo(() => getTimelineDuration(timeline), [timeline]);
+  const liveSimFrame = useMemo(
+    () => (simActive ? resolveSimulationStateAtTime(chat.state.messages, timeline, simTimeMs) : null),
+    [simActive, chat.state.messages, timeline, simTimeMs],
+  );
+  const activeSimFrame = exporting ? exportSimFrame : liveSimFrame;
+  const resolveMediaUrl = (ref?: string): string | undefined => {
+    if (!ref) return undefined;
+    if (ref.startsWith('users/') || isLocalMediaKey(ref)) return assetUrls[ref];
+    return ref;
+  };
+  const getMediaFailureReason = (ref?: string): string | null => {
+    if (!ref) return null;
+    if (ref.startsWith('users/')) {
+      if (!firebaseSession) return 'Sign in to load this private media.';
+      if (!ref.startsWith('users/' + firebaseSession.uid + '/')) return 'This media belongs to a different account.';
+    }
+    return assetErrors[ref] ?? null;
+  };
+  const retryMediaAsset = (ref?: string) => {
+    if (!ref) return;
+    retriedSignedUrlKeysRef.current.delete(ref);
+    inFlightAssetKeysRef.current.delete(ref);
+    setAssetErrors(current => {
+      if (!(ref in current)) return current;
+      const next = { ...current };
+      delete next[ref];
+      return next;
+    });
+    setAssetUrls(current => {
+      if (!(ref in current)) return current;
+      const next = { ...current };
+      delete next[ref];
+      return next;
+    });
+    setMediaRetryNonce(value => value + 1);
+  };
+  const handleResolvedImageError = (ref?: string) => {
+    if (!ref || !ref.startsWith('users/') || !firebaseSession) return;
+    if (!retriedSignedUrlKeysRef.current.has(ref)) {
+      retriedSignedUrlKeysRef.current.add(ref);
+      setAssetUrls(current => {
+        if (!(ref in current)) return current;
+        const next = { ...current };
+        delete next[ref];
+        return next;
+      });
+      setMediaRetryNonce(value => value + 1);
+      return;
+    }
+    setAssetErrors(current => ({ ...current, [ref]: 'Image could not be loaded from cloud storage.' }));
+  };
   const backgroundVideoKey = chat.state.config.backgroundVideo ?? '';
-  const backgroundVideoSource = backgroundVideoKey.startsWith('users/') ? assetUrls[backgroundVideoKey] : backgroundVideoKey;
+  const backgroundVideoSource = resolveMediaUrl(backgroundVideoKey) ?? '';
   const backgroundVideoConfigured = Boolean(chat.state.config.isBackgroundVideoActive && backgroundVideoKey);
-  const backgroundVideoLoading = Boolean(backgroundVideoConfigured && backgroundVideoKey.startsWith('users/') && !backgroundVideoSource);
-  const backgroundVideoActive = Boolean(backgroundVideoConfigured && backgroundVideoSource);
+  const backgroundVideoLoading = Boolean(backgroundVideoConfigured && (backgroundVideoKey.startsWith('users/') || isLocalMediaKey(backgroundVideoKey)) && !backgroundVideoSource && !getMediaFailureReason(backgroundVideoKey));
+  const backgroundVideoActive = Boolean(backgroundVideoConfigured && backgroundVideoSource && !backgroundVideoError);
   const backgroundCaption = chat.state.config.backgroundVideoCaption?.trim() || chat.state.messages.at(-1)?.text || 'A moment from this story';
-  const backgroundUsername = chat.state.config.backgroundVideoUsername?.trim() || personB.name.toLowerCase().replace(/\\s+/g, '');
+  const backgroundUsername = chat.state.config.backgroundVideoUsername?.trim() || personB.name.toLowerCase().replace(/\s+/g, '');
   const notify = (message: string) => { setToast(message); if (toastTimer.current) clearTimeout(toastTimer.current); toastTimer.current = window.setTimeout(() => setToast(''), 2300); };
 
   useEffect(() => {
@@ -1101,29 +1210,178 @@ export default function App() {
   }, [projects, firebaseSession, hydrated]);
 
   useEffect(() => {
+    setAssetErrors({});
+    retriedSignedUrlKeysRef.current.clear();
+    failedMigrationLocalKeysRef.current.clear();
+  }, [firebaseSession?.uid]);
+
+  useEffect(() => {
     if (!firebaseSession) return;
-    const ownerPrefix = 'users/' + firebaseSession.uid + '/';
-    const keys: string[] = Array.from(new Set<string>(projects.flatMap(project => project.state.messages.flatMap(message => {
-      const keys: string[] = [];
-      if (message.imageUrl?.startsWith(ownerPrefix)) keys.push(message.imageUrl);
-      if (message.videoUrl?.startsWith(ownerPrefix)) keys.push(message.videoUrl);
-      if (message.audioUrl?.startsWith(ownerPrefix)) keys.push(message.audioUrl);
-      if (message.fileUrl?.startsWith(ownerPrefix)) keys.push(message.fileUrl);
-      if (project.state.config.backgroundVideo?.startsWith(ownerPrefix)) keys.push(project.state.config.backgroundVideo);
-      return keys;
-    }))));
-    const missing: string[] = keys.filter(key => !assetUrls[key]);
+    const { r2Keys } = collectWorkspaceMediaKeys(
+      [chat.state, ...projects.map(project => project.state)],
+      firebaseSession.uid,
+    );
+    const missing = r2Keys.filter(
+      key => !assetUrls[key] && !assetErrors[key] && !inFlightAssetKeysRef.current.has(key),
+    );
     if (!missing.length) return;
+    missing.forEach(key => inFlightAssetKeysRef.current.add(key));
     let cancelled = false;
-    Promise.all(missing.map(async key => [key, await getR2DownloadUrl(key, firebaseSession)] as const))
-      .then(entries => {
-        if (!cancelled) setAssetUrls(current => ({ ...current, ...Object.fromEntries(entries) }));
-      })
-      .catch(error => {
-        if (!cancelled) notify(error instanceof Error ? error.message : 'Could not load a stored image.');
-      });
+    void resolveMediaBatch(
+      missing,
+      key => getR2DownloadUrl(key, firebaseSession),
+      'Media file could not be loaded from cloud storage.',
+    ).then(({ resolved, failed }) => {
+      missing.forEach(key => inFlightAssetKeysRef.current.delete(key));
+      if (cancelled) return;
+      if (Object.keys(resolved).length) {
+        setAssetUrls(current => ({ ...current, ...resolved }));
+        setAssetErrors(current => {
+          let changed = false;
+          const next = { ...current };
+          for (const key of Object.keys(resolved)) {
+            if (key in next) {
+              delete next[key];
+              changed = true;
+            }
+          }
+          return changed ? next : current;
+        });
+      }
+      const failedKeys = Object.keys(failed);
+      if (failedKeys.length) {
+        setAssetErrors(current => ({ ...current, ...failed }));
+        notify(failed[failedKeys[0]] ?? 'Some cloud media files could not be loaded.');
+      }
+    });
+    return () => {
+      cancelled = true;
+      missing.forEach(key => inFlightAssetKeysRef.current.delete(key));
+    };
+  }, [projects, chat.state, firebaseSession, assetUrls, assetErrors, mediaRetryNonce]);
+
+  // Hydrate persistent local IndexedDB media blobs (local-media:*) into cached object URLs.
+  useEffect(() => {
+    const { localKeys } = collectWorkspaceMediaKeys(
+      [chat.state, ...projects.map(project => project.state)],
+      firebaseSession?.uid,
+    );
+    const missing = localKeys.filter(
+      key => !assetUrls[key] && !assetErrors[key] && !inFlightAssetKeysRef.current.has(key),
+    );
+    if (!missing.length) return;
+    missing.forEach(key => inFlightAssetKeysRef.current.add(key));
+    let cancelled = false;
+    void resolveMediaBatch(
+      missing,
+      key => getLocalMediaObjectUrl(key),
+      'Saved on another device or cleared from browser storage. Re-upload to restore.',
+    ).then(({ resolved, failed }) => {
+      missing.forEach(key => inFlightAssetKeysRef.current.delete(key));
+      if (cancelled) return;
+      if (Object.keys(resolved).length) {
+        setAssetUrls(current => ({ ...current, ...resolved }));
+      }
+      if (Object.keys(failed).length) {
+        setAssetErrors(current => ({ ...current, ...failed }));
+      }
+    });
+    return () => {
+      cancelled = true;
+      missing.forEach(key => inFlightAssetKeysRef.current.delete(key));
+    };
+  }, [projects, chat.state, firebaseSession?.uid, assetUrls, assetErrors, mediaRetryNonce]);
+
+  // Automatically migrate locally recorded/uploaded media (local-media:*) to R2 once signed in
+  // so Firestore cloud projects never reference browser-local IndexedDB keys across devices.
+  useEffect(() => {
+    if (!firebaseSession || !hydrated || !cloudReady || !projects.length) return;
+    let cancelled = false;
+    const migrateLocalMessageMedia = async () => {
+      const candidateKeys = new Set<string>();
+      for (const project of projects) {
+        const found = collectChatStateMediaKeys(project.state, firebaseSession.uid);
+        found.localKeys.forEach(key => {
+          if (!migratingLocalMediaKeysRef.current.has(key) && !failedMigrationLocalKeysRef.current.has(key)) {
+            candidateKeys.add(key);
+          }
+        });
+      }
+      if (!candidateKeys.size) return;
+
+      const replacements = new Map<string, string>();
+      for (const localKey of candidateKeys) {
+        if (cancelled) return;
+        migratingLocalMediaKeysRef.current.add(localKey);
+        try {
+          const record = await getLocalMediaRecord(localKey);
+          if (!record?.blob) {
+            failedMigrationLocalKeysRef.current.add(localKey);
+            continue;
+          }
+          const file = new File([record.blob], record.name || 'media', {
+            type: record.mimeType || record.blob.type || 'application/octet-stream',
+            lastModified: Date.now(),
+          });
+          const objectKey = await uploadMediaToR2(file, firebaseSession, record.mimeType);
+          if (cancelled) return;
+          const previewUrl = assetUrls[localKey] || (await getLocalMediaObjectUrl(localKey)) || URL.createObjectURL(record.blob);
+          setAssetUrls(current => ({ ...current, [objectKey]: previewUrl }));
+          replacements.set(localKey, objectKey);
+        } catch (error) {
+          failedMigrationLocalKeysRef.current.add(localKey);
+          console.warn('Local media cloud migration skipped for key', localKey, error);
+        } finally {
+          migratingLocalMediaKeysRef.current.delete(localKey);
+        }
+      }
+
+      if (cancelled || !replacements.size) return;
+      setProjects(current => current.map(project => {
+        const replaced = replaceChatStateMediaKeys(project.state, replacements);
+        if (!replaced.changed) return project;
+        dirtyProjectIdsRef.current.add(project.id);
+        return touchProjectRevision({ ...project, state: replaced.state });
+      }));
+      const activeReplaced = replaceChatStateMediaKeys(chat.state, replacements);
+      if (activeReplaced.changed) {
+        lastSyncedChatStateRef.current = activeReplaced.state;
+        chat.setFullState(activeReplaced.state);
+      }
+      notify('Local voice notes and media were synced to your cloud library.');
+    };
+    void migrateLocalMessageMedia();
     return () => { cancelled = true; };
-  }, [projects, firebaseSession, assetUrls]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projects, firebaseSession, hydrated, cloudReady]);
+
+  // Keep WhatsApp background video cleanly loaded and synchronized with preview playback.
+  useEffect(() => {
+    setBackgroundVideoError(null);
+  }, [backgroundVideoKey, backgroundVideoSource]);
+
+  useEffect(() => {
+    const video = backgroundVideoRef.current;
+    if (!video || !backgroundVideoActive || exporting) return;
+    if (simActive && !playing) {
+      if (!video.paused) video.pause();
+      return;
+    }
+    if (video.paused) {
+      void video.play().catch(() => undefined);
+    }
+  }, [backgroundVideoActive, backgroundVideoSource, simActive, playing, exporting]);
+
+  // Stop any playing voice notes when switching active projects or leaving the editor.
+  useEffect(() => {
+    stopAllVoiceNotePlayback();
+    setPlaying(false);
+    setSimActive(false);
+    simTimeMsRef.current = 0;
+    setSimTimeMs(0);
+    setManualVideoViewer(null);
+    setActiveImageViewer(null);
+  }, [activeId, view]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -1191,205 +1449,74 @@ export default function App() {
     });
   };
 
+  // Authoritative single-clock RAF playback loop driven by resolveSimulationStateAtTime.
+  // Eliminates premature reactions, premature audio/video playback, and preview/export drift.
   useEffect(() => {
-    if (!playing) { setTyping(false); setTypingSenderName(''); setOutgoingDraft(''); setOutgoingTyping(false); setSendPulse(false); return; }
-    const previousEntry = visibleCount > 0 ? timeline[visibleCount - 1] : undefined;
-    const previousMessage = visibleCount > 0 ? chat.state.messages[visibleCount - 1] : undefined;
-    const currentEntry = timeline[visibleCount];
-    const currentMessage = chat.state.messages[visibleCount];
-
-    // The image must already be in the chat before its click-delay timer starts.
-    // Once visibleCount has advanced past an image, previousEntry identifies the
-    // image currently on screen. Open the viewer after its configured delay,
-    // then let that image's normal message hold run after the viewer closes.
-    if (!sceneTransitionFor && previousEntry?.imageViewerDurationMs && previousMessage?.imageUrl && pendingImageViewerMessageIdRef.current === previousMessage.id && !completedImageViewerIds.includes(previousMessage.id)) {
-      const imageSource = previousMessage.imageUrl.startsWith('users/') ? assetUrls[previousMessage.imageUrl] : previousMessage.imageUrl;
-      if (!imageSource) return;
-      let viewerTimer = 0;
-      let holdTimer = 0;
-      const clickTimer = window.setTimeout(() => {
-        setActiveImageViewer({ messageId: previousMessage.id, src: imageSource, alt: previousMessage.text.trim() || 'Shared photo' });
-        viewerTimer = window.setTimeout(() => {
-          setActiveImageViewer(null);
-          holdTimer = window.setTimeout(() => {
-            pendingImageViewerMessageIdRef.current = null;
-            setCompletedImageViewerIds(current => current.includes(previousMessage.id) ? current : [...current, previousMessage.id]);
-          }, previousEntry.holdMs);
-        }, previousEntry.imageViewerDurationMs);
-      }, previousEntry.imageViewerDelayMs ?? 2_000);
-      return () => {
-        window.clearTimeout(clickTimer);
-        window.clearTimeout(viewerTimer);
-        window.clearTimeout(holdTimer);
-      };
+    if (!playing) {
+      stopAllVoiceNotePlayback();
+      return;
     }
-    if (visibleCount >= chat.state.messages.length) {
-      setTyping(false);
-      setOutgoingDraft('');
-      setOutgoingTyping(false);
-      const finalMessage = chat.state.messages.at(-1);
-      const finalMessageHasReaction = Boolean(finalMessage?.reaction && (finalMessage.sender !== 'A' || finalMessage.senderId));
-      // Leave the last voice note audible and give the final reaction a visible
-      // hold before completing the preview.
-      const finish = () => {
+    if (timelineDurationMs <= 0) {
+      setPlaying(false);
+      return;
+    }
+
+    setSimActive(true);
+    let rafId = 0;
+    let lastTimestamp = performance.now();
+
+    const tick = (now: number) => {
+      const deltaMs = Math.min(100, Math.max(0, now - lastTimestamp));
+      lastTimestamp = now;
+      const next = simTimeMsRef.current + deltaMs;
+      if (next >= timelineDurationMs) {
+        simTimeMsRef.current = timelineDurationMs;
+        setSimTimeMs(timelineDurationMs);
+        stopAllVoiceNotePlayback();
         setPlaying(false);
+        const finalMessage = chat.state.messages.at(-1);
+        setVisibleCount(chat.state.messages.length);
         if (finalMessage?.eventType === 'call') {
           setPhoneScreen('chat');
         } else {
           setPhoneScreen('home');
           setPhoneHomeTab('Chats');
+          setSimActive(false);
         }
-      };
-      if (finalMessageHasReaction && reactionPlayback?.messageId === finalMessage?.id) {
-        if (reactionPlayback.stage !== 'reacted') return;
-        const reactionHoldTimer = window.setTimeout(finish, 900);
-        return () => window.clearTimeout(reactionHoldTimer);
+        return;
       }
-      if (finalMessage?.audioUrl) {
-        const timer = window.setTimeout(finish, Math.max(500, (finalMessage.duration ?? 0) * 1000 + 350));
-        return () => window.clearTimeout(timer);
-      }
-      finish();
-      return;
-    }
-    if (sceneTransitionFor) return;
-    if (previousEntry?.sceneBreakAfter && !completedSceneTransitions.includes(previousEntry.messageId)) {
-      setTyping(false);
-      setOutgoingDraft('');
-      setOutgoingTyping(false);
-      setPhoneScreen('home');
-      setPhoneHomeTab('Chats');
-      setSceneTransitionFor(previousEntry.messageId);
-      return;
-    }
-    if (!currentEntry || !currentMessage) { setPlaying(false); return; }
-    // Mark this image for the post-delivery viewer sequence, but do not reveal
-    // it immediately. Let the ordinary message timer and incoming typing indicator
-    // run first; when that timer advances visibleCount, the image is actually in
-    // the chat and the click-delay timer can begin.
-    if (currentEntry.imageViewerDurationMs && currentMessage.imageUrl && !completedImageViewerIds.includes(currentMessage.id)) {
-      pendingImageViewerMessageIdRef.current = currentMessage.id;
-    }
-    if (currentMessage.eventType === 'call') {
-      const incomingCall = currentMessage.sender !== 'A' || Boolean(currentMessage.senderId);
-      const missedCall = incomingCall && currentMessage.callOutcome === 'missed';
-      if (missedCall) {
-        setTyping(false);
-        setOutgoingDraft('');
-        setOutgoingTyping(false);
-        setSendPulse(false);
-        setCallScreen(null);
-        setPlaybackCallMessageId(null);
-        const missedCallTimer = window.setTimeout(() => {
-          setVisibleCount(count => Math.min(count + 1, timeline.length));
-        }, Math.max(900, currentEntry.holdMs));
-        return () => window.clearTimeout(missedCallTimer);
-      }
-      const callDurationMs = Math.max(1, currentMessage.callDurationSeconds ?? 5) * 1_000;
-      const callStartedAtMs = Date.now();
-      setTyping(false);
-      setOutgoingDraft('');
-      setOutgoingTyping(false);
-      setSendPulse(false);
-      setCallScreen(currentMessage.callType ?? 'voice');
-      setPlaybackCallMessageId(currentMessage.id);
-      setCallElapsedSeconds(0);
-      const elapsedTimer = window.setInterval(() => {
-        setCallElapsedSeconds(Math.min(currentMessage.callDurationSeconds ?? 5, Math.floor((Date.now() - callStartedAtMs) / 1_000)));
-      }, 250);
-      const callTimer = window.setTimeout(() => {
-        // End playback calls through the same visible red hang-up control the user can click.
-        document.querySelector<HTMLButtonElement>('.wa-call-end')!.click()
-      }, callDurationMs);
-      return () => {
-        window.clearInterval(elapsedTimer);
-        window.clearTimeout(callTimer);
-      };
-    }
-    const outgoing = currentMessage.sender === 'A' && !currentMessage.senderId;
-    const messageTimer = window.setTimeout(() => {
-      setTyping(false);
-      setOutgoingDraft('');
-      setOutgoingTyping(false);
-      setSendPulse(false);
-      setReactionPlayback(currentMessage.reaction && !outgoing ? { messageId: currentMessage.id, stage: 'waiting' } : null);
-      setVisibleCount(count => Math.min(count + 1, timeline.length));
-    }, Math.max(currentEntry.holdMs, (chat.state.messages[visibleCount - 1]?.duration ?? 0) * (chat.state.messages[visibleCount - 1]?.audioUrl ? 1000 : 0) + 350));
-    let typingTimer: number | undefined;
-    let draftInterval: number | undefined;
-    let sendTimer: number | undefined;
-    if (outgoing && currentMessage.text.trim().length > 0) {
-      const typingDuration = Math.min(1_700, Math.max(700, currentEntry.holdMs * .68));
-      const startDelay = Math.max(0, currentEntry.holdMs - typingDuration);
-      const startedAt = Date.now() + startDelay;
-      typingTimer = window.setTimeout(() => {
-        setOutgoingTyping(true);
-        setOutgoingDraft('');
-        draftInterval = window.setInterval(() => {
-          const progress = Math.min(1, (Date.now() - startedAt) / typingDuration);
-          const count = Math.min(currentMessage.text.length, Math.max(1, Math.ceil(currentMessage.text.length * progress)));
-          setOutgoingDraft(currentMessage.text.slice(0, count));
-          if (progress >= 1) {
-            if (draftInterval) window.clearInterval(draftInterval);
-            setSendPulse(true);
-            sendTimer = window.setTimeout(() => {
-              setSendPulse(false);
-              setOutgoingTyping(false);
-            }, 180);
-          }
-        }, 35);
-      }, startDelay);
-    } else if (!outgoing) {
-      const incomingSenderName = currentMessage.senderId
-        ? groupMembers.find(member => member.id === currentMessage.senderId)?.name ?? personB.name
-        : currentMessage.sender === 'B' ? personB.name : personA.name;
-      setTypingSenderName(incomingSenderName);
-      typingTimer = window.setTimeout(() => setTyping(true), Math.max(0, currentEntry.holdMs - 850));
-    }
-    return () => {
-      window.clearTimeout(messageTimer);
-      if (typingTimer) window.clearTimeout(typingTimer);
-      if (draftInterval) window.clearInterval(draftInterval);
-      if (sendTimer) window.clearTimeout(sendTimer);
+      simTimeMsRef.current = next;
+      setSimTimeMs(next);
+      rafId = window.requestAnimationFrame(tick);
     };
-  }, [playing, visibleCount, timeline, chat.state.messages, sceneTransitionFor, completedSceneTransitions, completedImageViewerIds, assetUrls, chat.state.config.groupMembers, personA.name, personB.name, reactionPlayback]);
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      stopAllVoiceNotePlayback();
+    };
+  }, [playing, timelineDurationMs, chat.state.messages]);
 
   useEffect(() => {
-    if (reactionPlayback?.stage === 'reacted') {
-      setCompletedReactionIds(current => current.has(reactionPlayback.messageId) ? current : new Set(current).add(reactionPlayback.messageId));
-      return;
-    }
-    if (!reactionPlayback || reactionPlayback.manual) return;
-    const entry = timeline.find(item => item.messageId === reactionPlayback.messageId);
-    if (!entry) return;
-    const nextStage = reactionPlayback.stage === 'waiting' ? 'picker' : reactionPlayback.stage === 'picker' ? 'selected' : 'reacted';
-    const currentAt = reactionPlayback.stage === 'waiting' ? entry.startMs : reactionPlayback.stage === 'picker' ? entry.reactionPickerAtMs : entry.reactionSelectedAtMs;
-    const nextAt = nextStage === 'picker' ? entry.reactionPickerAtMs : nextStage === 'selected' ? entry.reactionSelectedAtMs : entry.reactionVisibleAtMs;
-    const delay = Math.max(0, (nextAt ?? currentAt ?? 0) - (currentAt ?? 0));
-    const timer = window.setTimeout(() => setReactionPlayback(current => current?.messageId === reactionPlayback.messageId ? { ...current, stage: nextStage } : current), delay);
-    return () => window.clearTimeout(timer);
-  }, [reactionPlayback, timeline]);
+    const container = phoneMessagesRef.current;
+    if (!container || !activeSimFrame) return;
+    const frame = window.requestAnimationFrame(() => {
+      container.scrollTop = container.scrollHeight;
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeSimFrame?.visibleCount, activeSimFrame?.incomingTyping.active, activeSimFrame?.outgoingTyping.active, activeSimFrame?.outgoingTyping.draft]);
 
   useEffect(() => {
-    if (!sceneTransitionFor) return;
-    const transitionMs = timeline.find(entry => entry.messageId === sceneTransitionFor)?.sceneTransitionMs ?? 1_100;
-    const timer = window.setTimeout(() => {
-      setPhoneScreen('chat');
-      setCompletedSceneTransitions(current => [...current, sceneTransitionFor]);
-      setSceneTransitionFor(null);
-      notificationShownWhileAwayRef.current = false;
-    }, transitionMs);
-    return () => window.clearTimeout(timer);
-  }, [sceneTransitionFor, timeline]);
-  useEffect(() => {
-    const awayFromCurrentChat = (phoneScreen === 'home' && phoneHomeTab === 'Chats') || (phoneScreen === 'chat' && activePhoneChatId !== 'current');
+    const activeScreen = activeSimFrame ? activeSimFrame.phoneScreen : phoneScreen;
+    const activeVisible = activeSimFrame ? activeSimFrame.visibleCount : visibleCount;
+    const awayFromCurrentChat = (activeScreen === 'home' && phoneHomeTab === 'Chats') || (activeScreen === 'chat' && activePhoneChatId !== 'current');
     if (!awayFromCurrentChat) {
       notificationShownWhileAwayRef.current = false;
       setPhoneNotification('');
       return;
     }
-    if (!playing || visibleCount < 1 || chat.state.config.notificationsEnabled === false || notificationShownWhileAwayRef.current) return;
-    const message = chat.state.messages[visibleCount - 1];
+    if (!playing || activeVisible < 1 || chat.state.config.notificationsEnabled === false || notificationShownWhileAwayRef.current) return;
+    const message = chat.state.messages[activeVisible - 1];
     if (!message || (message.sender !== 'B' && !message.senderId) || lastNotifiedMessageIdRef.current === message.id) return;
 
     notificationShownWhileAwayRef.current = true;
@@ -1398,8 +1525,8 @@ export default function App() {
       ? groupMembers.find(member => member.id === message.senderId)?.name ?? personB.name
       : personB.name;
     setPhoneNotificationSender(senderName);
-    setPhoneNotification(message.audioUrl ? 'Voice message' : message.text || 'New media message');
-  }, [visibleCount, playing, phoneScreen, phoneHomeTab, activePhoneChatId, sceneTransitionFor, chat.state.messages, groupMembers, personB.name, chat.state.config.notificationsEnabled]);
+    setPhoneNotification(message.audioUrl ? 'Voice message' : message.videoUrl ? 'Video message' : message.text || 'New media message');
+  }, [activeSimFrame, visibleCount, playing, phoneScreen, phoneHomeTab, activePhoneChatId, chat.state.messages, groupMembers, personB.name, chat.state.config.notificationsEnabled]);
   useEffect(() => {
     if (!phoneNotification) return;
     const timer = window.setTimeout(() => setPhoneNotification(''), 700);
@@ -1778,29 +1905,130 @@ export default function App() {
       return { ...entry, messages };
     }) });
   };
+  const cacheUploadedMediaPreview = (objectKey: string, blob: Blob) => {
+    const previewUrl = URL.createObjectURL(blob);
+    setAssetUrls(current => ({ ...current, [objectKey]: previewUrl }));
+    setAssetErrors(current => {
+      if (!(objectKey in current)) return current;
+      const next = { ...current };
+      delete next[objectKey];
+      return next;
+    });
+  };
+
+  const persistLocalOrCloudMedia = async (file: File, mimeType: string): Promise<string> => {
+    if (firebaseSession) {
+      const objectKey = await uploadMediaToR2(file, firebaseSession, mimeType);
+      cacheUploadedMediaPreview(objectKey, file);
+      return objectKey;
+    }
+    const stored = await saveLocalMediaBlob(file, file.name, mimeType);
+    if (isLocalMediaKey(stored.key)) {
+      setAssetUrls(current => ({ ...current, [stored.key]: stored.objectUrl }));
+    }
+    return stored.key;
+  };
+
   const sendPhoneVoiceNote = async (blob: Blob, durationSeconds: number, recordedWaveform: number[]) => {
     if (view !== 'editor') throw new Error('Open a conversation before sending a voice note.');
-    if (!firebaseSession && blob.size > 3 * 1024 * 1024) throw new Error('Local voice notes must be under 3 MB. Sign in for private uploads up to 25 MB.');
+    if (blob.size > 25 * 1024 * 1024) throw new Error('Voice notes must be smaller than 25 MB.');
     setUploadBusy(true);
     try {
       const mimeType = (blob.type.split(';')[0] || 'audio/webm') as Message['audioMimeType'];
       const extension = ({ 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/aac': 'aac' } as const)[mimeType ?? 'audio/webm'];
       const file = new File([blob], 'voice-note-' + Date.now() + '.' + extension, { type: mimeType });
-      const audioUrl = firebaseSession ? await uploadMediaToR2(file, firebaseSession) : await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Could not save this voice note.'));
-        reader.onerror = () => reject(new Error('Could not save this voice note.'));
-        reader.readAsDataURL(blob);
-      });
+      const audioUrl = await persistLocalOrCloudMedia(file, mimeType ?? 'audio/webm');
       const waveform = recordedWaveform.length ? recordedWaveform : await extractAudioWaveform(blob, 40);
       const message: Message = { id: uid(), sender: 'A', text: '', messageType: 'voice_note', audioUrl, audioMimeType: mimeType, audioWaveform: waveform, duration: Math.max(1, durationSeconds), timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }), isRead: true, audioPlayed: false, delayMs: 0 };
       appendPhoneConversationItem(message);
       setOutgoingDraft('');
       setPlaying(false);
+      setSimActive(false);
       setPhoneScreen('chat');
       notify(firebaseSession ? 'Voice note sent and saved to your media library.' : 'Voice note sent in this conversation.');
     } finally { setUploadBusy(false); }
   };
+
+  const handleAddStagedVoiceNote = async (payload: StagedVoiceNotePayload) => {
+    setUploadBusy(true);
+    try {
+      const audioUrl = await persistLocalOrCloudMedia(payload.file, payload.mimeType);
+      const message: Message = {
+        id: uid(),
+        sender: payload.sender,
+        senderId: payload.senderId,
+        text: '',
+        messageType: 'voice_note',
+        audioUrl,
+        audioMimeType: payload.mimeType,
+        audioWaveform: payload.waveform,
+        audioTranscript: payload.transcript,
+        duration: Math.max(1, payload.duration),
+        audioPlayed: false,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
+        isRead: true,
+        delayMs: 2_000,
+      };
+      appendPhoneConversationItem(message);
+      setPlaying(false);
+      setSimActive(false);
+      setPhoneScreen('chat');
+      notify(payload.sender === 'A' ? 'Outgoing voice note added to conversation.' : 'Incoming voice note added to conversation.');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Could not add voice note.');
+    } finally {
+      setUploadBusy(false);
+    }
+  };
+
+  const handleAddStagedVideoMessage = async (payload: StagedVideoPayload) => {
+    setUploadBusy(true);
+    try {
+      const videoUrl = await persistLocalOrCloudMedia(payload.file, payload.mimeType);
+      const defaultViewerMs = Math.min(12_000, Math.max(2_000, Math.round(payload.duration * 1_000)));
+      const message: Message = {
+        id: uid(),
+        sender: payload.sender,
+        senderId: payload.senderId,
+        text: payload.caption,
+        videoUrl,
+        videoThumbnailUrl: payload.thumbnailDataUrl,
+        videoWidth: payload.width,
+        videoHeight: payload.height,
+        videoMimeType: payload.mimeType,
+        duration: Math.max(1, payload.duration),
+        videoViewerDelayMs: 1_000,
+        videoViewerDurationMs: defaultViewerMs,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
+        isRead: true,
+        delayMs: 2_200,
+      };
+      appendPhoneConversationItem(message);
+      setPlaying(false);
+      setSimActive(false);
+      setPhoneScreen('chat');
+      notify(payload.sender === 'A' ? 'Outgoing video message added.' : 'Incoming video message added.');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Could not add video message.');
+    } finally {
+      setUploadBusy(false);
+    }
+  };
+
+  const replaceSelectedVideoThumbnail = async (file?: File) => {
+    if (!file || !selected) return;
+    setUploadBusy(true);
+    try {
+      const videoThumbnailUrl = await createCompactThumbnailDataUrl(file);
+      updateSelected({ videoThumbnailUrl });
+      notify('Video thumbnail updated.');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Could not update video thumbnail.');
+    } finally {
+      setUploadBusy(false);
+    }
+  };
+
   const replaceSelectedImage = async (file?: File) => {
     if (!file || !selected) return;
     if (!file.type.startsWith('image/')) { notify('Choose an image file.'); return; }
@@ -1808,7 +2036,10 @@ export default function App() {
     setUploadBusy(true);
     try {
       let imageUrl: string;
-      if (firebaseSession) imageUrl = await uploadImageToR2(file, firebaseSession);
+      if (firebaseSession) {
+        imageUrl = await uploadImageToR2(file, firebaseSession);
+        cacheUploadedMediaPreview(imageUrl, file);
+      }
       else imageUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Could not read this image.'));
@@ -1825,7 +2056,6 @@ export default function App() {
     if (!file) return;
     if (!file.type.startsWith('image/')) { notify('Choose an image file.'); return; }
     if (!firebaseSession) {
-      if (!file.type.startsWith('image/')) { notify('Choose an image file.'); return; }
       if (file.size > 3 * 1024 * 1024) { notify('For local preview, choose an image under 3 MB. Sign in for larger private uploads.'); return; }
       setUploadBusy(true);
       try {
@@ -1847,6 +2077,7 @@ export default function App() {
     setUploadBusy(true);
     try {
       const objectKey = await uploadImageToR2(file, firebaseSession);
+      cacheUploadedMediaPreview(objectKey, file);
       appendPhoneConversationItem({ id: uid(), sender: 'A', text: '', imageUrl: objectKey, imageViewerDelayMs: 2_000, imageViewerDurationMs: 1_800, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }), isRead: true, delayMs: 3_200 });
       notify('Image uploaded and added as a new conversation item.');
     } catch (error) {
@@ -1859,23 +2090,26 @@ export default function App() {
   const uploadSelectedVideo = async (file?: File) => {
     if (!file) return;
     if (!selected) { notify('Select a message before attaching a video.'); return; }
-    if (!file.type.startsWith('video/')) { notify('Choose a video file.'); return; }
-    if (file.size > (firebaseSession ? 25 : 3) * 1024 * 1024) {
-      notify(firebaseSession ? 'Videos must be smaller than 25 MB.' : 'For local preview, choose a video under 3 MB. Sign in for private uploads.');
-      return;
-    }
+    const check = validateVideoFile(file);
+    if (!check.ok) { notify(check.error); return; }
     setUploadBusy(true);
     try {
-      let videoUrl: string;
-      if (firebaseSession) videoUrl = await uploadMediaToR2(file, firebaseSession);
-      else videoUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Could not read this video.'));
-        reader.onerror = () => reject(new Error('Could not read this video.'));
-        reader.readAsDataURL(file);
+      const [videoUrl, meta] = await Promise.all([
+        persistLocalOrCloudMedia(file, check.mimeType),
+        extractVideoMetadata(file).catch(() => ({ duration: 1, width: 720, height: 1280, thumbnailDataUrl: undefined })),
+      ]);
+      const defaultViewerMs = Math.min(12_000, Math.max(2_000, Math.round(meta.duration * 1_000)));
+      updateSelected({
+        videoUrl,
+        videoThumbnailUrl: meta.thumbnailDataUrl,
+        videoWidth: meta.width,
+        videoHeight: meta.height,
+        videoMimeType: check.mimeType,
+        duration: meta.duration,
+        videoViewerDelayMs: selected.videoViewerDelayMs ?? 1_000,
+        videoViewerDurationMs: selected.videoViewerDurationMs ?? defaultViewerMs,
       });
-      updateSelected({ videoUrl, text: selected.text || 'Video' });
-      notify(firebaseSession ? 'Video uploaded securely to your media library.' : 'Video added to this local conversation.');
+      notify(firebaseSession ? 'Video uploaded securely to your media library.' : 'Video attached and saved on this device.');
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Video attachment failed.');
     } finally {
@@ -1885,49 +2119,44 @@ export default function App() {
 
   const uploadSelectedBackgroundVideo = async (file?: File) => {
     if (!file) return;
-    if (!file.type.startsWith('video/')) { notify('Choose a video file.'); return; }
-    const maxBytes = firebaseSession ? 25 * 1024 * 1024 : 1 * 1024 * 1024;
-    if (file.size < 1 || file.size > maxBytes) { notify(firebaseSession ? 'Background videos must be smaller than 25 MB.' : 'For local projects, choose a background video under 1 MB. Sign in for private R2 uploads up to 25 MB.'); return; }
+    const check = validateVideoFile(file);
+    if (!check.ok) { notify(check.error); return; }
     setUploadBusy(true);
+    setBackgroundVideoError(null);
     try {
-      let backgroundVideo: string;
-      if (firebaseSession) backgroundVideo = await uploadMediaToR2(file, firebaseSession);
-      else backgroundVideo = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Could not read this background video.'));
-        reader.onerror = () => reject(new Error('Could not read this background video.'));
-        reader.readAsDataURL(file);
-      });
+      // Validate browser playability before activating so broken codecs surface immediately.
+      await extractVideoMetadata(file, 160);
+      const backgroundVideo = await persistLocalOrCloudMedia(file, check.mimeType);
       chat.updateConfig({ backgroundVideo, isBackgroundVideoActive: true });
-      notify(firebaseSession ? 'Background video uploaded to private media storage.' : 'Background video added to this local project.');
-    } catch (error) { notify(error instanceof Error ? error.message : 'Background video upload failed.'); }
-    finally { setUploadBusy(false); }
+      notify(firebaseSession ? 'Background video uploaded to private media storage.' : 'Background video added and saved on this device.');
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Background video upload failed.';
+      setBackgroundVideoError(msg);
+      notify(msg);
+    } finally {
+      setUploadBusy(false);
+    }
   };
 
   const uploadSelectedAudio = async (file?: File) => {
     if (!file) return;
     if (!selected) { notify('Select a message before attaching a voice note.'); return; }
-    const allowedTypes = ['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/wav', 'audio/aac'];
-    if (!allowedTypes.includes(file.type.split(';')[0])) { notify('Choose a supported audio file (WebM, OGG, MP4, MP3, WAV or AAC).'); return; }
-    if (file.size < 1 || file.size > (firebaseSession ? 25 : 3) * 1024 * 1024) { notify(firebaseSession ? 'Audio files must be smaller than 25 MB.' : 'For local preview, choose audio under 3 MB. Sign in for private uploads up to 25 MB.'); return; }
+    const check = validateAudioFile(file);
+    if (!check.ok) { notify(check.error); return; }
     setUploadBusy(true);
     try {
-      const audioUrl = firebaseSession ? await uploadMediaToR2(file, firebaseSession) : await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Could not read this audio file.'));
-        reader.onerror = () => reject(new Error('Could not read this audio file.'));
-        reader.readAsDataURL(file);
-      });
+      const audioUrl = await persistLocalOrCloudMedia(file, check.mimeType);
       const objectUrl = URL.createObjectURL(file);
       const duration = await new Promise<number>(resolve => {
         const audio = new Audio(); audio.preload = 'metadata';
-        audio.onloadedmetadata = () => { const value = Number.isFinite(audio.duration) ? Math.round(audio.duration) : 0; URL.revokeObjectURL(objectUrl); resolve(value); };
-        audio.onerror = () => { URL.revokeObjectURL(objectUrl); resolve(0); }; audio.src = objectUrl;
+        const timeout = window.setTimeout(() => { URL.revokeObjectURL(objectUrl); resolve(1); }, 8_000);
+        audio.onloadedmetadata = () => { window.clearTimeout(timeout); const value = Number.isFinite(audio.duration) ? Math.max(1, Math.round(audio.duration)) : 1; URL.revokeObjectURL(objectUrl); resolve(value); };
+        audio.onerror = () => { window.clearTimeout(timeout); URL.revokeObjectURL(objectUrl); resolve(1); };
+        audio.src = objectUrl;
       });
-      const mimeType = file.type.split(';')[0] as Message['audioMimeType'];
       const waveform = await extractAudioWaveform(file, 40);
-      updateSelected({ text: '', messageType: 'voice_note', audioUrl, audioMimeType: mimeType, audioWaveform: waveform, duration: duration || selected.duration || 1, audioPlayed: false });
-      notify(firebaseSession ? 'Voice note uploaded to your private media library.' : 'Voice note added to this local project.');
+      updateSelected({ text: '', messageType: 'voice_note', audioUrl, audioMimeType: check.mimeType, audioWaveform: waveform, duration: duration || selected.duration || 1, audioPlayed: false });
+      notify(firebaseSession ? 'Voice note uploaded to your private media library.' : 'Voice note added and saved on this device.');
     } catch (error) { notify(error instanceof Error ? error.message : 'Audio attachment failed.'); }
     finally { setUploadBusy(false); }
   };
@@ -1942,7 +2171,8 @@ export default function App() {
     if (file.type !== 'application/pdf') { notify('Only PDF attachments are supported right now.'); return; }
     setUploadBusy(true);
     try {
-      const objectKey = await uploadMediaToR2(file, firebaseSession);
+      const objectKey = await uploadMediaToR2(file, firebaseSession, 'application/pdf');
+      cacheUploadedMediaPreview(objectKey, file);
       updateSelected({
         fileUrl: objectKey,
         fileName: file.name.slice(0, 200),
@@ -2026,7 +2256,8 @@ export default function App() {
           const file = new File([blob], 'voice-note-' + Date.now() + '.' + extension, { type: normalizedType });
           let audioUrl: string;
           if (firebaseSession) {
-            audioUrl = await uploadMediaToR2(file, firebaseSession);
+            audioUrl = await uploadMediaToR2(file, firebaseSession, normalizedType);
+            cacheUploadedMediaPreview(audioUrl, file);
           } else {
             if (blob.size > 3 * 1024 * 1024) throw new Error('Local voice notes must be under 3 MB. Sign in for private uploads up to 25 MB.');
             audioUrl = await new Promise<string>((resolve, reject) => {
@@ -2140,6 +2371,44 @@ export default function App() {
       setPngBusy(false);
     }
   };
+  const seekVideoElementForExport = async (video: HTMLVideoElement, targetSec: number, timeoutMs = 240): Promise<void> => {
+    if (!Number.isFinite(targetSec) || targetSec < 0) return;
+    if (video.readyState < 1) {
+      await new Promise<void>(resolve => {
+        const timer = window.setTimeout(resolve, timeoutMs);
+        const done = () => { window.clearTimeout(timer); resolve(); };
+        video.addEventListener('loadedmetadata', done, { once: true });
+        video.addEventListener('loadeddata', done, { once: true });
+        video.addEventListener('error', done, { once: true });
+      });
+    }
+    const maxSec = Number.isFinite(video.duration) && video.duration > 0 ? Math.max(0, video.duration - 0.04) : targetSec;
+    const clampedSec = Math.min(maxSec, Math.max(0, targetSec));
+    if (Math.abs(video.currentTime - clampedSec) < 0.03 && video.readyState >= 2) return;
+    await new Promise<void>(resolve => {
+      const timer = window.setTimeout(resolve, timeoutMs);
+      const done = () => { window.clearTimeout(timer); resolve(); };
+      video.addEventListener('seeked', done, { once: true });
+      video.addEventListener('error', done, { once: true });
+      try {
+        video.currentTime = clampedSec;
+      } catch {
+        done();
+      }
+    });
+  };
+
+  const trimAudioBufferToDuration = (ctx: AudioContext, buffer: AudioBuffer, maxDurationMs?: number): AudioBuffer => {
+    if (!maxDurationMs || maxDurationMs <= 0) return buffer;
+    const maxFrames = Math.floor((maxDurationMs / 1_000) * buffer.sampleRate);
+    if (maxFrames <= 0 || maxFrames >= buffer.length) return buffer;
+    const trimmed = ctx.createBuffer(buffer.numberOfChannels, maxFrames, buffer.sampleRate);
+    for (let ch = 0; ch < buffer.numberOfChannels; ch += 1) {
+      trimmed.getChannelData(ch).set(buffer.getChannelData(ch).subarray(0, maxFrames));
+    }
+    return trimmed;
+  };
+
   const exportVideo = async (format: 'webm' | 'mp4') => {
     const phone = phoneRef.current;
     if (!phone || !chat.state.messages.length) { notify('Add messages before exporting a video.'); return; }
@@ -2150,30 +2419,22 @@ export default function App() {
     }
     const webmMimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp8', 'video/webm'].find(type => MediaRecorder.isTypeSupported(type));
     const nativeMp4MimeType = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E', 'video/mp4'].find(type => MediaRecorder.isTypeSupported(type));
-    // Prefer a native MP4 encoder on browsers that provide one (notably some iOS browsers).
-    // Otherwise render WebM and transcode server-side for a consistent H.264/AAC output.
     const mimeType = format === 'mp4' ? (nativeMp4MimeType ?? webmMimeType) : webmMimeType;
     if (!mimeType) { notify(format === 'mp4' ? 'This browser does not support MP4 or WebM video recording.' : 'This browser does not support WebM encoding.'); return; }
     const requiresServerConversion = format === 'mp4' && mimeType.toLowerCase().startsWith('video/webm');
     if (requiresServerConversion && !firebaseSession) { setAuthError('Sign in to create MP4 exports. Your WebM export remains available without an account.'); setAuthOpen(true); return; }
 
+    stopAllVoiceNotePlayback();
     const previousCount = visibleCount;
     const audioSchedule = buildMessageAudioSchedule(chat.state.messages, timeline);
     setWebmBusy(format === 'webm');
     setMp4Busy(format === 'mp4');
     setWebmProgress(0);
     setPlaying(false);
+    setManualVideoViewer(null);
+    setActiveImageViewer(null);
     setExporting(true);
-    setTyping(false);
-    setTypingSenderName('');
-    setOutgoingDraft('');
-    setOutgoingTyping(false);
-    setSendPulse(false);
-    setCallScreen(null);
-    setPlaybackCallMessageId(null);
-    setPhoneScreen('chat');
-    setReactionPlayback(null);
-    setVisibleCount(0);
+    setExportSimFrame(resolveSimulationStateAtTime(chat.state.messages, timeline, 0));
     if (webmUrl) URL.revokeObjectURL(webmUrl);
     if (mp4Url) URL.revokeObjectURL(mp4Url);
     setWebmUrl(null);
@@ -2183,9 +2444,6 @@ export default function App() {
     let audioContext: AudioContext | null = null;
     let advertMedia: ExportAdvertMedia = null;
     try {
-      // Start/resume audio synchronously from the export click gesture. MP4 always receives an AAC-compatible audio track, even when it is silent.
-      // Deferring AudioContext creation until after an awaited module import can
-      // lose browser user activation and leave resume() pending indefinitely.
       const needsAudioTrack = audioSchedule.length > 0 || format === 'mp4';
       const audioContextReady = needsAudioTrack
         ? (() => {
@@ -2197,30 +2455,40 @@ export default function App() {
           })()
         : Promise.resolve();
 
-      await import('./whatsapp.css');
+      await Promise.all([import('./whatsapp.css'), import('./components/WhatsAppKeyboard')]);
       const { default: html2canvas } = await import('html2canvas');
-      const { buildReactionFramePlan } = await import('./lib/reactionExport');
       const waitForPaint = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       const decodedAudio: Array<{ buffer: AudioBuffer; startMs: number }> = [];
 
       if (audioSchedule.length) {
-        for (const entry of audioSchedule) {
-          const sourceUrl = entry.audioUrl.startsWith('users/') ? assetUrls[entry.audioUrl] : entry.audioUrl;
-          if (!sourceUrl) throw new Error('Wait for all voice notes to finish loading before exporting.');
-          const response = await fetch(sourceUrl);
-          if (!response.ok) throw new Error('A voice note could not be loaded for video export.');
-          const buffer = await audioContext!.decodeAudioData(await response.arrayBuffer());
-          decodedAudio.push({ buffer, startMs: entry.startMs });
-        }
         await audioContextReady;
+        for (const entry of audioSchedule) {
+          const sourceUrl = resolveMediaUrl(entry.audioUrl);
+          if (!sourceUrl) {
+            if (entry.kind === 'video') continue;
+            throw new Error('Wait for all voice notes to finish loading before exporting.');
+          }
+          try {
+            const response = await fetch(sourceUrl);
+            if (!response.ok) {
+              if (entry.kind === 'video') continue;
+              throw new Error('A voice note could not be loaded for video export.');
+            }
+            const rawBuffer = await audioContext!.decodeAudioData(await response.arrayBuffer());
+            const buffer = trimAudioBufferToDuration(audioContext!, rawBuffer, entry.durationMs);
+            decodedAudio.push({ buffer, startMs: entry.startMs });
+          } catch (error) {
+            // Videos without an audio track fail decodeAudioData; skip silently while keeping voice notes strict.
+            if (entry.kind === 'video') continue;
+            throw error instanceof Error ? error : new Error('A voice note could not be decoded for video export.');
+          }
+        }
       } else if (needsAudioTrack) {
         await audioContextReady;
       }
 
       await waitForPaint();
       const dimensions = getExportCanvasDimensions(exportSettings.ratio, exportSettings.resolution);
-      // Cap rasterization density at 2.25x (matching BrowserStudio) so 1080p/4K
-      // exports stay crisp without starving Chromium's main thread.
       const captureScale = Math.min(2.25, getExportCaptureScale(
         phone.offsetWidth,
         phone.offsetHeight,
@@ -2230,129 +2498,61 @@ export default function App() {
       ));
       advertMedia = await createExportAdvertMediaElement(advertAssetPreview, false);
 
-      // Phase 1: Capture every distinct simulation state offline into an ordered
-      // deterministic timeline BEFORE MediaRecorder starts. Slow html2canvas
-      // work can never distort video duration or drop FPS below 30.
+      // Phase 1: Capture every deterministic timeline slice from the single
+      // authoritative simulation model so preview & export stay 1:1 synchronized.
       const segments: DeterministicTimelineSegment[] = [];
-      const hasBackgroundVideo = Boolean(phone.querySelector('.phone-background-video'));
-      const waitMs = (ms: number) => new Promise<void>(resolve => window.setTimeout(resolve, Math.max(0, ms)));
+      const bgVideoEl = phone.querySelector<HTMLVideoElement>('.phone-background-video');
+      const hasBackgroundVideo = Boolean(bgVideoEl);
+      const slices = buildDeterministicExportSlices(chat.state.messages, timeline, {
+        hasBackgroundVideo,
+      });
 
-      const captureAndHold = async (durationMs: number) => {
-        const safeDuration = Math.max(0, Math.round(durationMs));
+      const leadInMs = 250;
+      const initialState = resolveSimulationStateAtTime(chat.state.messages, timeline, 0);
+      setExportSimFrame(initialState);
+      await waitForPaint();
+      if (bgVideoEl) {
+        bgVideoEl.pause();
+        await seekVideoElementForExport(bgVideoEl, 0, 200);
+      }
+      const leadFrame = await capturePhoneFrame(phone, html2canvas, captureScale, exportSettings.composition.frameMode);
+      segments.push({ sourceFrame: leadFrame, durationMs: leadInMs });
+
+      for (let i = 0; i < slices.length; i += 1) {
+        const slice = slices[i];
+        setExportSimFrame(slice.state);
         await waitForPaint();
-        if (safeDuration <= 0) {
-          const frame = await capturePhoneFrame(phone, html2canvas, captureScale, exportSettings.composition.frameMode);
-          segments.push({ sourceFrame: frame, durationMs: 34 });
-          return;
+
+        const liveBgVideo = phone.querySelector<HTMLVideoElement>('.phone-background-video');
+        if (liveBgVideo && Number.isFinite(liveBgVideo.duration) && liveBgVideo.duration > 0) {
+          liveBgVideo.pause();
+          const bgSec = (slice.startMs / 1_000) % liveBgVideo.duration;
+          await seekVideoElementForExport(liveBgVideo, bgSec, 180);
         }
-        if (hasBackgroundVideo && safeDuration > 300) {
-          // Sample live playing background video frames across holds so motion
-          // stays visible without making capture exceed CI budgets.
-          const samples = Math.min(8, Math.max(2, Math.ceil(safeDuration / 350)));
-          const sliceMs = safeDuration / samples;
-          for (let sampleIndex = 0; sampleIndex < samples; sampleIndex += 1) {
-            if (sampleIndex > 0) await waitMs(Math.min(250, sliceMs));
-            const frame = await capturePhoneFrame(phone, html2canvas, captureScale, exportSettings.composition.frameMode);
-            segments.push({ sourceFrame: frame, durationMs: sliceMs });
+
+        if (slice.state.activeVideoViewer) {
+          const viewerVideo = phone.querySelector<HTMLVideoElement>('.wa-video-viewer-player');
+          if (viewerVideo) {
+            viewerVideo.pause();
+            await seekVideoElementForExport(viewerVideo, slice.state.activeVideoViewer.videoTimeSec, 260);
           }
-          return;
         }
+
         const frame = await capturePhoneFrame(phone, html2canvas, captureScale, exportSettings.composition.frameMode);
-        segments.push({ sourceFrame: frame, durationMs: safeDuration });
-      };
-
-      const leadInMs = 450;
-      await captureAndHold(leadInMs);
-
-      for (let index = 1; index <= timeline.length; index += 1) {
-        const entry = timeline[index - 1];
-        const message = chat.state.messages[index - 1];
-        const outgoing = message.sender === 'A' && !message.senderId;
-        setVisibleCount(index - 1);
-        setTyping(false);
-        setOutgoingDraft('');
-        setOutgoingTyping(false);
-        setSendPulse(false);
-        setReactionPlayback(null);
-        setPhoneScreen('chat');
-
-        if (message.eventType === 'call') {
-          setCallScreen(message.callType ?? 'voice');
-          setPlaybackCallMessageId(message.id);
-          setCallElapsedSeconds(0);
-          await captureAndHold(Math.max(1, message.callDurationSeconds ?? 5) * 1000);
-          setCallScreen(null);
-          setPlaybackCallMessageId(null);
-        } else if (outgoing && message.text.trim().length > 0) {
-          const typingDuration = Math.min(1700, Math.max(700, entry.holdMs * .68));
-          const startDelay = Math.max(0, entry.holdMs - typingDuration);
-          if (startDelay > 0) await captureAndHold(startDelay);
-          setOutgoingTyping(true);
-          const steps = Math.min(18, Math.max(6, Math.ceil(message.text.length / 2)));
-          for (let step = 1; step <= steps; step += 1) {
-            const visibleCharacters = Math.min(message.text.length, Math.max(1, Math.ceil(message.text.length * step / steps)));
-            setOutgoingDraft(message.text.slice(0, visibleCharacters));
-            await captureAndHold(typingDuration / steps);
-          }
-          setSendPulse(true);
-          await captureAndHold(180);
-          setSendPulse(false);
-          setOutgoingDraft('');
-          setOutgoingTyping(false);
-        } else if (outgoing) {
-          await captureAndHold(Math.min(500, entry.holdMs));
-        } else {
-          const incomingSenderName = message.senderId
-            ? groupMembers.find(member => member.id === message.senderId)?.name ?? personB.name
-            : message.sender === 'B' ? personB.name : personA.name;
-          setTypingSenderName(incomingSenderName);
-          const preTypingDelay = Math.max(0, entry.holdMs - 850);
-          if (preTypingDelay > 0) await captureAndHold(preTypingDelay);
-          setTyping(true);
-          const typingDuration = Math.min(850, entry.holdMs);
-          await captureAndHold(typingDuration);
-          setTyping(false);
-        }
-
-        setVisibleCount(index);
-        if (entry.imageViewerDurationMs && message.imageUrl) {
-          const imageSource = message.imageUrl.startsWith('users/') ? assetUrls[message.imageUrl] : message.imageUrl;
-          if (imageSource) {
-            await captureAndHold(entry.imageViewerDelayMs ?? 2_000);
-            setActiveImageViewer({ messageId: message.id, src: imageSource, alt: message.text.trim() || 'Shared photo' });
-            await captureAndHold(entry.imageViewerDurationMs);
-            setActiveImageViewer(null);
-            await captureAndHold(90);
-            await captureAndHold(entry.holdMs);
-          }
-        }
-        const hasReaction = Boolean(message.reaction && (message.sender !== 'A' || message.senderId));
-        if (hasReaction) {
-          const framePlan = buildReactionFramePlan(entry, true);
-          for (const framePlanItem of framePlan) {
-            setReactionPlayback(framePlanItem.stage ? { messageId: message.id, stage: framePlanItem.stage, manual: true } : null);
-            await captureAndHold(Math.max(100, framePlanItem.durationMs));
-          }
-        } else if (index === timeline.length) {
-          const timelineEndMs = getTimelineDuration(timeline);
-          const latestAudioEndMs = decodedAudio.reduce((latest, item) => Math.max(latest, item.startMs + item.buffer.duration * 1000), 0);
-          const trailingHoldMs = Math.max(500, latestAudioEndMs - timelineEndMs + 500);
-          await captureAndHold(trailingHoldMs);
-        } else {
-          await captureAndHold(200);
-        }
-
-        if (entry.sceneBreakAfter && index < timeline.length) {
-          setPhoneScreen('home');
-          await captureAndHold(entry.sceneTransitionMs);
-          setPhoneScreen('chat');
-          await captureAndHold(180);
-        }
-        setWebmProgress(Math.round((index / timeline.length) * 55));
+        segments.push({ sourceFrame: frame, durationMs: slice.durationMs });
+        setWebmProgress(Math.round(((i + 1) / Math.max(1, slices.length)) * 55));
       }
 
-      // Phase 2: Deterministic real-time 30 FPS encoding using only fast 2D
-      // drawImage compositing + continuous audio keep-alive.
+      // Ensure export stays open until any trailing audio cue finishes cleanly.
+      const timelineEndMs = getTimelineDuration(timeline);
+      const latestAudioEndMs = decodedAudio.reduce((latest, item) => Math.max(latest, item.startMs + item.buffer.duration * 1_000), 0);
+      const trailingHoldMs = Math.max(0, Math.round(latestAudioEndMs - timelineEndMs));
+      if (trailingHoldMs > 80 && segments.length) {
+        segments.push({ sourceFrame: segments[segments.length - 1].sourceFrame, durationMs: trailingHoldMs });
+      }
+
+      // Phase 2: Deterministic real-time 30 FPS encoding using fast 2D drawImage
+      // compositing + exact timeline-synced audio cues.
       const recorded = await recordDeterministicTimelineToWebm({
         segments,
         width: dimensions.width,
@@ -2382,6 +2582,7 @@ export default function App() {
 
       const blob = recorded.blob;
       if (blob.size < 2_048) throw new Error('The video recorder produced an incomplete export. Please try again.');
+      const hasAudio = decodedAudio.length > 0;
       if (format === 'mp4') {
         if (requiresServerConversion) {
           if (!firebaseSession) throw new Error('Sign in to finish MP4 conversion.');
@@ -2390,14 +2591,13 @@ export default function App() {
           const mp4 = await convertWebmToMp4(blob, firebaseSession, exportSettings.videoBitrateMbps);
           setMp4Url(URL.createObjectURL(mp4));
         } else {
-          // The browser recorded native H.264/AAC MP4; no server conversion is needed.
           setMp4Url(URL.createObjectURL(blob));
         }
         setWebmProgress(100);
-        notify((audioSchedule.length ? 'MP4 export ready with voice-note audio' : 'MP4 export ready') + ' · ' + dimensions.width + ' × ' + dimensions.height);
+        notify((hasAudio ? 'MP4 export ready with synchronized audio' : 'MP4 export ready') + ' · ' + dimensions.width + ' × ' + dimensions.height);
       } else {
         setWebmUrl(URL.createObjectURL(blob));
-        notify((audioSchedule.length ? 'WebM export ready with voice-note audio' : 'WebM export ready') + ' · ' + dimensions.width + ' × ' + dimensions.height);
+        notify((hasAudio ? 'WebM export ready with synchronized audio' : 'WebM export ready') + ' · ' + dimensions.width + ' × ' + dimensions.height);
       }
     } catch (error) {
       if (recorder && recorder.state !== 'inactive') recorder.stop();
@@ -2405,6 +2605,7 @@ export default function App() {
     } finally {
       disposeExportAdvertMediaElement(advertMedia);
       if (audioContext && audioContext.state !== 'closed') await audioContext.close().catch(() => undefined);
+      setExportSimFrame(null);
       setVisibleCount(previousCount);
       setReactionPlayback(null);
       setTyping(false);
@@ -2431,28 +2632,21 @@ export default function App() {
       return;
     }
 
+    stopAllVoiceNotePlayback();
     const previousCount = visibleCount;
     setGifBusy(true);
     setGifProgress(0);
     setPlaying(false);
+    setManualVideoViewer(null);
+    setActiveImageViewer(null);
     setExporting(true);
-    setTyping(false);
-    setTypingSenderName('');
-    setOutgoingDraft('');
-    setOutgoingTyping(false);
-    setSendPulse(false);
-    setCallScreen(null);
-    setPlaybackCallMessageId(null);
-    setPhoneScreen('chat');
-    setReactionPlayback(null);
-    setVisibleCount(0);
+    setExportSimFrame(resolveSimulationStateAtTime(chat.state.messages, timeline, 0));
     if (gifUrl) URL.revokeObjectURL(gifUrl);
     setGifUrl(null);
     try {
       await Promise.all([import('./whatsapp.css'), import('./components/WhatsAppKeyboard')]);
       const { default: html2canvas } = await import('html2canvas');
       const { createConversationGifEncoder } = await import('./lib/gifEncoder');
-      const { buildReactionFramePlan } = await import('./lib/reactionExport');
       const dimensions = getExportCanvasDimensions(exportSettings.ratio, '1080p');
       const canvas = document.createElement('canvas');
       canvas.width = Math.round(dimensions.width / 3);
@@ -2465,95 +2659,42 @@ export default function App() {
       await waitForPaint();
       advertMedia = await createExportAdvertMediaElement(advertAssetPreview, false);
       if (advertMedia instanceof HTMLVideoElement) await startExportAdvertVideo(advertMedia);
-      const addGifFrame = async (durationMs = 90) => {
+
+      const hasBackgroundVideo = Boolean(phone.querySelector('.phone-background-video'));
+      const slices = buildDeterministicExportSlices(chat.state.messages, timeline, {
+        hasBackgroundVideo,
+        maxTypingSteps: 12,
+        maxVideoSampleIntervalMs: 320,
+        maxAudioSampleIntervalMs: 450,
+      });
+
+      const leadFrame = await capturePhoneFrame(phone, html2canvas, 1.5, exportSettings.composition.frameMode);
+      drawExportComposition(leadFrame, canvas, context, exportSettings.composition, advertMedia);
+      encoder.addFrame(context.getImageData(0, 0, canvas.width, canvas.height).data, 240);
+      setGifProgress(5);
+
+      for (let i = 0; i < slices.length; i += 1) {
+        const slice = slices[i];
+        setExportSimFrame(slice.state);
         await waitForPaint();
+
+        const liveBgVideo = phone.querySelector<HTMLVideoElement>('.phone-background-video');
+        if (liveBgVideo && Number.isFinite(liveBgVideo.duration) && liveBgVideo.duration > 0) {
+          liveBgVideo.pause();
+          await seekVideoElementForExport(liveBgVideo, (slice.startMs / 1_000) % liveBgVideo.duration, 160);
+        }
+        if (slice.state.activeVideoViewer) {
+          const viewerVideo = phone.querySelector<HTMLVideoElement>('.wa-video-viewer-player');
+          if (viewerVideo) {
+            viewerVideo.pause();
+            await seekVideoElementForExport(viewerVideo, slice.state.activeVideoViewer.videoTimeSec, 220);
+          }
+        }
+
         const frame = await capturePhoneFrame(phone, html2canvas, 1.5, exportSettings.composition.frameMode);
         drawExportComposition(frame, canvas, context, exportSettings.composition, advertMedia);
-        encoder.addFrame(context.getImageData(0, 0, canvas.width, canvas.height).data, Math.max(20, durationMs));
-      };
-      await addGifFrame(250);
-      setGifProgress(5);
-      for (let index = 1; index <= timeline.length; index += 1) {
-        const entry = timeline[index - 1];
-        const message = chat.state.messages[index - 1];
-        const outgoing = message.sender === 'A' && !message.senderId;
-        setVisibleCount(index - 1);
-        setTyping(false);
-        setOutgoingDraft('');
-        setOutgoingTyping(false);
-        setSendPulse(false);
-        setReactionPlayback(null);
-        setPhoneScreen('chat');
-
-        if (message.eventType === 'call') {
-          setCallScreen(message.callType ?? 'voice');
-          setPlaybackCallMessageId(message.id);
-          const callDuration = Math.max(1, message.callDurationSeconds ?? 5) * 1000;
-          await addGifFrame(callDuration);
-          setCallScreen(null);
-          setPlaybackCallMessageId(null);
-        } else if (outgoing && message.text.trim().length > 0) {
-          const typingDuration = Math.min(1700, Math.max(700, entry.holdMs * .68));
-          const startDelay = Math.max(0, entry.holdMs - typingDuration);
-          if (startDelay > 0) await addGifFrame(startDelay);
-          setOutgoingTyping(true);
-          const steps = Math.min(14, Math.max(5, Math.ceil(message.text.length / 3)));
-          for (let step = 1; step <= steps; step++) {
-            const visibleCharacters = Math.min(message.text.length, Math.max(1, Math.ceil(message.text.length * step / steps)));
-            setOutgoingDraft(message.text.slice(0, visibleCharacters));
-            await addGifFrame(Math.max(40, typingDuration / steps));
-          }
-          setSendPulse(true);
-          await addGifFrame(120);
-          setSendPulse(false);
-          setOutgoingDraft('');
-          setOutgoingTyping(false);
-        } else if (outgoing) {
-          await addGifFrame(Math.min(400, entry.holdMs));
-        } else {
-          const incomingSenderName = message.senderId
-            ? groupMembers.find(member => member.id === message.senderId)?.name ?? personB.name
-            : message.sender === 'B' ? personB.name : personA.name;
-          setTypingSenderName(incomingSenderName);
-          const typingDuration = Math.min(850, entry.holdMs);
-          const startDelay = Math.max(0, entry.holdMs - typingDuration);
-          if (startDelay > 0) await addGifFrame(startDelay);
-          setTyping(true);
-          const typingFrames = Math.max(1, Math.ceil(typingDuration / 170));
-          for (let typingFrame = 0; typingFrame < typingFrames; typingFrame++) {
-            await addGifFrame(Math.max(40, typingDuration / typingFrames));
-          }
-          setTyping(false);
-        }
-
-        setVisibleCount(index);
-        await addGifFrame(180);
-        if (entry.imageViewerDurationMs && message.imageUrl) {
-          const imageSource = message.imageUrl.startsWith('users/') ? assetUrls[message.imageUrl] : message.imageUrl;
-          if (imageSource) {
-            await addGifFrame(entry.imageViewerDelayMs ?? 2_000);
-            setActiveImageViewer({ messageId: message.id, src: imageSource, alt: message.text.trim() || 'Shared photo' });
-            await addGifFrame(entry.imageViewerDurationMs);
-            setActiveImageViewer(null);
-            await addGifFrame(90);
-            await addGifFrame(entry.holdMs);
-          }
-        }
-        const hasReaction = Boolean(message.reaction && (message.sender !== 'A' || message.senderId));
-        if (hasReaction) {
-          const framePlan = buildReactionFramePlan(entry, true);
-          for (const framePlanItem of framePlan) {
-            setReactionPlayback(framePlanItem.stage ? { messageId: message.id, stage: framePlanItem.stage, manual: true } : null);
-            await addGifFrame(Math.max(40, framePlanItem.durationMs));
-          }
-        }
-        if (entry.sceneBreakAfter && index < timeline.length) {
-          setPhoneScreen('home');
-          await addGifFrame(entry.sceneTransitionMs);
-          setPhoneScreen('chat');
-          await addGifFrame(150);
-        }
-        setGifProgress(30 + Math.round((index / timeline.length) * 70));
+        encoder.addFrame(context.getImageData(0, 0, canvas.width, canvas.height).data, Math.max(30, slice.durationMs));
+        setGifProgress(5 + Math.round(((i + 1) / Math.max(1, slices.length)) * 94));
       }
 
       const bytes = encoder.finish();
@@ -2565,6 +2706,7 @@ export default function App() {
       notify(error instanceof Error ? error.message : 'GIF export failed. Please try again.');
     } finally {
       disposeExportAdvertMediaElement(advertMedia);
+      setExportSimFrame(null);
       setVisibleCount(previousCount);
       setReactionPlayback(null);
       setTyping(false);
@@ -2794,7 +2936,51 @@ export default function App() {
     .slice(0, chatListMaxChats);
   const activePhoneChatEntry = chatListEntries.find(entry => entry.id === activePhoneChatId);
   const phoneConversationMessages = activePhoneChatEntry?.messages ?? chat.state.messages;
-  const phoneShownMessages = phoneConversationMessages.slice(0, activePhoneChatEntry ? phoneConversationMessages.length : visibleCount);
+  const effectivePhoneScreen = activeSimFrame ? activeSimFrame.phoneScreen : phoneScreen;
+  const effectiveVisibleCount = activeSimFrame ? activeSimFrame.visibleCount : visibleCount;
+  const phoneShownMessages = phoneConversationMessages.slice(0, activePhoneChatEntry ? phoneConversationMessages.length : effectiveVisibleCount);
+  const effectiveIncomingTyping = activeSimFrame ? activeSimFrame.incomingTyping.active : (typing && (playing || exporting));
+  const effectiveIncomingRecordingAudio = activeSimFrame ? activeSimFrame.incomingTyping.isRecordingAudio : false;
+  const effectiveTypingSenderName = activeSimFrame?.incomingTyping.active
+    ? (activeSimFrame.incomingTyping.senderId
+        ? groupMembers.find(member => member.id === activeSimFrame.incomingTyping.senderId)?.name ?? personB.name
+        : personB.name)
+    : typingSenderName;
+  const effectiveOutgoingTyping = activeSimFrame ? activeSimFrame.outgoingTyping.active : outgoingTyping;
+  const effectiveOutgoingDraft = activeSimFrame ? activeSimFrame.outgoingTyping.draft : outgoingDraft;
+  const effectiveSendPulse = activeSimFrame ? activeSimFrame.outgoingTyping.sendPulse : sendPulse;
+  const effectiveCallScreen = activeSimFrame ? (activeSimFrame.activeCall?.callType ?? null) : callScreen;
+  const effectiveCallMessageId = activeSimFrame ? (activeSimFrame.activeCall?.messageId ?? null) : playbackCallMessageId;
+  const effectiveCallElapsedSeconds = activeSimFrame ? (activeSimFrame.activeCall?.elapsedSeconds ?? 0) : callElapsedSeconds;
+  const effectiveImageViewer = (() => {
+    if (activeSimFrame) {
+      if (!activeSimFrame.activeImageViewerMessageId) return null;
+      const msg = chat.state.messages.find(item => item.id === activeSimFrame.activeImageViewerMessageId);
+      const src = resolveMediaUrl(msg?.imageUrl);
+      if (!msg || !src) return null;
+      return { messageId: msg.id, src, alt: msg.text.trim() || 'Shared photo' };
+    }
+    return activeImageViewer;
+  })();
+  const effectiveVideoViewer = (() => {
+    if (activeSimFrame) {
+      if (!activeSimFrame.activeVideoViewer) return null;
+      const msg = chat.state.messages.find(item => item.id === activeSimFrame.activeVideoViewer?.messageId);
+      const src = resolveMediaUrl(msg?.videoUrl);
+      if (!msg || !src) return null;
+      return {
+        messageId: msg.id,
+        src,
+        poster: resolveMediaUrl(msg.videoThumbnailUrl),
+        senderName: messagePerson(msg).name,
+        timestamp: msg.timestamp,
+        caption: msg.text,
+        duration: msg.duration,
+        simulationTimeSec: activeSimFrame.activeVideoViewer.videoTimeSec,
+      };
+    }
+    return manualVideoViewer ? { ...manualVideoViewer, simulationTimeSec: undefined as number | undefined } : null;
+  })();
   const phoneConversationName = activePhoneChatEntry?.name ?? (isGroupChat ? groupName : personB.name);
   const phoneConversationIsGroup = activePhoneChatEntry?.isGroup ?? isGroupChat;
   const phoneConversationParticipantCount = activePhoneChatEntry?.isGroup ? (activePhoneChatEntry.participantNames?.length ?? 2) + 1 : groupMembers.length + 2;
@@ -2934,7 +3120,7 @@ export default function App() {
             </div>
             <div className="asset-target"><div><small>ATTACHMENT TARGET</small><b>{active?.title ?? 'No active project'}</b><span>{selected?.text || selected?.fileName || 'Select a message in the editor'}</span></div><button className="btn" onClick={() => navigate('editor')}>Change target</button></div>
             {projectsSectionLoading ? renderAssetCardSkeletons(4) : filteredLibraryAssets.length ? <div className="asset-grid">{filteredLibraryAssets.map(asset => {
-              const source = asset.key.startsWith('users/') ? assetUrls[asset.key] : asset.key;
+              const source = resolveMediaUrl(asset.key);
               return <article className="asset-card" key={asset.id}>
                 <div className="asset-preview">{source ? (asset.kind === 'audio' ? <audio className="asset-audio" src={source} controls preload="metadata" aria-label="Voice note playback"/> : asset.kind === 'video' ? <video className="asset-video" src={source} controls playsInline preload="metadata" aria-label="Conversation video preview"/> : asset.kind === 'file' ? <a className="asset-file-preview" href={source} target="_blank" rel="noreferrer"><FileText size={30}/><span>{asset.description}</span><small>Open PDF</small></a> : <img src={source} alt={asset.description} loading="lazy"/>) : <div className="asset-placeholder">{asset.kind === 'audio' ? <Mic size={22}/> : asset.kind === 'video' ? <Film size={22}/> : asset.kind === 'file' ? <FileText size={22}/> : <ImagePlus size={22}/>}<span>{firebaseSession ? 'Loading private media…' : 'Sign in to load private media'}</span></div>}</div>
                 <div className="asset-card-body"><b>{asset.projectTitle}</b><span>{asset.kind === 'audio' ? 'Voice note · ' : asset.kind === 'video' ? 'Video · ' : asset.kind === 'file' ? 'PDF · ' : 'Image · '}{asset.description}</span><button className="btn primary" disabled={!selected || !active} onClick={() => attachLibraryAsset(asset)}>Attach to selected message</button><button className="btn" onClick={() => { const project = projects.find(item => item.id === asset.projectId); if (project) openProject(project); }}>Open project <ArrowUp size={12}/></button></div>
@@ -2989,12 +3175,19 @@ export default function App() {
           {mobileEditorTabOpen && <button type="button" className="editor-tab-backdrop" aria-label="Close editor settings" onClick={() => setMobileEditorTabOpen(false)}/> }
           <section className="panel messages-panel" hidden={editorTab !== 'messages'}><div className="panel-head"><div><b>Conversation</b><small>{chat.state.messages.length} messages · Select to edit</small></div><button type="button" className="editor-tab-close" aria-label="Close editor tab" onClick={() => setMobileEditorTabOpen(false)}><X size={18}/></button></div><div className="panel-content">
             <div className="timeline-label"><span>Today</span><span>{chat.state.messages.length} items</span></div>
-            <div className="message-list">{chat.state.messages.map((message, index) => { const person = messagePerson(message); const thumbnail = message.imageUrl ? (message.imageUrl.startsWith('users/') ? assetUrls[message.imageUrl] : message.imageUrl) : undefined; return <button key={message.id} className={`message ${selected?.id === message.id ? 'selected' : ''}`} onClick={() => setSelectedId(message.id)}><div className="msg-avatar" style={{ background: person.avatarColor }}>{initials(person.name)}</div><div className="msg-info"><b>{person.name} <span>· {message.eventType === 'call' ? (message.callOutcome === 'missed' ? 'Missed voice call' : message.callType === 'video' ? 'Video call' : 'Voice call') : message.imageUrl ? 'Image' : message.videoUrl ? 'Video' : message.audioUrl ? 'Voice note' : message.fileUrl ? 'PDF' : 'Text'}</span></b><p>{message.audioUrl ? 'Voice message' : message.text || 'Media message'}</p>{message.imageUrl && <span className="message-media-thumb">{thumbnail ? <img src={thumbnail} alt="Conversation image thumbnail"/> : 'Loading image preview…'}</span>}</div><span className="msg-time">{message.timestamp}</span><span className="message-index">{index + 1}</span></button>; })}</div>
-            <button className="add-message" onClick={addMessage}><Plus size={15}/> Add a message</button><div className="add-call-actions"><button type="button" onClick={() => addCallEvent('incoming')}><PhoneIncoming size={13}/> Incoming call</button><button type="button" onClick={() => addCallEvent('incoming', 'missed')}><PhoneMissed size={13}/> Missed call</button><button type="button" onClick={() => addCallEvent('outgoing')}><PhoneOutgoing size={13}/> Outgoing call</button></div>
+            <div className="message-list">{chat.state.messages.map((message, index) => { const person = messagePerson(message); const thumbnail = resolveMediaUrl(message.imageUrl) ?? resolveMediaUrl(message.videoThumbnailUrl); return <button key={message.id} className={`message ${selected?.id === message.id ? 'selected' : ''}`} onClick={() => setSelectedId(message.id)}><div className="msg-avatar" style={{ background: person.avatarColor }}>{initials(person.name)}</div><div className="msg-info"><b>{person.name} <span>· {message.eventType === 'call' ? (message.callOutcome === 'missed' ? 'Missed voice call' : message.callType === 'video' ? 'Video call' : 'Voice call') : message.imageUrl ? 'Image' : message.videoUrl ? 'Video' : message.audioUrl ? 'Voice note' : message.fileUrl ? 'PDF' : 'Text'}</span></b><p>{message.audioUrl ? `Voice message${message.duration ? ` · ${formatMediaDuration(message.duration)}` : ''}` : message.videoUrl ? (message.text || `Video${message.duration ? ` · ${formatMediaDuration(message.duration)}` : ''}`) : message.text || 'Media message'}</p>{(message.imageUrl || message.videoThumbnailUrl) && <span className="message-media-thumb">{thumbnail ? <img src={thumbnail} alt={message.videoUrl ? 'Video thumbnail' : 'Conversation image thumbnail'}/> : 'Loading media preview…'}</span>}</div><span className="msg-time">{message.timestamp}</span><span className="message-index">{index + 1}</span></button>; })}</div>
+            <button className="add-message" onClick={addMessage}><Plus size={15}/> Add a message</button>
+            <div className="add-media-actions">
+              <button type="button" className={stagedMediaMode === 'audio' ? 'active' : ''} onClick={() => setStagedMediaMode(current => current === 'audio' ? null : 'audio')}><Mic size={13}/> + Voice note</button>
+              <button type="button" className={stagedMediaMode === 'video' ? 'active' : ''} onClick={() => setStagedMediaMode(current => current === 'video' ? null : 'video')}><Video size={13}/> + Video</button>
+            </div>
+            {stagedMediaMode && <Suspense fallback={<div className="wa-staged-media-composer">Loading media uploader…</div>}><LazyMediaMessageComposer mode={stagedMediaMode} personA={personA} personB={personB} groupMembers={groupMembers} busy={uploadBusy} onAddVoiceNote={handleAddStagedVoiceNote} onAddVideoMessage={handleAddStagedVideoMessage} onClose={() => setStagedMediaMode(null)}/></Suspense>}
+            <div className="add-call-actions"><button type="button" onClick={() => addCallEvent('incoming')}><PhoneIncoming size={13}/> Incoming call</button><button type="button" onClick={() => addCallEvent('incoming', 'missed')}><PhoneMissed size={13}/> Missed call</button><button type="button" onClick={() => addCallEvent('outgoing')}><PhoneOutgoing size={13}/> Outgoing call</button></div>
             {selected && <div className="message-editor"><div className="editor-subhead"><b>Edit selected message</b><div><button onClick={() => moveMessage(-1)} title="Move up" aria-label="Move message up"><ArrowUp size={14}/></button><button onClick={() => moveMessage(1)} title="Move down" aria-label="Move message down"><ArrowDown size={14}/></button><button aria-label="Delete selected message" onClick={() => { chat.removeMessage(selected.id); setSelectedId(chat.state.messages.find(message => message.id !== selected.id)?.id ?? ''); notify('Message removed'); }} title="Delete message"><Trash2 size={14}/></button></div></div>
               <div className="field"><label htmlFor="message-text">MESSAGE TEXT</label><textarea id="message-text" rows={3} value={selected.text} onChange={event => updateSelected({ text: event.target.value })}/></div>
-              {selected.audioUrl && <section className="field message-media-editor voice-note-editor" aria-label="Voice note settings"><label className="voice-note-editor-title">VOICE NOTE</label><div className="message-media-preview voice-note-player"><audio className="asset-audio" controls preload="metadata" aria-label="Voice note audio preview" src={selected.audioUrl.startsWith('users/') ? assetUrls[selected.audioUrl] : selected.audioUrl}/></div><div className="message-media-actions voice-note-editor-actions"><button type="button" className="btn" onClick={() => audioInputRef.current?.click()} disabled={uploadBusy}><Mic size={13}/>{uploadBusy ? 'Uploading…' : 'Replace audio'}</button><button type="button" className="btn" onClick={() => { updateSelected({ audioUrl: undefined, audioMimeType: undefined, audioWaveform: undefined, audioTranscript: undefined, audioPlayed: undefined, messageType: undefined, duration: undefined }); notify('Voice note removed from this message.'); }}><Trash2 size={13}/> Remove voice note</button></div><div className="field voice-note-transcript-field"><label htmlFor="audio-transcript">VOICE NOTE TRANSCRIPT</label><textarea id="audio-transcript" rows={3} maxLength={5000} value={selected.audioTranscript ?? ''} onChange={event => updateSelected({ audioTranscript: event.target.value })} placeholder="Optional transcript shown beneath the voice note"/></div><label className="chat-list-scroll-toggle voice-note-played-toggle"><input type="checkbox" checked={Boolean(selected.audioPlayed)} onChange={event => updateSelected({ audioPlayed: event.target.checked })}/> Mark voice note as played</label><small className="voice-note-editor-hint">Playback speed, waveform, transcript visibility and played state are preserved in the project.</small></section>}
-               {selected.imageUrl && <div className="field message-media-editor"><label>IMAGE ATTACHMENT</label><div className="message-media-preview">{(selected.imageUrl.startsWith('users/') ? assetUrls[selected.imageUrl] : selected.imageUrl) ? <img src={selected.imageUrl.startsWith('users/') ? assetUrls[selected.imageUrl] : selected.imageUrl} alt="Selected conversation attachment"/> : <span>Loading image preview…</span>}</div><div className="message-media-actions"><button className="btn" onClick={() => messageImageInputRef.current?.click()} disabled={uploadBusy}><ImagePlus size={13}/>{uploadBusy ? 'Uploading…' : 'Replace image'}</button><button className="btn" onClick={() => { updateSelected({ imageUrl: undefined, imageViewerDurationMs: undefined }); notify('Image removed from this message.'); }}><Trash2 size={13}/> Remove image</button></div><label className="image-viewer-scene-toggle"><input type="checkbox" checked={selected.imageViewerDurationMs !== 0} onChange={event => updateSelected({ imageViewerDelayMs: selected.imageViewerDelayMs ?? 2_000, imageViewerDurationMs: event.target.checked ? 1_800 : 0 })}/> Include full-screen image-view scene in preview and export</label>{selected.imageViewerDurationMs !== 0 && <><div className="field image-viewer-duration"><label htmlFor="image-viewer-delay">IMAGE CLICK DELAY · {((selected.imageViewerDelayMs ?? 2_000) / 1000).toFixed(1)}s</label><input id="image-viewer-delay" type="range" min="0" max="5000" step="100" value={selected.imageViewerDelayMs ?? 2_000} onChange={event => updateSelected({ imageViewerDelayMs: Number(event.target.value) })}/><small>Wait after the image appears in chat before opening it. Set to 0s for an immediate click.</small></div><div className="field image-viewer-duration"><label htmlFor="image-viewer-duration">IMAGE VIEW DURATION · {((selected.imageViewerDurationMs ?? 1_800) / 1000).toFixed(1)}s</label><input id="image-viewer-duration" type="range" min="800" max="5000" step="100" value={selected.imageViewerDurationMs ?? 1_800} onChange={event => updateSelected({ imageViewerDurationMs: Number(event.target.value) })}/><small>After the image opens, it stays visible for this duration, then the normal message delay runs before the next message.</small></div></>}</div>}
+              {selected.audioUrl && <section className="field message-media-editor voice-note-editor" aria-label="Voice note settings"><label className="voice-note-editor-title">VOICE NOTE</label><div className="message-media-preview voice-note-player"><audio className="asset-audio" controls preload="metadata" aria-label="Voice note audio preview" src={resolveMediaUrl(selected.audioUrl)}/></div><div className="message-media-actions voice-note-editor-actions"><button type="button" className="btn" onClick={() => audioInputRef.current?.click()} disabled={uploadBusy}><Mic size={13}/>{uploadBusy ? 'Uploading…' : 'Replace audio'}</button><button type="button" className="btn" onClick={() => { updateSelected({ audioUrl: undefined, audioMimeType: undefined, audioWaveform: undefined, audioTranscript: undefined, audioPlayed: undefined, messageType: undefined, duration: undefined }); notify('Voice note removed from this message.'); }}><Trash2 size={13}/> Remove voice note</button></div><div className="field voice-note-transcript-field"><label htmlFor="audio-transcript">VOICE NOTE TRANSCRIPT</label><textarea id="audio-transcript" rows={3} maxLength={5000} value={selected.audioTranscript ?? ''} onChange={event => updateSelected({ audioTranscript: event.target.value })} placeholder="Optional transcript shown beneath the voice note"/></div><label className="chat-list-scroll-toggle voice-note-played-toggle"><input type="checkbox" checked={Boolean(selected.audioPlayed)} onChange={event => updateSelected({ audioPlayed: event.target.checked })}/> Mark voice note as played</label><small className="voice-note-editor-hint">Playback speed, waveform, transcript visibility and played state are preserved in the project.</small></section>}
+              {selected.videoUrl && <section className="field message-media-editor video-message-editor" aria-label="Video attachment settings"><label>VIDEO ATTACHMENT</label><div className="message-media-preview">{resolveMediaUrl(selected.videoUrl) ? <video className="asset-video" controls playsInline preload="metadata" poster={resolveMediaUrl(selected.videoThumbnailUrl)} src={resolveMediaUrl(selected.videoUrl)}/> : getMediaFailureReason(selected.videoUrl) ? <span className="media-error-inline">{getMediaFailureReason(selected.videoUrl)} {selected.videoUrl.startsWith('users/') && firebaseSession && <button type="button" className="media-retry-btn" onClick={() => retryMediaAsset(selected.videoUrl)}>Retry</button>}</span> : <span>Loading video preview…</span>}</div><div className="message-media-actions"><button type="button" className="btn" onClick={() => videoInputRef.current?.click()} disabled={uploadBusy}><Video size={13}/>{uploadBusy ? 'Uploading…' : 'Replace video'}</button><button type="button" className="btn" onClick={() => videoThumbInputRef.current?.click()} disabled={uploadBusy}><ImagePlus size={13}/> Thumbnail</button><button type="button" className="btn" onClick={() => { updateSelected({ videoUrl: undefined, videoThumbnailUrl: undefined, videoWidth: undefined, videoHeight: undefined, videoMimeType: undefined, videoViewerDelayMs: undefined, videoViewerDurationMs: undefined, duration: undefined }); notify('Video removed from this message.'); }}><Trash2 size={13}/> Remove</button></div><label className="image-viewer-scene-toggle"><input type="checkbox" checked={selected.videoViewerDurationMs !== 0} onChange={event => updateSelected({ videoViewerDelayMs: selected.videoViewerDelayMs ?? 1_000, videoViewerDurationMs: event.target.checked ? Math.min(12_000, Math.max(2_000, Math.round((selected.duration ?? 4) * 1_000))) : 0 })}/> Open full-screen WhatsApp video viewer in preview and export</label>{selected.videoViewerDurationMs !== 0 && <><div className="field image-viewer-duration"><label htmlFor="video-viewer-delay">VIDEO CLICK DELAY · {((selected.videoViewerDelayMs ?? 1_000) / 1000).toFixed(1)}s</label><input id="video-viewer-delay" type="range" min="0" max="5000" step="100" value={selected.videoViewerDelayMs ?? 1_000} onChange={event => updateSelected({ videoViewerDelayMs: Number(event.target.value) })}/><small>Wait after the video bubble appears in chat before opening the video viewer.</small></div><div className="field image-viewer-duration"><label htmlFor="video-viewer-duration">VIDEO PLAY DURATION · {((selected.videoViewerDurationMs ?? Math.min(12_000, Math.max(2_000, Math.round((selected.duration ?? 4) * 1_000)))) / 1000).toFixed(1)}s</label><input id="video-viewer-duration" type="range" min="1000" max="15000" step="500" value={selected.videoViewerDurationMs ?? Math.min(12_000, Math.max(2_000, Math.round((selected.duration ?? 4) * 1_000)))} onChange={event => updateSelected({ videoViewerDurationMs: Number(event.target.value) })}/><small>Plays inside the WhatsApp Video Viewer during preview and video export before continuing.</small></div></>}</section>}
+               {selected.imageUrl && <div className="field message-media-editor"><label>IMAGE ATTACHMENT</label><div className="message-media-preview">{resolveMediaUrl(selected.imageUrl) ? <img src={resolveMediaUrl(selected.imageUrl)} alt="Selected conversation attachment" onError={() => handleResolvedImageError(selected.imageUrl)}/> : getMediaFailureReason(selected.imageUrl) ? <span className="media-error-inline">{getMediaFailureReason(selected.imageUrl)} {selected.imageUrl.startsWith('users/') && firebaseSession && <button type="button" className="media-retry-btn" onClick={() => retryMediaAsset(selected.imageUrl)}>Retry</button>}</span> : <span>Loading image preview…</span>}</div><div className="message-media-actions"><button className="btn" onClick={() => messageImageInputRef.current?.click()} disabled={uploadBusy}><ImagePlus size={13}/>{uploadBusy ? 'Uploading…' : 'Replace image'}</button><button className="btn" onClick={() => { updateSelected({ imageUrl: undefined, imageViewerDurationMs: undefined }); notify('Image removed from this message.'); }}><Trash2 size={13}/> Remove image</button></div><label className="image-viewer-scene-toggle"><input type="checkbox" checked={selected.imageViewerDurationMs !== 0} onChange={event => updateSelected({ imageViewerDelayMs: selected.imageViewerDelayMs ?? 2_000, imageViewerDurationMs: event.target.checked ? 1_800 : 0 })}/> Include full-screen image-view scene in preview and export</label>{selected.imageViewerDurationMs !== 0 && <><div className="field image-viewer-duration"><label htmlFor="image-viewer-delay">IMAGE CLICK DELAY · {((selected.imageViewerDelayMs ?? 2_000) / 1000).toFixed(1)}s</label><input id="image-viewer-delay" type="range" min="0" max="5000" step="100" value={selected.imageViewerDelayMs ?? 2_000} onChange={event => updateSelected({ imageViewerDelayMs: Number(event.target.value) })}/><small>Wait after the image appears in chat before opening it. Set to 0s for an immediate click.</small></div><div className="field image-viewer-duration"><label htmlFor="image-viewer-duration">IMAGE VIEW DURATION · {((selected.imageViewerDurationMs ?? 1_800) / 1000).toFixed(1)}s</label><input id="image-viewer-duration" type="range" min="800" max="5000" step="100" value={selected.imageViewerDurationMs ?? 1_800} onChange={event => updateSelected({ imageViewerDurationMs: Number(event.target.value) })}/><small>After the image opens, it stays visible for this duration, then the normal message delay runs before the next message.</small></div></>}</div>}
               <div className="field-row"><div className="field"><label htmlFor="message-sender">SENDER</label><select id="message-sender" value={selected.senderId ?? selected.sender} onChange={event => { const value = event.target.value; updateSelected(value === 'A' || value === 'B' ? { sender: value, senderId: undefined, ...(value === 'A' ? { callOutcome: 'completed' as const } : {}) } : { sender: 'B', senderId: value }); }}><option value="A">{personA.name}</option><option value="B">{personB.name}</option>{groupMembers.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></div><div className="field"><label htmlFor="message-time">TIME</label><input id="message-time" value={selected.timestamp} onChange={event => updateSelected({ timestamp: event.target.value })}/></div></div>
               {selected.eventType === 'call' ? <div className="call-event-editor">
                 {(selected.sender !== 'A' || Boolean(selected.senderId)) && <div className="field"><label htmlFor="call-outcome">INCOMING CALL OUTCOME</label><select id="call-outcome" aria-label="Incoming call outcome" value={selected.callOutcome ?? 'completed'} onChange={event => updateSelected({ callOutcome: event.target.value as NonNullable<Message['callOutcome']>, callDurationSeconds: event.target.value === 'missed' ? 0 : Math.max(1, selected.callDurationSeconds || 23) })}><option value="completed">{selected.callType === 'video' ? 'Video call (answered)' : 'Voice call (answered)'}</option>{selected.callType !== 'video' && <option value="missed">Missed voice call</option>}</select><small>Choose whether the contact's call was answered or missed.</small></div>}
@@ -3011,41 +3204,49 @@ export default function App() {
               {selected.sceneBreakAfter && <div className="field scene-transition-duration"><label htmlFor="scene-transition-ms">SCENE TRANSITION · {((selected.sceneTransitionMs ?? 1_100) / 1000).toFixed(1)}s</label><input id="scene-transition-ms" aria-label="Scene transition duration" type="range" min="500" max="5000" step="100" value={selected.sceneTransitionMs ?? 1_100} onChange={event => updateSelected({ sceneTransitionMs: Number(event.target.value) })}/><small>Choose the exact point where the chat list appears. Its display duration is used in preview, WebM and GIF exports.</small></div>}
             </div>}
           </div></section>
-          <section className="preview-column"><div className="phone-stage"><DeviceViewportFrame previewSize={chat.state.config.previewSize ?? DEFAULT_MOBILE_PREVIEW_SIZE} frameInset={14} fitHeight><div className={`phone platform-${chat.state.config.platform} preview-${chat.state.config.previewSize ?? DEFAULT_MOBILE_PREVIEW_SIZE}${backgroundVideoActive ? ' has-background-video' : ''}${callScreen ? ' in-call' : ''}`} style={{ width: getMobilePreviewPreset(chat.state.config.previewSize).viewportWidth + 14, height: getMobilePreviewPreset(chat.state.config.previewSize).viewportHeight + 14 }} data-screen={phoneScreen} ref={phoneRef}>{backgroundVideoActive && <><video className="phone-background-video" src={backgroundVideoSource} crossOrigin="anonymous" autoPlay muted loop playsInline preload="auto" aria-hidden="true"/><div className="phone-video-scrim"/><div className="phone-reels-rail" aria-hidden="true"><span>♡<small>10K</small></span><span>◯<small>45</small></span><span>↗<small>475</small></span><span>▱<small>1,188</small></span></div><div className="phone-reels-caption"><b>@{backgroundUsername}</b><span>{backgroundCaption}</span></div></>}<div className="phone-top"><span className="phone-time">5:37</span><span className="phone-status-icons" aria-label="Mobile network, Wi-Fi and battery"><Signal size={13} strokeWidth={2.4}/><Wifi size={14} strokeWidth={2.2}/><span className="phone-battery-percent">100%</span><BatteryFull size={17} strokeWidth={2}/></span></div>{phoneNotification && chat.state.config.notificationsEnabled !== false && <div className="wa-notification-banner" role="status"><b>{phoneNotificationSender || phoneConversationName}</b><span>{phoneNotification}</span></div>}{phoneScreen === 'home' ? <><div className="wa-home-head"><b>WhatsApp</b><div><button aria-label="Open camera or photo picker" title="Camera" onClick={() => imageInputRef.current?.click()}><Camera size={23}/></button><button aria-label="More options" title="More options" onClick={() => setHomeMenuOpen(value => !value)}><MoreVertical size={23}/></button></div>{homeMenuOpen && <div className="wa-home-menu"><button onClick={() => { setShowArchivedChats(true); setHomeMenuOpen(false); }}>Archived chats</button><button onClick={() => { setPhoneSearch(''); setHomeMenuOpen(false); }}>Clear search</button></div>}</div>{phoneHomeTab === 'Chats' || phoneHomeTab === 'Communities' ? <><label className="wa-search"><Search size={22}/><input aria-label="Search chats" placeholder="Ask Meta AI or Search" value={phoneSearch} onChange={event => setPhoneSearch(event.target.value)}/></label>{phoneHomeTab === 'Chats' && <button className={'wa-archived-row' + (showArchivedChats ? ' selected' : '')} onClick={() => setShowArchivedChats(value => !value)}><Archive size={22}/><b>{showArchivedChats ? 'Back to chats' : 'Archived'}</b><span>{showArchivedChats ? <ArrowLeft size={16}/> : (chatListEntries.filter(entry => entry.archived).length + (chat.state.config.currentChatArchived ? 1 : 0) || '')}</span></button>}<div className={"wa-chat-list" + (chat.state.config.chatListScrollable === false ? " no-scroll" : "")} data-chat-count={phoneChatItems.length}>{phoneChatItems.length ? phoneChatItems.map(item => <button className={'wa-chat-row' + (item.active ? ' active' : '')} key={item.id} onClick={() => {
-        setPlaying(false); setShowArchivedChats(false);
+          <section className="preview-column"><div className="phone-stage"><DeviceViewportFrame previewSize={chat.state.config.previewSize ?? DEFAULT_MOBILE_PREVIEW_SIZE} frameInset={14} fitHeight><div className={`phone platform-${chat.state.config.platform} preview-${chat.state.config.previewSize ?? DEFAULT_MOBILE_PREVIEW_SIZE}${backgroundVideoActive ? ' has-background-video' : ''}${effectiveCallScreen ? ' in-call' : ''}`} style={{ width: getMobilePreviewPreset(chat.state.config.previewSize).viewportWidth + 14, height: getMobilePreviewPreset(chat.state.config.previewSize).viewportHeight + 14 }} data-screen={effectivePhoneScreen} ref={phoneRef}>{backgroundVideoActive && <><video ref={backgroundVideoRef} className="phone-background-video" src={backgroundVideoSource} crossOrigin={/^https?:\/\//i.test(backgroundVideoSource) ? 'anonymous' : undefined} autoPlay muted loop playsInline preload="auto" aria-hidden="true" onError={() => setBackgroundVideoError('This video format could not be decoded by the browser. Try an MP4 (H.264) or WebM video.')}/><div className="phone-video-scrim"/><div className="phone-reels-rail" aria-hidden="true"><span>♡<small>10K</small></span><span>◯<small>45</small></span><span>↗<small>475</small></span><span>▱<small>1,188</small></span></div><div className="phone-reels-caption"><b>@{backgroundUsername}</b><span>{backgroundCaption}</span></div></>}<div className="phone-top"><span className="phone-time">5:37</span><span className="phone-status-icons" aria-label="Mobile network, Wi-Fi and battery"><Signal size={13} strokeWidth={2.4}/><Wifi size={14} strokeWidth={2.2}/><span className="phone-battery-percent">100%</span><BatteryFull size={17} strokeWidth={2}/></span></div>{phoneNotification && chat.state.config.notificationsEnabled !== false && <div className="wa-notification-banner" role="status"><b>{phoneNotificationSender || phoneConversationName}</b><span>{phoneNotification}</span></div>}{effectivePhoneScreen === 'home' ? <><div className="wa-home-head"><b>WhatsApp</b><div><button aria-label="Open camera or photo picker" title="Camera" onClick={() => imageInputRef.current?.click()}><Camera size={23}/></button><button aria-label="More options" title="More options" onClick={() => setHomeMenuOpen(value => !value)}><MoreVertical size={23}/></button></div>{homeMenuOpen && <div className="wa-home-menu"><button onClick={() => { setShowArchivedChats(true); setHomeMenuOpen(false); }}>Archived chats</button><button onClick={() => { setPhoneSearch(''); setHomeMenuOpen(false); }}>Clear search</button></div>}</div>{phoneHomeTab === 'Chats' || phoneHomeTab === 'Communities' ? <><label className="wa-search"><Search size={22}/><input aria-label="Search chats" placeholder="Ask Meta AI or Search" value={phoneSearch} onChange={event => setPhoneSearch(event.target.value)}/></label>{phoneHomeTab === 'Chats' && <button className={'wa-archived-row' + (showArchivedChats ? ' selected' : '')} onClick={() => setShowArchivedChats(value => !value)}><Archive size={22}/><b>{showArchivedChats ? 'Back to chats' : 'Archived'}</b><span>{showArchivedChats ? <ArrowLeft size={16}/> : (chatListEntries.filter(entry => entry.archived).length + (chat.state.config.currentChatArchived ? 1 : 0) || '')}</span></button>}<div className={"wa-chat-list" + (chat.state.config.chatListScrollable === false ? " no-scroll" : "")} data-chat-count={phoneChatItems.length}>{phoneChatItems.length ? phoneChatItems.map(item => <button className={'wa-chat-row' + (item.active ? ' active' : '')} key={item.id} onClick={() => {
+        stopAllVoiceNotePlayback(); setPlaying(false); setSimActive(false); setShowArchivedChats(false);
         if (item.kind === 'project') { const project = projects.find(candidate => candidate.id === item.id); if (project) openProject(project); }
         else { setActivePhoneChatId(item.id); setPhoneScreen('chat'); setVisibleCount(item.kind === 'configured' ? (chatListEntries.find(entry => entry.id === item.id)?.messages?.length ?? 0) : chat.state.messages.length); }
-      }}><span className={'wa-avatar' + (item.statusRing === 'new' ? ' status-ring' : item.statusRing === 'viewed' ? ' status-viewed' : '')} style={{ background: item.groupName ? '#e2eee7' : item.person.avatarColor }}>{/^https?:|^data:|^blob:/.test(item.avatar || '') ? <img src={item.avatar} alt="" /> : item.groupName ? <Users size={22}/> : <span className="wa-avatar-initials">{initials(item.person.name)}</span>}</span><span className="wa-chat-copy"><b>{item.groupName || item.person.name}</b><small>{item.lastMessageSender === 'A' && <span className="wa-preview-ticks">{item.lastMessageRead ? <CheckCheck size={16}/> : <Check size={16}/>}</span>}{item.groupName ? item.participantCount + ' participants · ' : ''}{item.preview}</small></span><span className="wa-chat-meta"><small>{item.time}</small>{item.unreadCount > 0 && <i aria-label={`${item.unreadCount} unread messages`}>{item.unreadCount}</i>}</span></button>) : <div className="wa-empty-state">{showArchivedChats ? 'No archived chats yet.' : phoneHomeTab === 'Communities' ? 'Your communities and group conversations will appear here.' : 'No chats match this search.'}</div>}</div></>: phoneHomeTab === 'Updates' ? <div className="wa-status-list"><b className="wa-list-heading">Status</b><div className="wa-status-row-wrap"><button className="wa-status-row" onClick={() => myStatuses.length ? openStatus(myStatuses[0].id) : openStatusComposer()}><span className={`wa-avatar ${myStatuses.length && myStatuses[0].viewed ? 'status-viewed' : 'status-ring'}`} style={{background:personA.avatarColor}}><span className="wa-avatar-initials">{initials(personA.name)}</span></span><span className="wa-chat-copy"><b>My status</b><small>{myStatuses.length ? `${myStatuses.length} updates · ${dateLabel(myStatuses[0].createdAt)}` : 'Tap to add a status update'}</small></span></button><button className="wa-status-add-button" aria-label="Add status update" onClick={openStatusComposer}><Plus size={14}/></button></div><b className="wa-list-heading">Recent updates</b>{otherStatuses.length ? otherStatuses.map(status => { const person = statusPerson(status); return <button key={status.id} className="wa-status-row" onClick={() => openStatus(status.id)}><span className={`wa-avatar ${status.viewed ? 'status-viewed' : 'status-ring'}`} style={{background:person.avatarColor}}><span className="wa-avatar-initials">{initials(person.name)}</span></span><span className="wa-chat-copy"><b>{person.name}</b><small>{dateLabel(status.createdAt)} · {status.text}</small></span></button>; }) : <div className="wa-empty-state">No recent updates yet. Add a status to start the story.</div>}</div> : <div className="wa-call-list"><b className="wa-list-heading">Recent</b>{callHistory.length ? callHistory.map(call => <button key={call.id} className="wa-call-row" onClick={() => startCall(call.type)}><span className="wa-avatar" style={{background:isGroupChat ? '#e2eee7' : personB.avatarColor}}>{call.type === 'video' ? <Video size={15}/> : <Phone size={15}/>}</span><span className="wa-chat-copy"><b>{isGroupChat ? groupName : personB.name}</b><small>{call.outcome === 'missed' ? 'Missed voice call' : `${call.direction === 'outgoing' ? 'Outgoing' : 'Incoming'} ${call.type} call`} · {dateLabel(call.createdAt)}{call.outcome !== 'missed' ? ` · ${formatCallDuration(call.durationSeconds)}` : ''}</small></span>{call.type === 'video' ? <Video size={15}/> : <Phone size={15}/>}</button>) : <div className="wa-empty-state">Your simulated calls will appear here after a call ends.</div>}</div>}<div className="wa-bottom-nav"><button className={phoneHomeTab === 'Chats' ? 'active' : ''} onClick={() => {setPhoneHomeTab('Chats');setShowArchivedChats(false);}}><MessageCircle size={23}/><small>Chats</small>{chat.state.messages.filter(message => message.sender === 'B' && !message.isRead).length > 0 && <i className="wa-nav-badge">99+</i>}</button><button className={phoneHomeTab === 'Updates' ? 'active' : ''} onClick={() => setPhoneHomeTab('Updates')}><CircleDot size={23}/><small>Updates</small>{otherStatuses.some(status => !status.viewed) && <i className="wa-nav-dot"/>}</button><button className={phoneHomeTab === 'Communities' ? 'active' : ''} onClick={() => {setPhoneHomeTab('Communities');setShowArchivedChats(false);}}><Users size={23}/><small>Communities</small></button><button className={phoneHomeTab === 'Calls' ? 'active' : ''} onClick={() => setPhoneHomeTab('Calls')}><Phone size={23}/><small>Calls</small></button></div>{(phoneHomeTab === 'Chats' || phoneHomeTab === 'Communities') && <><button className="wa-ai-fab" aria-label="Open Meta AI assistant" title="Meta AI" onClick={() => {setPrompt('');setModal('ai');}}><Sparkles size={25}/></button><button className="wa-new-chat-fab" aria-label="Create new chat" title="New chat" onClick={addChatListEntry}><Plus size={28}/></button></>}</>: <><div className="chat-head"><button className="wa-back" aria-label="Back to chats" onClick={() => { setPlaying(false); setPhoneHomeTab('Chats'); setPhoneScreen('home'); }}><ArrowLeft size={18}/></button><div className="contact" style={{ background: phoneConversationIsGroup ? '#e2eee7' : personB.avatarColor }}>{phoneConversationIsGroup ? <Users size={14}/> : /^https?:|^data:|^blob:/.test(personB.avatar || '') && activePhoneChatId === 'current' ? <img src={personB.avatar} alt="" className="wa-contact-photo" /> : <span className="wa-contact-initials">{initials(phoneConversationName)}</span>}</div><div className="wa-contact-copy"><b>{phoneConversationName}</b><small>{typing && (playing || exporting) ? <i className="contact-typing">{phoneConversationIsGroup ? `${typingSenderName || personB.name} is typing...` : 'typing...'}</i> : phoneConversationIsGroup ? `${phoneConversationParticipantCount} participants` : 'online'}</small></div><div className="chat-head-actions"><button aria-label="Start video call simulation" onClick={() => startCall('video')}><Video size={15}/></button><button aria-label="Start voice call simulation" onClick={() => startCall('voice')}><Phone size={14}/></button><button type="button" aria-label="More chat options" className="chat-head-more"><MoreVertical size={16}/></button></div></div><div className="chat-body" ref={phoneMessagesRef}><div className="chat-date">TODAY</div>{phoneShownMessages.map(message => {
-                const imageSource = message.imageUrl ? (message.imageUrl.startsWith('users/') ? assetUrls[message.imageUrl] : message.imageUrl) : undefined;
-                const videoSource = message.videoUrl ? (message.videoUrl.startsWith('users/') ? assetUrls[message.videoUrl] : message.videoUrl) : undefined;
-                const audioSource = message.audioUrl ? (message.audioUrl.startsWith('users/') ? assetUrls[message.audioUrl] : message.audioUrl) : undefined;
+      }}><span className={'wa-avatar' + (item.statusRing === 'new' ? ' status-ring' : item.statusRing === 'viewed' ? ' status-viewed' : '')} style={{ background: item.groupName ? '#e2eee7' : item.person.avatarColor }}>{/^https?:|^data:|^blob:/.test(item.avatar || '') ? <img src={item.avatar} alt="" /> : item.groupName ? <Users size={22}/> : <span className="wa-avatar-initials">{initials(item.person.name)}</span>}</span><span className="wa-chat-copy"><b>{item.groupName || item.person.name}</b><small>{item.lastMessageSender === 'A' && <span className="wa-preview-ticks">{item.lastMessageRead ? <CheckCheck size={16}/> : <Check size={16}/>}</span>}{item.groupName ? item.participantCount + ' participants · ' : ''}{item.preview}</small></span><span className="wa-chat-meta"><small>{item.time}</small>{item.unreadCount > 0 && <i aria-label={`${item.unreadCount} unread messages`}>{item.unreadCount}</i>}</span></button>) : <div className="wa-empty-state">{showArchivedChats ? 'No archived chats yet.' : phoneHomeTab === 'Communities' ? 'Your communities and group conversations will appear here.' : 'No chats match this search.'}</div>}</div></>: phoneHomeTab === 'Updates' ? <div className="wa-status-list"><b className="wa-list-heading">Status</b><div className="wa-status-row-wrap"><button className="wa-status-row" onClick={() => myStatuses.length ? openStatus(myStatuses[0].id) : openStatusComposer()}><span className={`wa-avatar ${myStatuses.length && myStatuses[0].viewed ? 'status-viewed' : 'status-ring'}`} style={{background:personA.avatarColor}}><span className="wa-avatar-initials">{initials(personA.name)}</span></span><span className="wa-chat-copy"><b>My status</b><small>{myStatuses.length ? `${myStatuses.length} updates · ${dateLabel(myStatuses[0].createdAt)}` : 'Tap to add a status update'}</small></span></button><button className="wa-status-add-button" aria-label="Add status update" onClick={openStatusComposer}><Plus size={14}/></button></div><b className="wa-list-heading">Recent updates</b>{otherStatuses.length ? otherStatuses.map(status => { const person = statusPerson(status); return <button key={status.id} className="wa-status-row" onClick={() => openStatus(status.id)}><span className={`wa-avatar ${status.viewed ? 'status-viewed' : 'status-ring'}`} style={{background:person.avatarColor}}><span className="wa-avatar-initials">{initials(person.name)}</span></span><span className="wa-chat-copy"><b>{person.name}</b><small>{dateLabel(status.createdAt)} · {status.text}</small></span></button>; }) : <div className="wa-empty-state">No recent updates yet. Add a status to start the story.</div>}</div> : <div className="wa-call-list"><b className="wa-list-heading">Recent</b>{callHistory.length ? callHistory.map(call => <button key={call.id} className="wa-call-row" onClick={() => startCall(call.type)}><span className="wa-avatar" style={{background:isGroupChat ? '#e2eee7' : personB.avatarColor}}>{call.type === 'video' ? <Video size={15}/> : <Phone size={15}/>}</span><span className="wa-chat-copy"><b>{isGroupChat ? groupName : personB.name}</b><small>{call.outcome === 'missed' ? 'Missed voice call' : `${call.direction === 'outgoing' ? 'Outgoing' : 'Incoming'} ${call.type} call`} · {dateLabel(call.createdAt)}{call.outcome !== 'missed' ? ` · ${formatCallDuration(call.durationSeconds)}` : ''}</small></span>{call.type === 'video' ? <Video size={15}/> : <Phone size={15}/>}</button>) : <div className="wa-empty-state">Your simulated calls will appear here after a call ends.</div>}</div>}<div className="wa-bottom-nav"><button className={phoneHomeTab === 'Chats' ? 'active' : ''} onClick={() => {setPhoneHomeTab('Chats');setShowArchivedChats(false);}}><MessageCircle size={23}/><small>Chats</small>{chat.state.messages.filter(message => message.sender === 'B' && !message.isRead).length > 0 && <i className="wa-nav-badge">99+</i>}</button><button className={phoneHomeTab === 'Updates' ? 'active' : ''} onClick={() => setPhoneHomeTab('Updates')}><CircleDot size={23}/><small>Updates</small>{otherStatuses.some(status => !status.viewed) && <i className="wa-nav-dot"/>}</button><button className={phoneHomeTab === 'Communities' ? 'active' : ''} onClick={() => {setPhoneHomeTab('Communities');setShowArchivedChats(false);}}><Users size={23}/><small>Communities</small></button><button className={phoneHomeTab === 'Calls' ? 'active' : ''} onClick={() => setPhoneHomeTab('Calls')}><Phone size={23}/><small>Calls</small></button></div>{(phoneHomeTab === 'Chats' || phoneHomeTab === 'Communities') && <><button className="wa-ai-fab" aria-label="Open Meta AI assistant" title="Meta AI" onClick={() => {setPrompt('');setModal('ai');}}><Sparkles size={25}/></button><button className="wa-new-chat-fab" aria-label="Create new chat" title="New chat" onClick={addChatListEntry}><Plus size={28}/></button></>}</>: <><div className="chat-head"><button className="wa-back" aria-label="Back to chats" onClick={() => { stopAllVoiceNotePlayback(); setPlaying(false); setSimActive(false); setPhoneHomeTab('Chats'); setPhoneScreen('home'); }}><ArrowLeft size={18}/></button><div className="contact" style={{ background: phoneConversationIsGroup ? '#e2eee7' : personB.avatarColor }}>{phoneConversationIsGroup ? <Users size={14}/> : /^https?:|^data:|^blob:/.test(personB.avatar || '') && activePhoneChatId === 'current' ? <img src={personB.avatar} alt="" className="wa-contact-photo" /> : <span className="wa-contact-initials">{initials(phoneConversationName)}</span>}</div><div className="wa-contact-copy"><b>{phoneConversationName}</b><small>{effectiveIncomingTyping ? <i className="contact-typing">{phoneConversationIsGroup ? `${effectiveTypingSenderName || personB.name} is ${effectiveIncomingRecordingAudio ? 'recording audio...' : 'typing...'}` : (effectiveIncomingRecordingAudio ? 'recording audio...' : 'typing...')}</i> : phoneConversationIsGroup ? `${phoneConversationParticipantCount} participants` : 'online'}</small></div><div className="chat-head-actions"><button aria-label="Start video call simulation" onClick={() => startCall('video')}><Video size={15}/></button><button aria-label="Start voice call simulation" onClick={() => startCall('voice')}><Phone size={14}/></button><button type="button" aria-label="More chat options" className="chat-head-more"><MoreVertical size={16}/></button></div></div><div className="chat-body" ref={phoneMessagesRef}><div className="chat-date">TODAY</div>{phoneShownMessages.map(message => {
+                const imageSource = resolveMediaUrl(message.imageUrl);
+                const videoSource = resolveMediaUrl(message.videoUrl);
+                const videoThumbSource = resolveMediaUrl(message.videoThumbnailUrl);
+                const audioSource = resolveMediaUrl(message.audioUrl);
                 const senderPerson = activePhoneChatId !== 'current' && message.sender === 'B' ? { ...personB, name: phoneConversationName, avatar: initials(phoneConversationName), avatarColor: phoneConversationIsGroup ? '#e2eee7' : '#dce9e2' } : messagePerson(message);
                 const isMine = message.sender === 'A' && !message.senderId;
-                const reactionStage = reactionPlayback?.messageId === message.id ? reactionPlayback.stage : null;
-                const showStaticReaction = Boolean(message.reaction && !gifBusy && !webmBusy && (!playing || completedReactionIds.has(message.id)));
+                const reactionStage = activeSimFrame
+                  ? (activeSimFrame.reactionStages[message.id] ?? null)
+                  : (reactionPlayback?.messageId === message.id ? reactionPlayback.stage : null);
+                const showStaticReaction = Boolean(message.reaction && !activeSimFrame && !gifBusy && !webmBusy && !playing);
                 const hasMedia = Boolean(message.imageUrl || message.videoUrl);
-                return <div key={message.id} className={message.eventType === 'call' ? `wa-call-event ${isMine ? 'mine' : 'theirs'} ${(message.sender !== 'A' || Boolean(message.senderId)) && message.callOutcome === 'missed' ? 'missed' : ''}` : `chat-bubble ${isMine ? 'mine' : 'theirs'}${hasMedia ? ' has-media' : message.audioUrl ? ' has-audio' : ' text-only'}`}>
-                  {message.eventType === 'call' ? (() => { const incoming = message.sender !== 'A' || Boolean(message.senderId); const missed = incoming && message.callOutcome === 'missed'; const duration = Math.max(0, message.callDurationSeconds ?? 0); const videoCall = message.callType === 'video'; return <><span className="wa-call-event-icon">{missed ? <PhoneMissed size={17}/> : videoCall ? <Video size={17}/> : incoming ? <PhoneIncoming size={17}/> : <PhoneOutgoing size={17}/>}</span><span className="wa-call-event-copy"><b>{missed ? 'Missed voice call' : videoCall ? 'Video call' : 'Voice call'}</b><span>{missed ? 'Tap to call back' : `${duration} secs`}</span></span><small>{message.timestamp}</small></>; })() : <>{isGroupChat && !isMine && !message.audioUrl && <b className="chat-sender-name">{senderPerson.name}</b>}{!message.audioUrl && message.text && !message.imageUrl && <span className="chat-bubble-text">{message.text}</span>}</>}
-                  {message.imageUrl && (imageSource ? <button type="button" className="chat-image-open" aria-label={message.text.trim() ? 'Open image: ' + message.text : 'Open image'} onClick={() => setActiveImageViewer({ messageId: message.id, src: imageSource, alt: message.text.trim() || 'Shared photo' })}><img className="chat-image" crossOrigin="anonymous" src={imageSource} alt={message.text.trim() || 'Shared conversation media'} onLoad={scrollPhoneConversationToBottom}/></button> : <span className="image-loading">Loading image…</span>)}
+                const simAudioMatch = activeSimFrame?.activeAudio?.messageId === message.id ? activeSimFrame.activeAudio : null;
+                return <div key={message.id} className={message.eventType === 'call' ? `wa-call-event ${isMine ? 'mine' : 'theirs'} ${(message.sender !== 'A' || Boolean(message.senderId)) && message.callOutcome === 'missed' ? 'missed' : ''}` : `chat-bubble ${isMine ? 'mine' : 'theirs'}${hasMedia ? ' has-media' : message.audioUrl ? ' has-audio' : ' text-only'}${message.videoUrl ? ' has-video' : ''}`}>
+                  {message.eventType === 'call' ? (() => { const incoming = message.sender !== 'A' || Boolean(message.senderId); const missed = incoming && message.callOutcome === 'missed'; const duration = Math.max(0, message.callDurationSeconds ?? 0); const videoCall = message.callType === 'video'; return <><span className="wa-call-event-icon">{missed ? <PhoneMissed size={17}/> : videoCall ? <Video size={17}/> : incoming ? <PhoneIncoming size={17}/> : <PhoneOutgoing size={17}/>}</span><span className="wa-call-event-copy"><b>{missed ? 'Missed voice call' : videoCall ? 'Video call' : 'Voice call'}</b><span>{missed ? 'Tap to call back' : `${duration} secs`}</span></span><small>{message.timestamp}</small></>; })() : <>{isGroupChat && !isMine && !message.audioUrl && <b className="chat-sender-name">{senderPerson.name}</b>}{!message.audioUrl && !message.videoUrl && message.text && !message.imageUrl && <span className="chat-bubble-text">{message.text}</span>}</>}
+                  {message.imageUrl && (imageSource ? <button type="button" className="chat-image-open" aria-label={message.text.trim() ? 'Open image: ' + message.text : 'Open image'} onClick={() => setActiveImageViewer({ messageId: message.id, src: imageSource, alt: message.text.trim() || 'Shared photo' })}><img className="chat-image" crossOrigin={/^https?:\/\//i.test(imageSource) ? 'anonymous' : undefined} src={imageSource} alt={message.text.trim() || 'Shared conversation media'} onLoad={scrollPhoneConversationToBottom} onError={() => handleResolvedImageError(message.imageUrl)}/></button> : getMediaFailureReason(message.imageUrl) ? <span className="image-loading media-failed" title={getMediaFailureReason(message.imageUrl) ?? undefined}><span>Image unavailable</span>{message.imageUrl.startsWith('users/') && firebaseSession && <button type="button" className="media-retry-btn" onClick={() => retryMediaAsset(message.imageUrl)}>Retry</button>}</span> : <span className="image-loading">Loading image…</span>)}
                   {message.imageUrl && message.text.trim() && message.text.trim().toLowerCase() !== 'photo' && <span className="chat-bubble-text chat-image-caption">{message.text}</span>}
-                  {message.videoUrl && (videoSource ? <video className="chat-video" controls playsInline preload="metadata" crossOrigin="anonymous" src={videoSource} onLoadedMetadata={scrollPhoneConversationToBottom}/> : <span className="image-loading">Loading video…</span>)}
-                  {message.audioUrl && (audioSource ? <VoiceNoteBubble audioUrl={audioSource} duration={message.duration} sender={message.sender} person={senderPerson} timestamp={message.timestamp} isRead={message.isRead} played={message.audioPlayed} transcript={message.audioTranscript} waveform={message.audioWaveform} autoPlay={playing && activePhoneChatId === 'current' && phoneScreen === 'chat' && !sceneTransitionFor && chat.state.messages[visibleCount - 1]?.id === message.id} onAutoPlayError={() => notify('Browser blocked automatic audio. Tap the voice note to play it.')} onPlayed={() => { if (!message.audioPlayed) markPhoneVoiceNotePlayed(message.id); }}/> : <span className="image-loading">Loading voice note…</span>)}
+                  {message.videoUrl && (videoSource ? <VideoMessageBubble videoUrl={videoSource} thumbnailUrl={videoThumbSource} width={message.videoWidth} height={message.videoHeight} duration={message.duration} caption={message.text} sender={isMine ? 'A' : 'B'} timestamp={message.timestamp} isRead={message.isRead} onOpenViewer={() => setManualVideoViewer({ messageId: message.id, src: videoSource, poster: videoThumbSource, senderName: senderPerson.name, timestamp: message.timestamp, caption: message.text, duration: message.duration })} onMediaLoad={scrollPhoneConversationToBottom}/> : getMediaFailureReason(message.videoUrl) ? <span className="image-loading media-failed" title={getMediaFailureReason(message.videoUrl) ?? undefined}><span>Video unavailable</span>{message.videoUrl.startsWith('users/') && firebaseSession && <button type="button" className="media-retry-btn" onClick={() => retryMediaAsset(message.videoUrl)}>Retry</button>}</span> : <span className="image-loading">Loading video…</span>)}
+                  {message.audioUrl && (audioSource ? <VoiceNoteBubble audioUrl={audioSource} duration={message.duration} sender={isMine ? 'A' : 'B'} person={senderPerson} timestamp={message.timestamp} isRead={message.isRead} played={message.audioPlayed} transcript={message.audioTranscript} waveform={message.audioWaveform} simulationPlayback={activeSimFrame ? { active: Boolean(simAudioMatch), paused: !playing && !exporting, offsetSec: simAudioMatch?.offsetSec ?? 0, exporting } : undefined} onAutoPlayError={() => notify('Browser blocked automatic audio. Tap the voice note to play it.')} onPlayed={() => { if (!message.audioPlayed) markPhoneVoiceNotePlayed(message.id); }}/> : getMediaFailureReason(message.audioUrl) ? <span className="image-loading media-failed" title={getMediaFailureReason(message.audioUrl) ?? undefined}><span>Voice note unavailable</span>{message.audioUrl.startsWith('users/') && firebaseSession && <button type="button" className="media-retry-btn" onClick={() => retryMediaAsset(message.audioUrl)}>Retry</button>}</span> : <span className="image-loading">Loading voice note…</span>)}
                   {message.fileUrl && (() => {
-                    const fileSource = message.fileUrl.startsWith('users/') ? assetUrls[message.fileUrl] : message.fileUrl;
+                    const fileSource = resolveMediaUrl(message.fileUrl);
+                    const fileFailure = getMediaFailureReason(message.fileUrl);
                     return fileSource
                       ? <a className="chat-file" href={fileSource} target="_blank" rel="noreferrer"><FileText size={17}/><span>{message.fileName || 'PDF attachment'}</span><small>{message.fileSize ? formatFileSize(message.fileSize) : 'PDF'}</small></a>
-                      : <span className="image-loading">Loading PDF attachment…</span>;
+                      : fileFailure
+                        ? <span className="image-loading media-failed" title={fileFailure}><span>PDF unavailable</span>{message.fileUrl.startsWith('users/') && firebaseSession && <button type="button" className="media-retry-btn" onClick={() => retryMediaAsset(message.fileUrl)}>Retry</button>}</span>
+                        : <span className="image-loading">Loading PDF attachment…</span>;
                   })()}
-                  {!playing && message.eventType !== 'call' && !isMine && <button type="button" className="phone-message-react-trigger" aria-label={message.reaction ? 'Change message reaction' : 'React to message'} title={message.reaction ? 'Change reaction' : 'React to message'} onClick={() => setPhoneReactionTarget(current => current === message.id ? null : message.id)}><Smile size={13}/><span>{message.reaction ? 'Change' : 'React'}</span></button>}
-                  {!playing && phoneReactionTarget === message.id && message.eventType !== 'call' && !isMine && <div className="phone-message-reaction-menu" role="group" aria-label="Choose a reaction">
+                  {!playing && !exporting && message.eventType !== 'call' && !isMine && <button type="button" className="phone-message-react-trigger" aria-label={message.reaction ? 'Change message reaction' : 'React to message'} title={message.reaction ? 'Change reaction' : 'React to message'} onClick={() => setPhoneReactionTarget(current => current === message.id ? null : message.id)}><Smile size={13}/><span>{message.reaction ? 'Change' : 'React'}</span></button>}
+                  {!playing && !exporting && phoneReactionTarget === message.id && message.eventType !== 'call' && !isMine && <div className="phone-message-reaction-menu" role="group" aria-label="Choose a reaction">
                     {['❤️', '😂', '👍', '😮', '😢', '🙏'].map(emoji => <button type="button" key={emoji} aria-label={`React with ${emoji}`} aria-pressed={message.reaction === emoji} className={message.reaction === emoji ? 'selected' : ''} onClick={() => updatePhoneMessageReaction(message.id, message.reaction === emoji ? undefined : emoji)}>{emoji}</button>)}
                     {message.reaction && <button type="button" className="remove-reaction" aria-label="Remove reaction" onClick={() => updatePhoneMessageReaction(message.id)}>×</button>}
                   </div>}
                   <Suspense fallback={null}><LazyReactionPlayback reaction={message.reaction} stage={reactionStage} showStatic={showStaticReaction}/></Suspense>
-                  {message.eventType !== 'call' && <small>{!message.audioUrl && <><span className="wa-bubble-time-text">{message.duration ? message.duration + 's · ' : ''}{message.timestamp}</span>{message.sender === 'A' ? <span className={`wa-message-status ${message.isRead ? 'read' : 'sent'}`} aria-label={message.isRead ? 'Read' : 'Sent'}>{message.isRead ? <CheckCheck size={11} strokeWidth={2.4}/> : <Check size={11} strokeWidth={2.4}/>}</span> : null}</>}</small>}
+                  {message.eventType !== 'call' && !message.audioUrl && !message.videoUrl && <small><span className="wa-bubble-time-text">{message.duration ? message.duration + 's · ' : ''}{message.timestamp}</span>{isMine ? <span className={`wa-message-status ${message.isRead ? 'read' : 'sent'}`} aria-label={message.isRead ? 'Read' : 'Sent'}>{message.isRead ? <CheckCheck size={11} strokeWidth={2.4}/> : <Check size={11} strokeWidth={2.4}/>}</span> : null}</small>}
                 </div>;
-              })}{typing && (playing || exporting) && <div className="chat-bubble theirs typing-indicator" aria-label={isGroupChat ? `${typingSenderName || personB.name} is typing` : 'Contact is typing'}><i/><i/><i/></div>}{!phoneConversationMessages.length && <div className="phone-empty">This conversation is empty. Add messages in Story settings.</div>}</div><div className="chat-input"><div className="chat-composer-pill"><button className="composer-emoji" aria-label="Open emoji and sticker picker" title="Emoji and stickers" onClick={() => setEmojiMenuOpen(value => !value)}><Smile size={17}/></button><span className={outgoingDraft ? 'composer-typing' : 'wa-composer-placeholder'}>{outgoingDraft || 'Message'}{outgoingDraft && <i className="composer-caret"/>}</span><button aria-label="Open attachments" title="Open attachments" onClick={() => setAttachmentMenuOpen(value => !value)} disabled={uploadBusy}><Paperclip size={17}/></button><button aria-label="Open camera or image picker" title="Add a photo" onClick={() => { setAttachmentMenuOpen(false); imageInputRef.current?.click(); }} disabled={uploadBusy}><Camera size={18}/></button></div>{outgoingDraft ? <button className={sendPulse ? 'composer-send send-pulse' : 'composer-send'} aria-label="Send message" title="Send message"><Send size={15}/></button> : <Suspense fallback={<button className="composer-send" aria-label="Voice note" disabled><Mic size={15}/></button>}><LazyVoiceRecorderControl disabled={uploadBusy} onSend={sendPhoneVoiceNote}/></Suspense>}</div>{outgoingTyping && !callScreen && <Suspense fallback={null}><LazyWhatsAppKeyboard draft={outgoingDraft} sendPulse={sendPulse} /></Suspense>}{emojiMenuOpen && <div className="wa-emoji-menu" role="dialog" aria-label="Emoji and sticker picker">{['😀','😂','🥰','👍','❤️','🙏','🎉','🔥'].map(emoji => <button key={emoji} onClick={() => { setOutgoingDraft(value => value + emoji); setEmojiMenuOpen(false); }}>{emoji}</button>)}</div>}{attachmentMenuOpen && <div className="wa-attachment-menu" role="dialog" aria-label="Choose an attachment"><button onClick={() => { setAttachmentMenuOpen(false); imageInputRef.current?.click(); }}><ImagePlus size={17}/><span>Photos</span></button><button onClick={() => { setAttachmentMenuOpen(false); videoInputRef.current?.click(); }}><Video size={17}/><span>Videos</span></button><button onClick={() => { setAttachmentMenuOpen(false); chooseFileAttachment(); }}><FileText size={17}/><span>Document (PDF)</span></button></div>}</>}{callScreen && <div className="wa-call-overlay" role="dialog" aria-label={callScreen === 'video' ? 'Video call simulation' : 'Voice call simulation'}><div className="wa-call-encryption">End-to-end encrypted</div><div className="wa-call-hero"><div className="wa-call-avatar" style={{background:phoneConversationIsGroup ? '#e2eee7' : personB.avatarColor,color:phoneConversationIsGroup ? '#315441' : undefined}}>{phoneConversationIsGroup ? <Users size={34}/> : initials(phoneConversationName)}</div><b>{phoneConversationName}</b><span>{phoneConversationIsGroup ? phoneConversationParticipantCount + ' participants · ' : ''}{playbackCallMessageId ? (() => { const callMessage = chat.state.messages.find(message => message.id === playbackCallMessageId); const mode = callMessage?.callDisplayMode ?? 'calling'; return mode === 'duration' ? formatCallDuration(callElapsedSeconds) : callMessage?.sender !== 'A' || callMessage?.senderId ? 'Incoming call…' : mode === 'ringing' ? 'Ringing…' : 'Calling…'; })() : callScreen === 'video' ? 'Video calling…' : 'Calling…'}</span></div><div className="wa-call-actions"><button type="button" aria-label={callCameraEnabled ? 'Turn camera off' : 'Turn camera on'} className={callScreen === 'video' && callCameraEnabled ? 'active' : ''} onClick={() => setCallCameraEnabled(value => !value)}><Video size={20}/></button><button type="button" aria-label={callMuted ? 'Unmute microphone' : 'Mute microphone'} className={callMuted ? 'active' : ''} onClick={() => setCallMuted(value => !value)}><Mic size={20}/></button><button type="button" className="wa-call-end" aria-label="End call simulation" onClick={playbackCallMessageId ? () => { setCallScreen(null); setPlaybackCallMessageId(null); setVisibleCount(c=>c+1); } : endCall}><Phone size={20}/></button></div></div>}{activeStatus && activeStatusPerson && <div className="wa-status-viewer" role="dialog" aria-modal="true" aria-label="Status update" onMouseDown={event => { if (event.target === event.currentTarget) setActiveStatusId(null); }}><div className="wa-status-viewer-top"><span><b>{activeStatusPerson.name}</b><small>{dateLabel(activeStatus.createdAt)}</small></span><button aria-label="Close status viewer" onClick={() => setActiveStatusId(null)}><X size={18}/></button></div><div className="wa-status-viewer-card" style={{background:activeStatus.backgroundColor}}><p>{activeStatus.text}</p></div></div>}{activeImageViewer && <div className="wa-image-viewer" role="dialog" aria-modal="true" aria-label="Full-screen image" onMouseDown={event => { if (event.target === event.currentTarget) setActiveImageViewer(null); }}><button type="button" className="wa-image-viewer-close" aria-label="Close image" onClick={() => setActiveImageViewer(null)}><X size={20}/></button><img src={activeImageViewer.src} alt={activeImageViewer.alt} onClick={event => event.stopPropagation()}/></div>}</div></DeviceViewportFrame></div>
-            <div className="preview-controls"><button onClick={() => { setPlaying(false); setCallScreen(null); setPlaybackCallMessageId(null); setCallElapsedSeconds(0); setPhoneScreen('chat'); setVisibleCount(0); setReactionPlayback(null); setCompletedReactionIds(new Set()); setCompletedSceneTransitions([]); setCompletedImageViewerIds([]); setActiveImageViewer(null); setSceneTransitionFor(null); notify('Preview restarted'); }}><RotateCcw size={13}/> Restart</button><button className="play" onClick={() => { if (!playing) { unlockVoiceNoteAudio(); if (visibleCount >= chat.state.messages.length) { setVisibleCount(0); setReactionPlayback(null); setCompletedReactionIds(new Set()); setCompletedSceneTransitions([]); setCompletedImageViewerIds([]); setActiveImageViewer(null); setPhoneScreen('chat'); } else setPhoneScreen('chat'); setPhoneReactionTarget(null); setPlaying(true); } else setPlaying(false); }}>{playing ? <Pause size={13}/> : <Play size={13}/>} {playing ? 'Pause' : 'Preview'}</button><button onClick={() => setSpeed(current => current === 1 ? 1.5 : current === 1.5 ? 2 : 1)}>{speed}×</button><button onClick={() => { setPlaying(false); if (phoneScreen === 'chat') { setPhoneHomeTab('Chats'); setPhoneScreen('home'); } else setPhoneScreen('chat'); }}>{phoneScreen === 'chat' ? 'Chats' : 'Open chat'}</button></div>
+              })}{effectiveIncomingTyping && <div className="chat-bubble theirs typing-indicator" aria-label={isGroupChat ? `${effectiveTypingSenderName || personB.name} is typing` : 'Contact is typing'}><i/><i/><i/></div>}{!phoneConversationMessages.length && <div className="phone-empty">This conversation is empty. Add messages in Story settings.</div>}</div><div className="chat-input"><div className="chat-composer-pill"><button className="composer-emoji" aria-label="Open emoji and sticker picker" title="Emoji and stickers" onClick={() => setEmojiMenuOpen(value => !value)}><Smile size={17}/></button><div className="wa-composer-input-slot">{effectiveOutgoingDraft ? <span className="composer-typing"><span className="composer-typing-text">{effectiveOutgoingDraft}</span><i className="composer-caret" aria-hidden="true"/></span> : <span className="wa-composer-placeholder">Message</span>}</div><button aria-label="Open attachments" title="Open attachments" onClick={() => setAttachmentMenuOpen(value => !value)} disabled={uploadBusy}><Paperclip size={17}/></button><button aria-label="Open camera or image picker" title="Add a photo" onClick={() => { setAttachmentMenuOpen(false); imageInputRef.current?.click(); }} disabled={uploadBusy}><Camera size={18}/></button></div>{effectiveOutgoingDraft ? <button className={effectiveSendPulse ? 'composer-send send-pulse' : 'composer-send'} aria-label="Send message" title="Send message"><Send size={15}/></button> : <Suspense fallback={<button className="composer-send" aria-label="Voice note" disabled><Mic size={15}/></button>}><LazyVoiceRecorderControl disabled={uploadBusy} onSend={sendPhoneVoiceNote}/></Suspense>}</div>{effectiveOutgoingTyping && !effectiveCallScreen && <Suspense fallback={null}><LazyWhatsAppKeyboard draft={effectiveOutgoingDraft} sendPulse={effectiveSendPulse} /></Suspense>}{emojiMenuOpen && <div className="wa-emoji-menu" role="dialog" aria-label="Emoji and sticker picker">{['😀','😂','🥰','👍','❤️','🙏','🎉','🔥'].map(emoji => <button key={emoji} onClick={() => { setOutgoingDraft(value => value + emoji); setEmojiMenuOpen(false); }}>{emoji}</button>)}</div>}{attachmentMenuOpen && <div className="wa-attachment-menu" role="dialog" aria-label="Choose an attachment"><button onClick={() => { setAttachmentMenuOpen(false); imageInputRef.current?.click(); }}><ImagePlus size={17}/><span>Photos</span></button><button onClick={() => { setAttachmentMenuOpen(false); videoInputRef.current?.click(); }}><Video size={17}/><span>Videos</span></button><button onClick={() => { setAttachmentMenuOpen(false); chooseFileAttachment(); }}><FileText size={17}/><span>Document (PDF)</span></button></div>}</>}{effectiveCallScreen && <div className="wa-call-overlay" role="dialog" aria-label={effectiveCallScreen === 'video' ? 'Video call simulation' : 'Voice call simulation'}><div className="wa-call-encryption">End-to-end encrypted</div><div className="wa-call-hero"><div className="wa-call-avatar" style={{background:phoneConversationIsGroup ? '#e2eee7' : personB.avatarColor,color:phoneConversationIsGroup ? '#315441' : undefined}}>{phoneConversationIsGroup ? <Users size={34}/> : initials(phoneConversationName)}</div><b>{phoneConversationName}</b><span>{phoneConversationIsGroup ? phoneConversationParticipantCount + ' participants · ' : ''}{effectiveCallMessageId ? (() => { const callMessage = chat.state.messages.find(message => message.id === effectiveCallMessageId); const mode = callMessage?.callDisplayMode ?? 'calling'; return mode === 'duration' ? formatCallDuration(effectiveCallElapsedSeconds) : callMessage?.sender !== 'A' || callMessage?.senderId ? 'Incoming call…' : mode === 'ringing' ? 'Ringing…' : 'Calling…'; })() : effectiveCallScreen === 'video' ? 'Video calling…' : 'Calling…'}</span></div><div className="wa-call-actions"><button type="button" aria-label={callCameraEnabled ? 'Turn camera off' : 'Turn camera on'} className={effectiveCallScreen === 'video' && callCameraEnabled ? 'active' : ''} onClick={() => setCallCameraEnabled(value => !value)}><Video size={20}/></button><button type="button" aria-label={callMuted ? 'Unmute microphone' : 'Mute microphone'} className={callMuted ? 'active' : ''} onClick={() => setCallMuted(value => !value)}><Mic size={20}/></button><button type="button" className="wa-call-end" aria-label="End call simulation" onClick={effectiveCallMessageId ? () => { stopAllVoiceNotePlayback(); setPlaying(false); setSimActive(false); setCallScreen(null); setPlaybackCallMessageId(null); setVisibleCount(c=>c+1); } : endCall}><Phone size={20}/></button></div></div>}{activeStatus && activeStatusPerson && <div className="wa-status-viewer" role="dialog" aria-modal="true" aria-label="Status update" onMouseDown={event => { if (event.target === event.currentTarget) setActiveStatusId(null); }}><div className="wa-status-viewer-top"><span><b>{activeStatusPerson.name}</b><small>{dateLabel(activeStatus.createdAt)}</small></span><button aria-label="Close status viewer" onClick={() => setActiveStatusId(null)}><X size={18}/></button></div><div className="wa-status-viewer-card" style={{background:activeStatus.backgroundColor}}><p>{activeStatus.text}</p></div></div>}{effectiveImageViewer && <div className="wa-image-viewer" role="dialog" aria-modal="true" aria-label="Full-screen image" onMouseDown={event => { if (event.target === event.currentTarget) { if (activeSimFrame) { setPlaying(false); setSimActive(false); } setActiveImageViewer(null); } }}><button type="button" className="wa-image-viewer-close" aria-label="Close image" onClick={() => { if (activeSimFrame) { setPlaying(false); setSimActive(false); } setActiveImageViewer(null); }}><X size={20}/></button><img src={effectiveImageViewer.src} alt={effectiveImageViewer.alt} onClick={event => event.stopPropagation()}/></div>}{effectiveVideoViewer && <Suspense fallback={null}><LazyWhatsAppVideoViewer src={effectiveVideoViewer.src} poster={effectiveVideoViewer.poster} senderName={effectiveVideoViewer.senderName} timestamp={effectiveVideoViewer.timestamp} caption={effectiveVideoViewer.caption} duration={effectiveVideoViewer.duration} simulationTimeSec={effectiveVideoViewer.simulationTimeSec} simulationPaused={simActive && !playing && !exporting} exporting={exporting} onClose={() => { if (activeSimFrame) { stopAllVoiceNotePlayback(); setPlaying(false); setSimActive(false); } setManualVideoViewer(null); }}/></Suspense>}</div></DeviceViewportFrame></div>
+            <div className="preview-controls"><button onClick={() => { stopAllVoiceNotePlayback(); setPlaying(false); setSimActive(true); simTimeMsRef.current = 0; setSimTimeMs(0); setCallScreen(null); setPlaybackCallMessageId(null); setCallElapsedSeconds(0); setPhoneScreen('chat'); setVisibleCount(0); setReactionPlayback(null); setCompletedReactionIds(new Set()); setCompletedSceneTransitions([]); setCompletedImageViewerIds([]); setActiveImageViewer(null); setManualVideoViewer(null); setSceneTransitionFor(null); notify('Preview restarted'); }}><RotateCcw size={13}/> Restart</button><button className="play" onClick={() => { if (!playing) { unlockVoiceNoteAudio(); setManualVideoViewer(null); setActiveImageViewer(null); setPhoneReactionTarget(null); setPhoneScreen('chat'); if (!simActive || simTimeMsRef.current >= timelineDurationMs) { simTimeMsRef.current = 0; setSimTimeMs(0); } setSimActive(true); setPlaying(true); } else { stopAllVoiceNotePlayback(); setPlaying(false); } }}>{playing ? <Pause size={13}/> : <Play size={13}/>} {playing ? 'Pause' : 'Preview'}</button><button onClick={() => setSpeed(current => current === 1 ? 1.5 : current === 1.5 ? 2 : 1)}>{speed}×</button><button onClick={() => { stopAllVoiceNotePlayback(); setPlaying(false); setSimActive(false); if (effectivePhoneScreen === 'chat') { setPhoneHomeTab('Chats'); setPhoneScreen('home'); } else setPhoneScreen('chat'); }}>{effectivePhoneScreen === 'chat' ? 'Chats' : 'Open chat'}</button></div>
+            {timelineDurationMs > 0 && <div className="preview-scrubber-row"><span className="preview-scrubber-time">{formatMediaDuration((simActive ? simTimeMs : timelineDurationMs) / 1000)}</span><input type="range" className="preview-scrubber" aria-label="Simulation timeline scrubber" min={0} max={timelineDurationMs} step={50} value={simActive ? Math.min(timelineDurationMs, Math.round(simTimeMs)) : timelineDurationMs} onChange={event => { stopAllVoiceNotePlayback(); setPlaying(false); setManualVideoViewer(null); setActiveImageViewer(null); const nextMs = Number(event.target.value); setSimActive(true); simTimeMsRef.current = nextMs; setSimTimeMs(nextMs); }}/><span className="preview-scrubber-time">{formatMediaDuration(timelineDurationMs / 1000)}</span></div>}
           </section>
           <section className="panel right-panel" hidden={editorTab === 'messages'}><div className="panel-head"><div><b>{editorTab === 'people' ? 'People' : editorTab === 'chat-list' ? 'Chat list' : editorTab === 'media' ? 'Media & style' : 'Export settings'}</b><small>{editorTab === 'people' ? 'Manage participants and conversation behaviour' : editorTab === 'chat-list' ? 'Configure the WhatsApp home screen' : editorTab === 'media' ? 'Manage attachments and visual appearance' : 'Choose your export format and canvas'}</small></div><div className="editor-tab-header-actions"><Settings2 size={16}/><button type="button" className="editor-tab-close" aria-label="Close editor tab" onClick={() => setMobileEditorTabOpen(false)}><X size={18}/></button></div></div><div className="panel-content">
             {editorTab === 'people' && <Suspense fallback={<div className="editor-tab-section people-settings" aria-label="Loading people settings"/>}>
@@ -3102,9 +3303,10 @@ export default function App() {
               <p>Keep the video playing behind the chat. The conversation stays inside its protected area while the side rail and caption reveal more of the footage.</p>
               <div className="background-video-actions">
                 <button className="btn" onClick={() => backgroundVideoInputRef.current?.click()} disabled={uploadBusy}><Video size={14}/>{uploadBusy ? 'Uploading…' : backgroundVideoKey ? 'Replace video' : 'Choose video'}</button>
-                {backgroundVideoKey && <button className="btn" onClick={() => chat.updateConfig({ backgroundVideo: undefined, isBackgroundVideoActive: false })}>Remove</button>}
+                {backgroundVideoKey && <button className="btn" onClick={() => { setBackgroundVideoError(null); chat.updateConfig({ backgroundVideo: undefined, isBackgroundVideoActive: false }); }}>Remove</button>}
               </div>
-              {backgroundVideoLoading && <small className="background-video-loading" role="status">{firebaseSession ? 'Preparing your private background video…' : 'Sign in with the account that owns this private video to load it.'}</small>}
+              {backgroundVideoLoading && <small className="background-video-loading" role="status">{isLocalMediaKey(backgroundVideoKey) ? 'Restoring your local background video…' : firebaseSession ? 'Preparing your private background video…' : 'Sign in with the account that owns this private video to load it.'}</small>}
+              {backgroundVideoError && <small className="background-video-error" role="alert">{backgroundVideoError}</small>}
               {backgroundVideoKey && <label className="background-video-toggle"><input aria-label="Enable background video" type="checkbox" checked={chat.state.config.isBackgroundVideoActive !== false} onChange={event => chat.updateConfig({ isBackgroundVideoActive: event.target.checked })}/> Play video behind the conversation</label>}
               <div className="field"><label htmlFor="background-video-username">VIDEO CREATOR / HANDLE</label><input id="background-video-username" maxLength={40} value={chat.state.config.backgroundVideoUsername ?? ''} onChange={event => chat.updateConfig({ backgroundVideoUsername: event.target.value })} placeholder={personB.name.toLowerCase().replace(/\\s+/g, '')}/></div>
               <div className="field"><label htmlFor="background-video-caption">VIDEO CAPTION</label><textarea id="background-video-caption" rows={2} maxLength={160} value={chat.state.config.backgroundVideoCaption ?? ''} onChange={event => chat.updateConfig({ backgroundVideoCaption: event.target.value })} placeholder="Use the latest conversation message when empty"/></div>
@@ -3123,9 +3325,10 @@ export default function App() {
     <input ref={importRef} type="file" accept="application/json,.json" hidden onChange={event => importProject(event.target.files?.[0])}/>
     <input ref={imageInputRef} type="file" aria-label="Attach image to conversation" accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml,.svg" hidden onChange={event => { void uploadSelectedImage(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
      <input ref={messageImageInputRef} type="file" aria-label="Replace selected message image" accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml,.svg" hidden onChange={event => { void replaceSelectedImage(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
-    <input ref={videoInputRef} type="file" aria-label="Attach video to selected message" accept="video/mp4,video/webm,video/quicktime" hidden onChange={event => { void uploadSelectedVideo(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
-    <input ref={backgroundVideoInputRef} type="file" aria-label="Choose background video" accept="video/mp4,video/webm,video/quicktime" hidden onChange={event => { void uploadSelectedBackgroundVideo(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
-    <input ref={audioInputRef} type="file" accept="audio/webm,audio/ogg,audio/mp4,audio/mpeg,audio/wav,audio/aac" hidden onChange={event => { void uploadSelectedAudio(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
+    <input ref={videoInputRef} type="file" aria-label="Attach video to selected message" accept="video/mp4,video/webm,video/ogg,video/quicktime,.mp4,.webm,.ogv,.ogg,.mov" hidden onChange={event => { void uploadSelectedVideo(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
+    <input ref={videoThumbInputRef} type="file" aria-label="Choose custom video thumbnail" accept="image/jpeg,image/png,image/webp" hidden onChange={event => { void replaceSelectedVideoThumbnail(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
+    <input ref={backgroundVideoInputRef} type="file" aria-label="Choose background video" accept="video/mp4,video/webm,video/ogg,video/quicktime,.mp4,.webm,.ogv,.ogg,.mov" hidden onChange={event => { void uploadSelectedBackgroundVideo(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
+    <input ref={audioInputRef} type="file" accept="audio/mpeg,audio/mp3,audio/wav,audio/mp4,audio/x-m4a,audio/aac,audio/ogg,audio/webm,.mp3,.wav,.m4a,.aac,.ogg,.webm" hidden onChange={event => { void uploadSelectedAudio(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
     <input ref={fileInputRef} type="file" accept="application/pdf,.pdf" hidden onChange={event => { void uploadSelectedFile(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
     {modal && createPortal(<div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setModal(null); }}><div className="modal" role="dialog" aria-modal="true" aria-labelledby={modal === 'create' ? 'create-dialog-title' : modal === 'status' ? 'status-dialog-title' : 'ai-dialog-title'}><button className="modal-close" aria-label="Close dialog" onClick={() => setModal(null)}><X size={17}/></button>{modal === 'create' ? <><div className="eyebrow">New project</div><h2 id="create-dialog-title">How do you want to begin?</h2><p>Choose a starting point. You can change every detail later.</p><div className="choice-grid">{([['blank','✳','Start from scratch','A clean canvas for your idea.'],['gmail','✉','Gmail simulation','Create a realistic Material 3 mobile Gmail experience.'],['browser','🌐','Google Search simulation','Create an interactive Chrome browsing experience.'],['ai','✧','Generate with AI','Describe a scene and get a first draft.'],['template','▦','Choose a template','Use a story structure that works.'],['import','⇧','Import a project','Continue from a saved JSON file.']] as const).map(([value, icon, heading, description]) => <button key={value} className={`choice ${choice === value ? 'active' : ''}`} onClick={() => setChoice(value)}><span>{icon}</span><b>{heading}</b><small>{description}</small></button>)}</div>{choice === 'template' && <div className="field" style={{ marginTop: 15 }}><label htmlFor="starter-template">STARTER TEMPLATE</label><select id="starter-template" value={templateKey} onChange={event => setTemplateKey(event.target.value)}>{Object.keys(TEMPLATES).map(name => <option key={name} value={name}>{name}</option>)}</select><small style={{ display: 'block', marginTop: 6, color: 'var(--muted)' }}>Your own editable copy will be created with fresh message IDs.</small></div>}<div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" onClick={startCreate}>Continue <ArrowUp size={14}/></button></div></> : modal === 'status' ? <><div className="eyebrow">WhatsApp status</div><h2 id="status-dialog-title">Create a status update</h2><p>Write a short update and choose which participant shares it.</p><div className="field"><label htmlFor="status-sender">STATUS PARTICIPANT</label><select id="status-sender" aria-label="Status participant" value={statusSender} onChange={event => setStatusSender(event.target.value)}><option value="A">{personA.name}</option><option value="B">{personB.name}</option>{groupMembers.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></div><div className="field"><label htmlFor="status-text">STATUS TEXT</label><textarea id="status-text" rows={4} maxLength={500} value={statusDraft} onChange={event => setStatusDraft(event.target.value)} placeholder="Share a moment, thought or update…"/></div><div className="status-color-picker"><span>BACKGROUND</span>{['#075e54','#4f46e5','#b45309','#7c2d12','#1f2937'].map(color => <button key={color} type="button" aria-label={'Status background ' + color} aria-pressed={statusColor === color} style={{background:color}} onClick={() => setStatusColor(color)}/>)}</div><div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" disabled={!statusDraft.trim()} onClick={saveStatus}>Save status <Check size={14}/></button></div></> : <><div className="eyebrow">AI story assistant</div><h2 id="ai-dialog-title">What's the conversation about?</h2><p>Describe the scene, the people involved, and the feeling you want to create.</p><div className="field"><label htmlFor="ai-prompt">YOUR IDEA</label><textarea id="ai-prompt" rows={5} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Two friends discover that one of them has been accepted into their dream university..."/></div><div className="hint">{firebaseSession ? 'AI generation runs on the secure server. Your prompt is validated before a draft enters the editor.' : 'Sign in to use AI generation. Your Gemini API key stays on the server and is never sent to the browser.'}</div><div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" disabled={aiBusy || prompt.trim().length < 10} onClick={() => void generateAiDraft()}>{aiBusy ? 'Generating…' : 'Generate draft'} <Sparkles size={14}/></button></div></>}</div></div>, document.body)}
     {authOpen && createPortal(<div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setAuthOpen(false); }}><div className="modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-dialog-title"><button className="modal-close" aria-label="Close dialog" onClick={() => setAuthOpen(false)}><X size={17}/></button><div className="eyebrow">YOUR CREATIVE WORKSPACE</div><h2 id="auth-dialog-title">{authMode === 'signin' ? 'Welcome back.' : 'Create your studio account.'}</h2><p>Sign in to sync your projects securely with Firebase.</p><form onSubmit={event => { event.preventDefault(); void submitAuth(); }}><div className="field"><label htmlFor="auth-email">EMAIL ADDRESS</label><input id="auth-email" type="email" required autoComplete="email" value={authEmail} onChange={event => setAuthEmail(event.target.value)} placeholder="you@example.com"/></div><div className="field"><label htmlFor="auth-password">PASSWORD</label><input id="auth-password" type="password" required minLength={6} autoComplete={authMode === 'signin' ? 'current-password' : 'new-password'} value={authPassword} onChange={event => setAuthPassword(event.target.value)} placeholder="At least 6 characters"/></div>{authError && <div className="auth-error">{authError}</div>}<div className="modal-actions"><button type="button" className="btn" onClick={() => setAuthOpen(false)}>Cancel</button><button type="submit" className="btn primary" disabled={authBusy}>{authBusy ? 'Please wait…' : authMode === 'signin' ? 'Sign in' : 'Create account'}</button></div></form><button className="auth-switch" onClick={() => { setAuthMode(current => current === 'signin' ? 'signup' : 'signin'); setAuthError(''); }}>{authMode === 'signin' ? 'New here? Create an account' : 'Already registered? Sign in'}</button></div></div>, document.body)}

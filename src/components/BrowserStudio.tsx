@@ -17,6 +17,7 @@ import { reconcileProjectLibrary, touchProjectRevision } from '../lib/projectLif
 import { getCachedFirebaseSession, restoreFirebaseSession, type FirebaseSession } from '../services/firebaseRest';
 import { listCloudBrowserProjects, saveCloudBrowserProject } from '../services/browserFirebase';
 import { getR2DownloadUrl, reconcileR2ProjectAssets, uploadImageToR2 } from '../services/r2Service';
+import { resolveMediaBatch } from '../lib/mediaSync';
 import { DEFAULT_BROWSER_EXPORT_PROJECT_SETTINGS, mergeExportProjectSettings } from '../lib/exportProjectDefaults';
 import type { ExportProjectSettingsPatch } from '../lib/exportProjectDefaults';
 import { migrateLocalExportAdvertToCloud, resolveExportAdvertFile, storeExportAdvertFile } from '../lib/exportAssetService';
@@ -904,7 +905,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     if (!file.type.startsWith('image/')) throw new Error('Choose an image file.');
     if (firebaseSession) {
       const objectKey = await uploadImageToR2(file, firebaseSession);
-      const previewUrl = await getR2DownloadUrl(objectKey, firebaseSession);
+      const previewUrl = await getR2DownloadUrl(objectKey, firebaseSession).catch(() => URL.createObjectURL(file));
       setAssetUrls(current => ({ ...current, [objectKey]: previewUrl }));
       return objectKey;
     }
@@ -916,18 +917,30 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       reader.readAsDataURL(file);
     });
   };
+  const failedBrowserAssetKeysRef = useRef(new Set<string>());
+  useEffect(() => {
+    failedBrowserAssetKeysRef.current.clear();
+  }, [firebaseSession?.uid]);
   useEffect(() => {
     if (!firebaseSession || !cloudReady || !projects.length) return;
     const ownerPrefix = 'users/' + firebaseSession.uid + '/';
     const keys: string[] = [];
     projects.forEach(item => collectPrivateAssetKeys(item, ownerPrefix).forEach(key => keys.push(key)));
     const uniqueKeys: string[] = Array.from(new Set<string>(keys));
-    const missing: string[] = uniqueKeys.filter((key: string) => !assetUrls[key]);
+    const missing: string[] = uniqueKeys.filter((key: string) => !assetUrls[key] && !failedBrowserAssetKeysRef.current.has(key));
     if (!missing.length) return;
     let cancelled = false;
-    Promise.all(missing.map(async key => [key, await getR2DownloadUrl(key, firebaseSession)] as const))
-      .then(entries => { if (!cancelled) setAssetUrls(current => ({ ...current, ...Object.fromEntries(entries) })); })
-      .catch(error => { if (!cancelled) setToast(error instanceof Error ? error.message : 'Could not load an uploaded image.'); });
+    void resolveMediaBatch(missing, key => getR2DownloadUrl(key, firebaseSession)).then(({ resolved, failed }) => {
+      if (cancelled) return;
+      if (Object.keys(resolved).length) {
+        setAssetUrls(current => ({ ...current, ...resolved }));
+      }
+      const failedKeys = Object.keys(failed);
+      if (failedKeys.length) {
+        failedKeys.forEach(key => failedBrowserAssetKeysRef.current.add(key));
+        setToast(failed[failedKeys[0]] ?? 'Could not load an uploaded image.');
+      }
+    });
     return () => { cancelled = true; };
   }, [projects, firebaseSession, cloudReady, assetUrls]);
 

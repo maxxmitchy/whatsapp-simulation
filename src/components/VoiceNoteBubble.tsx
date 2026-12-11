@@ -1,341 +1,574 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, CheckCheck, Mic, Pause, Play } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, CheckCheck, Mic } from 'lucide-react';
 import type { Person } from '../types';
+import { createFallbackWaveform } from '../lib/audioWaveform';
 
-type VoiceNoteBubbleProps = {
+const SPEEDS = [1, 1.5, 2] as const;
+const MAX_CACHED_AUDIO_BUFFERS = 24;
+
+let sharedAudioContext: AudioContext | null = null;
+const decodedAudioCache = new Map<string, Promise<AudioBuffer>>();
+const activeStopCallbacks = new Set<() => void>();
+
+function getAudioContextConstructor(): typeof AudioContext | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+}
+
+function getSharedAudioContext(): AudioContext | null {
+  const Ctor = getAudioContextConstructor();
+  if (!Ctor) return null;
+  if (!sharedAudioContext || sharedAudioContext.state === 'closed') {
+    sharedAudioContext = new Ctor();
+  }
+  return sharedAudioContext;
+}
+
+/**
+ * Unlock Web Audio synchronously inside a user gesture (for example clicking Preview)
+ * so timeline voice notes can start accurately when their bubble becomes visible.
+ */
+export function unlockVoiceNoteAudio(): void {
+  const ctx = getSharedAudioContext();
+  if (!ctx || ctx.state === 'running') return;
+  void ctx.resume().catch(() => undefined);
+}
+
+/**
+ * Stop every currently playing voice note immediately (used on pause, seek, reset, or project switch).
+ */
+export function stopAllVoiceNotePlayback(): void {
+  activeStopCallbacks.forEach(stop => {
+    try {
+      stop();
+    } catch {
+      // Ignore individual cleanup failures.
+    }
+  });
+}
+
+function loadDecodedAudio(url: string): Promise<AudioBuffer> {
+  const existing = decodedAudioCache.get(url);
+  if (existing) return existing;
+
+  const ctx = getSharedAudioContext();
+  if (!ctx) return Promise.reject(new Error('Web Audio is unavailable.'));
+
+  if (decodedAudioCache.size >= MAX_CACHED_AUDIO_BUFFERS) {
+    const oldestKey = decodedAudioCache.keys().next().value;
+    if (oldestKey) decodedAudioCache.delete(oldestKey);
+  }
+
+  const pending = fetch(url)
+    .then(response => {
+      if (!response.ok) throw new Error('Audio fetch failed.');
+      return response.arrayBuffer();
+    })
+    .then(bytes => ctx.decodeAudioData(bytes.slice(0)))
+    .catch(error => {
+      decodedAudioCache.delete(url);
+      throw error;
+    });
+  decodedAudioCache.set(url, pending);
+  return pending;
+}
+
+export interface VoiceNoteSimulationPlayback {
+  /** Whether the simulation timeline is currently playing this voice note. */
+  active: boolean;
+  /** Whether the overall simulation is paused. */
+  paused: boolean;
+  /** Seconds elapsed since this voice note's audioStartMs (= visibleAtMs). */
+  offsetSec: number;
+  /** True during offline export capture (renders visual progress without audible output). */
+  exporting?: boolean;
+}
+
+export interface VoiceNoteBubbleProps {
   audioUrl: string;
   duration?: number;
   sender: 'A' | 'B';
   person: Person;
   timestamp: string;
-  isRead?: boolean;
+  isRead: boolean;
   played?: boolean;
   transcript?: string;
   waveform?: number[];
-  onPlayed?: () => void;
+  /** Legacy prop kept for backward compatibility when simulationPlayback is omitted. */
   autoPlay?: boolean;
+  /** Authoritative timeline playback state from the simulation clock. */
+  simulationPlayback?: VoiceNoteSimulationPlayback;
   onAutoPlayError?: () => void;
-};
-
-let activeVoiceNoteAudio: HTMLAudioElement | null = null;
-let activeBufferedVoiceSource: AudioBufferSourceNode | null = null;
-let sharedAudioContext: AudioContext | null = null;
-const decodedAudioCache = new Map<string, AudioBuffer>();
-
-function getVoiceNoteAudioContext(): AudioContext | null {
-  if (typeof window === 'undefined') return null;
-  const AudioContextConstructor = window.AudioContext;
-  if (!AudioContextConstructor) return null;
-  if (!sharedAudioContext || sharedAudioContext.state === 'closed') {
-    sharedAudioContext = new AudioContextConstructor();
-  }
-  return sharedAudioContext;
+  onPlayed?: () => void;
 }
 
-/** Resume the Web Audio engine synchronously inside the user's Preview click. */
-export function unlockVoiceNoteAudio(): void {
-  try {
-    const context = getVoiceNoteAudioContext();
-    if (context && context.state !== 'running') void context.resume().catch(() => undefined);
-  } catch {
-    // The component will fall back to native media playback if Web Audio is unavailable.
-  }
-}
+const initials = (name: string) =>
+  name.trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() ?? '').join('') || '?';
 
-const formatTime = (seconds: number) => {
-  const safe = Math.max(0, Math.floor(seconds || 0));
+const formatDuration = (seconds: number) => {
+  const safe = Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds) : 0;
   return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, '0')}`;
 };
 
-export default function VoiceNoteBubble({
-  audioUrl, duration = 0, sender, person, timestamp, isRead = false, played = false,
-  transcript, waveform, onPlayed, autoPlay = false, onAutoPlayError,
+function PlayTriangleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="wa-voice-play-icon">
+      <path d="M7.5 5.25c0-1.08 1.18-1.74 2.1-1.18l10.2 6.2c.88.53.88 1.83 0 2.36l-10.2 6.2c-.92.56-2.1-.1-2.1-1.18V5.25Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+function PauseBarsIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="wa-voice-pause-icon">
+      <rect x="6.5" y="4.5" width="4" height="15" rx="1.4" fill="currentColor" />
+      <rect x="13.5" y="4.5" width="4" height="15" rx="1.4" fill="currentColor" />
+    </svg>
+  );
+}
+
+const VoiceNoteBubble = React.memo(function VoiceNoteBubble({
+  audioUrl,
+  duration,
+  sender,
+  person,
+  timestamp,
+  isRead,
+  played,
+  transcript,
+  waveform,
+  autoPlay,
+  simulationPlayback,
+  onAutoPlayError,
+  onPlayed,
 }: VoiceNoteBubbleProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
-  const autoSourceRef = useRef<AudioBufferSourceNode | null>(null);
-  const autoBufferRef = useRef<AudioBuffer | null>(null);
-  const autoOffsetRef = useRef(0);
-  const autoStartedAtRef = useRef(0);
-  const animationFrameRef = useRef<number | null>(null);
+  const webAudioSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const webAudioRafRef = useRef<number | null>(null);
+  const webAudioStartRef = useRef<{ startedAtCtx: number; offset: number; rate: number; duration: number } | null>(null);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
-  const [actualDuration, setActualDuration] = useState(duration);
+  const [measuredDuration, setMeasuredDuration] = useState(duration ?? 0);
+  const [speedIndex, setSpeedIndex] = useState(0);
   const [showTranscript, setShowTranscript] = useState(false);
-  const [speed, setSpeed] = useState<1 | 1.5 | 2>(1);
-  const isMine = sender === 'A';
-  const bars = useMemo(() => waveform?.length
-    ? waveform
-    : Array.from({ length: forty }, (_, index) => 5 + Math.round((Math.abs(Math.sin((index + 3) * 12.9898) * Math.cos(index * 4.17)) * 22))),
-  [waveform]);
 
-  const stopBufferedPlayback = (preservePosition = true) => {
-    const context = sharedAudioContext;
-    const source = autoSourceRef.current;
-    if (source && context) {
-      if (preservePosition && autoBufferRef.current) {
-        autoOffsetRef.current = Math.min(
-          autoBufferRef.current.duration,
-          autoOffsetRef.current + Math.max(0, context.currentTime - autoStartedAtRef.current) * source.playbackRate.value,
-        );
-      }
-      autoSourceRef.current = null;
-      if (activeBufferedVoiceSource === source) activeBufferedVoiceSource = null;
-      source.onended = null;
-      try { source.stop(); } catch { /* already stopped */ }
-      source.disconnect();
+  const onAutoPlayErrorRef = useRef(onAutoPlayError);
+  const onPlayedRef = useRef(onPlayed);
+  onAutoPlayErrorRef.current = onAutoPlayError;
+  onPlayedRef.current = onPlayed;
+
+  const speed = SPEEDS[speedIndex];
+  const bars = useMemo(
+    () => (waveform?.length ? waveform : createFallbackWaveform(40, audioUrl.length + (duration ?? 3))),
+    [waveform, audioUrl, duration],
+  );
+  const totalDuration = measuredDuration || duration || 0;
+  const mine = sender === 'A';
+  const isExportMode = Boolean(simulationPlayback?.exporting);
+
+  const stopWebAudio = useCallback(() => {
+    if (webAudioRafRef.current !== null) {
+      window.cancelAnimationFrame(webAudioRafRef.current);
+      webAudioRafRef.current = null;
     }
-    if (animationFrameRef.current !== null) cancelAnimationFrame(animationFrameRef.current);
-    animationFrameRef.current = null;
-    if (!preservePosition) {
-      autoOffsetRef.current = 0;
+    const source = webAudioSourceRef.current;
+    if (source) {
+      source.onended = null;
+      try { source.stop(); } catch { /* Already stopped. */ }
+      try { source.disconnect(); } catch { /* Already disconnected. */ }
+      webAudioSourceRef.current = null;
+    }
+    webAudioStartRef.current = null;
+  }, []);
+
+  const stopPlayback = useCallback((resetPosition = false) => {
+    stopWebAudio();
+    const audio = audioRef.current;
+    if (audio && !audio.paused) {
+      audio.pause();
+    }
+    if (resetPosition) {
+      if (audio) {
+        try { audio.currentTime = 0; } catch { /* Ignore metadata race. */ }
+      }
       setCurrentTime(0);
     }
     setPlaying(false);
-  };
-
-  const startBufferedPlayback = (buffer: AudioBuffer, offset: number) => {
-    const context = getVoiceNoteAudioContext();
-    if (!context || context.state !== 'running') throw new Error('Audio playback is not ready yet.');
-    stopBufferedPlayback(true);
-    if (activeBufferedVoiceSource && activeBufferedVoiceSource !== autoSourceRef.current) {
-      try { activeBufferedVoiceSource.stop(); } catch { /* already stopped */ }
-    }
-    if (activeVoiceNoteAudio) { activeVoiceNoteAudio.pause(); activeVoiceNoteAudio = null; }
-    const safeOffset = Math.max(0, Math.min(offset, Math.max(0, buffer.duration - 0.02)));
-    const source = context.createBufferSource();
-    source.buffer = buffer;
-    source.playbackRate.value = speed;
-    source.connect(context.destination);
-    autoBufferRef.current = buffer;
-    autoOffsetRef.current = safeOffset;
-    autoStartedAtRef.current = context.currentTime;
-    autoSourceRef.current = source;
-    activeBufferedVoiceSource = source;
-    source.onended = () => {
-      if (autoSourceRef.current !== source) return;
-      autoSourceRef.current = null;
-      if (activeBufferedVoiceSource === source) activeBufferedVoiceSource = null;
-      autoOffsetRef.current = 0;
-      if (animationFrameRef.current !== null) cancelAnimationFrame(animationFrameRef.current);
-      animationFrameRef.current = null;
-      setCurrentTime(0);
-      setPlaying(false);
-    };
-    source.start(0, safeOffset);
-    setPlaying(true);
-    setCurrentTime(safeOffset);
-
-    const updateProgress = () => {
-      if (autoSourceRef.current !== source) return;
-      const elapsed = safeOffset + Math.max(0, context.currentTime - autoStartedAtRef.current) * source.playbackRate.value;
-      if (elapsed >= buffer.duration) {
-        stopBufferedPlayback(false);
-        return;
-      }
-      setCurrentTime(elapsed);
-      animationFrameRef.current = requestAnimationFrame(updateProgress);
-    };
-    animationFrameRef.current = requestAnimationFrame(updateProgress);
-  };
+  }, [stopWebAudio]);
 
   useEffect(() => {
-    const audio = audioRef.current;
-    if (audio) audio.playbackRate = speed;
-    if (autoSourceRef.current) autoSourceRef.current.playbackRate.value = speed;
+    const stopHandle = () => stopPlayback(false);
+    activeStopCallbacks.add(stopHandle);
+    return () => {
+      activeStopCallbacks.delete(stopHandle);
+      stopPlayback(false);
+    };
+  }, [stopPlayback]);
+
+  useEffect(() => {
+    setMeasuredDuration(duration ?? 0);
+  }, [duration]);
+
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.playbackRate = speed;
+    if (webAudioSourceRef.current && webAudioStartRef.current && sharedAudioContext) {
+      const state = webAudioStartRef.current;
+      const elapsed = Math.max(0, (sharedAudioContext.currentTime - state.startedAtCtx) * state.rate);
+      webAudioStartRef.current = {
+        ...state,
+        startedAtCtx: sharedAudioContext.currentTime,
+        offset: Math.min(state.duration, state.offset + elapsed),
+        rate: speed,
+      };
+      webAudioSourceRef.current.playbackRate.value = speed;
+    }
   }, [speed]);
 
-  // The simulator resumes Web Audio from its Preview click. Decoded buffers can then
-  // start later on the timeline without being rejected as delayed HTMLMediaElement autoplay.
+  const startWebAudioAt = useCallback(async (offsetSeconds: number, rate: number): Promise<boolean> => {
+    const ctx = getSharedAudioContext();
+    if (!ctx) return false;
+    if (ctx.state !== 'running') {
+      try { await ctx.resume(); } catch { return false; }
+    }
+    if (ctx.state !== 'running') return false;
+
+    const buffer = await loadDecodedAudio(audioUrl);
+    if (buffer.duration > 0) setMeasuredDuration(buffer.duration);
+
+    stopWebAudio();
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    source.connect(ctx.destination);
+
+    const safeOffset = Math.max(0, Math.min(offsetSeconds, Math.max(0, buffer.duration - 0.05)));
+    webAudioSourceRef.current = source;
+    webAudioStartRef.current = {
+      startedAtCtx: ctx.currentTime,
+      offset: safeOffset,
+      rate,
+      duration: buffer.duration,
+    };
+
+    const tick = () => {
+      const state = webAudioStartRef.current;
+      if (!state || !sharedAudioContext) return;
+      const position = Math.min(state.duration, state.offset + (sharedAudioContext.currentTime - state.startedAtCtx) * state.rate);
+      setCurrentTime(position);
+      if (webAudioSourceRef.current === source) {
+        webAudioRafRef.current = window.requestAnimationFrame(tick);
+      }
+    };
+
+    source.onended = () => {
+      if (webAudioSourceRef.current !== source) return;
+      stopWebAudio();
+      setPlaying(false);
+      setCurrentTime(0);
+    };
+
+    setPlaying(true);
+    onPlayedRef.current?.();
+    source.start(0, safeOffset);
+    webAudioRafRef.current = window.requestAnimationFrame(tick);
+    return true;
+  }, [audioUrl, stopWebAudio]);
+
+  // Authoritative timeline-driven playback sync (preview & export).
+  const simActive = simulationPlayback?.active ?? false;
+  const simPaused = simulationPlayback?.paused ?? false;
+  const simOffset = simulationPlayback?.offsetSec ?? 0;
+  const hasSimulationControl = simulationPlayback !== undefined;
+  const wasSimPlayingRef = useRef(false);
+
   useEffect(() => {
-    if (!autoPlay) {
-      if (autoSourceRef.current) stopBufferedPlayback(true);
-      const audio = audioRef.current;
-      if (audio && activeVoiceNoteAudio === audio && !audio.paused) {
-        autoOffsetRef.current = audio.currentTime;
-        audio.pause();
-        activeVoiceNoteAudio = null;
+    if (!hasSimulationControl) return;
+
+    if (isExportMode) {
+      if (wasSimPlayingRef.current) {
+        stopPlayback(false);
+        wasSimPlayingRef.current = false;
+      }
+      if (simActive) {
+        setPlaying(true);
+        setCurrentTime(Math.min(totalDuration || simOffset, Math.max(0, simOffset)));
+      } else {
+        setPlaying(false);
+        setCurrentTime(0);
       }
       return;
     }
+
+    if (!simActive || simPaused) {
+      if (wasSimPlayingRef.current || playing) {
+        stopPlayback(!simActive);
+        wasSimPlayingRef.current = false;
+      }
+      if (simActive && simPaused) {
+        setCurrentTime(Math.min(totalDuration || simOffset, Math.max(0, simOffset)));
+      }
+      return;
+    }
+
+    // Active and running in live preview simulation.
+    if (wasSimPlayingRef.current) {
+      // Only re-sync if user scrubbed/jumped noticeably (> 0.45s drift).
+      const audio = audioRef.current;
+      const actualPos = webAudioStartRef.current && sharedAudioContext
+        ? webAudioStartRef.current.offset + (sharedAudioContext.currentTime - webAudioStartRef.current.startedAtCtx) * webAudioStartRef.current.rate
+        : (audio?.currentTime ?? currentTime);
+      if (Math.abs(actualPos - simOffset) < 0.45) return;
+    }
+
     let cancelled = false;
-    const start = async () => {
+    wasSimPlayingRef.current = true;
+
+    const startSynced = async () => {
       try {
-        const context = getVoiceNoteAudioContext();
-        if (!context) throw new Error('Web Audio is unavailable.');
-        if (context.state !== 'running') await context.resume();
-        let buffer = decodedAudioCache.get(audioUrl);
-        if (!buffer) {
-          const response = await fetch(audioUrl);
-          if (!response.ok) throw new Error('The voice note could not be downloaded for playback.');
-          buffer = await context.decodeAudioData(await response.arrayBuffer());
-          decodedAudioCache.set(audioUrl, buffer);
-          if (decodedAudioCache.size > 24) decodedAudioCache.delete(decodedAudioCache.keys().next().value as string);
+        const startedViaWebAudio = await startWebAudioAt(simOffset, speed);
+        if (cancelled) {
+          stopWebAudio();
+          return;
         }
+        if (startedViaWebAudio) return;
+      } catch {
         if (cancelled) return;
-        autoBufferRef.current = buffer;
-        setActualDuration(buffer.duration);
-        startBufferedPlayback(buffer, autoOffsetRef.current);
-        onPlayed?.();
-      } catch (error) {
-        if (cancelled) return;
-        const audio = audioRef.current;
-        if (audio) {
-          try {
-            if (activeVoiceNoteAudio && activeVoiceNoteAudio !== audio) activeVoiceNoteAudio.pause();
-            activeVoiceNoteAudio = audio;
-            await audio.play();
-            onPlayed?.();
-            return;
-          } catch {
-            if (activeVoiceNoteAudio === audio) activeVoiceNoteAudio = null;
-          }
+      }
+
+      const audio = audioRef.current;
+      if (!audio || cancelled) return;
+      try {
+        audio.currentTime = Math.max(0, simOffset);
+        audio.playbackRate = speed;
+        await audio.play();
+        if (!cancelled) {
+          setPlaying(true);
+          onPlayedRef.current?.();
         }
-        console.warn('Automatic voice note playback failed:', error);
-        onAutoPlayError?.();
+      } catch {
+        if (!cancelled) onAutoPlayErrorRef.current?.();
       }
     };
-    void start();
+
+    void startSynced();
     return () => {
       cancelled = true;
-      if (autoSourceRef.current) stopBufferedPlayback(true);
+    };
+  }, [hasSimulationControl, isExportMode, simActive, simPaused, simOffset, speed, totalDuration, startWebAudioAt, stopPlayback, stopWebAudio]);
+
+  // Legacy autoPlay fallback (only when simulationPlayback prop is not supplied).
+  useEffect(() => {
+    if (hasSimulationControl || !autoPlay) return;
+    let cancelled = false;
+
+    const startTimelinePlayback = async () => {
+      try {
+        const startedViaWebAudio = await startWebAudioAt(0, speed);
+        if (cancelled) {
+          stopWebAudio();
+          return;
+        }
+        if (startedViaWebAudio) return;
+      } catch {
+        if (cancelled) return;
+      }
+
       const audio = audioRef.current;
-      if (audio && activeVoiceNoteAudio === audio && !audio.paused) {
-        autoOffsetRef.current = audio.currentTime;
-        audio.pause();
-        activeVoiceNoteAudio = null;
+      if (!audio || cancelled) return;
+      audio.currentTime = 0;
+      audio.playbackRate = speed;
+      try {
+        await audio.play();
+        if (!cancelled) onPlayedRef.current?.();
+      } catch {
+        if (!cancelled) onAutoPlayErrorRef.current?.();
       }
     };
-    // A new activation corresponds to a newly revealed voice note.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoPlay, audioUrl]);
 
-  useEffect(() => () => {
-    stopBufferedPlayback(false);
-    const audio = audioRef.current;
-    if (audio && activeVoiceNoteAudio === audio) {
-      audio.pause();
-      activeVoiceNoteAudio = null;
-    }
-  }, []);
-
-  const togglePlayback = async () => {
-    if (autoBufferRef.current) {
-      if (autoSourceRef.current) stopBufferedPlayback(true);
-      else {
-        try {
-          const context = getVoiceNoteAudioContext();
-          if (context && context.state !== 'running') await context.resume();
-          startBufferedPlayback(autoBufferRef.current, autoOffsetRef.current);
-          onPlayed?.();
-        } catch (error) {
-          console.warn('Voice note playback could not resume:', error);
-        }
+    void startTimelinePlayback();
+    return () => {
+      cancelled = true;
+      stopWebAudio();
+      if (audioRef.current && !audioRef.current.paused) {
+        audioRef.current.pause();
       }
-      return;
-    }
+    };
+  }, [hasSimulationControl, autoPlay, audioUrl, speed, startWebAudioAt, stopWebAudio]);
+
+  const togglePlay = async () => {
     const audio = audioRef.current;
     if (!audio) return;
-    if (audio.paused) {
+    if (playing) {
+      stopWebAudio();
+      if (!audio.paused) audio.pause();
+      setPlaying(false);
+      return;
+    }
+    stopAllVoiceNotePlayback();
+    unlockVoiceNoteAudio();
+    audio.playbackRate = speed;
+    try {
+      await audio.play();
+      setPlaying(true);
+      onPlayedRef.current?.();
+    } catch {
       try {
-        if (activeBufferedVoiceSource) { try { activeBufferedVoiceSource.stop(); } catch { /* already stopped */ } activeBufferedVoiceSource = null; }
-        if (activeVoiceNoteAudio && activeVoiceNoteAudio !== audio) activeVoiceNoteAudio.pause();
-        activeVoiceNoteAudio = audio;
-        await audio.play();
-        onPlayed?.();
-      } catch (error) {
-        console.warn('Voice note playback was blocked:', error);
+        const started = await startWebAudioAt(currentTime, speed);
+        if (!started) onAutoPlayErrorRef.current?.();
+      } catch {
+        onAutoPlayErrorRef.current?.();
       }
-    } else {
-      audio.pause();
     }
   };
 
   const seek = (event: React.MouseEvent<HTMLDivElement>) => {
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const fraction = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
-    if (autoBufferRef.current && sharedAudioContext) {
-      const nextOffset = fraction * autoBufferRef.current.duration;
-      const wasPlaying = Boolean(autoSourceRef.current);
-      if (wasPlaying) stopBufferedPlayback(false);
-      autoOffsetRef.current = nextOffset;
-      setCurrentTime(nextOffset);
-      if (wasPlaying) startBufferedPlayback(autoBufferRef.current, nextOffset);
-      return;
+    if (isExportMode) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (!totalDuration || rect.width <= 0) return;
+    const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+    const nextPosition = ratio * totalDuration;
+    setCurrentTime(nextPosition);
+    if (webAudioSourceRef.current) {
+      void startWebAudioAt(nextPosition, speed);
+    } else if (audioRef.current) {
+      audioRef.current.currentTime = nextPosition;
     }
-    const audio = audioRef.current;
-    if (!audio || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
-    audio.currentTime = fraction * audio.duration;
   };
 
-  const progress = actualDuration > 0 ? Math.min(1, currentTime / actualDuration) : 0;
-  const avatar = person.avatar || person.name.slice(0, 1);
-  const avatarIsImage = avatar.startsWith('http') || avatar.startsWith('data:') || avatar.startsWith('blob:');
+  const progress = totalDuration > 0 ? Math.min(1, Math.max(0, currentTime / totalDuration)) : 0;
+  const activeBars = Math.round(progress * bars.length);
+  const avatarPhoto = /^https?:|^data:|^blob:/.test(person.avatar || '') ? person.avatar : null;
+
+  const avatarElement = (
+    <div
+      className="wa-voice-avatar"
+      style={avatarPhoto ? undefined : { background: person.avatarColor }}
+      aria-hidden="true"
+    >
+      {avatarPhoto ? (
+        <img src={avatarPhoto} alt="" />
+      ) : (
+        <span className="wa-voice-avatar-initials">{initials(person.name)}</span>
+      )}
+      <span className={played || playing ? 'wa-voice-mic-badge played' : 'wa-voice-mic-badge'}>
+        <Mic className="wa-voice-mic" strokeWidth={2.3} />
+      </span>
+    </div>
+  );
+
+  const playButtonElement = (
+    <button
+      type="button"
+      className="wa-voice-play"
+      aria-label={playing ? 'Pause voice note' : 'Play voice note'}
+      onClick={() => void togglePlay()}
+    >
+      {playing ? <PauseBarsIcon /> : <PlayTriangleIcon />}
+    </button>
+  );
+
+  const waveformElement = (
+    <div
+      className="wa-voice-waveform"
+      role="slider"
+      aria-label="Voice note progress"
+      aria-valuemin={0}
+      aria-valuemax={Math.round(totalDuration)}
+      aria-valuenow={Math.round(currentTime)}
+      tabIndex={0}
+      onClick={seek}
+      onKeyDown={event => {
+        if (!totalDuration) return;
+        if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+          const delta = event.key === 'ArrowRight' ? 2 : -2;
+          const next = Math.min(totalDuration, Math.max(0, currentTime + delta));
+          setCurrentTime(next);
+          if (audioRef.current) audioRef.current.currentTime = next;
+        }
+      }}
+    >
+      {bars.map((height, index) => {
+        // Map normalized 1..32 amplitudes into balanced 4px..23px WhatsApp waveform bars.
+        const barPx = Math.max(4, Math.min(23, Math.round(3 + (height / 32) * 20)));
+        return (
+          <i
+            key={index}
+            className={index < activeBars ? 'wa-voice-bar played' : 'wa-voice-bar'}
+            style={{ height: `${barPx}px` }}
+          />
+        );
+      })}
+      <span
+        className={played || playing ? 'wa-voice-progress-dot played' : 'wa-voice-progress-dot'}
+        style={{ left: `${progress * 100}%` }}
+      />
+    </div>
+  );
+
+  const metaElement = (
+    <div className="wa-voice-meta">
+      <span className="wa-voice-duration">
+        {formatDuration(playing || currentTime > 0 ? currentTime : totalDuration)}
+      </span>
+      <span className="wa-voice-time-wrap">
+        <span className="wa-voice-timestamp">{timestamp}</span>
+        {mine && (
+          <span className={isRead ? 'wa-voice-read' : 'wa-voice-sent'} aria-label={isRead ? 'Read' : 'Sent'}>
+            {isRead ? <CheckCheck size={12} strokeWidth={2.4} /> : <Check size={12} strokeWidth={2.4} />}
+          </span>
+        )}
+      </span>
+    </div>
+  );
 
   return (
-    <div className={`wa-voice-note ${isMine ? 'mine' : 'theirs'}`}>
+    <div className={`wa-voice-note ${mine ? 'mine' : 'theirs'}`}>
       <audio
-        className="chat-audio"
         ref={audioRef}
         src={audioUrl}
         preload="metadata"
-        crossOrigin="anonymous"
-        onPlay={() => setPlaying(true)}
-        onPause={event => { if (!autoSourceRef.current) setPlaying(false); if (activeVoiceNoteAudio === event.currentTarget) activeVoiceNoteAudio = null; }}
-        onTimeUpdate={event => setCurrentTime(event.currentTarget.currentTime)}
         onLoadedMetadata={event => {
-          if (Number.isFinite(event.currentTarget.duration)) setActualDuration(event.currentTarget.duration);
+          const d = event.currentTarget.duration;
+          if (Number.isFinite(d) && d > 0) setMeasuredDuration(d);
         }}
-        onEnded={event => { setPlaying(false); setCurrentTime(0); if (activeVoiceNoteAudio === event.currentTarget) activeVoiceNoteAudio = null; }}
+        onTimeUpdate={event => setCurrentTime(event.currentTarget.currentTime)}
+        onPlay={() => setPlaying(true)}
+        onPause={() => {
+          if (!webAudioSourceRef.current && !isExportMode) setPlaying(false);
+        }}
+        onEnded={() => {
+          setPlaying(false);
+          setCurrentTime(0);
+        }}
       />
       <div className="wa-voice-main">
-        <div className="wa-voice-avatar" style={{ backgroundColor: person.avatarColor }}>
-          {avatarIsImage ? <img src={avatar} alt="" referrerPolicy="no-referrer"/> : avatar.slice(0, 2).toUpperCase()}
-          <Mic className={played ? "wa-voice-mic played" : "wa-voice-mic"} aria-hidden="true"/>
-        </div>
-        <button type="button" className="wa-voice-play" onClick={() => void togglePlayback()} aria-label={playing ? 'Pause voice note' : 'Play voice note'}>
-          {playing ? <Pause size={20} fill="currentColor"/> : <Play size={20} fill="currentColor"/>}
+        {avatarElement}
+        {playButtonElement}
+        {waveformElement}
+        {metaElement}
+        <button
+          type="button"
+          className="wa-voice-speed"
+          aria-label={`Playback speed ${speed}x; change speed`}
+          onClick={() => setSpeedIndex(current => (current + 1) % SPEEDS.length)}
+        >
+          {speed}x
         </button>
-        <div className="wa-voice-track">
-          <div className="wa-voice-waveform" role="slider" aria-label="Voice note playback position" aria-valuemin={0} aria-valuemax={Math.round(actualDuration)} aria-valuenow={Math.round(currentTime)} tabIndex={0}
-            onClick={seek}
-            onKeyDown={event => {
-              if (event.key === 'ArrowRight') {
-                if (autoBufferRef.current) {
-                  const next = Math.min(autoBufferRef.current.duration, autoOffsetRef.current + 5);
-                  const wasPlaying = Boolean(autoSourceRef.current);
-                  if (wasPlaying) stopBufferedPlayback(false);
-                  autoOffsetRef.current = next;
-                  setCurrentTime(next);
-                  if (wasPlaying) startBufferedPlayback(autoBufferRef.current, next);
-                } else if (audioRef.current) audioRef.current.currentTime = Math.min(audioRef.current.duration || actualDuration, audioRef.current.currentTime + 5);
-              }
-              if (event.key === 'ArrowLeft') {
-                if (autoBufferRef.current) {
-                  const next = Math.max(0, autoOffsetRef.current - 5);
-                  const wasPlaying = Boolean(autoSourceRef.current);
-                  if (wasPlaying) stopBufferedPlayback(false);
-                  autoOffsetRef.current = next;
-                  setCurrentTime(next);
-                  if (wasPlaying) startBufferedPlayback(autoBufferRef.current, next);
-                } else if (audioRef.current) audioRef.current.currentTime = Math.max(0, audioRef.current.currentTime - 5);
-              }
-            }}>
-            {bars.map((height, index) => <i key={index} style={{ height: `${Math.max(3, Math.min(32, height))}px`, opacity: index / bars.length <= progress ? 1 : 0.68 }} />)}
-            <span className="wa-voice-progress-dot" style={{ left: `${progress * 100}%` }}/>
-          </div>
-          <div className="wa-voice-meta">
-            <span>{playing ? formatTime(currentTime) : formatTime(actualDuration || duration)}</span>
-            <span>{timestamp} {isMine && (isRead ? <CheckCheck className="wa-voice-read" size={12}/> : <Check className="wa-voice-read" size={12}/>)}</span>
-          </div>
-        </div>
-        <button type="button" className="wa-voice-speed" onClick={() => setSpeed(current => current === 1 ? 1.5 : current === 1.5 ? 2 : 1)} aria-label={`Playback speed ${speed}x; change speed`}>{speed}×</button>
       </div>
-      {transcript && <div className="wa-voice-transcript">
-        <button type="button" onClick={() => setShowTranscript(value => !value)}>{showTranscript ? 'Hide transcript' : 'View transcript'}</button>
-        {showTranscript && <p>{transcript}</p>}
-      </div>}
+      {transcript?.trim() && (
+        <div className="wa-voice-transcript">
+          <button
+            type="button"
+            aria-expanded={showTranscript}
+            onClick={() => setShowTranscript(value => !value)}
+          >
+            {showTranscript ? 'Hide transcript' : 'Transcript'}
+          </button>
+          {showTranscript && <p>{transcript}</p>}
+        </div>
+      )}
     </div>
   );
-}
+});
 
-const forty = 40;
+export default VoiceNoteBubble;

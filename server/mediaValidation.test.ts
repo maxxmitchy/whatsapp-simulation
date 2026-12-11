@@ -15,11 +15,14 @@ test('accepts supported audio file signatures', () => {
   assert.equal(isValidMediaSignature(new TextEncoder().encode('RIFF0000WAVE'), 'audio/wav'), true);
   assert.equal(isValidMediaSignature(new TextEncoder().encode('ID3metadata'), 'audio/mpeg'), true);
   assert.equal(isValidMediaSignature(new TextEncoder().encode('0000ftypM4A '), 'audio/mp4'), true);
+  assert.equal(isValidMediaSignature(Uint8Array.from([0xff, 0xf1, 0x50, 0x80]), 'audio/aac'), true);
+  assert.equal(isValidMediaSignature(new TextEncoder().encode('0000ftypM4A '), 'audio/aac'), true);
 });
 
 test('accepts supported video file signatures', () => {
   assert.equal(isValidMediaSignature(new TextEncoder().encode('0000ftypisom'), 'video/mp4'), true);
   assert.equal(isValidMediaSignature(Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3]), 'video/webm'), true);
+  assert.equal(isValidMediaSignature(new TextEncoder().encode('OggS000000000000'), 'video/ogg'), true);
   assert.equal(isValidMediaSignature(new TextEncoder().encode('0000ftypqt  '), 'video/quicktime'), true);
 });
 

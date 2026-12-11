@@ -8,8 +8,14 @@ export interface Message {
   imageUrl?: string;     // Remote image URL or owner-scoped private R2 object key
   imageViewerDelayMs?: number; // Delay after image appears before opening the full-screen viewer; 0 opens immediately
   imageViewerDurationMs?: number; // Full-screen image-viewer scene duration; 0 disables the scene
-  videoUrl?: string;     // Remote video URL or owner-scoped private R2 object key
-  audioUrl?: string;     // Remote audio URL or owner-scoped private R2 object key
+  videoUrl?: string;     // Remote video URL, local-media key, or owner-scoped private R2 object key
+  videoThumbnailUrl?: string; // Auto-extracted or custom thumbnail image URL / data URL
+  videoWidth?: number;   // Intrinsic video width in pixels
+  videoHeight?: number;  // Intrinsic video height in pixels
+  videoMimeType?: 'video/mp4' | 'video/webm' | 'video/ogg' | 'video/quicktime';
+  videoViewerDelayMs?: number; // Delay after video bubble appears before opening viewer; 0 opens immediately
+  videoViewerDurationMs?: number; // Full-screen video-viewer playback duration; 0 disables auto-opening viewer
+  audioUrl?: string;     // Remote audio URL, local-media key, or owner-scoped private R2 object key
   messageType?: 'voice_note'; // Explicit voice-note discriminator; legacy audioUrl messages remain supported
   audioMimeType?: 'audio/webm' | 'audio/ogg' | 'audio/mp4' | 'audio/mpeg' | 'audio/wav' | 'audio/aac';
   audioWaveform?: number[]; // Normalized visual waveform bars (1-32), max 80 samples

@@ -1,25 +1,45 @@
 import type { TimelineEntry } from './timeline';
 
-export type ReactionFrameStage = 'picker' | 'selected' | 'reacted' | null;
-export interface ReactionFramePlanItem {
-  stage: ReactionFrameStage;
+export type ReactionExportStage = 'picker' | 'selected' | 'reacted' | null;
+
+export interface ReactionExportFrame {
+  stage: ReactionExportStage;
   durationMs: number;
 }
 
-/** Build the exact frame sequence for a received-message reaction without changing the message hold. */
-export function buildReactionFramePlan(entry: TimelineEntry, hasReaction: boolean): ReactionFramePlanItem[] {
-  if (!hasReaction || entry.reactionVisibleAtMs === undefined) {
-    return [{ stage: null, durationMs: entry.holdMs }];
+/**
+ * Partition an incoming message's post-appearance hold into timed frames so
+ * reaction picker, selection, and reveal always occur strictly AFTER visibility.
+ */
+export function buildReactionFramePlan(
+  entry: TimelineEntry,
+  hasIncomingReaction: boolean,
+): ReactionExportFrame[] {
+  const baseMs = Math.max(
+    entry.visibleAtMs,
+    entry.imageViewerEndMs ?? entry.visibleAtMs,
+    entry.videoViewerEndMs ?? entry.visibleAtMs,
+  );
+  const totalPostMs = Math.max(0, entry.endMs - baseMs);
+
+  if (
+    !hasIncomingReaction ||
+    entry.reactionPickerAtMs === undefined ||
+    entry.reactionSelectedAtMs === undefined ||
+    entry.reactionVisibleAtMs === undefined
+  ) {
+    return [{ stage: null, durationMs: Math.max(1, totalPostMs || entry.holdMs) }];
   }
 
-  const pickerOffset = Math.max(0, (entry.reactionPickerAtMs ?? entry.startMs) - entry.startMs);
-  const selectedOffset = Math.max(pickerOffset, (entry.reactionSelectedAtMs ?? entry.startMs) - entry.startMs);
-  const visibleOffset = Math.min(entry.holdMs, Math.max(selectedOffset, (entry.reactionVisibleAtMs ?? entry.startMs) - entry.startMs));
-  const frames: ReactionFramePlanItem[] = [];
+  const beforePicker = Math.max(0, entry.reactionPickerAtMs - baseMs);
+  const pickerMs = Math.max(120, entry.reactionSelectedAtMs - entry.reactionPickerAtMs);
+  const selectedMs = Math.max(100, entry.reactionVisibleAtMs - entry.reactionSelectedAtMs);
+  const reactedMs = Math.max(180, entry.endMs - entry.reactionVisibleAtMs);
 
-  if (pickerOffset > 0) frames.push({ stage: null, durationMs: pickerOffset });
-  frames.push({ stage: 'picker', durationMs: selectedOffset - pickerOffset });
-  frames.push({ stage: 'selected', durationMs: visibleOffset - selectedOffset });
-  frames.push({ stage: 'reacted', durationMs: entry.holdMs - visibleOffset });
+  const frames: ReactionExportFrame[] = [];
+  if (beforePicker > 0) frames.push({ stage: null, durationMs: beforePicker });
+  frames.push({ stage: 'picker', durationMs: pickerMs });
+  frames.push({ stage: 'selected', durationMs: selectedMs });
+  frames.push({ stage: 'reacted', durationMs: reactedMs });
   return frames;
 }
