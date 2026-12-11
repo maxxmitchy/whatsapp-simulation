@@ -2250,8 +2250,9 @@ test('records reactions only on received messages and replays picker, selection 
   await expect(page.locator('.phone .phone-message-react-trigger')).toHaveCount(0);
   await expect(page.locator('.phone .phone-message-reaction-menu')).toHaveCount(0);
 
-  // Scrub to exact timeline instants so the short picker/selection stages
-  // are asserted deterministically rather than racing animation scheduling.
+  // Scrub to exact timeline instants instead of racing the 160ms picker and
+  // 340ms selected stages against CI scheduling. This exercises the same
+  // timeline resolver used by live preview and export without changing UI timing.
   const scrubber = page.locator('.preview-scrubber');
   const seekTo = async (timeMs: number) => scrubber.evaluate((element, value) => {
     const input = element as HTMLInputElement;
