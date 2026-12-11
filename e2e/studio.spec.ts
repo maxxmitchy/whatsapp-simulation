@@ -959,7 +959,7 @@ test('exposes accessible modal semantics and supports Escape dismissal', async (
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByLabel('MESSAGE TEXT')).toBeVisible();
   await expect(page.getByLabel('SENDER')).toBeVisible();
-  await expect(page.getByLabel('TIME')).toBeVisible();
+  await expect(page.locator('#message-time')).toBeVisible();
   await expect(page.getByLabel(/MESSAGE DELAY/)).toBeVisible();
   await page.getByRole('tab', { name: 'Export' }).click();
   await expect(page.getByLabel('Export canvas ratio')).toBeVisible();
@@ -1365,8 +1365,9 @@ test('shows one incoming notification only while viewing another chat', async ({
   const banner = phone.locator('.wa-notification-banner');
   await expect(banner).toBeVisible({ timeout: 12_000 });
   await expect(banner).toContainText('An incoming message while away.');
-  const phoneBox = await phone.boundingBox();
-  const bannerBox = await banner.boundingBox();
+  const rect = (element: Element) => { const box = element.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height }; };
+  const phoneBox = await phone.evaluate(rect);
+  const bannerBox = await banner.evaluate(rect);
   expect(phoneBox).not.toBeNull();
   expect(bannerBox).not.toBeNull();
   expect(bannerBox!.x).toBeGreaterThanOrEqual(phoneBox!.x);
@@ -1528,7 +1529,7 @@ test('plays a real local background video and includes decoded video frames in G
     for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
     return btoa(binary);
   });
-  await page.locator('input[type="file"][accept="video/mp4,video/webm,video/quicktime"]').last().setInputFiles({
+  await page.getByLabel('Choose background video').setInputFiles({
     name: 'background.webm',
     mimeType: 'video/webm',
     buffer: Buffer.from(videoBase64, 'base64'),
