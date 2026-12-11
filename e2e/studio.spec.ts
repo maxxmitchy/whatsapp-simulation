@@ -1077,7 +1077,10 @@ test('attaches a video from the device picker without requiring cloud sign-in', 
   });
 
   await expect(page.locator('.phone .wa-video-trigger')).toBeVisible();
-  await expect(page.locator('.phone .chat-video')).toHaveAttribute('src', /^data:video\/mp4;base64,/);
+  await expect(page.locator('.phone .wa-video-poster')).toBeVisible();
+  await page.locator('.phone .wa-video-trigger').click();
+  await expect(page.getByRole('dialog', { name: 'Full-screen video' })).toBeVisible();
+  await expect(page.locator('.wa-video-viewer-player')).toHaveAttribute('src', /^(blob:|data:video\/webm;base64,)/);
 });
 
 
@@ -1166,7 +1169,7 @@ test('lists locally attached videos in the reusable media library', async ({ pag
     mimeType: 'video/webm',
     buffer: videoBuffer,
   });
-  await expect(page.locator('.phone .chat-video')).toBeVisible();
+  await expect(page.locator('.phone .wa-video-trigger')).toBeVisible();
 
   await page.getByRole('button', { name: /Asset library/ }).click();
   await page.getByRole('button', { name: 'Videos', exact: true }).click();
