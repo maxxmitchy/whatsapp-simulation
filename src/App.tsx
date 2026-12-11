@@ -891,7 +891,8 @@ export default function App() {
     setLocalMigrationStates(current => {
       let changed = false;
       const next = { ...current };
-      for (const [key, entry] of Object.entries(current)) {
+      for (const key of Object.keys(current)) {
+        const entry = current[key];
         if (entry.status === 'failed') {
           next[key] = { status: 'pending' };
           changed = true;
@@ -1309,7 +1310,8 @@ export default function App() {
             setLocalMigrationStates(current => {
               let changed = false;
               const next = { ...current };
-              for (const [key, entry] of Object.entries(current)) {
+              for (const key of Object.keys(current)) {
+                const entry = current[key];
                 if (entry.status === 'uploaded') {
                   next[key] = { ...entry, status: 'synced' };
                   changed = true;
