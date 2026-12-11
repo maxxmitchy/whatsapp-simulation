@@ -2263,14 +2263,19 @@ test('records reactions only on received messages and replays picker, selection 
   }, timeMs);
 
   const firstReactionBubble = page.locator('.phone .chat-bubble.theirs').filter({ hasText: 'Are we still meeting today?' });
+  const laterMessageBubble = page.locator('.phone .chat-bubble.theirs').filter({ hasText: 'I will be there shortly.' });
   await seekTo(4_100);
   await expect(page.locator('.phone .chat-reaction-picker.picker')).toBeVisible();
   await seekTo(4_400);
   await expect(page.locator('.phone .chat-reaction-picker.selected .chosen')).toContainText('❤️');
   await seekTo(4_600);
   await expect(firstReactionBubble.locator('.chat-reaction')).toContainText('❤️');
-  // The later message must not clear the earlier message's reaction.
-  await expect(page.locator('.phone .phone-message-react-trigger')).toHaveCount(0);
+  // Scrubbing pauses the preview, so received-message reaction controls are visible.
+  // The later message must remain unreached, and outgoing messages must never offer reactions.
+  await expect(firstReactionBubble.locator('.phone-message-react-trigger')).toHaveCount(1);
+  await expect(laterMessageBubble.locator('.phone-message-react-trigger')).toHaveCount(1);
+  await expect(laterMessageBubble.locator('.chat-reaction')).toHaveCount(0);
+  await expect(page.locator('.phone .chat-bubble.mine .phone-message-react-trigger')).toHaveCount(0);
 });
 
 
