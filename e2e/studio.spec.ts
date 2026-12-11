@@ -1820,6 +1820,8 @@ test('records, previews and sends a WhatsApp voice note from the mobile composer
   await expect(voiceNote.locator('.wa-voice-waveform i')).toHaveCount(40);
   await expect(page.locator('.message-list .message').last()).toContainText('Voice note');
   const speedControl = voiceNote.getByRole('button', { name: 'Playback speed 1x; change speed' });
+  // Keep the idle bubble faithful to WhatsApp; speed appears on focus or during playback.
+  await speedControl.focus();
   await speedControl.click();
   await expect(voiceNote.locator('.wa-voice-speed')).toHaveText('1.5×');
   // Voice-note transcript controls live in the Messages editor sheet on mobile.
