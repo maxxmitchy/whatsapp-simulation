@@ -1174,7 +1174,7 @@ export default function App() {
     const previousEntry = visibleCount > 0 ? timeline[visibleCount - 1] : undefined;
     const currentEntry = timeline[visibleCount];
     const currentMessage = chat.state.messages[visibleCount];
-    if (currentEntry?.imageViewerDurationMs && currentMessage?.imageUrl && !completedImageViewerIds.includes(currentMessage.id)) {
+    if (!sceneTransitionFor && currentEntry?.imageViewerDurationMs && currentMessage?.imageUrl && !completedImageViewerIds.includes(currentMessage.id)) {
       const imageSource = currentMessage.imageUrl.startsWith('users/') ? assetUrls[currentMessage.imageUrl] : currentMessage.imageUrl;
       if (imageSource) {
         let viewerTimer = 0;
