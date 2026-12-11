@@ -1892,7 +1892,7 @@ test('records, previews and sends a WhatsApp voice note from the mobile composer
   // interacting with the preview's transcript toggle.
   await page.getByRole('button', { name: 'Close editor tab' }).click();
   await expect(page.locator('.editor-tab-backdrop')).toHaveCount(0);
-  await voiceNote.getByRole('button', { name: 'View transcript' }).click();
+  await voiceNote.getByRole('button', { name: 'Transcript', exact: true }).click();
   await expect(voiceNote).toContainText('Meet me outside.');
   await expect(voiceNote).toHaveClass(/mine/);
   await page.getByRole('tab', { name: 'Messages' }).click();
@@ -2265,7 +2265,7 @@ test('records reactions only on received messages and replays picker, selection 
   const firstReactionBubble = page.locator('.phone .chat-bubble.theirs').filter({ hasText: 'Are we still meeting today?' });
   await seekTo(4_100);
   await expect(page.locator('.phone .chat-reaction-picker.picker')).toBeVisible();
-  await seekTo(4_300);
+  await seekTo(4_400);
   await expect(page.locator('.phone .chat-reaction-picker.selected .chosen')).toContainText('❤️');
   await seekTo(4_600);
   await expect(firstReactionBubble.locator('.chat-reaction')).toContainText('❤️');
