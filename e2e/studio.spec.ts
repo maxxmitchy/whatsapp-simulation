@@ -997,6 +997,9 @@ test('attaches an image from the device picker without requiring cloud sign-in',
   await page.getByRole('button', { name: /Start from scratch/ }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: /Add a message/ }).click();
+  // Force a tall media preview so this test catches scroll alignment after
+  // intrinsic image dimensions become available, not just after message insertion.
+  await page.addStyleTag({ content: '.phone .chat-image { height: 900px !important; max-height: none !important; object-fit: cover !important; }' });
   await expect(page.locator('.phone .chat-composer-pill')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open emoji and sticker picker' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Record voice message' })).toBeVisible();
@@ -1012,6 +1015,10 @@ test('attaches an image from the device picker without requiring cloud sign-in',
 
   await expect(page.locator('.phone .chat-image')).toBeVisible();
   await expect(page.locator('.phone .chat-image')).toHaveAttribute('src', /^data:image\/png;base64,/);
+  const chatViewport = page.locator('.phone .chat-body');
+  await expect.poll(() => chatViewport.evaluate(element =>
+    element.scrollTop >= element.scrollHeight - element.clientHeight - 2
+  )).toBe(true);
   const imageTimelineItem = page.locator('.message-list .message').filter({ hasText: 'Image' });
   await expect(imageTimelineItem).toBeVisible();
   await expect(imageTimelineItem.locator('.message-media-thumb img')).toBeVisible();
