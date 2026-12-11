@@ -31,19 +31,6 @@ async function createPlayableWebmFixture(page: Page): Promise<Buffer> {
   return Buffer.from(base64, 'base64');
 }
 
-function createTestWavBlob(): Blob {
-  const sampleRate = 8_000;
-  const sampleCount = 4_000;
-  const buffer = new ArrayBuffer(44 + sampleCount * 2);
-  const view = new DataView(buffer);
-  const write = (offset: number, value: string) => { for (let i = 0; i < value.length; i += 1) view.setUint8(offset + i, value.charCodeAt(i)); };
-  write(0, 'RIFF'); view.setUint32(4, 36 + sampleCount * 2, true); write(8, 'WAVE');
-  write(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
-  view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
-  write(36, 'data'); view.setUint32(40, sampleCount * 2, true);
-  for (let i = 0; i < sampleCount; i += 1) view.setInt16(44 + i * 2, Math.round(Math.sin(i * 2 * Math.PI * 440 / sampleRate) * 5_000), true);
-  return new Blob([buffer], { type: 'audio/wav' });
-}
 
 
 test('keeps Chrome search history and autocomplete fields visible below the toolbar', async ({ page }) => {
@@ -1823,6 +1810,19 @@ test('supports repeated chat-list returns, editable chat identities, and away-on
 
 test('records, previews and sends a WhatsApp voice note from the mobile composer', async ({ page }) => {
   await page.addInitScript(() => {
+    const createTestWavBlob = (): Blob => {
+      const sampleRate = 8_000;
+      const sampleCount = 4_000;
+      const buffer = new ArrayBuffer(44 + sampleCount * 2);
+      const view = new DataView(buffer);
+      const write = (offset: number, value: string) => { for (let i = 0; i < value.length; i += 1) view.setUint8(offset + i, value.charCodeAt(i)); };
+      write(0, 'RIFF'); view.setUint32(4, 36 + sampleCount * 2, true); write(8, 'WAVE');
+      write(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+      write(36, 'data'); view.setUint32(40, sampleCount * 2, true);
+      for (let i = 0; i < sampleCount; i += 1) view.setInt16(44 + i * 2, Math.round(Math.sin(i * 2 * Math.PI * 440 / sampleRate) * 5_000), true);
+      return new Blob([buffer], { type: 'audio/wav' });
+    };
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
       value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) },
@@ -1968,6 +1968,19 @@ test('supports slide-to-cancel and swipe-to-lock voice recording gestures', asyn
 
 test('keeps voice notes in the selected additional conversation after switching chats', async ({ page }) => {
   await page.addInitScript(() => {
+    const createTestWavBlob = (): Blob => {
+      const sampleRate = 8_000;
+      const sampleCount = 4_000;
+      const buffer = new ArrayBuffer(44 + sampleCount * 2);
+      const view = new DataView(buffer);
+      const write = (offset: number, value: string) => { for (let i = 0; i < value.length; i += 1) view.setUint8(offset + i, value.charCodeAt(i)); };
+      write(0, 'RIFF'); view.setUint32(4, 36 + sampleCount * 2, true); write(8, 'WAVE');
+      write(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+      write(36, 'data'); view.setUint32(40, sampleCount * 2, true);
+      for (let i = 0; i < sampleCount; i += 1) view.setInt16(44 + i * 2, Math.round(Math.sin(i * 2 * Math.PI * 440 / sampleRate) * 5_000), true);
+      return new Blob([buffer], { type: 'audio/wav' });
+    };
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
       value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) },
