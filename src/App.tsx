@@ -1171,17 +1171,31 @@ export default function App() {
 
   useEffect(() => {
     if (!playing) { setTyping(false); setTypingSenderName(''); setOutgoingDraft(''); setOutgoingTyping(false); setSendPulse(false); return; }
-    const previousEntry = visibleCount > 0 ? timeline[visibleCount - 1] : undefined;
-    const previousMessage = visibleCount > 0 ? chat.state.messages[visibleCount - 1] : undefined;
-    if (previousEntry?.imageViewerDurationMs && previousMessage?.imageUrl && !completedImageViewerIds.includes(previousMessage.id)) {
-      const imageSource = previousMessage.imageUrl.startsWith('users/') ? assetUrls[previousMessage.imageUrl] : previousMessage.imageUrl;
+    const currentEntry = timeline[visibleCount];
+    const currentMessage = chat.state.messages[visibleCount];
+    if (currentEntry?.imageViewerDurationMs && currentMessage?.imageUrl && !completedImageViewerIds.includes(currentMessage.id)) {
+      const imageSource = currentMessage.imageUrl.startsWith('users/') ? assetUrls[currentMessage.imageUrl] : currentMessage.imageUrl;
       if (imageSource) {
-        setActiveImageViewer({ messageId: previousMessage.id, src: imageSource, alt: previousMessage.text.trim() || 'Shared photo' });
-        const viewerTimer = window.setTimeout(() => {
-          setActiveImageViewer(null);
-          setCompletedImageViewerIds(current => current.includes(previousMessage.id) ? current : [...current, previousMessage.id]);
-        }, previousEntry.imageViewerDurationMs);
-        return () => window.clearTimeout(viewerTimer);
+        let viewerTimer = 0;
+        let holdTimer = 0;
+        const clickTimer = window.setTimeout(() => {
+          setActiveImageViewer({ messageId: currentMessage.id, src: imageSource, alt: currentMessage.text.trim() || 'Shared photo' });
+          viewerTimer = window.setTimeout(() => {
+            setActiveImageViewer(null);
+            setCompletedImageViewerIds(current => current.includes(currentMessage.id) ? current : [...current, currentMessage.id]);
+            holdTimer = window.setTimeout(() => {
+              setReactionPlayback(currentMessage.reaction && (currentMessage.sender !== 'A' || currentMessage.senderId)
+                ? { messageId: currentMessage.id, stage: 'waiting' }
+                : null);
+              setVisibleCount(count => Math.min(count + 1, timeline.length));
+            }, currentEntry.holdMs);
+          }, currentEntry.imageViewerDurationMs);
+        }, currentEntry.imageViewerDelayMs ?? 2_000);
+        return () => {
+          window.clearTimeout(clickTimer);
+          window.clearTimeout(viewerTimer);
+          window.clearTimeout(holdTimer);
+        };
       }
     }
     if (visibleCount >= chat.state.messages.length) {
@@ -1771,7 +1785,7 @@ export default function App() {
         reader.onerror = () => reject(new Error('Could not read this image.'));
         reader.readAsDataURL(file);
       });
-      updateSelected({ imageUrl, text: selected.text, imageViewerDurationMs: selected.imageViewerDurationMs ?? 1_800 });
+      updateSelected({ imageUrl, text: selected.text, imageViewerDelayMs: selected.imageViewerDelayMs ?? 2_000, imageViewerDurationMs: selected.imageViewerDurationMs ?? 1_800 });
       notify('Conversation image replaced.');
     } catch (error) { notify(error instanceof Error ? error.message : 'Image replacement failed.'); }
     finally { setUploadBusy(false); }
@@ -1791,7 +1805,7 @@ export default function App() {
           reader.onerror = () => reject(new Error('Could not read this image.'));
           reader.readAsDataURL(file);
         });
-        appendPhoneConversationItem({ id: uid(), sender: 'A', text: '', imageUrl: dataUrl, imageViewerDurationMs: 1_800, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }), isRead: true, delayMs: 3_200 });
+        appendPhoneConversationItem({ id: uid(), sender: 'A', text: '', imageUrl: dataUrl, imageViewerDelayMs: 2_000, imageViewerDurationMs: 1_800, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }), isRead: true, delayMs: 3_200 });
         notify('Image added as a new conversation item.');
       } catch (error) {
         notify(error instanceof Error ? error.message : 'Image upload failed.');
@@ -1803,7 +1817,7 @@ export default function App() {
     setUploadBusy(true);
     try {
       const objectKey = await uploadImageToR2(file, firebaseSession);
-      appendPhoneConversationItem({ id: uid(), sender: 'A', text: '', imageUrl: objectKey, imageViewerDurationMs: 1_800, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }), isRead: true, delayMs: 3_200 });
+      appendPhoneConversationItem({ id: uid(), sender: 'A', text: '', imageUrl: objectKey, imageViewerDelayMs: 2_000, imageViewerDurationMs: 1_800, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }), isRead: true, delayMs: 3_200 });
       notify('Image uploaded and added as a new conversation item.');
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Image upload failed.');
@@ -2274,6 +2288,7 @@ export default function App() {
         if (entry.imageViewerDurationMs && message.imageUrl) {
           const imageSource = message.imageUrl.startsWith('users/') ? assetUrls[message.imageUrl] : message.imageUrl;
           if (imageSource) {
+            await captureAndHold(entry.imageViewerDelayMs ?? 2_000);
             setActiveImageViewer({ messageId: message.id, src: imageSource, alt: message.text.trim() || 'Shared photo' });
             await captureAndHold(entry.imageViewerDurationMs);
             setActiveImageViewer(null);
@@ -2485,6 +2500,7 @@ export default function App() {
         if (entry.imageViewerDurationMs && message.imageUrl) {
           const imageSource = message.imageUrl.startsWith('users/') ? assetUrls[message.imageUrl] : message.imageUrl;
           if (imageSource) {
+            await addGifFrame(entry.imageViewerDelayMs ?? 2_000);
             setActiveImageViewer({ messageId: message.id, src: imageSource, alt: message.text.trim() || 'Shared photo' });
             await addGifFrame(entry.imageViewerDurationMs);
             setActiveImageViewer(null);
@@ -2946,7 +2962,7 @@ export default function App() {
             {selected && <div className="message-editor"><div className="editor-subhead"><b>Edit selected message</b><div><button onClick={() => moveMessage(-1)} title="Move up" aria-label="Move message up"><ArrowUp size={14}/></button><button onClick={() => moveMessage(1)} title="Move down" aria-label="Move message down"><ArrowDown size={14}/></button><button aria-label="Delete selected message" onClick={() => { chat.removeMessage(selected.id); setSelectedId(chat.state.messages.find(message => message.id !== selected.id)?.id ?? ''); notify('Message removed'); }} title="Delete message"><Trash2 size={14}/></button></div></div>
               <div className="field"><label htmlFor="message-text">MESSAGE TEXT</label><textarea id="message-text" rows={3} value={selected.text} onChange={event => updateSelected({ text: event.target.value })}/></div>
               {selected.audioUrl && <section className="field message-media-editor voice-note-editor" aria-label="Voice note settings"><label className="voice-note-editor-title">VOICE NOTE</label><div className="message-media-preview voice-note-player"><audio className="asset-audio" controls preload="metadata" aria-label="Voice note audio preview" src={selected.audioUrl.startsWith('users/') ? assetUrls[selected.audioUrl] : selected.audioUrl}/></div><div className="message-media-actions voice-note-editor-actions"><button type="button" className="btn" onClick={() => audioInputRef.current?.click()} disabled={uploadBusy}><Mic size={13}/>{uploadBusy ? 'Uploading…' : 'Replace audio'}</button><button type="button" className="btn" onClick={() => { updateSelected({ audioUrl: undefined, audioMimeType: undefined, audioWaveform: undefined, audioTranscript: undefined, audioPlayed: undefined, messageType: undefined, duration: undefined }); notify('Voice note removed from this message.'); }}><Trash2 size={13}/> Remove voice note</button></div><div className="field voice-note-transcript-field"><label htmlFor="audio-transcript">VOICE NOTE TRANSCRIPT</label><textarea id="audio-transcript" rows={3} maxLength={5000} value={selected.audioTranscript ?? ''} onChange={event => updateSelected({ audioTranscript: event.target.value })} placeholder="Optional transcript shown beneath the voice note"/></div><label className="chat-list-scroll-toggle voice-note-played-toggle"><input type="checkbox" checked={Boolean(selected.audioPlayed)} onChange={event => updateSelected({ audioPlayed: event.target.checked })}/> Mark voice note as played</label><small className="voice-note-editor-hint">Playback speed, waveform, transcript visibility and played state are preserved in the project.</small></section>}
-               {selected.imageUrl && <div className="field message-media-editor"><label>IMAGE ATTACHMENT</label><div className="message-media-preview">{(selected.imageUrl.startsWith('users/') ? assetUrls[selected.imageUrl] : selected.imageUrl) ? <img src={selected.imageUrl.startsWith('users/') ? assetUrls[selected.imageUrl] : selected.imageUrl} alt="Selected conversation attachment"/> : <span>Loading image preview…</span>}</div><div className="message-media-actions"><button className="btn" onClick={() => messageImageInputRef.current?.click()} disabled={uploadBusy}><ImagePlus size={13}/>{uploadBusy ? 'Uploading…' : 'Replace image'}</button><button className="btn" onClick={() => { updateSelected({ imageUrl: undefined, imageViewerDurationMs: undefined }); notify('Image removed from this message.'); }}><Trash2 size={13}/> Remove image</button></div><label className="image-viewer-scene-toggle"><input type="checkbox" checked={selected.imageViewerDurationMs !== 0} onChange={event => updateSelected({ imageViewerDurationMs: event.target.checked ? 1_800 : 0 })}/> Include full-screen image-view scene in preview and export</label>{selected.imageViewerDurationMs !== 0 && <div className="field image-viewer-duration"><label htmlFor="image-viewer-duration">IMAGE VIEW DURATION · {((selected.imageViewerDurationMs ?? 1_800) / 1000).toFixed(1)}s</label><input id="image-viewer-duration" type="range" min="800" max="5000" step="100" value={selected.imageViewerDurationMs ?? 1_800} onChange={event => updateSelected({ imageViewerDurationMs: Number(event.target.value) })}/><small>The photo opens inside the simulated phone after the message appears, then closes before the next scene.</small></div>}</div>}
+               {selected.imageUrl && <div className="field message-media-editor"><label>IMAGE ATTACHMENT</label><div className="message-media-preview">{(selected.imageUrl.startsWith('users/') ? assetUrls[selected.imageUrl] : selected.imageUrl) ? <img src={selected.imageUrl.startsWith('users/') ? assetUrls[selected.imageUrl] : selected.imageUrl} alt="Selected conversation attachment"/> : <span>Loading image preview…</span>}</div><div className="message-media-actions"><button className="btn" onClick={() => messageImageInputRef.current?.click()} disabled={uploadBusy}><ImagePlus size={13}/>{uploadBusy ? 'Uploading…' : 'Replace image'}</button><button className="btn" onClick={() => { updateSelected({ imageUrl: undefined, imageViewerDurationMs: undefined }); notify('Image removed from this message.'); }}><Trash2 size={13}/> Remove image</button></div><label className="image-viewer-scene-toggle"><input type="checkbox" checked={selected.imageViewerDurationMs !== 0} onChange={event => updateSelected({ imageViewerDelayMs: selected.imageViewerDelayMs ?? 2_000, imageViewerDurationMs: event.target.checked ? 1_800 : 0 })}/> Include full-screen image-view scene in preview and export</label>{selected.imageViewerDurationMs !== 0 && <><div className="field image-viewer-duration"><label htmlFor="image-viewer-delay">IMAGE CLICK DELAY · {((selected.imageViewerDelayMs ?? 2_000) / 1000).toFixed(1)}s</label><input id="image-viewer-delay" type="range" min="0" max="5000" step="100" value={selected.imageViewerDelayMs ?? 2_000} onChange={event => updateSelected({ imageViewerDelayMs: Number(event.target.value) })}/><small>Wait after the image appears in chat before opening it. Set to 0s for an immediate click.</small></div><div className="field image-viewer-duration"><label htmlFor="image-viewer-duration">IMAGE VIEW DURATION · {((selected.imageViewerDurationMs ?? 1_800) / 1000).toFixed(1)}s</label><input id="image-viewer-duration" type="range" min="800" max="5000" step="100" value={selected.imageViewerDurationMs ?? 1_800} onChange={event => updateSelected({ imageViewerDurationMs: Number(event.target.value) })}/><small>After the image opens, it stays visible for this duration, then the normal message delay runs before the next message.</small></div></>}</div>}
               <div className="field-row"><div className="field"><label htmlFor="message-sender">SENDER</label><select id="message-sender" value={selected.senderId ?? selected.sender} onChange={event => { const value = event.target.value; updateSelected(value === 'A' || value === 'B' ? { sender: value, senderId: undefined, ...(value === 'A' ? { callOutcome: 'completed' as const } : {}) } : { sender: 'B', senderId: value }); }}><option value="A">{personA.name}</option><option value="B">{personB.name}</option>{groupMembers.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></div><div className="field"><label htmlFor="message-time">TIME</label><input id="message-time" value={selected.timestamp} onChange={event => updateSelected({ timestamp: event.target.value })}/></div></div>
               {selected.eventType === 'call' ? <div className="call-event-editor">
                 {(selected.sender !== 'A' || Boolean(selected.senderId)) && <div className="field"><label htmlFor="call-outcome">INCOMING CALL OUTCOME</label><select id="call-outcome" aria-label="Incoming call outcome" value={selected.callOutcome ?? 'completed'} onChange={event => updateSelected({ callOutcome: event.target.value as NonNullable<Message['callOutcome']>, callDurationSeconds: event.target.value === 'missed' ? 0 : Math.max(1, selected.callDurationSeconds || 23) })}><option value="completed">{selected.callType === 'video' ? 'Video call (answered)' : 'Voice call (answered)'}</option>{selected.callType !== 'video' && <option value="missed">Missed voice call</option>}</select><small>Choose whether the contact's call was answered or missed.</small></div>}
