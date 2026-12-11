@@ -174,10 +174,12 @@ const VoiceNoteBubble = React.memo(function VoiceNoteBubble({
   }, [audioUrl]);
 
   const speed = SPEEDS[speedIndex];
-  const bars = useMemo(
-    () => (waveform?.length ? waveform : createFallbackWaveform(40, audioUrl.length + (duration ?? 3))),
-    [waveform, audioUrl, duration],
-  );
+  const bars = useMemo(() => {
+    const source = waveform?.length ? waveform : createFallbackWaveform(40, audioUrl.length + (duration ?? 3));
+    if (source.length === 40) return source;
+    // Keep the rendered WhatsApp waveform at a stable 40 bars for every recording source.
+    return Array.from({ length: 40 }, (_, index) => source[Math.min(source.length - 1, Math.floor(index * source.length / 40))] ?? 8);
+  }, [waveform, audioUrl, duration]);
   const totalDuration = measuredDuration || duration || 0;
   const mine = sender === 'A';
   const isExportMode = Boolean(simulationPlayback?.exporting);
