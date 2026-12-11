@@ -1444,3 +1444,135 @@
 .phone > .chat-input:has(> .wa-record-control > .wa-record-preview) .wa-record-preview-actions {
   justify-content: space-between;
 }
+
+/* Voice notes: match WhatsApp's familiar avatar / play / waveform / metadata rhythm. */
+.wa-voice-note {
+  width: min(100%, 264px);
+  box-sizing: border-box;
+  padding: 9px 11px 8px;
+}
+.wa-voice-main {
+  display: grid;
+  grid-template-columns: 38px 30px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 9px;
+}
+.wa-voice-avatar {
+  width: 38px;
+  height: 38px;
+  flex-basis: 38px;
+  overflow: visible;
+  border-radius: 50%;
+  font-size: 10px;
+}
+.wa-voice-avatar > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+.wa-voice-mic {
+  right: -3px;
+  bottom: -2px;
+  width: 14px;
+  height: 14px;
+}
+.wa-voice-play {
+  width: 30px;
+  height: 30px;
+  flex-basis: 30px;
+  color: #54635b;
+}
+.wa-voice-play svg {
+  width: 25px;
+  height: 25px;
+}
+.wa-voice-track {
+  gap: 5px;
+}
+.wa-voice-waveform {
+  height: 34px;
+  gap: 2px;
+}
+.wa-voice-waveform i {
+  max-width: 3px;
+  min-width: 2px;
+}
+.wa-voice-progress-dot {
+  width: 9px;
+  height: 9px;
+}
+.wa-voice-meta {
+  min-height: 13px;
+  font-size: 10px;
+  gap: 8px;
+}
+.wa-voice-speed {
+  display: none !important;
+}
+.chat-bubble:has(.wa-voice-note) {
+  width: fit-content;
+  max-width: 92%;
+}
+
+/* The recording review is deliberately taller, with distinct waveform and action rows. */
+.wa-record-preview {
+  height: 82px;
+  min-height: 82px;
+  box-sizing: border-box;
+  grid-template-rows: minmax(0, 1fr) 34px;
+  gap: 7px;
+  padding: 9px 13px 8px;
+  border-radius: 18px;
+}
+.wa-record-preview-top {
+  gap: 13px;
+}
+.wa-record-preview-top > span {
+  min-width: 34px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.wa-record-preview-wave {
+  height: 32px;
+  gap: 2.5px;
+}
+.wa-record-preview-wave i {
+  max-width: 4px;
+  min-width: 2px;
+}
+.wa-record-preview-actions {
+  min-height: 34px;
+  padding: 0 2px;
+}
+.wa-record-discard,
+.wa-record-preview-play,
+.wa-record-send {
+  width: 34px;
+  height: 34px;
+  flex-basis: 34px;
+}
+.wa-record-preview-play {
+  width: 36px;
+  height: 36px;
+  flex-basis: 36px;
+}
+.wa-record-send {
+  width: 36px;
+  height: 36px;
+  flex-basis: 36px;
+}
+.wa-record-preview-play svg,
+.wa-record-send svg {
+  width: 19px;
+  height: 19px;
+}
+.phone > .chat-input:has(> .wa-record-control > .wa-record-preview) > .wa-record-control > .wa-record-preview {
+  height: 82px;
+  min-height: 82px;
+  grid-template-rows: minmax(0, 1fr) 34px;
+  gap: 7px;
+  padding: 9px 13px 8px;
+}
+
