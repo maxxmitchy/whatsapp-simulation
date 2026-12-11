@@ -550,6 +550,7 @@ const VoiceNoteBubble = React.memo(function VoiceNoteBubble({
   return (
     <div className={`wa-voice-note ${mine ? 'mine' : 'theirs'}`}>
       <audio
+        className="chat-audio"
         ref={audioRef}
         src={audioUrl}
         preload="metadata"
