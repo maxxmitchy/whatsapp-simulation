@@ -586,8 +586,14 @@ export default function App() {
   }, [firebaseSession, hydrated, view]);
   useEffect(() => {
     let cancelled = false;
-    import('./lib/gmailProject').then(({ GMAIL_PROJECTS_KEY, parseGmailProjects }) => {
-      if (!cancelled) setGmailProjects(parseGmailProjects(localStorage.getItem(GMAIL_PROJECTS_KEY)));
+    import('./lib/gmailProject').then(({ GMAIL_PROJECTS_KEY, mergeGmailProjects, parseGmailProjects }) => {
+      if (cancelled) return;
+      const localProjects = parseGmailProjects(localStorage.getItem(GMAIL_PROJECTS_KEY));
+      // Do not let this background storage read overwrite a starter project
+      // created by the Gmail-route effect while the same module was loading.
+      setGmailProjects(current => localProjects.length
+        ? mergeGmailProjects(current, localProjects)
+        : current);
     });
     return () => { cancelled = true; };
   }, [firebaseSession]);
