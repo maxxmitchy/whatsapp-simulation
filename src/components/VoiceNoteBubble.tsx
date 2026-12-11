@@ -61,6 +61,7 @@ export default function VoiceNoteBubble({
   const [currentTime, setCurrentTime] = useState(0);
   const [actualDuration, setActualDuration] = useState(duration);
   const [showTranscript, setShowTranscript] = useState(false);
+  const [speed, setSpeed] = useState<1 | 1.5 | 2>(1);
   const isMine = sender === 'A';
   const bars = useMemo(() => waveform?.length
     ? waveform
@@ -103,7 +104,7 @@ export default function VoiceNoteBubble({
     const safeOffset = Math.max(0, Math.min(offset, Math.max(0, buffer.duration - 0.02)));
     const source = context.createBufferSource();
     source.buffer = buffer;
-    source.playbackRate.value = 1;
+    source.playbackRate.value = speed;
     source.connect(context.destination);
     autoBufferRef.current = buffer;
     autoOffsetRef.current = safeOffset;
@@ -139,8 +140,9 @@ export default function VoiceNoteBubble({
 
   useEffect(() => {
     const audio = audioRef.current;
-    if (audio) audio.playbackRate = 1;
-  }, []);
+    if (audio) audio.playbackRate = speed;
+    if (autoSourceRef.current) autoSourceRef.current.playbackRate.value = speed;
+  }, [speed]);
 
   // The simulator resumes Web Audio from its Preview click. Decoded buffers can then
   // start later on the timeline without being rejected as delayed HTMLMediaElement autoplay.
@@ -326,6 +328,7 @@ export default function VoiceNoteBubble({
             <span>{timestamp} {isMine && (isRead ? <CheckCheck className="wa-voice-read" size={12}/> : <Check className="wa-voice-read" size={12}/>)}</span>
           </div>
         </div>
+        <button type="button" className="wa-voice-speed" onClick={() => setSpeed(current => current === 1 ? 1.5 : current === 1.5 ? 2 : 1)} aria-label={`Playback speed ${speed}x; change speed`}>{speed}×</button>
       </div>
       {transcript && <div className="wa-voice-transcript">
         <button type="button" onClick={() => setShowTranscript(value => !value)}>{showTranscript ? 'Hide transcript' : 'View transcript'}</button>
