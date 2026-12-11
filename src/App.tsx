@@ -2293,6 +2293,7 @@ export default function App() {
             await captureAndHold(entry.imageViewerDurationMs);
             setActiveImageViewer(null);
             await captureAndHold(90);
+            await captureAndHold(entry.holdMs);
           }
         }
         const hasReaction = Boolean(message.reaction && (message.sender !== 'A' || message.senderId));
@@ -2505,6 +2506,7 @@ export default function App() {
             await addGifFrame(entry.imageViewerDurationMs);
             setActiveImageViewer(null);
             await addGifFrame(90);
+            await addGifFrame(entry.holdMs);
           }
         }
         const hasReaction = Boolean(message.reaction && (message.sender !== 'A' || message.senderId));
