@@ -2004,8 +2004,8 @@
 }
 .phone > .chat-input .composer-caret {
   display: inline-block;
-  width: 1.5px;
-  min-width: 1.5px;
+  width: 1px;
+  min-width: 1px;
   height: 15px;
   margin: 0 0 0 1px;
   padding: 0;
