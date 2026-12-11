@@ -103,7 +103,7 @@ export default function VoiceNoteBubble({
     const safeOffset = Math.max(0, Math.min(offset, Math.max(0, buffer.duration - 0.02)));
     const source = context.createBufferSource();
     source.buffer = buffer;
-    source.playbackRate.value = speed;
+    source.playbackRate.value = 1;
     source.connect(context.destination);
     autoBufferRef.current = buffer;
     autoOffsetRef.current = safeOffset;
