@@ -1172,32 +1172,33 @@ export default function App() {
   useEffect(() => {
     if (!playing) { setTyping(false); setTypingSenderName(''); setOutgoingDraft(''); setOutgoingTyping(false); setSendPulse(false); return; }
     const previousEntry = visibleCount > 0 ? timeline[visibleCount - 1] : undefined;
+    const previousMessage = visibleCount > 0 ? chat.state.messages[visibleCount - 1] : undefined;
     const currentEntry = timeline[visibleCount];
     const currentMessage = chat.state.messages[visibleCount];
-    if (!sceneTransitionFor && currentEntry?.imageViewerDurationMs && currentMessage?.imageUrl && !completedImageViewerIds.includes(currentMessage.id)) {
-      const imageSource = currentMessage.imageUrl.startsWith('users/') ? assetUrls[currentMessage.imageUrl] : currentMessage.imageUrl;
-      if (imageSource) {
-        let viewerTimer = 0;
-        let holdTimer = 0;
-        const clickTimer = window.setTimeout(() => {
-          setActiveImageViewer({ messageId: currentMessage.id, src: imageSource, alt: currentMessage.text.trim() || 'Shared photo' });
-          viewerTimer = window.setTimeout(() => {
-            setActiveImageViewer(null);
-            setCompletedImageViewerIds(current => current.includes(currentMessage.id) ? current : [...current, currentMessage.id]);
-            holdTimer = window.setTimeout(() => {
-              setReactionPlayback(currentMessage.reaction && (currentMessage.sender !== 'A' || currentMessage.senderId)
-                ? { messageId: currentMessage.id, stage: 'waiting' }
-                : null);
-              setVisibleCount(count => Math.min(count + 1, timeline.length));
-            }, currentEntry.holdMs);
-          }, currentEntry.imageViewerDurationMs);
-        }, currentEntry.imageViewerDelayMs ?? 2_000);
-        return () => {
-          window.clearTimeout(clickTimer);
-          window.clearTimeout(viewerTimer);
-          window.clearTimeout(holdTimer);
-        };
-      }
+
+    // The image must already be in the chat before its click-delay timer starts.
+    // Once visibleCount has advanced past an image, previousEntry identifies the
+    // image currently on screen. Open the viewer after its configured delay,
+    // then let that image's normal message hold run after the viewer closes.
+    if (!sceneTransitionFor && previousEntry?.imageViewerDurationMs && previousMessage?.imageUrl && !completedImageViewerIds.includes(previousMessage.id)) {
+      const imageSource = previousMessage.imageUrl.startsWith('users/') ? assetUrls[previousMessage.imageUrl] : previousMessage.imageUrl;
+      if (!imageSource) return;
+      let viewerTimer = 0;
+      let holdTimer = 0;
+      const clickTimer = window.setTimeout(() => {
+        setActiveImageViewer({ messageId: previousMessage.id, src: imageSource, alt: previousMessage.text.trim() || 'Shared photo' });
+        viewerTimer = window.setTimeout(() => {
+          setActiveImageViewer(null);
+          holdTimer = window.setTimeout(() => {
+            setCompletedImageViewerIds(current => current.includes(previousMessage.id) ? current : [...current, previousMessage.id]);
+          }, previousEntry.holdMs);
+        }, previousEntry.imageViewerDurationMs);
+      }, previousEntry.imageViewerDelayMs ?? 2_000);
+      return () => {
+        window.clearTimeout(clickTimer);
+        window.clearTimeout(viewerTimer);
+        window.clearTimeout(holdTimer);
+      };
     }
     if (visibleCount >= chat.state.messages.length) {
       setTyping(false);
@@ -1239,6 +1240,12 @@ export default function App() {
       return;
     }
     if (!currentEntry || !currentMessage) { setPlaying(false); return; }
+    // Reveal the image first. The next effect pass sees it as previousEntry and
+    // starts the click-delay timer only after React has rendered it in the chat.
+    if (currentEntry.imageViewerDurationMs && currentMessage.imageUrl && !completedImageViewerIds.includes(currentMessage.id)) {
+      setVisibleCount(count => Math.min(count + 1, timeline.length));
+      return;
+    }
     if (currentMessage.eventType === 'call') {
       const incomingCall = currentMessage.sender !== 'A' || Boolean(currentMessage.senderId);
       const missedCall = incomingCall && currentMessage.callOutcome === 'missed';
