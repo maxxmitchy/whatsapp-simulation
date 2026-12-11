@@ -2270,12 +2270,11 @@ test('records reactions only on received messages and replays picker, selection 
   await expect(page.locator('.phone .chat-reaction-picker.selected .chosen')).toContainText('❤️');
   await seekTo(4_600);
   await expect(firstReactionBubble.locator('.chat-reaction')).toContainText('❤️');
-  // Scrubbing pauses the preview, so received-message reaction controls are visible.
-  // The later message must remain unreached, and outgoing messages must never offer reactions.
+  // Scrubbing pauses the preview. The first received message is visible and
+  // interactive, while the second message's 12s delay keeps it off-screen.
   await expect(firstReactionBubble.locator('.phone-message-react-trigger')).toHaveCount(1);
-  await expect(laterMessageBubble.locator('.phone-message-react-trigger')).toHaveCount(1);
-  await expect(laterMessageBubble.locator('.chat-reaction')).toHaveCount(0);
-  await expect(page.locator('.phone .chat-bubble.mine .phone-message-react-trigger')).toHaveCount(0);
+  await expect(laterMessageBubble).toHaveCount(0);
+  await expect(page.locator('.phone .phone-message-react-trigger')).toHaveCount(1);
 });
 
 
