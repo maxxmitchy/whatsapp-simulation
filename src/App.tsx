@@ -1171,6 +1171,7 @@ export default function App() {
 
   useEffect(() => {
     if (!playing) { setTyping(false); setTypingSenderName(''); setOutgoingDraft(''); setOutgoingTyping(false); setSendPulse(false); return; }
+    const previousEntry = visibleCount > 0 ? timeline[visibleCount - 1] : undefined;
     const currentEntry = timeline[visibleCount];
     const currentMessage = chat.state.messages[visibleCount];
     if (currentEntry?.imageViewerDurationMs && currentMessage?.imageUrl && !completedImageViewerIds.includes(currentMessage.id)) {
