@@ -379,6 +379,7 @@ export default function App() {
   const [activeStatusId, setActiveStatusId] = useState<string | null>(null);
   const [activeImageViewer, setActiveImageViewer] = useState<{ messageId: string; src: string; alt: string } | null>(null);
   const [completedImageViewerIds, setCompletedImageViewerIds] = useState<string[]>([]);
+  const pendingImageViewerMessageIdRef = useRef<string | null>(null);
   const [statusDraft, setStatusDraft] = useState('');
   const [statusSender, setStatusSender] = useState('A');
   const [statusColor, setStatusColor] = useState('#075e54');
@@ -1180,7 +1181,7 @@ export default function App() {
     // Once visibleCount has advanced past an image, previousEntry identifies the
     // image currently on screen. Open the viewer after its configured delay,
     // then let that image's normal message hold run after the viewer closes.
-    if (!sceneTransitionFor && previousEntry?.imageViewerDurationMs && previousMessage?.imageUrl && !completedImageViewerIds.includes(previousMessage.id)) {
+    if (!sceneTransitionFor && previousEntry?.imageViewerDurationMs && previousMessage?.imageUrl && pendingImageViewerMessageIdRef.current === previousMessage.id && !completedImageViewerIds.includes(previousMessage.id)) {
       const imageSource = previousMessage.imageUrl.startsWith('users/') ? assetUrls[previousMessage.imageUrl] : previousMessage.imageUrl;
       if (!imageSource) return;
       let viewerTimer = 0;
@@ -1190,6 +1191,7 @@ export default function App() {
         viewerTimer = window.setTimeout(() => {
           setActiveImageViewer(null);
           holdTimer = window.setTimeout(() => {
+            pendingImageViewerMessageIdRef.current = null;
             setCompletedImageViewerIds(current => current.includes(previousMessage.id) ? current : [...current, previousMessage.id]);
           }, previousEntry.holdMs);
         }, previousEntry.imageViewerDurationMs);
@@ -1243,6 +1245,7 @@ export default function App() {
     // Reveal the image first. The next effect pass sees it as previousEntry and
     // starts the click-delay timer only after React has rendered it in the chat.
     if (currentEntry.imageViewerDurationMs && currentMessage.imageUrl && !completedImageViewerIds.includes(currentMessage.id)) {
+      pendingImageViewerMessageIdRef.current = currentMessage.id;
       setVisibleCount(count => Math.min(count + 1, timeline.length));
       return;
     }
