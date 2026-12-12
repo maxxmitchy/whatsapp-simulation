@@ -5340,3 +5340,9 @@
   top: 10px;
   line-height: 0;
 }
+
+/* Use the actual project-provided toolbar height for its grid row.
+   A fixed 58px track vertically mis-centres controls when the toolbar is taller. */
+.browser-studio-render-surface .chrome-tab-overview-toolbar {
+  grid-template-rows: minmax(0, 1fr) !important;
+}
