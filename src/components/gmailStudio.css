@@ -2246,3 +2246,20 @@
     min-height: 620px;
   }
 }
+
+/* Preview-first mobile workspace: editor settings are an on-demand sheet.
+   The phone stage stays mounted and visible behind the sheet; export/capture DOM is unchanged. */
+@media (max-width: 650px) {
+  .gmail-studio { display:flex!important; flex-direction:column!important; align-items:stretch!important; gap:0!important; min-height:calc(100dvh - 70px)!important; padding-top:48px!important; }
+  .gmail-editor-rail { display:contents!important; }
+  .gmail-rail-top { display:none!important; }
+  .gmail-tabs { position:fixed!important; z-index:1200!important; top:58px!important; left:10px!important; right:10px!important; display:flex!important; gap:6px!important; padding:6px!important; overflow-x:auto!important; border:1px solid #e2e8e3!important; border-radius:13px!important; background:#fff!important; box-shadow:0 5px 18px #14251b12!important; }
+  .gmail-tabs .gmail-tab-btn { flex:1 0 auto!important; min-height:36px!important; }
+  .gmail-mobile-panel-done,.browser-mobile-panel-done { flex:0 0 auto!important; min-height:34px!important; padding:0 11px!important; border:1px solid #dce6df!important; border-radius:8px!important; background:#f7faf8!important; color:#176c4e!important; font-size:11px!important; font-weight:700!important; }
+  .gmail-rail-body { display:none!important; }
+  .gmail-studio.mobile-panel-open .gmail-rail-body { position:fixed!important; z-index:1190!important; inset:108px 0 0!important; display:block!important; overflow-y:auto!important; overscroll-behavior:contain!important; padding:16px 14px calc(24px + env(safe-area-inset-bottom))!important; border-radius:18px 18px 0 0!important; background:#fff!important; box-shadow:0 -8px 28px #14251b20!important; }
+  .gmail-stage { display:flex!important; flex:1 1 auto!important; flex-direction:column!important; width:100%!important; min-width:0!important; min-height:0!important; margin:0!important; padding:8px 8px calc(12px + env(safe-area-inset-bottom))!important; }
+  .gmail-stage-toolbar { flex:0 0 auto!important; flex-wrap:wrap!important; }
+  .gmail-stage-canvas { display:grid!important; flex:1 1 auto!important; min-height:min(72dvh,760px)!important; place-items:center!important; overflow:hidden!important; }
+  .gmail-stage-frame-shell { width:100%!important; max-width:100%!important; }
+}
