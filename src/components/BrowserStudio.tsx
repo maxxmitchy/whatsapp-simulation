@@ -494,6 +494,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const [, setAddressEditing] = useState(false);
   const [websiteLoading, setWebsiteLoading] = useState(false);
   const [draggedSceneId, setDraggedSceneId] = useState<string | null>(null);
+  const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [tab, setTab] = useState<EditorTab>(() => {
     const value = new URLSearchParams(window.location.search).get('panel');
     return value === 'content' || value === 'browser' || value === 'actions' ? value : 'scenes';
@@ -2846,7 +2847,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     };
   }, [renderMode, exportSettings]);
 
-  if (!project || !scene) return <section className="browser-studio"><div className="browser-studio-empty">Preparing browser studio…</div></section>;
+  if (!project || !scene) return <section className={`browser-studio${mobilePanelOpen ? ' mobile-panel-open' : ''}`}><div className="browser-studio-empty">Preparing browser studio…</div></section>;
 
   // Tab Overview is a real scene with its own editable content. Its source-scene
   // reference is navigation context only; resolving it here replaces the overview
