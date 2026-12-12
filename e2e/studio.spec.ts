@@ -1405,7 +1405,7 @@ test('shows one incoming notification only while viewing another chat', async ({
   await expect(banner).toBeVisible({ timeout: 12_000 });
   await expect(banner).toContainText('An incoming message while away.');
   await expect(banner).toHaveCSS('position', 'absolute');
-  const notificationAnchor = await banner.evaluate(element => element.offsetParent === element.parentElement);
+  const notificationAnchor = await banner.evaluate(element => element instanceof HTMLElement && element.offsetParent === element.parentElement);
   expect(notificationAnchor, 'notification banner must be positioned relative to its phone frame').toBe(true);
   const rect = (element: Element) => { const box = element.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height }; };
   const phoneBox = await phone.evaluate(rect);
