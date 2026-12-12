@@ -5120,3 +5120,17 @@
   .browser-preview-toolbar { flex:0 0 auto!important; }
   .browser-preview-area>.device-viewport-frame,.browser-preview-area .device-viewport-frame { flex:1 1 auto!important; min-height:0!important; max-height:76dvh!important; }
 }
+
+@media (max-width:650px) {
+  .browser-mobile-panel-done {
+    flex:0 0 auto!important;
+    min-height:34px!important;
+    padding:0 11px!important;
+    border:1px solid #dce6df!important;
+    border-radius:8px!important;
+    background:#f7faf8!important;
+    color:#176c4e!important;
+    font-size:11px!important;
+    font-weight:700!important;
+  }
+}
