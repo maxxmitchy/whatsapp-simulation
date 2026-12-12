@@ -8,6 +8,7 @@ import {
   parseBrowserProjects,
   getLiveAutocompleteSuggestions,
   getTypewriterVisibleText,
+  createDefaultTabOverviewContent,
   createChromeMenuSequence,
   type BrowserProject,
   type BrowserScene,
@@ -424,7 +425,7 @@ function newScene(type: BrowserScene['type'], title: string): BrowserScene {
     };
   }
   if (type === 'browser-menu') return { ...base, type, content: { type, items: chromeMenuItems.map(([id, label]) => ({ id, label, enabled: true, separatorAfter: ['tab-group', 'clear', 'recent', 'gemini', 'help'].includes(id) })) } };
-  if (type === 'tab-overview') return { ...base, type, title: 'Tab Overview', durationMs: 4_000, content: { type } };
+  if (type === 'tab-overview') return { ...base, type, title: 'Tab Overview', durationMs: 4_000, content: createDefaultTabOverviewContent() };
   if (type === 'history') return { ...base, type, content: { type, entries: [] } };
   if (type === 'bookmarks') return { ...base, type, content: { type, entries: [] } };
   if (type === 'website') return { ...base, type, content: createDefaultWebsiteContent('news-article') };
@@ -1728,7 +1729,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       durationMs: 4_000,
       actions: [] as BrowserScene['actions'],
       tabOverviewSourceSceneId: scene.id,
-      content: { type: 'tab-overview' as const },
+      content: createDefaultTabOverviewContent(),
     };
     updateProject(current => {
       const index = current.scenes.findIndex(item => item.id === scene.id);
