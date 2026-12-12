@@ -2247,12 +2247,19 @@
   }
 }
 
+/* Mobile editor controls are intentionally absent from desktop layouts. */
+.gmail-mobile-panel-done,
+.browser-mobile-panel-done,
+.gmail-mobile-panel-backdrop,
+.browser-mobile-panel-backdrop { display:none; }
+
 /* Preview-first mobile workspace: editor settings are an on-demand sheet.
    The phone stage stays mounted and visible behind the sheet; export/capture DOM is unchanged. */
 @media (max-width: 650px) {
   .gmail-studio { display:flex!important; flex-direction:column!important; align-items:stretch!important; gap:0!important; min-height:calc(100dvh - 70px)!important; padding-top:48px!important; }
   .gmail-editor-rail { display:contents!important; }
   .gmail-rail-top { display:none!important; }
+  .gmail-mobile-panel-done { display:inline-flex!important; align-items:center!important; justify-content:center!important; }
   .gmail-tabs { position:fixed!important; z-index:1200!important; top:58px!important; left:10px!important; right:10px!important; display:flex!important; gap:6px!important; padding:6px!important; overflow-x:auto!important; border:1px solid #e2e8e3!important; border-radius:13px!important; background:#fff!important; box-shadow:0 5px 18px #14251b12!important; }
   .gmail-tabs .gmail-tab-btn { flex:1 0 auto!important; min-height:36px!important; }
   .gmail-mobile-panel-done,.browser-mobile-panel-done { flex:0 0 auto!important; min-height:34px!important; padding:0 11px!important; border:1px solid #dce6df!important; border-radius:8px!important; background:#f7faf8!important; color:#176c4e!important; font-size:11px!important; font-weight:700!important; }
@@ -2265,6 +2272,6 @@
 }
 
 @media (max-width:650px) {
- .gmail-mobile-panel-backdrop { position:fixed!important; z-index:1180!important; inset:108px 0 0!important; display:block!important; width:100%!important; border:0!important; border-radius:0!important; background:rgba(10,18,14,.28)!important; }
+ .gmail-mobile-panel-backdrop { display:block!important; position:fixed!important; z-index:1180!important; inset:108px 0 0!important; display:block!important; width:100%!important; border:0!important; border-radius:0!important; background:rgba(10,18,14,.28)!important; }
  .gmail-studio.mobile-panel-open .gmail-rail-body { z-index:1190!important; }
 }
