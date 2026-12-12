@@ -5134,3 +5134,8 @@
     font-weight:700!important;
   }
 }
+
+@media (max-width:650px) {
+ .browser-mobile-panel-backdrop { position:fixed!important; z-index:1180!important; inset:108px 0 0!important; display:block!important; width:100%!important; border:0!important; border-radius:0!important; background:rgba(10,18,14,.28)!important; }
+ .browser-editor-layout.mobile-panel-open>.browser-editor-panel { z-index:1190!important; }
+}
