@@ -848,6 +848,10 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const exportSettings = project?.exportSettings ?? DEFAULT_BROWSER_EXPORT_PROJECT_SETTINGS;
   const scene = project?.scenes.find(item => item.id === activeSceneId) ?? project?.scenes[0];
   useEffect(() => {
+    if (scene?.content.type === 'tab-overview') setTabOverviewLayout(scene.content.layout);
+  }, [scene?.id]);
+
+  useEffect(() => {
     const activeTabId = project?.config.activeTabId;
     if (!activeTabId || !scene) return;
     setPageHistory(current => current.tabId === activeTabId && current.sceneIds.length
@@ -1220,6 +1224,11 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const updateScene = (updater: (current: BrowserScene) => BrowserScene) => {
     if (!scene) return;
     updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), scenes: current.scenes.map(item => item.id === scene.id ? updater(item) : item) }));
+  };
+  const updateTabOverview = (patch: Partial<Extract<BrowserScene['content'], { type: 'tab-overview' }>>) => {
+    updateScene(current => current.content.type === 'tab-overview'
+      ? { ...current, content: { ...current.content, ...patch } }
+      : current);
   };
   const addTimelineAction = (type: BrowserAction['type']) => {
     if (!scene) return;
