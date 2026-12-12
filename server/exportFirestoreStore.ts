@@ -101,7 +101,11 @@ export function shouldUseFirestoreExportStore(): boolean {
   if (process.env.NODE_ENV === 'test') {
     return Boolean(process.env.FIRESTORE_EMULATOR_HOST && process.env.USE_FIRESTORE_EXPORT_STORE_IN_TEST === 'true');
   }
-  return process.env.NODE_ENV === 'production' || Boolean(process.env.K_SERVICE);
+  // K_SERVICE is also present in hosted development/app-preview containers.
+  // Use Firestore automatically only for an explicitly production runtime;
+  // deployments that intentionally need Firestore elsewhere can set
+  // EXPORT_STORE_BACKEND=firestore.
+  return process.env.NODE_ENV === 'production';
 }
 
 async function putDocument(collectionPath: string, docId: string, body: Record<string, unknown>, updateTimePrecondition?: string): Promise<void> {
