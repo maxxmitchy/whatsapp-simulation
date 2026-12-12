@@ -2344,7 +2344,7 @@
 }
 /* Keep a narrow, tappable outside gutter around the mobile editor sheet. */
 @media (max-width:650px) {
-  .gmail-studio.mobile-panel-open .gmail-rail-body { inset:108px 12px 0!important; }
+  .gmail-studio.mobile-panel-open .gmail-rail-body { inset:118px 12px 0!important; }
 }
 @media (max-width:390px) {
   .gmail-tabs { left:6px!important; right:6px!important; gap:3px!important; padding:5px!important; }
