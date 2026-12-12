@@ -2515,6 +2515,35 @@ test('opens Chrome Tab Overview, manages tab groups and runs overflow menu actio
   await expect(page.locator('.chrome-tab-overview').getByText('3 tabs', { exact: true })).toBeVisible();
 });
 
+test('edits open Chrome tabs and keeps their overview cards in sync', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /New project/ }).click();
+  await page.getByRole('button', { name: /Google Search simulation/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await page.getByRole('button', { name: 'Tabs' }).click();
+  const overview = page.locator('.chrome-tab-overview');
+  await expect(overview).toBeVisible();
+  await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Content', exact: true }).click();
+
+  const firstTabTitle = page.getByRole('textbox', { name: 'Tab title 1' });
+  await expect(firstTabTitle).toHaveValue('New Tab');
+  await firstTabTitle.fill('Research notes');
+  await expect(overview.locator('.chrome-tab-overview-card-title')).toContainText('Research notes');
+
+  await page.getByRole('button', { name: 'Add tab', exact: true }).click();
+  await expect(overview.getByText('2 tabs', { exact: true })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Tab title 2' })).toHaveValue('New Tab');
+
+  await page.getByRole('textbox', { name: 'Tab title 2' }).fill('Reference page');
+  await expect(overview.locator('.chrome-tab-overview-card-title')).toContainText('Reference page');
+  await expect.poll(() => page.evaluate(() => {
+    const projects = JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') || '[]');
+    const project = projects[0];
+    return project?.config?.tabs?.map((item: { title: string }) => item.title).join('|') ?? '';
+  })).toContain('Research notes');
+});
+
 test('builds and persists a searchable Google results scene', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: /New project/ }).click();
