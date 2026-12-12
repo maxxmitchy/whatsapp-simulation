@@ -8,7 +8,8 @@ import {
   createDefaultBrowserProject,
   parseBrowserProjects,
   mergeBrowserProjects,
-  getAutocompleteSuggestions,\n  getLiveAutocompleteSuggestions,
+  getAutocompleteSuggestions,
+  getLiveAutocompleteSuggestions,
   getTypewriterVisibleText,
   createChromeMenuSequence,
 } from './browserProject';
