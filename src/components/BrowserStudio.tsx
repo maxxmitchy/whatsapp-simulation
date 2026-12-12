@@ -495,6 +495,12 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
   const [websiteLoading, setWebsiteLoading] = useState(false);
   const [draggedSceneId, setDraggedSceneId] = useState<string | null>(null);
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
+  useEffect(() => {
+    if (!mobilePanelOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setMobilePanelOpen(false); };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [mobilePanelOpen]);
   const [tab, setTab] = useState<EditorTab>(() => {
     const value = new URLSearchParams(window.location.search).get('panel');
     return value === 'content' || value === 'browser' || value === 'actions' ? value : 'scenes';
