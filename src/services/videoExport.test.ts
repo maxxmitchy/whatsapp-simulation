@@ -49,3 +49,11 @@ test('buildMp4AuthHeaders avoids Authorization Bearer collision on same-origin a
   assert.equal(externalHostHeaders.Authorization, 'Bearer firebase-jwt-token');
 });
 
+
+
+test('MP4 conversion timeout is long enough for server-side encoding and is finite', async () => {
+  const source = await import('node:fs/promises').then(fs => fs.readFile(new URL('./videoExport.ts', import.meta.url), 'utf8'));
+  assert.match(source, /MP4_CONVERSION_TIMEOUT_MS = 16 \* 60 \* 1000/);
+  assert.match(source, /signal: controller\.signal/);
+  assert.match(source, /clearTimeout\(timeout\)/);
+});
