@@ -2944,13 +2944,13 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 <div className="browser-content-section-head"><div><b>VISIBLE ELEMENTS</b><small>Choose exactly which controls and tab details appear</small></div></div>
                 {([
                   ['showNewTabButton','New tab button'],['showNewGroupButton','New group button'],['showViewToggle','Grid/list switcher'],['showMenuButton','Options menu'],['showSearch','Search field'],['showGroupHeaders','Tab group headings'],['showFavicons','Tab favicons'],['showThumbnails','Page thumbnails'],['showCloseButtons','Close buttons'],['showIncognitoBadge','Incognito label'],['showFooter','Tab count footer'],
-                ] as const).map(([key,label]) => <label className="browser-toggle" key={key}><input type="checkbox" checked={activeContent[key]} onChange={event => updateTabOverview({ [key]: event.target.checked })}/>{label}</label>)}
+                ] as const).map(([key,label]) => <label className="browser-toggle" key={key}><input type="checkbox" checked={activeContent[key]} onChange={event => { updateTabOverview({ [key]: event.target.checked } as Partial<Extract<BrowserScene['content'], { type: 'tab-overview' }>>); if (key === 'showSearch' && !event.target.checked) setTabOverviewQuery(''); }}/>{label}</label>)}
               </section>
               <section className="browser-content-section">
                 <div className="browser-content-section-head"><div><b>COLORS</b><small>Set the palette for this Tab Overview scene only</small></div></div>
                 {([
                   ['backgroundColor','Screen background'],['cardColor','Tab card'],['activeCardColor','Active tab card'],['accentColor','Selection accent'],['textColor','Text'],['searchBackgroundColor','Search field'],
-                ] as const).map(([key,label]) => <div className="browser-form-field browser-color-field" key={key}><label>{label.toUpperCase()}</label><div><input type="color" aria-label={label} value={activeContent[key]} onChange={event => updateTabOverview({ [key]: event.target.value })}/><input aria-label={label + ' hex value'} value={activeContent[key]} maxLength={7} onChange={event => { if (/^#[0-9a-f]{6}$/i.test(event.target.value)) updateTabOverview({ [key]: event.target.value }); }}/></div></div>)}
+                ] as const).map(([key,label]) => <div className="browser-form-field browser-color-field" key={key}><label>{label.toUpperCase()}</label><div><input type="color" aria-label={label} value={activeContent[key]} onChange={event => updateTabOverview({ [key]: event.target.value } as Partial<Extract<BrowserScene['content'], { type: 'tab-overview' }>>)}/><input aria-label={label + ' hex value'} value={activeContent[key]} maxLength={7} onChange={event => { if (/^#[0-9a-f]{6}$/i.test(event.target.value)) updateTabOverview({ [key]: event.target.value }); }}/></div></div>)}
               </section>
             </>}
             {(scene.type === 'search-results' || scene.type === 'image-search' || scene.type === 'website') && scrollBehavior && <section className="browser-content-section browser-scroll-settings">
@@ -3272,11 +3272,11 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 {tabOverviewContent.showHeading && <header className="chrome-tab-overview-heading"><h1>{tabOverviewContent.heading}</h1>{tabOverviewContent.description && <p>{tabOverviewContent.description}</p>}</header>}
                 <div className="chrome-tab-overview-toolbar">
                   {(tabOverviewContent.showNewTabButton || tabOverviewContent.showNewGroupButton) && <div className="chrome-tab-overview-primary-actions">
-                    {tabOverviewContent.showNewTabButton && <button type="button" className="chrome-tab-overview-new" aria-label={tabOverviewContent.newTabLabel || 'Create new tab'} onClick={() => {
+                    {tabOverviewContent.showNewTabButton && <button type="button" className="chrome-tab-overview-new" aria-label={tabOverviewContent.newTabLabel || 'Create new tab'} title={tabOverviewContent.newTabLabel} onClick={() => {
                       const activeGroupId = project.config.tabs.find(item => item.id === project.config.activeTabId)?.groupId;
                       createBrowserTab('new-tab', activeGroupId);
                     }}><Plus size={29}/></button>}
-                    {tabOverviewContent.showNewGroupButton && <button type="button" className="chrome-tab-overview-create-group" onClick={createTabGroup}><Plus size={15}/><span>{tabOverviewContent.newGroupLabel}</span></button>}
+                    {tabOverviewContent.showNewGroupButton && <button type="button" className="chrome-tab-overview-create-group" title={tabOverviewContent.newGroupLabel} onClick={createTabGroup}><Plus size={15}/><span>{tabOverviewContent.newGroupLabel}</span></button>}
                   </div>}
                   {tabOverviewContent.showViewToggle && <div className="chrome-tab-overview-view-toggle" role="group" aria-label="Tab layout">
                     <button type="button" aria-label="Grid view" aria-pressed={tabOverviewLayout === 'grid'} className={tabOverviewLayout === 'grid' ? 'active' : ''} onClick={() => { setTabOverviewLayout('grid'); updateTabOverview({ layout: 'grid' }); }}><Grid2X2 size={23}/></button>
@@ -3303,7 +3303,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                         <small>{filteredTabs.length} tabs</small>
                         <button type="button" aria-label={'Remove group ' + group.title} onClick={() => removeTabGroup(group.id)}><Trash2 size={14}/></button>
                       </header>
-                      {filteredTabs.map(item => <article key={item.id} className={'chrome-tab-overview-card ' + (item.id === project.config.activeTabId ? 'active' : '')} style={{ minHeight: tabOverviewContent.cardMinHeight, borderRadius: tabOverviewContent.cardRadius, backgroundColor: item.id === project.config.activeTabId ? tabOverviewContent.activeCardColor : tabOverviewContent.cardColor, borderColor: item.id === project.config.activeTabId ? tabOverviewContent.accentColor : 'transparent' }}>
+                      {filteredTabs.map(item => <article key={item.id} className={'chrome-tab-overview-card ' + (item.id === project.config.activeTabId ? 'active' : '')} style={{ minHeight: tabOverviewLayout === 'list' ? 68 : tabOverviewContent.cardMinHeight, borderRadius: tabOverviewContent.cardRadius, backgroundColor: item.id === project.config.activeTabId ? tabOverviewContent.activeCardColor : tabOverviewContent.cardColor, borderColor: item.id === project.config.activeTabId ? tabOverviewContent.accentColor : 'transparent' }}>
                         <button type="button" className="chrome-tab-overview-open" onClick={() => activateBrowserTab(item.id)}>
                           <span className="chrome-tab-overview-card-title">{tabOverviewContent.showFavicons && <span className="chrome-tab-overview-favicon">{item.incognito ? <EyeOff size={15}/> : <Globe size={15}/>}</span>}<b>{item.title}</b>{item.incognito && tabOverviewContent.showIncognitoBadge && <small>Incognito</small>}</span>
                           {tabOverviewContent.showThumbnails && <span className="chrome-tab-overview-thumbnail"><BrowserTabThumbnail scene={project.scenes.find(candidate => candidate.id === item.sceneId)}/></span>}
@@ -3329,7 +3329,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                     return (item.title + ' ' + url).toLocaleLowerCase().includes(tabOverviewQuery.trim().toLocaleLowerCase());
                   }).length === 0 && <div className="chrome-tab-overview-empty"><Globe size={26}/><b>{tabOverviewContent.emptyTitle}</b><span>{tabOverviewContent.emptyDescription}</span></div>}
                 </div>
-                {tabOverviewContent.showFooter && <footer className="chrome-tab-overview-footer"><span>{project.config.tabs.length} {project.config.tabs.length === 1 ? 'tab' : 'tabs'}</span></footer>}
+                {tabOverviewContent.showFooter && <footer className="chrome-tab-overview-footer" style={{ backgroundColor: tabOverviewContent.backgroundColor, color: tabOverviewContent.textColor }}><span>{project.config.tabs.length} {project.config.tabs.length === 1 ? 'tab' : 'tabs'}</span></footer>}
               </section> : (previewScene.type === 'new-tab' ? <div className="chrome-new-tab">
                 <GoogleWordmark/>
                 <form className="chrome-search-pill" onSubmit={event => { event.preventDefault(); submitSearch(searchDraft); }}><button type="button" className="chrome-search-icon" aria-label="Open search" onClick={openSearchEntry}><Search size={20}/></button><input aria-label="Search Google or type URL" placeholder="Search Google or type URL" value={searchDraft} onClick={openSearchEntry} readOnly onChange={event => setSearchDraft(event.target.value)}/><button type="button" className="chrome-lens-button" aria-label="Search with Lens" onClick={() => setToast('Google Lens is simulated in this preview.')}><Camera size={19}/></button></form>
