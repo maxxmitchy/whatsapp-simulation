@@ -182,6 +182,7 @@ export default function GmailStudio({
   onRequireSignIn,
 }: GmailStudioProps) {
   const [activeTab, setActiveTab] = useState<GmailEditorTab>('threads');
+  const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [selectedThreadId, setSelectedThreadId] = useState<string>(project.threads[0]?.id ?? '');
   const [selectedActionId, setSelectedActionId] = useState<string>(project.timeline[0]?.id ?? '');
   const [isPlaying, setIsPlaying] = useState(false);
@@ -922,7 +923,7 @@ export default function GmailStudio({
   const deviceRadius = project.config.device === 'samsung-s24-ultra' ? 20 : 38;
 
   return (
-    <div className="gmail-studio" data-testid="gmail-studio">
+    <div className={`gmail-studio${mobilePanelOpen ? ' mobile-panel-open' : ''}`} data-testid="gmail-studio">
       {/* ================= LEFT EDITOR RAIL ================= */}
       <aside className="gmail-editor-rail" aria-label="Gmail simulation editor">
         <div className="gmail-rail-top">
@@ -966,11 +967,12 @@ export default function GmailStudio({
               key={id}
               type="button"
               className={`gmail-tab-btn ${activeTab === id ? 'active' : ''}`}
-              onClick={() => setActiveTab(id)}
+              onClick={() => { setActiveTab(id); setMobilePanelOpen(current => activeTab === id ? !current : true); }}
             >
               {label}
             </button>
           ))}
+          <button type="button" className="gmail-mobile-panel-done" onClick={() => setMobilePanelOpen(false)}>Done</button>
         </nav>
 
         <div className="gmail-rail-body">
