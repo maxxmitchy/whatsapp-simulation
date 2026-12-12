@@ -6,8 +6,6 @@ import { createServer as createViteServer } from 'vite';
 // backend selection and production-only middleware use development settings.
 process.env.NODE_ENV = 'development';
 
-import { createServer as createViteServer } from 'vite';
-
 export function parseListenOptions(
   argv: string[],
   envPort = process.env.PORT,
