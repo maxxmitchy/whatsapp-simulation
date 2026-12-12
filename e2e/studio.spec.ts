@@ -4585,13 +4585,23 @@ test('keeps Chrome phone preview primary while mobile editor sheets open and exp
   await expect(scenesTab).toHaveAttribute('aria-expanded', 'true');
   await expect(preview).toBeVisible();
 
-  await page.getByRole('button', { name: 'Close browser editor panel' }).click({ position: { x: 2, y: 200 } });
+  await page.getByRole('button', { name: 'Dismiss editor backdrop' }).click({ position: { x: 2, y: 200 } });
   await expect(panel).toBeHidden();
   await expect(preview).toBeVisible();
 
   await scenesTab.click();
   await expect(panel).toBeVisible();
-  await page.locator('.browser-mobile-panel-done').click();
+  const modalClose = page.getByRole('button', { name: 'Close editor modal' });
+  await expect(modalClose).toBeVisible();
+  const modalAndNavigationBounds = await page.evaluate(() => {
+    const modal = document.querySelector('#browser-editor-panel')?.getBoundingClientRect();
+    const navigation = document.querySelector('.browser-editor-tabs')?.getBoundingClientRect();
+    if (!modal || !navigation) return null;
+    return { modalTop: modal.top, navigationBottom: navigation.bottom };
+  });
+  expect(modalAndNavigationBounds).not.toBeNull();
+  expect(modalAndNavigationBounds!.modalTop - modalAndNavigationBounds!.navigationBottom).toBeGreaterThanOrEqual(8);
+  await modalClose.click();
   await expect(panel).toBeHidden();
   await expect(preview).toBeVisible();
 
