@@ -497,10 +497,10 @@ export function getLiveAutocompleteSuggestions(
   const candidates = getAutocompleteSuggestions(sceneSuggestions, browserSuggestions);
   if (!candidates.length) return [];
 
-  const queryTokens = normalizedQuery.split(/\\s+/).filter(token => token.length > 1);
+  const queryTokens = normalizedQuery.split(/\s+/).filter(token => token.length > 1);
   const ranked = candidates.map((suggestion, index) => {
     const normalizedSuggestion = suggestion.toLocaleLowerCase();
-    const suggestionTokens = new Set(normalizedSuggestion.split(/[^\\p{L}\\p{N}]+/u).filter(Boolean));
+    const suggestionTokens = new Set(normalizedSuggestion.split(/[^\p{L}\p{N}]+/u).filter(Boolean));
     const matchedTokens = queryTokens.reduce((total, token) => total + (suggestionTokens.has(token) || normalizedSuggestion.includes(token) ? 1 : 0), 0);
     const score = matchedTokens * 5
       + (normalizedSuggestion.startsWith(normalizedQuery) ? 12 : 0)
@@ -513,7 +513,7 @@ export function getLiveAutocompleteSuggestions(
   const length = normalizedQuery.length;
   const wordCount = queryTokens.length;
   let visibleCount = Math.min(4, Math.max(1, 1 + Math.floor(length / 9) + (wordCount >= 3 ? 1 : 0)));
-  if (/\\s$/.test(query) && visibleCount > 1) visibleCount -= 1;
+  if (/\s$/.test(query) && visibleCount > 1) visibleCount -= 1;
 
   ranked.sort((left, right) => right.score - left.score || left.index - right.index);
   return ranked.slice(0, Math.min(visibleCount, ranked.length)).map(item => item.suggestion);
