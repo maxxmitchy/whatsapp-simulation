@@ -183,6 +183,12 @@ export default function GmailStudio({
 }: GmailStudioProps) {
   const [activeTab, setActiveTab] = useState<GmailEditorTab>('threads');
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
+  useEffect(() => {
+    if (!mobilePanelOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setMobilePanelOpen(false); };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [mobilePanelOpen]);
   const [selectedThreadId, setSelectedThreadId] = useState<string>(project.threads[0]?.id ?? '');
   const [selectedActionId, setSelectedActionId] = useState<string>(project.timeline[0]?.id ?? '');
   const [isPlaying, setIsPlaying] = useState(false);
@@ -975,6 +981,7 @@ export default function GmailStudio({
           <button type="button" className="gmail-mobile-panel-done" onClick={() => setMobilePanelOpen(false)}>Done</button>
         </nav>
 
+        {mobilePanelOpen && <button type="button" className="gmail-mobile-panel-backdrop" aria-label="Close Gmail editor panel" onClick={() => setMobilePanelOpen(false)} />}
         <div className="gmail-rail-body">
           {/* ---------------- TAB 1: INBOX & THREADS ---------------- */}
           {activeTab === 'threads' && (
