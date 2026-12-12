@@ -18,6 +18,7 @@ import {
   storeGetExportJobById,
   storeUpsertExportJob,
 } from './exportStore';
+import { shouldUseFirestoreExportStore } from './exportFirestoreStore';
 
 test('durable export worker: atomic multi-instance claiming, crash/lease recovery, and cross-instance cancellation', async () => {
   const sandbox = await mkdtemp(join(tmpdir(), 'export-durability-test-'));
@@ -197,4 +198,39 @@ test('unified FFmpeg concurrency coordinator gates both legacy sync MP4 and back
   assert.equal(getActiveFfmpegSlots(), 1);
   releaseSecond();
   assert.equal(getActiveFfmpegSlots(), 0);
+});
+
+test('hosted development containers keep export metadata local unless Firestore is explicitly selected', () => {
+  const previous = {
+    NODE_ENV: process.env.NODE_ENV,
+    K_SERVICE: process.env.K_SERVICE,
+    FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID,
+    GOOGLE_CLOUD_PROJECT: process.env.GOOGLE_CLOUD_PROJECT,
+    EXPORT_STORE_BACKEND: process.env.EXPORT_STORE_BACKEND,
+    FIRESTORE_EMULATOR_HOST: process.env.FIRESTORE_EMULATOR_HOST,
+  };
+  try {
+    process.env.NODE_ENV = 'development';
+    process.env.K_SERVICE = 'hosted-applet-dev';
+    process.env.FIREBASE_PROJECT_ID = 'demo-applet-project';
+    delete process.env.GOOGLE_CLOUD_PROJECT;
+    delete process.env.EXPORT_STORE_BACKEND;
+    delete process.env.FIRESTORE_EMULATOR_HOST;
+    assert.equal(shouldUseFirestoreExportStore(), false);
+
+    process.env.EXPORT_STORE_BACKEND = 'firestore';
+    assert.equal(shouldUseFirestoreExportStore(), true);
+
+    process.env.EXPORT_STORE_BACKEND = 'sqlite';
+    process.env.NODE_ENV = 'production';
+    assert.equal(shouldUseFirestoreExportStore(), false);
+
+    delete process.env.EXPORT_STORE_BACKEND;
+    assert.equal(shouldUseFirestoreExportStore(), true);
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
 });
