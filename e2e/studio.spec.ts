@@ -4588,6 +4588,21 @@ test('keeps Chrome phone preview primary while mobile editor sheets open and exp
   await expect(preview).toBeVisible();
   await expect(panel).toBeHidden();
 
+  const chromeNavigationStyle = await page.locator('.browser-editor-tabs').evaluate(element => {
+    const style = getComputedStyle(element);
+    return {
+      background: style.backgroundColor,
+      borderStyle: style.borderTopStyle,
+      borderRadius: style.borderTopLeftRadius,
+      shadow: style.boxShadow,
+      padding: style.padding,
+    };
+  });
+  expect(chromeNavigationStyle.background).toBe('rgb(255, 255, 255)');
+  expect(chromeNavigationStyle.borderStyle).toBe('solid');
+  expect(chromeNavigationStyle.borderRadius).toBe('13px');
+  expect(chromeNavigationStyle.shadow).not.toBe('none');
+
   await scenesTab.click();
   await expect(panel).toBeVisible();
   await expect(scenesTab).toHaveAttribute('aria-expanded', 'true');
