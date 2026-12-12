@@ -470,6 +470,8 @@ test('creates an editable project from a named template', async ({ page }) => {
   await page.getByRole('button', { name: /Pause/ }).click();
 
   await page.getByRole('tab', { name: 'Export', exact: true }).click();
+  // ExportCompositionControls is lazy-loaded; wait for its real UI before auditing computed styles.
+  await expect(page.locator('.export-advert-editor-heading')).toBeVisible();
   const exportStyleAudit = await page.locator('.whatsapp-export-settings').evaluate(root => {
     const style = (selector: string) => {
       const element = root.querySelector(selector);
