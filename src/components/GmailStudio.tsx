@@ -973,6 +973,8 @@ export default function GmailStudio({
               key={id}
               type="button"
               className={`gmail-tab-btn ${activeTab === id ? 'active' : ''}`}
+              aria-controls="gmail-editor-panel"
+              aria-expanded={activeTab === id && mobilePanelOpen}
               onClick={() => { setActiveTab(id); setMobilePanelOpen(current => activeTab === id ? !current : true); }}
             >
               {label}
@@ -982,7 +984,7 @@ export default function GmailStudio({
         </nav>
 
         {mobilePanelOpen && <button type="button" className="gmail-mobile-panel-backdrop" aria-label="Close Gmail editor panel" onClick={() => setMobilePanelOpen(false)} />}
-        <div className="gmail-rail-body">
+        <div className="gmail-rail-body" id="gmail-editor-panel">
           {/* ---------------- TAB 1: INBOX & THREADS ---------------- */}
           {activeTab === 'threads' && (
             <>
