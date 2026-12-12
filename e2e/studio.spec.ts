@@ -4528,6 +4528,12 @@ test('keeps Gmail phone preview primary while mobile editor sheets open and clos
   await expect(inboxTab).toHaveAttribute('aria-expanded', 'false');
   await expect(phone).toBeVisible();
 
+  await inboxTab.click();
+  await expect(editor).toBeVisible();
+  await page.locator('.gmail-mobile-panel-done').click();
+  await expect(editor).toBeHidden();
+  await expect(phone).toBeVisible();
+
   const timelineTab = page.locator('.gmail-tabs').getByRole('button', { name: 'Timeline', exact: true });
   await timelineTab.click();
   await expect(editor).toBeVisible();
@@ -4571,6 +4577,12 @@ test('keeps Chrome phone preview primary while mobile editor sheets open and exp
   await expect(preview).toBeVisible();
 
   await page.getByRole('button', { name: 'Close browser editor panel' }).click();
+  await expect(panel).toBeHidden();
+  await expect(preview).toBeVisible();
+
+  await scenesTab.click();
+  await expect(panel).toBeVisible();
+  await page.locator('.browser-mobile-panel-done').click();
   await expect(panel).toBeHidden();
   await expect(preview).toBeVisible();
 
