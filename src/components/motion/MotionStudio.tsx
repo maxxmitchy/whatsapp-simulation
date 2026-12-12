@@ -40,7 +40,7 @@ import {
   createGeographicExplainerTemplate,
   createPaperCutoutDocumentaryTemplate,
 } from '../../lib/motion/motionTemplates';
-import { MotionThreeRenderer } from '../../lib/motion/motionThreeRenderer';
+import type { MotionThreeRenderer } from '../../lib/motion/motionThreeRenderer';
 import {
   applyCameraPresetToScene,
   applyMotionPresetToLayer,
@@ -401,14 +401,30 @@ export default function MotionStudio({
     [activeScene, selectedLayerId],
   );
 
-  // Initialize and cleanly dispose Three.js renderer
+  const resolvedAssetUrlsRef = useRef(resolvedAssetUrls);
+  resolvedAssetUrlsRef.current = resolvedAssetUrls;
+  const projectUses3D = useMemo(
+    () => project.scenes.some(s => s.layers.some(l => l.kind === 'map-3d' || l.kind === 'object-3d')),
+    [project.scenes],
+  );
+
+  // Lazy-load and instantiate Three.js WebGL renderer only when the project uses 3D layers
   useEffect(() => {
-    const renderer = new MotionThreeRenderer();
-    threeRef.current = renderer;
+    if (!projectUses3D || threeRef.current) return;
+    let cancelled = false;
+    void import('../../lib/motion/motionThreeRenderer').then(({ MotionThreeRenderer }) => {
+      if (cancelled || threeRef.current) return;
+      threeRef.current = new MotionThreeRenderer();
+      setMediaRevision(r => r + 1);
+    });
     return () => {
-      renderer.dispose();
-      threeRef.current = null;
+      cancelled = true;
     };
+  }, [projectUses3D]);
+
+  useEffect(() => () => {
+    threeRef.current?.dispose();
+    threeRef.current = null;
   }, []);
 
   // Abort all in-flight R2 URL requests on unmount or session change
@@ -424,7 +440,7 @@ export default function MotionStudio({
   const resolveSingleObjectKey = useCallback(
     async (objectKey: string, forceRefresh = false) => {
       if (!session) return;
-      if (!forceRefresh && (resolvedAssetUrls[objectKey] || inFlightKeysRef.current.has(objectKey))) {
+      if (!forceRefresh && (resolvedAssetUrlsRef.current[objectKey] || inFlightKeysRef.current.has(objectKey))) {
         return;
       }
       if (forceRefresh) {
@@ -447,7 +463,7 @@ export default function MotionStudio({
         }
       }
     },
-    [session, resolvedAssetUrls],
+    [session],
   );
 
   // Progressively hydrate all durable R2 objectKeys referenced in this Motion project
@@ -455,11 +471,11 @@ export default function MotionStudio({
   useEffect(() => {
     if (!session || projectObjectKeys.length === 0) return;
     for (const objectKey of projectObjectKeys) {
-      if (!resolvedAssetUrls[objectKey] && !inFlightKeysRef.current.has(objectKey)) {
+      if (!resolvedAssetUrlsRef.current[objectKey] && !inFlightKeysRef.current.has(objectKey)) {
         void resolveSingleObjectKey(objectKey, false);
       }
     }
-  }, [session, projectObjectKeys, resolvedAssetUrls, resolveSingleObjectKey]);
+  }, [session, projectObjectKeys, resolveSingleObjectKey]);
 
   // Preload image & video assets into multi-key caches for deterministic canvas rendering
   useEffect(() => {
@@ -1180,6 +1196,10 @@ export default function MotionStudio({
     setIsPlaying(false);
     setWebmExportBusy(true);
     try {
+      if (projectUses3D && !threeRef.current) {
+        const { MotionThreeRenderer } = await import('../../lib/motion/motionThreeRenderer');
+        threeRef.current = new MotionThreeRenderer();
+      }
       const result = await recordMotionProjectToWebm(project, {
         bitrateMbps,
         imageCache: imageCacheRef.current,

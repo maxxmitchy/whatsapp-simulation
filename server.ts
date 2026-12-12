@@ -32,10 +32,11 @@ export function parseListenOptions(
 
 async function startDevServer() {
   const { port, host } = parseListenOptions(process.argv.slice(2));
+  const hmrDisabled = process.env.DISABLE_HMR === 'true' || Boolean(process.env.K_SERVICE);
   const vite = await createViteServer({
     server: {
       middlewareMode: true,
-      hmr: process.env.DISABLE_HMR !== 'true',
+      hmr: hmrDisabled ? false : true,
     },
     appType: 'spa',
   });

@@ -45,6 +45,7 @@ async function fsRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const auth = await getAuthHeader();
   const response = await fetch(getFirestoreBase() + path, {
     ...init,
+    signal: init.signal ?? AbortSignal.timeout(15_000),
     headers: {
       Authorization: auth,
       'Content-Type': 'application/json',

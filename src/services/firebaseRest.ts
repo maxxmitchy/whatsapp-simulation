@@ -13,6 +13,23 @@ const authApiBase = AUTH_EMULATOR_URL ? `${AUTH_EMULATOR_URL.replace(/\/+$/, '')
 const tokenApiBase = AUTH_EMULATOR_URL ? `${AUTH_EMULATOR_URL.replace(/\/+$/, '')}/securetoken.googleapis.com/v1` : 'https://securetoken.googleapis.com/v1';
 const MAX_DOCUMENT_BYTES = 700_000;
 const MAX_EXPORT_SETTINGS_BYTES = 25_000;
+const CLOUD_REQUEST_TIMEOUT_MS = 15_000;
+
+async function fetchWithTimeout(input: string, init: RequestInit = {}, timeoutMs = CLOUD_REQUEST_TIMEOUT_MS): Promise<Response> {
+  if (init.signal || timeoutMs <= 0) return fetch(input, init);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error('Cloud request timed out. Check your connection and try again.');
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export type FirebaseSession = {
   uid: string;
@@ -116,7 +133,7 @@ async function refreshFirebaseSession(session: FirebaseSession): Promise<Firebas
   if (existing) return existing;
   const request = (async () => {
     const { apiKey } = requireFirebaseConfig();
-    const response = await fetch(`${tokenApiBase}/token?key=${encodeURIComponent(apiKey)}`, {
+    const response = await fetchWithTimeout(`${tokenApiBase}/token?key=${encodeURIComponent(apiKey)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: session.refreshToken }),
@@ -152,7 +169,7 @@ export async function getFreshIdToken(session: FirebaseSession, forceRefresh = f
 export async function authenticateWithFirebase(email: string, password: string, mode: 'signin' | 'signup'): Promise<FirebaseSession> {
   const { apiKey } = requireFirebaseConfig();
   const operation = mode === 'signup' ? 'signUp' : 'signInWithPassword';
-  const response = await fetch(`${authApiBase}/accounts:${operation}?key=${encodeURIComponent(apiKey)}`, {
+  const response = await fetchWithTimeout(`${authApiBase}/accounts:${operation}?key=${encodeURIComponent(apiKey)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: email.trim(), password, returnSecureToken: true }),
@@ -185,7 +202,7 @@ function documentsUrl(session: FirebaseSession, suffix = '') {
 async function firestoreFetch(session: FirebaseSession, url: string, init: RequestInit = {}) {
   const execute = async (forceRefresh: boolean) => {
     const token = await getFreshIdToken(session, forceRefresh);
-    return fetch(url, {
+    return fetchWithTimeout(url, {
       ...init,
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...init.headers },
     });

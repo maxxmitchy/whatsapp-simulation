@@ -16,11 +16,25 @@ function motionDocumentsUrl(session: FirebaseSession, suffix = ''): string {
 }
 
 async function motionFirestoreFetch(session: FirebaseSession, url: string, init: RequestInit = {}) {
-  const token = await getFreshIdToken(session);
-  const response = await fetch(url, {
-    ...init,
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...init.headers },
-  });
+  const execute = async (forceRefresh: boolean) => {
+    const token = await getFreshIdToken(session, forceRefresh);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15_000);
+    try {
+      return await fetch(url, {
+        ...init,
+        signal: init.signal ?? controller.signal,
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...init.headers },
+      });
+    } catch (error) {
+      if (controller.signal.aborted) throw new Error('Motion project sync timed out.');
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  let response = await execute(false);
+  if (response.status === 401) response = await execute(true);
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as { error?: { message?: string } };
     throw new Error(body.error?.message ?? `Motion project sync failed (${response.status}).`);

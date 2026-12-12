@@ -1007,16 +1007,31 @@ export async function processNextClaimedExportJob(options?: {
   return { processed: true, jobId: claimed.jobId };
 }
 
+let workerConsecutiveErrors = 0;
+let workerNextRetryAtMs = 0;
+
 function triggerLocalWorkerPump(): void {
   if (autoWorkerPausedForTest) return;
   if (pumpActive) return;
+  if (workerNextRetryAtMs > Date.now()) return;
   pumpActive = true;
   void (async () => {
     try {
       while (!autoWorkerPausedForTest) {
         const res = await processNextClaimedExportJob();
+        workerConsecutiveErrors = 0;
+        workerNextRetryAtMs = 0;
         if (!res.processed) break;
       }
+    } catch (error) {
+      workerConsecutiveErrors = Math.min(workerConsecutiveErrors + 1, 6);
+      const backoffMs = Math.min(60_000, 3_000 * (2 ** (workerConsecutiveErrors - 1)));
+      workerNextRetryAtMs = Date.now() + backoffMs;
+      console.warn('Background export worker poll failed; backing off.', {
+        attempt: workerConsecutiveErrors,
+        backoffMs,
+        error: error instanceof Error ? error.message.slice(0, 300) : String(error),
+      });
     } finally {
       pumpActive = false;
     }
@@ -1027,12 +1042,16 @@ function triggerLocalWorkerPump(): void {
  * Starts periodic durable-queue polling so jobs created on another Cloud Run
  * instance or orphaned after a container crash/restart are automatically recovered.
  */
-export function startExportWorkerLoop(intervalMs = Number(process.env.EXPORT_WORKER_POLL_MS ?? 3000)): void {
+export function startExportWorkerLoop(intervalMs = Number(process.env.EXPORT_WORKER_POLL_MS ?? 10_000)): void {
   if (pollTimer) return;
-  triggerLocalWorkerPump();
+  // Defer initial poll slightly so server listen/health checks are never slowed by startup I/O.
+  const startupDelay = setTimeout(() => {
+    triggerLocalWorkerPump();
+  }, 1500);
+  startupDelay.unref?.();
   pollTimer = setInterval(() => {
     triggerLocalWorkerPump();
-  }, Math.max(1000, intervalMs));
+  }, Math.max(2000, intervalMs));
   pollTimer.unref?.();
 }
 
@@ -1041,6 +1060,8 @@ export function stopExportWorkerLoop(): void {
     clearInterval(pollTimer);
     pollTimer = null;
   }
+  workerConsecutiveErrors = 0;
+  workerNextRetryAtMs = 0;
 }
 
 async function dispatchJobExecution(jobId: string): Promise<void> {

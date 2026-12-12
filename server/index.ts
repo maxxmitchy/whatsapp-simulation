@@ -47,6 +47,7 @@ import {
 import type { ExportStudioType } from './exportStore';
 import { consumeBillingCredit, createBillingOrder, getBillingEntitlement, getBillingOrder, grantVerifiedBillingOrder, listBillingLedger, refundBillingCredit, updateBillingOrder } from './billingStore';
 import { createPublicRuntimeConfig } from './publicRuntimeConfig';
+import { httpCompressionMiddleware } from './compression';
 
 type AuthenticatedRequest = Request & { userId?: string; email?: string };
 type FirebaseCerts = { keys: Record<string, string>; expiresAt: number };
@@ -116,6 +117,7 @@ const allowedOrigins = new Set(
 let firebaseCerts: FirebaseCerts | undefined;
 
 app.disable('x-powered-by');
+app.use(httpCompressionMiddleware);
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -1505,9 +1507,37 @@ export function attachStaticRoutes(): void {
   if (staticRoutesAttached) return;
   staticRoutesAttached = true;
   const distDirectory = resolve(process.cwd(), 'dist');
-  app.use(express.static(distDirectory, { index: false, maxAge: process.env.NODE_ENV === 'production' ? '1h' : 0 }));
+  const isProd = process.env.NODE_ENV === 'production';
+  // Vite hashed build assets are content-addressed and safe to cache immutably for 1 year.
+  app.use('/assets', express.static(join(distDirectory, 'assets'), {
+    index: false,
+    maxAge: isProd ? '365d' : 0,
+    immutable: isProd,
+    fallthrough: false,
+  }));
+  // Return a real 404 for missing hashed chunks instead of falling through to index.html (which triggers JS MIME-type errors).
+  app.use('/assets', (_err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(404).type('text/plain').send('Asset not found');
+  });
+  app.use(express.static(distDirectory, {
+    index: false,
+    maxAge: isProd ? '1h' : 0,
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith('index.html') || filePath.endsWith('runtime-config.js')) {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      }
+    },
+  }));
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api/')) return next();
+    // Never serve index.html for missing static file extensions (e.g. .js, .css, .map, .wasm).
+    if (/\.(?:js|mjs|cjs|css|map|wasm|png|jpe?g|webp|gif|svg|ico|woff2?)$/i.test(req.path)) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(404).type('text/plain').send('Not found');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     return res.sendFile(join(distDirectory, 'index.html'), error => { if (error) next(error); });
   });
 }
