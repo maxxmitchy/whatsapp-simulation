@@ -3316,12 +3316,12 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                     const target = project.scenes.find(s => s.id === item.sceneId);
                     const url = target?.content.type === 'website' ? target.content.url : '';
                     return (item.title + ' ' + url).toLocaleLowerCase().includes(tabOverviewQuery.trim().toLocaleLowerCase());
-                  }).map(item => <article key={item.id} className={'chrome-tab-overview-card ' + (item.id === project.config.activeTabId ? 'active' : '')}>
+                  }).map(item => <article key={item.id} className={'chrome-tab-overview-card ' + (item.id === project.config.activeTabId ? 'active' : '')} style={{ minHeight: tabOverviewContent.cardMinHeight, borderRadius: tabOverviewContent.cardRadius, backgroundColor: item.id === project.config.activeTabId ? tabOverviewContent.activeCardColor : tabOverviewContent.cardColor, borderColor: item.id === project.config.activeTabId ? tabOverviewContent.accentColor : 'transparent' }}>
                     <button type="button" className="chrome-tab-overview-open" onClick={() => activateBrowserTab(item.id)}>
-                      <span className="chrome-tab-overview-card-title"><span className="chrome-tab-overview-favicon">{item.incognito ? <EyeOff size={15}/> : <Globe size={15}/>}</span><b>{item.title}</b>{item.incognito && <small>Incognito</small>}</span>
-                      <span className="chrome-tab-overview-thumbnail"><BrowserTabThumbnail scene={project.scenes.find(candidate => candidate.id === item.sceneId)}/></span>
+                      <span className="chrome-tab-overview-card-title">{tabOverviewContent.showFavicons && <span className="chrome-tab-overview-favicon">{item.incognito ? <EyeOff size={15}/> : <Globe size={15}/>}</span>}<b>{item.title}</b>{item.incognito && tabOverviewContent.showIncognitoBadge && <small>Incognito</small>}</span>
+                      {tabOverviewContent.showThumbnails && <span className="chrome-tab-overview-thumbnail"><BrowserTabThumbnail scene={project.scenes.find(candidate => candidate.id === item.sceneId)}/></span>}
                     </button>
-                    <button type="button" className="chrome-tab-overview-close" aria-label={'Close ' + item.title} onClick={() => closeBrowserTab(item.id)}><X size={18}/></button>
+                    {tabOverviewContent.showCloseButtons && <button type="button" className="chrome-tab-overview-close" aria-label={'Close ' + item.title} onClick={() => closeBrowserTab(item.id)}><X size={18}/></button>}
                   </article>)}
                   {project.config.tabs.filter(item => {
                     const target = project.scenes.find(s => s.id === item.sceneId);
