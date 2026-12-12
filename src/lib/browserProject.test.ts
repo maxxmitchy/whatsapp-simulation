@@ -740,6 +740,79 @@ test('allows legacy scenes without Chrome menu transition metadata', () => {
 });
 
 
+test('Tab Overview supports extensive editable content settings and backward-compatible defaults', () => {
+  const project = createDefaultBrowserProject('tab-overview-editable-settings');
+  project.scenes.push({
+    id: 'tab-overview-editable',
+    type: 'tab-overview',
+    title: 'Custom tab overview',
+    durationMs: 4_000,
+    actions: [],
+    content: { type: 'tab-overview' },
+  } as typeof project.scenes[number]);
+
+  const parsed = BrowserProjectSchema.safeParse(project);
+  assert.equal(parsed.success, true);
+  if (parsed.success) {
+    const overview = parsed.data.scenes.find(item => item.id === 'tab-overview-editable');
+    assert.ok(overview);
+    if (overview?.content.type === 'tab-overview') {
+      assert.equal(overview.content.layout, 'grid');
+      assert.equal(overview.content.columns, 2);
+      assert.equal(overview.content.showThumbnails, true);
+      assert.equal(overview.content.searchPlaceholder, 'Search your tabs');
+      assert.equal(overview.content.cardRadius, 28);
+    }
+  }
+});
+
+test('Tab Overview accepts custom layout, copy, visibility, spacing and palette settings', () => {
+  const project = createDefaultBrowserProject('tab-overview-custom-settings');
+  project.scenes.push({
+    id: 'tab-overview-custom',
+    type: 'tab-overview',
+    title: 'Editorial tab overview',
+    durationMs: 4_000,
+    actions: [],
+    content: {
+      type: 'tab-overview',
+      layout: 'list',
+      columns: 1,
+      showHeading: true,
+      heading: 'Your workspaces',
+      description: 'Switch between your open research tabs.',
+      showThumbnails: false,
+      showCloseButtons: false,
+      searchPlaceholder: 'Find a workspace',
+      emptyTitle: 'Nothing here',
+      emptyDescription: 'Open a page to get started.',
+      cardMinHeight: 240,
+      cardRadius: 12,
+      cardGap: 8,
+      horizontalPadding: 16,
+      backgroundColor: '#101820',
+      cardColor: '#243447',
+      activeCardColor: '#304b67',
+      accentColor: '#00aaff',
+      textColor: '#ffffff',
+      searchBackgroundColor: '#1b2a38',
+    },
+  } as typeof project.scenes[number]);
+
+  const parsed = BrowserProjectSchema.safeParse(project);
+  assert.equal(parsed.success, true);
+  if (parsed.success) {
+    const overview = parsed.data.scenes.find(item => item.id === 'tab-overview-custom');
+    assert.ok(overview);
+    if (overview?.content.type === 'tab-overview') {
+      assert.equal(overview.content.layout, 'list');
+      assert.equal(overview.content.heading, 'Your workspaces');
+      assert.equal(overview.content.showThumbnails, false);
+      assert.equal(overview.content.backgroundColor, '#101820');
+    }
+  }
+});
+
 test('validates a dedicated Tab Overview scene without duplicating browser tab state', () => {
   const project = createDefaultBrowserProject('tab-overview-scene');
   const overview = {

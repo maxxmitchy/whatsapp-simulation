@@ -5007,3 +5007,18 @@
   from { opacity: 0; transform: translateY(3px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
+
+/* Tab Overview scene-level content controls. */
+.chrome-tab-overview-heading{flex:0 0 auto;padding:12px 24px 4px;color:inherit}
+.chrome-tab-overview-heading h1{margin:0;font-size:20px;font-weight:650;line-height:1.25}
+.chrome-tab-overview-heading p{margin:5px 0 0;font-size:12px;line-height:1.45;opacity:.72}
+.browser-color-field>div{display:flex;align-items:center;gap:8px}
+.browser-color-field input[type="color"]{width:42px;height:34px;padding:3px;border:1px solid #d9dfdc;border-radius:8px;background:#fff;cursor:pointer}
+.browser-color-field input:not([type="color"]){min-width:0;flex:1;font-family:ui-monospace,SFMono-Regular,monospace;text-transform:uppercase}
+.chrome-tab-overview-card-title b{color:inherit}
+.chrome-tab-overview-tabs.grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.chrome-tab-overview-tabs.list .chrome-tab-overview-card{min-height:68px}
+@media(max-width:390px){
+ .chrome-tab-overview-heading{padding-left:14px;padding-right:14px}
+}
