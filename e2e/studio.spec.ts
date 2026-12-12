@@ -2529,14 +2529,14 @@ test('edits open Chrome tabs and keeps their overview cards in sync', async ({ p
   const firstTabTitle = page.getByRole('textbox', { name: 'Tab title 1' });
   await expect(firstTabTitle).toHaveValue('New Tab');
   await firstTabTitle.fill('Research notes');
-  await expect(overview.locator('.chrome-tab-overview-card-title')).toContainText('Research notes');
+  await expect(overview.getByRole('button', { name: /Research notes/ })).toBeVisible();
 
   await page.getByRole('button', { name: 'Add tab', exact: true }).click();
   await expect(overview.getByText('2 tabs', { exact: true })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Tab title 2' })).toHaveValue('New Tab');
 
   await page.getByRole('textbox', { name: 'Tab title 2' }).fill('Reference page');
-  await expect(overview.locator('.chrome-tab-overview-card-title')).toContainText('Reference page');
+  await expect(overview.getByRole('button', { name: /Reference page/ })).toBeVisible();
   await expect.poll(() => page.evaluate(() => {
     const projects = JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') || '[]');
     const project = projects[0];
@@ -3685,7 +3685,8 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
         for (let x = xStart; x < xEnd; x++) {
           const index = (y * canvas.width + x) * 4;
           const r = pixels[index], g = pixels[index + 1], b = pixels[index + 2];
-          const neutralTrack = r === 236 && g === 236 && b === 241;
+          // Match the current #dde4ef segmented-control track used by the editor and export surface.
+          const neutralTrack = r === 221 && g === 228 && b === 239;
           const selectedTrack = r >= 252 && g >= 252 && b >= 252;
           if (neutralTrack || selectedTrack) {
             left = Math.min(left, x); right = Math.max(right, x);
