@@ -4505,3 +4505,91 @@ test('exports Gmail Simulation in 4:5 (1080x1350) PNG and WebM and deletes clean
   await expect(page.getByText('No Gmail simulations yet')).toBeVisible();
 });
 
+test('keeps Gmail phone preview primary while mobile editor sheets open and close', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?view=gmail-editor');
+
+  const phone = page.locator('.gmail-phone');
+  const stage = page.locator('.gmail-stage');
+  const editor = page.locator('#gmail-editor-panel');
+  const inboxTab = page.locator('.gmail-tabs').getByRole('button', { name: 'Inbox', exact: true });
+
+  await expect(phone).toBeVisible({ timeout: 15_000 });
+  await expect(stage).toBeVisible();
+  await expect(editor).toBeHidden();
+
+  await inboxTab.click();
+  await expect(editor).toBeVisible();
+  await expect(inboxTab).toHaveAttribute('aria-expanded', 'true');
+  await expect(phone).toBeVisible();
+
+  await page.getByRole('button', { name: 'Close Gmail editor panel' }).click();
+  await expect(editor).toBeHidden();
+  await expect(inboxTab).toHaveAttribute('aria-expanded', 'false');
+  await expect(phone).toBeVisible();
+
+  const timelineTab = page.locator('.gmail-tabs').getByRole('button', { name: 'Timeline', exact: true });
+  await timelineTab.click();
+  await expect(editor).toBeVisible();
+  await expect(editor.getByText(/Timeline/i).first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(editor).toBeHidden();
+  await expect(phone).toBeVisible();
+
+  const exportTab = page.locator('.gmail-tabs').getByRole('button', { name: 'Export', exact: true });
+  await exportTab.click();
+  await expect(editor).toBeVisible();
+  await expect(page.getByLabel('Export canvas ratio')).toBeVisible();
+  await expect(phone).toBeVisible();
+
+  const bounds = await page.evaluate(() => {
+    const phoneRect = document.querySelector('.gmail-phone')?.getBoundingClientRect();
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    if (!phoneRect) return null;
+    return { left: phoneRect.left, right: phoneRect.right, top: phoneRect.top, bottom: phoneRect.bottom, viewport };
+  });
+  expect(bounds).not.toBeNull();
+  expect(bounds!.right).toBeGreaterThan(0);
+  expect(bounds!.left).toBeLessThan(bounds!.viewport.width);
+});
+
+test('keeps Chrome phone preview primary while mobile editor sheets open and export remains functional', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
+
+  const preview = page.locator('.browser-preview-area .chrome-screen');
+  const panel = page.locator('#browser-editor-panel');
+  const scenesTab = page.locator('.browser-editor-tabs').getByRole('button', { name: 'Scenes', exact: true });
+
+  await expect(preview).toBeVisible();
+  await expect(panel).toBeHidden();
+
+  await scenesTab.click();
+  await expect(panel).toBeVisible();
+  await expect(scenesTab).toHaveAttribute('aria-expanded', 'true');
+  await expect(preview).toBeVisible();
+
+  await page.getByRole('button', { name: 'Close browser editor panel' }).click();
+  await expect(panel).toBeHidden();
+  await expect(preview).toBeVisible();
+
+  const contentTab = page.locator('.browser-editor-tabs').getByRole('button', { name: 'Content', exact: true });
+  await contentTab.click();
+  await expect(panel).toBeVisible();
+  await expect(panel.getByText('Scene content')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(preview).toBeVisible();
+
+  const exportTab = page.locator('.browser-editor-tabs').getByRole('button', { name: 'Export', exact: true });
+  await exportTab.click();
+  await expect(panel).toBeVisible();
+  await expect(page.getByLabel('Export canvas ratio')).toBeVisible();
+  await expect(preview).toBeVisible();
+
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export scene PNG' }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\\.png$/);
+});
