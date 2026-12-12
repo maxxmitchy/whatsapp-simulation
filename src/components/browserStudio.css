@@ -5109,10 +5109,8 @@
 }
 
 /* Mobile editor controls are intentionally absent from desktop layouts. */
-.gmail-mobile-panel-done,
-.browser-mobile-panel-done,
-.gmail-mobile-panel-backdrop,
-.browser-mobile-panel-backdrop { display:none; }
+.browser-studio .browser-mobile-panel-done,
+.browser-studio .browser-mobile-panel-backdrop { display:none; }
 
 /* Preview-first mobile workspace shared with Gmail; export and scene render surfaces remain untouched. */
 @media (max-width:650px) {
