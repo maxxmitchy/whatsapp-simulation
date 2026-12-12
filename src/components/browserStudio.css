@@ -5148,3 +5148,91 @@
  .browser-mobile-panel-backdrop { display:block!important; position:fixed!important; z-index:1180!important; inset:108px 0 0!important; display:block!important; width:100%!important; border:0!important; border-radius:0!important; background:rgba(10,18,14,.28)!important; }
  .browser-editor-layout.mobile-panel-open>.browser-editor-panel { z-index:1190!important; }
 }
+
+/* Final mobile workspace refinements shared with Gmail: persistent compact navigation,
+   a dominant phone preview, and an editor sheet that never changes the capture surface. */
+@media (max-width:650px) {
+  .browser-studio {
+    padding:48px 8px calc(18px + env(safe-area-inset-bottom))!important;
+    max-width:100%!important;
+    overflow-x:clip!important;
+  }
+  .browser-studio-header {
+    flex-direction:row!important;
+    align-items:center!important;
+    justify-content:space-between!important;
+    gap:8px!important;
+    min-height:38px!important;
+    margin:0 2px 10px!important;
+  }
+  .browser-studio-title { flex:1 1 auto!important; gap:7px!important; }
+  .browser-studio-title .browser-icon-button { width:32px!important; height:32px!important; flex:0 0 32px!important; }
+  .browser-studio-title>div { gap:0!important; }
+  .browser-studio-title>div>span { display:none!important; }
+  .browser-studio-title input {
+    width:100%!important;
+    max-width:100%!important;
+    font-size:13px!important;
+    letter-spacing:-.2px!important;
+  }
+  .browser-studio-actions { flex:0 0 auto!important; justify-content:flex-end!important; gap:5px!important; }
+  .browser-save-indicator,.browser-studio-actions .browser-primary-button { display:none!important; }
+  .browser-studio-actions .browser-secondary-button {
+    min-height:32px!important;
+    padding:6px 9px!important;
+    font-size:10px!important;
+  }
+  .browser-editor-tabs {
+    top:58px!important;
+    left:max(8px,env(safe-area-inset-left))!important;
+    right:max(8px,env(safe-area-inset-right))!important;
+    margin:0!important;
+    min-height:48px!important;
+    align-items:center!important;
+    scrollbar-width:none!important;
+    -webkit-overflow-scrolling:touch!important;
+  }
+  .browser-editor-tabs::-webkit-scrollbar { display:none!important; }
+  .browser-editor-tabs>button {
+    flex:0 0 auto!important;
+    min-width:62px!important;
+    min-height:34px!important;
+    padding:8px 10px!important;
+    font-size:10px!important;
+  }
+  .browser-editor-tabs>.browser-mobile-panel-done { min-width:48px!important; }
+  .browser-editor-layout { gap:0!important; }
+  .browser-preview-area {
+    order:0!important;
+    min-height:calc(100dvh - 150px)!important;
+    padding:7px!important;
+    border-radius:13px!important;
+  }
+  .browser-preview-toolbar {
+    gap:8px!important;
+    margin-bottom:8px!important;
+    font-size:8px!important;
+    line-height:1.25!important;
+  }
+  .browser-preview-toolbar>span:last-child { text-align:right!important; }
+  .browser-preview-area>.device-viewport-frame,
+  .browser-preview-area .device-viewport-frame {
+    flex:1 1 auto!important;
+    min-height:0!important;
+    max-height:calc(100dvh - 190px)!important;
+    width:100%!important;
+  }
+  .browser-editor-layout.mobile-panel-open>.browser-editor-panel {
+    inset:108px max(0px,env(safe-area-inset-right)) 0 max(0px,env(safe-area-inset-left))!important;
+    padding:14px 12px calc(22px + env(safe-area-inset-bottom))!important;
+  }
+  .browser-mobile-panel-backdrop { inset:108px 0 0!important; }
+}
+@media (max-width:390px) {
+  .browser-studio { padding-left:6px!important; padding-right:6px!important; }
+  .browser-editor-tabs { left:6px!important; right:6px!important; gap:3px!important; padding:5px!important; }
+  .browser-editor-tabs>button { min-width:56px!important; padding:7px 8px!important; font-size:9px!important; }
+  .browser-editor-tabs>.browser-mobile-panel-done { min-width:44px!important; }
+  .browser-studio-title input { font-size:12px!important; }
+  .browser-studio-actions .browser-secondary-button { padding:6px 7px!important; }
+}
