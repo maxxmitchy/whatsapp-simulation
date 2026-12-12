@@ -686,8 +686,23 @@ app.post(
 );
 
 app.get('/api/export-jobs', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-  if (!req.userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
-  res.status(200).json({ jobs: await listAuthorizedJobsAsync(req.userId) });
+  const userId = req.userId;
+  if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
+  try {
+    const jobs = await listAuthorizedJobsAsync(userId);
+    res.status(200).json({ jobs });
+  } catch (error) {
+    const storeError = error as Error & { status?: number; code?: string };
+    console.error('Export job history could not be loaded.', {
+      userId,
+      status: storeError.status,
+      code: storeError.code,
+    });
+    res.status(503).json({
+      error: 'EXPORT_STORE_UNAVAILABLE',
+      message: 'Export job history is temporarily unavailable. Please try again.',
+    });
+  }
 });
 
 app.get('/api/export-jobs/:jobId', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
@@ -818,8 +833,23 @@ app.post('/api/internal/export-jobs/process', async (req: Request, res: Response
 });
 
 app.get('/api/exports', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-  if (!req.userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
-  res.status(200).json({ exports: await listAuthorizedExportsAsync(req.userId) });
+  const userId = req.userId;
+  if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
+  try {
+    const exports = await listAuthorizedExportsAsync(userId);
+    res.status(200).json({ exports });
+  } catch (error) {
+    const storeError = error as Error & { status?: number; code?: string };
+    console.error('Persistent export history could not be loaded.', {
+      userId,
+      status: storeError.status,
+      code: storeError.code,
+    });
+    res.status(503).json({
+      error: 'EXPORT_STORE_UNAVAILABLE',
+      message: 'Saved exports are temporarily unavailable. Please try again.',
+    });
+  }
 });
 
 app.get('/api/exports/:exportId/download-url', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
