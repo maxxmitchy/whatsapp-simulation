@@ -3674,9 +3674,10 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
       }
       return { left, right, top, bottom };
     };
-    // The exported Tab Overview surface is #edf1f7. The previous detector
-    // sampled a small #f8f9fc patch and misidentified its centre.
-    const screen = boundsFor([237, 241, 247], 0, canvas.height);
+    // The exported phone screen uses #f8f9fc. Detect that actual base
+    // surface so the centre is derived from the full phone viewport, not a
+    // smaller content patch with a different background colour.
+    const screen = boundsFor([248, 249, 252], 0, canvas.height);
     if (screen.right <= screen.left) throw new Error('Could not locate the exported Tab Overview screen.');
     // Keep the scan inside the toolbar itself. The tab-search field sits immediately below it
     // and shares the same dark ink colours; including it falsely expands the icon bounds.
