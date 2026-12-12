@@ -1,0 +1,680 @@
+import { z } from 'zod';
+
+export type MotionAspectRatio = '16:9' | '9:16' | '1:1' | '4:5' | '21:9' | 'custom';
+export type MotionFps = 24 | 25 | 30 | 60;
+
+export type MotionEasingType =
+  | 'linear'
+  | 'ease-in'
+  | 'ease-out'
+  | 'ease-in-out'
+  | 'cubic-bezier'
+  | 'spring';
+
+export type MotionTrackProperty =
+  | 'x'
+  | 'y'
+  | 'width'
+  | 'height'
+  | 'scaleX'
+  | 'scaleY'
+  | 'rotation'
+  | 'opacity'
+  | 'blur'
+  | 'pathProgress'
+  | 'revealProgress'
+  | 'color'
+  | 'visible'
+  | 'camX'
+  | 'camY'
+  | 'camZoom'
+  | 'camPosX'
+  | 'camPosY'
+  | 'camPosZ'
+  | 'camTargetX'
+  | 'camTargetY'
+  | 'camTargetZ'
+  | 'camFov';
+
+export type MotionPresetId =
+  | 'fade'
+  | 'zoom'
+  | 'slide'
+  | 'pop'
+  | 'bounce'
+  | 'scale-reveal'
+  | 'typewriter'
+  | 'word-reveal'
+  | 'wipe'
+  | 'blur-reveal'
+  | 'path-move'
+  | 'rotate'
+  | 'float'
+  | 'ken-burns-in'
+  | 'ken-burns-out'
+  | 'lower-third-in'
+  | 'ticker-scroll'
+  | 'camera-pan'
+  | 'camera-orbit'
+  | 'camera-push-in'
+  | 'camera-pull-out';
+
+export type MotionTransitionType =
+  | 'none'
+  | 'fade'
+  | 'wipe-left'
+  | 'slide-up'
+  | 'zoom-cut'
+  | 'page-turn';
+
+export type MotionLayerKind =
+  | 'text'
+  | 'image'
+  | 'video'
+  | 'shape'
+  | 'svg'
+  | 'icon'
+  | 'map-2d'
+  | 'map-3d'
+  | 'object-3d'
+  | 'path'
+  | 'chart'
+  | 'counter'
+  | 'illustration'
+  | 'particles'
+  | 'evidence-card'
+  | 'stamp';
+
+export type MotionMaskType =
+  | 'none'
+  | 'circle'
+  | 'rounded'
+  | 'torn-paper'
+  | 'wipe-left'
+  | 'wipe-up';
+
+export type MotionBlendMode = 'source-over' | 'multiply' | 'screen' | 'overlay';
+
+export type MotionSceneBackgroundKind =
+  | 'solid'
+  | 'gradient'
+  | 'paper'
+  | 'editorial-red'
+  | 'dark-atlas'
+  | 'mesh-gradient'
+  | 'studio-backdrop'
+  | 'blueprint-grid'
+  | 'newsroom'
+  | 'chalkboard';
+
+export type MotionColorGrade = 'none' | 'cinematic' | 'archival' | 'noir' | 'vibrant' | 'editorial';
+
+export type MotionThreePrimitive =
+  | 'terrain-map'
+  | 'globe'
+  | 'silicon-wafer'
+  | 'prism'
+  | 'orbital-node'
+  | 'product-phone'
+  | 'product-box'
+  | 'data-towers'
+  | 'cube-cluster'
+  | 'camera-lens';
+
+export type MotionThreeLightingPreset =
+  | 'studio'
+  | 'editorial-warm'
+  | 'night-radar'
+  | 'dramatic-noir'
+  | 'cool-tech';
+
+export type MotionShapeType =
+  | 'rect'
+  | 'circle'
+  | 'ellipse'
+  | 'pill'
+  | 'dashed-circle'
+  | 'line'
+  | 'arrow'
+  | 'torn-banner'
+  | 'hand-circle'
+  | 'star'
+  | 'triangle'
+  | 'callout-box'
+  | 'lower-third'
+  | 'badge'
+  | 'divider'
+  | 'progress-bar';
+
+export interface MotionKeyframe {
+  id: string;
+  timeMs: number;
+  value: number | string | boolean;
+  easing: MotionEasingType;
+  bezier?: [number, number, number, number];
+}
+
+export interface AnimationTrack {
+  id: string;
+  property: MotionTrackProperty;
+  keyframes: MotionKeyframe[];
+}
+
+export interface LayerShadow {
+  enabled: boolean;
+  color: string;
+  blur: number;
+  offsetX: number;
+  offsetY: number;
+}
+
+export interface MotionPathPoint {
+  x: number;
+  y: number;
+}
+
+export interface MotionMapPin {
+  id: string;
+  label: string;
+  sublabel?: string;
+  lon: number;
+  lat: number;
+  color: string;
+  pulse?: boolean;
+  badgeStyle?: 'dark' | 'light' | 'accent';
+}
+
+export interface MotionMapRoute {
+  id: string;
+  label?: string;
+  fromLon: number;
+  fromLat: number;
+  toLon: number;
+  toLat: number;
+  color: string;
+  glow?: boolean;
+  dashed?: boolean;
+  arcHeight?: number;
+  width?: number;
+}
+
+export interface MotionChartDatum {
+  label: string;
+  value: number;
+  color: string;
+}
+
+export interface MotionLayer {
+  id: string;
+  name: string;
+  kind: MotionLayerKind;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  scaleX: number;
+  scaleY: number;
+  rotation: number;
+  opacity: number;
+  anchorX: number;
+  anchorY: number;
+  zIndex: number;
+  color: string;
+  backgroundColor: string;
+  borderColor: string;
+  borderWidth: number;
+  borderRadius: number;
+  shadow: LayerShadow;
+  blur: number;
+  mask: MotionMaskType;
+  blendMode?: MotionBlendMode;
+  clipOverflow: boolean;
+  visible: boolean;
+  locked: boolean;
+  startMs: number;
+  endMs: number;
+  tracks: AnimationTrack[];
+  // Type-specific configurations
+  textConfig?: {
+    content: string;
+    fontFamily: string;
+    fontSize: number;
+    fontWeight: number;
+    align: 'left' | 'center' | 'right';
+    letterSpacing: number;
+    lineHeight: number;
+    strokeColor?: string;
+    strokeWidth?: number;
+    highlightColor?: string;
+    highlightPadding?: number;
+    revealMode: 'none' | 'typewriter' | 'word' | 'cutout-ransom';
+    uppercase?: boolean;
+  };
+  shapeConfig?: {
+    shapeType: MotionShapeType;
+    dashArray?: string;
+    fillOpacity?: number;
+    accentColor?: string;
+    label?: string;
+    sublabel?: string;
+    progressValue?: number;
+  };
+  mediaConfig?: {
+    assetId?: string;
+    src?: string;
+    objectKey?: string;
+    fit: 'cover' | 'contain';
+    cutoutBorder?: boolean;
+    caption?: string;
+    trimStartMs?: number;
+    trimEndMs?: number;
+    playbackRate?: number;
+    muted?: boolean;
+    volume?: number;
+    loop?: boolean;
+  };
+  svgConfig?: {
+    svgMarkup: string;
+  };
+  mapConfig?: {
+    region: 'taiwan-strait' | 'pacific-corridor' | 'world';
+    style: 'editorial-flat' | 'dark-radar' | 'satellite-relief' | 'globe-3d';
+    highlightCountries: Array<{ code: string; fill: string; stroke?: string; label?: string; showComparison?: string }>;
+    pins: MotionMapPin[];
+    routes: MotionMapRoute[];
+    showGrid?: boolean;
+    tiltDeg?: number;
+    zoom?: number;
+    centerLon?: number;
+    centerLat?: number;
+  };
+  threeConfig?: {
+    primitive: MotionThreePrimitive;
+    wireframe?: boolean;
+    metalness?: number;
+    roughness?: number;
+    emissiveColor?: string;
+    emissiveIntensity?: number;
+    depth?: number;
+    spinSpeed?: number;
+    lightingPreset?: MotionThreeLightingPreset;
+    accentColor?: string;
+    label?: string;
+  };
+  pathConfig?: {
+    points: MotionPathPoint[];
+    strokeColor: string;
+    strokeWidth: number;
+    dashed?: boolean;
+    glow?: boolean;
+    arrowHead?: boolean;
+    drawProgress?: number;
+    attachedIllustration?: string;
+  };
+  chartConfig?: {
+    chartType: 'bar' | 'line' | 'pie' | 'progress' | 'area' | 'donut' | 'comparison';
+    title?: string;
+    subtitle?: string;
+    data: MotionChartDatum[];
+    showValues?: boolean;
+    unit?: string;
+  };
+  counterConfig?: {
+    from: number;
+    to: number;
+    prefix?: string;
+    suffix?: string;
+    decimals?: number;
+    fontSize: number;
+    fontFamily?: string;
+    subtitle?: string;
+    dashedRing?: boolean;
+    ringColor?: string;
+  };
+  illustrationConfig?: {
+    preset:
+      | 'jet-727'
+      | 'control-tower'
+      | 'briefcase'
+      | 'cash-stack'
+      | 'parachute'
+      | 'storm-cloud'
+      | 'wafer-chip'
+      | 'cargo-ship'
+      | 'radar-beacon'
+      | 'pushpin'
+      | 'masking-tape'
+      | 'newspaper-clip';
+    cutoutBorder?: boolean;
+    accentColor?: string;
+    secondaryColor?: string;
+    label?: string;
+    motionPath?: MotionPathPoint[];
+    orientToPath?: boolean;
+  };
+  particlesConfig?: {
+    style: 'rain' | 'cash-bills' | 'dust' | 'data-nodes' | 'parachutes';
+    count: number;
+    speed: number;
+    seed: number;
+    color: string;
+    secondaryColor?: string;
+  };
+  evidenceConfig?: {
+    title: string;
+    subtitle: string;
+    dateStamp?: string;
+    illustrationPreset?: 'jet-727' | 'briefcase' | 'cash-stack' | 'parachute' | 'wafer-chip' | 'control-tower';
+    assetSrc?: string;
+    pinColor: string;
+    tapeAngle?: number;
+    showRedCircle?: boolean;
+  };
+  stampConfig?: {
+    text: string;
+    subtext?: string;
+    inkColor: string;
+    distressed?: boolean;
+  };
+}
+
+export interface MotionCameraState {
+  x: number;
+  y: number;
+  zoom: number;
+  rotation: number;
+  posX: number;
+  posY: number;
+  posZ: number;
+  targetX: number;
+  targetY: number;
+  targetZ: number;
+  fov: number;
+  tracks: AnimationTrack[];
+}
+
+export interface MotionSceneEffects {
+  colorGrade?: MotionColorGrade;
+  vignette?: number;
+  letterbox?: boolean;
+}
+
+export interface MotionScene {
+  id: string;
+  name: string;
+  durationMs: number;
+  background: {
+    kind: MotionSceneBackgroundKind;
+    color: string;
+    secondaryColor?: string;
+    grain?: number;
+  };
+  effects?: MotionSceneEffects;
+  transition: MotionTransitionType;
+  transitionDurationMs: number;
+  camera: MotionCameraState;
+  layers: MotionLayer[];
+  notes?: string;
+}
+
+export interface MotionAsset {
+  id: string;
+  name: string;
+  kind: 'image' | 'svg' | 'video' | 'audio';
+  mimeType: string;
+  size: number;
+  objectKey?: string;
+  localUrl?: string;
+  dataUrl?: string;
+  svgMarkup?: string;
+  width?: number;
+  height?: number;
+  durationSec?: number;
+  createdAt: string;
+}
+
+export interface MotionAudioTrack {
+  id: string;
+  name: string;
+  assetId?: string;
+  src?: string;
+  objectKey?: string;
+  startMs: number;
+  durationMs: number;
+  trimStartMs?: number;
+  trimEndMs?: number;
+  volume: number;
+  fadeInMs?: number;
+  fadeOutMs?: number;
+  muted: boolean;
+  loop?: boolean;
+  role?: 'music' | 'voiceover' | 'sfx';
+}
+
+export interface MotionProject {
+  id: string;
+  title: string;
+  schemaVersion: 1;
+  createdAt: string;
+  updatedAt: string;
+  revision: number;
+  aspectRatio: MotionAspectRatio;
+  width: number;
+  height: number;
+  fps: MotionFps;
+  scenes: MotionScene[];
+  assets: MotionAsset[];
+  audioTracks: MotionAudioTrack[];
+  templateId?: 'geographic-explainer' | 'paper-cutout-documentary' | 'blank';
+  thumbnailDataUrl?: string;
+}
+
+export const MOTION_ASPECT_PRESETS: Record<Exclude<MotionAspectRatio, 'custom'>, { label: string; width: number; height: number }> = {
+  '16:9': { label: '16:9 Landscape HD', width: 1280, height: 720 },
+  '9:16': { label: '9:16 Vertical', width: 720, height: 1280 },
+  '1:1': { label: '1:1 Square', width: 1080, height: 1080 },
+  '4:5': { label: '4:5 Portrait', width: 864, height: 1080 },
+  '21:9': { label: '21:9 Cinema Wide', width: 1920, height: 822 },
+};
+
+export interface MotionResolutionPreset {
+  id: string;
+  label: string;
+  aspectRatio: MotionAspectRatio;
+  width: number;
+  height: number;
+}
+
+export const MOTION_RESOLUTION_PRESETS: MotionResolutionPreset[] = [
+  { id: '16:9-720', label: '16:9 HD (1280×720)', aspectRatio: '16:9', width: 1280, height: 720 },
+  { id: '16:9-1080', label: '16:9 Full HD (1920×1080)', aspectRatio: '16:9', width: 1920, height: 1080 },
+  { id: '9:16-720', label: '9:16 Vertical HD (720×1280)', aspectRatio: '9:16', width: 720, height: 1280 },
+  { id: '9:16-1080', label: '9:16 Vertical Full HD (1080×1920)', aspectRatio: '9:16', width: 1080, height: 1920 },
+  { id: '1:1-1080', label: '1:1 Square (1080×1080)', aspectRatio: '1:1', width: 1080, height: 1080 },
+  { id: '4:5-1080', label: '4:5 Social Portrait (1080×1350)', aspectRatio: '4:5', width: 1080, height: 1350 },
+  { id: '21:9-cinema', label: '21:9 Cinema (1920×822)', aspectRatio: '21:9', width: 1920, height: 822 },
+];
+
+const KeyframeSchema = z.object({
+  id: z.string().min(1).max(80),
+  timeMs: z.number().min(0).max(600_000),
+  value: z.union([z.number(), z.string(), z.boolean()]),
+  easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out', 'cubic-bezier', 'spring']),
+  bezier: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional(),
+});
+
+const AnimationTrackSchema = z.object({
+  id: z.string().min(1).max(80),
+  property: z.enum([
+    'x', 'y', 'width', 'height', 'scaleX', 'scaleY', 'rotation', 'opacity',
+    'blur', 'pathProgress', 'revealProgress', 'color', 'visible',
+    'camX', 'camY', 'camZoom', 'camPosX', 'camPosY', 'camPosZ',
+    'camTargetX', 'camTargetY', 'camTargetZ', 'camFov',
+  ]),
+  keyframes: z.array(KeyframeSchema).max(120),
+});
+
+const LayerShadowSchema = z.object({
+  enabled: z.boolean(),
+  color: z.string().max(64),
+  blur: z.number().min(0).max(120),
+  offsetX: z.number().min(-120).max(120),
+  offsetY: z.number().min(-120).max(120),
+});
+
+export const MotionLayerSchema = z.object({
+  id: z.string().min(1).max(80),
+  name: z.string().min(1).max(120),
+  kind: z.enum([
+    'text', 'image', 'video', 'shape', 'svg', 'icon', 'map-2d', 'map-3d',
+    'object-3d', 'path', 'chart', 'counter', 'illustration', 'particles',
+    'evidence-card', 'stamp',
+  ]),
+  x: z.number(),
+  y: z.number(),
+  width: z.number().min(1),
+  height: z.number().min(1),
+  scaleX: z.number(),
+  scaleY: z.number(),
+  rotation: z.number(),
+  opacity: z.number().min(0).max(1),
+  anchorX: z.number().min(0).max(1),
+  anchorY: z.number().min(0).max(1),
+  zIndex: z.number(),
+  color: z.string().max(64),
+  backgroundColor: z.string().max(64),
+  borderColor: z.string().max(64),
+  borderWidth: z.number().min(0).max(64),
+  borderRadius: z.number().min(0).max(500),
+  shadow: LayerShadowSchema,
+  blur: z.number().min(0).max(60),
+  mask: z.enum(['none', 'circle', 'rounded', 'torn-paper', 'wipe-left', 'wipe-up']),
+  blendMode: z.enum(['source-over', 'multiply', 'screen', 'overlay']).optional(),
+  clipOverflow: z.boolean(),
+  visible: z.boolean(),
+  locked: z.boolean(),
+  startMs: z.number().min(0),
+  endMs: z.number().min(0),
+  tracks: z.array(AnimationTrackSchema).max(32),
+}).passthrough();
+
+const MotionCameraSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+  zoom: z.number().min(0.1).max(8),
+  rotation: z.number(),
+  posX: z.number(),
+  posY: z.number(),
+  posZ: z.number(),
+  targetX: z.number(),
+  targetY: z.number(),
+  targetZ: z.number(),
+  fov: z.number().min(15).max(120),
+  tracks: z.array(AnimationTrackSchema).max(20),
+});
+
+export const MotionSceneEffectsSchema = z.object({
+  colorGrade: z.enum(['none', 'cinematic', 'archival', 'noir', 'vibrant', 'editorial']).optional(),
+  vignette: z.number().min(0).max(1).optional(),
+  letterbox: z.boolean().optional(),
+}).optional();
+
+export const MotionSceneSchema = z.object({
+  id: z.string().min(1).max(80),
+  name: z.string().min(1).max(120),
+  durationMs: z.number().int().min(500).max(120_000),
+  background: z.object({
+    kind: z.enum([
+      'solid', 'gradient', 'paper', 'editorial-red', 'dark-atlas',
+      'mesh-gradient', 'studio-backdrop', 'blueprint-grid', 'newsroom', 'chalkboard',
+    ]),
+    color: z.string().max(64),
+    secondaryColor: z.string().max(64).optional(),
+    grain: z.number().min(0).max(1).optional(),
+  }),
+  effects: MotionSceneEffectsSchema,
+  transition: z.enum(['none', 'fade', 'wipe-left', 'slide-up', 'zoom-cut', 'page-turn']),
+  transitionDurationMs: z.number().int().min(0).max(3000),
+  camera: MotionCameraSchema,
+  layers: z.array(MotionLayerSchema).max(80),
+  notes: z.string().max(1000).optional(),
+});
+
+export const MotionAssetSchema = z.object({
+  id: z.string().min(1).max(80),
+  name: z.string().min(1).max(160),
+  kind: z.enum(['image', 'svg', 'video', 'audio']),
+  mimeType: z.string().min(1).max(100),
+  size: z.number().int().min(0).max(50 * 1024 * 1024),
+  objectKey: z.string().max(300).optional(),
+  localUrl: z.string().max(400).optional(),
+  dataUrl: z.string().max(600_000).optional(),
+  svgMarkup: z.string().max(100_000).optional(),
+  width: z.number().optional(),
+  height: z.number().optional(),
+  durationSec: z.number().optional(),
+  createdAt: z.string(),
+});
+
+export const MotionAudioTrackSchema = z.object({
+  id: z.string().min(1).max(80),
+  name: z.string().min(1).max(160),
+  assetId: z.string().max(80).optional(),
+  src: z.string().max(600_000).optional(),
+  objectKey: z.string().max(300).optional(),
+  startMs: z.number().min(0),
+  durationMs: z.number().min(100),
+  trimStartMs: z.number().min(0).optional(),
+  trimEndMs: z.number().min(0).optional(),
+  volume: z.number().min(0).max(1.5),
+  fadeInMs: z.number().min(0).max(30_000).optional(),
+  fadeOutMs: z.number().min(0).max(30_000).optional(),
+  muted: z.boolean(),
+  loop: z.boolean().optional(),
+  role: z.enum(['music', 'voiceover', 'sfx']).optional(),
+});
+
+export const MotionProjectSchema = z.object({
+  id: z.string().min(1).max(80),
+  title: z.string().trim().min(1).max(120),
+  schemaVersion: z.literal(1),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  revision: z.number().int().min(0),
+  aspectRatio: z.enum(['16:9', '9:16', '1:1', '4:5', '21:9', 'custom']),
+  width: z.number().int().min(320).max(3840),
+  height: z.number().int().min(320).max(3840),
+  fps: z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(60)]),
+  scenes: z.array(MotionSceneSchema).min(1).max(40),
+  assets: z.array(MotionAssetSchema).max(100),
+  audioTracks: z.array(MotionAudioTrackSchema).max(16),
+  templateId: z.enum(['geographic-explainer', 'paper-cutout-documentary', 'blank']).optional(),
+  thumbnailDataUrl: z.string().max(120_000).optional(),
+});
+
+export function createDefaultCamera(): MotionCameraState {
+  return {
+    x: 0,
+    y: 0,
+    zoom: 1,
+    rotation: 0,
+    posX: 0,
+    posY: 4.5,
+    posZ: 7.5,
+    targetX: 0,
+    targetY: 0,
+    targetZ: 0,
+    fov: 42,
+    tracks: [],
+  };
+}
+
+export function createDefaultShadow(enabled = false): LayerShadow {
+  return {
+    enabled,
+    color: 'rgba(15, 23, 42, 0.35)',
+    blur: 18,
+    offsetX: 0,
+    offsetY: 8,
+  };
+}

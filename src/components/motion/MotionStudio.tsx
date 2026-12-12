@@ -1,0 +1,2591 @@
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Download,
+  Eye,
+  EyeOff,
+  Film,
+  Layers,
+  Lock,
+  Music,
+  Pause,
+  Play,
+  Plus,
+  Redo2,
+  RotateCcw,
+  SlidersHorizontal,
+  Sparkles,
+  Square,
+  Trash2,
+  Undo2,
+  Unlock,
+  Upload,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import { renderMotionFrameToCanvas } from '../../lib/motion/motionCanvasEngine';
+import {
+  MOTION_CREATIVE_BLOCKS,
+  type CreativeBlockCategory,
+  type CreativeBlockDefinition,
+} from '../../lib/motion/motionCreativeBlocks';
+import { ILLUSTRATION_CATALOG, type IllustrationPresetId } from '../../lib/motion/motionCutoutLibrary';
+import {
+  createBlankMotionProject,
+  createGeographicExplainerTemplate,
+  createPaperCutoutDocumentaryTemplate,
+} from '../../lib/motion/motionTemplates';
+import { MotionThreeRenderer } from '../../lib/motion/motionThreeRenderer';
+import {
+  applyCameraPresetToScene,
+  applyMotionPresetToLayer,
+  computeAudioTrackGainAtTime,
+  computeVideoLayerTimeSec,
+  evaluateMotionProjectAtTime,
+  getProjectDurationMs,
+  getSceneTimeRanges,
+} from '../../lib/motion/motionTimeline';
+import {
+  createDefaultCamera,
+  createDefaultShadow,
+  MOTION_RESOLUTION_PRESETS,
+  type MotionAspectRatio,
+  type MotionAudioTrack,
+  type MotionBlendMode,
+  type MotionColorGrade,
+  type MotionEasingType,
+  type MotionFps,
+  type MotionLayer,
+  type MotionLayerKind,
+  type MotionPresetId,
+  type MotionProject,
+  type MotionScene,
+  type MotionShapeType,
+  type MotionThreeLightingPreset,
+  type MotionThreePrimitive,
+  type MotionTrackProperty,
+  type MotionTransitionType,
+} from '../../lib/motion/motionTypes';
+import { recordMotionProjectToWebm } from '../../lib/motion/motionVideoExporter';
+import type { ExportVideoBitrateMbps } from '../../lib/exportCanvas';
+import type { FirebaseSession } from '../../services/firebaseRest';
+import type { ClientTrackedExportJob } from '../../services/exportJobService';
+import './motionStudio.css';
+
+interface MotionStudioProps {
+  project: MotionProject;
+  onChange: (next: MotionProject) => void;
+  onBack: () => void;
+  session: FirebaseSession | null;
+  onRequireSignIn: (reason: string) => void;
+  onStartMp4Export: (params: {
+    project: MotionProject;
+    bitrateMbps: ExportVideoBitrateMbps;
+    imageCache: Map<string, HTMLImageElement>;
+  }) => Promise<void>;
+  activeExportJobs: ClientTrackedExportJob[];
+}
+
+function formatTimecode(ms: number): string {
+  const safe = Math.max(0, ms);
+  const totalSec = Math.floor(safe / 1000);
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  const cs = Math.floor((safe % 1000) / 10);
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+}
+
+function createNewLayer(kind: MotionLayerKind, project: MotionProject, sceneDurationMs: number, zIndex: number): MotionLayer {
+  const id = `layer-${crypto.randomUUID().slice(0, 8)}`;
+  const cx = Math.round(project.width / 2);
+  const cy = Math.round(project.height / 2);
+  const base: MotionLayer = {
+    id,
+    name: `New ${kind}`,
+    kind,
+    x: cx,
+    y: cy,
+    width: 340,
+    height: 120,
+    scaleX: 1,
+    scaleY: 1,
+    rotation: 0,
+    opacity: 1,
+    anchorX: 0.5,
+    anchorY: 0.5,
+    zIndex,
+    color: '#ffffff',
+    backgroundColor: 'transparent',
+    borderColor: 'transparent',
+    borderWidth: 0,
+    borderRadius: 8,
+    shadow: createDefaultShadow(false),
+    blur: 0,
+    mask: 'none',
+    clipOverflow: false,
+    visible: true,
+    locked: false,
+    startMs: 0,
+    endMs: sceneDurationMs,
+    tracks: [],
+  };
+
+  switch (kind) {
+    case 'text':
+      return {
+        ...base,
+        name: 'Text Headline',
+        width: 680,
+        height: 96,
+        textConfig: {
+          content: 'NEW HEADLINE',
+          fontFamily: 'Plus Jakarta Sans, system-ui, sans-serif',
+          fontSize: 42,
+          fontWeight: 800,
+          align: 'center',
+          letterSpacing: 0.5,
+          lineHeight: 1.15,
+          revealMode: 'word',
+        },
+      };
+    case 'shape':
+      return {
+        ...base,
+        name: 'Accent Shape',
+        width: 260,
+        height: 110,
+        backgroundColor: '#0284c7',
+        borderColor: '#38bdf8',
+        borderWidth: 2,
+        shapeConfig: { shapeType: 'rect', accentColor: '#38bdf8', label: 'CALLOUT', sublabel: 'Subtitle' },
+      };
+    case 'video':
+      return {
+        ...base,
+        name: 'Video Clip',
+        width: Math.round(project.width * 0.65),
+        height: Math.round(project.height * 0.65),
+        backgroundColor: '#0f172a',
+        borderColor: '#334155',
+        borderWidth: 2,
+        borderRadius: 12,
+        mediaConfig: {
+          fit: 'cover',
+          trimStartMs: 0,
+          playbackRate: 1,
+          muted: true,
+          volume: 1,
+          loop: true,
+        },
+      };
+    case 'map-2d':
+      return {
+        ...base,
+        name: '2D Editorial Map',
+        width: project.width,
+        height: project.height,
+        mapConfig: {
+          region: 'taiwan-strait',
+          style: 'editorial-flat',
+          highlightCountries: [{ code: 'TW', fill: '#dc2626', stroke: '#ffffff', label: 'TAIWAN' }],
+          pins: [{ id: 'p1', label: 'Taipei', lon: 121.55, lat: 25.03, color: '#dc2626', pulse: true, badgeStyle: 'dark' }],
+          routes: [{ id: 'r1', fromLon: 118.1, fromLat: 24.48, toLon: 121.55, toLat: 25.03, color: '#dc2626', dashed: true }],
+          showGrid: true,
+        },
+      };
+    case 'map-3d':
+      return {
+        ...base,
+        name: '3D Globe / Terrain',
+        width: project.width,
+        height: project.height,
+        mapConfig: {
+          region: 'pacific-corridor',
+          style: 'globe-3d',
+          highlightCountries: [{ code: 'TW', fill: '#ef4444' }],
+          pins: [],
+          routes: [{ id: 'arc-1', fromLon: 121, fromLat: 23.7, toLon: -122.1, toLat: 37.4, color: '#f97316', glow: true }],
+        },
+      };
+    case 'object-3d':
+      return {
+        ...base,
+        name: '3D Silicon Wafer',
+        width: 360,
+        height: 360,
+        color: '#38bdf8',
+        threeConfig: { primitive: 'silicon-wafer', metalness: 0.85, roughness: 0.22, spinSpeed: 0.8, lightingPreset: 'studio' },
+      };
+    case 'chart':
+      return {
+        ...base,
+        name: 'Animated Bar Chart',
+        width: 540,
+        height: 280,
+        backgroundColor: 'rgba(15, 23, 42, 0.85)',
+        borderColor: 'rgba(148, 163, 184, 0.3)',
+        borderWidth: 1,
+        chartConfig: {
+          chartType: 'bar',
+          title: 'Key Metric Comparison',
+          unit: '%',
+          showValues: true,
+          data: [
+            { label: 'Region A', value: 78, color: '#38bdf8' },
+            { label: 'Region B', value: 45, color: '#f97316' },
+            { label: 'Region C', value: 24, color: '#22c55e' },
+          ],
+        },
+      };
+    case 'counter':
+      return {
+        ...base,
+        name: 'Numeric Counter',
+        width: 440,
+        height: 180,
+        color: '#facc15',
+        counterConfig: { from: 0, to: 100, prefix: '$', suffix: 'M', fontSize: 78, subtitle: 'TOTAL VALUE', dashedRing: false },
+      };
+    case 'illustration':
+      return {
+        ...base,
+        name: 'Cutout Illustration',
+        width: 220,
+        height: 160,
+        illustrationConfig: { preset: 'jet-727', cutoutBorder: true, accentColor: '#dc2626', secondaryColor: '#f8fafc' },
+      };
+    case 'path':
+      return {
+        ...base,
+        name: 'Animated Path',
+        x: 0,
+        y: 0,
+        width: project.width,
+        height: project.height,
+        pathConfig: {
+          points: [
+            { x: Math.round(project.width * 0.18), y: Math.round(project.height * 0.65) },
+            { x: Math.round(project.width * 0.5), y: Math.round(project.height * 0.42) },
+            { x: Math.round(project.width * 0.82), y: Math.round(project.height * 0.35) },
+          ],
+          strokeColor: '#f97316',
+          strokeWidth: 4,
+          dashed: true,
+          arrowHead: true,
+        },
+      };
+    case 'particles':
+      return {
+        ...base,
+        name: 'Particle Layer',
+        width: project.width,
+        height: project.height,
+        particlesConfig: { style: 'cash-bills', count: 24, speed: 1, seed: 42, color: '#3f6212', secondaryColor: '#d9f99d' },
+      };
+    case 'evidence-card':
+      return {
+        ...base,
+        name: 'Evidence Card',
+        width: 280,
+        height: 340,
+        rotation: -3,
+        shadow: createDefaultShadow(true),
+        evidenceConfig: {
+          title: 'EXHIBIT 01',
+          subtitle: 'Documentary archive card',
+          illustrationPreset: 'briefcase',
+          pinColor: '#dc2626',
+          tapeAngle: 12,
+          showRedCircle: false,
+        },
+      };
+    case 'stamp':
+      return {
+        ...base,
+        name: 'Rubber Stamp',
+        width: 380,
+        height: 112,
+        rotation: -6,
+        stampConfig: { text: 'CLASSIFIED', subtext: 'ARCHIVE COPY', inkColor: '#dc2626', distressed: true },
+      };
+    default:
+      return base;
+  }
+}
+
+const LAYER_PRESETS: Array<{ id: MotionPresetId; label: string }> = [
+  { id: 'fade', label: 'Fade' },
+  { id: 'zoom', label: 'Zoom' },
+  { id: 'slide', label: 'Slide' },
+  { id: 'pop', label: 'Pop' },
+  { id: 'bounce', label: 'Bounce' },
+  { id: 'scale-reveal', label: 'Scale Reveal' },
+  { id: 'typewriter', label: 'Typewriter' },
+  { id: 'word-reveal', label: 'Word Reveal' },
+  { id: 'wipe', label: 'Wipe' },
+  { id: 'blur-reveal', label: 'Blur Reveal' },
+  { id: 'path-move', label: 'Path Move' },
+  { id: 'rotate', label: 'Rotate' },
+  { id: 'float', label: 'Float' },
+  { id: 'ken-burns-in', label: 'Ken Burns In' },
+  { id: 'ken-burns-out', label: 'Ken Burns Out' },
+  { id: 'lower-third-in', label: 'Lower-Third In' },
+  { id: 'ticker-scroll', label: 'Ticker Scroll' },
+];
+
+type DockTab = 'scenes' | 'layers' | 'blocks' | 'assets' | 'audio';
+type MobilePanel = 'scenes' | 'layers' | 'blocks' | 'assets' | 'audio' | 'inspector' | 'timeline';
+
+export default function MotionStudio({
+  project,
+  onChange,
+  onBack,
+  session,
+  onRequireSignIn,
+  onStartMp4Export,
+  activeExportJobs,
+}: MotionStudioProps) {
+  const [dockTab, setDockTab] = useState<DockTab>('layers');
+  const [mobilePanel, setMobilePanel] = useState<MobilePanel>('layers');
+  const [blockCategory, setBlockCategory] = useState<'all' | CreativeBlockCategory>('all');
+  const [currentTimeMs, setCurrentTimeMs] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [previewScope, setPreviewScope] = useState<'project' | 'scene'>('project');
+  const [selectedLayerId, setSelectedLayerId] = useState<string | null>(project.scenes[0]?.layers[0]?.id ?? null);
+  const [assetSearch, setAssetSearch] = useState('');
+  const [bitrateMbps, setBitrateMbps] = useState<ExportVideoBitrateMbps>(12);
+  const [webmExportBusy, setWebmExportBusy] = useState(false);
+  const [kfProperty, setKfProperty] = useState<MotionTrackProperty>('x');
+  const [kfEasing, setKfEasing] = useState<MotionEasingType>('ease-out');
+
+  // Undo / Redo history stacks
+  const [undoStack, setUndoStack] = useState<MotionProject[]>([]);
+  const [redoStack, setRedoStack] = useState<MotionProject[]>([]);
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const threeRef = useRef<MotionThreeRenderer | null>(null);
+  const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
+  const videoCacheRef = useRef<Map<string, HTMLVideoElement>>(new Map());
+  const audioPlayersRef = useRef<Map<string, HTMLAudioElement>>(new Map());
+  const dragRef = useRef<{ layerId: string; startX: number; startY: number; origX: number; origY: number } | null>(null);
+  const assetInputRef = useRef<HTMLInputElement | null>(null);
+  const audioInputRef = useRef<HTMLInputElement | null>(null);
+
+  const sceneRanges = useMemo(() => getSceneTimeRanges(project), [project]);
+  const totalDurationMs = useMemo(() => getProjectDurationMs(project), [project]);
+
+  const evaluatedFrame = useMemo(
+    () => evaluateMotionProjectAtTime(project, currentTimeMs),
+    [project, currentTimeMs],
+  );
+  const activeScene = evaluatedFrame.activeScene.scene;
+  const activeSceneRange = sceneRanges[evaluatedFrame.activeScene.sceneIndex] ?? sceneRanges[0];
+  const selectedLayer = useMemo(
+    () => activeScene.layers.find(l => l.id === selectedLayerId) ?? null,
+    [activeScene, selectedLayerId],
+  );
+
+  // Initialize and cleanly dispose Three.js renderer
+  useEffect(() => {
+    const renderer = new MotionThreeRenderer();
+    threeRef.current = renderer;
+    return () => {
+      renderer.dispose();
+      threeRef.current = null;
+    };
+  }, []);
+
+  // Preload image & video assets into caches for deterministic canvas rendering
+  useEffect(() => {
+    const assetSources = new Map<string, { kind: string; src: string }>();
+    for (const asset of project.assets) {
+      const src = asset.dataUrl || asset.localUrl;
+      if (!src) continue;
+      assetSources.set(asset.id, { kind: asset.kind, src });
+      if ((asset.kind === 'image' || asset.kind === 'svg') && !imageCacheRef.current.has(src)) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.src = src;
+        imageCacheRef.current.set(src, img);
+      } else if (asset.kind === 'video' && !videoCacheRef.current.has(src)) {
+        const vid = document.createElement('video');
+        vid.crossOrigin = 'anonymous';
+        vid.muted = true;
+        vid.playsInline = true;
+        vid.preload = 'auto';
+        vid.src = src;
+        vid.load();
+        videoCacheRef.current.set(src, vid);
+      }
+    }
+    for (const scene of project.scenes) {
+      for (const layer of scene.layers) {
+        const src = layer.mediaConfig?.src;
+        if (!src) continue;
+        if (layer.kind === 'image' && !imageCacheRef.current.has(src)) {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.src = src;
+          imageCacheRef.current.set(src, img);
+        } else if (layer.kind === 'video' && !videoCacheRef.current.has(src)) {
+          const vid = document.createElement('video');
+          vid.crossOrigin = 'anonymous';
+          vid.muted = true;
+          vid.playsInline = true;
+          vid.preload = 'auto';
+          vid.src = src;
+          vid.load();
+          videoCacheRef.current.set(src, vid);
+        }
+      }
+    }
+  }, [project.assets, project.scenes]);
+
+  // Dispose cached audio elements on unmount
+  useEffect(() => {
+    const map = audioPlayersRef.current;
+    return () => {
+      for (const el of map.values()) {
+        el.pause();
+        el.src = '';
+      }
+      map.clear();
+    };
+  }, []);
+
+  // Synchronize HTMLAudioElements with playhead during preview playback
+  useEffect(() => {
+    const players = audioPlayersRef.current;
+    const activeIds = new Set(project.audioTracks.map(t => t.id));
+    for (const [id, el] of players.entries()) {
+      if (!activeIds.has(id)) {
+        el.pause();
+        players.delete(id);
+      }
+    }
+
+    for (const track of project.audioTracks) {
+      const asset = track.assetId ? project.assets.find(a => a.id === track.assetId) : undefined;
+      const src = track.src || asset?.localUrl || asset?.dataUrl;
+      if (!src) continue;
+
+      let el = players.get(track.id);
+      if (!el) {
+        el = new Audio();
+        el.preload = 'auto';
+        el.src = src;
+        players.set(track.id, el);
+      } else if (el.src !== src) {
+        el.src = src;
+      }
+
+      const gain = computeAudioTrackGainAtTime(track, currentTimeMs);
+      const isActiveWindow =
+        isPlaying &&
+        !track.muted &&
+        currentTimeMs >= track.startMs &&
+        currentTimeMs < track.startMs + track.durationMs;
+
+      if (!isActiveWindow) {
+        if (!el.paused) el.pause();
+        continue;
+      }
+
+      const desiredSec = ((track.trimStartMs ?? 0) + (currentTimeMs - track.startMs)) / 1000;
+      el.loop = Boolean(track.loop);
+      el.volume = Math.max(0, Math.min(1, gain));
+      if (Math.abs((el.currentTime || 0) - desiredSec) > 0.25 && Number.isFinite(desiredSec)) {
+        try {
+          el.currentTime = desiredSec;
+        } catch {
+          // Ignore seek before metadata ready
+        }
+      }
+      if (el.paused) {
+        el.play().catch(() => undefined);
+      }
+    }
+  }, [isPlaying, currentTimeMs, project.audioTracks, project.assets]);
+
+  // Deterministic renderAt(time) whenever project, time, or selection changes
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    if (canvas.width !== project.width || canvas.height !== project.height) {
+      canvas.width = project.width;
+      canvas.height = project.height;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    // Synchronize any active video layers to deterministic timeline position
+    for (const evalLayer of evaluatedFrame.activeScene.layers) {
+      if (evalLayer.layer.kind !== 'video' || !evalLayer.visible) continue;
+      const src = evalLayer.layer.mediaConfig?.src;
+      if (!src) continue;
+      const vid = videoCacheRef.current.get(src);
+      if (!vid || vid.readyState < 1) continue;
+      const targetSec = computeVideoLayerTimeSec(evalLayer);
+      if (Math.abs(vid.currentTime - targetSec) > (isPlaying ? 0.16 : 0.04)) {
+        try {
+          vid.currentTime = targetSec;
+        } catch {
+          // Ignore seek error while buffering
+        }
+      }
+    }
+
+    renderMotionFrameToCanvas(ctx, project, currentTimeMs, {
+      threeRenderer: threeRef.current,
+      imageCache: imageCacheRef.current,
+      videoCache: videoCacheRef.current,
+      selectedLayerId,
+      showSelectionOverlay: !isPlaying,
+    });
+  }, [project, currentTimeMs, selectedLayerId, isPlaying, evaluatedFrame]);
+
+  // Controlled playback loop anchored to absolute wall-clock delta without drift accumulation
+  useEffect(() => {
+    if (!isPlaying) return;
+    const minMs = previewScope === 'scene' ? activeSceneRange.startMs : 0;
+    const maxMs = previewScope === 'scene' ? activeSceneRange.endMs : totalDurationMs;
+    const startOriginWall = performance.now();
+    const startOriginTime = currentTimeMs >= maxMs - 20 ? minMs : currentTimeMs;
+    let raf = 0;
+
+    const tick = (now: number) => {
+      const next = startOriginTime + (now - startOriginWall);
+      if (next >= maxMs) {
+        setCurrentTimeMs(maxMs);
+        setIsPlaying(false);
+        return;
+      }
+      setCurrentTimeMs(next);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPlaying, previewScope, activeSceneRange.startMs, activeSceneRange.endMs, totalDurationMs]);
+
+  const commitChange = useCallback(
+    (updater: (prev: MotionProject) => MotionProject) => {
+      setUndoStack(stack => [...stack.slice(-49), project]);
+      setRedoStack([]);
+      const updated = updater(project);
+      onChange({
+        ...updated,
+        updatedAt: new Date().toISOString(),
+        revision: (updated.revision ?? 0) + 1,
+      });
+    },
+    [project, onChange],
+  );
+
+  const handleUndo = () => {
+    if (!undoStack.length) return;
+    const prev = undoStack[undoStack.length - 1];
+    setUndoStack(s => s.slice(0, -1));
+    setRedoStack(s => [...s, project]);
+    onChange(prev);
+  };
+
+  const handleRedo = () => {
+    if (!redoStack.length) return;
+    const next = redoStack[redoStack.length - 1];
+    setRedoStack(s => s.slice(0, -1));
+    setUndoStack(s => [...s, project]);
+    onChange(next);
+  };
+
+  const updateActiveScene = (updater: (scene: MotionScene) => MotionScene) => {
+    commitChange(prev => ({
+      ...prev,
+      scenes: prev.scenes.map(s => (s.id === activeScene.id ? updater(s) : s)),
+    }));
+  };
+
+  const updateSelectedLayer = (updater: (layer: MotionLayer) => MotionLayer) => {
+    if (!selectedLayerId) return;
+    updateActiveScene(scene => ({
+      ...scene,
+      layers: scene.layers.map(l => (l.id === selectedLayerId ? updater(l) : l)),
+    }));
+  };
+
+  const activeResolutionPresetId = useMemo(() => {
+    if (project.aspectRatio === 'custom') return 'custom';
+    const match = MOTION_RESOLUTION_PRESETS.find(
+      p => p.width === project.width && p.height === project.height && p.aspectRatio === project.aspectRatio,
+    );
+    return match ? match.id : 'custom';
+  }, [project.aspectRatio, project.width, project.height]);
+
+  const handleResolutionPresetChange = (presetId: string) => {
+    if (presetId === 'custom') {
+      commitChange(prev => ({ ...prev, aspectRatio: 'custom' as MotionAspectRatio }));
+      return;
+    }
+    const preset = MOTION_RESOLUTION_PRESETS.find(p => p.id === presetId);
+    if (!preset) return;
+    commitChange(prev => ({
+      ...prev,
+      aspectRatio: preset.aspectRatio,
+      width: preset.width,
+      height: preset.height,
+    }));
+  };
+
+  const handleInsertCreativeBlock = (block: CreativeBlockDefinition) => {
+    const maxZ = activeScene.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
+    const localMs = Math.round(evaluatedFrame.activeScene.localTimeMs);
+    const created = block.buildLayers(project, activeScene.durationMs, maxZ + 1, localMs);
+    if (created.length === 0) return;
+    updateActiveScene(scene => ({ ...scene, layers: [...scene.layers, ...created] }));
+    setSelectedLayerId(created[created.length - 1].id);
+    setDockTab('layers');
+    setMobilePanel('inspector');
+  };
+
+  const updateAudioTrack = (trackId: string, updater: (track: MotionAudioTrack) => MotionAudioTrack) => {
+    commitChange(prev => ({
+      ...prev,
+      audioTracks: prev.audioTracks.map(t => (t.id === trackId ? updater(t) : t)),
+    }));
+  };
+
+  const deleteAudioTrack = (trackId: string) => {
+    commitChange(prev => ({
+      ...prev,
+      audioTracks: prev.audioTracks.filter(t => t.id !== trackId),
+    }));
+  };
+
+  const handleAddScene = () => {
+    const newScene: MotionScene = {
+      id: `scene-${crypto.randomUUID().slice(0, 8)}`,
+      name: `Scene ${project.scenes.length + 1}`,
+      durationMs: 4000,
+      background: { kind: 'dark-atlas', color: '#0f172a', secondaryColor: '#1e293b', grain: 0.08 },
+      transition: 'fade',
+      transitionDurationMs: 450,
+      camera: createDefaultCamera(),
+      layers: [createNewLayer('text', project, 4000, 1)],
+    };
+    commitChange(prev => ({ ...prev, scenes: [...prev.scenes, newScene] }));
+    setCurrentTimeMs(totalDurationMs + 10);
+    setSelectedLayerId(newScene.layers[0].id);
+  };
+
+  const handleDuplicateScene = (sceneId: string) => {
+    const src = project.scenes.find(s => s.id === sceneId);
+    if (!src) return;
+    const copy: MotionScene = {
+      ...structuredClone(src),
+      id: `scene-${crypto.randomUUID().slice(0, 8)}`,
+      name: `${src.name} (Copy)`,
+      layers: src.layers.map(l => ({ ...structuredClone(l), id: `layer-${crypto.randomUUID().slice(0, 8)}` })),
+    };
+    commitChange(prev => ({ ...prev, scenes: [...prev.scenes, copy] }));
+  };
+
+  const handleDeleteScene = (sceneId: string) => {
+    if (project.scenes.length <= 1) return;
+    commitChange(prev => ({ ...prev, scenes: prev.scenes.filter(s => s.id !== sceneId) }));
+    setCurrentTimeMs(0);
+  };
+
+  const handleMoveScene = (index: number, delta: -1 | 1) => {
+    const nextIdx = index + delta;
+    if (nextIdx < 0 || nextIdx >= project.scenes.length) return;
+    commitChange(prev => {
+      const copy = [...prev.scenes];
+      const [moved] = copy.splice(index, 1);
+      copy.splice(nextIdx, 0, moved);
+      return { ...prev, scenes: copy };
+    });
+  };
+
+  const handleAddLayer = (kind: MotionLayerKind) => {
+    const maxZ = activeScene.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
+    const layer = createNewLayer(kind, project, activeScene.durationMs, maxZ + 1);
+    updateActiveScene(scene => ({ ...scene, layers: [...scene.layers, layer] }));
+    setSelectedLayerId(layer.id);
+    setDockTab('layers');
+  };
+
+  const handleInsertIllustration = (presetId: IllustrationPresetId, name: string, color: string, secondary: string) => {
+    const maxZ = activeScene.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
+    const layer = createNewLayer('illustration', project, activeScene.durationMs, maxZ + 1);
+    layer.name = name;
+    layer.illustrationConfig = {
+      preset: presetId,
+      cutoutBorder: true,
+      accentColor: color,
+      secondaryColor: secondary,
+    };
+    updateActiveScene(scene => ({ ...scene, layers: [...scene.layers, layer] }));
+    setSelectedLayerId(layer.id);
+  };
+
+  const handleAssetUpload = async (file?: File) => {
+    if (!file) return;
+    const mime = file.type || 'application/octet-stream';
+    const isImage = mime.startsWith('image/');
+    const isVideo = mime.startsWith('video/');
+    const isAudio = mime.startsWith('audio/');
+    if (!isImage && !isVideo && !isAudio) return;
+
+    const kind = mime === 'image/svg+xml' ? 'svg' : isImage ? 'image' : isVideo ? 'video' : 'audio';
+    const dataUrl =
+      file.size <= 450_000 && (kind === 'image' || kind === 'svg' || kind === 'audio')
+        ? await new Promise<string>(resolve => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.readAsDataURL(file);
+          })
+        : undefined;
+    const localUrl = URL.createObjectURL(file);
+
+    const assetId = `asset-${crypto.randomUUID().slice(0, 8)}`;
+    const maxZ = activeScene.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
+
+    if (kind === 'image' || kind === 'svg') {
+      const layer = createNewLayer('image', project, activeScene.durationMs, maxZ + 1);
+      layer.name = file.name.replace(/\.[^.]+$/, '').slice(0, 60);
+      layer.width = Math.round(project.width * 0.45);
+      layer.height = Math.round(project.height * 0.45);
+      layer.mediaConfig = { assetId, src: dataUrl || localUrl, fit: 'cover', cutoutBorder: false };
+      commitChange(prev => ({
+        ...prev,
+        assets: [
+          {
+            id: assetId,
+            name: file.name.slice(0, 120),
+            kind,
+            mimeType: mime,
+            size: file.size,
+            localUrl,
+            dataUrl,
+            createdAt: new Date().toISOString(),
+          },
+          ...prev.assets,
+        ],
+        scenes: prev.scenes.map(s => (s.id === activeScene.id ? { ...s, layers: [...s.layers, layer] } : s)),
+      }));
+      setSelectedLayerId(layer.id);
+    } else if (kind === 'video') {
+      const layer = createNewLayer('video', project, activeScene.durationMs, maxZ + 1);
+      layer.name = file.name.replace(/\.[^.]+$/, '').slice(0, 60);
+      layer.mediaConfig = {
+        assetId,
+        src: localUrl,
+        fit: 'cover',
+        trimStartMs: 0,
+        playbackRate: 1,
+        muted: true,
+        volume: 1,
+        loop: true,
+      };
+      commitChange(prev => ({
+        ...prev,
+        assets: [
+          {
+            id: assetId,
+            name: file.name.slice(0, 120),
+            kind,
+            mimeType: mime,
+            size: file.size,
+            localUrl,
+            createdAt: new Date().toISOString(),
+          },
+          ...prev.assets,
+        ],
+        scenes: prev.scenes.map(s => (s.id === activeScene.id ? { ...s, layers: [...s.layers, layer] } : s)),
+      }));
+      setSelectedLayerId(layer.id);
+    } else if (kind === 'audio') {
+      commitChange(prev => ({
+        ...prev,
+        assets: [
+          {
+            id: assetId,
+            name: file.name.slice(0, 120),
+            kind,
+            mimeType: mime,
+            size: file.size,
+            localUrl,
+            dataUrl,
+            createdAt: new Date().toISOString(),
+          },
+          ...prev.assets,
+        ],
+        audioTracks: [
+          ...prev.audioTracks,
+          {
+            id: `aud-${crypto.randomUUID().slice(0, 8)}`,
+            name: file.name.replace(/\.[^.]+$/, '').slice(0, 80),
+            assetId,
+            src: dataUrl || localUrl,
+            startMs: Math.round(currentTimeMs),
+            durationMs: Math.max(1000, totalDurationMs - Math.round(currentTimeMs)),
+            trimStartMs: 0,
+            volume: 0.85,
+            fadeInMs: 400,
+            fadeOutMs: 600,
+            muted: false,
+            loop: false,
+            role: 'music',
+          },
+        ],
+      }));
+      setDockTab('audio');
+      setMobilePanel('audio');
+    }
+  };
+
+  const handleAddKeyframeAtPlayhead = () => {
+    if (!selectedLayer) return;
+    const localMs = Math.round(evaluatedFrame.activeScene.localTimeMs);
+    const evalLayer = evaluatedFrame.activeScene.layers.find(l => l.layer.id === selectedLayer.id);
+    const currentValue: number | string =
+      kfProperty === 'color'
+        ? (evalLayer?.color ?? selectedLayer.color)
+        : kfProperty === 'x'
+          ? Math.round(evalLayer?.x ?? selectedLayer.x)
+          : kfProperty === 'y'
+            ? Math.round(evalLayer?.y ?? selectedLayer.y)
+            : kfProperty === 'scaleX'
+              ? Number((evalLayer?.scaleX ?? selectedLayer.scaleX).toFixed(2))
+              : kfProperty === 'scaleY'
+                ? Number((evalLayer?.scaleY ?? selectedLayer.scaleY).toFixed(2))
+                : kfProperty === 'rotation'
+                  ? Math.round(evalLayer?.rotation ?? selectedLayer.rotation)
+                  : kfProperty === 'opacity'
+                    ? Number((evalLayer?.opacity ?? selectedLayer.opacity).toFixed(2))
+                    : kfProperty === 'blur'
+                      ? Number((evalLayer?.blur ?? selectedLayer.blur).toFixed(1))
+                      : kfProperty === 'pathProgress'
+                        ? Number((evalLayer?.pathProgress ?? 0).toFixed(2))
+                        : Number((evalLayer?.revealProgress ?? 1).toFixed(2));
+
+    updateSelectedLayer(layer => {
+      const existing = layer.tracks.find(t => t.property === kfProperty);
+      const nextKf = {
+        id: `kf-${crypto.randomUUID().slice(0, 8)}`,
+        timeMs: localMs,
+        value: currentValue,
+        easing: kfEasing,
+      };
+      if (existing) {
+        const filtered = existing.keyframes.filter(k => Math.abs(k.timeMs - localMs) > 25);
+        return {
+          ...layer,
+          tracks: layer.tracks.map(t =>
+            t.id === existing.id
+              ? { ...t, keyframes: [...filtered, nextKf].sort((a, b) => a.timeMs - b.timeMs) }
+              : t,
+          ),
+        };
+      }
+      return {
+        ...layer,
+        tracks: [...layer.tracks, { id: `trk-${crypto.randomUUID().slice(0, 8)}`, property: kfProperty, keyframes: [nextKf] }],
+      };
+    });
+  };
+
+  // Interactive canvas hit-test & drag repositioning
+  const handleCanvasPointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const px = ((e.clientX - rect.left) / rect.width) * project.width;
+    const py = ((e.clientY - rect.top) / rect.height) * project.height;
+
+    const layersTopDown = [...evaluatedFrame.activeScene.layers].reverse();
+    const hit = layersTopDown.find(item => {
+      if (!item.visible || item.layer.locked || item.layer.kind === 'path' || item.layer.kind === 'particles') return false;
+      const left = item.x - item.width * item.layer.anchorX;
+      const top = item.y - item.height * item.layer.anchorY;
+      return px >= left && px <= left + item.width && py >= top && py <= top + item.height;
+    });
+
+    if (hit) {
+      setSelectedLayerId(hit.layer.id);
+      dragRef.current = {
+        layerId: hit.layer.id,
+        startX: px,
+        startY: py,
+        origX: hit.layer.x,
+        origY: hit.layer.y,
+      };
+      canvas.setPointerCapture(e.pointerId);
+    } else {
+      setSelectedLayerId(null);
+    }
+  };
+
+  const handleCanvasPointerMove = (e: PointerEvent<HTMLCanvasElement>) => {
+    const drag = dragRef.current;
+    const canvas = canvasRef.current;
+    if (!drag || !canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const px = ((e.clientX - rect.left) / rect.width) * project.width;
+    const py = ((e.clientY - rect.top) / rect.height) * project.height;
+    const nextX = Math.round(drag.origX + (px - drag.startX));
+    const nextY = Math.round(drag.origY + (py - drag.startY));
+    onChange({
+      ...project,
+      scenes: project.scenes.map(scene =>
+        scene.id !== activeScene.id
+          ? scene
+          : {
+              ...scene,
+              layers: scene.layers.map(l => (l.id === drag.layerId ? { ...l, x: nextX, y: nextY } : l)),
+            },
+      ),
+    });
+  };
+
+  const handleCanvasPointerUp = () => {
+    dragRef.current = null;
+  };
+
+  const handleTimelineScrub = (e: MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const frac = Math.min(1, Math.max(0, (e.clientX - rect.left) / Math.max(1, rect.width)));
+    setIsPlaying(false);
+    setCurrentTimeMs(Math.round(frac * totalDurationMs));
+  };
+
+  const handleFrameStep = (dir: -1 | 1) => {
+    setIsPlaying(false);
+    const stepMs = 1000 / project.fps;
+    setCurrentTimeMs(t => Math.min(totalDurationMs, Math.max(0, Math.round(t + dir * stepMs))));
+  };
+
+  const handleLoadStarterTemplate = (template: 'geo' | 'cutout' | 'blank') => {
+    const next =
+      template === 'geo'
+        ? createGeographicExplainerTemplate(project.id)
+        : template === 'cutout'
+          ? createPaperCutoutDocumentaryTemplate(project.id)
+          : createBlankMotionProject(project.id);
+    commitChange(() => next);
+    setCurrentTimeMs(0);
+    setSelectedLayerId(next.scenes[0]?.layers[0]?.id ?? null);
+  };
+
+  const handleExportMp4Click = async () => {
+    if (!session) {
+      onRequireSignIn('Sign in to convert and save validated MP4 exports to your private export library.');
+      return;
+    }
+    setIsPlaying(false);
+    await onStartMp4Export({
+      project,
+      bitrateMbps,
+      imageCache: imageCacheRef.current,
+    });
+  };
+
+  const handleExportWebmOffline = async () => {
+    if (webmExportBusy) return;
+    setIsPlaying(false);
+    setWebmExportBusy(true);
+    try {
+      const result = await recordMotionProjectToWebm(project, {
+        bitrateMbps,
+        imageCache: imageCacheRef.current,
+        videoCache: videoCacheRef.current,
+        threeRenderer: threeRef.current,
+      });
+      const url = URL.createObjectURL(result.blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${project.title.replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 50) || 'motion-video'}.webm`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } finally {
+      setWebmExportBusy(false);
+    }
+  };
+
+  const isThisProjectExporting = activeExportJobs.some(
+    j =>
+      j.projectId === project.id &&
+      j.phase !== 'completed' &&
+      j.phase !== 'failed' &&
+      j.phase !== 'cancelled',
+  );
+
+  const filteredCatalog = useMemo(() => {
+    const q = assetSearch.trim().toLowerCase();
+    return ILLUSTRATION_CATALOG.filter(
+      item => !q || item.name.toLowerCase().includes(q) || item.category.includes(q),
+    );
+  }, [assetSearch]);
+
+  const filteredBlocks = useMemo(() => {
+    if (blockCategory === 'all') return MOTION_CREATIVE_BLOCKS;
+    return MOTION_CREATIVE_BLOCKS.filter(b => b.category === blockCategory);
+  }, [blockCategory]);
+
+  return (
+    <div className="motion-studio-root" data-testid="motion-studio">
+      {/* Top Toolbar */}
+      <header className="motion-toolbar">
+        <div className="motion-toolbar-group">
+          <button type="button" className="motion-btn" onClick={onBack}>
+            <ArrowLeft size={14} /> Projects
+          </button>
+          <input
+            aria-label="Motion project title"
+            className="motion-title-input"
+            maxLength={120}
+            value={project.title}
+            onChange={e => commitChange(prev => ({ ...prev, title: e.target.value }))}
+          />
+          <button type="button" className="motion-btn icon-only" title="Undo" aria-label="Undo" disabled={!undoStack.length} onClick={handleUndo}>
+            <Undo2 size={14} />
+          </button>
+          <button type="button" className="motion-btn icon-only" title="Redo" aria-label="Redo" disabled={!redoStack.length} onClick={handleRedo}>
+            <Redo2 size={14} />
+          </button>
+          <select
+            aria-label="Load starter template"
+            className="motion-select"
+            value=""
+            onChange={e => {
+              if (e.target.value === 'geo' || e.target.value === 'cutout' || e.target.value === 'blank') {
+                handleLoadStarterTemplate(e.target.value);
+              }
+            }}
+          >
+            <option value="">Templates…</option>
+            <option value="geo">Geographic Explainer (3D + Maps)</option>
+            <option value="cutout">Documentary Paper-Cutout</option>
+            <option value="blank">Blank Composition</option>
+          </select>
+        </div>
+
+        {/* Deterministic Playback Controls */}
+        <div className="motion-toolbar-group">
+          <button type="button" className="motion-btn icon-only" title="Restart" aria-label="Restart" onClick={() => { setIsPlaying(false); setCurrentTimeMs(previewScope === 'scene' ? activeSceneRange.startMs : 0); }}>
+            <RotateCcw size={13} />
+          </button>
+          <button type="button" className="motion-btn icon-only" title="Previous frame" aria-label="Previous frame" onClick={() => handleFrameStep(-1)}>
+            <ChevronLeft size={14} />
+          </button>
+          <button type="button" className="motion-btn primary" onClick={() => setIsPlaying(p => !p)}>
+            {isPlaying ? <><Pause size={13} /> Pause</> : <><Play size={13} /> Play</>}
+          </button>
+          <button type="button" className="motion-btn icon-only" title="Stop" aria-label="Stop" onClick={() => { setIsPlaying(false); setCurrentTimeMs(0); }}>
+            <Square size={12} />
+          </button>
+          <button type="button" className="motion-btn icon-only" title="Next frame" aria-label="Next frame" onClick={() => handleFrameStep(1)}>
+            <ChevronRight size={14} />
+          </button>
+          <span className="motion-timecode" data-testid="motion-timecode">
+            {formatTimecode(currentTimeMs)} / {formatTimecode(totalDurationMs)}
+          </span>
+          <select
+            aria-label="Preview scope"
+            className="motion-select"
+            value={previewScope}
+            onChange={e => setPreviewScope(e.target.value as 'project' | 'scene')}
+          >
+            <option value="project">Full Project</option>
+            <option value="scene">Active Scene</option>
+          </select>
+        </div>
+
+        {/* Canvas Settings & Export */}
+        <div className="motion-toolbar-group">
+          <select
+            aria-label="Canvas resolution preset"
+            className="motion-select"
+            value={activeResolutionPresetId}
+            onChange={e => handleResolutionPresetChange(e.target.value)}
+          >
+            {MOTION_RESOLUTION_PRESETS.map(p => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+            <option value="custom">Custom ({project.width}×{project.height})</option>
+          </select>
+          <select
+            aria-label="Frame rate"
+            className="motion-select"
+            value={project.fps}
+            onChange={e => commitChange(prev => ({ ...prev, fps: Number(e.target.value) as MotionFps }))}
+          >
+            <option value={24}>24 fps</option>
+            <option value={25}>25 fps</option>
+            <option value={30}>30 fps</option>
+            <option value={60}>60 fps</option>
+          </select>
+          <select
+            aria-label="MP4 Bitrate"
+            className="motion-select"
+            value={bitrateMbps}
+            onChange={e => setBitrateMbps(Number(e.target.value) as ExportVideoBitrateMbps)}
+          >
+            <option value={8}>8 Mbps</option>
+            <option value={12}>12 Mbps</option>
+            <option value={20}>20 Mbps</option>
+            <option value={30}>30 Mbps</option>
+          </select>
+          <button
+            type="button"
+            className="motion-btn"
+            disabled={webmExportBusy}
+            onClick={() => void handleExportWebmOffline()}
+            title="Offline WebM export"
+          >
+            <Download size={13} /> {webmExportBusy ? 'Recording…' : 'WebM'}
+          </button>
+          <button
+            type="button"
+            className="motion-btn accent"
+            disabled={isThisProjectExporting}
+            onClick={() => void handleExportMp4Click()}
+            title="Server-rendered full-quality H.264/AAC MP4 export"
+          >
+            <Film size={13} /> {isThisProjectExporting ? 'Exporting…' : 'Export MP4'}
+          </button>
+        </div>
+      </header>
+
+      {/* Mobile Panel Switcher (visible <= 860px) */}
+      <nav className="motion-mobile-tabs" aria-label="Motion Studio mobile workspace panels">
+        {(
+          [
+            { id: 'layers', label: 'Layers', icon: Layers },
+            { id: 'blocks', label: 'Blocks', icon: Sparkles },
+            { id: 'scenes', label: 'Scenes', icon: Film },
+            { id: 'audio', label: 'Audio', icon: Music },
+            { id: 'inspector', label: 'Inspect', icon: SlidersHorizontal },
+            { id: 'timeline', label: 'Timeline', icon: Play },
+          ] as const
+        ).map(tab => {
+          const Icon = tab.icon;
+          const active = mobilePanel === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              className={active ? 'active' : ''}
+              onClick={() => {
+                setMobilePanel(tab.id);
+                if (tab.id === 'scenes' || tab.id === 'layers' || tab.id === 'blocks' || tab.id === 'audio') {
+                  setDockTab(tab.id);
+                }
+              }}
+            >
+              <Icon size={14} />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Main 3-Column Studio Body */}
+      <div className={`motion-body mobile-panel-${mobilePanel}`}>
+        {/* Left Dock: Scenes | Layers | Blocks | Assets | Audio */}
+        <aside className="motion-dock">
+          <div className="motion-dock-tabs">
+            <button type="button" className={dockTab === 'scenes' ? 'active' : ''} onClick={() => setDockTab('scenes')}>
+              Scenes ({project.scenes.length})
+            </button>
+            <button type="button" className={dockTab === 'layers' ? 'active' : ''} onClick={() => setDockTab('layers')}>
+              Layers ({activeScene.layers.length})
+            </button>
+            <button type="button" className={dockTab === 'blocks' ? 'active' : ''} onClick={() => setDockTab('blocks')}>
+              Blocks
+            </button>
+            <button type="button" className={dockTab === 'assets' ? 'active' : ''} onClick={() => setDockTab('assets')}>
+              Media
+            </button>
+            <button type="button" className={dockTab === 'audio' ? 'active' : ''} onClick={() => setDockTab('audio')}>
+              Audio ({project.audioTracks.length})
+            </button>
+          </div>
+
+          <div className="motion-panel-scroll">
+            {dockTab === 'scenes' && (
+              <>
+                <div className="motion-section-title">
+                  <span>Project Scenes</span>
+                  <button type="button" className="motion-btn" onClick={handleAddScene}>
+                    <Plus size={12} /> Add Scene
+                  </button>
+                </div>
+                <div className="motion-list">
+                  {project.scenes.map((scene, idx) => {
+                    const range = sceneRanges[idx];
+                    return (
+                      <div
+                        key={scene.id}
+                        className={`motion-list-row ${scene.id === activeScene.id ? 'selected' : ''}`}
+                        onClick={() => {
+                          setIsPlaying(false);
+                          setCurrentTimeMs(range.startMs + 50);
+                          setSelectedLayerId(null);
+                        }}
+                      >
+                        <div className="motion-list-row-main">
+                          <b>{scene.name}</b>
+                          <small>{(scene.durationMs / 1000).toFixed(1)}s · {scene.layers.length} layers · {scene.transition}</small>
+                        </div>
+                        <div className="motion-row-actions" onClick={e => e.stopPropagation()}>
+                          <button type="button" className="motion-icon-btn" title="Move up" onClick={() => handleMoveScene(idx, -1)}><ArrowUp size={12} /></button>
+                          <button type="button" className="motion-icon-btn" title="Move down" onClick={() => handleMoveScene(idx, 1)}><ArrowDown size={12} /></button>
+                          <button type="button" className="motion-icon-btn" title="Duplicate scene" onClick={() => handleDuplicateScene(scene.id)}><Copy size={12} /></button>
+                          <button type="button" className="motion-icon-btn" title="Delete scene" disabled={project.scenes.length <= 1} onClick={() => handleDeleteScene(scene.id)}><Trash2 size={12} /></button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+
+            {dockTab === 'layers' && (
+              <>
+                <div className="motion-section-title">
+                  <span>Add Layer</span>
+                </div>
+                <div className="motion-add-grid">
+                  <button type="button" onClick={() => handleAddLayer('text')}>+ Text</button>
+                  <button type="button" onClick={() => handleAddLayer('shape')}>+ Shape / UI</button>
+                  <button type="button" onClick={() => handleAddLayer('video')}>+ Video Clip</button>
+                  <button type="button" onClick={() => handleAddLayer('object-3d')}>+ 3D Object</button>
+                  <button type="button" onClick={() => handleAddLayer('map-2d')}>+ 2D Map</button>
+                  <button type="button" onClick={() => handleAddLayer('map-3d')}>+ 3D Globe</button>
+                  <button type="button" onClick={() => handleAddLayer('chart')}>+ Data Chart</button>
+                  <button type="button" onClick={() => handleAddLayer('counter')}>+ Counter</button>
+                  <button type="button" onClick={() => handleAddLayer('illustration')}>+ Cutout</button>
+                  <button type="button" onClick={() => handleAddLayer('path')}>+ Motion Path</button>
+                  <button type="button" onClick={() => handleAddLayer('evidence-card')}>+ Evidence Card</button>
+                  <button type="button" onClick={() => handleAddLayer('stamp')}>+ Stamp</button>
+                  <button type="button" onClick={() => handleAddLayer('particles')}>+ Particles</button>
+                </div>
+
+                <div className="motion-section-title" style={{ marginTop: 4 }}>
+                  <span>Scene Layers (Z-Order)</span>
+                  <button type="button" className="motion-btn" onClick={() => setSelectedLayerId(null)}>Scene Props</button>
+                </div>
+                <div className="motion-list">
+                  {[...activeScene.layers]
+                    .sort((a, b) => b.zIndex - a.zIndex)
+                    .map(layer => (
+                      <div
+                        key={layer.id}
+                        className={`motion-list-row ${selectedLayerId === layer.id ? 'selected' : ''}`}
+                        onClick={() => setSelectedLayerId(layer.id)}
+                      >
+                        <div className="motion-list-row-main">
+                          <b>{layer.name}</b>
+                          <small>{layer.kind} · {layer.tracks.length} tracks</small>
+                        </div>
+                        <div className="motion-row-actions" onClick={e => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            className="motion-icon-btn"
+                            title={layer.visible ? 'Hide' : 'Show'}
+                            onClick={() =>
+                              updateActiveScene(s => ({
+                                ...s,
+                                layers: s.layers.map(l => (l.id === layer.id ? { ...l, visible: !l.visible } : l)),
+                              }))
+                            }
+                          >
+                            {layer.visible ? <Eye size={12} /> : <EyeOff size={12} />}
+                          </button>
+                          <button
+                            type="button"
+                            className="motion-icon-btn"
+                            title={layer.locked ? 'Unlock' : 'Lock'}
+                            onClick={() =>
+                              updateActiveScene(s => ({
+                                ...s,
+                                layers: s.layers.map(l => (l.id === layer.id ? { ...l, locked: !l.locked } : l)),
+                              }))
+                            }
+                          >
+                            {layer.locked ? <Lock size={12} /> : <Unlock size={12} />}
+                          </button>
+                          <button
+                            type="button"
+                            className="motion-icon-btn"
+                            title="Bring forward"
+                            onClick={() =>
+                              updateActiveScene(s => ({
+                                ...s,
+                                layers: s.layers.map(l => (l.id === layer.id ? { ...l, zIndex: l.zIndex + 1 } : l)),
+                              }))
+                            }
+                          >
+                            <ArrowUp size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            className="motion-icon-btn"
+                            title="Duplicate"
+                            onClick={() => {
+                              const dup: MotionLayer = {
+                                ...structuredClone(layer),
+                                id: `layer-${crypto.randomUUID().slice(0, 8)}`,
+                                name: `${layer.name} Copy`,
+                                x: layer.x + 24,
+                                y: layer.y + 24,
+                                zIndex: layer.zIndex + 1,
+                              };
+                              updateActiveScene(s => ({ ...s, layers: [...s.layers, dup] }));
+                              setSelectedLayerId(dup.id);
+                            }}
+                          >
+                            <Copy size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            className="motion-icon-btn"
+                            title="Delete"
+                            onClick={() => {
+                              updateActiveScene(s => ({ ...s, layers: s.layers.filter(l => l.id !== layer.id) }));
+                              if (selectedLayerId === layer.id) setSelectedLayerId(null);
+                            }}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              </>
+            )}
+
+            {dockTab === 'blocks' && (
+              <>
+                <div className="motion-section-title">
+                  <span>Reusable Creative Blocks</span>
+                </div>
+                <div className="motion-preset-grid">
+                  {(['all', 'broadcast', 'explainer', 'social', 'infographics', 'cinematic', 'spatial'] as const).map(cat => (
+                    <button
+                      key={cat}
+                      type="button"
+                      className={`motion-preset-btn ${blockCategory === cat ? 'active' : ''}`}
+                      onClick={() => setBlockCategory(cat)}
+                    >
+                      {cat === 'all' ? 'All' : cat.charAt(0).toUpperCase() + cat.slice(1)}
+                    </button>
+                  ))}
+                </div>
+                <div className="motion-list">
+                  {filteredBlocks.map(block => (
+                    <div
+                      key={block.id}
+                      className="motion-block-card"
+                      onClick={() => handleInsertCreativeBlock(block)}
+                    >
+                      <div className="motion-list-row-main">
+                        <b>{block.label}</b>
+                        <small>{block.description}</small>
+                      </div>
+                      <button type="button" className="motion-btn primary" onClick={e => { e.stopPropagation(); handleInsertCreativeBlock(block); }}>
+                        <Plus size={12} /> Insert
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {dockTab === 'assets' && (
+              <>
+                <div className="motion-section-title">
+                  <span>Upload Image / Video / Audio</span>
+                  <button type="button" className="motion-btn primary" onClick={() => assetInputRef.current?.click()}>
+                    <Upload size={12} /> Upload
+                  </button>
+                  <input
+                    ref={assetInputRef}
+                    type="file"
+                    hidden
+                    accept="image/png,image/jpeg,image/webp,image/svg+xml,video/mp4,video/webm,audio/wav,audio/mpeg,audio/ogg,audio/mp4"
+                    onChange={e => {
+                      void handleAssetUpload(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                </div>
+                <div className="motion-field">
+                  <input
+                    placeholder="Search built-in cutouts & assets…"
+                    value={assetSearch}
+                    onChange={e => setAssetSearch(e.target.value)}
+                  />
+                </div>
+
+                {project.assets.length > 0 && (
+                  <>
+                    <div className="motion-section-title"><span>Uploaded Media ({project.assets.length})</span></div>
+                    <div className="motion-list">
+                      {project.assets.map(asset => (
+                        <div key={asset.id} className="motion-list-row">
+                          <div className="motion-list-row-main">
+                            <b>{asset.name}</b>
+                            <small>{asset.kind.toUpperCase()} · {Math.max(1, Math.round(asset.size / 1024))} KB</small>
+                          </div>
+                          <button
+                            type="button"
+                            className="motion-icon-btn"
+                            title="Remove asset"
+                            onClick={() =>
+                              commitChange(prev => ({ ...prev, assets: prev.assets.filter(a => a.id !== asset.id) }))
+                            }
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                <div className="motion-section-title"><span>Cutout & Vector Library</span></div>
+                <div className="motion-list">
+                  {filteredCatalog.map(item => (
+                    <div
+                      key={item.id}
+                      className="motion-list-row"
+                      onClick={() => handleInsertIllustration(item.id, item.name, item.defaultColor, item.defaultSecondary)}
+                    >
+                      <div className="motion-list-row-main">
+                        <b>{item.name}</b>
+                        <small>{item.category} · Click to insert</small>
+                      </div>
+                      <Plus size={13} />
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {dockTab === 'audio' && (
+              <>
+                <div className="motion-section-title">
+                  <span>Multi-Track Audio Mixer</span>
+                  <button type="button" className="motion-btn primary" onClick={() => audioInputRef.current?.click()}>
+                    <Upload size={12} /> Add Audio
+                  </button>
+                  <input
+                    ref={audioInputRef}
+                    type="file"
+                    hidden
+                    accept="audio/wav,audio/mpeg,audio/ogg,audio/mp4,audio/aac,audio/webm"
+                    onChange={e => {
+                      void handleAssetUpload(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                </div>
+                {project.audioTracks.length === 0 ? (
+                  <div className="motion-empty-hint">
+                    Upload voiceover, background music, or SFX clips (WAV/MP3/M4A/OGG). Clips mix cleanly into exported MP4 videos with volume and fade envelopes.
+                  </div>
+                ) : (
+                  <div className="motion-list">
+                    {project.audioTracks.map(track => (
+                      <div key={track.id} className="motion-audio-card">
+                        <div className="motion-audio-card-head">
+                          <b>{track.name}</b>
+                          <div className="motion-row-actions">
+                            <button
+                              type="button"
+                              className="motion-icon-btn"
+                              title={track.muted ? 'Unmute' : 'Mute'}
+                              onClick={() => updateAudioTrack(track.id, t => ({ ...t, muted: !t.muted }))}
+                            >
+                              {track.muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                            </button>
+                            <button
+                              type="button"
+                              className="motion-icon-btn"
+                              title="Delete track"
+                              onClick={() => deleteAudioTrack(track.id)}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="motion-field-grid">
+                          <div className="motion-field">
+                            <label>Role</label>
+                            <select
+                              value={track.role ?? 'music'}
+                              onChange={e =>
+                                updateAudioTrack(track.id, t => ({
+                                  ...t,
+                                  role: e.target.value as 'music' | 'voiceover' | 'sfx',
+                                }))
+                              }
+                            >
+                              <option value="music">Music</option>
+                              <option value="voiceover">Voiceover</option>
+                              <option value="sfx">SFX</option>
+                            </select>
+                          </div>
+                          <div className="motion-field">
+                            <label>Volume ({Math.round(track.volume * 100)}%)</label>
+                            <input
+                              type="range"
+                              min={0}
+                              max={1.5}
+                              step={0.05}
+                              value={track.volume}
+                              onChange={e => updateAudioTrack(track.id, t => ({ ...t, volume: Number(e.target.value) }))}
+                            />
+                          </div>
+                          <div className="motion-field">
+                            <label>Start (ms)</label>
+                            <input
+                              type="number"
+                              min={0}
+                              step={100}
+                              value={Math.round(track.startMs)}
+                              onChange={e => updateAudioTrack(track.id, t => ({ ...t, startMs: Math.max(0, Number(e.target.value)) }))}
+                            />
+                          </div>
+                          <div className="motion-field">
+                            <label>Duration (ms)</label>
+                            <input
+                              type="number"
+                              min={200}
+                              step={200}
+                              value={Math.round(track.durationMs)}
+                              onChange={e => updateAudioTrack(track.id, t => ({ ...t, durationMs: Math.max(200, Number(e.target.value)) }))}
+                            />
+                          </div>
+                          <div className="motion-field">
+                            <label>Fade In (ms)</label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={10000}
+                              step={100}
+                              value={Math.round(track.fadeInMs ?? 0)}
+                              onChange={e => updateAudioTrack(track.id, t => ({ ...t, fadeInMs: Math.max(0, Number(e.target.value)) }))}
+                            />
+                          </div>
+                          <div className="motion-field">
+                            <label>Fade Out (ms)</label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={10000}
+                              step={100}
+                              value={Math.round(track.fadeOutMs ?? 0)}
+                              onChange={e => updateAudioTrack(track.id, t => ({ ...t, fadeOutMs: Math.max(0, Number(e.target.value)) }))}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </aside>
+
+        {/* Center Composition Stage */}
+        <section className="motion-stage" aria-label="Motion composition canvas">
+          <div className="motion-canvas-shell">
+            <canvas
+              ref={canvasRef}
+              width={project.width}
+              height={project.height}
+              onPointerDown={handleCanvasPointerDown}
+              onPointerMove={handleCanvasPointerMove}
+              onPointerUp={handleCanvasPointerUp}
+            />
+          </div>
+          <div className="motion-stage-meta">
+            {project.width}×{project.height} · {project.fps}fps · {activeScene.name}
+          </div>
+        </section>
+
+        {/* Right Context-Sensitive Inspector */}
+        <aside className="motion-inspector">
+          <div className="motion-panel-scroll">
+            {selectedLayer ? (
+              <>
+                <div className="motion-section-title">
+                  <span>Layer Inspector · {selectedLayer.kind}</span>
+                </div>
+                <div className="motion-field">
+                  <label>Name</label>
+                  <input
+                    value={selectedLayer.name}
+                    onChange={e => updateSelectedLayer(l => ({ ...l, name: e.target.value }))}
+                  />
+                </div>
+
+                {/* Transform */}
+                <div className="motion-field-grid">
+                  <div className="motion-field">
+                    <label>X</label>
+                    <input type="number" value={Math.round(selectedLayer.x)} onChange={e => updateSelectedLayer(l => ({ ...l, x: Number(e.target.value) }))} />
+                  </div>
+                  <div className="motion-field">
+                    <label>Y</label>
+                    <input type="number" value={Math.round(selectedLayer.y)} onChange={e => updateSelectedLayer(l => ({ ...l, y: Number(e.target.value) }))} />
+                  </div>
+                  <div className="motion-field">
+                    <label>Width</label>
+                    <input type="number" min={10} value={Math.round(selectedLayer.width)} onChange={e => updateSelectedLayer(l => ({ ...l, width: Math.max(10, Number(e.target.value)) }))} />
+                  </div>
+                  <div className="motion-field">
+                    <label>Height</label>
+                    <input type="number" min={10} value={Math.round(selectedLayer.height)} onChange={e => updateSelectedLayer(l => ({ ...l, height: Math.max(10, Number(e.target.value)) }))} />
+                  </div>
+                  <div className="motion-field">
+                    <label>Scale</label>
+                    <input type="number" step={0.05} value={selectedLayer.scaleX} onChange={e => { const v = Number(e.target.value); updateSelectedLayer(l => ({ ...l, scaleX: v, scaleY: v })); }} />
+                  </div>
+                  <div className="motion-field">
+                    <label>Rotation (°)</label>
+                    <input type="number" value={Math.round(selectedLayer.rotation)} onChange={e => updateSelectedLayer(l => ({ ...l, rotation: Number(e.target.value) }))} />
+                  </div>
+                  <div className="motion-field">
+                    <label>Opacity</label>
+                    <input type="range" min={0} max={1} step={0.05} value={selectedLayer.opacity} onChange={e => updateSelectedLayer(l => ({ ...l, opacity: Number(e.target.value) }))} />
+                  </div>
+                  <div className="motion-field">
+                    <label>Blur (px)</label>
+                    <input type="number" min={0} max={40} value={selectedLayer.blur} onChange={e => updateSelectedLayer(l => ({ ...l, blur: Math.max(0, Number(e.target.value)) }))} />
+                  </div>
+                  <div className="motion-field">
+                    <label>Start (ms)</label>
+                    <input type="number" min={0} max={activeScene.durationMs} step={100} value={selectedLayer.startMs} onChange={e => updateSelectedLayer(l => ({ ...l, startMs: Math.max(0, Number(e.target.value)) }))} />
+                  </div>
+                  <div className="motion-field">
+                    <label>End (ms)</label>
+                    <input type="number" min={100} max={activeScene.durationMs} step={100} value={selectedLayer.endMs} onChange={e => updateSelectedLayer(l => ({ ...l, endMs: Math.max(l.startMs + 100, Number(e.target.value)) }))} />
+                  </div>
+                </div>
+
+                {/* Appearance */}
+                <div className="motion-field-grid">
+                  <div className="motion-field">
+                    <label>Color</label>
+                    <input type="color" value={selectedLayer.color.startsWith('#') ? selectedLayer.color : '#ffffff'} onChange={e => updateSelectedLayer(l => ({ ...l, color: e.target.value }))} />
+                  </div>
+                  <div className="motion-field">
+                    <label>Background</label>
+                    <input
+                      type="color"
+                      value={selectedLayer.backgroundColor.startsWith('#') ? selectedLayer.backgroundColor : '#0f172a'}
+                      onChange={e => updateSelectedLayer(l => ({ ...l, backgroundColor: e.target.value }))}
+                    />
+                  </div>
+                  <div className="motion-field">
+                    <label>Mask</label>
+                    <select value={selectedLayer.mask} onChange={e => updateSelectedLayer(l => ({ ...l, mask: e.target.value as MotionLayer['mask'] }))}>
+                      <option value="none">None</option>
+                      <option value="rounded">Rounded</option>
+                      <option value="circle">Circle</option>
+                      <option value="wipe-left">Wipe Left</option>
+                      <option value="wipe-up">Wipe Up</option>
+                    </select>
+                  </div>
+                  <div className="motion-field">
+                    <label>Blend Mode</label>
+                    <select
+                      value={selectedLayer.blendMode ?? 'source-over'}
+                      onChange={e => updateSelectedLayer(l => ({ ...l, blendMode: e.target.value as MotionBlendMode }))}
+                    >
+                      <option value="source-over">Normal</option>
+                      <option value="multiply">Multiply</option>
+                      <option value="screen">Screen</option>
+                      <option value="overlay">Overlay</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Type-specific settings */}
+                {selectedLayer.textConfig && (
+                  <>
+                    <div className="motion-section-title"><span>Typography</span></div>
+                    <div className="motion-field">
+                      <label>Text Content</label>
+                      <textarea
+                        rows={3}
+                        value={selectedLayer.textConfig.content}
+                        onChange={e =>
+                          updateSelectedLayer(l => ({
+                            ...l,
+                            textConfig: l.textConfig ? { ...l.textConfig, content: e.target.value } : l.textConfig,
+                          }))
+                        }
+                      />
+                    </div>
+                    <div className="motion-field-grid">
+                      <div className="motion-field">
+                        <label>Font Size</label>
+                        <input
+                          type="number"
+                          min={10}
+                          max={200}
+                          value={selectedLayer.textConfig.fontSize}
+                          onChange={e =>
+                            updateSelectedLayer(l => ({
+                              ...l,
+                              textConfig: l.textConfig ? { ...l.textConfig, fontSize: Number(e.target.value) } : l.textConfig,
+                            }))
+                          }
+                        />
+                      </div>
+                      <div className="motion-field">
+                        <label>Text Reveal</label>
+                        <select
+                          value={selectedLayer.textConfig.revealMode}
+                          onChange={e =>
+                            updateSelectedLayer(l => ({
+                              ...l,
+                              textConfig: l.textConfig
+                                ? { ...l.textConfig, revealMode: e.target.value as NonNullable<MotionLayer['textConfig']>['revealMode'] }
+                                : l.textConfig,
+                            }))
+                          }
+                        >
+                          <option value="none">Static</option>
+                          <option value="typewriter">Typewriter</option>
+                          <option value="word">Word Reveal</option>
+                          <option value="cutout-ransom">Cutout Ransom</option>
+                        </select>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {selectedLayer.mapConfig && (
+                  <>
+                    <div className="motion-section-title"><span>Map Configuration</span></div>
+                    <div className="motion-field-grid">
+                      <div className="motion-field">
+                        <label>Region</label>
+                        <select
+                          value={selectedLayer.mapConfig.region}
+                          onChange={e =>
+                            updateSelectedLayer(l => ({
+                              ...l,
+                              mapConfig: l.mapConfig ? { ...l.mapConfig, region: e.target.value as NonNullable<MotionLayer['mapConfig']>['region'] } : l.mapConfig,
+                            }))
+                          }
+                        >
+                          <option value="taiwan-strait">Taiwan Strait</option>
+                          <option value="pacific-corridor">Pacific Corridor</option>
+                          <option value="world">World</option>
+                        </select>
+                      </div>
+                      <div className="motion-field">
+                        <label>Style</label>
+                        <select
+                          value={selectedLayer.mapConfig.style}
+                          onChange={e =>
+                            updateSelectedLayer(l => ({
+                              ...l,
+                              mapConfig: l.mapConfig ? { ...l.mapConfig, style: e.target.value as NonNullable<MotionLayer['mapConfig']>['style'] } : l.mapConfig,
+                            }))
+                          }
+                        >
+                          <option value="editorial-flat">Editorial Flat</option>
+                          <option value="dark-radar">Dark Radar</option>
+                          <option value="satellite-relief">3D Relief Terrain</option>
+                          <option value="globe-3d">3D Orbital Globe</option>
+                        </select>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {selectedLayer.counterConfig && (
+                  <>
+                    <div className="motion-section-title"><span>Animated Counter</span></div>
+                    <div className="motion-field-grid">
+                      <div className="motion-field">
+                        <label>From</label>
+                        <input type="number" value={selectedLayer.counterConfig.from} onChange={e => updateSelectedLayer(l => ({ ...l, counterConfig: l.counterConfig ? { ...l.counterConfig, from: Number(e.target.value) } : l.counterConfig }))} />
+                      </div>
+                      <div className="motion-field">
+                        <label>To</label>
+                        <input type="number" value={selectedLayer.counterConfig.to} onChange={e => updateSelectedLayer(l => ({ ...l, counterConfig: l.counterConfig ? { ...l.counterConfig, to: Number(e.target.value) } : l.counterConfig }))} />
+                      </div>
+                      <div className="motion-field">
+                        <label>Prefix</label>
+                        <input value={selectedLayer.counterConfig.prefix ?? ''} onChange={e => updateSelectedLayer(l => ({ ...l, counterConfig: l.counterConfig ? { ...l.counterConfig, prefix: e.target.value } : l.counterConfig }))} />
+                      </div>
+                      <div className="motion-field">
+                        <label>Suffix</label>
+                        <input value={selectedLayer.counterConfig.suffix ?? ''} onChange={e => updateSelectedLayer(l => ({ ...l, counterConfig: l.counterConfig ? { ...l.counterConfig, suffix: e.target.value } : l.counterConfig }))} />
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {selectedLayer.shapeConfig && (
+                  <>
+                    <div className="motion-section-title"><span>Shape &amp; Graphic Overlay</span></div>
+                    <div className="motion-field-grid">
+                      <div className="motion-field">
+                        <label>Shape Type</label>
+                        <select
+                          value={selectedLayer.shapeConfig.shapeType}
+                          onChange={e =>
+                            updateSelectedLayer(l => ({
+                              ...l,
+                              shapeConfig: l.shapeConfig
+                                ? { ...l.shapeConfig, shapeType: e.target.value as MotionShapeType }
+                                : l.shapeConfig,
+                            }))
+                          }
+                        >
+                          <option value="rect">Rectangle</option>
+                          <option value="pill">Pill</option>
+                          <option value="circle">Circle</option>
+                          <option value="ellipse">Ellipse</option>
+                          <option value="star">Star</option>
+                          <option value="triangle">Triangle</option>
+                          <option value="callout-box">Callout Box</option>
+                          <option value="lower-third">Lower-Third Chyron</option>
+                          <option value="badge">Badge / Tag</option>
+                          <option value="progress-bar">Progress Bar</option>
+                          <option value="divider">Divider Line</option>
+                          <option value="line">Line</option>
+                          <option value="arrow">Arrow</option>
+                          <option value="dashed-circle">Dashed Circle</option>
+                          <option value="torn-banner">Torn Banner</option>
+                          <option value="hand-circle">Hand-Drawn Circle</option>
+                        </select>
+                      </div>
+                      <div className="motion-field">
+                        <label>Accent Color</label>
+                        <input
+                          type="color"
+                          value={selectedLayer.shapeConfig.accentColor?.startsWith('#') ? selectedLayer.shapeConfig.accentColor : '#38bdf8'}
+                          onChange={e =>
+                            updateSelectedLayer(l => ({
+                              ...l,
+                              shapeConfig: l.shapeConfig ? { ...l.shapeConfig, accentColor: e.target.value } : l.shapeConfig,
+                            }))
+                          }
+                        />
+                      </div>
+                      <div className="motion-field">
+                        <label>Label</label>
+                        <input
+                          value={selectedLayer.shapeConfig.label ?? ''}
+                          onChange={e =>
+                            updateSelectedLayer(l => ({
+                              ...l,
+                              shapeConfig: l.shapeConfig ? { ...l.shapeConfig, label: e.target.value } : l.shapeConfig,
+                            }))
+                          }
+                        />
+                      </div>
+                      <div className="motion-field">
+                        <label>Sublabel</label>
+                        <input
+                          value={selectedLayer.shapeConfig.sublabel ?? ''}
+                          onChange={e =>
+                            updateSelectedLayer(l => ({
+                              ...l,
+                              shapeConfig: l.shapeConfig ? { ...l.shapeConfig, sublabel: e.target.value } : l.shapeConfig,
+                            }))
+                          }
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {selectedLayer.threeConfig && (
+                  <>
+                    <div className="motion-section-title"><span>3D Object &amp; Lighting</span></div>
+                    <div className="motion-field-grid">
+                      <div className="motion-field">
+                        <label>3D Model</label>
+                        <select
+                          value={selectedLayer.threeConfig.primitive}
+                          onChange={e =>
+                            updateSelectedLayer(l => ({
+                              ...l,
+                              threeConfig: l.threeConfig
+                                ? { ...l.threeConfig, primitive: e.target.value as MotionThreePrimitive }
+                                : l.threeConfig,
+                            }))
+                          }
+                        >
+                          <option value="silicon-wafer">Silicon Wafer</option>
+                          <option value="product-phone">Smartphone Device</option>
+                          <option value="product-box">Product Package Box</option>
+                          <option value="data-towers">3D Data Towers</option>
+                          <option value="cube-cluster">Geometric Cube Cluster</option>
+                          <option value="camera-lens">Cinema Camera Lens</option>
+                          <option value="prism">Crystal Prism</option>
+                          <option value="orbital-node">Orbital Node</option>
+                        </select>
+                      </div>
+                      <div className="motion-field">
+                        <label>Lighting Rig</label>
+                        <select
+                          value={selectedLayer.threeConfig.lightingPreset ?? 'studio'}
+                          onChange={e =>
+                            updateSelectedLayer(l => ({
+                              ...l,
+                              threeConfig: l.threeConfig
+                                ? { ...l.threeConfig, lightingPreset: e.target.value as MotionThreeLightingPreset }
+                                : l.threeConfig,
+                            }))
+                          }
+                        >
+                          <option value="studio">Studio Softbox</option>
+                          <option value="editorial-warm">Editorial Warm</option>
+                          <option value="night-radar">Night Radar</option>
+                          <option value="dramatic-noir">Dramatic Noir</option>
+                          <option value="cool-tech">Cool Tech Rim</option>
+                        </select>
+                      </div>
+                      <div className="motion-field">
+                        <label>Spin Speed</label>
+                        <input
+                          type="number"
+                          step={0.1}
+                          min={-4}
+                          max={4}
+                          value={selectedLayer.threeConfig.spinSpeed ?? 0.6}
+                          onChange={e =>
+                            updateSelectedLayer(l => ({
+                              ...l,
+                              threeConfig: l.threeConfig ? { ...l.threeConfig, spinSpeed: Number(e.target.value) } : l.threeConfig,
+                            }))
+                          }
+                        />
+                      </div>
+                      <div className="motion-field">
+                        <label>Accent Color</label>
+                        <input
+                          type="color"
+                          value={selectedLayer.threeConfig.accentColor?.startsWith('#') ? selectedLayer.threeConfig.accentColor : '#38bdf8'}
+                          onChange={e =>
+                            updateSelectedLayer(l => ({
+                              ...l,
+                              threeConfig: l.threeConfig ? { ...l.threeConfig, accentColor: e.target.value } : l.threeConfig,
+                            }))
+                          }
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {(selectedLayer.kind === 'image' || selectedLayer.kind === 'video') && selectedLayer.mediaConfig && (
+                  <>
+                    <div className="motion-section-title">
+                      <span>{selectedLayer.kind === 'video' ? 'Video Clip Controls' : 'Image Media'}</span>
+                      <button type="button" className="motion-btn" onClick={() => assetInputRef.current?.click()}>
+                        <Upload size={11} /> Replace
+                      </button>
+                    </div>
+                    <div className="motion-field-grid">
+                      <div className="motion-field">
+                        <label>Fit</label>
+                        <select
+                          value={selectedLayer.mediaConfig.fit}
+                          onChange={e =>
+                            updateSelectedLayer(l => ({
+                              ...l,
+                              mediaConfig: l.mediaConfig
+                                ? { ...l.mediaConfig, fit: e.target.value as 'cover' | 'contain' }
+                                : l.mediaConfig,
+                            }))
+                          }
+                        >
+                          <option value="cover">Cover (Crop)</option>
+                          <option value="contain">Contain (Fit)</option>
+                        </select>
+                      </div>
+                      {selectedLayer.kind === 'video' && (
+                        <>
+                          <div className="motion-field">
+                            <label>Speed (×)</label>
+                            <input
+                              type="number"
+                              min={0.25}
+                              max={4}
+                              step={0.25}
+                              value={selectedLayer.mediaConfig.playbackRate ?? 1}
+                              onChange={e =>
+                                updateSelectedLayer(l => ({
+                                  ...l,
+                                  mediaConfig: l.mediaConfig
+                                    ? { ...l.mediaConfig, playbackRate: Math.max(0.25, Number(e.target.value)) }
+                                    : l.mediaConfig,
+                                }))
+                              }
+                            />
+                          </div>
+                          <div className="motion-field">
+                            <label>Trim Start (ms)</label>
+                            <input
+                              type="number"
+                              min={0}
+                              step={100}
+                              value={selectedLayer.mediaConfig.trimStartMs ?? 0}
+                              onChange={e =>
+                                updateSelectedLayer(l => ({
+                                  ...l,
+                                  mediaConfig: l.mediaConfig
+                                    ? { ...l.mediaConfig, trimStartMs: Math.max(0, Number(e.target.value)) }
+                                    : l.mediaConfig,
+                                }))
+                              }
+                            />
+                          </div>
+                          <div className="motion-field">
+                            <label>Trim End (ms)</label>
+                            <input
+                              type="number"
+                              min={0}
+                              step={100}
+                              value={selectedLayer.mediaConfig.trimEndMs ?? 0}
+                              onChange={e =>
+                                updateSelectedLayer(l => ({
+                                  ...l,
+                                  mediaConfig: l.mediaConfig
+                                    ? {
+                                        ...l.mediaConfig,
+                                        trimEndMs: Number(e.target.value) > 0 ? Number(e.target.value) : undefined,
+                                      }
+                                    : l.mediaConfig,
+                                }))
+                              }
+                            />
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </>
+                )}
+
+                {selectedLayer.chartConfig && (
+                  <>
+                    <div className="motion-section-title">
+                      <span>Chart Data</span>
+                      <button
+                        type="button"
+                        className="motion-btn"
+                        onClick={() =>
+                          updateSelectedLayer(l => ({
+                            ...l,
+                            chartConfig: l.chartConfig
+                              ? {
+                                  ...l.chartConfig,
+                                  data: [
+                                    ...l.chartConfig.data,
+                                    { label: `Item ${l.chartConfig.data.length + 1}`, value: 50, color: '#38bdf8' },
+                                  ],
+                                }
+                              : l.chartConfig,
+                          }))
+                        }
+                      >
+                        <Plus size={11} /> Row
+                      </button>
+                    </div>
+                    <div className="motion-field">
+                      <label>Chart Type</label>
+                      <select
+                        value={selectedLayer.chartConfig.chartType}
+                        onChange={e =>
+                          updateSelectedLayer(l => ({
+                            ...l,
+                            chartConfig: l.chartConfig ? { ...l.chartConfig, chartType: e.target.value as NonNullable<MotionLayer['chartConfig']>['chartType'] } : l.chartConfig,
+                          }))
+                        }
+                      >
+                        <option value="bar">Bar Chart</option>
+                        <option value="line">Line Chart</option>
+                        <option value="area">Area Chart</option>
+                        <option value="pie">Pie Chart</option>
+                        <option value="donut">Donut Chart</option>
+                        <option value="progress">Progress Bars</option>
+                        <option value="comparison">Comparison Bars</option>
+                      </select>
+                    </div>
+                    {selectedLayer.chartConfig.data.map((d, idx) => (
+                      <div key={idx} className="motion-field-grid">
+                        <div className="motion-field">
+                          <input
+                            value={d.label}
+                            onChange={e =>
+                              updateSelectedLayer(l => ({
+                                ...l,
+                                chartConfig: l.chartConfig
+                                  ? {
+                                      ...l.chartConfig,
+                                      data: l.chartConfig.data.map((item, i) => (i === idx ? { ...item, label: e.target.value } : item)),
+                                    }
+                                  : l.chartConfig,
+                              }))
+                            }
+                          />
+                        </div>
+                        <div className="motion-field">
+                          <input
+                            type="number"
+                            value={d.value}
+                            onChange={e =>
+                              updateSelectedLayer(l => ({
+                                ...l,
+                                chartConfig: l.chartConfig
+                                  ? {
+                                      ...l.chartConfig,
+                                      data: l.chartConfig.data.map((item, i) => (i === idx ? { ...item, value: Number(e.target.value) } : item)),
+                                    }
+                                  : l.chartConfig,
+                              }))
+                            }
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </>
+                )}
+
+                {/* Motion Presets */}
+                <div className="motion-section-title"><span>Apply Motion Preset (Generates Keyframes)</span></div>
+                <div className="motion-preset-grid">
+                  {LAYER_PRESETS.map(p => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className="motion-preset-btn"
+                      onClick={() => updateSelectedLayer(l => applyMotionPresetToLayer(l, p.id))}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Keyframe Editor */}
+                <div className="motion-section-title"><span>Keyframes ({selectedLayer.tracks.reduce((n, t) => n + t.keyframes.length, 0)})</span></div>
+                <div className="motion-field-grid">
+                  <div className="motion-field">
+                    <label>Property</label>
+                    <select value={kfProperty} onChange={e => setKfProperty(e.target.value as MotionTrackProperty)}>
+                      <option value="x">Position X</option>
+                      <option value="y">Position Y</option>
+                      <option value="scaleX">Scale X</option>
+                      <option value="scaleY">Scale Y</option>
+                      <option value="rotation">Rotation</option>
+                      <option value="opacity">Opacity</option>
+                      <option value="blur">Blur</option>
+                      <option value="pathProgress">Path Progress</option>
+                      <option value="revealProgress">Reveal Progress</option>
+                      <option value="color">Color</option>
+                    </select>
+                  </div>
+                  <div className="motion-field">
+                    <label>Easing</label>
+                    <select value={kfEasing} onChange={e => setKfEasing(e.target.value as MotionEasingType)}>
+                      <option value="linear">Linear</option>
+                      <option value="ease-in">Ease In</option>
+                      <option value="ease-out">Ease Out</option>
+                      <option value="ease-in-out">Ease In-Out</option>
+                      <option value="cubic-bezier">Cubic Bézier</option>
+                      <option value="spring">Spring</option>
+                    </select>
+                  </div>
+                </div>
+                <button type="button" className="motion-btn primary" onClick={handleAddKeyframeAtPlayhead}>
+                  <Plus size={12} /> Add Keyframe at {formatTimecode(evaluatedFrame.activeScene.localTimeMs)}
+                </button>
+                {selectedLayer.tracks.map(track => (
+                  <div key={track.id} style={{ fontSize: 11, background: '#131d33', padding: 6, borderRadius: 6, border: '1px solid #1e293b' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                      <strong style={{ color: '#38bdf8' }}>{track.property}</strong>
+                      <button
+                        type="button"
+                        className="motion-icon-btn"
+                        title="Remove track"
+                        onClick={() => updateSelectedLayer(l => ({ ...l, tracks: l.tracks.filter(t => t.id !== track.id) }))}
+                      >
+                        <Trash2 size={11} />
+                      </button>
+                    </div>
+                    {track.keyframes.map(kf => (
+                      <div key={kf.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4, padding: '2px 0', fontVariantNumeric: 'tabular-nums' }}>
+                        <button
+                          type="button"
+                          style={{ background: 'none', border: 'none', color: '#facc15', fontSize: 11, cursor: 'pointer', padding: 0 }}
+                          onClick={() => setCurrentTimeMs(activeSceneRange.startMs + kf.timeMs)}
+                        >
+                          ◆ {(kf.timeMs / 1000).toFixed(2)}s
+                        </button>
+                        <span>{String(kf.value)} ({kf.easing})</span>
+                        <button
+                          type="button"
+                          className="motion-icon-btn"
+                          onClick={() =>
+                            updateSelectedLayer(l => ({
+                              ...l,
+                              tracks: l.tracks
+                                .map(t => (t.id === track.id ? { ...t, keyframes: t.keyframes.filter(k => k.id !== kf.id) } : t))
+                                .filter(t => t.keyframes.length > 0),
+                            }))
+                          }
+                        >
+                          <Trash2 size={10} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </>
+            ) : (
+              <>
+                <div className="motion-section-title"><span>Scene &amp; Camera Inspector</span></div>
+                <div className="motion-field">
+                  <label>Scene Name</label>
+                  <input value={activeScene.name} onChange={e => updateActiveScene(s => ({ ...s, name: e.target.value }))} />
+                </div>
+                <div className="motion-field-grid">
+                  <div className="motion-field">
+                    <label>Duration (ms)</label>
+                    <input
+                      type="number"
+                      min={1000}
+                      max={60000}
+                      step={500}
+                      value={activeScene.durationMs}
+                      onChange={e => updateActiveScene(s => ({ ...s, durationMs: Math.max(1000, Number(e.target.value)) }))}
+                    />
+                  </div>
+                  <div className="motion-field">
+                    <label>Transition</label>
+                    <select
+                      value={activeScene.transition}
+                      onChange={e => updateActiveScene(s => ({ ...s, transition: e.target.value as MotionTransitionType }))}
+                    >
+                      <option value="none">Cut (None)</option>
+                      <option value="fade">Crossfade</option>
+                      <option value="wipe-left">Wipe Left</option>
+                      <option value="slide-up">Slide Up</option>
+                      <option value="zoom-cut">Zoom Cut</option>
+                      <option value="page-turn">Paper Peel</option>
+                    </select>
+                  </div>
+                  <div className="motion-field">
+                    <label>Background Style</label>
+                    <select
+                      value={activeScene.background.kind}
+                      onChange={e =>
+                        updateActiveScene(s => ({
+                          ...s,
+                          background: { ...s.background, kind: e.target.value as MotionScene['background']['kind'] },
+                        }))
+                      }
+                    >
+                      <option value="dark-atlas">Dark Atlas</option>
+                      <option value="paper">Textured Paper</option>
+                      <option value="editorial-red">Editorial Red</option>
+                      <option value="mesh-gradient">Mesh Gradient</option>
+                      <option value="studio-backdrop">Studio Backdrop</option>
+                      <option value="blueprint-grid">Blueprint Grid</option>
+                      <option value="newsroom">Broadcast Newsroom</option>
+                      <option value="chalkboard">Chalkboard</option>
+                      <option value="gradient">Radial Gradient</option>
+                      <option value="solid">Solid Color</option>
+                    </select>
+                  </div>
+                  <div className="motion-field">
+                    <label>Primary Color</label>
+                    <input
+                      type="color"
+                      value={activeScene.background.color.startsWith('#') ? activeScene.background.color : '#0f172a'}
+                      onChange={e => updateActiveScene(s => ({ ...s, background: { ...s.background, color: e.target.value } }))}
+                    />
+                  </div>
+                  <div className="motion-field">
+                    <label>Secondary Color</label>
+                    <input
+                      type="color"
+                      value={activeScene.background.secondaryColor?.startsWith('#') ? activeScene.background.secondaryColor : '#1e293b'}
+                      onChange={e => updateActiveScene(s => ({ ...s, background: { ...s.background, secondaryColor: e.target.value } }))}
+                    />
+                  </div>
+                </div>
+
+                <div className="motion-section-title"><span>Color Grade &amp; Post-Effects</span></div>
+                <div className="motion-field-grid">
+                  <div className="motion-field">
+                    <label>Color Grade</label>
+                    <select
+                      value={activeScene.effects?.colorGrade ?? 'none'}
+                      onChange={e =>
+                        updateActiveScene(s => ({
+                          ...s,
+                          effects: { ...(s.effects ?? {}), colorGrade: e.target.value as MotionColorGrade },
+                        }))
+                      }
+                    >
+                      <option value="none">Natural (None)</option>
+                      <option value="cinematic">Cinematic Teal/Amber</option>
+                      <option value="archival">Archival Warm</option>
+                      <option value="noir">High-Contrast Noir</option>
+                      <option value="vibrant">Social Vibrant</option>
+                      <option value="editorial">Cool Editorial</option>
+                    </select>
+                  </div>
+                  <div className="motion-field">
+                    <label>Vignette ({Math.round((activeScene.effects?.vignette ?? 0) * 100)}%)</label>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={activeScene.effects?.vignette ?? 0}
+                      onChange={e =>
+                        updateActiveScene(s => ({
+                          ...s,
+                          effects: { ...(s.effects ?? {}), vignette: Number(e.target.value) },
+                        }))
+                      }
+                    />
+                  </div>
+                  <div className="motion-field">
+                    <label>Cinema Letterbox</label>
+                    <button
+                      type="button"
+                      className={`motion-btn ${activeScene.effects?.letterbox ? 'primary' : ''}`}
+                      onClick={() =>
+                        updateActiveScene(s => ({
+                          ...s,
+                          effects: { ...(s.effects ?? {}), letterbox: !s.effects?.letterbox },
+                        }))
+                      }
+                    >
+                      {activeScene.effects?.letterbox ? '2.39:1 Bars ON' : 'Bars OFF'}
+                    </button>
+                  </div>
+                </div>
+
+                {project.aspectRatio === 'custom' && (
+                  <div className="motion-field-grid">
+                    <div className="motion-field">
+                      <label>Canvas Width</label>
+                      <input type="number" min={320} max={3840} step={2} value={project.width} onChange={e => commitChange(p => ({ ...p, width: Math.max(320, Math.round(Number(e.target.value) / 2) * 2) }))} />
+                    </div>
+                    <div className="motion-field">
+                      <label>Canvas Height</label>
+                      <input type="number" min={320} max={3840} step={2} value={project.height} onChange={e => commitChange(p => ({ ...p, height: Math.max(320, Math.round(Number(e.target.value) / 2) * 2) }))} />
+                    </div>
+                  </div>
+                )}
+
+                <div className="motion-section-title"><span>Camera Motion Presets</span></div>
+                <div className="motion-preset-grid">
+                  {(['camera-pan', 'camera-orbit', 'camera-push-in', 'camera-pull-out'] as const).map(preset => (
+                    <button
+                      key={preset}
+                      type="button"
+                      className="motion-preset-btn"
+                      onClick={() => updateActiveScene(s => applyCameraPresetToScene(s, preset))}
+                    >
+                      {preset.replace('camera-', 'Cam ')}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </aside>
+      </div>
+
+      {/* Bottom Interactive Multi-Track Timeline */}
+      <section className={`motion-timeline ${mobilePanel === 'timeline' ? 'mobile-visible' : ''}`} aria-label="Motion Studio timeline">
+        <div className="motion-timeline-header">
+          <span>Timeline · Click or scrub ruler to inspect any frame deterministically (`renderAt`)</span>
+          <span style={{ fontVariantNumeric: 'tabular-nums' }}>
+            {project.scenes.length} scenes · {activeScene.layers.length} layers · {project.audioTracks.length} audio · {(totalDurationMs / 1000).toFixed(1)}s
+          </span>
+        </div>
+
+        <div className="motion-timeline-body">
+          {/* Ruler Row */}
+          <div className="motion-timeline-row">
+            <div className="motion-timeline-label">Time Ruler</div>
+            <div className="motion-timeline-lane motion-ruler-lane" onClick={handleTimelineScrub}>
+              <div
+                className="motion-playhead"
+                style={{ left: `${totalDurationMs > 0 ? (currentTimeMs / totalDurationMs) * 100 : 0}%` }}
+              />
+              {Array.from({ length: Math.min(20, Math.max(4, Math.ceil(totalDurationMs / 1000))) + 1 }).map((_, idx, arr) => {
+                const pct = (idx / Math.max(1, arr.length - 1)) * 100;
+                const sec = ((pct / 100) * totalDurationMs) / 1000;
+                return (
+                  <span
+                    key={idx}
+                    style={{
+                      position: 'absolute',
+                      left: `${pct}%`,
+                      top: 4,
+                      transform: 'translateX(-50%)',
+                      fontSize: 10,
+                      color: '#94a3b8',
+                      fontFamily: 'IBM Plex Mono, monospace',
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    {sec.toFixed(1)}s
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Scenes Track */}
+          <div className="motion-timeline-row">
+            <div className="motion-timeline-label">Scenes</div>
+            <div className="motion-timeline-lane" onClick={handleTimelineScrub}>
+              <div className="motion-playhead" style={{ left: `${totalDurationMs > 0 ? (currentTimeMs / totalDurationMs) * 100 : 0}%` }} />
+              {sceneRanges.map((range, idx) => (
+                <div
+                  key={range.sceneId}
+                  className={`motion-scene-block ${range.sceneId === activeScene.id ? 'active' : ''}`}
+                  style={{
+                    left: `${(range.startMs / Math.max(1, totalDurationMs)) * 100}%`,
+                    width: `${(range.durationMs / Math.max(1, totalDurationMs)) * 100}%`,
+                  }}
+                >
+                  {project.scenes[idx].name}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Camera Keyframes Track */}
+          <div className="motion-timeline-row">
+            <div className="motion-timeline-label">Camera ({activeScene.camera.tracks.length})</div>
+            <div className="motion-timeline-lane" onClick={handleTimelineScrub}>
+              <div className="motion-playhead" style={{ left: `${totalDurationMs > 0 ? (currentTimeMs / totalDurationMs) * 100 : 0}%` }} />
+              {activeScene.camera.tracks.flatMap(t =>
+                t.keyframes.map(kf => (
+                  <div
+                    key={kf.id}
+                    className="motion-keyframe-diamond"
+                    title={`Camera ${t.property} @ ${(kf.timeMs / 1000).toFixed(2)}s`}
+                    style={{
+                      left: `${((activeSceneRange.startMs + kf.timeMs) / Math.max(1, totalDurationMs)) * 100}%`,
+                      background: '#38bdf8',
+                    }}
+                    onClick={e => {
+                      e.stopPropagation();
+                      setCurrentTimeMs(activeSceneRange.startMs + kf.timeMs);
+                    }}
+                  />
+                )),
+              )}
+            </div>
+          </div>
+
+          {/* Audio Tracks */}
+          {project.audioTracks.map(track => (
+            <div key={track.id} className="motion-timeline-row">
+              <div
+                className="motion-timeline-label"
+                style={{ cursor: 'pointer', color: track.muted ? '#64748b' : '#34d399' }}
+                onClick={() => {
+                  setDockTab('audio');
+                  setMobilePanel('audio');
+                }}
+              >
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>♪ {track.name}</span>
+              </div>
+              <div className="motion-timeline-lane" onClick={handleTimelineScrub}>
+                <div className="motion-playhead" style={{ left: `${totalDurationMs > 0 ? (currentTimeMs / totalDurationMs) * 100 : 0}%` }} />
+                <div
+                  className={`motion-audio-bar ${track.muted ? 'muted' : ''}`}
+                  style={{
+                    left: `${(track.startMs / Math.max(1, totalDurationMs)) * 100}%`,
+                    width: `${(Math.min(track.durationMs, totalDurationMs - track.startMs) / Math.max(1, totalDurationMs)) * 100}%`,
+                  }}
+                >
+                  {track.role ?? 'music'} · {Math.round(track.volume * 100)}%
+                </div>
+              </div>
+            </div>
+          ))}
+
+          {/* Active Scene Layer Tracks */}
+          {activeScene.layers.map(layer => (
+            <div key={layer.id} className="motion-timeline-row">
+              <div
+                className="motion-timeline-label"
+                style={{ cursor: 'pointer', color: selectedLayerId === layer.id ? '#38bdf8' : '#cbd5e1' }}
+                onClick={() => setSelectedLayerId(layer.id)}
+              >
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{layer.name}</span>
+              </div>
+              <div className="motion-timeline-lane" onClick={handleTimelineScrub}>
+                <div className="motion-playhead" style={{ left: `${totalDurationMs > 0 ? (currentTimeMs / totalDurationMs) * 100 : 0}%` }} />
+                <div
+                  className={`motion-layer-bar ${selectedLayerId === layer.id ? 'selected' : ''}`}
+                  style={{
+                    left: `${((activeSceneRange.startMs + layer.startMs) / Math.max(1, totalDurationMs)) * 100}%`,
+                    width: `${(Math.max(100, layer.endMs - layer.startMs) / Math.max(1, totalDurationMs)) * 100}%`,
+                  }}
+                  onClick={e => {
+                    e.stopPropagation();
+                    setSelectedLayerId(layer.id);
+                  }}
+                />
+                {layer.tracks.flatMap(track =>
+                  track.keyframes.map(kf => (
+                    <div
+                      key={kf.id}
+                      className="motion-keyframe-diamond"
+                      title={`${layer.name} · ${track.property} = ${String(kf.value)} @ ${(kf.timeMs / 1000).toFixed(2)}s`}
+                      style={{
+                        left: `${((activeSceneRange.startMs + kf.timeMs) / Math.max(1, totalDurationMs)) * 100}%`,
+                      }}
+                      onClick={e => {
+                        e.stopPropagation();
+                        setSelectedLayerId(layer.id);
+                        setCurrentTimeMs(activeSceneRange.startMs + kf.timeMs);
+                      }}
+                    />
+                  )),
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}

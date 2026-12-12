@@ -4,6 +4,10 @@ import { Archive, ArrowDown, ArrowLeft, ArrowUp, BatteryFull, Camera, Check, Che
 import { useChat } from './lib/useChat';
 const LazyBrowserStudio = lazy(() => import('./components/BrowserStudio'));
 const LazyGmailStudio = lazy(() => import('./components/GmailStudio'));
+const LazyMotionStudio = lazy(() => import('./components/motion/MotionStudio'));
+const LazyMotionProjectsSection = lazy(() => import('./components/motion/MotionProjectsSection'));
+const LazyMyExportsView = lazy(() => import('./components/MyExportsView'));
+const LazyExportProgressDock = lazy(() => import('./components/ExportProgressDock').then(m => ({ default: m.ExportProgressDock })));
 import { extractAudioWaveform } from './lib/audioWaveform';
 import { DeviceViewportFrame } from './components/DeviceViewportFrame';
 import { DEFAULT_MOBILE_PREVIEW_SIZE, MOBILE_PREVIEW_PRESETS, getMobilePreviewPreset } from './lib/deviceProfiles';
@@ -16,6 +20,8 @@ import type { StagedVideoPayload, StagedVoiceNotePayload } from './components/Me
 import type { CallRecord, ChatState, Message, StatusUpdate } from './types';
 import type { BrowserProject } from './lib/browserProject';
 import type { GmailProject } from './lib/gmailProject';
+import type { MotionProject } from './lib/motion/motionTypes';
+import type { ClientTrackedExportJob } from './services/exportJobService';
 import { accountProjectsKey, LEGACY_PROJECTS_KEY, LOCAL_PROJECTS_KEY, mergeProjectRecords, parseProjectRecords, type ProjectRecord } from './lib/projectStorage';
 import { reconcileProjectLibrary, touchProjectRevision } from './lib/projectLifecycle';
 import { buildConversationTimeline, buildDeterministicExportSlices, buildMessageAudioSchedule, getTimelineDuration, resolveSimulationStateAtTime, type SimulationFrameState } from './lib/timeline';
@@ -40,9 +46,9 @@ import './studio.css';
 import './whatsappExport.css';
 
 type Project = ProjectRecord;
-type View = 'overview' | 'projects' | 'assets' | 'billing' | 'editor' | 'browser-editor' | 'gmail-editor';
+type View = 'overview' | 'projects' | 'assets' | 'exports' | 'billing' | 'editor' | 'browser-editor' | 'gmail-editor' | 'motion-editor';
 
-const VALID_VIEWS: View[] = ['overview', 'projects', 'assets', 'billing', 'editor', 'browser-editor', 'gmail-editor'];
+const VALID_VIEWS: View[] = ['overview', 'projects', 'assets', 'exports', 'billing', 'editor', 'browser-editor', 'gmail-editor', 'motion-editor'];
 function readWorkspaceRoute(): { view: View; projectId: string } {
   if (typeof window === 'undefined') return { view: 'overview', projectId: '' };
   const params = new URLSearchParams(window.location.search);
@@ -376,9 +382,23 @@ export default function App() {
   const [activeGmailId, setActiveGmailId] = useState(() => readWorkspaceRoute().view === 'gmail-editor' ? readWorkspaceRoute().projectId : '');
   const [gmailProjectMenuId, setGmailProjectMenuId] = useState<string | null>(null);
   const gmailSaveTimersRef = useRef<Map<string, number>>(new Map());
+  const [motionProjects, setMotionProjects] = useState<MotionProject[]>([]);
+  const [activeMotionId, setActiveMotionId] = useState(() => readWorkspaceRoute().view === 'motion-editor' ? readWorkspaceRoute().projectId : '');
+  const [motionProjectMenuId, setMotionProjectMenuId] = useState<string | null>(null);
+  const motionSaveTimersRef = useRef<Map<string, number>>(new Map());
+  const [motionCloudLoaded, setMotionCloudLoaded] = useState(false);
+  const [trackedExportJobs, setTrackedExportJobs] = useState<ClientTrackedExportJob[]>([]);
+  const exportAbortMapRef = useRef<Map<string, AbortController>>(new Map());
+  const exportMonitorCleanupsRef = useRef<Map<string, () => void>>(new Map());
   useEffect(() => () => {
     for (const timer of gmailSaveTimersRef.current.values()) window.clearTimeout(timer);
     gmailSaveTimersRef.current.clear();
+    for (const timer of motionSaveTimersRef.current.values()) window.clearTimeout(timer);
+    motionSaveTimersRef.current.clear();
+    for (const stop of exportMonitorCleanupsRef.current.values()) stop();
+    exportMonitorCleanupsRef.current.clear();
+    for (const ctrl of exportAbortMapRef.current.values()) ctrl.abort();
+    exportAbortMapRef.current.clear();
   }, []);
   const [localWorkspaceProjects, setLocalWorkspaceProjects] = useState<Project[]>([]);
   const [storageKey, setStorageKey] = useState(() => {
@@ -395,12 +415,12 @@ export default function App() {
   const [mobileEditorTabOpen, setMobileEditorTabOpen] = useState(false);
   const openEditorTab = (tab: typeof editorTab) => { setEditorTab(tab); setMobileEditorTabOpen(typeof window !== 'undefined' && window.matchMedia('(max-width: 650px)').matches); };
   const [modal, setModal] = useState<'create' | 'ai' | 'status' | null>(null);
-  const [choice, setChoice] = useState<'blank' | 'template' | 'ai' | 'import' | 'browser' | 'gmail'>('blank');
+  const [choice, setChoice] = useState<'blank' | 'template' | 'ai' | 'import' | 'browser' | 'gmail' | 'motion'>('blank');
   const [templateKey, setTemplateKey] = useState(Object.keys(TEMPLATES)[0] ?? '');
   const [selectedId, setSelectedId] = useState(() => new URLSearchParams(window.location.search).get('message') || 'demo-1');
   const [search, setSearch] = useState('');
   const [projectMenuId, setProjectMenuId] = useState<string | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<{ kind: 'whatsapp'; project: Project } | { kind: 'browser'; project: BrowserProject } | { kind: 'gmail'; project: GmailProject } | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ kind: 'whatsapp'; project: Project } | { kind: 'browser'; project: BrowserProject } | { kind: 'gmail'; project: GmailProject } | { kind: 'motion'; project: MotionProject } | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [toast, setToast] = useState('');
   const [prompt, setPrompt] = useState('');
@@ -715,6 +735,78 @@ export default function App() {
     })();
     return () => { cancelled = true; };
   }, [view]);
+  useEffect(() => {
+    let cancelled = false;
+    import('./lib/motion/motionProjectStorage').then(({ loadLocalMotionProjects, mergeMotionProjects }) => {
+      if (cancelled) return;
+      const localProjects = loadLocalMotionProjects(firebaseSession?.uid);
+      setMotionProjects(current => current.length ? mergeMotionProjects(current, localProjects) : localProjects);
+    });
+    return () => { cancelled = true; };
+  }, [firebaseSession?.uid]);
+  useEffect(() => {
+    if (!firebaseSession) {
+      setMotionCloudLoaded(true);
+      return;
+    }
+    if (!hydrated) return;
+    let cancelled = false;
+    setMotionCloudLoaded(false);
+    void (async () => {
+      const [{ listCloudMotionProjects }, { loadLocalMotionProjects, mergeMotionProjects, saveLocalMotionProjects }] = await Promise.all([
+        import('./services/motionFirebase'),
+        import('./lib/motion/motionProjectStorage'),
+      ]);
+      const cloud = await listCloudMotionProjects(firebaseSession);
+      if (cancelled) return;
+      setMotionProjects(current => {
+        const local = mergeMotionProjects(current, loadLocalMotionProjects(firebaseSession.uid));
+        const merged = mergeMotionProjects(local, cloud);
+        saveLocalMotionProjects(merged, firebaseSession.uid);
+        return merged;
+      });
+    })()
+      .catch(error => {
+        if (!cancelled) notify(error instanceof Error ? `Motion Studio projects could not be synchronized: ${error.message}` : 'Motion Studio projects could not be synchronized.');
+      })
+      .finally(() => { if (!cancelled) setMotionCloudLoaded(true); });
+    return () => { cancelled = true; };
+  }, [firebaseSession, hydrated]);
+  useEffect(() => {
+    if (view !== 'motion-editor') return;
+    let cancelled = false;
+    void (async () => {
+      const { loadLocalMotionProjects } = await import('./lib/motion/motionProjectStorage');
+      if (cancelled) return;
+      setMotionProjects(current => {
+        const base = current.length ? current : loadLocalMotionProjects(firebaseSession?.uid);
+        if (base.length) {
+          setActiveMotionId(prev => (prev && base.some(p => p.id === prev) ? prev : base[0].id));
+        }
+        return base;
+      });
+    })();
+    return () => { cancelled = true; };
+  }, [view, firebaseSession?.uid]);
+  useEffect(() => {
+    if (!firebaseSession || !hydrated) return;
+    let cancelled = false;
+    void import('./services/exportJobService').then(({ reconnectTrackedExportJobs }) =>
+      reconnectTrackedExportJobs({
+        session: firebaseSession,
+        cleanups: exportMonitorCleanupsRef.current,
+        isCancelled: () => cancelled,
+        onMerge: additions => setTrackedExportJobs(current => {
+          const seen = new Set(current.map(item => item.serverJobId).filter(Boolean));
+          const fresh = additions.filter(item => !item.serverJobId || !seen.has(item.serverJobId));
+          return fresh.length ? [...fresh, ...current] : current;
+        }),
+        onUpdateJob: (matcher, updater) => setTrackedExportJobs(current => current.map(item => (matcher(item) ? updater(item) : item))),
+        onNotify: notify,
+      }),
+    );
+    return () => { cancelled = true; };
+  }, [firebaseSession, hydrated]);
   const toastTimer = useRef<number | undefined>(undefined);
   const saveSequence = useRef(0);
   const dirtyProjectIdsRef = useRef(new Set<string>());
@@ -1876,6 +1968,139 @@ export default function App() {
     setGmailProjectMenuId(null);
     setPendingDelete({ kind: 'gmail', project });
   };
+  const openMotionProject = (project: MotionProject) => {
+    setActiveMotionId(project.id);
+    setMotionProjectMenuId(null);
+    navigate('motion-editor', project.id);
+  };
+  const createAndOpenMotionProject = async (preset: 'geo' | 'doc' | 'blank' = 'geo') => {
+    const { createMotionProjectByPreset, saveLocalMotionProjects } = await import('./lib/motion/motionProjectStorage');
+    const created = createMotionProjectByPreset(preset);
+    setMotionProjects(current => {
+      const next = [created, ...current];
+      saveLocalMotionProjects(next, firebaseSession?.uid);
+      return next;
+    });
+    if (firebaseSession) {
+      void import('./services/motionFirebase').then(({ saveCloudMotionProject }) => saveCloudMotionProject(firebaseSession, created)).catch(() => undefined);
+    }
+    setActiveMotionId(created.id);
+    navigate('motion-editor', created.id);
+    notify('Motion Studio project created');
+  };
+  const duplicateMotionProject = async (project: MotionProject) => {
+    const { duplicateMotionProjectRecord, saveLocalMotionProjects } = await import('./lib/motion/motionProjectStorage');
+    const copy = duplicateMotionProjectRecord(project);
+    setMotionProjects(current => {
+      const next = [copy, ...current];
+      saveLocalMotionProjects(next, firebaseSession?.uid);
+      return next;
+    });
+    if (firebaseSession) {
+      void import('./services/motionFirebase').then(({ saveCloudMotionProject }) => saveCloudMotionProject(firebaseSession, copy)).catch(() => undefined);
+    }
+    setMotionProjectMenuId(null);
+    openMotionProject(copy);
+    notify('Motion project duplicated');
+  };
+  const updateActiveMotionProject = (nextProject: MotionProject) => {
+    setMotionProjects(current => {
+      const next = current.some(item => item.id === nextProject.id)
+        ? current.map(item => (item.id === nextProject.id ? nextProject : item))
+        : [nextProject, ...current];
+      void import('./lib/motion/motionProjectStorage').then(({ saveLocalMotionProjects }) => saveLocalMotionProjects(next, firebaseSession?.uid));
+      if (firebaseSession) {
+        const saveKey = `${firebaseSession.uid}:${nextProject.id}`;
+        const pendingTimer = motionSaveTimersRef.current.get(saveKey);
+        if (pendingTimer !== undefined) window.clearTimeout(pendingTimer);
+        motionSaveTimersRef.current.set(saveKey, window.setTimeout(() => {
+          motionSaveTimersRef.current.delete(saveKey);
+          void import('./services/motionFirebase')
+            .then(({ saveCloudMotionProject }) => saveCloudMotionProject(firebaseSession, nextProject))
+            .catch(error => notify(error instanceof Error ? `Could not save Motion project: ${error.message}` : 'Could not save Motion project.'));
+        }, 800));
+      }
+      return next;
+    });
+  };
+  const removeMotionProject = (project: MotionProject) => {
+    setMotionProjectMenuId(null);
+    setPendingDelete({ kind: 'motion', project });
+  };
+  const updateTrackedExportJob = (
+    matcher: (item: ClientTrackedExportJob) => boolean,
+    updater: (item: ClientTrackedExportJob) => ClientTrackedExportJob,
+  ) => setTrackedExportJobs(current => current.map(item => (matcher(item) ? updater(item) : item)));
+  const startMotionMp4Export = async (params: {
+    project: MotionProject;
+    bitrateMbps: import('./lib/exportCanvas').ExportVideoBitrateMbps;
+    imageCache: Map<string, HTMLImageElement>;
+  }) => {
+    if (!firebaseSession) {
+      setAuthError('Sign in to export validated H.264/AAC MP4 videos and save them to My Exports.');
+      setAuthOpen(true);
+      return;
+    }
+    if (trackedExportJobs.some(job => job.projectId === params.project.id && job.studio === 'motion' && !['completed', 'failed', 'cancelled'].includes(job.phase))) {
+      notify('An MP4 export for this project is already running.');
+      return;
+    }
+    const localId = `exp-${uid().slice(0, 10)}`;
+    const controller = new AbortController();
+    exportAbortMapRef.current.set(localId, controller);
+    setTrackedExportJobs(current => [{
+      localId, studio: 'motion', projectId: params.project.id, projectTitle: params.project.title,
+      phase: 'preparing', stageLabel: 'Preparing Motion Studio renderer…', progressPercent: null,
+      elapsedMs: 0, etaSeconds: null, startedAtMs: Date.now(),
+    }, ...current]);
+    const { executeMotionMp4BackgroundExport } = await import('./services/exportJobService');
+    await executeMotionMp4BackgroundExport({
+      ...params,
+      session: firebaseSession,
+      localId,
+      controller,
+      cleanups: exportMonitorCleanupsRef.current,
+      onUpdateJob: updateTrackedExportJob,
+      onNotify: notify,
+    });
+    exportAbortMapRef.current.delete(localId);
+  };
+  const handleCancelExportJob = (localId: string) => {
+    const job = trackedExportJobs.find(item => item.localId === localId);
+    if (!job) return;
+    exportAbortMapRef.current.get(localId)?.abort();
+    exportAbortMapRef.current.delete(localId);
+    if (job.serverJobId && firebaseSession) {
+      const id = job.serverJobId;
+      void import('./services/exportJobService').then(({ cancelServerExportJob, mapServerExportJobToClient }) =>
+        cancelServerExportJob(firebaseSession, id).then(updated => updateTrackedExportJob(item => item.localId === localId, item => mapServerExportJobToClient(updated, item))),
+      ).catch(() => undefined);
+    } else {
+      updateTrackedExportJob(item => item.localId === localId, item => ({ ...item, phase: 'cancelled', stageLabel: 'Export cancelled', etaSeconds: null }));
+    }
+  };
+  const handleRetryExportJob = (localId: string) => {
+    const job = trackedExportJobs.find(item => item.localId === localId);
+    if (!job?.serverJobId || !firebaseSession) return;
+    const id = job.serverJobId;
+    void import('./services/exportJobService').then(async ({ attachTrackedServerJobMonitor, mapServerExportJobToClient, retryServerExportJob }) => {
+      const updated = await retryServerExportJob(firebaseSession, id);
+      updateTrackedExportJob(item => item.localId === localId, item => mapServerExportJobToClient(updated, item));
+      attachTrackedServerJobMonitor({ localId, serverJob: updated, session: firebaseSession, cleanups: exportMonitorCleanupsRef.current, onUpdateJob: updateTrackedExportJob, onNotify: notify });
+    }).catch(error => notify(error instanceof Error ? error.message : 'Could not retry export job.'));
+  };
+  const handleDismissExportJob = (localId: string) => {
+    const job = trackedExportJobs.find(item => item.localId === localId);
+    if (job?.serverJobId) {
+      exportMonitorCleanupsRef.current.get(job.serverJobId)?.();
+      exportMonitorCleanupsRef.current.delete(job.serverJobId);
+    }
+    setTrackedExportJobs(current => current.filter(item => item.localId !== localId));
+  };
+  const handleDownloadExportById = (exportId: string) => {
+    if (!firebaseSession) { setAuthError('Sign in to download your private MP4 export.'); setAuthOpen(true); return; }
+    void import('./services/exportJobService').then(({ triggerAuthorizedExportDownload }) => triggerAuthorizedExportDownload(firebaseSession, exportId)).catch(error => notify(error instanceof Error ? error.message : 'Could not download MP4 export.'));
+  };
 
   const openProject = (project: Project) => {
     setActivePhoneChatId('current');
@@ -1922,6 +2147,31 @@ export default function App() {
     if (!pendingDelete || deleteBusy) return;
     setDeleteBusy(true);
     try {
+      if (pendingDelete.kind === 'motion') {
+        const project = pendingDelete.project;
+        const [{ saveLocalMotionProjects }, { deleteCloudMotionProject }] = await Promise.all([
+          import('./lib/motion/motionProjectStorage'),
+          import('./services/motionFirebase'),
+        ]);
+        if (firebaseSession) {
+          try {
+            await deleteCloudMotionProject(firebaseSession, project.id);
+          } catch (error) {
+            notify(error instanceof Error ? error.message : 'Could not delete the cloud Motion project.');
+            return;
+          }
+        }
+        setMotionProjects(current => {
+          const remaining = current.filter(item => item.id !== project.id);
+          saveLocalMotionProjects(remaining, firebaseSession?.uid);
+          return remaining;
+        });
+        if (activeMotionId === project.id) setActiveMotionId('');
+        setPendingDelete(null);
+        notify('Motion Studio project deleted (saved MP4 exports remain in My Exports)');
+        return;
+      }
+
       if (pendingDelete.kind === 'gmail') {
         const project = pendingDelete.project;
         const [{ GMAIL_PROJECTS_KEY, parseGmailProjects }, { deleteCloudGmailProject }] = await Promise.all([
@@ -3043,6 +3293,7 @@ export default function App() {
     else if (choice === 'ai') setModal('ai');
     else if (choice === 'browser') { setModal(null); navigate('browser-editor'); }
     else if (choice === 'gmail') { setModal(null); void createAndOpenGmailProject(); }
+    else if (choice === 'motion') { setModal(null); void createAndOpenMotionProject('geo'); }
     else if (choice === 'template') {
       const template = TEMPLATES[templateKey];
       if (!template) { notify('Choose a starter template first.'); return; }
@@ -3169,6 +3420,7 @@ export default function App() {
   const navigate = (next: View, projectId = '') => {
     setView(next);
     if (next === 'browser-editor') setBrowserInitialProjectId(projectId);
+    if (next === 'motion-editor' && projectId) setActiveMotionId(projectId);
     writeWorkspaceRoute(next, projectId);
     setMobileNav(false);
   };
@@ -3325,6 +3577,7 @@ export default function App() {
   const authPending = !hydrated;
   const statsLoading = !hydrated || (Boolean(firebaseSession) && !cloudReady && projects.length === 0);
   const gmailSectionLoading = !hydrated || (Boolean(firebaseSession) && !gmailCloudLoaded && gmailProjects.length === 0);
+  const motionSectionLoading = !hydrated || (Boolean(firebaseSession) && !motionCloudLoaded && motionProjects.length === 0);
   const browserSectionLoading = !hydrated || (Boolean(firebaseSession) && !browserCloudLoaded && browserProjects.length === 0);
   const projectsSectionLoading = !hydrated || (Boolean(firebaseSession) && !cloudReady && projects.length === 0);
 
@@ -3413,11 +3666,13 @@ export default function App() {
       <div className="brand"><div className="brand-mark"><MessageCircle size={19}/></div><div><div className="brand-name">conversation studio</div><div className="brand-sub">CREATE · TELL · SHARE</div></div></div>
       <div className="nav-group"><div className="nav-label">Workspace</div><nav className="nav">
         <button className={view === 'overview' ? 'active' : ''} onClick={() => navigate('overview')}><LayoutDashboard size={17}/><span className="nav-text">Overview</span></button>
-        <button className={view === 'projects' ? 'active' : ''} onClick={() => navigate('projects')}><FolderOpen size={17}/><span className="nav-text">My projects</span>{statsLoading ? <span className="skeleton-dark skeleton-count" aria-hidden="true"/> : <span className="nav-count">{projects.length + browserProjects.length + gmailProjects.length}</span>}</button>
+        <button className={view === 'projects' ? 'active' : ''} onClick={() => navigate('projects')}><FolderOpen size={17}/><span className="nav-text">My projects</span>{statsLoading ? <span className="skeleton-dark skeleton-count" aria-hidden="true"/> : <span className="nav-count">{projects.length + browserProjects.length + gmailProjects.length + motionProjects.length}</span>}</button>
         <button onClick={() => { setChoice('template'); setModal('create'); }}><Sparkles size={17}/><span className="nav-text">Templates</span></button>
       </nav></div>
       <div className="nav-group"><div className="nav-label">Studio</div><nav className="nav">
         <button className={view === 'assets' ? 'active' : ''} onClick={() => navigate('assets')}><ImagePlus size={17}/><span className="nav-text">Asset library</span>{statsLoading ? <span className="skeleton-dark skeleton-count" aria-hidden="true"/> : <span className="nav-count">{libraryAssets.length}</span>}</button>
+        <button className={view === 'exports' ? 'active' : ''} onClick={() => navigate('exports')}><Film size={17}/><span className="nav-text">My Exports</span></button>
+        <button className={view === 'motion-editor' ? 'active' : ''} onClick={() => navigate('motion-editor')}><Video size={17}/><span className="nav-text">Motion Studio</span></button>
         <button className={view === 'browser-editor' ? 'active' : ''} onClick={() => navigate('browser-editor')}><Search size={17}/><span className="nav-text">Google Search</span></button>
         <button className={view === 'gmail-editor' ? 'active' : ''} onClick={() => navigate('gmail-editor')}><Mail size={17}/><span className="nav-text">Gmail Simulation</span></button>
          <button onClick={() => { setChoice('ai'); setModal('create'); }}><Sparkles size={17}/><span className="nav-text">AI assistant</span></button>
@@ -3428,8 +3683,8 @@ export default function App() {
     </aside>
     {mobileNav && <button className="mobile-nav-backdrop" aria-label="Close navigation" onClick={() => setMobileNav(false)}/>}
     <main className="main-area">
-      <header className="topbar"><div className="topbar-left"><button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label="Toggle navigation"><Menu size={19}/></button><div className="crumb"><button className="crumb-workspace" onClick={() => navigate('overview')} aria-label="Back to Workspace overview">Workspace</button> <span>/</span> <b>{view === 'editor' ? 'Editor' : view === 'browser-editor' ? 'Google Search Studio' : view === 'gmail-editor' ? 'Gmail Simulation Studio' : view === 'projects' ? 'My projects' : view === 'assets' ? 'Asset library' : view === 'billing' ? 'Plans & credits' : 'Overview'}</b></div></div><div className="top-actions"><span className="save-state" role="status" aria-live="polite" aria-busy={authPending} title={cloudSyncSummary.detail} data-cloud-ready={firebaseSession && cloudReady && cloudSyncSummary.status === 'synced' ? 'true' : 'false'}>{authPending ? <><span className="skeleton skeleton-dot" aria-hidden="true"/><span className="skeleton skeleton-inline skeleton-w-sm" aria-hidden="true"/></> : <><span className={cloudSyncSummary.status === 'error' || cloudSyncSummary.status === 'media-failed' || cloudSyncSummary.status === 'media-missing' || cloudSyncSummary.status === 'registry-degraded' ? 'sync-error' : ''}/>{cloudSyncSummary.label}</>}</span>{view !== 'browser-editor' && view !== 'gmail-editor' && <button className="btn" onClick={downloadJson}><Download size={14}/> Export JSON</button>}<button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> New project</button></div></header>
-      {view === 'browser-editor' ? <Suspense fallback={<div className="workspace"><div className="empty-state">Preparing Google Search Studio…</div></div>}><LazyBrowserStudio initialProjectId={browserInitialProjectId}/></Suspense> : view === 'gmail-editor' ? (() => { const activeGmail = gmailProjects.find(p => p.id === activeGmailId) ?? gmailProjects[0]; return activeGmail ? <Suspense fallback={<div className="workspace"><div className="empty-state">Preparing Gmail Simulation Studio…</div></div>}><LazyGmailStudio project={activeGmail} onChange={updateActiveGmailProject} session={firebaseSession} onRequireSignIn={reason => { setAuthError(reason); setAuthOpen(true); }}/></Suspense> : <div className="workspace"><div className="empty-state">Preparing Gmail Simulation Studio…</div></div>; })() : view !== 'editor' ? <div className="workspace">
+      <header className="topbar"><div className="topbar-left"><button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label="Toggle navigation"><Menu size={19}/></button><div className="crumb"><button className="crumb-workspace" onClick={() => navigate('overview')} aria-label="Back to Workspace overview">Workspace</button> <span>/</span> <b>{view === 'editor' ? 'Editor' : view === 'browser-editor' ? 'Google Search Studio' : view === 'gmail-editor' ? 'Gmail Simulation Studio' : view === 'motion-editor' ? 'Motion Studio' : view === 'exports' ? 'My Exports' : view === 'projects' ? 'My projects' : view === 'assets' ? 'Asset library' : view === 'billing' ? 'Plans & credits' : 'Overview'}</b></div></div><div className="top-actions"><span className="save-state" role="status" aria-live="polite" aria-busy={authPending} title={cloudSyncSummary.detail} data-cloud-ready={firebaseSession && cloudReady && cloudSyncSummary.status === 'synced' ? 'true' : 'false'}>{authPending ? <><span className="skeleton skeleton-dot" aria-hidden="true"/><span className="skeleton skeleton-inline skeleton-w-sm" aria-hidden="true"/></> : <><span className={cloudSyncSummary.status === 'error' || cloudSyncSummary.status === 'media-failed' || cloudSyncSummary.status === 'media-missing' || cloudSyncSummary.status === 'registry-degraded' ? 'sync-error' : ''}/>{cloudSyncSummary.label}</>}</span>{view !== 'browser-editor' && view !== 'gmail-editor' && view !== 'motion-editor' && view !== 'exports' && <button className="btn" onClick={downloadJson}><Download size={14}/> Export JSON</button>}<button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> New project</button></div></header>
+      {view === 'browser-editor' ? <Suspense fallback={<div className="workspace"><div className="empty-state">Preparing Google Search Studio…</div></div>}><LazyBrowserStudio initialProjectId={browserInitialProjectId}/></Suspense> : view === 'gmail-editor' ? (() => { const activeGmail = gmailProjects.find(p => p.id === activeGmailId) ?? gmailProjects[0]; return activeGmail ? <Suspense fallback={<div className="workspace"><div className="empty-state">Preparing Gmail Simulation Studio…</div></div>}><LazyGmailStudio project={activeGmail} onChange={updateActiveGmailProject} session={firebaseSession} onRequireSignIn={reason => { setAuthError(reason); setAuthOpen(true); }}/></Suspense> : <div className="workspace"><div className="empty-state">Preparing Gmail Simulation Studio…</div></div>; })() : view === 'motion-editor' ? (() => { const activeMotion = motionProjects.find(p => p.id === activeMotionId) ?? motionProjects[0]; return activeMotion ? <Suspense fallback={<div className="workspace"><div className="empty-state">Preparing Motion Studio…</div></div>}><LazyMotionStudio project={activeMotion} onChange={updateActiveMotionProject} onBack={() => navigate('projects')} session={firebaseSession} onRequireSignIn={reason => { setAuthError(reason); setAuthOpen(true); }} onStartMp4Export={startMotionMp4Export} activeExportJobs={trackedExportJobs}/></Suspense> : <div className="workspace"><div className="empty-state">Preparing Motion Studio…</div></div>; })() : view === 'exports' ? <div className="workspace"><Suspense fallback={<div className="empty-state">Loading My Exports…</div>}><LazyMyExportsView session={firebaseSession} onRequireSignIn={reason => { setAuthError(reason); setAuthOpen(true); }} onOpenMotionStudio={() => navigate('motion-editor')}/></Suspense></div> : view !== 'editor' ? <div className="workspace">
         <section className="page-head"><div><div className="eyebrow">YOUR CREATIVE WORKSPACE</div><h1>{view === 'projects' ? 'Your projects' : view === 'assets' ? 'Your media library' : view === 'billing' ? 'Plans & credits' : 'Bring your conversations to life.'}</h1><p>{view === 'projects' ? 'Pick up where you left off, or start something new.' : view === 'assets' ? 'Every image attached to your conversations, collected in one place.' : view === 'billing' ? 'Manage your credit balance and choose the right plan for your next stories.' : 'A creative space for stories, scenes and conversations worth sharing.'}</p></div><div className="head-actions"><button className="btn" onClick={() => { setChoice('template'); setModal('create'); }}>Explore templates</button><button className="btn primary" onClick={() => { setChoice('blank'); setModal('create'); }}><Plus size={15}/> Create project</button></div></section>
         {view === 'billing' ? (
            <section className="billing-panel">
@@ -3491,11 +3746,24 @@ export default function App() {
           return <section className={`sync-overview sync-${effectivePhase}`} role="status" aria-live="polite"><div className="sync-overview-copy"><span className="sync-overview-icon">{effectivePhase === 'error' ? '!' : effectivePhase === 'complete' ? '✓' : '↻'}</span><div><b>{heading}</b><span>{detailText}</span></div></div>{syncProgress.phase === 'reconciling' && syncProgress.total > 0 && <div className="sync-overview-progress" aria-label={`Synced ${syncProgress.completed} of ${syncProgress.total} projects`}><div><span>{syncProgress.completed} of {syncProgress.total}</span><b>{Math.round(syncProgress.completed / syncProgress.total * 100)}%</b></div><i><span style={{ width: `${Math.round(syncProgress.completed / syncProgress.total * 100)}%` }}/></i></div>}{syncProgress.phase === 'error' && <button className="btn" onClick={() => setFirebaseSession(current => current ? { ...current } : current)}>Retry sync</button>}{cloudSyncSummary.canRetryMedia && <button className="btn" onClick={retryFailedLocalMigrations}>Retry media sync</button>}</section>;
         })()}
         <section className="stats" aria-busy={statsLoading}>
-          <div className="stat"><div className="stat-top">Total projects <span className="stat-icon"><FolderOpen size={15}/></span></div>{statsLoading ? <span className="skeleton skeleton-stat-value" aria-hidden="true"/> : <strong>{(projects.length + browserProjects.length + gmailProjects.length).toString().padStart(2, '0')}</strong>}<small>Across all studios</small></div>
+          <div className="stat"><div className="stat-top">Total projects <span className="stat-icon"><FolderOpen size={15}/></span></div>{statsLoading ? <span className="skeleton skeleton-stat-value" aria-hidden="true"/> : <strong>{(projects.length + browserProjects.length + gmailProjects.length + motionProjects.length).toString().padStart(2, '0')}</strong>}<small>Across all 4 studios</small></div>
           <div className="stat"><div className="stat-top">Conversations <span className="stat-icon"><MessageCircle size={15}/></span></div>{statsLoading ? <span className="skeleton skeleton-stat-value" aria-hidden="true"/> : <strong>{projects.reduce((sum, project) => sum + project.state.messages.length, 0)}</strong>}<small>Across all projects</small></div>
           <div className="stat"><div className="stat-top">Media assets <span className="stat-icon"><ImagePlus size={15}/></span></div>{statsLoading ? <span className="skeleton skeleton-stat-value" aria-hidden="true"/> : <strong>{projects.reduce((sum, project) => sum + project.state.messages.filter(message => message.imageUrl || message.videoUrl || message.audioUrl || message.fileUrl).length + (project.state.config.backgroundVideo ? 1 : 0), 0)}</strong>}<small>Images, videos, voice notes and files</small></div>
-          <div className="stat"><div className="stat-top">Exports <span className="stat-icon"><Film size={15}/></span></div><strong>—</strong><small>Ready when you are</small></div>
+          <div className="stat" style={{ cursor: 'pointer' }} onClick={() => navigate('exports')} role="button" tabIndex={0} onKeyDown={event => { if (event.key === 'Enter') navigate('exports'); }}><div className="stat-top">My Exports <span className="stat-icon"><Film size={15}/></span></div><strong>{trackedExportJobs.filter(j => !['completed', 'failed', 'cancelled'].includes(j.phase)).length || 'R2'}</strong><small>Persistent MP4 library →</small></div>
         </section>
+        <Suspense fallback={null}>
+          <LazyMotionProjectsSection
+            projects={motionProjects}
+            loading={motionSectionLoading}
+            menuProjectId={motionProjectMenuId}
+            onToggleMenu={setMotionProjectMenuId}
+            onOpen={openMotionProject}
+            onCreate={preset => void createAndOpenMotionProject(preset)}
+            onDuplicate={project => void duplicateMotionProject(project)}
+            onDelete={removeMotionProject}
+            dateLabel={dateLabel}
+          />
+        </Suspense>
         <section className="browser-project-library">
           <div className="section-head"><div><h2>Gmail simulations</h2><span>{gmailSectionLoading ? <span className="skeleton skeleton-inline skeleton-w-lg" aria-hidden="true"/> : `${gmailProjects.length} email simulation${gmailProjects.length === 1 ? '' : 's'} · Interactive Material 3 mobile inbox & MP4 export`}</span></div><button className="btn" onClick={() => void createAndOpenGmailProject()}>New Gmail Simulation <ArrowUp size={13}/></button></div>
           {gmailSectionLoading ? <div className="project-grid" aria-busy="true" aria-label="Loading Gmail simulations">{renderProjectCardSkeletons(2, 'gmail-skel')}</div> : gmailProjects.length ? <div className="project-grid">{gmailProjects.map(project => <article className={`project ${gmailProjectMenuId === project.id ? 'project-menu-open' : ''}`} key={project.id} onClick={() => openGmailProject(project)} tabIndex={0} onKeyDown={event => { if (event.key === 'Enter') openGmailProject(project); }}><div className="project-body"><div className="project-card-top"><span className="project-platform">Gmail · Mobile</span><button className="dots" aria-label="Gmail project options" aria-expanded={gmailProjectMenuId === project.id} onClick={event => { event.stopPropagation(); setGmailProjectMenuId(current => current === project.id ? null : project.id); }}><MoreHorizontal size={17}/></button></div><div className="project-card-title">{project.title}</div>{gmailProjectMenuId === project.id && <div className="project-menu" onClick={event => event.stopPropagation()}><button onClick={() => openGmailProject(project)}>Open project</button><button className="danger" onClick={() => removeGmailProject(project)}>Delete project</button></div>}<div className="project-meta"><span>{project.threads.length} threads · {project.timeline.length} steps</span><span>Edited {dateLabel(project.updatedAt)}</span></div><div className="project-foot"><span className="pill">Gmail simulation</span><span className="people"><i><Mail size={12}/></i></span></div></div></article>)}</div> : <div className="empty-state"><Mail size={25}/><b>No Gmail simulations yet</b><span>Create an interactive mobile Gmail story with incoming email notifications, threads, replies, and MP4 export.</span><button className="btn primary" onClick={() => void createAndOpenGmailProject()}>Create Gmail simulation</button></div>}
@@ -3691,9 +3959,10 @@ export default function App() {
     <input ref={backgroundVideoInputRef} type="file" aria-label="Choose background video" accept="video/mp4,video/webm,video/ogg,video/quicktime,.mp4,.webm,.ogv,.ogg,.mov" hidden onChange={event => { void uploadSelectedBackgroundVideo(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
     <input ref={audioInputRef} type="file" accept="audio/mpeg,audio/mp3,audio/wav,audio/mp4,audio/x-m4a,audio/aac,audio/ogg,audio/webm,.mp3,.wav,.m4a,.aac,.ogg,.webm" hidden onChange={event => { void uploadSelectedAudio(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
     <input ref={fileInputRef} type="file" accept="application/pdf,.pdf" hidden onChange={event => { void uploadSelectedFile(event.target.files?.[0]); event.currentTarget.value = ''; }}/>
-    {modal && createPortal(<div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setModal(null); }}><div className="modal" role="dialog" aria-modal="true" aria-labelledby={modal === 'create' ? 'create-dialog-title' : modal === 'status' ? 'status-dialog-title' : 'ai-dialog-title'}><button className="modal-close" aria-label="Close dialog" onClick={() => setModal(null)}><X size={17}/></button>{modal === 'create' ? <><div className="eyebrow">New project</div><h2 id="create-dialog-title">How do you want to begin?</h2><p>Choose a starting point. You can change every detail later.</p><div className="choice-grid">{([['blank','✳','Start from scratch','A clean canvas for your idea.'],['gmail','✉','Gmail simulation','Create a realistic Material 3 mobile Gmail experience.'],['browser','🌐','Google Search simulation','Create an interactive Chrome browsing experience.'],['ai','✧','Generate with AI','Describe a scene and get a first draft.'],['template','▦','Choose a template','Use a story structure that works.'],['import','⇧','Import a project','Continue from a saved JSON file.']] as const).map(([value, icon, heading, description]) => <button key={value} className={`choice ${choice === value ? 'active' : ''}`} onClick={() => setChoice(value)}><span>{icon}</span><b>{heading}</b><small>{description}</small></button>)}</div>{choice === 'template' && <div className="field" style={{ marginTop: 15 }}><label htmlFor="starter-template">STARTER TEMPLATE</label><select id="starter-template" value={templateKey} onChange={event => setTemplateKey(event.target.value)}>{Object.keys(TEMPLATES).map(name => <option key={name} value={name}>{name}</option>)}</select><small style={{ display: 'block', marginTop: 6, color: 'var(--muted)' }}>Your own editable copy will be created with fresh message IDs.</small></div>}<div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" onClick={startCreate}>Continue <ArrowUp size={14}/></button></div></> : modal === 'status' ? <><div className="eyebrow">WhatsApp status</div><h2 id="status-dialog-title">Create a status update</h2><p>Write a short update and choose which participant shares it.</p><div className="field"><label htmlFor="status-sender">STATUS PARTICIPANT</label><select id="status-sender" aria-label="Status participant" value={statusSender} onChange={event => setStatusSender(event.target.value)}><option value="A">{personA.name}</option><option value="B">{personB.name}</option>{groupMembers.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></div><div className="field"><label htmlFor="status-text">STATUS TEXT</label><textarea id="status-text" rows={4} maxLength={500} value={statusDraft} onChange={event => setStatusDraft(event.target.value)} placeholder="Share a moment, thought or update…"/></div><div className="status-color-picker"><span>BACKGROUND</span>{['#075e54','#4f46e5','#b45309','#7c2d12','#1f2937'].map(color => <button key={color} type="button" aria-label={'Status background ' + color} aria-pressed={statusColor === color} style={{background:color}} onClick={() => setStatusColor(color)}/>)}</div><div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" disabled={!statusDraft.trim()} onClick={saveStatus}>Save status <Check size={14}/></button></div></> : <><div className="eyebrow">AI story assistant</div><h2 id="ai-dialog-title">What's the conversation about?</h2><p>Describe the scene, the people involved, and the feeling you want to create.</p><div className="field"><label htmlFor="ai-prompt">YOUR IDEA</label><textarea id="ai-prompt" rows={5} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Two friends discover that one of them has been accepted into their dream university..."/></div><div className="hint">{firebaseSession ? 'AI generation runs on the secure server. Your prompt is validated before a draft enters the editor.' : 'Sign in to use AI generation. Your Gemini API key stays on the server and is never sent to the browser.'}</div><div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" disabled={aiBusy || prompt.trim().length < 10} onClick={() => void generateAiDraft()}>{aiBusy ? 'Generating…' : 'Generate draft'} <Sparkles size={14}/></button></div></>}</div></div>, document.body)}
+    {modal && createPortal(<div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setModal(null); }}><div className="modal" role="dialog" aria-modal="true" aria-labelledby={modal === 'create' ? 'create-dialog-title' : modal === 'status' ? 'status-dialog-title' : 'ai-dialog-title'}><button className="modal-close" aria-label="Close dialog" onClick={() => setModal(null)}><X size={17}/></button>{modal === 'create' ? <><div className="eyebrow">New project</div><h2 id="create-dialog-title">How do you want to begin?</h2><p>Choose a starting point. You can change every detail later.</p><div className="choice-grid">{([['blank','✳','Start from scratch','A clean canvas for your idea.'],['motion','🎬','Motion Studio','Create 2D/3D explainer motion graphics & documentary animations.'],['gmail','✉','Gmail simulation','Create a realistic Material 3 mobile Gmail experience.'],['browser','🌐','Google Search simulation','Create an interactive Chrome browsing experience.'],['ai','✧','Generate with AI','Describe a scene and get a first draft.'],['template','▦','Choose a template','Use a story structure that works.'],['import','⇧','Import a project','Continue from a saved JSON file.']] as const).map(([value, icon, heading, description]) => <button key={value} className={`choice ${choice === value ? 'active' : ''}`} onClick={() => setChoice(value)}><span>{icon}</span><b>{heading}</b><small>{description}</small></button>)}</div>{choice === 'template' && <div className="field" style={{ marginTop: 15 }}><label htmlFor="starter-template">STARTER TEMPLATE</label><select id="starter-template" value={templateKey} onChange={event => setTemplateKey(event.target.value)}>{Object.keys(TEMPLATES).map(name => <option key={name} value={name}>{name}</option>)}</select><small style={{ display: 'block', marginTop: 6, color: 'var(--muted)' }}>Your own editable copy will be created with fresh message IDs.</small></div>}<div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" onClick={startCreate}>Continue <ArrowUp size={14}/></button></div></> : modal === 'status' ? <><div className="eyebrow">WhatsApp status</div><h2 id="status-dialog-title">Create a status update</h2><p>Write a short update and choose which participant shares it.</p><div className="field"><label htmlFor="status-sender">STATUS PARTICIPANT</label><select id="status-sender" aria-label="Status participant" value={statusSender} onChange={event => setStatusSender(event.target.value)}><option value="A">{personA.name}</option><option value="B">{personB.name}</option>{groupMembers.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></div><div className="field"><label htmlFor="status-text">STATUS TEXT</label><textarea id="status-text" rows={4} maxLength={500} value={statusDraft} onChange={event => setStatusDraft(event.target.value)} placeholder="Share a moment, thought or update…"/></div><div className="status-color-picker"><span>BACKGROUND</span>{['#075e54','#4f46e5','#b45309','#7c2d12','#1f2937'].map(color => <button key={color} type="button" aria-label={'Status background ' + color} aria-pressed={statusColor === color} style={{background:color}} onClick={() => setStatusColor(color)}/>)}</div><div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" disabled={!statusDraft.trim()} onClick={saveStatus}>Save status <Check size={14}/></button></div></> : <><div className="eyebrow">AI story assistant</div><h2 id="ai-dialog-title">What's the conversation about?</h2><p>Describe the scene, the people involved, and the feeling you want to create.</p><div className="field"><label htmlFor="ai-prompt">YOUR IDEA</label><textarea id="ai-prompt" rows={5} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Two friends discover that one of them has been accepted into their dream university..."/></div><div className="hint">{firebaseSession ? 'AI generation runs on the secure server. Your prompt is validated before a draft enters the editor.' : 'Sign in to use AI generation. Your Gemini API key stays on the server and is never sent to the browser.'}</div><div className="modal-actions"><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" disabled={aiBusy || prompt.trim().length < 10} onClick={() => void generateAiDraft()}>{aiBusy ? 'Generating…' : 'Generate draft'} <Sparkles size={14}/></button></div></>}</div></div>, document.body)}
     {authOpen && createPortal(<div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setAuthOpen(false); }}><div className="modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-dialog-title"><button className="modal-close" aria-label="Close dialog" onClick={() => setAuthOpen(false)}><X size={17}/></button><div className="eyebrow">YOUR CREATIVE WORKSPACE</div><h2 id="auth-dialog-title">{authMode === 'signin' ? 'Welcome back.' : 'Create your studio account.'}</h2><p>Sign in to sync your projects securely with Firebase.</p><form onSubmit={event => { event.preventDefault(); void submitAuth(); }}><div className="field"><label htmlFor="auth-email">EMAIL ADDRESS</label><input id="auth-email" type="email" required autoComplete="email" value={authEmail} onChange={event => setAuthEmail(event.target.value)} placeholder="you@example.com"/></div><div className="field"><label htmlFor="auth-password">PASSWORD</label><input id="auth-password" type="password" required minLength={6} autoComplete={authMode === 'signin' ? 'current-password' : 'new-password'} value={authPassword} onChange={event => setAuthPassword(event.target.value)} placeholder="At least 6 characters"/></div>{authError && <div className="auth-error">{authError}</div>}<div className="modal-actions"><button type="button" className="btn" onClick={() => setAuthOpen(false)}>Cancel</button><button type="submit" className="btn primary" disabled={authBusy}>{authBusy ? 'Please wait…' : authMode === 'signin' ? 'Sign in' : 'Create account'}</button></div></form><button className="auth-switch" onClick={() => { setAuthMode(current => current === 'signin' ? 'signup' : 'signin'); setAuthError(''); }}>{authMode === 'signin' ? 'New here? Create an account' : 'Already registered? Sign in'}</button></div></div>, document.body)}
-    {pendingDelete && createPortal(<div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !deleteBusy) setPendingDelete(null); }}><div className="modal delete-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="delete-dialog-title"><button className="modal-close" aria-label="Close dialog" disabled={deleteBusy} onClick={() => setPendingDelete(null)}><X size={17}/></button><div className="eyebrow">Delete project</div><h2 id="delete-dialog-title">Delete &ldquo;{pendingDelete.project.title}&rdquo;?</h2><p>This permanently removes the {pendingDelete.kind === 'browser' ? 'browser simulation' : pendingDelete.kind === 'gmail' ? 'Gmail simulation' : 'conversation project'} and cannot be undone.</p><div className="modal-actions"><button type="button" className="btn" disabled={deleteBusy} onClick={() => setPendingDelete(null)}>Cancel</button><button type="button" className="btn danger" disabled={deleteBusy} onClick={() => void confirmPendingDelete()}>{deleteBusy ? 'Deleting…' : 'Delete project'}</button></div></div></div>, document.body)}
+    {pendingDelete && createPortal(<div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !deleteBusy) setPendingDelete(null); }}><div className="modal delete-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="delete-dialog-title"><button className="modal-close" aria-label="Close dialog" disabled={deleteBusy} onClick={() => setPendingDelete(null)}><X size={17}/></button><div className="eyebrow">Delete project</div><h2 id="delete-dialog-title">Delete &ldquo;{pendingDelete.project.title}&rdquo;?</h2><p>This permanently removes the {pendingDelete.kind === 'browser' ? 'browser simulation' : pendingDelete.kind === 'gmail' ? 'Gmail simulation' : pendingDelete.kind === 'motion' ? 'Motion Studio project (any saved MP4 exports in My Exports will be preserved)' : 'conversation project'} and cannot be undone.</p><div className="modal-actions"><button type="button" className="btn" disabled={deleteBusy} onClick={() => setPendingDelete(null)}>Cancel</button><button type="button" className="btn danger" disabled={deleteBusy} onClick={() => void confirmPendingDelete()}>{deleteBusy ? 'Deleting…' : 'Delete project'}</button></div></div></div>, document.body)}
+    {trackedExportJobs.length > 0 && <Suspense fallback={null}><LazyExportProgressDock jobs={trackedExportJobs} onCancel={handleCancelExportJob} onRetry={handleRetryExportJob} onDismiss={handleDismissExportJob} onDownloadExport={handleDownloadExportById} onOpenMyExports={() => navigate('exports')}/></Suspense>}
     {toast && <div className="toast" role="status" aria-live="polite" aria-atomic="true"><Check size={15}/>{toast}</div>}
   </div>;
 }

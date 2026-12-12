@@ -6,6 +6,10 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 
 function config() {
   const accountId = process.env.R2_ACCOUNT_ID;
@@ -43,14 +47,25 @@ export async function createR2PresignedUrl(
   method: 'GET' | 'PUT',
   key: string,
   expiresSeconds = 600,
+  options?: { downloadFilename?: string },
 ): Promise<string> {
   const settings = config();
   const client = createClient(settings);
 
   try {
+    const safeDownloadName = options?.downloadFilename
+      ? options.downloadFilename.replace(/[^a-zA-Z0-9._-]+/g, '-').slice(0, 80)
+      : null;
+
     const command = method === 'PUT'
       ? new PutObjectCommand({ Bucket: settings.bucket, Key: key })
-      : new GetObjectCommand({ Bucket: settings.bucket, Key: key });
+      : new GetObjectCommand({
+          Bucket: settings.bucket,
+          Key: key,
+          ...(safeDownloadName
+            ? { ResponseContentDisposition: `attachment; filename="${safeDownloadName}"` }
+            : {}),
+        });
 
     return await getSignedUrl(client, command, {
       expiresIn: expiresSeconds,
@@ -72,6 +87,64 @@ export async function uploadR2Object(key: string, body: Uint8Array, contentType:
       ContentType: contentType,
       CacheControl: 'private, max-age=3600',
     }));
+  } finally {
+    client.destroy();
+  }
+}
+
+/**
+ * Streams a file from disk directly to Cloudflare R2 without buffering the entire file in RAM.
+ */
+export async function uploadR2File(
+  key: string,
+  filePath: string,
+  contentType: string,
+): Promise<void> {
+  const settings = config();
+  const client = createClient(settings);
+  const fileStat = await stat(filePath);
+
+  try {
+    await client.send(new PutObjectCommand({
+      Bucket: settings.bucket,
+      Key: key,
+      Body: createReadStream(filePath),
+      ContentLength: fileStat.size,
+      ContentType: contentType,
+      CacheControl: 'private, max-age=3600',
+    }));
+  } finally {
+    client.destroy();
+  }
+}
+
+/**
+ * Streams an R2 object directly to a local file on disk with a strict byte ceiling.
+ */
+export async function downloadR2ObjectToFile(
+  key: string,
+  destPath: string,
+  maxBytes = 50 * 1024 * 1024,
+): Promise<boolean> {
+  const settings = config();
+  const client = createClient(settings);
+
+  try {
+    const result = await client.send(new GetObjectCommand({
+      Bucket: settings.bucket,
+      Key: key,
+    }));
+    if (!result.Body) return false;
+    if (result.ContentLength && result.ContentLength > maxBytes) {
+      return false;
+    }
+    const readable = result.Body instanceof Readable
+      ? result.Body
+      : Readable.from(result.Body as unknown as AsyncIterable<Uint8Array>);
+    await pipeline(readable, createWriteStream(destPath));
+    return true;
+  } catch {
+    return false;
   } finally {
     client.destroy();
   }

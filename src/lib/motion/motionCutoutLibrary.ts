@@ -1,0 +1,464 @@
+// Pure procedural vector/canvas illustration & paper-cutout renderer for Motion Studio.
+// Zero external asset URLs, zero network dependencies, crisp white sticker borders & drop shadows.
+
+export type IllustrationPresetId =
+  | 'jet-727'
+  | 'control-tower'
+  | 'briefcase'
+  | 'cash-stack'
+  | 'parachute'
+  | 'storm-cloud'
+  | 'wafer-chip'
+  | 'cargo-ship'
+  | 'radar-beacon'
+  | 'pushpin'
+  | 'masking-tape'
+  | 'newspaper-clip';
+
+export const ILLUSTRATION_CATALOG: Array<{
+  id: IllustrationPresetId;
+  name: string;
+  category: 'documentary' | 'geography' | 'scrapbook';
+  defaultColor: string;
+  defaultSecondary: string;
+}> = [
+  { id: 'jet-727', name: 'Tri-Jet 727 Airliner', category: 'documentary', defaultColor: '#dc2626', defaultSecondary: '#f1f5f9' },
+  { id: 'control-tower', name: 'Airport Control Tower', category: 'documentary', defaultColor: '#475569', defaultSecondary: '#94a3b8' },
+  { id: 'briefcase', name: 'Leather Briefcase', category: 'documentary', defaultColor: '#4a3222', defaultSecondary: '#d97706' },
+  { id: 'cash-stack', name: 'Cash Banknote Stack', category: 'documentary', defaultColor: '#3f6212', defaultSecondary: '#d9f99d' },
+  { id: 'parachute', name: 'Parachute Canopy', category: 'documentary', defaultColor: '#ea580c', defaultSecondary: '#fef3c7' },
+  { id: 'storm-cloud', name: 'Paper Storm Cloud', category: 'scrapbook', defaultColor: '#cbd5e1', defaultSecondary: '#94a3b8' },
+  { id: 'wafer-chip', name: 'Silicon Wafer / Chip', category: 'geography', defaultColor: '#0284c7', defaultSecondary: '#38bdf8' },
+  { id: 'cargo-ship', name: 'Container Cargo Vessel', category: 'geography', defaultColor: '#b91c1c', defaultSecondary: '#1e293b' },
+  { id: 'radar-beacon', name: 'Radar Signal Node', category: 'geography', defaultColor: '#ef4444', defaultSecondary: '#fca5a5' },
+  { id: 'pushpin', name: 'Evidence Pushpin', category: 'scrapbook', defaultColor: '#dc2626', defaultSecondary: '#991b1b' },
+  { id: 'masking-tape', name: 'Masking Tape Strip', category: 'scrapbook', defaultColor: '#e7dec8', defaultSecondary: '#d6c9ab' },
+  { id: 'newspaper-clip', name: 'Newspaper Headline Clip', category: 'scrapbook', defaultColor: '#f5f0e6', defaultSecondary: '#1c1917' },
+];
+
+export function drawIllustrationPreset(
+  ctx: CanvasRenderingContext2D,
+  preset: IllustrationPresetId,
+  width: number,
+  height: number,
+  options: {
+    accentColor?: string;
+    secondaryColor?: string;
+    cutoutBorder?: boolean;
+    label?: string;
+    timeMs?: number;
+  } = {},
+): void {
+  const accent = options.accentColor || '#dc2626';
+  const secondary = options.secondaryColor || '#f1f5f9';
+  const cutout = options.cutoutBorder !== false;
+  const cx = width / 2;
+  const cy = height / 2;
+
+  ctx.save();
+
+  const applyStickerOutline = (drawPath: () => void, strokePx = Math.max(4, Math.min(width, height) * 0.055)) => {
+    if (!cutout) return;
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#faf8f5';
+    ctx.lineWidth = strokePx * 2;
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.28)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetX = 3;
+    ctx.shadowOffsetY = 6;
+    drawPath();
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  switch (preset) {
+    case 'jet-727': {
+      const drawHull = () => {
+        ctx.beginPath();
+        // Fuselage pointing right
+        ctx.moveTo(width * 0.08, height * 0.56);
+        ctx.lineTo(width * 0.72, height * 0.44);
+        ctx.quadraticCurveTo(width * 0.94, height * 0.43, width * 0.94, height * 0.52);
+        ctx.quadraticCurveTo(width * 0.92, height * 0.6, width * 0.72, height * 0.6);
+        ctx.lineTo(width * 0.14, height * 0.64);
+        // Tail fin
+        ctx.lineTo(width * 0.05, height * 0.24);
+        ctx.lineTo(width * 0.2, height * 0.24);
+        ctx.lineTo(width * 0.3, height * 0.5);
+        ctx.closePath();
+      };
+      applyStickerOutline(drawHull, 5);
+      // Main body
+      drawHull();
+      ctx.fillStyle = secondary;
+      ctx.fill();
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // Red airline cheatline & tail accent (Northwest Orient documentary look)
+      ctx.beginPath();
+      ctx.moveTo(width * 0.065, height * 0.25);
+      ctx.lineTo(width * 0.195, height * 0.25);
+      ctx.lineTo(width * 0.275, height * 0.49);
+      ctx.lineTo(width * 0.13, height * 0.54);
+      ctx.closePath();
+      ctx.fillStyle = accent;
+      ctx.fill();
+      // Fuselage stripe
+      ctx.beginPath();
+      ctx.moveTo(width * 0.18, height * 0.56);
+      ctx.lineTo(width * 0.87, height * 0.5);
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = Math.max(3, height * 0.055);
+      ctx.stroke();
+      // Cockpit + cabin windows
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.roundRect(width * 0.78, height * 0.46, width * 0.08, height * 0.05, 3);
+      ctx.fill();
+      for (let i = 0; i < 8; i += 1) {
+        ctx.beginPath();
+        ctx.arc(width * (0.34 + i * 0.05), height * (0.51 - i * 0.004), Math.max(2, width * 0.011), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Swept wing
+      ctx.beginPath();
+      ctx.moveTo(width * 0.42, height * 0.56);
+      ctx.lineTo(width * 0.66, height * 0.55);
+      ctx.lineTo(width * 0.46, height * 0.78);
+      ctx.lineTo(width * 0.34, height * 0.76);
+      ctx.closePath();
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fill();
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      break;
+    }
+
+    case 'control-tower': {
+      const drawTower = () => {
+        ctx.beginPath();
+        ctx.moveTo(width * 0.34, height * 0.94);
+        ctx.lineTo(width * 0.38, height * 0.42);
+        ctx.lineTo(width * 0.2, height * 0.36);
+        ctx.lineTo(width * 0.24, height * 0.16);
+        ctx.lineTo(width * 0.76, height * 0.16);
+        ctx.lineTo(width * 0.8, height * 0.36);
+        ctx.lineTo(width * 0.62, height * 0.42);
+        ctx.lineTo(width * 0.66, height * 0.94);
+        ctx.closePath();
+      };
+      applyStickerOutline(drawTower, 5);
+      drawTower();
+      ctx.fillStyle = accent;
+      ctx.fill();
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // Observation deck glass
+      ctx.beginPath();
+      ctx.moveTo(width * 0.26, height * 0.2);
+      ctx.lineTo(width * 0.74, height * 0.2);
+      ctx.lineTo(width * 0.77, height * 0.33);
+      ctx.lineTo(width * 0.23, height * 0.33);
+      ctx.closePath();
+      ctx.fillStyle = '#bae6fd';
+      ctx.fill();
+      // Mullions
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 2;
+      for (const frac of [0.4, 0.5, 0.6]) {
+        ctx.beginPath();
+        ctx.moveTo(width * frac, height * 0.2);
+        ctx.lineTo(width * frac, height * 0.33);
+        ctx.stroke();
+      }
+      // Roof antenna
+      ctx.beginPath();
+      ctx.moveTo(cx, height * 0.16);
+      ctx.lineTo(cx, height * 0.04);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, height * 0.04, 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#ef4444';
+      ctx.fill();
+      break;
+    }
+
+    case 'briefcase': {
+      const drawCase = () => {
+        ctx.beginPath();
+        ctx.roundRect(width * 0.1, height * 0.26, width * 0.8, height * 0.64, 10);
+      };
+      applyStickerOutline(drawCase, 5);
+      // Handle
+      ctx.beginPath();
+      ctx.roundRect(width * 0.37, height * 0.12, width * 0.26, height * 0.18, 6);
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = Math.max(6, width * 0.05);
+      ctx.stroke();
+      drawCase();
+      ctx.fillStyle = accent;
+      ctx.fill();
+      ctx.strokeStyle = '#291a10';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      // Flap line & brass clasps
+      ctx.beginPath();
+      ctx.moveTo(width * 0.1, height * 0.44);
+      ctx.lineTo(width * 0.9, height * 0.44);
+      ctx.strokeStyle = '#291a10';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = secondary;
+      ctx.fillRect(width * 0.26, height * 0.39, width * 0.08, height * 0.11);
+      ctx.fillRect(width * 0.66, height * 0.39, width * 0.08, height * 0.11);
+      break;
+    }
+
+    case 'cash-stack': {
+      const drawBill = () => {
+        ctx.beginPath();
+        ctx.roundRect(width * 0.08, height * 0.22, width * 0.84, height * 0.56, 6);
+      };
+      applyStickerOutline(drawBill, 5);
+      // Stacked lower bills
+      for (let i = 2; i >= 1; i -= 1) {
+        ctx.fillStyle = i === 2 ? '#365314' : '#4d7c0f';
+        ctx.fillRect(width * 0.08, height * (0.22 + i * 0.07), width * 0.84, height * 0.54);
+      }
+      drawBill();
+      ctx.fillStyle = secondary;
+      ctx.fill();
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      // Inner filigree frame
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(width * 0.14, height * 0.29, width * 0.72, height * 0.42);
+      // Currency strap
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(width * 0.42, height * 0.22, width * 0.16, height * 0.56);
+      ctx.fillStyle = accent;
+      ctx.font = `700 ${Math.round(height * 0.22)}px Georgia, serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(options.label || '$20', cx, cy);
+      break;
+    }
+
+    case 'parachute': {
+      const drawChute = () => {
+        ctx.beginPath();
+        ctx.arc(cx, height * 0.46, width * 0.38, Math.PI, 0, false);
+        ctx.closePath();
+      };
+      applyStickerOutline(drawChute, 5);
+      // Canopy segments
+      const segColors = [accent, secondary, accent, secondary, accent];
+      const radius = width * 0.38;
+      for (let i = 0; i < 5; i += 1) {
+        const a0 = Math.PI + (i / 5) * Math.PI;
+        const a1 = Math.PI + ((i + 1) / 5) * Math.PI;
+        ctx.beginPath();
+        ctx.moveTo(cx, height * 0.46);
+        ctx.arc(cx, height * 0.46, radius, a0, a1);
+        ctx.closePath();
+        ctx.fillStyle = segColors[i];
+        ctx.fill();
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      // Suspension lines
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i <= 4; i += 1) {
+        const x0 = cx - radius + (i / 4) * radius * 2;
+        ctx.beginPath();
+        ctx.moveTo(x0, height * 0.46);
+        ctx.lineTo(cx, height * 0.82);
+        ctx.stroke();
+      }
+      // Pack / harness
+      ctx.fillStyle = '#334155';
+      ctx.beginPath();
+      ctx.roundRect(cx - width * 0.08, height * 0.78, width * 0.16, height * 0.16, 4);
+      ctx.fill();
+      break;
+    }
+
+    case 'storm-cloud': {
+      const drawCloud = () => {
+        ctx.beginPath();
+        ctx.moveTo(width * 0.2, height * 0.74);
+        ctx.arc(width * 0.26, height * 0.58, height * 0.2, Math.PI * 0.5, Math.PI * 1.45);
+        ctx.arc(width * 0.46, height * 0.42, height * 0.26, Math.PI * 1.05, Math.PI * 1.9);
+        ctx.arc(width * 0.68, height * 0.52, height * 0.22, Math.PI * 1.2, Math.PI * 0.45);
+        ctx.closePath();
+      };
+      applyStickerOutline(drawCloud, 5);
+      drawCloud();
+      ctx.fillStyle = accent;
+      ctx.fill();
+      ctx.strokeStyle = secondary;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      break;
+    }
+
+    case 'wafer-chip': {
+      const drawChip = () => {
+        ctx.beginPath();
+        ctx.roundRect(width * 0.18, height * 0.18, width * 0.64, height * 0.64, 10);
+      };
+      applyStickerOutline(drawChip, 4);
+      // Pins
+      ctx.strokeStyle = secondary;
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 6; i += 1) {
+        const p = 0.26 + i * 0.095;
+        ctx.beginPath();
+        ctx.moveTo(width * p, height * 0.08);
+        ctx.lineTo(width * p, height * 0.92);
+        ctx.moveTo(width * 0.08, height * p);
+        ctx.lineTo(width * 0.92, height * p);
+        ctx.stroke();
+      }
+      drawChip();
+      ctx.fillStyle = '#0f172a';
+      ctx.fill();
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      // Die grid
+      ctx.fillStyle = accent;
+      ctx.fillRect(width * 0.3, height * 0.3, width * 0.4, height * 0.4);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.font = `700 ${Math.round(height * 0.14)}px monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(options.label || '2nm', cx, cy);
+      break;
+    }
+
+    case 'cargo-ship': {
+      const drawHull = () => {
+        ctx.beginPath();
+        ctx.moveTo(width * 0.08, height * 0.62);
+        ctx.lineTo(width * 0.92, height * 0.62);
+        ctx.lineTo(width * 0.84, height * 0.84);
+        ctx.lineTo(width * 0.16, height * 0.84);
+        ctx.closePath();
+      };
+      applyStickerOutline(drawHull, 4);
+      // Containers
+      const boxColors = ['#dc2626', '#2563eb', '#d97706', '#059669', '#475569'];
+      for (let i = 0; i < 5; i += 1) {
+        ctx.fillStyle = boxColors[i % boxColors.length];
+        ctx.fillRect(width * (0.18 + i * 0.115), height * 0.44, width * 0.105, height * 0.18);
+        ctx.fillStyle = boxColors[(i + 2) % boxColors.length];
+        ctx.fillRect(width * (0.21 + i * 0.115), height * 0.28, width * 0.095, height * 0.15);
+      }
+      // Bridge
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(width * 0.74, height * 0.22, width * 0.1, height * 0.4);
+      drawHull();
+      ctx.fillStyle = secondary;
+      ctx.fill();
+      ctx.fillStyle = accent;
+      ctx.fillRect(width * 0.12, height * 0.72, width * 0.76, height * 0.1);
+      break;
+    }
+
+    case 'radar-beacon': {
+      const t = ((options.timeMs ?? 0) % 1600) / 1600;
+      const maxR = Math.min(width, height) * 0.46;
+      for (let i = 0; i < 3; i += 1) {
+        const ringT = (t + i / 3) % 1;
+        ctx.beginPath();
+        ctx.arc(cx, cy, Math.max(4, ringT * maxR), 0, Math.PI * 2);
+        ctx.strokeStyle = accent;
+        ctx.globalAlpha = 1 - ringT;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(5, maxR * 0.2), 0, Math.PI * 2);
+      ctx.fillStyle = accent;
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      break;
+    }
+
+    case 'pushpin': {
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.min(width, height) * 0.36, 0, Math.PI * 2);
+      ctx.fillStyle = accent;
+      ctx.shadowColor = 'rgba(0,0,0,0.4)';
+      ctx.shadowBlur = 8;
+      ctx.shadowOffsetY = 4;
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.beginPath();
+      ctx.arc(cx - width * 0.08, cy - height * 0.08, Math.min(width, height) * 0.12, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.fill();
+      break;
+    }
+
+    case 'masking-tape': {
+      ctx.fillStyle = accent;
+      ctx.globalAlpha = 0.82;
+      ctx.beginPath();
+      ctx.moveTo(width * 0.04, height * 0.22);
+      ctx.lineTo(width * 0.96, height * 0.18);
+      ctx.lineTo(width * 0.93, height * 0.82);
+      ctx.lineTo(width * 0.02, height * 0.78);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = secondary;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      break;
+    }
+
+    case 'newspaper-clip': {
+      const drawClip = () => {
+        ctx.beginPath();
+        ctx.moveTo(width * 0.03, height * 0.06);
+        ctx.lineTo(width * 0.97, height * 0.04);
+        ctx.lineTo(width * 0.95, height * 0.94);
+        ctx.lineTo(width * 0.04, height * 0.96);
+        ctx.closePath();
+      };
+      applyStickerOutline(drawClip, 4);
+      drawClip();
+      ctx.fillStyle = accent;
+      ctx.fill();
+      ctx.strokeStyle = '#d6d3d1';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = secondary;
+      ctx.fillRect(width * 0.1, height * 0.14, width * 0.8, height * 0.05);
+      ctx.font = `800 ${Math.round(height * 0.22)}px Georgia, serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(options.label || 'SPECIAL EDITION', cx, height * 0.44);
+      ctx.fillStyle = '#78716c';
+      for (let i = 0; i < 3; i += 1) {
+        ctx.fillRect(width * 0.12, height * (0.64 + i * 0.09), width * (0.76 - i * 0.12), height * 0.04);
+      }
+      break;
+    }
+  }
+
+  ctx.restore();
+}

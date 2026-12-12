@@ -1,0 +1,1382 @@
+import { drawIllustrationPreset } from './motionCutoutLibrary';
+import { GEO_POLYGONS, getRegionPolygons, projectLonLatToBox, REGION_BOUNDS } from './motionGeoData';
+import {
+  evaluateMotionProjectAtTime,
+  type EvaluatedLayer,
+  type EvaluatedSceneState,
+} from './motionTimeline';
+import type { MotionLayer, MotionProject, MotionScene } from './motionTypes';
+import type { MotionThreeRenderer } from './motionThreeRenderer';
+
+export interface MotionRenderOptions {
+  threeRenderer?: MotionThreeRenderer | null;
+  imageCache?: Map<string, HTMLImageElement>;
+  videoCache?: Map<string, HTMLVideoElement>;
+  selectedLayerId?: string | null;
+  showSelectionOverlay?: boolean;
+}
+
+let cachedNoisePattern: HTMLCanvasElement | null = null;
+
+function getGrainTile(): HTMLCanvasElement {
+  if (cachedNoisePattern) return cachedNoisePattern;
+  const tile = document.createElement('canvas');
+  tile.width = 160;
+  tile.height = 160;
+  const ctx = tile.getContext('2d');
+  if (ctx) {
+    const img = ctx.createImageData(160, 160);
+    let seed = 1337;
+    for (let i = 0; i < img.data.length; i += 4) {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      const v = (seed >>> 24) & 0xff;
+      img.data[i] = v;
+      img.data[i + 1] = v;
+      img.data[i + 2] = v;
+      img.data[i + 3] = 26;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  cachedNoisePattern = tile;
+  return tile;
+}
+
+function drawSceneBackground(ctx: CanvasRenderingContext2D, scene: MotionScene, width: number, height: number): void {
+  const bg = scene.background;
+  ctx.save();
+  if (bg.kind === 'gradient' || bg.kind === 'editorial-red' || bg.kind === 'dark-atlas' || bg.kind === 'studio-backdrop') {
+    const grad = ctx.createRadialGradient(
+      width * 0.5,
+      height * (bg.kind === 'studio-backdrop' ? 0.32 : 0.42),
+      width * 0.05,
+      width * 0.5,
+      height * 0.5,
+      width * 0.78,
+    );
+    grad.addColorStop(0, bg.color);
+    grad.addColorStop(1, bg.secondaryColor || '#090d16');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+  } else if (bg.kind === 'mesh-gradient') {
+    ctx.fillStyle = bg.secondaryColor || '#090d16';
+    ctx.fillRect(0, 0, width, height);
+    const orb1 = ctx.createRadialGradient(width * 0.22, height * 0.28, 10, width * 0.22, height * 0.28, width * 0.55);
+    orb1.addColorStop(0, bg.color);
+    orb1.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = orb1;
+    ctx.fillRect(0, 0, width, height);
+    const orb2 = ctx.createRadialGradient(width * 0.8, height * 0.72, 10, width * 0.8, height * 0.72, width * 0.52);
+    orb2.addColorStop(0, '#6366f1');
+    orb2.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = orb2;
+    ctx.fillRect(0, 0, width, height);
+    ctx.globalAlpha = 1;
+  } else if (bg.kind === 'blueprint-grid') {
+    const grad = ctx.createLinearGradient(0, 0, width, height);
+    grad.addColorStop(0, bg.color || '#0c2d57');
+    grad.addColorStop(1, bg.secondaryColor || '#071b36');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.14)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= width; x += 48) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, height);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= height; y += 48) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
+      ctx.stroke();
+    }
+  } else if (bg.kind === 'newsroom') {
+    const grad = ctx.createLinearGradient(0, 0, width, height);
+    grad.addColorStop(0, bg.color || '#0b1630');
+    grad.addColorStop(0.55, bg.secondaryColor || '#13274f');
+    grad.addColorStop(1, '#070e1f');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+    ctx.lineWidth = 2;
+    for (let i = -2; i < 10; i += 1) {
+      ctx.beginPath();
+      ctx.moveTo(i * 180, 0);
+      ctx.lineTo(i * 180 + 260, height);
+      ctx.stroke();
+    }
+  } else if (bg.kind === 'chalkboard') {
+    const grad = ctx.createRadialGradient(width * 0.5, height * 0.45, 20, width * 0.5, height * 0.5, width * 0.75);
+    grad.addColorStop(0, bg.color || '#1f332b');
+    grad.addColorStop(1, bg.secondaryColor || '#121f1a');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+  } else if (bg.kind === 'paper') {
+    const grad = ctx.createLinearGradient(0, 0, width, height);
+    grad.addColorStop(0, bg.color);
+    grad.addColorStop(1, bg.secondaryColor || '#d4c9b4');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+    // Subtle aged paper fibers & vignette
+    ctx.strokeStyle = 'rgba(120, 95, 65, 0.08)';
+    ctx.lineWidth = 1;
+    for (let y = 24; y < height; y += 36) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
+      ctx.stroke();
+    }
+  } else {
+    ctx.fillStyle = bg.color;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  if (bg.kind === 'dark-atlas') {
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.07)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= width; x += 80) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, height);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= height; y += 80) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
+      ctx.stroke();
+    }
+  }
+
+  if ((bg.grain ?? 0) > 0) {
+    const pattern = ctx.createPattern(getGrainTile(), 'repeat');
+    if (pattern) {
+      ctx.globalAlpha = Math.min(0.65, bg.grain ?? 0.2);
+      ctx.fillStyle = pattern;
+      ctx.fillRect(0, 0, width, height);
+    }
+  }
+  ctx.restore();
+}
+
+function wrapTextLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+  const paragraphs = text.split('\n');
+  const lines: string[] = [];
+  for (const para of paragraphs) {
+    const words = para.split(/\s+/).filter(Boolean);
+    if (!words.length) {
+      lines.push('');
+      continue;
+    }
+    let current = words[0];
+    for (let i = 1; i < words.length; i += 1) {
+      const test = `${current} ${words[i]}`;
+      if (ctx.measureText(test).width <= maxWidth) {
+        current = test;
+      } else {
+        lines.push(current);
+        current = words[i];
+      }
+    }
+    lines.push(current);
+  }
+  return lines;
+}
+
+function draw2DMapLayer(
+  ctx: CanvasRenderingContext2D,
+  evalLayer: EvaluatedLayer,
+  w: number,
+  h: number,
+): void {
+  const cfg = evalLayer.layer.mapConfig;
+  if (!cfg) return;
+  const bounds = REGION_BOUNDS[cfg.region];
+  const isDark = cfg.style === 'dark-radar' || cfg.style === 'satellite-relief' || cfg.style === 'globe-3d';
+
+  // Ocean backdrop
+  ctx.fillStyle = isDark ? '#081828' : '#cfe2f3';
+  ctx.fillRect(0, 0, w, h);
+
+  if (cfg.showGrid) {
+    ctx.strokeStyle = isDark ? 'rgba(56, 189, 248, 0.12)' : 'rgba(15, 23, 42, 0.08)';
+    ctx.lineWidth = 1;
+    for (let i = 1; i < 10; i += 1) {
+      ctx.beginPath();
+      ctx.moveTo((i / 10) * w, 0);
+      ctx.lineTo((i / 10) * w, h);
+      ctx.stroke();
+    }
+    for (let j = 1; j < 6; j += 1) {
+      ctx.beginPath();
+      ctx.moveTo(0, (j / 6) * h);
+      ctx.lineTo(w, (j / 6) * h);
+      ctx.stroke();
+    }
+  }
+
+  const highlightMap = new Map(cfg.highlightCountries.map(item => [item.code, item]));
+  const polygons = getRegionPolygons(cfg.region);
+
+  for (const poly of polygons) {
+    const hl = highlightMap.get(poly.code);
+    for (const ring of poly.rings) {
+      ctx.beginPath();
+      ring.forEach(([lon, lat], idx) => {
+        const pt = projectLonLatToBox(lon, lat, bounds, w, h);
+        if (idx === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      });
+      ctx.closePath();
+      ctx.fillStyle = hl?.fill ?? (isDark ? '#1e293b' : '#cbd5e1');
+      ctx.fill();
+      ctx.strokeStyle = hl?.stroke ?? (isDark ? '#334155' : '#94a3b8');
+      ctx.lineWidth = hl ? 2.5 : 1.5;
+      ctx.stroke();
+    }
+
+    if (hl?.label) {
+      const c = projectLonLatToBox(poly.centroid[0], poly.centroid[1], bounds, w, h);
+      ctx.font = '800 18px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = isDark ? '#f8fafc' : '#0f172a';
+      ctx.fillText(hl.label, c.x, c.y + 34);
+    }
+
+    // Optional scale comparison overlay (e.g. Maryland outline overlaid on Taiwan)
+    if (hl?.showComparison && GEO_POLYGONS[hl.showComparison]) {
+      const cmp = GEO_POLYGONS[hl.showComparison];
+      ctx.save();
+      ctx.setLineDash([8, 5]);
+      for (const ring of cmp.rings) {
+        ctx.beginPath();
+        ring.forEach(([lon, lat], idx) => {
+          const pt = projectLonLatToBox(lon, lat, bounds, w, h);
+          if (idx === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        });
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.24)';
+        ctx.fill();
+        ctx.strokeStyle = '#ca8a04';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+      const c = projectLonLatToBox(cmp.centroid[0], cmp.centroid[1], bounds, w, h);
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(c.x - 62, c.y - 66, 124, 24);
+      ctx.fillStyle = '#fef08a';
+      ctx.font = '700 12px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('MARYLAND SCALE', c.x, c.y - 54);
+      ctx.restore();
+    }
+  }
+
+  // Animated Routes
+  const prog = evalLayer.pathProgress;
+  for (const route of cfg.routes) {
+    const p0 = projectLonLatToBox(route.fromLon, route.fromLat, bounds, w, h);
+    const p2 = projectLonLatToBox(route.toLon, route.toLat, bounds, w, h);
+    const p1 = {
+      x: (p0.x + p2.x) * 0.5,
+      y: (p0.y + p2.y) * 0.5 - (route.arcHeight ?? 58),
+    };
+    ctx.save();
+    if (route.dashed) ctx.setLineDash([10, 7]);
+    if (route.glow) {
+      ctx.shadowColor = route.color;
+      ctx.shadowBlur = 16;
+    }
+    ctx.strokeStyle = route.color;
+    ctx.lineWidth = route.width ?? 3.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    const steps = 40;
+    const maxStep = Math.max(1, Math.floor(steps * prog));
+    let headX = p0.x;
+    let headY = p0.y;
+    for (let s = 0; s <= maxStep; s += 1) {
+      const t = s / steps;
+      const inv = 1 - t;
+      const x = inv * inv * p0.x + 2 * inv * t * p1.x + t * t * p2.x;
+      const y = inv * inv * p0.y + 2 * inv * t * p1.y + t * t * p2.y;
+      if (s === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+      headX = x;
+      headY = y;
+    }
+    ctx.stroke();
+
+    // Moving glowing head dot
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(headX, headY, 6, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.strokeStyle = route.color;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Location Pins & Pulsing Radar Rings
+  for (const pin of cfg.pins) {
+    const pt = projectLonLatToBox(pin.lon, pin.lat, bounds, w, h);
+    if (pin.pulse) {
+      const t = (evalLayer.localTimeMs % 1600) / 1600;
+      for (let i = 0; i < 2; i += 1) {
+        const rt = (t + i * 0.5) % 1;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 8 + rt * 38, 0, Math.PI * 2);
+        ctx.strokeStyle = pin.color;
+        ctx.globalAlpha = 1 - rt;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, 7, 0, Math.PI * 2);
+    ctx.fillStyle = pin.color;
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // Floating editorial label badge
+    ctx.save();
+    ctx.font = '700 13px "Plus Jakarta Sans", system-ui, sans-serif';
+    const textW = ctx.measureText(pin.label).width;
+    const boxW = textW + 20;
+    const boxH = pin.sublabel ? 36 : 26;
+    const bx = pt.x + 14;
+    const by = pt.y - boxH / 2;
+    ctx.fillStyle = pin.badgeStyle === 'light' ? 'rgba(255,255,255,0.95)' : pin.badgeStyle === 'accent' ? pin.color : 'rgba(15, 23, 42, 0.9)';
+    ctx.beginPath();
+    ctx.roundRect(bx, by, boxW, boxH, 5);
+    ctx.fill();
+    ctx.fillStyle = pin.badgeStyle === 'light' ? '#0f172a' : '#ffffff';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(pin.label, bx + 10, by + 6);
+    if (pin.sublabel) {
+      ctx.font = '600 10px "IBM Plex Mono", monospace';
+      ctx.globalAlpha = 0.82;
+      ctx.fillText(pin.sublabel, bx + 10, by + 21);
+    }
+    ctx.restore();
+  }
+}
+
+function drawChartLayer(
+  ctx: CanvasRenderingContext2D,
+  evalLayer: EvaluatedLayer,
+  w: number,
+  h: number,
+): void {
+  const cfg = evalLayer.layer.chartConfig;
+  if (!cfg) return;
+  const prog = evalLayer.revealProgress;
+
+  // Card background
+  if (evalLayer.layer.backgroundColor && evalLayer.layer.backgroundColor !== 'transparent') {
+    ctx.fillStyle = evalLayer.layer.backgroundColor;
+    ctx.beginPath();
+    ctx.roundRect(0, 0, w, h, evalLayer.layer.borderRadius);
+    ctx.fill();
+  }
+  if (evalLayer.layer.borderWidth > 0) {
+    ctx.strokeStyle = evalLayer.layer.borderColor;
+    ctx.lineWidth = evalLayer.layer.borderWidth;
+    ctx.beginPath();
+    ctx.roundRect(0, 0, w, h, evalLayer.layer.borderRadius);
+    ctx.stroke();
+  }
+
+  const padX = 26;
+  let topY = 24;
+  if (cfg.title) {
+    ctx.fillStyle = evalLayer.color;
+    ctx.font = '700 20px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(cfg.title, padX, topY);
+    topY += 28;
+  }
+  if (cfg.subtitle) {
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.72)';
+    ctx.font = '500 13px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillText(cfg.subtitle, padX, topY);
+    topY += 26;
+  }
+
+  const plotW = w - padX * 2;
+  const plotH = Math.max(40, h - topY - 38);
+  const maxVal = Math.max(1, ...cfg.data.map(d => d.value));
+
+  if (cfg.chartType === 'bar') {
+    const count = Math.max(1, cfg.data.length);
+    const barGap = 18;
+    const barW = Math.max(24, (plotW - barGap * (count - 1)) / count);
+    cfg.data.forEach((d, idx) => {
+      const bx = padX + idx * (barW + barGap);
+      const bh = (d.value / maxVal) * (plotH - 28) * prog;
+      const by = topY + plotH - bh;
+      ctx.fillStyle = d.color;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, barW, Math.max(2, bh), [6, 6, 0, 0]);
+      ctx.fill();
+      if (cfg.showValues) {
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '700 15px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(`${Math.round(d.value * prog)}${cfg.unit ?? ''}`, bx + barW / 2, by - 6);
+      }
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.9)';
+      ctx.font = '600 13px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText(d.label, bx + barW / 2, topY + plotH + 8);
+    });
+  } else if (cfg.chartType === 'line') {
+    const pts = cfg.data.map((d, idx) => ({
+      x: padX + (idx / Math.max(1, cfg.data.length - 1)) * plotW,
+      y: topY + plotH - (d.value / maxVal) * (plotH - 20),
+      datum: d,
+    }));
+    ctx.strokeStyle = cfg.data[0]?.color || '#38bdf8';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    const visiblePts = Math.max(1, Math.ceil(pts.length * prog));
+    for (let i = 0; i < visiblePts; i += 1) {
+      if (i === 0) ctx.moveTo(pts[i].x, pts[i].y);
+      else ctx.lineTo(pts[i].x, pts[i].y);
+    }
+    ctx.stroke();
+    for (let i = 0; i < visiblePts; i += 1) {
+      ctx.beginPath();
+      ctx.arc(pts[i].x, pts[i].y, 5, 0, Math.PI * 2);
+      ctx.fillStyle = pts[i].datum.color;
+      ctx.fill();
+    }
+  } else if (cfg.chartType === 'pie' || cfg.chartType === 'donut') {
+    const total = Math.max(1, cfg.data.reduce((sum, d) => sum + d.value, 0));
+    const r = Math.min(plotW, plotH) * 0.42;
+    const cx = padX + r + 14;
+    const cy = topY + plotH / 2;
+    let startA = -Math.PI / 2;
+    const sweepTotal = Math.PI * 2 * prog;
+    let swept = 0;
+    for (const d of cfg.data) {
+      const slice = (d.value / total) * Math.PI * 2;
+      const drawSlice = Math.min(slice, Math.max(0, sweepTotal - swept));
+      if (drawSlice > 0) {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, r, startA, startA + drawSlice);
+        ctx.closePath();
+        ctx.fillStyle = d.color;
+        ctx.fill();
+      }
+      startA += slice;
+      swept += slice;
+    }
+    if (cfg.chartType === 'donut') {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.56, 0, Math.PI * 2);
+      ctx.fillStyle =
+        evalLayer.layer.backgroundColor && evalLayer.layer.backgroundColor !== 'transparent'
+          ? evalLayer.layer.backgroundColor
+          : '#0f172a';
+      ctx.fill();
+    }
+    // Legend
+    cfg.data.forEach((d, idx) => {
+      const ly = topY + 20 + idx * 28;
+      const lx = cx + r + 28;
+      ctx.fillStyle = d.color;
+      ctx.fillRect(lx, ly, 14, 14);
+      ctx.fillStyle = evalLayer.color;
+      ctx.font = '600 14px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(`${d.label} (${d.value}${cfg.unit ?? ''})`, lx + 22, ly);
+    });
+  } else if (cfg.chartType === 'area') {
+    const pts = cfg.data.map((d, idx) => ({
+      x: padX + (idx / Math.max(1, cfg.data.length - 1)) * plotW,
+      y: topY + plotH - (d.value / maxVal) * plotH * prog,
+      d,
+    }));
+    if (pts.length >= 2) {
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, topY + plotH);
+      pts.forEach(p => ctx.lineTo(p.x, p.y));
+      ctx.lineTo(pts[pts.length - 1].x, topY + plotH);
+      ctx.closePath();
+      const grad = ctx.createLinearGradient(0, topY, 0, topY + plotH);
+      grad.addColorStop(0, cfg.data[0]?.color || '#38bdf8');
+      grad.addColorStop(1, 'rgba(56, 189, 248, 0.04)');
+      ctx.globalAlpha = 0.45;
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      ctx.strokeStyle = cfg.data[0]?.color || '#38bdf8';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      pts.forEach((p, idx) => {
+        if (idx === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      });
+      ctx.stroke();
+      pts.forEach(p => {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = p.d.color;
+        ctx.fill();
+      });
+    }
+  } else {
+    // Progress & comparison horizontal bars
+    const rowH = Math.min(54, plotH / Math.max(1, cfg.data.length));
+    cfg.data.forEach((d, idx) => {
+      const ry = topY + idx * rowH;
+      ctx.fillStyle = evalLayer.color;
+      ctx.font = '600 13px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(d.label, padX, ry);
+      if (cfg.showValues !== false) {
+        ctx.textAlign = 'right';
+        ctx.fillText(`${Math.round(d.value * prog)}${cfg.unit ?? ''}`, padX + plotW, ry);
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.beginPath();
+      ctx.roundRect(padX, ry + 18, plotW, cfg.chartType === 'comparison' ? 16 : 12, 6);
+      ctx.fill();
+      ctx.fillStyle = d.color;
+      ctx.beginPath();
+      ctx.roundRect(
+        padX,
+        ry + 18,
+        Math.max(4, plotW * (d.value / maxVal) * prog),
+        cfg.chartType === 'comparison' ? 16 : 12,
+        6,
+      );
+      ctx.fill();
+    });
+  }
+}
+
+function drawLayerContent(
+  ctx: CanvasRenderingContext2D,
+  evalLayer: EvaluatedLayer,
+  sceneState: EvaluatedSceneState,
+  options: MotionRenderOptions,
+): void {
+  const { layer, width: w, height: h } = evalLayer;
+
+  // Apply mask clip if set
+  if (layer.mask !== 'none' || layer.clipOverflow) {
+    ctx.beginPath();
+    if (layer.mask === 'circle') {
+      ctx.arc(w / 2, h / 2, Math.min(w, h) / 2, 0, Math.PI * 2);
+    } else if (layer.mask === 'rounded') {
+      ctx.roundRect(0, 0, w, h, Math.max(12, layer.borderRadius));
+    } else if (layer.mask === 'wipe-left') {
+      ctx.rect(0, 0, w * evalLayer.revealProgress, h);
+    } else if (layer.mask === 'wipe-up') {
+      const rh = h * evalLayer.revealProgress;
+      ctx.rect(0, h - rh, w, rh);
+    } else {
+      ctx.rect(0, 0, w, h);
+    }
+    ctx.clip();
+  }
+
+  switch (layer.kind) {
+    case 'text': {
+      const cfg = layer.textConfig;
+      if (!cfg) break;
+      if (layer.backgroundColor && layer.backgroundColor !== 'transparent') {
+        ctx.fillStyle = layer.backgroundColor;
+        ctx.beginPath();
+        ctx.roundRect(0, 0, w, h, layer.borderRadius);
+        ctx.fill();
+      }
+      if (layer.borderWidth > 0) {
+        ctx.strokeStyle = layer.borderColor;
+        ctx.lineWidth = layer.borderWidth;
+        ctx.beginPath();
+        ctx.roundRect(0, 0, w, h, layer.borderRadius);
+        ctx.stroke();
+      }
+      const text = evalLayer.displayText ?? cfg.content;
+      if (cfg.revealMode === 'cutout-ransom') {
+        // Scrapbook cutout letter tiles (Reference B style)
+        const chars = text.split('');
+        const tileSize = Math.min(cfg.fontSize * 1.15, (w - 24) / Math.max(1, chars.length));
+        const totalW = chars.length * tileSize;
+        let cx = (w - totalW) / 2 + tileSize / 2;
+        const cy = h / 2;
+        chars.forEach((ch, idx) => {
+          if (ch === ' ') {
+            cx += tileSize * 0.65;
+            return;
+          }
+          ctx.save();
+          ctx.translate(cx, cy);
+          const tilt = ((idx % 5) - 2) * 0.045;
+          ctx.rotate(tilt);
+          const isDarkTile = idx % 3 === 0;
+          ctx.fillStyle = isDarkTile ? '#1c1917' : cfg.highlightColor || '#faf6ed';
+          ctx.shadowColor = 'rgba(0,0,0,0.28)';
+          ctx.shadowBlur = 8;
+          ctx.shadowOffsetY = 3;
+          ctx.fillRect(-tileSize * 0.45, -tileSize * 0.56, tileSize * 0.9, tileSize * 1.12);
+          ctx.shadowColor = 'transparent';
+          ctx.fillStyle = isDarkTile ? '#faf6ed' : evalLayer.color;
+          ctx.font = `900 ${Math.round(tileSize * 0.78)}px ${cfg.fontFamily}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(ch, 0, 2);
+          ctx.restore();
+          cx += tileSize;
+        });
+      } else {
+        ctx.font = `${cfg.fontWeight} ${cfg.fontSize}px ${cfg.fontFamily}`;
+        ctx.textAlign = cfg.align;
+        ctx.textBaseline = 'middle';
+        const lines = wrapTextLines(ctx, text, Math.max(60, w - 32));
+        const linePx = cfg.fontSize * cfg.lineHeight;
+        const startY = h / 2 - ((lines.length - 1) * linePx) / 2;
+        const tx = cfg.align === 'left' ? 18 : cfg.align === 'right' ? w - 18 : w / 2;
+
+        lines.forEach((line, idx) => {
+          const ly = startY + idx * linePx;
+          if (cfg.highlightColor && line.trim()) {
+            const tw = ctx.measureText(line).width;
+            const pad = cfg.highlightPadding ?? 10;
+            const hx = cfg.align === 'left' ? tx - pad / 2 : cfg.align === 'right' ? tx - tw - pad / 2 : tx - tw / 2 - pad;
+            ctx.fillStyle = cfg.highlightColor;
+            ctx.fillRect(hx, ly - cfg.fontSize * 0.58, tw + pad * 2, cfg.fontSize * 1.18);
+          }
+          if (cfg.strokeColor && (cfg.strokeWidth ?? 0) > 0) {
+            ctx.strokeStyle = cfg.strokeColor;
+            ctx.lineWidth = cfg.strokeWidth ?? 2;
+            ctx.strokeText(line, tx, ly);
+          }
+          ctx.fillStyle = evalLayer.color;
+          ctx.fillText(line, tx, ly);
+        });
+      }
+      break;
+    }
+
+    case 'shape': {
+      const cfg = layer.shapeConfig;
+      const st = cfg?.shapeType ?? 'rect';
+      ctx.fillStyle = layer.backgroundColor !== 'transparent' ? layer.backgroundColor : evalLayer.color;
+      ctx.strokeStyle = layer.borderColor !== 'transparent' ? layer.borderColor : evalLayer.color;
+      ctx.lineWidth = Math.max(2, layer.borderWidth);
+
+      if (st === 'torn-banner') {
+        ctx.beginPath();
+        ctx.moveTo(0, 4);
+        for (let x = 0; x <= w; x += 18) {
+          ctx.lineTo(x, (x / 18) % 2 === 0 ? 0 : 4);
+        }
+        ctx.lineTo(w - 6, h / 2);
+        ctx.lineTo(w, h - 2);
+        for (let x = w; x >= 0; x -= 18) {
+          ctx.lineTo(x, (x / 18) % 2 === 0 ? h : h - 4);
+        }
+        ctx.lineTo(6, h / 2);
+        ctx.closePath();
+        ctx.fill();
+      } else if (st === 'circle' || st === 'dashed-circle' || st === 'hand-circle') {
+        ctx.beginPath();
+        if (st === 'dashed-circle') ctx.setLineDash([12, 8]);
+        ctx.ellipse(w / 2, h / 2, w / 2 - 6, h / 2 - 6, 0, 0, Math.PI * 2);
+        if (layer.backgroundColor && layer.backgroundColor !== 'transparent') ctx.fill();
+        ctx.stroke();
+      } else if (st === 'line' || st === 'arrow' || st === 'divider') {
+        ctx.beginPath();
+        ctx.moveTo(0, h / 2);
+        const endX = w * evalLayer.revealProgress;
+        ctx.lineTo(endX, h / 2);
+        ctx.lineWidth = st === 'divider' ? Math.max(3, h) : Math.max(2, layer.borderWidth);
+        ctx.strokeStyle = layer.backgroundColor !== 'transparent' ? layer.backgroundColor : evalLayer.color;
+        ctx.stroke();
+        if (st === 'arrow' && endX > 16) {
+          ctx.fillStyle = ctx.strokeStyle;
+          ctx.beginPath();
+          ctx.moveTo(endX, h / 2);
+          ctx.lineTo(endX - 14, h / 2 - 8);
+          ctx.lineTo(endX - 14, h / 2 + 8);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else if (st === 'triangle') {
+        ctx.beginPath();
+        ctx.moveTo(w / 2, 4);
+        ctx.lineTo(w - 4, h - 4);
+        ctx.lineTo(4, h - 4);
+        ctx.closePath();
+        ctx.fill();
+        if (layer.borderWidth > 0) ctx.stroke();
+      } else if (st === 'star') {
+        const cx = w / 2;
+        const cy = h / 2;
+        const outerR = Math.min(w, h) * 0.48;
+        const innerR = outerR * 0.45;
+        ctx.beginPath();
+        for (let i = 0; i < 10; i += 1) {
+          const r = i % 2 === 0 ? outerR : innerR;
+          const a = -Math.PI / 2 + (i * Math.PI) / 5;
+          const px = cx + Math.cos(a) * r;
+          const py = cy + Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        if (layer.borderWidth > 0) ctx.stroke();
+      } else if (st === 'lower-third') {
+        ctx.beginPath();
+        ctx.roundRect(0, 0, w, h, layer.borderRadius || 8);
+        ctx.fill();
+        ctx.fillStyle = cfg?.accentColor || '#ef4444';
+        ctx.fillRect(0, 0, 8, h);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '800 22px "Plus Jakarta Sans", system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(cfg?.label || layer.name, 22, h * 0.38);
+        if (cfg?.sublabel) {
+          ctx.fillStyle = '#cbd5e1';
+          ctx.font = '600 13px "IBM Plex Mono", monospace';
+          ctx.fillText(cfg.sublabel, 22, h * 0.72);
+        }
+      } else if (st === 'callout-box') {
+        ctx.beginPath();
+        ctx.roundRect(0, 0, w, h, layer.borderRadius || 10);
+        ctx.fill();
+        if (layer.borderWidth > 0) ctx.stroke();
+        ctx.fillStyle = cfg?.accentColor || '#38bdf8';
+        ctx.fillRect(0, 0, 6, h);
+        if (cfg?.label) {
+          ctx.fillStyle = evalLayer.color || '#f8fafc';
+          ctx.font = '600 18px "Plus Jakarta Sans", system-ui, sans-serif';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(cfg.label, 22, h / 2);
+        }
+      } else if (st === 'badge') {
+        ctx.beginPath();
+        ctx.roundRect(0, 0, w, h, layer.borderRadius || 8);
+        ctx.fill();
+        if (layer.borderWidth > 0) ctx.stroke();
+        if (cfg?.label) {
+          ctx.fillStyle = evalLayer.color || '#ffffff';
+          ctx.font = '800 16px "IBM Plex Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(cfg.label, w / 2, h / 2);
+        }
+      } else if (st === 'progress-bar') {
+        ctx.beginPath();
+        ctx.roundRect(0, 0, w, h, h / 2);
+        ctx.fill();
+        if (layer.borderWidth > 0) ctx.stroke();
+        const fillFrac = Math.max(0.03, Math.min(1, (cfg?.progressValue ?? 1) * evalLayer.revealProgress));
+        ctx.fillStyle = cfg?.accentColor || evalLayer.color || '#38bdf8';
+        ctx.beginPath();
+        ctx.roundRect(4, 4, Math.max(12, (w - 8) * fillFrac), Math.max(6, h - 8), (h - 8) / 2);
+        ctx.fill();
+        if (cfg?.label) {
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '700 12px "IBM Plex Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`${cfg.label} · ${Math.round(fillFrac * 100)}%`, w / 2, h / 2);
+        }
+      } else {
+        ctx.beginPath();
+        ctx.roundRect(0, 0, w, h, st === 'pill' ? h / 2 : layer.borderRadius);
+        ctx.fill();
+        if (layer.borderWidth > 0) ctx.stroke();
+      }
+      break;
+    }
+
+    case 'map-2d': {
+      draw2DMapLayer(ctx, evalLayer, w, h);
+      break;
+    }
+
+    case 'map-3d':
+    case 'object-3d': {
+      const webglCanvas = options.threeRenderer?.isAvailable()
+        ? options.threeRenderer.renderLayerToCanvas(evalLayer, sceneState.camera, w, h)
+        : null;
+      if (webglCanvas) {
+        ctx.drawImage(webglCanvas, 0, 0, w, h);
+      } else if (layer.kind === 'map-3d') {
+        // Graceful 2D vector fallback when WebGL is unavailable
+        draw2DMapLayer(ctx, evalLayer, w, h);
+      } else {
+        drawIllustrationPreset(ctx, 'wafer-chip', w, h, {
+          accentColor: evalLayer.color,
+          timeMs: evalLayer.localTimeMs,
+        });
+      }
+      break;
+    }
+
+    case 'path': {
+      const cfg = layer.pathConfig;
+      if (!cfg || cfg.points.length < 2) break;
+      const prog = evalLayer.pathProgress;
+      // Compute total length and draw up to prog
+      let totalLen = 0;
+      const segs: number[] = [];
+      for (let i = 0; i < cfg.points.length - 1; i += 1) {
+        const len = Math.hypot(cfg.points[i + 1].x - cfg.points[i].x, cfg.points[i + 1].y - cfg.points[i].y);
+        segs.push(len);
+        totalLen += len;
+      }
+      const targetLen = totalLen * prog;
+      ctx.save();
+      ctx.strokeStyle = cfg.strokeColor;
+      ctx.lineWidth = cfg.strokeWidth;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      if (cfg.dashed) ctx.setLineDash([12, 9]);
+      if (cfg.glow) {
+        ctx.shadowColor = cfg.strokeColor;
+        ctx.shadowBlur = 14;
+      }
+      ctx.beginPath();
+      ctx.moveTo(cfg.points[0].x, cfg.points[0].y);
+      let traversed = 0;
+      let endX = cfg.points[0].x;
+      let endY = cfg.points[0].y;
+      let prevX = endX;
+      let prevY = endY;
+      for (let i = 0; i < segs.length; i += 1) {
+        const p0 = cfg.points[i];
+        const p1 = cfg.points[i + 1];
+        if (traversed + segs[i] <= targetLen) {
+          ctx.lineTo(p1.x, p1.y);
+          prevX = p0.x;
+          prevY = p0.y;
+          endX = p1.x;
+          endY = p1.y;
+          traversed += segs[i];
+        } else {
+          const remain = Math.max(0, targetLen - traversed);
+          const t = segs[i] > 0 ? remain / segs[i] : 0;
+          prevX = p0.x;
+          prevY = p0.y;
+          endX = p0.x + (p1.x - p0.x) * t;
+          endY = p0.y + (p1.y - p0.y) * t;
+          ctx.lineTo(endX, endY);
+          break;
+        }
+      }
+      ctx.stroke();
+
+      if (cfg.arrowHead && prog > 0.05) {
+        const angle = Math.atan2(endY - prevY, endX - prevX);
+        ctx.setLineDash([]);
+        ctx.fillStyle = cfg.strokeColor;
+        ctx.beginPath();
+        ctx.moveTo(endX, endY);
+        ctx.lineTo(endX - 14 * Math.cos(angle - 0.45), endY - 14 * Math.sin(angle - 0.45));
+        ctx.lineTo(endX - 14 * Math.cos(angle + 0.45), endY - 14 * Math.sin(angle + 0.45));
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+      break;
+    }
+
+    case 'chart': {
+      drawChartLayer(ctx, evalLayer, w, h);
+      break;
+    }
+
+    case 'counter': {
+      const cfg = layer.counterConfig;
+      if (!cfg) break;
+      if (layer.backgroundColor && layer.backgroundColor !== 'transparent') {
+        ctx.fillStyle = layer.backgroundColor;
+        ctx.beginPath();
+        ctx.roundRect(0, 0, w, h, layer.borderRadius);
+        ctx.fill();
+      }
+      if (layer.borderWidth > 0) {
+        ctx.strokeStyle = layer.borderColor;
+        ctx.lineWidth = layer.borderWidth;
+        ctx.beginPath();
+        ctx.roundRect(0, 0, w, h, layer.borderRadius);
+        ctx.stroke();
+      }
+      if (cfg.dashedRing) {
+        ctx.save();
+        ctx.translate(w / 2, h / 2);
+        ctx.rotate((evalLayer.localTimeMs / 1000) * 0.25);
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.min(w, h) * 0.44, 0, Math.PI * 2);
+        ctx.strokeStyle = cfg.ringColor || '#f97316';
+        ctx.lineWidth = 4;
+        ctx.setLineDash([16, 10]);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillStyle = evalLayer.color;
+      ctx.font = `900 ${cfg.fontSize}px ${cfg.fontFamily || 'Plus Jakarta Sans, system-ui, sans-serif'}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(evalLayer.counterText ?? String(cfg.to), w / 2, cfg.subtitle ? h * 0.43 : h * 0.5);
+      if (cfg.subtitle) {
+        ctx.font = '700 15px "IBM Plex Mono", monospace';
+        ctx.globalAlpha = 0.88;
+        ctx.fillText(cfg.subtitle, w / 2, h * 0.68);
+      }
+      break;
+    }
+
+    case 'illustration':
+    case 'icon': {
+      const cfg = layer.illustrationConfig ?? { preset: 'wafer-chip', cutoutBorder: true };
+      drawIllustrationPreset(ctx, cfg.preset, w, h, {
+        accentColor: cfg.accentColor || evalLayer.color,
+        secondaryColor: cfg.secondaryColor,
+        cutoutBorder: cfg.cutoutBorder,
+        label: cfg.label,
+        timeMs: evalLayer.localTimeMs,
+      });
+      break;
+    }
+
+    case 'particles': {
+      const cfg = layer.particlesConfig;
+      const items = evalLayer.particles ?? [];
+      if (!cfg) break;
+      for (const p of items) {
+        ctx.save();
+        ctx.globalAlpha = p.opacity;
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.rotation * Math.PI) / 180);
+        if (cfg.style === 'rain') {
+          ctx.strokeStyle = cfg.color;
+          ctx.lineWidth = 1.6 * p.size;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(0, 26 * p.size);
+          ctx.stroke();
+        } else if (cfg.style === 'cash-bills') {
+          const bw = 38 * p.size;
+          const bh = 18 * p.size;
+          ctx.fillStyle = cfg.secondaryColor || '#d9f99d';
+          ctx.strokeStyle = cfg.color;
+          ctx.lineWidth = 2;
+          ctx.fillRect(-bw / 2, -bh / 2, bw, bh);
+          ctx.strokeRect(-bw / 2, -bh / 2, bw, bh);
+        } else {
+          ctx.beginPath();
+          ctx.arc(0, 0, 4 * p.size, 0, Math.PI * 2);
+          ctx.fillStyle = cfg.color;
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      break;
+    }
+
+    case 'evidence-card': {
+      const cfg = layer.evidenceConfig;
+      if (!cfg) break;
+      // Polaroid frame
+      ctx.fillStyle = '#faf8f2';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#d6d3d1';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(0, 0, w, h);
+
+      // Inner photo box
+      const inset = 18;
+      const photoH = h * 0.64;
+      ctx.fillStyle = '#e7e0d2';
+      ctx.fillRect(inset, inset + 8, w - inset * 2, photoH);
+      if (cfg.illustrationPreset) {
+        ctx.save();
+        ctx.translate(inset + 14, inset + 18);
+        drawIllustrationPreset(ctx, cfg.illustrationPreset, w - inset * 2 - 28, photoH - 20, {
+          cutoutBorder: true,
+          timeMs: evalLayer.localTimeMs,
+        });
+        ctx.restore();
+      }
+
+      // Optional hand-drawn red circle emphasis
+      if (cfg.showRedCircle) {
+        ctx.save();
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.ellipse(w / 2, inset + 8 + photoH / 2, w * 0.36, photoH * 0.38, -0.1, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Caption text
+      ctx.fillStyle = '#1c1917';
+      ctx.font = '800 15px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(cfg.title, inset, inset + photoH + 22);
+      ctx.fillStyle = '#57534e';
+      ctx.font = '500 13px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillText(cfg.subtitle, inset, inset + photoH + 45);
+
+      // Masking tape strip on corner
+      ctx.save();
+      ctx.translate(w * 0.78, 12);
+      ctx.rotate(((cfg.tapeAngle ?? 14) * Math.PI) / 180);
+      ctx.fillStyle = 'rgba(232, 222, 198, 0.85)';
+      ctx.fillRect(-38, -11, 76, 22);
+      ctx.restore();
+
+      // Red pushpin at top center
+      ctx.beginPath();
+      ctx.arc(w / 2, 16, 10, 0, Math.PI * 2);
+      ctx.fillStyle = cfg.pinColor || '#dc2626';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(w / 2 - 3, 13, 3, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.fill();
+      break;
+    }
+
+    case 'stamp': {
+      const cfg = layer.stampConfig;
+      if (!cfg) break;
+      ctx.strokeStyle = cfg.inkColor;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.roundRect(4, 4, w - 8, h - 8, 8);
+      ctx.stroke();
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(12, 12, w - 24, h - 24, 4);
+      ctx.stroke();
+      ctx.fillStyle = cfg.inkColor;
+      ctx.font = `900 ${Math.round(h * 0.48)}px "IBM Plex Mono", monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(cfg.text, w / 2, cfg.subtext ? h * 0.42 : h * 0.5);
+      if (cfg.subtext) {
+        ctx.font = '700 13px "IBM Plex Mono", monospace';
+        ctx.fillText(cfg.subtext, w / 2, h * 0.77);
+      }
+      break;
+    }
+
+    case 'image':
+    case 'svg': {
+      const src = layer.mediaConfig?.src;
+      const img = src ? options.imageCache?.get(src) : undefined;
+      if (img && img.complete && img.naturalWidth > 0) {
+        if (layer.mediaConfig?.cutoutBorder) {
+          ctx.fillStyle = '#faf8f5';
+          ctx.fillRect(-8, -8, w + 16, h + 16);
+        }
+        const fit = layer.mediaConfig?.fit ?? 'cover';
+        const imgAspect = img.naturalWidth / Math.max(1, img.naturalHeight);
+        const boxAspect = w / Math.max(1, h);
+        if (fit === 'contain') {
+          const drawW = imgAspect > boxAspect ? w : h * imgAspect;
+          const drawH = imgAspect > boxAspect ? w / imgAspect : h;
+          ctx.drawImage(img, (w - drawW) / 2, (h - drawH) / 2, drawW, drawH);
+        } else {
+          const sx = imgAspect > boxAspect ? (img.naturalWidth - img.naturalHeight * boxAspect) / 2 : 0;
+          const sy = imgAspect > boxAspect ? 0 : (img.naturalHeight - img.naturalWidth / boxAspect) / 2;
+          const sw = img.naturalWidth - sx * 2;
+          const sh = img.naturalHeight - sy * 2;
+          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+        }
+      } else {
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(2, 2, w - 4, h - 4);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '600 14px "Plus Jakarta Sans", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(layer.name, w / 2, h / 2);
+      }
+      break;
+    }
+
+    case 'video': {
+      const src = layer.mediaConfig?.src;
+      const video = src ? options.videoCache?.get(src) : undefined;
+      if (video && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+        const fit = layer.mediaConfig?.fit ?? 'cover';
+        const vidAspect = video.videoWidth / Math.max(1, video.videoHeight);
+        const boxAspect = w / Math.max(1, h);
+        if (fit === 'contain') {
+          const drawW = vidAspect > boxAspect ? w : h * vidAspect;
+          const drawH = vidAspect > boxAspect ? w / vidAspect : h;
+          ctx.fillStyle = '#020617';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(video, (w - drawW) / 2, (h - drawH) / 2, drawW, drawH);
+        } else {
+          const sx = vidAspect > boxAspect ? (video.videoWidth - video.videoHeight * boxAspect) / 2 : 0;
+          const sy = vidAspect > boxAspect ? 0 : (video.videoHeight - video.videoWidth / boxAspect) / 2;
+          const sw = video.videoWidth - sx * 2;
+          const sh = video.videoHeight - sy * 2;
+          ctx.drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
+        }
+      } else {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(2, 2, w - 4, h - 4);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '700 15px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(src ? `VIDEO CLIP · ${layer.name}` : 'UPLOAD VIDEO CLIP IN INSPECTOR', w / 2, h / 2);
+      }
+      break;
+    }
+
+    default:
+      break;
+  }
+}
+
+function drawScenePostEffects(
+  ctx: CanvasRenderingContext2D,
+  scene: MotionScene,
+  width: number,
+  height: number,
+): void {
+  const fx = scene.effects;
+  if (!fx) return;
+  ctx.save();
+  if (fx.colorGrade && fx.colorGrade !== 'none') {
+    if (fx.colorGrade === 'cinematic') {
+      ctx.globalCompositeOperation = 'soft-light';
+      const grad = ctx.createLinearGradient(0, 0, width, height);
+      grad.addColorStop(0, 'rgba(14, 116, 144, 0.28)');
+      grad.addColorStop(1, 'rgba(234, 88, 12, 0.24)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+    } else if (fx.colorGrade === 'archival') {
+      ctx.globalCompositeOperation = 'color';
+      ctx.fillStyle = 'rgba(180, 140, 88, 0.34)';
+      ctx.fillRect(0, 0, width, height);
+    } else if (fx.colorGrade === 'noir') {
+      ctx.globalCompositeOperation = 'saturation';
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, width, height);
+    } else if (fx.colorGrade === 'vibrant') {
+      ctx.globalCompositeOperation = 'overlay';
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+      ctx.fillRect(0, 0, width, height);
+    } else if (fx.colorGrade === 'editorial') {
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = 'rgba(248, 244, 236, 0.14)';
+      ctx.fillRect(0, 0, width, height);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  if ((fx.vignette ?? 0) > 0.02) {
+    const vig = ctx.createRadialGradient(
+      width / 2,
+      height / 2,
+      Math.min(width, height) * 0.28,
+      width / 2,
+      height / 2,
+      Math.max(width, height) * 0.72,
+    );
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, `rgba(2, 6, 23, ${Math.min(0.85, fx.vignette ?? 0.45)})`);
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, width, height);
+  }
+  if (fx.letterbox) {
+    const barH = Math.round(height * 0.09);
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, width, barH);
+    ctx.fillRect(0, height - barH, width, barH);
+  }
+  ctx.restore();
+}
+
+function renderEvaluatedScene(
+  ctx: CanvasRenderingContext2D,
+  sceneState: EvaluatedSceneState,
+  width: number,
+  height: number,
+  options: MotionRenderOptions,
+): void {
+  drawSceneBackground(ctx, sceneState.scene, width, height);
+
+  ctx.save();
+  // Apply 2D scene camera transform (pan, zoom, rotation)
+  const cam = sceneState.camera;
+  ctx.translate(width / 2 - cam.x, height / 2 - cam.y);
+  ctx.scale(cam.zoom, cam.zoom);
+  ctx.rotate((cam.rotation * Math.PI) / 180);
+  ctx.translate(-width / 2, -height / 2);
+
+  for (const evalLayer of sceneState.layers) {
+    if (!evalLayer.visible || evalLayer.opacity <= 0.001) continue;
+    const { layer } = evalLayer;
+    ctx.save();
+    ctx.globalAlpha = evalLayer.opacity;
+    if (layer.blendMode && layer.blendMode !== 'source-over') {
+      ctx.globalCompositeOperation = layer.blendMode;
+    }
+    if (evalLayer.blur > 0.2) {
+      ctx.filter = `blur(${evalLayer.blur.toFixed(1)}px)`;
+    }
+    if (layer.shadow.enabled) {
+      ctx.shadowColor = layer.shadow.color;
+      ctx.shadowBlur = layer.shadow.blur;
+      ctx.shadowOffsetX = layer.shadow.offsetX;
+      ctx.shadowOffsetY = layer.shadow.offsetY;
+    }
+
+    if (layer.kind === 'path') {
+      // Path layers use absolute composition coordinates directly
+      drawLayerContent(ctx, evalLayer, sceneState, options);
+    } else {
+      ctx.translate(evalLayer.x, evalLayer.y);
+      ctx.rotate((evalLayer.rotation * Math.PI) / 180);
+      ctx.scale(evalLayer.scaleX, evalLayer.scaleY);
+      ctx.translate(-evalLayer.width * layer.anchorX, -evalLayer.height * layer.anchorY);
+      drawLayerContent(ctx, evalLayer, sceneState, options);
+
+      // Selection highlight ONLY in interactive editor preview — NEVER during video export
+      if (options.showSelectionOverlay && options.selectedLayerId === layer.id) {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.filter = 'none';
+        ctx.shadowColor = 'transparent';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.strokeRect(-2, -2, evalLayer.width + 4, evalLayer.height + 4);
+        ctx.setLineDash([]);
+      }
+    }
+    ctx.restore();
+  }
+
+  ctx.restore();
+  drawScenePostEffects(ctx, sceneState.scene, width, height);
+}
+
+let scratchCanvasA: HTMLCanvasElement | null = null;
+let scratchCanvasB: HTMLCanvasElement | null = null;
+
+function ensureScratchCanvas(existing: HTMLCanvasElement | null, w: number, h: number): HTMLCanvasElement {
+  const canvas = existing ?? document.createElement('canvas');
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+  return canvas;
+}
+
+/**
+ * Deterministic top-level renderAt(time) canvas compositor.
+ * Renders the exact frame at `timeMs` at exact `project.width x project.height`.
+ */
+export function renderMotionFrameToCanvas(
+  ctx: CanvasRenderingContext2D,
+  project: MotionProject,
+  timeMs: number,
+  options: MotionRenderOptions = {},
+): void {
+  const { width, height } = project;
+  const frame = evaluateMotionProjectAtTime(project, timeMs);
+
+  ctx.clearRect(0, 0, width, height);
+
+  if (!frame.outgoingScene || frame.transitionType === 'none' || frame.transitionProgress >= 0.999) {
+    renderEvaluatedScene(ctx, frame.activeScene, width, height, options);
+    return;
+  }
+
+  // Composite outgoing -> incoming transition deterministically
+  scratchCanvasA = ensureScratchCanvas(scratchCanvasA, width, height);
+  scratchCanvasB = ensureScratchCanvas(scratchCanvasB, width, height);
+  const ctxA = scratchCanvasA.getContext('2d');
+  const ctxB = scratchCanvasB.getContext('2d');
+  if (!ctxA || !ctxB) {
+    renderEvaluatedScene(ctx, frame.activeScene, width, height, options);
+    return;
+  }
+
+  renderEvaluatedScene(ctxA, frame.outgoingScene, width, height, { ...options, showSelectionOverlay: false });
+  renderEvaluatedScene(ctxB, frame.activeScene, width, height, options);
+
+  const p = frame.transitionProgress;
+  ctx.drawImage(scratchCanvasA, 0, 0);
+
+  ctx.save();
+  if (frame.transitionType === 'fade') {
+    ctx.globalAlpha = p;
+    ctx.drawImage(scratchCanvasB, 0, 0);
+  } else if (frame.transitionType === 'wipe-left') {
+    ctx.beginPath();
+    ctx.rect(width * (1 - p), 0, width * p, height);
+    ctx.clip();
+    ctx.drawImage(scratchCanvasB, 0, 0);
+  } else if (frame.transitionType === 'slide-up') {
+    ctx.drawImage(scratchCanvasB, 0, height * (1 - p));
+  } else if (frame.transitionType === 'zoom-cut') {
+    const s = 0.85 + p * 0.15;
+    ctx.globalAlpha = p;
+    ctx.translate(width / 2, height / 2);
+    ctx.scale(s, s);
+    ctx.translate(-width / 2, -height / 2);
+    ctx.drawImage(scratchCanvasB, 0, 0);
+  } else if (frame.transitionType === 'page-turn') {
+    // Paper-peel horizontal slide with subtle edge shadow
+    const edgeX = width * (1 - p);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(edgeX, 0, width - edgeX, height);
+    ctx.clip();
+    ctx.drawImage(scratchCanvasB, 0, 0);
+    ctx.restore();
+    const grad = ctx.createLinearGradient(edgeX - 24, 0, edgeX + 12, 0);
+    grad.addColorStop(0, 'rgba(15, 23, 42, 0)');
+    grad.addColorStop(0.7, 'rgba(15, 23, 42, 0.35)');
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0.25)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(edgeX - 24, 0, 36, height);
+  }
+  ctx.restore();
+}

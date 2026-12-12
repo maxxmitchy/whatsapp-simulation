@@ -69,6 +69,30 @@ service cloud.firestore {
         allow create, update, delete: if false;
       }
 
+      match /motionProjects/{projectId} {
+        allow read, delete: if signedInAs(userId);
+        allow create, update: if signedInAs(userId)
+          && request.resource.data.ownerUid == userId
+          && request.resource.data.projectType == 'motion'
+          && request.resource.data.schemaVersion == 1
+          && request.resource.data.payloadJson is string
+          && request.resource.data.payloadJson.size() <= 700000
+          && request.resource.data.keys().hasOnly([
+            'ownerUid', 'title', 'schemaVersion', 'projectType', 'payloadJson', 'updatedAt'
+          ]);
+      }
+
+      match /exports/{exportId} {
+        allow read: if signedInAs(userId);
+        // Export records and R2 object cleanup are server-managed to preserve integrity.
+        allow create, update, delete: if false;
+      }
+
+      match /exportJobs/{jobId} {
+        allow read: if signedInAs(userId);
+        allow create, update, delete: if false;
+      }
+
       match /usage/{periodId} {
         allow read: if signedInAs(userId);
         allow write: if false;
