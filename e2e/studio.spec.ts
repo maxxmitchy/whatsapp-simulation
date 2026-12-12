@@ -2529,14 +2529,14 @@ test('edits open Chrome tabs and keeps their overview cards in sync', async ({ p
   const firstTabTitle = page.getByRole('textbox', { name: 'Tab title 1' });
   await expect(firstTabTitle).toHaveValue('New Tab');
   await firstTabTitle.fill('Research notes');
-  await expect(overview.getByRole('button', { name: /Research notes/ })).toBeVisible();
+  await expect(overview.locator('.chrome-tab-overview-open').filter({ hasText: 'Research notes' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Add tab', exact: true }).click();
   await expect(overview.getByText('2 tabs', { exact: true })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Tab title 2' })).toHaveValue('New Tab');
 
   await page.getByRole('textbox', { name: 'Tab title 2' }).fill('Reference page');
-  await expect(overview.getByRole('button', { name: /Reference page/ })).toBeVisible();
+  await expect(overview.locator('.chrome-tab-overview-open').filter({ hasText: 'Reference page' })).toBeVisible();
   await expect.poll(() => page.evaluate(() => {
     const projects = JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') || '[]');
     const project = projects[0];
