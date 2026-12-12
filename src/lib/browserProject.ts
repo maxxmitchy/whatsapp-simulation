@@ -504,7 +504,7 @@ export function getLiveAutocompleteSuggestions(
     const matchedTokens = queryTokens.reduce((total, token) => total + (suggestionTokens.has(token) || normalizedSuggestion.includes(token) ? 1 : 0), 0);
     const score = matchedTokens * 5
       + (normalizedSuggestion.startsWith(normalizedQuery) ? 12 : 0)
-      + (normalizedizedIncludes(normalizedSuggestion, normalizedQuery) ? 7 : 0);
+      + (normalizedSuggestion.includes(normalizedQuery) ? 7 : 0);
     return { suggestion, index, score };
   });
 
@@ -517,10 +517,6 @@ export function getLiveAutocompleteSuggestions(
 
   ranked.sort((left, right) => right.score - left.score || left.index - right.index);
   return ranked.slice(0, Math.min(visibleCount, ranked.length)).map(item => item.suggestion);
-}
-
-function normalizedizedIncludes(value: string, query: string): boolean {
-  return value.includes(query);
 }
 
 /**
