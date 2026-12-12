@@ -5022,3 +5022,11 @@
 @media(max-width:390px){
  .chrome-tab-overview-heading{padding-left:14px;padding-right:14px}
 }
+
+
+.chrome-tab-overview-new:has(.chrome-tab-overview-new-label){width:auto;min-width:58px;padding:0 14px;display:flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}
+.chrome-tab-overview-new-label{font-size:11px;font-weight:600}
+.chrome-tab-overview-card-url{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;opacity:.68}
+.chrome-tab-overview-tabs.list .chrome-tab-overview-card-url{max-width:34vw}
+.chrome-tab-overview-card-title{color:inherit}
+.chrome-tab-overview-card-title b{color:inherit}
