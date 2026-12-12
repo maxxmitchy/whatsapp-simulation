@@ -21,7 +21,7 @@ jobs:
   remediate:
     name: Apply compatible security fixes and verify
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - name: Checkout main
         uses: actions/checkout@v6
@@ -41,12 +41,20 @@ jobs:
         run: |
           npm audit fix || true
           npm audit --audit-level=high
+      - name: Install FFmpeg and fonts for server-render tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fontconfig fonts-dejavu-core fonts-liberation
+          ffmpeg -hide_banner -decoders | grep -q librsvg
+          ffprobe -version
+      - name: Install Chromium for server-render tests
+        run: npx playwright install --with-deps chromium
       - name: TypeScript validation
         run: npm run typecheck
-      - name: Project and domain tests
-        run: npm test
       - name: Production build
         run: npm run build
+      - name: Project and server-render tests
+        run: npm test
       - name: Require zero dependency vulnerabilities
         run: npm audit
       - name: Commit verified lockfile changes to main
