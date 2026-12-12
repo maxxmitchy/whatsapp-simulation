@@ -5333,3 +5333,10 @@
   grid-row:1!important;
   justify-self:end!important;
 }
+
+/* The final shared card rule above resets this position; keep only the export clone
+   aligned with its compact 26px title row without changing the live editor UI. */
+.browser-studio-render-surface .chrome-tab-overview-close {
+  top: 10px;
+  line-height: 0;
+}
