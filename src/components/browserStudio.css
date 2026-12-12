@@ -5031,3 +5031,13 @@
 .chrome-tab-overview-tabs.list .chrome-tab-overview-card-url{max-width:34vw}
 .chrome-tab-overview-card-title{color:inherit}
 .chrome-tab-overview-card-title b{color:inherit}
+
+/* Keep the Tab Overview controls optically centred in both live preview and cloned PNG/video exports. */
+.chrome-tab-overview-toolbar{position:relative}
+.chrome-tab-overview-primary-actions{position:relative;z-index:1}
+.chrome-tab-overview-view-toggle{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2}
+.chrome-tab-overview-menu{position:relative;z-index:1;justify-self:end}
+
+/* Let website thumbnails use their available height instead of leaving a blank lower half. */
+.chrome-tab-miniature-website{grid-template-rows:auto minmax(0,1fr) auto;align-content:stretch;gap:5px}
+.chrome-tab-miniature-website .chrome-tab-miniature-hero{min-height:0;height:100%;align-content:center}
