@@ -5041,3 +5041,11 @@
 /* Let website thumbnails use their available height instead of leaving a blank lower half. */
 .chrome-tab-miniature-website{grid-template-rows:auto minmax(0,1fr) auto;align-content:stretch;gap:5px}
 .chrome-tab-miniature-website .chrome-tab-miniature-hero{min-height:0;height:100%;align-content:center}
+
+/* On compact phone widths, keep the centred layout switch clear of the left actions. */
+@media(max-width:430px){
+  .chrome-tab-overview-primary-actions{gap:6px}
+  .chrome-tab-overview-new{width:46px;height:46px}
+  .chrome-tab-overview-create-group{width:36px;height:36px;padding:0;justify-content:center}
+  .chrome-tab-overview-create-group span{display:none}
+}
