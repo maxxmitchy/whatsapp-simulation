@@ -2263,3 +2263,8 @@
   .gmail-stage-canvas { display:grid!important; flex:1 1 auto!important; min-height:min(72dvh,760px)!important; place-items:center!important; overflow:hidden!important; }
   .gmail-stage-frame-shell { width:100%!important; max-width:100%!important; }
 }
+
+@media (max-width:650px) {
+ .gmail-mobile-panel-backdrop { position:fixed!important; z-index:1180!important; inset:108px 0 0!important; display:block!important; width:100%!important; border:0!important; border-radius:0!important; background:rgba(10,18,14,.28)!important; }
+ .gmail-studio.mobile-panel-open .gmail-rail-body { z-index:1190!important; }
+}
