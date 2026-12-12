@@ -85,6 +85,27 @@ jobs:
             sleep 1
           done
           test "$(docker inspect --format '{{.Config.User}}' conversation-studio-ci)" = "node"
+      - name: Build production Chromium renderer container
+        run: docker build --file renderer/Dockerfile --tag conversation-studio-renderer:ci .
+      - name: Verify non-root renderer startup and health
+        run: |
+          docker run --detach --name conversation-studio-renderer-ci --publish 8090:8090 \
+            --env CHROMIUM_RENDERER_PORT=8090 \
+            --env CHROMIUM_RENDERER_TOKEN=ci-test-token \
+            conversation-studio-renderer:ci
+          trap 'docker rm --force conversation-studio-renderer-ci >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent http://127.0.0.1:8090/healthz; then
+              echo
+              break
+            fi
+            if [ "$attempt" -eq 45 ]; then
+              docker logs conversation-studio-renderer-ci
+              exit 1
+            fi
+            sleep 1
+          done
+          test "$(docker inspect --format '{{.Config.User}}' conversation-studio-renderer-ci)" = "node"
       - name: Set up Java for Firebase emulators
         uses: actions/setup-java@v4
         with:
