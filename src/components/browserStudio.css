@@ -5082,3 +5082,28 @@
     display:none;
   }
 }
+
+/* The preview is phone-sized even on a desktop host; viewport media queries cannot size its toolbar. */
+.chrome-tab-overview .chrome-tab-overview-primary-actions,
+.browser-studio-render-surface .chrome-tab-overview-primary-actions{
+  width:max-content !important;
+  max-width:calc(100% - 8px) !important;
+  min-width:0;
+  flex:0 0 auto;
+  gap:6px;
+}
+.chrome-tab-overview .chrome-tab-overview-create-group,
+.browser-studio-render-surface .chrome-tab-overview-create-group{
+  flex:0 0 36px;
+  width:36px;
+  min-width:36px;
+  max-width:36px;
+  height:36px;
+  min-height:36px;
+  padding:0;
+  gap:0;
+}
+.chrome-tab-overview .chrome-tab-overview-create-group > span,
+.browser-studio-render-surface .chrome-tab-overview-create-group > span{
+  display:none !important;
+}
