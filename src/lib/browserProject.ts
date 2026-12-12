@@ -128,6 +128,10 @@ export type WebsiteSection = z.infer<typeof websiteSectionSchema>;
 export type WebsiteItem = z.infer<typeof websiteItemSchema>;
 export type WebsiteContent = z.infer<typeof websiteSceneContentSchema>;
 
+export function createDefaultTabOverviewContent() {
+  return sceneContentSchema.parse({ type: 'tab-overview' });
+}
+
 const sceneContentSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('tab-overview'),
