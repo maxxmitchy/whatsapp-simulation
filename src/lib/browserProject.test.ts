@@ -8,7 +8,7 @@ import {
   createDefaultBrowserProject,
   parseBrowserProjects,
   mergeBrowserProjects,
-  getAutocompleteSuggestions,
+  getAutocompleteSuggestions,\n  getLiveAutocompleteSuggestions,
   getTypewriterVisibleText,
   createChromeMenuSequence,
 } from './browserProject';
@@ -486,6 +486,30 @@ test('validates a dedicated live search autocomplete scene', () => {
     },
   });
   assert.equal(BrowserProjectSchema.safeParse(project).success, true);
+});
+
+test('live autocomplete progressively reveals and ranks authored suggestions from the typed query', () => {
+  const suggestions = [
+    'Peter Obi urges his supporters to have a 24hrs silence for Jos murders',
+    'Peter Obi 2027 presidential campaign',
+    'New autocomplete suggestion',
+    '2027 Nigerian presidential election candidates',
+  ];
+
+  assert.deepEqual(
+    getLiveAutocompleteSuggestions('P', suggestions, []),
+    ['Peter Obi urges his supporters to have a 24hrs silence for Jos murders'],
+  );
+  assert.equal(getLiveAutocompleteSuggestions('Peter Obi 2027', suggestions, []).length, 3);
+  assert.equal(getLiveAutocompleteSuggestions('Peter Obi ', suggestions, []).length, 1);
+  assert.equal(getLiveAutocompleteSuggestions('', suggestions, []).length, 0);
+});
+
+test('live autocomplete merges duplicate browser suggestions without changing authored values', () => {
+  assert.deepEqual(
+    getLiveAutocompleteSuggestions('weather tomorrow', ['weather tomorrow', 'weather today'], ['weather tomorrow', 'weather in Lagos']),
+    ['weather tomorrow', 'weather today'],
+  );
 });
 
 test('persists editable autocomplete suggestions in their authored order', () => {
