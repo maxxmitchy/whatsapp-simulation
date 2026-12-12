@@ -9,6 +9,7 @@ const LazyMotionProjectsSection = lazy(() => import('./components/motion/MotionP
 const LazyMyExportsView = lazy(() => import('./components/MyExportsView'));
 const LazyExportProgressDock = lazy(() => import('./components/ExportProgressDock').then(m => ({ default: m.ExportProgressDock })));
 const LazyExportCompositionControls = lazy(() => import('./components/ExportCompositionControls').then(m => ({ default: m.ExportCompositionControls })));
+import { extractAudioWaveform } from './lib/audioWaveform';
 import { DeviceViewportFrame } from './components/DeviceViewportFrame';
 import { DEFAULT_MOBILE_PREVIEW_SIZE, MOBILE_PREVIEW_PRESETS, getMobilePreviewPreset } from './lib/deviceProfiles';
 import VoiceNoteBubble, { stopAllVoiceNotePlayback, unlockVoiceNoteAudio } from './components/VoiceNoteBubble';
@@ -2490,7 +2491,7 @@ export default function App() {
       const extension = ({ 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/aac': 'aac' } as const)[mimeType ?? 'audio/webm'];
       const file = new File([blob], 'voice-note-' + Date.now() + '.' + extension, { type: mimeType });
       const audioUrl = await persistLocalOrCloudMedia(file, mimeType ?? 'audio/webm');
-      const waveform = recordedWaveform.length ? recordedWaveform : await (await import('./lib/audioWaveform')).extractAudioWaveform(blob, 40);
+      const waveform = recordedWaveform.length ? recordedWaveform : await extractAudioWaveform(blob, 40);
       const message: Message = { id: uid(), sender: 'A', text: '', messageType: 'voice_note', audioUrl, audioMimeType: mimeType, audioWaveform: waveform, duration: Math.max(1, durationSeconds), timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }), isRead: true, audioPlayed: false, delayMs: 0 };
       appendPhoneConversationItem(message);
       setOutgoingDraft('');
@@ -2714,7 +2715,7 @@ export default function App() {
         audio.onerror = () => { window.clearTimeout(timeout); URL.revokeObjectURL(objectUrl); resolve(1); };
         audio.src = objectUrl;
       });
-      const waveform = await (await import('./lib/audioWaveform')).extractAudioWaveform(file, 40);
+      const waveform = await extractAudioWaveform(file, 40);
       updateSelected({ text: '', messageType: 'voice_note', audioUrl, audioMimeType: check.mimeType, audioWaveform: waveform, duration: duration || selected.duration || 1, audioPlayed: false });
       notify(firebaseSession ? 'Voice note uploaded to your private media library.' : 'Voice note added and saved on this device.');
     } catch (error) { notify(error instanceof Error ? error.message : 'Audio attachment failed.'); }
@@ -2834,7 +2835,7 @@ export default function App() {
               reader.readAsDataURL(blob);
             });
           }
-          const waveform = await (await import('./lib/audioWaveform')).extractAudioWaveform(blob, 40);
+          const waveform = await extractAudioWaveform(blob, 40);
           const message: Message = {
             id: uid(),
             sender: 'A',

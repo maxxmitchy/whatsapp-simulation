@@ -37,6 +37,7 @@ async function startDevServer() {
     server: {
       middlewareMode: true,
       hmr: hmrDisabled ? false : true,
+      ...(hmrDisabled ? { ws: false } : {}),
     },
     appType: 'spa',
   });

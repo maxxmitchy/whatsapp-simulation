@@ -75,12 +75,16 @@ function toSession(response: AuthResponse): FirebaseSession {
 
 function storeSession(session: FirebaseSession) {
   if (typeof sessionStorage === 'undefined') return;
-  sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  try {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  } catch { /* ignore restricted storage contexts */ }
 }
 
 export function clearFirebaseSession() {
   if (typeof sessionStorage === 'undefined') return;
-  sessionStorage.removeItem(SESSION_KEY);
+  try {
+    sessionStorage.removeItem(SESSION_KEY);
+  } catch { /* ignore restricted storage contexts */ }
 }
 
 /**
@@ -90,7 +94,12 @@ export function clearFirebaseSession() {
  */
 export function getCachedFirebaseSession(): FirebaseSession | null {
   if (typeof sessionStorage === 'undefined') return null;
-  const raw = sessionStorage.getItem(SESSION_KEY);
+  let raw: string | null = null;
+  try {
+    raw = sessionStorage.getItem(SESSION_KEY);
+  } catch {
+    return null;
+  }
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as Partial<FirebaseSession>;
@@ -114,9 +123,11 @@ const pendingRefreshes = new Map<string, Promise<FirebaseSession>>();
 export async function restoreFirebaseSession(): Promise<FirebaseSession | null> {
   const session = getCachedFirebaseSession();
   if (!session) {
-    if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(SESSION_KEY)) {
-      clearFirebaseSession();
-    }
+    try {
+      if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(SESSION_KEY)) {
+        clearFirebaseSession();
+      }
+    } catch { /* ignore restricted storage contexts */ }
     return null;
   }
   try {

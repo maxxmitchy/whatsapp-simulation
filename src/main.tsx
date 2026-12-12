@@ -6,6 +6,13 @@ import './index.css';
 const PRELOAD_RELOAD_KEY = 'conversation-studio:preload-reload-ts';
 
 if (typeof window !== 'undefined') {
+  if (typeof document !== 'undefined' && !document.querySelector('link[data-inter-font]')) {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap';
+    link.dataset.interFont = 'true';
+    document.head.appendChild(link);
+  }
   window.addEventListener('vite:preloadError', event => {
     event.preventDefault();
     try {

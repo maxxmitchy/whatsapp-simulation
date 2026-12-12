@@ -46,8 +46,8 @@ import {
 } from './exportUploads';
 import type { ExportStudioType } from './exportStore';
 import { consumeBillingCredit, createBillingOrder, getBillingEntitlement, getBillingOrder, grantVerifiedBillingOrder, listBillingLedger, refundBillingCredit, updateBillingOrder } from './billingStore';
+import compression from 'compression';
 import { createPublicRuntimeConfig } from './publicRuntimeConfig';
-import { httpCompressionMiddleware } from './compression';
 
 type AuthenticatedRequest = Request & { userId?: string; email?: string };
 type FirebaseCerts = { keys: Record<string, string>; expiresAt: number };
@@ -117,7 +117,16 @@ const allowedOrigins = new Set(
 let firebaseCerts: FirebaseCerts | undefined;
 
 app.disable('x-powered-by');
-app.use(httpCompressionMiddleware);
+if (process.env.NODE_ENV === 'production') {
+  app.use(compression({
+    filter: (req, res) => {
+      if (req.headers['x-no-compression']) return false;
+      const ct = String(res.getHeader('Content-Type') ?? '');
+      if (/^text\/event-stream/i.test(ct)) return false;
+      return compression.filter(req, res);
+    },
+  }));
+}
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
