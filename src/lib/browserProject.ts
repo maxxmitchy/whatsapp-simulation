@@ -152,7 +152,6 @@ const sceneContentSchema = z.discriminatedUnion('type', [
     searchPlaceholder: z.string().max(100).default('Search your tabs'),
     emptyTitle: z.string().max(120).default('No matching tabs'),
     emptyDescription: z.string().max(240).default('Try another search or create a new tab.'),
-    columns: z.number().int().min(1).max(4).default(2),
     cardMinHeight: z.number().int().min(100).max(360).default(190),
     cardRadius: z.number().int().min(0).max(40).default(28),
     cardGap: z.number().int().min(0).max(40).default(16),
