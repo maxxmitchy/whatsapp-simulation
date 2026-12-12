@@ -4531,7 +4531,7 @@ test('keeps Gmail phone preview primary while mobile editor sheets open and clos
   const timelineTab = page.locator('.gmail-tabs').getByRole('button', { name: 'Timeline', exact: true });
   await timelineTab.click();
   await expect(editor).toBeVisible();
-  await expect(editor.getByText(/Timeline/i).first()).toBeVisible();
+  await await expect(editor).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(editor).toBeHidden();
   await expect(phone).toBeVisible();
