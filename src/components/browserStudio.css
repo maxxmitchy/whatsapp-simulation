@@ -5226,6 +5226,10 @@
   }
   .browser-mobile-panel-backdrop { inset:108px 0 0!important; }
 }
+/* Keep a narrow, tappable outside gutter around the mobile editor sheet. */
+@media (max-width:650px) {
+  .browser-editor-layout.mobile-panel-open>.browser-editor-panel { inset:108px 12px 0!important; }
+}
 @media (max-width:390px) {
   .browser-studio { padding-left:6px!important; padding-right:6px!important; }
   .browser-editor-tabs { left:6px!important; right:6px!important; gap:3px!important; padding:5px!important; }
