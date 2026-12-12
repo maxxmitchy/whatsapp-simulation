@@ -6,7 +6,6 @@ import {
   createDefaultBrowserProject,
   isUntouchedDefaultBrowserProject,
   parseBrowserProjects,
-  getAutocompleteSuggestions,
   getLiveAutocompleteSuggestions,
   getTypewriterVisibleText,
   createChromeMenuSequence,
