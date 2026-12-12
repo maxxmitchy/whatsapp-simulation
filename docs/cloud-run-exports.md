@@ -3,7 +3,8 @@
 ## Storage & Multi-Instance Coordination
 
 1. **Durable Metadata Store (`server/exportStore.ts`, `server/exportFirestoreStore.ts`)**:
-   - In production / Cloud Run (`NODE_ENV=production` or `K_SERVICE` set, or `EXPORT_STORE_BACKEND=firestore`), export jobs, upload sessions, and persistent `"My Exports"` records are stored in **Firestore** (`users/{uid}/exportJobs`, `users/{uid}/exports`, `serverExportJobs`, `serverExportUploads`, `serverPersistentExports`).
+   - In production (`NODE_ENV=production`) or when explicitly selected with `EXPORT_STORE_BACKEND=firestore`, export jobs, upload sessions, and persistent `"My Exports"` records are stored in **Firestore** (`users/{uid}/exportJobs`, `users/{uid}/exports`, `serverExportJobs`, `serverExportUploads`, `serverPersistentExports`). A hosted development preview may also expose `K_SERVICE`; that alone must not switch it to Firestore.
+   - The Cloud Run runtime service account must have Firestore data access. Grant the least-privilege `roles/datastore.user` role to the service account attached to the application service. Find it with `gcloud run services describe SERVICE --region REGION --format='value(spec.template.spec.serviceAccountName)'`, then grant it with `gcloud projects add-iam-policy-binding PROJECT_ID --member="serviceAccount:SERVICE_ACCOUNT_EMAIL" --role=roles/datastore.user`.
    - Distributed job claiming uses Firestore `currentDocument.updateTime` compare-and-swap (CAS) leases (`workerId`, `leaseExpiresAt`). Only one Cloud Run instance can claim a job.
    - Crashed or restarted instances leave expired leases that any healthy instance automatically reclaims on startup or periodic poll (up to `maxRetries = 3`).
    - Cross-instance cancellation writes `cancelRequestedAt` to Firestore; the active worker checks cancellation during lease heartbeats and terminates its FFmpeg/Chromium child process cleanly.
