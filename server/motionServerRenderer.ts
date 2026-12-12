@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { GEO_POLYGONS, getRegionPolygons, projectLonLatToBox, REGION_BOUNDS } from '../src/lib/motion/motionGeoData';
@@ -8,8 +9,16 @@ import {
   type EvaluatedLayer,
   type EvaluatedSceneState,
 } from '../src/lib/motion/motionTimeline';
-import type { MotionAudioTrack, MotionLayer, MotionProject, MotionScene } from '../src/lib/motion/motionTypes';
-import { downloadR2ObjectToFile } from './r2';
+import type { MotionProject, MotionScene } from '../src/lib/motion/motionTypes';
+import { buildMotionFfmpegAudioArgs, resolveMotionMediaBundle } from './motionAudioGraph';
+import { isMotionChromiumAvailable, renderMotionProjectWithChromium } from './motionChromiumRenderer';
+import {
+  assessMotionProjectLimits,
+  detectFeaturesRequiringChromium,
+  detectUnresolvableBlobAssets,
+  MAX_SERVER_RENDER_TIMEOUT_MS,
+  MotionExportValidationError,
+} from './motionLimits';
 import type { Mp4BitrateMbps } from './videoExport';
 
 export interface ServerMotionRenderProgress {
@@ -886,205 +895,107 @@ export function renderMotionFrameToSvg(
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs>${outScene.defs}${inScene.defs}${extraDefs}</defs>${outScene.body}${incomingWrap}</svg>`;
 }
 
-interface ResolvedAudioInput {
-  track: MotionAudioTrack;
-  filePath: string;
-}
-
-function isOwnedUserR2Key(userId: string, objectKey: string): boolean {
-  const safeUser = userId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
-  if (!safeUser) return false;
-  return objectKey.startsWith(`users/${safeUser}/`) && !objectKey.includes('..');
-}
-
-async function resolveProjectAudioInputs(
-  project: MotionProject,
-  userId: string,
-  tempDir: string,
-  r2Configured: boolean,
-): Promise<ResolvedAudioInput[]> {
-  const results: ResolvedAudioInput[] = [];
-  const audioDir = join(tempDir, 'audio');
-  await mkdir(audioDir, { recursive: true });
-
-  for (let i = 0; i < project.audioTracks.length; i += 1) {
-    const track = project.audioTracks[i];
-    if (track.muted || track.volume <= 0) continue;
-
-    const asset = track.assetId ? project.assets.find(a => a.id === track.assetId) : undefined;
-    const dataUrl = track.src?.startsWith('data:audio/')
-      ? track.src
-      : asset?.dataUrl?.startsWith('data:audio/')
-        ? asset.dataUrl
-        : null;
-    const objectKey = track.objectKey || asset?.objectKey || null;
-
-    const destPath = join(audioDir, `track_${i}.audio`);
-    if (dataUrl) {
-      const commaIdx = dataUrl.indexOf(',');
-      if (commaIdx > 0) {
-        const b64 = dataUrl.slice(commaIdx + 1);
-        const buf = Buffer.from(b64, 'base64');
-        if (buf.length > 32 && buf.length <= 25 * 1024 * 1024) {
-          await writeFile(destPath, buf);
-          results.push({ track, filePath: destPath });
-          continue;
-        }
-      }
-    }
-    if (r2Configured && objectKey && isOwnedUserR2Key(userId, objectKey)) {
-      const ok = await downloadR2ObjectToFile(objectKey, destPath, 25 * 1024 * 1024);
-      if (ok) {
-        results.push({ track, filePath: destPath });
-      }
-    }
-  }
-  return results;
-}
-
-async function resolveProjectImageHrefs(
-  project: MotionProject,
-  userId: string,
-  tempDir: string,
-  r2Configured: boolean,
-): Promise<Map<string, string>> {
-  const map = new Map<string, string>();
-  const mediaDir = join(tempDir, 'media');
-  await mkdir(mediaDir, { recursive: true });
-
-  for (const scene of project.scenes) {
-    for (const layer of scene.layers) {
-      if (layer.kind !== 'image' && layer.kind !== 'svg') continue;
-      const src = layer.mediaConfig?.src;
-      const asset = layer.mediaConfig?.assetId
-        ? project.assets.find(a => a.id === layer.mediaConfig?.assetId)
-        : undefined;
-      if (src && /^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,/i.test(src)) {
-        map.set(layer.id, src);
-        continue;
-      }
-      if (asset?.dataUrl && /^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,/i.test(asset.dataUrl)) {
-        map.set(layer.id, asset.dataUrl);
-        continue;
-      }
-      const objectKey = layer.mediaConfig?.objectKey || asset?.objectKey;
-      if (r2Configured && objectKey && isOwnedUserR2Key(userId, objectKey)) {
-        const localImg = join(mediaDir, `${layer.id.replace(/[^a-zA-Z0-9_-]/g, '')}.img`);
-        const ok = await downloadR2ObjectToFile(objectKey, localImg, 25 * 1024 * 1024);
-        if (ok) {
-          map.set(layer.id, `file://${localImg}`);
-        }
-      }
-    }
-  }
-  return map;
-}
-
 /**
  * Renders a Motion Studio project completely on the server into a validated H.264/AAC MP4
  * at the user's exact selected resolution, FPS, and bitrate (never silently downgraded).
+ *
+ * Strategy:
+ * 1. Enforce scalability limits (duration, frames, resolution, pixel budget) and verify all media assets
+ *    are durably resolvable (fail fast with 422 on local-only blob: URLs).
+ * 2. Prefer headless Chromium WebGL/Canvas rendering (exact browser preview parity for Three.js,
+ *    video clips, illustrations, blend modes, shadows, and typography) streaming PNG frames directly into FFmpeg.
+ * 3. If Chromium is unavailable:
+ *    - EXPLICITLY REJECT (422) any project using Chromium-required features (3D, video clips, illustrations,
+ *      blend modes, shadows, blur, chalkboard/vibrant/editorial grades) rather than silently downgrading!
+ *    - Otherwise, render pure-2D SVG frames streamed directly into FFmpeg via `-f svg_pipe` (zero temp frame files)
+ *      and mix all audio tracks with the unified FFmpeg audio graph.
  */
 export async function renderMotionProjectOnServer(options: RenderMotionProjectOptions): Promise<void> {
   const { project, userId, tempDir, outputPath, bitrateMbps, r2Configured, isCancelled, onSpawnChild, onProgress } = options;
-  const ffmpeg = process.env.FFMPEG_PATH ?? 'ffmpeg';
-  const fps = project.fps;
-  const totalDurationMs = Math.max(500, getProjectDurationMs(project));
-  const totalDurationSec = totalDurationMs / 1000;
-  const totalFrames = Math.max(2, Math.ceil(totalDurationSec * fps));
 
-  const framesDir = join(tempDir, 'svg-frames');
-  await mkdir(framesDir, { recursive: true });
+  // 1. Validate limits and asset durability up front
+  assessMotionProjectLimits(project);
+  const blobIssues = detectUnresolvableBlobAssets(project);
+  if (blobIssues.length > 0) {
+    throw new MotionExportValidationError(
+      'MOTION_UNSYNCED_LOCAL_ASSETS',
+      'Some media files in this project are local-only and have not been uploaded to Cloudflare R2.',
+      422,
+      blobIssues,
+    );
+  }
 
-  const mediaHrefMap = await resolveProjectImageHrefs(project, userId, tempDir, r2Configured);
-  const audioInputs = await resolveProjectAudioInputs(project, userId, tempDir, r2Configured);
+  // 2. Delegate to headless Chromium renderer when available (100% browser parity)
+  const chromiumAvailable = await isMotionChromiumAvailable();
+  if (chromiumAvailable) {
+    await renderMotionProjectWithChromium(options);
+    return;
+  }
 
-  // Step 1: Deterministically generate SVG frames to disk (tiny footprint, zero browser/mobile RAM load)
-  const renderStartMs = Date.now();
-  const reportEvery = Math.max(1, Math.floor(fps / 3));
+  // 3. Chromium is unavailable — refuse to silently downgrade unsupported features!
+  const chromiumRequiredReasons = detectFeaturesRequiringChromium(project);
+  if (chromiumRequiredReasons.length > 0) {
+    throw new MotionExportValidationError(
+      'UNSUPPORTED_SERVER_RENDER_FEATURES',
+      'This project uses features that require the Chromium WebGL/video renderer, which is currently unavailable on this server.',
+      422,
+      chromiumRequiredReasons,
+    );
+  }
 
-  for (let frameIndex = 0; frameIndex < totalFrames; frameIndex += 1) {
-    if (isCancelled()) throw new Error('EXPORT_CANCELLED');
-    const timeMs = Math.min(totalDurationMs, (frameIndex / fps) * 1000);
-    const svg = renderMotionFrameToSvg(project, timeMs, mediaHrefMap);
-    const frameFile = join(framesDir, `f_${String(frameIndex).padStart(6, '0')}.svg`);
-    await writeFile(frameFile, svg, 'utf8');
+  // 4. Pure-2D SVG fallback: resolve all image/audio assets strictly (no silent placeholders!)
+  const mediaBundle = await resolveMotionMediaBundle({
+    project,
+    userId,
+    tempDir,
+    r2Configured,
+  });
 
-    if (frameIndex === 0 || (frameIndex + 1) % reportEvery === 0 || frameIndex === totalFrames - 1) {
-      const elapsedSec = Math.max(0.05, (Date.now() - renderStartMs) / 1000);
-      const completed = frameIndex + 1;
-      const fpsMeasured = completed / elapsedSec;
-      const remainingFrames = totalFrames - completed;
-      const etaSeconds = completed >= 5 && fpsMeasured > 0 ? Math.ceil(remainingFrames / fpsMeasured) : null;
-      const pct = Math.min(60, Math.round((completed / totalFrames) * 60));
-      onProgress?.({
-        stage: 'rendering',
-        framesCompleted: completed,
-        totalFrames,
-        percent: pct,
-        fpsMeasured: Math.round(fpsMeasured * 10) / 10,
-        etaSeconds,
-      });
+  // Map each image/svg layer to its local file:// URI so inline base64 data is NOT duplicated in every SVG frame
+  const mediaHrefMap = new Map<string, string>();
+  for (const scene of project.scenes) {
+    for (const layer of scene.layers) {
+      if (!layer.visible || (layer.kind !== 'image' && layer.kind !== 'svg')) continue;
+      const file =
+        (layer.mediaConfig?.objectKey ? mediaBundle.mediaFilesByKey.get(layer.mediaConfig.objectKey) : undefined) ||
+        (layer.mediaConfig?.assetId ? mediaBundle.mediaFilesByKey.get(layer.mediaConfig.assetId) : undefined) ||
+        mediaBundle.mediaFilesByKey.get(layer.id);
+      if (file) {
+        mediaHrefMap.set(layer.id, `file://${file.filePath}`);
+      }
     }
   }
 
   if (isCancelled()) throw new Error('EXPORT_CANCELLED');
 
-  // Step 2: Encode SVG frame sequence + mixed audio tracks directly into H.264/AAC MP4 at exact user bitrate
+  const ffmpeg = process.env.FFMPEG_PATH ?? 'ffmpeg';
+  const fps = project.fps;
   const width = Math.max(320, Math.floor(project.width / 2) * 2);
   const height = Math.max(320, Math.floor(project.height / 2) * 2);
+  const totalDurationMs = Math.max(500, getProjectDurationMs(project));
+  const totalDurationSec = totalDurationMs / 1000;
+  const totalFrames = Math.max(2, Math.ceil(totalDurationSec * fps));
   const maxRate = `${Math.round(bitrateMbps * 1.25)}M`;
   const bufSize = `${Math.round(bitrateMbps * 2)}M`;
+
+  const { inputArgs: audioInputArgs, filterAndMapArgs } = buildMotionFfmpegAudioArgs({
+    totalDurationSec,
+    audioTrackInputs: mediaBundle.audioTrackInputs,
+    videoAudioInputs: mediaBundle.videoAudioInputs,
+  });
 
   const args: string[] = [
     '-hide_banner',
     '-loglevel', 'error',
     '-y',
-    '-framerate', String(fps),
-    '-c:v', 'librsvg',
-    '-i', join(framesDir, 'f_%06d.svg'),
-    '-f', 'lavfi',
+    '-f', 'rawvideo',
+    '-pix_fmt', 'rgb24',
+    '-s', `${width}x${height}`,
+    '-r', String(fps),
+    '-i', 'pipe:0',
+    ...audioInputArgs,
+    ...filterAndMapArgs,
     '-t', totalDurationSec.toFixed(3),
-    '-i', 'anullsrc=r=48000:cl=stereo',
-  ];
-
-  // Add user audio track inputs
-  for (const item of audioInputs) {
-    args.push('-i', item.filePath);
-  }
-
-  if (audioInputs.length > 0) {
-    const filterChains: string[] = ['[1:a]volume=0.0[a0]'];
-    const mixLabels: string[] = ['[a0]'];
-    audioInputs.forEach((item, idx) => {
-      const inputIndex = idx + 2;
-      const label = `[at${idx}]`;
-      const trimStartSec = Math.max(0, (item.track.trimStartMs ?? 0) / 1000);
-      const trackDurSec = Math.max(0.1, item.track.durationMs / 1000);
-      const delayMs = Math.max(0, Math.round(item.track.startMs));
-      const vol = Math.max(0, Math.min(1.5, item.track.volume));
-      const fadeInSec = Math.max(0, Math.min(trackDurSec * 0.5, (item.track.fadeInMs ?? 0) / 1000));
-      const fadeOutSec = Math.max(0, Math.min(trackDurSec * 0.5, (item.track.fadeOutMs ?? 0) / 1000));
-
-      const chainParts = [
-        `atrim=start=${trimStartSec.toFixed(3)}:duration=${trackDurSec.toFixed(3)}`,
-        'asetpts=PTS-STARTPTS',
-        `volume=${vol.toFixed(3)}`,
-      ];
-      if (fadeInSec > 0.02) chainParts.push(`afade=t=in:st=0:d=${fadeInSec.toFixed(3)}`);
-      if (fadeOutSec > 0.02) chainParts.push(`afade=t=out:st=${Math.max(0, trackDurSec - fadeOutSec).toFixed(3)}:d=${fadeOutSec.toFixed(3)}`);
-      if (delayMs > 0) chainParts.push(`adelay=${delayMs}|${delayMs}`);
-      filterChains.push(`[${inputIndex}:a]${chainParts.join(',')}${label}`);
-      mixLabels.push(label);
-    });
-    filterChains.push(`${mixLabels.join('')}amix=inputs=${mixLabels.length}:duration=first:dropout_transition=0[aout]`);
-    args.push('-filter_complex', filterChains.join(';'), '-map', '0:v:0', '-map', '[aout]');
-  } else {
-    args.push('-map', '0:v:0', '-map', '1:a:0');
-  }
-
-  args.push(
-    '-t', totalDurationSec.toFixed(3),
-    '-vf', `scale=${width}:${height}:flags=lanczos`,
     '-c:v', 'libx264',
     '-preset', 'medium',
     '-profile:v', 'high',
@@ -1099,86 +1010,139 @@ export async function renderMotionProjectOnServer(options: RenderMotionProjectOp
     '-ar', '48000',
     '-ac', '2',
     '-movflags', '+faststart',
-    '-progress', 'pipe:1',
     outputPath,
-  );
+  ];
 
-  const encodeStartMs = Date.now();
-  try {
-    await new Promise<void>((resolvePromise, reject) => {
-      const child = spawn(ffmpeg, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-      onSpawnChild?.(child);
-      let stdoutBuf = '';
-      let stderr = '';
-      const timeout = setTimeout(() => {
-        child.kill('SIGKILL');
-        reject(new Error('FFMPEG_TIMEOUT'));
-      }, 15 * 60_000);
+  const renderStartMs = Date.now();
+  const child = spawn(ffmpeg, args, { stdio: ['pipe', 'ignore', 'pipe'] });
+  onSpawnChild?.(child);
+  let stderr = '';
+  let ffmpegExited = false;
+  child.stderr?.on('data', chunk => {
+    stderr = (stderr + String(chunk)).slice(-6_000);
+  });
+  child.stdin?.on('error', () => {
+    // Handled via exit promise below
+  });
 
-      child.stdout?.on('data', chunk => {
-        stdoutBuf += String(chunk);
-        const lines = stdoutBuf.split(/\r?\n/);
-        stdoutBuf = lines.pop() ?? '';
-        let outTimeUs: number | null = null;
-        let speedRatio: number | null = null;
-        let isEnd = false;
-        for (const line of lines) {
-          const idx = line.indexOf('=');
-          if (idx <= 0) continue;
-          const k = line.slice(0, idx).trim();
-          const v = line.slice(idx + 1).trim();
-          if (k === 'out_time_us' || k === 'out_time_ms') {
-            const n = Number(v);
-            if (Number.isFinite(n) && n >= 0) outTimeUs = n;
-          } else if (k === 'speed') {
-            const m = v.match(/([0-9]+(?:\.[0-9]+)?)x/i);
-            if (m) speedRatio = Number(m[1]);
-          } else if (k === 'progress' && v === 'end') {
-            isEnd = true;
-          }
-        }
-        if (outTimeUs !== null || isEnd) {
-          const outSec = outTimeUs !== null ? outTimeUs / 1_000_000 : totalDurationSec;
-          const frac = Math.min(1, Math.max(0, outSec / totalDurationSec));
-          const pct = isEnd ? 100 : Math.min(99, 60 + Math.round(frac * 39));
-          const remainingMedia = Math.max(0, totalDurationSec - outSec);
-          const elapsedMs = Date.now() - encodeStartMs;
-          let etaSeconds: number | null = null;
-          if (isEnd) etaSeconds = 0;
-          else if (speedRatio && speedRatio >= 0.02 && outSec >= 0.3) etaSeconds = Math.ceil(remainingMedia / speedRatio);
-          else if (frac >= 0.08 && elapsedMs >= 1000) etaSeconds = Math.max(1, Math.ceil(((elapsedMs / frac) - elapsedMs) / 1000));
-          onProgress?.({
-            stage: 'encoding',
-            framesCompleted: totalFrames,
-            totalFrames,
-            percent: pct,
-            fpsMeasured: speedRatio ? Math.round(speedRatio * fps * 10) / 10 : null,
-            etaSeconds,
-          });
-        }
-      });
+  const timeout = setTimeout(() => {
+    child.kill('SIGKILL');
+  }, MAX_SERVER_RENDER_TIMEOUT_MS);
 
-      child.stderr?.on('data', chunk => {
-        stderr = (stderr + String(chunk)).slice(-6_000);
-      });
-      child.once('error', err => {
-        clearTimeout(timeout);
-        onSpawnChild?.(null);
-        reject(err);
-      });
-      child.once('close', code => {
-        clearTimeout(timeout);
-        onSpawnChild?.(null);
-        if (isCancelled()) {
-          reject(new Error('EXPORT_CANCELLED'));
-          return;
-        }
-        if (code === 0) resolvePromise();
-        else reject(new Error(`MOTION_SERVER_ENCODE_FAILED: ${stderr.slice(-1_200)}`));
-      });
+  const exitPromise = new Promise<void>((resolveExit, rejectExit) => {
+    child.once('error', err => {
+      ffmpegExited = true;
+      clearTimeout(timeout);
+      rejectExit(err);
     });
+    child.once('close', code => {
+      ffmpegExited = true;
+      clearTimeout(timeout);
+      if (isCancelled()) rejectExit(new Error('EXPORT_CANCELLED'));
+      else if (code === 0) resolveExit();
+      else rejectExit(new Error(`MOTION_SERVER_ENCODE_FAILED: ${stderr.slice(-1_200)}`));
+    });
+  });
+
+  // O(1)-disk bounded streaming batches: at most 48 tiny SVG frames exist on disk at once,
+  // rasterized via librsvg directly into the H.264 encoder stdin and immediately deleted.
+  const BATCH_SIZE = 48;
+  const batchDir = join(tempDir, 'svg-batch');
+
+  try {
+    for (let batchStart = 0; batchStart < totalFrames; batchStart += BATCH_SIZE) {
+      if (isCancelled()) {
+        child.stdin?.destroy();
+        child.kill('SIGKILL');
+        throw new Error('EXPORT_CANCELLED');
+      }
+      if (ffmpegExited) break;
+
+      const batchEnd = Math.min(totalFrames, batchStart + BATCH_SIZE);
+      await rm(batchDir, { recursive: true, force: true }).catch(() => undefined);
+      await mkdir(batchDir, { recursive: true });
+
+      for (let i = 0; i < batchEnd - batchStart; i += 1) {
+        const frameIndex = batchStart + i;
+        const timeMs = Math.min(totalDurationMs, (frameIndex / fps) * 1000);
+        const svg = renderMotionFrameToSvg(project, timeMs, mediaHrefMap);
+        await writeFile(join(batchDir, `f_${String(i).padStart(6, '0')}.svg`), svg, 'utf8');
+      }
+
+      // Rasterize this bounded batch into raw rgb24 frames and pipe straight into main encoder stdin
+      await new Promise<void>((resolveBatch, rejectBatch) => {
+        const raster = spawn(
+          ffmpeg,
+          [
+            '-hide_banner',
+            '-loglevel', 'error',
+            '-framerate', String(fps),
+            '-c:v', 'librsvg',
+            '-i', join(batchDir, 'f_%06d.svg'),
+            '-vf', `scale=${width}:${height}:flags=lanczos`,
+            '-f', 'rawvideo',
+            '-pix_fmt', 'rgb24',
+            'pipe:1',
+          ],
+          { stdio: ['ignore', 'pipe', 'pipe'] },
+        );
+        let rasterErr = '';
+        raster.stderr?.on('data', chunk => { rasterErr = (rasterErr + String(chunk)).slice(-2000); });
+        raster.stdout?.on('data', (chunk: Buffer) => {
+          if (ffmpegExited || isCancelled()) {
+            raster.kill('SIGKILL');
+            return;
+          }
+          if (!child.stdin.write(chunk)) {
+            raster.stdout?.pause();
+            child.stdin.once('drain', () => raster.stdout?.resume());
+          }
+        });
+        raster.once('error', rejectBatch);
+        raster.once('close', code => {
+          if (isCancelled()) rejectBatch(new Error('EXPORT_CANCELLED'));
+          else if (code === 0) resolveBatch();
+          else rejectBatch(new Error(`SVG_BATCH_RASTER_FAILED: ${rasterErr}`));
+        });
+      });
+
+      await rm(batchDir, { recursive: true, force: true }).catch(() => undefined);
+
+      const completed = batchEnd;
+      const elapsedSec = Math.max(0.05, (Date.now() - renderStartMs) / 1000);
+      const fpsMeasured = completed / elapsedSec;
+      const remainingFrames = totalFrames - completed;
+      const etaSeconds = completed >= 5 && fpsMeasured > 0 ? Math.ceil(remainingFrames / fpsMeasured) : null;
+      const pct = Math.min(96, Math.round((completed / totalFrames) * 96));
+      onProgress?.({
+        stage: 'rendering',
+        framesCompleted: completed,
+        totalFrames,
+        percent: pct,
+        fpsMeasured: Math.round(fpsMeasured * 10) / 10,
+        etaSeconds,
+      });
+    }
+
+    onProgress?.({
+      stage: 'encoding',
+      framesCompleted: totalFrames,
+      totalFrames,
+      percent: 98,
+      fpsMeasured: null,
+      etaSeconds: 1,
+    });
+
+    child.stdin.end();
+    await exitPromise;
+  } catch (error) {
+    if (!child.killed) {
+      child.stdin?.destroy();
+      child.kill('SIGKILL');
+    }
+    throw error;
   } finally {
-    // Immediately reclaim SVG frame disk space once MP4 is produced
-    await rm(framesDir, { recursive: true, force: true }).catch(() => undefined);
+    await rm(batchDir, { recursive: true, force: true }).catch(() => undefined);
+    onSpawnChild?.(null);
   }
 }

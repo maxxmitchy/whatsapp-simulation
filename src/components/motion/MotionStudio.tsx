@@ -72,7 +72,9 @@ import {
   type MotionTransitionType,
 } from '../../lib/motion/motionTypes';
 import { recordMotionProjectToWebm } from '../../lib/motion/motionVideoExporter';
+import { collectMotionObjectKeys } from '../../lib/motion/motionAssets';
 import type { ExportVideoBitrateMbps } from '../../lib/exportCanvas';
+import { getR2DownloadUrl, isAbortError, uploadMediaToR2WithMeta } from '../../services/r2Service';
 import type { FirebaseSession } from '../../services/firebaseRest';
 import type { ClientTrackedExportJob } from '../../services/exportJobService';
 import './motionStudio.css';
@@ -367,11 +369,20 @@ export default function MotionStudio({
   const [undoStack, setUndoStack] = useState<MotionProject[]>([]);
   const [redoStack, setRedoStack] = useState<MotionProject[]>([]);
 
+  const [resolvedAssetUrls, setResolvedAssetUrls] = useState<Record<string, string>>({});
+  const [assetSyncStatus, setAssetSyncStatus] = useState<Record<string, 'uploading' | 'synced' | 'local-only' | 'loading' | 'error'>>({});
+  const [assetUploadError, setAssetUploadError] = useState<string | null>(null);
+  const [mediaRevision, setMediaRevision] = useState(0);
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const threeRef = useRef<MotionThreeRenderer | null>(null);
   const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const videoCacheRef = useRef<Map<string, HTMLVideoElement>>(new Map());
   const audioPlayersRef = useRef<Map<string, HTMLAudioElement>>(new Map());
+  const inFlightKeysRef = useRef<Map<string, AbortController>>(new Map());
+  const refreshedKeysRef = useRef<Set<string>>(new Set());
+  const projectRef = useRef<MotionProject>(project);
+  projectRef.current = project;
   const dragRef = useRef<{ layerId: string; startX: number; startY: number; origX: number; origY: number } | null>(null);
   const assetInputRef = useRef<HTMLInputElement | null>(null);
   const audioInputRef = useRef<HTMLInputElement | null>(null);
@@ -400,51 +411,137 @@ export default function MotionStudio({
     };
   }, []);
 
-  // Preload image & video assets into caches for deterministic canvas rendering
+  // Abort all in-flight R2 URL requests on unmount or session change
   useEffect(() => {
-    const assetSources = new Map<string, { kind: string; src: string }>();
+    const controllers = inFlightKeysRef.current;
+    return () => {
+      for (const ctrl of controllers.values()) ctrl.abort();
+      controllers.clear();
+    };
+  }, [session?.uid]);
+
+  // Helper to resolve a single R2 objectKey independently without blocking other assets
+  const resolveSingleObjectKey = useCallback(
+    async (objectKey: string, forceRefresh = false) => {
+      if (!session) return;
+      if (!forceRefresh && (resolvedAssetUrls[objectKey] || inFlightKeysRef.current.has(objectKey))) {
+        return;
+      }
+      if (forceRefresh) {
+        inFlightKeysRef.current.get(objectKey)?.abort();
+      }
+      const controller = new AbortController();
+      inFlightKeysRef.current.set(objectKey, controller);
+      setAssetSyncStatus(prev => ({ ...prev, [objectKey]: 'loading' }));
+      try {
+        const downloadUrl = await getR2DownloadUrl(objectKey, session, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        setResolvedAssetUrls(prev => ({ ...prev, [objectKey]: downloadUrl }));
+        setAssetSyncStatus(prev => ({ ...prev, [objectKey]: 'synced' }));
+      } catch (error) {
+        if (isAbortError(error) || controller.signal.aborted) return;
+        setAssetSyncStatus(prev => ({ ...prev, [objectKey]: 'error' }));
+      } finally {
+        if (inFlightKeysRef.current.get(objectKey) === controller) {
+          inFlightKeysRef.current.delete(objectKey);
+        }
+      }
+    },
+    [session, resolvedAssetUrls],
+  );
+
+  // Progressively hydrate all durable R2 objectKeys referenced in this Motion project
+  const projectObjectKeys = useMemo(() => collectMotionObjectKeys(project), [project]);
+  useEffect(() => {
+    if (!session || projectObjectKeys.length === 0) return;
+    for (const objectKey of projectObjectKeys) {
+      if (!resolvedAssetUrls[objectKey] && !inFlightKeysRef.current.has(objectKey)) {
+        void resolveSingleObjectKey(objectKey, false);
+      }
+    }
+  }, [session, projectObjectKeys, resolvedAssetUrls, resolveSingleObjectKey]);
+
+  // Preload image & video assets into multi-key caches for deterministic canvas rendering
+  useEffect(() => {
+    const registerImage = (keys: Array<string | undefined>, url: string, objectKey?: string) => {
+      const validKeys = keys.filter((k): k is string => Boolean(k));
+      if (!url || validKeys.length === 0) return;
+      const existing = imageCacheRef.current.get(url);
+      if (existing) {
+        for (const k of validKeys) imageCacheRef.current.set(k, existing);
+        return;
+      }
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => setMediaRevision(r => r + 1);
+      img.onerror = () => {
+        if (objectKey && session && !refreshedKeysRef.current.has(objectKey)) {
+          refreshedKeysRef.current.add(objectKey);
+          imageCacheRef.current.delete(url);
+          void resolveSingleObjectKey(objectKey, true);
+        }
+      };
+      img.src = url;
+      imageCacheRef.current.set(url, img);
+      for (const k of validKeys) imageCacheRef.current.set(k, img);
+    };
+
+    const registerVideo = (keys: Array<string | undefined>, url: string, objectKey?: string) => {
+      const validKeys = keys.filter((k): k is string => Boolean(k));
+      if (!url || validKeys.length === 0) return;
+      const existing = videoCacheRef.current.get(url);
+      if (existing) {
+        for (const k of validKeys) videoCacheRef.current.set(k, existing);
+        return;
+      }
+      const vid = document.createElement('video');
+      vid.crossOrigin = 'anonymous';
+      vid.muted = true;
+      vid.playsInline = true;
+      vid.preload = 'auto';
+      vid.onloadeddata = () => setMediaRevision(r => r + 1);
+      vid.onerror = () => {
+        if (objectKey && session && !refreshedKeysRef.current.has(objectKey)) {
+          refreshedKeysRef.current.add(objectKey);
+          videoCacheRef.current.delete(url);
+          void resolveSingleObjectKey(objectKey, true);
+        }
+      };
+      vid.src = url;
+      vid.load();
+      videoCacheRef.current.set(url, vid);
+      for (const k of validKeys) videoCacheRef.current.set(k, vid);
+    };
+
+    const assetById = new Map(project.assets.map(a => [a.id, a]));
     for (const asset of project.assets) {
-      const src = asset.dataUrl || asset.localUrl;
-      if (!src) continue;
-      assetSources.set(asset.id, { kind: asset.kind, src });
-      if ((asset.kind === 'image' || asset.kind === 'svg') && !imageCacheRef.current.has(src)) {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.src = src;
-        imageCacheRef.current.set(src, img);
-      } else if (asset.kind === 'video' && !videoCacheRef.current.has(src)) {
-        const vid = document.createElement('video');
-        vid.crossOrigin = 'anonymous';
-        vid.muted = true;
-        vid.playsInline = true;
-        vid.preload = 'auto';
-        vid.src = src;
-        vid.load();
-        videoCacheRef.current.set(src, vid);
+      const url = (asset.objectKey ? resolvedAssetUrls[asset.objectKey] : undefined) || asset.localUrl || asset.dataUrl;
+      if (!url) continue;
+      if (asset.kind === 'image' || asset.kind === 'svg') {
+        registerImage([asset.objectKey, asset.id, url, asset.localUrl, asset.dataUrl], url, asset.objectKey);
+      } else if (asset.kind === 'video') {
+        registerVideo([asset.objectKey, asset.id, url, asset.localUrl], url, asset.objectKey);
       }
     }
     for (const scene of project.scenes) {
       for (const layer of scene.layers) {
-        const src = layer.mediaConfig?.src;
-        if (!src) continue;
-        if (layer.kind === 'image' && !imageCacheRef.current.has(src)) {
-          const img = new Image();
-          img.crossOrigin = 'anonymous';
-          img.src = src;
-          imageCacheRef.current.set(src, img);
-        } else if (layer.kind === 'video' && !videoCacheRef.current.has(src)) {
-          const vid = document.createElement('video');
-          vid.crossOrigin = 'anonymous';
-          vid.muted = true;
-          vid.playsInline = true;
-          vid.preload = 'auto';
-          vid.src = src;
-          vid.load();
-          videoCacheRef.current.set(src, vid);
+        if (!layer.mediaConfig) continue;
+        const linked = layer.mediaConfig.assetId ? assetById.get(layer.mediaConfig.assetId) : undefined;
+        const objectKey = layer.mediaConfig.objectKey || linked?.objectKey;
+        const url =
+          (objectKey ? resolvedAssetUrls[objectKey] : undefined) ||
+          layer.mediaConfig.src ||
+          linked?.localUrl ||
+          linked?.dataUrl;
+        if (!url) continue;
+        if (layer.kind === 'image' || layer.kind === 'svg') {
+          registerImage([objectKey, layer.mediaConfig.assetId, layer.mediaConfig.src, url], url, objectKey);
+        } else if (layer.kind === 'video') {
+          registerVideo([objectKey, layer.mediaConfig.assetId, layer.mediaConfig.src, url], url, objectKey);
         }
       }
     }
-  }, [project.assets, project.scenes]);
+  }, [project.assets, project.scenes, resolvedAssetUrls, session, resolveSingleObjectKey]);
 
   // Dispose cached audio elements on unmount
   useEffect(() => {
@@ -471,14 +568,26 @@ export default function MotionStudio({
 
     for (const track of project.audioTracks) {
       const asset = track.assetId ? project.assets.find(a => a.id === track.assetId) : undefined;
-      const src = track.src || asset?.localUrl || asset?.dataUrl;
+      const objectKey = track.objectKey || asset?.objectKey;
+      const src =
+        (objectKey ? resolvedAssetUrls[objectKey] : undefined) ||
+        track.src ||
+        asset?.localUrl ||
+        asset?.dataUrl;
       if (!src) continue;
 
       let el = players.get(track.id);
       if (!el) {
         el = new Audio();
+        el.crossOrigin = 'anonymous';
         el.preload = 'auto';
         el.src = src;
+        el.onerror = () => {
+          if (objectKey && session && !refreshedKeysRef.current.has(objectKey)) {
+            refreshedKeysRef.current.add(objectKey);
+            void resolveSingleObjectKey(objectKey, true);
+          }
+        };
         players.set(track.id, el);
       } else if (el.src !== src) {
         el.src = src;
@@ -496,10 +605,18 @@ export default function MotionStudio({
         continue;
       }
 
-      const desiredSec = ((track.trimStartMs ?? 0) + (currentTimeMs - track.startMs)) / 1000;
+      const trimStartSec = (track.trimStartMs ?? 0) / 1000;
+      const trimEndSec = track.trimEndMs && track.trimEndMs > (track.trimStartMs ?? 0) ? track.trimEndMs / 1000 : null;
+      const clipSpanSec = trimEndSec ? Math.max(0.05, trimEndSec - trimStartSec) : null;
+      let desiredSec = trimStartSec + (currentTimeMs - track.startMs) / 1000;
+      if (track.loop && clipSpanSec) {
+        desiredSec = trimStartSec + (((currentTimeMs - track.startMs) / 1000) % clipSpanSec);
+      } else if (track.loop && Number.isFinite(el.duration) && el.duration > 0.1) {
+        desiredSec = desiredSec % el.duration;
+      }
       el.loop = Boolean(track.loop);
       el.volume = Math.max(0, Math.min(1, gain));
-      if (Math.abs((el.currentTime || 0) - desiredSec) > 0.25 && Number.isFinite(desiredSec)) {
+      if (!el.seeking && Math.abs((el.currentTime || 0) - desiredSec) > 0.25 && Number.isFinite(desiredSec)) {
         try {
           el.currentTime = desiredSec;
         } catch {
@@ -510,9 +627,9 @@ export default function MotionStudio({
         el.play().catch(() => undefined);
       }
     }
-  }, [isPlaying, currentTimeMs, project.audioTracks, project.assets]);
+  }, [isPlaying, currentTimeMs, project.audioTracks, project.assets, resolvedAssetUrls, session, resolveSingleObjectKey]);
 
-  // Deterministic renderAt(time) whenever project, time, or selection changes
+  // Deterministic renderAt(time) whenever project, time, media, or selection changes
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -523,20 +640,39 @@ export default function MotionStudio({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Synchronize any active video layers to deterministic timeline position
+    const activeVideos = new Set<HTMLVideoElement>();
+    // Synchronize any active video layers to deterministic timeline position & respect mute/volume
     for (const evalLayer of evaluatedFrame.activeScene.layers) {
       if (evalLayer.layer.kind !== 'video' || !evalLayer.visible) continue;
-      const src = evalLayer.layer.mediaConfig?.src;
-      if (!src) continue;
-      const vid = videoCacheRef.current.get(src);
+      const cfg = evalLayer.layer.mediaConfig;
+      const vid =
+        (cfg?.objectKey ? videoCacheRef.current.get(cfg.objectKey) : undefined) ||
+        (cfg?.assetId ? videoCacheRef.current.get(cfg.assetId) : undefined) ||
+        (cfg?.src ? videoCacheRef.current.get(cfg.src) : undefined);
       if (!vid || vid.readyState < 1) continue;
+      activeVideos.add(vid);
       const targetSec = computeVideoLayerTimeSec(evalLayer);
-      if (Math.abs(vid.currentTime - targetSec) > (isPlaying ? 0.16 : 0.04)) {
+      vid.playbackRate = Math.max(0.25, Math.min(4, cfg?.playbackRate ?? 1));
+      const shouldPlayAudio = isPlaying && !(cfg?.muted ?? false);
+      vid.muted = !shouldPlayAudio;
+      vid.volume = Math.max(0, Math.min(1, cfg?.volume ?? 1));
+      if (!vid.seeking && Math.abs(vid.currentTime - targetSec) > (isPlaying ? 0.18 : 0.04)) {
         try {
           vid.currentTime = targetSec;
         } catch {
           // Ignore seek error while buffering
         }
+      }
+      if (isPlaying) {
+        if (vid.paused) vid.play().catch(() => undefined);
+      } else if (!vid.paused) {
+        vid.pause();
+      }
+    }
+    // Pause any video elements not currently visible on the active frame
+    for (const vid of new Set<HTMLVideoElement>(videoCacheRef.current.values())) {
+      if (!activeVideos.has(vid) && !vid.paused) {
+        vid.pause();
       }
     }
 
@@ -547,7 +683,7 @@ export default function MotionStudio({
       selectedLayerId,
       showSelectionOverlay: !isPlaying,
     });
-  }, [project, currentTimeMs, selectedLayerId, isPlaying, evaluatedFrame]);
+  }, [project, currentTimeMs, selectedLayerId, isPlaying, evaluatedFrame, mediaRevision]);
 
   // Controlled playback loop anchored to absolute wall-clock delta without drift accumulation
   useEffect(() => {
@@ -735,32 +871,34 @@ export default function MotionStudio({
 
   const handleAssetUpload = async (file?: File) => {
     if (!file) return;
+    setAssetUploadError(null);
     const mime = file.type || 'application/octet-stream';
     const isImage = mime.startsWith('image/');
     const isVideo = mime.startsWith('video/');
     const isAudio = mime.startsWith('audio/');
-    if (!isImage && !isVideo && !isAudio) return;
+    if (!isImage && !isVideo && !isAudio) {
+      setAssetUploadError('Unsupported file type. Choose PNG, JPG, WebP, SVG, MP4, WebM, WAV, MP3, OGG, or M4A.');
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      setAssetUploadError('Media files must be 25 MB or smaller for cloud storage and server MP4 export.');
+      return;
+    }
 
     const kind = mime === 'image/svg+xml' ? 'svg' : isImage ? 'image' : isVideo ? 'video' : 'audio';
-    const dataUrl =
-      file.size <= 450_000 && (kind === 'image' || kind === 'svg' || kind === 'audio')
-        ? await new Promise<string>(resolve => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(String(reader.result || ''));
-            reader.readAsDataURL(file);
-          })
-        : undefined;
     const localUrl = URL.createObjectURL(file);
-
     const assetId = `asset-${crypto.randomUUID().slice(0, 8)}`;
     const maxZ = activeScene.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
+    const createdLayerId = kind !== 'audio' ? `layer-${crypto.randomUUID().slice(0, 8)}` : null;
+    const createdTrackId = kind === 'audio' ? `aud-${crypto.randomUUID().slice(0, 8)}` : null;
 
     if (kind === 'image' || kind === 'svg') {
       const layer = createNewLayer('image', project, activeScene.durationMs, maxZ + 1);
+      layer.id = createdLayerId!;
       layer.name = file.name.replace(/\.[^.]+$/, '').slice(0, 60);
       layer.width = Math.round(project.width * 0.45);
       layer.height = Math.round(project.height * 0.45);
-      layer.mediaConfig = { assetId, src: dataUrl || localUrl, fit: 'cover', cutoutBorder: false };
+      layer.mediaConfig = { assetId, src: localUrl, fit: 'cover', cutoutBorder: false };
       commitChange(prev => ({
         ...prev,
         assets: [
@@ -771,7 +909,6 @@ export default function MotionStudio({
             mimeType: mime,
             size: file.size,
             localUrl,
-            dataUrl,
             createdAt: new Date().toISOString(),
           },
           ...prev.assets,
@@ -781,6 +918,7 @@ export default function MotionStudio({
       setSelectedLayerId(layer.id);
     } else if (kind === 'video') {
       const layer = createNewLayer('video', project, activeScene.durationMs, maxZ + 1);
+      layer.id = createdLayerId!;
       layer.name = file.name.replace(/\.[^.]+$/, '').slice(0, 60);
       layer.mediaConfig = {
         assetId,
@@ -788,7 +926,7 @@ export default function MotionStudio({
         fit: 'cover',
         trimStartMs: 0,
         playbackRate: 1,
-        muted: true,
+        muted: false,
         volume: 1,
         loop: true,
       };
@@ -820,7 +958,6 @@ export default function MotionStudio({
             mimeType: mime,
             size: file.size,
             localUrl,
-            dataUrl,
             createdAt: new Date().toISOString(),
           },
           ...prev.assets,
@@ -828,10 +965,10 @@ export default function MotionStudio({
         audioTracks: [
           ...prev.audioTracks,
           {
-            id: `aud-${crypto.randomUUID().slice(0, 8)}`,
+            id: createdTrackId!,
             name: file.name.replace(/\.[^.]+$/, '').slice(0, 80),
             assetId,
-            src: dataUrl || localUrl,
+            src: localUrl,
             startMs: Math.round(currentTimeMs),
             durationMs: Math.max(1000, totalDurationMs - Math.round(currentTimeMs)),
             trimStartMs: 0,
@@ -846,6 +983,49 @@ export default function MotionStudio({
       }));
       setDockTab('audio');
       setMobilePanel('audio');
+    }
+
+    if (!session) {
+      setAssetSyncStatus(prev => ({ ...prev, [assetId]: 'local-only' }));
+      return;
+    }
+
+    setAssetSyncStatus(prev => ({ ...prev, [assetId]: 'uploading' }));
+    try {
+      const uploaded = await uploadMediaToR2WithMeta(file, session);
+      const objectKey = uploaded.objectKey;
+      // Keep the instant local blob URL bound to the durable objectKey in memory so preview never flickers
+      setResolvedAssetUrls(prev => ({ ...prev, [objectKey]: localUrl }));
+      setAssetSyncStatus(prev => ({ ...prev, [assetId]: 'synced', [objectKey]: 'synced' }));
+
+      // Patch the latest project state so edits made during upload are never lost
+      const latest = projectRef.current;
+      onChange({
+        ...latest,
+        updatedAt: new Date().toISOString(),
+        revision: (latest.revision ?? 0) + 1,
+        assets: latest.assets.map(a =>
+          a.id === assetId ? { ...a, objectKey, dataUrl: undefined, localUrl: undefined } : a,
+        ),
+        scenes: latest.scenes.map(scene => ({
+          ...scene,
+          layers: scene.layers.map(l =>
+            l.mediaConfig?.assetId === assetId
+              ? { ...l, mediaConfig: { ...l.mediaConfig, objectKey, src: undefined } }
+              : l,
+          ),
+        })),
+        audioTracks: latest.audioTracks.map(t =>
+          t.assetId === assetId ? { ...t, objectKey, src: undefined } : t,
+        ),
+      });
+    } catch (error) {
+      setAssetSyncStatus(prev => ({ ...prev, [assetId]: 'error' }));
+      setAssetUploadError(
+        error instanceof Error
+          ? `Cloud upload failed for "${file.name}": ${error.message}`
+          : `Cloud upload failed for "${file.name}".`,
+      );
     }
   };
 
@@ -1438,28 +1618,63 @@ export default function MotionStudio({
                   />
                 </div>
 
+                {!session && (
+                  <div className="motion-empty-hint">
+                    Sign in to save uploaded images, videos, and audio to Cloudflare R2 for reload, cross-device sync, and server MP4 export. Local uploads remain available only for this session.
+                  </div>
+                )}
+                {assetUploadError && (
+                  <div className="motion-empty-hint" role="alert">
+                    {assetUploadError}
+                  </div>
+                )}
+
                 {project.assets.length > 0 && (
                   <>
                     <div className="motion-section-title"><span>Uploaded Media ({project.assets.length})</span></div>
                     <div className="motion-list">
-                      {project.assets.map(asset => (
-                        <div key={asset.id} className="motion-list-row">
-                          <div className="motion-list-row-main">
-                            <b>{asset.name}</b>
-                            <small>{asset.kind.toUpperCase()} · {Math.max(1, Math.round(asset.size / 1024))} KB</small>
+                      {project.assets.map(asset => {
+                        const status = asset.objectKey
+                          ? (assetSyncStatus[asset.objectKey] ?? (resolvedAssetUrls[asset.objectKey] ? 'synced' : session ? 'loading' : 'local-only'))
+                          : (assetSyncStatus[asset.id] ?? (asset.dataUrl ? 'synced' : 'local-only'));
+                        const statusLabel =
+                          status === 'uploading'
+                            ? 'Uploading to R2…'
+                            : status === 'loading'
+                              ? 'Loading from R2…'
+                              : status === 'synced'
+                                ? 'Cloud R2'
+                                : status === 'error'
+                                  ? 'Sync failed'
+                                  : 'Local session only';
+                        return (
+                          <div key={asset.id} className="motion-list-row">
+                            <div className="motion-list-row-main">
+                              <b>{asset.name}</b>
+                              <small>{asset.kind.toUpperCase()} · {Math.max(1, Math.round(asset.size / 1024))} KB · {statusLabel}</small>
+                            </div>
+                            {status === 'error' && asset.objectKey && session && (
+                              <button
+                                type="button"
+                                className="motion-btn"
+                                onClick={() => void resolveSingleObjectKey(asset.objectKey!, true)}
+                              >
+                                Retry
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="motion-icon-btn"
+                              title="Remove asset"
+                              onClick={() =>
+                                commitChange(prev => ({ ...prev, assets: prev.assets.filter(a => a.id !== asset.id) }))
+                              }
+                            >
+                              <Trash2 size={12} />
+                            </button>
                           </div>
-                          <button
-                            type="button"
-                            className="motion-icon-btn"
-                            title="Remove asset"
-                            onClick={() =>
-                              commitChange(prev => ({ ...prev, assets: prev.assets.filter(a => a.id !== asset.id) }))
-                            }
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </>
                 )}

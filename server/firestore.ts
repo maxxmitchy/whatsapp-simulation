@@ -568,24 +568,28 @@ export async function listAllAssets(): Promise<AssetRecord[]> {
   return assets;
 }
 
+const USER_PROJECT_COLLECTIONS = ['projects', 'browserProjects', 'gmailProjects', 'motionProjects'] as const;
+
 export async function listProjectPayloads(uid: string): Promise<Array<{ id: string; payloadJson: string }>> {
-  let pageToken: string | undefined;
-  let pages = 0;
   const projects: Array<{ id: string; payloadJson: string }> = [];
-  do {
-    const params = new URLSearchParams({ pageSize: '1000' });
-    if (pageToken) params.set('pageToken', pageToken);
-    const result = await firestoreRequest<{ documents?: FirestoreDocument[]; nextPageToken?: string }>(
-      userPath(uid) + '/projects?' + params.toString(),
-    );
-    for (const document of result.documents ?? []) {
-      const id = document.name.split('/').pop();
-      const payloadJson = document.fields?.payloadJson?.stringValue;
-      if (id && typeof payloadJson === 'string') projects.push({ id, payloadJson });
-    }
-    pageToken = result.nextPageToken;
-    pages += 1;
-    if (pageToken && pages >= 100) throw new Error('PROJECT_REGISTRY_LIMIT_EXCEEDED');
-  } while (pageToken);
+  for (const collectionName of USER_PROJECT_COLLECTIONS) {
+    let pageToken: string | undefined;
+    let pages = 0;
+    do {
+      const params = new URLSearchParams({ pageSize: '1000' });
+      if (pageToken) params.set('pageToken', pageToken);
+      const result = await firestoreRequest<{ documents?: FirestoreDocument[]; nextPageToken?: string }>(
+        userPath(uid) + '/' + collectionName + '?' + params.toString(),
+      );
+      for (const document of result.documents ?? []) {
+        const id = document.name.split('/').pop();
+        const payloadJson = document.fields?.payloadJson?.stringValue;
+        if (id && typeof payloadJson === 'string') projects.push({ id, payloadJson });
+      }
+      pageToken = result.nextPageToken;
+      pages += 1;
+      if (pageToken && pages >= 100) throw new Error('PROJECT_REGISTRY_LIMIT_EXCEEDED');
+    } while (pageToken);
+  }
   return projects;
 }

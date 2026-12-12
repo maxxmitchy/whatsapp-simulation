@@ -1,5 +1,7 @@
 import { MotionProjectSchema, type MotionProject } from '../lib/motion/motionTypes';
+import { collectMotionObjectKeys, sanitizeMotionProjectForCloud } from '../lib/motion/motionAssets';
 import { getFreshIdToken, type FirebaseSession } from './firebaseRest';
+import { reconcileR2ProjectAssets } from './r2Service';
 
 const MAX_MOTION_PROJECT_BYTES = 700_000;
 const saveQueues = new Map<string, Promise<void>>();
@@ -62,7 +64,8 @@ export async function listCloudMotionProjects(session: FirebaseSession): Promise
 }
 
 async function writeCloudMotionProject(session: FirebaseSession, project: MotionProject): Promise<void> {
-  const parsed = MotionProjectSchema.safeParse(project);
+  const sanitized = sanitizeMotionProjectForCloud(project);
+  const parsed = MotionProjectSchema.safeParse(sanitized);
   if (!parsed.success) throw new Error('This Motion Studio project is invalid and cannot be synchronized.');
   const payloadJson = JSON.stringify(parsed.data);
   if (new Blob([payloadJson]).size > MAX_MOTION_PROJECT_BYTES) {
@@ -85,6 +88,15 @@ async function writeCloudMotionProject(session: FirebaseSession, project: Motion
   } catch (error) {
     if (!(error instanceof Error) || !/404|not[_ ]found/i.test(error.message)) throw error;
     await motionFirestoreFetch(session, motionDocumentsUrl(session, '?documentId=' + encodeURIComponent(parsed.data.id)), { method: 'POST', body });
+  }
+
+  const objectKeys = collectMotionObjectKeys(parsed.data as unknown as MotionProject);
+  if (objectKeys.length > 0) {
+    try {
+      await reconcileR2ProjectAssets(parsed.data.id, objectKeys, session);
+    } catch {
+      // Non-fatal: Firestore project already saved; asset cleanup also inspects motionProjects directly.
+    }
   }
 }
 

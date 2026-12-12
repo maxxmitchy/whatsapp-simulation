@@ -1,14 +1,18 @@
 import {
+  AbortMultipartUploadCommand,
+  CompleteMultipartUploadCommand,
+  CreateMultipartUploadCommand,
   DeleteObjectCommand,
-  HeadObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   PutObjectCommand,
   S3Client,
+  UploadPartCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
-import { Readable } from 'node:stream';
+import { rm, stat } from 'node:fs/promises';
+import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
 function config() {
@@ -119,7 +123,126 @@ export async function uploadR2File(
 }
 
 /**
- * Streams an R2 object directly to a local file on disk with a strict byte ceiling.
+ * Initiates a durable S3-compatible multipart upload on Cloudflare R2 so chunked
+ * resumable uploads can land on any Cloud Run instance and survive restarts.
+ */
+export async function createR2MultipartUpload(key: string, contentType: string): Promise<string> {
+  const settings = config();
+  const client = createClient(settings);
+  try {
+    const result = await client.send(new CreateMultipartUploadCommand({
+      Bucket: settings.bucket,
+      Key: key,
+      ContentType: contentType,
+      CacheControl: 'private, no-store',
+    }));
+    if (!result.UploadId) throw new Error('R2_MULTIPART_INIT_FAILED');
+    return result.UploadId;
+  } finally {
+    client.destroy();
+  }
+}
+
+export async function uploadR2MultipartPart(
+  key: string,
+  uploadId: string,
+  partNumber: number,
+  body: Uint8Array,
+): Promise<{ partNumber: number; eTag: string }> {
+  const settings = config();
+  const client = createClient(settings);
+  try {
+    const result = await client.send(new UploadPartCommand({
+      Bucket: settings.bucket,
+      Key: key,
+      UploadId: uploadId,
+      PartNumber: partNumber,
+      Body: body,
+      ContentLength: body.byteLength,
+    }));
+    if (!result.ETag) throw new Error('R2_MULTIPART_PART_FAILED');
+    return { partNumber, eTag: result.ETag };
+  } finally {
+    client.destroy();
+  }
+}
+
+export async function completeR2MultipartUpload(
+  key: string,
+  uploadId: string,
+  parts: Array<{ partNumber: number; eTag: string }>,
+): Promise<void> {
+  const settings = config();
+  const client = createClient(settings);
+  try {
+    await client.send(new CompleteMultipartUploadCommand({
+      Bucket: settings.bucket,
+      Key: key,
+      UploadId: uploadId,
+      MultipartUpload: {
+        Parts: [...parts]
+          .sort((a, b) => a.partNumber - b.partNumber)
+          .map(p => ({ PartNumber: p.partNumber, ETag: p.eTag })),
+      },
+    }));
+  } finally {
+    client.destroy();
+  }
+}
+
+export async function abortR2MultipartUpload(key: string, uploadId: string): Promise<void> {
+  const settings = config();
+  const client = createClient(settings);
+  try {
+    await client.send(new AbortMultipartUploadCommand({
+      Bucket: settings.bucket,
+      Key: key,
+      UploadId: uploadId,
+    }));
+  } catch {
+    // Abort is best-effort cleanup (upload may already be expired or aborted)
+  } finally {
+    client.destroy();
+  }
+}
+
+/**
+ * Reads a bounded byte range from an R2 object (e.g. magic-header validation without downloading the full object).
+ */
+export async function readR2ByteRange(key: string, start: number, end: number): Promise<Buffer> {
+  const settings = config();
+  const client = createClient(settings);
+  const maxLength = Math.max(0, end - start + 1);
+  try {
+    const result = await client.send(new GetObjectCommand({
+      Bucket: settings.bucket,
+      Key: key,
+      Range: `bytes=${Math.max(0, start)}-${Math.max(start, end)}`,
+    }));
+    if (!result.Body) return Buffer.alloc(0);
+    const readable = result.Body instanceof Readable
+      ? result.Body
+      : Readable.from(result.Body as unknown as AsyncIterable<Uint8Array>);
+    const chunks: Buffer[] = [];
+    let total = 0;
+    for await (const chunk of readable) {
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += buf.length;
+      if (total > maxLength + 64) {
+        chunks.push(buf.subarray(0, Math.max(0, maxLength - (total - buf.length))));
+        break;
+      }
+      chunks.push(buf);
+    }
+    return Buffer.concat(chunks).subarray(0, maxLength);
+  } finally {
+    client.destroy();
+  }
+}
+
+/**
+ * Streams an R2 object directly to a local file on disk with a strict live streaming byte ceiling.
+ * Enforces maxBytes even when ContentLength is omitted or misrepresented by an upstream response.
  */
 export async function downloadR2ObjectToFile(
   key: string,
@@ -141,9 +264,24 @@ export async function downloadR2ObjectToFile(
     const readable = result.Body instanceof Readable
       ? result.Body
       : Readable.from(result.Body as unknown as AsyncIterable<Uint8Array>);
-    await pipeline(readable, createWriteStream(destPath));
+
+    let streamedBytes = 0;
+    const byteLimiter = new Transform({
+      transform(chunk, _encoding, callback) {
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        streamedBytes += buf.length;
+        if (streamedBytes > maxBytes) {
+          callback(new Error('R2_OBJECT_EXCEEDS_MAX_BYTES'));
+          return;
+        }
+        callback(null, buf);
+      },
+    });
+
+    await pipeline(readable, byteLimiter, createWriteStream(destPath));
     return true;
   } catch {
+    await rm(destPath, { force: true }).catch(() => undefined);
     return false;
   } finally {
     client.destroy();

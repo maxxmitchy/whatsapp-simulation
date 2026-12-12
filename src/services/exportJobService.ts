@@ -1,6 +1,7 @@
 import { apiUrl } from './apiUrl';
 import { getFreshIdToken, type FirebaseSession } from './firebaseRest';
 import type { ExportVideoBitrateMbps } from '../lib/exportCanvas';
+import { sanitizeMotionProjectForCloud } from '../lib/motion/motionAssets';
 
 export type ExportStudioName = 'whatsapp' | 'gmail' | 'chrome' | 'motion';
 
@@ -141,28 +142,35 @@ export async function submitServerRenderedMotionExportJob(params: {
     ...(params.idempotencyKey ? { 'Idempotency-Key': params.idempotencyKey } : {}),
   });
 
+  const sanitizedProject = sanitizeMotionProjectForCloud(params.project);
   const res = await fetch(apiUrl('/api/export-jobs/motion'), {
     method: 'POST',
     credentials: 'same-origin',
     headers,
     signal: params.signal,
     body: JSON.stringify({
-      project: params.project,
+      project: sanitizedProject,
       bitrateMbps: params.bitrateMbps,
       idempotencyKey: params.idempotencyKey,
     }),
   });
 
-  const data = (await res.json().catch(() => ({}))) as { job?: ServerExportJob; message?: string; error?: string };
+  const data = (await res.json().catch(() => ({}))) as {
+    job?: ServerExportJob;
+    message?: string;
+    error?: string;
+    details?: string[];
+  };
   if (!res.ok || !data.job) {
-    throw new Error(data.message ?? data.error ?? `Server render submission failed (${res.status}).`);
+    const detailSuffix = Array.isArray(data.details) && data.details.length > 0 ? ` (${data.details.slice(0, 3).join('; ')})` : '';
+    throw new Error((data.message ?? data.error ?? `Server render submission failed (${res.status}).`) + detailSuffix);
   }
   return data.job;
 }
 
 /**
- * Uploads a recorded WebM blob in resumable 4 MB chunks (`POST /api/export-uploads` -> `PATCH` -> `POST /complete`),
- * automatically recovering the committed byte offset on flaky mobile networks without buffering the whole file in one request.
+ * Uploads a recorded WebM blob in resumable 5 MiB chunks (`POST /api/export-uploads` -> `PATCH` -> `POST /complete`),
+ * matching Cloudflare R2 S3 multipart part sizes and automatically recovering the committed byte offset on flaky networks.
  */
 export async function submitResumableBackgroundExportJob(params: {
   webm: Blob;
@@ -178,7 +186,7 @@ export async function submitResumableBackgroundExportJob(params: {
   onUploadProgress?: (loadedBytes: number, totalBytes: number, percent: number) => void;
 }): Promise<ServerExportJob> {
   const totalBytes = params.webm.size;
-  const chunkSize = Math.min(4 * 1024 * 1024, Math.max(512 * 1024, params.chunkSizeBytes ?? 4 * 1024 * 1024));
+  const chunkSize = Math.min(8 * 1024 * 1024, Math.max(512 * 1024, params.chunkSizeBytes ?? 5 * 1024 * 1024));
 
   // 1. Initialize or resume upload session
   const initRes = await fetch(apiUrl('/api/export-uploads'), {
@@ -638,7 +646,7 @@ export async function executeMotionMp4BackgroundExport(params: {
       project,
       session,
       bitrateMbps,
-      idempotencyKey: `motion-srv-${project.id}-${project.revision}-${localId}`,
+      idempotencyKey: `motion-srv-${project.id}-r${project.revision ?? 0}-${bitrateMbps}mbps`,
       signal: controller.signal,
     });
 

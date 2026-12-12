@@ -1,4 +1,5 @@
 import { drawIllustrationPreset } from './motionCutoutLibrary';
+import { lookupMotionMediaFromCache } from './motionAssets';
 import { GEO_POLYGONS, getRegionPolygons, projectLonLatToBox, REGION_BOUNDS } from './motionGeoData';
 import {
   evaluateMotionProjectAtTime,
@@ -1097,8 +1098,7 @@ function drawLayerContent(
 
     case 'image':
     case 'svg': {
-      const src = layer.mediaConfig?.src;
-      const img = src ? options.imageCache?.get(src) : undefined;
+      const img = lookupMotionMediaFromCache(options.imageCache, layer.mediaConfig);
       if (img && img.complete && img.naturalWidth > 0) {
         if (layer.mediaConfig?.cutoutBorder) {
           ctx.fillStyle = '#faf8f5';
@@ -1134,8 +1134,8 @@ function drawLayerContent(
     }
 
     case 'video': {
-      const src = layer.mediaConfig?.src;
-      const video = src ? options.videoCache?.get(src) : undefined;
+      const video = lookupMotionMediaFromCache(options.videoCache, layer.mediaConfig);
+      const hasMediaRef = Boolean(layer.mediaConfig?.objectKey || layer.mediaConfig?.src || layer.mediaConfig?.assetId);
       if (video && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
         const fit = layer.mediaConfig?.fit ?? 'cover';
         const vidAspect = video.videoWidth / Math.max(1, video.videoHeight);
@@ -1163,7 +1163,7 @@ function drawLayerContent(
         ctx.font = '700 15px "IBM Plex Mono", monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(src ? `VIDEO CLIP · ${layer.name}` : 'UPLOAD VIDEO CLIP IN INSPECTOR', w / 2, h / 2);
+        ctx.fillText(hasMediaRef ? `VIDEO CLIP · ${layer.name}` : 'UPLOAD VIDEO CLIP IN INSPECTOR', w / 2, h / 2);
       }
       break;
     }

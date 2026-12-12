@@ -3,23 +3,45 @@ import { createHash, randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { createReadStream } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { MotionProject } from '../src/lib/motion/motionTypes';
 import { getProjectDurationMs } from '../src/lib/motion/motionTimeline';
-import { createR2PresignedUrl, deleteR2Object, inspectR2Object, uploadR2File, uploadR2Object } from './r2';
+import {
+  createR2PresignedUrl,
+  deleteR2Object,
+  downloadR2ObjectToFile,
+  inspectR2Object,
+  uploadR2File,
+  uploadR2Object,
+} from './r2';
+import { dispatchExportJobTask } from './cloudTasks';
+import { acquireFfmpegSlot } from './ffmpegConcurrency';
+import {
+  assessMotionProjectLimits,
+  detectFeaturesRequiringChromium,
+  detectUnresolvableBlobAssets,
+  MotionExportValidationError,
+} from './motionLimits';
+import { isMotionChromiumAvailable } from './motionChromiumRenderer';
 import { renderMotionProjectOnServer } from './motionServerRenderer';
 import { buildFfmpegMp4Args, isWebmPayload, MAX_WEBM_EXPORT_BYTES, type Mp4BitrateMbps } from './videoExport';
 import {
-  deletePersistentExportRecord,
-  findExportJobByIdempotency,
   getExportJobById,
-  getPersistentExportById,
-  insertPersistentExport,
   listUserExportJobs,
   listUserPersistentExports,
   markStaleJobsInterrupted,
-  upsertExportJob,
+  resolveLocalExportDataDir,
+  storeClaimNextQueuedJob,
+  storeDeletePersistentExportRecord,
+  storeFindExportJobByIdempotency,
+  storeGetExportJobById,
+  storeGetPersistentExportById,
+  storeInsertPersistentExport,
+  storeListUserExportJobs,
+  storeListUserPersistentExports,
+  storeRequestExportJobCancellation,
+  storeUpsertExportJob,
   type ExportJobRecord,
   type ExportStudioType,
   type Mp4ValidationReport,
@@ -57,6 +79,17 @@ export interface CreateExportJobFromFileInput {
   idempotencyKey?: string | null;
 }
 
+export interface CreateExportJobFromR2SourceInput {
+  userId: string;
+  projectId: string;
+  projectTitle: string;
+  studio: ExportStudioType;
+  sourceObjectKey: string;
+  bitrateMbps: Mp4BitrateMbps;
+  expectedDurationSec?: number | null;
+  idempotencyKey?: string | null;
+}
+
 export interface CreateMotionRenderExportJobInput {
   userId: string;
   project: MotionProject;
@@ -64,20 +97,44 @@ export interface CreateMotionRenderExportJobInput {
   idempotencyKey?: string | null;
 }
 
+export interface ValidateMp4Options {
+  expectNonSilentAudio?: boolean;
+  expectedWidth?: number;
+  expectedHeight?: number;
+}
+
+const DEFAULT_WORKER_ID = `${hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`;
+const DEFAULT_LEASE_DURATION_MS = 60_000;
+const LEASE_RENEW_INTERVAL_MS = 10_000;
+
 const jobEvents = new EventEmitter();
 jobEvents.setMaxListeners(100);
 
 const activeChildren = new Map<string, ChildProcess>();
 const cancelledJobIds = new Set<string>();
-const pendingQueue: string[] = [];
-let workerBusy = false;
+let pumpActive = false;
+let pollTimer: NodeJS.Timeout | null = null;
+let autoWorkerPausedForTest = false;
+
+export function getWorkerInstanceId(): string {
+  return DEFAULT_WORKER_ID;
+}
+
+export function setAutoWorkerPausedForTest(paused: boolean): void {
+  autoWorkerPausedForTest = paused;
+}
 
 export function sanitizeIdSegment(raw: string, fallback = 'project'): string {
   const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
   return cleaned || fallback;
 }
 
-export function buildExportObjectKey(userId: string, projectId: string, exportId: string, file: 'video.mp4' | 'thumb.jpg' = 'video.mp4'): string {
+export function buildExportObjectKey(
+  userId: string,
+  projectId: string,
+  exportId: string,
+  file: 'video.mp4' | 'thumb.jpg' = 'video.mp4',
+): string {
   return `users/${sanitizeIdSegment(userId, 'user')}/simulations/${sanitizeIdSegment(projectId, 'project')}/exports/${sanitizeIdSegment(exportId, 'export')}/${file}`;
 }
 
@@ -90,9 +147,6 @@ export function isR2Configured(): boolean {
   );
 }
 
-/**
- * Computes SHA-256 of a file using streaming disk reads so large MP4s never spike Node RAM.
- */
 async function computeFileSha256(filePath: string): Promise<string> {
   return await new Promise<string>((resolvePromise, reject) => {
     const hash = createHash('sha256');
@@ -103,9 +157,6 @@ async function computeFileSha256(filePath: string): Promise<string> {
   });
 }
 
-/**
- * Parses a block of `key=value` lines emitted by `ffmpeg -progress pipe:1 -stats_period 0.5`.
- */
 export function parseFfmpegProgressBlock(lines: string[]): FfmpegProgressSample | null {
   let outTimeUs: number | null = null;
   let frame: number | null = null;
@@ -121,9 +172,7 @@ export function parseFfmpegProgressBlock(lines: string[]): FfmpegProgressSample 
 
     if (key === 'out_time_us' || key === 'out_time_ms') {
       const n = Number(value);
-      if (Number.isFinite(n) && n >= 0) {
-        outTimeUs = n;
-      }
+      if (Number.isFinite(n) && n >= 0) outTimeUs = n;
     } else if (key === 'frame') {
       const n = Number(value);
       if (Number.isFinite(n) && n >= 0) frame = n;
@@ -151,10 +200,6 @@ export function parseFfmpegProgressBlock(lines: string[]): FfmpegProgressSample 
   };
 }
 
-/**
- * Computes real ETA in seconds strictly from measured speed or elapsed progress.
- * Returns null ("Calculating estimated time…") whenever insufficient data exists.
- */
 export function computeMeasuredEtaSeconds(params: {
   processedSec: number;
   totalDurationSec: number | null;
@@ -250,12 +295,37 @@ function parseFrameRate(raw?: string): number {
 }
 
 /**
+ * Measures peak audio volume (dB) via FFmpeg `volumedetect` to distinguish real
+ * audible audio tracks from silent `anullsrc` placeholders.
+ */
+async function measureAudioMaxVolumeDb(outputPath: string): Promise<number | null> {
+  const ffmpeg = process.env.FFMPEG_PATH ?? 'ffmpeg';
+  try {
+    const res = await runCommandCapture(
+      ffmpeg,
+      ['-hide_banner', '-i', outputPath, '-af', 'volumedetect', '-vn', '-sn', '-dn', '-f', 'null', '-'],
+      25_000,
+    );
+    const match = res.stderr.match(/max_volume:\s*(-?[0-9]+(?:\.[0-9]+)?)\s*dB/i);
+    if (!match) return null;
+    const db = Number(match[1]);
+    return Number.isFinite(db) ? db : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Thoroughly validates an exported MP4:
  * 1. FFprobe container, H.264 video, AAC audio (if present), resolution, FPS, pixel format, duration, bitrate.
  * 2. Full-file decode verification (`ffmpeg -v error -i <mp4> -f null -`).
  * 3. Representative frame inspection (first, early, middle, late, final) computing luminance & inter-frame motion.
+ * 4. Audio peak volume inspection (`volumedetect`), failing explicitly when non-silent audio was expected but output is silent.
  */
-export async function validateExportedMp4(outputPath: string): Promise<Mp4ValidationReport> {
+export async function validateExportedMp4(
+  outputPath: string,
+  options: ValidateMp4Options = {},
+): Promise<Mp4ValidationReport> {
   const ffprobe = process.env.FFPROBE_PATH ?? 'ffprobe';
   const ffmpeg = process.env.FFMPEG_PATH ?? 'ffmpeg';
   const warnings: string[] = [];
@@ -294,6 +364,12 @@ export async function validateExportedMp4(outputPath: string): Promise<Mp4Valida
   if (!video || video.codec_name !== 'h264' || !video.width || !video.height) {
     throw new Error('MP4_VALIDATION_FAILED: Missing valid H.264 video stream.');
   }
+  if (options.expectedWidth && video.width !== options.expectedWidth) {
+    throw new Error(`MP4_VALIDATION_FAILED: Width mismatch (got ${video.width}, expected ${options.expectedWidth}).`);
+  }
+  if (options.expectedHeight && video.height !== options.expectedHeight) {
+    throw new Error(`MP4_VALIDATION_FAILED: Height mismatch (got ${video.height}, expected ${options.expectedHeight}).`);
+  }
   if (!formatNames.some(n => n === 'mp4' || n === 'mov')) {
     throw new Error(`MP4_VALIDATION_FAILED: Unsupported container (${parsed.format?.format_name}).`);
   }
@@ -315,6 +391,14 @@ export async function validateExportedMp4(outputPath: string): Promise<Mp4Valida
   const fullDecodeOk = decodeRes.code === 0 && decodeRes.stderr.trim().length === 0;
   if (!fullDecodeOk) {
     throw new Error(`MP4_DECODE_FAILED: ${decodeRes.stderr.slice(-500) || 'FFmpeg reported decode errors.'}`);
+  }
+
+  const audioMaxVolumeDb = audio ? await measureAudioMaxVolumeDb(outputPath) : null;
+  const audioHasAudibleContent = audioMaxVolumeDb !== null && audioMaxVolumeDb > -65;
+  if (options.expectNonSilentAudio && (!audio || !audioHasAudibleContent)) {
+    throw new Error(
+      `MP4_VALIDATION_FAILED: Expected audible audio track but output audio is silent (${audioMaxVolumeDb ?? 'none'} dB).`,
+    );
   }
 
   const sampleSpecs = [
@@ -412,6 +496,8 @@ export async function validateExportedMp4(outputPath: string): Promise<Mp4Valida
     sampleRate: audio?.sample_rate ? Number(audio.sample_rate) : null,
     channels: audio?.channels ?? null,
     fullDecodeOk,
+    audioMaxVolumeDb,
+    audioHasAudibleContent,
     frameChecks,
     motionDetected,
     warnings,
@@ -442,8 +528,8 @@ async function extractThumbnailJpeg(mp4Path: string, thumbPath: string, duration
   }
 }
 
-function emitJobUpdate(job: ExportJobRecord): void {
-  upsertExportJob(job);
+async function emitJobUpdate(job: ExportJobRecord): Promise<void> {
+  await storeUpsertExportJob(job);
   jobEvents.emit(`job:${job.jobId}`, sanitizeJobForClient(job));
 }
 
@@ -487,28 +573,6 @@ export function subscribeToExportJob(
   const channel = `job:${jobId}`;
   jobEvents.on(channel, listener);
   return () => { jobEvents.off(channel, listener); };
-}
-
-function enqueueJob(jobId: string): void {
-  if (!pendingQueue.includes(jobId)) {
-    pendingQueue.push(jobId);
-  }
-  void pumpQueue();
-}
-
-async function pumpQueue(): Promise<void> {
-  if (workerBusy) return;
-  const nextJobId = pendingQueue.shift();
-  if (!nextJobId) return;
-  workerBusy = true;
-  try {
-    await executeExportJob(nextJobId);
-  } finally {
-    workerBusy = false;
-    if (pendingQueue.length > 0) {
-      void pumpQueue();
-    }
-  }
 }
 
 let cachedLegacyFfmpeg: boolean | null = null;
@@ -594,151 +658,210 @@ async function runFfmpegWithProgress(
   });
 }
 
-async function executeExportJob(jobId: string): Promise<void> {
-  const job = getExportJobById(jobId);
-  if (!job || job.status === 'cancelled' || cancelledJobIds.has(jobId)) return;
+function killActiveChild(jobId: string): void {
+  const child = activeChildren.get(jobId);
+  if (!child) return;
+  try { child.kill('SIGTERM'); } catch { /* ignore */ }
+  setTimeout(() => {
+    try { child.kill('SIGKILL'); } catch { /* ignore */ }
+  }, 1200);
+}
+
+/**
+ * Executes a claimed export job on any Cloud Run or local worker instance.
+ * Hydrates source payloads from durable R2 object keys when running on a new/different
+ * instance, renews the distributed lease periodically, and polls for cross-instance cancellation.
+ */
+async function executeClaimedExportJob(job: ExportJobRecord, workerId: string): Promise<void> {
+  if (job.status === 'cancelled' || job.cancelRequestedAt || cancelledJobIds.has(job.jobId)) {
+    return;
+  }
 
   const startedMs = Date.parse(job.startedAt) || Date.now();
+  let writeChain = Promise.resolve();
   const touch = (patch: Partial<ExportJobRecord>) => {
-    const now = new Date().toISOString();
+    const nowMs = Date.now();
+    const now = new Date(nowMs).toISOString();
     Object.assign(job, patch, {
-      elapsedMs: Date.now() - startedMs,
+      elapsedMs: nowMs - startedMs,
       updatedAt: now,
       heartbeatAt: now,
+      leaseExpiresAt: ['completed', 'failed', 'cancelled'].includes(String(patch.status ?? job.status))
+        ? null
+        : new Date(nowMs + DEFAULT_LEASE_DURATION_MS).toISOString(),
     });
-    emitJobUpdate(job);
+    const snapshot = { ...job };
+    writeChain = writeChain.then(() => emitJobUpdate(snapshot)).catch(() => undefined);
   };
 
+  // Lease renewal + cross-instance cancellation check
   const heartbeat = setInterval(() => {
-    const now = new Date().toISOString();
-    job.elapsedMs = Date.now() - startedMs;
-    job.heartbeatAt = now;
-    job.updatedAt = now;
-    emitJobUpdate(job);
-  }, 1500);
-
-  let keepTempForRetry = false;
-  try {
-    if (!job.outputPath || !job.tempDir) {
-      throw new Error('EXPORT_TEMP_MISSING');
-    }
-
-    let outputExists = false;
-    try {
-      const st = await stat(job.outputPath);
-      outputExists = st.size > 0;
-    } catch {
-      outputExists = false;
-    }
-
-    if (!outputExists) {
-      if (job.jobType === 'motion-render') {
-        if (!job.motionProjectPath) throw new Error('EXPORT_TEMP_MISSING');
-        const rawJson = await readFile(job.motionProjectPath, 'utf8');
-        const motionProject = JSON.parse(rawJson) as MotionProject;
-        const totalDurationSec = Math.max(0.5, getProjectDurationMs(motionProject) / 1000);
-
-        touch({
-          status: 'rendering',
-          stageLabel: `Rendering Motion Studio frames on server (${motionProject.width}×${motionProject.height} @ ${motionProject.fps}fps)`,
-          progressPercent: 0,
-          totalDurationSec,
-          errorCode: null,
-          errorMessage: null,
-        });
-
-        await renderMotionProjectOnServer({
-          project: motionProject,
-          userId: job.userId,
-          tempDir: job.tempDir,
-          outputPath: job.outputPath,
-          bitrateMbps: job.bitrateMbps as Mp4BitrateMbps,
-          r2Configured: isR2Configured(),
-          isCancelled: () => cancelledJobIds.has(jobId),
-          onSpawnChild: child => {
-            if (child) activeChildren.set(jobId, child);
-            else activeChildren.delete(jobId);
-          },
-          onProgress: p => {
-            touch({
-              status: p.stage === 'rendering' ? 'rendering' : 'converting',
-              stageLabel: p.stage === 'rendering'
-                ? `Rendering frame ${p.framesCompleted}/${p.totalFrames} on server (${motionProject.width}×${motionProject.height})`
-                : `Encoding H.264/AAC MP4 (${job.bitrateMbps} Mbps)`,
-              progressPercent: p.percent,
-              processedSec: Math.round(((p.framesCompleted / Math.max(1, p.totalFrames)) * totalDurationSec) * 100) / 100,
-              speedRatio: p.fpsMeasured ? Math.round((p.fpsMeasured / Math.max(1, motionProject.fps)) * 100) / 100 : null,
-              etaSeconds: p.etaSeconds,
-            });
-          },
-        });
-      } else {
-        if (!job.sourcePath) throw new Error('EXPORT_TEMP_MISSING');
-        let totalDurationSec = job.totalDurationSec;
-        if (!totalDurationSec) {
-          totalDurationSec = await probeMediaDurationSec(job.sourcePath);
-        }
-
-        touch({
-          status: 'converting',
-          stageLabel: 'Converting WebM to MP4 (H.264 / AAC)',
-          progressPercent: totalDurationSec ? 0 : null,
-          totalDurationSec,
-          errorCode: null,
-          errorMessage: null,
-        });
-
-        const convertStart = Date.now();
-        await runFfmpegWithProgress(
-          job,
-          job.sourcePath,
-          job.outputPath,
-          job.bitrateMbps as Mp4BitrateMbps,
-          sample => {
-            const pct = totalDurationSec && totalDurationSec > 0
-              ? Math.min(99, Math.max(0, Math.round((sample.outTimeSec / totalDurationSec) * 100)))
-              : null;
-            const eta = computeMeasuredEtaSeconds({
-              processedSec: sample.outTimeSec,
-              totalDurationSec,
-              speedRatio: sample.speedRatio,
-              elapsedMs: Date.now() - convertStart,
-            });
-            touch({
-              status: 'converting',
-              stageLabel: 'Converting WebM to MP4 (H.264 / AAC)',
-              processedSec: Math.round(sample.outTimeSec * 100) / 100,
-              progressPercent: sample.progress === 'end' ? 100 : pct,
-              speedRatio: sample.speedRatio,
-              etaSeconds: sample.progress === 'end' ? 0 : eta,
-            });
-          },
-        );
+    void (async () => {
+      const latest = await storeGetExportJobById(job.jobId).catch(() => null);
+      if (latest?.cancelRequestedAt || latest?.status === 'cancelled') {
+        cancelledJobIds.add(job.jobId);
+        killActiveChild(job.jobId);
+        return;
       }
+      touch({});
+    })();
+  }, LEASE_RENEW_INTERVAL_MS);
+
+  const releaseSlot = await acquireFfmpegSlot();
+  let runWorkDir: string | null = null;
+  let shouldDeleteTempDir = true;
+
+  try {
+    // Prepare an isolated working directory on THIS worker instance
+    runWorkDir = await mkdtemp(join(tmpdir(), 'conversation-studio-run-'));
+    const outputPath = join(runWorkDir, 'export.mp4');
+    const thumbPath = join(runWorkDir, 'thumb.jpg');
+
+    let expectNonSilentAudio = false;
+    let expectedWidth: number | undefined;
+    let expectedHeight: number | undefined;
+
+    if (job.jobType === 'motion-render') {
+      let motionJsonPath = job.motionProjectPath ?? null;
+      let hasLocalJson = false;
+      if (motionJsonPath) {
+        hasLocalJson = await stat(motionJsonPath).then(s => s.size > 0).catch(() => false);
+      }
+      if (!hasLocalJson && job.sourceObjectKey && isR2Configured()) {
+        motionJsonPath = join(runWorkDir, 'project.json');
+        const ok = await downloadR2ObjectToFile(job.sourceObjectKey, motionJsonPath, 8 * 1024 * 1024);
+        if (!ok) throw new Error('EXPORT_SOURCE_DOWNLOAD_FAILED');
+      } else if (!hasLocalJson) {
+        throw new Error('EXPORT_TEMP_MISSING');
+      }
+
+      const rawJson = await readFile(motionJsonPath!, 'utf8');
+      const motionProject = JSON.parse(rawJson) as MotionProject;
+      const limits = assessMotionProjectLimits(motionProject);
+      expectNonSilentAudio = limits.expectsAudibleAudio;
+      expectedWidth = limits.width;
+      expectedHeight = limits.height;
+      const totalDurationSec = Math.max(0.5, limits.durationMs / 1000);
+
+      touch({
+        status: 'rendering',
+        stageLabel: `Rendering Motion Studio frames on server (${limits.width}×${limits.height} @ ${limits.fps}fps)`,
+        progressPercent: 0,
+        totalDurationSec,
+        errorCode: null,
+        errorMessage: null,
+      });
+
+      await renderMotionProjectOnServer({
+        project: motionProject,
+        userId: job.userId,
+        tempDir: runWorkDir,
+        outputPath,
+        bitrateMbps: job.bitrateMbps as Mp4BitrateMbps,
+        r2Configured: isR2Configured(),
+        isCancelled: () => cancelledJobIds.has(job.jobId),
+        onSpawnChild: child => {
+          if (child) activeChildren.set(job.jobId, child);
+          else activeChildren.delete(job.jobId);
+        },
+        onProgress: p => {
+          touch({
+            status: p.stage === 'rendering' ? 'rendering' : 'converting',
+            stageLabel: p.stage === 'rendering'
+              ? `Rendering frame ${p.framesCompleted}/${p.totalFrames} on server (${limits.width}×${limits.height})`
+              : `Encoding H.264/AAC MP4 (${job.bitrateMbps} Mbps)`,
+            progressPercent: p.percent,
+            processedSec: Math.round(((p.framesCompleted / Math.max(1, p.totalFrames)) * totalDurationSec) * 100) / 100,
+            speedRatio: p.fpsMeasured ? Math.round((p.fpsMeasured / Math.max(1, limits.fps)) * 100) / 100 : null,
+            etaSeconds: p.etaSeconds,
+          });
+        },
+      });
+    } else {
+      let localSourcePath = job.sourcePath ?? null;
+      let hasLocalSource = false;
+      if (localSourcePath) {
+        hasLocalSource = await stat(localSourcePath).then(s => s.size > 0).catch(() => false);
+      }
+      if (!hasLocalSource && job.sourceObjectKey && isR2Configured()) {
+        localSourcePath = join(runWorkDir, 'source.webm');
+        const ok = await downloadR2ObjectToFile(job.sourceObjectKey, localSourcePath, MAX_WEBM_EXPORT_BYTES);
+        if (!ok) throw new Error('EXPORT_SOURCE_DOWNLOAD_FAILED');
+      } else if (!hasLocalSource) {
+        throw new Error('EXPORT_TEMP_MISSING');
+      }
+
+      let totalDurationSec = job.totalDurationSec;
+      if (!totalDurationSec) {
+        totalDurationSec = await probeMediaDurationSec(localSourcePath!);
+      }
+
+      touch({
+        status: 'converting',
+        stageLabel: 'Converting WebM to MP4 (H.264 / AAC)',
+        progressPercent: totalDurationSec ? 0 : null,
+        totalDurationSec,
+        errorCode: null,
+        errorMessage: null,
+      });
+
+      const convertStart = Date.now();
+      await runFfmpegWithProgress(
+        job,
+        localSourcePath!,
+        outputPath,
+        job.bitrateMbps as Mp4BitrateMbps,
+        sample => {
+          const pct = totalDurationSec && totalDurationSec > 0
+            ? Math.min(99, Math.max(0, Math.round((sample.outTimeSec / totalDurationSec) * 100)))
+            : null;
+          const eta = computeMeasuredEtaSeconds({
+            processedSec: sample.outTimeSec,
+            totalDurationSec,
+            speedRatio: sample.speedRatio,
+            elapsedMs: Date.now() - convertStart,
+          });
+          touch({
+            status: 'converting',
+            stageLabel: 'Converting WebM to MP4 (H.264 / AAC)',
+            processedSec: Math.round(sample.outTimeSec * 100) / 100,
+            progressPercent: sample.progress === 'end' ? 100 : pct,
+            speedRatio: sample.speedRatio,
+            etaSeconds: sample.progress === 'end' ? 0 : eta,
+          });
+        },
+      );
     }
 
-    if (cancelledJobIds.has(jobId)) throw new Error('EXPORT_CANCELLED');
+    // Check cancellation before validation & storage
+    const preValState = await storeGetExportJobById(job.jobId).catch(() => null);
+    if (cancelledJobIds.has(job.jobId) || preValState?.cancelRequestedAt) {
+      throw new Error('EXPORT_CANCELLED');
+    }
 
-    // Step 2: Validate MP4 (FFprobe + full decode + representative frames)
     touch({
       status: 'validating',
-      stageLabel: 'Validating MP4 streams & frames',
+      stageLabel: 'Validating MP4 streams, audio & frames',
       progressPercent: 100,
       etaSeconds: null,
     });
 
-    const validation = await validateExportedMp4(job.outputPath);
-    const mp4Stat = await stat(job.outputPath);
-    // Streaming SHA-256 — never loads full MP4 into Node RAM
-    const checksumSha256 = await computeFileSha256(job.outputPath);
+    const validation = await validateExportedMp4(outputPath, {
+      expectNonSilentAudio,
+      expectedWidth,
+      expectedHeight,
+    });
+    const mp4Stat = await stat(outputPath);
+    const checksumSha256 = await computeFileSha256(outputPath);
 
-    const thumbPath = job.thumbPath ?? join(job.tempDir, 'thumb.jpg');
-    const hasThumb = await extractThumbnailJpeg(job.outputPath, thumbPath, validation.durationSec);
+    const hasThumb = await extractThumbnailJpeg(outputPath, thumbPath, validation.durationSec);
     const thumbBytes = hasThumb ? await readFile(thumbPath).catch(() => null) : null;
 
-    if (cancelledJobIds.has(jobId)) throw new Error('EXPORT_CANCELLED');
+    const preSaveState = await storeGetExportJobById(job.jobId).catch(() => null);
+    if (cancelledJobIds.has(job.jobId) || preSaveState?.cancelRequestedAt) {
+      throw new Error('EXPORT_CANCELLED');
+    }
 
-    // Step 3 & 4: Stream validated MP4 to Cloudflare R2 (or private local vault when R2 env vars are absent)
     const exportId = job.exportId ?? randomUUID();
     const objectKey = buildExportObjectKey(job.userId, job.projectId, exportId, 'video.mp4');
     const thumbnailKey = thumbBytes ? buildExportObjectKey(job.userId, job.projectId, exportId, 'thumb.jpg') : null;
@@ -756,8 +879,7 @@ async function executeExportJob(jobId: string): Promise<void> {
     let localThumbPath: string | null = null;
 
     if (isR2Configured()) {
-      keepTempForRetry = true;
-      await uploadR2File(objectKey, job.outputPath, 'video/mp4');
+      await uploadR2File(objectKey, outputPath, 'video/mp4');
       const head = await inspectR2Object(objectKey);
       const uploadedLen = Number(head.headers.get('content-length') ?? 0);
       if (!head.ok || uploadedLen !== mp4Stat.size) {
@@ -767,12 +889,11 @@ async function executeExportJob(jobId: string): Promise<void> {
         await uploadR2Object(thumbnailKey, thumbBytes, 'image/jpeg').catch(() => undefined);
       }
       storageBackend = 'r2';
-      keepTempForRetry = false;
     } else {
-      const vaultDir = resolve(process.cwd(), '.data', 'exports', sanitizeIdSegment(job.userId, 'user'), exportId);
+      const vaultDir = resolve(resolveLocalExportDataDir(), sanitizeIdSegment(job.userId, 'user'), exportId);
       await mkdir(vaultDir, { recursive: true });
       localFilePath = join(vaultDir, 'video.mp4');
-      await copyFile(job.outputPath, localFilePath);
+      await copyFile(outputPath, localFilePath);
       if (thumbBytes) {
         localThumbPath = join(vaultDir, 'thumb.jpg');
         await writeFile(localThumbPath, thumbBytes);
@@ -780,7 +901,6 @@ async function executeExportJob(jobId: string): Promise<void> {
       storageBackend = 'local';
     }
 
-    // Step 5: Persist export metadata record ONLY after validation + storage confirmation succeed
     const createdAt = new Date().toISOString();
     const exportRecord: PersistentExportRecord = {
       exportId,
@@ -807,11 +927,17 @@ async function executeExportJob(jobId: string): Promise<void> {
       validationJson: JSON.stringify(validation),
       createdAt,
     };
-    insertPersistentExport(exportRecord);
+    await storeInsertPersistentExport(exportRecord);
+
+    // Clean up ephemeral source object in R2 after export succeeds
+    if (job.sourceObjectKey && isR2Configured()) {
+      await deleteR2Object(job.sourceObjectKey).catch(() => undefined);
+    }
 
     touch({
       status: 'completed',
       exportId,
+      workerId,
       stageLabel: 'Ready for download',
       progressPercent: 100,
       etaSeconds: 0,
@@ -824,16 +950,23 @@ async function executeExportJob(jobId: string): Promise<void> {
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown export failure';
-    if (message === 'EXPORT_CANCELLED' || cancelledJobIds.has(jobId)) {
+    const isCancel = message === 'EXPORT_CANCELLED' || cancelledJobIds.has(job.jobId);
+    if (isCancel) {
+      if (job.sourceObjectKey && isR2Configured()) {
+        await deleteR2Object(job.sourceObjectKey).catch(() => undefined);
+      }
       touch({
         status: 'cancelled',
         stageLabel: 'Export cancelled',
         etaSeconds: null,
         errorCode: 'EXPORT_CANCELLED',
         errorMessage: 'Export was cancelled.',
+        completedAt: new Date().toISOString(),
       });
     } else {
-      const code = message.split(':')[0] || 'EXPORT_FAILED';
+      // Preserve local source tempDir ONLY when retry is possible and source is not in R2
+      shouldDeleteTempDir = Boolean(job.sourceObjectKey && isR2Configured());
+      const code = (error as { code?: string })?.code ?? (message.split(':')[0] || 'EXPORT_FAILED');
       touch({
         status: 'failed',
         stageLabel: 'Export failed',
@@ -844,19 +977,142 @@ async function executeExportJob(jobId: string): Promise<void> {
     }
   } finally {
     clearInterval(heartbeat);
-    cancelledJobIds.delete(jobId);
-    const finalStatus = job.status as string;
-    if (!keepTempForRetry && job.tempDir && (finalStatus === 'completed' || finalStatus === 'cancelled')) {
+    await writeChain;
+    releaseSlot();
+    cancelledJobIds.delete(job.jobId);
+    if (runWorkDir) {
+      await rm(runWorkDir, { recursive: true, force: true }).catch(() => undefined);
+    }
+    if (shouldDeleteTempDir && job.tempDir) {
       await rm(job.tempDir, { recursive: true, force: true }).catch(() => undefined);
     }
   }
 }
 
-export async function createBackgroundExportJobFromFile(input: CreateExportJobFromFileInput): Promise<ExportJobRecord> {
-  markStaleJobsInterrupted();
+/**
+ * Claims and executes the next available queued or expired-lease export job.
+ * Can be invoked by the local background pump, by the Cloud Tasks push endpoint
+ * (`POST /api/internal/export-jobs/process`), or directly in multi-instance recovery tests.
+ */
+export async function processNextClaimedExportJob(options?: {
+  workerId?: string;
+  preferredJobId?: string;
+  leaseDurationMs?: number;
+}): Promise<{ processed: boolean; jobId: string | null }> {
+  const workerId = options?.workerId ?? DEFAULT_WORKER_ID;
+  const leaseDurationMs = options?.leaseDurationMs ?? DEFAULT_LEASE_DURATION_MS;
+  const claimed = await storeClaimNextQueuedJob(workerId, leaseDurationMs, options?.preferredJobId);
+  if (!claimed) return { processed: false, jobId: null };
+  await executeClaimedExportJob(claimed, workerId);
+  return { processed: true, jobId: claimed.jobId };
+}
 
+function triggerLocalWorkerPump(): void {
+  if (autoWorkerPausedForTest) return;
+  if (pumpActive) return;
+  pumpActive = true;
+  void (async () => {
+    try {
+      while (!autoWorkerPausedForTest) {
+        const res = await processNextClaimedExportJob();
+        if (!res.processed) break;
+      }
+    } finally {
+      pumpActive = false;
+    }
+  })();
+}
+
+/**
+ * Starts periodic durable-queue polling so jobs created on another Cloud Run
+ * instance or orphaned after a container crash/restart are automatically recovered.
+ */
+export function startExportWorkerLoop(intervalMs = Number(process.env.EXPORT_WORKER_POLL_MS ?? 3000)): void {
+  if (pollTimer) return;
+  triggerLocalWorkerPump();
+  pollTimer = setInterval(() => {
+    triggerLocalWorkerPump();
+  }, Math.max(1000, intervalMs));
+  pollTimer.unref?.();
+}
+
+export function stopExportWorkerLoop(): void {
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+}
+
+async function dispatchJobExecution(jobId: string): Promise<void> {
+  try {
+    const dispatched = await dispatchExportJobTask(jobId);
+    if (dispatched.dispatched) return;
+  } catch (err) {
+    console.warn('Cloud Tasks dispatch failed; falling back to local durable worker.', {
+      jobId,
+      error: err instanceof Error ? err.message.slice(0, 300) : String(err),
+    });
+  }
+  triggerLocalWorkerPump();
+}
+
+export async function createBackgroundExportJobFromR2Source(
+  input: CreateExportJobFromR2SourceInput,
+): Promise<ExportJobRecord> {
   if (input.idempotencyKey) {
-    const existing = findExportJobByIdempotency(input.userId, input.idempotencyKey);
+    const existing = await storeFindExportJobByIdempotency(input.userId, input.idempotencyKey);
+    if (existing) return existing;
+  }
+
+  const jobId = randomUUID();
+  const now = new Date().toISOString();
+  const job: ExportJobRecord = {
+    jobId,
+    userId: input.userId,
+    projectId: sanitizeIdSegment(input.projectId, 'project'),
+    projectTitle: input.projectTitle.trim().slice(0, 120) || 'Untitled Project',
+    studio: input.studio,
+    jobType: 'webm-transcode',
+    exportId: null,
+    idempotencyKey: input.idempotencyKey ?? null,
+    status: 'queued',
+    stageLabel: 'Queued for MP4 conversion',
+    progressPercent: 0,
+    processedSec: 0,
+    totalDurationSec: input.expectedDurationSec && input.expectedDurationSec > 0 ? input.expectedDurationSec : null,
+    speedRatio: null,
+    etaSeconds: null,
+    elapsedMs: 0,
+    bitrateMbps: input.bitrateMbps,
+    retryCount: 0,
+    maxRetries: 3,
+    workerId: null,
+    leaseExpiresAt: null,
+    cancelRequestedAt: null,
+    sourceObjectKey: input.sourceObjectKey,
+    errorCode: null,
+    errorMessage: null,
+    diagnosticsJson: null,
+    tempDir: null,
+    sourcePath: null,
+    motionProjectPath: null,
+    outputPath: null,
+    thumbPath: null,
+    fileSize: null,
+    startedAt: now,
+    updatedAt: now,
+    heartbeatAt: now,
+    completedAt: null,
+  };
+
+  await emitJobUpdate(job);
+  await dispatchJobExecution(jobId);
+  return job;
+}
+
+export async function createBackgroundExportJobFromFile(input: CreateExportJobFromFileInput): Promise<ExportJobRecord> {
+  if (input.idempotencyKey) {
+    const existing = await storeFindExportJobByIdempotency(input.userId, input.idempotencyKey);
     if (existing) {
       await rm(input.tempDir, { recursive: true, force: true }).catch(() => undefined);
       return existing;
@@ -864,9 +1120,19 @@ export async function createBackgroundExportJobFromFile(input: CreateExportJobFr
   }
 
   const jobId = randomUUID();
-  const outputPath = join(input.tempDir, 'export.mp4');
-  const thumbPath = join(input.tempDir, 'thumb.jpg');
   const now = new Date().toISOString();
+  let sourceObjectKey: string | null = null;
+  let localTempDir: string | null = input.tempDir;
+  let localSourcePath: string | null = input.sourcePath;
+
+  // Persist source durably to R2 when configured so ANY Cloud Run instance can process/retry it
+  if (isR2Configured()) {
+    sourceObjectKey = `users/${sanitizeIdSegment(input.userId, 'user')}/tmp/jobs/${jobId}/source.webm`;
+    await uploadR2File(sourceObjectKey, input.sourcePath, 'video/webm');
+    await rm(input.tempDir, { recursive: true, force: true }).catch(() => undefined);
+    localTempDir = null;
+    localSourcePath = null;
+  }
 
   const job: ExportJobRecord = {
     jobId,
@@ -887,14 +1153,19 @@ export async function createBackgroundExportJobFromFile(input: CreateExportJobFr
     elapsedMs: 0,
     bitrateMbps: input.bitrateMbps,
     retryCount: 0,
+    maxRetries: 3,
+    workerId: null,
+    leaseExpiresAt: null,
+    cancelRequestedAt: null,
+    sourceObjectKey,
     errorCode: null,
     errorMessage: null,
     diagnosticsJson: null,
-    tempDir: input.tempDir,
-    sourcePath: input.sourcePath,
+    tempDir: localTempDir,
+    sourcePath: localSourcePath,
     motionProjectPath: null,
-    outputPath,
-    thumbPath,
+    outputPath: null,
+    thumbPath: null,
     fileSize: null,
     startedAt: now,
     updatedAt: now,
@@ -902,8 +1173,8 @@ export async function createBackgroundExportJobFromFile(input: CreateExportJobFr
     completedAt: null,
   };
 
-  emitJobUpdate(job);
-  enqueueJob(jobId);
+  await emitJobUpdate(job);
+  await dispatchJobExecution(jobId);
   return job;
 }
 
@@ -915,7 +1186,9 @@ export async function createBackgroundExportJob(input: CreateExportJobInput): Pr
     throw new Error('VIDEO_EXPORT_TOO_LARGE');
   }
 
-  const tempDir = await mkdtemp(join(tmpdir(), 'conversation-studio-job-'));
+  const jobsBase = join(resolveLocalExportDataDir(), '_sources');
+  await mkdir(jobsBase, { recursive: true });
+  const tempDir = await mkdtemp(join(jobsBase, 'job-'));
   const sourcePath = join(tempDir, 'source.webm');
   await writeFile(sourcePath, input.webmBuffer);
 
@@ -933,24 +1206,56 @@ export async function createBackgroundExportJob(input: CreateExportJobInput): Pr
 }
 
 /**
- * Queues a true server-side Motion Studio render job (zero browser WebGL/MediaRecorder load on mobile).
+ * Queues a durable server-side Motion Studio render job.
+ * Enforces resource limits & checks for unresolvable local blob assets upfront before queuing.
  */
 export async function createMotionRenderExportJob(input: CreateMotionRenderExportJobInput): Promise<ExportJobRecord> {
-  markStaleJobsInterrupted();
+  const limits = assessMotionProjectLimits(input.project);
+  const blobIssues = detectUnresolvableBlobAssets(input.project);
+  if (blobIssues.length > 0) {
+    throw new MotionExportValidationError(
+      'UNSYNCED_MEDIA_ASSETS',
+      'Some media files are only stored locally in your browser and have not been uploaded to cloud storage yet.',
+      422,
+      blobIssues,
+    );
+  }
+  const chromiumAvailable = await isMotionChromiumAvailable();
+  if (!chromiumAvailable) {
+    const chromiumReasons = detectFeaturesRequiringChromium(input.project);
+    if (chromiumReasons.length > 0) {
+      throw new MotionExportValidationError(
+        'UNSUPPORTED_SERVER_RENDER_FEATURES',
+        'This project uses 3D, video, or compositing features that require the Chromium WebGL renderer, which is currently unavailable on this server.',
+        422,
+        chromiumReasons,
+      );
+    }
+  }
 
   if (input.idempotencyKey) {
-    const existing = findExportJobByIdempotency(input.userId, input.idempotencyKey);
+    const existing = await storeFindExportJobByIdempotency(input.userId, input.idempotencyKey);
     if (existing) return existing;
   }
 
   const jobId = randomUUID();
-  const tempDir = await mkdtemp(join(tmpdir(), 'conversation-studio-motion-'));
-  const motionProjectPath = join(tempDir, 'project.json');
-  const outputPath = join(tempDir, 'export.mp4');
-  const thumbPath = join(tempDir, 'thumb.jpg');
-  await writeFile(motionProjectPath, JSON.stringify(input.project), 'utf8');
+  const payloadBytes = Buffer.from(JSON.stringify(input.project), 'utf8');
+  let sourceObjectKey: string | null = null;
+  let localTempDir: string | null = null;
+  let motionProjectPath: string | null = null;
 
-  const durationSec = Math.max(0.5, getProjectDurationMs(input.project) / 1000);
+  if (isR2Configured()) {
+    sourceObjectKey = `users/${sanitizeIdSegment(input.userId, 'user')}/tmp/motion-jobs/${jobId}/project.json`;
+    await uploadR2Object(sourceObjectKey, payloadBytes, 'application/json');
+  } else {
+    const jobsBase = join(resolveLocalExportDataDir(), '_motion');
+    await mkdir(jobsBase, { recursive: true });
+    localTempDir = await mkdtemp(join(jobsBase, 'motion-'));
+    motionProjectPath = join(localTempDir, 'project.json');
+    await writeFile(motionProjectPath, payloadBytes);
+  }
+
+  const durationSec = Math.max(0.5, limits.durationMs / 1000);
   const now = new Date().toISOString();
   const job: ExportJobRecord = {
     jobId,
@@ -962,7 +1267,7 @@ export async function createMotionRenderExportJob(input: CreateMotionRenderExpor
     exportId: null,
     idempotencyKey: input.idempotencyKey ?? null,
     status: 'queued',
-    stageLabel: `Queued for server render (${input.project.width}×${input.project.height} @ ${input.project.fps}fps)`,
+    stageLabel: `Queued for server render (${limits.width}×${limits.height} @ ${limits.fps}fps)`,
     progressPercent: 0,
     processedSec: 0,
     totalDurationSec: Math.round(durationSec * 100) / 100,
@@ -971,14 +1276,19 @@ export async function createMotionRenderExportJob(input: CreateMotionRenderExpor
     elapsedMs: 0,
     bitrateMbps: input.bitrateMbps,
     retryCount: 0,
+    maxRetries: 3,
+    workerId: null,
+    leaseExpiresAt: null,
+    cancelRequestedAt: null,
+    sourceObjectKey,
     errorCode: null,
     errorMessage: null,
     diagnosticsJson: null,
-    tempDir,
+    tempDir: localTempDir,
     sourcePath: null,
     motionProjectPath,
-    outputPath,
-    thumbPath,
+    outputPath: null,
+    thumbPath: null,
     fileSize: null,
     startedAt: now,
     updatedAt: now,
@@ -986,71 +1296,68 @@ export async function createMotionRenderExportJob(input: CreateMotionRenderExpor
     completedAt: null,
   };
 
-  emitJobUpdate(job);
-  enqueueJob(jobId);
+  await emitJobUpdate(job);
+  await dispatchJobExecution(jobId);
   return job;
 }
 
 export async function cancelExportJob(userId: string, jobId: string): Promise<ExportJobRecord | null> {
-  const job = getExportJobById(jobId);
-  if (!job || job.userId !== userId) return null;
-  if (job.status === 'completed' || job.status === 'cancelled') return job;
+  const updated = await storeRequestExportJobCancellation(userId, jobId);
+  if (!updated) return null;
 
   cancelledJobIds.add(jobId);
-  const queueIdx = pendingQueue.indexOf(jobId);
-  if (queueIdx >= 0) pendingQueue.splice(queueIdx, 1);
+  killActiveChild(jobId);
 
-  const child = activeChildren.get(jobId);
-  if (child) {
-    child.kill('SIGTERM');
-    setTimeout(() => {
-      try { child.kill('SIGKILL'); } catch { /* ignore */ }
-    }, 1500);
+  if (updated.status === 'cancelled') {
+    if (updated.tempDir) {
+      await rm(updated.tempDir, { recursive: true, force: true }).catch(() => undefined);
+    }
+    if (updated.sourceObjectKey && isR2Configured()) {
+      await deleteR2Object(updated.sourceObjectKey).catch(() => undefined);
+    }
+    jobEvents.emit(`job:${jobId}`, sanitizeJobForClient(updated));
   }
-
-  const now = new Date().toISOString();
-  job.status = 'cancelled';
-  job.stageLabel = 'Export cancelled';
-  job.etaSeconds = null;
-  job.errorCode = 'EXPORT_CANCELLED';
-  job.errorMessage = 'Cancelled by user.';
-  job.updatedAt = now;
-  job.heartbeatAt = now;
-  emitJobUpdate(job);
-
-  if (job.tempDir && !child) {
-    await rm(job.tempDir, { recursive: true, force: true }).catch(() => undefined);
-  }
-  return job;
+  return updated;
 }
 
 export async function retryExportJob(userId: string, jobId: string): Promise<ExportJobRecord | null> {
-  const job = getExportJobById(jobId);
+  const job = await storeGetExportJobById(jobId);
   if (!job || job.userId !== userId) return null;
   if (job.status !== 'failed') return job;
 
-  const sourceToVerify = job.jobType === 'motion-render' ? job.motionProjectPath : job.sourcePath;
-  if (!sourceToVerify) throw new Error('RETRY_SOURCE_EXPIRED');
-
-  try {
-    await stat(sourceToVerify);
-  } catch {
-    throw new Error('RETRY_SOURCE_EXPIRED');
+  let hasSource = false;
+  if (job.sourceObjectKey && isR2Configured()) {
+    const head = await inspectR2Object(job.sourceObjectKey).catch(() => null);
+    hasSource = Boolean(head?.ok);
   }
+  if (!hasSource) {
+    const sourceToVerify = job.jobType === 'motion-render' ? job.motionProjectPath : job.sourcePath;
+    if (sourceToVerify) {
+      hasSource = await stat(sourceToVerify).then(s => s.size > 0).catch(() => false);
+    }
+  }
+  if (!hasSource) throw new Error('RETRY_SOURCE_EXPIRED');
 
   const now = new Date().toISOString();
-  job.status = 'queued';
-  job.stageLabel = 'Queued for retry';
-  job.retryCount += 1;
-  job.errorCode = null;
-  job.errorMessage = null;
-  job.updatedAt = now;
-  job.heartbeatAt = now;
-  emitJobUpdate(job);
-  enqueueJob(jobId);
-  return job;
+  const retried: ExportJobRecord = {
+    ...job,
+    status: 'queued',
+    stageLabel: 'Queued for retry',
+    retryCount: job.retryCount + 1,
+    workerId: null,
+    leaseExpiresAt: null,
+    cancelRequestedAt: null,
+    errorCode: null,
+    errorMessage: null,
+    updatedAt: now,
+    heartbeatAt: now,
+  };
+  await emitJobUpdate(retried);
+  await dispatchJobExecution(jobId);
+  return retried;
 }
 
+// Synchronous wrappers retained for existing local unit tests
 export function getAuthorizedJob(userId: string, jobId: string) {
   markStaleJobsInterrupted();
   const job = getExportJobById(jobId);
@@ -1064,7 +1371,28 @@ export function listAuthorizedJobs(userId: string) {
 }
 
 export function listAuthorizedExports(userId: string) {
-  return listUserPersistentExports(userId).map(item => ({
+  return listUserPersistentExports(userId).map(formatExportSummary);
+}
+
+// Durable async accessors used by HTTP endpoints (Firestore on Cloud Run / SQLite in Dev)
+export async function getAuthorizedJobAsync(userId: string, jobId: string) {
+  const job = await storeGetExportJobById(jobId);
+  if (!job || job.userId !== userId) return null;
+  return sanitizeJobForClient(job);
+}
+
+export async function listAuthorizedJobsAsync(userId: string) {
+  const jobs = await storeListUserExportJobs(userId);
+  return jobs.map(sanitizeJobForClient);
+}
+
+export async function listAuthorizedExportsAsync(userId: string) {
+  const items = await storeListUserPersistentExports(userId);
+  return items.map(formatExportSummary);
+}
+
+function formatExportSummary(item: PersistentExportRecord) {
+  return {
     exportId: item.exportId,
     projectId: item.projectId,
     projectTitle: item.projectTitle,
@@ -1084,7 +1412,7 @@ export function listAuthorizedExports(userId: string) {
     validationStatus: item.validationStatus,
     hasThumbnail: Boolean(item.thumbnailKey || item.localThumbPath),
     createdAt: item.createdAt,
-  }));
+  };
 }
 
 export async function resolveAuthorizedExportDownload(
@@ -1096,7 +1424,7 @@ export async function resolveAuthorizedExportDownload(
   thumbnailUrl: string | null;
   localFilePath: string | null;
 } | null> {
-  const record = getPersistentExportById(exportId);
+  const record = await storeGetPersistentExportById(exportId);
   if (!record || record.userId !== userId) return null;
 
   const safeFilename = `${record.projectTitle.replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 60) || 'export'}.mp4`;
@@ -1120,7 +1448,7 @@ export async function resolveAuthorizedExportDownload(
 }
 
 export async function deleteAuthorizedExport(userId: string, exportId: string): Promise<boolean> {
-  const record = getPersistentExportById(exportId);
+  const record = await storeGetPersistentExportById(exportId);
   if (!record || record.userId !== userId) return false;
 
   if (record.storageBackend === 'r2') {
@@ -1129,10 +1457,10 @@ export async function deleteAuthorizedExport(userId: string, exportId: string): 
     if (record.thumbnailKey) {
       await deleteR2Object(record.thumbnailKey).catch(() => undefined);
     }
-  } else if (record.localFilePath) {
-    const vaultDir = resolve(process.cwd(), '.data', 'exports', sanitizeIdSegment(userId, 'user'), sanitizeIdSegment(exportId, 'export'));
+  } else {
+    const vaultDir = resolve(resolveLocalExportDataDir(), sanitizeIdSegment(userId, 'user'), sanitizeIdSegment(exportId, 'export'));
     await rm(vaultDir, { recursive: true, force: true }).catch(() => undefined);
   }
 
-  return deletePersistentExportRecord(userId, exportId);
+  return storeDeletePersistentExportRecord(userId, exportId);
 }

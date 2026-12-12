@@ -1,0 +1,312 @@
+import { GoogleAuth } from 'google-auth-library';
+import type {
+  ExportJobRecord,
+  ExportUploadRecord,
+  PersistentExportRecord,
+} from './exportStore';
+
+type FirestoreDoc = {
+  name: string;
+  fields?: Record<string, { stringValue?: string; integerValue?: string; doubleValue?: string; booleanValue?: boolean; nullValue?: null }>;
+  updateTime?: string;
+};
+
+const googleAuth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/datastore'] });
+
+function getProjectId(): string {
+  const id = process.env.FIREBASE_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT;
+  if (!id) throw new Error('FIREBASE_NOT_CONFIGURED');
+  return id;
+}
+
+function getFirestoreBase(): string {
+  const base = process.env.FIRESTORE_EMULATOR_HOST
+    ? (process.env.FIRESTORE_EMULATOR_HOST.startsWith('http://')
+        ? process.env.FIRESTORE_EMULATOR_HOST
+        : `http://${process.env.FIRESTORE_EMULATOR_HOST}`)
+    : 'https://firestore.googleapis.com';
+  return `${base.replace(/\/+$/, '')}/v1/projects/${encodeURIComponent(getProjectId())}/databases/(default)/documents`;
+}
+
+async function getAuthHeader(): Promise<string> {
+  if (process.env.NODE_ENV === 'production' && process.env.FIRESTORE_EMULATOR_HOST) {
+    throw new Error('FIRESTORE_EMULATOR_FORBIDDEN_IN_PRODUCTION');
+  }
+  if (process.env.FIRESTORE_EMULATOR_HOST && process.env.NODE_ENV !== 'production') {
+    return 'Bearer owner';
+  }
+  const client = await googleAuth.getClient();
+  const token = await client.getAccessToken();
+  if (!token.token) throw new Error('FIRESTORE_SERVICE_IDENTITY_UNAVAILABLE');
+  return `Bearer ${token.token}`;
+}
+
+async function fsRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const auth = await getAuthHeader();
+  const response = await fetch(getFirestoreBase() + path, {
+    ...init,
+    headers: {
+      Authorization: auth,
+      'Content-Type': 'application/json',
+      ...init.headers,
+    },
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({})) as { error?: { message?: string; status?: string } };
+    const err = new Error(body.error?.message ?? `Firestore export store error (${response.status})`) as Error & {
+      status?: number;
+      code?: string;
+    };
+    err.status = response.status;
+    err.code = body.error?.status;
+    throw err;
+  }
+  if (response.status === 204 || init.method === 'DELETE') return null as T;
+  const text = await response.text();
+  return (text ? JSON.parse(text) : null) as T;
+}
+
+function encodeJsonRecord(record: Record<string, unknown>) {
+  const fields: Record<string, unknown> = {
+    payloadJson: { stringValue: JSON.stringify(record) },
+  };
+  for (const key of ['userId', 'status', 'idempotencyKey', 'workerId', 'leaseExpiresAt', 'updatedAt', 'startedAt', 'createdAt', 'expiresAt', 'cancelRequestedAt']) {
+    const val = record[key];
+    if (typeof val === 'string') {
+      fields[key] = { stringValue: val };
+    } else if (val === null || val === undefined) {
+      fields[key] = { nullValue: null };
+    }
+  }
+  return { fields };
+}
+
+function decodeJsonRecord<T>(doc: FirestoreDoc | null): T | null {
+  const raw = doc?.fields?.payloadJson?.stringValue;
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+export function shouldUseFirestoreExportStore(): boolean {
+  const explicit = process.env.EXPORT_STORE_BACKEND?.trim().toLowerCase();
+  if (explicit === 'firestore') return true;
+  if (explicit === 'sqlite') return false;
+  const hasProject = Boolean(process.env.FIREBASE_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT);
+  if (!hasProject) return false;
+  if (process.env.NODE_ENV === 'test') {
+    return Boolean(process.env.FIRESTORE_EMULATOR_HOST && process.env.USE_FIRESTORE_EXPORT_STORE_IN_TEST === 'true');
+  }
+  return process.env.NODE_ENV === 'production' || Boolean(process.env.K_SERVICE);
+}
+
+async function putDocument(collectionPath: string, docId: string, body: Record<string, unknown>, updateTimePrecondition?: string): Promise<void> {
+  const docPath = `${collectionPath}/${encodeURIComponent(docId)}`;
+  const query = updateTimePrecondition
+    ? `?currentDocument.updateTime=${encodeURIComponent(updateTimePrecondition)}`
+    : '';
+  await fsRequest(docPath + query, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
+async function getDocument(docPath: string): Promise<FirestoreDoc | null> {
+  try {
+    return await fsRequest<FirestoreDoc>(docPath);
+  } catch (err) {
+    if ((err as { status?: number })?.status === 404) return null;
+    throw err;
+  }
+}
+
+async function listCollectionDocs(collectionPath: string, pageSize = 200): Promise<FirestoreDoc[]> {
+  try {
+    const result = await fsRequest<{ documents?: FirestoreDoc[] }>(`${collectionPath}?pageSize=${pageSize}`);
+    return result.documents ?? [];
+  } catch (err) {
+    if ((err as { status?: number })?.status === 404) return [];
+    throw err;
+  }
+}
+
+export async function fsUpsertExportJob(job: ExportJobRecord): Promise<void> {
+  const body = encodeJsonRecord(job as unknown as Record<string, unknown>);
+  // Dual-write: user-scoped collection (matches firestore.rules) + server-only queue index
+  await Promise.all([
+    putDocument(`/users/${encodeURIComponent(job.userId)}/exportJobs`, job.jobId, body),
+    putDocument('/serverExportJobs', job.jobId, body),
+  ]);
+}
+
+export async function fsGetExportJobById(jobId: string): Promise<ExportJobRecord | null> {
+  const doc = await getDocument(`/serverExportJobs/${encodeURIComponent(jobId)}`);
+  return decodeJsonRecord<ExportJobRecord>(doc);
+}
+
+export async function fsListUserExportJobs(userId: string, limit = 25): Promise<ExportJobRecord[]> {
+  const docs = await listCollectionDocs(`/users/${encodeURIComponent(userId)}/exportJobs`, Math.max(limit, 50));
+  return docs
+    .map(doc => decodeJsonRecord<ExportJobRecord>(doc))
+    .filter((item): item is ExportJobRecord => Boolean(item && item.userId === userId))
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+    .slice(0, limit);
+}
+
+export async function fsFindExportJobByIdempotency(userId: string, idempotencyKey: string): Promise<ExportJobRecord | null> {
+  const jobs = await fsListUserExportJobs(userId, 100);
+  return jobs.find(j => j.idempotencyKey === idempotencyKey && j.status !== 'failed' && j.status !== 'cancelled') ?? null;
+}
+
+/**
+ * Atomic compare-and-swap distributed job claim using Firestore `currentDocument.updateTime`.
+ * Even when multiple Cloud Run instances poll simultaneously, only ONE instance wins the lease.
+ */
+export async function fsClaimNextQueuedJob(workerId: string, leaseDurationMs: number): Promise<ExportJobRecord | null> {
+  const docs = await listCollectionDocs('/serverExportJobs', 100);
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const leaseExpiresAt = new Date(nowMs + leaseDurationMs).toISOString();
+
+  const candidates = docs
+    .map(doc => ({ doc, job: decodeJsonRecord<ExportJobRecord>(doc) }))
+    .filter((item): item is { doc: FirestoreDoc; job: ExportJobRecord } => {
+      if (!item.job) return false;
+      if (item.job.cancelRequestedAt) return false;
+      if (item.job.status === 'queued') {
+        return !item.job.leaseExpiresAt || Date.parse(item.job.leaseExpiresAt) <= nowMs;
+      }
+      // Also reclaim active jobs whose lease expired (worker crashed/restarted)
+      if (['rendering', 'converting', 'validating', 'saving'].includes(item.job.status)) {
+        const leaseExpiry = item.job.leaseExpiresAt ? Date.parse(item.job.leaseExpiresAt) : Date.parse(item.job.heartbeatAt) + leaseDurationMs;
+        return Number.isFinite(leaseExpiry) && leaseExpiry <= nowMs;
+      }
+      return false;
+    })
+    .sort((a, b) => a.job.startedAt.localeCompare(b.job.startedAt));
+
+  for (const { doc, job } of candidates) {
+    const isReclaim = job.status !== 'queued';
+    const maxRetries = job.maxRetries ?? 3;
+    if (isReclaim && job.retryCount >= maxRetries) {
+      const failed: ExportJobRecord = {
+        ...job,
+        status: 'failed',
+        stageLabel: 'Interrupted after retries — retry available',
+        errorCode: 'WORKER_STALLED',
+        errorMessage: 'The export worker stopped responding after multiple attempts. Click Retry to try again.',
+        workerId: null,
+        leaseExpiresAt: null,
+        updatedAt: nowIso,
+      };
+      await putDocument('/serverExportJobs', job.jobId, encodeJsonRecord(failed as unknown as Record<string, unknown>), doc.updateTime).catch(() => undefined);
+      await putDocument(`/users/${encodeURIComponent(job.userId)}/exportJobs`, job.jobId, encodeJsonRecord(failed as unknown as Record<string, unknown>)).catch(() => undefined);
+      continue;
+    }
+
+    const claimed: ExportJobRecord = {
+      ...job,
+      status: job.jobType === 'motion-render' ? 'rendering' : 'converting',
+      stageLabel: isReclaim ? 'Recovering export on worker…' : 'Claimed by export worker…',
+      workerId,
+      leaseExpiresAt,
+      retryCount: isReclaim ? job.retryCount + 1 : job.retryCount,
+      updatedAt: nowIso,
+      heartbeatAt: nowIso,
+    };
+
+    try {
+      await putDocument('/serverExportJobs', job.jobId, encodeJsonRecord(claimed as unknown as Record<string, unknown>), doc.updateTime);
+      await putDocument(`/users/${encodeURIComponent(job.userId)}/exportJobs`, job.jobId, encodeJsonRecord(claimed as unknown as Record<string, unknown>)).catch(() => undefined);
+      return claimed;
+    } catch (err) {
+      // 409 / 412 precondition failed means another instance claimed it first — try next candidate
+      const status = (err as { status?: number })?.status;
+      if (status === 409 || status === 412 || status === 400) continue;
+      throw err;
+    }
+  }
+
+  return null;
+}
+
+export async function fsRequestExportJobCancellation(userId: string, jobId: string): Promise<ExportJobRecord | null> {
+  const existing = await fsGetExportJobById(jobId);
+  if (!existing || existing.userId !== userId) return null;
+  if (['completed', 'failed', 'cancelled'].includes(existing.status)) return existing;
+  const nowIso = new Date().toISOString();
+  const updated: ExportJobRecord = {
+    ...existing,
+    cancelRequestedAt: nowIso,
+    status: 'cancelled',
+    stageLabel: 'Export cancelled',
+    etaSeconds: null,
+    errorCode: 'EXPORT_CANCELLED',
+    errorMessage: 'Cancelled by user.',
+    leaseExpiresAt: null,
+    completedAt: nowIso,
+    updatedAt: nowIso,
+  };
+  await fsUpsertExportJob(updated);
+  return updated;
+}
+
+export async function fsInsertExportUpload(record: ExportUploadRecord): Promise<void> {
+  await putDocument('/serverExportUploads', record.uploadId, encodeJsonRecord(record as unknown as Record<string, unknown>));
+}
+
+export async function fsGetExportUploadById(uploadId: string): Promise<ExportUploadRecord | null> {
+  const doc = await getDocument(`/serverExportUploads/${encodeURIComponent(uploadId)}`);
+  return decodeJsonRecord<ExportUploadRecord>(doc);
+}
+
+export async function fsFindExportUploadByIdempotency(userId: string, idempotencyKey: string): Promise<ExportUploadRecord | null> {
+  const docs = await listCollectionDocs('/serverExportUploads', 100);
+  const matches = docs
+    .map(doc => decodeJsonRecord<ExportUploadRecord>(doc))
+    .filter((u): u is ExportUploadRecord => Boolean(u && u.userId === userId && u.idempotencyKey === idempotencyKey && u.status !== 'aborted'))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return matches[0] ?? null;
+}
+
+export async function fsListExpiredExportUploads(nowIso: string): Promise<ExportUploadRecord[]> {
+  const docs = await listCollectionDocs('/serverExportUploads', 100);
+  return docs
+    .map(doc => decodeJsonRecord<ExportUploadRecord>(doc))
+    .filter((u): u is ExportUploadRecord => Boolean(u && u.status === 'uploading' && u.expiresAt < nowIso));
+}
+
+export async function fsInsertPersistentExport(record: PersistentExportRecord): Promise<void> {
+  const body = encodeJsonRecord(record as unknown as Record<string, unknown>);
+  await Promise.all([
+    putDocument(`/users/${encodeURIComponent(record.userId)}/exports`, record.exportId, body),
+    putDocument('/serverPersistentExports', record.exportId, body),
+  ]);
+}
+
+export async function fsListUserPersistentExports(userId: string, limit = 100): Promise<PersistentExportRecord[]> {
+  const docs = await listCollectionDocs(`/users/${encodeURIComponent(userId)}/exports`, Math.max(limit, 100));
+  return docs
+    .map(doc => decodeJsonRecord<PersistentExportRecord>(doc))
+    .filter((item): item is PersistentExportRecord => Boolean(item && item.userId === userId))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, limit);
+}
+
+export async function fsGetPersistentExportById(exportId: string): Promise<PersistentExportRecord | null> {
+  const doc = await getDocument(`/serverPersistentExports/${encodeURIComponent(exportId)}`);
+  return decodeJsonRecord<PersistentExportRecord>(doc);
+}
+
+export async function fsDeletePersistentExportRecord(userId: string, exportId: string): Promise<boolean> {
+  const existing = await fsGetPersistentExportById(exportId);
+  if (!existing || existing.userId !== userId) return false;
+  await Promise.all([
+    fsRequest(`/users/${encodeURIComponent(userId)}/exports/${encodeURIComponent(exportId)}`, { method: 'DELETE' }).catch(() => undefined),
+    fsRequest(`/serverPersistentExports/${encodeURIComponent(exportId)}`, { method: 'DELETE' }).catch(() => undefined),
+  ]);
+  return true;
+}

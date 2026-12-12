@@ -18,25 +18,29 @@ import { consumeRateLimit } from './rateLimitStore';
 import { BrowserProjectSchema } from '../src/lib/browserProject';
 import { MotionProjectSchema } from '../src/lib/motion/motionTypes';
 import { isWebmPayload, MAX_WEBM_EXPORT_BYTES, normalizeMp4Bitrate, transcodeWebmToMp4 } from './videoExport';
+import { timingSafeEqual } from 'node:crypto';
 import {
   cancelExportJob,
   createBackgroundExportJobFromFile,
   createMotionRenderExportJob,
   deleteAuthorizedExport,
-  getAuthorizedJob,
-  listAuthorizedExports,
-  listAuthorizedJobs,
+  getAuthorizedJobAsync,
+  listAuthorizedExportsAsync,
+  listAuthorizedJobsAsync,
+  processNextClaimedExportJob,
   resolveAuthorizedExportDownload,
   retryExportJob,
   sanitizeJobForClient,
+  startExportWorkerLoop,
   subscribeToExportJob,
 } from './exportJobs';
+import { tryAcquireFfmpegSlot } from './ffmpegConcurrency';
 import {
   abortExportUploadSession,
   appendExportUploadChunkFromStream,
   completeExportUploadSession,
   createExportUploadSession,
-  getAuthorizedExportUpload,
+  getAuthorizedExportUploadAsync,
   sanitizeUploadForClient,
   streamRequestWebmToTempFile,
 } from './exportUploads';
@@ -110,20 +114,24 @@ const allowedOrigins = new Set(
     .filter(Boolean),
 );
 let firebaseCerts: FirebaseCerts | undefined;
-// One FFmpeg job per Node instance prevents concurrent 4K conversions from
-// multiplying peak memory usage on small application instances.
-let mp4ConversionInProgress = false;
 
 app.disable('x-powered-by');
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   const origin = req.headers.origin;
-  if (origin && allowedOrigins.has(origin)) {
+  const currentAllowedOrigins = new Set(
+    (process.env.ALLOWED_ORIGINS ?? 'http://localhost:3000')
+      .split(',')
+      .map(value => value.trim())
+      .filter(Boolean),
+  );
+  if (origin && currentAllowedOrigins.has(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
-    res.setHeader('Access-Control-Allow-Headers', 'Authorization, X-Firebase-Id-Token, Content-Type, X-Export-Bitrate-Mbps, X-Export-Studio, X-Export-Project-Id, X-Export-Project-Title, X-Export-Duration-Sec, Idempotency-Key');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, X-Firebase-Id-Token, Content-Type, X-Export-Bitrate-Mbps, X-Export-Studio, X-Export-Project-Id, X-Export-Project-Title, X-Export-Duration-Sec, Idempotency-Key, X-Upload-Offset');
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, Content-Length, X-Upload-Offset');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
   }
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
@@ -226,6 +234,60 @@ app.post('/api/exports/browser-video', requireFirebaseUser, express.json({ limit
   }
 });
 
+const motionRenderRequestSchema = z.object({
+  project: MotionProjectSchema,
+  bitrateMbps: z.union([z.literal(8), z.literal(12), z.literal(20), z.literal(30)]).default(12),
+  idempotencyKey: z.string().trim().max(120).optional(),
+});
+
+// Registered BEFORE the global 32kb JSON parser so Motion Studio project
+// payloads larger than 32 KB succeed within a deliberate 4 MB safety ceiling.
+app.post(
+  '/api/export-jobs/motion',
+  requireFirebaseUser,
+  express.json({ limit: '4mb', strict: true }),
+  async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    const userId = req.userId;
+    if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
+
+    const parsed = motionRenderRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'INVALID_MOTION_PROJECT', message: 'Invalid Motion Studio project payload.' });
+      return;
+    }
+
+    const rate = await checkExportRateLimit(userId);
+    if (rate === 'unavailable') {
+      res.status(503).json({ error: 'RATE_LIMIT_STORAGE_UNAVAILABLE', message: 'Export service is temporarily busy. Please retry.' });
+      return;
+    }
+    if (rate === 'limited') {
+      res.status(429).json({ error: 'EXPORT_RATE_LIMITED', message: 'Too many exports started recently. Please wait a few minutes.' });
+      return;
+    }
+
+    const headerIdem = typeof req.headers['idempotency-key'] === 'string'
+      ? req.headers['idempotency-key'].trim().slice(0, 120) || null
+      : null;
+
+    try {
+      const job = await createMotionRenderExportJob({
+        userId,
+        project: parsed.data.project as unknown as import('../src/lib/motion/motionTypes').MotionProject,
+        bitrateMbps: parsed.data.bitrateMbps,
+        idempotencyKey: parsed.data.idempotencyKey ?? headerIdem,
+      });
+      res.status(202).json({ job: sanitizeJobForClient(job) });
+    } catch (error) {
+      const err = error as Error & { code?: string; status?: number; details?: string[] };
+      const status = typeof err.status === 'number' && err.status >= 400 && err.status < 600 ? err.status : 500;
+      const code = err.code ?? (status === 422 ? 'UNSUPPORTED_SERVER_RENDER_FEATURES' : 'MOTION_EXPORT_CREATE_FAILED');
+      const message = err instanceof Error ? err.message : 'MOTION_EXPORT_CREATE_FAILED';
+      res.status(status).json({ error: code, message, ...(err.details ? { details: err.details } : {}) });
+    }
+  },
+);
+
 app.use(express.json({ limit: '32kb', strict: true, verify: (req, _res, buffer) => { (req as RawBodyRequest).rawBody = Buffer.from(buffer); } }));
 
 async function getFirebaseSigningCerts(): Promise<Record<string, string>> {
@@ -313,11 +375,11 @@ app.post(
       return;
     }
 
-    if (mp4ConversionInProgress) {
+    const releaseFfmpegSlot = tryAcquireFfmpegSlot();
+    if (!releaseFfmpegSlot) {
       res.status(503).json({ error: 'MP4_CONVERSION_BUSY', message: 'Another MP4 export is being processed. Please retry in a moment. WebM remains available.' });
       return;
     }
-    mp4ConversionInProgress = true;
 
     let transcoded: Awaited<ReturnType<typeof transcodeWebmToMp4>> | undefined;
     try {
@@ -408,19 +470,13 @@ app.post(
       if (transcoded) {
         await transcoded.cleanup().catch(() => undefined);
       }
-      mp4ConversionInProgress = false;
+      releaseFfmpegSlot();
     }
   },
 );
 
 const VALID_EXPORT_STUDIOS = new Set<ExportStudioType>(['whatsapp', 'gmail', 'chrome', 'motion']);
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const motionRenderRequestSchema = z.object({
-  project: MotionProjectSchema,
-  bitrateMbps: z.union([z.literal(8), z.literal(12), z.literal(20), z.literal(30)]).default(12),
-  idempotencyKey: z.string().trim().max(120).optional(),
-});
 
 const createExportUploadSchema = z.object({
   projectId: z.string().trim().min(1).max(80),
@@ -446,52 +502,8 @@ async function checkExportRateLimit(userId: string): Promise<'allowed' | 'limite
 }
 
 app.post(
-  '/api/export-jobs/motion',
-  requireFirebaseUser,
-  express.json({ limit: '16mb' }),
-  async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-    const userId = req.userId;
-    if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
-
-    const parsed = motionRenderRequestSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: 'INVALID_MOTION_PROJECT', message: 'Invalid Motion Studio project payload.' });
-      return;
-    }
-
-    const rate = await checkExportRateLimit(userId);
-    if (rate === 'unavailable') {
-      res.status(503).json({ error: 'RATE_LIMIT_STORAGE_UNAVAILABLE', message: 'Export service is temporarily busy. Please retry.' });
-      return;
-    }
-    if (rate === 'limited') {
-      res.status(429).json({ error: 'EXPORT_RATE_LIMITED', message: 'Too many exports started recently. Please wait a few minutes.' });
-      return;
-    }
-
-    const headerIdem = typeof req.headers['idempotency-key'] === 'string'
-      ? req.headers['idempotency-key'].trim().slice(0, 120) || null
-      : null;
-
-    try {
-      const job = await createMotionRenderExportJob({
-        userId,
-        project: parsed.data.project as unknown as import('../src/lib/motion/motionTypes').MotionProject,
-        bitrateMbps: parsed.data.bitrateMbps,
-        idempotencyKey: parsed.data.idempotencyKey ?? headerIdem,
-      });
-      res.status(202).json({ job: sanitizeJobForClient(job) });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'MOTION_EXPORT_CREATE_FAILED';
-      res.status(500).json({ error: 'MOTION_EXPORT_CREATE_FAILED', message });
-    }
-  },
-);
-
-app.post(
   '/api/export-uploads',
   requireFirebaseUser,
-  express.json({ limit: '64kb' }),
   async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     const userId = req.userId;
     if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
@@ -532,10 +544,10 @@ app.post(
   },
 );
 
-app.get('/api/export-uploads/:uploadId', requireFirebaseUser, (req: AuthenticatedRequest, res: Response): void => {
+app.get('/api/export-uploads/:uploadId', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   if (!req.userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
   if (!UUID_PATTERN.test(req.params.uploadId)) { res.status(400).json({ error: 'INVALID_UPLOAD_ID' }); return; }
-  const upload = getAuthorizedExportUpload(req.userId, req.params.uploadId);
+  const upload = await getAuthorizedExportUploadAsync(req.userId, req.params.uploadId);
   if (!upload) { res.status(404).json({ error: 'UPLOAD_NOT_FOUND' }); return; }
   res.status(200).json({ upload: sanitizeUploadForClient(upload) });
 });
@@ -576,7 +588,7 @@ app.post('/api/export-uploads/:uploadId/complete', requireFirebaseUser, async (r
   try {
     const result = await completeExportUploadSession(req.userId, req.params.uploadId);
     if ('alreadyCompletedJobId' in result && result.alreadyCompletedJobId) {
-      const existingJob = getAuthorizedJob(req.userId, result.alreadyCompletedJobId);
+      const existingJob = await getAuthorizedJobAsync(req.userId, result.alreadyCompletedJobId);
       if (existingJob) {
         res.status(202).json({ job: existingJob, upload: sanitizeUploadForClient(result.record) });
         return;
@@ -634,7 +646,6 @@ app.post(
     }
 
     try {
-      // Stream directly to disk instead of buffering up to 200 MB in Node.js RAM
       const streamed = await streamRequestWebmToTempFile(req, MAX_WEBM_EXPORT_BYTES);
       const job = await createBackgroundExportJobFromFile({
         userId,
@@ -663,23 +674,24 @@ app.post(
   },
 );
 
-app.get('/api/export-jobs', requireFirebaseUser, (req: AuthenticatedRequest, res: Response): void => {
+app.get('/api/export-jobs', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   if (!req.userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
-  res.status(200).json({ jobs: listAuthorizedJobs(req.userId) });
+  res.status(200).json({ jobs: await listAuthorizedJobsAsync(req.userId) });
 });
 
-app.get('/api/export-jobs/:jobId', requireFirebaseUser, (req: AuthenticatedRequest, res: Response): void => {
+app.get('/api/export-jobs/:jobId', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   if (!req.userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
   if (!UUID_PATTERN.test(req.params.jobId)) { res.status(400).json({ error: 'INVALID_JOB_ID' }); return; }
-  const job = getAuthorizedJob(req.userId, req.params.jobId);
+  const job = await getAuthorizedJobAsync(req.userId, req.params.jobId);
   if (!job) { res.status(404).json({ error: 'EXPORT_JOB_NOT_FOUND' }); return; }
   res.status(200).json({ job });
 });
 
-app.get('/api/export-jobs/:jobId/stream', requireFirebaseUser, (req: AuthenticatedRequest, res: Response): void => {
-  if (!req.userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
+app.get('/api/export-jobs/:jobId/stream', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  const userId = req.userId;
+  if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
   if (!UUID_PATTERN.test(req.params.jobId)) { res.status(400).json({ error: 'INVALID_JOB_ID' }); return; }
-  const initial = getAuthorizedJob(req.userId, req.params.jobId);
+  const initial = await getAuthorizedJobAsync(userId, req.params.jobId);
   if (!initial) { res.status(404).json({ error: 'EXPORT_JOB_NOT_FOUND' }); return; }
 
   res.status(200);
@@ -688,7 +700,13 @@ app.get('/api/export-jobs/:jobId/stream', requireFirebaseUser, (req: Authenticat
   res.setHeader('Connection', 'keep-alive');
   res.flushHeaders?.();
 
+  let closed = false;
+  let lastSentKey = '';
   const sendEvent = (payload: ReturnType<typeof sanitizeJobForClient>) => {
+    if (closed) return;
+    const key = `${payload.status}:${payload.progressPercent}:${payload.stageLabel}:${payload.updatedAt}`;
+    if (key === lastSentKey) return;
+    lastSentKey = key;
     res.write(`data: ${JSON.stringify(payload)}\n\n`);
     if (payload.status === 'completed' || payload.status === 'failed' || payload.status === 'cancelled') {
       cleanup();
@@ -697,11 +715,19 @@ app.get('/api/export-jobs/:jobId/stream', requireFirebaseUser, (req: Authenticat
   };
 
   const unsubscribe = subscribeToExportJob(req.params.jobId, sendEvent);
+  // Also poll durable store so SSE stays live even when a different Cloud Run instance executes the job
+  const crossInstancePoll = setInterval(() => {
+    void getAuthorizedJobAsync(userId, req.params.jobId)
+      .then(latest => { if (latest) sendEvent(latest); })
+      .catch(() => undefined);
+  }, 2000);
   const keepalive = setInterval(() => {
-    res.write(': heartbeat\n\n');
+    if (!closed) res.write(': heartbeat\n\n');
   }, 15_000);
 
   const cleanup = () => {
+    closed = true;
+    clearInterval(crossInstancePoll);
     clearInterval(keepalive);
     unsubscribe();
   };
@@ -731,9 +757,58 @@ app.post('/api/export-jobs/:jobId/retry', requireFirebaseUser, async (req: Authe
   }
 });
 
-app.get('/api/exports', requireFirebaseUser, (req: AuthenticatedRequest, res: Response): void => {
+// Cloud Tasks / internal worker endpoint: executes a claimed job inside an active HTTP request lifecycle
+app.post('/api/internal/export-jobs/process', async (req: Request, res: Response): Promise<void> => {
+  const audience = process.env.EXPORT_WORKER_AUDIENCE;
+  const expectedEmail = process.env.EXPORT_WORKER_INVOKER_EMAIL?.toLowerCase();
+  const staticToken = process.env.EXPORT_WORKER_TOKEN;
+  const [scheme, token] = (req.headers.authorization ?? '').split(' ');
+
+  if (!staticToken && (!audience || !expectedEmail)) {
+    res.status(503).json({ error: 'EXPORT_WORKER_NOT_CONFIGURED' });
+    return;
+  }
+  if (scheme !== 'Bearer' || !token) {
+    res.status(401).json({ error: 'UNAUTHENTICATED' });
+    return;
+  }
+
+  let authorized = false;
+  if (staticToken) {
+    const a = Buffer.from(token, 'utf8');
+    const b = Buffer.from(staticToken, 'utf8');
+    if (a.length === b.length && timingSafeEqual(a, b)) authorized = true;
+  }
+  if (!authorized && audience && expectedEmail) {
+    try {
+      const ticket = await oauthClient.verifyIdToken({ idToken: token, audience });
+      const payload = ticket.getPayload();
+      if (payload?.email && payload.email.toLowerCase() === expectedEmail && payload.email_verified === true) {
+        authorized = true;
+      }
+    } catch {
+      authorized = false;
+    }
+  }
+  if (!authorized) {
+    res.status(403).json({ error: 'FORBIDDEN' });
+    return;
+  }
+
+  const preferredJobId = typeof req.body?.jobId === 'string' && UUID_PATTERN.test(req.body.jobId)
+    ? req.body.jobId
+    : undefined;
+  try {
+    const result = await processNextClaimedExportJob({ preferredJobId });
+    res.status(200).json(result);
+  } catch (error) {
+    res.status(500).json({ error: 'EXPORT_WORKER_FAILED', message: error instanceof Error ? error.message : 'Worker execution failed.' });
+  }
+});
+
+app.get('/api/exports', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   if (!req.userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
-  res.status(200).json({ exports: listAuthorizedExports(req.userId) });
+  res.status(200).json({ exports: await listAuthorizedExportsAsync(req.userId) });
 });
 
 app.get('/api/exports/:exportId/download-url', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
@@ -1402,6 +1477,28 @@ app.post('/api/ai/conversations/generate', requireFirebaseUser, async (req: Auth
   }
 });
 
+app.use((err: unknown, req: Request, res: Response, next: NextFunction): void => {
+  if (!err || res.headersSent) {
+    next(err);
+    return;
+  }
+  const bodyErr = err as { type?: string; status?: number; statusCode?: number };
+  if (bodyErr.type === 'entity.too.large' || bodyErr.status === 413 || bodyErr.statusCode === 413) {
+    res.status(413).json({
+      error: 'PAYLOAD_TOO_LARGE',
+      message: req.path === '/api/export-jobs/motion'
+        ? 'Motion Studio project payload exceeds the 4 MB JSON limit. Store media in R2 instead of inline data URLs.'
+        : 'Request payload exceeds the maximum allowed size.',
+    });
+    return;
+  }
+  if (bodyErr.type === 'entity.parse.failed' || bodyErr.status === 400 || bodyErr.statusCode === 400) {
+    res.status(400).json({ error: 'INVALID_JSON', message: 'Request body must be valid JSON.' });
+    return;
+  }
+  next(err);
+});
+
 let staticRoutesAttached = false;
 
 export function attachStaticRoutes(): void {
@@ -1417,6 +1514,7 @@ export function attachStaticRoutes(): void {
 
 export function startServer(port = Number(process.env.PORT ?? 8080)) {
   attachStaticRoutes();
+  startExportWorkerLoop();
   return app.listen(port, '0.0.0.0', () => {
     console.log(`Conversation Studio API listening on port ${port}`);
   });

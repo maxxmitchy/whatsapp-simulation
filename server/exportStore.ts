@@ -1,6 +1,23 @@
 import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import {
+  fsClaimNextQueuedJob,
+  fsDeletePersistentExportRecord,
+  fsFindExportJobByIdempotency,
+  fsFindExportUploadByIdempotency,
+  fsGetExportJobById,
+  fsGetExportUploadById,
+  fsGetPersistentExportById,
+  fsInsertExportUpload,
+  fsInsertPersistentExport,
+  fsListExpiredExportUploads,
+  fsListUserExportJobs,
+  fsListUserPersistentExports,
+  fsRequestExportJobCancellation,
+  fsUpsertExportJob,
+  shouldUseFirestoreExportStore,
+} from './exportFirestoreStore';
 
 export type ExportStudioType = 'whatsapp' | 'gmail' | 'chrome' | 'motion';
 
@@ -30,6 +47,8 @@ export interface Mp4ValidationReport {
   sampleRate: number | null;
   channels: number | null;
   fullDecodeOk: boolean;
+  audioMaxVolumeDb?: number | null;
+  audioHasAudibleContent?: boolean;
   frameChecks: Array<{
     label: string;
     timestampSec: number;
@@ -86,6 +105,11 @@ export interface ExportJobRecord {
   elapsedMs: number;
   bitrateMbps: number;
   retryCount: number;
+  maxRetries?: number;
+  workerId?: string | null;
+  leaseExpiresAt?: string | null;
+  cancelRequestedAt?: string | null;
+  sourceObjectKey?: string | null;
   errorCode: string | null;
   errorMessage: string | null;
   diagnosticsJson: string | null;
@@ -101,6 +125,12 @@ export interface ExportJobRecord {
   completedAt: string | null;
 }
 
+export interface ExportUploadPart {
+  partNumber: number;
+  eTag: string;
+  size: number;
+}
+
 export interface ExportUploadRecord {
   uploadId: string;
   userId: string;
@@ -113,6 +143,10 @@ export interface ExportUploadRecord {
   totalBytes: number;
   receivedBytes: number;
   chunkSize: number;
+  storageBackend?: 'r2' | 'local';
+  objectKey?: string | null;
+  r2UploadId?: string | null;
+  r2PartsJson?: string | null;
   tempDir: string;
   filePath: string;
   status: 'uploading' | 'completed' | 'aborted';
@@ -132,6 +166,16 @@ function ensureColumn(db: Database.Database, table: string, column: string, defi
   }
 }
 
+export function resolveLocalExportDataDir(): string {
+  if (process.env.EXPORT_DATA_DIR) {
+    return resolve(process.env.EXPORT_DATA_DIR);
+  }
+  if (process.env.EXPORT_STORE_DB_PATH && process.env.EXPORT_STORE_DB_PATH !== ':memory:') {
+    return resolve(dirname(process.env.EXPORT_STORE_DB_PATH), 'exports');
+  }
+  return resolve(process.cwd(), '.data', 'exports');
+}
+
 export function getExportDb(customPath?: string): Database.Database {
   const targetPath =
     customPath ||
@@ -148,6 +192,7 @@ export function getExportDb(customPath?: string): Database.Database {
   }
   const db = new Database(targetPath);
   db.pragma('journal_mode = WAL');
+  db.pragma('busy_timeout = 5000');
   db.pragma('foreign_keys = ON');
 
   db.exec(`
@@ -170,6 +215,11 @@ export function getExportDb(customPath?: string): Database.Database {
       elapsedMs INTEGER NOT NULL DEFAULT 0,
       bitrateMbps INTEGER NOT NULL DEFAULT 12,
       retryCount INTEGER NOT NULL DEFAULT 0,
+      maxRetries INTEGER NOT NULL DEFAULT 3,
+      workerId TEXT,
+      leaseExpiresAt TEXT,
+      cancelRequestedAt TEXT,
+      sourceObjectKey TEXT,
       errorCode TEXT,
       errorMessage TEXT,
       diagnosticsJson TEXT,
@@ -186,6 +236,7 @@ export function getExportDb(customPath?: string): Database.Database {
     );
     CREATE INDEX IF NOT EXISTS idx_export_jobs_user ON export_jobs(userId, startedAt DESC);
     CREATE INDEX IF NOT EXISTS idx_export_jobs_idem ON export_jobs(userId, idempotencyKey);
+    CREATE INDEX IF NOT EXISTS idx_export_jobs_queue ON export_jobs(status, leaseExpiresAt, startedAt);
 
     CREATE TABLE IF NOT EXISTS export_uploads (
       uploadId TEXT PRIMARY KEY,
@@ -199,6 +250,10 @@ export function getExportDb(customPath?: string): Database.Database {
       totalBytes INTEGER NOT NULL,
       receivedBytes INTEGER NOT NULL DEFAULT 0,
       chunkSize INTEGER NOT NULL,
+      storageBackend TEXT NOT NULL DEFAULT 'local',
+      objectKey TEXT,
+      r2UploadId TEXT,
+      r2PartsJson TEXT,
       tempDir TEXT NOT NULL,
       filePath TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'uploading',
@@ -241,6 +296,16 @@ export function getExportDb(customPath?: string): Database.Database {
   // Safe migrations for pre-existing local SQLite databases
   ensureColumn(db, 'export_jobs', 'jobType', "TEXT NOT NULL DEFAULT 'webm-transcode'");
   ensureColumn(db, 'export_jobs', 'motionProjectPath', 'TEXT');
+  ensureColumn(db, 'export_jobs', 'maxRetries', 'INTEGER NOT NULL DEFAULT 3');
+  ensureColumn(db, 'export_jobs', 'workerId', 'TEXT');
+  ensureColumn(db, 'export_jobs', 'leaseExpiresAt', 'TEXT');
+  ensureColumn(db, 'export_jobs', 'cancelRequestedAt', 'TEXT');
+  ensureColumn(db, 'export_jobs', 'sourceObjectKey', 'TEXT');
+
+  ensureColumn(db, 'export_uploads', 'storageBackend', "TEXT NOT NULL DEFAULT 'local'");
+  ensureColumn(db, 'export_uploads', 'objectKey', 'TEXT');
+  ensureColumn(db, 'export_uploads', 'r2UploadId', 'TEXT');
+  ensureColumn(db, 'export_uploads', 'r2PartsJson', 'TEXT');
 
   dbInstance = db;
   dbPathUsed = targetPath;
@@ -253,18 +318,25 @@ export function upsertExportJob(job: ExportJobRecord): void {
     ...job,
     jobType: job.jobType ?? 'webm-transcode',
     motionProjectPath: job.motionProjectPath ?? null,
+    maxRetries: job.maxRetries ?? 3,
+    workerId: job.workerId ?? null,
+    leaseExpiresAt: job.leaseExpiresAt ?? null,
+    cancelRequestedAt: job.cancelRequestedAt ?? null,
+    sourceObjectKey: job.sourceObjectKey ?? null,
   };
   const stmt = db.prepare(`
     INSERT INTO export_jobs (
       jobId, userId, projectId, projectTitle, studio, jobType, exportId, idempotencyKey,
       status, stageLabel, progressPercent, processedSec, totalDurationSec,
-      speedRatio, etaSeconds, elapsedMs, bitrateMbps, retryCount,
+      speedRatio, etaSeconds, elapsedMs, bitrateMbps, retryCount, maxRetries,
+      workerId, leaseExpiresAt, cancelRequestedAt, sourceObjectKey,
       errorCode, errorMessage, diagnosticsJson, tempDir, sourcePath, motionProjectPath, outputPath,
       thumbPath, fileSize, startedAt, updatedAt, heartbeatAt, completedAt
     ) VALUES (
       @jobId, @userId, @projectId, @projectTitle, @studio, @jobType, @exportId, @idempotencyKey,
       @status, @stageLabel, @progressPercent, @processedSec, @totalDurationSec,
-      @speedRatio, @etaSeconds, @elapsedMs, @bitrateMbps, @retryCount,
+      @speedRatio, @etaSeconds, @elapsedMs, @bitrateMbps, @retryCount, @maxRetries,
+      @workerId, @leaseExpiresAt, @cancelRequestedAt, @sourceObjectKey,
       @errorCode, @errorMessage, @diagnosticsJson, @tempDir, @sourcePath, @motionProjectPath, @outputPath,
       @thumbPath, @fileSize, @startedAt, @updatedAt, @heartbeatAt, @completedAt
     )
@@ -280,6 +352,11 @@ export function upsertExportJob(job: ExportJobRecord): void {
       etaSeconds = excluded.etaSeconds,
       elapsedMs = excluded.elapsedMs,
       retryCount = excluded.retryCount,
+      maxRetries = excluded.maxRetries,
+      workerId = excluded.workerId,
+      leaseExpiresAt = excluded.leaseExpiresAt,
+      cancelRequestedAt = excluded.cancelRequestedAt,
+      sourceObjectKey = excluded.sourceObjectKey,
       errorCode = excluded.errorCode,
       errorMessage = excluded.errorMessage,
       diagnosticsJson = excluded.diagnosticsJson,
@@ -321,19 +398,131 @@ export function listUserExportJobs(userId: string, limit = 25): ExportJobRecord[
     .all(userId, limit) as ExportJobRecord[];
 }
 
+/**
+ * Atomic SQLite distributed lease claim (mirrors Firestore CAS semantics for local/multi-worker tests).
+ */
+export function claimNextQueuedJobSqlite(workerId: string, leaseDurationMs: number, preferredJobId?: string): ExportJobRecord | null {
+  const db = getExportDb();
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const leaseExpiresAt = new Date(nowMs + leaseDurationMs).toISOString();
+
+  const tx = db.transaction((): ExportJobRecord | null => {
+    const query = preferredJobId
+      ? db.prepare(
+          `SELECT * FROM export_jobs
+           WHERE jobId = ? AND cancelRequestedAt IS NULL
+             AND (
+               (status = 'queued' AND (leaseExpiresAt IS NULL OR leaseExpiresAt <= ?))
+               OR (status IN ('rendering', 'converting', 'validating', 'saving') AND leaseExpiresAt IS NOT NULL AND leaseExpiresAt <= ?)
+             )
+           LIMIT 1`,
+        ).get(preferredJobId, nowIso, nowIso) as ExportJobRecord | undefined
+      : db.prepare(
+          `SELECT * FROM export_jobs
+           WHERE cancelRequestedAt IS NULL
+             AND (
+               (status = 'queued' AND (leaseExpiresAt IS NULL OR leaseExpiresAt <= ?))
+               OR (status IN ('rendering', 'converting', 'validating', 'saving') AND leaseExpiresAt IS NOT NULL AND leaseExpiresAt <= ?)
+             )
+           ORDER BY startedAt ASC
+           LIMIT 1`,
+        ).get(nowIso, nowIso) as ExportJobRecord | undefined;
+
+    if (!query) return null;
+
+    const isReclaim = query.status !== 'queued';
+    const maxRetries = query.maxRetries ?? 3;
+    if (isReclaim && query.retryCount >= maxRetries) {
+      db.prepare(
+        `UPDATE export_jobs
+         SET status = 'failed',
+             stageLabel = 'Interrupted after retries — retry available',
+             errorCode = 'WORKER_STALLED',
+             errorMessage = 'The export worker stopped responding after multiple attempts. Click Retry to try again.',
+             workerId = NULL,
+             leaseExpiresAt = NULL,
+             updatedAt = ?
+         WHERE jobId = ?`,
+      ).run(nowIso, query.jobId);
+      return null;
+    }
+
+    const nextStatus: ExportJobStatus = query.jobType === 'motion-render' ? 'rendering' : 'converting';
+    const nextRetry = isReclaim ? query.retryCount + 1 : query.retryCount;
+    const nextStage = isReclaim ? 'Recovering export on worker…' : 'Claimed by export worker…';
+
+    db.prepare(
+      `UPDATE export_jobs
+       SET status = ?,
+           stageLabel = ?,
+           workerId = ?,
+           leaseExpiresAt = ?,
+           retryCount = ?,
+           updatedAt = ?,
+           heartbeatAt = ?
+       WHERE jobId = ?`,
+    ).run(nextStatus, nextStage, workerId, leaseExpiresAt, nextRetry, nowIso, nowIso, query.jobId);
+
+    return {
+      ...query,
+      status: nextStatus,
+      stageLabel: nextStage,
+      workerId,
+      leaseExpiresAt,
+      retryCount: nextRetry,
+      updatedAt: nowIso,
+      heartbeatAt: nowIso,
+    };
+  });
+
+  return tx();
+}
+
+export function requestExportJobCancellationSqlite(userId: string, jobId: string): ExportJobRecord | null {
+  const db = getExportDb();
+  const existing = getExportJobById(jobId);
+  if (!existing || existing.userId !== userId) return null;
+  if (['completed', 'failed', 'cancelled'].includes(existing.status)) return existing;
+  const nowIso = new Date().toISOString();
+  db.prepare(
+    `UPDATE export_jobs
+     SET cancelRequestedAt = ?, status = 'cancelled', stageLabel = 'Export cancelled',
+         etaSeconds = NULL, errorCode = 'EXPORT_CANCELLED', errorMessage = 'Cancelled by user.',
+         leaseExpiresAt = NULL, completedAt = ?, updatedAt = ?
+     WHERE jobId = ? AND userId = ?`,
+  ).run(nowIso, nowIso, nowIso, jobId, userId);
+  return getExportJobById(jobId);
+}
+
 export function insertExportUpload(record: ExportUploadRecord): void {
   const db = getExportDb();
+  const row = {
+    ...record,
+    storageBackend: record.storageBackend ?? 'local',
+    objectKey: record.objectKey ?? null,
+    r2UploadId: record.r2UploadId ?? null,
+    r2PartsJson: record.r2PartsJson ?? null,
+  };
   db.prepare(`
     INSERT INTO export_uploads (
       uploadId, userId, idempotencyKey, studio, projectId, projectTitle, bitrateMbps,
-      expectedDurationSec, totalBytes, receivedBytes, chunkSize, tempDir, filePath,
-      status, jobId, createdAt, updatedAt, expiresAt
+      expectedDurationSec, totalBytes, receivedBytes, chunkSize,
+      storageBackend, objectKey, r2UploadId, r2PartsJson,
+      tempDir, filePath, status, jobId, createdAt, updatedAt, expiresAt
     ) VALUES (
       @uploadId, @userId, @idempotencyKey, @studio, @projectId, @projectTitle, @bitrateMbps,
-      @expectedDurationSec, @totalBytes, @receivedBytes, @chunkSize, @tempDir, @filePath,
-      @status, @jobId, @createdAt, @updatedAt, @expiresAt
+      @expectedDurationSec, @totalBytes, @receivedBytes, @chunkSize,
+      @storageBackend, @objectKey, @r2UploadId, @r2PartsJson,
+      @tempDir, @filePath, @status, @jobId, @createdAt, @updatedAt, @expiresAt
     )
-  `).run(record);
+    ON CONFLICT(uploadId) DO UPDATE SET
+      receivedBytes = excluded.receivedBytes,
+      r2PartsJson = excluded.r2PartsJson,
+      status = excluded.status,
+      jobId = excluded.jobId,
+      updatedAt = excluded.updatedAt
+  `).run(row);
 }
 
 export function getExportUploadById(uploadId: string): ExportUploadRecord | null {
@@ -356,10 +545,15 @@ export function findExportUploadByIdempotency(userId: string, idempotencyKey: st
   return row ?? null;
 }
 
-export function updateExportUploadProgress(uploadId: string, receivedBytes: number, updatedAt: string): void {
+export function updateExportUploadProgress(uploadId: string, receivedBytes: number, updatedAt: string, r2PartsJson?: string | null): void {
   const db = getExportDb();
-  db.prepare('UPDATE export_uploads SET receivedBytes = ?, updatedAt = ? WHERE uploadId = ?')
-    .run(receivedBytes, updatedAt, uploadId);
+  if (r2PartsJson !== undefined) {
+    db.prepare('UPDATE export_uploads SET receivedBytes = ?, r2PartsJson = ?, updatedAt = ? WHERE uploadId = ?')
+      .run(receivedBytes, r2PartsJson, updatedAt, uploadId);
+  } else {
+    db.prepare('UPDATE export_uploads SET receivedBytes = ?, updatedAt = ? WHERE uploadId = ?')
+      .run(receivedBytes, updatedAt, uploadId);
+  }
 }
 
 export function markExportUploadCompleted(uploadId: string, jobId: string, updatedAt: string): void {
@@ -432,9 +626,124 @@ export function markStaleJobsInterrupted(staleMs = 5 * 60_000): number {
            stageLabel = 'Interrupted — retry available',
            errorCode = 'WORKER_STALLED',
            errorMessage = 'The export worker stopped reporting heartbeats. Click Retry to resume.',
+           workerId = NULL,
+           leaseExpiresAt = NULL,
            updatedAt = ?
        WHERE status IN ('queued', 'rendering', 'converting', 'validating', 'saving') AND heartbeatAt < ?`,
     )
     .run(now, cutoff);
   return res.changes;
+}
+
+// ============================================================================
+// Unified Durable Storage Facade (Firestore in Cloud Run/Prod, SQLite in Dev/Test)
+// ============================================================================
+
+export function getActiveExportStoreBackend(): 'firestore' | 'sqlite' {
+  return shouldUseFirestoreExportStore() ? 'firestore' : 'sqlite';
+}
+
+export async function storeUpsertExportJob(job: ExportJobRecord): Promise<void> {
+  if (shouldUseFirestoreExportStore()) {
+    await fsUpsertExportJob(job);
+    return;
+  }
+  upsertExportJob(job);
+}
+
+export async function storeGetExportJobById(jobId: string): Promise<ExportJobRecord | null> {
+  if (shouldUseFirestoreExportStore()) {
+    return fsGetExportJobById(jobId);
+  }
+  return getExportJobById(jobId);
+}
+
+export async function storeFindExportJobByIdempotency(userId: string, idempotencyKey: string): Promise<ExportJobRecord | null> {
+  if (shouldUseFirestoreExportStore()) {
+    return fsFindExportJobByIdempotency(userId, idempotencyKey);
+  }
+  return findExportJobByIdempotency(userId, idempotencyKey);
+}
+
+export async function storeListUserExportJobs(userId: string, limit = 25): Promise<ExportJobRecord[]> {
+  if (shouldUseFirestoreExportStore()) {
+    return fsListUserExportJobs(userId, limit);
+  }
+  return listUserExportJobs(userId, limit);
+}
+
+export async function storeClaimNextQueuedJob(
+  workerId: string,
+  leaseDurationMs: number,
+  preferredJobId?: string,
+): Promise<ExportJobRecord | null> {
+  if (shouldUseFirestoreExportStore()) {
+    return fsClaimNextQueuedJob(workerId, leaseDurationMs);
+  }
+  return claimNextQueuedJobSqlite(workerId, leaseDurationMs, preferredJobId);
+}
+
+export async function storeRequestExportJobCancellation(userId: string, jobId: string): Promise<ExportJobRecord | null> {
+  if (shouldUseFirestoreExportStore()) {
+    return fsRequestExportJobCancellation(userId, jobId);
+  }
+  return requestExportJobCancellationSqlite(userId, jobId);
+}
+
+export async function storeUpsertExportUpload(record: ExportUploadRecord): Promise<void> {
+  if (shouldUseFirestoreExportStore()) {
+    await fsInsertExportUpload(record);
+    return;
+  }
+  insertExportUpload(record);
+}
+
+export async function storeGetExportUploadById(uploadId: string): Promise<ExportUploadRecord | null> {
+  if (shouldUseFirestoreExportStore()) {
+    return fsGetExportUploadById(uploadId);
+  }
+  return getExportUploadById(uploadId);
+}
+
+export async function storeFindExportUploadByIdempotency(userId: string, idempotencyKey: string): Promise<ExportUploadRecord | null> {
+  if (shouldUseFirestoreExportStore()) {
+    return fsFindExportUploadByIdempotency(userId, idempotencyKey);
+  }
+  return findExportUploadByIdempotency(userId, idempotencyKey);
+}
+
+export async function storeListExpiredExportUploads(nowIso: string): Promise<ExportUploadRecord[]> {
+  if (shouldUseFirestoreExportStore()) {
+    return fsListExpiredExportUploads(nowIso);
+  }
+  return listExpiredExportUploads(nowIso);
+}
+
+export async function storeInsertPersistentExport(record: PersistentExportRecord): Promise<void> {
+  if (shouldUseFirestoreExportStore()) {
+    await fsInsertPersistentExport(record);
+    return;
+  }
+  insertPersistentExport(record);
+}
+
+export async function storeListUserPersistentExports(userId: string, limit = 100): Promise<PersistentExportRecord[]> {
+  if (shouldUseFirestoreExportStore()) {
+    return fsListUserPersistentExports(userId, limit);
+  }
+  return listUserPersistentExports(userId, limit);
+}
+
+export async function storeGetPersistentExportById(exportId: string): Promise<PersistentExportRecord | null> {
+  if (shouldUseFirestoreExportStore()) {
+    return fsGetPersistentExportById(exportId);
+  }
+  return getPersistentExportById(exportId);
+}
+
+export async function storeDeletePersistentExportRecord(userId: string, exportId: string): Promise<boolean> {
+  if (shouldUseFirestoreExportStore()) {
+    return fsDeletePersistentExportRecord(userId, exportId);
+  }
+  return deletePersistentExportRecord(userId, exportId);
 }

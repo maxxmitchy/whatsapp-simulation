@@ -17,6 +17,9 @@ import {
   normalizeMp4Bitrate,
   transcodeWebmToMp4,
 } from '../server/videoExport';
+import { MotionProjectSchema, type MotionProject } from '../src/lib/motion/motionTypes';
+import { renderMotionProjectWithChromium } from '../server/motionChromiumRenderer';
+import { MotionExportValidationError } from '../server/motionLimits';
 
 const app = express();
 const port = Number(process.env.CHROMIUM_RENDERER_PORT ?? 8090);
@@ -384,6 +387,73 @@ app.post('/render', async (req, res): Promise<void> => {
     if (directory) await rm(directory, { recursive: true, force: true });
     renderInProgress = false;
     res.status(500).json({ error: 'CHROMIUM_RENDER_FAILED', message: error instanceof Error ? error.message : 'Chromium rendering failed.' });
+  }
+});
+
+app.post('/render-motion', async (req, res): Promise<void> => {
+  if (!hasValidRendererAuth(req.header('authorization'))) {
+    res.status(401).json({ error: 'UNAUTHORIZED' });
+    return;
+  }
+  if (renderInProgress) {
+    res.status(503).json({ error: 'RENDERER_BUSY', message: 'Another Chromium export is running. Please retry shortly.' });
+    return;
+  }
+  const parsed = MotionProjectSchema.safeParse(req.body?.project);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'INVALID_MOTION_PROJECT', message: 'Invalid Motion Studio project payload.' });
+    return;
+  }
+  const userId = typeof req.body?.userId === 'string' && req.body.userId.trim() ? req.body.userId.trim() : '';
+  if (!userId) {
+    res.status(400).json({ error: 'INVALID_USER_ID', message: 'Authenticated userId is required.' });
+    return;
+  }
+  const bitrateMbps = normalizeMp4Bitrate(req.body?.bitrateMbps) ?? 12;
+
+  renderInProgress = true;
+  let directory = '';
+  let aborted = false;
+  req.on('close', () => {
+    if (!res.writableEnded) aborted = true;
+  });
+
+  try {
+    directory = await mkdtemp(join(tmpdir(), 'studio-motion-chromium-'));
+    const outputPath = join(directory, 'motion.mp4');
+    const r2Configured = Boolean(
+      process.env.R2_BUCKET_NAME &&
+      process.env.R2_ACCOUNT_ID &&
+      process.env.R2_ACCESS_KEY_ID &&
+      process.env.R2_SECRET_ACCESS_KEY,
+    );
+    await renderMotionProjectWithChromium({
+      project: parsed.data as unknown as MotionProject,
+      userId,
+      tempDir: directory,
+      outputPath,
+      bitrateMbps,
+      r2Configured,
+      isCancelled: () => aborted,
+    });
+    res.setHeader('Content-Type', 'video/mp4');
+    res.setHeader('Content-Disposition', 'attachment; filename="motion-studio.mp4"');
+    res.sendFile(outputPath, error => {
+      void rm(directory, { recursive: true, force: true });
+      renderInProgress = false;
+      if (error && !res.headersSent) res.status(500).end();
+    });
+  } catch (error) {
+    if (directory) await rm(directory, { recursive: true, force: true }).catch(() => undefined);
+    renderInProgress = false;
+    if (error instanceof MotionExportValidationError) {
+      res.status(error.status).json({ error: error.code, message: error.message, details: error.details });
+      return;
+    }
+    res.status(500).json({
+      error: 'MOTION_CHROMIUM_RENDER_FAILED',
+      message: error instanceof Error ? error.message : 'Motion Chromium rendering failed.',
+    });
   }
 });
 
