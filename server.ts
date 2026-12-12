@@ -1,6 +1,12 @@
 import 'dotenv/config';
 import { createServer as createViteServer } from 'vite';
-import { app } from './server/index';
+
+// This entry point is the Vite-backed development server, including hosted
+// app-preview containers. Set the environment before importing the app so
+// backend selection and production-only middleware use development settings.
+process.env.NODE_ENV = 'development';
+
+import { createServer as createViteServer } from 'vite';
 
 export function parseListenOptions(
   argv: string[],
@@ -31,6 +37,7 @@ export function parseListenOptions(
 }
 
 async function startDevServer() {
+  const { app } = await import('./server/index');
   const { port, host } = parseListenOptions(process.argv.slice(2));
   const hmrDisabled = process.env.DISABLE_HMR === 'true' || Boolean(process.env.K_SERVICE);
   const vite = await createViteServer({
