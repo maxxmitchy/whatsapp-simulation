@@ -4529,6 +4529,14 @@ test('keeps Gmail phone preview primary while mobile editor sheets open and clos
 
   await inboxTab.click();
   await expect(editor).toBeVisible();
+  const editorTopGap = await page.evaluate(() => {
+    const modal = document.querySelector('#gmail-editor-panel')?.getBoundingClientRect();
+    const navigation = document.querySelector('.gmail-tabs')?.getBoundingClientRect();
+    if (!modal || !navigation) return null;
+    return modal.top - navigation.bottom;
+  });
+  expect(editorTopGap).not.toBeNull();
+  expect(editorTopGap!).toBeGreaterThanOrEqual(8);
   await expect(inboxTab).toHaveAttribute('aria-expanded', 'true');
   await expect(phone).toBeVisible();
 
