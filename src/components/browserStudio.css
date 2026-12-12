@@ -5049,3 +5049,36 @@
   .chrome-tab-overview-create-group{width:36px;height:36px;padding:0;justify-content:center}
   .chrome-tab-overview-create-group span{display:none}
 }
+
+/* Compact exported/live toolbar: size the left controls by their contents, not the full grid track. */
+@media(max-width:430px){
+  .browser-studio-render-surface .chrome-tab-overview-primary-actions,
+  .chrome-tab-overview .chrome-tab-overview-primary-actions{
+    width:max-content;
+    max-width:calc(100% - 8px);
+    gap:6px;
+  }
+  .browser-studio-render-surface .chrome-tab-overview-new,
+  .chrome-tab-overview .chrome-tab-overview-new{
+    flex:0 0 38px;
+    width:38px;
+    min-width:38px;
+    height:38px;
+    min-height:38px;
+    padding:0;
+  }
+  .browser-studio-render-surface .chrome-tab-overview-create-group,
+  .chrome-tab-overview .chrome-tab-overview-create-group{
+    flex:0 0 36px;
+    width:36px;
+    min-width:36px;
+    height:36px;
+    min-height:36px;
+    padding:0;
+    gap:0;
+  }
+  .browser-studio-render-surface .chrome-tab-overview-create-group > span,
+  .chrome-tab-overview .chrome-tab-overview-create-group > span{
+    display:none;
+  }
+}
