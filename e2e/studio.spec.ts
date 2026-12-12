@@ -4591,5 +4591,5 @@ test('keeps Chrome phone preview primary while mobile editor sheets open and exp
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export scene PNG' }).click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toMatch(/\\.png$/);
+  expect(download.suggestedFilename()).toMatch(/\.png$/);
 });
