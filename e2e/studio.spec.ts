@@ -3587,13 +3587,22 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
   await page.goto('/?view=browser-editor&project=' + encodeURIComponent(renderTarget!.projectId) + '&scene=' + encodeURIComponent(renderTarget!.sceneId));
   const liveOverview = page.locator('.chrome-tab-overview');
   await expect(liveOverview).toBeVisible({ timeout: 30_000 });
-  const liveGroupAlignment = await liveOverview.locator('.chrome-tab-overview-create-group').evaluate(button => {
+  const liveGroupLayout = await liveOverview.locator('.chrome-tab-overview-create-group').evaluate(button => {
     const icon = button.querySelector(':scope > svg')?.getBoundingClientRect();
-    const label = button.querySelector(':scope > span')?.getBoundingClientRect();
+    const label = button.querySelector(':scope > span') as HTMLElement | null;
     if (!icon || !label) throw new Error('New group icon or label is missing.');
-    return Math.abs((icon.top + icon.height / 2) - (label.top + label.height / 2));
+    const buttonRect = button.getBoundingClientRect();
+    return {
+      labelDisplay: getComputedStyle(label).display,
+      iconCenterX: Math.abs((icon.left + icon.width / 2) - (buttonRect.left + buttonRect.width / 2)),
+      iconCenterY: Math.abs((icon.top + icon.height / 2) - (buttonRect.top + buttonRect.height / 2)),
+    };
   });
-  expect(liveGroupAlignment).toBeLessThan(1);
+  // The rendered/exported tab overview deliberately uses a compact icon-only
+  // action. A hidden label has no meaningful bounding box to align against.
+  expect(liveGroupLayout.labelDisplay).toBe('none');
+  expect(liveGroupLayout.iconCenterX).toBeLessThan(1);
+  expect(liveGroupLayout.iconCenterY).toBeLessThan(1);
 
   const liveToolbarMetrics = await liveOverview.locator('.chrome-tab-overview-toolbar').evaluate(toolbar => {
     const box = (selector: string) => {
@@ -4523,7 +4532,7 @@ test('keeps Gmail phone preview primary while mobile editor sheets open and clos
   await expect(inboxTab).toHaveAttribute('aria-expanded', 'true');
   await expect(phone).toBeVisible();
 
-  await page.getByRole('button', { name: 'Close Gmail editor panel' }).click();
+  await page.getByRole('button', { name: 'Close Gmail editor panel' }).click({ position: { x: 2, y: 200 } });
   await expect(editor).toBeHidden();
   await expect(inboxTab).toHaveAttribute('aria-expanded', 'false');
   await expect(phone).toBeVisible();
@@ -4576,7 +4585,7 @@ test('keeps Chrome phone preview primary while mobile editor sheets open and exp
   await expect(scenesTab).toHaveAttribute('aria-expanded', 'true');
   await expect(preview).toBeVisible();
 
-  await page.getByRole('button', { name: 'Close browser editor panel' }).click();
+  await page.getByRole('button', { name: 'Close browser editor panel' }).click({ position: { x: 2, y: 200 } });
   await expect(panel).toBeHidden();
   await expect(preview).toBeVisible();
 
