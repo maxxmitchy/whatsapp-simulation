@@ -2912,9 +2912,11 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       <div className="browser-saved-grid">{projects.map(item => <button key={item.id} className={item.id === projectId ? 'browser-saved-card active' : 'browser-saved-card'} onClick={() => openProject(item.id)}><span className="browser-saved-icon"><Globe size={20}/></span><b>{item.title}</b><small>{item.scenes.length} scenes · Updated {new Date(item.updatedAt).toLocaleDateString()}</small></button>)}</div>
     </div> : <>
       <nav className="browser-editor-tabs" aria-label="Browser editor sections">
-        {([['scenes','Scenes'],['content','Content'],['actions','Timeline'],['browser','Browser'],['appearance','Appearance'],['export','Export']] as const).map(([id,label]) => <button key={id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>{label}</button>)}
+        {([['scenes','Scenes'],['content','Content'],['actions','Timeline'],['browser','Browser'],['appearance','Appearance'],['export','Export']] as const).map(([id,label]) => <button key={id} className={tab === id ? 'active' : ''} onClick={() => { setTab(id); setMobilePanelOpen(current => tab === id ? !current : true); }}>{label}</button>)}
+        <button type="button" className="browser-mobile-panel-done" onClick={() => setMobilePanelOpen(false)}>Done</button>
       </nav>
-      <div className="browser-editor-layout">
+      <div className={`browser-editor-layout${mobilePanelOpen ? ' mobile-panel-open' : ''}`}>
+        {mobilePanelOpen && <button type="button" className="browser-mobile-panel-backdrop" aria-label="Close browser editor panel" onClick={() => setMobilePanelOpen(false)} />}
         <aside className="browser-editor-panel">
           {tab === 'scenes' && <>
             <div className="browser-panel-heading"><div><h2>Scenes</h2><p>{project.scenes.length} scenes in this simulation</p></div><button className="browser-icon-button" aria-label="Add scene" onClick={() => addScene('search-results')}><Plus size={17}/></button></div>
