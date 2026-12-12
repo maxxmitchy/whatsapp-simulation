@@ -129,9 +129,41 @@ export type WebsiteItem = z.infer<typeof websiteItemSchema>;
 export type WebsiteContent = z.infer<typeof websiteSceneContentSchema>;
 
 export function createDefaultTabOverviewContent() {
-  return sceneContentSchema.parse({ type: 'tab-overview' });
+  return {
+    type: 'tab-overview' as const,
+    layout: 'grid' as const,
+    columns: 2,
+    showHeading: false,
+    heading: '',
+    description: '',
+    showNewTabButton: true,
+    showNewGroupButton: true,
+    showViewToggle: true,
+    showMenuButton: true,
+    showSearch: true,
+    showGroupHeaders: true,
+    showFavicons: true,
+    showThumbnails: true,
+    showCloseButtons: true,
+    showIncognitoBadge: true,
+    showFooter: true,
+    newTabLabel: 'New tab',
+    newGroupLabel: 'New group',
+    searchPlaceholder: 'Search your tabs',
+    emptyTitle: 'No matching tabs',
+    emptyDescription: 'Try another search or create a new tab.',
+    cardMinHeight: 190,
+    cardRadius: 28,
+    cardGap: 16,
+    horizontalPadding: 24,
+    backgroundColor: '#f8f9fc',
+    cardColor: '#e4e5ea',
+    activeCardColor: '#eaf1fd',
+    accentColor: '#8ab4f8',
+    textColor: '#202124',
+    searchBackgroundColor: '#e9e9ef',
+  };
 }
-
 const sceneContentSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('tab-overview'),
