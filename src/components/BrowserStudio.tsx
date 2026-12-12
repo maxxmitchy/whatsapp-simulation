@@ -2854,6 +2854,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       ? project.scenes.find(item => item.id === scene.tabOverviewSourceSceneId) ?? scene
       : scene;
   const previewContent = previewScene.content;
+  const tabOverviewContent = previewContent.type === 'tab-overview' ? previewContent : null;
   const liveAutocompleteQuery = previewContent.type === 'live-search-autocomplete'
     ? (playing || sceneProgress > 0
       ? getTypewriterVisibleText(previewContent.query, (sceneProgress / 100) * previewScene.durationMs)
@@ -3267,23 +3268,24 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
           setMenuOpen(false);
           setTabSwitcherOpen(false);
           setChromeSearchOpen(false);
-        }} onOpenScene={sceneId => selectScene(sceneId)} onOpenSettings={() => { setChromePage(null); setTab('browser'); }} onSetTheme={theme => updateProject(current => ({ ...current, config: { ...current.config, theme } }))} onSetDiscover={showDiscover => updateProject(current => ({ ...current, config: { ...current.config, showDiscover } }))} onSetDeviceFrame={showDeviceFrame => updateProject(current => ({ ...current, config: { ...current.config, showDeviceFrame } }))} onSetAccountInitial={accountInitial => updateProject(current => ({ ...current, config: { ...current.config, accountInitial: accountInitial || 'C' } }))} onClearData={() => { setChromeBookmarks([]); setHistoryCleared(true); setChromePage(null); setToast('Browsing data cleared in this simulation.'); }} onBookmark={saveCurrentBookmark} onToast={setToast} defaultBrowser={defaultBrowser} onSetDefaultBrowser={() => setDefaultBrowser(true)} historyCleared={historyCleared}/> : scene.type === 'tab-overview' ? <section className="chrome-tab-overview" aria-label="Chrome Tab Overview">
+        }} onOpenScene={sceneId => selectScene(sceneId)} onOpenSettings={() => { setChromePage(null); setTab('browser'); }} onSetTheme={theme => updateProject(current => ({ ...current, config: { ...current.config, theme } }))} onSetDiscover={showDiscover => updateProject(current => ({ ...current, config: { ...current.config, showDiscover } }))} onSetDeviceFrame={showDeviceFrame => updateProject(current => ({ ...current, config: { ...current.config, showDeviceFrame } }))} onSetAccountInitial={accountInitial => updateProject(current => ({ ...current, config: { ...current.config, accountInitial: accountInitial || 'C' } }))} onClearData={() => { setChromeBookmarks([]); setHistoryCleared(true); setChromePage(null); setToast('Browsing data cleared in this simulation.'); }} onBookmark={saveCurrentBookmark} onToast={setToast} defaultBrowser={defaultBrowser} onSetDefaultBrowser={() => setDefaultBrowser(true)} historyCleared={historyCleared}/> : scene.type === 'tab-overview' && tabOverviewContent ? <section className="chrome-tab-overview" aria-label="Chrome Tab Overview" style={{ backgroundColor: tabOverviewContent.backgroundColor, color: tabOverviewContent.textColor }}>
+                {tabOverviewContent.showHeading && <header className="chrome-tab-overview-heading"><h1>{tabOverviewContent.heading}</h1>{tabOverviewContent.description && <p>{tabOverviewContent.description}</p>}</header>}
                 <div className="chrome-tab-overview-toolbar">
-                  <div className="chrome-tab-overview-primary-actions">
-                    <button type="button" className="chrome-tab-overview-new" aria-label="Create new tab" onClick={() => {
+                  {(tabOverviewContent.showNewTabButton || tabOverviewContent.showNewGroupButton) && <div className="chrome-tab-overview-primary-actions">
+                    {tabOverviewContent.showNewTabButton && <button type="button" className="chrome-tab-overview-new" aria-label={tabOverviewContent.newTabLabel || 'Create new tab'} onClick={() => {
                       const activeGroupId = project.config.tabs.find(item => item.id === project.config.activeTabId)?.groupId;
                       createBrowserTab('new-tab', activeGroupId);
-                    }}><Plus size={29}/></button>
-                    <button type="button" className="chrome-tab-overview-create-group" onClick={createTabGroup}><Plus size={15}/><span>New group</span></button>
-                  </div>
-                  <div className="chrome-tab-overview-view-toggle" role="group" aria-label="Tab layout">
-                    <button type="button" aria-label="Grid view" aria-pressed={tabOverviewLayout === 'grid'} className={tabOverviewLayout === 'grid' ? 'active' : ''} onClick={() => setTabOverviewLayout('grid')}><Grid2X2 size={23}/></button>
-                    <button type="button" aria-label="List view" aria-pressed={tabOverviewLayout === 'list'} className={tabOverviewLayout === 'list' ? 'active' : ''} onClick={() => setTabOverviewLayout('list')}><List size={23}/></button>
-                  </div>
-                  <button type="button" className="chrome-tab-overview-menu" aria-label="Tab overview options" onClick={() => setToast('Tab overview options')}><MoreVertical size={22}/></button>
+                    }}><Plus size={29}/></button>}
+                    {tabOverviewContent.showNewGroupButton && <button type="button" className="chrome-tab-overview-create-group" onClick={createTabGroup}><Plus size={15}/><span>{tabOverviewContent.newGroupLabel}</span></button>}
+                  </div>}
+                  {tabOverviewContent.showViewToggle && <div className="chrome-tab-overview-view-toggle" role="group" aria-label="Tab layout">
+                    <button type="button" aria-label="Grid view" aria-pressed={tabOverviewLayout === 'grid'} className={tabOverviewLayout === 'grid' ? 'active' : ''} onClick={() => { setTabOverviewLayout('grid'); updateTabOverview({ layout: 'grid' }); }}><Grid2X2 size={23}/></button>
+                    <button type="button" aria-label="List view" aria-pressed={tabOverviewLayout === 'list'} className={tabOverviewLayout === 'list' ? 'active' : ''} onClick={() => { setTabOverviewLayout('list'); updateTabOverview({ layout: 'list' }); }}><List size={23}/></button>
+                  </div>}
+                  {tabOverviewContent.showMenuButton && <button type="button" className="chrome-tab-overview-menu" aria-label="Tab overview options" onClick={() => setToast('Tab overview options')}><MoreVertical size={22}/></button>}
                 </div>
-                <label className="chrome-tab-overview-search"><Search size={19}/><input aria-label="Search your tabs" placeholder="Search your tabs" value={tabOverviewQuery} onChange={event => setTabOverviewQuery(event.target.value)}/>{tabOverviewQuery && <button type="button" aria-label="Clear tab search" onClick={() => setTabOverviewQuery('')}><X size={16}/></button>}</label>
-                <div className={tabOverviewLayout === 'grid' ? 'chrome-tab-overview-tabs grid' : 'chrome-tab-overview-tabs list'}>
+                {tabOverviewContent.showSearch && <label className="chrome-tab-overview-search" style={{ backgroundColor: tabOverviewContent.searchBackgroundColor }}><Search size={19}/><input aria-label="Search your tabs" placeholder={tabOverviewContent.searchPlaceholder} value={tabOverviewQuery} onChange={event => setTabOverviewQuery(event.target.value)}/>{tabOverviewQuery && <button type="button" aria-label="Clear tab search" onClick={() => setTabOverviewQuery('')}><X size={16}/></button>}</label>}
+                <div className={tabOverviewLayout === 'grid' ? 'chrome-tab-overview-tabs grid' : 'chrome-tab-overview-tabs list'} style={{ gridTemplateColumns: tabOverviewLayout === 'grid' ? 'repeat(' + tabOverviewContent.columns + ', minmax(0, 1fr))' : undefined, gap: tabOverviewContent.cardGap, paddingLeft: tabOverviewContent.horizontalPadding, paddingRight: tabOverviewContent.horizontalPadding }}>
                   {project.config.tabGroups.map(group => {
                     const groupTabs = project.config.tabs.filter(item => item.groupId === group.id);
                     const filteredTabs = groupTabs.filter(item => {
@@ -3292,7 +3294,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                       return (item.title + ' ' + url).toLocaleLowerCase().includes(tabOverviewQuery.trim().toLocaleLowerCase());
                     });
                     return filteredTabs.length ? <section className="chrome-tab-overview-group" key={group.id}>
-                      <header>
+                      <header style={{ display: tabOverviewContent.showGroupHeaders ? undefined : 'none' }}>
                         <span className={'chrome-group-dot ' + group.color}/>
                         <input aria-label={'Group name ' + group.title} value={group.title} maxLength={60} onChange={event => updateTabGroup(group.id, event.target.value, group.color)}/>
                         <select aria-label={'Group color ' + group.title} value={group.color} onChange={event => updateTabGroup(group.id, group.title, event.target.value as typeof group.color)}>
@@ -3301,12 +3303,12 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                         <small>{filteredTabs.length} tabs</small>
                         <button type="button" aria-label={'Remove group ' + group.title} onClick={() => removeTabGroup(group.id)}><Trash2 size={14}/></button>
                       </header>
-                      {filteredTabs.map(item => <article key={item.id} className={'chrome-tab-overview-card ' + (item.id === project.config.activeTabId ? 'active' : '')}>
+                      {filteredTabs.map(item => <article key={item.id} className={'chrome-tab-overview-card ' + (item.id === project.config.activeTabId ? 'active' : '')} style={{ minHeight: tabOverviewContent.cardMinHeight, borderRadius: tabOverviewContent.cardRadius, backgroundColor: item.id === project.config.activeTabId ? tabOverviewContent.activeCardColor : tabOverviewContent.cardColor, borderColor: item.id === project.config.activeTabId ? tabOverviewContent.accentColor : 'transparent' }}>
                         <button type="button" className="chrome-tab-overview-open" onClick={() => activateBrowserTab(item.id)}>
-                          <span className="chrome-tab-overview-card-title"><span className="chrome-tab-overview-favicon">{item.incognito ? <EyeOff size={15}/> : <Globe size={15}/>}</span><b>{item.title}</b>{item.incognito && <small>Incognito</small>}</span>
-                          <span className="chrome-tab-overview-thumbnail"><BrowserTabThumbnail scene={project.scenes.find(candidate => candidate.id === item.sceneId)}/></span>
+                          <span className="chrome-tab-overview-card-title">{tabOverviewContent.showFavicons && <span className="chrome-tab-overview-favicon">{item.incognito ? <EyeOff size={15}/> : <Globe size={15}/>}</span>}<b>{item.title}</b>{item.incognito && tabOverviewContent.showIncognitoBadge && <small>Incognito</small>}</span>
+                          {tabOverviewContent.showThumbnails && <span className="chrome-tab-overview-thumbnail"><BrowserTabThumbnail scene={project.scenes.find(candidate => candidate.id === item.sceneId)}/></span>}
                         </button>
-                        <button type="button" className="chrome-tab-overview-close" aria-label={'Close ' + item.title} onClick={() => closeBrowserTab(item.id)}><X size={18}/></button>
+                        {tabOverviewContent.showCloseButtons && <button type="button" className="chrome-tab-overview-close" aria-label={'Close ' + item.title} onClick={() => closeBrowserTab(item.id)}><X size={18}/></button>}
                       </article>)}
                     </section> : null;
                   })}
@@ -3325,9 +3327,9 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                     const target = project.scenes.find(s => s.id === item.sceneId);
                     const url = target?.content.type === 'website' ? target.content.url : '';
                     return (item.title + ' ' + url).toLocaleLowerCase().includes(tabOverviewQuery.trim().toLocaleLowerCase());
-                  }).length === 0 && <div className="chrome-tab-overview-empty"><Globe size={26}/><b>No matching tabs</b><span>Try another search or create a new tab.</span></div>}
+                  }).length === 0 && <div className="chrome-tab-overview-empty"><Globe size={26}/><b>{tabOverviewContent.emptyTitle}</b><span>{tabOverviewContent.emptyDescription}</span></div>}
                 </div>
-                <footer className="chrome-tab-overview-footer"><span>{project.config.tabs.length} {project.config.tabs.length === 1 ? 'tab' : 'tabs'}</span></footer>
+                {tabOverviewContent.showFooter && <footer className="chrome-tab-overview-footer"><span>{project.config.tabs.length} {project.config.tabs.length === 1 ? 'tab' : 'tabs'}</span></footer>}
               </section> : (previewScene.type === 'new-tab' ? <div className="chrome-new-tab">
                 <GoogleWordmark/>
                 <form className="chrome-search-pill" onSubmit={event => { event.preventDefault(); submitSearch(searchDraft); }}><button type="button" className="chrome-search-icon" aria-label="Open search" onClick={openSearchEntry}><Search size={20}/></button><input aria-label="Search Google or type URL" placeholder="Search Google or type URL" value={searchDraft} onClick={openSearchEntry} readOnly onChange={event => setSearchDraft(event.target.value)}/><button type="button" className="chrome-lens-button" aria-label="Search with Lens" onClick={() => setToast('Google Lens is simulated in this preview.')}><Camera size={19}/></button></form>
