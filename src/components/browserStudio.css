@@ -5115,7 +5115,7 @@
 /* Preview-first mobile workspace shared with Gmail; export and scene render surfaces remain untouched. */
 @media (max-width:650px) {
   .browser-studio { padding-top:48px!important; }
-  .browser-editor-tabs { position:fixed!important; z-index:1200!important; top:58px!important; left:10px!important; right:10px!important; display:flex!important; align-items:center!important; gap:8px!important; padding:0!important; overflow-x:auto!important; border:0!important; border-radius:0!important; background:transparent!important; box-shadow:none!important; }
+  .browser-editor-tabs { position:fixed!important; z-index:1200!important; top:59px!important; left:10px!important; right:10px!important; display:flex!important; align-items:center!important; gap:8px!important; padding:0!important; overflow-x:auto!important; border:0!important; border-radius:0!important; background:transparent!important; box-shadow:none!important; }
   .browser-editor-tabs>button { flex:1 0 auto!important; min-height:36px!important; }
   .browser-editor-layout { display:flex!important; flex-direction:column!important; gap:8px!important; min-width:0!important; }
   .browser-editor-panel { display:none!important; }
@@ -5164,7 +5164,7 @@
     font-size:10px!important;
   }
   .browser-editor-tabs {
-    top:58px!important;
+    top:59px!important;
     left:max(8px,env(safe-area-inset-left))!important;
     right:max(8px,env(safe-area-inset-right))!important;
     margin:0!important;
