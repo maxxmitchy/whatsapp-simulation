@@ -4997,3 +4997,13 @@
     letter-spacing: 0;
   }
 }
+
+
+/* Live autocomplete: subtle row entrance only; retain the existing Chrome row geometry and typography. */
+.chrome-live-autocomplete .chrome-search-suggestion {
+  animation: chrome-live-autocomplete-suggestion-in 150ms ease both;
+}
+@keyframes chrome-live-autocomplete-suggestion-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
