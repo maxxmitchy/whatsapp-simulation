@@ -1403,19 +1403,33 @@ test('shows one incoming notification only while viewing another chat', async ({
 
   const banner = phone.locator('.wa-notification-banner');
   await expect(banner).toBeVisible({ timeout: 12_000 });
-  await expect(banner).toContainText('An incoming message while away.');
-  await expect(banner).toHaveCSS('position', 'absolute');
-  const notificationAnchor = await banner.evaluate(element => element instanceof HTMLElement && element.offsetParent === element.parentElement);
-  expect(notificationAnchor, 'notification banner must be positioned relative to its phone frame').toBe(true);
-  const rect = (element: Element) => { const box = element.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height }; };
-  const phoneBox = await phone.evaluate(rect);
-  const bannerBox = await banner.evaluate(rect);
-  expect(phoneBox).not.toBeNull();
-  expect(bannerBox).not.toBeNull();
-  expect(bannerBox!.x).toBeGreaterThanOrEqual(phoneBox!.x);
-  expect(bannerBox!.x + bannerBox!.width).toBeLessThanOrEqual(phoneBox!.x + phoneBox!.width);
-  expect(bannerBox!.y).toBeGreaterThanOrEqual(phoneBox!.y);
-  expect(bannerBox!.y + bannerBox!.height).toBeLessThanOrEqual(phoneBox!.y + phoneBox!.height);
+
+  // The notification intentionally auto-hides after 2.5 seconds. Read its
+  // content, positioning context and both rectangles in one browser round-trip
+  // so a busy CI runner cannot expire it between separate locator evaluations.
+  const bannerMetrics = await banner.evaluate(element => {
+    if (!(element instanceof HTMLElement)) throw new Error('The notification banner is not an HTML element.');
+    const phoneFrame = element.closest('.phone');
+    if (!(phoneFrame instanceof HTMLElement)) throw new Error('The notification banner is outside its phone frame.');
+    const rect = (target: Element) => {
+      const box = target.getBoundingClientRect();
+      return { x: box.x, y: box.y, width: box.width, height: box.height };
+    };
+    return {
+      text: element.innerText,
+      position: getComputedStyle(element).position,
+      positionedByPhone: element.offsetParent === phoneFrame,
+      phone: rect(phoneFrame),
+      banner: rect(element),
+    };
+  });
+  expect(bannerMetrics.text).toContain('An incoming message while away.');
+  expect(bannerMetrics.position).toBe('absolute');
+  expect(bannerMetrics.positionedByPhone, 'notification banner must be positioned relative to its phone frame').toBe(true);
+  expect(bannerMetrics.banner.x).toBeGreaterThanOrEqual(bannerMetrics.phone.x);
+  expect(bannerMetrics.banner.x + bannerMetrics.banner.width).toBeLessThanOrEqual(bannerMetrics.phone.x + bannerMetrics.phone.width);
+  expect(bannerMetrics.banner.y).toBeGreaterThanOrEqual(bannerMetrics.phone.y);
+  expect(bannerMetrics.banner.y + bannerMetrics.banner.height).toBeLessThanOrEqual(bannerMetrics.phone.y + bannerMetrics.phone.height);
   await expect(banner).toBeHidden({ timeout: 3_500 });
 
   // Returning to the actual conversation suppresses the same notification.
@@ -3831,19 +3845,25 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
     const searchIconRect = rect(searchIcon);
     const searchInputRect = rect(searchInput);
     const groupButton = section.querySelector('.chrome-tab-overview-create-group');
-    const groupPlus = groupButton?.querySelector('svg');
+    const groupPlus = groupButton?.querySelector(':scope > svg');
     const groupLabel = groupButton?.querySelector(':scope > span');
     if (!groupButton || !groupPlus || !groupLabel) throw new Error('The New group control is missing its icon or label.');
+    const groupButtonRect = rect(groupButton);
     const groupIconRect = rect(groupPlus);
-    const groupLabelRect = rect(groupLabel);
-    const groupTextRect = { centerY: groupLabelRect.top + groupLabelRect.height / 2 };
+    const groupLabelDisplay = getComputedStyle(groupLabel).display;
     const footerLabelRect = textRect(footerLabel);
     return {
       cards,
       toolbarControlCenterDeltas: toolbarControls,
       newTabUpwardOffset,
-      groupIconTextCenterDifference: Math.abs(
-        (groupIconRect.top + groupIconRect.height / 2) - groupTextRect.centerY,
+      groupLabelDisplay,
+      groupIconButtonCenterDifference: Math.abs(
+        (groupIconRect.top + groupIconRect.height / 2) -
+        (groupButtonRect.top + groupButtonRect.height / 2),
+      ),
+      groupIconButtonHorizontalCenterDifference: Math.abs(
+        (groupIconRect.left + groupIconRect.width / 2) -
+        (groupButtonRect.left + groupButtonRect.width / 2),
       ),
       searchCenterDifference: Math.abs(
         (searchIconRect.top + searchIconRect.height / 2) -
@@ -3879,7 +3899,12 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
     expect(delta, `Tab Overview toolbar control ${index + 1} vertical-centre delta`).toBeLessThan(1);
   });
   expect(tabOverviewMetrics.newTabUpwardOffset).toBeLessThan(1);
-  expect(tabOverviewMetrics.groupIconTextCenterDifference).toBeLessThan(2);
+  // The compact phone/export layout deliberately hides the text label. Verify
+  // that the remaining icon is centred in the 36px button instead of measuring
+  // the zero-sized bounding box of a display:none label.
+  expect(tabOverviewMetrics.groupLabelDisplay).toBe('none');
+  expect(tabOverviewMetrics.groupIconButtonCenterDifference).toBeLessThan(1);
+  expect(tabOverviewMetrics.groupIconButtonHorizontalCenterDifference).toBeLessThan(1);
   expect(tabOverviewMetrics.searchCenterDifference).toBeLessThan(1.5);
   expect(tabOverviewMetrics.footerCenterDifference).toBeLessThan(1.5);
   expect(tabOverviewMetrics.searchInsideSection).toBe(true);
