@@ -2248,10 +2248,8 @@
 }
 
 /* Mobile editor controls are intentionally absent from desktop layouts. */
-.gmail-mobile-panel-done,
-.browser-mobile-panel-done,
-.gmail-mobile-panel-backdrop,
-.browser-mobile-panel-backdrop { display:none; }
+.gmail-studio .gmail-mobile-panel-done,
+.gmail-studio .gmail-mobile-panel-backdrop { display:none; }
 
 /* Preview-first mobile workspace: editor settings are an on-demand sheet.
    The phone stage stays mounted and visible behind the sheet; export/capture DOM is unchanged. */
