@@ -668,6 +668,7 @@
 .chrome-tab-overview-card-title b{font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
 .chrome-tab-overview-card-title small{font-size:9px;color:#656b75}
 .chrome-tab-overview-favicon{width:26px;height:26px;border-radius:7px;background:#fff;display:grid;place-items:center;flex:none;color:#526078}
+.chrome-tab-overview-favicon img{width:100%;height:100%;object-fit:contain;border-radius:inherit}
 .chrome-tab-overview-thumbnail{display:flex;align-items:center;justify-content:center;flex:1;min-height:130px;width:100%;border-radius:17px;background:#fff;color:#9aa0a6;overflow:hidden}
 .chrome-tab-overview-close{position:absolute;right:9px;top:8px;width:28px;height:28px;border:0;border-radius:50%;background:#e3e5e9;color:#4b515a;display:grid;place-items:center}
 .chrome-tab-overview-card.active .chrome-tab-overview-close{background:#d7e5fc}
