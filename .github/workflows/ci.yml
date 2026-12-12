@@ -41,10 +41,16 @@ jobs:
           path: npm-audit-*.json
           if-no-files-found: error
           retention-days: 7
+      - name: Install FFmpeg and fonts for server-render tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fontconfig fonts-dejavu-core fonts-liberation
+          ffmpeg -hide_banner -decoders | grep -q librsvg
+          ffprobe -version
+      - name: Install Chromium for server-render tests
+        run: npx playwright install --with-deps chromium
       - name: TypeScript validation
         run: npm run typecheck
-      - name: Project schema tests
-        run: npm test
       - name: Production build
         run: npm run build
       - name: Enforce initial asset bundle budgets
@@ -55,6 +61,8 @@ jobs:
             echo 'A server credential pattern was found in the browser build.'
             exit 1
           fi
+      - name: Project schema and server-render tests
+        run: npm test
       - name: Build production container
         run: docker build --tag conversation-studio:ci .
       - name: Verify non-root container startup and health
@@ -82,8 +90,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Install Chromium for browser tests
-        run: npx playwright install chromium
       - name: Browser end-to-end tests with Firebase emulators
         env:
           PLAYWRIGHT_FIREBASE_EMULATOR: 'true'
