@@ -2918,7 +2918,46 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
             <div className="browser-panel-heading"><div><h2>Scene content</h2><p>Edit the selected browser screen</p></div></div>
             <div className="browser-form-field"><label>SCENE TITLE</label><input value={scene.title} onChange={event => updateScene(current => ({ ...current, title: event.target.value }))}/></div>
             <div className="browser-form-field"><label>SCENE DURATION · {(scene.durationMs/1000).toFixed(1)}s</label><input type="range" min={scrollBehavior?.enabled ? scrollBehavior.durationMs : 500} max="30000" step="500" value={scene.durationMs} onChange={event => updateScene(current => ({ ...current, durationMs: Number(event.target.value) }))}/></div>
-            {activeContent?.type === 'tab-overview' && <>
+            
+{activeContent?.type === 'tab-overview' && <>
+              <section className="browser-content-section">
+                <div className="browser-content-section-head">
+                  <div><b>OPEN TABS & THUMBNAILS</b><small>Edit tab names, favicon images, order, and the scene shown in each thumbnail.</small></div>
+                  <button type="button" className="browser-mini-button" disabled={project.config.tabs.length >= 20} onClick={() => createBrowserTab('new-tab', undefined, false, true)}><Plus size={13}/> Add tab</button>
+                </div>
+                {project.config.tabs.map((tabItem, index) => {
+                  const linkedScene = project.scenes.find(candidate => candidate.id === tabItem.sceneId);
+                  return <div className="browser-edit-item" key={tabItem.id}>
+                    <div className="browser-edit-item-head">
+                      <b>Tab {index + 1}</b>
+                      <div className="browser-edit-item-actions">
+                        <button type="button" className="browser-order-button" aria-label={"Move tab " + tabItem.title + " up"} disabled={index === 0} onClick={() => updateProject(current => {
+                          const tabs = [...current.config.tabs];
+                          [tabs[index - 1], tabs[index]] = [tabs[index], tabs[index - 1]];
+                          return { ...current, updatedAt: new Date().toISOString(), config: { ...current.config, tabs } };
+                        })}><ArrowUp size={12}/></button>
+                        <button type="button" className="browser-order-button" aria-label={"Move tab " + tabItem.title + " down"} disabled={index === project.config.tabs.length - 1} onClick={() => updateProject(current => {
+                          const tabs = [...current.config.tabs];
+                          [tabs[index], tabs[index + 1]] = [tabs[index + 1], tabs[index]];
+                          return { ...current, updatedAt: new Date().toISOString(), config: { ...current.config, tabs } };
+                        })}><ArrowDown size={12}/></button>
+                        <button type="button" className="browser-remove-button" aria-label={"Close tab " + tabItem.title} disabled={project.config.tabs.length <= 1} onClick={() => updateProject(current => {
+                          if (current.config.tabs.length <= 1) return current;
+                          const tabs = current.config.tabs.filter(item => item.id !== tabItem.id);
+                          const nextActive = current.config.activeTabId === tabItem.id
+                            ? tabs[Math.max(0, index - 1)] ?? tabs[0]
+                            : tabs.find(item => item.id === current.config.activeTabId) ?? tabs[0];
+                          return { ...current, updatedAt: new Date().toISOString(), config: { ...current.config, tabs, activeTabId: nextActive.id } };
+                        })}><Trash2 size={13}/></button>
+                      </div>
+                    </div>
+                    <div className="browser-form-field"><label>TAB TITLE</label><input aria-label={"Tab title " + (index + 1)} maxLength={120} value={tabItem.title} onChange={event => updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), config: { ...current.config, tabs: current.config.tabs.map(item => item.id === tabItem.id ? { ...item, title: event.target.value || 'Untitled tab' } : item) } }))}/></div>
+                    <div className="browser-form-field"><label>THUMBNAIL CONTENT / SCENE</label><select aria-label={"Tab scene " + (index + 1)} value={tabItem.sceneId} onChange={event => updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), config: { ...current.config, tabs: current.config.tabs.map(item => item.id === tabItem.id ? { ...item, sceneId: event.target.value } : item) } }))}>{project.scenes.filter(candidate => candidate.type !== 'tab-overview' && candidate.type !== 'browser-menu').map(candidate => <option key={candidate.id} value={candidate.id}>{candidate.title} · {candidate.type.replaceAll('-', ' ')}</option>)}</select><small>Choose the scene whose content should appear inside this tab card.</small></div>
+                    <ImageUploadField label="TAB FAVICON" value={tabItem.favicon} previewUrl={resolveImageSource(tabItem.favicon)} onUpload={uploadBrowserImage} onChange={favicon => updateProject(current => ({ ...current, updatedAt: new Date().toISOString(), config: { ...current.config, tabs: current.config.tabs.map(item => item.id === tabItem.id ? { ...item, favicon } : item) } }))}/>
+                    {linkedScene && <small className="browser-edit-item-hint">Thumbnail source: {linkedScene.title}</small>}
+                  </div>;
+                })}
+              </section>
               <section className="browser-content-section">
                 <div className="browser-content-section-head"><div><b>LAYOUT & STRUCTURE</b><small>Control the overall composition of the tab switcher</small></div></div>
                 <div className="browser-form-field"><label>DEFAULT VIEW</label><select value={activeContent.layout} onChange={event => { const layout = event.target.value as 'grid' | 'list'; setTabOverviewLayout(layout); updateTabOverview({ layout }); }}><option value="grid">Grid cards</option><option value="list">Compact list</option></select></div>
@@ -3279,7 +3318,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                 {tabOverviewContent.showHeading && <header className="chrome-tab-overview-heading"><h1>{tabOverviewContent.heading}</h1>{tabOverviewContent.description && <p>{tabOverviewContent.description}</p>}</header>}
                 <div className="chrome-tab-overview-toolbar" style={{ height: tabOverviewContent.toolbarHeight, flexBasis: tabOverviewContent.toolbarHeight }}>
                   {(tabOverviewContent.showNewTabButton || tabOverviewContent.showNewGroupButton) && <div className="chrome-tab-overview-primary-actions">
-                    {tabOverviewContent.showNewTabButton && <button type="button" className="chrome-tab-overview-new" aria-label={tabOverviewContent.newTabLabel || 'Create new tab'} title={tabOverviewContent.newTabLabel} onClick={() => {
+                    {tabOverviewContent.showNewTabButton && <button type="button" className="chrome-tab-overview-new" aria-label="Create new tab" title={tabOverviewContent.newTabLabel} onClick={() => {
                       const activeGroupId = project.config.tabs.find(item => item.id === project.config.activeTabId)?.groupId;
                       createBrowserTab('new-tab', activeGroupId);
                     }}><Plus size={29}/>{tabOverviewContent.newTabLabel !== 'New tab' && <span className="chrome-tab-overview-new-label">{tabOverviewContent.newTabLabel}</span>}</button>}
@@ -3312,7 +3351,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                       </header>
                       {filteredTabs.map(item => <article key={item.id} className={'chrome-tab-overview-card ' + (item.id === project.config.activeTabId ? 'active' : '')} style={{ minHeight: tabOverviewLayout === 'list' ? 68 : tabOverviewContent.cardMinHeight, borderRadius: tabOverviewContent.cardRadius, backgroundColor: item.id === project.config.activeTabId ? tabOverviewContent.activeCardColor : tabOverviewContent.cardColor, borderColor: item.id === project.config.activeTabId && tabOverviewContent.showActiveIndicator ? tabOverviewContent.accentColor : 'transparent' }}>
                         <button type="button" className="chrome-tab-overview-open" style={{ padding: tabOverviewContent.cardPadding }} onClick={() => activateBrowserTab(item.id)}>
-                          <span className="chrome-tab-overview-card-title">{tabOverviewContent.showFavicons && <span className="chrome-tab-overview-favicon">{item.incognito ? <EyeOff size={15}/> : <Globe size={15}/>}</span>}{tabOverviewContent.showTabTitles && <b style={{ fontSize: tabOverviewContent.titleFontSize }}>{item.title}</b>}{item.incognito && tabOverviewContent.showIncognitoBadge && <small>Incognito</small>}</span>
+                          <span className="chrome-tab-overview-card-title">{tabOverviewContent.showFavicons && <span className="chrome-tab-overview-favicon">{item.incognito ? <EyeOff size={15}/> : item.favicon && resolveImageSource(item.favicon) ? <img src={resolveImageSource(item.favicon)} alt="" /> : <Globe size={15}/>}</span>}{tabOverviewContent.showTabTitles && <b style={{ fontSize: tabOverviewContent.titleFontSize }}>{item.title}</b>}{item.incognito && tabOverviewContent.showIncognitoBadge && <small>Incognito</small>}</span>
                           {tabOverviewContent.showTabUrls && (() => { const tabScene = project.scenes.find(candidate => candidate.id === item.sceneId); return tabScene?.content.type === 'website' ? <small className="chrome-tab-overview-card-url">{tabScene.content.url}</small> : null; })()}
                           {tabOverviewContent.showThumbnails && <span className="chrome-tab-overview-thumbnail" style={{ minHeight: tabOverviewContent.thumbnailHeight, height: tabOverviewContent.thumbnailHeight }}><BrowserTabThumbnail scene={project.scenes.find(candidate => candidate.id === item.sceneId)}/></span>}
                         </button>
@@ -3326,7 +3365,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
                     return (item.title + ' ' + url).toLocaleLowerCase().includes(tabOverviewQuery.trim().toLocaleLowerCase());
                   }).map(item => <article key={item.id} className={'chrome-tab-overview-card ' + (item.id === project.config.activeTabId ? 'active' : '')} style={{ minHeight: tabOverviewLayout === 'list' ? 68 : tabOverviewContent.cardMinHeight, borderRadius: tabOverviewContent.cardRadius, backgroundColor: item.id === project.config.activeTabId ? tabOverviewContent.activeCardColor : tabOverviewContent.cardColor, borderColor: item.id === project.config.activeTabId && tabOverviewContent.showActiveIndicator ? tabOverviewContent.accentColor : 'transparent' }}>
                     <button type="button" className="chrome-tab-overview-open" style={{ padding: tabOverviewContent.cardPadding }} onClick={() => activateBrowserTab(item.id)}>
-                      <span className="chrome-tab-overview-card-title">{tabOverviewContent.showFavicons && <span className="chrome-tab-overview-favicon">{item.incognito ? <EyeOff size={15}/> : <Globe size={15}/>}</span>}{tabOverviewContent.showTabTitles && <b style={{ fontSize: tabOverviewContent.titleFontSize }}>{item.title}</b>}{item.incognito && tabOverviewContent.showIncognitoBadge && <small>Incognito</small>}</span>
+                      <span className="chrome-tab-overview-card-title">{tabOverviewContent.showFavicons && <span className="chrome-tab-overview-favicon">{item.incognito ? <EyeOff size={15}/> : item.favicon && resolveImageSource(item.favicon) ? <img src={resolveImageSource(item.favicon)} alt="" /> : <Globe size={15}/>}</span>}{tabOverviewContent.showTabTitles && <b style={{ fontSize: tabOverviewContent.titleFontSize }}>{item.title}</b>}{item.incognito && tabOverviewContent.showIncognitoBadge && <small>Incognito</small>}</span>
                       {tabOverviewContent.showTabUrls && (() => { const tabScene = project.scenes.find(candidate => candidate.id === item.sceneId); return tabScene?.content.type === 'website' ? <small className="chrome-tab-overview-card-url">{tabScene.content.url}</small> : null; })()}
                       {tabOverviewContent.showThumbnails && <span className="chrome-tab-overview-thumbnail" style={{ minHeight: tabOverviewContent.thumbnailHeight, height: tabOverviewContent.thumbnailHeight }}><BrowserTabThumbnail scene={project.scenes.find(candidate => candidate.id === item.sceneId)}/></span>}
                     </button>
