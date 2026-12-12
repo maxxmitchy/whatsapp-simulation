@@ -5107,3 +5107,16 @@
 .browser-studio-render-surface .chrome-tab-overview-create-group > span{
   display:none !important;
 }
+
+/* Preview-first mobile workspace shared with Gmail; export and scene render surfaces remain untouched. */
+@media (max-width:650px) {
+  .browser-studio { padding-top:48px!important; }
+  .browser-editor-tabs { position:fixed!important; z-index:1200!important; top:58px!important; left:10px!important; right:10px!important; display:flex!important; align-items:center!important; gap:5px!important; padding:6px!important; overflow-x:auto!important; border:1px solid #e2e8e3!important; border-radius:13px!important; background:#fff!important; box-shadow:0 5px 18px #14251b12!important; }
+  .browser-editor-tabs>button { flex:1 0 auto!important; min-height:36px!important; }
+  .browser-editor-layout { display:flex!important; flex-direction:column!important; gap:8px!important; min-width:0!important; }
+  .browser-editor-panel { display:none!important; }
+  .browser-editor-layout.mobile-panel-open>.browser-editor-panel { position:fixed!important; z-index:1190!important; inset:108px 0 0!important; display:block!important; width:100%!important; max-width:none!important; min-width:0!important; max-height:none!important; overflow-y:auto!important; overscroll-behavior:contain!important; padding:16px 14px calc(24px + env(safe-area-inset-bottom))!important; border-radius:18px 18px 0 0!important; background:#fff!important; box-shadow:0 -8px 28px #14251b20!important; }
+  .browser-preview-area { display:flex!important; flex-direction:column!important; width:100%!important; min-width:0!important; min-height:min(76dvh,820px)!important; margin:0!important; padding:8px!important; }
+  .browser-preview-toolbar { flex:0 0 auto!important; }
+  .browser-preview-area>.device-viewport-frame,.browser-preview-area .device-viewport-frame { flex:1 1 auto!important; min-height:0!important; max-height:76dvh!important; }
+}
