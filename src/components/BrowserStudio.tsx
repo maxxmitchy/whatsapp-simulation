@@ -2848,11 +2848,12 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
 
   if (!project || !scene) return <section className="browser-studio"><div className="browser-studio-empty">Preparing browser studio…</div></section>;
 
+  // Tab Overview is a real scene with its own editable content. Its source-scene
+  // reference is navigation context only; resolving it here replaces the overview
+  // with the source page (commonly Chrome New Tab) before the renderer can display it.
   const previewScene = scene.type === 'browser-menu' && scene.menuBackgroundSceneId
     ? project.scenes.find(item => item.id === scene.menuBackgroundSceneId) ?? scene
-    : scene.type === 'tab-overview' && scene.tabOverviewSourceSceneId
-      ? project.scenes.find(item => item.id === scene.tabOverviewSourceSceneId) ?? scene
-      : scene;
+    : scene;
   const previewContent = previewScene.content;
   const tabOverviewContent = previewContent.type === 'tab-overview' ? previewContent : null;
   const liveAutocompleteQuery = previewContent.type === 'live-search-autocomplete'
