@@ -125,11 +125,4 @@ export async function convertWebmToMp4(
   } finally {
     clearTimeout(timeout);
   }
-  if (!isValidMp4Payload(bytes)) {
-    const contentType = response.headers.get('content-type') ?? 'unknown';
-    throw new Error(
-      `The server returned an invalid MP4 file (${bytes.length} bytes, type: ${contentType}). WebM remains available as an alternative.`,
-    );
-  }
-  return new Blob([buffer], { type: 'video/mp4' });
 }
