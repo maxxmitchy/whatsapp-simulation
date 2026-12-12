@@ -470,14 +470,57 @@ export function mergeBrowserProjects(
 
 /**
  * Combines scene-specific autocomplete entries with browser-wide suggestions.
- * Suggestions are displayed as authored and are never matched against the
- * text currently entered by the user.
+ * The authored strings remain the source of truth; the live query only affects
+ * relevance and how many suggestions are surfaced as typing progresses.
  */
 export function getAutocompleteSuggestions(
   sceneSuggestions: string[],
   browserSuggestions: string[],
 ): string[] {
-  return [...sceneSuggestions, ...browserSuggestions].filter(suggestion => suggestion.trim().length > 0);
+  return [...new Set([...sceneSuggestions, ...browserSuggestions].map(item => item.trim()).filter(Boolean))];
+}
+
+/**
+ * Selects a deterministic, query-aware subset for the live autocomplete scene.
+ * Results are progressively revealed as the query grows, briefly contract at
+ * word boundaries, and reorder according to the words currently being typed.
+ * Keeping this pure makes preview and exported playback frame-stable.
+ */
+export function getLiveAutocompleteSuggestions(
+  query: string,
+  sceneSuggestions: string[],
+  browserSuggestions: string[],
+): string[] {
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  if (!normalizedQuery) return [];
+
+  const candidates = getAutocompleteSuggestions(sceneSuggestions, browserSuggestions);
+  if (!candidates.length) return [];
+
+  const queryTokens = normalizedQuery.split(/\\s+/).filter(token => token.length > 1);
+  const ranked = candidates.map((suggestion, index) => {
+    const normalizedSuggestion = suggestion.toLocaleLowerCase();
+    const suggestionTokens = new Set(normalizedSuggestion.split(/[^\\p{L}\\p{N}]+/u).filter(Boolean));
+    const matchedTokens = queryTokens.reduce((total, token) => total + (suggestionTokens.has(token) || normalizedSuggestion.includes(token) ? 1 : 0), 0);
+    const score = matchedTokens * 5
+      + (normalizedSuggestion.startsWith(normalizedQuery) ? 12 : 0)
+      + (normalizedizedIncludes(normalizedSuggestion, normalizedQuery) ? 7 : 0);
+    return { suggestion, index, score };
+  });
+
+  // A trailing space signals the start of a new word: keep the list compact
+  // for that beat, then let additional candidates appear as the next word grows.
+  const length = normalizedQuery.length;
+  const wordCount = queryTokens.length;
+  let visibleCount = Math.min(4, Math.max(1, 1 + Math.floor(length / 9) + (wordCount >= 3 ? 1 : 0)));
+  if (/\\s$/.test(query) && visibleCount > 1) visibleCount -= 1;
+
+  ranked.sort((left, right) => right.score - left.score || left.index - right.index);
+  return ranked.slice(0, Math.min(visibleCount, ranked.length)).map(item => item.suggestion);
+}
+
+function normalizedizedIncludes(value: string, query: string): boolean {
+  return value.includes(query);
 }
 
 /**
