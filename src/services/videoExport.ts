@@ -85,7 +85,7 @@ export async function convertWebmToMp4(
     let response = await sendRequest('auto');
 
     // If a legacy external backend only inspects `Authorization: Bearer`, retry once with Bearer.
-    if (response.status === 401 && !endpoint.includes('.run.app') && /^https?:\\/\\//i.test(endpoint)) {
+    if (response.status === 401 && !endpoint.includes('.run.app') && (endpoint.startsWith('http://') || endpoint.startsWith('https://'))) {
       response = await sendRequest('bearer');
     }
 
