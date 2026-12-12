@@ -2916,6 +2916,42 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
             <div className="browser-panel-heading"><div><h2>Scene content</h2><p>Edit the selected browser screen</p></div></div>
             <div className="browser-form-field"><label>SCENE TITLE</label><input value={scene.title} onChange={event => updateScene(current => ({ ...current, title: event.target.value }))}/></div>
             <div className="browser-form-field"><label>SCENE DURATION · {(scene.durationMs/1000).toFixed(1)}s</label><input type="range" min={scrollBehavior?.enabled ? scrollBehavior.durationMs : 500} max="30000" step="500" value={scene.durationMs} onChange={event => updateScene(current => ({ ...current, durationMs: Number(event.target.value) }))}/></div>
+            {activeContent?.type === 'tab-overview' && <>
+              <section className="browser-content-section">
+                <div className="browser-content-section-head"><div><b>LAYOUT & STRUCTURE</b><small>Control the overall composition of the tab switcher</small></div></div>
+                <div className="browser-form-field"><label>DEFAULT VIEW</label><select value={activeContent.layout} onChange={event => { const layout = event.target.value as 'grid' | 'list'; setTabOverviewLayout(layout); updateTabOverview({ layout }); }}><option value="grid">Grid cards</option><option value="list">Compact list</option></select></div>
+                <div className="browser-form-field"><label>GRID COLUMNS · {activeContent.columns}</label><input type="range" min="1" max="4" step="1" value={activeContent.columns} disabled={activeContent.layout !== 'grid'} onChange={event => updateTabOverview({ columns: Number(event.target.value) })}/></div>
+                <div className="browser-form-field"><label>CARD MINIMUM HEIGHT · {activeContent.cardMinHeight}px</label><input type="range" min="100" max="360" step="10" value={activeContent.cardMinHeight} onChange={event => updateTabOverview({ cardMinHeight: Number(event.target.value) })}/></div>
+                <div className="browser-form-field"><label>CARD SPACING · {activeContent.cardGap}px</label><input type="range" min="0" max="40" step="2" value={activeContent.cardGap} onChange={event => updateTabOverview({ cardGap: Number(event.target.value) })}/></div>
+                <div className="browser-form-field"><label>HORIZONTAL PADDING · {activeContent.horizontalPadding}px</label><input type="range" min="0" max="48" step="2" value={activeContent.horizontalPadding} onChange={event => updateTabOverview({ horizontalPadding: Number(event.target.value) })}/></div>
+                <div className="browser-form-field"><label>CARD CORNER RADIUS · {activeContent.cardRadius}px</label><input type="range" min="0" max="40" step="2" value={activeContent.cardRadius} onChange={event => updateTabOverview({ cardRadius: Number(event.target.value) })}/></div>
+              </section>
+              <section className="browser-content-section">
+                <div className="browser-content-section-head"><div><b>HEADER & COPY</b><small>Customize the labels and supporting text</small></div></div>
+                <label className="browser-toggle"><input type="checkbox" checked={activeContent.showHeading} onChange={event => updateTabOverview({ showHeading: event.target.checked })}/> Show custom heading</label>
+                {activeContent.showHeading && <>
+                  <div className="browser-form-field"><label>HEADING</label><input maxLength={120} value={activeContent.heading} onChange={event => updateTabOverview({ heading: event.target.value })}/></div>
+                  <div className="browser-form-field"><label>DESCRIPTION</label><textarea rows={2} maxLength={240} value={activeContent.description} onChange={event => updateTabOverview({ description: event.target.value })}/></div>
+                </>}
+                <div className="browser-form-field"><label>NEW TAB LABEL</label><input maxLength={40} value={activeContent.newTabLabel} onChange={event => updateTabOverview({ newTabLabel: event.target.value })}/></div>
+                <div className="browser-form-field"><label>NEW GROUP LABEL</label><input maxLength={40} value={activeContent.newGroupLabel} onChange={event => updateTabOverview({ newGroupLabel: event.target.value })}/></div>
+                <div className="browser-form-field"><label>SEARCH PLACEHOLDER</label><input maxLength={100} value={activeContent.searchPlaceholder} onChange={event => updateTabOverview({ searchPlaceholder: event.target.value })}/></div>
+                <div className="browser-form-field"><label>EMPTY STATE TITLE</label><input maxLength={120} value={activeContent.emptyTitle} onChange={event => updateTabOverview({ emptyTitle: event.target.value })}/></div>
+                <div className="browser-form-field"><label>EMPTY STATE DESCRIPTION</label><textarea rows={2} maxLength={240} value={activeContent.emptyDescription} onChange={event => updateTabOverview({ emptyDescription: event.target.value })}/></div>
+              </section>
+              <section className="browser-content-section">
+                <div className="browser-content-section-head"><div><b>VISIBLE ELEMENTS</b><small>Choose exactly which controls and tab details appear</small></div></div>
+                {([
+                  ['showNewTabButton','New tab button'],['showNewGroupButton','New group button'],['showViewToggle','Grid/list switcher'],['showMenuButton','Options menu'],['showSearch','Search field'],['showGroupHeaders','Tab group headings'],['showFavicons','Tab favicons'],['showThumbnails','Page thumbnails'],['showCloseButtons','Close buttons'],['showIncognitoBadge','Incognito label'],['showFooter','Tab count footer'],
+                ] as const).map(([key,label]) => <label className="browser-toggle" key={key}><input type="checkbox" checked={activeContent[key]} onChange={event => updateTabOverview({ [key]: event.target.checked })}/>{label}</label>)}
+              </section>
+              <section className="browser-content-section">
+                <div className="browser-content-section-head"><div><b>COLORS</b><small>Set the palette for this Tab Overview scene only</small></div></div>
+                {([
+                  ['backgroundColor','Screen background'],['cardColor','Tab card'],['activeCardColor','Active tab card'],['accentColor','Selection accent'],['textColor','Text'],['searchBackgroundColor','Search field'],
+                ] as const).map(([key,label]) => <div className="browser-form-field browser-color-field" key={key}><label>{label.toUpperCase()}</label><div><input type="color" aria-label={label} value={activeContent[key]} onChange={event => updateTabOverview({ [key]: event.target.value })}/><input aria-label={label + ' hex value'} value={activeContent[key]} maxLength={7} onChange={event => { if (/^#[0-9a-f]{6}$/i.test(event.target.value)) updateTabOverview({ [key]: event.target.value }); }}/></div></div>)}
+              </section>
+            </>}
             {(scene.type === 'search-results' || scene.type === 'image-search' || scene.type === 'website') && scrollBehavior && <section className="browser-content-section browser-scroll-settings">
               <div className="browser-content-section-head"><div><b>AUTOMATED SCROLL</b><small>Control how long the page scrolls during Preview</small></div></div>
               <label className="browser-toggle"><input type="checkbox" checked={scrollBehavior.enabled} onChange={event => updateScrollBehavior({ enabled: event.target.checked })}/> Enable automatic scrolling</label>
