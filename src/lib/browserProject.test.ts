@@ -782,11 +782,20 @@ test('Tab Overview accepts custom layout, copy, visibility, spacing and palette 
       heading: 'Your workspaces',
       description: 'Switch between your open research tabs.',
       showThumbnails: false,
+      showTabUrls: true,
+      showGroupCounts: false,
+      showActiveIndicator: false,
       showCloseButtons: false,
       searchPlaceholder: 'Find a workspace',
       emptyTitle: 'Nothing here',
       emptyDescription: 'Open a page to get started.',
       cardMinHeight: 240,
+      thumbnailHeight: 90,
+      cardPadding: 14,
+      titleFontSize: 16,
+      toolbarHeight: 88,
+      searchHeight: 46,
+      searchRadius: 18,
       cardRadius: 12,
       cardGap: 8,
       horizontalPadding: 16,
@@ -808,6 +817,10 @@ test('Tab Overview accepts custom layout, copy, visibility, spacing and palette 
       assert.equal(overview.content.layout, 'list');
       assert.equal(overview.content.heading, 'Your workspaces');
       assert.equal(overview.content.showThumbnails, false);
+      assert.equal(overview.content.showTabUrls, true);
+      assert.equal(overview.content.showGroupCounts, false);
+      assert.equal(overview.content.thumbnailHeight, 90);
+      assert.equal(overview.content.titleFontSize, 16);
       assert.equal(overview.content.backgroundColor, '#101820');
     }
   }
