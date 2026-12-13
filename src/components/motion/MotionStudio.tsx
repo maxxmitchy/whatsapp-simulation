@@ -74,7 +74,7 @@ import {
   type MotionTrackProperty,
   type MotionTransitionType,
 } from '../../lib/motion/motionTypes';
-import { recordMotionProjectToWebm } from '../../lib/motion/motionVideoExporter';
+import { recordMotionProjectToWebm, type MotionExportProgress } from '../../lib/motion/motionVideoExporter';
 import { collectMotionObjectKeys } from '../../lib/motion/motionAssets';
 import type { ExportVideoBitrateMbps } from '../../lib/exportCanvas';
 import { getR2DownloadUrl, isAbortError, uploadMediaToR2WithMeta } from '../../services/r2Service';
@@ -373,6 +373,7 @@ export default function MotionStudio({
   const [assetSearch, setAssetSearch] = useState('');
   const [bitrateMbps, setBitrateMbps] = useState<ExportVideoBitrateMbps>(12);
   const [webmExportBusy, setWebmExportBusy] = useState(false);
+  const [webmExportProgress, setWebmExportProgress] = useState<MotionExportProgress | null>(null);
   const [kfProperty, setKfProperty] = useState<MotionTrackProperty>('x');
   const [kfEasing, setKfEasing] = useState<MotionEasingType>('ease-out');
   const [aiModalOpen, setAiModalOpen] = useState(Boolean(initialOpenAi));
@@ -1241,6 +1242,7 @@ export default function MotionStudio({
         imageCache: imageCacheRef.current,
         videoCache: videoCacheRef.current,
         threeRenderer: threeRef.current,
+        onProgress: setWebmExportProgress,
       });
       const url = URL.createObjectURL(result.blob);
       const a = document.createElement('a');
@@ -1252,6 +1254,7 @@ export default function MotionStudio({
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     } finally {
       setWebmExportBusy(false);
+      setWebmExportProgress(null);
     }
   };
 
@@ -1416,7 +1419,7 @@ export default function MotionStudio({
             onClick={() => void handleExportWebmOffline()}
             title="Offline WebM export"
           >
-            <Download size={13} /> {webmExportBusy ? 'Recording…' : 'WebM'}
+            <Download size={13} /> {webmExportBusy ? `WebM ${webmExportProgress?.percent ?? 0}%` : 'WebM'}
           </button>
           <button
             type="button"
