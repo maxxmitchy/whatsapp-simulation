@@ -2453,7 +2453,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
         includeAudioTrack: includeLocalMp4Audio,
         hasDynamicBackground: advertMedia instanceof HTMLVideoElement,
         renderFrame: (sourceFrame, targetCanvas, targetContext) => {
-          drawExportComposition(sourceFrame, targetCanvas, targetContext, exportSettings.composition, advertMedia);
+          drawExportComposition(sourceFrame, targetCanvas, targetContext, exportSettings.composition, advertMedia, exportSettings.ratio);
         },
         onProgress: (fraction, elapsedMs) => {
           setVideoExportProgress(Math.min(99, Math.round(55 + fraction * 44)));
@@ -2837,7 +2837,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       const compositionSettings = project?.config.showDeviceFrame
         ? exportSettings.composition
         : { ...exportSettings.composition, frameMode: 'screen' as const };
-      drawExportComposition(source, output, outputContext, compositionSettings, advertMedia);
+      drawExportComposition(source, output, outputContext, compositionSettings, advertMedia, exportSettings.ratio);
       return output.toDataURL('image/png').split(',')[1] ?? '';
     };
 
