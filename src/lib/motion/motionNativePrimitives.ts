@@ -2,9 +2,11 @@ import type {
   MotionCaliperConfig,
   MotionCharacterConfig,
   MotionCutawayConfig,
+  MotionEnvironmentConfig,
   MotionGaugeConfig,
   MotionLightConeConfig,
   MotionTextureOverlay,
+  MotionTimelineRibbonConfig,
 } from './motionTypes';
 
 /**
@@ -638,15 +640,18 @@ export function drawCutawayVisualisation(
   }
   ctx.restore();
 
-  // Optional precision callout tags
+  // Optional precision callout tags (dynamically sized to prevent text truncation)
   if (cfg.callouts?.length) {
     for (const c of cfg.callouts) {
       const cy = boxY + Math.max(0.08, Math.min(0.92, c.yRatio)) * boxH;
       const isRight = c.side !== 'left';
-      const anchorX = isRight ? boxX + boxW - 10 : boxX + 10;
-      const pillW = Math.min(boxW * 0.54, Math.max(96, (c.label.length + (c.value?.length ?? 0)) * 7.5 + 24));
+      const anchorX = isRight ? boxX + boxW - 12 : boxX + 12;
+      const tagText = c.value ? `${c.label.slice(0, 14)} · ${c.value}` : c.label.slice(0, 22);
+      ctx.font = '700 11px "IBM Plex Mono", monospace';
+      const measured = ctx.measureText(tagText).width;
+      const pillW = Math.min(boxW * 0.56, Math.max(84, measured + 22));
       const px = isRight ? anchorX - pillW : anchorX;
-      ctx.fillStyle = 'rgba(2, 6, 23, 0.84)';
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.88)';
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -654,10 +659,9 @@ export function drawCutawayVisualisation(
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#f8fafc';
-      ctx.font = '700 11px "IBM Plex Mono", monospace';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(c.value ? `${c.label}: ${c.value}` : c.label, px + 10, cy);
+      ctx.fillText(tagText, px + 11, cy, pillW - 20);
     }
   }
   ctx.restore();
@@ -1021,5 +1025,500 @@ export function drawSceneTextureOverlay(
       }
     }
   }
+  ctx.restore();
+}
+
+/**
+ * Multi-plane procedural Cinematic Environment / Scenery renderer.
+ * Renders grounded visual worlds (archival desk, city skyline, coastal horizon, clinical lab,
+ * parliamentary chamber, mountain valley, night storm, microscopic field, orbital space, etc.)
+ * with atmospheric lighting, silhouettes, volumetric light shafts, and gentle live motion.
+ */
+export function drawEnvironmentLayer(
+  ctx: CanvasRenderingContext2D,
+  cfg: MotionEnvironmentConfig,
+  width: number,
+  height: number,
+  localTimeMs: number,
+): void {
+  const sec = localTimeMs / 1000;
+  const horizonY = height * (cfg.horizonRatio ?? 0.62);
+  const sky = cfg.skyColor || (cfg.timeOfDay === 'day' ? '#bae6fd' : cfg.timeOfDay === 'archival' ? '#e7dcc8' : cfg.timeOfDay === 'clinical' ? '#f1f5f9' : '#0f172a');
+  const mid = cfg.midColor || (cfg.timeOfDay === 'day' ? '#334155' : cfg.timeOfDay === 'archival' ? '#a89a82' : '#1e293b');
+  const ground = cfg.groundColor || (cfg.timeOfDay === 'archival' ? '#c9baa0' : cfg.timeOfDay === 'clinical' ? '#e2e8f0' : '#090d16');
+  const accent = cfg.accentColor || '#f59e0b';
+  const motion = cfg.ambientMotion ?? 0.5;
+  const drift = Math.sin(sec * 0.45) * 14 * motion;
+
+  ctx.save();
+
+  // 1. Atmospheric Sky / Backdrop Gradient
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+  skyGrad.addColorStop(0, sky);
+  skyGrad.addColorStop(Math.min(0.88, Math.max(0.25, cfg.horizonRatio ?? 0.62)), mid);
+  skyGrad.addColorStop(1, ground);
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // Subtle ambient sun / practical ceiling light pool
+  const glowX = width * (0.28 + Math.sin(sec * 0.18) * 0.04 * motion);
+  const glowY = height * 0.24;
+  const sunGlow = ctx.createRadialGradient(glowX, glowY, 10, glowX, glowY, Math.max(width, height) * 0.58);
+  sunGlow.addColorStop(0, cfg.timeOfDay === 'night' ? 'rgba(56, 189, 248, 0.22)' : 'rgba(251, 191, 36, 0.22)');
+  sunGlow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = sunGlow;
+  ctx.fillRect(0, 0, width, height);
+
+  // 2. Preset-Specific Multi-Plane World Architecture
+  switch (cfg.preset) {
+    case 'archival-desk': {
+      // Warm corkboard/linen texture + subtle architectural rules + desk surface
+      ctx.strokeStyle = 'rgba(120, 95, 65, 0.14)';
+      ctx.lineWidth = 1;
+      for (let x = 32; x < width; x += 64) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+        ctx.stroke();
+      }
+      for (let y = 32; y < height; y += 64) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+        ctx.stroke();
+      }
+      // Subtle desk lamp pool from upper-left
+      const lamp = ctx.createRadialGradient(width * 0.18, height * 0.14, 12, width * 0.28, height * 0.32, Math.max(width, height) * 0.65);
+      lamp.addColorStop(0, 'rgba(254, 243, 199, 0.34)');
+      lamp.addColorStop(1, 'rgba(254, 243, 199, 0)');
+      ctx.fillStyle = lamp;
+      ctx.fillRect(0, 0, width, height);
+      // Lower wooden desk plane edge
+      ctx.fillStyle = 'rgba(41, 31, 22, 0.22)';
+      ctx.fillRect(0, height * 0.84, width, height * 0.16);
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.24)';
+      ctx.fillRect(0, height * 0.84, width, 3);
+      break;
+    }
+
+    case 'city-skyline':
+    case 'night-storm': {
+      // Far horizon haze & drifting clouds
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+      for (let i = 0; i < 4; i += 1) {
+        const cx = ((width * (0.15 + i * 0.28) + sec * (8 + i * 3) * motion) % (width + 240)) - 120;
+        const cy = height * (0.18 + (i % 2) * 0.12);
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, width * 0.16, height * 0.05, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Distant skyline silhouettes
+      const farCount = Math.max(10, Math.round(width / 82));
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+      for (let i = 0; i < farCount; i += 1) {
+        const bw = width / farCount + 12;
+        const bx = i * (width / farCount) - 6 + drift * 0.35;
+        const bh = height * (0.16 + ((i * 47) % 19) * 0.011);
+        ctx.fillRect(bx, horizonY - bh, bw, bh + height * 0.12);
+      }
+      // Midground buildings with warm lit window matrices
+      const nearCount = Math.max(8, Math.round(width / 110));
+      for (let i = 0; i < nearCount; i += 1) {
+        const bw = width / nearCount + 16;
+        const bx = i * (width / nearCount) - 8 + drift * 0.7;
+        const bh = height * (0.2 + ((i * 73 + 11) % 23) * 0.012);
+        const by = horizonY + height * 0.04 - bh;
+        ctx.fillStyle = '#0b1220';
+        ctx.fillRect(bx, by, bw, bh + height * 0.35);
+        // Illuminated windows
+        ctx.fillStyle = accent;
+        const cols = Math.max(2, Math.floor(bw / 22));
+        const rows = Math.max(3, Math.floor(bh / 26));
+        for (let r = 0; r < rows; r += 1) {
+          for (let c = 0; c < cols; c += 1) {
+            if (((i * 13 + r * 7 + c * 5) % 5) === 0) {
+              ctx.globalAlpha = 0.48 + 0.18 * Math.sin(sec * 2 + r + c);
+              ctx.fillRect(bx + 8 + c * 18, by + 12 + r * 22, 8, 10);
+            }
+          }
+        }
+        ctx.globalAlpha = 1;
+      }
+      // Street reflection ground plane
+      ctx.fillStyle = ground;
+      ctx.fillRect(0, horizonY + height * 0.1, width, height - horizonY);
+      break;
+    }
+
+    case 'mountain-valley':
+    case 'coastal-horizon': {
+      // 3 layered mountain / coastline ridges with atmospheric depth separation
+      const ridgeColors = ['rgba(30, 41, 59, 0.42)', 'rgba(15, 23, 42, 0.68)', 'rgba(9, 13, 22, 0.88)'];
+      ridgeColors.forEach((col, layerIdx) => {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        const baseY = horizonY + layerIdx * (height * 0.065);
+        ctx.moveTo(-40, height);
+        ctx.lineTo(-40, baseY);
+        const peaks = 7 + layerIdx * 2;
+        for (let p = 0; p <= peaks; p += 1) {
+          const px = (p / peaks) * (width + 80) - 40 + drift * (0.3 + layerIdx * 0.35);
+          const amp = height * (0.14 - layerIdx * 0.028);
+          const py = baseY - Math.abs(Math.sin(p * 1.35 + layerIdx * 2.1)) * amp;
+          ctx.lineTo(px, py);
+        }
+        ctx.lineTo(width + 40, height);
+        ctx.closePath();
+        ctx.fill();
+      });
+      if (cfg.preset === 'coastal-horizon') {
+        // Shimmering ocean plane below horizon
+        const waterY = horizonY + height * 0.08;
+        const waterGrad = ctx.createLinearGradient(0, waterY, 0, height);
+        waterGrad.addColorStop(0, '#0c4a6e');
+        waterGrad.addColorStop(1, '#082f49');
+        ctx.fillStyle = waterGrad;
+        ctx.fillRect(0, waterY, width, height - waterY);
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.22)';
+        ctx.lineWidth = 2;
+        for (let wRow = 0; wRow < 8; wRow += 1) {
+          const wy = waterY + 18 + wRow * ((height - waterY) / 9);
+          const wx = width * (0.12 + ((wRow * 31) % 50) / 100) + Math.sin(sec * 1.4 + wRow) * 18;
+          ctx.beginPath();
+          ctx.moveTo(wx, wy);
+          ctx.lineTo(wx + width * 0.18, wy);
+          ctx.stroke();
+        }
+      }
+      break;
+    }
+
+    case 'clinical-lab': {
+      // Clean architectural glass panels, subtle laboratory grid, instrument bench
+      ctx.strokeStyle = 'rgba(14, 165, 233, 0.14)';
+      ctx.lineWidth = 1.5;
+      for (let x = 0; x < width; x += Math.round(width / 6)) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height * 0.78);
+        ctx.stroke();
+      }
+      // Subtle translucent monitor silhouettes in background
+      ctx.fillStyle = 'rgba(14, 165, 233, 0.08)';
+      ctx.beginPath();
+      ctx.roundRect(width * 0.08, height * 0.16, width * 0.28, height * 0.22, 10);
+      ctx.roundRect(width * 0.64, height * 0.18, width * 0.28, height * 0.22, 10);
+      ctx.fill();
+      // Lab counter plane
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+      ctx.fillRect(0, height * 0.78, width, height * 0.22);
+      ctx.fillStyle = accent;
+      ctx.globalAlpha = 0.5;
+      ctx.fillRect(0, height * 0.78, width, 3);
+      ctx.globalAlpha = 1;
+      break;
+    }
+
+    case 'chamber-hall': {
+      // Classical architectural columns & coffered arch lighting
+      const colCount = width > height ? 6 : 4;
+      for (let i = 0; i < colCount; i += 1) {
+        const cx = ((i + 0.5) / colCount) * width + drift * 0.25;
+        const cw = Math.max(28, width * 0.045);
+        const colGrad = ctx.createLinearGradient(cx - cw / 2, 0, cx + cw / 2, 0);
+        colGrad.addColorStop(0, 'rgba(15, 23, 42, 0.55)');
+        colGrad.addColorStop(0.5, 'rgba(148, 163, 184, 0.18)');
+        colGrad.addColorStop(1, 'rgba(15, 23, 42, 0.65)');
+        ctx.fillStyle = colGrad;
+        ctx.fillRect(cx - cw / 2, height * 0.08, cw, height * 0.76);
+      }
+      // Floor reflection plane
+      ctx.fillStyle = 'rgba(9, 13, 22, 0.65)';
+      ctx.fillRect(0, height * 0.82, width, height * 0.18);
+      break;
+    }
+
+    case 'microscopic-field': {
+      // Organic cellular bokeh spheres drifting gently at multiple depth planes
+      for (let i = 0; i < 14; i += 1) {
+        const cx = ((i * 193) % 100) / 100 * width + Math.sin(sec * 0.6 + i) * 16 * motion;
+        const cy = ((i * 97) % 100) / 100 * height + Math.cos(sec * 0.5 + i * 1.4) * 14 * motion;
+        const r = Math.min(width, height) * (0.04 + (i % 4) * 0.032);
+        const cellGrad = ctx.createRadialGradient(cx - r * 0.2, cy - r * 0.2, r * 0.1, cx, cy, r);
+        cellGrad.addColorStop(0, 'rgba(255, 255, 255, 0.16)');
+        cellGrad.addColorStop(0.7, 'rgba(56, 189, 248, 0.12)');
+        cellGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = cellGrad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      break;
+    }
+
+    case 'orbital-space': {
+      // Starfield + curved luminous planetary limb at bottom
+      ctx.fillStyle = '#ffffff';
+      for (let i = 0; i < 42; i += 1) {
+        const sx = ((i * 173 + 29) % 100) / 100 * width;
+        const sy = ((i * 89 + 17) % 72) / 100 * height;
+        ctx.globalAlpha = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(sec * 2 + i));
+        ctx.fillRect(sx, sy, i % 5 === 0 ? 2.5 : 1.5, i % 5 === 0 ? 2.5 : 1.5);
+      }
+      ctx.globalAlpha = 1;
+      const limbR = Math.max(width, height) * 1.15;
+      const limbGrad = ctx.createRadialGradient(width * 0.5, height + limbR * 0.82, limbR * 0.92, width * 0.5, height + limbR * 0.82, limbR * 1.03);
+      limbGrad.addColorStop(0, '#082f49');
+      limbGrad.addColorStop(0.82, '#0284c7');
+      limbGrad.addColorStop(0.95, 'rgba(56, 189, 248, 0.45)');
+      limbGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = limbGrad;
+      ctx.beginPath();
+      ctx.arc(width * 0.5, height + limbR * 0.82, limbR * 1.03, Math.PI, 0);
+      ctx.fill();
+      break;
+    }
+
+    case 'industrial-grid':
+    case 'historical-town':
+    case 'studio-cyclorama':
+    default: {
+      if (cfg.showGrid !== false && cfg.preset === 'industrial-grid') {
+        // Perspective CAD floor grid
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+        ctx.lineWidth = 1;
+        for (let i = -8; i <= 8; i += 1) {
+          ctx.beginPath();
+          ctx.moveTo(width * 0.5 + i * (width * 0.045), horizonY);
+          ctx.lineTo(width * 0.5 + i * (width * 0.16), height);
+          ctx.stroke();
+        }
+        for (let r = 0; r < 7; r += 1) {
+          const frac = Math.pow(r / 6, 1.6);
+          const gy = horizonY + frac * (height - horizonY);
+          ctx.beginPath();
+          ctx.moveTo(0, gy);
+          ctx.lineTo(width, gy);
+          ctx.stroke();
+        }
+      } else if (cfg.preset === 'historical-town') {
+        // Warm sepia/dusk rooftops & distant spires
+        ctx.fillStyle = 'rgba(28, 25, 23, 0.52)';
+        ctx.beginPath();
+        ctx.moveTo(0, height);
+        const houses = 9;
+        for (let i = 0; i < houses; i += 1) {
+          const x0 = (i / houses) * width + drift * 0.4;
+          const x1 = ((i + 0.5) / houses) * width + drift * 0.4;
+          const x2 = ((i + 1) / houses) * width + drift * 0.4;
+          const topY = horizonY - height * (0.08 + (i % 3) * 0.045);
+          ctx.lineTo(x0, topY + 26);
+          ctx.lineTo(x1, topY);
+          ctx.lineTo(x2, topY + 26);
+        }
+        ctx.lineTo(width, height);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // Studio cyclorama soft floor curve
+        const floorGrad = ctx.createLinearGradient(0, horizonY - 40, 0, height);
+        floorGrad.addColorStop(0, 'rgba(15, 23, 42, 0)');
+        floorGrad.addColorStop(0.35, 'rgba(15, 23, 42, 0.06)');
+        floorGrad.addColorStop(1, 'rgba(15, 23, 42, 0.16)');
+        ctx.fillStyle = floorGrad;
+        ctx.fillRect(0, horizonY - 40, width, height - horizonY + 40);
+      }
+      break;
+    }
+  }
+
+  // 3. Optional Volumetric Light Shafts
+  if (cfg.lightShafts) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    for (let i = 0; i < 3; i += 1) {
+      const sx = width * (0.15 + i * 0.28) + Math.sin(sec * 0.4 + i) * 18 * motion;
+      const shaftGrad = ctx.createLinearGradient(sx, 0, sx + width * 0.14, height * 0.85);
+      shaftGrad.addColorStop(0, 'rgba(255, 255, 255, 0.11)');
+      shaftGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = shaftGrad;
+      ctx.beginPath();
+      ctx.moveTo(sx, 0);
+      ctx.lineTo(sx + width * 0.08, 0);
+      ctx.lineTo(sx + width * 0.24, height * 0.9);
+      ctx.lineTo(sx + width * 0.08, height * 0.9);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // 4. Optional Subtle Foreground Framing Vignette Bars / Depth Corners
+  if (cfg.foregroundFraming) {
+    const edgeGrad = ctx.createRadialGradient(
+      width * 0.5,
+      height * 0.48,
+      Math.min(width, height) * 0.36,
+      width * 0.5,
+      height * 0.5,
+      Math.max(width, height) * 0.72,
+    );
+    edgeGrad.addColorStop(0, 'rgba(0,0,0,0)');
+    edgeGrad.addColorStop(1, 'rgba(2, 6, 23, 0.42)');
+    ctx.fillStyle = edgeGrad;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Animated Documentary Timeline Ribbon renderer.
+ * Draws progressive chronological milestones with glowing nodes, date badges, and concise labels
+ * driven deterministically by `revealProgress`.
+ */
+export function drawTimelineRibbon(
+  ctx: CanvasRenderingContext2D,
+  cfg: MotionTimelineRibbonConfig,
+  width: number,
+  height: number,
+  revealProgress: number,
+  localTimeMs: number,
+): void {
+  const events = cfg.events.slice(0, 5);
+  if (!events.length) return;
+  const orientation = cfg.orientation ?? (width >= height ? 'horizontal' : 'vertical');
+  const accent = cfg.accentColor || '#f59e0b';
+  // Timeline ribbon always renders on dark editorial glass; guarantee bright legible label contrast
+  const textColor = '#f1f5f9';
+  const prog = Math.max(0.05, Math.min(1, revealProgress));
+  const pulse = 0.5 + 0.5 * Math.sin((localTimeMs / 1000) * 4);
+
+  ctx.save();
+  // Translucent editorial glass backing
+  ctx.fillStyle = 'rgba(11, 17, 30, 0.86)';
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(0, 0, width, height, 14);
+  ctx.fill();
+  ctx.stroke();
+
+  if (orientation === 'horizontal') {
+    const padX = Math.max(96, Math.round(width * 0.115));
+    const axisY = height * 0.48;
+    const spanW = Math.max(60, width - padX * 2);
+    const maxNodeLabelW = Math.max(100, Math.min(200, Math.floor(spanW / Math.max(1, events.length - 0.55))));
+
+    // Base track
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.30)';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(padX, axisY);
+    ctx.lineTo(padX + spanW, axisY);
+    ctx.stroke();
+
+    // Active animated sweep track
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(padX, axisY);
+    ctx.lineTo(padX + spanW * prog, axisY);
+    ctx.stroke();
+
+    events.forEach((ev, idx) => {
+      const frac = events.length === 1 ? 0.5 : idx / (events.length - 1);
+      if (frac > prog + 0.06) return;
+      const nodeAlpha = Math.max(0.15, Math.min(1, (prog - frac + 0.14) / 0.18));
+      const nx = padX + frac * spanW;
+      ctx.save();
+      ctx.globalAlpha = nodeAlpha;
+
+      if (ev.highlight) {
+        ctx.beginPath();
+        ctx.arc(nx, axisY, 13 + pulse * 5, 0, Math.PI * 2);
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(nx, axisY, ev.highlight ? 8 : 6, 0, Math.PI * 2);
+      ctx.fillStyle = ev.highlight ? accent : '#f8fafc';
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Date pill above axis
+      ctx.fillStyle = ev.highlight ? accent : '#e2e8f0';
+      ctx.font = '800 13px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(ev.date.slice(0, 16), nx, axisY - 16, maxNodeLabelW);
+
+      // Event label below axis (clamped so edge nodes never clip outside glass backing)
+      ctx.fillStyle = textColor;
+      ctx.font = '700 13px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.textBaseline = 'top';
+      ctx.fillText(ev.label.slice(0, 26), nx, axisY + 16, maxNodeLabelW);
+
+      if (ev.detail && height >= 120) {
+        ctx.fillStyle = 'rgba(203, 213, 225, 0.85)';
+        ctx.font = '500 11px "Plus Jakarta Sans", system-ui, sans-serif';
+        ctx.fillText(ev.detail.slice(0, 28), nx, axisY + 34, maxNodeLabelW);
+      }
+      ctx.restore();
+    });
+  } else {
+    const padY = 34;
+    const axisX = 40;
+    const spanH = Math.max(40, height - padY * 2);
+
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(axisX, padY);
+    ctx.lineTo(axisX, padY + spanH);
+    ctx.stroke();
+
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(axisX, padY);
+    ctx.lineTo(axisX, padY + spanH * prog);
+    ctx.stroke();
+
+    events.forEach((ev, idx) => {
+      const frac = events.length === 1 ? 0.5 : idx / (events.length - 1);
+      if (frac > prog + 0.06) return;
+      const nodeAlpha = Math.max(0.15, Math.min(1, (prog - frac + 0.14) / 0.18));
+      const ny = padY + frac * spanH;
+      ctx.save();
+      ctx.globalAlpha = nodeAlpha;
+
+      ctx.beginPath();
+      ctx.arc(axisX, ny, ev.highlight ? 8 : 6, 0, Math.PI * 2);
+      ctx.fillStyle = ev.highlight ? accent : '#f8fafc';
+      ctx.fill();
+
+      ctx.fillStyle = accent;
+      ctx.font = '800 12px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(ev.date.slice(0, 16), axisX + 20, ny - 1);
+
+      ctx.fillStyle = textColor;
+      ctx.font = '700 14px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.textBaseline = 'top';
+      ctx.fillText(ev.label.slice(0, 32), axisX + 20, ny + 2);
+      ctx.restore();
+    });
+  }
+
   ctx.restore();
 }

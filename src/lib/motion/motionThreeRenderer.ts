@@ -98,17 +98,31 @@ function createTerrainAlbedoTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function createGlobeAlbedoTexture(): THREE.CanvasTexture {
+function createGlobeAlbedoTexture(
+  highlightCountries: Array<string | { code: string; fillColor?: string }> = [],
+): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
+  const hlMap = new Map<string, string>();
+  for (const entry of highlightCountries) {
+    if (typeof entry === 'string') {
+      hlMap.set(entry.toUpperCase(), '#ef4444');
+    } else if (entry && typeof entry.code === 'string') {
+      hlMap.set(entry.code.toUpperCase(), entry.fillColor || '#ef4444');
+    }
+  }
   if (ctx) {
-    ctx.fillStyle = '#071525';
+    const ocean = ctx.createLinearGradient(0, 0, 0, 512);
+    ocean.addColorStop(0, '#091b30');
+    ocean.addColorStop(0.5, '#0c2744');
+    ocean.addColorStop(1, '#08182b');
+    ctx.fillStyle = ocean;
     ctx.fillRect(0, 0, 1024, 512);
 
     // Latitude / longitude lines
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.12)';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
     ctx.lineWidth = 1;
     for (let i = 1; i < 12; i += 1) {
       ctx.beginPath();
@@ -123,10 +137,11 @@ function createGlobeAlbedoTexture(): THREE.CanvasTexture {
       ctx.stroke();
     }
 
-    const landCodes = ['NA', 'SA', 'EU', 'AF', 'AS', 'AU', 'JP', 'TW', 'PH', 'KR'];
+    const landCodes = ['NA', 'SA', 'EU', 'AF', 'AS', 'AU', 'JP', 'TW', 'PH', 'KR', 'NG', 'GH', 'ZA', 'KE', 'EG', 'GB', 'FR', 'DE', 'IT', 'IN', 'US', 'BR'];
     for (const code of landCodes) {
       const poly = GEO_POLYGONS[code];
       if (!poly) continue;
+      const hlColor = hlMap.get(code);
       for (const ring of poly.rings) {
         ctx.beginPath();
         ring.forEach(([lon, lat], idx) => {
@@ -136,10 +151,10 @@ function createGlobeAlbedoTexture(): THREE.CanvasTexture {
           else ctx.lineTo(x, y);
         });
         ctx.closePath();
-        ctx.fillStyle = code === 'TW' ? '#ef4444' : '#1e3a52';
+        ctx.fillStyle = hlColor ?? '#244766';
         ctx.fill();
-        ctx.strokeStyle = code === 'TW' ? '#fca5a5' : '#38bdf8';
-        ctx.lineWidth = code === 'TW' ? 2.5 : 1.2;
+        ctx.strokeStyle = hlColor ? '#fde047' : '#56ccf2';
+        ctx.lineWidth = hlColor ? 2.4 : 1.3;
         ctx.stroke();
       }
     }
@@ -429,7 +444,7 @@ export class MotionThreeRenderer {
 
     const radius = 2.25;
     const sphereGeo = new THREE.SphereGeometry(radius, this.softwareMode ? 32 : 56, this.softwareMode ? 24 : 40);
-    const globeTex = createGlobeAlbedoTexture();
+    const globeTex = createGlobeAlbedoTexture(layer.mapConfig?.highlightCountries ?? []);
     const sphereMat = new THREE.MeshStandardMaterial({
       map: globeTex,
       roughness: 0.55,
@@ -504,8 +519,40 @@ export class MotionThreeRenderer {
       });
     }
 
-    // Orient globe to face East Asia / Pacific
-    const baseYaw = -2.25;
+    // Exact yaw formula bringing target longitude to +Z camera face: yaw = -((lon + 90) * PI / 180)
+    const regionCenterLon: Record<string, number> = {
+      'taiwan-strait': 121,
+      'pacific-corridor': 142,
+      africa: 16,
+      'west-africa': 2,
+      europe: 10,
+      americas: -74,
+      'middle-east': 46,
+      'south-asia': 78,
+      world: 12,
+    };
+    const regionCenterLat: Record<string, number> = {
+      'taiwan-strait': 23,
+      'pacific-corridor': 24,
+      africa: 4,
+      'west-africa': 8,
+      europe: 46,
+      americas: 18,
+      'middle-east': 26,
+      'south-asia': 20,
+      world: 18,
+    };
+    const rKey = layer.mapConfig?.region ?? 'pacific-corridor';
+    const focusLon =
+      typeof layer.mapConfig?.centerLon === 'number'
+        ? layer.mapConfig.centerLon
+        : layer.mapConfig?.pins?.[0]?.lon ?? regionCenterLon[rKey] ?? 12;
+    const focusLat =
+      typeof layer.mapConfig?.centerLat === 'number'
+        ? layer.mapConfig.centerLat
+        : layer.mapConfig?.pins?.[0]?.lat ?? regionCenterLat[rKey] ?? 18;
+    const baseYaw = -((focusLon + 142) * Math.PI) / 180;
+    const focusTilt = Math.max(-0.52, Math.min(0.62, (focusLat * Math.PI) / 180));
 
     return {
       key: `globe:${layer.id}`,
@@ -518,8 +565,8 @@ export class MotionThreeRenderer {
         camera.fov = cam.fov;
         camera.updateProjectionMatrix();
 
-        globeGroup.rotation.y = baseYaw + (evalLayer.localTimeMs / 1000) * 0.16;
-        globeGroup.rotation.x = 0.22;
+        globeGroup.rotation.y = baseYaw + (evalLayer.localTimeMs / 1000) * 0.14;
+        globeGroup.rotation.x = focusTilt;
 
         const prog = Math.max(0.02, Math.min(1, evalLayer.pathProgress));
         for (const item of arcItems) {
@@ -783,6 +830,159 @@ export class MotionThreeRenderer {
       glass.rotation.x = Math.PI / 2;
       glass.position.z = 0.45;
       root.add(glass);
+    } else if (cfg.primitive === 'medical-molecule') {
+      // Composite molecular structure (central receptor core + bonded atoms + glowing orbital ring)
+      const atomMatA = track(new THREE.MeshStandardMaterial({
+        color: primaryColor,
+        emissive: primaryColor,
+        emissiveIntensity: 0.28,
+        metalness: 0.25,
+        roughness: 0.2,
+      }));
+      const atomMatB = track(new THREE.MeshStandardMaterial({
+        color: accentColor,
+        emissive: accentColor,
+        emissiveIntensity: 0.35,
+        metalness: 0.3,
+        roughness: 0.22,
+      }));
+      const bondMat = track(new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        metalness: 0.65,
+        roughness: 0.25,
+      }));
+      const core = new THREE.Mesh(track(new THREE.SphereGeometry(0.62, 28, 22)), atomMatA);
+      root.add(core);
+
+      const offsets: Array<[number, number, number, number]> = [
+        [1.35, 0.55, 0.2, 0.38],
+        [-1.3, 0.65, -0.35, 0.36],
+        [0.45, -1.25, 0.55, 0.34],
+        [-0.55, -1.1, -0.75, 0.32],
+        [0.15, 1.38, -0.45, 0.34],
+      ];
+      const sphereGeo = track(new THREE.SphereGeometry(1, 22, 18));
+      offsets.forEach(([ox, oy, oz, rad], idx) => {
+        const atom = new THREE.Mesh(sphereGeo, idx % 2 === 0 ? atomMatB : atomMatA);
+        atom.scale.setScalar(rad);
+        atom.position.set(ox, oy, oz);
+        root.add(atom);
+
+        const dir = new THREE.Vector3(ox, oy, oz);
+        const len = dir.length();
+        const bond = new THREE.Mesh(track(new THREE.CylinderGeometry(0.08, 0.08, len, 12)), bondMat);
+        bond.position.copy(dir.clone().multiplyScalar(0.5));
+        bond.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+        root.add(bond);
+      });
+    } else if (cfg.primitive === 'orbital-satellite') {
+      // Composite orbital satellite (gold foil bus + dual solar arrays + parabolic antenna dish)
+      const busMat = track(new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.85, roughness: 0.25 }));
+      const panelMat = track(new THREE.MeshStandardMaterial({
+        color: primaryColor,
+        emissive: primaryColor,
+        emissiveIntensity: 0.25,
+        metalness: 0.72,
+        roughness: 0.18,
+      }));
+      const frameMat = track(new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.88, roughness: 0.24 }));
+
+      root.add(new THREE.Mesh(track(new THREE.BoxGeometry(0.95, 1.15, 0.95)), busMat));
+      const wingGeo = track(new THREE.BoxGeometry(1.7, 0.06, 0.72));
+      const wingL = new THREE.Mesh(wingGeo, panelMat);
+      wingL.position.set(-1.45, 0, 0);
+      root.add(wingL);
+      const wingR = new THREE.Mesh(wingGeo, panelMat);
+      wingR.position.set(1.45, 0, 0);
+      root.add(wingR);
+      const boom = new THREE.Mesh(track(new THREE.CylinderGeometry(0.05, 0.05, 3.6, 12)), frameMat);
+      boom.rotation.z = Math.PI / 2;
+      root.add(boom);
+
+      const dish = new THREE.Mesh(
+        track(new THREE.SphereGeometry(0.58, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.42)),
+        frameMat,
+      );
+      dish.position.set(0, 0.78, 0);
+      dish.rotation.x = Math.PI;
+      root.add(dish);
+    } else if (cfg.primitive === 'architectural-monument') {
+      // Stepped civic pedestal + classical columns + dome crown
+      const stoneMat = track(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.18, roughness: 0.55 }));
+      const accentMat = track(new THREE.MeshStandardMaterial({
+        color: accentColor,
+        metalness: 0.75,
+        roughness: 0.22,
+        emissive: accentColor,
+        emissiveIntensity: 0.18,
+      }));
+      const base = new THREE.Mesh(track(new THREE.BoxGeometry(3.1, 0.34, 2.2)), stoneMat);
+      base.position.y = -1.15;
+      root.add(base);
+      const colGeo = track(new THREE.CylinderGeometry(0.11, 0.13, 1.55, 16));
+      for (let i = 0; i < 6; i += 1) {
+        const col = new THREE.Mesh(colGeo, stoneMat);
+        col.position.set(-1.15 + i * 0.46, -0.2, 0.72);
+        root.add(col);
+      }
+      const hall = new THREE.Mesh(track(new THREE.BoxGeometry(2.5, 1.35, 1.2)), stoneMat);
+      hall.position.set(0, -0.25, -0.15);
+      root.add(hall);
+      const dome = new THREE.Mesh(track(new THREE.SphereGeometry(0.88, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.55)), accentMat);
+      dome.position.set(0, 0.42, -0.05);
+      root.add(dome);
+    } else if (cfg.primitive === 'industrial-turbine') {
+      // Composite cutaway jet/hydro turbine nacelle with pitched metallic rotor blades and nose cone
+      const turbineGroup = new THREE.Group();
+      turbineGroup.rotation.x = 0.24;
+      turbineGroup.rotation.y = 0.45;
+      root.add(turbineGroup);
+
+      const casingMat = track(new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.88, roughness: 0.26, side: THREE.DoubleSide }));
+      const bladeMat = track(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.78, roughness: 0.2 }));
+      const glowMat = track(new THREE.MeshStandardMaterial({
+        color: accentColor,
+        emissive: accentColor,
+        emissiveIntensity: 0.55,
+        metalness: 0.65,
+        roughness: 0.22,
+      }));
+
+      // Cutaway cylindrical housing shroud (open-ended, 260-degree cutaway arc)
+      const shroud = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(1.48, 1.32, 1.55, 36, 1, true, 0, Math.PI * 1.48)),
+        casingMat,
+      );
+      shroud.rotation.x = Math.PI / 2;
+      turbineGroup.add(shroud);
+
+      // Front glowing intake ring + rear exhaust ring
+      const frontRing = new THREE.Mesh(track(new THREE.TorusGeometry(1.46, 0.08, 16, 48)), glowMat);
+      frontRing.position.z = 0.76;
+      turbineGroup.add(frontRing);
+      const rearRing = new THREE.Mesh(track(new THREE.TorusGeometry(1.3, 0.07, 14, 48)), casingMat);
+      rearRing.position.z = -0.76;
+      turbineGroup.add(rearRing);
+
+      // Central shaft & aerodynamic spinner cone
+      const shaft = new THREE.Mesh(track(new THREE.CylinderGeometry(0.32, 0.36, 1.65, 24)), casingMat);
+      shaft.rotation.x = Math.PI / 2;
+      turbineGroup.add(shaft);
+      const cone = new THREE.Mesh(track(new THREE.ConeGeometry(0.34, 0.72, 24)), glowMat);
+      cone.rotation.x = Math.PI / 2;
+      cone.position.z = 1.12;
+      turbineGroup.add(cone);
+
+      // 10 pitched airfoil rotor blades
+      const bladeGeo = track(new THREE.BoxGeometry(0.18, 1.05, 0.055));
+      for (let i = 0; i < 10; i += 1) {
+        const angle = (i / 10) * Math.PI * 2;
+        const blade = new THREE.Mesh(bladeGeo, bladeMat);
+        blade.position.set(Math.cos(angle) * 0.74, Math.sin(angle) * 0.74, 0.22);
+        blade.rotation.z = angle + Math.PI / 2;
+        blade.rotation.x = 0.42;
+        turbineGroup.add(blade);
+      }
     } else {
       // Composite geometric prism / orbital core
       const coreGeo = track(new THREE.IcosahedronGeometry(1.25, cfg.primitive === 'orbital-node' ? 1 : 0));

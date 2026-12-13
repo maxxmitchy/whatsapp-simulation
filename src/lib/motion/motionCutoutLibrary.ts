@@ -13,12 +13,22 @@ export type IllustrationPresetId =
   | 'radar-beacon'
   | 'pushpin'
   | 'masking-tape'
-  | 'newspaper-clip';
+  | 'newspaper-clip'
+  | 'document-dossier'
+  | 'medical-capsule'
+  | 'microscope'
+  | 'parliament-dome'
+  | 'radio-tower'
+  | 'archive-photo'
+  | 'vessel-silhouette'
+  | 'satellite-orbit'
+  | 'gavel-scales'
+  | 'neural-network';
 
 export const ILLUSTRATION_CATALOG: Array<{
   id: IllustrationPresetId;
   name: string;
-  category: 'documentary' | 'geography' | 'scrapbook';
+  category: 'documentary' | 'geography' | 'scrapbook' | 'science' | 'civic';
   defaultColor: string;
   defaultSecondary: string;
 }> = [
@@ -34,6 +44,16 @@ export const ILLUSTRATION_CATALOG: Array<{
   { id: 'pushpin', name: 'Evidence Pushpin', category: 'scrapbook', defaultColor: '#dc2626', defaultSecondary: '#991b1b' },
   { id: 'masking-tape', name: 'Masking Tape Strip', category: 'scrapbook', defaultColor: '#e7dec8', defaultSecondary: '#d6c9ab' },
   { id: 'newspaper-clip', name: 'Newspaper Headline Clip', category: 'scrapbook', defaultColor: '#f5f0e6', defaultSecondary: '#1c1917' },
+  { id: 'document-dossier', name: 'Archival Case Dossier', category: 'documentary', defaultColor: '#d97706', defaultSecondary: '#fef3c7' },
+  { id: 'medical-capsule', name: 'Pharmaceutical Capsule', category: 'science', defaultColor: '#0284c7', defaultSecondary: '#f8fafc' },
+  { id: 'microscope', name: 'Laboratory Microscope', category: 'science', defaultColor: '#0ea5e9', defaultSecondary: '#e2e8f0' },
+  { id: 'parliament-dome', name: 'Civic Capitol Dome', category: 'civic', defaultColor: '#d97706', defaultSecondary: '#f1f5f9' },
+  { id: 'radio-tower', name: 'Broadcast Signal Tower', category: 'documentary', defaultColor: '#ef4444', defaultSecondary: '#cbd5e1' },
+  { id: 'archive-photo', name: 'Archival Print Frame', category: 'scrapbook', defaultColor: '#d6c9ab', defaultSecondary: '#1c1917' },
+  { id: 'vessel-silhouette', name: 'Maritime Patrol Vessel', category: 'geography', defaultColor: '#0f172a', defaultSecondary: '#38bdf8' },
+  { id: 'satellite-orbit', name: 'Orbital Telemetry Satellite', category: 'science', defaultColor: '#38bdf8', defaultSecondary: '#e2e8f0' },
+  { id: 'gavel-scales', name: 'Civic Justice Scales', category: 'civic', defaultColor: '#f59e0b', defaultSecondary: '#fde68a' },
+  { id: 'neural-network', name: 'Neural Pathway Web', category: 'science', defaultColor: '#818cf8', defaultSecondary: '#38bdf8' },
 ];
 
 export function drawIllustrationPreset(
@@ -456,6 +476,341 @@ export function drawIllustrationPreset(
       for (let i = 0; i < 3; i += 1) {
         ctx.fillRect(width * 0.12, height * (0.64 + i * 0.09), width * (0.76 - i * 0.12), height * 0.04);
       }
+      break;
+    }
+
+    case 'document-dossier': {
+      const drawFolder = () => {
+        ctx.beginPath();
+        ctx.moveTo(width * 0.08, height * 0.24);
+        ctx.lineTo(width * 0.36, height * 0.24);
+        ctx.lineTo(width * 0.44, height * 0.32);
+        ctx.lineTo(width * 0.92, height * 0.32);
+        ctx.lineTo(width * 0.92, height * 0.88);
+        ctx.lineTo(width * 0.08, height * 0.88);
+        ctx.closePath();
+      };
+      applyStickerOutline(drawFolder, 5);
+      // Peeking inner archival sheet
+      ctx.fillStyle = '#faf8f2';
+      ctx.fillRect(width * 0.16, height * 0.14, width * 0.68, height * 0.4);
+      ctx.fillStyle = '#94a3b8';
+      for (let i = 0; i < 3; i += 1) {
+        ctx.fillRect(width * 0.22, height * (0.19 + i * 0.05), width * 0.54, height * 0.02);
+      }
+      drawFolder();
+      ctx.fillStyle = accent;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // Folder label stamp
+      ctx.fillStyle = secondary;
+      ctx.fillRect(width * 0.2, height * 0.48, width * 0.6, height * 0.22);
+      ctx.fillStyle = '#1c1917';
+      ctx.font = `800 ${Math.max(11, Math.round(height * 0.1))}px "IBM Plex Mono", monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(options.label || 'CASE FILE', cx, height * 0.59);
+      break;
+    }
+
+    case 'medical-capsule': {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(-0.42);
+      const cw = width * 0.72;
+      const ch = height * 0.34;
+      const r = ch / 2;
+      const drawCap = () => {
+        ctx.beginPath();
+        ctx.roundRect(-cw / 2, -ch / 2, cw, ch, r);
+      };
+      applyStickerOutline(drawCap, 5);
+      // Left colored half
+      ctx.save();
+      drawCap();
+      ctx.clip();
+      ctx.fillStyle = accent;
+      ctx.fillRect(-cw / 2, -ch / 2, cw / 2, ch);
+      ctx.fillStyle = secondary;
+      ctx.fillRect(0, -ch / 2, cw / 2, ch);
+      // Gloss specular highlight
+      ctx.fillStyle = 'rgba(255,255,255,0.34)';
+      ctx.beginPath();
+      ctx.roundRect(-cw * 0.42, -ch * 0.34, cw * 0.84, ch * 0.22, ch * 0.11);
+      ctx.fill();
+      ctx.restore();
+      drawCap();
+      ctx.strokeStyle = 'rgba(15,23,42,0.45)';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
+
+    case 'microscope': {
+      const drawBody = () => {
+        ctx.beginPath();
+        ctx.roundRect(width * 0.2, height * 0.78, width * 0.6, height * 0.12, 8);
+      };
+      applyStickerOutline(drawBody, 4);
+      // C-arm stand
+      ctx.strokeStyle = secondary;
+      ctx.lineWidth = Math.max(8, width * 0.085);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(width * 0.56, height * 0.52, height * 0.24, -Math.PI * 0.45, Math.PI * 0.45);
+      ctx.stroke();
+      // Optical tube
+      ctx.save();
+      ctx.translate(width * 0.44, height * 0.34);
+      ctx.rotate(0.28);
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.roundRect(-width * 0.08, -height * 0.22, width * 0.16, height * 0.36, 6);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-width * 0.055, -height * 0.27, width * 0.11, height * 0.07);
+      ctx.fillRect(-width * 0.05, height * 0.14, width * 0.1, height * 0.08);
+      ctx.restore();
+      // Stage platform & illuminated specimen glow
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(width * 0.22, height * 0.6, width * 0.38, height * 0.06);
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
+      ctx.beginPath();
+      ctx.arc(width * 0.41, height * 0.58, width * 0.07, 0, Math.PI * 2);
+      ctx.fill();
+      // Base
+      drawBody();
+      ctx.fillStyle = '#0f172a';
+      ctx.fill();
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      break;
+    }
+
+    case 'parliament-dome': {
+      const drawOutline = () => {
+        ctx.beginPath();
+        ctx.rect(width * 0.12, height * 0.56, width * 0.76, height * 0.32);
+      };
+      applyStickerOutline(drawOutline, 5);
+      // Spire & dome
+      ctx.fillStyle = accent;
+      ctx.fillRect(cx - 2, height * 0.1, 4, height * 0.12);
+      ctx.beginPath();
+      ctx.arc(cx, height * 0.44, width * 0.24, Math.PI, 0);
+      ctx.closePath();
+      ctx.fillStyle = accent;
+      ctx.fill();
+      // Drum
+      ctx.fillStyle = secondary;
+      ctx.fillRect(width * 0.28, height * 0.44, width * 0.44, height * 0.12);
+      // Main portico & columns
+      drawOutline();
+      ctx.fillStyle = secondary;
+      ctx.fill();
+      ctx.fillStyle = '#1e293b';
+      for (let i = 0; i < 6; i += 1) {
+        const colX = width * (0.18 + i * 0.12);
+        ctx.fillRect(colX, height * 0.6, width * 0.045, height * 0.24);
+      }
+      // Steps
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(width * 0.08, height * 0.86, width * 0.84, height * 0.06);
+      break;
+    }
+
+    case 'radio-tower': {
+      const t = ((options.timeMs ?? 0) % 1800) / 1800;
+      // Broadcast wave arcs
+      for (let i = 0; i < 3; i += 1) {
+        const rt = (t + i / 3) % 1;
+        const r = Math.min(width, height) * (0.1 + rt * 0.34);
+        ctx.save();
+        ctx.strokeStyle = secondary;
+        ctx.globalAlpha = 1 - rt;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, height * 0.22, r, -Math.PI * 0.25, Math.PI * 0.25);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx, height * 0.22, r, Math.PI * 0.75, Math.PI * 1.25);
+        ctx.stroke();
+        ctx.restore();
+      }
+      // Lattice truss tower
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(cx, height * 0.2);
+      ctx.lineTo(width * 0.3, height * 0.9);
+      ctx.moveTo(cx, height * 0.2);
+      ctx.lineTo(width * 0.7, height * 0.9);
+      ctx.moveTo(width * 0.38, height * 0.52);
+      ctx.lineTo(width * 0.62, height * 0.52);
+      ctx.moveTo(width * 0.34, height * 0.72);
+      ctx.lineTo(width * 0.66, height * 0.72);
+      ctx.stroke();
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(cx, height * 0.2, 7, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+
+    case 'archive-photo': {
+      const drawFrame = () => {
+        ctx.beginPath();
+        ctx.rect(width * 0.08, height * 0.08, width * 0.84, height * 0.84);
+      };
+      applyStickerOutline(drawFrame, 5);
+      drawFrame();
+      ctx.fillStyle = '#f8f5ec';
+      ctx.fill();
+      // Sepia archival inset with horizon mountains & sun
+      ctx.fillStyle = '#d6c7ae';
+      ctx.fillRect(width * 0.14, height * 0.15, width * 0.72, height * 0.54);
+      ctx.fillStyle = '#78716c';
+      ctx.beginPath();
+      ctx.moveTo(width * 0.14, height * 0.69);
+      ctx.lineTo(width * 0.38, height * 0.38);
+      ctx.lineTo(width * 0.56, height * 0.56);
+      ctx.lineTo(width * 0.74, height * 0.34);
+      ctx.lineTo(width * 0.86, height * 0.69);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#57534e';
+      ctx.font = `700 ${Math.max(10, Math.round(height * 0.08))}px "IBM Plex Mono", monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(options.label || 'ARCHIVE 01', cx, height * 0.8);
+      break;
+    }
+
+    case 'vessel-silhouette': {
+      const drawVessel = () => {
+        ctx.beginPath();
+        ctx.moveTo(width * 0.08, height * 0.64);
+        ctx.lineTo(width * 0.92, height * 0.64);
+        ctx.lineTo(width * 0.8, height * 0.84);
+        ctx.lineTo(width * 0.18, height * 0.84);
+        ctx.closePath();
+      };
+      applyStickerOutline(drawVessel, 4);
+      // Superstructure & radar mast
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(width * 0.34, height * 0.42, width * 0.32, height * 0.22);
+      ctx.fillStyle = secondary;
+      ctx.fillRect(width * 0.4, height * 0.47, width * 0.2, height * 0.06);
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(width * 0.48, height * 0.22, width * 0.04, height * 0.2);
+      drawVessel();
+      ctx.fillStyle = accent;
+      ctx.fill();
+      // Waterline shimmer
+      ctx.strokeStyle = secondary;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(width * 0.05, height * 0.86);
+      ctx.lineTo(width * 0.95, height * 0.86);
+      ctx.stroke();
+      break;
+    }
+
+    case 'satellite-orbit': {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(-0.32);
+      // Solar array wings
+      ctx.fillStyle = '#0369a1';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2;
+      ctx.fillRect(-width * 0.44, -height * 0.14, width * 0.3, height * 0.28);
+      ctx.strokeRect(-width * 0.44, -height * 0.14, width * 0.3, height * 0.28);
+      ctx.fillRect(width * 0.14, -height * 0.14, width * 0.3, height * 0.28);
+      ctx.strokeRect(width * 0.14, -height * 0.14, width * 0.3, height * 0.28);
+      // Gold foil bus
+      ctx.fillStyle = secondary;
+      ctx.beginPath();
+      ctx.roundRect(-width * 0.12, -height * 0.18, width * 0.24, height * 0.36, 6);
+      ctx.fill();
+      // Dish antenna
+      ctx.beginPath();
+      ctx.arc(0, height * 0.26, width * 0.09, Math.PI, 0);
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
+
+    case 'gavel-scales': {
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 4;
+      // Pillar & crossbar
+      ctx.beginPath();
+      ctx.moveTo(cx, height * 0.18);
+      ctx.lineTo(cx, height * 0.84);
+      ctx.moveTo(width * 0.18, height * 0.28);
+      ctx.lineTo(width * 0.82, height * 0.28);
+      ctx.moveTo(width * 0.3, height * 0.84);
+      ctx.lineTo(width * 0.7, height * 0.84);
+      ctx.stroke();
+      // Left & right pans
+      for (const px of [width * 0.22, width * 0.78]) {
+        ctx.strokeStyle = secondary;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(px, height * 0.28);
+        ctx.lineTo(px - width * 0.1, height * 0.56);
+        ctx.moveTo(px, height * 0.28);
+        ctx.lineTo(px + width * 0.1, height * 0.56);
+        ctx.stroke();
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.arc(px, height * 0.56, width * 0.11, 0, Math.PI);
+        ctx.fill();
+      }
+      break;
+    }
+
+    case 'neural-network': {
+      const pulse = 0.5 + 0.5 * Math.sin(((options.timeMs ?? 0) / 1000) * 3.5);
+      const nodes: Array<[number, number]> = [
+        [0.18, 0.3], [0.18, 0.7], [0.5, 0.2], [0.5, 0.5], [0.5, 0.8], [0.82, 0.35], [0.82, 0.65],
+      ];
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.55;
+      for (const a of [0, 1]) {
+        for (const b of [2, 3, 4]) {
+          ctx.beginPath();
+          ctx.moveTo(width * nodes[a][0], height * nodes[a][1]);
+          ctx.lineTo(width * nodes[b][0], height * nodes[b][1]);
+          ctx.stroke();
+        }
+      }
+      for (const a of [2, 3, 4]) {
+        for (const b of [5, 6]) {
+          ctx.beginPath();
+          ctx.moveTo(width * nodes[a][0], height * nodes[a][1]);
+          ctx.lineTo(width * nodes[b][0], height * nodes[b][1]);
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
+      nodes.forEach(([nx, ny], idx) => {
+        ctx.beginPath();
+        ctx.arc(width * nx, height * ny, Math.min(width, height) * (idx === 3 ? 0.085 + pulse * 0.02 : 0.065), 0, Math.PI * 2);
+        ctx.fillStyle = idx % 2 === 0 ? accent : secondary;
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      });
       break;
     }
   }

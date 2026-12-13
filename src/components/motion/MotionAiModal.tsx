@@ -20,10 +20,12 @@ import {
   type MotionAiJobSnapshot,
   type MotionAiScenePlan,
   type MotionAiStoryboard,
+  type MotionPacingProfile,
   type MotionSceneArchetype,
 } from '../../lib/motion/motionAiTypes';
 import { MOTION_STYLE_LIBRARY, resolveMotionStyleSpec } from '../../lib/motion/motionStyles';
-import { compileStoryboardToMotionProject } from '../../lib/motion/motionProductionCompiler';
+import { compileStoryboardToMotionProject, ensureSceneBeats } from '../../lib/motion/motionProductionCompiler';
+import { analyzeMotionProjectVisualQa } from '../../lib/motion/motionVisualQa';
 import {
   cancelMotionAiJob,
   fetchMotionAiCapabilities,
@@ -131,6 +133,7 @@ export default function MotionAiModal({
   const [fps, setFps] = useState<MotionFps>(30);
   const [language, setLanguage] = useState('English');
   const [narrationTone, setNarrationTone] = useState<MotionAiBrief['narrationTone']>('documentary');
+  const [pacingProfile, setPacingProfile] = useState<MotionPacingProfile>('auto');
   const [skipStoryboardReview, setSkipStoryboardReview] = useState(false);
   const [enrichSvgWithGemini, setEnrichSvgWithGemini] = useState(true);
   const [referenceNotes, setReferenceNotes] = useState('');
@@ -175,6 +178,7 @@ export default function MotionAiModal({
     if (initialBrief.fps) setFps(initialBrief.fps);
     if (initialBrief.language) setLanguage(initialBrief.language);
     if (initialBrief.narrationTone) setNarrationTone(initialBrief.narrationTone);
+    if (initialBrief.pacingProfile) setPacingProfile(initialBrief.pacingProfile);
     setSourceStoryId(initialBrief.sourceStoryId);
     setSourceAccuracyNote(initialBrief.sourceAccuracyNote);
   }, [open, initialBrief]);
@@ -200,9 +204,24 @@ export default function MotionAiModal({
   );
 
   const exportEstimate = useMemo(
-    () => computeSafeExportDimensionsClient({ aspectRatio, durationSec, fps }),
+    () =>
+      computeSafeExportDimensionsClient({
+        aspectRatio: aspectRatio === 'custom' ? '9:16' : aspectRatio,
+        durationSec,
+        fps,
+      }),
     [aspectRatio, durationSec, fps],
   );
+
+  const storyboardQaPreview = useMemo(() => {
+    if (!storyboard) return null;
+    try {
+      const compiled = compileStoryboardToMotionProject(storyboard, { styleIntensity });
+      return analyzeMotionProjectVisualQa(compiled.project);
+    } catch {
+      return null;
+    }
+  }, [storyboard, styleIntensity]);
 
   if (!open) return null;
 
@@ -212,8 +231,9 @@ export default function MotionAiModal({
     ...(enableBlend && secondaryStyleId !== primaryStyleId ? { secondaryStyleId, blendWeight } : {}),
     ...(customStylePrompt.trim() ? { customStylePrompt: customStylePrompt.trim() } : {}),
     styleIntensity,
+    pacingProfile,
     durationSec,
-    aspectRatio,
+    aspectRatio: aspectRatio === 'custom' ? '9:16' : aspectRatio,
     fps,
     language: language.trim() || 'English',
     narrationTone,
@@ -636,14 +656,32 @@ export default function MotionAiModal({
                       </select>
                     </div>
                   </div>
-                  <div style={{ marginTop: 8 }}>
-                    <label className="ms-ai-sublabel">Language</label>
-                    <input
-                      className="ms-input"
-                      value={language}
-                      onChange={e => setLanguage(e.target.value)}
-                      placeholder="English"
-                    />
+                  <div className="ms-ai-form-grid" style={{ marginTop: 8 }}>
+                    <div>
+                      <label className="ms-ai-sublabel">Pacing Profile</label>
+                      <select
+                        className="ms-input"
+                        value={pacingProfile}
+                        onChange={e => setPacingProfile(e.target.value as MotionPacingProfile)}
+                      >
+                        <option value="auto">Auto (Story-Adapted)</option>
+                        <option value="fast-explainer">Fast Explainer (1.8–2.5s beats)</option>
+                        <option value="cinematic-documentary">Cinematic Documentary</option>
+                        <option value="historical-reconstruction">Historical Reconstruction</option>
+                        <option value="investigative">Investigative / Dossier</option>
+                        <option value="educational-visual">Educational Visual</option>
+                        <option value="dramatic-political">Dramatic / Political</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="ms-ai-sublabel">Language</label>
+                      <input
+                        className="ms-input"
+                        value={language}
+                        onChange={e => setLanguage(e.target.value)}
+                        placeholder="English"
+                      />
+                    </div>
                   </div>
                   <div className="ms-ai-budget-note">
                     <strong>Output:</strong> {exportEstimate.width}×{exportEstimate.height} @ {exportEstimate.fps}fps
@@ -687,24 +725,61 @@ export default function MotionAiModal({
                     <span>Style: {storyboard.resolvedStyleName}</span>
                     <span>· {storyboard.scenes.length} scenes</span>
                     <span>· {totalStoryboardSec}s total</span>
-                    <span>· {storyboard.width}×{storyboard.height} @ {storyboard.fps}fps</span>
+                    <span>· {storyboard.width}×{storyboard.height} ({storyboard.aspectRatio}) @ {storyboard.fps}fps</span>
                     {storyboardCached && <span>· Instant cache hit</span>}
                   </div>
                 </div>
-                <div className="ms-style-swatches ms-style-swatches--lg">
-                  {storyboard.productionBible.palette.slice(0, 6).map(hex => (
-                    <span key={hex} style={{ backgroundColor: hex }} title={hex} />
-                  ))}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    {(['9:16', '16:9'] as const).map(ar => (
+                      <button
+                        key={ar}
+                        type="button"
+                        className={`ms-btn ${storyboard.aspectRatio === ar ? 'ms-btn-primary' : 'ms-btn-ghost'}`}
+                        style={{ padding: '4px 9px', fontSize: 11 }}
+                        onClick={() => {
+                          const dims = computeSafeExportDimensionsClient({
+                            aspectRatio: ar,
+                            durationSec: Math.max(15, totalStoryboardSec),
+                            fps: storyboard.fps,
+                          });
+                          setAspectRatio(ar);
+                          setStoryboard({
+                            ...storyboard,
+                            aspectRatio: ar,
+                            width: dims.width,
+                            height: dims.height,
+                            fps: dims.fps,
+                          });
+                        }}
+                      >
+                        {ar === '9:16' ? '9:16 Vertical' : '16:9 Widescreen'}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="ms-style-swatches ms-style-swatches--lg">
+                    {storyboard.productionBible.palette.slice(0, 6).map(hex => (
+                      <span key={hex} style={{ backgroundColor: hex }} title={hex} />
+                    ))}
+                  </div>
                 </div>
               </div>
 
               <div className="ms-storyboard-bible">
                 <span><strong>Lighting:</strong> {storyboard.productionBible.lighting}</span>
                 <span><strong>Camera:</strong> {storyboard.productionBible.cameraMotif}</span>
+                {storyboard.creativeVision?.retentionArc && (
+                  <span><strong>Arc:</strong> {storyboard.creativeVision.retentionArc}</span>
+                )}
                 {storyboard.productionBible.characters.length > 0 && (
                   <span>
                     <strong>Recurring cast:</strong>{' '}
                     {storyboard.productionBible.characters.map(c => c.name).join(', ')}
+                  </span>
+                )}
+                {storyboardQaPreview && (
+                  <span>
+                    <strong>Visual QA:</strong> {storyboardQaPreview.summary}
                   </span>
                 )}
               </div>
@@ -779,6 +854,14 @@ export default function MotionAiModal({
                           onChange={e => updateStoryboardScene(idx, { visualDirection: e.target.value })}
                         />
                       </div>
+                    </div>
+                    <div className="ms-ai-chip-row" style={{ marginTop: 6 }}>
+                      <span className="ms-ai-muted">Visual beats:</span>
+                      {ensureSceneBeats(scene, idx, storyboard.pacingProfile || 'auto').map((b, bi) => (
+                        <span key={b.id} className="ms-ai-chip" style={{ cursor: 'default' }}>
+                          B{bi + 1} · {(b.startOffsetMs / 1000).toFixed(1)}s · {b.shotType} ({b.cameraAction})
+                        </span>
+                      ))}
                     </div>
                   </div>
                 ))}

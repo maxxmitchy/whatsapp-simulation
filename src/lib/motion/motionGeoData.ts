@@ -16,10 +16,29 @@ export interface GeoViewportBounds {
   maxLat: number;
 }
 
-export const REGION_BOUNDS: Record<'taiwan-strait' | 'pacific-corridor' | 'world', GeoViewportBounds> = {
+export type GeoRegionKey =
+  | 'taiwan-strait'
+  | 'pacific-corridor'
+  | 'north-america-pnw'
+  | 'world'
+  | 'africa'
+  | 'west-africa'
+  | 'europe'
+  | 'americas'
+  | 'middle-east'
+  | 'south-asia';
+
+export const REGION_BOUNDS: Record<GeoRegionKey, GeoViewportBounds> = {
   'taiwan-strait': { minLon: 112.5, maxLon: 127.5, minLat: 19.8, maxLat: 28.8 },
   'pacific-corridor': { minLon: 100, maxLon: 158, minLat: 5, maxLat: 50 },
+  'north-america-pnw': { minLon: -127, maxLon: -110, minLat: 41, maxLat: 52 },
   world: { minLon: -170, maxLon: 175, minLat: -58, maxLat: 74 },
+  africa: { minLon: -22, maxLon: 54, minLat: -38, maxLat: 39 },
+  'west-africa': { minLon: -18, maxLon: 18, minLat: 1, maxLat: 22 },
+  europe: { minLon: -13, maxLon: 44, minLat: 34, maxLat: 68 },
+  americas: { minLon: -135, maxLon: -32, minLat: -56, maxLat: 62 },
+  'middle-east': { minLon: 24, maxLon: 66, minLat: 10, maxLat: 43 },
+  'south-asia': { minLon: 60, maxLon: 102, minLat: 4, maxLat: 38 },
 };
 
 export const GEO_POLYGONS: Record<string, GeoPolygon> = {
@@ -100,6 +119,254 @@ export const GEO_POLYGONS: Record<string, GeoPolygon> = {
         [105.0, 22.8], [108.0, 21.5], [106.8, 19.6], [108.2, 16.2], [109.3, 13.2],
         [108.4, 11.1], [105.0, 8.8], [104.4, 10.6], [106.4, 12.6], [107.0, 15.6],
         [104.2, 18.8], [102.6, 22.3], [105.0, 22.8],
+      ],
+    ],
+  },
+  // West & Pan-African countries for authentic regional storytelling
+  NG: {
+    code: 'NG',
+    name: 'Nigeria',
+    centroid: [8.0, 9.2],
+    rings: [
+      [
+        [2.7, 6.4], [4.5, 6.4], [6.2, 4.3], [8.5, 4.6], [9.4, 6.2], [11.6, 7.1],
+        [13.8, 10.6], [14.5, 13.0], [13.2, 13.8], [9.8, 13.2], [6.8, 13.8],
+        [4.1, 13.7], [3.6, 11.8], [2.8, 9.1], [2.7, 6.4],
+      ],
+    ],
+  },
+  GH: {
+    code: 'GH',
+    name: 'Ghana',
+    centroid: [-1.2, 7.8],
+    rings: [
+      [
+        [-3.2, 5.1], [-0.2, 5.6], [1.2, 6.1], [0.5, 9.8], [-0.2, 11.1],
+        [-2.8, 11.0], [-2.9, 8.2], [-3.2, 5.1],
+      ],
+    ],
+  },
+  CI: {
+    code: 'CI',
+    name: "Cote d'Ivoire",
+    centroid: [-5.6, 7.6],
+    rings: [
+      [
+        [-7.6, 4.4], [-3.2, 5.1], [-2.9, 9.6], [-5.5, 10.5], [-8.0, 10.2],
+        [-8.5, 7.2], [-7.6, 4.4],
+      ],
+    ],
+  },
+  SN: {
+    code: 'SN',
+    name: 'Senegal',
+    centroid: [-14.4, 14.5],
+    rings: [
+      [
+        [-17.4, 14.7], [-16.1, 16.5], [-13.2, 16.0], [-11.4, 14.7], [-11.5, 12.4],
+        [-16.7, 12.4], [-17.4, 14.7],
+      ],
+    ],
+  },
+  CM: {
+    code: 'CM',
+    name: 'Cameroon',
+    centroid: [12.4, 5.8],
+    rings: [
+      [
+        [8.5, 4.5], [9.8, 2.2], [15.8, 2.2], [14.8, 6.0], [15.2, 10.2],
+        [14.5, 12.9], [13.6, 10.5], [11.6, 7.1], [9.4, 6.2], [8.5, 4.5],
+      ],
+    ],
+  },
+  NE: {
+    code: 'NE',
+    name: 'Niger',
+    centroid: [9.2, 17.2],
+    rings: [
+      [
+        [0.3, 14.5], [3.6, 13.7], [7.0, 13.8], [13.2, 13.8], [15.6, 14.2],
+        [15.0, 20.5], [11.9, 23.4], [4.2, 19.2], [0.3, 14.5],
+      ],
+    ],
+  },
+  EG: {
+    code: 'EG',
+    name: 'Egypt',
+    centroid: [30.2, 26.8],
+    rings: [
+      [
+        [25.0, 31.5], [32.5, 31.3], [34.8, 29.5], [36.8, 22.0], [25.0, 22.0], [25.0, 31.5],
+      ],
+    ],
+  },
+  KE: {
+    code: 'KE',
+    name: 'Kenya',
+    centroid: [37.9, 0.5],
+    rings: [
+      [
+        [34.0, 4.4], [35.9, 4.6], [41.8, 3.9], [41.0, -1.6], [39.2, -4.6],
+        [34.1, -1.0], [34.0, 4.4],
+      ],
+    ],
+  },
+  ET: {
+    code: 'ET',
+    name: 'Ethiopia',
+    centroid: [39.6, 8.8],
+    rings: [
+      [
+        [33.2, 7.5], [36.6, 14.3], [41.8, 12.4], [47.8, 8.0], [42.0, 4.0],
+        [35.8, 4.6], [33.2, 7.5],
+      ],
+    ],
+  },
+  ZA: {
+    code: 'ZA',
+    name: 'South Africa',
+    centroid: [24.8, -29.0],
+    rings: [
+      [
+        [16.5, -28.6], [20.0, -24.8], [26.8, -22.2], [31.6, -22.4], [32.8, -26.8],
+        [28.0, -33.0], [18.4, -34.4], [16.5, -28.6],
+      ],
+    ],
+  },
+  CD: {
+    code: 'CD',
+    name: 'DR Congo',
+    centroid: [23.6, -2.8],
+    rings: [
+      [
+        [12.4, -5.8], [16.2, -1.5], [19.4, 4.5], [29.8, 4.3], [30.6, -1.5],
+        [29.5, -8.5], [27.5, -13.2], [21.8, -10.8], [16.8, -8.2], [12.4, -5.8],
+      ],
+    ],
+  },
+  // European countries
+  UK: {
+    code: 'UK',
+    name: 'United Kingdom',
+    centroid: [-2.2, 54.0],
+    rings: [
+      [
+        [-5.5, 50.1], [1.6, 51.3], [1.7, 52.8], [-1.5, 55.6], [-2.1, 57.6],
+        [-5.2, 58.6], [-5.8, 55.4], [-3.2, 53.3], [-5.2, 51.7], [-5.5, 50.1],
+      ],
+    ],
+  },
+  FR: {
+    code: 'FR',
+    name: 'France',
+    centroid: [2.4, 46.6],
+    rings: [
+      [
+        [-4.6, 48.4], [2.4, 51.0], [8.1, 48.9], [7.5, 43.8], [3.1, 42.5],
+        [-1.7, 43.4], [-2.2, 47.2], [-4.6, 48.4],
+      ],
+    ],
+  },
+  DE: {
+    code: 'DE',
+    name: 'Germany',
+    centroid: [10.4, 51.1],
+    rings: [
+      [
+        [6.1, 51.8], [8.6, 54.9], [14.2, 53.9], [14.9, 51.0], [13.5, 48.5],
+        [7.6, 47.6], [6.1, 51.8],
+      ],
+    ],
+  },
+  IT: {
+    code: 'IT',
+    name: 'Italy',
+    centroid: [12.6, 42.6],
+    rings: [
+      [
+        [7.1, 45.8], [13.8, 46.5], [14.1, 42.4], [18.4, 40.1], [15.8, 38.0],
+        [13.4, 41.2], [8.8, 44.4], [7.1, 45.8],
+      ],
+    ],
+  },
+  ES: {
+    code: 'ES',
+    name: 'Spain',
+    centroid: [-3.7, 40.2],
+    rings: [
+      [
+        [-9.2, 43.4], [-1.7, 43.4], [3.2, 42.4], [0.4, 38.6], [-5.6, 36.0],
+        [-7.4, 37.2], [-6.8, 41.8], [-9.2, 43.4],
+      ],
+    ],
+  },
+  CH: {
+    code: 'CH',
+    name: 'Switzerland',
+    centroid: [8.2, 46.8],
+    rings: [
+      [
+        [6.0, 46.2], [7.6, 47.6], [10.4, 47.0], [10.1, 46.1], [8.4, 46.0], [6.0, 46.2],
+      ],
+    ],
+  },
+  // Middle East & South Asia
+  TR: {
+    code: 'TR',
+    name: 'Turkey',
+    centroid: [35.2, 39.0],
+    rings: [
+      [
+        [26.2, 41.2], [36.0, 42.0], [44.6, 39.8], [43.5, 37.2], [35.8, 36.2],
+        [27.2, 37.0], [26.2, 41.2],
+      ],
+    ],
+  },
+  SA_ME: {
+    code: 'SA_ME',
+    name: 'Saudi Arabia',
+    centroid: [45.0, 24.0],
+    rings: [
+      [
+        [34.8, 29.2], [39.0, 32.0], [48.2, 29.0], [51.5, 24.0], [55.2, 22.5],
+        [52.0, 19.0], [43.0, 16.5], [39.0, 21.5], [34.8, 29.2],
+      ],
+    ],
+  },
+  IN: {
+    code: 'IN',
+    name: 'India',
+    centroid: [79.0, 22.0],
+    rings: [
+      [
+        [68.4, 23.8], [73.5, 32.2], [78.6, 34.8], [88.5, 27.2], [95.0, 28.0],
+        [92.8, 22.2], [86.8, 20.5], [80.2, 13.0], [77.5, 8.1], [73.2, 16.0],
+        [68.4, 23.8],
+      ],
+    ],
+  },
+  // Americas countries
+  US: {
+    code: 'US',
+    name: 'United States',
+    centroid: [-98.5, 39.5],
+    rings: [
+      [
+        [-124.6, 48.4], [-95.0, 49.0], [-83.0, 46.2], [-67.0, 45.0], [-74.0, 40.5],
+        [-80.2, 25.8], [-82.5, 29.5], [-97.2, 26.0], [-104.5, 30.2], [-117.1, 32.6],
+        [-124.2, 40.5], [-124.6, 48.4],
+      ],
+    ],
+  },
+  BR: {
+    code: 'BR',
+    name: 'Brazil',
+    centroid: [-52.0, -11.0],
+    rings: [
+      [
+        [-70.0, 2.0], [-60.0, 4.5], [-49.0, 1.0], [-35.0, -6.5], [-38.5, -14.5],
+        [-43.0, -23.0], [-53.5, -33.6], [-58.0, -22.0], [-66.0, -10.0], [-73.5, -7.0],
+        [-70.0, 2.0],
       ],
     ],
   },
@@ -187,6 +454,29 @@ export const GEO_POLYGONS: Record<string, GeoPolygon> = {
   },
 };
 
+export function resolveMapBounds(
+  region: GeoRegionKey,
+  centerLon?: number,
+  centerLat?: number,
+  zoom?: number,
+): GeoViewportBounds {
+  const base = REGION_BOUNDS[region] ?? REGION_BOUNDS.world;
+  if (centerLon === undefined && centerLat === undefined && (!zoom || zoom <= 1.02)) {
+    return base;
+  }
+  const z = Math.max(0.6, Math.min(5, zoom ?? 1));
+  const halfLon = ((base.maxLon - base.minLon) * 0.5) / z;
+  const halfLat = ((base.maxLat - base.minLat) * 0.5) / z;
+  const cx = centerLon ?? (base.minLon + base.maxLon) * 0.5;
+  const cy = centerLat ?? (base.minLat + base.maxLat) * 0.5;
+  return {
+    minLon: cx - halfLon,
+    maxLon: cx + halfLon,
+    minLat: cy - halfLat,
+    maxLat: cy + halfLat,
+  };
+}
+
 export function projectLonLatToBox(
   lon: number,
   lat: number,
@@ -215,12 +505,26 @@ export function lonLatToSphereCoords(
   return [x, y, z];
 }
 
-export function getRegionPolygons(region: 'taiwan-strait' | 'pacific-corridor' | 'world'): GeoPolygon[] {
-  if (region === 'taiwan-strait') {
-    return [GEO_POLYGONS.CN, GEO_POLYGONS.TW, GEO_POLYGONS.PH];
+export function getRegionPolygons(region: GeoRegionKey): GeoPolygon[] {
+  switch (region) {
+    case 'taiwan-strait':
+      return [GEO_POLYGONS.CN, GEO_POLYGONS.TW, GEO_POLYGONS.PH];
+    case 'pacific-corridor':
+      return [GEO_POLYGONS.CN, GEO_POLYGONS.TW, GEO_POLYGONS.JP, GEO_POLYGONS.KR, GEO_POLYGONS.PH, GEO_POLYGONS.VN];
+    case 'west-africa':
+      return [GEO_POLYGONS.AF, GEO_POLYGONS.SN, GEO_POLYGONS.CI, GEO_POLYGONS.GH, GEO_POLYGONS.NE, GEO_POLYGONS.NG, GEO_POLYGONS.CM];
+    case 'africa':
+      return [GEO_POLYGONS.AF, GEO_POLYGONS.EG, GEO_POLYGONS.NG, GEO_POLYGONS.GH, GEO_POLYGONS.ET, GEO_POLYGONS.KE, GEO_POLYGONS.CD, GEO_POLYGONS.ZA, GEO_POLYGONS.CM];
+    case 'europe':
+      return [GEO_POLYGONS.EU, GEO_POLYGONS.UK, GEO_POLYGONS.FR, GEO_POLYGONS.DE, GEO_POLYGONS.ES, GEO_POLYGONS.IT, GEO_POLYGONS.CH];
+    case 'americas':
+      return [GEO_POLYGONS.NA, GEO_POLYGONS.SA, GEO_POLYGONS.US, GEO_POLYGONS.BR];
+    case 'middle-east':
+      return [GEO_POLYGONS.AS, GEO_POLYGONS.AF, GEO_POLYGONS.TR, GEO_POLYGONS.EG, GEO_POLYGONS.SA_ME];
+    case 'south-asia':
+      return [GEO_POLYGONS.AS, GEO_POLYGONS.IN, GEO_POLYGONS.CN];
+    case 'world':
+    default:
+      return [GEO_POLYGONS.NA, GEO_POLYGONS.SA, GEO_POLYGONS.EU, GEO_POLYGONS.AF, GEO_POLYGONS.AS, GEO_POLYGONS.AU, GEO_POLYGONS.JP, GEO_POLYGONS.TW];
   }
-  if (region === 'pacific-corridor') {
-    return [GEO_POLYGONS.CN, GEO_POLYGONS.TW, GEO_POLYGONS.JP, GEO_POLYGONS.KR, GEO_POLYGONS.PH, GEO_POLYGONS.VN];
-  }
-  return [GEO_POLYGONS.NA, GEO_POLYGONS.SA, GEO_POLYGONS.EU, GEO_POLYGONS.AF, GEO_POLYGONS.AS, GEO_POLYGONS.AU, GEO_POLYGONS.JP, GEO_POLYGONS.TW];
 }

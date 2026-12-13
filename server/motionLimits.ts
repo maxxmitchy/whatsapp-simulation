@@ -145,7 +145,9 @@ export function detectFeaturesRequiringChromium(project: MotionProject): string[
         layer.kind === 'cutaway' ||
         layer.kind === 'gauge' ||
         layer.kind === 'caliper' ||
-        layer.kind === 'light-cone'
+        layer.kind === 'light-cone' ||
+        layer.kind === 'environment' ||
+        layer.kind === 'timeline-ribbon'
       ) {
         reasons.add(`Native visual primitive "${layer.name}" (${layer.kind}) requires Chromium renderer`);
       }

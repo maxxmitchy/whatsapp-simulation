@@ -2,14 +2,16 @@ import { drawIllustrationPreset } from './motionCutoutLibrary';
 import {
   drawCaliperCallout,
   drawCutawayVisualisation,
+  drawEnvironmentLayer,
   drawGaugeVisualisation,
   drawLightCone,
   drawParametricCharacter,
   drawSceneTextureOverlay,
+  drawTimelineRibbon,
   sanitizeSvgMarkup,
 } from './motionNativePrimitives';
 import { lookupMotionMediaFromCache } from './motionAssets';
-import { GEO_POLYGONS, getRegionPolygons, projectLonLatToBox, REGION_BOUNDS } from './motionGeoData';
+import { GEO_POLYGONS, getRegionPolygons, projectLonLatToBox, resolveMapBounds } from './motionGeoData';
 import {
   evaluateMotionProjectAtTime,
   type EvaluatedLayer,
@@ -291,7 +293,7 @@ function draw2DMapLayer(
 ): void {
   const cfg = evalLayer.layer.mapConfig;
   if (!cfg) return;
-  const bounds = REGION_BOUNDS[cfg.region];
+  const bounds = resolveMapBounds(cfg.region, cfg.centerLon, cfg.centerLat, cfg.zoom);
   const isDark = cfg.style === 'dark-radar' || cfg.style === 'satellite-relief' || cfg.style === 'globe-3d';
 
   // Ocean backdrop
@@ -448,14 +450,15 @@ function draw2DMapLayer(
     ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    // Floating editorial label badge
+    // Floating editorial label badge (clamped safely inside viewport bounds)
     ctx.save();
     ctx.font = '700 13px "Plus Jakarta Sans", system-ui, sans-serif';
     const textW = ctx.measureText(pin.label).width;
-    const boxW = textW + 20;
+    const boxW = Math.min(w * 0.42, textW + 22);
     const boxH = pin.sublabel ? 36 : 26;
-    const bx = pt.x + 14;
-    const by = pt.y - boxH / 2;
+    const rawBx = pt.x + 14 + boxW > w - 12 ? pt.x - 14 - boxW : pt.x + 14;
+    const bx = Math.max(10, Math.min(w - boxW - 10, rawBx));
+    const by = Math.max(10, Math.min(h - boxH - 10, pt.y - boxH / 2));
     ctx.fillStyle = pin.badgeStyle === 'light' ? 'rgba(255,255,255,0.95)' : pin.badgeStyle === 'accent' ? pin.color : 'rgba(15, 23, 42, 0.9)';
     ctx.beginPath();
     ctx.roundRect(bx, by, boxW, boxH, 5);
@@ -742,7 +745,7 @@ function drawLayerContent(
           ctx.shadowOffsetY = 3;
           ctx.fillRect(-tileSize * 0.45, -tileSize * 0.56, tileSize * 0.9, tileSize * 1.12);
           ctx.shadowColor = 'transparent';
-          ctx.fillStyle = isDarkTile ? '#faf6ed' : evalLayer.color;
+          ctx.fillStyle = isDarkTile ? '#faf6ed' : '#18181b';
           ctx.font = `900 ${Math.round(tileSize * 0.78)}px ${cfg.fontFamily}`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
@@ -766,20 +769,21 @@ function drawLayerContent(
 
         lines.forEach((line, lineIdx) => {
           const words = line.trim().split(/\s+/).filter(Boolean);
-          const spaceW = ctx.measureText(' ').width;
-          const totalLineW = words.reduce((acc, word, wi) => acc + ctx.measureText(word).width + (wi > 0 ? spaceW : 0), 0);
+          const baseSpaceW = ctx.measureText(' ').width;
+          const wordGap = cfg.revealMode === 'selection-box' ? baseSpaceW + 7 : baseSpaceW;
+          const totalLineW = words.reduce((acc, word, wi) => acc + ctx.measureText(word).width + (wi > 0 ? wordGap : 0), 0);
           let cursorX = cfg.align === 'left' ? 18 : cfg.align === 'right' ? w - 18 - totalLineW : (w - totalLineW) / 2;
           const ly = startY + lineIdx * linePx;
 
           words.forEach((word, wi) => {
-            if (wi > 0) cursorX += spaceW;
+            if (wi > 0) cursorX += wordGap;
             const ww = ctx.measureText(word).width;
             const isActive = globalWordIdx === activeIdx;
             if (isActive && cfg.revealMode === 'selection-box') {
               ctx.save();
               ctx.fillStyle = cfg.activeBoxColor || '#2563eb';
               ctx.beginPath();
-              ctx.roundRect(cursorX - 6, ly - cfg.fontSize * 0.58, ww + 12, cfg.fontSize * 1.16, 6);
+              ctx.roundRect(cursorX - 4, ly - cfg.fontSize * 0.56, ww + 8, cfg.fontSize * 1.12, 6);
               ctx.fill();
               ctx.strokeStyle = '#93c5fd';
               ctx.lineWidth = 1.5;
@@ -907,20 +911,30 @@ function drawLayerContent(
         ctx.fill();
         if (layer.borderWidth > 0) ctx.stroke();
       } else if (st === 'lower-third') {
+        const bgStr = String(layer.backgroundColor !== 'transparent' ? layer.backgroundColor : evalLayer.color || '').toLowerCase();
+        const isLightCard =
+          bgStr.startsWith('#f') ||
+          bgStr.startsWith('#e') ||
+          bgStr.startsWith('#d') ||
+          bgStr.includes('248, 250') ||
+          bgStr.includes('255, 255') ||
+          bgStr.includes('243, 239');
         ctx.beginPath();
         ctx.roundRect(0, 0, w, h, layer.borderRadius || 8);
         ctx.fill();
+        if (layer.borderWidth > 0) ctx.stroke();
         ctx.fillStyle = cfg?.accentColor || '#ef4444';
         ctx.fillRect(0, 0, 8, h);
-        ctx.fillStyle = '#f8fafc';
-        ctx.font = '800 22px "Plus Jakarta Sans", system-ui, sans-serif';
+        const textMaxW = Math.max(60, w - 36);
+        ctx.fillStyle = isLightCard ? '#0f172a' : '#f8fafc';
+        ctx.font = '800 20px "Plus Jakarta Sans", system-ui, sans-serif';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(cfg?.label || layer.name, 22, h * 0.38);
+        ctx.fillText((cfg?.label || layer.name).slice(0, 34), 22, h * 0.36, textMaxW);
         if (cfg?.sublabel) {
-          ctx.fillStyle = '#cbd5e1';
+          ctx.fillStyle = isLightCard ? '#334155' : '#cbd5e1';
           ctx.font = '600 13px "IBM Plex Mono", monospace';
-          ctx.fillText(cfg.sublabel, 22, h * 0.72);
+          ctx.fillText(cfg.sublabel.slice(0, 56), 22, h * 0.72, textMaxW);
         }
       } else if (st === 'callout-box') {
         ctx.beginPath();
@@ -1353,6 +1367,20 @@ function drawLayerContent(
     case 'light-cone': {
       if (layer.lightConeConfig) {
         drawLightCone(ctx, layer.lightConeConfig, w, h, evalLayer.localTimeMs);
+      }
+      break;
+    }
+
+    case 'environment': {
+      if (layer.environmentConfig) {
+        drawEnvironmentLayer(ctx, layer.environmentConfig, w, h, evalLayer.localTimeMs);
+      }
+      break;
+    }
+
+    case 'timeline-ribbon': {
+      if (layer.timelineConfig) {
+        drawTimelineRibbon(ctx, layer.timelineConfig, w, h, evalLayer.revealProgress, evalLayer.localTimeMs);
       }
       break;
     }

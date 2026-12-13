@@ -4,8 +4,12 @@ import type {
   MotionCharacterExpression,
   MotionCharacterPose,
   MotionCharacterStyle,
+  MotionEnvironmentPreset,
   MotionFps,
+  MotionIllustrationPreset,
+  MotionMapRegion,
   MotionProject,
+  MotionThreePrimitive,
   MotionTransitionType,
 } from './motionTypes';
 
@@ -19,6 +23,18 @@ export type MotionSceneArchetype =
   | 'map-corridor'
   | 'cinematic-finale';
 
+export const MotionPacingProfileSchema = z.enum([
+  'auto',
+  'fast-explainer',
+  'cinematic-documentary',
+  'historical-reconstruction',
+  'investigative',
+  'educational-visual',
+  'dramatic-political',
+]);
+
+export type MotionPacingProfile = z.infer<typeof MotionPacingProfileSchema>;
+
 export const MotionAiBriefSchema = z.object({
   prompt: z.string().trim().min(10).max(4000),
   primaryStyleId: z.string().max(80).default('technical-3d-cutaway'),
@@ -26,6 +42,7 @@ export const MotionAiBriefSchema = z.object({
   blendWeight: z.number().min(0).max(0.5).optional(),
   customStylePrompt: z.string().max(1000).optional(),
   styleIntensity: z.number().min(0.5).max(1.5).optional(),
+  pacingProfile: MotionPacingProfileSchema.optional(),
   durationSec: z.number().int().min(15).max(180).default(60),
   aspectRatio: z.enum(['9:16', '16:9', '1:1', '4:5', '21:9']).default('9:16'),
   fps: z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(60)]).default(30),
@@ -50,6 +67,91 @@ export const MotionAiCharacterSheetSchema = z.object({
   accentColor: z.string().max(32).optional(),
   prop: z.enum(['none', 'clipboard', 'flashlight', 'phone', 'magnifier', 'parcel', 'stethoscope']).optional(),
 });
+
+export const MotionAiVisualBeatSchema = z.object({
+  id: z.string().min(1).max(40),
+  startOffsetMs: z.number().int().min(0).max(60_000),
+  durationMs: z.number().int().min(800).max(18_000),
+  purpose: z.enum(['establish', 'escalate', 'reveal', 'action', 'detail', 'contrast', 'payoff', 'transition']),
+  shotType: z.enum(['wide', 'medium', 'close-up', 'insert', 'overhead', 'split']).default('medium'),
+  cameraAction: z
+    .enum(['push-in', 'pull-out', 'pan-left', 'pan-right', 'reframe-up', 'reframe-down', 'punch-in', 'settle'])
+    .default('push-in'),
+  visualEvent: z.string().min(2).max(260),
+  subjectFocus: z.string().max(120).optional(),
+  onScreenText: z.string().max(72).optional(),
+  captionChunk: z.string().max(110).optional(),
+  characterPose: z.enum(['idle', 'walk', 'point', 'present', 'inspect', 'alert']).optional(),
+  characterExpression: z.enum(['neutral', 'curious', 'happy', 'concerned', 'surprised']).optional(),
+  sfxCue: z
+    .enum(['whoosh', 'stamp-thud', 'typewriter', 'radar-ping', 'paper-flip', 'bass-hit', 'chime', 'ambient-swell'])
+    .optional(),
+  holdJustification: z.string().max(180).optional(),
+});
+
+export type MotionAiVisualBeat = z.infer<typeof MotionAiVisualBeatSchema>;
+
+const MotionEnvironmentPresetEnum = z.enum([
+  'archival-desk',
+  'city-skyline',
+  'coastal-horizon',
+  'clinical-lab',
+  'chamber-hall',
+  'industrial-grid',
+  'mountain-valley',
+  'night-storm',
+  'studio-cyclorama',
+  'historical-town',
+  'microscopic-field',
+  'orbital-space',
+]);
+
+const MotionIllustrationPresetEnum = z.enum([
+  'jet-727',
+  'control-tower',
+  'briefcase',
+  'cash-stack',
+  'parachute',
+  'storm-cloud',
+  'wafer-chip',
+  'cargo-ship',
+  'radar-beacon',
+  'pushpin',
+  'masking-tape',
+  'newspaper-clip',
+  'document-dossier',
+  'medical-capsule',
+  'microscope',
+  'parliament-dome',
+  'radio-tower',
+  'archive-photo',
+  'vessel-silhouette',
+  'satellite-orbit',
+  'gavel-scales',
+  'neural-network',
+]);
+
+const MotionMapRegionEnum = z.enum([
+  'pacific-corridor',
+  'north-america-pnw',
+  'world',
+  'africa',
+  'west-africa',
+  'europe',
+  'americas',
+  'middle-east',
+  'south-asia',
+]);
+
+const MotionThreePrimitiveEnum = z.enum([
+  'silicon-wafer',
+  'data-towers',
+  'product-phone',
+  'medical-molecule',
+  'orbital-satellite',
+  'architectural-monument',
+  'industrial-turbine',
+]);
 
 export const MotionAiScenePlanSchema = z.object({
   id: z.string().min(1).max(40),
@@ -111,9 +213,59 @@ export const MotionAiScenePlanSchema = z.object({
   stampText: z.string().max(36).optional(),
   useLightCone: z.enum(['none', 'flashlight', 'vertical-shaft', 'radial-glow']).optional(),
   customSvgMarkup: z.string().max(60_000).optional(),
+
+  // Cinematic & Beat-Driven Direction Extensions (strictly optional / backward compatible)
+  beats: z.array(MotionAiVisualBeatSchema).max(8).optional(),
+  environmentPreset: MotionEnvironmentPresetEnum.optional(),
+  timeOfDay: z.enum(['day', 'dusk', 'night', 'archival', 'clinical']).optional(),
+  illustrationPreset: MotionIllustrationPresetEnum.optional(),
+  use3DVisual: z.union([MotionThreePrimitiveEnum, z.literal('globe-3d'), z.literal('none')]).optional(),
+  mapRegion: MotionMapRegionEnum.optional(),
+  mapHighlights: z.array(z.object({
+    code: z.string().max(8),
+    label: z.string().max(32),
+    fill: z.string().max(32).optional(),
+  })).max(6).optional(),
+  mapRoutes: z.array(z.object({
+    fromLon: z.number().min(-180).max(180),
+    fromLat: z.number().min(-90).max(90),
+    toLon: z.number().min(-180).max(180),
+    toLat: z.number().min(-90).max(90),
+    label: z.string().max(40).optional(),
+    color: z.string().max(32).optional(),
+  })).max(4).optional(),
+  mapPins: z.array(z.object({
+    lon: z.number().min(-180).max(180),
+    lat: z.number().min(-90).max(90),
+    label: z.string().max(36),
+    sublabel: z.string().max(40).optional(),
+  })).max(6).optional(),
+  timelineEvents: z.array(z.object({
+    date: z.string().max(24),
+    label: z.string().max(48),
+    highlight: z.boolean().optional(),
+  })).max(6).optional(),
+  evidenceCards: z.array(z.object({
+    title: z.string().max(40),
+    subtitle: z.string().max(72),
+    illustrationPreset: MotionIllustrationPresetEnum.optional(),
+  })).max(3).optional(),
+  titlePlacement: z.enum(['editorial-top', 'lower-third-accent', 'integrated-left', 'kinetic-center', 'minimal-whisper']).optional(),
 });
 
 export type MotionAiScenePlan = z.infer<typeof MotionAiScenePlanSchema>;
+
+export const MotionAiCreativeVisionSchema = z.object({
+  narrativeConcept: z.string().max(320),
+  targetAudience: z.string().max(160).optional(),
+  visualApproach: z.string().max(320),
+  pacingProfile: MotionPacingProfileSchema.default('auto'),
+  retentionArc: z.string().max(280).optional(),
+  typographyDirection: z.string().max(200).optional(),
+  soundscapeDirection: z.string().max(220).optional(),
+});
+
+export type MotionAiCreativeVision = z.infer<typeof MotionAiCreativeVisionSchema>;
 
 export const MotionAiStoryboardSchema = z.object({
   title: z.string().min(2).max(110),
@@ -124,6 +276,7 @@ export const MotionAiStoryboardSchema = z.object({
   secondaryStyleId: z.string().max(80).optional(),
   blendWeight: z.number().min(0).max(0.5).optional(),
   customStylePrompt: z.string().max(1000).optional(),
+  pacingProfile: MotionPacingProfileSchema.optional(),
   aspectRatio: z.enum(['9:16', '16:9', '1:1', '4:5', '21:9']),
   width: z.number().int().min(320).max(3840),
   height: z.number().int().min(320).max(3840),
@@ -131,6 +284,7 @@ export const MotionAiStoryboardSchema = z.object({
   language: z.string().max(40),
   sourceStoryId: z.string().max(80).optional(),
   sourceAccuracyNote: z.string().max(1000).optional(),
+  creativeVision: MotionAiCreativeVisionSchema.optional(),
   productionBible: z.object({
     palette: z.array(z.string().max(32)).min(2).max(8),
     lighting: z.string().max(240),
@@ -243,5 +397,9 @@ export type {
   MotionCharacterExpression,
   MotionCharacterPose,
   MotionCharacterStyle,
+  MotionEnvironmentPreset,
+  MotionIllustrationPreset,
+  MotionMapRegion,
+  MotionThreePrimitive,
   MotionTransitionType,
 };

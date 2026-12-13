@@ -36,20 +36,21 @@ export function getMotionAiCapabilities(): MotionAiCapabilities {
     planningModel: model,
     externalVideoApiUsed: false,
     nativeEngineCapabilities: [
-      'multi-plane-parallax',
-      'parametric-2d-character-rigs',
-      'sanitized-procedural-svg',
-      'cutaway-cross-sections',
-      'telemetry-gauges-and-calipers',
-      'volumetric-light-cones',
-      'kinetic-karaoke-and-selection-box-captions',
-      'threejs-3d-maps-and-pbr-objects',
-      'cinematic-transitions-and-textures',
+      'multi-plane-parallax-environments',
+      'beat-driven-shot-choreography',
+      'parametric-2d-character-action-rigs',
+      'sanitized-layered-procedural-svg',
+      'cutaway-cross-sections-and-calipers',
+      'evidence-boards-and-timeline-ribbons',
+      'regional-vector-and-3d-globe-maps',
+      'threejs-pbr-3d-objects',
+      'volumetric-light-cones-and-sound-cues',
+      'dual-format-9x16-and-16x9-cinematography',
     ],
     styleCount: MOTION_STYLE_LIBRARY.length,
     curatedStoryCount: 20,
     note: available
-      ? `Gemini creative director active (${model}). Videos are produced 100% natively inside Motion Studio with zero external video-generation APIs.`
+      ? `Gemini creative director active (${model}). Videos are directed with shot-level visual beats and rendered 100% natively inside Motion Studio with zero external video-generation APIs.`
       : 'Configure GEMINI_API_KEY on the server to enable live Gemini storyboarding and revisions. All 20 curated templates work offline at $0.',
   };
 }
@@ -67,6 +68,7 @@ function hashBrief(brief: MotionAiBrief): string {
         secondaryStyleId: brief.secondaryStyleId,
         blendWeight: brief.blendWeight,
         customStylePrompt: brief.customStylePrompt,
+        pacingProfile: brief.pacingProfile,
         durationSec: brief.durationSec,
         aspectRatio: brief.aspectRatio,
         fps: brief.fps,
@@ -82,11 +84,17 @@ function hashBrief(brief: MotionAiBrief): string {
 
 function buildStoryboardSystemInstruction(): string {
   return [
-    'You are the Creative Director for Motion Studio, a native 2D/2.5D/3D vector & motion-graphics production engine.',
-    'You do NOT call external video generators. Instead, you direct Motion Studio native scenes, characters, cutaways, charts, maps, calipers, gauges, volumetric lighting, kinetic captions, and procedural SVG diagrams.',
-    'Design visually varied, cinematic, non-slideshow storyboards where EVERY scene advances the story and varies its composition archetype across:',
-    'hero-hook, character-explainer, cutaway-cross-section, comparison-split, process-flow, data-telemetry, map-corridor, cinematic-finale.',
-    'Never repeat the exact same archetype on consecutive scenes. Use crisp mobile-safe captions (max 14-20 words per scene captionText) paired with richer narration.',
+    'You are the Executive Creative Director, Showrunner, and Cinematographer for Motion Studio — a native 2D/2.5D/3D cinema & motion-graphics production engine.',
+    'You do NOT call external video generators. Instead, you direct Motion Studio native worlds: multi-plane environments, regional 2D/3D maps, 3D PBR objects, animated technical cutaways, pinned evidence boards with red yarn, chronological timeline ribbons, expressive characters whose pose/expression evolve mid-scene, dramatic stamps, gauges, calipers, volumetric lighting, sound cues, and layered SVG artwork.',
+    '',
+    'CINEMA-FIRST PHILOSOPHY (STRICT — NEVER MAKE A SLIDESHOW):',
+    '1. Reject presentation decks: NEVER generate a sequence of static centered text cards or bullet-point slides.',
+    '2. Beat-Driven Visual Progression: Every scene MUST be choreographed into 3 to 5 timed visual `beats` (each ~1.8s–4.0s). Something visually meaningful MUST change on every beat — camera push-in/reframe, new subject/prop entering, diagram advancing, character changing pose/expression, map route tracing, evidence pinning, or close-up detail reveal. Never leave a frame visually stagnant for >4.5 seconds unless you include an explicit `holdJustification` for dramatic weight.',
+    '3. Three-Level Pacing & Retention Arc: Design an unforgettable Opening Hook (first 3 seconds), escalating curiosity/conflict through the middle scenes, a clear visual payoff, and a memorable closing takeaway. Match cadence to `pacingProfile` (fast-explainer = snappy 1.5–2.5s visual shifts; cinematic-documentary / historical-reconstruction = deliberate camera drifts with layered reveals every 2.5–4.0s; investigative = dossier/evidence/map escalations).',
+    '4. Authentic Geography & Domain Visuals: Whenever a story involves a real region, country, trade route, migration, or event, specify `mapRegion` (africa, west-africa, europe, americas, middle-east, south-asia, pacific-corridor, north-america-pnw, world) with accurate `mapHighlights`, `mapPins`, and `mapRoutes` (real lon/lat). Use `use3DVisual` (globe-3d, medical-molecule, orbital-satellite, architectural-monument, industrial-turbine, silicon-wafer, data-towers, product-phone) when 3D structure clarifies the story.',
+    '5. Compositional Variety & Restrained Text: Never repeat the same archetype or `titlePlacement` on consecutive scenes. Keep `title` punchy (2–6 words) and `captionText` concise (10–18 words), letting imagery carry the narrative while `narration` delivers the rich spoken script.',
+    '6. Native Format Direction: For 16:9 landscape, compose widescreen rule-of-thirds staging with wide environments, horizontal timelines, and asymmetric focal balance. For 9:16 vertical, compose bold upper-middle hero subjects with vertical depth planes and clean mobile-safe lower captions.',
+    '',
     'DOMAIN GUARDRAILS (strictly obey whenever Careflux, Wellivox, or QUIZARE are mentioned):',
     '- Careflux Consumer is the customer discovery/ordering marketplace; Wellivox is the authoritative Android pharmacy operations system for POS, dispensing, branch inventory, and batch tracking.',
     '- Clinical consultation stories MUST depict a qualified human pharmacist; NEVER depict autonomous AI diagnosis, autonomous prescribing, or unsupported medical/regulatory claims.',
@@ -107,6 +115,31 @@ function extractInlineImagePart(dataUrl?: string): { inlineData: { mimeType: str
     },
   };
 }
+
+const VALID_ENVIRONMENTS = new Set([
+  'archival-desk', 'city-skyline', 'coastal-horizon', 'clinical-lab', 'chamber-hall',
+  'industrial-grid', 'mountain-valley', 'night-storm', 'studio-cyclorama',
+  'historical-town', 'microscopic-field', 'orbital-space',
+]);
+const VALID_ILLUSTRATIONS = new Set([
+  'jet-727', 'control-tower', 'briefcase', 'cash-stack', 'parachute', 'storm-cloud',
+  'wafer-chip', 'cargo-ship', 'radar-beacon', 'pushpin', 'masking-tape', 'newspaper-clip',
+  'document-dossier', 'medical-capsule', 'microscope', 'parliament-dome', 'radio-tower',
+  'archive-photo', 'vessel-silhouette', 'satellite-orbit', 'gavel-scales', 'neural-network',
+]);
+const VALID_MAP_REGIONS = new Set([
+  'pacific-corridor', 'north-america-pnw', 'world', 'africa', 'west-africa',
+  'europe', 'americas', 'middle-east', 'south-asia',
+]);
+const VALID_3D_VISUALS = new Set([
+  'silicon-wafer', 'data-towers', 'product-phone', 'medical-molecule',
+  'orbital-satellite', 'architectural-monument', 'industrial-turbine', 'globe-3d', 'none',
+]);
+const VALID_BEAT_PURPOSES = new Set(['establish', 'escalate', 'reveal', 'action', 'detail', 'contrast', 'payoff', 'transition']);
+const VALID_SHOT_TYPES = new Set(['wide', 'medium', 'close-up', 'insert', 'overhead', 'split']);
+const VALID_CAM_ACTIONS = new Set(['push-in', 'pull-out', 'pan-left', 'pan-right', 'reframe-up', 'reframe-down', 'punch-in', 'settle']);
+const VALID_SFX = new Set(['whoosh', 'stamp-thud', 'typewriter', 'radar-ping', 'paper-flip', 'bass-hit', 'chime', 'ambient-swell']);
+const VALID_TITLE_PLACEMENTS = new Set(['editorial-top', 'lower-third-accent', 'integrated-left', 'kinetic-center', 'minimal-whisper']);
 
 function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: MotionAiBrief, model: string): MotionAiStoryboard {
   const style = resolveMotionStyleSpec({
@@ -149,13 +182,76 @@ function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: MotionA
             ? 'cinematic-finale'
             : archetypes[(idx % (archetypes.length - 2)) + 1];
 
+      const sceneDurMs =
+        typeof s.durationMs === 'number' && Number.isFinite(s.durationMs)
+          ? Math.max(3500, Math.min(30_000, Math.round(s.durationMs)))
+          : defaultSceneMs;
+
+      const rawBeats = Array.isArray(s.beats) ? s.beats.slice(0, 8) : undefined;
+      const normalizedBeats = rawBeats?.length
+        ? rawBeats.map((b: unknown, bIdx: number) => {
+            const beat = (b && typeof b === 'object' ? b : {}) as Record<string, unknown>;
+            const fallbackStart = Math.round((bIdx / rawBeats.length) * sceneDurMs);
+            const fallbackDur = Math.max(1200, Math.round(sceneDurMs / rawBeats.length));
+            return {
+              id: typeof beat.id === 'string' && beat.id.trim() ? beat.id.trim().slice(0, 36) : `s${idx + 1}-b${bIdx + 1}`,
+              startOffsetMs:
+                typeof beat.startOffsetMs === 'number' && Number.isFinite(beat.startOffsetMs)
+                  ? Math.max(0, Math.min(sceneDurMs - 600, Math.round(beat.startOffsetMs)))
+                  : fallbackStart,
+              durationMs:
+                typeof beat.durationMs === 'number' && Number.isFinite(beat.durationMs)
+                  ? Math.max(800, Math.min(18_000, Math.round(beat.durationMs)))
+                  : fallbackDur,
+              purpose:
+                typeof beat.purpose === 'string' && VALID_BEAT_PURPOSES.has(beat.purpose)
+                  ? (beat.purpose as NonNullable<MotionAiScenePlan['beats']>[number]['purpose'])
+                  : bIdx === 0
+                    ? 'establish'
+                    : bIdx === rawBeats.length - 1
+                      ? 'payoff'
+                      : 'reveal',
+              shotType:
+                typeof beat.shotType === 'string' && VALID_SHOT_TYPES.has(beat.shotType)
+                  ? (beat.shotType as NonNullable<MotionAiScenePlan['beats']>[number]['shotType'])
+                  : bIdx === 0
+                    ? 'wide'
+                    : 'medium',
+              cameraAction:
+                typeof beat.cameraAction === 'string' && VALID_CAM_ACTIONS.has(beat.cameraAction)
+                  ? (beat.cameraAction as NonNullable<MotionAiScenePlan['beats']>[number]['cameraAction'])
+                  : bIdx % 2 === 0
+                    ? 'push-in'
+                    : 'pan-right',
+              visualEvent:
+                typeof beat.visualEvent === 'string' && beat.visualEvent.trim().length >= 2
+                  ? beat.visualEvent.trim().slice(0, 250)
+                  : `Visual progression beat ${bIdx + 1}`,
+              subjectFocus: typeof beat.subjectFocus === 'string' ? beat.subjectFocus.trim().slice(0, 110) : undefined,
+              onScreenText: typeof beat.onScreenText === 'string' ? beat.onScreenText.trim().slice(0, 68) : undefined,
+              captionChunk: typeof beat.captionChunk === 'string' ? beat.captionChunk.trim().slice(0, 106) : undefined,
+              characterPose:
+                typeof beat.characterPose === 'string' && ['idle', 'walk', 'point', 'present', 'inspect', 'alert'].includes(beat.characterPose)
+                  ? (beat.characterPose as MotionAiScenePlan['characterPose'])
+                  : undefined,
+              characterExpression:
+                typeof beat.characterExpression === 'string' && ['neutral', 'curious', 'happy', 'concerned', 'surprised'].includes(beat.characterExpression)
+                  ? (beat.characterExpression as MotionAiScenePlan['characterExpression'])
+                  : undefined,
+              sfxCue:
+                typeof beat.sfxCue === 'string' && VALID_SFX.has(beat.sfxCue)
+                  ? (beat.sfxCue as NonNullable<MotionAiScenePlan['beats']>[number]['sfxCue'])
+                  : undefined,
+              holdJustification: typeof beat.holdJustification === 'string' ? beat.holdJustification.trim().slice(0, 170) : undefined,
+            };
+          })
+        : undefined;
+
       return {
         id: typeof s.id === 'string' && s.id.trim() ? s.id.trim().slice(0, 36) : `beat-${idx + 1}`,
         title: typeof s.title === 'string' && s.title.trim() ? s.title.trim().slice(0, 88) : `Scene ${idx + 1}`,
-        kicker: typeof s.kicker === 'string' ? s.kicker.trim().slice(0, 56) : `BEAT ${String(idx + 1).padStart(2, '0')}`,
-        durationMs: typeof s.durationMs === 'number' && Number.isFinite(s.durationMs)
-          ? Math.max(3500, Math.min(30_000, Math.round(s.durationMs)))
-          : defaultSceneMs,
+        kicker: typeof s.kicker === 'string' ? s.kicker.trim().slice(0, 56) : `ACT ${String(idx + 1).padStart(2, '0')}`,
+        durationMs: sceneDurMs,
         archetype: validArchetype,
         narration: typeof s.narration === 'string' && s.narration.trim().length >= 4
           ? s.narration.trim().slice(0, 1150)
@@ -212,6 +308,42 @@ function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: MotionA
             ? (s.useLightCone as MotionAiScenePlan['useLightCone'])
             : undefined,
         customSvgMarkup: typeof s.customSvgMarkup === 'string' ? sanitizeSvgMarkup(s.customSvgMarkup) || undefined : undefined,
+        beats: normalizedBeats,
+        environmentPreset:
+          typeof s.environmentPreset === 'string' && VALID_ENVIRONMENTS.has(s.environmentPreset)
+            ? (s.environmentPreset as MotionAiScenePlan['environmentPreset'])
+            : undefined,
+        timeOfDay:
+          s.timeOfDay === 'day' ||
+          s.timeOfDay === 'dusk' ||
+          s.timeOfDay === 'night' ||
+          s.timeOfDay === 'archival' ||
+          s.timeOfDay === 'clinical'
+            ? s.timeOfDay
+            : s.timeOfDay === 'dawn'
+              ? 'dusk'
+              : undefined,
+        illustrationPreset:
+          typeof s.illustrationPreset === 'string' && VALID_ILLUSTRATIONS.has(s.illustrationPreset)
+            ? (s.illustrationPreset as MotionAiScenePlan['illustrationPreset'])
+            : undefined,
+        use3DVisual:
+          typeof s.use3DVisual === 'string' && VALID_3D_VISUALS.has(s.use3DVisual)
+            ? (s.use3DVisual as MotionAiScenePlan['use3DVisual'])
+            : undefined,
+        mapRegion:
+          typeof s.mapRegion === 'string' && VALID_MAP_REGIONS.has(s.mapRegion)
+            ? (s.mapRegion as MotionAiScenePlan['mapRegion'])
+            : undefined,
+        mapHighlights: Array.isArray(s.mapHighlights) ? (s.mapHighlights as MotionAiScenePlan['mapHighlights'])?.slice(0, 6) : undefined,
+        mapRoutes: Array.isArray(s.mapRoutes) ? (s.mapRoutes as MotionAiScenePlan['mapRoutes'])?.slice(0, 4) : undefined,
+        mapPins: Array.isArray(s.mapPins) ? (s.mapPins as MotionAiScenePlan['mapPins'])?.slice(0, 6) : undefined,
+        timelineEvents: Array.isArray(s.timelineEvents) ? (s.timelineEvents as MotionAiScenePlan['timelineEvents'])?.slice(0, 6) : undefined,
+        evidenceCards: Array.isArray(s.evidenceCards) ? (s.evidenceCards as MotionAiScenePlan['evidenceCards'])?.slice(0, 3) : undefined,
+        titlePlacement:
+          typeof s.titlePlacement === 'string' && VALID_TITLE_PLACEMENTS.has(s.titlePlacement)
+            ? (s.titlePlacement as MotionAiScenePlan['titlePlacement'])
+            : undefined,
       };
     },
   );
@@ -226,6 +358,7 @@ function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: MotionA
   }
 
   const rawBible = (raw.productionBible && typeof raw.productionBible === 'object' ? raw.productionBible : {}) as Record<string, unknown>;
+  const rawVision = (raw.creativeVision && typeof raw.creativeVision === 'object' ? raw.creativeVision : null) as Record<string, unknown> | null;
   const rawChars = Array.isArray(rawBible.characters) ? rawBible.characters : [];
   const characters = rawChars.length
     ? rawChars.slice(0, 4).map((c: unknown, i: number) => {
@@ -270,6 +403,7 @@ function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: MotionA
     secondaryStyleId: brief.secondaryStyleId,
     blendWeight: brief.blendWeight,
     customStylePrompt: brief.customStylePrompt,
+    pacingProfile: brief.pacingProfile,
     aspectRatio: brief.aspectRatio,
     width: safeExport.width,
     height: safeExport.height,
@@ -277,6 +411,22 @@ function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: MotionA
     language: brief.language,
     sourceStoryId: brief.sourceStoryId,
     sourceAccuracyNote: brief.sourceAccuracyNote,
+    creativeVision: rawVision
+      ? {
+          narrativeConcept: typeof rawVision.narrativeConcept === 'string' ? rawVision.narrativeConcept.slice(0, 310) : brief.prompt.slice(0, 200),
+          targetAudience: typeof rawVision.targetAudience === 'string' ? rawVision.targetAudience.slice(0, 150) : undefined,
+          visualApproach: typeof rawVision.visualApproach === 'string' ? rawVision.visualApproach.slice(0, 310) : `${style.name} with multi-beat visual progression`,
+          pacingProfile: brief.pacingProfile,
+          retentionArc: typeof rawVision.retentionArc === 'string' ? rawVision.retentionArc.slice(0, 270) : undefined,
+          typographyDirection: typeof rawVision.typographyDirection === 'string' ? rawVision.typographyDirection.slice(0, 190) : undefined,
+          soundscapeDirection: typeof rawVision.soundscapeDirection === 'string' ? rawVision.soundscapeDirection.slice(0, 210) : undefined,
+        }
+      : {
+          narrativeConcept: brief.prompt.slice(0, 240),
+          visualApproach: `${style.name} — multi-plane environments, beat-timed camera choreography, and authentic visual storytelling`,
+          pacingProfile: brief.pacingProfile,
+          retentionArc: 'Opening Hook → Visual Escalation → Core Mechanism/Proof → Memorable Closing Takeaway',
+        },
     productionBible: {
       palette: Array.isArray(rawBible.palette) && rawBible.palette.length >= 2
         ? (rawBible.palette as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 6)
@@ -290,7 +440,7 @@ function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: MotionA
     usageEstimate: {
       model,
       estimatedCalls: 1 + Math.min(4, Math.ceil(scenes.length / 2)),
-      estimatedTokens: 3200 + scenes.length * 650,
+      estimatedTokens: 3800 + scenes.length * 780,
       costNotice: `Uses standard Gemini reasoning tokens (${model}) only. Zero external AI video-generation API fees.`,
       exportBudgetRatio: safeExport.budgetUsageRatio,
       exportBudgetNote: safeExport.note,
@@ -301,7 +451,7 @@ function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: MotionA
 }
 
 /**
- * Step 1: Gemini Creative Director generates a structured, editable storyboard & production bible.
+ * Step 1: Gemini Creative Director generates a structured, beat-directed storyboard & production bible.
  */
 export async function generateMotionStoryboardWithGemini(
   briefInput: MotionAiBrief,
@@ -324,17 +474,23 @@ export async function generateMotionStoryboardWithGemini(
     styleIntensity: brief.styleIntensity,
   });
 
-  const sceneTarget = Math.max(5, Math.min(10, Math.round(brief.durationSec / 13)));
+  const sceneTarget = Math.max(5, Math.min(10, Math.round(brief.durationSec / 12)));
+  const isWidescreen = brief.aspectRatio === '16:9' || brief.aspectRatio === '21:9';
   const userPrompt = [
     `USER VIDEO BRIEF:\n${brief.prompt}`,
     `TARGET PRODUCTION PARAMETERS:`,
     `- Target Duration: ${brief.durationSec} seconds across ${sceneTarget} purposeful scenes`,
-    `- Aspect Ratio: ${brief.aspectRatio} | Language: ${brief.language} | Tone: ${brief.narrationTone}`,
+    `- Native Format: ${brief.aspectRatio} (${isWidescreen ? 'Widescreen cinematic rule-of-thirds staging, horizontal timelines, left/right focal asymmetry' : 'Vertical mobile-native depth planes, upper-middle hero focal subject, clean lower-safe subtitles'})`,
+    `- Pacing Profile: ${brief.pacingProfile} | Language: ${brief.language} | Tone: ${brief.narrationTone}`,
     `- Visual Style Direction: ${style.name} (${style.summary})`,
     brief.customStylePrompt ? `- Custom Style Instructions: ${brief.customStylePrompt}` : '',
     brief.referenceNotes ? `- User Reference Notes: ${brief.referenceNotes}` : '',
     brief.sourceAccuracyNote ? `- Mandatory Factual / Domain Accuracy Constraints: ${brief.sourceAccuracyNote}` : '',
-    `RETURN ONLY JSON with exact top-level keys: title, hook, logline, productionBible { palette, lighting, cameraMotif, soundDesign, characters[] }, scenes[] (each scene having id, title, kicker, durationMs, archetype, narration, captionText, visualDirection, animationDirection, cameraMove, transition, requiredAssets[], characterId?, characterPose?, characterExpression?, cutawayStrata?, fluidLevel?, metricLabel?, metricFrom?, metricTo?, metricUnit?, caliperMeasurement?, caliperLabel?, comparisonCards?, chartData?, checklistItems?, stampText?, useLightCone?).`,
+    `RETURN ONLY JSON with exact top-level keys:`,
+    `- title, hook, logline`,
+    `- creativeVision { narrativeConcept, targetAudience, visualApproach, pacingProfile, retentionArc, typographyDirection, soundscapeDirection }`,
+    `- productionBible { palette, lighting, cameraMotif, soundDesign, characters[] }`,
+    `- scenes[] where EACH scene has: id, title (2-6 punchy words), kicker, durationMs, archetype, narration, captionText (10-18 words), visualDirection, animationDirection, cameraMove, transition, environmentPreset? (archival-desk|city-skyline|coastal-horizon|clinical-lab|chamber-hall|industrial-grid|mountain-valley|night-storm|studio-cyclorama|historical-town|microscopic-field|orbital-space), timeOfDay? (day|dusk|night|dawn), illustrationPreset?, use3DVisual? (globe-3d|medical-molecule|orbital-satellite|architectural-monument|industrial-turbine|silicon-wafer|data-towers|product-phone|none), mapRegion?, mapHighlights?, mapRoutes?, mapPins?, timelineEvents?, evidenceCards?, titlePlacement? (editorial-top|lower-third-accent|integrated-left|kinetic-center|minimal-whisper), characterId?, characterPose?, characterExpression?, cutawayStrata?, fluidLevel?, metricLabel?, metricFrom?, metricTo?, metricUnit?, caliperMeasurement?, caliperLabel?, comparisonCards?, chartData?, checklistItems?, stampText?, useLightCone?, AND beats[] (3 to 5 timed visual beats per scene with id, startOffsetMs, durationMs, purpose, shotType, cameraAction, visualEvent, subjectFocus, onScreenText?, captionChunk?, characterPose?, characterExpression?, sfxCue?, holdJustification?).`,
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -379,8 +535,8 @@ export async function generateMotionStoryboardWithGemini(
 }
 
 /**
- * Step 2: Optional per-scene Gemini procedural SVG enrichment for bespoke diagrams & illustrations.
- * Runs safely with allowlist sanitization and falls back gracefully if any scene SVG fails.
+ * Step 2: Optional per-scene Gemini procedural SVG enrichment for bespoke editorial diagrams & illustrations.
+ * Aspect-aware (640x400 widescreen vs 480x520 vertical), strictly sanitized, graceful fallback.
  */
 async function generateSceneProceduralSvg(
   scene: MotionAiScenePlan,
@@ -390,17 +546,23 @@ async function generateSceneProceduralSvg(
   if (scene.customSvgMarkup) {
     return sanitizeSvgMarkup(scene.customSvgMarkup) || undefined;
   }
-  // Only craft bespoke SVGs for hero/character/process scenes where custom iconography adds major visual richness
-  if (scene.archetype === 'map-corridor' || scene.archetype === 'data-telemetry') {
+  if (
+    scene.archetype === 'map-corridor' ||
+    scene.archetype === 'data-telemetry' ||
+    (scene.use3DVisual && scene.use3DVisual !== 'none')
+  ) {
     return undefined;
   }
   const palette = storyboard.productionBible.palette.join(', ');
+  const isWide = storyboard.width > storyboard.height;
+  const viewBox = isWide ? '0 0 640 400' : '0 0 480 440';
   const prompt = [
-    `Generate a clean, bold, high-contrast minimalist SVG vector illustration (viewBox="0 0 400 320") for a Motion Studio video scene.`,
+    `Craft a layered, cinematic editorial vector illustration in SVG (viewBox="${viewBox}") for a Motion Studio documentary scene.`,
     `Scene Title: ${scene.title}`,
     `Visual Direction: ${scene.visualDirection}`,
     `Style: ${storyboard.resolvedStyleName} | Palette: ${palette}`,
-    `Rules: Use ONLY clean SVG shapes (<rect>, <circle>, <ellipse>, <path>, <polygon>, <line>, <g>, <text>, <defs>, <linearGradient>). NO <script>, NO <style>, NO external images, NO <foreignObject>. Keep SVG under 3500 characters. Return ONLY JSON: {"svg":"<svg ...>...</svg>"}.`,
+    `Design Craft: Build foreground, midground, and lighting depth using linear/radial gradients, crisp architectural or anatomical silhouettes, subtle rim highlights, and clean graphic storytelling — avoid generic clipart or big walls of text.`,
+    `Strict Security Rules: Use ONLY clean SVG elements (<rect>, <circle>, <ellipse>, <path>, <polygon>, <polyline>, <line>, <g>, <text>, <defs>, <linearGradient>, <radialGradient>, <stop>). NO <script>, NO <style>, NO external images, NO <foreignObject>. Keep SVG under 5500 characters. Return ONLY JSON: {"svg":"<svg ...>...</svg>"}.`,
   ].join('\n');
 
   const supportsThinking = options.model.startsWith('gemini-3') || options.model.startsWith('gemini-4');

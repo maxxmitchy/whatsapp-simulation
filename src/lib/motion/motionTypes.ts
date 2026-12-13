@@ -94,7 +94,9 @@ export type MotionLayerKind =
   | 'cutaway'
   | 'gauge'
   | 'caliper'
-  | 'light-cone';
+  | 'light-cone'
+  | 'environment'
+  | 'timeline-ribbon';
 
 export type MotionMaskType =
   | 'none'
@@ -136,7 +138,11 @@ export type MotionThreePrimitive =
   | 'product-box'
   | 'data-towers'
   | 'cube-cluster'
-  | 'camera-lens';
+  | 'camera-lens'
+  | 'medical-molecule'
+  | 'orbital-satellite'
+  | 'architectural-monument'
+  | 'industrial-turbine';
 
 export type MotionThreeLightingPreset =
   | 'studio'
@@ -271,6 +277,86 @@ export interface MotionLightConeConfig {
   angleDeg?: number;
   flicker?: boolean;
 }
+
+export type MotionEnvironmentPreset =
+  | 'archival-desk'
+  | 'city-skyline'
+  | 'coastal-horizon'
+  | 'clinical-lab'
+  | 'chamber-hall'
+  | 'industrial-grid'
+  | 'mountain-valley'
+  | 'night-storm'
+  | 'studio-cyclorama'
+  | 'historical-town'
+  | 'microscopic-field'
+  | 'orbital-space';
+
+export interface MotionEnvironmentConfig {
+  preset: MotionEnvironmentPreset;
+  timeOfDay?: 'day' | 'dusk' | 'night' | 'archival' | 'clinical';
+  horizonRatio?: number; // 0.3..0.85
+  skyColor?: string;
+  midColor?: string;
+  groundColor?: string;
+  accentColor?: string;
+  lightShafts?: boolean;
+  foregroundFraming?: boolean;
+  ambientMotion?: number; // 0..1
+  depthPlane?: 'full' | 'far' | 'mid' | 'fore';
+  showGrid?: boolean;
+  atmosphereDensity?: number; // 0..1
+}
+
+export interface MotionTimelineEvent {
+  date: string;
+  label: string;
+  detail?: string;
+  highlight?: boolean;
+}
+
+export interface MotionTimelineRibbonConfig {
+  orientation?: 'horizontal' | 'vertical';
+  accentColor?: string;
+  textColor?: string;
+  events: MotionTimelineEvent[];
+}
+
+export type MotionMapRegion =
+  | 'taiwan-strait'
+  | 'pacific-corridor'
+  | 'north-america-pnw'
+  | 'world'
+  | 'africa'
+  | 'west-africa'
+  | 'europe'
+  | 'americas'
+  | 'middle-east'
+  | 'south-asia';
+
+export type MotionIllustrationPreset =
+  | 'jet-727'
+  | 'control-tower'
+  | 'briefcase'
+  | 'cash-stack'
+  | 'parachute'
+  | 'storm-cloud'
+  | 'wafer-chip'
+  | 'cargo-ship'
+  | 'radar-beacon'
+  | 'pushpin'
+  | 'masking-tape'
+  | 'newspaper-clip'
+  | 'document-dossier'
+  | 'medical-capsule'
+  | 'microscope'
+  | 'parliament-dome'
+  | 'radio-tower'
+  | 'archive-photo'
+  | 'vessel-silhouette'
+  | 'satellite-orbit'
+  | 'gavel-scales'
+  | 'neural-network';
 
 export interface MotionKeyframe {
   id: string;
@@ -409,7 +495,7 @@ export interface MotionLayer {
     svgMarkup: string;
   };
   mapConfig?: {
-    region: 'taiwan-strait' | 'pacific-corridor' | 'world';
+    region: MotionMapRegion;
     style: 'editorial-flat' | 'dark-radar' | 'satellite-relief' | 'globe-3d';
     highlightCountries: Array<{ code: string; fill: string; stroke?: string; label?: string; showComparison?: string }>;
     pins: MotionMapPin[];
@@ -464,19 +550,7 @@ export interface MotionLayer {
     ringColor?: string;
   };
   illustrationConfig?: {
-    preset:
-      | 'jet-727'
-      | 'control-tower'
-      | 'briefcase'
-      | 'cash-stack'
-      | 'parachute'
-      | 'storm-cloud'
-      | 'wafer-chip'
-      | 'cargo-ship'
-      | 'radar-beacon'
-      | 'pushpin'
-      | 'masking-tape'
-      | 'newspaper-clip';
+    preset: MotionIllustrationPreset;
     cutoutBorder?: boolean;
     accentColor?: string;
     secondaryColor?: string;
@@ -496,7 +570,7 @@ export interface MotionLayer {
     title: string;
     subtitle: string;
     dateStamp?: string;
-    illustrationPreset?: 'jet-727' | 'briefcase' | 'cash-stack' | 'parachute' | 'wafer-chip' | 'control-tower';
+    illustrationPreset?: MotionIllustrationPreset;
     assetSrc?: string;
     pinColor: string;
     tapeAngle?: number;
@@ -513,6 +587,8 @@ export interface MotionLayer {
   gaugeConfig?: MotionGaugeConfig;
   caliperConfig?: MotionCaliperConfig;
   lightConeConfig?: MotionLightConeConfig;
+  environmentConfig?: MotionEnvironmentConfig;
+  timelineConfig?: MotionTimelineRibbonConfig;
 }
 
 export interface MotionCameraState {
@@ -537,6 +613,12 @@ export interface MotionSceneEffects {
   textureOverlay?: MotionTextureOverlay;
 }
 
+export interface MotionSceneSoundCue {
+  timeMs: number;
+  label: string;
+  kind: 'riser' | 'impact' | 'whoosh' | 'click' | 'stamp' | 'ambience' | 'ping';
+}
+
 export interface MotionScene {
   id: string;
   name: string;
@@ -553,6 +635,7 @@ export interface MotionScene {
   camera: MotionCameraState;
   layers: MotionLayer[];
   notes?: string;
+  soundCues?: MotionSceneSoundCue[];
 }
 
 export interface MotionAsset {
@@ -703,6 +786,7 @@ export const MotionLayerSchema = z.object({
     'text', 'image', 'video', 'shape', 'svg', 'icon', 'map-2d', 'map-3d',
     'object-3d', 'path', 'chart', 'counter', 'illustration', 'particles',
     'evidence-card', 'stamp', 'character', 'cutaway', 'gauge', 'caliper', 'light-cone',
+    'environment', 'timeline-ribbon',
   ]),
   x: z.number(),
   y: z.number(),
@@ -784,6 +868,11 @@ export const MotionSceneSchema = z.object({
   camera: MotionCameraSchema,
   layers: z.array(MotionLayerSchema).max(80),
   notes: z.string().max(2500).optional(),
+  soundCues: z.array(z.object({
+    timeMs: z.number().min(0).max(120_000),
+    label: z.string().max(120),
+    kind: z.enum(['riser', 'impact', 'whoosh', 'click', 'stamp', 'ambience', 'ping']),
+  })).max(24).optional(),
 });
 
 export const MotionAssetSchema = z.object({
