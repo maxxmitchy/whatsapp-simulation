@@ -1,0 +1,247 @@
+import { z } from 'zod';
+import type {
+  MotionAspectRatio,
+  MotionCharacterExpression,
+  MotionCharacterPose,
+  MotionCharacterStyle,
+  MotionFps,
+  MotionProject,
+  MotionTransitionType,
+} from './motionTypes';
+
+export type MotionSceneArchetype =
+  | 'hero-hook'
+  | 'character-explainer'
+  | 'cutaway-cross-section'
+  | 'comparison-split'
+  | 'process-flow'
+  | 'data-telemetry'
+  | 'map-corridor'
+  | 'cinematic-finale';
+
+export const MotionAiBriefSchema = z.object({
+  prompt: z.string().trim().min(10).max(4000),
+  primaryStyleId: z.string().max(80).default('technical-3d-cutaway'),
+  secondaryStyleId: z.string().max(80).optional(),
+  blendWeight: z.number().min(0).max(0.5).optional(),
+  customStylePrompt: z.string().max(1000).optional(),
+  styleIntensity: z.number().min(0.5).max(1.5).optional(),
+  durationSec: z.number().int().min(15).max(180).default(60),
+  aspectRatio: z.enum(['9:16', '16:9', '1:1', '4:5', '21:9']).default('9:16'),
+  fps: z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(60)]).default(30),
+  language: z.string().trim().min(2).max(40).default('English'),
+  narrationTone: z.enum(['documentary', 'friendly', 'technical', 'dramatic', 'editorial']).default('documentary'),
+  skipStoryboardReview: z.boolean().optional(),
+  sourceStoryId: z.string().max(80).optional(),
+  sourceAccuracyNote: z.string().max(1000).optional(),
+  referenceNotes: z.string().max(1000).optional(),
+  referenceImageDataUrl: z.string().max(1_500_000).optional(),
+});
+
+export type MotionAiBrief = z.infer<typeof MotionAiBriefSchema>;
+
+export const MotionAiCharacterSheetSchema = z.object({
+  id: z.string().min(1).max(40),
+  name: z.string().min(1).max(60),
+  role: z.string().min(1).max(80),
+  style: z.enum(['playful-cartoon', 'minimal-editorial', 'documentary-silhouette', 'presenter-avatar']),
+  primaryColor: z.string().max(32),
+  secondaryColor: z.string().max(32),
+  accentColor: z.string().max(32).optional(),
+  prop: z.enum(['none', 'clipboard', 'flashlight', 'phone', 'magnifier', 'parcel', 'stethoscope']).optional(),
+});
+
+export const MotionAiScenePlanSchema = z.object({
+  id: z.string().min(1).max(40),
+  title: z.string().min(1).max(90),
+  kicker: z.string().max(60).optional(),
+  durationMs: z.number().int().min(3000).max(35_000),
+  archetype: z.enum([
+    'hero-hook',
+    'character-explainer',
+    'cutaway-cross-section',
+    'comparison-split',
+    'process-flow',
+    'data-telemetry',
+    'map-corridor',
+    'cinematic-finale',
+  ]),
+  narration: z.string().min(4).max(1200),
+  captionText: z.string().min(2).max(240),
+  visualDirection: z.string().min(4).max(800),
+  animationDirection: z.string().max(300).optional(),
+  cameraMove: z.enum(['camera-push-in', 'camera-pan', 'camera-pull-out', 'camera-orbit']).default('camera-push-in'),
+  transition: z.enum([
+    'none', 'fade', 'wipe-left', 'slide-up', 'zoom-cut', 'page-turn',
+    'flash-flare', 'iris-wipe', 'whip-pan', 'grid-zoom', 'match-dissolve',
+  ]).default('fade'),
+  requiredAssets: z.array(z.string().max(80)).max(8).default([]),
+  characterId: z.string().max(40).optional(),
+  characterPose: z.enum(['idle', 'walk', 'point', 'present', 'inspect', 'alert']).optional(),
+  characterExpression: z.enum(['neutral', 'curious', 'happy', 'concerned', 'surprised']).optional(),
+  cutawayStrata: z.array(z.object({
+    label: z.string().max(60),
+    sublabel: z.string().max(80).optional(),
+    color: z.string().max(32),
+    ratio: z.number().min(0.08).max(0.7),
+    pattern: z.enum(['solid', 'rock', 'water', 'circuit', 'grid', 'organic']).optional(),
+  })).max(6).optional(),
+  fluidLevel: z.number().min(0).max(1).optional(),
+  metricLabel: z.string().max(60).optional(),
+  metricFrom: z.number().optional(),
+  metricTo: z.number().optional(),
+  metricUnit: z.string().max(24).optional(),
+  caliperMeasurement: z.string().max(32).optional(),
+  caliperLabel: z.string().max(48).optional(),
+  comparisonCards: z.array(z.object({
+    title: z.string().max(50),
+    detail: z.string().max(90),
+    badge: z.string().max(30).optional(),
+    color: z.string().max(32).optional(),
+  })).max(4).optional(),
+  chartData: z.array(z.object({
+    label: z.string().max(40),
+    value: z.number(),
+    color: z.string().max(32).optional(),
+  })).max(6).optional(),
+  checklistItems: z.array(z.object({
+    text: z.string().max(64),
+    status: z.enum(['done', 'fail', 'pending']),
+  })).max(5).optional(),
+  stampText: z.string().max(36).optional(),
+  useLightCone: z.enum(['none', 'flashlight', 'vertical-shaft', 'radial-glow']).optional(),
+  customSvgMarkup: z.string().max(60_000).optional(),
+});
+
+export type MotionAiScenePlan = z.infer<typeof MotionAiScenePlanSchema>;
+
+export const MotionAiStoryboardSchema = z.object({
+  title: z.string().min(2).max(110),
+  hook: z.string().min(4).max(240),
+  logline: z.string().max(400).optional(),
+  resolvedStyleName: z.string().max(140),
+  primaryStyleId: z.string().max(80),
+  secondaryStyleId: z.string().max(80).optional(),
+  blendWeight: z.number().min(0).max(0.5).optional(),
+  customStylePrompt: z.string().max(1000).optional(),
+  aspectRatio: z.enum(['9:16', '16:9', '1:1', '4:5', '21:9']),
+  width: z.number().int().min(320).max(3840),
+  height: z.number().int().min(320).max(3840),
+  fps: z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(60)]),
+  language: z.string().max(40),
+  sourceStoryId: z.string().max(80).optional(),
+  sourceAccuracyNote: z.string().max(1000).optional(),
+  productionBible: z.object({
+    palette: z.array(z.string().max(32)).min(2).max(8),
+    lighting: z.string().max(240),
+    cameraMotif: z.string().max(240),
+    soundDesign: z.string().max(240),
+    characters: z.array(MotionAiCharacterSheetSchema).max(6),
+  }),
+  scenes: z.array(MotionAiScenePlanSchema).min(3).max(16),
+  usageEstimate: z.object({
+    model: z.string(),
+    estimatedCalls: z.number().int(),
+    estimatedTokens: z.number().int(),
+    costNotice: z.string(),
+    exportBudgetRatio: z.number(),
+    exportBudgetNote: z.string().optional(),
+  }),
+});
+
+export type MotionAiStoryboard = z.infer<typeof MotionAiStoryboardSchema>;
+
+export interface MotionAiJobSnapshot {
+  id: string;
+  status: 'queued' | 'planning' | 'generating-scenes' | 'compiling' | 'validating' | 'completed' | 'failed' | 'cancelled';
+  progress: number; // 0..100
+  stepLabel: string;
+  completedScenes: number;
+  totalScenes: number;
+  failedSceneIndices: number[];
+  warnings: string[];
+  storyboard?: MotionAiStoryboard;
+  project?: MotionProject;
+  error?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const MotionAiRevisionRequestSchema = z.object({
+  project: z.any(),
+  instruction: z.string().trim().min(4).max(1500),
+  scope: z.enum(['project', 'scene', 'layers']).default('project'),
+  activeSceneId: z.string().max(80).optional(),
+  selectedLayerIds: z.array(z.string().max(80)).max(20).optional(),
+});
+
+export type MotionAiRevisionRequest = {
+  project: MotionProject;
+  instruction: string;
+  scope: 'project' | 'scene' | 'layers';
+  activeSceneId?: string;
+  selectedLayerIds?: string[];
+};
+
+export interface MotionAiRevisionResponse {
+  project: MotionProject;
+  summary: string;
+  changedScenes: number;
+  preservedLayers: number;
+  warnings: string[];
+}
+
+export interface MotionAiCapabilities {
+  available: boolean;
+  provider: 'google-gemini';
+  planningModel: string;
+  externalVideoApiUsed: false;
+  nativeEngineCapabilities: string[];
+  styleCount: number;
+  curatedStoryCount: number;
+  note: string;
+}
+
+const MAX_SERVER_PIXELS = 1920 * 1080 * 3600;
+
+export function computeSafeExportDimensionsClient(options: {
+  durationSec: number;
+  aspectRatio: Exclude<MotionAspectRatio, 'custom'>;
+  fps?: MotionFps;
+}): {
+  width: number;
+  height: number;
+  fps: MotionFps;
+  budgetUsageRatio: number;
+  note?: string;
+} {
+  const safePixelCeiling = MAX_SERVER_PIXELS * 0.85;
+  const sec = Math.max(5, Math.min(240, options.durationSec));
+  let fps: MotionFps = options.fps ?? 30;
+  const presets: Record<Exclude<MotionAspectRatio, 'custom'>, { hd: [number, number]; fhd: [number, number] }> = {
+    '9:16': { hd: [720, 1280], fhd: [1080, 1920] },
+    '16:9': { hd: [1280, 720], fhd: [1920, 1080] },
+    '1:1': { hd: [720, 720], fhd: [1080, 1080] },
+    '4:5': { hd: [720, 900], fhd: [1080, 1350] },
+    '21:9': { hd: [1280, 548], fhd: [1920, 822] },
+  };
+  let [width, height] = presets[options.aspectRatio].fhd;
+  let note: string | undefined;
+  if (width * height * Math.ceil(sec * fps) > safePixelCeiling) {
+    [width, height] = presets[options.aspectRatio].hd;
+    note = `Using ${width}×${height} @ ${fps}fps to maintain a >=15% MP4 export safety margin.`;
+  }
+  if (width * height * Math.ceil(sec * fps) > safePixelCeiling && fps > 24) {
+    fps = 24;
+    note = `Using ${width}×${height} @ 24fps to stay comfortably within the server MP4 pixel budget.`;
+  }
+  const usage = (width * height * Math.ceil(sec * fps)) / MAX_SERVER_PIXELS;
+  return { width, height, fps, budgetUsageRatio: Number(usage.toFixed(3)), note };
+}
+
+export type {
+  MotionCharacterExpression,
+  MotionCharacterPose,
+  MotionCharacterStyle,
+  MotionTransitionType,
+};

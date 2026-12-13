@@ -17,6 +17,17 @@ import { createOrderReference, createBachsCheckout, getBillingPlans, isPaymentMa
 import { consumeRateLimit } from './rateLimitStore';
 import { BrowserProjectSchema } from '../src/lib/browserProject';
 import { MotionProjectSchema } from '../src/lib/motion/motionTypes';
+import {
+  MotionAiBriefSchema,
+  MotionAiRevisionRequestSchema,
+  MotionAiStoryboardSchema,
+} from '../src/lib/motion/motionAiTypes';
+import {
+  generateMotionStoryboardWithGemini,
+  getMotionAiCapabilities,
+  motionAiJobManager,
+  reviseMotionProjectWithGemini,
+} from './motionAiDirector';
 import { isWebmPayload, MAX_WEBM_EXPORT_BYTES, normalizeMp4Bitrate, transcodeWebmToMp4 } from './videoExport';
 import { timingSafeEqual } from 'node:crypto';
 import {
@@ -295,6 +306,235 @@ app.post(
       const code = err.code ?? (status === 422 ? 'UNSUPPORTED_SERVER_RENDER_FEATURES' : 'MOTION_EXPORT_CREATE_FAILED');
       const message = err instanceof Error ? err.message : 'MOTION_EXPORT_CREATE_FAILED';
       res.status(status).json({ error: code, message, ...(err.details ? { details: err.details } : {}) });
+    }
+  },
+);
+
+const motionAiJobCreateSchema = z.object({
+  brief: MotionAiBriefSchema,
+  storyboard: MotionAiStoryboardSchema.optional(),
+  enrichSvgWithGemini: z.boolean().optional(),
+});
+
+const motionAiRetrySceneSchema = z.object({
+  sceneIndex: z.number().int().min(0).max(24),
+});
+
+function formatMotionAiError(error: unknown): { status: number; code: string; message: string } {
+  const message = error instanceof Error ? error.message : 'Unable to complete Motion AI request.';
+  if (message === 'GEMINI_API_KEY_NOT_CONFIGURED') {
+    return {
+      status: 503,
+      code: 'GEMINI_API_KEY_NOT_CONFIGURED',
+      message: 'GEMINI_API_KEY is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets to use live Gemini direction.',
+    };
+  }
+  if (/429|RESOURCE_EXHAUSTED|quota|rate limit/i.test(message)) {
+    return {
+      status: 429,
+      code: 'PROVIDER_RATE_LIMITED',
+      message: 'The Gemini API is currently rate-limited. Wait a moment and retry.',
+    };
+  }
+  if (/PERMISSION_DENIED|API_KEY_INVALID|API key not valid/i.test(message)) {
+    return {
+      status: 502,
+      code: 'AI_AUTH_ERROR',
+      message: 'The server GEMINI_API_KEY could not be authorized. Verify GEMINI_API_KEY in Settings > Secrets.',
+    };
+  }
+  if (/INVALID_AI_JSON|EMPTY_AI_RESPONSE|INVALID_STORYBOARD_JSON/i.test(message)) {
+    return {
+      status: 502,
+      code: 'INVALID_AI_RESPONSE',
+      message: 'Gemini returned an incomplete response. Please retry your prompt.',
+    };
+  }
+  return { status: 502, code: 'MOTION_AI_ERROR', message };
+}
+
+// Registered BEFORE the global 32kb JSON parser so Motion AI requests containing
+// reference images, storyboards, or MotionProject JSON succeed within a 4 MB cap.
+app.get('/api/ai/motion/capabilities', (_req: Request, res: Response): void => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(200).json(getMotionAiCapabilities());
+});
+
+app.post(
+  '/api/ai/motion/storyboard',
+  requireFirebaseUser,
+  express.json({ limit: '4mb', strict: true }),
+  async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    const userId = req.userId;
+    if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
+
+    const parsed = MotionAiBriefSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: 'INVALID_MOTION_AI_BRIEF',
+        message: parsed.error.issues[0]?.message ?? 'Invalid Motion AI creative brief.',
+      });
+      return;
+    }
+
+    try {
+      const allowed = await consumeRateLimit(userId, 'generation', 20, 60 * 60_000);
+      if (!allowed) {
+        res.status(429).json({
+          error: 'MOTION_AI_RATE_LIMITED',
+          message: 'Too many storyboard requests recently. Please wait a few minutes.',
+        });
+        return;
+      }
+    } catch {
+      // Allow graceful continuation if rate limit backend is unavailable in local dev.
+    }
+
+    try {
+      const result = await generateMotionStoryboardWithGemini(parsed.data);
+      res.status(200).json(result);
+    } catch (error) {
+      const mapped = formatMotionAiError(error);
+      res.status(mapped.status).json({ error: mapped.code, message: mapped.message });
+    }
+  },
+);
+
+app.post(
+  '/api/ai/motion/jobs',
+  requireFirebaseUser,
+  express.json({ limit: '4mb', strict: true }),
+  async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    const userId = req.userId;
+    if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
+
+    const parsed = motionAiJobCreateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: 'INVALID_MOTION_AI_JOB',
+        message: parsed.error.issues[0]?.message ?? 'Invalid Motion AI job payload.',
+      });
+      return;
+    }
+
+    const needsGemini = !parsed.data.storyboard || parsed.data.enrichSvgWithGemini !== false;
+    if (needsGemini && !(process.env.GEMINI_API_KEY || '').trim()) {
+      res.status(503).json({
+        error: 'GEMINI_API_KEY_NOT_CONFIGURED',
+        message: 'GEMINI_API_KEY is not configured on the server.',
+      });
+      return;
+    }
+
+    try {
+      const allowed = await consumeRateLimit(userId, 'generation', 20, 60 * 60_000);
+      if (!allowed) {
+        res.status(429).json({
+          error: 'MOTION_AI_RATE_LIMITED',
+          message: 'Too many AI productions started recently. Please wait a few minutes.',
+        });
+        return;
+      }
+    } catch {
+      // Graceful fallback in local dev when Firestore rate limit store is unavailable.
+    }
+
+    const job = motionAiJobManager.createJob(
+      userId,
+      parsed.data.brief,
+      parsed.data.storyboard,
+      { enrichSvgWithGemini: parsed.data.enrichSvgWithGemini },
+    );
+    res.status(202).json({ job });
+  },
+);
+
+app.get('/api/ai/motion/jobs/:jobId', requireFirebaseUser, (req: AuthenticatedRequest, res: Response): void => {
+  const userId = req.userId;
+  if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
+  const job = motionAiJobManager.getJob(userId, String(req.params.jobId ?? ''));
+  if (!job) { res.status(404).json({ error: 'JOB_NOT_FOUND', message: 'Motion AI job not found.' }); return; }
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(200).json({ job });
+});
+
+app.post('/api/ai/motion/jobs/:jobId/cancel', requireFirebaseUser, (req: AuthenticatedRequest, res: Response): void => {
+  const userId = req.userId;
+  if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
+  const job = motionAiJobManager.cancelJob(userId, String(req.params.jobId ?? ''));
+  if (!job) { res.status(404).json({ error: 'JOB_NOT_FOUND', message: 'Motion AI job not found.' }); return; }
+  res.status(200).json({ job });
+});
+
+app.post(
+  '/api/ai/motion/jobs/:jobId/retry-scene',
+  requireFirebaseUser,
+  express.json({ limit: '32kb', strict: true }),
+  async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    const userId = req.userId;
+    if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
+    const parsed = motionAiRetrySceneSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'INVALID_SCENE_INDEX', message: 'Provide a valid sceneIndex.' });
+      return;
+    }
+    const job = await motionAiJobManager.retryScene(userId, String(req.params.jobId ?? ''), parsed.data.sceneIndex);
+    if (!job) { res.status(404).json({ error: 'JOB_NOT_FOUND', message: 'Motion AI job or scene not found.' }); return; }
+    res.status(200).json({ job });
+  },
+);
+
+app.post(
+  '/api/ai/motion/revise',
+  requireFirebaseUser,
+  express.json({ limit: '4mb', strict: true }),
+  async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    const userId = req.userId;
+    if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
+
+    const parsedMeta = MotionAiRevisionRequestSchema.safeParse(req.body);
+    if (!parsedMeta.success) {
+      res.status(400).json({
+        error: 'INVALID_REVISION_REQUEST',
+        message: parsedMeta.error.issues[0]?.message ?? 'Invalid revision request.',
+      });
+      return;
+    }
+
+    const parsedProject = MotionProjectSchema.safeParse(req.body?.project);
+    if (!parsedProject.success) {
+      res.status(400).json({
+        error: 'INVALID_MOTION_PROJECT',
+        message: 'The current Motion Studio project failed schema validation.',
+      });
+      return;
+    }
+
+    try {
+      const allowed = await consumeRateLimit(userId, 'generation', 30, 60 * 60_000);
+      if (!allowed) {
+        res.status(429).json({
+          error: 'MOTION_AI_RATE_LIMITED',
+          message: 'Too many AI revisions recently. Please wait a few minutes.',
+        });
+        return;
+      }
+    } catch {
+      // Graceful fallback in local dev
+    }
+
+    try {
+      const revised = await reviseMotionProjectWithGemini({
+        project: parsedProject.data as unknown as import('../src/lib/motion/motionTypes').MotionProject,
+        scope: parsedMeta.data.scope,
+        activeSceneId: parsedMeta.data.activeSceneId,
+        selectedLayerIds: parsedMeta.data.selectedLayerIds,
+        instruction: parsedMeta.data.instruction,
+      });
+      res.status(200).json(revised);
+    } catch (error) {
+      const mapped = formatMotionAiError(error);
+      res.status(mapped.status).json({ error: mapped.code, message: mapped.message });
     }
   },
 );
@@ -1527,8 +1767,8 @@ app.use((err: unknown, req: Request, res: Response, next: NextFunction): void =>
   if (bodyErr.type === 'entity.too.large' || bodyErr.status === 413 || bodyErr.statusCode === 413) {
     res.status(413).json({
       error: 'PAYLOAD_TOO_LARGE',
-      message: req.path === '/api/export-jobs/motion'
-        ? 'Motion Studio project payload exceeds the 4 MB JSON limit. Store media in R2 instead of inline data URLs.'
+      message: req.path === '/api/export-jobs/motion' || req.path.startsWith('/api/ai/motion/')
+        ? 'Motion Studio payload exceeds the 4 MB JSON limit. Use smaller reference images or store media in R2.'
         : 'Request payload exceeds the maximum allowed size.',
     });
     return;

@@ -2,6 +2,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -26,6 +27,7 @@ import {
   Upload,
   Volume2,
   VolumeX,
+  Wand2,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import { renderMotionFrameToCanvas } from '../../lib/motion/motionCanvasEngine';
@@ -78,6 +80,10 @@ import type { ExportVideoBitrateMbps } from '../../lib/exportCanvas';
 import { getR2DownloadUrl, isAbortError, uploadMediaToR2WithMeta } from '../../services/r2Service';
 import type { FirebaseSession } from '../../services/firebaseRest';
 import type { ClientTrackedExportJob } from '../../services/exportJobService';
+import type { MotionAiBrief } from '../../lib/motion/motionAiTypes';
+import MotionAiModal from './MotionAiModal';
+import MotionTemplateLibraryModal from './MotionTemplateLibraryModal';
+import MotionAiReviseDrawer from './MotionAiReviseDrawer';
 import './motionStudio.css';
 
 interface MotionStudioProps {
@@ -92,6 +98,8 @@ interface MotionStudioProps {
     imageCache: Map<string, HTMLImageElement>;
   }) => Promise<void>;
   activeExportJobs: ClientTrackedExportJob[];
+  initialOpenAi?: boolean;
+  onConsumedInitialOpenAi?: () => void;
 }
 
 function formatTimecode(ms: number): string {
@@ -352,6 +360,8 @@ export default function MotionStudio({
   onRequireSignIn,
   onStartMp4Export,
   activeExportJobs,
+  initialOpenAi,
+  onConsumedInitialOpenAi,
 }: MotionStudioProps) {
   const [dockTab, setDockTab] = useState<DockTab>('layers');
   const [mobilePanel, setMobilePanel] = useState<MobilePanel>('layers');
@@ -365,10 +375,21 @@ export default function MotionStudio({
   const [webmExportBusy, setWebmExportBusy] = useState(false);
   const [kfProperty, setKfProperty] = useState<MotionTrackProperty>('x');
   const [kfEasing, setKfEasing] = useState<MotionEasingType>('ease-out');
+  const [aiModalOpen, setAiModalOpen] = useState(Boolean(initialOpenAi));
+  const [aiInitialBrief, setAiInitialBrief] = useState<Partial<MotionAiBrief> | null>(null);
+  const [templateLibraryOpen, setTemplateLibraryOpen] = useState(false);
+  const [reviseDrawerOpen, setReviseDrawerOpen] = useState(false);
 
   // Undo / Redo history stacks
   const [undoStack, setUndoStack] = useState<MotionProject[]>([]);
   const [redoStack, setRedoStack] = useState<MotionProject[]>([]);
+
+  useEffect(() => {
+    if (initialOpenAi) {
+      setAiModalOpen(true);
+      onConsumedInitialOpenAi?.();
+    }
+  }, [initialOpenAi, onConsumedInitialOpenAi]);
 
   const [resolvedAssetUrls, setResolvedAssetUrls] = useState<Record<string, string>>({});
   const [assetSyncStatus, setAssetSyncStatus] = useState<Record<string, 'uploading' | 'synced' | 'local-only' | 'loading' | 'error'>>({});
@@ -1181,6 +1202,18 @@ export default function MotionStudio({
     setSelectedLayerId(next.scenes[0]?.layers[0]?.id ?? null);
   };
 
+  const handleApplyMotionProject = (nextProject: MotionProject) => {
+    const preserved: MotionProject = {
+      ...nextProject,
+      id: project.id,
+      updatedAt: new Date().toISOString(),
+    };
+    setIsPlaying(false);
+    commitChange(() => preserved);
+    setCurrentTimeMs(0);
+    setSelectedLayerId(preserved.scenes[0]?.layers[0]?.id ?? null);
+  };
+
   const handleExportMp4Click = async () => {
     if (!session) {
       onRequireSignIn('Sign in to convert and save validated MP4 exports to your private export library.');
@@ -1279,6 +1312,33 @@ export default function MotionStudio({
             <option value="cutout">Documentary Paper-Cutout</option>
             <option value="blank">Blank Composition</option>
           </select>
+          <button
+            type="button"
+            className="motion-btn primary"
+            data-testid="motion-create-ai-btn"
+            onClick={() => {
+              setAiInitialBrief(null);
+              setAiModalOpen(true);
+            }}
+          >
+            <Sparkles size={13} /> Create with AI
+          </button>
+          <button
+            type="button"
+            className="motion-btn"
+            data-testid="motion-templates-library-btn"
+            onClick={() => setTemplateLibraryOpen(true)}
+          >
+            <BookOpen size={13} /> Stories (20+)
+          </button>
+          <button
+            type="button"
+            className={`motion-btn ${reviseDrawerOpen ? 'primary' : ''}`}
+            data-testid="motion-ai-revise-btn"
+            onClick={() => setReviseDrawerOpen(open => !open)}
+          >
+            <Wand2 size={13} /> AI Revise
+          </button>
         </div>
 
         {/* Deterministic Playback Controls */}
@@ -2825,6 +2885,39 @@ export default function MotionStudio({
           ))}
         </div>
       </section>
+
+      <MotionAiReviseDrawer
+        open={reviseDrawerOpen}
+        onClose={() => setReviseDrawerOpen(false)}
+        project={project}
+        activeScene={activeScene}
+        selectedLayer={selectedLayer}
+        session={session}
+        onRequireSignIn={onRequireSignIn}
+        onCommitRevision={nextProject => {
+          commitChange(() => ({ ...nextProject, id: project.id, updatedAt: new Date().toISOString() }));
+        }}
+      />
+
+      <MotionAiModal
+        open={aiModalOpen}
+        onClose={() => setAiModalOpen(false)}
+        session={session}
+        onRequireSignIn={onRequireSignIn}
+        onApplyProject={handleApplyMotionProject}
+        initialBrief={aiInitialBrief}
+      />
+
+      <MotionTemplateLibraryModal
+        open={templateLibraryOpen}
+        onClose={() => setTemplateLibraryOpen(false)}
+        currentProjectId={project.id}
+        onLoadProject={handleApplyMotionProject}
+        onRestyleWithAi={brief => {
+          setAiInitialBrief(brief);
+          setAiModalOpen(true);
+        }}
+      />
     </div>
   );
 }

@@ -9,7 +9,8 @@ export type MotionEasingType =
   | 'ease-out'
   | 'ease-in-out'
   | 'cubic-bezier'
-  | 'spring';
+  | 'spring'
+  | 'stepped';
 
 export type MotionTrackProperty =
   | 'x'
@@ -65,7 +66,12 @@ export type MotionTransitionType =
   | 'wipe-left'
   | 'slide-up'
   | 'zoom-cut'
-  | 'page-turn';
+  | 'page-turn'
+  | 'flash-flare'
+  | 'iris-wipe'
+  | 'whip-pan'
+  | 'grid-zoom'
+  | 'match-dissolve';
 
 export type MotionLayerKind =
   | 'text'
@@ -83,7 +89,12 @@ export type MotionLayerKind =
   | 'illustration'
   | 'particles'
   | 'evidence-card'
-  | 'stamp';
+  | 'stamp'
+  | 'character'
+  | 'cutaway'
+  | 'gauge'
+  | 'caliper'
+  | 'light-cone';
 
 export type MotionMaskType =
   | 'none'
@@ -105,9 +116,15 @@ export type MotionSceneBackgroundKind =
   | 'studio-backdrop'
   | 'blueprint-grid'
   | 'newsroom'
-  | 'chalkboard';
+  | 'chalkboard'
+  | 'underwater'
+  | 'dusk-city'
+  | 'cross-section'
+  | 'clean-white'
+  | 'noir-stage';
 
 export type MotionColorGrade = 'none' | 'cinematic' | 'archival' | 'noir' | 'vibrant' | 'editorial';
+export type MotionTextureOverlay = 'none' | 'halftone' | 'crt-scanlines' | 'risograph' | 'film-dust';
 
 export type MotionThreePrimitive =
   | 'terrain-map'
@@ -145,6 +162,115 @@ export type MotionShapeType =
   | 'badge'
   | 'divider'
   | 'progress-bar';
+
+export type MotionParticleStyle =
+  | 'rain'
+  | 'cash-bills'
+  | 'dust'
+  | 'data-nodes'
+  | 'parachutes'
+  | 'snow'
+  | 'dust-motes'
+  | 'bubbles'
+  | 'sparks'
+  | 'water-caustics'
+  | 'sonar-rings'
+  | 'smoke-plume'
+  | 'film-dust';
+
+export type MotionTextRevealMode =
+  | 'none'
+  | 'typewriter'
+  | 'word'
+  | 'cutout-ransom'
+  | 'karaoke'
+  | 'selection-box'
+  | 'neon-beat'
+  | 'redacted-scramble';
+
+export type MotionCharacterStyle =
+  | 'playful-cartoon'
+  | 'minimal-editorial'
+  | 'documentary-silhouette'
+  | 'presenter-avatar';
+
+export type MotionCharacterPose = 'idle' | 'walk' | 'point' | 'present' | 'inspect' | 'alert';
+export type MotionCharacterExpression = 'neutral' | 'curious' | 'happy' | 'concerned' | 'surprised';
+
+export interface MotionSecondaryMotion {
+  type: 'breathe' | 'float' | 'pulse' | 'flicker' | 'sway';
+  amplitude: number;
+  speed: number;
+}
+
+export interface MotionCharacterConfig {
+  characterId?: string;
+  name?: string;
+  style: MotionCharacterStyle;
+  pose: MotionCharacterPose;
+  expression: MotionCharacterExpression;
+  primaryColor: string;
+  secondaryColor: string;
+  skinColor?: string;
+  hairColor?: string;
+  accentColor?: string;
+  prop?: 'none' | 'clipboard' | 'flashlight' | 'phone' | 'magnifier' | 'parcel' | 'stethoscope';
+  facing?: 'left' | 'right';
+  badgeLabel?: string;
+  cutoutBorder?: boolean;
+}
+
+export interface MotionCutawayStratum {
+  label: string;
+  sublabel?: string;
+  color: string;
+  ratio: number; // relative height 0.08..0.6
+  pattern?: 'solid' | 'rock' | 'water' | 'circuit' | 'grid' | 'organic';
+}
+
+export interface MotionCutawayConfig {
+  title?: string;
+  subtitle?: string;
+  orientation?: 'horizontal' | 'vertical';
+  frameStyle?: 'section-box' | 'vessel-hull' | 'device-shell' | 'terrain-slice';
+  strata: MotionCutawayStratum[];
+  highlightIndex?: number;
+  fluidLevel?: number; // 0..1 optional rising/falling liquid fill
+  fluidColor?: string;
+  callouts?: Array<{ label: string; value?: string; yRatio: number; side?: 'left' | 'right' }>;
+  revealAxis?: 'none' | 'left-to-right' | 'top-to-bottom';
+}
+
+export interface MotionGaugeConfig {
+  variant: 'dial' | 'depth-ruler' | 'resource-bar' | 'flip-calendar' | 'checklist';
+  label: string;
+  unit?: string;
+  min?: number;
+  max?: number;
+  fromValue?: number;
+  toValue?: number;
+  accentColor?: string;
+  dangerColor?: string;
+  trackColor?: string;
+  checklistItems?: Array<{ text: string; status: 'done' | 'fail' | 'pending' }>;
+}
+
+export interface MotionCaliperConfig {
+  measurement: string;
+  label?: string;
+  orientation: 'horizontal' | 'vertical';
+  color: string;
+  tickCount?: number;
+}
+
+export interface MotionLightConeConfig {
+  variant: 'flashlight' | 'vertical-shaft' | 'radial-glow';
+  color: string;
+  intensity: number; // 0.1..1
+  spreadDeg?: number;
+  angleDeg?: number;
+  flicker?: boolean;
+}
 
 export interface MotionKeyframe {
   id: string;
@@ -234,6 +360,10 @@ export interface MotionLayer {
   startMs: number;
   endMs: number;
   tracks: AnimationTrack[];
+  // Depth & procedural secondary motion extensions (all optional for backward compatibility)
+  parallaxDepth?: number; // 0 = pinned HUD/caption, 0.35 = far backdrop, 1 = midground, 1.35 = foreground
+  groupId?: string;
+  secondaryMotion?: MotionSecondaryMotion;
   // Type-specific configurations
   textConfig?: {
     content: string;
@@ -247,7 +377,9 @@ export interface MotionLayer {
     strokeWidth?: number;
     highlightColor?: string;
     highlightPadding?: number;
-    revealMode: 'none' | 'typewriter' | 'word' | 'cutout-ransom';
+    activeWordColor?: string;
+    activeBoxColor?: string;
+    revealMode: MotionTextRevealMode;
     uppercase?: boolean;
   };
   shapeConfig?: {
@@ -353,7 +485,7 @@ export interface MotionLayer {
     orientToPath?: boolean;
   };
   particlesConfig?: {
-    style: 'rain' | 'cash-bills' | 'dust' | 'data-nodes' | 'parachutes';
+    style: MotionParticleStyle;
     count: number;
     speed: number;
     seed: number;
@@ -376,6 +508,11 @@ export interface MotionLayer {
     inkColor: string;
     distressed?: boolean;
   };
+  characterConfig?: MotionCharacterConfig;
+  cutawayConfig?: MotionCutawayConfig;
+  gaugeConfig?: MotionGaugeConfig;
+  caliperConfig?: MotionCaliperConfig;
+  lightConeConfig?: MotionLightConeConfig;
 }
 
 export interface MotionCameraState {
@@ -397,6 +534,7 @@ export interface MotionSceneEffects {
   colorGrade?: MotionColorGrade;
   vignette?: number;
   letterbox?: boolean;
+  textureOverlay?: MotionTextureOverlay;
 }
 
 export interface MotionScene {
@@ -451,6 +589,41 @@ export interface MotionAudioTrack {
   role?: 'music' | 'voiceover' | 'sfx';
 }
 
+export interface MotionProjectAiMeta {
+  prompt?: string;
+  primaryStyleId?: string;
+  secondaryStyleId?: string;
+  blendWeight?: number;
+  customStylePrompt?: string;
+  styleName?: string;
+  language?: string;
+  narrationScript?: string;
+  sourceStoryId?: string;
+  sourceAccuracyNote?: string;
+  modelUsed?: string;
+  generatedAt?: string;
+  productionBible?: {
+    palette: string[];
+    lighting: string;
+    cameraMotif: string;
+    characters: Array<{
+      id: string;
+      name: string;
+      role: string;
+      style: MotionCharacterStyle;
+      primaryColor: string;
+      secondaryColor: string;
+      accentColor?: string;
+    }>;
+  };
+  revisionHistory?: Array<{
+    at: string;
+    scope: 'project' | 'scene' | 'layers';
+    instruction: string;
+    summary: string;
+  }>;
+}
+
 export interface MotionProject {
   id: string;
   title: string;
@@ -465,8 +638,9 @@ export interface MotionProject {
   scenes: MotionScene[];
   assets: MotionAsset[];
   audioTracks: MotionAudioTrack[];
-  templateId?: 'geographic-explainer' | 'paper-cutout-documentary' | 'blank';
+  templateId?: string;
   thumbnailDataUrl?: string;
+  aiMeta?: MotionProjectAiMeta;
 }
 
 export const MOTION_ASPECT_PRESETS: Record<Exclude<MotionAspectRatio, 'custom'>, { label: string; width: number; height: number }> = {
@@ -499,7 +673,7 @@ const KeyframeSchema = z.object({
   id: z.string().min(1).max(80),
   timeMs: z.number().min(0).max(600_000),
   value: z.union([z.number(), z.string(), z.boolean()]),
-  easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out', 'cubic-bezier', 'spring']),
+  easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out', 'cubic-bezier', 'spring', 'stepped']),
   bezier: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional(),
 });
 
@@ -528,7 +702,7 @@ export const MotionLayerSchema = z.object({
   kind: z.enum([
     'text', 'image', 'video', 'shape', 'svg', 'icon', 'map-2d', 'map-3d',
     'object-3d', 'path', 'chart', 'counter', 'illustration', 'particles',
-    'evidence-card', 'stamp',
+    'evidence-card', 'stamp', 'character', 'cutaway', 'gauge', 'caliper', 'light-cone',
   ]),
   x: z.number(),
   y: z.number(),
@@ -556,6 +730,13 @@ export const MotionLayerSchema = z.object({
   startMs: z.number().min(0),
   endMs: z.number().min(0),
   tracks: z.array(AnimationTrackSchema).max(32),
+  parallaxDepth: z.number().min(0).max(2.5).optional(),
+  groupId: z.string().max(80).optional(),
+  secondaryMotion: z.object({
+    type: z.enum(['breathe', 'float', 'pulse', 'flicker', 'sway']),
+    amplitude: z.number().min(0).max(100),
+    speed: z.number().min(0.1).max(12),
+  }).optional(),
 }).passthrough();
 
 const MotionCameraSchema = z.object({
@@ -577,6 +758,7 @@ export const MotionSceneEffectsSchema = z.object({
   colorGrade: z.enum(['none', 'cinematic', 'archival', 'noir', 'vibrant', 'editorial']).optional(),
   vignette: z.number().min(0).max(1).optional(),
   letterbox: z.boolean().optional(),
+  textureOverlay: z.enum(['none', 'halftone', 'crt-scanlines', 'risograph', 'film-dust']).optional(),
 }).optional();
 
 export const MotionSceneSchema = z.object({
@@ -587,17 +769,21 @@ export const MotionSceneSchema = z.object({
     kind: z.enum([
       'solid', 'gradient', 'paper', 'editorial-red', 'dark-atlas',
       'mesh-gradient', 'studio-backdrop', 'blueprint-grid', 'newsroom', 'chalkboard',
+      'underwater', 'dusk-city', 'cross-section', 'clean-white', 'noir-stage',
     ]),
     color: z.string().max(64),
     secondaryColor: z.string().max(64).optional(),
     grain: z.number().min(0).max(1).optional(),
   }),
   effects: MotionSceneEffectsSchema,
-  transition: z.enum(['none', 'fade', 'wipe-left', 'slide-up', 'zoom-cut', 'page-turn']),
+  transition: z.enum([
+    'none', 'fade', 'wipe-left', 'slide-up', 'zoom-cut', 'page-turn',
+    'flash-flare', 'iris-wipe', 'whip-pan', 'grid-zoom', 'match-dissolve',
+  ]),
   transitionDurationMs: z.number().int().min(0).max(3000),
   camera: MotionCameraSchema,
   layers: z.array(MotionLayerSchema).max(80),
-  notes: z.string().max(1000).optional(),
+  notes: z.string().max(2500).optional(),
 });
 
 export const MotionAssetSchema = z.object({
@@ -634,6 +820,28 @@ export const MotionAudioTrackSchema = z.object({
   role: z.enum(['music', 'voiceover', 'sfx']).optional(),
 });
 
+export const MotionProjectAiMetaSchema = z.object({
+  prompt: z.string().max(4000).optional(),
+  primaryStyleId: z.string().max(80).optional(),
+  secondaryStyleId: z.string().max(80).optional(),
+  blendWeight: z.number().min(0).max(1).optional(),
+  customStylePrompt: z.string().max(1000).optional(),
+  styleName: z.string().max(160).optional(),
+  language: z.string().max(40).optional(),
+  narrationScript: z.string().max(25_000).optional(),
+  sourceStoryId: z.string().max(80).optional(),
+  sourceAccuracyNote: z.string().max(1000).optional(),
+  modelUsed: z.string().max(80).optional(),
+  generatedAt: z.string().max(64).optional(),
+  productionBible: z.any().optional(),
+  revisionHistory: z.array(z.object({
+    at: z.string().max(64),
+    scope: z.enum(['project', 'scene', 'layers']),
+    instruction: z.string().max(1000),
+    summary: z.string().max(400),
+  })).max(30).optional(),
+}).passthrough().optional();
+
 export const MotionProjectSchema = z.object({
   id: z.string().min(1).max(80),
   title: z.string().trim().min(1).max(120),
@@ -648,8 +856,9 @@ export const MotionProjectSchema = z.object({
   scenes: z.array(MotionSceneSchema).min(1).max(40),
   assets: z.array(MotionAssetSchema).max(100),
   audioTracks: z.array(MotionAudioTrackSchema).max(16),
-  templateId: z.enum(['geographic-explainer', 'paper-cutout-documentary', 'blank']).optional(),
+  templateId: z.string().min(1).max(80).optional(),
   thumbnailDataUrl: z.string().max(120_000).optional(),
+  aiMeta: MotionProjectAiMetaSchema,
 });
 
 export function createDefaultCamera(): MotionCameraState {

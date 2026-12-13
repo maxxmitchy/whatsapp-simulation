@@ -1,4 +1,4 @@
-import { ArrowUp, MoreHorizontal, Video } from 'lucide-react';
+import { ArrowUp, MoreHorizontal, Sparkles, Video } from 'lucide-react';
 import type { MotionProject } from '../../lib/motion/motionTypes';
 
 interface MotionProjectsSectionProps {
@@ -7,7 +7,7 @@ interface MotionProjectsSectionProps {
   menuProjectId: string | null;
   onToggleMenu: (projectId: string | null) => void;
   onOpen: (project: MotionProject) => void;
-  onCreate: (preset: 'geo' | 'doc' | 'blank') => void;
+  onCreate: (preset: 'geo' | 'doc' | 'blank' | 'ai') => void;
   onDuplicate: (project: MotionProject) => void;
   onDelete: (project: MotionProject) => void;
   dateLabel: (date: string) => string;
@@ -32,10 +32,13 @@ export default function MotionProjectsSection({
           <span>
             {loading
               ? <span className="skeleton skeleton-inline skeleton-w-lg" aria-hidden="true" />
-              : `${projects.length} motion graphic${projects.length === 1 ? '' : 's'} · 2D/3D explainer scenes, keyframes & validated MP4 export`}
+              : `${projects.length} motion graphic${projects.length === 1 ? '' : 's'} · Gemini prompt-to-video, 20-story library & validated MP4 export`}
           </span>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn primary" onClick={() => onCreate('ai')}>
+            <Sparkles size={13} /> Create with AI
+          </button>
           <button className="btn" onClick={() => onCreate('doc')}>Documentary Cutout</button>
           <button className="btn" onClick={() => onCreate('geo')}>
             New Geographic Explainer <ArrowUp size={13} />

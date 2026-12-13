@@ -106,11 +106,29 @@ export function detectFeaturesRequiringChromium(project: MotionProject): string[
   const reasons = new Set<string>();
 
   for (const scene of project.scenes) {
-    if (scene.background.kind === 'chalkboard') {
-      reasons.add('Chalkboard textured background requires Chromium renderer');
+    if (
+      scene.background.kind === 'chalkboard' ||
+      scene.background.kind === 'underwater' ||
+      scene.background.kind === 'dusk-city' ||
+      scene.background.kind === 'cross-section' ||
+      scene.background.kind === 'noir-stage'
+    ) {
+      reasons.add(`Procedural background "${scene.background.kind}" requires Chromium renderer`);
     }
     if (scene.effects?.colorGrade === 'vibrant' || scene.effects?.colorGrade === 'editorial') {
       reasons.add(`Color grade "${scene.effects.colorGrade}" requires Chromium renderer`);
+    }
+    if (scene.effects?.textureOverlay && scene.effects.textureOverlay !== 'none') {
+      reasons.add(`Texture overlay "${scene.effects.textureOverlay}" requires Chromium renderer`);
+    }
+    if (
+      scene.transition === 'flash-flare' ||
+      scene.transition === 'iris-wipe' ||
+      scene.transition === 'whip-pan' ||
+      scene.transition === 'grid-zoom' ||
+      scene.transition === 'match-dissolve'
+    ) {
+      reasons.add(`Transition "${scene.transition}" requires Chromium renderer`);
     }
     for (const layer of scene.layers) {
       if (!layer.visible) continue;
@@ -120,8 +138,16 @@ export function detectFeaturesRequiringChromium(project: MotionProject): string[
       if (layer.kind === 'object-3d' || layer.kind === 'map-3d') {
         reasons.add(`Three.js 3D layer "${layer.name}" (${layer.kind}) requires Chromium WebGL renderer`);
       }
-      if (layer.kind === 'illustration' || layer.kind === 'icon') {
-        reasons.add(`Cutout vector illustration "${layer.name}" requires Chromium renderer`);
+      if (
+        layer.kind === 'illustration' ||
+        layer.kind === 'icon' ||
+        layer.kind === 'character' ||
+        layer.kind === 'cutaway' ||
+        layer.kind === 'gauge' ||
+        layer.kind === 'caliper' ||
+        layer.kind === 'light-cone'
+      ) {
+        reasons.add(`Native visual primitive "${layer.name}" (${layer.kind}) requires Chromium renderer`);
       }
       if (layer.kind === 'svg' && layer.svgConfig?.svgMarkup) {
         reasons.add(`Custom inline SVG artwork "${layer.name}" requires Chromium renderer`);
@@ -142,6 +168,55 @@ export function detectFeaturesRequiringChromium(project: MotionProject): string[
   }
 
   return [...reasons];
+}
+
+/**
+ * Recommends export-safe canvas dimensions & fps targeting <= 85% of the server MP4
+ * pixel budget ceiling so AI-directed productions never sit at 100% of the export cap.
+ */
+export function computeSafeMotionExportConfig(options: {
+  durationSec: number;
+  aspectRatio: '16:9' | '9:16' | '1:1' | '4:5' | '21:9';
+  fps?: 24 | 25 | 30 | 60;
+}): {
+  width: number;
+  height: number;
+  fps: 24 | 25 | 30 | 60;
+  budgetUsageRatio: number;
+  note?: string;
+} {
+  const safePixelCeiling = MAX_SERVER_MOTION_PIXEL_BUDGET * 0.85;
+  const clampedSec = Math.max(5, Math.min(240, options.durationSec));
+  let fps: 24 | 25 | 30 | 60 = options.fps ?? 30;
+
+  const baseDims: Record<'16:9' | '9:16' | '1:1' | '4:5' | '21:9', { hd: [number, number]; fhd: [number, number] }> = {
+    '9:16': { hd: [720, 1280], fhd: [1080, 1920] },
+    '16:9': { hd: [1280, 720], fhd: [1920, 1080] },
+    '1:1': { hd: [720, 720], fhd: [1080, 1080] },
+    '4:5': { hd: [720, 900], fhd: [1080, 1350] },
+    '21:9': { hd: [1280, 548], fhd: [1920, 822] },
+  };
+
+  let [width, height] = baseDims[options.aspectRatio].fhd;
+  let note: string | undefined;
+
+  if (width * height * Math.ceil(clampedSec * fps) > safePixelCeiling) {
+    [width, height] = baseDims[options.aspectRatio].hd;
+    note = `Selected ${width}×${height} @ ${fps}fps to maintain an export safety margin below the server pixel ceiling.`;
+  }
+  if (width * height * Math.ceil(clampedSec * fps) > safePixelCeiling && fps > 24) {
+    fps = 24;
+    note = `Adjusted frame rate to 24fps at ${width}×${height} to keep long-form MP4 export comfortably within server limits.`;
+  }
+
+  const totalPixels = width * height * Math.ceil(clampedSec * fps);
+  return {
+    width,
+    height,
+    fps,
+    budgetUsageRatio: Number((totalPixels / MAX_SERVER_MOTION_PIXEL_BUDGET).toFixed(3)),
+    note,
+  };
 }
 
 /**

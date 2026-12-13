@@ -61,6 +61,7 @@ export interface EvaluatedLayer {
   localTimeMs: number;
   layerDurationMs: number;
   displayText?: string;
+  activeWordIndex?: number;
   counterValue?: number;
   counterText?: string;
   pathPosition?: { x: number; y: number; angleDeg: number };
@@ -126,6 +127,11 @@ export function applyEasing(
       if (x === 0 || x === 1) return x;
       // Critically/lightly underdamped spring curve with subtle overshoot
       return 1 - Math.exp(-6.5 * x) * Math.cos(10.5 * x);
+    }
+    case 'stepped': {
+      // Tactile stop-motion / paper-cutout cadence (6 discrete beats per transition)
+      const steps = 6;
+      return Math.min(1, Math.floor(x * steps) / steps);
     }
   }
 }
@@ -309,6 +315,37 @@ export function evaluateParticles(
       nx = (baseX - sec * cfg.speed * 0.14 * speedFactor + 10) % 1;
       rotation = -14;
       opacity = 0.45 + (i % 3) * 0.15;
+    } else if (cfg.style === 'snow') {
+      ny = (baseY + sec * cfg.speed * 0.22 * speedFactor) % 1;
+      nx = (baseX + Math.sin(sec * 1.4 + phase) * 0.045 + 1) % 1;
+      opacity = 0.45 + (i % 4) * 0.12;
+    } else if (cfg.style === 'bubbles') {
+      ny = (1 - ((baseY + sec * cfg.speed * 0.28 * speedFactor) % 1) + 1) % 1;
+      nx = (baseX + Math.sin(sec * 2.2 + phase) * 0.03 + 1) % 1;
+      opacity = 0.35 + (i % 3) * 0.18;
+    } else if (cfg.style === 'sparks') {
+      ny = (1 - ((baseY + sec * cfg.speed * 0.48 * speedFactor) % 1) + 1) % 1;
+      nx = (baseX + Math.cos(sec * 3.1 + phase) * 0.05 + 1) % 1;
+      opacity = 0.5 + 0.45 * Math.abs(Math.sin(sec * 6 + phase));
+    } else if (cfg.style === 'sonar-rings') {
+      nx = 0.5;
+      ny = 0.5;
+      const pulse = (sec * cfg.speed * 0.35 + i / Math.max(1, count)) % 1;
+      rotation = pulse * 100; // carries normalized ring expansion [0..100]
+      opacity = (1 - pulse) * 0.75;
+    } else if (cfg.style === 'water-caustics') {
+      nx = (baseX + Math.sin(sec * 0.7 + phase) * 0.06 + 1) % 1;
+      ny = (baseY + Math.cos(sec * 0.5 + phase) * 0.03 + 1) % 1;
+      opacity = 0.16 + 0.14 * (0.5 + 0.5 * Math.sin(sec * 2.1 + phase));
+    } else if (cfg.style === 'smoke-plume') {
+      ny = (1 - ((baseY + sec * cfg.speed * 0.18 * speedFactor) % 1) + 1) % 1;
+      nx = (baseX + Math.sin(sec * 0.8 + phase) * 0.06 + 1) % 1;
+      opacity = 0.14 + (1 - ny) * 0.22;
+    } else if (cfg.style === 'film-dust') {
+      const stepSec = Math.floor(sec * 10) / 10;
+      nx = (baseX + stepSec * 0.37 * speedFactor) % 1;
+      ny = (baseY + stepSec * 0.53 * speedFactor) % 1;
+      opacity = (i + Math.floor(sec * 8)) % 3 === 0 ? 0.4 : 0.12;
     } else if (cfg.style === 'cash-bills' || cfg.style === 'parachutes') {
       ny = (baseY + sec * cfg.speed * 0.24 * speedFactor) % 1.15 - 0.08;
       nx = baseX + Math.sin(sec * 2.1 + phase) * 0.055;
@@ -380,10 +417,10 @@ export function evaluateLayerAtTime(layer: MotionLayer, sceneTimeMs: number): Ev
   let y = evaluateNumericTrack(layer.tracks, 'y', sceneTimeMs, layer.y);
   const width = Math.max(1, evaluateNumericTrack(layer.tracks, 'width', sceneTimeMs, layer.width));
   const height = Math.max(1, evaluateNumericTrack(layer.tracks, 'height', sceneTimeMs, layer.height));
-  const scaleX = evaluateNumericTrack(layer.tracks, 'scaleX', sceneTimeMs, layer.scaleX);
-  const scaleY = evaluateNumericTrack(layer.tracks, 'scaleY', sceneTimeMs, layer.scaleY);
+  let scaleX = evaluateNumericTrack(layer.tracks, 'scaleX', sceneTimeMs, layer.scaleX);
+  let scaleY = evaluateNumericTrack(layer.tracks, 'scaleY', sceneTimeMs, layer.scaleY);
   let rotation = evaluateNumericTrack(layer.tracks, 'rotation', sceneTimeMs, layer.rotation);
-  const opacity = clamp(evaluateNumericTrack(layer.tracks, 'opacity', sceneTimeMs, layer.opacity), 0, 1);
+  let opacity = clamp(evaluateNumericTrack(layer.tracks, 'opacity', sceneTimeMs, layer.opacity), 0, 1);
   const blur = Math.max(0, evaluateNumericTrack(layer.tracks, 'blur', sceneTimeMs, layer.blur));
   const color = evaluateColorTrack(layer.tracks, 'color', sceneTimeMs, layer.color);
   const pathProgress = clamp(
@@ -397,6 +434,29 @@ export function evaluateLayerAtTime(layer: MotionLayer, sceneTimeMs: number): Ev
     1,
   );
 
+  // Deterministic procedural secondary motion cycles (breathe, float, pulse, flicker, sway)
+  if (layer.secondaryMotion) {
+    const sec = localTimeMs / 1000;
+    const wave = Math.sin(sec * layer.secondaryMotion.speed * Math.PI);
+    const amp = layer.secondaryMotion.amplitude;
+    if (layer.secondaryMotion.type === 'float') {
+      y += wave * amp;
+    } else if (layer.secondaryMotion.type === 'breathe') {
+      const delta = wave * (amp / 100);
+      scaleX *= 1 + delta;
+      scaleY *= 1 + delta * 1.15;
+    } else if (layer.secondaryMotion.type === 'pulse') {
+      const delta = (0.5 + 0.5 * wave) * (amp / 100);
+      scaleX *= 1 + delta;
+      scaleY *= 1 + delta;
+    } else if (layer.secondaryMotion.type === 'sway') {
+      rotation += wave * amp;
+    } else if (layer.secondaryMotion.type === 'flicker') {
+      const flick = Math.sin(sec * layer.secondaryMotion.speed * 13) > -0.6 ? 1 : 0.72;
+      opacity = clamp(opacity * flick, 0, 1);
+    }
+  }
+
   // Follow motion path if configured on illustration layers
   let pathPosition: { x: number; y: number; angleDeg: number } | undefined;
   if (layer.illustrationConfig?.motionPath && layer.illustrationConfig.motionPath.length >= 2) {
@@ -408,8 +468,9 @@ export function evaluateLayerAtTime(layer: MotionLayer, sceneTimeMs: number): Ev
     }
   }
 
-  // Evaluate typewriter / word-reveal text deterministically
+  // Evaluate typewriter / word-reveal / karaoke / selection-box / neon-beat / redacted-scramble text deterministically
   let displayText = layer.textConfig?.content;
+  let activeWordIndex: number | undefined;
   if (layer.textConfig) {
     const raw = layer.textConfig.uppercase
       ? layer.textConfig.content.toUpperCase()
@@ -421,6 +482,29 @@ export function evaluateLayerAtTime(layer: MotionLayer, sceneTimeMs: number): Ev
       const words = raw.split(/(\s+)/);
       const visibleWords = Math.round(words.length * revealProgress);
       displayText = words.slice(0, visibleWords).join('');
+    } else if (
+      layer.textConfig.revealMode === 'karaoke' ||
+      layer.textConfig.revealMode === 'selection-box' ||
+      layer.textConfig.revealMode === 'neon-beat'
+    ) {
+      const wordTokens = raw.trim().split(/\s+/).filter(Boolean);
+      const progressVal = layer.tracks.some(t => t.property === 'revealProgress')
+        ? revealProgress
+        : normalizedLayerProgress;
+      activeWordIndex = wordTokens.length
+        ? Math.min(wordTokens.length - 1, Math.floor(progressVal * wordTokens.length))
+        : 0;
+      displayText = raw;
+    } else if (layer.textConfig.revealMode === 'redacted-scramble') {
+      const scrambleGlyphs = '█▓▒░#@$%&*';
+      const settled = Math.floor(raw.length * Math.min(1, normalizedLayerProgress * 1.45));
+      const tick = Math.floor(localTimeMs / 75);
+      displayText = raw
+        .split('')
+        .map((ch, idx) =>
+          ch === ' ' || idx < settled ? ch : scrambleGlyphs[(idx * 7 + tick) % scrambleGlyphs.length],
+        )
+        .join('');
     } else {
       displayText = raw;
     }
@@ -463,6 +547,7 @@ export function evaluateLayerAtTime(layer: MotionLayer, sceneTimeMs: number): Ev
     localTimeMs,
     layerDurationMs,
     displayText,
+    activeWordIndex,
     counterValue,
     counterText,
     pathPosition,
@@ -785,6 +870,39 @@ export function computeAudioTrackGainAtTime(
     env = Math.min(env, Math.max(0, (track.durationMs - localMs) / fadeOut));
   }
   return Math.max(0, Math.min(1.5, track.volume * env));
+}
+
+/**
+ * Estimates narration speech duration in milliseconds from word count and WPM (default 145 WPM).
+ */
+export function estimateNarrationDurationMs(text: string, wpm = 145): number {
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  if (!words) return 3000;
+  const safeWpm = Math.max(90, Math.min(220, wpm));
+  return Math.max(2500, Math.round((words / safeWpm) * 60_000));
+}
+
+/**
+ * Computes music-bed gain with smooth automatic ducking whenever an unmuted voiceover track
+ * is active at `globalTimeMs`.
+ */
+export function computeAudioTrackGainWithDucking(
+  track: import('./motionTypes').MotionAudioTrack,
+  allTracks: import('./motionTypes').MotionAudioTrack[],
+  globalTimeMs: number,
+  duckMultiplier = 0.35,
+): number {
+  const baseGain = computeAudioTrackGainAtTime(track, globalTimeMs);
+  if (baseGain <= 0 || track.role !== 'music') return baseGain;
+  const voiceActive = allTracks.some(
+    other =>
+      other.id !== track.id &&
+      other.role === 'voiceover' &&
+      !other.muted &&
+      globalTimeMs >= other.startMs &&
+      globalTimeMs <= other.startMs + other.durationMs,
+  );
+  return voiceActive ? baseGain * Math.max(0.1, Math.min(1, duckMultiplier)) : baseGain;
 }
 
 /**

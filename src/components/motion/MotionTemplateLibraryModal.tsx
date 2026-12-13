@@ -1,0 +1,285 @@
+import { BookOpen, Search, Sparkles, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import type { MotionProject } from '../../lib/motion/motionTypes';
+import type { MotionAiBrief } from '../../lib/motion/motionAiTypes';
+import {
+  buildCuratedStoryBrief,
+  buildCuratedStoryProject,
+  MOTION_CURATED_STORIES,
+  type CuratedStoryCategory,
+} from '../../lib/motion/motionStoryCatalog';
+import { getMotionStyleById, MOTION_STYLE_LIBRARY } from '../../lib/motion/motionStyles';
+import {
+  createBlankMotionProject,
+  createGeographicExplainerTemplate,
+  createPaperCutoutDocumentaryTemplate,
+} from '../../lib/motion/motionTemplates';
+import { createPressSendExplainerTemplate } from '../../lib/motion/motionStoryTemplates';
+
+interface MotionTemplateLibraryModalProps {
+  open: boolean;
+  onClose: () => void;
+  currentProjectId: string;
+  onLoadProject: (project: MotionProject) => void;
+  onRestyleWithAi: (brief: MotionAiBrief) => void;
+}
+
+type CategoryFilter = 'all' | 'starter' | CuratedStoryCategory;
+
+interface StarterItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  badge: string;
+  durationLabel: string;
+  build: (projectId: string) => MotionProject;
+}
+
+const STARTER_ITEMS: StarterItem[] = [
+  {
+    id: 'starter-geo',
+    title: 'Geographic Corridor Explainer',
+    subtitle: 'Animated 2D/3D map routes, vector callouts, and documentary lower thirds.',
+    badge: 'STARTER · 16:9',
+    durationLabel: '24s',
+    build: id => createGeographicExplainerTemplate(id),
+  },
+  {
+    id: 'starter-cutout',
+    title: 'Documentary Cutout (Flight 305)',
+    subtitle: 'Layered tactile paper-cutout documentary with stepped camera pans and cutout silhouettes.',
+    badge: 'STARTER · 9:16',
+    durationLabel: '30s',
+    build: id => createPaperCutoutDocumentaryTemplate(id),
+  },
+  {
+    id: 'starter-press-send',
+    title: 'Press Send Pilot (Dedicated Layout)',
+    subtitle: 'Original hand-tuned pilot template tracing a phone message across encrypted relays.',
+    badge: 'PILOT · 9:16',
+    durationLabel: '120s',
+    build: id => createPressSendExplainerTemplate(id),
+  },
+  {
+    id: 'starter-blank',
+    title: 'Blank Motion Canvas',
+    subtitle: 'Clean empty Motion Studio workspace ready for custom scenes and uploaded assets.',
+    badge: 'STARTER · 16:9',
+    durationLabel: '8s',
+    build: id => createBlankMotionProject(id),
+  },
+];
+
+export default function MotionTemplateLibraryModal({
+  open,
+  onClose,
+  currentProjectId,
+  onLoadProject,
+  onRestyleWithAi,
+}: MotionTemplateLibraryModalProps) {
+  const [category, setCategory] = useState<CategoryFilter>('all');
+  const [query, setQuery] = useState('');
+  const [styleOverrideId, setStyleOverrideId] = useState<string>('default');
+
+  const normalizedQuery = query.trim().toLowerCase();
+
+  const filteredStarters = useMemo(() => {
+    if (category !== 'all' && category !== 'starter') return [];
+    if (!normalizedQuery) return STARTER_ITEMS;
+    return STARTER_ITEMS.filter(
+      item =>
+        item.title.toLowerCase().includes(normalizedQuery) ||
+        item.subtitle.toLowerCase().includes(normalizedQuery),
+    );
+  }, [category, normalizedQuery]);
+
+  const filteredStories = useMemo(() => {
+    if (category === 'starter') return [];
+    return MOTION_CURATED_STORIES.filter(story => {
+      if (category !== 'all' && story.category !== category) return false;
+      if (!normalizedQuery) return true;
+      return (
+        story.title.toLowerCase().includes(normalizedQuery) ||
+        story.hook.toLowerCase().includes(normalizedQuery) ||
+        story.subCategory.toLowerCase().includes(normalizedQuery) ||
+        story.number.includes(normalizedQuery)
+      );
+    });
+  }, [category, normalizedQuery]);
+
+  if (!open) return null;
+
+  return (
+    <div className="ms-modal-backdrop" role="dialog" aria-modal="true" aria-label="Motion Studio Template & Story Library">
+      <div className="ms-modal-shell ms-modal-shell--wide">
+        <div className="ms-modal-header">
+          <div className="ms-modal-title-group">
+            <BookOpen size={16} className="ms-accent-icon" />
+            <div>
+              <h3>Templates & 20-Story Production Library</h3>
+              <p>
+                Open any template instantly ($0 native compile) in its recommended or custom visual style, or restyle it with Gemini AI
+              </p>
+            </div>
+          </div>
+          <button type="button" className="ms-icon-btn" onClick={onClose} aria-label="Close template library">
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="ms-library-toolbar">
+          <div className="ms-library-tabs">
+            {(
+              [
+                ['all', `All (${STARTER_ITEMS.length + MOTION_CURATED_STORIES.length})`],
+                ['starter', `Starter (${STARTER_ITEMS.length})`],
+                ['careflux', 'Careflux (5)'],
+                ['quizare', 'QUIZARE (3)'],
+                ['general', 'General (12)'],
+              ] as Array<[CategoryFilter, string]>
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                className={`ms-tab-pill ${category === key ? 'active' : ''}`}
+                onClick={() => setCategory(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="ms-library-controls">
+            <div className="ms-search-wrap">
+              <Search size={13} />
+              <input
+                className="ms-input"
+                value={query}
+                onChange={e => setQuery(e.target.value)}
+                placeholder="Search stories or topics…"
+              />
+            </div>
+            <select
+              className="ms-input ms-library-style-select"
+              value={styleOverrideId}
+              onChange={e => setStyleOverrideId(e.target.value)}
+              title="Compile curated stories using their recommended style or override with any of the 11 visual styles"
+            >
+              <option value="default">Style: Story Recommended</option>
+              {MOTION_STYLE_LIBRARY.map(style => (
+                <option key={style.id} value={style.id}>
+                  Override: {style.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="ms-modal-body">
+          {filteredStarters.length > 0 && (
+            <div className="ms-library-group">
+              <div className="ms-ai-section-head">
+                <span>Built-In Starter Templates</span>
+                <span className="ms-ai-muted">Preserved original Motion Studio templates</span>
+              </div>
+              <div className="ms-template-grid">
+                {filteredStarters.map(item => (
+                  <article key={item.id} className="ms-template-card">
+                    <div className="ms-template-card-top">
+                      <span className="ms-template-badge">{item.badge}</span>
+                      <span className="ms-ai-muted">{item.durationLabel}</span>
+                    </div>
+                    <h4>{item.title}</h4>
+                    <p>{item.subtitle}</p>
+                    <div className="ms-template-card-actions">
+                      <button
+                        type="button"
+                        className="ms-btn ms-btn-primary"
+                        onClick={() => {
+                          onLoadProject(item.build(currentProjectId));
+                          onClose();
+                        }}
+                      >
+                        Open Template ($0)
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {filteredStories.length > 0 && (
+            <div className="ms-library-group">
+              <div className="ms-ai-section-head">
+                <span>20-Story Curated Collection (120s · 9:16 · 30fps)</span>
+                <span className="ms-ai-muted">Every scene, caption, diagram, and voiceover script stays editable</span>
+              </div>
+              <div className="ms-template-grid">
+                {filteredStories.map(story => {
+                  const chosenStyleId = styleOverrideId === 'default' ? story.recommendedStyleId : styleOverrideId;
+                  const styleSpec = getMotionStyleById(chosenStyleId);
+                  return (
+                    <article key={story.id} className="ms-template-card">
+                      <div className="ms-template-card-top">
+                        <span className="ms-template-badge">
+                          {story.number} · {story.subCategory}
+                        </span>
+                        <span className="ms-ai-muted">{story.scenes.length} scenes · 120s</span>
+                      </div>
+                      <h4>{story.title}</h4>
+                      <p>{story.hook}</p>
+                      <div className="ms-template-style-row">
+                        <div className="ms-style-swatches">
+                          {[styleSpec.palette.bgPrimary, styleSpec.palette.accent, styleSpec.palette.accentSecondary, styleSpec.palette.textPrimary].map((hex, i) => (
+                            <span key={`${hex}-${i}`} style={{ backgroundColor: hex }} />
+                          ))}
+                        </div>
+                        <span>{styleSpec.name}</span>
+                      </div>
+                      <div className="ms-template-card-actions">
+                        <button
+                          type="button"
+                          className="ms-btn ms-btn-primary"
+                          onClick={() => {
+                            const proj = buildCuratedStoryProject(
+                              story.id,
+                              currentProjectId,
+                              styleOverrideId === 'default' ? undefined : styleOverrideId,
+                            );
+                            onLoadProject(proj);
+                            onClose();
+                          }}
+                        >
+                          Open ($0)
+                        </button>
+                        <button
+                          type="button"
+                          className="ms-btn ms-btn-ghost"
+                          onClick={() => {
+                            const brief = buildCuratedStoryBrief(
+                              story.id,
+                              styleOverrideId === 'default' ? undefined : styleOverrideId,
+                            );
+                            onClose();
+                            onRestyleWithAi(brief);
+                          }}
+                        >
+                          <Sparkles size={12} /> Restyle with AI
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {filteredStarters.length === 0 && filteredStories.length === 0 && (
+            <div className="ms-ai-empty">No templates match “{query}”.</div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

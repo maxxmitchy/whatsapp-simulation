@@ -1,4 +1,13 @@
 import { drawIllustrationPreset } from './motionCutoutLibrary';
+import {
+  drawCaliperCallout,
+  drawCutawayVisualisation,
+  drawGaugeVisualisation,
+  drawLightCone,
+  drawParametricCharacter,
+  drawSceneTextureOverlay,
+  sanitizeSvgMarkup,
+} from './motionNativePrimitives';
 import { lookupMotionMediaFromCache } from './motionAssets';
 import { GEO_POLYGONS, getRegionPolygons, projectLonLatToBox, REGION_BOUNDS } from './motionGeoData';
 import {
@@ -8,6 +17,25 @@ import {
 } from './motionTimeline';
 import type { MotionLayer, MotionProject, MotionScene } from './motionTypes';
 import type { MotionThreeRenderer } from './motionThreeRenderer';
+
+const inlineSvgImageCache = new Map<string, HTMLImageElement>();
+
+function getOrLoadInlineSvgImage(rawMarkup: string): HTMLImageElement | null {
+  if (typeof window === 'undefined' || typeof Image === 'undefined') return null;
+  const clean = sanitizeSvgMarkup(rawMarkup);
+  if (!clean) return null;
+  const existing = inlineSvgImageCache.get(clean);
+  if (existing) return existing;
+  const img = new Image();
+  img.decoding = 'sync';
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(clean)}`;
+  if (inlineSvgImageCache.size > 160) {
+    const firstKey = inlineSvgImageCache.keys().next().value;
+    if (firstKey) inlineSvgImageCache.delete(firstKey);
+  }
+  inlineSvgImageCache.set(clean, img);
+  return img;
+}
 
 export interface MotionRenderOptions {
   threeRenderer?: MotionThreeRenderer | null;
@@ -129,6 +157,75 @@ function drawSceneBackground(ctx: CanvasRenderingContext2D, scene: MotionScene, 
       ctx.lineTo(width, y);
       ctx.stroke();
     }
+  } else if (bg.kind === 'underwater') {
+    const grad = ctx.createLinearGradient(0, 0, 0, height);
+    grad.addColorStop(0, bg.color || '#38bdf8');
+    grad.addColorStop(0.5, '#0284c7');
+    grad.addColorStop(1, bg.secondaryColor || '#0c4a6e');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+    // Surface caustic shimmer rays
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.14)';
+    for (let i = 0; i < 4; i += 1) {
+      const rx = width * (0.12 + i * 0.24);
+      ctx.beginPath();
+      ctx.moveTo(rx, 0);
+      ctx.lineTo(rx + width * 0.11, 0);
+      ctx.lineTo(rx - width * 0.06, height);
+      ctx.lineTo(rx - width * 0.14, height);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (bg.kind === 'dusk-city') {
+    const grad = ctx.createLinearGradient(0, 0, 0, height);
+    grad.addColorStop(0, bg.color || '#172554');
+    grad.addColorStop(0.65, '#1e293b');
+    grad.addColorStop(1, bg.secondaryColor || '#090d16');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+    // Layered twilight skyline silhouettes + warm practical windows
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    const cols = 8;
+    for (let i = 0; i < cols; i += 1) {
+      const bw = width / cols + 10;
+      const bh = height * (0.2 + ((i * 19) % 5) * 0.045);
+      const bx = i * (width / cols) - 4;
+      const by = height - bh;
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.45)';
+      for (let wy = by + 16; wy < height - 24; wy += 24) {
+        if ((i + Math.floor(wy)) % 3 === 0) {
+          ctx.fillRect(bx + 12, wy, 10, 12);
+          ctx.fillRect(bx + bw - 26, wy, 10, 12);
+        }
+      }
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    }
+  } else if (bg.kind === 'cross-section') {
+    const grad = ctx.createLinearGradient(0, 0, 0, height);
+    grad.addColorStop(0, '#0f172a');
+    grad.addColorStop(0.24, bg.color || '#292524');
+    grad.addColorStop(0.65, '#1c1917');
+    grad.addColorStop(1, bg.secondaryColor || '#0c0a09');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+    // Geological / structural horizon bands
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
+    for (let band = 1; band <= 4; band += 1) {
+      ctx.fillRect(0, height * (0.22 * band), width, 3);
+    }
+  } else if (bg.kind === 'clean-white') {
+    const grad = ctx.createLinearGradient(0, 0, 0, height);
+    grad.addColorStop(0, bg.color || '#ffffff');
+    grad.addColorStop(1, bg.secondaryColor || '#f1f5f9');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+  } else if (bg.kind === 'noir-stage') {
+    const grad = ctx.createRadialGradient(width * 0.5, height * 0.35, 12, width * 0.5, height * 0.5, Math.max(width, height) * 0.72);
+    grad.addColorStop(0, bg.secondaryColor || '#1e293b');
+    grad.addColorStop(1, bg.color || '#050507');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
   } else {
     ctx.fillStyle = bg.color;
     ctx.fillRect(0, 0, width, height);
@@ -653,6 +750,63 @@ function drawLayerContent(
           ctx.restore();
           cx += tileSize;
         });
+      } else if (
+        cfg.revealMode === 'karaoke' ||
+        cfg.revealMode === 'selection-box' ||
+        cfg.revealMode === 'neon-beat'
+      ) {
+        ctx.font = `${cfg.fontWeight} ${cfg.fontSize}px ${cfg.fontFamily}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        const lines = wrapTextLines(ctx, text, Math.max(60, w - 36));
+        const linePx = cfg.fontSize * cfg.lineHeight;
+        const startY = h / 2 - ((lines.length - 1) * linePx) / 2;
+        const activeIdx = evalLayer.activeWordIndex ?? 0;
+        let globalWordIdx = 0;
+
+        lines.forEach((line, lineIdx) => {
+          const words = line.trim().split(/\s+/).filter(Boolean);
+          const spaceW = ctx.measureText(' ').width;
+          const totalLineW = words.reduce((acc, word, wi) => acc + ctx.measureText(word).width + (wi > 0 ? spaceW : 0), 0);
+          let cursorX = cfg.align === 'left' ? 18 : cfg.align === 'right' ? w - 18 - totalLineW : (w - totalLineW) / 2;
+          const ly = startY + lineIdx * linePx;
+
+          words.forEach((word, wi) => {
+            if (wi > 0) cursorX += spaceW;
+            const ww = ctx.measureText(word).width;
+            const isActive = globalWordIdx === activeIdx;
+            if (isActive && cfg.revealMode === 'selection-box') {
+              ctx.save();
+              ctx.fillStyle = cfg.activeBoxColor || '#2563eb';
+              ctx.beginPath();
+              ctx.roundRect(cursorX - 6, ly - cfg.fontSize * 0.58, ww + 12, cfg.fontSize * 1.16, 6);
+              ctx.fill();
+              ctx.strokeStyle = '#93c5fd';
+              ctx.lineWidth = 1.5;
+              ctx.stroke();
+              ctx.restore();
+            } else if (isActive && cfg.revealMode === 'neon-beat') {
+              ctx.save();
+              ctx.shadowColor = cfg.activeWordColor || '#22d3ee';
+              ctx.shadowBlur = 18;
+              ctx.fillStyle = cfg.activeWordColor || '#22d3ee';
+              ctx.fillText(word, cursorX, ly);
+              ctx.restore();
+            }
+
+            if (cfg.strokeColor && (cfg.strokeWidth ?? 0) > 0) {
+              ctx.strokeStyle = cfg.strokeColor;
+              ctx.lineWidth = cfg.strokeWidth ?? 2;
+              ctx.strokeText(word, cursorX, ly);
+            }
+            ctx.fillStyle = isActive
+              ? cfg.activeWordColor || '#facc15'
+              : evalLayer.color;
+            ctx.fillText(word, cursorX, ly);
+            cursorX += ww;
+            globalWordIdx += 1;
+          });
+        });
       } else {
         ctx.font = `${cfg.fontWeight} ${cfg.fontSize}px ${cfg.fontFamily}`;
         ctx.textAlign = cfg.align;
@@ -987,6 +1141,37 @@ function drawLayerContent(
           ctx.moveTo(0, 0);
           ctx.lineTo(0, 26 * p.size);
           ctx.stroke();
+        } else if (cfg.style === 'bubbles') {
+          const br = 6 * p.size;
+          ctx.strokeStyle = cfg.color;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(0, 0, br, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(255,255,255,0.45)';
+          ctx.beginPath();
+          ctx.arc(-br * 0.3, -br * 0.3, br * 0.25, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (cfg.style === 'sonar-rings') {
+          const ringR = Math.max(8, (p.rotation / 100) * Math.min(w, h) * 0.48);
+          ctx.strokeStyle = cfg.color;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (cfg.style === 'water-caustics') {
+          ctx.fillStyle = cfg.color;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 28 * p.size, 8 * p.size, 0.2, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (cfg.style === 'smoke-plume') {
+          ctx.fillStyle = cfg.color;
+          ctx.beginPath();
+          ctx.arc(0, 0, 18 * p.size, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (cfg.style === 'sparks') {
+          ctx.fillStyle = cfg.color;
+          ctx.fillRect(-1.5, -5 * p.size, 3, 10 * p.size);
         } else if (cfg.style === 'cash-bills') {
           const bw = 38 * p.size;
           const bh = 18 * p.size;
@@ -1098,13 +1283,17 @@ function drawLayerContent(
 
     case 'image':
     case 'svg': {
-      const img = lookupMotionMediaFromCache(options.imageCache, layer.mediaConfig);
+      const inlineSvgImg =
+        layer.kind === 'svg' && layer.svgConfig?.svgMarkup
+          ? getOrLoadInlineSvgImage(layer.svgConfig.svgMarkup)
+          : null;
+      const img = inlineSvgImg ?? lookupMotionMediaFromCache(options.imageCache, layer.mediaConfig);
       if (img && img.complete && img.naturalWidth > 0) {
         if (layer.mediaConfig?.cutoutBorder) {
           ctx.fillStyle = '#faf8f5';
           ctx.fillRect(-8, -8, w + 16, h + 16);
         }
-        const fit = layer.mediaConfig?.fit ?? 'cover';
+        const fit = layer.mediaConfig?.fit ?? (layer.kind === 'svg' ? 'contain' : 'cover');
         const imgAspect = img.naturalWidth / Math.max(1, img.naturalHeight);
         const boxAspect = w / Math.max(1, h);
         if (fit === 'contain') {
@@ -1129,6 +1318,41 @@ function drawLayerContent(
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(layer.name, w / 2, h / 2);
+      }
+      break;
+    }
+
+    case 'character': {
+      if (layer.characterConfig) {
+        drawParametricCharacter(ctx, layer.characterConfig, w, h, evalLayer.localTimeMs);
+      }
+      break;
+    }
+
+    case 'cutaway': {
+      if (layer.cutawayConfig) {
+        drawCutawayVisualisation(ctx, layer.cutawayConfig, w, h, evalLayer.revealProgress, evalLayer.localTimeMs);
+      }
+      break;
+    }
+
+    case 'gauge': {
+      if (layer.gaugeConfig) {
+        drawGaugeVisualisation(ctx, layer.gaugeConfig, w, h, evalLayer.revealProgress);
+      }
+      break;
+    }
+
+    case 'caliper': {
+      if (layer.caliperConfig) {
+        drawCaliperCallout(ctx, layer.caliperConfig, w, h, evalLayer.revealProgress);
+      }
+      break;
+    }
+
+    case 'light-cone': {
+      if (layer.lightConeConfig) {
+        drawLightCone(ctx, layer.lightConeConfig, w, h, evalLayer.localTimeMs);
       }
       break;
     }
@@ -1241,18 +1465,23 @@ function renderEvaluatedScene(
 ): void {
   drawSceneBackground(ctx, sceneState.scene, width, height);
 
-  ctx.save();
-  // Apply 2D scene camera transform (pan, zoom, rotation)
   const cam = sceneState.camera;
-  ctx.translate(width / 2 - cam.x, height / 2 - cam.y);
-  ctx.scale(cam.zoom, cam.zoom);
-  ctx.rotate((cam.rotation * Math.PI) / 180);
-  ctx.translate(-width / 2, -height / 2);
 
   for (const evalLayer of sceneState.layers) {
     if (!evalLayer.visible || evalLayer.opacity <= 0.001) continue;
     const { layer } = evalLayer;
+    const depth = typeof layer.parallaxDepth === 'number' ? layer.parallaxDepth : 1;
+
     ctx.save();
+    // Per-layer depth-aware camera parallax (0 = pinned HUD/caption, 0.35 = far sky, 1.0 = subject, 1.35 = foreground)
+    if (depth > 0.001) {
+      const layerZoom = 1 + (cam.zoom - 1) * depth;
+      ctx.translate(width / 2 - cam.x * depth, height / 2 - cam.y * depth);
+      ctx.scale(layerZoom, layerZoom);
+      ctx.rotate(((cam.rotation * Math.min(1.2, depth)) * Math.PI) / 180);
+      ctx.translate(-width / 2, -height / 2);
+    }
+
     ctx.globalAlpha = evalLayer.opacity;
     if (layer.blendMode && layer.blendMode !== 'source-over') {
       ctx.globalCompositeOperation = layer.blendMode;
@@ -1292,7 +1521,7 @@ function renderEvaluatedScene(
     ctx.restore();
   }
 
-  ctx.restore();
+  drawSceneTextureOverlay(ctx, sceneState.scene.effects?.textureOverlay, width, height, sceneState.localTimeMs);
   drawScenePostEffects(ctx, sceneState.scene, width, height);
 }
 
@@ -1377,6 +1606,51 @@ export function renderMotionFrameToCanvas(
     grad.addColorStop(1, 'rgba(255, 255, 255, 0.25)');
     ctx.fillStyle = grad;
     ctx.fillRect(edgeX - 24, 0, 36, height);
+  } else if (frame.transitionType === 'flash-flare') {
+    if (p < 0.5) {
+      ctx.drawImage(scratchCanvasA, 0, 0);
+    } else {
+      ctx.drawImage(scratchCanvasB, 0, 0);
+    }
+    const flare = 1 - Math.abs(p - 0.5) * 2;
+    const grad = ctx.createRadialGradient(width / 2, height / 2, 10, width / 2, height / 2, Math.max(width, height) * 0.7);
+    grad.addColorStop(0, `rgba(255, 251, 235, ${Math.min(0.95, flare * 1.1)})`);
+    grad.addColorStop(0.55, `rgba(251, 191, 36, ${flare * 0.55})`);
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+  } else if (frame.transitionType === 'iris-wipe') {
+    const maxR = Math.hypot(width, height) * 0.6;
+    ctx.beginPath();
+    ctx.arc(width / 2, height / 2, maxR * p, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(scratchCanvasB, 0, 0);
+  } else if (frame.transitionType === 'whip-pan') {
+    const offset = width * (1 - p);
+    ctx.drawImage(scratchCanvasA, -width * p, 0);
+    ctx.drawImage(scratchCanvasB, offset, 0);
+  } else if (frame.transitionType === 'grid-zoom') {
+    // 2×2 overview zooming cleanly into incoming scene
+    const s = 0.5 + 0.5 * p;
+    ctx.globalAlpha = p;
+    ctx.translate(width * 0.5 * (1 - p), height * 0.5 * (1 - p));
+    ctx.scale(s, s);
+    ctx.drawImage(scratchCanvasB, 0, 0);
+  } else if (frame.transitionType === 'match-dissolve') {
+    const sOut = 1 + p * 0.08;
+    const sIn = 0.94 + p * 0.06;
+    ctx.save();
+    ctx.globalAlpha = 1 - p;
+    ctx.translate(width / 2, height / 2);
+    ctx.scale(sOut, sOut);
+    ctx.translate(-width / 2, -height / 2);
+    ctx.drawImage(scratchCanvasA, 0, 0);
+    ctx.restore();
+    ctx.globalAlpha = p;
+    ctx.translate(width / 2, height / 2);
+    ctx.scale(sIn, sIn);
+    ctx.translate(-width / 2, -height / 2);
+    ctx.drawImage(scratchCanvasB, 0, 0);
   }
   ctx.restore();
 }
