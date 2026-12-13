@@ -268,7 +268,7 @@ export function createPressSendExplainerTemplate(id: string = crypto.randomUUID(
         label('send-s3-mobile-label', 'Mobile network label', 'MOBILE', 760, 1250, 200, C.white, 22),
       ]),
     scene(4, 'Packets and routing', 'THE NETWORK MOVES\nDATA TOWARD ITS DESTINATION', 'Routing, not reading',
-      'The network does not need to understand the conversation to move the data. It needs to move packets toward the right destination. Different parts of the journey may take different routes.',
+      'The network does not need to understand the conversation to move the data. It needs to move packets toward the right destination. Different parts of the journey may take different routes, and the receiving device may not always be online.',
       [
         shapeLayer({ id: 'send-s4-node-a', name: 'Routing node A', x: 220, y: 1050, width: 150, height: 150, fill: C.panel, stroke: C.cyan, strokeWidth: 3, radius: 75, type: 'circle' }),
         shapeLayer({ id: 'send-s4-node-b', name: 'Routing node B', x: 540, y: 900, width: 150, height: 150, fill: C.panel, stroke: C.mint, strokeWidth: 3, radius: 75, type: 'circle' }),
@@ -281,7 +281,7 @@ export function createPressSendExplainerTemplate(id: string = crypto.randomUUID(
         label('send-s4-packets', 'Packet label', 'DATA PACKETS', 540, 1450, 360, C.muted, 23),
       ]),
     scene(5, 'Service delivery', 'THE SERVICE HELPS\nDELIVER THE MESSAGE', 'A handoff, not a universal blueprint',
-      'The network does not need to understand the conversation to move the data. It needs to move packets toward the right destination. Different parts of the journey may take different routes, and the receiving device may not always be online.',
+      'The receiving device may not always be online.',
       [
         shapeLayer({ id: 'send-s5-service', name: 'Delivery service container', x: 540, y: 1050, width: 650, height: 420, fill: C.panel, stroke: C.cyan, strokeWidth: 3, radius: 36 }),
         shapeLayer({ id: 'send-s5-capsule', name: 'Protected message capsule', x: 540, y: 1000, width: 290, height: 120, fill: '#164f60', stroke: C.mint, strokeWidth: 3, radius: 26, z: 4 }),
