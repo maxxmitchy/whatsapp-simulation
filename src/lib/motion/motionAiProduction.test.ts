@@ -1410,7 +1410,6 @@ test('normalizeStoryboardPayload safely normalizes natural Gemini 4 JSON shapes 
           { label: 'Total Length', value: '1.4M km' },
         ],
       },
-      },
       {
         id: 's5',
         title: 'The Final Connection',
