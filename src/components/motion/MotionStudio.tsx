@@ -40,6 +40,7 @@ import {
   createGeographicExplainerTemplate,
   createPaperCutoutDocumentaryTemplate,
 } from '../../lib/motion/motionTemplates';
+import { createPressSendExplainerTemplate } from '../../lib/motion/motionStoryTemplates';
 import type { MotionThreeRenderer } from '../../lib/motion/motionThreeRenderer';
 import {
   applyCameraPresetToScene,
@@ -1166,13 +1167,15 @@ export default function MotionStudio({
     setCurrentTimeMs(t => Math.min(totalDurationMs, Math.max(0, Math.round(t + dir * stepMs))));
   };
 
-  const handleLoadStarterTemplate = (template: 'geo' | 'cutout' | 'blank') => {
+  const handleLoadStarterTemplate = (template: 'geo' | 'cutout' | 'blank' | 'press-send') => {
     const next =
-      template === 'geo'
-        ? createGeographicExplainerTemplate(project.id)
-        : template === 'cutout'
-          ? createPaperCutoutDocumentaryTemplate(project.id)
-          : createBlankMotionProject(project.id);
+      template === 'press-send'
+        ? createPressSendExplainerTemplate(project.id)
+        : template === 'geo'
+          ? createGeographicExplainerTemplate(project.id)
+          : template === 'cutout'
+            ? createPaperCutoutDocumentaryTemplate(project.id)
+            : createBlankMotionProject(project.id);
     commitChange(() => next);
     setCurrentTimeMs(0);
     setSelectedLayerId(next.scenes[0]?.layers[0]?.id ?? null);
@@ -1265,12 +1268,13 @@ export default function MotionStudio({
             className="motion-select"
             value=""
             onChange={e => {
-              if (e.target.value === 'geo' || e.target.value === 'cutout' || e.target.value === 'blank') {
+              if (e.target.value === 'geo' || e.target.value === 'cutout' || e.target.value === 'blank' || e.target.value === 'press-send') {
                 handleLoadStarterTemplate(e.target.value);
               }
             }}
           >
             <option value="">Templates…</option>
+            <option value="press-send">What Happens When You Press Send? · 2 min vertical pilot</option>
             <option value="geo">Geographic Explainer (3D + Maps)</option>
             <option value="cutout">Documentary Paper-Cutout</option>
             <option value="blank">Blank Composition</option>
