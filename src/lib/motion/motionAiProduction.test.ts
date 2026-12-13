@@ -1410,6 +1410,17 @@ test('normalizeStoryboardPayload safely normalizes natural Gemini 4 JSON shapes 
           { label: 'Total Length', value: '1.4M km' },
         ],
       },
+      },
+      {
+        id: 's5',
+        title: 'The Final Connection',
+        kicker: 'CHAPTER 05',
+        durationMs: 12_000,
+        archetype: 'closing-takeaway',
+        narration: 'Subsea fiber networks form the resilient physical foundation of global connectivity.',
+        captionText: 'The global internet depends on resilient subsea fiber.',
+        visualDirection: 'A final illuminated cable network connecting continents beneath a calm ocean.',
+      },
     ],
   };
 
