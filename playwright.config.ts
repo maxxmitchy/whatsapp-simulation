@@ -27,6 +27,12 @@ export default defineConfig({
     ...(process.env.PLAYWRIGHT_FIREBASE_EMULATOR === 'true' ? [{
       command: 'npm run server:dev',
       url: 'http://127.0.0.1:8080/healthz',
+      // Keep the API process on the emulator-safe rate-limit adapter. The
+      // browser runner and API server are separate webServer processes.
+      env: {
+        NODE_ENV: 'test',
+        FIRESTORE_EMULATOR_TRANSACTION_FALLBACK: 'true',
+      },
       reuseExistingServer: !process.env.CI,
       timeout: 30_000,
     }] : []),
