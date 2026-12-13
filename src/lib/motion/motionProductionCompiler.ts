@@ -2402,7 +2402,7 @@ function buildSceneLayers(
             from: plan.metricFrom ?? 0,
             to: plan.metricTo ?? chartData[chartData.length - 1]?.value ?? 92,
             suffix: plan.metricUnit ? ` ${plan.metricUnit.trim()}` : '%',
-            decimals: Math.abs((plan.metricTo ?? chartData[chartData.length - 1]?.value ?? 92) - (plan.metricFrom ?? 0)) < 10 ? 1 : 0,
+            decimals: Math.abs((plan.metricTo ?? 0) - (plan.metricFrom ?? 0)) < 10 ? 1 : 0,
             subtitle: wordSafeClip(plan.metricLabel || plan.kicker || 'KEY INDICATOR', 26),
             fontSize: isWide ? 62 : 56,
             ringColor: style.palette.accent,
