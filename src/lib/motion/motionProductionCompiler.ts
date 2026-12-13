@@ -87,7 +87,9 @@ function isLightBackground(hex: string): boolean {
 }
 
 function splitCaptionIntoBeatChunks(caption: string, narration: string, beatCount: number): string[] {
-  const source = (caption.trim().length >= 36 ? caption : narration || caption).replace(/\s+/g, ' ').trim();
+  // A supplied caption is the on-screen copy, even when it is intentionally short.
+  // Only fall back to narration when the caption is genuinely absent.
+  const source = (caption.trim() || narration || caption).replace(/\s+/g, ' ').trim();
   const sentences = source
     .split(/(?<=[.!?—])\s+/)
     .map(s => s.trim())
