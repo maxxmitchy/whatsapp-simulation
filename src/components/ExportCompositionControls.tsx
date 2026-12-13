@@ -8,7 +8,7 @@ import type {
   ExportVideoBitrateMbps,
   ExportLayoutMode,
 } from '../lib/exportCanvas';
-import { getExportCanvasDimensions, getPresetExportRegions, getResponsiveExportLayoutMode, getSafeAreaInsets } from '../lib/exportCanvas';
+import { getExportCanvasDimensions, getPresetExportRegions, getResponsiveExportComposition, getResponsiveExportLayoutMode, getSafeAreaInsets } from '../lib/exportCanvas';
 
 const BACKGROUND_PRESETS = [
   { label: 'Studio slate', value: '#111827', style: 'gradient' as const, gradientEnd: '#1e293b' },
@@ -91,10 +91,11 @@ export function ExportCompositionControls({
   const dimensions = getExportCanvasDimensions(ratio, resolution);
   const safeInsets = getSafeAreaInsets(ratio, settings.safeArea);
   const frameWidth = (ratio === '9:16' || ratio === '9:20' ? 42 : ratio === '4:5' ? 38 : ratio === '1:1' ? 35 : 25) * settings.scalePercent / 100;
-  const multiRegion = settings.layoutMode !== 'single-frame';
+  const displaySettings = getResponsiveExportComposition(settings, ratio);
+  const multiRegion = displaySettings.layoutMode !== 'single-frame';
 
   const changeRatio = (nextRatio: CanvasRatio) => {
-    if (multiRegion && settings.layoutMode !== 'custom') {
+    if (multiRegion && displaySettings.layoutMode !== 'custom') {
       const layoutMode = getResponsiveExportLayoutMode(settings.layoutMode, nextRatio);
       const preset = getPresetExportRegions(layoutMode as Exclude<ExportLayoutMode, 'single-frame' | 'custom'>, nextRatio);
       update({ layoutMode, mainRegion: preset.mainRegion, advertRegion: preset.advertRegion });
@@ -146,20 +147,20 @@ export function ExportCompositionControls({
 
     <label className="export-composition-field">
       <span>COMPOSITION LAYOUT</span>
-      <select aria-label="Composition layout" value={settings.layoutMode} onChange={event => changeLayout(event.target.value as ExportLayoutMode)}>
+      <select aria-label="Composition layout" value={displaySettings.layoutMode} onChange={event => changeLayout(event.target.value as ExportLayoutMode)}>
         <option value="single-frame">Single frame · Existing layout</option>
         <option value="reels-background-ad">Main video over full-canvas advert</option>
         <option value="bottom-ad">Main video + bottom advert</option>
         <option value="side-ad">Main video + side advert</option>
         <option value="custom">Custom content and advert regions</option>
       </select>
-      <small>{settings.layoutMode === 'reels-background-ad'
+      <small>{displaySettings.layoutMode === 'reels-background-ad'
         ? 'The advert fills the canvas behind the main content. The main content region follows the blue-box reference.'
-        : settings.layoutMode === 'bottom-ad'
+        : displaySettings.layoutMode === 'bottom-ad'
           ? 'The simulation sits above a dedicated advert banner.'
-          : settings.layoutMode === 'side-ad'
+          : displaySettings.layoutMode === 'side-ad'
             ? 'The simulation and advert sit side by side.'
-            : settings.layoutMode === 'custom'
+            : displaySettings.layoutMode === 'custom'
               ? 'Position and size both regions independently.'
               : 'Place the captured phone or browser scene on a simple background.'}</small>
     </label>
@@ -310,12 +311,12 @@ export function ExportCompositionControls({
     {multiRegion && <>
       <RegionEditor
         label="Main content region"
-        region={settings.mainRegion}
+        region={displaySettings.mainRegion}
         onChange={mainRegion => update({ mainRegion })}
       />
       <RegionEditor
         label="Advert content region"
-        region={settings.advertRegion}
+        region={displaySettings.advertRegion}
         onChange={advertRegion => update({ advertRegion })}
       />
     </>}
@@ -378,17 +379,17 @@ export function ExportCompositionControls({
         position: 'relative',
       }}>
         {multiRegion ? <>
-          {settings.layoutMode === 'reels-background-ad' && <div className="export-compose-ad-full-background">
+          {displaySettings.layoutMode === 'reels-background-ad' && <div className="export-compose-ad-full-background">
             {previewMedia('export-compose-ad-media')}
           </div>}
           <div className="export-compose-ad-region" style={{
-            left: `${settings.advertRegion.x * 100}%`,
-            top: `${settings.advertRegion.y * 100}%`,
-            width: `${settings.advertRegion.width * 100}%`,
-            height: `${settings.advertRegion.height * 100}%`,
+            left: `${displaySettings.advertRegion.x * 100}%`,
+            top: `${displaySettings.advertRegion.y * 100}%`,
+            width: `${displaySettings.advertRegion.width * 100}%`,
+            height: `${displaySettings.advertRegion.height * 100}%`,
             backgroundColor: settings.advertBackgroundColor,
           }}>
-            {settings.layoutMode !== 'reels-background-ad' && previewMedia('export-compose-ad-media')}
+            {displaySettings.layoutMode !== 'reels-background-ad' && previewMedia('export-compose-ad-media')}
             <div className="export-compose-ad-copy">
               <strong>{settings.advertHeadline || 'Advert headline'}</strong>
               {settings.advertBody && <small>{settings.advertBody}</small>}
@@ -397,10 +398,10 @@ export function ExportCompositionControls({
             {!advertAsset && <small className="export-compose-ad-placeholder">ADVERT AREA</small>}
           </div>
           <div className={settings.frameMode === 'device' ? 'export-compose-main-region device' : 'export-compose-main-region screen'} style={{
-            left: `${settings.mainRegion.x * 100}%`,
-            top: `${settings.mainRegion.y * 100}%`,
-            width: `${settings.mainRegion.width * 100}%`,
-            height: `${settings.mainRegion.height * 100}%`,
+            left: `${displaySettings.mainRegion.x * 100}%`,
+            top: `${displaySettings.mainRegion.y * 100}%`,
+            width: `${displaySettings.mainRegion.width * 100}%`,
+            height: `${displaySettings.mainRegion.height * 100}%`,
           }}>
             <span>MAIN SIMULATION</span>
           </div>
