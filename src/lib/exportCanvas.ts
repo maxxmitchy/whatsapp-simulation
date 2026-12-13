@@ -143,6 +143,13 @@ export function getPresetExportRegions(
   };
 }
 
+export function getResponsiveExportComposition(settings: ExportCompositionSettings, ratio: CanvasRatio): ExportCompositionSettings {
+  const layoutMode = getResponsiveExportLayoutMode(settings.layoutMode, ratio);
+  if (layoutMode === settings.layoutMode) return settings;
+  const preset = getPresetExportRegions(layoutMode as Exclude<ExportLayoutMode, 'single-frame' | 'custom'>, ratio);
+  return { ...settings, layoutMode, mainRegion: preset.mainRegion, advertRegion: preset.advertRegion };
+}
+
 export function getExportCanvasDimensions(ratio: CanvasRatio, resolution: ExportResolution = '1080p'): CanvasDimensions {
   const shortEdge = resolution === '4k' ? 2160 : resolution === '1440p' ? 1440 : 1080;
   switch (ratio) {
@@ -482,7 +489,10 @@ export function drawExportComposition(
   context: CanvasRenderingContext2D,
   settings: ExportCompositionSettings = DEFAULT_EXPORT_COMPOSITION,
   advertMedia: CanvasImageSource | null = null,
+  ratio?: CanvasRatio,
 ): FittedFrame {
+  const canvasRatio = ratio ?? (canvas.width / canvas.height > 1.2 ? '16:9' : canvas.width / canvas.height > 0.9 ? '1:1' : canvas.width / canvas.height > 0.77 ? '4:5' : canvas.width / canvas.height > 0.55 ? '9:16' : '9:20');
+  settings = getResponsiveExportComposition(settings, canvasRatio);
   const backgroundColor = /^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i.test(settings.backgroundColor)
     ? settings.backgroundColor
     : DEFAULT_EXPORT_COMPOSITION.backgroundColor;
