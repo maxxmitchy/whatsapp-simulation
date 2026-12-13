@@ -159,3 +159,34 @@ Official API references:
 - https://developer.mozilla.org/en-US/docs/Web/API/WebCodecs_API/Using_the_WebCodecs_API
 
 The current CI run after correcting the five-scene fixture is run `49179917684`; it was still in progress at the time of this note.
+
+## Phase 1 — implementation status (2026-12-14)
+
+- Replaced the client offline WebM MediaRecorder/wall-clock capture path with timestamped Mediabunny/WebCodecs frames. Each frame is evaluated at project time and submitted sequentially with an explicit timestamp and duration; encoder backpressure is awaited.
+- Added codec capability checks, cancellation cleanup, lazy loading, and visible export progress.
+- CI run #1792 passed project schema and server-render tests, TypeScript, production build, bundle budget, and credential checks. Production container and browser E2E stages were still running at the last check.
+- Not yet accepted as fully validated: a newly exported real WebM has not yet been inspected with ffprobe and decoded-frame cadence analysis. The encoder change is implemented, but the real-file acceptance criteria remain open.
+
+## Phase 2 — first collision-QA hardening pass
+
+- Collision sampling now includes scene boundaries and 10% intervals instead of only three checkpoints.
+- Collision bounds account for layer rotation using conservative rotated axis-aligned bounds.
+- Shape, path, SVG, map, and 3D layers are no longer globally excluded from collision checks. Explicit backdrops and full-frame shape/SVG backgrounds are excluded instead.
+- Fully contained pairs are treated as intentional containment to reduce false positives.
+- Collisions remain warnings pending measured false-positive validation; no automatic layer movement is performed.
+- This is a geometry-based approximation, not pixel-perfect raster collision detection. Rotated bounds are conservative and may over-report; a later pass should add narrow pair-level intentional-overlap semantics and rendered-pixel corroboration.
+
+## Narrative and readability corrections
+
+- The normalized storyboard now reserves the final generated scene for the cinematic-finale archetype, and the director instruction explicitly requires a resolved ending with a completed state and final takeaway.
+- Small-range telemetry counters now show one decimal place when the target range is under ten units, preventing values such as 0→1% from appearing frozen at 0 until the final frame.
+- Supporting comparison-card text, metadata labels, and metric subtitles have larger mobile-facing type sizes.
+- These are compiler/generator corrections; generated projects still need visual inspection at 9:16 and 16:9 before acceptance.
+
+## Remaining acceptance work
+
+1. Complete CI run #1800 and fix any regression before further implementation.
+2. Export a fresh 9:16 and 16:9 project locally and inspect packet timestamps, frame cadence, duration, and decoded frames.
+3. Add/verify automated tests for timestamp schedule, counter progression, final-scene resolution, rotated collision sampling, containment, and transient collisions.
+4. Review the new typography on actual rendered frames at phone size.
+5. Audio remains outside this reset scope; no audio stream is expected until a separate audio implementation is explicitly approved.
