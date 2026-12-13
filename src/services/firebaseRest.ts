@@ -394,9 +394,12 @@ async function writeCloudProject(session: FirebaseSession, project: CloudProject
     if (!(error instanceof Error) || !/404|not[_ ]found/i.test(error.message)) throw error;
     await firestoreFetch(session, documentsUrl(session, '?documentId=' + encodeURIComponent(project.id)), { method: 'POST', body });
   }
-  // Finalize only after Firestore accepted the new project document. If this fails,
-  // the prepare claim remains conservative and prevents premature asset deletion.
-  const finalizeResult = await reconcileCloudAssetReferences(session, project.id, keys, 'finalize');
+  // Empty asset sets have nothing to reserve or finalize. Avoid a needless
+  // registry round-trip: project readiness must not depend on a no-op request.
+  // For non-empty sets, finalize only after Firestore accepted the document.
+  const finalizeResult = keys.length > 0
+    ? await reconcileCloudAssetReferences(session, project.id, keys, 'finalize')
+    : { registryStatus: 'synced' as const };
   if (prepareResult.registryStatus === 'degraded' || finalizeResult.registryStatus === 'degraded') {
     return {
       registryStatus: 'degraded',
