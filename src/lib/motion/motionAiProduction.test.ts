@@ -387,9 +387,29 @@ function createMockGeminiDirectorClient(mockTitle: string, sceneCount = 6) {
   };
 }
 
+test('Gemini storyboard generation rejects fewer scenes than the requested narrative scene count', async () => {
+  const brief = {
+    prompt: 'Explain how a complex process unfolds over time.',
+    primaryStyleId: 'technical-3d-cutaway',
+    durationSec: 60,
+    aspectRatio: '9:16' as const,
+    fps: 30 as const,
+    language: 'English',
+    narrationTone: 'documentary' as const,
+  };
+  const underproducedClient = createMockGeminiDirectorClient('Underproduced Story', 4) as unknown as NonNullable<
+    Parameters<typeof generateMotionStoryboardWithGemini>[1]
+  >['client'];
+  await assert.rejects(
+    generateMotionStoryboardWithGemini(brief, { client: underproducedClient, model: 'gemini-4-hydrogen', bypassCache: true }),
+    /INVALID_STORY_SCENE_COUNT: expected 5 distinct scenes, received 4/,
+  );
+});
+
 test('General-purpose Gemini director + compiler generates valid, editable, multi-archetype MotionProjects across 5 novel topics', async () => {
   for (const sample of NOVEL_PROMPTS) {
-    const mockClient = createMockGeminiDirectorClient(sample.mockTitle, 6) as unknown as NonNullable<
+    const requiredScenes = Math.max(5, Math.min(10, Math.round(sample.brief.durationSec / 12))); 
+    const mockClient = createMockGeminiDirectorClient(sample.mockTitle, requiredScenes) as unknown as NonNullable<
       Parameters<typeof generateMotionStoryboardWithGemini>[1]
     >['client'];
     const { storyboard } = await generateMotionStoryboardWithGemini(sample.brief, {
@@ -399,7 +419,7 @@ test('General-purpose Gemini director + compiler generates valid, editable, mult
     });
 
     assert.equal(storyboard.title, sample.mockTitle);
-    assert.equal(storyboard.scenes.length, 6);
+    assert.equal(storyboard.scenes.length, requiredScenes);
 
     const { project, warnings } = compileStoryboardToMotionProject(storyboard, {
       prompt: sample.brief.prompt,
@@ -408,7 +428,7 @@ test('General-purpose Gemini director + compiler generates valid, editable, mult
 
     const parsed = MotionProjectSchema.safeParse(project);
     assert.ok(parsed.success, `${sample.topic} failed schema validation`);
-    assert.equal(project.scenes.length, 6);
+    assert.equal(project.scenes.length, requiredScenes);
     assert.equal(project.aiMeta?.prompt, sample.brief.prompt);
     assert.equal(project.aiMeta?.primaryStyleId, sample.brief.primaryStyleId);
 
@@ -621,7 +641,8 @@ test('analyzeMotionProjectVisualQa passes beat-directed stories and reliably cat
 
 test('recompileStoryboardForAspectRatio builds independent native 16:9 and 9:16 cinematography with distinct staging', async () => {
   const sample = NOVEL_PROMPTS[2]; // 16:9 documentary
-  const mockClient = createMockGeminiDirectorClient(sample.mockTitle, 4) as unknown as NonNullable<
+  const requiredScenes = Math.max(5, Math.min(10, Math.round(sample.brief.durationSec / 12)));
+  const mockClient = createMockGeminiDirectorClient(sample.mockTitle, requiredScenes) as unknown as NonNullable<
     Parameters<typeof generateMotionStoryboardWithGemini>[1]
   >['client'];
   const { storyboard } = await generateMotionStoryboardWithGemini(sample.brief, {
