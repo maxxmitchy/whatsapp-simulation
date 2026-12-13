@@ -19,6 +19,33 @@ import {
   createPaperCutoutDocumentaryTemplate,
 } from './motionTemplates';
 import { MOTION_RESOLUTION_PRESETS, MotionProjectSchema, type MotionPresetId } from './motionTypes';
+import { createPressSendExplainerTemplate } from './motionStoryTemplates';
+
+
+test('press-send pilot is a schema-valid, fully timed 120-second vertical editable project', () => {
+  const pilot = createPressSendExplainerTemplate();
+  assert.equal(MotionProjectSchema.safeParse(pilot).success, true);
+  assert.equal(pilot.aspectRatio, '9:16');
+  assert.equal(pilot.width, 1080);
+  assert.equal(pilot.height, 1920);
+  assert.equal(pilot.fps, 30);
+  assert.equal(pilot.scenes.length, 8);
+  assert.equal(getProjectDurationMs(pilot), 120_000);
+  assert.ok(pilot.scenes.every(scene => scene.durationMs === 15_000));
+  assert.ok(pilot.scenes.every(scene => scene.notes?.includes('VOICEOVER')));
+  assert.ok(pilot.scenes.every(scene => scene.layers.length >= 6));
+  assert.ok(pilot.scenes.every(scene => scene.layers.every(layer =>
+    layer.x - layer.width * layer.anchorX >= 0 &&
+    layer.y - layer.height * layer.anchorY >= 0 &&
+    layer.x + layer.width * (1 - layer.anchorX) <= pilot.width &&
+    layer.y + layer.height * (1 - layer.anchorY) <= pilot.height
+  )));
+  assert.ok(pilot.scenes.flatMap(scene => scene.layers).every(layer => layer.name.trim().length > 0));
+  assert.equal(pilot.assets.length, 0);
+  assert.equal(pilot.audioTracks.length, 0);
+  assert.match(pilot.scenes[5].notes ?? '', /app's design|app’s design/);
+  assert.match(pilot.scenes[7].notes ?? '', /read indicator/i);
+});
 
 test('starter templates and blank project pass MotionProjectSchema validation', () => {
   const geo = createGeographicExplainerTemplate();
