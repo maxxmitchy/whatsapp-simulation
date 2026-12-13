@@ -1,11 +1,3 @@
-import {
-  BufferTarget,
-  CanvasSource,
-  Output,
-  Quality,
-  WebMOutputFormat,
-  getFirstEncodableVideoCodec,
-} from 'mediabunny';
 import { renderMotionFrameToCanvas } from './motionCanvasEngine';
 import { MotionThreeRenderer } from './motionThreeRenderer';
 import { getProjectDurationMs } from './motionTimeline';
@@ -59,6 +51,16 @@ export async function recordMotionProjectToWebm(
   }
 
   throwIfAborted(options.signal);
+
+  // Keep the encoder out of the initial Motion Studio bundle; load it only for WebM export.
+  const {
+    BufferTarget,
+    CanvasSource,
+    Output,
+    Quality,
+    WebMOutputFormat,
+    getFirstEncodableVideoCodec,
+  } = await import('mediabunny');
 
   const startedAt = performance.now();
   const totalDurationMs = Math.max(500, getProjectDurationMs(project));
