@@ -2631,7 +2631,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
       const context = canvas.getContext('2d');
       if (!context) throw new Error('Could not create the export canvas.');
       advertMedia = await createAdvertMediaElement(false);
-      drawExportComposition(source, canvas, context, exportSettings.composition, advertMedia);
+      drawExportComposition(source, canvas, context, exportSettings.composition, advertMedia, exportSettings.ratio);
       const mimeType = exportSettings.imageFormat === 'jpeg' ? 'image/jpeg' : 'image/png';
       const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(
         result => result ? resolve(result) : reject(new Error('The image could not be encoded.')),
