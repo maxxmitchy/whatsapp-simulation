@@ -292,7 +292,7 @@ export const MotionAiStoryboardSchema = z.object({
     soundDesign: z.string().max(240),
     characters: z.array(MotionAiCharacterSheetSchema).max(6),
   }),
-  scenes: z.array(MotionAiScenePlanSchema).min(3).max(16),
+  scenes: z.array(MotionAiScenePlanSchema).min(5).max(10),
   usageEstimate: z.object({
     model: z.string(),
     estimatedCalls: z.number().int(),
