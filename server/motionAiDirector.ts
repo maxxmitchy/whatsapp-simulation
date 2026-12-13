@@ -93,7 +93,9 @@ function buildStoryboardSystemInstruction(): string {
     '3. Three-Level Pacing & Retention Arc: Design an unforgettable Opening Hook (first 3 seconds), escalating curiosity/conflict through the middle scenes, a clear visual payoff, and a memorable closing takeaway. Match cadence to `pacingProfile` (fast-explainer = snappy 1.5–2.5s visual shifts; cinematic-documentary / historical-reconstruction = deliberate camera drifts with layered reveals every 2.5–4.0s; investigative = dossier/evidence/map escalations).',
     '4. Authentic Geography & Domain Visuals: Whenever a story involves a real region, country, trade route, migration, or event, specify `mapRegion` (africa, west-africa, europe, americas, middle-east, south-asia, pacific-corridor, north-america-pnw, world) with accurate `mapHighlights`, `mapPins`, and `mapRoutes` (real lon/lat). Use `use3DVisual` (globe-3d, medical-molecule, orbital-satellite, architectural-monument, industrial-turbine, silicon-wafer, data-towers, product-phone) when 3D structure clarifies the story.',
     '5. Compositional Variety & Restrained Text: Never repeat the same archetype or `titlePlacement` on consecutive scenes. Keep `title` punchy (2–6 words) and `captionText` concise (10–18 words), letting imagery carry the narrative while `narration` delivers the rich spoken script.',
-    '6. Native Format Direction: For 16:9 landscape, compose widescreen rule-of-thirds staging with wide environments, horizontal timelines, and asymmetric focal balance. For 9:16 vertical, compose bold upper-middle hero subjects with vertical depth planes and clean mobile-safe lower captions.',
+    '6. REAL STORY SCENES (NON-NEGOTIABLE): A scene is a new narrative beat, not another subtitle, shot, camera angle, or visual beat from the previous scene. Every scene must advance the story with new information, a new event, a new location/time, a new causal step, a new character decision, or a meaningful consequence. Do not split one sentence into multiple scenes. Do not restate the hook, repeat the same fact, or paraphrase an earlier scene. Give every scene a distinct title, distinct narration paragraph, and distinct visual concept. The scene sequence must have a clear beginning, development, turning point/proof, and resolution.',
+    '7. Scene-count compliance: Return EXACTLY the requested number of scenes stated in TARGET PRODUCTION PARAMETERS. Do not return fewer scenes and do not merge several requested scenes into one. Each scene is a separate editable Motion Studio scene; beats are only internal shot changes inside that scene.',
+    '8. Native Format Direction: For 16:9 landscape, compose widescreen rule-of-thirds staging with wide environments, horizontal timelines, and asymmetric focal balance. For 9:16 vertical, compose bold upper-middle hero subjects with vertical depth planes and clean mobile-safe lower captions.',
     '',
     'DOMAIN GUARDRAILS (strictly obey whenever Careflux, Wellivox, or QUIZARE are mentioned):',
     '- Careflux Consumer is the customer discovery/ordering marketplace; Wellivox is the authoritative Android pharmacy operations system for POS, dispensing, branch inventory, and batch tracking.',
@@ -897,6 +899,7 @@ export async function generateMotionStoryboardWithGemini(
     `USER VIDEO BRIEF:\n${brief.prompt}`,
     `TARGET PRODUCTION PARAMETERS:`,
     `- Target Duration: ${brief.durationSec} seconds across ${sceneTarget} purposeful scenes`,
+    `- REQUIRED SCENE COUNT: EXACTLY ${sceneTarget} distinct narrative scenes. Each must introduce a new story development; never substitute multiple visual beats or subtitle changes for additional scenes.`,
     `- Native Format: ${brief.aspectRatio} (${isWidescreen ? 'Widescreen cinematic rule-of-thirds staging, horizontal timelines, left/right focal asymmetry' : 'Vertical mobile-native depth planes, upper-middle hero focal subject, clean lower-safe subtitles'})`,
     `- Pacing Profile: ${brief.pacingProfile} | Language: ${brief.language} | Tone: ${brief.narrationTone}`,
     `- Visual Style Direction: ${style.name} (${style.summary})`,
@@ -946,6 +949,39 @@ export async function generateMotionStoryboardWithGemini(
     parsedJson = JSON.parse(rawText) as Record<string, unknown>;
   } catch {
     throw new Error('INVALID_AI_JSON');
+  }
+
+  const rawScenes = Array.isArray(parsedJson.scenes) ? parsedJson.scenes : [];
+  if (rawScenes.length !== sceneTarget) {
+    throw new Error(`INVALID_STORY_SCENE_COUNT: expected ${sceneTarget} distinct scenes, received ${rawScenes.length}`);
+  }
+
+  const sceneText = rawScenes.map((entry, index) => {
+    const scene = entry && typeof entry === 'object' ? entry as Record<string, unknown> : {};
+    const normalize = (value: unknown) => typeof value === 'string'
+      ? value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+      : '';
+    return {
+      index,
+      title: normalize(scene.title),
+      narration: normalize(scene.narration),
+      visual: normalize(scene.visualDirection),
+    };
+  });
+  for (let i = 0; i < sceneText.length; i += 1) {
+    for (let j = i + 1; j < sceneText.length; j += 1) {
+      const a = sceneText[i];
+      const b = sceneText[j];
+      if (a.title && a.title === b.title) {
+        throw new Error(`REPEATED_STORY_SCENE_TITLE: scenes ${i + 1} and ${j + 1} share "${a.title}"`);
+      }
+      if (a.narration && a.narration === b.narration) {
+        throw new Error(`REPEATED_STORY_SCENE_NARRATION: scenes ${i + 1} and ${j + 1} repeat the same narration`);
+      }
+      if (a.visual && a.visual === b.visual) {
+        throw new Error(`REPEATED_STORY_SCENE_VISUAL: scenes ${i + 1} and ${j + 1} repeat the same visual direction`);
+      }
+    }
   }
 
   const storyboard = normalizeStoryboardPayload(parsedJson, brief, model);
