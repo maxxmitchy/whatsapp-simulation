@@ -247,7 +247,7 @@ export function createPressSendExplainerTemplate(id: string = crypto.randomUUID(
         label('send-s1-send-icon', 'Send action label', 'SEND', 690, 1300, 110, C.ink, 22),
       ], 'none'),
     scene(2, 'Protected on device', 'THE MESSAGE IS\nPROTECTED FIRST', 'On the sender device',
-      'In an end-to-end encrypted conversation, the message is protected on the sender’s device so that only the intended recipient’s device can decrypt it.',
+      'First, the messaging app prepares the content for transmission. In an end-to-end encrypted conversation, the message is protected on the sender's device so that only the intended recipient's device can decrypt it.',
       [
         shapeLayer({ id: 'send-s2-device', name: 'Sender device frame', x: 540, y: 1040, width: 420, height: 600, fill: C.panel, stroke: C.cyan, strokeWidth: 3, radius: 42 }),
         shapeLayer({ id: 'send-s2-capsule', name: 'Protected message capsule', x: 540, y: 990, width: 340, height: 160, fill: '#164f60', stroke: C.mint, strokeWidth: 3, radius: 30, z: 4 }),
@@ -281,7 +281,7 @@ export function createPressSendExplainerTemplate(id: string = crypto.randomUUID(
         label('send-s4-packets', 'Packet label', 'DATA PACKETS', 540, 1450, 360, C.muted, 23),
       ]),
     scene(5, 'Service delivery', 'THE SERVICE HELPS\nDELIVER THE MESSAGE', 'A handoff, not a universal blueprint',
-      'The receiving service helps deliver the protected message. The recipient’s device may not always be online. The exact delivery and retention behaviour depends on the messaging app’s design.',
+      'The network does not need to understand the conversation to move the data. It needs to move packets toward the right destination. Different parts of the journey may take different routes, and the receiving device may not always be online.',
       [
         shapeLayer({ id: 'send-s5-service', name: 'Delivery service container', x: 540, y: 1050, width: 650, height: 420, fill: C.panel, stroke: C.cyan, strokeWidth: 3, radius: 36 }),
         shapeLayer({ id: 'send-s5-capsule', name: 'Protected message capsule', x: 540, y: 1000, width: 290, height: 120, fill: '#164f60', stroke: C.mint, strokeWidth: 3, radius: 26, z: 4 }),
@@ -290,7 +290,7 @@ export function createPressSendExplainerTemplate(id: string = crypto.randomUUID(
         label('send-s5-offline', 'Offline status', 'RECIPIENT OFFLINE', 540, 1630, 420, C.amber, 23),
       ]),
     scene(6, 'Waiting for reconnection', 'IF THE RECIPIENT IS OFFLINE,\nDELIVERY MAY WAIT', 'Conditional holding',
-      'If the recipient is offline, the service may hold the protected message temporarily for delivery, subject to the app’s design and retention rules. This is not identical across every messaging service.',
+      'If the recipient is offline, the service may hold the protected message temporarily for delivery, subject to the app's design and retention rules.',
       [
         shapeLayer({ id: 'send-s6-service', name: 'Service holding area', x: 540, y: 1030, width: 600, height: 360, fill: C.panel, stroke: C.cyan, strokeWidth: 3, radius: 34 }),
         shapeLayer({ id: 'send-s6-message', name: 'Held protected message', x: 540, y: 990, width: 270, height: 120, fill: '#164f60', stroke: C.mint, strokeWidth: 3, radius: 26, z: 4 }),
@@ -299,7 +299,7 @@ export function createPressSendExplainerTemplate(id: string = crypto.randomUUID(
         label('send-s6-conditional', 'Conditional note', 'TEMPORARY · APP-DEPENDENT', 540, 1540, 600, C.amber, 22),
       ]),
     scene(7, 'Recipient reconnects', 'THE DEVICE COMES BACK ONLINE', 'Delivery resumes',
-      'When the recipient reconnects, the protected message can arrive. The receiving device then decrypts it so the intended recipient can read the conversation.',
+      'When the recipient reconnects, the message can arrive and be decrypted on their device.',
       [
         shapeLayer({ id: 'send-s7-recipient', name: 'Recipient device frame', x: 540, y: 1090, width: 390, height: 590, fill: C.panel, stroke: C.mint, strokeWidth: 4, radius: 48 }),
         shapeLayer({ id: 'send-s7-screen', name: 'Recipient device screen', x: 540, y: 1080, width: 340, height: 500, fill: '#f3f8fb', radius: 30, z: 3 }),
@@ -309,7 +309,7 @@ export function createPressSendExplainerTemplate(id: string = crypto.randomUUID(
         label('send-s7-decrypt', 'Decryption label', 'DECRYPTED ON RECIPIENT DEVICE', 540, 1510, 650, C.mint, 22),
       ]),
     scene(8, 'Delivery and read status', 'A SMALL INDICATOR\nTELLS YOU WHAT HAPPENED', 'Status depends on app support and settings',
-      'A delivery indicator tells you something about the message’s status. A read indicator, when enabled and supported, tells you something more. A tiny gesture sets a complex network in motion. Many systems work together to make it feel instant.',
+      'A delivery indicator tells you something about the message's status. A read indicator, when enabled and supported, tells you something more.\n\nA tiny gesture sets a complex network in motion. The message feels instant because many systems work together to make it feel that way.',
       [
         shapeLayer({ id: 'send-s8-status-card', name: 'Message status card', x: 540, y: 1050, width: 650, height: 360, fill: C.panel, stroke: C.cyan, strokeWidth: 3, radius: 34 }),
         shapeLayer({ id: 'send-s8-delivered-dot', name: 'Delivered status dot', x: 310, y: 970, width: 24, height: 24, fill: C.cyan, radius: 12, type: 'circle', z: 5 }),
