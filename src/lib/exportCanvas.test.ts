@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { composeFrameIntoCanvas, composeFrameIntoRegion, fitFrameIntoCanvas, getExportCanvasDimensions, getExportCaptureScale, getPresetExportRegions, getResponsiveExportLayoutMode, getSafeAreaInsets, DEFAULT_EXPORT_COMPOSITION } from './exportCanvas';
+import { composeFrameIntoCanvas, composeFrameIntoRegion, fitFrameIntoCanvas, getExportCanvasDimensions, getExportCaptureScale, getPresetExportRegions, getResponsiveExportComposition, getResponsiveExportLayoutMode, getSafeAreaInsets, DEFAULT_EXPORT_COMPOSITION } from './exportCanvas';
 
 test('returns standard portrait, square and landscape export dimensions', () => {
   assert.deepEqual(getExportCanvasDimensions('9:16'), { width: 1080, height: 1920 });
@@ -131,6 +131,16 @@ test('provides a portrait creator-over-advert preset matching the reference cont
   assert.deepEqual(preset.advertRegion, { x: 0.04, y: 0.84, width: 0.92, height: 0.12 });
   assert.ok(preset.mainRegion.x + preset.mainRegion.width <= 0.98);
   assert.ok(preset.mainRegion.y + preset.mainRegion.height < preset.advertRegion.y);
+});
+
+test('normalizes saved side-ad settings for portrait rendering, including existing projects', () => {
+  const saved = { ...DEFAULT_EXPORT_COMPOSITION, layoutMode: 'side-ad' as const, mainRegion: { x: 0.035, y: 0.045, width: 0.64, height: 0.91 }, advertRegion: { x: 0.71, y: 0.045, width: 0.255, height: 0.91 } };
+  const portrait = getResponsiveExportComposition(saved, '9:16');
+  assert.equal(portrait.layoutMode, 'bottom-ad');
+  assert.deepEqual(portrait.mainRegion, getPresetExportRegions('bottom-ad', '9:16').mainRegion);
+  assert.deepEqual(portrait.advertRegion, getPresetExportRegions('bottom-ad', '9:16').advertRegion);
+  assert.equal(getResponsiveExportComposition(saved, '16:9'), saved);
+  assert.equal(saved.layoutMode, 'side-ad');
 });
 
 test('moves side adverts below the simulation when switching to portrait or square exports', () => {
