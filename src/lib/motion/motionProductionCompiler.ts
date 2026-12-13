@@ -2707,7 +2707,7 @@ function buildSceneLayers(
               from: plan.metricFrom ?? 0,
               to: plan.metricTo!,
               suffix: plan.metricUnit ?? '%',
-              decimals: Math.abs((plan.metricTo ?? chartData[chartData.length - 1]?.value ?? 92) - (plan.metricFrom ?? 0)) < 10 ? 1 : 0,
+              decimals: Math.abs((plan.metricTo ?? 0) - (plan.metricFrom ?? 0)) < 10 ? 1 : 0,
               subtitle: wordSafeClip(plan.metricLabel || 'GLOBAL SHARE', 24),
               fontSize: isWide ? 56 : 44,
               ringColor: style.palette.accent,
