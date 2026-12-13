@@ -8,7 +8,7 @@ import type {
   ExportVideoBitrateMbps,
   ExportLayoutMode,
 } from '../lib/exportCanvas';
-import { getExportCanvasDimensions, getPresetExportRegions, getSafeAreaInsets } from '../lib/exportCanvas';
+import { getExportCanvasDimensions, getPresetExportRegions, getResponsiveExportLayoutMode, getSafeAreaInsets } from '../lib/exportCanvas';
 
 const BACKGROUND_PRESETS = [
   { label: 'Studio slate', value: '#111827', style: 'gradient' as const, gradientEnd: '#1e293b' },
@@ -95,8 +95,9 @@ export function ExportCompositionControls({
 
   const changeRatio = (nextRatio: CanvasRatio) => {
     if (multiRegion && settings.layoutMode !== 'custom') {
-      const preset = getPresetExportRegions(settings.layoutMode as Exclude<ExportLayoutMode, 'single-frame' | 'custom'>, nextRatio);
-      update({ mainRegion: preset.mainRegion, advertRegion: preset.advertRegion });
+      const layoutMode = getResponsiveExportLayoutMode(settings.layoutMode, nextRatio);
+      const preset = getPresetExportRegions(layoutMode as Exclude<ExportLayoutMode, 'single-frame' | 'custom'>, nextRatio);
+      update({ layoutMode, mainRegion: preset.mainRegion, advertRegion: preset.advertRegion });
     }
     onRatioChange(nextRatio);
   };
