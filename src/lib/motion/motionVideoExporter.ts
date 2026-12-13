@@ -1,3 +1,11 @@
+import {
+  BufferTarget,
+  CanvasSource,
+  Output,
+  Quality,
+  WebMOutputFormat,
+  getFirstEncodableVideoCodec,
+} from 'mediabunny';
 import { renderMotionFrameToCanvas } from './motionCanvasEngine';
 import { MotionThreeRenderer } from './motionThreeRenderer';
 import { getProjectDurationMs } from './motionTimeline';
@@ -23,42 +31,45 @@ export interface MotionWebmExportOptions {
   onProgress?: (progress: MotionExportProgress) => void;
 }
 
-function chooseSupportedWebmMime(): string {
-  const candidates = [
-    'video/webm;codecs=vp9',
-    'video/webm;codecs=vp8',
-    'video/webm',
-  ];
-  if (typeof MediaRecorder !== 'undefined' && typeof MediaRecorder.isTypeSupported === 'function') {
-    for (const mime of candidates) {
-      if (MediaRecorder.isTypeSupported(mime)) return mime;
-    }
-  }
-  return 'video/webm';
-}
-
 function projectNeedsThree(project: MotionProject): boolean {
   return project.scenes.some(scene =>
     scene.layers.some(layer => layer.visible && (layer.kind === 'map-3d' || layer.kind === 'object-3d')),
   );
 }
 
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw new DOMException('Export cancelled by user.', 'AbortError');
+  }
+}
+
 /**
- * Deterministic client-side Motion Studio WebM recorder (used for optional local WebM download).
- * Reuses an existing Three.js WebGL context when provided to avoid duplicating GPU memory on mobile.
+ * Offline Motion Studio WebM export using explicit frame timestamps.
+ *
+ * Each canvas frame is assigned its project-time timestamp and duration by
+ * Mediabunny/WebCodecs. Awaiting CanvasSource.add() propagates encoder and
+ * muxer backpressure, so frame production cannot outrun the output pipeline.
  */
 export async function recordMotionProjectToWebm(
   project: MotionProject,
   options: MotionWebmExportOptions,
 ): Promise<{ blob: Blob; durationSec: number; totalFrames: number; mimeType: string }> {
-  if (typeof MediaRecorder === 'undefined') {
-    throw new Error('This browser does not support video recording (MediaRecorder unavailable).');
+  if (typeof VideoEncoder === 'undefined') {
+    throw new Error('This browser does not support WebCodecs video encoding. Use the server MP4 export instead.');
   }
+
+  throwIfAborted(options.signal);
 
   const startedAt = performance.now();
   const totalDurationMs = Math.max(500, getProjectDurationMs(project));
   const fps = project.fps;
+  if (!Number.isFinite(fps) || fps <= 0) {
+    throw new Error('The project frame rate is invalid.');
+  }
+
   const totalFrames = Math.max(2, Math.ceil((totalDurationMs / 1000) * fps));
+  const frameDurationSec = 1 / fps;
+  const durationSec = totalFrames * frameDurationSec;
 
   options.onProgress?.({
     stage: 'preparing',
@@ -78,38 +89,45 @@ export async function recordMotionProjectToWebm(
     throw new Error('Could not initialize 2D canvas context for Motion Studio export.');
   }
 
-  // Reuse caller's Three.js renderer if supplied so we never hold two WebGL contexts on mobile
+  // Reuse caller's Three.js renderer to avoid allocating a second WebGL context.
   const ownsThree = !options.threeRenderer && projectNeedsThree(project);
   const threeRenderer = options.threeRenderer ?? (ownsThree ? new MotionThreeRenderer() : null);
 
-  const mimeType = chooseSupportedWebmMime();
-  const stream = canvas.captureStream(fps);
-  const recorder = new MediaRecorder(stream, {
-    mimeType,
-    videoBitsPerSecond: options.bitrateMbps * 1_000_000,
+  const format = new WebMOutputFormat();
+  const quality = new Quality({ bitrate: options.bitrateMbps * 1_000_000 });
+  const codec = await getFirstEncodableVideoCodec(format.getSupportedVideoCodecs(), {
+    width: project.width,
+    height: project.height,
+    frameRate: fps,
+    quality,
   });
 
-  const chunks: Blob[] = [];
-  recorder.ondataavailable = event => {
-    if (event.data && event.data.size > 0) chunks.push(event.data);
-  };
+  if (!codec) {
+    if (ownsThree) threeRenderer?.dispose();
+    throw new Error(
+      'This browser or device cannot encode a compatible WebM video at this project resolution and frame rate. Use the server MP4 export instead.',
+    );
+  }
 
-  const stoppedPromise = new Promise<Blob>((resolve, reject) => {
-    recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType }));
-    recorder.onerror = event => reject(new Error(`Recording error: ${String((event as { error?: { message?: string } }).error?.message ?? 'unknown')}`));
+  const target = new BufferTarget();
+  const output = new Output({ format, target });
+  const videoSource = new CanvasSource(canvas, {
+    codec,
+    quality,
+    latencyMode: 'quality',
+    keyFrameInterval: 2,
   });
+  output.addVideoTrack(videoSource);
 
-  const frameDurationMs = 1000 / fps;
-  recorder.start(500);
-
+  let outputStarted = false;
   try {
-    for (let frameIndex = 0; frameIndex < totalFrames; frameIndex += 1) {
-      if (options.signal?.aborted) {
-        if (recorder.state !== 'inactive') recorder.stop();
-        throw new DOMException('Export cancelled by user.', 'AbortError');
-      }
+    await output.start();
+    outputStarted = true;
 
-      const frameTimeMs = Math.min(totalDurationMs, (frameIndex / fps) * 1000);
+    for (let frameIndex = 0; frameIndex < totalFrames; frameIndex += 1) {
+      throwIfAborted(options.signal);
+
+      const frameTimeMs = (frameIndex / fps) * 1000;
       renderMotionFrameToCanvas(ctx, project, frameTimeMs, {
         threeRenderer,
         imageCache: options.imageCache,
@@ -117,8 +135,9 @@ export async function recordMotionProjectToWebm(
         showSelectionOverlay: false,
       });
 
-      const track = stream.getVideoTracks()[0] as (MediaStreamTrack & { requestFrame?: () => void }) | undefined;
-      track?.requestFrame?.();
+      // Explicit timestamps are based only on the project frame index, never wall time.
+      await videoSource.add(frameIndex * frameDurationSec, frameDurationSec);
+      throwIfAborted(options.signal);
 
       const elapsedMs = performance.now() - startedAt;
       const completed = frameIndex + 1;
@@ -141,14 +160,28 @@ export async function recordMotionProjectToWebm(
           fpsMeasured: fpsMeasured ? Math.round(fpsMeasured * 10) / 10 : null,
         });
       }
-
-      const targetElapsed = completed * frameDurationMs;
-      const waitMs = Math.max(4, Math.min(frameDurationMs, targetElapsed - (performance.now() - startedAt)));
-      await new Promise<void>(resolve => {
-        window.setTimeout(resolve, waitMs);
-      });
     }
 
+    throwIfAborted(options.signal);
+    videoSource.close();
+
+    options.onProgress?.({
+      stage: 'encoding',
+      framesCompleted: totalFrames,
+      totalFrames,
+      percent: 99,
+      elapsedMs: Math.round(performance.now() - startedAt),
+      etaSeconds: 0,
+      fpsMeasured: null,
+    });
+
+    await output.finalize();
+    const buffer = target.buffer;
+    if (!buffer || buffer.byteLength === 0) {
+      throw new Error('The WebM encoder completed without producing a video file.');
+    }
+
+    const mimeType = await output.getMimeType();
     options.onProgress?.({
       stage: 'encoding',
       framesCompleted: totalFrames,
@@ -159,21 +192,18 @@ export async function recordMotionProjectToWebm(
       fpsMeasured: null,
     });
 
-    if (recorder.state !== 'inactive') {
-      recorder.stop();
-    }
-    const blob = await stoppedPromise;
     return {
-      blob,
-      durationSec: Math.round((totalDurationMs / 1000) * 100) / 100,
+      blob: new Blob([buffer], { type: mimeType }),
+      durationSec: Math.round(durationSec * 1000) / 1000,
       totalFrames,
       mimeType,
     };
-  } finally {
-    chunks.length = 0;
-    stream.getTracks().forEach(t => t.stop());
-    if (ownsThree && threeRenderer) {
-      threeRenderer.dispose();
+  } catch (error) {
+    if (outputStarted && output.state !== 'finalized' && output.state !== 'canceled') {
+      await output.cancel().catch(() => undefined);
     }
+    throw error;
+  } finally {
+    if (ownsThree) threeRenderer?.dispose();
   }
 }
