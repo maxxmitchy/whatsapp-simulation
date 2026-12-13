@@ -103,17 +103,19 @@ function splitCaptionIntoBeatChunks(caption: string, narration: string, beatCoun
 
   const words = source.split(' ').filter(Boolean);
   if (words.length <= 6) {
-    return Array.from({ length: beatCount }, () => source.slice(0, 92));
+    // Never duplicate a short caption across visual beats. Allocate each available
+    // word once; beats without a distinct caption remain text-free.
+    return Array.from({ length: beatCount }, (_, i) => {
+      const start = Math.floor((i * words.length) / beatCount);
+      const end = Math.floor(((i + 1) * words.length) / beatCount);
+      return words.slice(start, end).join(' ').slice(0, 92);
+    });
   }
-  const perBeat = Math.max(4, Math.ceil(words.length / beatCount));
   const chunks: string[] = [];
   for (let i = 0; i < beatCount; i += 1) {
-    const slice = words.slice(i * perBeat, (i + 1) * perBeat);
-    if (slice.length) {
-      chunks.push(slice.join(' ').slice(0, 92));
-    } else {
-      chunks.push(chunks[chunks.length - 1] || source.slice(0, 92));
-    }
+    const start = Math.floor((i * words.length) / beatCount);
+    const end = Math.floor(((i + 1) * words.length) / beatCount);
+    chunks.push(words.slice(start, end).join(' ').slice(0, 92));
   }
   return chunks;
 }
@@ -176,7 +178,7 @@ export function ensureSceneBeats(
               ? `Final visual payoff and key takeaway for ${plan.title}`
               : `Escalate visual detail beat for ${plan.title}`,
             subjectFocus: cur.subjectFocus || plan.title,
-            captionChunk: subChunks[k],
+            captionChunk: subChunks[k] || undefined,
             characterPose: poseMatrix[(i + k) % poseMatrix.length],
             characterExpression: exprMatrix[(i + k) % exprMatrix.length],
             sfxCue: isTailPayoff ? 'chime' : sfxMatrix[(i + k) % sfxMatrix.length],
@@ -216,7 +218,7 @@ export function ensureSceneBeats(
             ? `Resolve ${plan.title} with key proof and visual payoff`
             : `Escalate visual detail beat ${i + 1} for ${plan.archetype}`,
       subjectFocus: plan.title,
-      captionChunk: chunks[i],
+      captionChunk: chunks[i] || undefined,
       characterPose: i === 0 ? plan.characterPose || poseMatrix[0] : poseMatrix[i % poseMatrix.length],
       characterExpression: i === 0 ? plan.characterExpression || exprMatrix[0] : exprMatrix[i % exprMatrix.length],
       sfxCue: i === 0 ? 'ambient-swell' : i === beatCount - 1 ? (plan.stampText ? 'stamp-thud' : 'chime') : sfxMatrix[i % sfxMatrix.length],
@@ -733,7 +735,7 @@ function pushBeatSubtitles(
         : 'rgba(2, 6, 23, 0.74)';
 
   beats.forEach((beat, bIdx) => {
-    const chunkText = (beat.captionChunk || fallbackChunks[bIdx] || plan.captionText).trim();
+    const chunkText = (beat.captionChunk ?? fallbackChunks[bIdx] ?? '').trim();
     if (!chunkText) return;
     const startMs = beat.startOffsetMs;
     const endMs = bIdx === beats.length - 1 ? dur : Math.min(dur, beats[bIdx + 1].startOffsetMs);
