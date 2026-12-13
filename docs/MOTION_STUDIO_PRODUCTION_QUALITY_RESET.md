@@ -105,3 +105,37 @@ The current analyzer must be strengthened without flagging intentional containme
 - Do not treat build/typecheck success as visual acceptance.
 - Validate actual exported files and inspect rendered frames.
 - Commit directly to `main`, with focused commits and CI after meaningful changes.
+
+## Phase 1 — Offline WebM encoder decision (2026-12-14)
+
+### Finding
+The current offline recorder uses `canvas.captureStream(fps)` plus `MediaRecorder`, while also requesting frames manually and advancing based on wall-clock timers. MediaRecorder timestamps reflect actual browser capture timing; the renderer cannot assign the intended project timestamp to each frame. This explains why slow frame rendering can produce irregular packet cadence even when the visual renderer evaluates the project at deterministic timestamps.
+
+### Selected implementation direction
+Evaluate and integrate **Mediabunny** as the timestamp-aware browser muxing/encoding layer for the offline WebM path. Its documented API accepts timestamped canvas frames, supports WebM output, exposes streaming output targets and backpressure, and uses WebCodecs for browser-native encoding. This is a much safer foundation than writing a custom EBML muxer or trying to repair MediaRecorder timestamps after capture.
+
+- Documentation: https://mediabunny.dev/guide/writing-media-files
+- Supported formats/codecs: https://mediabunny.dev/guide/supported-formats-and-codecs
+- Project/license: https://github.com/Vanilagy/mediabunny (MPL-2.0; review license obligations before release).
+- WebCodecs encoder support is browser/device dependent; the implementation must probe the exact target codec/configuration before export and present a clear fallback when unavailable.
+- Use explicit project timestamps derived from `frameIndex / fps`, not wall-clock capture times.
+- Prefer streaming/chunked output for long videos; do not retain all raw frames or rely on a single large in-memory output buffer.
+- Respect encoder backpressure and await completion for each frame submission.
+- Preserve the existing offline workflow for unsaved local assets. Do not force upload/sign-in merely to export.
+- Keep server Chromium/FFmpeg MP4 as the deterministic production baseline.
+- Keep MediaRecorder only as a clearly identified compatibility fallback if needed; never claim it is constant-frame-rate or deterministic.
+
+### Phase 1 implementation acceptance criteria
+1. Timestamp schedule contains exactly the intended frame count and strictly increasing timestamps.
+2. Encoder/muxer receives explicit timestamps and frame durations derived from project FPS.
+3. Encoder queue is bounded; backpressure is awaited; abort/cancel closes all resources.
+4. Long exports stream output rather than retaining an unbounded raw-frame queue.
+5. Browser codec support is checked before rendering begins; unsupported devices receive a clear option rather than a corrupted export.
+6. Real output is probed with ffprobe for codec, dimensions, frame count, duration, average/nominal frame rate and packet timestamp deltas.
+7. Validate at least 30fps portrait and landscape projects, short and long exports, cancellation, browser support fallback, and local-only uploaded assets.
+8. Compare output playback and timeline fidelity against the server MP4 baseline.
+
+### Remaining CI blocker diagnosis
+The short-caption failure was a real compiler defect: the caption splitter selected narration whenever a caption was shorter than 36 characters. Fixed on main in commit `4034634952029204831fcd866ccd431ac4b8e71c` by prioritizing any non-empty caption.
+
+The remaining normalizer test provides four scenes while `MotionAiStoryboardSchema` requires at least five. Do not weaken the production 5-scene minimum merely to silence the test. Resolve by confirming whether the fixture should contain a fifth scene or whether the normalizer is expected to construct a valid fifth scene; preserve the explicit scene-count contract.
