@@ -1228,6 +1228,8 @@ test('Adversarial QA rejects genuinely stagnant 12s footage despite camera drift
       tracks: [
         {
           id: 'ct-val',
+          property: 'opacity',
+          keyframes: [{ id: 'ct-kf', timeMs: 0, value: 1, easing: 'linear' }],
         },
       ],
       counterConfig: { from: 0, to: 99, suffix: '%', fontSize: 42, decimals: 0 },
