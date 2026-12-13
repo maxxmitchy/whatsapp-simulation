@@ -1041,7 +1041,7 @@ function pushBeatOnScreenCallouts(
         textConfig: {
           content: text.toUpperCase(),
           fontFamily: style.typography.monoFont,
-          fontSize: isVertical ? 12 : 12.5,
+          fontSize: isVertical ? 16 : 14,
           fontWeight: 800,
           align: 'center',
           letterSpacing: 1.0,
@@ -1283,7 +1283,7 @@ function buildSceneLayers(
       textConfig: {
         content: kickerText,
         fontFamily: style.typography.monoFont,
-        fontSize: isVertical ? 14 : 14,
+        fontSize: isVertical ? 18 : 16,
         fontWeight: 800,
         align: titleAlign,
         letterSpacing: 2.2,
@@ -2187,7 +2187,7 @@ function buildSceneLayers(
               textConfig: {
                 content: card.title,
                 fontFamily: style.typography.displayFont,
-                fontSize: isWide ? 22 : 20,
+                fontSize: isWide ? 24 : 28,
                 fontWeight: 800,
                 align: 'center',
                 letterSpacing: -0.2,
@@ -2214,7 +2214,7 @@ function buildSceneLayers(
               textConfig: {
                 content: card.detail,
                 fontFamily: style.typography.bodyFont,
-                fontSize: isWide ? 16 : 15,
+                fontSize: isWide ? 18 : 22,
                 fontWeight: 600,
                 align: 'center',
                 letterSpacing: 0,
