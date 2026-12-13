@@ -536,7 +536,7 @@ function drawChartLayer(
       ctx.fill();
       if (cfg.showValues) {
         ctx.fillStyle = '#ffffff';
-        ctx.font = '700 15px "IBM Plex Mono", monospace';
+        ctx.font = '700 18px "IBM Plex Mono", monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'bottom';
         ctx.fillText(`${Math.round(d.value * prog)}${cfg.unit ?? ''}`, bx + barW / 2, by - 6);
