@@ -12,6 +12,7 @@ import {
 } from './motionTimeline';
 import { computeSafeExportDimensionsClient, type MotionAiBrief } from './motionAiTypes';
 import {
+  ensureSceneBeats,
   compileStoryboardToMotionProject,
   recompileStoryboardForAspectRatio,
   validateAndNormalizeMotionProject,
@@ -33,6 +34,26 @@ import {
   reviseMotionProjectWithGemini,
 } from '../../../server/motionAiDirector';
 import { resolveChromiumExecutablePath } from '../../../server/motionChromiumRenderer';
+
+test('short captions are distributed once instead of repeated across visual beats', () => {
+  const plan = {
+    id: 'short-caption-test',
+    title: 'A short visual story',
+    durationMs: 12_000,
+    archetype: 'hero-hook' as const,
+    narration: 'One clear idea moves forward.',
+    captionText: 'One clear idea',
+    visualDirection: 'A distinct visual progression across the scene.',
+    cameraMove: 'camera-push-in' as const,
+    transition: 'fade' as const,
+    requiredAssets: [],
+  };
+  const beats = ensureSceneBeats(plan, 0);
+  const captions = beats.map(beat => beat.captionChunk).filter(Boolean);
+  assert.ok(captions.length > 1);
+  assert.equal(new Set(captions).size, captions.length, 'A subtitle must not be duplicated across beats');
+  assert.equal(captions.join(' '), 'One clear idea');
+});
 
 // ============================================================================
 // 1. Visual Style Engine (11 Reference-Derived Families + Blending + Free-Text)
