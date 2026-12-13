@@ -805,7 +805,6 @@ function pickCollisionFreeSlot(
     'light-cone',
     'background-grid',
     'map-2d',
-    'globe-3d',
   ]);
   const activeObstacles = layers.filter(l => {
     if (!l.visible || SKIP_KINDS.has(l.kind)) return false;
@@ -898,7 +897,6 @@ function choreographPrimaryVisualAcrossBeats(
     'cutaway',
     'chart',
     'timeline-ribbon',
-    'checklist',
     'counter',
     'gauge',
   ]);
@@ -907,14 +905,15 @@ function choreographPrimaryVisualAcrossBeats(
     if (!layer.visible || !PROGRESSIVE_KINDS.has(layer.kind)) continue;
     for (const track of layer.tracks) {
       if (
-        (track.property === 'revealProgress' || track.property === 'counterValue' || track.property === 'gaugeValue') &&
+        track.property === 'revealProgress' &&
         track.keyframes.length >= 2
       ) {
         const lastKf = track.keyframes[track.keyframes.length - 1];
         const firstKf = track.keyframes[0];
         if (lastKf.timeMs < dur * 0.72 && lastKf.value !== firstKf.value) {
-          const startVal = firstKf.value;
-          const endVal = lastKf.value;
+          const startVal = Number(firstKf.value);
+          const endVal = Number(lastKf.value);
+          if (!Number.isFinite(startVal) || !Number.isFinite(endVal)) continue;
           const activeBeats = beats.filter(b => b.startOffsetMs > firstKf.timeMs && b.startOffsetMs < targetFinishMs);
           if (activeBeats.length > 0) {
             const newKfs = [firstKf];
@@ -2986,7 +2985,7 @@ export function compileStoryboardToMotionProject(
             },
             colorGrade: 'archival',
             vignette: 0.22,
-            particleStyle: 'paper-dust',
+            particleStyle: 'film-dust',
           }
         : useEditorialTelemetryContrast
           ? {
