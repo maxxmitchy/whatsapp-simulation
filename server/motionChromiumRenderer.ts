@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
@@ -83,6 +83,39 @@ export async function resolveChromiumExecutablePath(): Promise<string | null> {
       if (pwPath && existsSync(pwPath)) return pwPath;
     } catch {
       // Fall through to well-known locations
+    }
+  }
+
+  const browserRoots = [
+    process.env.PLAYWRIGHT_BROWSERS_PATH?.trim(),
+    '/ms-playwright',
+    '/root/.cache/ms-playwright',
+  ].filter((p): p is string => Boolean(p && existsSync(p)));
+
+  for (const root of browserRoots) {
+    try {
+      const entries = readdirSync(root).sort().reverse();
+      for (const entry of entries) {
+        if (entry.startsWith('chromium_headless_shell-')) {
+          const candidates = [
+            join(root, entry, 'chrome-headless-shell-linux64', 'chrome-headless-shell'),
+            join(root, entry, 'chrome-linux', 'headless_shell'),
+          ];
+          for (const candidate of candidates) {
+            if (existsSync(candidate)) return candidate;
+          }
+        } else if (entry.startsWith('chromium-')) {
+          const candidates = [
+            join(root, entry, 'chrome-linux', 'chrome'),
+            join(root, entry, 'chrome-linux64', 'chrome'),
+          ];
+          for (const candidate of candidates) {
+            if (existsSync(candidate)) return candidate;
+          }
+        }
+      }
+    } catch {
+      // Ignore unreadable browser root
     }
   }
 
@@ -379,20 +412,38 @@ export async function renderMotionProjectWithChromium(options: ChromiumMotionRen
 
     // 2. Spawn streaming FFmpeg encoder accepting raw PNG frames via stdin + mixed audio graph
     const ffmpeg = process.env.FFMPEG_PATH ?? 'ffmpeg';
-    const maxRate = `${Math.round(bitrateMbps * 1.25)}M`;
-    const bufSize = `${Math.round(bitrateMbps * 2)}M`;
+    const safeBitrateMbps = Number.isFinite(bitrateMbps) && bitrateMbps > 0 ? bitrateMbps : 6;
+    const maxRate = `${Math.round(safeBitrateMbps * 1.25)}M`;
+    const bufSize = `${Math.round(safeBitrateMbps * 2)}M`;
     const { inputArgs: audioInputArgs, filterAndMapArgs } = buildMotionFfmpegAudioArgs({
       totalDurationSec,
       audioTrackInputs: mediaBundle.audioTrackInputs,
       videoAudioInputs: mediaBundle.videoAudioInputs,
     });
 
+    const renderFrameBuffer = async (frameIndex: number): Promise<Buffer> => {
+      const timeMs = Math.min(totalDurationMs, (frameIndex / fps) * 1000);
+      const frameBase64 = await page.evaluate(async t => {
+        if (!window.__MOTION_RENDER_FRAME__) throw new Error('Headless Motion renderer frame hook unavailable.');
+        return await window.__MOTION_RENDER_FRAME__(t, 'jpeg');
+      }, timeMs);
+      const frameBuf = Buffer.from(frameBase64, 'base64');
+      if (frameBuf.length < 64) {
+        throw new Error(`Chromium returned an invalid frame at index ${frameIndex}.`);
+      }
+      return frameBuf;
+    };
+
+    // Sniff frame 0 magic bytes (0xFF 0xD8 = JPEG, 0x89 0x50 = PNG) so FFmpeg's image2pipe vcodec always matches
+    const firstFrameBuf = await renderFrameBuffer(0);
+    const inputVideoCodec = firstFrameBuf[0] === 0xff && firstFrameBuf[1] === 0xd8 ? 'mjpeg' : 'png';
+
     const args: string[] = [
       '-hide_banner',
       '-loglevel', 'error',
       '-y',
       '-f', 'image2pipe',
-      '-vcodec', 'png',
+      '-vcodec', inputVideoCodec,
       '-framerate', String(fps),
       '-i', 'pipe:0',
       ...audioInputArgs,
@@ -405,7 +456,7 @@ export async function renderMotionProjectWithChromium(options: ChromiumMotionRen
       '-level', '4.1',
       '-pix_fmt', 'yuv420p',
       '-r', String(fps),
-      '-b:v', `${bitrateMbps}M`,
+      '-b:v', `${safeBitrateMbps}M`,
       '-maxrate', maxRate,
       '-bufsize', bufSize,
       '-c:a', 'aac',
@@ -464,18 +515,9 @@ export async function renderMotionProjectWithChromium(options: ChromiumMotionRen
         break;
       }
 
-      const timeMs = Math.min(totalDurationMs, (frameIndex / fps) * 1000);
-      const pngBase64 = await page.evaluate(async t => {
-        if (!window.__MOTION_RENDER_FRAME__) throw new Error('Headless Motion renderer frame hook unavailable.');
-        return await window.__MOTION_RENDER_FRAME__(t);
-      }, timeMs);
+      const frameBuf = frameIndex === 0 ? firstFrameBuf : await renderFrameBuffer(frameIndex);
 
-      const pngBuf = Buffer.from(pngBase64, 'base64');
-      if (pngBuf.length < 64) {
-        throw new Error(`Chromium returned an invalid PNG frame at index ${frameIndex}.`);
-      }
-
-      if (!child.stdin.write(pngBuf)) {
+      if (!child.stdin.write(frameBuf)) {
         await once(child.stdin, 'drain');
       }
 

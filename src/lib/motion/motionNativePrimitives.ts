@@ -112,11 +112,11 @@ export function drawParametricCharacter(
 
     drawFaceExpression(ctx, cx, headY, headR, cfg.expression, isBlinking, '#0f172a');
     ctx.restore();
+    ctx.restore();
 
     if (cfg.badgeLabel) {
       drawCharacterBadge(ctx, width, height, cfg.badgeLabel, accent);
     }
-    ctx.restore();
     return;
   }
 
@@ -197,8 +197,8 @@ export function drawParametricCharacter(
 
     drawFaceExpression(ctx, cx, headY + headR * 0.1, headR * 0.9, cfg.expression, isBlinking, '#0f172a');
     drawCharacterProp(ctx, cfg.prop, cx + width * 0.32, armY + height * 0.04, width * 0.18, accent);
-    if (cfg.badgeLabel) drawCharacterBadge(ctx, width, height, cfg.badgeLabel, accent);
     ctx.restore();
+    if (cfg.badgeLabel) drawCharacterBadge(ctx, width, height, cfg.badgeLabel, accent);
     return;
   }
 
@@ -317,11 +317,11 @@ export function drawParametricCharacter(
   }
 
   drawCharacterProp(ctx, cfg.prop, cx + torsoW * 0.85, torsoTop + torsoH * 0.38, width * 0.2, accent);
+  ctx.restore();
 
   if (cfg.badgeLabel) {
     drawCharacterBadge(ctx, width, height, cfg.badgeLabel, accent);
   }
-  ctx.restore();
 }
 
 function drawFaceExpression(
@@ -640,28 +640,36 @@ export function drawCutawayVisualisation(
   }
   ctx.restore();
 
-  // Optional precision callout tags (dynamically sized to prevent text truncation)
+  // Optional precision callout tags (word-safe, non-truncating, cleanly right-aligned)
   if (cfg.callouts?.length) {
     for (const c of cfg.callouts) {
-      const cy = boxY + Math.max(0.08, Math.min(0.92, c.yRatio)) * boxH;
+      const cy = boxY + Math.max(0.1, Math.min(0.9, c.yRatio)) * boxH;
       const isRight = c.side !== 'left';
-      const anchorX = isRight ? boxX + boxW - 12 : boxX + 12;
-      const tagText = c.value ? `${c.label.slice(0, 14)} · ${c.value}` : c.label.slice(0, 22);
-      ctx.font = '700 11px "IBM Plex Mono", monospace';
-      const measured = ctx.measureText(tagText).width;
-      const pillW = Math.min(boxW * 0.56, Math.max(84, measured + 22));
+      const anchorX = isRight ? boxX + boxW - 10 : boxX + 10;
+      const cleanLabel = c.label.trim();
+      const tagText = c.value ? `${cleanLabel} · ${c.value}` : cleanLabel;
+      let fontSize = 11;
+      ctx.font = `700 ${fontSize}px "IBM Plex Mono", monospace`;
+      const maxPillW = boxW * 0.48;
+      let measured = ctx.measureText(tagText).width;
+      if (measured + 20 > maxPillW) {
+        fontSize = 9.5;
+        ctx.font = `700 ${fontSize}px "IBM Plex Mono", monospace`;
+        measured = ctx.measureText(tagText).width;
+      }
+      const pillW = Math.min(maxPillW, Math.max(76, measured + 20));
       const px = isRight ? anchorX - pillW : anchorX;
-      ctx.fillStyle = 'rgba(2, 6, 23, 0.88)';
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 1.5;
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.9)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+      ctx.lineWidth = 1.25;
       ctx.beginPath();
-      ctx.roundRect(px, cy - 13, pillW, 26, 6);
+      ctx.roundRect(px, cy - 12, pillW, 24, 6);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#f8fafc';
-      ctx.textAlign = 'left';
+      ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(tagText, px + 11, cy, pillW - 20);
+      ctx.fillText(tagText, px + pillW / 2, cy, pillW - 14);
     }
   }
   ctx.restore();
@@ -928,44 +936,53 @@ export function drawLightCone(
   height: number,
   localTimeMs: number,
 ): void {
-  const flicker = cfg.flicker ? 0.88 + 0.12 * Math.sin((localTimeMs / 1000) * 14) : 1;
-  const alpha = Math.max(0.08, Math.min(1, cfg.intensity * flicker));
+  const flicker = cfg.flicker ? 0.9 + 0.1 * Math.sin((localTimeMs / 1000) * 14) : 1;
+  // Clamp intensity so atmospheric volumetric light never obscures foreground legibility
+  const alpha = Math.max(0.05, Math.min(0.28, cfg.intensity * 0.45 * flicker));
   ctx.save();
   ctx.globalAlpha *= alpha;
+  ctx.globalCompositeOperation = 'screen';
 
   if (cfg.variant === 'radial-glow') {
-    const r = Math.min(width, height) * 0.5;
+    const r = Math.min(width, height) * 0.52;
     const grad = ctx.createRadialGradient(width / 2, height / 2, 2, width / 2, height / 2, r);
     grad.addColorStop(0, cfg.color);
+    grad.addColorStop(0.55, 'rgba(56, 189, 248, 0.16)');
     grad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, width, height);
   } else if (cfg.variant === 'vertical-shaft') {
-    const grad = ctx.createLinearGradient(0, 0, 0, height);
+    // Soft feathered overhead volumetric spotlight (no hard trapezoid edges)
+    ctx.save();
+    ctx.translate(width * 0.5, 0);
+    ctx.scale(1, Math.max(1, height / Math.max(1, width * 0.72)));
+    const r = width * 0.52;
+    const grad = ctx.createRadialGradient(0, 0, r * 0.04, 0, r * 0.25, r);
     grad.addColorStop(0, cfg.color);
-    grad.addColorStop(0.75, cfg.color);
+    grad.addColorStop(0.45, cfg.color);
     grad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.moveTo(width * 0.32, 0);
-    ctx.lineTo(width * 0.68, 0);
-    ctx.lineTo(width * 0.96, height);
-    ctx.lineTo(width * 0.04, height);
-    ctx.closePath();
+    ctx.arc(0, r * 0.25, r, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
   } else {
-    // Directional flashlight beam originating from left-center
-    const grad = ctx.createLinearGradient(0, height / 2, width, height / 2);
+    // Soft directional beam originating from left-center with feathered vertical falloff
+    ctx.save();
+    ctx.translate(0, height * 0.5);
+    ctx.scale(1, Math.max(0.45, height / Math.max(1, width)));
+    const r = width * 0.92;
+    const grad = ctx.createRadialGradient(0, 0, 4, width * 0.22, 0, r);
     grad.addColorStop(0, cfg.color);
+    grad.addColorStop(0.5, cfg.color);
     grad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.moveTo(0, height * 0.44);
-    ctx.lineTo(width, 0);
-    ctx.lineTo(width, height);
-    ctx.lineTo(0, height * 0.56);
+    ctx.arc(width * 0.22, 0, r, -Math.PI * 0.35, Math.PI * 0.35);
+    ctx.lineTo(0, 0);
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
   }
   ctx.restore();
 }

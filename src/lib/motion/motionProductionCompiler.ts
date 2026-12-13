@@ -119,7 +119,8 @@ function splitCaptionIntoBeatChunks(caption: string, narration: string, beatCoun
 }
 
 /**
- * Ensures every scene has 3–5 timed visual beats spaced every ~1.8s–3.8s so no scene ever stalls as a static slide.
+ * Ensures every scene has timed visual beats spaced every ~2.2s–3.4s so even 12s–20s scenes
+ * never stall as a static slide in their middle or final sections.
  */
 export function ensureSceneBeats(
   plan: MotionAiScenePlan,
@@ -127,36 +128,7 @@ export function ensureSceneBeats(
   pacingProfile: MotionPacingProfile = 'auto',
 ): MotionAiVisualBeat[] {
   const dur = Math.max(3000, plan.durationMs);
-  if (plan.beats && plan.beats.length >= 2) {
-    const sorted = [...plan.beats].sort((a, b) => a.startOffsetMs - b.startOffsetMs);
-    // Guarantee coverage if final beat leaves > 4200ms tail gap
-    const last = sorted[sorted.length - 1];
-    if (dur - last.startOffsetMs > 4400 && !last.holdJustification) {
-      const extraStart = Math.min(dur - 1800, last.startOffsetMs + Math.round((dur - last.startOffsetMs) * 0.55));
-      sorted.push({
-        id: `${plan.id}-b${sorted.length + 1}`,
-        startOffsetMs: extraStart,
-        durationMs: Math.max(1200, dur - extraStart),
-        purpose: 'payoff',
-        shotType: 'close-up',
-        cameraAction: 'punch-in',
-        visualEvent: 'Final visual payoff and key takeaway highlight',
-        subjectFocus: plan.title,
-        sfxCue: 'chime',
-      });
-    }
-    return sorted;
-  }
-
-  const targetBeatLen =
-    pacingProfile === 'fast-explainer'
-      ? 2300
-      : pacingProfile === 'cinematic-documentary' || pacingProfile === 'historical-reconstruction'
-        ? 3200
-        : 2800;
-
-  const beatCount = Math.max(3, Math.min(5, Math.round(dur / targetBeatLen)));
-  const chunks = splitCaptionIntoBeatChunks(plan.captionText, plan.narration, beatCount);
+  const maxBeatSpanMs = pacingProfile === 'fast-explainer' ? 2800 : 3400;
   const purposes: MotionAiVisualBeat['purpose'][] = ['establish', 'escalate', 'reveal', 'detail', 'payoff'];
   const shotMatrix: MotionAiVisualBeat['shotType'][] = ['wide', 'medium', 'insert', 'close-up', 'medium'];
   const camMatrix: MotionAiVisualBeat['cameraAction'][] =
@@ -172,6 +144,58 @@ export function ensureSceneBeats(
     'paper-flip',
     'stamp-thud',
   ];
+
+  if (plan.beats && plan.beats.length >= 2) {
+    const sorted = [...plan.beats].sort((a, b) => a.startOffsetMs - b.startOffsetMs);
+    const densified: MotionAiVisualBeat[] = [];
+    for (let i = 0; i < sorted.length; i += 1) {
+      const cur = sorted[i];
+      const nextStart = i < sorted.length - 1 ? sorted[i + 1].startOffsetMs : dur;
+      const span = nextStart - cur.startOffsetMs;
+      densified.push({ ...cur });
+      if (span > maxBeatSpanMs + 400 && !cur.holdJustification) {
+        const subdivisions = Math.min(4, Math.ceil(span / maxBeatSpanMs));
+        const subChunks = splitCaptionIntoBeatChunks(
+          cur.captionChunk || plan.captionText,
+          plan.narration,
+          subdivisions,
+        );
+        densified[densified.length - 1].durationMs = Math.max(1100, Math.round(span / subdivisions));
+        for (let k = 1; k < subdivisions; k += 1) {
+          const extraStart = Math.round(cur.startOffsetMs + (span * k) / subdivisions);
+          const extraEnd = k === subdivisions - 1 ? nextStart : Math.round(cur.startOffsetMs + (span * (k + 1)) / subdivisions);
+          const isTailPayoff = i === sorted.length - 1 && k === subdivisions - 1;
+          densified.push({
+            id: `${plan.id}-b${densified.length + 1}`,
+            startOffsetMs: extraStart,
+            durationMs: Math.max(1100, extraEnd - extraStart),
+            purpose: isTailPayoff ? 'payoff' : purposes[(i + k) % purposes.length],
+            shotType: isTailPayoff ? 'close-up' : shotMatrix[(i + k) % shotMatrix.length],
+            cameraAction: isTailPayoff ? 'punch-in' : camMatrix[(i + k) % camMatrix.length],
+            visualEvent: isTailPayoff
+              ? `Final visual payoff and key takeaway for ${plan.title}`
+              : `Escalate visual detail beat for ${plan.title}`,
+            subjectFocus: cur.subjectFocus || plan.title,
+            captionChunk: subChunks[k],
+            characterPose: poseMatrix[(i + k) % poseMatrix.length],
+            characterExpression: exprMatrix[(i + k) % exprMatrix.length],
+            sfxCue: isTailPayoff ? 'chime' : sfxMatrix[(i + k) % sfxMatrix.length],
+          });
+        }
+      }
+    }
+    return densified;
+  }
+
+  const targetBeatLen =
+    pacingProfile === 'fast-explainer'
+      ? 2300
+      : pacingProfile === 'cinematic-documentary' || pacingProfile === 'historical-reconstruction'
+        ? 3100
+        : 2900;
+
+  const beatCount = Math.max(3, Math.min(8, Math.ceil(dur / targetBeatLen)));
+  const chunks = splitCaptionIntoBeatChunks(plan.captionText, plan.narration, beatCount);
 
   const beats: MotionAiVisualBeat[] = [];
   for (let i = 0; i < beatCount; i += 1) {
@@ -267,6 +291,16 @@ function buildBeatCameraTracks(
           curZoom = Math.max(1.01, Math.min(1.09, curZoom + 0.02));
           break;
       }
+    }
+
+    // Honor shotType framing intent (close-up/insert tighter, wide broader, split slight lateral offset)
+    if (beat.shotType === 'close-up' || beat.shotType === 'insert') {
+      curZoom = Math.min(1.15, Math.max(curZoom, 1.07));
+      curPosZ = Math.max(5.8, Math.min(curPosZ, 7.1));
+    } else if (beat.shotType === 'wide' && idx === 0) {
+      curZoom = Math.min(curZoom, 1.01);
+    } else if (beat.shotType === 'split') {
+      curX = Math.max(-maxPanX, Math.min(maxPanX, curX + (sceneIdx % 2 === 0 ? 8 : -8)));
     }
 
     zoomTrack.keyframes.push({ id: uid(`kf-z-${sceneIdx}`, idx), timeMs: t, value: Number(curZoom.toFixed(3)), easing });
@@ -536,21 +570,34 @@ function buildBeatTimelineEvents(
   }));
 }
 
+function wordSafeClip(input: string, maxLen: number): string {
+  const clean = input.trim().replace(/\s+/g, ' ');
+  if (clean.length <= maxLen) return clean;
+  const slice = clean.slice(0, maxLen);
+  const spaceIdx = slice.lastIndexOf(' ');
+  return (spaceIdx > maxLen * 0.5 ? slice.slice(0, spaceIdx) : slice).trim();
+}
+
 type TitlePlacementMode = 'editorial-top' | 'lower-third-accent' | 'integrated-left' | 'kinetic-center' | 'minimal-whisper';
 
 function resolveTitlePlacement(plan: MotionAiScenePlan, sceneIdx: number, totalScenes: number, isVertical: boolean): TitlePlacementMode {
-  if (plan.titlePlacement) return plan.titlePlacement;
-  if (sceneIdx === 0) return 'kinetic-center';
-  if (sceneIdx === totalScenes - 1) return 'editorial-top';
-  if (plan.archetype === 'cutaway-cross-section' || (isVertical && plan.archetype === 'comparison-split')) {
+  // Prevent archetype-specific collisions regardless of requested titlePlacement
+  if (plan.archetype === 'data-telemetry' || plan.archetype === 'cutaway-cross-section' || plan.archetype === 'comparison-split') {
     return 'editorial-top';
   }
+  if (plan.titlePlacement) {
+    if (isVertical && plan.titlePlacement === 'lower-third-accent') return 'editorial-top';
+    if (plan.titlePlacement === 'integrated-left' && isVertical) return 'editorial-top';
+    return plan.titlePlacement;
+  }
+  if (sceneIdx === 0) return 'kinetic-center';
+  if (sceneIdx === totalScenes - 1) return 'editorial-top';
   if (plan.archetype === 'map-corridor') {
-    return isVertical ? 'editorial-top' : 'lower-third-accent';
+    return 'editorial-top';
   }
   const cycle: TitlePlacementMode[] = isVertical
-    ? ['editorial-top', 'editorial-top', 'lower-third-accent', 'editorial-top']
-    : ['integrated-left', 'lower-third-accent', 'editorial-top', 'editorial-top'];
+    ? ['editorial-top', 'editorial-top', 'kinetic-center', 'editorial-top']
+    : ['integrated-left', 'editorial-top', 'editorial-top', 'editorial-top'];
   return cycle[sceneIdx % cycle.length];
 }
 
@@ -741,6 +788,270 @@ function pushBeatSubtitles(
   });
 }
 
+/**
+ * Picks the candidate slot with minimal bounding-box overlap against active focal layers in [startMs, endMs].
+ */
+function pickCollisionFreeSlot(
+  layers: MotionLayer[],
+  candidates: Array<{ x: number; y: number }>,
+  width: number,
+  height: number,
+  startMs: number,
+  endMs: number,
+): { x: number; y: number } {
+  const SKIP_KINDS = new Set<MotionLayer['kind']>([
+    'environment',
+    'particles',
+    'light-cone',
+    'background-grid',
+    'map-2d',
+    'globe-3d',
+  ]);
+  const activeObstacles = layers.filter(l => {
+    if (!l.visible || SKIP_KINDS.has(l.kind)) return false;
+    if (l.endMs <= startMs || l.startMs >= endMs) return false;
+    if (l.name.toLowerCase().includes('subtitle') || l.name.toLowerCase().includes('source note')) return false;
+    return true;
+  });
+
+  let best = candidates[0];
+  let bestScore = Number.POSITIVE_INFINITY;
+
+  for (const cand of candidates) {
+    const ax1 = cand.x - width * 0.5;
+    const ay1 = cand.y - height * 0.5;
+    const ax2 = cand.x + width * 0.5;
+    const ay2 = cand.y + height * 0.5;
+    const candArea = Math.max(1, width * height);
+
+    let maxOverlap = 0;
+    let totalOverlap = 0;
+    for (const obs of activeObstacles) {
+      const bx1 = obs.x - obs.width * 0.5;
+      const by1 = obs.y - obs.height * 0.5;
+      const bx2 = obs.x + obs.width * 0.5;
+      const by2 = obs.y + obs.height * 0.5;
+      const ix = Math.max(0, Math.min(ax2, bx2) - Math.max(ax1, bx1));
+      const iy = Math.max(0, Math.min(ay2, by2) - Math.max(ay1, by1));
+      if (ix > 0 && iy > 0) {
+        const obsArea = Math.max(1, obs.width * obs.height);
+        const ratio = (ix * iy) / Math.min(candArea, obsArea);
+        if (ratio > maxOverlap) maxOverlap = ratio;
+        totalOverlap += ratio;
+      }
+    }
+    const score = maxOverlap * 10 + totalOverlap;
+    if (score < bestScore) {
+      bestScore = score;
+      best = cand;
+      if (score === 0) break;
+    }
+  }
+  return best;
+}
+
+/**
+ * Derives a crisp, story-grounded 2–5 word HUD readout when a beat didn't specify explicit `onScreenText`.
+ */
+function deriveBeatReadoutText(beat: MotionAiVisualBeat, idx: number, plan: MotionAiScenePlan): string {
+  const explicit = (beat.onScreenText || '').trim();
+  if (explicit.length >= 2) return wordSafeClip(explicit, 34);
+
+  const stageLabel =
+    beat.purpose === 'establish'
+      ? 'STAGE 01'
+      : beat.purpose === 'escalate'
+        ? 'KEY FACTOR'
+        : beat.purpose === 'reveal'
+          ? 'INSIDE VIEW'
+          : beat.purpose === 'detail'
+            ? 'CLOSER LOOK'
+            : 'KEY TAKEAWAY';
+
+  const source = (beat.captionChunk || plan.captionText || plan.title || '').replace(/[—–]+/g, ' ').trim();
+  const stopWords = new Set([
+    'the', 'a', 'an', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for', 'of', 'with',
+    'is', 'are', 'was', 'were', 'be', 'been', 'it', 'its', 'this', 'that', 'these', 'those',
+    'they', 'their', 'you', 'your', 'can', 'may', 'will', 'just', 'from', 'into', 'about',
+  ]);
+  const words = source
+    .replace(/[^a-zA-Z0-9%$+\-\s]/g, ' ')
+    .split(/\s+/)
+    .filter(w => w.length >= 2 && !stopWords.has(w.toLowerCase()));
+  const snippet = words.slice(0, 3).join(' ');
+  const prefix = `${String(idx + 1).padStart(2, '0')} · `;
+  return wordSafeClip(snippet ? `${prefix}${snippet}` : `${prefix}${stageLabel}`, 34);
+}
+
+/**
+ * Stretches primary reveal/counter/gauge tracks across the full beat cadence so centerpieces keep
+ * visually evolving through the middle and final sections of long scenes instead of finishing at t=2s.
+ */
+function choreographPrimaryVisualAcrossBeats(
+  layers: MotionLayer[],
+  beats: MotionAiVisualBeat[],
+  dur: number,
+): void {
+  if (dur < 5500 || beats.length < 2) return;
+  const targetFinishMs = Math.round(dur * 0.88);
+  const PROGRESSIVE_KINDS = new Set<MotionLayer['kind']>([
+    'cutaway',
+    'chart',
+    'timeline-ribbon',
+    'checklist',
+    'counter',
+    'gauge',
+  ]);
+
+  for (const layer of layers) {
+    if (!layer.visible || !PROGRESSIVE_KINDS.has(layer.kind)) continue;
+    for (const track of layer.tracks) {
+      if (
+        (track.property === 'revealProgress' || track.property === 'counterValue' || track.property === 'gaugeValue') &&
+        track.keyframes.length >= 2
+      ) {
+        const lastKf = track.keyframes[track.keyframes.length - 1];
+        const firstKf = track.keyframes[0];
+        if (lastKf.timeMs < dur * 0.72 && lastKf.value !== firstKf.value) {
+          const startVal = firstKf.value;
+          const endVal = lastKf.value;
+          const activeBeats = beats.filter(b => b.startOffsetMs > firstKf.timeMs && b.startOffsetMs < targetFinishMs);
+          if (activeBeats.length > 0) {
+            const newKfs = [firstKf];
+            activeBeats.forEach((b, i) => {
+              const frac = (i + 1) / (activeBeats.length + 1);
+              const val = startVal + (endVal - startVal) * (0.28 + frac * 0.62);
+              newKfs.push({
+                id: `${track.id}-step-${i}`,
+                timeMs: b.startOffsetMs,
+                value: Number(val.toFixed(3)),
+                easing: 'ease-out',
+              });
+            });
+            newKfs.push({
+              ...lastKf,
+              timeMs: Math.max(lastKf.timeMs, targetFinishMs),
+            });
+            track.keyframes = newKfs;
+          } else {
+            lastKf.timeMs = Math.max(lastKf.timeMs, targetFinishMs);
+          }
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Renders beat-timed on-screen editorial HUD readouts (honoring Gemini's `beats[].onScreenText` and
+ * deriving concise story-grounded beat cues when omitted) in a collision-free slot across ALL beats.
+ */
+function pushBeatOnScreenCallouts(
+  layers: MotionLayer[],
+  options: {
+    sceneIdx: number;
+    beats: MotionAiVisualBeat[];
+    plan: MotionAiScenePlan;
+    style: MotionStyleSpec;
+    lightBg: boolean;
+    titlePlacement: TitlePlacementMode;
+    hasStampTopRight: boolean;
+    W: number;
+    H: number;
+    isVertical: boolean;
+  },
+): void {
+  const { sceneIdx, beats, plan, style, lightBg, titlePlacement, hasStampTopRight, W, H, isVertical } = options;
+  const dur = plan.durationMs;
+  if (!beats.length) return;
+
+  const hasAnyExplicit = beats.some(b => (b.onScreenText || '').trim().length >= 2);
+  // Emit beat readouts whenever Gemini provided onScreenText OR the scene is long enough (>= 6s) to benefit from chapter telemetry
+  if (!hasAnyExplicit && dur < 6000) return;
+
+  const badgeW = isVertical ? Math.round(W * 0.56) : Math.round(W * 0.25);
+  const badgeH = isVertical ? 34 : 38;
+
+  const candidates: Array<{ x: number; y: number }> = isVertical
+    ? [
+        { x: Math.round(W * 0.5), y: Math.round(H * 0.795) },
+        { x: Math.round(W * 0.5), y: Math.round(H * 0.205) },
+        { x: Math.round(W * 0.29), y: Math.round(H * 0.715) },
+        { x: Math.round(W * 0.5), y: Math.round(H * 0.082) },
+        { x: Math.round(W * 0.5), y: Math.round(H * 0.245) },
+      ]
+    : hasStampTopRight || titlePlacement === 'kinetic-center'
+      ? [
+          { x: Math.round(W * 0.17), y: Math.round(H * 0.79) },
+          { x: Math.round(W * 0.22), y: Math.round(H * 0.235) },
+          { x: Math.round(W * 0.83), y: Math.round(H * 0.79) },
+          { x: Math.round(W * 0.835), y: Math.round(H * 0.24) },
+          { x: Math.round(W * 0.835), y: Math.round(H * 0.105) },
+        ]
+      : [
+          { x: Math.round(W * 0.835), y: Math.round(H * 0.105) },
+          { x: Math.round(W * 0.17), y: Math.round(H * 0.79) },
+          { x: Math.round(W * 0.22), y: Math.round(H * 0.235) },
+          { x: Math.round(W * 0.83), y: Math.round(H * 0.79) },
+          { x: Math.round(W * 0.835), y: Math.round(H * 0.24) },
+        ];
+
+  const slot = pickCollisionFreeSlot(layers, candidates, badgeW, badgeH, 0, dur);
+
+  beats.forEach((beat, idx) => {
+    const text = deriveBeatReadoutText(beat, idx, plan);
+    const startMs = beat.startOffsetMs;
+    const nextBeat = beats[idx + 1];
+    const endMs = nextBeat ? Math.min(dur, nextBeat.startOffsetMs) : dur;
+    if (endMs - startMs < 500) return;
+
+    layers.push(
+      makeBaseLayer({
+        id: uid(`s${sceneIdx}-hud-b${idx}`, 180 + idx),
+        name: `Beat Readout · ${wordSafeClip(text, 24)}`,
+        kind: 'text',
+        x: slot.x,
+        y: slot.y,
+        width: badgeW,
+        height: badgeH,
+        zIndex: 33,
+        startMs,
+        endMs,
+        color: lightBg ? '#0f172a' : '#f8fafc',
+        backgroundColor: lightBg ? 'rgba(255, 255, 255, 0.92)' : 'rgba(6, 13, 28, 0.86)',
+        borderColor: idx % 2 === 0 ? style.palette.accent : style.palette.accentSecondary,
+        borderWidth: 1.5,
+        borderRadius: 8,
+        shadow: createDefaultShadow(true),
+        parallaxDepth: 0.12,
+        tracks: [
+          mkTrack('opacity', [
+            mkKf(startMs, 0, 'ease-out'),
+            mkKf(Math.min(endMs, startMs + 220), 1, 'ease-out'),
+            mkKf(Math.max(startMs + 260, endMs - 140), 1, 'linear'),
+            mkKf(endMs, idx === beats.length - 1 ? 1 : 0, 'ease-in'),
+          ]),
+          mkTrack('x', [
+            mkKf(startMs, slot.x + (isVertical ? 0 : 16), 'ease-out'),
+            mkKf(Math.min(endMs, startMs + 260), slot.x, 'ease-out'),
+          ]),
+        ],
+        textConfig: {
+          content: text.toUpperCase(),
+          fontFamily: style.typography.monoFont,
+          fontSize: isVertical ? 12 : 12.5,
+          fontWeight: 800,
+          align: 'center',
+          letterSpacing: 1.0,
+          lineHeight: 1.15,
+          revealMode: 'none',
+          uppercase: true,
+        },
+      }),
+    );
+  });
+}
+
 function buildSceneLayers(
   plan: MotionAiScenePlan,
   beats: MotionAiVisualBeat[],
@@ -765,8 +1076,9 @@ function buildSceneLayers(
 
   const skipEnvironment =
     plan.archetype === 'map-corridor' ||
-    (style.id === 'minimal-object-studio' && plan.archetype === 'comparison-split') ||
-    (styleLightBg && style.backgroundKind === 'clean-white');
+    (plan.archetype === 'comparison-split' && (style.backgroundKind === 'paper' || style.id === 'minimal-object-studio')) ||
+    (plan.archetype === 'data-telemetry' && (style.backgroundKind === 'editorial-red' || style.backgroundKind === 'cross-section')) ||
+    (styleLightBg && (style.backgroundKind === 'clean-white' || style.backgroundKind === 'paper'));
 
   const DARK_ENV_PRESETS = new Set<MotionEnvironmentPreset>([
     'mountain-valley',
@@ -867,15 +1179,11 @@ function buildSceneLayers(
     );
   }
 
-  // 3. Practical / Volumetric Lighting
+  // 3. Subtle Practical / Volumetric Lighting — ONLY when explicitly directed (never indiscriminate giant cones!)
   const lightVariant =
     plan.useLightCone && plan.useLightCone !== 'none'
       ? plan.useLightCone
-      : plan.archetype === 'cutaway-cross-section'
-        ? 'flashlight'
-        : sceneIdx === 0 || sceneIdx === totalScenes - 1
-          ? 'vertical-shaft'
-          : null;
+      : null;
 
   if (lightVariant && !lightBg) {
     layers.push(
@@ -885,8 +1193,8 @@ function buildSceneLayers(
         kind: 'light-cone',
         x: focalRight ? W * 0.64 : W * 0.46,
         y: stageCenterY - 24,
-        width: Math.round(W * 0.82),
-        height: Math.round(H * 0.68),
+        width: Math.round(W * 0.78),
+        height: Math.round(H * 0.62),
         zIndex: 4,
         blendMode: 'screen',
         endMs: dur,
@@ -894,7 +1202,7 @@ function buildSceneLayers(
         lightConeConfig: {
           variant: lightVariant,
           color: style.palette.accent,
-          intensity: 0.36,
+          intensity: 0.24,
           flicker: style.id === 'anime-noir-typography',
         },
       }),
@@ -938,10 +1246,11 @@ function buildSceneLayers(
           ? Math.round(H * 0.32)
           : stageTop + Math.round(titleBlockH / 2) + (isVertical ? 28 : 20);
   // Guarantee generous 22px+ separation between kicker and top of wrapped multi-line title
-  const minSafeTitleY = Math.round(titleBlockH / 2) + (isVertical ? 64 : 52);
+  const minSafeTitleY = Math.round(titleBlockH / 2) + (isVertical ? 58 : 48);
   const titleY = titlePlacement === 'lower-third-accent' ? rawTitleY : Math.max(rawTitleY, minSafeTitleY);
-  const kickerY = Math.max(24, Math.round(titleY - titleBlockH / 2 - (isVertical ? 18 : 16)));
-  const titleEndMs = titlePlacement === 'minimal-whisper' ? Math.min(dur, Math.max(3600, b2)) : dur;
+  const kickerY = Math.max(22, Math.round(titleY - titleBlockH / 2 - (isVertical ? 18 : 16)));
+  // Keep titles present cleanly across the scene (never vanish abruptly mid-scene!)
+  const titleEndMs = dur;
 
   // Crisp editorial eyebrow (guaranteed above wrapped title lines with zero overlap)
   layers.push(
@@ -1071,9 +1380,11 @@ function buildSceneLayers(
       const useGlobe =
         (plan.use3DVisual === 'globe-3d' || (threeVisual === 'globe-3d' && isGlobalRegion)) &&
         style.id !== 'paper-cutout-documentary';
-      const mapW = Math.round(W * (isWide ? 0.88 : 0.9));
-      const mapH = Math.round(H * (isWide ? 0.64 : 0.45));
-      const mapY = isWide ? Math.round(H * 0.44) : Math.round(H * 0.47);
+      const mapHasSidePanel = Boolean(plan.chartData?.length || plan.timelineEvents?.length || sceneIdx === totalScenes - 1);
+      const mapW = Math.round(W * (isWide ? (mapHasSidePanel ? 0.58 : 0.86) : 0.9));
+      const mapH = Math.round(H * (isWide ? 0.58 : 0.36));
+      const mapX = isWide ? (mapHasSidePanel ? Math.round(W * 0.34) : W / 2) : W / 2;
+      const mapY = isWide ? Math.round(H * 0.5) : Math.round(H * 0.41);
 
       // Beat 0: Establish full-bleed regional 2D vector map or 3D Globe with animated route trace
       layers.push(
@@ -1081,7 +1392,7 @@ function buildSceneLayers(
           id: uid(`s${sceneIdx}-map`, 10),
           name: useGlobe ? `3D Globe · ${geo.region}` : `Geographic Map · ${geo.region}`,
           kind: useGlobe ? 'map-3d' : 'map-2d',
-          x: W / 2,
+          x: mapX,
           y: mapY,
           width: mapW,
           height: mapH,
@@ -1097,7 +1408,7 @@ function buildSceneLayers(
               mkKf(0, 0.04, 'ease-out'),
               mkKf(b1, 0.42, 'ease-in-out'),
               mkKf(b2, 0.82, 'ease-in-out'),
-              mkKf(Math.round(dur * 0.9), 1, 'ease-out'),
+              mkKf(Math.round(dur * 0.94), 1, 'ease-out'),
             ]),
           ],
           mapConfig: {
@@ -1115,67 +1426,145 @@ function buildSceneLayers(
         }),
       );
 
-      // Beat 1: Animated vehicle / courier illustration gliding along curved route path
-      const moverPreset: MotionIllustrationPreset =
-        /cable|ship|sea|ocean|port/.test(contextText.toLowerCase())
-          ? 'cargo-ship'
-          : /satellit|gps|orbit/.test(contextText.toLowerCase())
-            ? 'satellite-orbit'
-            : /flight|plane|air|jet/.test(contextText.toLowerCase())
-              ? 'jet-727'
-              : 'radar-beacon';
-      const p0x = W * 0.24;
-      const p0y = mapY + mapH * 0.14;
-      const p2x = W * 0.76;
-      const p2y = mapY - mapH * 0.12;
-      layers.push(
-        makeBaseLayer({
-          id: uid(`s${sceneIdx}-mover`, 11),
-          name: `Corridor Tracker · ${moverPreset}`,
-          kind: 'illustration',
-          x: p0x,
-          y: p0y,
-          width: isWide ? 98 : 80,
-          height: isWide ? 72 : 60,
-          zIndex: 18,
-          startMs: Math.max(300, Math.round(b1 * 0.6)),
-          endMs: dur,
-          parallaxDepth: 1.15,
-          shadow: createDefaultShadow(true),
-          tracks: [
-            mkTrack('pathProgress', [
-              mkKf(Math.max(300, Math.round(b1 * 0.6)), 0, 'ease-in-out'),
-              mkKf(Math.round(dur * 0.88), 1, 'ease-out'),
-            ]),
-          ],
-          illustrationConfig: {
-            preset: moverPreset,
-            accentColor: style.palette.accent,
-            secondaryColor: style.palette.accentSecondary,
-            cutoutBorder: style.cutoutBorders,
-            motionPath: [
-              { x: p0x, y: p0y },
-              { x: W * 0.5, y: mapY - mapH * 0.18 },
-              { x: p2x, y: p2y },
+      // Beat 1: Only glide a vehicle tracker on 2D regional maps (NEVER fly a ship through space over a 3D globe!)
+      if (!useGlobe) {
+        const lowerCtx = contextText.toLowerCase();
+        const moverPreset: MotionIllustrationPreset =
+          /\b(flight|airplane|aircraft|plane|jet|aviation|airline)\b/.test(lowerCtx)
+            ? 'jet-727'
+            : /\b(fiber|cable|network|packet|reroute|internet|data|signal|radar)\b/.test(lowerCtx)
+              ? 'radar-beacon'
+              : /\b(ship|vessel|tanker|voyage|harbor|port|maritime)\b/.test(lowerCtx)
+                ? 'cargo-ship'
+                : 'radar-beacon';
+        const p0x = mapX - mapW * 0.28;
+        const p0y = mapY + mapH * 0.14;
+        const p2x = mapX + mapW * 0.28;
+        const p2y = mapY - mapH * 0.12;
+        layers.push(
+          makeBaseLayer({
+            id: uid(`s${sceneIdx}-mover`, 11),
+            name: `Corridor Tracker · ${moverPreset}`,
+            kind: 'illustration',
+            x: p0x,
+            y: p0y,
+            width: isWide ? 84 : 68,
+            height: isWide ? 62 : 52,
+            zIndex: 18,
+            startMs: Math.max(300, Math.round(b1 * 0.6)),
+            endMs: dur,
+            parallaxDepth: 1.15,
+            shadow: createDefaultShadow(true),
+            tracks: [
+              mkTrack('pathProgress', [
+                mkKf(Math.max(300, Math.round(b1 * 0.6)), 0, 'ease-in-out'),
+                mkKf(Math.round(dur * 0.88), 1, 'ease-out'),
+              ]),
             ],
-            orientToPath: moverPreset === 'jet-727' || moverPreset === 'cargo-ship',
-          },
-        }),
-      );
+            illustrationConfig: {
+              preset: moverPreset,
+              accentColor: style.palette.accent,
+              secondaryColor: style.palette.accentSecondary,
+              cutoutBorder: style.cutoutBorders,
+              motionPath: [
+                { x: p0x, y: p0y },
+                { x: mapX, y: mapY - mapH * 0.16 },
+                { x: p2x, y: p2y },
+              ],
+              orientToPath: moverPreset === 'jet-727' || moverPreset === 'cargo-ship',
+            },
+          }),
+        );
+      }
 
-      // Beat 2: Callout / Telemetry card pinned safely inside viewport margins
-      const mapCalloutW = isWide ? Math.round(W * 0.28) : Math.round(W * 0.82);
-      const mapCalloutX = isWide ? Math.min(W - mapCalloutW / 2 - 40, Math.round(W * 0.78)) : W * 0.5;
+      // Beat 1 -> Beat 2: Companion telemetry chart OR timeline ribbon on right (16:9) or lower-mid (9:16)
+      const sideX = isWide ? Math.round(W * 0.80) : W * 0.5;
+      const sideW = isWide ? Math.round(W * 0.30) : Math.round(W * 0.86);
+      if (plan.chartData?.length) {
+        layers.push(
+          makeBaseLayer({
+            id: uid(`s${sceneIdx}-map-chart`, 12),
+            name: 'Corridor Telemetry Chart',
+            kind: 'chart',
+            x: sideX,
+            y: isWide ? Math.round(H * 0.44) : Math.round(H * 0.675),
+            width: sideW,
+            height: isWide ? Math.round(H * 0.34) : Math.round(H * 0.155),
+            zIndex: 20,
+            startMs: b1,
+            endMs: dur,
+            color: textPrimary,
+            backgroundColor: cardBg,
+            borderColor: cardBorder,
+            borderWidth: 1.5,
+            shadow: createDefaultShadow(true),
+            parallaxDepth: 1.05,
+            tracks: [
+              mkTrack('revealProgress', [
+                mkKf(b1, 0.05, 'ease-out'),
+                mkKf(Math.min(dur - 400, b3), 1, 'ease-out'),
+              ]),
+            ],
+            chartConfig: {
+              chartType: 'bar',
+              title: wordSafeClip(plan.metricLabel || 'GLOBAL MESH METRICS', 26),
+              data: plan.chartData.slice(0, 4).map((d, i) => ({
+                label: wordSafeClip(d.label, 14),
+                value: d.value,
+                color: d.color || (i % 2 === 0 ? style.palette.accent : style.palette.accentSecondary),
+              })),
+              showValues: true,
+              unit: plan.metricUnit || '',
+            },
+          }),
+        );
+      } else if (plan.timelineEvents?.length) {
+        layers.push(
+          makeBaseLayer({
+            id: uid(`s${sceneIdx}-map-timeline`, 12),
+            name: 'Corridor Milestones',
+            kind: 'timeline-ribbon',
+            x: sideX,
+            y: isWide ? Math.round(H * 0.44) : Math.round(H * 0.675),
+            width: sideW,
+            height: isWide ? Math.round(H * 0.34) : Math.round(H * 0.145),
+            zIndex: 20,
+            startMs: b1,
+            endMs: dur,
+            parallaxDepth: 1.05,
+            tracks: [
+              mkTrack('revealProgress', [
+                mkKf(b1, 0.1, 'ease-out'),
+                mkKf(Math.min(dur - 300, b3), 1, 'ease-out'),
+              ]),
+            ],
+            timelineConfig: {
+              events: plan.timelineEvents.slice(0, 4),
+              orientation: 'horizontal',
+              accentColor: style.palette.accent,
+              textColor: textPrimary,
+            },
+          }),
+        );
+      }
+
+      // Beat 2 / Beat 3: Route Intel / Closing Payoff Card (keeps middle & final seconds visually dynamic!)
+      const mapCalloutW = isWide ? sideW : Math.round(W * 0.86);
+      const mapCalloutX = isWide ? sideX : W * 0.5;
+      const mapCalloutY = isWide
+        ? (plan.chartData?.length || plan.timelineEvents?.length ? Math.round(H * 0.715) : Math.round(H * 0.24))
+        : (plan.chartData?.length || plan.timelineEvents?.length ? Math.round(H * 0.775) : Math.round(H * 0.72));
+      const payoffBeat = beats[beats.length - 1];
       layers.push(
         applyMotionPresetToLayer(
           makeBaseLayer({
-            id: uid(`s${sceneIdx}-map-callout`, 12),
-            name: 'Route Intel Callout',
+            id: uid(`s${sceneIdx}-map-callout`, 13),
+            name: sceneIdx === totalScenes - 1 ? 'Closing Network Payoff' : 'Route Intel Callout',
             kind: 'shape',
             x: mapCalloutX,
-            y: isWide ? Math.round(H * 0.21) : Math.round(H * 0.765),
+            y: mapCalloutY,
             width: mapCalloutW,
-            height: 76,
+            height: isWide ? 82 : 66,
             zIndex: 24,
             startMs: b2,
             endMs: dur,
@@ -1188,17 +1577,53 @@ function buildSceneLayers(
             parallaxDepth: 1.2,
             shapeConfig: {
               shapeType: 'lower-third',
-              label: (plan.metricLabel || geo.routes[0]?.label || 'CORRIDOR ACTIVE').slice(0, 26),
-              sublabel:
+              label: wordSafeClip(
+                (sceneIdx === totalScenes - 1 ? payoffBeat?.onScreenText || storyboard.title : plan.metricLabel || geo.routes[0]?.label || 'CORRIDOR ACTIVE'),
+                26,
+              ),
+              sublabel: wordSafeClip(
                 plan.metricTo !== undefined
                   ? `${plan.metricTo}${plan.metricUnit ?? ''} · ${geo.pins[0]?.label || 'VERIFIED'}`
-                  : `${geo.pins.map(p => p.label).slice(0, 2).join(' → ')}`,
+                  : `${geo.pins.map(p => p.label).slice(0, 3).join(' → ')}`,
+                48,
+              ),
               accentColor: style.palette.accent,
             },
           }),
-          'pop',
+          'slide',
         ),
       );
+
+      // Final Beat (Beat 3) Closing Status Pill on Finale so last 3-4 seconds have crisp visual payoff!
+      if (b3 > b2 + 600) {
+        layers.push(
+          applyMotionPresetToLayer(
+            makeBaseLayer({
+              id: uid(`s${sceneIdx}-map-payoff-b3`, 135),
+              name: 'Final Beat Indicator',
+              kind: 'shape',
+              x: isWide ? mapX : W * 0.5,
+              y: isWide ? Math.round(H * 0.725) : Math.round(H * 0.565),
+              width: isWide ? Math.round(mapW * 0.56) : Math.round(W * 0.74),
+              height: 44,
+              zIndex: 25,
+              startMs: b3,
+              endMs: dur,
+              color: '#0f172a',
+              backgroundColor: style.palette.accent,
+              borderRadius: 8,
+              shadow: createDefaultShadow(true),
+              parallaxDepth: 1.15,
+              shapeConfig: {
+                shapeType: 'badge',
+                label: wordSafeClip(payoffBeat?.onScreenText || `${geo.routes.length} ACTIVE CORRIDORS VERIFIED`, 34),
+                accentColor: style.palette.accent,
+              },
+            }),
+            'pop',
+          ),
+        );
+      }
       break;
     }
 
@@ -1212,11 +1637,11 @@ function buildSceneLayers(
           ];
 
       const cutW = Math.round(W * (isWide ? 0.56 : 0.88));
-      const cutH = Math.round(H * (isWide ? 0.45 : 0.34));
+      const cutH = Math.round(H * (isWide ? 0.41 : 0.285));
       const cutX = isWide ? (focalRight ? W * 0.62 : W * 0.36) : W * 0.5;
-      const cutY = isWide ? Math.round(H * 0.5) : Math.round(H * 0.45);
+      const cutY = isWide ? Math.round(H * 0.455) : Math.round(H * 0.395);
 
-      // Beat 0: Cutaway sweeps open progressively across Beats 0 -> 2
+      // Beat 0 -> Beat 2: Cutaway sweeps open progressively across Beats 0 -> 3
       layers.push(
         makeBaseLayer({
           id: uid(`s${sceneIdx}-cutaway`, 14),
@@ -1232,26 +1657,27 @@ function buildSceneLayers(
           shadow: createDefaultShadow(true),
           tracks: [
             mkTrack('revealProgress', [
-              mkKf(0, 0.12, 'ease-out'),
-              mkKf(b1, 0.62, 'ease-in-out'),
-              mkKf(b2, 1.0, 'ease-out'),
+              mkKf(0, 0.14, 'ease-out'),
+              mkKf(b1, 0.55, 'ease-in-out'),
+              mkKf(b2, 0.88, 'ease-in-out'),
+              mkKf(Math.min(dur - 200, b3), 1.0, 'ease-out'),
             ]),
           ],
           cutawayConfig: {
-            title: plan.title.slice(0, 38),
+            title: wordSafeClip(plan.title, 36),
             subtitle: 'SECTIONAL BREAKDOWN · ILLUSTRATIVE',
             frameStyle: style.id === 'technical-3d-cutaway' ? 'device-shell' : 'terrain-slice',
             strata,
-            highlightIndex: 1,
+            highlightIndex: Math.min(strata.length - 1, 1),
             fluidLevel: plan.fluidLevel,
             fluidColor: 'rgba(56, 189, 248, 0.38)',
             revealAxis: 'left-to-right',
             callouts: [
-              { label: strata[0]?.label.slice(0, 18) || 'Surface', yRatio: 0.2, side: 'right' },
+              { label: wordSafeClip(strata[0]?.label || 'Outer Layer', 18), yRatio: 0.22, side: 'right' },
               {
-                label: strata[1]?.label.slice(0, 18) || 'Core',
-                value: plan.metricTo !== undefined ? `${plan.metricTo}${plan.metricUnit ?? ''}` : undefined,
-                yRatio: 0.54,
+                label: wordSafeClip(strata[strata.length - 1]?.label || 'Core', 18),
+                value: plan.caliperMeasurement || (plan.metricTo !== undefined ? `${plan.metricTo}${plan.metricUnit ?? ''}` : undefined),
+                yRatio: 0.78,
                 side: 'right',
               },
             ],
@@ -1259,9 +1685,9 @@ function buildSceneLayers(
         }),
       );
 
-      // Beat 1: Companion 3D PBR Object or Precision Gauge enters on opposite rule-of-thirds side (16:9) or lower-mid (9:16)
-      const compX = isWide ? (focalRight ? W * 0.21 : W * 0.78) : W * 0.29;
-      const compY = isWide ? Math.round(H * 0.54) : Math.round(H * 0.69);
+      // Beat 1: Companion 3D PBR Object or Precision Gauge enters cleanly separated from cutaway (zero overlap!)
+      const compX = isWide ? (focalRight ? W * 0.21 : W * 0.79) : W * 0.28;
+      const compY = isWide ? Math.round(H * 0.48) : Math.round(H * 0.67);
       if (threeVisual && threeVisual !== 'globe-3d') {
         layers.push(
           applyMotionPresetToLayer(
@@ -1272,7 +1698,7 @@ function buildSceneLayers(
               x: compX,
               y: compY,
               width: isWide ? Math.round(W * 0.28) : Math.round(W * 0.42),
-              height: isWide ? Math.round(H * 0.42) : Math.round(H * 0.21),
+              height: isWide ? Math.round(H * 0.4) : Math.round(H * 0.175),
               zIndex: 18,
               startMs: b1,
               endMs: dur,
@@ -1298,15 +1724,21 @@ function buildSceneLayers(
               kind: 'gauge',
               x: compX,
               y: compY,
-              width: isWide ? Math.round(W * 0.25) : Math.round(W * 0.42),
-              height: isWide ? Math.round(H * 0.34) : Math.round(H * 0.19),
+              width: isWide ? Math.round(W * 0.24) : Math.round(W * 0.4),
+              height: isWide ? Math.round(H * 0.32) : Math.round(H * 0.165),
               zIndex: 18,
               startMs: b1,
               endMs: dur,
               parallaxDepth: 1.12,
+              tracks: [
+                mkTrack('revealProgress', [
+                  mkKf(b1, 0.08, 'ease-out'),
+                  mkKf(Math.min(dur - 200, b3), 1, 'ease-out'),
+                ]),
+              ],
               gaugeConfig: {
                 variant: 'dial',
-                label: (plan.metricLabel || 'CORE READING').slice(0, 24),
+                label: wordSafeClip(plan.metricLabel || 'CORE INTEGRITY', 20),
                 fromValue: plan.metricFrom ?? 0,
                 toValue: plan.metricTo ?? 86,
                 unit: plan.metricUnit ?? '%',
@@ -1319,7 +1751,7 @@ function buildSceneLayers(
         );
       }
 
-      // Beat 2: Precision Caliper locks onto measurement cleanly between cutaway and subtitle safe band
+      // Beat 2: Precision Caliper locks cleanly above subtitle safe band (zero collision!)
       layers.push(
         applyMotionPresetToLayer(
           makeBaseLayer({
@@ -1327,16 +1759,22 @@ function buildSceneLayers(
             name: 'Dimension Caliper',
             kind: 'caliper',
             x: isWide ? cutX : W * 0.72,
-            y: isWide ? Math.round(H * 0.785) : Math.round(H * 0.7),
+            y: isWide ? Math.round(H * 0.745) : Math.round(H * 0.665),
             width: isWide ? Math.round(cutW * 0.72) : Math.round(W * 0.42),
-            height: 54,
+            height: 50,
             zIndex: 22,
             startMs: b2,
             endMs: dur,
             parallaxDepth: 1.18,
+            tracks: [
+              mkTrack('revealProgress', [
+                mkKf(b2, 0.1, 'ease-out'),
+                mkKf(Math.min(dur - 200, b3 + 800), 1, 'ease-out'),
+              ]),
+            ],
             caliperConfig: {
               measurement: plan.caliperMeasurement || (plan.metricTo ? `${plan.metricTo} ${plan.metricUnit ?? 'mm'}` : 'CROSS-SECTION'),
-              label: plan.caliperLabel || 'MEASURED PROFILE',
+              label: wordSafeClip(plan.caliperLabel || 'MEASURED PROFILE', 26),
               orientation: 'horizontal',
               color: style.palette.accent,
             },
@@ -1344,6 +1782,40 @@ function buildSceneLayers(
           'scale-reveal',
         ),
       );
+
+      // Beat 3: Late-stage verification callout card so the final third of S2 never stalls!
+      if (b3 > b2 + 500) {
+        layers.push(
+          applyMotionPresetToLayer(
+            makeBaseLayer({
+              id: uid(`s${sceneIdx}-cut-b3`, 165),
+              name: 'Cutaway Stage Readout',
+              kind: 'shape',
+              x: isWide ? compX : W * 0.5,
+              y: isWide ? Math.round(H * 0.745) : Math.round(H * 0.775),
+              width: isWide ? Math.round(W * 0.25) : Math.round(W * 0.84),
+              height: isWide ? 62 : 48,
+              zIndex: 23,
+              startMs: b3,
+              endMs: dur,
+              color: textPrimary,
+              backgroundColor: cardBg,
+              borderColor: style.palette.accentSecondary,
+              borderWidth: 1.5,
+              borderRadius: 10,
+              shadow: createDefaultShadow(true),
+              parallaxDepth: 1.16,
+              shapeConfig: {
+                shapeType: 'lower-third',
+                label: wordSafeClip(beats[beats.length - 1]?.onScreenText || 'DEPTH TRANSITION', 24),
+                sublabel: wordSafeClip(beats[beats.length - 1]?.subjectFocus || strata[strata.length - 1]?.label || 'Engineered Core', 36),
+                accentColor: style.palette.accentSecondary,
+              },
+            }),
+            'slide',
+          ),
+        );
+      }
       break;
     }
 
@@ -1376,89 +1848,184 @@ function buildSceneLayers(
       const panelX = isWide ? (focalRight ? W * 0.64 : W * 0.36) : W * 0.68;
       const panelW = isWide ? Math.round(W * 0.44) : Math.round(W * 0.46);
 
-      // Beat 0: Featured contextual illustration or evidence artifact alongside character
-      if (!cleanSvg) {
-        layers.push(
-          applyMotionPresetToLayer(
+      // Beat 0..2: Honor Gemini's evidenceCards as pinned documentary exhibits with red yarn when present!
+      if (plan.evidenceCards?.length) {
+        const evList = plan.evidenceCards.slice(0, 3);
+        const evCount = evList.length;
+        const evPositions = evList.map((_, idx) => {
+          if (isWide) {
+            const areaCenter = focalRight ? W * 0.65 : W * 0.35;
+            const spread = evCount === 2 ? W * 0.24 : W * 0.21;
+            const x =
+              evCount === 3
+                ? idx < 2
+                  ? Math.round(areaCenter + (idx === 0 ? -spread * 0.55 : spread * 0.55))
+                  : Math.round(areaCenter)
+                : Math.round(areaCenter + (idx === 0 ? -spread * 0.5 : spread * 0.5));
+            const y =
+              evCount === 3
+                ? idx < 2
+                  ? Math.round(H * 0.38)
+                  : Math.round(H * 0.67)
+                : Math.round(H * (idx === 0 ? 0.44 : 0.56));
+            return { x, y };
+          }
+          return {
+            x: Math.round(W * 0.69),
+            y: Math.round(H * 0.29 + idx * H * 0.175),
+          };
+        });
+
+        if (evPositions.length >= 2) {
+          layers.push(
             makeBaseLayer({
-              id: uid(`s${sceneIdx}-char-prop`, 24),
-              name: `Focal Artifact · ${illPreset}`,
-              kind: 'illustration',
-              x: panelX,
-              y: isWide ? Math.round(H * 0.34) : Math.round(H * 0.35),
-              width: isWide ? Math.round(W * 0.26) : Math.round(W * 0.38),
-              height: isWide ? Math.round(H * 0.3) : Math.round(H * 0.19),
-              zIndex: 15,
-              startMs: 180,
+              id: uid(`s${sceneIdx}-char-yarn`, 25),
+              name: 'Evidence Yarn Link',
+              kind: 'path',
+              x: W / 2,
+              y: H / 2,
+              width: W,
+              height: H,
+              zIndex: 14,
+              startMs: b1,
               endMs: dur,
+              color: style.palette.danger,
               parallaxDepth: 1.0,
-              shadow: createDefaultShadow(true),
-              secondaryMotion: { type: 'float', amplitude: 5, speed: 0.75 },
-              illustrationConfig: {
-                preset: illPreset,
-                accentColor: style.palette.accent,
-                secondaryColor: style.palette.accentSecondary,
-                cutoutBorder: style.cutoutBorders,
-                label: plan.kicker?.slice(0, 18),
+              tracks: [
+                mkTrack('pathProgress', [
+                  mkKf(b1, 0, 'ease-out'),
+                  mkKf(Math.min(dur - 400, b3), 1, 'ease-in-out'),
+                ]),
+              ],
+              pathConfig: {
+                points: evPositions,
+                strokeColor: style.palette.danger,
+                strokeWidth: 4,
+                dashed: false,
+                arrowHead: false,
+                glow: false,
               },
             }),
-            'pop',
-          ),
-        );
+          );
+        }
+
+        evList.forEach((ev, idx) => {
+          const pos = evPositions[idx];
+          const startAt = idx === 0 ? 150 : idx === 1 ? b1 : b2;
+          layers.push(
+            applyMotionPresetToLayer(
+              makeBaseLayer({
+                id: uid(`s${sceneIdx}-char-ev`, 26 + idx),
+                name: `Evidence · ${ev.title}`,
+                kind: 'evidence-card',
+                x: pos.x,
+                y: pos.y,
+                width: isWide ? Math.round(W * (evCount === 3 ? 0.21 : 0.23)) : Math.round(W * 0.46),
+                height: isWide ? Math.round(H * (evCount === 3 ? 0.25 : 0.34)) : Math.round(H * 0.155),
+                rotation: idx === 0 ? -2.4 : idx === 1 ? 2.2 : -1.4,
+                zIndex: 17 + idx,
+                startMs: startAt,
+                endMs: dur,
+                shadow: createDefaultShadow(true),
+                parallaxDepth: 1.08,
+                evidenceConfig: {
+                  title: wordSafeClip(ev.title, 24).toUpperCase(),
+                  subtitle: wordSafeClip(ev.subtitle, 52),
+                  pinColor: idx === evCount - 1 ? style.palette.danger : style.palette.accent,
+                  tapeAngle: idx % 2 === 0 ? 12 : -14,
+                  showRedCircle: idx === evCount - 1,
+                  illustrationPreset: ev.illustrationPreset || illPreset,
+                },
+              }),
+              'pop',
+            ),
+          );
+        });
+      } else {
+        // Beat 0: Featured contextual illustration or evidence artifact alongside character
+        if (!cleanSvg) {
+          layers.push(
+            applyMotionPresetToLayer(
+              makeBaseLayer({
+                id: uid(`s${sceneIdx}-char-prop`, 24),
+                name: `Focal Artifact · ${illPreset}`,
+                kind: 'illustration',
+                x: panelX,
+                y: isWide ? Math.round(H * 0.34) : Math.round(H * 0.35),
+                width: isWide ? Math.round(W * 0.26) : Math.round(W * 0.38),
+                height: isWide ? Math.round(H * 0.3) : Math.round(H * 0.19),
+                zIndex: 15,
+                startMs: 180,
+                endMs: dur,
+                parallaxDepth: 1.0,
+                shadow: createDefaultShadow(true),
+                secondaryMotion: { type: 'float', amplitude: 5, speed: 0.75 },
+                illustrationConfig: {
+                  preset: illPreset,
+                  accentColor: style.palette.accent,
+                  secondaryColor: style.palette.accentSecondary,
+                  cutoutBorder: style.cutoutBorders,
+                  label: plan.kicker?.slice(0, 18),
+                },
+              }),
+              'pop',
+            ),
+          );
+        }
+
+        // Beat 1 & Beat 2: Staggered evidence / insight cards revealing what the character is pointing at
+        const cards = plan.comparisonCards?.length
+          ? plan.comparisonCards.slice(0, 2)
+          : [
+              {
+                title: (plan.metricLabel || plan.kicker || 'KEY EVIDENCE').slice(0, 28),
+                detail: (beats[1]?.visualEvent || plan.visualDirection).slice(0, 74),
+                badge: 'OBSERVED',
+              },
+              {
+                title: 'OPERATIONAL IMPACT',
+                detail: (beats[beats.length - 1]?.captionChunk || plan.captionText).slice(0, 74),
+                badge: 'VERIFIED',
+              },
+            ];
+
+        cards.forEach((card, idx) => {
+          const cardStart = idx === 0 ? b1 : b2;
+          const cardY = isWide
+            ? Math.round(H * 0.62) + idx * 96
+            : Math.round(H * 0.56) + idx * 112;
+          layers.push(
+            applyMotionPresetToLayer(
+              makeBaseLayer({
+                id: uid(`s${sceneIdx}-char-card`, 26 + idx),
+                name: `Story Beat Card · ${card.title}`,
+                kind: 'shape',
+                x: panelX,
+                y: cardY,
+                width: panelW,
+                height: isWide ? 82 : 90,
+                zIndex: 20 + idx,
+                startMs: cardStart,
+                endMs: dur,
+                color: textPrimary,
+                backgroundColor: cardBg,
+                borderColor: idx === 0 ? style.palette.accent : style.palette.accentSecondary,
+                borderWidth: 2,
+                borderRadius: 12,
+                shadow: createDefaultShadow(true),
+                parallaxDepth: 1.12,
+                shapeConfig: {
+                  shapeType: 'lower-third',
+                  label: card.title.slice(0, 28),
+                  sublabel: card.detail.slice(0, 56),
+                  accentColor: idx === 0 ? style.palette.accent : style.palette.accentSecondary,
+                },
+              }),
+              'slide',
+            ),
+          );
+        });
       }
-
-      // Beat 1 & Beat 2: Staggered evidence / insight cards revealing what the character is pointing at
-      const cards = plan.comparisonCards?.length
-        ? plan.comparisonCards.slice(0, 2)
-        : [
-            {
-              title: (plan.metricLabel || plan.kicker || 'KEY EVIDENCE').slice(0, 28),
-              detail: (beats[1]?.visualEvent || plan.visualDirection).slice(0, 74),
-              badge: 'OBSERVED',
-            },
-            {
-              title: 'OPERATIONAL IMPACT',
-              detail: (beats[beats.length - 1]?.captionChunk || plan.captionText).slice(0, 74),
-              badge: 'VERIFIED',
-            },
-          ];
-
-      cards.forEach((card, idx) => {
-        const cardStart = idx === 0 ? b1 : b2;
-        const cardY = isWide
-          ? Math.round(H * 0.62) + idx * 96
-          : Math.round(H * 0.56) + idx * 112;
-        layers.push(
-          applyMotionPresetToLayer(
-            makeBaseLayer({
-              id: uid(`s${sceneIdx}-char-card`, 26 + idx),
-              name: `Story Beat Card · ${card.title}`,
-              kind: 'shape',
-              x: panelX,
-              y: cardY,
-              width: panelW,
-              height: isWide ? 82 : 90,
-              zIndex: 20 + idx,
-              startMs: cardStart,
-              endMs: dur,
-              color: textPrimary,
-              backgroundColor: cardBg,
-              borderColor: idx === 0 ? style.palette.accent : style.palette.accentSecondary,
-              borderWidth: 2,
-              borderRadius: 12,
-              shadow: createDefaultShadow(true),
-              parallaxDepth: 1.12,
-              shapeConfig: {
-                shapeType: 'lower-third',
-                label: card.title.slice(0, 28),
-                sublabel: card.detail.slice(0, 56),
-                accentColor: idx === 0 ? style.palette.accent : style.palette.accentSecondary,
-              },
-            }),
-            'slide',
-          ),
-        );
-      });
       break;
     }
 
@@ -1483,13 +2050,13 @@ function buildSceneLayers(
         const evCount = Math.min(3, evList.length);
         const positions = evList.slice(0, evCount).map((_, idx) => {
           if (isWide) {
-            const spacing = W * (evCount === 2 ? 0.38 : 0.28);
+            const spacing = W * (evCount === 2 ? 0.38 : 0.29);
             const startX = W / 2 - ((evCount - 1) * spacing) / 2;
-            return { x: Math.round(startX + idx * spacing), y: Math.round(H * (idx % 2 === 0 ? 0.46 : 0.52)) };
+            return { x: Math.round(startX + idx * spacing), y: Math.round(H * (idx % 2 === 0 ? 0.49 : 0.53)) };
           }
           return {
             x: Math.round(W * (idx % 2 === 0 ? 0.33 : 0.67)),
-            y: Math.round(H * 0.31 + idx * H * 0.19),
+            y: Math.round(H * 0.33 + idx * H * 0.175),
           };
         });
 
@@ -1512,7 +2079,7 @@ function buildSceneLayers(
               tracks: [
                 mkTrack('pathProgress', [
                   mkKf(b1, 0, 'ease-out'),
-                  mkKf(Math.min(dur - 400, b2 + 400), 1, 'ease-in-out'),
+                  mkKf(Math.min(dur - 400, b3), 1, 'ease-in-out'),
                 ]),
               ],
               pathConfig: {
@@ -1538,17 +2105,17 @@ function buildSceneLayers(
                 kind: 'evidence-card',
                 x: pos.x,
                 y: pos.y,
-                width: isWide ? Math.round(W * (evCount === 2 ? 0.31 : 0.25)) : Math.round(W * 0.54),
-                height: isWide ? Math.round(H * 0.44) : Math.round(H * 0.22),
-                rotation: idx === 0 ? -3.5 : idx === 1 ? 2.8 : -2,
+                width: isWide ? Math.round(W * (evCount === 2 ? 0.31 : 0.25)) : Math.round(W * 0.52),
+                height: isWide ? Math.round(H * 0.41) : Math.round(H * 0.175),
+                rotation: idx === 0 ? -2.8 : idx === 1 ? 2.4 : -1.8,
                 zIndex: 16 + idx,
                 startMs: startAt,
                 endMs: dur,
                 shadow: createDefaultShadow(true),
                 parallaxDepth: 1.06,
                 evidenceConfig: {
-                  title: ev.title.slice(0, 28).toUpperCase(),
-                  subtitle: ev.subtitle.slice(0, 62),
+                  title: wordSafeClip(ev.title, 26).toUpperCase(),
+                  subtitle: wordSafeClip(ev.subtitle, 56),
                   pinColor: idx === evCount - 1 ? style.palette.danger : style.palette.accent,
                   tapeAngle: idx % 2 === 0 ? 12 : -14,
                   showRedCircle: idx === evCount - 1,
@@ -1792,23 +2359,24 @@ function buildSceneLayers(
     }
 
     case 'data-telemetry': {
-      // Beat 0: Animated Counter inside Dashed Focal Ring (Geographic Explainer signature!)
+      // Beat 0: Animated Counter inside Dashed Focal Ring (zero overlap with editorial-top title!)
       const hasChart = Boolean(plan.chartData && plan.chartData.length >= 2);
+      const hasStrata = Boolean(plan.cutawayStrata && plan.cutawayStrata.length >= 2);
       const chartData = hasChart
         ? plan.chartData!.map((d, i) => ({
-            label: d.label.slice(0, 14),
+            label: wordSafeClip(d.label, 14),
             value: d.value,
             color: d.color || (i % 2 === 0 ? style.palette.accent : style.palette.accentSecondary),
           }))
         : [
-            { label: 'Phase 1', value: 28, color: style.palette.accentSecondary },
-            { label: 'Phase 2', value: 54, color: style.palette.accent },
-            { label: 'Phase 3', value: 78, color: style.palette.accentSecondary },
+            { label: 'Surface', value: 18, color: style.palette.accentSecondary },
+            { label: 'Mid-Zone', value: 46, color: style.palette.accent },
+            { label: 'Deep Zone', value: 74, color: style.palette.accentSecondary },
             { label: 'Peak', value: Math.max(85, Math.min(100, Math.round(plan.metricTo ?? 94))), color: style.palette.accent },
           ];
 
-      const counterX = isWide ? W * 0.27 : W * 0.5;
-      const counterY = isWide ? Math.round(H * 0.5) : Math.round(H * 0.34);
+      const counterX = isWide ? W * 0.24 : W * 0.5;
+      const counterY = isWide ? Math.round(H * 0.49) : Math.round(H * 0.34);
       layers.push(
         makeBaseLayer({
           id: uid(`s${sceneIdx}-counter`, 52),
@@ -1816,8 +2384,8 @@ function buildSceneLayers(
           kind: 'counter',
           x: counterX,
           y: counterY,
-          width: isWide ? Math.round(W * 0.32) : Math.round(W * 0.72),
-          height: isWide ? Math.round(H * 0.42) : Math.round(H * 0.21),
+          width: isWide ? Math.round(W * 0.30) : Math.round(W * 0.70),
+          height: isWide ? Math.round(H * 0.38) : Math.round(H * 0.19),
           zIndex: 16,
           color: textPrimary,
           parallaxDepth: 1.04,
@@ -1831,49 +2399,118 @@ function buildSceneLayers(
           counterConfig: {
             from: plan.metricFrom ?? 0,
             to: plan.metricTo ?? chartData[chartData.length - 1]?.value ?? 92,
-            suffix: plan.metricUnit ?? '%',
+            suffix: plan.metricUnit ? ` ${plan.metricUnit.trim()}` : '%',
             decimals: 0,
-            subtitle: (plan.metricLabel || plan.kicker || 'KEY INDICATOR').slice(0, 28),
-            fontSize: isWide ? 68 : 62,
+            subtitle: wordSafeClip(plan.metricLabel || plan.kicker || 'KEY INDICATOR', 26),
+            fontSize: isWide ? 62 : 56,
             ringColor: style.palette.accent,
             dashedRing: true,
           },
         }),
       );
 
-      // Beat 1: Animated Bar / Line Chart sweeping up on right (16:9) or lower-mid (9:16)
+      // Beat 1: Honor cutawayStrata (depth/chamber cutaway!) when Gemini specifies strata instead of fake bar chart!
+      if (hasStrata && !hasChart) {
+        layers.push(
+          makeBaseLayer({
+            id: uid(`s${sceneIdx}-tele-strata`, 53),
+            name: 'Depth & Telemetry Cutaway',
+            kind: 'cutaway',
+            x: isWide ? W * 0.65 : W * 0.5,
+            y: isWide ? Math.round(H * 0.52) : Math.round(H * 0.585),
+            width: isWide ? Math.round(W * 0.46) : Math.round(W * 0.86),
+            height: isWide ? Math.round(H * 0.44) : Math.round(H * 0.235),
+            zIndex: 15,
+            startMs: b1,
+            endMs: dur,
+            shadow: createDefaultShadow(true),
+            parallaxDepth: 1.0,
+            tracks: [
+              mkTrack('revealProgress', [
+                mkKf(b1, 0.12, 'ease-out'),
+                mkKf(b2, 0.68, 'ease-in-out'),
+                mkKf(Math.min(dur - 300, b3 + 900), 1, 'ease-out'),
+              ]),
+            ],
+            cutawayConfig: {
+              title: wordSafeClip(plan.metricLabel || plan.title, 34),
+              subtitle: 'DEPTH PROFILE & LIVE TELEMETRY',
+              frameStyle: 'terrain-slice',
+              strata: plan.cutawayStrata!,
+              highlightIndex: plan.cutawayStrata!.length - 1,
+              fluidLevel: plan.fluidLevel,
+              fluidColor: 'rgba(14, 165, 233, 0.28)',
+              revealAxis: 'top-to-bottom',
+            },
+          }),
+        );
+      } else {
+        // Beat 1: Animated Bar / Line Chart sweeping up on right (16:9) or lower-mid (9:16)
+        layers.push(
+          makeBaseLayer({
+            id: uid(`s${sceneIdx}-chart`, 53),
+            name: 'Animated Data Chart',
+            kind: 'chart',
+            x: isWide ? W * 0.66 : W * 0.5,
+            y: isWide ? Math.round(H * 0.52) : Math.round(H * 0.59),
+            width: isWide ? Math.round(W * 0.46) : Math.round(W * 0.86),
+            height: isWide ? Math.round(H * 0.44) : Math.round(H * 0.23),
+            zIndex: 15,
+            startMs: b1,
+            endMs: dur,
+            color: textPrimary,
+            backgroundColor: cardBg,
+            borderColor: cardBorder,
+            borderWidth: 1.5,
+            shadow: createDefaultShadow(true),
+            parallaxDepth: 1.0,
+            tracks: [
+              mkTrack('revealProgress', [
+                mkKf(b1, 0.05, 'ease-out'),
+                mkKf(Math.min(dur - 300, b3), 1, 'ease-out'),
+              ]),
+            ],
+            chartConfig: {
+              chartType: sceneIdx % 2 === 0 ? 'bar' : 'line',
+              title: wordSafeClip(plan.metricLabel || plan.title, 30),
+              data: chartData,
+              showValues: true,
+              unit: plan.metricUnit || '%',
+            },
+          }),
+        );
+      }
+
+      // Beat 2 / Beat 3: Escalating operational payoff card (keeps final 4-5s of telemetry scenes visually dynamic!)
       layers.push(
-        makeBaseLayer({
-          id: uid(`s${sceneIdx}-chart`, 53),
-          name: 'Animated Data Chart',
-          kind: 'chart',
-          x: isWide ? W * 0.68 : W * 0.5,
-          y: isWide ? Math.round(H * 0.52) : Math.round(H * 0.62),
-          width: isWide ? Math.round(W * 0.46) : Math.round(W * 0.86),
-          height: isWide ? Math.round(H * 0.46) : Math.round(H * 0.25),
-          zIndex: 15,
-          startMs: b1,
-          endMs: dur,
-          color: textPrimary,
-          backgroundColor: cardBg,
-          borderColor: cardBorder,
-          borderWidth: 1.5,
-          shadow: createDefaultShadow(true),
-          parallaxDepth: 1.0,
-          tracks: [
-            mkTrack('revealProgress', [
-              mkKf(b1, 0.05, 'ease-out'),
-              mkKf(Math.min(dur - 300, b3), 1, 'ease-out'),
-            ]),
-          ],
-          chartConfig: {
-            chartType: sceneIdx % 2 === 0 ? 'bar' : 'line',
-            title: (plan.metricLabel || plan.title).slice(0, 32),
-            data: chartData,
-            showValues: true,
-            unit: plan.metricUnit || '%',
-          },
-        }),
+        applyMotionPresetToLayer(
+          makeBaseLayer({
+            id: uid(`s${sceneIdx}-tele-payoff`, 54),
+            name: 'Telemetry Mechanism Payoff',
+            kind: 'shape',
+            x: isWide ? counterX : W * 0.5,
+            y: isWide ? Math.round(H * 0.745) : Math.round(H * 0.765),
+            width: isWide ? Math.round(W * 0.30) : Math.round(W * 0.84),
+            height: isWide ? 68 : 54,
+            zIndex: 22,
+            startMs: b3,
+            endMs: dur,
+            color: textPrimary,
+            backgroundColor: cardBg,
+            borderColor: style.palette.accent,
+            borderWidth: 2,
+            borderRadius: 10,
+            shadow: createDefaultShadow(true),
+            parallaxDepth: 1.12,
+            shapeConfig: {
+              shapeType: 'lower-third',
+              label: wordSafeClip(beats[beats.length - 1]?.onScreenText || 'SYSTEM VERIFIED', 24),
+              sublabel: wordSafeClip(beats[beats.length - 1]?.subjectFocus || plan.captionText, 42),
+              accentColor: style.palette.accent,
+            },
+          }),
+          'slide',
+        ),
       );
       break;
     }
@@ -1881,10 +2518,14 @@ function buildSceneLayers(
     case 'cinematic-finale':
     case 'hero-hook':
     default: {
-      // High-impact cinematic opening hook or closing payoff — NEVER a bare gauge slide!
+      // High-impact cinematic opening hook or closing payoff — honors globe-3d, counters, and zero-overlap framing!
       const isOpening = plan.archetype === 'hero-hook';
-      const heroX = isWide ? (titlePlacement === 'integrated-left' ? W * 0.67 : W * 0.5) : W * 0.5;
-      const heroY = isWide ? Math.round(H * 0.49) : Math.round(H * 0.46);
+      const wantsHeroGlobe = threeVisual === 'globe-3d' || plan.use3DVisual === 'globe-3d';
+      const hasHeroMetric = plan.metricTo !== undefined;
+      const heroX = isWide
+        ? (wantsHeroGlobe && hasHeroMetric ? Math.round(W * 0.34) : titlePlacement === 'integrated-left' ? W * 0.66 : W * 0.36)
+        : W * 0.5;
+      const heroY = isWide ? Math.round(H * 0.51) : Math.round(H * 0.44);
 
       if (style.id === 'paper-cutout-documentary' || style.id === 'archival-aerial-doc') {
         // Framed archival evidence card + animated cutout prop entering on Beat 1
@@ -1894,18 +2535,18 @@ function buildSceneLayers(
               id: uid(`s${sceneIdx}-hero-ev`, 60),
               name: 'Hero Archival Frame',
               kind: 'evidence-card',
-              x: isWide ? W * 0.36 : W * 0.5,
+              x: isWide ? W * 0.34 : W * 0.5,
               y: heroY,
-              width: isWide ? Math.round(W * 0.38) : Math.round(W * 0.76),
-              height: isWide ? Math.round(H * 0.48) : Math.round(H * 0.33),
+              width: isWide ? Math.round(W * 0.36) : Math.round(W * 0.74),
+              height: isWide ? Math.round(H * 0.46) : Math.round(H * 0.29),
               rotation: isOpening ? -2.4 : 1.8,
               zIndex: 15,
               shadow: createDefaultShadow(true),
               endMs: dur,
               parallaxDepth: 1.04,
               evidenceConfig: {
-                title: plan.title.slice(0, 30).toUpperCase(),
-                subtitle: (isOpening ? storyboard.hook : plan.captionText).slice(0, 62),
+                title: wordSafeClip(plan.title, 28).toUpperCase(),
+                subtitle: wordSafeClip(isOpening ? storyboard.hook : plan.captionText, 58),
                 pinColor: style.palette.accent,
                 tapeAngle: isOpening ? 14 : -12,
                 showRedCircle: true,
@@ -1923,10 +2564,10 @@ function buildSceneLayers(
               id: uid(`s${sceneIdx}-hero-prop`, 61),
               name: `Secondary Cutout · ${illPreset}`,
               kind: 'illustration',
-              x: isWide ? W * 0.74 : W * 0.75,
-              y: isWide ? Math.round(H * 0.39) : Math.round(H * 0.6),
-              width: isWide ? Math.round(W * 0.22) : Math.round(W * 0.34),
-              height: isWide ? Math.round(H * 0.26) : Math.round(H * 0.15),
+              x: isWide ? W * 0.73 : W * 0.3,
+              y: isWide ? Math.round(H * 0.38) : Math.round(H * 0.65),
+              width: isWide ? Math.round(W * 0.22) : Math.round(W * 0.32),
+              height: isWide ? Math.round(H * 0.25) : Math.round(H * 0.13),
               rotation: 5,
               zIndex: 19,
               startMs: b1,
@@ -1944,6 +2585,43 @@ function buildSceneLayers(
             'slide',
           ),
         );
+      } else if (wantsHeroGlobe && !cleanSvg) {
+        // Real 3D orbital globe centerpiece (honors Gemini use3DVisual: 'globe-3d'!)
+        const geo = inferMapGeoContext(plan, contextText, style);
+        layers.push(
+          makeBaseLayer({
+            id: uid(`s${sceneIdx}-hero-globe`, 62),
+            name: 'Hero 3D Earth Globe',
+            kind: 'map-3d',
+            x: heroX,
+            y: isWide ? Math.round(H * 0.52) : Math.round(H * 0.415),
+            width: isWide ? Math.round(W * 0.46) : Math.round(W * 0.82),
+            height: isWide ? Math.round(H * 0.54) : Math.round(H * 0.30),
+            zIndex: 14,
+            borderRadius: 18,
+            borderColor: 'rgba(148, 163, 184, 0.24)',
+            borderWidth: 1,
+            shadow: createDefaultShadow(true),
+            endMs: dur,
+            parallaxDepth: 0.96,
+            tracks: [
+              mkTrack('pathProgress', [
+                mkKf(0, 0.08, 'ease-out'),
+                mkKf(b1, 0.48, 'ease-in-out'),
+                mkKf(b2, 0.88, 'ease-in-out'),
+                mkKf(Math.round(dur * 0.94), 1, 'ease-out'),
+              ]),
+            ],
+            mapConfig: {
+              style: 'globe-3d',
+              region: geo.region,
+              highlightCountries: geo.highlights,
+              routes: geo.routes,
+              pins: geo.pins,
+              showGrid: true,
+            },
+          }),
+        );
       } else if (threeVisual && threeVisual !== 'globe-3d' && !cleanSvg) {
         // Real 3D PBR focal centerpiece (medical-molecule, orbital-satellite, architectural-monument, industrial-turbine, etc.)
         layers.push(
@@ -1954,8 +2632,8 @@ function buildSceneLayers(
               kind: 'object-3d',
               x: heroX,
               y: heroY,
-              width: isWide ? Math.round(W * 0.44) : Math.round(W * 0.74),
-              height: isWide ? Math.round(H * 0.5) : Math.round(H * 0.33),
+              width: isWide ? Math.round(W * 0.42) : Math.round(W * 0.72),
+              height: isWide ? Math.round(H * 0.48) : Math.round(H * 0.30),
               zIndex: 15,
               endMs: dur,
               color: style.palette.accent,
@@ -1972,7 +2650,7 @@ function buildSceneLayers(
           ),
         );
       } else if (!cleanSvg) {
-        // Bold procedural editorial centerpiece + Beat 1 precision callout
+        // Bold procedural editorial centerpiece
         layers.push(
           applyMotionPresetToLayer(
             makeBaseLayer({
@@ -1981,8 +2659,8 @@ function buildSceneLayers(
               kind: 'illustration',
               x: heroX,
               y: heroY,
-              width: isWide ? Math.round(W * 0.38) : Math.round(W * 0.68),
-              height: isWide ? Math.round(H * 0.44) : Math.round(H * 0.3),
+              width: isWide ? Math.round(W * 0.36) : Math.round(W * 0.64),
+              height: isWide ? Math.round(H * 0.42) : Math.round(H * 0.27),
               zIndex: 15,
               endMs: dur,
               parallaxDepth: 1.04,
@@ -2001,10 +2679,49 @@ function buildSceneLayers(
         );
       }
 
-      // Beat 2: Insight / Takeaway Callout enters mid-scene safely clamped inside margins & below secondary prop
-      const heroCalloutW = isWide ? Math.round(W * 0.32) : Math.round(W * 0.82);
-      const heroCalloutRawX = isWide ? (heroX > W * 0.55 ? W * 0.24 : W * 0.76) : W * 0.5;
-      const heroCalloutX = Math.max(heroCalloutW / 2 + 36, Math.min(W - heroCalloutW / 2 - 36, Math.round(heroCalloutRawX)));
+      // Beat 1: Hero Metric Counter when Gemini specifies a headline stat (e.g., 0% -> 98% Subsea Traffic!)
+      if (hasHeroMetric) {
+        layers.push(
+          makeBaseLayer({
+            id: uid(`s${sceneIdx}-hero-counter`, 635),
+            name: 'Hero Stat Counter',
+            kind: 'counter',
+            x: isWide ? Math.round(W * 0.72) : Math.round(W * 0.33),
+            y: isWide ? Math.round(H * 0.42) : Math.round(H * 0.65),
+            width: isWide ? Math.round(W * 0.24) : Math.round(W * 0.46),
+            height: isWide ? Math.round(H * 0.30) : Math.round(H * 0.145),
+            zIndex: 19,
+            startMs: b1,
+            endMs: dur,
+            color: textPrimary,
+            parallaxDepth: 1.08,
+            tracks: [
+              mkTrack('revealProgress', [
+                mkKf(b1, 0, 'ease-out'),
+                mkKf(Math.min(dur - 300, b2 + 1200), 1, 'ease-out'),
+              ]),
+            ],
+            counterConfig: {
+              from: plan.metricFrom ?? 0,
+              to: plan.metricTo!,
+              suffix: plan.metricUnit ?? '%',
+              decimals: 0,
+              subtitle: wordSafeClip(plan.metricLabel || 'GLOBAL SHARE', 24),
+              fontSize: isWide ? 56 : 44,
+              ringColor: style.palette.accent,
+              dashedRing: true,
+            },
+          }),
+        );
+      }
+
+      // Beat 2: Insight / Takeaway Callout cleanly positioned with ZERO overlap with avatar or hero!
+      const showHeroChar = Boolean(bibleChar && style.characterStyle !== 'documentary-silhouette');
+      const heroCalloutW = isWide ? Math.round(W * (showHeroChar ? 0.28 : 0.32)) : Math.round(W * 0.84);
+      const heroCalloutX = isWide
+        ? (showHeroChar ? Math.round(W * 0.69) : Math.round(W * 0.74))
+        : W * 0.5;
+      const heroCalloutY = isWide ? Math.round(H * 0.705) : Math.round(H * 0.765);
       layers.push(
         applyMotionPresetToLayer(
           makeBaseLayer({
@@ -2012,9 +2729,9 @@ function buildSceneLayers(
             name: isOpening ? 'Hook Proof Callout' : 'Closing Takeaway Callout',
             kind: 'shape',
             x: heroCalloutX,
-            y: isWide ? Math.round(H * 0.68) : Math.round(H * 0.75),
+            y: heroCalloutY,
             width: heroCalloutW,
-            height: 78,
+            height: isWide ? 74 : 62,
             zIndex: 23,
             startMs: b2,
             endMs: dur,
@@ -2027,8 +2744,15 @@ function buildSceneLayers(
             parallaxDepth: 1.15,
             shapeConfig: {
               shapeType: 'lower-third',
-              label: (plan.metricLabel || (isOpening ? 'THE QUESTION' : 'THE TAKEAWAY')).slice(0, 26),
-              sublabel: (isOpening ? storyboard.hook : plan.captionText).slice(0, 56),
+              label: wordSafeClip(plan.metricLabel || (isOpening ? 'THE REALITY' : 'THE TAKEAWAY'), 28),
+              sublabel: wordSafeClip(
+                isOpening
+                  ? plan.comparisonCards?.[1]?.detail ||
+                      beats[2]?.captionChunk ||
+                      (storyboard.hook.includes('—') ? storyboard.hook.split('—').slice(1).join(' ').trim() : storyboard.hook)
+                  : plan.captionText,
+                46,
+              ),
               accentColor: style.palette.accent,
             },
           }),
@@ -2036,16 +2760,16 @@ function buildSceneLayers(
         ),
       );
 
-      // Character cameo enters on Beat 1 for human presence in hook/finale when appropriate
-      if (bibleChar && style.characterStyle !== 'documentary-silhouette') {
+      // Character cameo enters on Beat 1 in its OWN dedicated non-overlapping corner!
+      if (showHeroChar && bibleChar) {
         pushBeatEvolvingCharacter(layers, {
           sceneIdx,
           beats: beats.slice(1),
           dur,
-          x: isWide ? W * 0.86 : W * 0.82,
-          y: isWide ? Math.round(H * 0.62) : Math.round(H * 0.65),
-          width: isWide ? 136 : 124,
-          height: isWide ? 174 : 156,
+          x: isWide ? Math.round(W * 0.905) : Math.round(W * 0.78),
+          y: isWide ? Math.round(H * 0.53) : Math.round(H * 0.64),
+          width: isWide ? 118 : 112,
+          height: isWide ? 150 : 138,
           zIndex: 25,
           bibleChar,
           style,
@@ -2059,19 +2783,40 @@ function buildSceneLayers(
     }
   }
 
-  // 7. Beat 3 Dramatic Impact Stamp (when directed or on investigative climax scenes)
+  // 6b. Stretch primary progressive visuals across the full beat cadence so centerpieces evolve through the finale
+  choreographPrimaryVisualAcrossBeats(layers, beats, dur);
+
+  // 7. Beat 3 Dramatic Impact Stamp (placed via collision-free slot solver so it NEVER blocks Cutaways, Counters, Timelines, or Exhibits!)
+  let hasStampTopRight = false;
   if (plan.stampText) {
+    const stampW = isWide ? 280 : 210;
+    const stampH = isWide ? 64 : 52;
+    const stampCandidates: Array<{ x: number; y: number }> = isWide
+      ? [
+          { x: Math.round(W * 0.82), y: Math.round(H * 0.135) },
+          { x: Math.round(W * 0.82), y: Math.round(H * 0.775) },
+          { x: Math.round(W * 0.18), y: Math.round(H * 0.775) },
+          { x: Math.round(W * 0.5), y: Math.round(H * 0.775) },
+        ]
+      : [
+          { x: Math.round(W * 0.27), y: Math.round(H * 0.715) },
+          { x: Math.round(W * 0.74), y: Math.round(H * 0.745) },
+          { x: Math.round(W * 0.74), y: Math.round(H * 0.215) },
+          { x: Math.round(W * 0.74), y: Math.round(H * 0.088) },
+        ];
+    const stampSlot = pickCollisionFreeSlot(layers, stampCandidates, stampW, stampH, b3, dur);
+    hasStampTopRight = isWide && stampSlot.x > W * 0.65 && stampSlot.y < H * 0.25;
     layers.push(
       applyMotionPresetToLayer(
         makeBaseLayer({
           id: uid(`s${sceneIdx}-stamp`, 72),
           name: `Stamp · ${plan.stampText}`,
           kind: 'stamp',
-          x: isWide ? W * 0.5 : W * 0.5,
-          y: isWide ? Math.round(H * 0.24) : Math.round(H * 0.64),
-          width: Math.min(maxContentW * 0.62, 320),
-          height: 76,
-          rotation: -7,
+          x: stampSlot.x,
+          y: stampSlot.y,
+          width: stampW,
+          height: stampH,
+          rotation: -6,
           zIndex: 31,
           startMs: b3,
           endMs: dur,
@@ -2086,6 +2831,20 @@ function buildSceneLayers(
       ),
     );
   }
+
+  // 7b. Beat-Timed On-Screen HUD Readouts (honors Gemini's beats[].onScreenText across Beats 0..3!)
+  pushBeatOnScreenCallouts(layers, {
+    sceneIdx,
+    beats,
+    plan,
+    style,
+    lightBg,
+    titlePlacement,
+    hasStampTopRight,
+    W,
+    H,
+    isVertical,
+  });
 
   // 8. Beat-Timed Broadcast / Mobile-Safe Subtitles (short synced chunks, never walls of text!)
   pushBeatSubtitles(layers, {
@@ -2166,17 +2925,45 @@ export function compileStoryboardToMotionProject(
           ? plan.transition
           : style.transitions[idx % style.transitions.length] || 'fade';
 
-    // Alternate crisp white-canvas diagram breakdown on cinematic-illustrated-realism
+    // Deliberate scene-to-scene visual contrast & Production Bible palette integration
+    // (mirrors Geographic Explainer & Paper-Cutout Documentary tonal rhythm instead of 5 identical navy backdrops!)
+    const biblePalette = storyboard.productionBible.palette.filter(c => /^#[0-9a-fA-F]{6}$/.test(c));
+    const brightBibleAccents = biblePalette.filter(hex => {
+      const r = parseInt(hex.slice(1, 3), 16) / 255;
+      const g = parseInt(hex.slice(3, 5), 16) / 255;
+      const b = parseInt(hex.slice(5, 7), 16) / 255;
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      const sat = Math.max(r, g, b) - Math.min(r, g, b);
+      return lum >= 0.32 && sat >= 0.18;
+    });
+    const accentOverride = brightBibleAccents[0] || style.palette.accent;
+    const secondaryOverride = brightBibleAccents[1] || style.palette.accentSecondary;
+    const baseStyleWithBible: MotionStyleSpec = {
+      ...style,
+      palette: {
+        ...style.palette,
+        accent: accentOverride,
+        accentSecondary: secondaryOverride,
+      },
+    };
+
     const useDiagramCanvas =
       style.id === 'cinematic-illustrated-realism' &&
       (plan.archetype === 'comparison-split' || plan.archetype === 'data-telemetry');
+    const useEditorialEvidenceBoard =
+      (plan.archetype === 'comparison-split' || plan.archetype === 'character-explainer') &&
+      Boolean(plan.evidenceCards?.length);
+    const useEditorialTelemetryContrast =
+      plan.archetype === 'data-telemetry' && style.id !== 'minimal-object-studio' && style.id !== 'paper-cutout-documentary';
+    const useOrbitalAtlasStage =
+      plan.archetype === 'map-corridor' || (plan.archetype === 'hero-hook' && plan.use3DVisual === 'globe-3d');
 
     const sceneStyle: MotionStyleSpec = useDiagramCanvas
       ? {
-          ...style,
+          ...baseStyleWithBible,
           backgroundKind: 'clean-white',
           palette: {
-            ...style.palette,
+            ...baseStyleWithBible.palette,
             bgPrimary: '#ffffff',
             bgSecondary: '#f1f5f9',
             textPrimary: '#0f172a',
@@ -2186,7 +2973,44 @@ export function compileStoryboardToMotionProject(
           vignette: 0.04,
           particleStyle: null,
         }
-      : style;
+      : useEditorialEvidenceBoard
+        ? {
+            ...baseStyleWithBible,
+            backgroundKind: 'paper',
+            palette: {
+              ...baseStyleWithBible.palette,
+              bgPrimary: '#ede4d3',
+              bgSecondary: '#d8cab2',
+              textPrimary: '#1c1917',
+              textMuted: '#57534e',
+            },
+            colorGrade: 'archival',
+            vignette: 0.22,
+            particleStyle: 'paper-dust',
+          }
+        : useEditorialTelemetryContrast
+          ? {
+              ...baseStyleWithBible,
+              backgroundKind: idx % 2 === 0 ? 'editorial-red' : 'cross-section',
+              palette: {
+                ...baseStyleWithBible.palette,
+                bgPrimary: idx % 2 === 0 ? '#5c1420' : '#111d2e',
+                bgSecondary: idx % 2 === 0 ? '#24070d' : '#060c17',
+              },
+              vignette: 0.34,
+            }
+          : useOrbitalAtlasStage
+            ? {
+                ...baseStyleWithBible,
+                backgroundKind: 'dark-atlas',
+                palette: {
+                  ...baseStyleWithBible.palette,
+                  bgPrimary: '#081426',
+                  bgSecondary: '#030812',
+                },
+                vignette: 0.26,
+              }
+            : baseStyleWithBible;
 
     const beats = ensureSceneBeats(plan, idx, pacingProfile);
     const layers = buildSceneLayers(plan, beats, idx, storyboard.scenes.length, storyboard, sceneStyle, W, H);

@@ -25,11 +25,14 @@ import {
   buildCuratedStoryProject,
   MOTION_CURATED_STORIES,
 } from './motionStoryCatalog';
+import fs from 'node:fs';
 import { computeSafeMotionExportConfig, detectFeaturesRequiringChromium } from '../../../server/motionLimits';
 import {
   generateMotionStoryboardWithGemini,
+  normalizeStoryboardPayload,
   reviseMotionProjectWithGemini,
 } from '../../../server/motionAiDirector';
+import { resolveChromiumExecutablePath } from '../../../server/motionChromiumRenderer';
 
 // ============================================================================
 // 1. Visual Style Engine (11 Reference-Derived Families + Blending + Free-Text)
@@ -840,4 +843,591 @@ test('New native primitives (environment, timeline-ribbon, regional maps, new 3D
   const features = detectFeaturesRequiringChromium(richProject);
   assert.ok(features.length >= 2, 'Environment, timeline-ribbon, and 3D primitives should trigger Chromium parity rendering');
 });
+
+// ============================================================================
+// 8. Adversarial Visual-Retention QA Stagnation & Focal Collision Audit Suite
+// ============================================================================
+
+function makeStagnantProbeProject(
+  id: string,
+  extraLayers: MotionProject['scenes'][0]['layers'],
+  cameraTracks: MotionProject['scenes'][0]['camera']['tracks'] = [],
+): MotionProject {
+  const nowIso = '2026-12-13T00:00:00.000Z';
+  return {
+    schemaVersion: 1,
+    id,
+    title: id,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    revision: 1,
+    aspectRatio: '16:9',
+    width: 1280,
+    height: 720,
+    fps: 30,
+    assets: [],
+    audioTracks: [],
+    scenes: [
+      {
+        id: `${id}-s1`,
+        name: 'Stagnant Probe Scene',
+        durationMs: 12_000,
+        transition: 'none',
+        transitionDurationMs: 0,
+        background: { kind: 'solid', color: '#0b1220', secondaryColor: '#0b1220' },
+        camera: {
+          x: 0,
+          y: 0,
+          zoom: 1,
+          rotation: 0,
+          posX: 0,
+          posY: 0,
+          posZ: 7,
+          targetX: 0,
+          targetY: 0,
+          targetZ: 0,
+          fov: 42,
+          tracks: cameraTracks,
+        },
+        layers: [
+          {
+            id: `${id}-title`,
+            name: 'Static Title',
+            kind: 'text',
+            visible: true,
+            locked: false,
+            zIndex: 10,
+            startMs: 0,
+            endMs: 12_000,
+            x: 640,
+            y: 160,
+            width: 720,
+            height: 70,
+            scaleX: 1,
+            scaleY: 1,
+            rotation: 0,
+            opacity: 1,
+            anchorX: 0.5,
+            anchorY: 0.5,
+            shadow: createDefaultShadow(false),
+            clipOverflow: false,
+            blur: 0,
+            color: '#f8fafc',
+            backgroundColor: 'transparent',
+            borderColor: 'transparent',
+            borderWidth: 0,
+            borderRadius: 0,
+            blendMode: 'source-over',
+            mask: 'none',
+            tracks: [],
+            textConfig: {
+              content: 'Frozen Stage Headline',
+              fontFamily: 'Plus Jakarta Sans',
+              fontSize: 40,
+              fontWeight: 700,
+              align: 'center',
+              letterSpacing: 0,
+              lineHeight: 1.2,
+              revealMode: 'none',
+              uppercase: false,
+            },
+          },
+          ...extraLayers,
+        ],
+      },
+    ],
+  };
+}
+
+test('Adversarial QA rejects genuinely stagnant 12s footage despite camera drift, particles, subtitles, float motion, or static cards/maps', () => {
+  // Probe 1: Camera-only Ken Burns zoom & pan on a frozen slide
+  const cameraOnly = makeStagnantProbeProject('probe-camera-only', [], [
+    {
+      id: 'cam-z',
+      property: 'camZoom',
+      keyframes: [
+        { id: 'k1', timeMs: 0, value: 1.0, easing: 'linear' },
+        { id: 'k2', timeMs: 12_000, value: 1.18, easing: 'linear' },
+      ],
+    },
+    {
+      id: 'cam-x',
+      property: 'camX',
+      keyframes: [
+        { id: 'kx1', timeMs: 0, value: -30, easing: 'linear' },
+        { id: 'kx2', timeMs: 12_000, value: 30, easing: 'linear' },
+      ],
+    },
+  ]);
+  const r1 = analyzeMotionProjectVisualQa(cameraOnly);
+  assert.equal(r1.passed, false, 'Camera-only Ken Burns drift must NOT pass stagnation QA');
+  assert.ok(r1.issues.some(i => i.code === 'VISUAL_STAGNATION'));
+
+  // Probe 2: Ambient particles + volumetric light-cone on frozen slide
+  const particlesAndCone = makeStagnantProbeProject('probe-particles-cone', [
+    {
+      id: 'p1',
+      name: 'Particles',
+      kind: 'particles',
+      visible: true,
+      locked: false,
+      zIndex: 2,
+      startMs: 0,
+      endMs: 12_000,
+      x: 640,
+      y: 360,
+      width: 1280,
+      height: 720,
+      scaleX: 1,
+      scaleY: 1,
+      rotation: 0,
+      opacity: 0.7,
+      anchorX: 0.5,
+      anchorY: 0.5,
+      shadow: createDefaultShadow(false),
+      clipOverflow: false,
+      blur: 0,
+      color: '#38bdf8',
+      backgroundColor: 'transparent',
+      borderColor: 'transparent',
+      borderWidth: 0,
+      borderRadius: 0,
+      blendMode: 'source-over',
+      mask: 'none',
+      tracks: [],
+      particlesConfig: { style: 'dust', count: 35, speed: 1.2, seed: 3, color: '#38bdf8' },
+    },
+    {
+      id: 'lc1',
+      name: 'Light Cone',
+      kind: 'light-cone',
+      visible: true,
+      locked: false,
+      zIndex: 3,
+      startMs: 0,
+      endMs: 12_000,
+      x: 640,
+      y: 360,
+      width: 600,
+      height: 600,
+      scaleX: 1,
+      scaleY: 1,
+      rotation: 0,
+      opacity: 0.3,
+      anchorX: 0.5,
+      anchorY: 0.5,
+      shadow: createDefaultShadow(false),
+      clipOverflow: false,
+      blur: 0,
+      color: '#38bdf8',
+      backgroundColor: 'transparent',
+      borderColor: 'transparent',
+      borderWidth: 0,
+      borderRadius: 0,
+      blendMode: 'screen',
+      mask: 'none',
+      tracks: [],
+      lightConeConfig: { color: '#38bdf8', alpha: 0.25, spreadDeg: 40, animated: true },
+    },
+  ]);
+  const r2 = analyzeMotionProjectVisualQa(particlesAndCone);
+  assert.equal(r2.passed, false, 'Ambient particles + light-cone must NOT pass stagnation QA');
+  assert.ok(r2.issues.some(i => i.code === 'VISUAL_STAGNATION'));
+
+  // Probe 3: Bottom subtitle swaps every 2s over a completely frozen stage
+  const subtitleSwaps = makeStagnantProbeProject(
+    'probe-subtitle-swaps',
+    Array.from({ length: 6 }, (_, idx) => ({
+      id: `sub-${idx}`,
+      name: `Subtitle · Beat ${idx + 1}`,
+      kind: 'text' as const,
+      visible: true,
+      locked: false,
+      zIndex: 44,
+      startMs: idx * 2000,
+      endMs: (idx + 1) * 2000,
+      x: 640,
+      y: 660,
+      width: 900,
+      height: 64,
+      scaleX: 1,
+      scaleY: 1,
+      rotation: 0,
+      opacity: 1,
+      anchorX: 0.5,
+      anchorY: 0.5,
+      shadow: createDefaultShadow(false),
+      clipOverflow: false,
+      blur: 0,
+      color: '#f8fafc',
+      backgroundColor: 'rgba(2,6,23,0.8)',
+      borderColor: 'transparent',
+      borderWidth: 0,
+      borderRadius: 8,
+      blendMode: 'source-over' as const,
+      mask: 'none' as const,
+      tracks: [],
+      textConfig: {
+        content: `Subtitle line ${idx + 1} changing over frozen visual`,
+        fontFamily: 'Plus Jakarta Sans',
+        fontSize: 22,
+        fontWeight: 700,
+        align: 'center' as const,
+        letterSpacing: 0,
+        lineHeight: 1.2,
+        revealMode: 'karaoke' as const,
+        uppercase: false,
+      },
+    })),
+  );
+  const r3 = analyzeMotionProjectVisualQa(subtitleSwaps);
+  assert.equal(r3.passed, false, 'Subtitle swaps alone must NOT pass stagnation QA');
+  assert.ok(r3.issues.some(i => i.code === 'VISUAL_STAGNATION'));
+
+  // Probe 4: Secondary motion float/breathe oscillation on static box
+  const floatOscillation = makeStagnantProbeProject('probe-float-oscillation', [
+    {
+      id: 'float-box',
+      name: 'Floating Shape',
+      kind: 'shape',
+      visible: true,
+      locked: false,
+      zIndex: 12,
+      startMs: 0,
+      endMs: 12_000,
+      x: 640,
+      y: 400,
+      width: 280,
+      height: 180,
+      scaleX: 1,
+      scaleY: 1,
+      rotation: 0,
+      opacity: 1,
+      anchorX: 0.5,
+      anchorY: 0.5,
+      shadow: createDefaultShadow(false),
+      clipOverflow: false,
+      blur: 0,
+      color: '#38bdf8',
+      backgroundColor: '#1e293b',
+      borderColor: '#38bdf8',
+      borderWidth: 2,
+      borderRadius: 12,
+      blendMode: 'source-over',
+      mask: 'none',
+      tracks: [],
+      secondaryMotion: { kind: 'float', amplitude: 12, frequencyHz: 0.8 },
+    },
+  ]);
+  const r4 = analyzeMotionProjectVisualQa(floatOscillation);
+  assert.equal(r4.passed, false, 'Secondary-motion float oscillation alone must NOT pass stagnation QA');
+  assert.ok(r4.issues.some(i => i.code === 'VISUAL_STAGNATION'));
+
+  // Probe 5: Static evidence-card + zero-route map-2d with no keyframe tracks
+  const staticCardsAndMap = makeStagnantProbeProject('probe-static-card-map', [
+    {
+      id: 'static-map',
+      name: 'Static Map',
+      kind: 'map-2d',
+      visible: true,
+      locked: false,
+      zIndex: 6,
+      startMs: 0,
+      endMs: 12_000,
+      x: 420,
+      y: 400,
+      width: 480,
+      height: 300,
+      scaleX: 1,
+      scaleY: 1,
+      rotation: 0,
+      opacity: 1,
+      anchorX: 0.5,
+      anchorY: 0.5,
+      shadow: createDefaultShadow(false),
+      clipOverflow: false,
+      blur: 0,
+      color: '#38bdf8',
+      backgroundColor: 'transparent',
+      borderColor: 'transparent',
+      borderWidth: 0,
+      borderRadius: 10,
+      blendMode: 'source-over',
+      mask: 'none',
+      tracks: [],
+      mapConfig: { style: 'dark-radar', region: 'world', highlightCountries: [], routes: [], pins: [] },
+    },
+    {
+      id: 'static-ev',
+      name: 'Static Evidence Card',
+      kind: 'evidence-card',
+      visible: true,
+      locked: false,
+      zIndex: 8,
+      startMs: 0,
+      endMs: 12_000,
+      x: 920,
+      y: 400,
+      width: 280,
+      height: 180,
+      scaleX: 1,
+      scaleY: 1,
+      rotation: 0,
+      opacity: 1,
+      anchorX: 0.5,
+      anchorY: 0.5,
+      shadow: createDefaultShadow(false),
+      clipOverflow: false,
+      blur: 0,
+      color: '#1c1917',
+      backgroundColor: '#f5efe2',
+      borderColor: '#d6c7ae',
+      borderWidth: 1,
+      borderRadius: 6,
+      blendMode: 'source-over',
+      mask: 'none',
+      tracks: [],
+      evidenceCardConfig: { title: 'Exhibit A', subtitle: 'Unchanging document', tag: 'FILE 01', pinColor: '#ef4444' },
+    },
+  ]);
+  const r5 = analyzeMotionProjectVisualQa(staticCardsAndMap);
+  assert.equal(r5.passed, false, 'Static evidence-card and zero-route map-2d must NOT pass stagnation QA');
+  assert.ok(r5.issues.some(i => i.code === 'VISUAL_STAGNATION'));
+
+  // Probe 6: Focal collision check detects overlapping focal layers (title + counter at same position)
+  const collidingProject = makeStagnantProbeProject('probe-focal-collision', [
+    {
+      id: 'colliding-counter',
+      name: 'Colliding Counter',
+      kind: 'counter',
+      visible: true,
+      locked: false,
+      zIndex: 14,
+      startMs: 0,
+      endMs: 12_000,
+      x: 640,
+      y: 160,
+      width: 300,
+      height: 80,
+      scaleX: 1,
+      scaleY: 1,
+      rotation: 0,
+      opacity: 1,
+      anchorX: 0.5,
+      anchorY: 0.5,
+      shadow: createDefaultShadow(false),
+      clipOverflow: false,
+      blur: 0,
+      color: '#38bdf8',
+      backgroundColor: '#0f172a',
+      borderColor: '#38bdf8',
+      borderWidth: 1,
+      borderRadius: 10,
+      blendMode: 'source-over',
+      mask: 'none',
+      tracks: [
+        {
+          id: 'ct-val',
+          property: 'counterValue',
+          keyframes: [
+            { id: 'c1', timeMs: 0, value: 0, easing: 'linear' },
+            { id: 'c2', timeMs: 11_000, value: 99, easing: 'linear' },
+          ],
+        },
+      ],
+      counterConfig: { from: 0, to: 99, suffix: '%', label: 'OVERLAP', decimals: 0 },
+    },
+  ]);
+  const r6 = analyzeMotionProjectVisualQa(collidingProject);
+  assert.ok(
+    r6.issues.some(i => i.code === 'FOCAL_COLLISION'),
+    'Overlapping focal layers must emit a FOCAL_COLLISION warning',
+  );
+});
+
+// ============================================================================
+// 9. Real Gemini Raw Payload Normalization & Chromium Auto-Discovery
+// ============================================================================
+
+test('normalizeStoryboardPayload safely normalizes natural Gemini 4 JSON shapes without ZodError and retains all creative fields', () => {
+  const rawGeminiLikePayload = {
+    title: 'The Hidden Highway Beneath the Ocean',
+    hook: '99% of intercontinental internet traffic travels on the seafloor.',
+    logline: 'How hair-thin glass fibers connect every continent beneath the ocean.',
+    productionBible: {
+      palette: {
+        primary: '#091526',
+        accent: '#00E5FF',
+        secondary: '#F59E0B',
+        paper: '#EDE4D3',
+      },
+      lighting: 'Deep ocean rim lighting with warm editorial contrast.',
+      cameraMotif: 'Orbital descent into cutaway cross-sections.',
+      soundDesign: 'Sub-bass sonar pings and crisp optical clicks.',
+      characters: [
+        {
+          id: 'eng-1',
+          name: 'Marcus Vance',
+          role: 'Subsea Fiber Engineer',
+          style: 'editorial',
+          primaryColor: '#00E5FF',
+        },
+      ],
+    },
+    scenes: [
+      {
+        id: 's1',
+        title: 'The Satellite Myth',
+        kicker: 'CHAPTER 01',
+        durationMs: 12_000,
+        archetype: 'hook-reveal',
+        narration: 'Most people assume satellites carry the internet, yet 99% runs under the sea.',
+        captionText: '99% of global data runs on the seafloor.',
+        visualDirection: 'Global 3D earth with glowing submarine cable arcs.',
+        use3DVisual: 'globe-3d',
+        metricLabel: 'SUBSEA SHARE',
+        metricFrom: 0,
+        metricTo: 99,
+        metricUnit: '%',
+        useLightCone: false,
+        beats: [
+          {
+            startOffsetMs: 0,
+            durationMs: 3000,
+            purpose: 'hook',
+            shotType: 'establishing',
+            cameraAction: 'zoom-in',
+            visualEvent: 'Show glowing Earth and orbital satellites',
+            onScreenText: 'SATELLITES: < 2%',
+            sfxCue: 'sonar',
+          },
+          {
+            startOffsetMs: 3000,
+            durationMs: 3500,
+            purpose: 'reveal',
+            shotType: 'medium-shot',
+            cameraAction: 'pan',
+            visualEvent: 'Drop down to illuminated ocean floor corridors',
+            onScreenText: 'SUBSEA FIBER: 99%',
+            sfxCue: 'whoosh',
+          },
+        ],
+      },
+      {
+        id: 's2',
+        title: 'Armor Against the Abyss',
+        kicker: 'CHAPTER 02',
+        durationMs: 12_000,
+        archetype: 'technical-cross-section',
+        narration: 'Multiple layers of steel, copper, and polyethylene guard hair-thin glass cores.',
+        captionText: 'Seven armor layers shield hair-thin glass.',
+        visualDirection: 'Cross section of submarine fiber cable.',
+        cutawayStrata: [
+          'Polyethylene Outer Jacket',
+          'Galvanized Steel Wire Armor',
+          'Copper Power Conductor',
+          'Optical Glass Fiber Core',
+        ],
+        fluidLevel: 82,
+      },
+      {
+        id: 's3',
+        title: 'When Anchors Strike',
+        kicker: 'CHAPTER 03',
+        durationMs: 12_000,
+        archetype: 'evidence-board',
+        narration: 'Ship anchors and fishing trawlers cause the majority of subsea cable faults.',
+        captionText: '70% of faults come from anchors and fishing gear.',
+        visualDirection: 'Archival corkboard exhibits with red verification stamp.',
+        evidenceCards: [
+          { title: 'Ship Anchors', detail: 'Drag across shallow continental shelves', tag: 'EXHIBIT A' },
+          { title: 'Fishing Trawlers', detail: 'Bottom nets snag unburied segments', tag: 'EXHIBIT B' },
+        ],
+        stampText: '70% HUMAN CAUSED',
+      },
+      {
+        id: 's4',
+        title: 'The Global Redundant Mesh',
+        kicker: 'CHAPTER 04',
+        durationMs: 12_000,
+        archetype: 'global-map',
+        narration: 'Traffic automatically reroutes in under 50 milliseconds across 550+ active cables.',
+        captionText: '550+ cables reroute traffic in under 50ms.',
+        visualDirection: 'Transatlantic and transpacific subsea corridors.',
+        mapRegion: 'world',
+        mapHighlights: ['United States', 'United Kingdom', 'Singapore', 'Japan'],
+        mapPins: [
+          { label: 'New York', lat: 40.71, lon: -74.01 },
+          { label: 'London', lat: 51.51, lon: -0.13 },
+          { label: 'Singapore', lat: 1.35, lon: 103.82 },
+        ],
+        mapRoutes: [
+          { from: 'New York', to: 'London', label: 'TAT-14 CORRIDOR' },
+          { from: 'London', to: 'Singapore', label: 'SEA-ME-WE' },
+        ],
+        chartData: [
+          { label: 'Reroute Latency', value: '50 ms' },
+          { label: 'Active Cables', value: '550+' },
+          { label: 'Total Length', value: '1.4M km' },
+        ],
+      },
+    ],
+  };
+
+  const normalized = normalizeStoryboardPayload(
+    rawGeminiLikePayload,
+    {
+      prompt: 'How submarine internet cables work',
+      primaryStyleId: 'technical-3d-cutaway',
+      durationSec: 48,
+      aspectRatio: '16:9',
+      fps: 30,
+      language: 'English',
+      narrationTone: 'documentary',
+    },
+    'gemini-4-hydrogen',
+  );
+
+  assert.ok(normalized.productionBible.palette.includes('#00E5FF'), 'Palette object should normalize to hex array');
+  assert.equal(normalized.scenes[0].archetype, 'hero-hook');
+  assert.equal(normalized.scenes[1].archetype, 'cutaway-cross-section');
+  assert.equal(normalized.scenes[1].cutawayStrata?.length, 4, 'String cutawayStrata must normalize into 4 strata objects');
+  assert.ok(
+    (normalized.scenes[1].fluidLevel ?? 0) > 0 && (normalized.scenes[1].fluidLevel ?? 2) <= 1,
+    'Percent fluidLevel (82) must normalize to 0..1 ratio',
+  );
+  assert.equal(normalized.scenes[2].archetype, 'comparison-split');
+  assert.equal(normalized.scenes[2].evidenceCards?.[0].subtitle, 'Drag across shallow continental shelves');
+  assert.equal(normalized.scenes[3].archetype, 'map-corridor');
+  assert.ok(
+    normalized.scenes[3].mapHighlights?.some(h => h.code === 'US') &&
+      normalized.scenes[3].mapHighlights?.some(h => h.code === 'GB'),
+    'Country names in mapHighlights must normalize to ISO codes',
+  );
+  assert.equal(normalized.scenes[3].mapRoutes?.length, 2, 'City-name mapRoutes must resolve to lon/lat coordinates');
+  assert.equal(normalized.scenes[3].chartData?.length, 3, 'Unit-suffixed chartData strings must parse cleanly');
+
+  // Compile to BOTH 16:9 and 9:16 and confirm strict Visual QA passes with 0 errors and 0 focal collisions
+  const { project: proj16x9 } = compileStoryboardToMotionProject(normalized);
+  const { project: proj9x16 } = recompileStoryboardForAspectRatio(normalized, '9:16');
+  const qa16 = analyzeMotionProjectVisualQa(proj16x9);
+  const qa9 = analyzeMotionProjectVisualQa(proj9x16);
+
+  assert.equal(qa16.passed, true, `Compiled 16:9 failed strict QA: ${qa16.issues.map(i => i.message).join('; ')}`);
+  assert.equal(qa9.passed, true, `Compiled 9:16 failed strict QA: ${qa9.issues.map(i => i.message).join('; ')}`);
+  assert.equal(qa16.issues.filter(i => i.code === 'FOCAL_COLLISION').length, 0, '16:9 must have 0 focal collisions');
+  assert.equal(qa9.issues.filter(i => i.code === 'FOCAL_COLLISION').length, 0, '9:16 must have 0 focal collisions');
+});
+
+test('resolveChromiumExecutablePath auto-discovers installed Playwright Chromium without env override', async () => {
+  const prev = process.env.CHROMIUM_EXECUTABLE_PATH;
+  delete process.env.CHROMIUM_EXECUTABLE_PATH;
+  try {
+    const resolved = await resolveChromiumExecutablePath();
+    assert.ok(resolved && fs.existsSync(resolved), `Expected auto-discovered Chromium binary to exist, got: ${resolved}`);
+  } finally {
+    if (prev !== undefined) process.env.CHROMIUM_EXECUTABLE_PATH = prev;
+  }
+});
+
 

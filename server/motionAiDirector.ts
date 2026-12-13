@@ -141,7 +141,462 @@ const VALID_CAM_ACTIONS = new Set(['push-in', 'pull-out', 'pan-left', 'pan-right
 const VALID_SFX = new Set(['whoosh', 'stamp-thud', 'typewriter', 'radar-ping', 'paper-flip', 'bass-hit', 'chime', 'ambient-swell']);
 const VALID_TITLE_PLACEMENTS = new Set(['editorial-top', 'lower-third-accent', 'integrated-left', 'kinetic-center', 'minimal-whisper']);
 
-function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: MotionAiBrief, model: string): MotionAiStoryboard {
+const COUNTRY_NAME_TO_ISO: Record<string, string> = {
+  'united states': 'US', 'usa': 'US', 'us': 'US', 'america': 'US',
+  'united kingdom': 'GB', 'uk': 'GB', 'britain': 'GB', 'england': 'GB', 'cornwall': 'GB',
+  'portugal': 'PT', 'spain': 'ES', 'france': 'FR', 'germany': 'DE', 'italy': 'IT',
+  'netherlands': 'NL', 'ireland': 'IE', 'norway': 'NO', 'sweden': 'SE', 'iceland': 'IS',
+  'egypt': 'EG', 'suez': 'EG', 'saudi arabia': 'SA', 'uae': 'AE', 'oman': 'OM', 'djibouti': 'DJ',
+  'india': 'IN', 'singapore': 'SG', 'japan': 'JP', 'china': 'CN', 'taiwan': 'TW',
+  'south korea': 'KR', 'australia': 'AU', 'philippines': 'PH', 'indonesia': 'ID', 'vietnam': 'VN',
+  'brazil': 'BR', 'canada': 'CA', 'mexico': 'MX', 'argentina': 'AR', 'chile': 'CL',
+  'nigeria': 'NG', 'ghana': 'GH', 'kenya': 'KE', 'south africa': 'ZA', 'morocco': 'MA',
+  'senegal': 'SN', 'cameroon': 'CM', 'ethiopia': 'ET', 'tanzania': 'TZ', 'russia': 'RU',
+};
+
+const KNOWN_HUB_COORDS: Record<string, [number, number]> = {
+  'new york': [-74.006, 40.713], 'cornwall': [-5.051, 50.266], 'london': [-0.128, 51.507],
+  'lisbon': [-9.139, 38.722], 'marseille': [5.37, 43.296], 'suez': [32.55, 29.967],
+  'cairo': [31.236, 30.044], 'mumbai': [72.878, 19.076], 'singapore': [103.82, 1.352],
+  'tokyo': [139.692, 35.69], 'hong kong': [114.169, 22.319], 'taipei': [121.565, 25.033],
+  'sydney': [151.209, -33.869], 'los angeles': [-118.244, 34.052], 'san francisco': [-122.419, 37.775],
+  'miami': [-80.192, 25.762], 'lagos': [3.379, 6.524], 'accra': [-0.187, 5.604],
+  'cape town': [18.424, -33.925], 'sao paulo': [-46.633, -23.551], 'fortaleza': [-38.527, -3.732],
+};
+
+function trimWordSafe(input: string, maxLen: number): string {
+  const clean = input.trim().replace(/\s+/g, ' ');
+  if (clean.length <= maxLen) return clean;
+  const cut = clean.slice(0, maxLen);
+  const lastSpace = cut.lastIndexOf(' ');
+  return (lastSpace > maxLen * 0.55 ? cut.slice(0, lastSpace) : cut).trim();
+}
+
+function normalizeArchetype(
+  rawArchetype: unknown,
+  scene: Record<string, unknown>,
+  idx: number,
+  sceneCount: number,
+  archetypes: MotionAiScenePlan['archetype'][],
+): MotionAiScenePlan['archetype'] {
+  if (typeof rawArchetype === 'string' && archetypes.includes(rawArchetype as MotionAiScenePlan['archetype'])) {
+    return rawArchetype as MotionAiScenePlan['archetype'];
+  }
+  const text = `${typeof rawArchetype === 'string' ? rawArchetype : ''} ${typeof scene.title === 'string' ? scene.title : ''}`.toLowerCase();
+  if (idx === 0 && /hook|intro|open|globe|myth/.test(text)) return 'hero-hook';
+  if (/cutaway|cross.?section|strata|anatomy|dissect|layer|interior/.test(text)) return 'cutaway-cross-section';
+  if (/evidence|investigative|board|dossier|hazard|fault|compare|split|versus/.test(text)) return 'comparison-split';
+  if (/map|geopolitical|corridor|route|mesh|network|global|voyage/.test(text)) {
+    return idx === sceneCount - 1 && !Array.isArray(scene.mapRoutes) ? 'cinematic-finale' : 'map-corridor';
+  }
+  if (/telemetry|metric|depth|chamber|pressure|gauge|chart|data|stat/.test(text)) return 'data-telemetry';
+  if (/process|flow|timeline|step|stage|chain|workflow/.test(text)) return 'process-flow';
+  if (/character|host|guide|interview|explain/.test(text)) return 'character-explainer';
+  if (idx === 0) return 'hero-hook';
+  if (idx === sceneCount - 1) return 'cinematic-finale';
+  return archetypes[(idx % (archetypes.length - 2)) + 1];
+}
+
+function mapBeatPurpose(raw: unknown, bIdx: number, total: number): NonNullable<MotionAiScenePlan['beats']>[number]['purpose'] {
+  if (typeof raw === 'string' && VALID_BEAT_PURPOSES.has(raw)) {
+    return raw as NonNullable<MotionAiScenePlan['beats']>[number]['purpose'];
+  }
+  const s = typeof raw === 'string' ? raw.toLowerCase() : '';
+  if (/hook|context|establish|open|intro/.test(s)) return 'establish';
+  if (/escalat|problem|conflict|crisis|hazard|fail|tension/.test(s)) return 'escalate';
+  if (/detail|macro|caliper|dissect|spec|zoom/.test(s)) return 'detail';
+  if (/action|rescue|splice|move|build/.test(s)) return 'action';
+  if (/contrast|compare|versus|myth/.test(s)) return 'contrast';
+  if (/payoff|closing|takeaway|reroute|resolve|scale|summary/.test(s)) return 'payoff';
+  if (/transition|bridge/.test(s)) return 'transition';
+  if (/reveal|mechanism|evidence|pin/.test(s)) return 'reveal';
+  return bIdx === 0 ? 'establish' : bIdx === total - 1 ? 'payoff' : 'reveal';
+}
+
+function mapShotType(raw: unknown, bIdx: number): NonNullable<MotionAiScenePlan['beats']>[number]['shotType'] {
+  if (typeof raw === 'string' && VALID_SHOT_TYPES.has(raw)) {
+    return raw as NonNullable<MotionAiScenePlan['beats']>[number]['shotType'];
+  }
+  const s = typeof raw === 'string' ? raw.toLowerCase() : '';
+  if (/close|macro|tight|splice|caliper/.test(s)) return 'close-up';
+  if (/split|hud|dual|side/.test(s)) return 'split';
+  if (/overhead|aerial|top|map|globe|orbital/.test(s)) return 'overhead';
+  if (/insert|card|pin|detail/.test(s)) return 'insert';
+  if (/wide|panoram|establish/.test(s)) return 'wide';
+  return bIdx === 0 ? 'wide' : 'medium';
+}
+
+function mapCameraAction(raw: unknown, bIdx: number): NonNullable<MotionAiScenePlan['beats']>[number]['cameraAction'] {
+  if (typeof raw === 'string' && VALID_CAM_ACTIONS.has(raw)) {
+    return raw as NonNullable<MotionAiScenePlan['beats']>[number]['cameraAction'];
+  }
+  const s = typeof raw === 'string' ? raw.toLowerCase() : '';
+  if (/pull.?back|pull.?out|reveal wide|zoom out/.test(s)) return 'pull-out';
+  if (/punch|snap|tight/.test(s)) return 'punch-in';
+  if (/push|zoom in|dolly in|close/.test(s)) return 'push-in';
+  if (/left/.test(s)) return 'pan-left';
+  if (/right|east|lateral|track|sweep|pan/.test(s)) return 'pan-right';
+  if (/tilt up|rise|ascend|up/.test(s)) return 'reframe-up';
+  if (/descen|drop|dive|tilt down|down/.test(s)) return 'reframe-down';
+  if (/hold|settle|calm/.test(s)) return 'settle';
+  return bIdx % 2 === 0 ? 'push-in' : 'pan-right';
+}
+
+function mapSfxCue(raw: unknown): NonNullable<MotionAiScenePlan['beats']>[number]['sfxCue'] | undefined {
+  if (typeof raw === 'string' && VALID_SFX.has(raw)) {
+    return raw as NonNullable<MotionAiScenePlan['beats']>[number]['sfxCue'];
+  }
+  const s = typeof raw === 'string' ? raw.toLowerCase() : '';
+  if (!s) return undefined;
+  if (/sonar|radar|ping|blip|alarm/.test(s)) return 'radar-ping';
+  if (/thud|stamp|pin|snap|slam/.test(s)) return 'stamp-thud';
+  if (/chime|chord|ignite|fuse|lock|beep/.test(s)) return 'chime';
+  if (/whoosh|rush|sweep|slide/.test(s)) return 'whoosh';
+  if (/type|tick|click/.test(s)) return 'typewriter';
+  if (/paper|flip|card/.test(s)) return 'paper-flip';
+  if (/bass|hum|grind|sub/.test(s)) return 'bass-hit';
+  return 'ambient-swell';
+}
+
+function mapCharacterPose(raw: unknown): MotionAiScenePlan['characterPose'] | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const s = raw.toLowerCase();
+  if (['idle', 'walk', 'point', 'present', 'inspect', 'alert'].includes(s)) {
+    return s as MotionAiScenePlan['characterPose'];
+  }
+  if (/point|gestur|pinch|diagram/.test(s)) return 'point';
+  if (/inspect|observ|lean|look/.test(s)) return 'inspect';
+  if (/alert|warn|alarm/.test(s)) return 'alert';
+  if (/walk|strid/.test(s)) return 'walk';
+  if (/present|explain|confident|nod|stance/.test(s)) return 'present';
+  return 'idle';
+}
+
+function mapCharacterExpression(raw: unknown): MotionAiScenePlan['characterExpression'] | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const s = raw.toLowerCase();
+  if (['neutral', 'curious', 'happy', 'concerned', 'surprised'].includes(s)) {
+    return s as MotionAiScenePlan['characterExpression'];
+  }
+  if (/curious|analytical|engaged|focused/.test(s)) return 'curious';
+  if (/concern|serious|worried|tense/.test(s)) return 'concerned';
+  if (/surpris|impress|amazed/.test(s)) return 'surprised';
+  if (/happy|reliev|inspir|confid/.test(s)) return 'happy';
+  return 'neutral';
+}
+
+function mapCameraMove(raw: unknown, fallback: MotionAiScenePlan['cameraMove']): MotionAiScenePlan['cameraMove'] {
+  if (raw === 'camera-push-in' || raw === 'camera-pan' || raw === 'camera-pull-out' || raw === 'camera-orbit') {
+    return raw;
+  }
+  const s = typeof raw === 'string' ? raw.toLowerCase() : '';
+  if (/orbit|globe|revolve/.test(s)) return 'camera-orbit';
+  if (/pull|back|wide/.test(s)) return 'camera-pull-out';
+  if (/pan|lateral|sweep|dolly|track/.test(s)) return 'camera-pan';
+  if (/push|zoom|descent|macro/.test(s)) return 'camera-push-in';
+  return fallback;
+}
+
+function mapTransition(raw: unknown, fallback: MotionAiScenePlan['transition']): MotionAiScenePlan['transition'] {
+  const valid: MotionAiScenePlan['transition'][] = [
+    'none', 'fade', 'wipe-left', 'slide-up', 'zoom-cut', 'page-turn',
+    'flash-flare', 'iris-wipe', 'whip-pan', 'grid-zoom', 'match-dissolve',
+  ];
+  if (typeof raw === 'string' && valid.includes(raw as MotionAiScenePlan['transition'])) {
+    return raw as MotionAiScenePlan['transition'];
+  }
+  const s = typeof raw === 'string' ? raw.toLowerCase() : '';
+  if (/grid|network/.test(s)) return 'grid-zoom';
+  if (/wipe|submerge|sweep/.test(s)) return 'wipe-left';
+  if (/dissolve|dive/.test(s)) return 'match-dissolve';
+  if (/zoom|punch/.test(s)) return 'zoom-cut';
+  if (/whip|pan/.test(s)) return 'whip-pan';
+  if (/page|turn/.test(s)) return 'page-turn';
+  if (/slide/.test(s)) return 'slide-up';
+  if (/fade/.test(s)) return 'fade';
+  return fallback;
+}
+
+function parseNumericMetric(raw: unknown): { value: number; unitSuffix?: string } | null {
+  if (typeof raw === 'number' && Number.isFinite(raw)) return { value: raw };
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.replace(/,/g, '').trim();
+  const match = cleaned.match(/(-?\d+(?:\.\d+)?)\s*([kKmMbB%+]?(?:\s*[a-zA-Z/]+)?)/);
+  if (!match) return null;
+  const num = Number(match[1]);
+  if (!Number.isFinite(num)) return null;
+  const tail = (match[2] ?? '').trim();
+  return { value: num, unitSuffix: tail || undefined };
+}
+
+function normalizePaletteColors(rawPalette: unknown, fallback: string[]): string[] {
+  const isColorString = (v: unknown): v is string =>
+    typeof v === 'string' && /^(#[0-9a-fA-F]{3,8}|rgba?\(|hsla?\()/i.test(v.trim());
+  if (Array.isArray(rawPalette)) {
+    const colors = rawPalette.filter(isColorString).map(c => c.trim()).slice(0, 6);
+    if (colors.length >= 2) return colors;
+  } else if (rawPalette && typeof rawPalette === 'object') {
+    const obj = rawPalette as Record<string, unknown>;
+    const preferredKeys = ['primaryBackground', 'accentCyan', 'accentPrimary', 'accent', 'accentAmber', 'accentSecondary', 'textPrimary', 'secondarySurface'];
+    const ordered: string[] = [];
+    for (const k of preferredKeys) {
+      if (isColorString(obj[k]) && !ordered.includes(obj[k].trim())) ordered.push(obj[k].trim());
+    }
+    for (const v of Object.values(obj)) {
+      if (isColorString(v) && !ordered.includes(v.trim())) ordered.push(v.trim());
+    }
+    if (ordered.length >= 2) return ordered.slice(0, 6);
+  }
+  return fallback;
+}
+
+function normalizeCutawayStrata(raw: unknown, accent: string): MotionAiScenePlan['cutawayStrata'] | undefined {
+  if (!Array.isArray(raw) || !raw.length) return undefined;
+  const defaultColors = ['#1e3a5f', '#334155', '#b45309', '#0284c7', '#0f766e', '#475569'];
+  const defaultPatterns: Array<'solid' | 'rock' | 'water' | 'circuit' | 'grid' | 'organic'> = ['grid', 'rock', 'circuit', 'water', 'solid', 'organic'];
+  const items = raw.slice(0, 5);
+  const equalRatio = Number(Math.max(0.14, Math.min(0.45, 1 / items.length)).toFixed(2));
+  const out = items.map((item, i) => {
+    if (typeof item === 'string') {
+      const m = item.match(/^([^(]+?)(?:\s*\(([^)]+)\))?$/);
+      const label = trimWordSafe(m?.[1] || item, 56);
+      const sublabel = m?.[2] ? trimWordSafe(m[2], 74) : undefined;
+      return {
+        label: label || `Layer ${i + 1}`,
+        ...(sublabel ? { sublabel } : {}),
+        color: i === items.length - 1 ? accent : defaultColors[i % defaultColors.length],
+        ratio: equalRatio,
+        pattern: defaultPatterns[i % defaultPatterns.length],
+      };
+    }
+    const o = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+    const label = trimWordSafe(String(o.label ?? o.name ?? o.title ?? `Layer ${i + 1}`), 56);
+    const sublabelRaw = o.sublabel ?? o.detail ?? o.description;
+    const sublabel = typeof sublabelRaw === 'string' && sublabelRaw.trim() ? trimWordSafe(sublabelRaw, 74) : undefined;
+    const ratio = typeof o.ratio === 'number' && Number.isFinite(o.ratio) ? Math.max(0.1, Math.min(0.65, o.ratio)) : equalRatio;
+    const pat = typeof o.pattern === 'string' && ['solid', 'rock', 'water', 'circuit', 'grid', 'organic'].includes(o.pattern)
+      ? (o.pattern as 'solid' | 'rock' | 'water' | 'circuit' | 'grid' | 'organic')
+      : defaultPatterns[i % defaultPatterns.length];
+    return {
+      label,
+      ...(sublabel ? { sublabel } : {}),
+      color: typeof o.color === 'string' && o.color.trim() ? o.color.trim().slice(0, 30) : (i === items.length - 1 ? accent : defaultColors[i % defaultColors.length]),
+      ratio,
+      pattern: pat,
+    };
+  });
+  return out.length ? out : undefined;
+}
+
+function normalizeEvidenceCards(raw: unknown): MotionAiScenePlan['evidenceCards'] | undefined {
+  if (!Array.isArray(raw) || !raw.length) return undefined;
+  const presets: Array<NonNullable<NonNullable<MotionAiScenePlan['evidenceCards']>[number]['illustrationPreset']>> = [
+    'vessel-silhouette',
+    'document-dossier',
+    'radar-beacon',
+  ];
+  const out = raw.slice(0, 3).map((item, i) => {
+    if (typeof item === 'string') {
+      return {
+        title: trimWordSafe(item, 38),
+        subtitle: 'Verified documentary exhibit',
+        illustrationPreset: presets[i % presets.length],
+      };
+    }
+    const o = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+    const title = trimWordSafe(String(o.title ?? o.label ?? o.heading ?? `Exhibit ${i + 1}`), 38);
+    const subtitle = trimWordSafe(String(o.subtitle ?? o.detail ?? o.description ?? o.summary ?? 'Documented finding'), 70);
+    const preset = typeof o.illustrationPreset === 'string' && VALID_ILLUSTRATIONS.has(o.illustrationPreset)
+      ? (o.illustrationPreset as NonNullable<NonNullable<MotionAiScenePlan['evidenceCards']>[number]['illustrationPreset']>)
+      : presets[i % presets.length];
+    return { title, subtitle, illustrationPreset: preset };
+  });
+  return out.length ? out : undefined;
+}
+
+function normalizeComparisonCards(raw: unknown): MotionAiScenePlan['comparisonCards'] | undefined {
+  if (!Array.isArray(raw) || !raw.length) return undefined;
+  const out = raw.slice(0, 4).map((item, i) => {
+    if (typeof item === 'string') {
+      return { title: trimWordSafe(item, 48), detail: 'Key comparison point' };
+    }
+    const o = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+    return {
+      title: trimWordSafe(String(o.title ?? o.label ?? o.heading ?? `Factor ${i + 1}`), 48),
+      detail: trimWordSafe(String(o.detail ?? o.subtitle ?? o.description ?? o.value ?? 'Operational comparison'), 88),
+      ...(typeof o.badge === 'string' && o.badge.trim() ? { badge: trimWordSafe(o.badge, 28) } : {}),
+      ...(typeof o.color === 'string' && o.color.trim() ? { color: o.color.trim().slice(0, 30) } : {}),
+    };
+  });
+  return out.length ? out : undefined;
+}
+
+function normalizeChartData(raw: unknown): MotionAiScenePlan['chartData'] | undefined {
+  if (!Array.isArray(raw) || !raw.length) return undefined;
+  const out: NonNullable<MotionAiScenePlan['chartData']> = [];
+  for (const item of raw.slice(0, 6)) {
+    if (!item || typeof item !== 'object') continue;
+    const o = item as Record<string, unknown>;
+    const parsed = parseNumericMetric(o.value ?? o.amount ?? o.score);
+    if (!parsed) continue;
+    const baseLabel = String(o.label ?? o.name ?? 'Metric').trim();
+    const labelWithUnit = parsed.unitSuffix && !baseLabel.toLowerCase().includes(parsed.unitSuffix.toLowerCase())
+      ? `${baseLabel} (${parsed.unitSuffix})`
+      : baseLabel;
+    out.push({
+      label: trimWordSafe(labelWithUnit, 38),
+      value: parsed.value,
+      ...(typeof o.color === 'string' && o.color.trim() ? { color: o.color.trim().slice(0, 30) } : {}),
+    });
+  }
+  return out.length ? out : undefined;
+}
+
+function normalizeChecklistItems(raw: unknown): MotionAiScenePlan['checklistItems'] | undefined {
+  if (!Array.isArray(raw) || !raw.length) return undefined;
+  return raw.slice(0, 5).map(item => {
+    if (typeof item === 'string') {
+      return { text: trimWordSafe(item, 62), status: 'done' as const };
+    }
+    const o = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+    const statusRaw = typeof o.status === 'string' ? o.status.toLowerCase() : 'done';
+    const status: 'done' | 'fail' | 'pending' =
+      statusRaw === 'fail' || statusRaw === 'error' || statusRaw === 'risk'
+        ? 'fail'
+        : statusRaw === 'pending' || statusRaw === 'open'
+          ? 'pending'
+          : 'done';
+    return {
+      text: trimWordSafe(String(o.text ?? o.label ?? o.title ?? 'Verification step'), 62),
+      status,
+    };
+  });
+}
+
+function normalizeMapPins(raw: unknown): MotionAiScenePlan['mapPins'] | undefined {
+  if (!Array.isArray(raw) || !raw.length) return undefined;
+  const out: NonNullable<MotionAiScenePlan['mapPins']> = [];
+  for (const item of raw.slice(0, 6)) {
+    if (!item || typeof item !== 'object') continue;
+    const o = item as Record<string, unknown>;
+    const lon = Number(o.lon ?? o.lng ?? o.longitude);
+    const lat = Number(o.lat ?? o.latitude);
+    if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue;
+    if (lon < -180 || lon > 180 || lat < -90 || lat > 90) continue;
+    out.push({
+      lon,
+      lat,
+      label: trimWordSafe(String(o.label ?? o.name ?? 'Hub'), 34),
+      ...(typeof o.sublabel === 'string' && o.sublabel.trim() ? { sublabel: trimWordSafe(o.sublabel, 38) } : {}),
+    });
+  }
+  return out.length ? out : undefined;
+}
+
+function normalizeMapHighlights(raw: unknown): MotionAiScenePlan['mapHighlights'] | undefined {
+  if (!Array.isArray(raw) || !raw.length) return undefined;
+  const out: NonNullable<MotionAiScenePlan['mapHighlights']> = [];
+  for (const item of raw.slice(0, 6)) {
+    if (typeof item === 'string' && item.trim()) {
+      const clean = item.trim();
+      const iso = clean.length <= 3 && /^[A-Za-z]{2,3}$/.test(clean)
+        ? clean.toUpperCase()
+        : COUNTRY_NAME_TO_ISO[clean.toLowerCase()] ?? clean.slice(0, 2).toUpperCase();
+      out.push({ code: iso.slice(0, 6), label: trimWordSafe(clean, 30) });
+    } else if (item && typeof item === 'object') {
+      const o = item as Record<string, unknown>;
+      const label = trimWordSafe(String(o.label ?? o.name ?? o.country ?? o.code ?? 'Region'), 30);
+      const rawCode = typeof o.code === 'string' && o.code.trim()
+        ? o.code.trim().toUpperCase()
+        : COUNTRY_NAME_TO_ISO[label.toLowerCase()] ?? label.slice(0, 2).toUpperCase();
+      out.push({
+        code: rawCode.slice(0, 6),
+        label,
+        ...(typeof o.fill === 'string' && o.fill.trim() ? { fill: o.fill.trim().slice(0, 30) } : {}),
+      });
+    }
+  }
+  return out.length ? out : undefined;
+}
+
+function normalizeMapRoutes(
+  raw: unknown,
+  pins: MotionAiScenePlan['mapPins'] | undefined,
+  accent: string,
+): MotionAiScenePlan['mapRoutes'] | undefined {
+  if (!Array.isArray(raw) || !raw.length) return undefined;
+  const pinCoords = new Map<string, [number, number]>();
+  for (const p of pins ?? []) {
+    pinCoords.set(p.label.toLowerCase(), [p.lon, p.lat]);
+  }
+  const resolveCity = (name: unknown): [number, number] | null => {
+    if (typeof name !== 'string' || !name.trim()) return null;
+    const key = name.trim().toLowerCase();
+    if (pinCoords.has(key)) return pinCoords.get(key)!;
+    for (const [k, coords] of pinCoords.entries()) {
+      if (k.includes(key) || key.includes(k)) return coords;
+    }
+    return KNOWN_HUB_COORDS[key] ?? null;
+  };
+
+  const out: NonNullable<MotionAiScenePlan['mapRoutes']> = [];
+  for (const item of raw.slice(0, 4)) {
+    if (!item || typeof item !== 'object') continue;
+    const o = item as Record<string, unknown>;
+    let fromLon = Number(o.fromLon);
+    let fromLat = Number(o.fromLat);
+    let toLon = Number(o.toLon);
+    let toLat = Number(o.toLat);
+    if (![fromLon, fromLat, toLon, toLat].every(Number.isFinite)) {
+      const fromCoord = resolveCity(o.from ?? o.origin ?? o.start);
+      const toCoord = resolveCity(o.to ?? o.destination ?? o.end);
+      if (!fromCoord || !toCoord) continue;
+      [fromLon, fromLat] = fromCoord;
+      [toLon, toLat] = toCoord;
+    }
+    if (fromLon < -180 || fromLon > 180 || toLon < -180 || toLon > 180 || fromLat < -90 || fromLat > 90 || toLat < -90 || toLat > 90) {
+      continue;
+    }
+    const labelStr = typeof o.label === 'string' && o.label.trim()
+      ? o.label.trim()
+      : (typeof o.from === 'string' && typeof o.to === 'string' ? `${o.from} → ${o.to}` : undefined);
+    const status = typeof o.status === 'string' ? o.status.toLowerCase() : '';
+    const color = typeof o.color === 'string' && o.color.trim()
+      ? o.color.trim().slice(0, 30)
+      : status === 'redundant' || status === 'backup'
+        ? '#f59e0b'
+        : accent;
+    out.push({
+      fromLon,
+      fromLat,
+      toLon,
+      toLat,
+      ...(labelStr ? { label: trimWordSafe(labelStr, 38) } : {}),
+      color,
+    });
+  }
+  return out.length ? out : undefined;
+}
+
+function normalizeTimelineEvents(raw: unknown): MotionAiScenePlan['timelineEvents'] | undefined {
+  if (!Array.isArray(raw) || !raw.length) return undefined;
+  const out: NonNullable<MotionAiScenePlan['timelineEvents']> = [];
+  for (const item of raw.slice(0, 6)) {
+    if (!item || typeof item !== 'object') continue;
+    const o = item as Record<string, unknown>;
+    const date = trimWordSafe(String(o.date ?? o.year ?? o.time ?? o.step ?? ''), 22);
+    const label = trimWordSafe(String(o.label ?? o.title ?? o.event ?? ''), 46);
+    if (!date || !label) continue;
+    out.push({
+      date,
+      label,
+      ...(typeof o.highlight === 'boolean' ? { highlight: o.highlight } : {}),
+    });
+  }
+  return out.length ? out : undefined;
+}
+
+export function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: MotionAiBrief, model: string): MotionAiStoryboard {
   const style = resolveMotionStyleSpec({
     primaryStyleId: brief.primaryStyleId,
     secondaryStyleId: brief.secondaryStyleId,
@@ -174,13 +629,7 @@ function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: MotionA
   const scenes: MotionAiScenePlan[] = (rawScenes.length ? rawScenes.slice(0, 12) : Array.from({ length: sceneCount }, () => ({}))).map(
     (entry: unknown, idx: number) => {
       const s = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
-      const validArchetype = archetypes.includes(s.archetype as MotionAiScenePlan['archetype'])
-        ? (s.archetype as MotionAiScenePlan['archetype'])
-        : idx === 0
-          ? 'hero-hook'
-          : idx === sceneCount - 1
-            ? 'cinematic-finale'
-            : archetypes[(idx % (archetypes.length - 2)) + 1];
+      const validArchetype = normalizeArchetype(s.archetype, s, idx, sceneCount, archetypes);
 
       const sceneDurMs =
         typeof s.durationMs === 'number' && Number.isFinite(s.durationMs)
@@ -203,110 +652,80 @@ function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: MotionA
                 typeof beat.durationMs === 'number' && Number.isFinite(beat.durationMs)
                   ? Math.max(800, Math.min(18_000, Math.round(beat.durationMs)))
                   : fallbackDur,
-              purpose:
-                typeof beat.purpose === 'string' && VALID_BEAT_PURPOSES.has(beat.purpose)
-                  ? (beat.purpose as NonNullable<MotionAiScenePlan['beats']>[number]['purpose'])
-                  : bIdx === 0
-                    ? 'establish'
-                    : bIdx === rawBeats.length - 1
-                      ? 'payoff'
-                      : 'reveal',
-              shotType:
-                typeof beat.shotType === 'string' && VALID_SHOT_TYPES.has(beat.shotType)
-                  ? (beat.shotType as NonNullable<MotionAiScenePlan['beats']>[number]['shotType'])
-                  : bIdx === 0
-                    ? 'wide'
-                    : 'medium',
-              cameraAction:
-                typeof beat.cameraAction === 'string' && VALID_CAM_ACTIONS.has(beat.cameraAction)
-                  ? (beat.cameraAction as NonNullable<MotionAiScenePlan['beats']>[number]['cameraAction'])
-                  : bIdx % 2 === 0
-                    ? 'push-in'
-                    : 'pan-right',
+              purpose: mapBeatPurpose(beat.purpose, bIdx, rawBeats.length),
+              shotType: mapShotType(beat.shotType, bIdx),
+              cameraAction: mapCameraAction(beat.cameraAction, bIdx),
               visualEvent:
                 typeof beat.visualEvent === 'string' && beat.visualEvent.trim().length >= 2
-                  ? beat.visualEvent.trim().slice(0, 250)
+                  ? trimWordSafe(beat.visualEvent, 250)
                   : `Visual progression beat ${bIdx + 1}`,
-              subjectFocus: typeof beat.subjectFocus === 'string' ? beat.subjectFocus.trim().slice(0, 110) : undefined,
-              onScreenText: typeof beat.onScreenText === 'string' ? beat.onScreenText.trim().slice(0, 68) : undefined,
-              captionChunk: typeof beat.captionChunk === 'string' ? beat.captionChunk.trim().slice(0, 106) : undefined,
-              characterPose:
-                typeof beat.characterPose === 'string' && ['idle', 'walk', 'point', 'present', 'inspect', 'alert'].includes(beat.characterPose)
-                  ? (beat.characterPose as MotionAiScenePlan['characterPose'])
-                  : undefined,
-              characterExpression:
-                typeof beat.characterExpression === 'string' && ['neutral', 'curious', 'happy', 'concerned', 'surprised'].includes(beat.characterExpression)
-                  ? (beat.characterExpression as MotionAiScenePlan['characterExpression'])
-                  : undefined,
-              sfxCue:
-                typeof beat.sfxCue === 'string' && VALID_SFX.has(beat.sfxCue)
-                  ? (beat.sfxCue as NonNullable<MotionAiScenePlan['beats']>[number]['sfxCue'])
-                  : undefined,
-              holdJustification: typeof beat.holdJustification === 'string' ? beat.holdJustification.trim().slice(0, 170) : undefined,
+              subjectFocus: typeof beat.subjectFocus === 'string' ? trimWordSafe(beat.subjectFocus, 110) : undefined,
+              onScreenText: typeof beat.onScreenText === 'string' && beat.onScreenText.trim() ? trimWordSafe(beat.onScreenText, 68) : undefined,
+              captionChunk: typeof beat.captionChunk === 'string' && beat.captionChunk.trim() ? trimWordSafe(beat.captionChunk, 106) : undefined,
+              characterPose: mapCharacterPose(beat.characterPose),
+              characterExpression: mapCharacterExpression(beat.characterExpression),
+              sfxCue: mapSfxCue(beat.sfxCue),
+              holdJustification: typeof beat.holdJustification === 'string' && beat.holdJustification.trim() ? trimWordSafe(beat.holdJustification, 170) : undefined,
             };
           })
         : undefined;
 
+      const normalizedPins = normalizeMapPins(s.mapPins);
+      const normalizedFluid =
+        typeof s.fluidLevel === 'number' && Number.isFinite(s.fluidLevel)
+          ? Math.max(0, Math.min(1, s.fluidLevel > 1 && s.fluidLevel <= 100 ? s.fluidLevel / 100 : s.fluidLevel))
+          : undefined;
+      const normalizedLightCone: MotionAiScenePlan['useLightCone'] | undefined =
+        typeof s.useLightCone === 'string' && ['none', 'flashlight', 'vertical-shaft', 'radial-glow'].includes(s.useLightCone)
+          ? (s.useLightCone as MotionAiScenePlan['useLightCone'])
+          : s.useLightCone === true
+            ? 'radial-glow'
+            : s.useLightCone === false
+              ? 'none'
+              : undefined;
+
       return {
         id: typeof s.id === 'string' && s.id.trim() ? s.id.trim().slice(0, 36) : `beat-${idx + 1}`,
-        title: typeof s.title === 'string' && s.title.trim() ? s.title.trim().slice(0, 88) : `Scene ${idx + 1}`,
-        kicker: typeof s.kicker === 'string' ? s.kicker.trim().slice(0, 56) : `ACT ${String(idx + 1).padStart(2, '0')}`,
+        title: typeof s.title === 'string' && s.title.trim() ? trimWordSafe(s.title, 88) : `Scene ${idx + 1}`,
+        kicker: typeof s.kicker === 'string' ? trimWordSafe(s.kicker, 56) : `ACT ${String(idx + 1).padStart(2, '0')}`,
         durationMs: sceneDurMs,
         archetype: validArchetype,
         narration: typeof s.narration === 'string' && s.narration.trim().length >= 4
           ? s.narration.trim().slice(0, 1150)
           : brief.prompt.slice(0, 240),
         captionText: typeof s.captionText === 'string' && s.captionText.trim().length >= 2
-          ? s.captionText.trim().slice(0, 220)
+          ? trimWordSafe(s.captionText, 220)
           : typeof s.title === 'string'
-            ? s.title.trim().slice(0, 140)
+            ? trimWordSafe(s.title, 140)
             : `Scene ${idx + 1}`,
         visualDirection: typeof s.visualDirection === 'string' && s.visualDirection.trim().length >= 4
           ? s.visualDirection.trim().slice(0, 780)
           : `Compose scene ${idx + 1} in ${style.name} visual grammar with clear focal hierarchy.`,
         animationDirection: typeof s.animationDirection === 'string' ? s.animationDirection.trim().slice(0, 280) : undefined,
-        cameraMove:
-          s.cameraMove === 'camera-push-in' ||
-          s.cameraMove === 'camera-pan' ||
-          s.cameraMove === 'camera-pull-out' ||
-          s.cameraMove === 'camera-orbit'
-            ? s.cameraMove
-            : style.cameraLanguage.defaultPreset,
-        transition:
-          typeof s.transition === 'string' &&
-          ['none', 'fade', 'wipe-left', 'slide-up', 'zoom-cut', 'page-turn', 'flash-flare', 'iris-wipe', 'whip-pan', 'grid-zoom', 'match-dissolve'].includes(s.transition)
-            ? (s.transition as MotionAiScenePlan['transition'])
-            : idx === 0
-              ? 'none'
-              : style.transitions[idx % style.transitions.length] || 'fade',
+        cameraMove: mapCameraMove(s.cameraMove, style.cameraLanguage.defaultPreset),
+        transition: mapTransition(
+          s.transition,
+          idx === 0 ? 'none' : style.transitions[idx % style.transitions.length] || 'fade',
+        ),
         requiredAssets: Array.isArray(s.requiredAssets)
           ? s.requiredAssets.filter((x): x is string => typeof x === 'string').slice(0, 6).map(x => x.slice(0, 76))
           : [],
         characterId: typeof s.characterId === 'string' ? s.characterId.slice(0, 36) : undefined,
-        characterPose:
-          typeof s.characterPose === 'string' && ['idle', 'walk', 'point', 'present', 'inspect', 'alert'].includes(s.characterPose)
-            ? (s.characterPose as MotionAiScenePlan['characterPose'])
-            : undefined,
-        characterExpression:
-          typeof s.characterExpression === 'string' && ['neutral', 'curious', 'happy', 'concerned', 'surprised'].includes(s.characterExpression)
-            ? (s.characterExpression as MotionAiScenePlan['characterExpression'])
-            : undefined,
-        cutawayStrata: Array.isArray(s.cutawayStrata) ? (s.cutawayStrata as MotionAiScenePlan['cutawayStrata'])?.slice(0, 5) : undefined,
-        fluidLevel: typeof s.fluidLevel === 'number' ? Math.max(0, Math.min(1, s.fluidLevel)) : undefined,
-        metricLabel: typeof s.metricLabel === 'string' ? s.metricLabel.slice(0, 56) : undefined,
-        metricFrom: typeof s.metricFrom === 'number' ? s.metricFrom : undefined,
-        metricTo: typeof s.metricTo === 'number' ? s.metricTo : undefined,
-        metricUnit: typeof s.metricUnit === 'string' ? s.metricUnit.slice(0, 20) : undefined,
-        caliperMeasurement: typeof s.caliperMeasurement === 'string' ? s.caliperMeasurement.slice(0, 30) : undefined,
-        caliperLabel: typeof s.caliperLabel === 'string' ? s.caliperLabel.slice(0, 44) : undefined,
-        comparisonCards: Array.isArray(s.comparisonCards) ? (s.comparisonCards as MotionAiScenePlan['comparisonCards'])?.slice(0, 4) : undefined,
-        chartData: Array.isArray(s.chartData) ? (s.chartData as MotionAiScenePlan['chartData'])?.slice(0, 6) : undefined,
-        checklistItems: Array.isArray(s.checklistItems) ? (s.checklistItems as MotionAiScenePlan['checklistItems'])?.slice(0, 5) : undefined,
-        stampText: typeof s.stampText === 'string' ? s.stampText.slice(0, 34) : undefined,
-        useLightCone:
-          typeof s.useLightCone === 'string' && ['none', 'flashlight', 'vertical-shaft', 'radial-glow'].includes(s.useLightCone)
-            ? (s.useLightCone as MotionAiScenePlan['useLightCone'])
-            : undefined,
+        characterPose: mapCharacterPose(s.characterPose),
+        characterExpression: mapCharacterExpression(s.characterExpression),
+        cutawayStrata: normalizeCutawayStrata(s.cutawayStrata, style.palette.accent),
+        fluidLevel: normalizedFluid,
+        metricLabel: typeof s.metricLabel === 'string' ? trimWordSafe(s.metricLabel, 56) : undefined,
+        metricFrom: typeof s.metricFrom === 'number' && Number.isFinite(s.metricFrom) ? s.metricFrom : undefined,
+        metricTo: typeof s.metricTo === 'number' && Number.isFinite(s.metricTo) ? s.metricTo : undefined,
+        metricUnit: typeof s.metricUnit === 'string' ? s.metricUnit.trim().slice(0, 20) : undefined,
+        caliperMeasurement: typeof s.caliperMeasurement === 'string' ? s.caliperMeasurement.trim().slice(0, 30) : undefined,
+        caliperLabel: typeof s.caliperLabel === 'string' ? trimWordSafe(s.caliperLabel, 44) : undefined,
+        comparisonCards: normalizeComparisonCards(s.comparisonCards),
+        chartData: normalizeChartData(s.chartData),
+        checklistItems: normalizeChecklistItems(s.checklistItems),
+        stampText: typeof s.stampText === 'string' ? trimWordSafe(s.stampText, 34) : undefined,
+        useLightCone: normalizedLightCone,
         customSvgMarkup: typeof s.customSvgMarkup === 'string' ? sanitizeSvgMarkup(s.customSvgMarkup) || undefined : undefined,
         beats: normalizedBeats,
         environmentPreset:
@@ -335,11 +754,11 @@ function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: MotionA
           typeof s.mapRegion === 'string' && VALID_MAP_REGIONS.has(s.mapRegion)
             ? (s.mapRegion as MotionAiScenePlan['mapRegion'])
             : undefined,
-        mapHighlights: Array.isArray(s.mapHighlights) ? (s.mapHighlights as MotionAiScenePlan['mapHighlights'])?.slice(0, 6) : undefined,
-        mapRoutes: Array.isArray(s.mapRoutes) ? (s.mapRoutes as MotionAiScenePlan['mapRoutes'])?.slice(0, 4) : undefined,
-        mapPins: Array.isArray(s.mapPins) ? (s.mapPins as MotionAiScenePlan['mapPins'])?.slice(0, 6) : undefined,
-        timelineEvents: Array.isArray(s.timelineEvents) ? (s.timelineEvents as MotionAiScenePlan['timelineEvents'])?.slice(0, 6) : undefined,
-        evidenceCards: Array.isArray(s.evidenceCards) ? (s.evidenceCards as MotionAiScenePlan['evidenceCards'])?.slice(0, 3) : undefined,
+        mapHighlights: normalizeMapHighlights(s.mapHighlights),
+        mapRoutes: normalizeMapRoutes(s.mapRoutes, normalizedPins, style.palette.accent),
+        mapPins: normalizedPins,
+        timelineEvents: normalizeTimelineEvents(s.timelineEvents),
+        evidenceCards: normalizeEvidenceCards(s.evidenceCards),
         titlePlacement:
           typeof s.titlePlacement === 'string' && VALID_TITLE_PLACEMENTS.has(s.titlePlacement)
             ? (s.titlePlacement as MotionAiScenePlan['titlePlacement'])
@@ -428,9 +847,7 @@ function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: MotionA
           retentionArc: 'Opening Hook → Visual Escalation → Core Mechanism/Proof → Memorable Closing Takeaway',
         },
     productionBible: {
-      palette: Array.isArray(rawBible.palette) && rawBible.palette.length >= 2
-        ? (rawBible.palette as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 6)
-        : [style.palette.bgPrimary, style.palette.accent, style.palette.accentSecondary, style.palette.textPrimary],
+      palette: normalizePaletteColors(rawBible.palette, [style.palette.bgPrimary, style.palette.accent, style.palette.accentSecondary, style.palette.textPrimary]),
       lighting: typeof rawBible.lighting === 'string' ? rawBible.lighting.slice(0, 220) : `${style.colorGrade} lighting with controlled focal contrast`,
       cameraMotif: typeof rawBible.cameraMotif === 'string' ? rawBible.cameraMotif.slice(0, 220) : `${style.cameraLanguage.defaultPreset} with multi-plane parallax`,
       soundDesign: typeof rawBible.soundDesign === 'string' ? rawBible.soundDesign.slice(0, 220) : style.soundDesignCue,
@@ -489,8 +906,15 @@ export async function generateMotionStoryboardWithGemini(
     `RETURN ONLY JSON with exact top-level keys:`,
     `- title, hook, logline`,
     `- creativeVision { narrativeConcept, targetAudience, visualApproach, pacingProfile, retentionArc, typographyDirection, soundscapeDirection }`,
-    `- productionBible { palette, lighting, cameraMotif, soundDesign, characters[] }`,
-    `- scenes[] where EACH scene has: id, title (2-6 punchy words), kicker, durationMs, archetype, narration, captionText (10-18 words), visualDirection, animationDirection, cameraMove, transition, environmentPreset? (archival-desk|city-skyline|coastal-horizon|clinical-lab|chamber-hall|industrial-grid|mountain-valley|night-storm|studio-cyclorama|historical-town|microscopic-field|orbital-space), timeOfDay? (day|dusk|night|dawn), illustrationPreset?, use3DVisual? (globe-3d|medical-molecule|orbital-satellite|architectural-monument|industrial-turbine|silicon-wafer|data-towers|product-phone|none), mapRegion?, mapHighlights?, mapRoutes?, mapPins?, timelineEvents?, evidenceCards?, titlePlacement? (editorial-top|lower-third-accent|integrated-left|kinetic-center|minimal-whisper), characterId?, characterPose?, characterExpression?, cutawayStrata?, fluidLevel?, metricLabel?, metricFrom?, metricTo?, metricUnit?, caliperMeasurement?, caliperLabel?, comparisonCards?, chartData?, checklistItems?, stampText?, useLightCone?, AND beats[] (3 to 5 timed visual beats per scene with id, startOffsetMs, durationMs, purpose, shotType, cameraAction, visualEvent, subjectFocus, onScreenText?, captionChunk?, characterPose?, characterExpression?, sfxCue?, holdJustification?).`,
+    `- productionBible { palette: ["#hex1","#hex2","#hex3","#hex4"], lighting, cameraMotif, soundDesign, characters: [{ id, name, role, style: "playful-cartoon"|"minimal-editorial"|"documentary-silhouette"|"presenter-avatar", primaryColor, secondaryColor, accentColor, prop: "none"|"clipboard"|"flashlight"|"phone"|"magnifier"|"parcel"|"stethoscope" }] }`,
+    `- scenes[] where EACH scene has:`,
+    `  - id, title (2-6 punchy words), kicker, durationMs, archetype (EXACTLY ONE OF: hero-hook | character-explainer | cutaway-cross-section | comparison-split | process-flow | data-telemetry | map-corridor | cinematic-finale), narration, captionText (10-18 words), visualDirection, animationDirection`,
+    `  - cameraMove (camera-push-in|camera-pan|camera-pull-out|camera-orbit), transition (none|fade|wipe-left|slide-up|zoom-cut|page-turn|flash-flare|iris-wipe|whip-pan|grid-zoom|match-dissolve)`,
+    `  - environmentPreset? (archival-desk|city-skyline|coastal-horizon|clinical-lab|chamber-hall|industrial-grid|mountain-valley|night-storm|studio-cyclorama|historical-town|microscopic-field|orbital-space), timeOfDay? (day|dusk|night|archival|clinical), illustrationPreset? (jet-727|control-tower|briefcase|cash-stack|parachute|storm-cloud|wafer-chip|cargo-ship|radar-beacon|pushpin|masking-tape|newspaper-clip|document-dossier|medical-capsule|microscope|parliament-dome|radio-tower|archive-photo|vessel-silhouette|satellite-orbit|gavel-scales|neural-network), use3DVisual? (globe-3d|medical-molecule|orbital-satellite|architectural-monument|industrial-turbine|silicon-wafer|data-towers|product-phone|none)`,
+    `  - mapRegion? (world|africa|west-africa|europe|americas|middle-east|south-asia|pacific-corridor|north-america-pnw), mapHighlights?: [{ code: "US", label: "United States", fill?: "#..." }], mapPins?: [{ lon, lat, label, sublabel? }], mapRoutes?: [{ fromLon, fromLat, toLon, toLat, label?, color? }]`,
+    `  - cutawayStrata?: [{ label, sublabel?, color: "#...", ratio: 0.25, pattern?: "solid"|"rock"|"water"|"circuit"|"grid"|"organic" }], fluidLevel? (0.0 to 1.0), caliperMeasurement?, caliperLabel?`,
+    `  - evidenceCards?: [{ title, subtitle, illustrationPreset? }], comparisonCards?: [{ title, detail, badge?, color? }], chartData?: [{ label, value: number, color? }], checklistItems?: [{ text, status: "done"|"fail"|"pending" }], timelineEvents?: [{ date, label, highlight? }], metricLabel?, metricFrom?, metricTo?, metricUnit?, stampText?, useLightCone? (none|flashlight|vertical-shaft|radial-glow), titlePlacement? (editorial-top|lower-third-accent|integrated-left|kinetic-center|minimal-whisper)`,
+    `  - beats[] (3 to 5 timed visual beats per scene with id, startOffsetMs, durationMs, purpose: establish|escalate|reveal|action|detail|contrast|payoff|transition, shotType: wide|medium|close-up|insert|overhead|split, cameraAction: push-in|pull-out|pan-left|pan-right|reframe-up|reframe-down|punch-in|settle, visualEvent, subjectFocus, onScreenText?, captionChunk?, characterPose?: idle|walk|point|present|inspect|alert, characterExpression?: neutral|curious|happy|concerned|surprised, sfxCue?: whoosh|stamp-thud|typewriter|radar-ping|paper-flip|bass-hit|chime|ambient-swell, holdJustification?).`,
   ]
     .filter(Boolean)
     .join('\n\n');

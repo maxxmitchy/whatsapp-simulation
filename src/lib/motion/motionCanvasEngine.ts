@@ -1284,24 +1284,34 @@ function drawLayerContent(
       ctx.roundRect(12, 12, w - 24, h - 24, 4);
       ctx.stroke();
       ctx.fillStyle = cfg.inkColor;
-      ctx.font = `900 ${Math.round(h * 0.48)}px "IBM Plex Mono", monospace`;
+      const innerMaxW = Math.max(40, w - 38);
+      let stampFontSize = Math.round(h * (cfg.subtext ? 0.38 : 0.46));
+      ctx.font = `900 ${stampFontSize}px "IBM Plex Mono", monospace`;
+      const measuredW = ctx.measureText(cfg.text).width;
+      if (measuredW > innerMaxW && measuredW > 0) {
+        stampFontSize = Math.max(13, Math.floor((stampFontSize * innerMaxW) / measuredW));
+        ctx.font = `900 ${stampFontSize}px "IBM Plex Mono", monospace`;
+      }
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(cfg.text, w / 2, cfg.subtext ? h * 0.42 : h * 0.5);
+      ctx.fillText(cfg.text, w / 2, cfg.subtext ? h * 0.41 : h * 0.5, innerMaxW);
       if (cfg.subtext) {
-        ctx.font = '700 13px "IBM Plex Mono", monospace';
-        ctx.fillText(cfg.subtext, w / 2, h * 0.77);
+        ctx.font = '700 12px "IBM Plex Mono", monospace';
+        ctx.fillText(cfg.subtext, w / 2, h * 0.77, innerMaxW);
       }
       break;
     }
 
     case 'image':
     case 'svg': {
+      const cachedImg =
+        options.imageCache?.get(layer.id) ??
+        lookupMotionMediaFromCache(options.imageCache, layer.mediaConfig);
       const inlineSvgImg =
-        layer.kind === 'svg' && layer.svgConfig?.svgMarkup
+        !cachedImg && layer.kind === 'svg' && layer.svgConfig?.svgMarkup
           ? getOrLoadInlineSvgImage(layer.svgConfig.svgMarkup)
           : null;
-      const img = inlineSvgImg ?? lookupMotionMediaFromCache(options.imageCache, layer.mediaConfig);
+      const img = cachedImg ?? inlineSvgImg;
       if (img && img.complete && img.naturalWidth > 0) {
         if (layer.mediaConfig?.cutoutBorder) {
           ctx.fillStyle = '#faf8f5';

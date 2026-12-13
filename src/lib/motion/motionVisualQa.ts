@@ -9,7 +9,8 @@ export interface MotionVisualQaIssue {
     | 'WALL_OF_TEXT'
     | 'SAFE_AREA_VIOLATION'
     | 'NARROW_WIDESCREEN_LAYOUT'
-    | 'MISSING_BEAT_PROGRESSION';
+    | 'MISSING_BEAT_PROGRESSION'
+    | 'FOCAL_COLLISION';
   sceneId?: string;
   sceneIndex?: number;
   message: string;
@@ -40,120 +41,155 @@ export interface MotionProjectVisualQaReport {
 
 const DECORATIVE_KINDS = new Set<MotionLayer['kind']>(['particles', 'light-cone']);
 
-interface FrameVisualSignature {
-  camZoom: number;
-  camX: number;
-  camY: number;
-  camPosX: number;
-  camPosZ: number;
-  activeIds: string;
-  focalState: Map<
-    string,
-    {
-      x: number;
-      y: number;
-      scaleX: number;
-      opacity: number;
-      pathProgress: number;
-      revealProgress: number;
-    }
-  >;
+interface FocalLayerSnapshot {
+  x: number;
+  y: number;
+  scaleX: number;
+  opacity: number;
+  pathProgress: number;
+  revealProgress: number;
+  rotation: number;
 }
 
-function layerUsesPathProgress(layer: MotionLayer): boolean {
-  if (layer.tracks.some(t => t.property === 'pathProgress' && t.keyframes.length >= 2)) return true;
-  if (layer.kind === 'map-2d' || layer.kind === 'map-3d' || layer.kind === 'path') return true;
-  if (layer.kind === 'illustration' && (layer.illustrationConfig?.motionPath?.length ?? 0) >= 2) return true;
+interface FrameVisualSignature {
+  activeIds: string;
+  focalState: Map<string, FocalLayerSnapshot>;
+}
+
+/**
+ * Excludes bottom subtitles/captions and non-focal chrome so swapping captions on a
+ * completely frozen visual stage cannot falsely pass Visual Retention QA.
+ */
+function isSubtitleOrChromeLayer(layer: MotionLayer, projectHeight: number): boolean {
+  const lowerId = layer.id.toLowerCase();
+  const lowerName = layer.name.toLowerCase();
+  if (lowerId.includes('-sub-') || lowerId.endsWith('-sub') || lowerId.includes('caption')) return true;
+  if (lowerName.includes('subtitle') || lowerName.includes('caption') || lowerName.includes('watermark') || lowerName.includes('accuracy note')) {
+    return true;
+  }
+  if (layer.kind === 'text' && layer.y > projectHeight * 0.8 && (layer.textConfig?.fontSize ?? 24) <= 28) {
+    return true;
+  }
   return false;
 }
 
-function layerUsesRevealProgress(layer: MotionLayer): boolean {
-  if (layer.tracks.some(t => t.property === 'revealProgress' && t.keyframes.length >= 2)) return true;
+function hasDistinctTrackValues(layer: MotionLayer, property: string): boolean {
+  const track = layer.tracks.find(t => t.property === property && t.keyframes.length >= 2);
+  if (!track) return false;
+  const first = track.keyframes[0].value;
+  return track.keyframes.some(k => Math.abs(k.value - first) > 1e-4);
+}
+
+function layerHasSubstantivePathAnimation(layer: MotionLayer): boolean {
+  if (hasDistinctTrackValues(layer, 'pathProgress')) return true;
+  if (layer.kind === 'map-2d') {
+    return (layer.mapConfig?.routes?.length ?? 0) > 0;
+  }
+  if (layer.kind === 'map-3d') {
+    return (layer.mapConfig?.routes?.length ?? 0) > 0 || (layer.mapConfig?.pins?.length ?? 0) > 0;
+  }
+  if (layer.kind === 'path') {
+    return (layer.pathConfig?.points?.length ?? 0) >= 2;
+  }
+  if (layer.kind === 'illustration') {
+    return (layer.illustrationConfig?.motionPath?.length ?? 0) >= 2;
+  }
+  return false;
+}
+
+function layerHasSubstantiveRevealAnimation(layer: MotionLayer, localTimeMs: number): boolean {
+  if (hasDistinctTrackValues(layer, 'revealProgress')) return true;
+  if (layer.kind === 'counter') {
+    const from = layer.counterConfig?.from ?? 0;
+    const to = layer.counterConfig?.to ?? 0;
+    return Math.abs(to - from) > 1e-4;
+  }
+  // Native animated diagrams/charts only count synthetic reveal progression during their initial draw-in window,
+  // NOT indefinitely across a 12s stagnant hold if no explicit revealProgress track is authored.
   if (
     layer.kind === 'chart' ||
-    layer.kind === 'counter' ||
     layer.kind === 'timeline-ribbon' ||
     layer.kind === 'gauge' ||
     layer.kind === 'cutaway' ||
-    layer.kind === 'evidence-card'
+    layer.kind === 'caliper'
   ) {
-    return true;
+    return localTimeMs <= 3400;
   }
-  if (layer.kind === 'text' && layer.textConfig?.revealMode && layer.textConfig.revealMode !== 'none') {
-    return true;
-  }
+  // NOTE: evidence-card does NOT animate revealProgress; text karaoke on subtitles is excluded upstream.
   return false;
 }
 
-function captureSignature(scene: MotionScene, sceneIndex: number, timeMs: number): FrameVisualSignature {
-  const frame = evaluateSceneAtTime(scene, sceneIndex, timeMs);
+/**
+ * Strips idle secondaryMotion oscillation (float/breathe/sway) from scene layers so
+ * gently bobbing static boxes cannot trick QA into seeing real visual progression.
+ */
+function stripSecondaryMotion(scene: MotionScene): MotionScene {
+  return {
+    ...scene,
+    layers: scene.layers.map(layer =>
+      layer.secondaryMotion ? { ...layer, secondaryMotion: undefined } : layer,
+    ),
+  };
+}
+
+function captureSignature(
+  baseScene: MotionScene,
+  sceneIndex: number,
+  timeMs: number,
+  projectHeight: number,
+): FrameVisualSignature {
+  const frame = evaluateSceneAtTime(baseScene, sceneIndex, timeMs);
   const activeIds: string[] = [];
-  const focalState = new Map<
-    string,
-    {
-      x: number;
-      y: number;
-      scaleX: number;
-      opacity: number;
-      pathProgress: number;
-      revealProgress: number;
-    }
-  >();
+  const focalState = new Map<string, FocalLayerSnapshot>();
 
   for (const ev of frame.layers) {
     if (!ev.visible || ev.opacity < 0.08) continue;
     if (DECORATIVE_KINDS.has(ev.layer.kind)) continue;
+    if (ev.layer.kind === 'environment') continue;
+    if (isSubtitleOrChromeLayer(ev.layer, projectHeight)) continue;
+
     activeIds.push(ev.layer.id);
     focalState.set(ev.layer.id, {
       x: ev.x,
       y: ev.y,
       scaleX: ev.scaleX,
       opacity: ev.opacity,
-      pathProgress: layerUsesPathProgress(ev.layer) ? ev.pathProgress : 0,
-      revealProgress: layerUsesRevealProgress(ev.layer) ? ev.revealProgress : 0,
+      pathProgress: layerHasSubstantivePathAnimation(ev.layer) ? ev.pathProgress : 0,
+      revealProgress: layerHasSubstantiveRevealAnimation(ev.layer, ev.localTimeMs) ? ev.revealProgress : 0,
+      rotation: ev.rotation,
     });
   }
 
   return {
-    camZoom: frame.camera.zoom,
-    camX: frame.camera.x,
-    camY: frame.camera.y,
-    camPosX: frame.camera.posX,
-    camPosZ: frame.camera.posZ,
     activeIds: activeIds.sort().join('|'),
     focalState,
   };
 }
 
 /**
- * Determines whether two consecutive sampled frames represent a meaningful visual progression
- * (ignoring ambient particles and tiny idle float/breathe oscillation).
+ * Determines whether two sampled frames represent a genuine on-screen visual progression.
+ * Deliberately ignores:
+ * - Camera-only Ken Burns drift (zoom/pan on a frozen stage)
+ * - Decorative particles and light cones
+ * - Subtitle/caption swaps or karaoke highlights
+ * - Idle secondaryMotion oscillation (float/breathe/sway)
+ * - Unanimated static layers (e.g. static evidence cards or maps with zero routes)
  */
 function hasMeaningfulVisualChange(prev: FrameVisualSignature, next: FrameVisualSignature): boolean {
-  // 1. Structural change: a focal layer entered, exited, or switched pose/subtitle beat
+  // 1. Structural change: a real focal visual element entered, exited, or transitioned
   if (prev.activeIds !== next.activeIds) return true;
 
-  // 2. Deliberate camera cinematography shift (push-in, pan, 3D dolly)
-  if (
-    Math.abs(next.camZoom - prev.camZoom) >= 0.012 ||
-    Math.abs(next.camX - prev.camX) >= 5.5 ||
-    Math.abs(next.camY - prev.camY) >= 5.5 ||
-    Math.abs(next.camPosX - prev.camPosX) >= 0.14 ||
-    Math.abs(next.camPosZ - prev.camPosZ) >= 0.18
-  ) {
-    return true;
-  }
-
-  // 3. Meaningful animation progress on focal elements (path draw, chart/cutaway/timeline/counter sweep, staging motion)
+  // 2. Meaningful keyframed animation progress on focal elements
   for (const [id, curr] of next.focalState.entries()) {
     const before = prev.focalState.get(id);
     if (!before) return true;
     if (
-      Math.abs(curr.pathProgress - before.pathProgress) >= 0.045 ||
-      Math.abs(curr.revealProgress - before.revealProgress) >= 0.045 ||
-      Math.abs(curr.opacity - before.opacity) >= 0.22 ||
-      Math.abs(curr.scaleX - before.scaleX) >= 0.04 ||
-      Math.hypot(curr.x - before.x, curr.y - before.y) >= 10
+      Math.abs(curr.pathProgress - before.pathProgress) >= 0.08 ||
+      Math.abs(curr.revealProgress - before.revealProgress) >= 0.08 ||
+      Math.abs(curr.opacity - before.opacity) >= 0.26 ||
+      Math.abs(curr.scaleX - before.scaleX) >= 0.1 ||
+      Math.abs(curr.rotation - before.rotation) >= 12 ||
+      Math.hypot(curr.x - before.x, curr.y - before.y) >= 34
     ) {
       return true;
     }
@@ -162,10 +198,44 @@ function hasMeaningfulVisualChange(prev: FrameVisualSignature, next: FrameVisual
   return false;
 }
 
+function computeBoxIntersectionRatio(
+  a: { x: number; y: number; w: number; h: number },
+  b: { x: number; y: number; w: number; h: number },
+): number {
+  const ax1 = a.x - a.w / 2;
+  const ay1 = a.y - a.h / 2;
+  const ax2 = a.x + a.w / 2;
+  const ay2 = a.y + a.h / 2;
+  const bx1 = b.x - b.w / 2;
+  const by1 = b.y - b.h / 2;
+  const bx2 = b.x + b.w / 2;
+  const by2 = b.y + b.h / 2;
+
+  const ix = Math.max(0, Math.min(ax2, bx2) - Math.max(ax1, bx1));
+  const iy = Math.max(0, Math.min(ay2, by2) - Math.max(ay1, by1));
+  const interArea = ix * iy;
+  if (interArea <= 0) return 0;
+  const minArea = Math.min(Math.max(1, a.w * a.h), Math.max(1, b.w * b.h));
+  return interArea / minArea;
+}
+
+const COLLISION_EXEMPT_KINDS = new Set<MotionLayer['kind']>([
+  'particles',
+  'light-cone',
+  'environment',
+  'shape',
+  'path',
+  'map-2d',
+  'map-3d',
+  'object-3d',
+  'svg',
+]);
+
 /**
  * Programmatic Visual Stagnation & Production Craft QA Analyzer.
- * Samples every scene at 500ms intervals to detect static slideshow stalls (>4.5s without meaningful progression),
- * text walls, safe-area violations, consecutive layout monotony, and widescreen horizontal collapse.
+ * Samples every scene at 500ms intervals to detect static slideshow stalls (>4.5s without genuine
+ * focal visual progression), focal bounding-box collisions, text walls, safe-area violations,
+ * consecutive layout monotony, and widescreen horizontal collapse.
  */
 export function analyzeMotionProjectVisualQa(
   project: MotionProject,
@@ -183,14 +253,15 @@ export function analyzeMotionProjectVisualQa(
 
   project.scenes.forEach((scene, sceneIndex) => {
     const dur = Math.max(500, scene.durationMs);
+    const baseScene = stripSecondaryMotion(scene);
     let lastMeaningfulChangeMs = 0;
     let maxStaticGapMs = 0;
     let visualBeatCount = 1; // opening beat at t=0
-    let prevSig = captureSignature(scene, sceneIndex, 0);
+    let prevSig = captureSignature(baseScene, sceneIndex, 0, project.height);
 
     for (let t = sampleStepMs; t <= dur; t += sampleStepMs) {
       const sampleT = Math.min(dur, t);
-      const sig = captureSignature(scene, sceneIndex, sampleT);
+      const sig = captureSignature(baseScene, sceneIndex, sampleT, project.height);
       if (hasMeaningfulVisualChange(prevSig, sig)) {
         const gap = sampleT - lastMeaningfulChangeMs;
         if (gap > maxStaticGapMs) maxStaticGapMs = gap;
@@ -245,7 +316,42 @@ export function analyzeMotionProjectVisualQa(
       });
     }
 
-    // 3. Wall-of-text & safe-area checks
+    // 3. Focal overlap / collision check at key timestamps (25%, 55%, 82%)
+    const reportedPairs = new Set<string>();
+    for (const frac of [0.25, 0.55, 0.82]) {
+      const evalFrame = evaluateSceneAtTime(baseScene, sceneIndex, Math.round(dur * frac));
+      const collidable = evalFrame.layers.filter(ev => {
+        if (!ev.visible || ev.opacity < 0.25) return false;
+        if (COLLISION_EXEMPT_KINDS.has(ev.layer.kind)) return false;
+        if (ev.layer.width >= project.width * 0.88 && ev.layer.height >= project.height * 0.72) return false;
+        return true;
+      });
+      for (let i = 0; i < collidable.length; i += 1) {
+        for (let j = i + 1; j < collidable.length; j += 1) {
+          const a = collidable[i];
+          const b = collidable[j];
+          // Allow deliberate stamp over a card ONLY if neither is a title/subtitle; flag all severe focal collisions
+          const pairKey = [a.layer.id, b.layer.id].sort().join('::');
+          if (reportedPairs.has(pairKey)) continue;
+          const ratio = computeBoxIntersectionRatio(
+            { x: a.x, y: a.y, w: a.layer.width * Math.abs(a.scaleX), h: a.layer.height * Math.abs(a.scaleY) },
+            { x: b.x, y: b.y, w: b.layer.width * Math.abs(b.scaleX), h: b.layer.height * Math.abs(b.scaleY) },
+          );
+          if (ratio >= 0.34) {
+            reportedPairs.add(pairKey);
+            issues.push({
+              severity: 'warning',
+              code: 'FOCAL_COLLISION',
+              sceneId: scene.id,
+              sceneIndex,
+              message: `Layers "${a.layer.name}" and "${b.layer.name}" overlap by ${Math.round(ratio * 100)}% in "${scene.name}".`,
+            });
+          }
+        }
+      }
+    }
+
+    // 4. Wall-of-text & safe-area checks
     for (const layer of scene.layers) {
       if (layer.kind === 'text' && layer.textConfig) {
         const contentLen = layer.textConfig.content.trim().length;
@@ -272,14 +378,13 @@ export function analyzeMotionProjectVisualQa(
       }
     }
 
-    // 4. Widescreen horizontal utilization check (16:9 shouldn't look like a centered 9:16 strip)
+    // 5. Widescreen horizontal utilization check (16:9 shouldn't look like a centered 9:16 strip)
     if (isWide) {
       const focalLayers = scene.layers.filter(
         l =>
           !DECORATIVE_KINDS.has(l.kind) &&
           l.kind !== 'environment' &&
-          !l.name.toLowerCase().includes('subtitle') &&
-          !l.name.toLowerCase().includes('note'),
+          !isSubtitleOrChromeLayer(l, project.height),
       );
       if (focalLayers.length >= 2) {
         const minLeft = Math.min(...focalLayers.map(l => l.x - l.width / 2));
@@ -297,7 +402,7 @@ export function analyzeMotionProjectVisualQa(
       }
     }
 
-    // 5. Consecutive compositional monotony check
+    // 6. Consecutive compositional monotony check
     const layoutSig = dominantKinds.slice().sort().join('+') || 'text-only';
     if (sceneIndex > 0 && layoutSig === 'text-only' && prevLayoutSignature === 'text-only') {
       issues.push({

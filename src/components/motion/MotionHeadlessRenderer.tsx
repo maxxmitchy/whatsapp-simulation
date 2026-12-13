@@ -22,7 +22,7 @@ declare global {
       project: MotionProject,
       mediaUrlMap: Record<string, string>,
     ) => Promise<MotionRenderLoadResult>;
-    __MOTION_RENDER_FRAME__?: (timeMs: number) => Promise<string>;
+    __MOTION_RENDER_FRAME__?: (timeMs: number, format?: 'jpeg' | 'png') => Promise<string>;
     __MOTION_RENDER_DISPOSE__?: () => void;
   }
 }
@@ -271,13 +271,13 @@ export function mountMotionHeadlessRenderer(container: HTMLElement): void {
     return {
       width,
       height,
-      webglAvailable: !needsThree || Boolean(threeRenderer),
+      webglAvailable: !needsThree || Boolean(threeRenderer?.isAvailable()),
       imagesLoaded,
       videosLoaded,
     };
   };
 
-  window.__MOTION_RENDER_FRAME__ = async (timeMs: number) => {
+  window.__MOTION_RENDER_FRAME__ = async (timeMs: number, format: 'jpeg' | 'png' = 'png') => {
     if (!activeProject) throw new Error('Motion project not loaded in headless renderer.');
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('2D canvas context unavailable in headless renderer.');
@@ -310,9 +310,11 @@ export function mountMotionHeadlessRenderer(container: HTMLElement): void {
       showSelectionOverlay: false,
     });
 
-    const dataUrl = canvas.toDataURL('image/png');
+    const dataUrl = format === 'jpeg'
+      ? canvas.toDataURL('image/jpeg', 0.95)
+      : canvas.toDataURL('image/png');
     const commaIdx = dataUrl.indexOf(',');
-    if (commaIdx < 0) throw new Error('Canvas frame export returned malformed PNG data.');
+    if (commaIdx < 0) throw new Error(`Canvas frame export returned malformed ${format.toUpperCase()} data.`);
     return dataUrl.slice(commaIdx + 1);
   };
 
