@@ -77,7 +77,8 @@ function hasDistinctTrackValues(layer: MotionLayer, property: string): boolean {
   const track = layer.tracks.find(t => t.property === property && t.keyframes.length >= 2);
   if (!track) return false;
   const first = track.keyframes[0].value;
-  return track.keyframes.some(k => Math.abs(k.value - first) > 1e-4);
+  if (typeof first !== 'number') return false;
+  return track.keyframes.some(k => typeof k.value === 'number' && Math.abs(k.value - first) > 1e-4);
 }
 
 function layerHasSubstantivePathAnimation(layer: MotionLayer): boolean {
