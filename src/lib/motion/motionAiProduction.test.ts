@@ -1027,7 +1027,7 @@ test('Adversarial QA rejects genuinely stagnant 12s footage despite camera drift
       blendMode: 'screen',
       mask: 'none',
       tracks: [],
-      lightConeConfig: { color: '#38bdf8', alpha: 0.25, spreadDeg: 40, animated: true },
+      lightConeConfig: { variant: 'radial-glow', color: '#38bdf8', intensity: 0.25, spreadDeg: 40 },
     },
   ]);
   const r2 = analyzeMotionProjectVisualQa(particlesAndCone);
@@ -1116,7 +1116,7 @@ test('Adversarial QA rejects genuinely stagnant 12s footage despite camera drift
       blendMode: 'source-over',
       mask: 'none',
       tracks: [],
-      secondaryMotion: { kind: 'float', amplitude: 12, frequencyHz: 0.8 },
+      secondaryMotion: { type: 'float', amplitude: 12, speed: 0.8 },
     },
   ]);
   const r4 = analyzeMotionProjectVisualQa(floatOscillation);
@@ -1187,7 +1187,7 @@ test('Adversarial QA rejects genuinely stagnant 12s footage despite camera drift
       blendMode: 'source-over',
       mask: 'none',
       tracks: [],
-      evidenceCardConfig: { title: 'Exhibit A', subtitle: 'Unchanging document', tag: 'FILE 01', pinColor: '#ef4444' },
+      evidenceConfig: { title: 'Exhibit A', subtitle: 'Unchanging document', dateStamp: 'FILE 01', pinColor: '#ef4444' },
     },
   ]);
   const r5 = analyzeMotionProjectVisualQa(staticCardsAndMap);
@@ -1228,14 +1228,9 @@ test('Adversarial QA rejects genuinely stagnant 12s footage despite camera drift
       tracks: [
         {
           id: 'ct-val',
-          property: 'counterValue',
-          keyframes: [
-            { id: 'c1', timeMs: 0, value: 0, easing: 'linear' },
-            { id: 'c2', timeMs: 11_000, value: 99, easing: 'linear' },
-          ],
         },
       ],
-      counterConfig: { from: 0, to: 99, suffix: '%', label: 'OVERLAP', decimals: 0 },
+      counterConfig: { from: 0, to: 99, suffix: '%', fontSize: 42, decimals: 0 },
     },
   ]);
   const r6 = analyzeMotionProjectVisualQa(collidingProject);
