@@ -224,13 +224,32 @@ const COLLISION_EXEMPT_KINDS = new Set<MotionLayer['kind']>([
   'particles',
   'light-cone',
   'environment',
-  'shape',
-  'path',
-  'map-2d',
-  'map-3d',
-  'object-3d',
-  'svg',
 ]);
+
+function isFullFrameBackdrop(layer: MotionLayer, project: MotionProject): boolean {
+  const normalizedName = layer.name.toLowerCase();
+  const explicitlyBackdrop = /background|backdrop|canvas fill|stage base/.test(normalizedName);
+  const coversFrame =
+    layer.width * Math.abs(layer.scaleX) >= project.width * 0.88 &&
+    layer.height * Math.abs(layer.scaleY) >= project.height * 0.72;
+  return explicitlyBackdrop || (coversFrame && (layer.kind === 'shape' || layer.kind === 'svg'));
+}
+
+function rotatedBounds(layer: MotionLayer, evaluated: {
+  x: number; y: number; scaleX: number; scaleY: number; rotation: number;
+}): { x: number; y: number; w: number; h: number } {
+  const width = Math.max(1, layer.width * Math.abs(evaluated.scaleX));
+  const height = Math.max(1, layer.height * Math.abs(evaluated.scaleY));
+  const radians = (evaluated.rotation * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(radians));
+  const sin = Math.abs(Math.sin(radians));
+  return {
+    x: evaluated.x,
+    y: evaluated.y,
+    w: width * cos + height * sin,
+    h: width * sin + height * cos,
+  };
+}
 
 /**
  * Programmatic Visual Stagnation & Production Craft QA Analyzer.
@@ -317,35 +336,38 @@ export function analyzeMotionProjectVisualQa(
       });
     }
 
-    // 3. Focal overlap / collision check at key timestamps (25%, 55%, 82%)
+    // 3. Focal overlap / collision check. Sample scene boundaries and every 10% so
+    // short-lived intersections between the old three checkpoints are not invisible.
     const reportedPairs = new Set<string>();
-    for (const frac of [0.25, 0.55, 0.82]) {
+    const sampleFractions = Array.from({ length: 11 }, (_, index) => index / 10);
+    for (const frac of sampleFractions) {
       const evalFrame = evaluateSceneAtTime(baseScene, sceneIndex, Math.round(dur * frac));
       const collidable = evalFrame.layers.filter(ev => {
         if (!ev.visible || ev.opacity < 0.25) return false;
         if (COLLISION_EXEMPT_KINDS.has(ev.layer.kind)) return false;
-        if (ev.layer.width >= project.width * 0.88 && ev.layer.height >= project.height * 0.72) return false;
+        if (isFullFrameBackdrop(ev.layer, project)) return false;
         return true;
       });
       for (let i = 0; i < collidable.length; i += 1) {
         for (let j = i + 1; j < collidable.length; j += 1) {
           const a = collidable[i];
           const b = collidable[j];
-          // Allow deliberate stamp over a card ONLY if neither is a title/subtitle; flag all severe focal collisions
           const pairKey = [a.layer.id, b.layer.id].sort().join('::');
           if (reportedPairs.has(pairKey)) continue;
-          const ratio = computeBoxIntersectionRatio(
-            { x: a.x, y: a.y, w: a.layer.width * Math.abs(a.scaleX), h: a.layer.height * Math.abs(a.scaleY) },
-            { x: b.x, y: b.y, w: b.layer.width * Math.abs(b.scaleX), h: b.layer.height * Math.abs(b.scaleY) },
-          );
-          if (ratio >= 0.34) {
+          const aBounds = rotatedBounds(a.layer, a);
+          const bBounds = rotatedBounds(b.layer, b);
+          const ratio = computeBoxIntersectionRatio(aBounds, bBounds);
+          // Fully contained layers are commonly intentional (text on cards, icons on badges).
+          const aContainsB = ratio >= 0.98 && aBounds.w * aBounds.h > bBounds.w * bBounds.h;
+          const bContainsA = ratio >= 0.98 && bBounds.w * bBounds.h > aBounds.w * aBounds.h;
+          if (ratio >= 0.34 && !aContainsB && !bContainsA) {
             reportedPairs.add(pairKey);
             issues.push({
               severity: 'warning',
               code: 'FOCAL_COLLISION',
               sceneId: scene.id,
               sceneIndex,
-              message: `Layers "${a.layer.name}" and "${b.layer.name}" overlap by ${Math.round(ratio * 100)}% in "${scene.name}".`,
+              message: `Layers "${a.layer.name}" and "${b.layer.name}" overlap by ${Math.round(ratio * 100)}% in "${scene.name}" (sampled at ${Math.round(frac * 100)}%).`,
             });
           }
         }
