@@ -139,3 +139,23 @@ Evaluate and integrate **Mediabunny** as the timestamp-aware browser muxing/enco
 The short-caption failure was a real compiler defect: the caption splitter selected narration whenever a caption was shorter than 36 characters. Fixed on main in commit `4034634952029204831fcd866ccd431ac4b8e71c` by prioritizing any non-empty caption.
 
 The remaining normalizer test provides four scenes while `MotionAiStoryboardSchema` requires at least five. Do not weaken the production 5-scene minimum merely to silence the test. Resolve by confirming whether the fixture should contain a fifth scene or whether the normalizer is expected to construct a valid fifth scene; preserve the explicit scene-count contract.
+
+### Verified Mediabunny API details (follow-up)
+
+The current official documentation confirms the implementation contract:
+- `Output` + `WebMOutputFormat` creates the container.
+- `CanvasSource` accepts timestamp and duration in seconds through `add(timestamp, duration)`; capture is performed when `add` is called.
+- `Output.addVideoTrack(source, { frameRate: fps })` declares the intended frame cadence.
+- Every `CanvasSource.add` returns a promise; awaiting it propagates encoder/output backpressure and prevents an unbounded queue.
+- `Output.finalize()` must complete before the final target is read.
+- `Output.cancel()` releases encoder/writer resources on cancellation.
+- `BufferTarget` holds the complete encoded file in memory. A future streaming target can reduce memory, but direct browser file streaming requires a compatible writable destination; do not assume File System Access API support on every browser.
+
+Implementation must use sequential awaited `add` calls with timestamps `frameIndex / fps` and duration `1 / fps`. The rendered canvas must be fully updated before calling `add`; no real-time timer or MediaRecorder clock is involved. Capability checks must test the actual codec configuration before rendering. Use WebM + VP9 only when supported, then VP8 as a supported fallback; never fall back silently to MediaRecorder and describe it as deterministic.
+
+Official API references:
+- https://mediabunny.dev/guide/writing-media-files
+- https://mediabunny.dev/guide/media-sources
+- https://developer.mozilla.org/en-US/docs/Web/API/WebCodecs_API/Using_the_WebCodecs_API
+
+The current CI run after correcting the five-scene fixture is run `49179917684`; it was still in progress at the time of this note.
