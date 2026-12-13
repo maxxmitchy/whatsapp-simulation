@@ -3483,6 +3483,12 @@ test('restores a guest advert asset and export layout when reopening a browser p
   expect(savedProject?.exportSettings?.advertAsset?.storage?.type).toBe('local');
   expect(savedProject?.exportSettings?.advertAsset?.storage?.assetId).toBeTruthy();
   expect(JSON.stringify(savedProject)).not.toContain('blob:');
+  const roundTrip = await import('../src/lib/browserProject').then(({ BrowserProjectSchema }) => BrowserProjectSchema.safeParse(savedProject));
+  expect(roundTrip.success, roundTrip.success ? '' : roundTrip.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ')).toBe(true);
+  if (roundTrip.success) {
+    expect(roundTrip.data.exportSettings.composition.layoutMode).toBe('side-ad');
+    expect(roundTrip.data.exportSettings.advertAsset?.storage.type).toBe('local');
+  }
 
   await page.reload();
   await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Export', exact: true }).click();
