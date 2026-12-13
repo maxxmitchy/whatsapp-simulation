@@ -69,6 +69,18 @@ export const DEFAULT_EXPORT_COMPOSITION: ExportCompositionSettings = {
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
+/** Keep the advert composition appropriate to the selected canvas orientation.
+ * An explicitly chosen side-ad layout becomes a bottom banner on portrait and
+ * square social canvases; landscape layouts remain side-by-side.
+ */
+export function getResponsiveExportLayoutMode(
+  layoutMode: ExportLayoutMode,
+  ratio: CanvasRatio,
+): ExportLayoutMode {
+  const isPortraitOrSquare = ratio !== '16:9';
+  return layoutMode === 'side-ad' && isPortraitOrSquare ? 'bottom-ad' : layoutMode;
+}
+
 export function getPresetExportRegions(
   layoutMode: Exclude<ExportLayoutMode, 'single-frame' | 'custom'>,
   ratio: CanvasRatio,
