@@ -803,7 +803,6 @@ function pickCollisionFreeSlot(
     'environment',
     'particles',
     'light-cone',
-    'background-grid',
     'map-2d',
   ]);
   const activeObstacles = layers.filter(l => {
