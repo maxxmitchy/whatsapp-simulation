@@ -978,11 +978,14 @@ function pushBeatOnScreenCallouts(
 
   const candidates: Array<{ x: number; y: number }> = isVertical
     ? [
-        { x: Math.round(W * 0.5), y: Math.round(H * 0.795) },
+        // Keep portrait beat telemetry in the open middle band. Lower-third proof/payoff
+        // cards intentionally occupy the bottom 25%, so bottom-edge HUD slots collide.
+        { x: Math.round(W * 0.5), y: Math.round(H * 0.565) },
+        { x: Math.round(W * 0.18), y: Math.round(H * 0.565) },
+        { x: Math.round(W * 0.82), y: Math.round(H * 0.565) },
         { x: Math.round(W * 0.5), y: Math.round(H * 0.205) },
-        { x: Math.round(W * 0.29), y: Math.round(H * 0.715) },
-        { x: Math.round(W * 0.5), y: Math.round(H * 0.082) },
         { x: Math.round(W * 0.5), y: Math.round(H * 0.245) },
+        { x: Math.round(W * 0.5), y: Math.round(H * 0.082) },
       ]
     : hasStampTopRight || titlePlacement === 'kinetic-center'
       ? [
