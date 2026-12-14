@@ -3463,6 +3463,9 @@ test('restores a guest advert asset and export layout when reopening a browser p
   await page.goto('/');
   await page.getByRole('button', { name: /Open Google Search Studio/ }).click();
   await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Export', exact: true }).click();
+  // Side-by-side advert layouts are only available on landscape canvases.
+  // Portrait 9:20 intentionally presents this preset as a bottom advert.
+  await page.getByLabel('Export canvas ratio').selectOption('16:9');
   await page.getByLabel('Composition layout').selectOption('side-ad');
   await page.getByLabel('Advert image or video').setInputFiles({
     name: 'browser-campaign.png',
@@ -3477,7 +3480,7 @@ test('restores a guest advert asset and export layout when reopening a browser p
     const projects = JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') ?? '[]') as Array<Record<string, any>>;
     return projects[0];
   });
-  expect(savedProject?.exportSettings?.ratio).toBe('9:20');
+  expect(savedProject?.exportSettings?.ratio).toBe('16:9');
   expect(savedProject?.exportSettings?.composition?.layoutMode).toBe('side-ad');
   expect(savedProject?.exportSettings?.composition?.advertHeadline).toBe('Browser project advert');
   expect(savedProject?.exportSettings?.advertAsset?.storage?.type).toBe('local');
