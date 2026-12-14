@@ -31,7 +31,7 @@ test('motion 3D registry covers the complete typed primitive inventory', () => {
 });
 
 test('registry exposes only known assets and keeps planned taxonomy separate from inventory', () => {
-  assert.equal(getMotionAssetById('medical-capsule')?.category, 'science');
+  assert.equal(getMotionAssetById('medical-capsule')?.category, 'medicine');
   assert.equal(getMotionAssetById('not-yet-implemented-animal'), undefined);
   assert.ok(MOTION_ASSET_TAXONOMY.includes('animals'));
   assert.equal(MOTION_ASSET_REGISTRY.some(asset => asset.category === 'animals'), false);
