@@ -710,7 +710,8 @@ test('recompileStoryboardForAspectRatio builds independent native 16:9 and 9:16 
   assert.ok(wideScene0.camera.tracks.length > 0 && vertScene0.camera.tracks.length > 0, 'Both formats must carry beat camera tracks');
 
   assert.equal(analyzeMotionProjectVisualQa(wideProj).passed, true, '16:9 production must pass visual QA');
-  assert.equal(analyzeMotionProjectVisualQa(vertProj).passed, true, '9:16 production must pass visual QA');
+  const vertQa = analyzeMotionProjectVisualQa(vertProj);
+  assert.equal(vertQa.passed, true, `9:16 production must pass visual QA: ${vertQa.summary}; ${vertQa.issues.map(issue => `${issue.code}: ${issue.message}`).join(' | ')}`);
 });
 
 test('New native primitives (environment, timeline-ribbon, regional maps, new 3D models) validate and trigger Chromium detection', () => {
