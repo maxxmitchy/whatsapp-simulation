@@ -226,29 +226,33 @@ const COLLISION_EXEMPT_KINDS = new Set<MotionLayer['kind']>([
   'environment',
 ]);
 
-function isFullFrameBackdrop(layer: MotionLayer, project: MotionProject): boolean {
+function isFullFrameBackdrop(
+  layer: MotionLayer,
+  evaluated: { width: number; height: number; scaleX: number; scaleY: number },
+  project: MotionProject,
+): boolean {
   const normalizedName = layer.name.toLowerCase();
   const explicitlyBackdrop = /background|backdrop|canvas fill|stage base/.test(normalizedName);
   const coversFrame =
-    layer.width * Math.abs(layer.scaleX) >= project.width * 0.88 &&
-    layer.height * Math.abs(layer.scaleY) >= project.height * 0.72;
+    evaluated.width * Math.abs(evaluated.scaleX) >= project.width * 0.88 &&
+    evaluated.height * Math.abs(evaluated.scaleY) >= project.height * 0.72;
   return explicitlyBackdrop || (coversFrame && (layer.kind === 'shape' || layer.kind === 'svg'));
 }
 
 function rotatedBounds(layer: MotionLayer, evaluated: {
-  x: number; y: number; scaleX: number; scaleY: number; rotation: number;
+  x: number; y: number; width: number; height: number;
+  scaleX: number; scaleY: number; rotation: number;
 }): { x: number; y: number; w: number; h: number } {
-  const width = Math.max(1, layer.width * Math.abs(evaluated.scaleX));
-  const height = Math.max(1, layer.height * Math.abs(evaluated.scaleY));
+  const width = Math.max(1, evaluated.width * Math.abs(evaluated.scaleX));
+  const height = Math.max(1, evaluated.height * Math.abs(evaluated.scaleY));
   const radians = (evaluated.rotation * Math.PI) / 180;
   const cos = Math.cos(radians);
   const sin = Math.sin(radians);
 
-  // Canvas rendering translates to (x, y), rotates/scales, then offsets by
-  // anchorX/anchorY. The transformed box centre is therefore not generally
-  // located at (x, y); account for that offset before constructing its AABB.
-  const localCenterX = (0.5 - layer.anchorX) * width;
-  const localCenterY = (0.5 - layer.anchorY) * height;
+  // Match the canvas transform: translate, rotate, scale, then offset by anchor.
+  // Keep the signed scale for the centre offset so flipped layers stay aligned.
+  const localCenterX = (0.5 - layer.anchorX) * evaluated.width * evaluated.scaleX;
+  const localCenterY = (0.5 - layer.anchorY) * evaluated.height * evaluated.scaleY;
   const centerX = evaluated.x + localCenterX * cos - localCenterY * sin;
   const centerY = evaluated.y + localCenterX * sin + localCenterY * cos;
   const absCos = Math.abs(cos);
@@ -360,7 +364,7 @@ export function analyzeMotionProjectVisualQa(
         // through the layer's anchored rectangular transform; their layer box is
         // not a valid collision proxy.
         if (ev.layer.kind === 'path') return false;
-        if (isFullFrameBackdrop(ev.layer, project)) return false;
+        if (isFullFrameBackdrop(ev.layer, ev, project)) return false;
         return true;
       });
       for (let i = 0; i < collidable.length; i += 1) {
