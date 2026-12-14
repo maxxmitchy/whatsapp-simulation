@@ -351,8 +351,7 @@ export function analyzeMotionProjectVisualQa(
       });
     }
 
-    // 3. Focal overlap / collision check. Sample scene boundaries and every 10% so
-    // short-lived intersections between the old three checkpoints are not invisible.
+    // 3. Focal overlap / collision check. Use dense timeline samples plus authored keyframes.
     const reportedPairs = new Set<string>();
     // A 10% scene sampling interval misses short collisions in fast transitions.
     // Sample at 100ms intervals and at authored geometry/visibility keyframes so
