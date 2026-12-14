@@ -10,12 +10,17 @@ export type MotionAssetCategory =
   | 'architecture'
   | 'nature'
   | 'science'
+  | 'medicine'
+  | 'technology'
   | 'everyday-objects'
   | 'historical'
   | 'products'
   | 'geography'
   | 'civic'
   | 'editorial'
+  | 'business-finance'
+  | 'weather'
+  | 'communications'
   | 'abstract';
 
 export type MotionAssetRenderStrategy = 'canvas-procedural' | 'three-dedicated' | 'three-generic';
@@ -33,8 +38,8 @@ export interface MotionAssetDescriptor {
 }
 
 /**
- * Current renderable inventory only. Planned categories live in MOTION_ASSET_TAXONOMY;
- * they are deliberately not presented as assets until a renderer exists.
+ * This is the canonical semantic taxonomy, not an inventory declaration.
+ * A category can exist here before a production-ready asset exists for it.
  */
 export const MOTION_ASSET_TAXONOMY: readonly MotionAssetCategory[] = [
   'people',
@@ -44,46 +49,93 @@ export const MOTION_ASSET_TAXONOMY: readonly MotionAssetCategory[] = [
   'architecture',
   'nature',
   'science',
+  'medicine',
+  'technology',
   'everyday-objects',
   'historical',
   'products',
   'geography',
   'civic',
   'editorial',
+  'business-finance',
+  'weather',
+  'communications',
   'abstract',
 ];
 
-const ILLUSTRATION_CATEGORY_MAP: Record<string, MotionAssetCategory> = {
-  documentary: 'editorial',
-  geography: 'geography',
-  scrapbook: 'editorial',
-  science: 'science',
-  civic: 'civic',
+const ILLUSTRATION_CATEGORY_MAP: Record<MotionIllustrationPreset, MotionAssetCategory> = {
+  'jet-727': 'vehicles',
+  'control-tower': 'architecture',
+  briefcase: 'business-finance',
+  'cash-stack': 'business-finance',
+  parachute: 'vehicles',
+  'storm-cloud': 'weather',
+  'wafer-chip': 'technology',
+  'cargo-ship': 'vehicles',
+  'radar-beacon': 'communications',
+  pushpin: 'editorial',
+  'masking-tape': 'editorial',
+  'newspaper-clip': 'editorial',
+  'document-dossier': 'historical',
+  'medical-capsule': 'medicine',
+  microscope: 'science',
+  'parliament-dome': 'civic',
+  'radio-tower': 'communications',
+  'archive-photo': 'historical',
+  'vessel-silhouette': 'vehicles',
+  'satellite-orbit': 'science',
+  'gavel-scales': 'civic',
+  'neural-network': 'technology',
 };
 
 const ILLUSTRATION_TAGS: Record<MotionIllustrationPreset, readonly string[]> = {
   'jet-727': ['aircraft', 'aviation', 'transport'],
   'control-tower': ['airport', 'aviation', 'building'],
-  briefcase: ['business', 'personal-object'],
-  'cash-stack': ['money', 'finance'],
+  briefcase: ['business', 'personal-object', 'work'],
+  'cash-stack': ['money', 'finance', 'currency'],
   parachute: ['aviation', 'rescue', 'equipment'],
-  'storm-cloud': ['weather', 'atmosphere'],
+  'storm-cloud': ['weather', 'atmosphere', 'storm'],
   'wafer-chip': ['semiconductor', 'technology', 'hardware'],
   'cargo-ship': ['shipping', 'logistics', 'transport'],
   'radar-beacon': ['signal', 'navigation', 'technology'],
-  pushpin: ['editorial', 'annotation'],
-  'masking-tape': ['editorial', 'scrapbook'],
+  pushpin: ['editorial', 'annotation', 'evidence'],
+  'masking-tape': ['editorial', 'scrapbook', 'paper'],
   'newspaper-clip': ['news', 'editorial', 'print'],
   'document-dossier': ['archive', 'investigation', 'document'],
   'medical-capsule': ['medicine', 'health', 'pharmaceutical'],
   microscope: ['laboratory', 'science', 'research'],
   'parliament-dome': ['government', 'civic', 'architecture'],
   'radio-tower': ['broadcast', 'communications', 'infrastructure'],
-  'archive-photo': ['archive', 'editorial', 'landscape'],
+  'archive-photo': ['archive', 'editorial', 'photograph'],
   'vessel-silhouette': ['maritime', 'transport', 'security'],
   'satellite-orbit': ['space', 'satellite', 'science'],
   'gavel-scales': ['law', 'justice', 'civic'],
   'neural-network': ['ai', 'computing', 'science'],
+};
+
+const ILLUSTRATION_GENRES: Record<MotionIllustrationPreset, readonly string[]> = {
+  'jet-727': ['documentary', 'history', 'travel'],
+  'control-tower': ['documentary', 'travel', 'engineering'],
+  briefcase: ['business', 'commercial', 'documentary'],
+  'cash-stack': ['business', 'finance', 'documentary'],
+  parachute: ['documentary', 'history', 'adventure'],
+  'storm-cloud': ['nature', 'weather', 'documentary'],
+  'wafer-chip': ['technology', 'science', 'business'],
+  'cargo-ship': ['documentary', 'business', 'logistics'],
+  'radar-beacon': ['documentary', 'technology', 'news'],
+  pushpin: ['editorial', 'documentary', 'tutorial'],
+  'masking-tape': ['editorial', 'history', 'tutorial'],
+  'newspaper-clip': ['news', 'editorial', 'history'],
+  'document-dossier': ['history', 'mystery', 'documentary'],
+  'medical-capsule': ['medical', 'science', 'education'],
+  microscope: ['science', 'medical', 'education'],
+  'parliament-dome': ['civic', 'history', 'news'],
+  'radio-tower': ['technology', 'documentary', 'news'],
+  'archive-photo': ['history', 'documentary', 'editorial'],
+  'vessel-silhouette': ['documentary', 'maritime', 'security'],
+  'satellite-orbit': ['science', 'technology', 'documentary'],
+  'gavel-scales': ['law', 'civic', 'education'],
+  'neural-network': ['technology', 'science', 'education'],
 };
 
 const THREE_PRIMITIVE_METADATA: Array<{
@@ -92,21 +144,22 @@ const THREE_PRIMITIVE_METADATA: Array<{
   category: MotionAssetCategory;
   strategy: MotionAssetRenderStrategy;
   tags: readonly string[];
+  genres: readonly string[];
 }> = [
-  { id: 'terrain-map', name: 'Terrain Map', category: 'geography', strategy: 'three-generic', tags: ['terrain', 'geography', 'landscape'] },
-  { id: 'globe', name: 'Globe', category: 'geography', strategy: 'three-generic', tags: ['earth', 'planet', 'geography'] },
-  { id: 'silicon-wafer', name: 'Silicon Wafer', category: 'science', strategy: 'three-dedicated', tags: ['semiconductor', 'technology', 'hardware'] },
-  { id: 'prism', name: 'Geometric Prism', category: 'abstract', strategy: 'three-generic', tags: ['geometry', 'light', 'abstract'] },
-  { id: 'orbital-node', name: 'Orbital Node', category: 'abstract', strategy: 'three-generic', tags: ['network', 'data', 'abstract'] },
-  { id: 'product-phone', name: 'Product Phone', category: 'products', strategy: 'three-dedicated', tags: ['device', 'technology', 'product'] },
-  { id: 'product-box', name: 'Product Box', category: 'products', strategy: 'three-dedicated', tags: ['packaging', 'product', 'commerce'] },
-  { id: 'data-towers', name: 'Data Towers', category: 'abstract', strategy: 'three-dedicated', tags: ['data', 'analytics', 'technology'] },
-  { id: 'cube-cluster', name: 'Cube Cluster', category: 'abstract', strategy: 'three-dedicated', tags: ['geometry', 'modular', 'abstract'] },
-  { id: 'camera-lens', name: 'Camera Lens', category: 'products', strategy: 'three-dedicated', tags: ['camera', 'optics', 'product'] },
-  { id: 'medical-molecule', name: 'Medical Molecule', category: 'science', strategy: 'three-dedicated', tags: ['molecule', 'medicine', 'biology'] },
-  { id: 'orbital-satellite', name: 'Orbital Satellite', category: 'science', strategy: 'three-dedicated', tags: ['space', 'satellite', 'engineering'] },
-  { id: 'architectural-monument', name: 'Architectural Monument', category: 'architecture', strategy: 'three-dedicated', tags: ['architecture', 'landmark', 'building'] },
-  { id: 'industrial-turbine', name: 'Industrial Turbine', category: 'science', strategy: 'three-dedicated', tags: ['engineering', 'machinery', 'industry'] },
+  { id: 'terrain-map', name: 'Terrain Map', category: 'geography', strategy: 'three-generic', tags: ['terrain', 'geography', 'landscape'], genres: ['geography', 'travel', 'documentary'] },
+  { id: 'globe', name: 'Globe', category: 'geography', strategy: 'three-generic', tags: ['earth', 'planet', 'geography'], genres: ['geography', 'science', 'documentary'] },
+  { id: 'silicon-wafer', name: 'Silicon Wafer', category: 'technology', strategy: 'three-dedicated', tags: ['semiconductor', 'technology', 'hardware'], genres: ['technology', 'science', 'business'] },
+  { id: 'prism', name: 'Geometric Prism', category: 'abstract', strategy: 'three-generic', tags: ['geometry', 'light', 'abstract'], genres: ['science', 'education', 'abstract'] },
+  { id: 'orbital-node', name: 'Orbital Node', category: 'abstract', strategy: 'three-generic', tags: ['network', 'data', 'abstract'], genres: ['technology', 'business', 'abstract'] },
+  { id: 'product-phone', name: 'Product Phone', category: 'products', strategy: 'three-dedicated', tags: ['device', 'technology', 'product'], genres: ['commercial', 'technology', 'tutorial'] },
+  { id: 'product-box', name: 'Product Box', category: 'products', strategy: 'three-dedicated', tags: ['packaging', 'product', 'commerce'], genres: ['commercial', 'business', 'tutorial'] },
+  { id: 'data-towers', name: 'Data Towers', category: 'abstract', strategy: 'three-dedicated', tags: ['data', 'analytics', 'technology'], genres: ['business', 'technology', 'education'] },
+  { id: 'cube-cluster', name: 'Cube Cluster', category: 'abstract', strategy: 'three-dedicated', tags: ['geometry', 'modular', 'abstract'], genres: ['abstract', 'science', 'education'] },
+  { id: 'camera-lens', name: 'Camera Lens', category: 'products', strategy: 'three-dedicated', tags: ['camera', 'optics', 'product'], genres: ['commercial', 'technology', 'tutorial'] },
+  { id: 'medical-molecule', name: 'Medical Molecule', category: 'medicine', strategy: 'three-dedicated', tags: ['molecule', 'medicine', 'biology'], genres: ['medical', 'science', 'education'] },
+  { id: 'orbital-satellite', name: 'Orbital Satellite', category: 'science', strategy: 'three-dedicated', tags: ['space', 'satellite', 'engineering'], genres: ['science', 'technology', 'documentary'] },
+  { id: 'architectural-monument', name: 'Architectural Monument', category: 'architecture', strategy: 'three-dedicated', tags: ['architecture', 'landmark', 'building'], genres: ['history', 'travel', 'documentary'] },
+  { id: 'industrial-turbine', name: 'Industrial Turbine', category: 'science', strategy: 'three-dedicated', tags: ['engineering', 'machinery', 'industry'], genres: ['engineering', 'business', 'education'] },
 ];
 
 const AI_SUPPORTED_THREE_PRIMITIVES = new Set<MotionThreePrimitive>([
@@ -123,10 +176,10 @@ export const MOTION_2D_ASSET_REGISTRY: readonly MotionAssetDescriptor[] = ILLUST
   id: item.id,
   name: item.name,
   domain: '2d',
-  category: ILLUSTRATION_CATEGORY_MAP[item.category],
+  category: ILLUSTRATION_CATEGORY_MAP[item.id],
   renderStrategy: 'canvas-procedural',
   tags: ILLUSTRATION_TAGS[item.id],
-  genres: ['documentary', 'educational', 'editorial'],
+  genres: ILLUSTRATION_GENRES[item.id],
   aiSelectable: true,
   status: 'available',
 }));
@@ -138,7 +191,7 @@ export const MOTION_3D_ASSET_REGISTRY: readonly MotionAssetDescriptor[] = THREE_
   category: item.category,
   renderStrategy: item.strategy,
   tags: item.tags,
-  genres: ['educational', 'science', 'commercial', 'documentary'],
+  genres: item.genres,
   aiSelectable: AI_SUPPORTED_THREE_PRIMITIVES.has(item.id),
   status: 'available',
 }));
