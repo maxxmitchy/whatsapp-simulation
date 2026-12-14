@@ -106,7 +106,7 @@ const MotionEnvironmentPresetEnum = z.enum([
   'orbital-space',
 ]);
 
-const MotionIllustrationPresetEnum = z.enum([
+export const MotionIllustrationPresetEnum = z.enum([
   'jet-727',
   'control-tower',
   'briefcase',
@@ -143,7 +143,7 @@ const MotionMapRegionEnum = z.enum([
   'south-asia',
 ]);
 
-const MotionThreePrimitiveEnum = z.enum([
+export const MotionThreePrimitiveEnum = z.enum([
   'silicon-wafer',
   'data-towers',
   'product-phone',
