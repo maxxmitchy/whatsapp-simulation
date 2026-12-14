@@ -111,7 +111,7 @@ test('registry renderer strategies match the actual Canvas and Three.js renderer
   assert.deepEqual(canvasRendererIds, registeredCanvasIds);
 
   const dedicatedThreeRendererIds = [
-    ...threeSource.matchAll(/(?:if|else if)\s*\\(cfg\\.primitive === '([^']+)'\\)/g),
+    ...threeSource.matchAll(/(?:if|else if)\s*\(cfg\.primitive === '([^']+)'\)/g),
   ].map(match => match[1]).sort();
   const registeredDedicatedThreeIds = MOTION_3D_ASSET_REGISTRY
     .filter(asset => asset.renderStrategy === 'three-dedicated')
