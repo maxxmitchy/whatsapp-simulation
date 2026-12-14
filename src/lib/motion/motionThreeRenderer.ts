@@ -827,7 +827,7 @@ export class MotionThreeRenderer {
 
     const primaryColor = new THREE.Color(layer.color || '#38bdf8');
     const accentColor = new THREE.Color(cfg.accentColor || '#f97316');
-    const track = <T extends THREE.BufferGeometry | THREE.Material>(resource: T): T => {
+    const track = <T extends THREE.BufferGeometry | THREE.Material | THREE.Texture>(resource: T): T => {
       disposables.push(() => resource.dispose());
       return resource;
     };
