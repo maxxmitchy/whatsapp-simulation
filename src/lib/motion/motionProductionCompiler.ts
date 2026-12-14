@@ -979,7 +979,7 @@ function inferDepthParticleStyle(
   contextText: string,
 ): MotionParticleStyle {
   const lower = contextText.toLowerCase();
-  if (envPreset === 'ocean-deep' || /\b(scuba|diver|underwater|subsea|ocean|coral)\b/.test(lower)) return 'bubbles';
+  if (envPreset === 'coastal-horizon' || /\b(scuba|diver|underwater|subsea|ocean|coral)\b/.test(lower)) return 'bubbles';
   if (envPreset === 'night-storm' || /\b(rain|storm|drain|gutter|flood|monsoon)\b/.test(lower)) return 'rain';
   if (envPreset === 'coastal-horizon' || /\b(harbor|river|coastal|ship|maritime)\b/.test(lower)) return 'water-caustics';
   if (envPreset === 'orbital-space' || envPreset === 'industrial-grid' || /\b(network|packet|fiber|grid|electric|power|signal|gps|satellite|cyber|phish|barcode|qr)\b/.test(lower)) {
@@ -999,17 +999,17 @@ function pickSecondaryDepthProp(
   const lower = contextText.toLowerCase();
   const candidates: MotionIllustrationPreset[] = [];
   if (/\b(pharmacy|medicine|batch|clinical|pharmacist|wellivox|careflux|health)\b/.test(lower)) {
-    candidates.push('medical-capsule', 'microscope', 'document-folder');
+    candidates.push('medical-capsule', 'microscope', 'document-dossier');
   } else if (/\b(quiz|question|fairplay|reviewer|challenge|score|leaderboard)\b/.test(lower)) {
-    candidates.push('radar-beacon', 'document-folder', 'wafer-chip');
+    candidates.push('radar-beacon', 'document-dossier', 'wafer-chip');
   } else if (/\b(message|send|encrypt|network|packet|phone|gps|satellite|qr|barcode|phish)\b/.test(lower)) {
     candidates.push('radar-beacon', 'wafer-chip', 'radio-tower');
   } else if (/\b(power|electric|solar|grid|battery|energy|biogas|food)\b/.test(lower)) {
     candidates.push('radio-tower', 'wafer-chip', 'microscope');
   } else if (/\b(plane|aircraft|flight|traffic|rain|city)\b/.test(lower)) {
-    candidates.push('radar-beacon', 'jet-727', 'document-folder');
+    candidates.push('radar-beacon', 'jet-727', 'document-dossier');
   } else {
-    candidates.push('wafer-chip', 'radar-beacon', 'microscope', 'document-folder');
+    candidates.push('wafer-chip', 'radar-beacon', 'microscope', 'document-dossier');
   }
   return candidates.find(c => c !== primaryPreset) ?? 'radar-beacon';
 }
