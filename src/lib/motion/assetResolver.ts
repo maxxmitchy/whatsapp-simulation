@@ -62,7 +62,9 @@ export type MotionAssetDiagnosticCode =
   | 'empty-name'
   | 'missing-tags'
   | 'missing-genres'
-  | 'unknown-category';
+  | 'unknown-category'
+  | 'invalid-version'
+  | 'invalid-status';
 
 export interface MotionAssetDiagnostic {
   code: MotionAssetDiagnosticCode;
@@ -94,6 +96,12 @@ export function inspectMotionAssetRegistry(
     }
     if (asset.genres.length === 0) {
       diagnostics.push({ code: 'missing-genres', assetId: asset.id, message: 'Asset must declare at least one supported genre.' });
+    }
+    if (!/^\\d+\\.\\d+\\.\\d+$/.test(asset.version)) {
+      diagnostics.push({ code: 'invalid-version', assetId: asset.id, message: `Asset version "${asset.version}" must use MAJOR.MINOR.PATCH format.` });
+    }
+    if (!['available', 'experimental', 'deprecated'].includes(asset.status)) {
+      diagnostics.push({ code: 'invalid-status', assetId: asset.id, message: `Asset lifecycle status "${asset.status}" is not supported.` });
     }
     if (!MOTION_ASSET_TAXONOMY.includes(asset.category)) {
       diagnostics.push({
