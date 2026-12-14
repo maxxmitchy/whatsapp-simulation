@@ -190,3 +190,26 @@ The current CI run after correcting the five-scene fixture is run `49179917684`;
 3. Add/verify automated tests for timestamp schedule, counter progression, final-scene resolution, rotated collision sampling, containment, and transient collisions.
 4. Review the new typography on actual rendered frames at phone size.
 5. Audio remains outside this reset scope; no audio stream is expected until a separate audio implementation is explicitly approved.
+
+## Phase 2 implementation update — 2026-12-14
+
+Verified implementation changes on `main`:
+- Collision rectangles now use evaluated position, width, height, scale and rotation, with the transformed centre offset derived from `anchorX`/`anchorY` to match the native canvas transform order.
+- Negative scale is accounted for when transforming the anchor offset.
+- Full-frame backdrop detection uses evaluated dimensions and scale.
+- Collision checks sample every 100ms and include authored position, size, scale, rotation, opacity and visibility keyframes. This is denser than the prior 10% sampling and catches short transient intersections between coarse checkpoints.
+- Invalid rectangular collision proxies are excluded for path layers, which render their points in absolute composition coordinates.
+- Collision reports now distinguish `TEXT_COLLISION`, `TEXT_FOCAL_COLLISION` and `FOCAL_COLLISION`.
+- Safe-area checks use evaluated, anchor-aware, rotation-aware text bounds at authored geometry/visibility keyframes.
+- Widescreen utilization uses evaluated, visible focal-layer bounds at the scene midpoint rather than assuming centred anchors.
+
+Regression coverage added in `src/lib/motion/motionVisualQa.test.ts` for anchor-adjusted bounds, genuine overlap, path exclusion, transient keyframed overlap, top-anchored text safe area, and text/text plus text/focal classification. The test file is included in the package test script.
+
+Still intentionally report-only:
+- Collision warnings are not yet blockers.
+- Containment is treated as intentional by geometry heuristic; explicit per-pair layout semantics and false-positive review remain outstanding.
+- Rotated AABBs are conservative and can over-report compared with polygon/SAT or raster evidence.
+- Automated correction is not enabled; authored layers must not be moved arbitrarily.
+- Actual rendered-frame/raster corroboration across varied generated projects remains required before promoting warnings to blocking defects.
+
+CI is allowed to remain outstanding while implementation continues. Record failures for the later cleanup pass; do not treat a queued or cancelled run as validation evidence.
