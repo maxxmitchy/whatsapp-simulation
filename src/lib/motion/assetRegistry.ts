@@ -24,6 +24,7 @@ export type MotionAssetCategory =
   | 'abstract';
 
 export type MotionAssetRenderStrategy = 'canvas-procedural' | 'three-dedicated' | 'three-generic';
+export type MotionAssetLifecycleStatus = 'available' | 'experimental' | 'deprecated';
 
 export interface MotionAssetDescriptor {
   id: string;
@@ -34,7 +35,10 @@ export interface MotionAssetDescriptor {
   tags: readonly string[];
   genres: readonly string[];
   aiSelectable: boolean;
-  status: 'available';
+  /** Semver for the descriptor contract; increment when its meaning or render contract changes. */
+  version: string;
+  /** Planned assets are intentionally excluded from inventory until implemented. */
+  status: MotionAssetLifecycleStatus;
 }
 
 /**
@@ -181,6 +185,7 @@ export const MOTION_2D_ASSET_REGISTRY: readonly MotionAssetDescriptor[] = ILLUST
   tags: ILLUSTRATION_TAGS[item.id],
   genres: ILLUSTRATION_GENRES[item.id],
   aiSelectable: true,
+  version: '1.0.0',
   status: 'available',
 }));
 
@@ -193,6 +198,7 @@ export const MOTION_3D_ASSET_REGISTRY: readonly MotionAssetDescriptor[] = THREE_
   tags: item.tags,
   genres: item.genres,
   aiSelectable: AI_SUPPORTED_THREE_PRIMITIVES.has(item.id),
+  version: '1.0.0',
   status: 'available',
 }));
 
