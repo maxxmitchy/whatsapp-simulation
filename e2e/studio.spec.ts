@@ -3447,10 +3447,6 @@ test('restores a guest advert asset and composition settings after reloading a c
   expect(savedProject?.exportSettings?.composition?.layoutMode).toBe('reels-background-ad');
   expect(savedProject?.exportSettings?.composition?.advertHeadline).toBe('Saved campaign headline');
   expect(savedProject?.exportSettings?.advertAsset?.storage?.type).toBe('local');
-  const browserProjectId = savedProject?.id as string;
-  const localAdvertAssetId = savedProject?.exportSettings?.advertAsset?.storage?.assetId as string;
-  expect(browserProjectId).toBeTruthy();
-  expect(localAdvertAssetId).toBeTruthy();
   expect(savedProject?.exportSettings?.advertAsset?.storage?.assetId).toBeTruthy();
   expect(JSON.stringify(savedProject)).not.toContain('blob:');
 
@@ -3488,6 +3484,10 @@ test('restores a guest advert asset and export layout when reopening a browser p
   expect(savedProject?.exportSettings?.composition?.layoutMode).toBe('side-ad');
   expect(savedProject?.exportSettings?.composition?.advertHeadline).toBe('Browser project advert');
   expect(savedProject?.exportSettings?.advertAsset?.storage?.type).toBe('local');
+  const browserProjectId = savedProject?.id as string;
+  const localAdvertAssetId = savedProject?.exportSettings?.advertAsset?.storage?.assetId as string;
+  expect(browserProjectId).toBeTruthy();
+  expect(localAdvertAssetId).toBeTruthy();
   expect(savedProject?.exportSettings?.advertAsset?.storage?.assetId).toBeTruthy();
   expect(JSON.stringify(savedProject)).not.toContain('blob:');
   const roundTrip = await import('../src/lib/browserProject').then(({ BrowserProjectSchema }) => BrowserProjectSchema.safeParse(savedProject));
