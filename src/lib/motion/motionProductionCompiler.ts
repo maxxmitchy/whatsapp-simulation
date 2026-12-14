@@ -156,7 +156,9 @@ export function ensureSceneBeats(
       const cur = sorted[i];
       const nextStart = i < sorted.length - 1 ? sorted[i + 1].startOffsetMs : dur;
       const span = nextStart - cur.startOffsetMs;
-      densified.push({ ...cur });
+      // The next beat's start is the authoritative boundary. Gemini can return
+      // stale/overlapping durationMs values; normalize them before compilation.
+      densified.push({ ...cur, durationMs: Math.max(800, span) });
       if (span > maxBeatSpanMs + 400 && !cur.holdJustification) {
         const subdivisions = Math.min(4, Math.ceil(span / maxBeatSpanMs));
         const subChunks = splitCaptionIntoBeatChunks(
