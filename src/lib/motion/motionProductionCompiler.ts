@@ -979,7 +979,7 @@ function inferDepthParticleStyle(
   contextText: string,
 ): MotionParticleStyle {
   const lower = contextText.toLowerCase();
-  if (envPreset === 'coastal-horizon' || /\b(scuba|diver|underwater|subsea|ocean|coral)\b/.test(lower)) return 'bubbles';
+  if (/\b(scuba|diver|underwater|subsea|ocean|coral)\b/.test(lower)) return 'bubbles';
   if (envPreset === 'night-storm' || /\b(rain|storm|drain|gutter|flood|monsoon)\b/.test(lower)) return 'rain';
   if (envPreset === 'coastal-horizon' || /\b(harbor|river|coastal|ship|maritime)\b/.test(lower)) return 'water-caustics';
   if (envPreset === 'orbital-space' || envPreset === 'industrial-grid' || /\b(network|packet|fiber|grid|electric|power|signal|gps|satellite|cyber|phish|barcode|qr)\b/.test(lower)) {
