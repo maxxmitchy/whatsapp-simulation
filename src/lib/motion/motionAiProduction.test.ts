@@ -35,6 +35,46 @@ import {
 } from '../../../server/motionAiDirector';
 import { resolveChromiumExecutablePath } from '../../../server/motionChromiumRenderer';
 
+test('provided storyboard beat durations are normalized to the next beat boundary', () => {
+  const plan = {
+    id: 'beat-boundary-normalization',
+    title: 'Beat boundary test',
+    durationMs: 6000,
+    archetype: 'hero-hook' as const,
+    narration: 'A short explanation with two clear visual moments.',
+    captionText: 'Two visual moments',
+    visualDirection: 'Two distinct beats with no timeline overlap.',
+    cameraMove: 'camera-push-in' as const,
+    transition: 'fade' as const,
+    requiredAssets: [],
+    beats: [
+      {
+        id: 'beat-one',
+        startOffsetMs: 0,
+        durationMs: 5800,
+        purpose: 'establish' as const,
+        shotType: 'wide' as const,
+        cameraAction: 'push-in' as const,
+        visualEvent: 'Establish the subject',
+      },
+      {
+        id: 'beat-two',
+        startOffsetMs: 3000,
+        durationMs: 5000,
+        purpose: 'payoff' as const,
+        shotType: 'close-up' as const,
+        cameraAction: 'settle' as const,
+        visualEvent: 'Resolve the subject',
+      },
+    ],
+  };
+  const beats = ensureSceneBeats(plan, 0);
+  assert.equal(beats[0].startOffsetMs, 0);
+  assert.equal(beats[0].durationMs, 3000);
+  assert.equal(beats[1].startOffsetMs, 3000);
+  assert.equal(beats[1].durationMs, 3000);
+});
+
 test('short captions are distributed once instead of repeated across visual beats', () => {
   const plan = {
     id: 'short-caption-test',
