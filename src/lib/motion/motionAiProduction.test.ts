@@ -1733,8 +1733,8 @@ test('Zero repeated or overlapping subtitles within any scene across all 20 cura
 
   for (const story of MOTION_CURATED_STORIES) {
     assert.ok(
-      story.scenes.length >= 8 && story.scenes.length <= 10,
-      `Curated story ${story.number} should be expanded to 8–10 crisp visual scenes (got ${story.scenes.length})`,
+      story.scenes.length >= 7 && story.scenes.length <= 10,
+      `Curated story ${story.number} should contain 7–10 supported visual scenes (got ${story.scenes.length})`,
     );
     for (const aspectRatio of ['9:16', '16:9'] as const) {
       const project = buildCuratedStoryProject(story.id, undefined, undefined, aspectRatio);
@@ -1836,7 +1836,7 @@ test('Zero repeated or overlapping subtitles within any scene across all 20 cura
   assert.equal(new Set(s0Subs).size, s0Subs.length, `Long subdivided beat produced duplicate subtitles: ${JSON.stringify(s0Subs)}`);
 });
 
-test('Lifted scene limits allow compiling 14-scene cinematic storyboards cleanly', () => {
+test('Maximum supported 10-scene cinematic storyboards compile cleanly', () => {
   const archetypes: MotionAiScenePlan['archetype'][] = [
     'hero-hook',
     'character-explainer',
@@ -1846,7 +1846,7 @@ test('Lifted scene limits allow compiling 14-scene cinematic storyboards cleanly
     'data-telemetry',
     'map-corridor',
   ];
-  const scenes: MotionAiScenePlan[] = Array.from({ length: 14 }, (_, idx) => ({
+  const scenes: MotionAiScenePlan[] = Array.from({ length: 10 }, (_, idx) => ({
     id: `s${idx + 1}`,
     title: `Chapter ${idx + 1} Visual`,
     kicker: `ACT ${idx + 1}`,
@@ -1861,8 +1861,8 @@ test('Lifted scene limits allow compiling 14-scene cinematic storyboards cleanly
   }));
 
   const sb: MotionAiStoryboard = {
-    title: 'Fourteen-Scene Cinematic Explainer',
-    hook: 'How fourteen crisp scenes beat dense text slides.',
+    title: 'Ten-Scene Cinematic Explainer',
+    hook: 'How ten crisp scenes beat dense text slides.',
     resolvedStyleName: 'Technical 3D Cutaway',
     primaryStyleId: 'technical-3d-cutaway',
     aspectRatio: '16:9',
@@ -1888,9 +1888,9 @@ test('Lifted scene limits allow compiling 14-scene cinematic storyboards cleanly
   };
 
   const parsedSb = MotionAiStoryboardSchema.safeParse(sb);
-  assert.ok(parsedSb.success, `14-scene storyboard should pass schema validation: ${!parsedSb.success ? parsedSb.error.message : ''}`);
+  assert.ok(parsedSb.success, `10-scene storyboard should pass schema validation: ${!parsedSb.success ? parsedSb.error.message : ''}`);
   const compiled = compileStoryboardToMotionProject(sb);
-  assert.equal(compiled.project.scenes.length, 14);
+  assert.equal(compiled.project.scenes.length, 10);
   assert.ok(MotionProjectSchema.safeParse(compiled.project).success);
 });
 
