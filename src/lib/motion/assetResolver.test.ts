@@ -52,3 +52,17 @@ test('registry diagnostics identify duplicate IDs and incomplete metadata', () =
     'missing-genres',
   ]);
 });
+
+test('canonical assets carry semantic versions and an explicit lifecycle status', () => {
+  assert.ok(MOTION_ASSET_REGISTRY.every(asset => /^\\d+\\.\\d+\\.\\d+$/.test(asset.version)));
+  assert.ok(MOTION_ASSET_REGISTRY.every(asset => ['available', 'experimental', 'deprecated'].includes(asset.status)));
+  assert.ok(MOTION_ASSET_REGISTRY.every(asset => asset.status === 'available'));
+});
+
+test('registry diagnostics reject malformed asset versions', () => {
+  const valid = MOTION_ASSET_REGISTRY.find(asset => asset.id === 'jet-727');
+  assert.ok(valid);
+  const malformed = { ...valid, version: 'v1' };
+  const diagnostics = inspectMotionAssetRegistry([malformed]);
+  assert.deepEqual(diagnostics.map(item => item.code), ['invalid-version']);
+});
