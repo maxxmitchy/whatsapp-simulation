@@ -10,7 +10,9 @@ export interface MotionVisualQaIssue {
     | 'SAFE_AREA_VIOLATION'
     | 'NARROW_WIDESCREEN_LAYOUT'
     | 'MISSING_BEAT_PROGRESSION'
-    | 'FOCAL_COLLISION';
+    | 'FOCAL_COLLISION'
+    | 'TEXT_COLLISION'
+    | 'TEXT_FOCAL_COLLISION';
   sceneId?: string;
   sceneIndex?: number;
   message: string;
@@ -396,9 +398,16 @@ export function analyzeMotionProjectVisualQa(
           const bContainsA = ratio >= 0.98 && bBounds.w * bBounds.h > aBounds.w * aBounds.h;
           if (ratio >= 0.34 && !aContainsB && !bContainsA) {
             reportedPairs.add(pairKey);
+            const aIsText = a.layer.kind === 'text';
+            const bIsText = b.layer.kind === 'text';
+            const collisionCode = aIsText && bIsText
+              ? 'TEXT_COLLISION'
+              : aIsText || bIsText
+                ? 'TEXT_FOCAL_COLLISION'
+                : 'FOCAL_COLLISION';
             issues.push({
               severity: 'warning',
-              code: 'FOCAL_COLLISION',
+              code: collisionCode,
               sceneId: scene.id,
               sceneIndex,
               message: `Layers "${a.layer.name}" and "${b.layer.name}" overlap by ${Math.round(ratio * 100)}% in "${scene.name}" (sampled at ${sampleTimeMs}ms).`,
