@@ -54,3 +54,37 @@ test('collision QA excludes path layers whose geometry is not their layer rectan
   const report = analyzeMotionProjectVisualQa(project);
   assert.equal(report.issues.some(issue => issue.code === 'FOCAL_COLLISION'), false);
 });
+
+test('collision QA catches a transient overlap between authored position keyframes', () => {
+  const project = makePair(0.5, 0.5, 200, 500);
+  project.scenes[0].layers[1].tracks = [{
+    id: 'move-through',
+    property: 'x',
+    keyframes: [
+      { id: 'start', timeMs: 0, value: 500, easing: 'linear' },
+      { id: 'end', timeMs: 3000, value: 200, easing: 'linear' },
+    ],
+  }];
+  const report = analyzeMotionProjectVisualQa(project);
+  assert.equal(report.issues.some(issue => issue.code === 'FOCAL_COLLISION'), true);
+});
+
+test('safe-area QA respects a text layer anchored from its top edge', () => {
+  const project = createBlankMotionProject('safe-area-anchor-fixture');
+  const title = project.scenes[0].layers[0];
+  title.anchorY = 0;
+  title.y = 24;
+  title.height = 100;
+  title.textConfig = {
+    content: 'Anchored headline',
+    fontFamily: 'Arial',
+    fontSize: 32,
+    fontWeight: 700,
+    align: 'center',
+    letterSpacing: 0,
+    lineHeight: 1.1,
+    revealMode: 'none',
+  };
+  const report = analyzeMotionProjectVisualQa(project);
+  assert.equal(report.issues.some(issue => issue.code === 'SAFE_AREA_VIOLATION'), false);
+});
