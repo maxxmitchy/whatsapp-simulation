@@ -983,7 +983,7 @@ function pushBeatOnScreenCallouts(
     ? [
         // Keep portrait beat telemetry out of the editorial title/dateline band and
         // the lower-third proof/payoff band. Prefer the open middle field first.
-        { x: Math.round(W * 0.5), y: Math.round(H * 0.565) },
+        { x: Math.round(W * 0.5), y: Math.round(H * 0.64) },
         { x: Math.round(W * 0.27), y: Math.round(H * 0.46) },
         { x: Math.round(W * 0.73), y: Math.round(H * 0.46) },
         { x: Math.round(W * 0.5), y: Math.round(H * 0.42) },
