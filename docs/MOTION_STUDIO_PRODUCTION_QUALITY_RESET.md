@@ -213,3 +213,19 @@ Still intentionally report-only:
 - Actual rendered-frame/raster corroboration across varied generated projects remains required before promoting warnings to blocking defects.
 
 CI is allowed to remain outstanding while implementation continues. Record failures for the later cleanup pass; do not treat a queued or cancelled run as validation evidence.
+
+
+## Phase 3 implementation update — 2026-12-14
+
+A verified compiler edge case was found in supplied storyboard beats: `ensureSceneBeats` sorted beats by start time but trusted each supplied `durationMs`. If the duration disagreed with the next beat's start, compiled beat windows could overlap or extend beyond their intended boundary. The compiler now treats the next beat start (or scene end for the final beat) as the authoritative end boundary and normalizes the duration before any long-beat subdivision.
+
+Regression coverage verifies two supplied beats with deliberately stale/overlapping duration values are normalized to adjacent 3-second windows across a 6-second scene.
+
+This is a targeted timeline-integrity correction, not yet completion of Phase 3. Still to verify:
+- Generated beat starts/durations remain ordered and cover the intended scene interval across adversarial Gemini payloads.
+- Camera and layer tracks produce meaningful visual changes rather than camera-only movement.
+- Entrances/exits and transitions remain smooth at scene boundaries.
+- Short and long scenes, holdJustification beats, and all pacing profiles render without visual stalls.
+- Rendered 9:16 and 16:9 samples confirm the intended progression.
+
+CI runs have been repeatedly cancelled by subsequent pushes while the latest queued run has not yet started. These are not pass/fail evidence; the outstanding full validation remains on the cleanup list.
