@@ -1057,7 +1057,7 @@ Do not mark a phase complete until its acceptance gate has evidence.
 
 ### Current checkpoint (verified 2026-12-15)
 
-- **Current main SHA:** `2c76e9341d4690f5a913dce4d433d2b5d8f8dc63`.
+- **Current main SHA:** `8f12ba5555b642f5218c1b6d3ac535ed17bf692d` (documentation-only checkpoint commit); latest code SHA: `2c76e9341d4690f5a913dce4d433d2b5d8f8dc63`.
 - **Phase 1 status:** In progress; not accepted yet.
 - **Verified prior CI run:** Run `49407687734` on commit `0034dbf7cef63f1c943fd86792d0d23fbf2b0518` completed successfully. Its TypeScript validation, production build, bundle budget, browser credential scan, complete `npm test` suite (including server-render fidelity), production app container build/health, Chromium renderer container build/health, and backend Firestore emulator tests all passed. The browser E2E step also completed successfully in this run; it is configured as non-blocking with `continue-on-error`, so future browser failures will not block required validation.
 - **Latest code commits after that successful CI run:**
