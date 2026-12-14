@@ -467,22 +467,24 @@ function drawCharacterBadge(
   accent: string,
 ): void {
   ctx.save();
-  const bh = 24;
-  const bw = Math.min(width * 0.92, Math.max(82, label.length * 9 + 20));
+  const badgeFont = Math.max(16, Math.min(22, Math.round(width * 0.095)));
+  const bh = Math.max(32, badgeFont + 14);
+  ctx.font = `800 ${badgeFont}px "IBM Plex Mono", monospace`;
+  const textW = ctx.measureText(label.toUpperCase()).width;
+  const bw = Math.min(width * 0.96, Math.max(96, textW + 24));
   const bx = (width - bw) / 2;
   const by = height - bh - 4;
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
   ctx.beginPath();
-  ctx.roundRect(bx, by, bw, bh, 6);
+  ctx.roundRect(bx, by, bw, bh, 8);
   ctx.fill();
   ctx.strokeStyle = accent;
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 2;
   ctx.stroke();
   ctx.fillStyle = '#f8fafc';
-  ctx.font = '700 11px "IBM Plex Mono", monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label.toUpperCase(), width / 2, by + bh / 2);
+  ctx.fillText(label.toUpperCase(), width / 2, by + bh / 2, bw - 14);
   ctx.restore();
 }
 
@@ -498,34 +500,37 @@ export function drawCutawayVisualisation(
   revealProgress: number,
   localTimeMs: number,
 ): void {
-  const pad = 16;
-  const headerH = cfg.title ? 46 : 12;
+  const s = Math.max(1.35, Math.min(2.0, Math.min(width / 540, height / 310) * 1.45));
+  const pad = Math.round(18 * Math.min(1.4, s));
+  const titleFont = Math.max(24, Math.round(18 * s));
+  const subFont = Math.max(17, Math.round(12.5 * s));
+  const headerH = cfg.title ? Math.round(titleFont + (cfg.subtitle ? subFont + 28 : 22)) : 14;
   const boxX = pad;
   const boxY = headerH;
   const boxW = Math.max(40, width - pad * 2);
   const boxH = Math.max(40, height - headerH - pad);
 
   ctx.save();
-  // Outer housing frame
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
-  ctx.lineWidth = 2;
+  // Outer housing frame with subtle bevel highlight
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.5)';
+  ctx.lineWidth = 2.5;
   ctx.beginPath();
-  const radius = cfg.frameStyle === 'vessel-hull' ? 28 : cfg.frameStyle === 'device-shell' ? 20 : 12;
+  const radius = cfg.frameStyle === 'vessel-hull' ? 28 : cfg.frameStyle === 'device-shell' ? 20 : 14;
   ctx.roundRect(0, 0, width, height, radius);
   ctx.fill();
   ctx.stroke();
 
   if (cfg.title) {
     ctx.fillStyle = '#f8fafc';
-    ctx.font = '800 16px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.font = `800 ${titleFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
     ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(cfg.title, pad, 20);
+    ctx.textBaseline = 'top';
+    ctx.fillText(cfg.title, pad, 14, width - pad * 2);
     if (cfg.subtitle) {
       ctx.fillStyle = '#94a3b8';
-      ctx.font = '600 11px "IBM Plex Mono", monospace';
-      ctx.fillText(cfg.subtitle.toUpperCase(), pad, 36);
+      ctx.font = `700 ${subFont}px "IBM Plex Mono", monospace`;
+      ctx.fillText(cfg.subtitle.toUpperCase(), pad, 18 + titleFont, width - pad * 2);
     }
   }
 
@@ -542,8 +547,10 @@ export function drawCutawayVisualisation(
   ctx.clip();
 
   const strata = cfg.strata.length ? cfg.strata : [{ label: 'Core Layer', color: '#334155', ratio: 1 }];
-  const totalRatio = strata.reduce((sum, s) => sum + Math.max(0.05, s.ratio), 0);
+  const totalRatio = strata.reduce((sum, item) => sum + Math.max(0.05, item.ratio), 0);
   const horizontal = cfg.orientation !== 'vertical';
+  const stratumLabelFont = Math.max(20, Math.round(15 * s));
+  const stratumSubFont = Math.max(16, Math.round(12 * s));
 
   let cursor = 0;
   strata.forEach((stratum, idx) => {
@@ -557,19 +564,27 @@ export function drawCutawayVisualisation(
     ctx.fillStyle = stratum.color;
     ctx.fillRect(sx, sy, sw, sh);
 
+    // Subtle top depth sheen on each stratum
+    const sheen = ctx.createLinearGradient(sx, sy, sx, sy + sh);
+    sheen.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
+    sheen.addColorStop(0.45, 'rgba(255, 255, 255, 0)');
+    sheen.addColorStop(1, 'rgba(2, 6, 23, 0.24)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(sx, sy, sw, sh);
+
     // Procedural texture per stratum pattern
     ctx.save();
-    ctx.globalAlpha = 0.2;
+    ctx.globalAlpha = 0.22;
     if (stratum.pattern === 'grid' || stratum.pattern === 'circuit') {
       ctx.strokeStyle = '#e2e8f0';
-      ctx.lineWidth = 1;
-      for (let gx = sx + 18; gx < sx + sw; gx += 22) {
+      ctx.lineWidth = 1.25;
+      for (let gx = sx + 22; gx < sx + sw; gx += 26) {
         ctx.beginPath();
         ctx.moveTo(gx, sy);
         ctx.lineTo(gx, sy + sh);
         ctx.stroke();
       }
-      for (let gy = sy + 16; gy < sy + sh; gy += 22) {
+      for (let gy = sy + 20; gy < sy + sh; gy += 26) {
         ctx.beginPath();
         ctx.moveTo(sx, gy);
         ctx.lineTo(sx + sw, gy);
@@ -577,18 +592,18 @@ export function drawCutawayVisualisation(
       }
     } else if (stratum.pattern === 'rock') {
       ctx.fillStyle = '#0f172a';
-      for (let i = 0; i < 16; i += 1) {
+      for (let i = 0; i < 18; i += 1) {
         const rx = sx + ((i * 53) % Math.max(10, Math.floor(sw)));
         const ry = sy + ((i * 29) % Math.max(8, Math.floor(sh)));
-        ctx.fillRect(rx, ry, 10, 4);
+        ctx.fillRect(rx, ry, 12, 5);
       }
     } else if (stratum.pattern === 'water') {
       ctx.strokeStyle = '#bae6fd';
-      ctx.lineWidth = 2;
-      const waveOff = (localTimeMs / 1000) * 28;
+      ctx.lineWidth = 2.5;
+      const waveOff = (localTimeMs / 1000) * 32;
       ctx.beginPath();
       for (let wx = sx; wx <= sx + sw; wx += 12) {
-        const wy = sy + sh * 0.35 + Math.sin((wx + waveOff) * 0.05) * 4;
+        const wy = sy + sh * 0.38 + Math.sin((wx + waveOff) * 0.05) * 5;
         if (wx === sx) ctx.moveTo(wx, wy);
         else ctx.lineTo(wx, wy);
       }
@@ -599,40 +614,48 @@ export function drawCutawayVisualisation(
     // Highlight active stratum border
     if (cfg.highlightIndex === idx) {
       ctx.strokeStyle = '#facc15';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.5;
       ctx.strokeRect(sx + 2, sy + 2, sw - 4, sh - 4);
     } else {
-      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+      ctx.lineWidth = 1.25;
       ctx.strokeRect(sx, sy, sw, sh);
     }
 
-    // Stratum label
+    // High-contrast stratum label with subtle drop shadow for crisp legibility
+    const maxTextW = Math.max(60, sw * (cfg.callouts?.length ? 0.56 : 0.92) - 20);
+    ctx.save();
+    ctx.shadowColor = 'rgba(2, 6, 23, 0.78)';
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetY = 2;
     ctx.fillStyle = '#ffffff';
-    ctx.font = '700 12px "IBM Plex Mono", monospace';
+    ctx.font = `800 ${stratumLabelFont}px "IBM Plex Mono", monospace`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(stratum.label, sx + 12, sy + Math.min(sh / 2, 18));
-    if (stratum.sublabel && sh >= 38) {
-      ctx.fillStyle = 'rgba(241, 245, 249, 0.8)';
-      ctx.font = '500 11px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillText(stratum.sublabel, sx + 12, sy + 34);
+    const hasSub = Boolean(stratum.sublabel && sh >= stratumLabelFont + stratumSubFont + 24);
+    const labelY = hasSub ? sy + Math.min(sh * 0.36, stratumLabelFont + 10) : sy + Math.min(sh / 2, stratumLabelFont + 12);
+    ctx.fillText(stratum.label, sx + 16, labelY, maxTextW);
+    if (hasSub && stratum.sublabel) {
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
+      ctx.font = `600 ${stratumSubFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
+      ctx.fillText(stratum.sublabel, sx + 16, labelY + stratumLabelFont * 0.95 + 4, maxTextW);
     }
+    ctx.restore();
   });
 
-  // Optional rising/falling fluid level animation (e.g., Tham Luang water / stormwater tank)
+  // Optional rising/falling fluid level animation (e.g., stormwater tank)
   if (typeof cfg.fluidLevel === 'number' && cfg.fluidLevel > 0) {
     const level = Math.max(0, Math.min(1, cfg.fluidLevel * revealProgress));
     const fh = boxH * level;
     const fy = boxY + boxH - fh;
-    ctx.fillStyle = cfg.fluidColor || 'rgba(56, 189, 248, 0.42)';
+    ctx.fillStyle = cfg.fluidColor || 'rgba(56, 189, 248, 0.44)';
     ctx.fillRect(boxX, fy, boxW, fh);
     ctx.strokeStyle = '#bae6fd';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.5;
     const phase = (localTimeMs / 1000) * 3.2;
     ctx.beginPath();
     for (let x = boxX; x <= boxX + boxW; x += 10) {
-      const y = fy + Math.sin(x * 0.04 + phase) * 3;
+      const y = fy + Math.sin(x * 0.04 + phase) * 3.5;
       if (x === boxX) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
@@ -640,36 +663,38 @@ export function drawCutawayVisualisation(
   }
   ctx.restore();
 
-  // Optional precision callout tags (word-safe, non-truncating, cleanly right-aligned)
+  // Precision callout tags (large broadcast-readable pills, word-safe, non-truncating)
   if (cfg.callouts?.length) {
+    const baseCalloutFont = Math.max(17, Math.round(13.5 * s));
+    const pillH = Math.max(36, baseCalloutFont + 16);
     for (const c of cfg.callouts) {
-      const cy = boxY + Math.max(0.1, Math.min(0.9, c.yRatio)) * boxH;
+      const cy = boxY + Math.max(0.12, Math.min(0.88, c.yRatio)) * boxH;
       const isRight = c.side !== 'left';
-      const anchorX = isRight ? boxX + boxW - 10 : boxX + 10;
+      const anchorX = isRight ? boxX + boxW - 14 : boxX + 14;
       const cleanLabel = c.label.trim();
       const tagText = c.value ? `${cleanLabel} · ${c.value}` : cleanLabel;
-      let fontSize = 11;
+      let fontSize = baseCalloutFont;
       ctx.font = `700 ${fontSize}px "IBM Plex Mono", monospace`;
-      const maxPillW = boxW * 0.48;
+      const maxPillW = boxW * 0.44;
       let measured = ctx.measureText(tagText).width;
-      if (measured + 20 > maxPillW) {
-        fontSize = 9.5;
+      if (measured + 28 > maxPillW) {
+        fontSize = Math.max(15, Math.round(baseCalloutFont * 0.86));
         ctx.font = `700 ${fontSize}px "IBM Plex Mono", monospace`;
         measured = ctx.measureText(tagText).width;
       }
-      const pillW = Math.min(maxPillW, Math.max(76, measured + 20));
+      const pillW = Math.min(maxPillW, Math.max(110, measured + 28));
       const px = isRight ? anchorX - pillW : anchorX;
-      ctx.fillStyle = 'rgba(2, 6, 23, 0.9)';
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
-      ctx.lineWidth = 1.25;
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.92)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.82)';
+      ctx.lineWidth = 1.75;
       ctx.beginPath();
-      ctx.roundRect(px, cy - 12, pillW, 24, 6);
+      ctx.roundRect(px, cy - pillH / 2, pillW, pillH, 8);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#f8fafc';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(tagText, px + pillW / 2, cy, pillW - 14);
+      ctx.fillText(tagText, px + pillW / 2, cy, pillW - 18);
     }
   }
   ctx.restore();
@@ -695,23 +720,27 @@ export function drawGaugeVisualisation(
   const accent = cfg.accentColor || '#38bdf8';
   const danger = cfg.dangerColor || '#ef4444';
 
+  const gs = Math.max(1.3, Math.min(1.9, Math.min(width / 260, height / 170) * 1.3));
+  const labelFont = Math.max(17, Math.round(13 * gs));
+  const valueFont = Math.max(24, Math.round(20 * gs));
+
   ctx.save();
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
-  ctx.lineWidth = 1.5;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.42)';
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(0, 0, width, height, 12);
+  ctx.roundRect(0, 0, width, height, 14);
   ctx.fill();
   ctx.stroke();
 
   if (cfg.variant === 'dial') {
     const cx = width / 2;
-    const cy = height * 0.56;
-    const r = Math.min(width, height) * 0.36;
+    const cy = height * 0.58;
+    const r = Math.min(width, height) * 0.34;
     const startA = Math.PI * 0.78;
     const endA = Math.PI * 2.22;
     ctx.strokeStyle = cfg.trackColor || 'rgba(148, 163, 184, 0.25)';
-    ctx.lineWidth = 10;
+    ctx.lineWidth = Math.max(10, Math.round(r * 0.16));
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.arc(cx, cy, r, startA, endA);
@@ -725,93 +754,96 @@ export function drawGaugeVisualisation(
 
     // Needle
     ctx.strokeStyle = '#f8fafc';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 3.5;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + Math.cos(activeA) * (r * 0.78), cy + Math.sin(activeA) * (r * 0.78));
+    ctx.lineTo(cx + Math.cos(activeA) * (r * 0.76), cy + Math.sin(activeA) * (r * 0.76));
     ctx.stroke();
     ctx.fillStyle = accent;
     ctx.beginPath();
-    ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 6, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = '#f8fafc';
-    ctx.font = '800 18px "IBM Plex Mono", monospace';
+    ctx.font = `900 ${valueFont}px "IBM Plex Mono", monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`${Math.round(current)}${cfg.unit ?? ''}`, cx, cy + r * 0.58);
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '700 11px "IBM Plex Mono", monospace';
-    ctx.fillText(cfg.label.toUpperCase(), cx, 18);
+    ctx.fillText(`${Math.round(current)}${cfg.unit ?? ''}`, cx, cy + r * 0.62, width - 24);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = `800 ${labelFont}px "IBM Plex Mono", monospace`;
+    ctx.fillText(cfg.label.toUpperCase(), cx, Math.max(20, labelFont * 1.05), width - 24);
   } else if (cfg.variant === 'depth-ruler') {
-    const topY = 34;
+    const topY = Math.max(42, labelFont * 2.1);
     const botY = height - 22;
-    const spanH = Math.max(20, botY - topY);
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '700 11px "IBM Plex Mono", monospace';
+    const spanH = Math.max(24, botY - topY);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = `800 ${labelFont}px "IBM Plex Mono", monospace`;
     ctx.textAlign = 'center';
-    ctx.fillText(cfg.label.toUpperCase(), width / 2, 18);
+    ctx.fillText(cfg.label.toUpperCase(), width / 2, Math.max(20, labelFont * 1.05), width - 20);
 
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.5)';
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.moveTo(width * 0.34, topY);
-    ctx.lineTo(width * 0.34, botY);
+    ctx.moveTo(width * 0.32, topY);
+    ctx.lineTo(width * 0.32, botY);
     ctx.stroke();
 
+    const tickFont = Math.max(15, Math.round(11.5 * gs));
     for (let i = 0; i <= 5; i += 1) {
       const ty = topY + (i / 5) * spanH;
       const val = Math.round(min + (i / 5) * (max - min));
       ctx.beginPath();
-      ctx.moveTo(width * 0.24, ty);
-      ctx.lineTo(width * 0.42, ty);
+      ctx.moveTo(width * 0.22, ty);
+      ctx.lineTo(width * 0.40, ty);
       ctx.stroke();
-      ctx.fillStyle = '#cbd5e1';
-      ctx.font = '600 10px "IBM Plex Mono", monospace';
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = `700 ${tickFont}px "IBM Plex Mono", monospace`;
       ctx.textAlign = 'left';
-      ctx.fillText(`${val}${cfg.unit ?? 'm'}`, width * 0.48, ty + 3);
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${val}${cfg.unit ?? 'm'}`, width * 0.46, ty, width * 0.48);
     }
 
     const markerY = topY + norm * spanH;
     ctx.fillStyle = accent;
     ctx.beginPath();
-    ctx.moveTo(width * 0.14, markerY - 6);
-    ctx.lineTo(width * 0.32, markerY);
-    ctx.lineTo(width * 0.14, markerY + 6);
+    ctx.moveTo(width * 0.12, markerY - 8);
+    ctx.lineTo(width * 0.30, markerY);
+    ctx.lineTo(width * 0.12, markerY + 8);
     ctx.closePath();
     ctx.fill();
   } else if (cfg.variant === 'resource-bar') {
+    const barLabelFont = Math.max(17, Math.min(24, Math.round(height * 0.24)));
     ctx.fillStyle = '#f8fafc';
-    ctx.font = '800 12px "IBM Plex Mono", monospace';
+    ctx.font = `800 ${barLabelFont}px "IBM Plex Mono", monospace`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(cfg.label.toUpperCase(), 14, height * 0.28);
+    ctx.fillText(cfg.label.toUpperCase(), 18, height * 0.30, width * 0.68);
     ctx.textAlign = 'right';
     ctx.fillStyle = norm < 0.25 ? danger : accent;
-    ctx.fillText(`${Math.round(current)}${cfg.unit ?? '%'}`, width - 14, height * 0.28);
+    ctx.fillText(`${Math.round(current)}${cfg.unit ?? '%'}`, width - 18, height * 0.30);
 
-    const barX = 14;
-    const barY = height * 0.54;
-    const barW = Math.max(20, width - 28);
-    const barH = Math.max(12, height * 0.28);
+    const barX = 18;
+    const barY = height * 0.56;
+    const barW = Math.max(24, width - 36);
+    const barH = Math.max(14, height * 0.26);
     ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
     ctx.beginPath();
     ctx.roundRect(barX, barY, barW, barH, barH / 2);
     ctx.fill();
     ctx.fillStyle = norm < 0.25 ? danger : accent;
     ctx.beginPath();
-    ctx.roundRect(barX, barY, Math.max(8, barW * norm), barH, barH / 2);
+    ctx.roundRect(barX, barY, Math.max(10, barW * norm), barH, barH / 2);
     ctx.fill();
   } else if (cfg.variant === 'flip-calendar') {
     ctx.fillStyle = accent;
     ctx.beginPath();
-    ctx.roundRect(0, 0, width, height * 0.32, [12, 12, 0, 0]);
+    ctx.roundRect(0, 0, width, height * 0.32, [14, 14, 0, 0]);
     ctx.fill();
     ctx.fillStyle = '#0f172a';
-    ctx.font = '800 13px "IBM Plex Mono", monospace';
+    ctx.font = `800 ${Math.max(18, labelFont)}px "IBM Plex Mono", monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(cfg.label.toUpperCase(), width / 2, height * 0.16);
+    ctx.fillText(cfg.label.toUpperCase(), width / 2, height * 0.16, width - 20);
     ctx.fillStyle = '#f8fafc';
     ctx.font = `900 ${Math.round(height * 0.42)}px "IBM Plex Mono", monospace`;
     ctx.fillText(`${Math.round(current)}`, width / 2, height * 0.67);
@@ -821,30 +853,36 @@ export function drawGaugeVisualisation(
     ctx.lineTo(width - 10, height * 0.66);
     ctx.stroke();
   } else {
-    // Checklist card (✗ / ✓)
+    // Checklist card (✗ / ✓) with clear broadcast-readable typography
+    const headFont = Math.max(19, labelFont);
+    const itemFont = Math.max(18, Math.min(24, Math.round(headFont * 0.95)));
     ctx.fillStyle = '#f8fafc';
-    ctx.font = '800 13px "IBM Plex Mono", monospace';
+    ctx.font = `800 ${headFont}px "IBM Plex Mono", monospace`;
     ctx.textAlign = 'left';
-    ctx.fillText(cfg.label.toUpperCase(), 14, 22);
+    ctx.textBaseline = 'top';
+    ctx.fillText(cfg.label.toUpperCase(), 18, 16, width - 36);
     const items = cfg.checklistItems ?? [];
     const visibleCount = Math.max(1, Math.ceil(items.length * Math.max(0.25, revealProgress)));
+    const startY = Math.max(54, headFont + 32);
+    const availH = Math.max(40, height - startY - 16);
+    const rowStep = Math.max(itemFont + 16, Math.min(46, Math.floor(availH / Math.max(1, items.length))));
     items.slice(0, visibleCount).forEach((item, idx) => {
-      const iy = 44 + idx * 28;
+      const iy = startY + idx * rowStep + itemFont * 0.45;
       if (iy > height - 14) return;
       const badgeColor = item.status === 'done' ? '#10b981' : item.status === 'fail' ? danger : '#64748b';
       ctx.fillStyle = badgeColor;
       ctx.beginPath();
-      ctx.arc(22, iy, 8, 0, Math.PI * 2);
+      ctx.arc(28, iy, 11, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
-      ctx.font = '800 10px "IBM Plex Mono", monospace';
+      ctx.font = '900 14px "IBM Plex Mono", monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(item.status === 'done' ? '✓' : item.status === 'fail' ? '✕' : '•', 22, iy + 0.5);
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = '600 12px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillText(item.status === 'done' ? '✓' : item.status === 'fail' ? '✕' : '•', 28, iy + 0.5);
+      ctx.fillStyle = '#f1f5f9';
+      ctx.font = `700 ${itemFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
       ctx.textAlign = 'left';
-      ctx.fillText(item.text, 38, iy);
+      ctx.fillText(item.text, 48, iy, width - 64);
     });
   }
   ctx.restore();
@@ -861,66 +899,68 @@ export function drawCaliperCallout(
   revealProgress: number,
 ): void {
   const prog = Math.max(0.05, Math.min(1, revealProgress));
+  const measFont = Math.max(24, Math.min(36, Math.round(Math.min(width, height) * 0.28)));
+  const subFont = Math.max(16, Math.min(22, Math.round(measFont * 0.65)));
   ctx.save();
   ctx.strokeStyle = cfg.color || '#f8fafc';
   ctx.fillStyle = cfg.color || '#f8fafc';
-  ctx.lineWidth = 2.5;
+  ctx.lineWidth = 3;
   ctx.lineCap = 'round';
 
   if (cfg.orientation === 'horizontal') {
-    const cy = height * 0.58;
-    const span = (width - 16) * prog;
+    const cy = height * 0.56;
+    const span = (width - 20) * prog;
     const startX = (width - span) / 2;
     const endX = startX + span;
     ctx.beginPath();
     ctx.moveTo(startX, cy);
     ctx.lineTo(endX, cy);
-    ctx.moveTo(startX, cy - 12);
-    ctx.lineTo(startX, cy + 12);
-    ctx.moveTo(endX, cy - 12);
-    ctx.lineTo(endX, cy + 12);
+    ctx.moveTo(startX, cy - 14);
+    ctx.lineTo(startX, cy + 14);
+    ctx.moveTo(endX, cy - 14);
+    ctx.lineTo(endX, cy + 14);
     ctx.stroke();
 
     const ticks = cfg.tickCount ?? 6;
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.5;
     for (let i = 1; i < ticks; i += 1) {
       const tx = startX + (span * i) / ticks;
       ctx.beginPath();
-      ctx.moveTo(tx, cy - 5);
-      ctx.lineTo(tx, cy + 5);
+      ctx.moveTo(tx, cy - 6);
+      ctx.lineTo(tx, cy + 6);
       ctx.stroke();
     }
 
-    ctx.font = '800 18px "IBM Plex Mono", monospace';
+    ctx.font = `800 ${measFont}px "IBM Plex Mono", monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
-    ctx.fillText(cfg.measurement, width / 2, cy - 10);
+    ctx.fillText(cfg.measurement, width / 2, cy - 12, width - 20);
     if (cfg.label) {
-      ctx.font = '600 11px "IBM Plex Mono", monospace';
+      ctx.font = `700 ${subFont}px "IBM Plex Mono", monospace`;
       ctx.textBaseline = 'top';
-      ctx.fillText(cfg.label.toUpperCase(), width / 2, cy + 12);
+      ctx.fillText(cfg.label.toUpperCase(), width / 2, cy + 14, width - 20);
     }
   } else {
-    const cx = width * 0.42;
-    const span = (height - 16) * prog;
+    const cx = width * 0.34;
+    const span = (height - 20) * prog;
     const startY = (height - span) / 2;
     const endY = startY + span;
     ctx.beginPath();
     ctx.moveTo(cx, startY);
     ctx.lineTo(cx, endY);
-    ctx.moveTo(cx - 12, startY);
-    ctx.lineTo(cx + 12, startY);
-    ctx.moveTo(cx - 12, endY);
-    ctx.lineTo(cx + 12, endY);
+    ctx.moveTo(cx - 14, startY);
+    ctx.lineTo(cx + 14, startY);
+    ctx.moveTo(cx - 14, endY);
+    ctx.lineTo(cx + 14, endY);
     ctx.stroke();
 
-    ctx.font = '800 16px "IBM Plex Mono", monospace';
+    ctx.font = `800 ${measFont}px "IBM Plex Mono", monospace`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(cfg.measurement, cx + 16, height / 2 - (cfg.label ? 8 : 0));
+    ctx.fillText(cfg.measurement, cx + 18, height / 2 - (cfg.label ? subFont * 0.65 : 0), width - cx - 24);
     if (cfg.label) {
-      ctx.font = '600 10px "IBM Plex Mono", monospace';
-      ctx.fillText(cfg.label.toUpperCase(), cx + 16, height / 2 + 10);
+      ctx.font = `700 ${subFont}px "IBM Plex Mono", monospace`;
+      ctx.fillText(cfg.label.toUpperCase(), cx + 18, height / 2 + measFont * 0.55, width - cx - 24);
     }
   }
   ctx.restore();
@@ -1470,30 +1510,35 @@ export function drawTimelineRibbon(
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Date pill above axis
+      // Date pill above axis (broadcast-scaled)
+      const dateFont = Math.max(19, Math.min(25, Math.round(height * 0.145)));
+      const eventFont = Math.max(20, Math.min(27, Math.round(height * 0.155)));
+      const detailFont = Math.max(16, Math.min(20, Math.round(height * 0.115)));
       ctx.fillStyle = ev.highlight ? accent : '#e2e8f0';
-      ctx.font = '800 13px "IBM Plex Mono", monospace';
+      ctx.font = `800 ${dateFont}px "IBM Plex Mono", monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
-      ctx.fillText(ev.date.slice(0, 16), nx, axisY - 16, maxNodeLabelW);
+      ctx.fillText(ev.date.slice(0, 16), nx, axisY - 18, maxNodeLabelW);
 
       // Event label below axis (clamped so edge nodes never clip outside glass backing)
       ctx.fillStyle = textColor;
-      ctx.font = '700 13px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.font = `700 ${eventFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
       ctx.textBaseline = 'top';
-      ctx.fillText(ev.label.slice(0, 26), nx, axisY + 16, maxNodeLabelW);
+      ctx.fillText(ev.label.slice(0, 26), nx, axisY + 18, maxNodeLabelW);
 
-      if (ev.detail && height >= 120) {
-        ctx.fillStyle = 'rgba(203, 213, 225, 0.85)';
-        ctx.font = '500 11px "Plus Jakarta Sans", system-ui, sans-serif';
-        ctx.fillText(ev.detail.slice(0, 28), nx, axisY + 34, maxNodeLabelW);
+      if (ev.detail && height >= 140) {
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.9)';
+        ctx.font = `600 ${detailFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
+        ctx.fillText(ev.detail.slice(0, 28), nx, axisY + 22 + eventFont, maxNodeLabelW);
       }
       ctx.restore();
     });
   } else {
-    const padY = 34;
-    const axisX = 40;
+    const padY = 40;
+    const axisX = 44;
     const spanH = Math.max(40, height - padY * 2);
+    const vDateFont = Math.max(18, Math.min(24, Math.round(width * 0.038)));
+    const vLabelFont = Math.max(20, Math.min(26, Math.round(width * 0.044)));
 
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
     ctx.lineWidth = 4;
@@ -1519,20 +1564,20 @@ export function drawTimelineRibbon(
       ctx.globalAlpha = nodeAlpha;
 
       ctx.beginPath();
-      ctx.arc(axisX, ny, ev.highlight ? 8 : 6, 0, Math.PI * 2);
+      ctx.arc(axisX, ny, ev.highlight ? 9 : 7, 0, Math.PI * 2);
       ctx.fillStyle = ev.highlight ? accent : '#f8fafc';
       ctx.fill();
 
       ctx.fillStyle = accent;
-      ctx.font = '800 12px "IBM Plex Mono", monospace';
+      ctx.font = `800 ${vDateFont}px "IBM Plex Mono", monospace`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'bottom';
-      ctx.fillText(ev.date.slice(0, 16), axisX + 20, ny - 1);
+      ctx.fillText(ev.date.slice(0, 16), axisX + 24, ny - 2, width - axisX - 36);
 
       ctx.fillStyle = textColor;
-      ctx.font = '700 14px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.font = `700 ${vLabelFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
       ctx.textBaseline = 'top';
-      ctx.fillText(ev.label.slice(0, 32), axisX + 20, ny + 2);
+      ctx.fillText(ev.label.slice(0, 32), axisX + 24, ny + 3, width - axisX - 36);
       ctx.restore();
     });
   }

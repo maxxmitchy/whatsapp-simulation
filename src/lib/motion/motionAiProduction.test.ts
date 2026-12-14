@@ -10,7 +10,13 @@ import {
   evaluateMotionProjectAtTime,
   getProjectDurationMs,
 } from './motionTimeline';
-import { computeSafeExportDimensionsClient, type MotionAiBrief } from './motionAiTypes';
+import {
+  computeSafeExportDimensionsClient,
+  MotionAiStoryboardSchema,
+  type MotionAiBrief,
+  type MotionAiScenePlan,
+  type MotionAiStoryboard,
+} from './motionAiTypes';
 import {
   ensureSceneBeats,
   compileStoryboardToMotionProject,
@@ -1715,6 +1721,177 @@ test('buildMotionFfmpegAudioArgs appends alimiter=limit=0.95 after amix to preve
   assert.ok(fcIdx >= 0, 'Expected -filter_complex for multi-track audio');
   const filterGraph = built.filterAndMapArgs[fcIdx + 1];
   assert.match(filterGraph, /amix=inputs=3:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0\.95:attack=5:release=50\[aout\]/);
+});
+
+test('Zero repeated or overlapping subtitles within any scene across all 20 curated stories (9:16 + 16:9) and subdivided long beats', () => {
+  const norm = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  for (const story of MOTION_CURATED_STORIES) {
+    assert.ok(
+      story.scenes.length >= 8 && story.scenes.length <= 10,
+      `Curated story ${story.number} should be expanded to 8–10 crisp visual scenes (got ${story.scenes.length})`,
+    );
+    for (const aspectRatio of ['9:16', '16:9'] as const) {
+      const project = buildCuratedStoryProject(story.id, undefined, undefined, aspectRatio);
+      for (const scene of project.scenes) {
+        const subs = scene.layers
+          .filter(l => l.kind === 'text' && l.name.startsWith('Subtitle'))
+          .sort((a, b) => a.startMs - b.startMs);
+        const seen: string[] = [];
+        for (const sub of subs) {
+          const text = norm(sub.textConfig?.content || '');
+          if (!text) continue;
+          assert.ok(
+            !seen.some(prev => prev === text || (text.length >= 16 && (prev.includes(text) || text.includes(prev)))),
+            `Story ${story.number} (${aspectRatio}) scene "${scene.name}" repeated subtitle: "${sub.textConfig?.content}"`,
+          );
+          seen.push(text);
+        }
+        assert.ok(
+          scene.layers.some(l => l.kind === 'particles'),
+          `Story ${story.number} (${aspectRatio}) scene "${scene.name}" should include a parallax atmospheric depth layer`,
+        );
+      }
+    }
+  }
+
+  // Stress test long single-beat subdivision (> 8s beat must NEVER repeat its caption)
+  const longBeatScene: MotionAiScenePlan = {
+    id: 'long-beat',
+    title: 'Long Beat Subdivision Check',
+    kicker: 'TEST',
+    durationMs: 12_000,
+    archetype: 'cutaway-cross-section',
+    narration: 'Water enters the intake pipe at street level, passes through the coarse debris screen, and channels cleanly toward the underground detention vault.',
+    captionText: 'Stormwater passes through the debris screen into the vault.',
+    visualDirection: 'Technical cutaway of street gutter and detention vault.',
+    cameraMove: 'camera-push-in',
+    transition: 'fade',
+    requiredAssets: [],
+    beats: [
+      {
+        id: 'b1',
+        startOffsetMs: 0,
+        durationMs: 9000,
+        purpose: 'establish',
+        shotType: 'wide',
+        cameraAction: 'push-in',
+        visualEvent: 'Cutaway reveals the underground pipe network.',
+        captionChunk: 'Water enters the street intake and flows through the debris screen.',
+      },
+      {
+        id: 'b2',
+        startOffsetMs: 9000,
+        durationMs: 3000,
+        purpose: 'payoff',
+        shotType: 'close-up',
+        cameraAction: 'settle',
+        visualEvent: 'Detention vault holds peak runoff.',
+        captionChunk: 'The underground vault absorbs peak storm runoff safely.',
+      },
+    ],
+  };
+
+  const sb: MotionAiStoryboard = {
+    title: 'Stormwater Check',
+    hook: 'Where does the rain go?',
+    resolvedStyleName: 'Technical 3D Cutaway',
+    primaryStyleId: 'technical-3d-cutaway',
+    aspectRatio: '9:16',
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    language: 'English',
+    productionBible: {
+      palette: ['#0f172a', '#38bdf8', '#f59e0b', '#f8fafc'],
+      lighting: 'Crisp studio light',
+      cameraMotif: 'Push-in',
+      soundDesign: 'Rain + chimes',
+      characters: [],
+    },
+    scenes: [
+      longBeatScene,
+      { ...longBeatScene, id: 's2', archetype: 'data-telemetry' },
+      { ...longBeatScene, id: 's3', archetype: 'process-flow' },
+      { ...longBeatScene, id: 's4', archetype: 'cinematic-finale' },
+    ],
+    usageEstimate: {
+      model: 'test',
+      estimatedCalls: 1,
+      estimatedTokens: 100,
+      costNotice: 'test',
+      exportBudgetRatio: 0.2,
+    },
+  };
+
+  const compiled = compileStoryboardToMotionProject(sb);
+  const s0Subs = compiled.project.scenes[0].layers
+    .filter(l => l.kind === 'text' && l.name.startsWith('Subtitle'))
+    .map(l => norm(l.textConfig?.content || ''));
+  assert.equal(new Set(s0Subs).size, s0Subs.length, `Long subdivided beat produced duplicate subtitles: ${JSON.stringify(s0Subs)}`);
+});
+
+test('Lifted scene limits allow compiling 14-scene cinematic storyboards cleanly', () => {
+  const archetypes: MotionAiScenePlan['archetype'][] = [
+    'hero-hook',
+    'character-explainer',
+    'cutaway-cross-section',
+    'comparison-split',
+    'process-flow',
+    'data-telemetry',
+    'map-corridor',
+  ];
+  const scenes: MotionAiScenePlan[] = Array.from({ length: 14 }, (_, idx) => ({
+    id: `s${idx + 1}`,
+    title: `Chapter ${idx + 1} Visual`,
+    kicker: `ACT ${idx + 1}`,
+    durationMs: 7000,
+    archetype: idx === 13 ? 'cinematic-finale' : archetypes[idx % archetypes.length],
+    narration: `Distinct visual chapter ${idx + 1} reveals the next concrete stage of the mechanism in detail.`,
+    captionText: `Stage ${idx + 1} reveals the next concrete mechanism step.`,
+    visualDirection: `Layered diagram and 3D prop for chapter ${idx + 1}.`,
+    cameraMove: idx % 2 === 0 ? 'camera-push-in' : 'camera-pan',
+    transition: idx === 0 ? 'none' : 'whip-pan',
+    requiredAssets: [],
+  }));
+
+  const sb: MotionAiStoryboard = {
+    title: 'Fourteen-Scene Cinematic Explainer',
+    hook: 'How fourteen crisp scenes beat dense text slides.',
+    resolvedStyleName: 'Technical 3D Cutaway',
+    primaryStyleId: 'technical-3d-cutaway',
+    aspectRatio: '16:9',
+    width: 1280,
+    height: 720,
+    fps: 30,
+    language: 'English',
+    productionBible: {
+      palette: ['#0f172a', '#38bdf8', '#f59e0b', '#f8fafc'],
+      lighting: 'Crisp studio light',
+      cameraMotif: 'Dynamic cuts',
+      soundDesign: 'Clean pulses',
+      characters: [],
+    },
+    scenes,
+    usageEstimate: {
+      model: 'test',
+      estimatedCalls: 4,
+      estimatedTokens: 4000,
+      costNotice: 'test',
+      exportBudgetRatio: 0.4,
+    },
+  };
+
+  const parsedSb = MotionAiStoryboardSchema.safeParse(sb);
+  assert.ok(parsedSb.success, `14-scene storyboard should pass schema validation: ${!parsedSb.success ? parsedSb.error.message : ''}`);
+  const compiled = compileStoryboardToMotionProject(sb);
+  assert.equal(compiled.project.scenes.length, 14);
+  assert.ok(MotionProjectSchema.safeParse(compiled.project).success);
 });
 
 

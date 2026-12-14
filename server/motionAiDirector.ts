@@ -92,8 +92,8 @@ function buildStoryboardSystemInstruction(): string {
     '2. Beat-Driven Visual Progression: Every scene MUST be choreographed into 3 to 5 timed visual `beats` (each ~1.8s–4.0s). Something visually meaningful MUST change on every beat — camera push-in/reframe, new subject/prop entering, diagram advancing, character changing pose/expression, map route tracing, evidence pinning, or close-up detail reveal. Never leave a frame visually stagnant for >4.5 seconds unless you include an explicit `holdJustification` for dramatic weight.',
     '3. Three-Level Pacing & Retention Arc: Design an unforgettable Opening Hook (first 3 seconds), escalating curiosity/conflict through the middle scenes, a clear visual payoff, and a memorable closing takeaway. The final scene MUST resolve the central question with a visible completed state, a final metric/value that reaches its true target, and a concise takeaway; never end on an unfinished dashboard, zeroed counter, or another setup shot. Match cadence to `pacingProfile` (fast-explainer = snappy 1.5–2.5s visual shifts; cinematic-documentary / historical-reconstruction = deliberate camera drifts with layered reveals every 2.5–4.0s; investigative = dossier/evidence/map escalations).',
     '4. Authentic Geography & Domain Visuals: Whenever a story involves a real region, country, trade route, migration, or event, specify `mapRegion` (africa, west-africa, europe, americas, middle-east, south-asia, pacific-corridor, north-america-pnw, world) with accurate `mapHighlights`, `mapPins`, and `mapRoutes` (real lon/lat). Use `use3DVisual` (globe-3d, medical-molecule, orbital-satellite, architectural-monument, industrial-turbine, silicon-wafer, data-towers, product-phone) when 3D structure clarifies the story.',
-    '5. Compositional Variety & Restrained Text: Never repeat the same archetype or `titlePlacement` on consecutive scenes. Keep `title` punchy (2–6 words) and `captionText` concise (10–18 words), letting imagery carry the narrative while `narration` delivers the rich spoken script.',
-    '6. REAL STORY SCENES (NON-NEGOTIABLE): A scene is a new narrative beat, not another subtitle, shot, camera angle, or visual beat from the previous scene. Every scene must advance the story with new information, a new event, a new location/time, a new causal step, a new character decision, or a meaningful consequence. Do not split one sentence into multiple scenes. Do not restate the hook, repeat the same fact, or paraphrase an earlier scene. Give every scene a distinct title, distinct narration paragraph, and distinct visual concept. The scene sequence must have a clear beginning, development, turning point/proof, and resolution.',
+    '5. Compositional Variety, Visual Depth & Restrained Text: Never repeat the same archetype or `titlePlacement` on consecutive scenes. Prioritize layered visuals (3D objects, cutaways, maps, gauges, evidence boards, illustrations, timeline ribbons) over text walls. Keep `title` punchy (2–5 words), `onScreenText` ultra-short (2–4 words or omitted on secondary beats), and `captionText` concise (10–18 words), letting imagery carry the story while `narration` delivers the spoken script.',
+    '6. REAL STORY SCENES & ZERO REPEATED SUBTITLES (NON-NEGOTIABLE): A scene is a new narrative beat, not another subtitle, shot, camera angle, or visual beat from the previous scene. Every scene must advance the story with new information, a new event, a new location/time, a new causal step, a new character decision, or a meaningful consequence. Do not split one sentence into multiple scenes. Do not restate the hook, repeat the same fact, or paraphrase an earlier scene. Inside every scene, each beat `captionChunk` MUST be the next distinct sequential clause of `narration` — NEVER repeat, loop, or duplicate phrases across beats!',
     '7. Scene-count compliance: Return EXACTLY the requested number of scenes stated in TARGET PRODUCTION PARAMETERS. Do not return fewer scenes and do not merge several requested scenes into one. Each scene is a separate editable Motion Studio scene; beats are only internal shot changes inside that scene.',
     '8. Native Format Direction: For 16:9 landscape, compose widescreen rule-of-thirds staging with wide environments, horizontal timelines, and asymmetric focal balance. For 9:16 vertical, compose bold upper-middle hero subjects with vertical depth planes and clean mobile-safe lower captions.',
     '',
@@ -614,7 +614,7 @@ export function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: 
 
   const targetTotalMs = brief.durationSec * 1000;
   const rawScenes = Array.isArray(raw.scenes) ? raw.scenes : [];
-  const sceneCount = Math.max(4, Math.min(12, rawScenes.length || Math.round(brief.durationSec / 12)));
+  const sceneCount = Math.max(4, Math.min(24, rawScenes.length || Math.round(brief.durationSec / 12)));
   const defaultSceneMs = Math.max(4000, Math.round(targetTotalMs / sceneCount));
 
   const archetypes: MotionAiScenePlan['archetype'][] = [
@@ -628,7 +628,7 @@ export function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: 
     'cinematic-finale',
   ];
 
-  const scenes: MotionAiScenePlan[] = (rawScenes.length ? rawScenes.slice(0, 12) : Array.from({ length: sceneCount }, () => ({}))).map(
+  const scenes: MotionAiScenePlan[] = (rawScenes.length ? rawScenes.slice(0, 24) : Array.from({ length: sceneCount }, () => ({}))).map(
     (entry: unknown, idx: number) => {
       const s = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
       const validArchetype = normalizeArchetype(s.archetype, s, idx, sceneCount, archetypes);
@@ -638,7 +638,7 @@ export function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: 
           ? Math.max(3500, Math.min(30_000, Math.round(s.durationMs)))
           : defaultSceneMs;
 
-      const rawBeats = Array.isArray(s.beats) ? s.beats.slice(0, 8) : undefined;
+      const rawBeats = Array.isArray(s.beats) ? s.beats.slice(0, 10) : undefined;
       const normalizedBeats = rawBeats?.length
         ? rawBeats.map((b: unknown, bIdx: number) => {
             const beat = (b && typeof b === 'object' ? b : {}) as Record<string, unknown>;
@@ -691,7 +691,7 @@ export function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: 
         title: typeof s.title === 'string' && s.title.trim() ? trimWordSafe(s.title, 88) : `Scene ${idx + 1}`,
         kicker: typeof s.kicker === 'string' ? trimWordSafe(s.kicker, 56) : `ACT ${String(idx + 1).padStart(2, '0')}`,
         durationMs: sceneDurMs,
-        archetype: idx === (rawScenes.length ? Math.min(rawScenes.length, 12) : sceneCount) - 1 ? 'cinematic-finale' : validArchetype,
+        archetype: idx === (rawScenes.length ? Math.min(rawScenes.length, 24) : sceneCount) - 1 ? 'cinematic-finale' : validArchetype,
         narration: typeof s.narration === 'string' && s.narration.trim().length >= 4
           ? s.narration.trim().slice(0, 1150)
           : brief.prompt.slice(0, 240),
@@ -893,7 +893,7 @@ export async function generateMotionStoryboardWithGemini(
     styleIntensity: brief.styleIntensity,
   });
 
-  const sceneTarget = Math.max(5, Math.min(10, Math.round(brief.durationSec / 12)));
+  const sceneTarget = Math.max(5, Math.min(24, Math.round(brief.durationSec / 12)));
   const isWidescreen = brief.aspectRatio === '16:9' || brief.aspectRatio === '21:9';
   const userPrompt = [
     `USER VIDEO BRIEF:\n${brief.prompt}`,

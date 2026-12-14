@@ -98,6 +98,162 @@ function createTerrainAlbedoTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function createPhoneScreenTexture(primaryHex: string, accentHex: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 1024;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    // Deep OLED dark glass backdrop
+    const bg = ctx.createLinearGradient(0, 0, 512, 1024);
+    bg.addColorStop(0, '#040b18');
+    bg.addColorStop(0.5, '#0b1830');
+    bg.addColorStop(1, '#061124');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 512, 1024);
+
+    // Subtle top ambient glow
+    const glow = ctx.createRadialGradient(256, 220, 20, 256, 220, 320);
+    glow.addColorStop(0, `${primaryHex}44`);
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, 512, 620);
+
+    // Status bar
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.86)';
+    ctx.font = '700 24px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillText('9:41', 42, 68);
+    for (let i = 0; i < 4; i += 1) {
+      ctx.fillStyle = i < 3 ? '#f8fafc' : 'rgba(248,250,252,0.35)';
+      ctx.fillRect(374 + i * 12, 62 - i * 4, 7, 10 + i * 4);
+    }
+    ctx.strokeStyle = 'rgba(248,250,252,0.75)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(432, 50, 38, 20);
+    ctx.fillStyle = accentHex;
+    ctx.fillRect(436, 54, 26, 12);
+
+    // Header pill (verified channel)
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    ctx.beginPath();
+    ctx.roundRect(38, 128, 436, 86, 24);
+    ctx.fill();
+    ctx.strokeStyle = `${primaryHex}88`;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    ctx.fillStyle = primaryHex;
+    ctx.beginPath();
+    ctx.arc(88, 171, 24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(130, 152, 196, 16);
+    ctx.fillStyle = accentHex;
+    ctx.fillRect(130, 178, 126, 11);
+
+    // Incoming message bubble
+    ctx.fillStyle = 'rgba(30, 41, 59, 0.92)';
+    ctx.beginPath();
+    ctx.roundRect(38, 256, 332, 128, 24);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.88)';
+    ctx.fillRect(68, 290, 246, 16);
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
+    ctx.fillRect(68, 322, 190, 14);
+    ctx.fillRect(68, 348, 132, 12);
+
+    // Outgoing encrypted bubble
+    ctx.fillStyle = primaryHex;
+    ctx.beginPath();
+    ctx.roundRect(126, 416, 348, 134, 24);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(156, 450, 264, 16);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+    ctx.fillRect(156, 482, 212, 14);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.fillRect(388, 514, 56, 12);
+
+    // Signal / telemetry card
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.beginPath();
+    ctx.roundRect(38, 588, 436, 214, 26);
+    ctx.fill();
+    ctx.strokeStyle = `${accentHex}77`;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // Waveform bars inside telemetry card
+    const barHeights = [34, 62, 48, 94, 116, 76, 104, 66, 88, 52, 74, 40];
+    barHeights.forEach((bh, i) => {
+      const bx = 66 + i * 32;
+      const by = 758 - bh;
+      ctx.fillStyle = i % 3 === 0 ? accentHex : primaryHex;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, 18, bh, 9);
+      ctx.fill();
+    });
+
+    // Bottom glowing action button
+    ctx.fillStyle = accentHex;
+    ctx.beginPath();
+    ctx.roundRect(56, 846, 400, 74, 37);
+    ctx.fill();
+    ctx.fillStyle = '#040b18';
+    ctx.fillRect(166, 875, 180, 16);
+
+    // Home indicator bar
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.72)';
+    ctx.beginPath();
+    ctx.roundRect(174, 964, 164, 10, 5);
+    ctx.fill();
+
+    // Diagonal glass specular reflection
+    const sheen = ctx.createLinearGradient(0, 0, 420, 480);
+    sheen.addColorStop(0, 'rgba(255,255,255,0.16)');
+    sheen.addColorStop(0.45, 'rgba(255,255,255,0.04)');
+    sheen.addColorStop(0.5, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, 512, 1024);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function createSolarPanelTexture(primaryHex: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#0a1f44';
+    ctx.fillRect(0, 0, 512, 256);
+    const cols = 8;
+    const rows = 4;
+    const cw = 512 / cols;
+    const rh = 256 / rows;
+    for (let r = 0; r < rows; r += 1) {
+      for (let c = 0; c < cols; c += 1) {
+        ctx.fillStyle = (r + c) % 2 === 0 ? '#0f2d63' : '#133776';
+        ctx.fillRect(c * cw + 3, r * rh + 3, cw - 6, rh - 6);
+        ctx.strokeStyle = `${primaryHex}66`;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(c * cw + 3, r * rh + 3, cw - 6, rh - 6);
+      }
+    }
+    // Gold collector busbars
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(0, 125, 512, 6);
+    ctx.fillRect(253, 0, 6, 256);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 function createGlobeAlbedoTexture(
   highlightCountries: Array<string | { code: string; fillColor?: string }> = [],
 ): THREE.CanvasTexture {
@@ -720,26 +876,76 @@ export class MotionThreeRenderer {
       );
       root.add(bezel);
 
+      // Procedural OLED UI display with glass sheen and emissive glow
+      const screenTex = track(
+        createPhoneScreenTexture(
+          `#${primaryColor.getHexString()}`,
+          `#${accentColor.getHexString()}`,
+        ),
+      );
       const screen = new THREE.Mesh(
         track(new THREE.PlaneGeometry(1.24, 2.52)),
         track(new THREE.MeshStandardMaterial({
-          color: primaryColor,
-          emissive: primaryColor,
-          emissiveIntensity: 0.45,
-          roughness: 0.12,
-          metalness: 0.1,
+          map: screenTex,
+          emissive: new THREE.Color(0xffffff),
+          emissiveMap: screenTex,
+          emissiveIntensity: 0.78,
+          roughness: 0.1,
+          metalness: 0.12,
         })),
       );
-      screen.position.z = 0.095;
+      screen.position.z = 0.096;
       root.add(screen);
 
-      // Dynamic island & UI highlight bar on screen
+      // Dynamic island & metallic side buttons
       const island = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.36, 0.08, 0.01)),
-        track(new THREE.MeshStandardMaterial({ color: 0x020617, roughness: 0.4 })),
+        track(new THREE.BoxGeometry(0.36, 0.08, 0.014)),
+        track(new THREE.MeshStandardMaterial({ color: 0x020617, roughness: 0.35 })),
       );
-      island.position.set(0, 1.08, 0.102);
+      island.position.set(0, 1.09, 0.104);
       root.add(island);
+
+      const btnMat = track(new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.94, roughness: 0.18 }));
+      const powerBtn = new THREE.Mesh(track(new THREE.BoxGeometry(0.03, 0.32, 0.06)), btnMat);
+      powerBtn.position.set(0.72, 0.42, 0);
+      root.add(powerBtn);
+      const volUp = new THREE.Mesh(track(new THREE.BoxGeometry(0.03, 0.22, 0.06)), btnMat);
+      volUp.position.set(-0.72, 0.56, 0);
+      root.add(volUp);
+      const volDown = new THREE.Mesh(track(new THREE.BoxGeometry(0.03, 0.22, 0.06)), btnMat);
+      volDown.position.set(-0.72, 0.24, 0);
+      root.add(volDown);
+
+      // Holographic orbital signal ring & pulsing data nodes around device
+      const orbitRing = new THREE.Mesh(
+        track(new THREE.TorusGeometry(1.62, 0.028, 14, 72)),
+        track(new THREE.MeshStandardMaterial({
+          color: accentColor,
+          emissive: accentColor,
+          emissiveIntensity: 1.25,
+          metalness: 0.6,
+          roughness: 0.2,
+          transparent: true,
+          opacity: 0.85,
+        })),
+      );
+      orbitRing.rotation.x = Math.PI * 0.42;
+      orbitRing.rotation.y = 0.28;
+      root.add(orbitRing);
+
+      const nodeGeo = track(new THREE.SphereGeometry(0.085, 16, 16));
+      const nodeMat = track(new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: primaryColor,
+        emissiveIntensity: 1.8,
+        roughness: 0.15,
+      }));
+      for (let i = 0; i < 3; i += 1) {
+        const a = (i / 3) * Math.PI * 2 + 0.4;
+        const node = new THREE.Mesh(nodeGeo, nodeMat);
+        node.position.set(Math.cos(a) * 1.62, Math.sin(a) * 0.44, Math.sin(a) * 1.54);
+        root.add(node);
+      }
 
       // Rear camera island with dual optics
       const camBump = new THREE.Mesh(
@@ -756,7 +962,7 @@ export class MotionThreeRenderer {
         metalness: 0.95,
         roughness: 0.08,
         emissive: accentColor,
-        emissiveIntensity: 0.25,
+        emissiveIntensity: 0.35,
       }));
       const lens1 = new THREE.Mesh(lensGeo, lensMat);
       lens1.position.set(-0.42, 0.98, -0.14);
@@ -806,11 +1012,24 @@ export class MotionThreeRenderer {
     } else if (cfg.primitive === 'data-towers') {
       // Multi-part 3D infographic bar sculpture on grid plinth
       const plinth = new THREE.Mesh(
-        track(new THREE.BoxGeometry(3.4, 0.18, 2.0)),
-        track(new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.5, roughness: 0.45 })),
+        track(new THREE.BoxGeometry(3.5, 0.18, 2.1)),
+        track(new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.62, roughness: 0.35 })),
       );
       plinth.position.y = -1.15;
       root.add(plinth);
+
+      // Illuminated telemetry grid frame on plinth
+      const plinthRim = new THREE.Mesh(
+        track(new THREE.BoxGeometry(3.56, 0.04, 2.16)),
+        track(new THREE.MeshStandardMaterial({
+          color: accentColor,
+          emissive: accentColor,
+          emissiveIntensity: 0.95,
+          roughness: 0.2,
+        })),
+      );
+      plinthRim.position.y = -1.07;
+      root.add(plinthRim);
 
       const heights = [0.85, 1.35, 1.9, 2.45, 1.65];
       const colors = [0x38bdf8, 0x0ea5e9, 0x6366f1, 0xf97316, 0x22c55e];
@@ -820,19 +1039,19 @@ export class MotionThreeRenderer {
           track(new THREE.MeshStandardMaterial({
             color: colors[idx],
             emissive: colors[idx],
-            emissiveIntensity: 0.22,
-            metalness: 0.45,
-            roughness: 0.25,
+            emissiveIntensity: 0.32,
+            metalness: 0.55,
+            roughness: 0.18,
           })),
         );
         bar.position.set(-1.2 + idx * 0.6, -1.06 + h / 2, 0);
         root.add(bar);
 
         const cap = new THREE.Mesh(
-          track(new THREE.BoxGeometry(0.46, 0.06, 0.46)),
-          track(new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: colors[idx], emissiveIntensity: 0.5 })),
+          track(new THREE.BoxGeometry(0.48, 0.07, 0.48)),
+          track(new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: colors[idx], emissiveIntensity: 0.85 })),
         );
-        cap.position.set(-1.2 + idx * 0.6, -1.06 + h + 0.03, 0);
+        cap.position.set(-1.2 + idx * 0.6, -1.06 + h + 0.035, 0);
         root.add(cap);
       });
     } else if (cfg.primitive === 'cube-cluster') {
@@ -953,27 +1172,44 @@ export class MotionThreeRenderer {
         bond.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
         root.add(bond);
       });
+
+      // Twin glowing orbital electron rings for scientific studio depth
+      const ringMat = track(new THREE.MeshStandardMaterial({
+        color: accentColor,
+        emissive: accentColor,
+        emissiveIntensity: 1.0,
+        metalness: 0.5,
+        roughness: 0.2,
+      }));
+      const orbitA = new THREE.Mesh(track(new THREE.TorusGeometry(1.72, 0.025, 12, 64)), ringMat);
+      orbitA.rotation.set(Math.PI * 0.34, 0.4, 0);
+      root.add(orbitA);
+      const orbitB = new THREE.Mesh(track(new THREE.TorusGeometry(1.52, 0.022, 12, 64)), ringMat);
+      orbitB.rotation.set(-Math.PI * 0.28, -0.5, 0.3);
+      root.add(orbitB);
     } else if (cfg.primitive === 'orbital-satellite') {
-      // Composite orbital satellite (gold foil bus + dual solar arrays + parabolic antenna dish)
-      const busMat = track(new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.85, roughness: 0.25 }));
+      // Composite orbital satellite (gold foil bus + photovoltaic solar grid + parabolic dish + signal beam)
+      const busMat = track(new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.88, roughness: 0.22 }));
+      const solarTex = track(createSolarPanelTexture(`#${primaryColor.getHexString()}`));
       const panelMat = track(new THREE.MeshStandardMaterial({
-        color: primaryColor,
+        map: solarTex,
         emissive: primaryColor,
-        emissiveIntensity: 0.25,
-        metalness: 0.72,
+        emissiveMap: solarTex,
+        emissiveIntensity: 0.35,
+        metalness: 0.68,
         roughness: 0.18,
       }));
-      const frameMat = track(new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.88, roughness: 0.24 }));
+      const frameMat = track(new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.9, roughness: 0.2 }));
 
       root.add(new THREE.Mesh(track(new THREE.BoxGeometry(0.95, 1.15, 0.95)), busMat));
-      const wingGeo = track(new THREE.BoxGeometry(1.7, 0.06, 0.72));
+      const wingGeo = track(new THREE.BoxGeometry(1.75, 0.06, 0.78));
       const wingL = new THREE.Mesh(wingGeo, panelMat);
-      wingL.position.set(-1.45, 0, 0);
+      wingL.position.set(-1.48, 0, 0);
       root.add(wingL);
       const wingR = new THREE.Mesh(wingGeo, panelMat);
-      wingR.position.set(1.45, 0, 0);
+      wingR.position.set(1.48, 0, 0);
       root.add(wingR);
-      const boom = new THREE.Mesh(track(new THREE.CylinderGeometry(0.05, 0.05, 3.6, 12)), frameMat);
+      const boom = new THREE.Mesh(track(new THREE.CylinderGeometry(0.05, 0.05, 3.7, 12)), frameMat);
       boom.rotation.z = Math.PI / 2;
       root.add(boom);
 
@@ -984,6 +1220,20 @@ export class MotionThreeRenderer {
       dish.position.set(0, 0.78, 0);
       dish.rotation.x = Math.PI;
       root.add(dish);
+
+      // Glowing telemetry transmission ring below satellite
+      const signalRing = new THREE.Mesh(
+        track(new THREE.TorusGeometry(0.72, 0.025, 12, 48)),
+        track(new THREE.MeshStandardMaterial({
+          color: accentColor,
+          emissive: accentColor,
+          emissiveIntensity: 1.5,
+          roughness: 0.2,
+        })),
+      );
+      signalRing.rotation.x = Math.PI / 2;
+      signalRing.position.set(0, -1.02, 0);
+      root.add(signalRing);
     } else if (cfg.primitive === 'architectural-monument') {
       // Stepped civic pedestal + classical columns + dome crown
       const stoneMat = track(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.18, roughness: 0.55 }));

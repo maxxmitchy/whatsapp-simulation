@@ -508,7 +508,7 @@ export function drawIllustrationPreset(
       ctx.fillStyle = secondary;
       ctx.fillRect(width * 0.2, height * 0.48, width * 0.6, height * 0.22);
       ctx.fillStyle = '#1c1917';
-      ctx.font = `800 ${Math.max(11, Math.round(height * 0.1))}px "IBM Plex Mono", monospace`;
+      ctx.font = `800 ${Math.max(16, Math.round(height * 0.12))}px "IBM Plex Mono", monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(options.label || 'CASE FILE', cx, height * 0.59, width * 0.54);
@@ -683,10 +683,10 @@ export function drawIllustrationPreset(
       ctx.closePath();
       ctx.fill();
       ctx.fillStyle = '#57534e';
-      ctx.font = `700 ${Math.max(10, Math.round(height * 0.08))}px "IBM Plex Mono", monospace`;
+      ctx.font = `700 ${Math.max(16, Math.round(height * 0.1))}px "IBM Plex Mono", monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(options.label || 'ARCHIVE 01', cx, height * 0.8);
+      ctx.fillText(options.label || 'ARCHIVE 01', cx, height * 0.8, width * 0.74);
       break;
     }
 

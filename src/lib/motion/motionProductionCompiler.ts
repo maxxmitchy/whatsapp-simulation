@@ -17,6 +17,7 @@ import {
   type MotionMapPin,
   type MotionMapRegion,
   type MotionMapRoute,
+  type MotionParticleStyle,
   type MotionProject,
   type MotionScene,
   type MotionSceneSoundCue,
@@ -198,12 +199,17 @@ export function ensureSceneBeats(
       densified.push({ ...cur, durationMs: Math.max(800, span) });
       if (span > maxBeatSpanMs + 400 && !cur.holdJustification) {
         const subdivisions = Math.min(4, Math.ceil(span / maxBeatSpanMs));
-        const subChunks = splitCaptionIntoBeatChunks(
-          cur.captionChunk || plan.captionText,
-          plan.narration,
-          subdivisions,
-        );
+        const curCaption = (cur.captionChunk ?? '').replace(/\s+/g, ' ').trim();
+        const curWords = curCaption ? curCaption.split(/\s+/).filter(Boolean) : [];
+        // Only split the beat's OWN caption if it has enough words to divide cleanly
+        // into distinct non-overlapping pieces; NEVER reuse plan.captionText or leave
+        // the unsplit full text on beat 0 while repeating its tail on beat 1..k.
+        const canSplitCaption = curWords.length >= subdivisions * 4;
+        const subChunks = canSplitCaption
+          ? splitCaptionIntoBeatChunks(curCaption, '', subdivisions)
+          : [curCaption, ...Array.from({ length: subdivisions - 1 }, () => '')];
         densified[densified.length - 1].durationMs = Math.max(1100, Math.round(span / subdivisions));
+        densified[densified.length - 1].captionChunk = subChunks[0] ?? '';
         for (let k = 1; k < subdivisions; k += 1) {
           const extraStart = Math.round(cur.startOffsetMs + (span * k) / subdivisions);
           const extraEnd = k === subdivisions - 1 ? nextStart : Math.round(cur.startOffsetMs + (span * (k + 1)) / subdivisions);
@@ -219,7 +225,7 @@ export function ensureSceneBeats(
               ? `Final visual payoff and key takeaway for ${plan.title}`
               : `Escalate visual detail beat for ${plan.title}`,
             subjectFocus: cur.subjectFocus || plan.title,
-            captionChunk: subChunks[k] || undefined,
+            captionChunk: subChunks[k] ?? '',
             characterPose: poseMatrix[(i + k) % poseMatrix.length],
             characterExpression: exprMatrix[(i + k) % exprMatrix.length],
             sfxCue: isTailPayoff ? 'chime' : sfxMatrix[(i + k) % sfxMatrix.length],
@@ -767,8 +773,76 @@ function pushBeatEvolvingCharacter(
   }
 }
 
+function normalizeSubtitleCompare(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 /**
- * Adds beat-timed documentary subtitles: crisp short chunks synced to beats (never a 4-line wall of text!).
+ * Strips exact duplicates, substring repetitions, and overlapping suffix/prefix phrases
+ * so a subtitle NEVER repeats once, twice, or multiple times within the same scene.
+ */
+function dedupeSubtitleChunks(rawList: string[]): string[] {
+  const result: string[] = [];
+  const seenNorms: string[] = [];
+
+  for (const raw of rawList) {
+    let candidate = raw.replace(/\s+/g, ' ').trim();
+    if (!candidate) continue;
+
+    // If the candidate starts with words that overlap the tail of the previous chunk, trim the overlap
+    if (result.length > 0) {
+      const prevWords = result[result.length - 1].split(/\s+/);
+      const curWords = candidate.split(/\s+/);
+      const maxOverlap = Math.min(prevWords.length, curWords.length);
+      let overlapLen = 0;
+      for (let len = maxOverlap; len >= 2; len -= 1) {
+        const prevTail = normalizeSubtitleCompare(prevWords.slice(-len).join(' '));
+        const curHead = normalizeSubtitleCompare(curWords.slice(0, len).join(' '));
+        if (prevTail && prevTail === curHead) {
+          overlapLen = len;
+          break;
+        }
+      }
+      if (overlapLen > 0) {
+        candidate = curWords.slice(overlapLen).join(' ').trim();
+      }
+    }
+
+    const norm = normalizeSubtitleCompare(candidate);
+    if (!norm) continue;
+
+    // Skip if identical to, or fully contained inside, any previously emitted chunk in this scene
+    const isDuplicateOrContained = seenNorms.some(prev => {
+      if (prev === norm) return true;
+      if (norm.length >= 6 && prev.includes(norm)) return true;
+      return false;
+    });
+    if (isDuplicateOrContained) continue;
+
+    // Skip if >= 70% of candidate words are an exact subsequence of the immediately preceding chunk
+    if (seenNorms.length > 0) {
+      const prevWordsSet = new Set(seenNorms[seenNorms.length - 1].split(' '));
+      const candWords = norm.split(' ');
+      if (candWords.length >= 3) {
+        const shared = candWords.filter(w => prevWordsSet.has(w)).length;
+        if (shared / candWords.length >= 0.72) continue;
+      }
+    }
+
+    result.push(candidate);
+    seenNorms.push(norm);
+  }
+
+  return result;
+}
+
+/**
+ * Adds beat-timed documentary subtitles: crisp short chunks synced to beats (never a 4-line wall of text
+ * and guaranteed never to repeat across frames within a scene).
  */
 function pushBeatSubtitles(
   layers: MotionLayer[],
@@ -785,49 +859,82 @@ function pushBeatSubtitles(
 ): void {
   const { sceneIdx, beats, plan, style, lightBg, W, H, isVertical } = options;
   const dur = plan.durationMs;
-  const fallbackChunks = splitCaptionIntoBeatChunks(plan.captionText, plan.narration, beats.length);
   const refScale = Math.min(W, H) / 1080;
-  const subW = Math.round(W * (isVertical ? 0.88 : 0.68));
-  const subFont = Math.max(Math.round(30 * refScale), isVertical ? Math.round(W * 0.035) : Math.round(H * 0.034));
-  const subY = isVertical ? Math.round(H * 0.868) : Math.round(H * 0.892);
+  const subW = Math.round(W * (isVertical ? 0.90 : 0.76));
+  const subFont = Math.max(Math.round(38 * refScale), isVertical ? Math.round(W * 0.040) : Math.round(H * 0.039));
+  const subY = isVertical ? Math.round(H * 0.870) : Math.round(H * 0.892);
   const captionBg =
     style.captionMode === 'selection-box'
-      ? 'rgba(10, 15, 28, 0.84)'
+      ? 'rgba(10, 15, 28, 0.88)'
       : lightBg
-        ? 'rgba(255, 255, 255, 0.94)'
-        : 'rgba(2, 6, 23, 0.80)';
+        ? 'rgba(255, 255, 255, 0.95)'
+        : 'rgba(2, 6, 23, 0.86)';
 
-  // Gather subtitle chunks and split overly long chunks (> 11 words) so every cue stays effortlessly readable
-  const rawChunks: string[] = [];
-  beats.forEach((beat, bIdx) => {
-    const text = (beat.captionChunk ?? fallbackChunks[bIdx] ?? '').replace(/\s+/g, ' ').trim();
-    if (!text) return;
-    if (rawChunks.length > 0 && rawChunks[rawChunks.length - 1] === text) return;
+  // Use explicit beat captions when supplied; NEVER fall back per-beat to fallbackChunks
+  // on empty beats (which caused captions to repeat 2–4x inside a single scene).
+  const hasExplicitBeatCaptions = beats.some(b => (b.captionChunk ?? '').trim().length > 0);
+  const sourceLines: string[] = hasExplicitBeatCaptions
+    ? beats.map(b => (b.captionChunk ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean)
+    : splitCaptionIntoBeatChunks(plan.captionText, plan.narration, Math.max(2, Math.min(4, beats.length)));
+
+  // Split overly long cues (> 10 words) cleanly into balanced non-overlapping halves before deduping
+  const expandedChunks: string[] = [];
+  for (const text of sourceLines) {
     const words = text.split(/\s+/).filter(Boolean);
-    if (words.length > 11) {
-      const mid = Math.ceil(words.length / 2);
-      rawChunks.push(words.slice(0, mid).join(' '));
-      rawChunks.push(words.slice(mid).join(' '));
+    if (words.length > 10) {
+      const partCount = words.length > 19 ? 3 : 2;
+      for (let p = 0; p < partCount; p += 1) {
+        const startW = Math.floor((p * words.length) / partCount);
+        const endW = Math.floor(((p + 1) * words.length) / partCount);
+        const slice = words.slice(startW, endW).join(' ').trim();
+        if (slice) expandedChunks.push(slice);
+      }
     } else {
-      rawChunks.push(text);
+      expandedChunks.push(text);
     }
-  });
+  }
 
-  const chunks = rawChunks.length > 0 ? rawChunks : [plan.captionText.trim()].filter(Boolean);
+  const deduped = dedupeSubtitleChunks(expandedChunks);
+  const chunks = deduped.length > 0 ? deduped : [plan.captionText.trim()].filter(Boolean);
   const wordWeights = chunks.map(c => Math.max(3, c.split(/\s+/).filter(Boolean).length));
   const totalWeight = Math.max(1, wordWeights.reduce((sum, w) => sum + w, 0));
+  const resolvedRevealMode = style.captionMode === 'cutout-ransom' ? 'karaoke' : style.captionMode;
 
   let cursorMs = 0;
   chunks.forEach((chunkText, bIdx) => {
     const isLast = bIdx === chunks.length - 1;
     const shareMs = Math.round((dur * wordWeights[bIdx]) / totalWeight);
     const startMs = cursorMs;
-    const endMs = isLast ? dur : Math.min(dur - 400, Math.max(startMs + 600, startMs + shareMs));
+    const endMs = isLast ? dur : Math.min(dur - 400, Math.max(startMs + 650, startMs + shareMs));
     cursorMs = endMs;
     if (endMs - startMs < 400) return;
-    const charsPerLine = Math.max(14, Math.floor((subW - 28) / (subFont * 0.56)));
+    const charsPerLine = Math.max(14, Math.floor((subW - 36) / (subFont * 0.56)));
     const estLines = Math.max(1, Math.min(3, Math.ceil(chunkText.length / charsPerLine)));
-    const subH = Math.max(isVertical ? 82 : 64, Math.round(estLines * subFont * 1.28 + 22));
+    const subH = Math.max(isVertical ? 94 : 74, Math.round(estLines * subFont * 1.26 + 26));
+    const subSpan = endMs - startMs;
+
+    const subTracks = [
+      mkTrack('opacity', [
+        mkKf(startMs, 0, 'ease-out'),
+        mkKf(Math.min(endMs, startMs + 160), 1, 'ease-out'),
+        mkKf(Math.max(startMs + 200, endMs - 120), 1, 'linear'),
+        mkKf(endMs, isLast ? 1 : 0, 'ease-in'),
+      ]),
+      mkTrack('y', [
+        mkKf(startMs, subY + 8, 'ease-out'),
+        mkKf(Math.min(endMs, startMs + 200), subY, 'ease-out'),
+      ]),
+    ];
+
+    if (resolvedRevealMode === 'word' || resolvedRevealMode === 'typewriter') {
+      subTracks.push(
+        mkTrack('revealProgress', [
+          mkKf(startMs, 0.2, 'linear'),
+          mkKf(Math.min(endMs - 80, startMs + Math.round(subSpan * 0.55)), 1, 'ease-out'),
+          mkKf(endMs, 1, 'linear'),
+        ]),
+      );
+    }
 
     layers.push(
       makeBaseLayer({
@@ -843,39 +950,225 @@ function pushBeatSubtitles(
         endMs,
         color: lightBg && style.captionMode !== 'selection-box' ? '#0f172a' : '#f8fafc',
         backgroundColor: captionBg,
-        borderColor: style.captionMode === 'neon-beat' ? style.palette.accent : 'rgba(148,163,184,0.18)',
+        borderColor: style.captionMode === 'neon-beat' ? style.palette.accent : 'rgba(148,163,184,0.22)',
         borderWidth: style.captionMode === 'neon-beat' ? 1.5 : 1,
-        borderRadius: 12,
+        borderRadius: 14,
         parallaxDepth: 0,
-        tracks: [
-          mkTrack('opacity', [
-            mkKf(startMs, 0, 'ease-out'),
-            mkKf(Math.min(endMs, startMs + 180), 1, 'ease-out'),
-            mkKf(Math.max(startMs + 220, endMs - 140), 1, 'linear'),
-            mkKf(endMs, bIdx === chunks.length - 1 ? 1 : 0, 'ease-in'),
-          ]),
-          mkTrack('y', [
-            mkKf(startMs, subY + 8, 'ease-out'),
-            mkKf(Math.min(endMs, startMs + 220), subY, 'ease-out'),
-          ]),
-        ],
+        tracks: subTracks,
         textConfig: {
           content: chunkText,
           fontFamily: style.typography.bodyFont,
           fontSize: subFont,
-          fontWeight: 700,
+          fontWeight: 800,
           align: 'center',
           letterSpacing: 0,
-          lineHeight: 1.28,
+          lineHeight: 1.24,
           strokeColor: style.typography.strokeCaptions && !lightBg ? '#020617' : undefined,
-          strokeWidth: style.typography.strokeCaptions && !lightBg ? 2.5 : 0,
+          strokeWidth: style.typography.strokeCaptions && !lightBg ? 3 : 0,
           activeWordColor: style.activeWordColor,
           activeBoxColor: style.activeBoxColor,
-          revealMode: style.captionMode === 'cutout-ransom' ? 'karaoke' : style.captionMode,
+          revealMode: resolvedRevealMode,
         },
       }),
     );
   });
+}
+
+function inferDepthParticleStyle(
+  envPreset: MotionEnvironmentPreset,
+  contextText: string,
+): MotionParticleStyle {
+  const lower = contextText.toLowerCase();
+  if (envPreset === 'ocean-deep' || /\b(scuba|diver|underwater|subsea|ocean|coral)\b/.test(lower)) return 'bubbles';
+  if (envPreset === 'night-storm' || /\b(rain|storm|drain|gutter|flood|monsoon)\b/.test(lower)) return 'rain';
+  if (envPreset === 'coastal-horizon' || /\b(harbor|river|coastal|ship|maritime)\b/.test(lower)) return 'water-caustics';
+  if (envPreset === 'orbital-space' || envPreset === 'industrial-grid' || /\b(network|packet|fiber|grid|electric|power|signal|gps|satellite|cyber|phish|barcode|qr)\b/.test(lower)) {
+    return 'data-nodes';
+  }
+  if (envPreset === 'historical-town' || envPreset === 'chamber-hall' || /\b(archive|history|case|evidence|documentary)\b/.test(lower)) {
+    return 'film-dust';
+  }
+  if (/\b(solar|energy|fire|jet|engine|turbine|heat|spark)\b/.test(lower)) return 'sparks';
+  return 'dust-motes';
+}
+
+function pickSecondaryDepthProp(
+  primaryPreset: MotionIllustrationPreset,
+  contextText: string,
+): MotionIllustrationPreset {
+  const lower = contextText.toLowerCase();
+  const candidates: MotionIllustrationPreset[] = [];
+  if (/\b(pharmacy|medicine|batch|clinical|pharmacist|wellivox|careflux|health)\b/.test(lower)) {
+    candidates.push('medical-capsule', 'microscope', 'document-folder');
+  } else if (/\b(quiz|question|fairplay|reviewer|challenge|score|leaderboard)\b/.test(lower)) {
+    candidates.push('radar-beacon', 'document-folder', 'wafer-chip');
+  } else if (/\b(message|send|encrypt|network|packet|phone|gps|satellite|qr|barcode|phish)\b/.test(lower)) {
+    candidates.push('radar-beacon', 'wafer-chip', 'radio-tower');
+  } else if (/\b(power|electric|solar|grid|battery|energy|biogas|food)\b/.test(lower)) {
+    candidates.push('radio-tower', 'wafer-chip', 'microscope');
+  } else if (/\b(plane|aircraft|flight|traffic|rain|city)\b/.test(lower)) {
+    candidates.push('radar-beacon', 'jet-727', 'document-folder');
+  } else {
+    candidates.push('wafer-chip', 'radar-beacon', 'microscope', 'document-folder');
+  }
+  return candidates.find(c => c !== primaryPreset) ?? 'radar-beacon';
+}
+
+/**
+ * Multi-Plane Visual Depth Enrichment:
+ * Adds parallax atmospheric depth, animated vector flow arcs, and a collision-free midground
+ * visual detail prop entering on Beat 1/2 so every scene feels rich and layered without adding text walls.
+ */
+function pushVisualDepthLayers(
+  layers: MotionLayer[],
+  options: {
+    sceneIdx: number;
+    beats: MotionAiVisualBeat[];
+    plan: MotionAiScenePlan;
+    style: MotionStyleSpec;
+    envPreset: MotionEnvironmentPreset;
+    primaryIllPreset: MotionIllustrationPreset;
+    contextText: string;
+    lightBg: boolean;
+    W: number;
+    H: number;
+    isVertical: boolean;
+  },
+): void {
+  const { sceneIdx, beats, plan, style, envPreset, primaryIllPreset, contextText, lightBg, W, H, isVertical } = options;
+  const dur = plan.durationMs;
+  const b1 = beats[1]?.startOffsetMs ?? Math.round(dur * 0.3);
+  const b2 = beats[2]?.startOffsetMs ?? Math.round(dur * 0.58);
+
+  // 1. Ensure every scene has a subtle domain-matched parallax particle depth plane
+  const hasParticles = layers.some(l => l.kind === 'particles');
+  if (!hasParticles) {
+    const particleStyle = inferDepthParticleStyle(envPreset, contextText);
+    layers.push(
+      makeBaseLayer({
+        id: uid(`s${sceneIdx}-depth-particles`, 191),
+        name: `Depth Atmosphere · ${particleStyle}`,
+        kind: 'particles',
+        x: W / 2,
+        y: H / 2,
+        width: W,
+        height: H,
+        zIndex: 3,
+        opacity: lightBg ? 0.24 : 0.44,
+        endMs: dur,
+        parallaxDepth: 0.52,
+        particlesConfig: {
+          style: particleStyle,
+          count: particleStyle === 'sonar-rings' ? 4 : 18,
+          speed: style.pacing === 'brisk' ? 1.05 : 0.68,
+          seed: 211 + sceneIdx * 43,
+          color: lightBg ? style.palette.accent : style.palette.accentSecondary || style.palette.accent,
+          secondaryColor: style.palette.accent,
+        },
+      }),
+    );
+  }
+
+  // 2. Subtle animated architectural / signal vector curve on background-midground plane (zero words!)
+  const hasPath = layers.some(l => l.kind === 'path');
+  if (!hasPath && plan.archetype !== 'map-corridor') {
+    const pathW = Math.round(W * (isVertical ? 0.78 : 0.56));
+    const pathH = Math.round(H * (isVertical ? 0.12 : 0.16));
+    const pathY = isVertical ? Math.round(H * 0.52) : Math.round(H * 0.52);
+    layers.push(
+      makeBaseLayer({
+        id: uid(`s${sceneIdx}-depth-arc`, 192),
+        name: 'Visual Flow Accent',
+        kind: 'path',
+        x: W / 2,
+        y: pathY,
+        width: pathW,
+        height: pathH,
+        zIndex: 6,
+        opacity: lightBg ? 0.28 : 0.36,
+        startMs: Math.max(200, Math.round(b1 * 0.5)),
+        endMs: dur,
+        parallaxDepth: 0.68,
+        tracks: [
+          mkTrack('pathProgress', [
+            mkKf(Math.max(200, Math.round(b1 * 0.5)), 0, 'ease-out'),
+            mkKf(Math.min(dur - 400, Math.max(b2, b1 + 1400)), 1, 'ease-in-out'),
+          ]),
+        ],
+        pathConfig: {
+          points: [
+            { x: 0, y: Math.round(pathH * 0.78) },
+            { x: Math.round(pathW * 0.32), y: Math.round(pathH * 0.18) },
+            { x: Math.round(pathW * 0.68), y: Math.round(pathH * 0.84) },
+            { x: pathW, y: Math.round(pathH * 0.22) },
+          ],
+          strokeColor: style.palette.accent,
+          strokeWidth: 3,
+          dashed: true,
+          arrowHead: true,
+          glow: !lightBg,
+        },
+      }),
+    );
+  }
+
+  // 3. Collision-free midground visual prop entering on Beat 1/2 to add concrete multi-plane object detail
+  const visualObjectCount = layers.filter(
+    l => l.kind === 'illustration' || l.kind === 'object-3d' || l.kind === 'evidence-card' || l.kind === 'svg',
+  ).length;
+  if (visualObjectCount < 2 && dur >= 5500) {
+    const propPreset = pickSecondaryDepthProp(primaryIllPreset, contextText);
+    const propSize = isVertical ? Math.round(W * 0.19) : Math.round(H * 0.18);
+    const propCandidates: Array<{ x: number; y: number }> = isVertical
+      ? [
+          { x: Math.round(W * 0.82), y: Math.round(H * 0.66) },
+          { x: Math.round(W * 0.18), y: Math.round(H * 0.66) },
+          { x: Math.round(W * 0.82), y: Math.round(H * 0.25) },
+          { x: Math.round(W * 0.18), y: Math.round(H * 0.25) },
+          { x: Math.round(W * 0.82), y: Math.round(H * 0.52) },
+          { x: Math.round(W * 0.18), y: Math.round(H * 0.52) },
+        ]
+      : [
+          { x: Math.round(W * 0.88), y: Math.round(H * 0.24) },
+          { x: Math.round(W * 0.12), y: Math.round(H * 0.72) },
+          { x: Math.round(W * 0.88), y: Math.round(H * 0.72) },
+          { x: Math.round(W * 0.12), y: Math.round(H * 0.24) },
+        ];
+    const propSlot = pickCollisionFreeSlot(layers, propCandidates, propSize, propSize, b1, dur, 0, {
+      viewportWidth: W,
+      viewportHeight: H,
+      safeMargin: 22,
+    });
+    if (propSlot) {
+      layers.push(
+        applyMotionPresetToLayer(
+          makeBaseLayer({
+            id: uid(`s${sceneIdx}-depth-prop`, 193),
+            name: `Visual Prop · ${propPreset}`,
+            kind: 'illustration',
+            x: propSlot.x,
+            y: propSlot.y,
+            width: propSize,
+            height: propSize,
+            zIndex: 17,
+            startMs: b1,
+            endMs: dur,
+            opacity: 0.96,
+            parallaxDepth: 1.18,
+            shadow: createDefaultShadow(true),
+            secondaryMotion: { type: 'float', amplitude: 5, speed: 0.72 },
+            illustrationConfig: {
+              preset: propPreset,
+              accentColor: style.palette.accent,
+              secondaryColor: style.palette.accentSecondary,
+              cutoutBorder: style.cutoutBorders,
+            },
+          }),
+          'pop',
+        ),
+      );
+    }
+  }
 }
 
 function computeRotatedBoundsBox(
@@ -1540,9 +1833,9 @@ function pushBeatOnScreenCallouts(
   if (!hasAnyExplicit && dur < 6000) return;
 
   const refScale = Math.min(W, H) / 1080;
-  const badgeFont = Math.max(Math.round(20 * refScale), isVertical ? 16 : 15);
-  const badgeW = isVertical ? Math.round(W * 0.58) : Math.round(W * 0.27);
-  const badgeH = isVertical ? 40 : 42;
+  const badgeFont = Math.max(Math.round(24 * refScale), isVertical ? 20 : 19);
+  const badgeW = isVertical ? Math.round(W * 0.64) : Math.round(W * 0.30);
+  const badgeH = isVertical ? 52 : 52;
 
   const candidates: Array<{ x: number; y: number }> = isVertical
     ? [
@@ -1578,46 +1871,79 @@ function pushBeatOnScreenCallouts(
   });
   if (!slot) return;
 
+  // Deduplicate beat readouts AND skip any readout whose words echo the spoken subtitle
+  const mergedReadouts: Array<{ text: string; startMs: number; endMs: number; idx: number }> = [];
+  const seenLabels = new Set<string>();
   beats.forEach((beat, idx) => {
-    const text = deriveBeatReadoutText(beat, idx, plan);
+    // Prefer explicit concise onScreenText; avoid generating noisy auto-prose boxes on beats without explicit tags
+    const explicitTag = (beat.onScreenText || '').trim();
+    const text = explicitTag
+      ? explicitTag.slice(0, 38)
+      : idx === 0
+        ? deriveBeatReadoutText(beat, idx, plan).trim()
+        : '';
     const startMs = beat.startOffsetMs;
     const nextBeat = beats[idx + 1];
     const endMs = nextBeat ? Math.min(dur, nextBeat.startOffsetMs) : dur;
-    if (endMs - startMs < 500) return;
+    if (endMs - startMs < 500 || !text) return;
 
+    const norm = normalizeSubtitleCompare(text);
+    const captionNorm = normalizeSubtitleCompare(beat.captionChunk || '');
+    if (captionNorm && norm) {
+      if (captionNorm.includes(norm) && norm.split(' ').length >= 3) return;
+      const tagWords = norm.split(' ').filter(w => w.length > 2);
+      const capWordSet = new Set(captionNorm.split(' ').filter(w => w.length > 2));
+      if (tagWords.length >= 2) {
+        const shared = tagWords.filter(w => capWordSet.has(w)).length;
+        if (shared / tagWords.length >= 0.65) return;
+      }
+    }
+
+    const prev = mergedReadouts[mergedReadouts.length - 1];
+    if (prev && normalizeSubtitleCompare(prev.text) === norm) {
+      prev.endMs = endMs;
+      return;
+    }
+    if (seenLabels.has(norm)) return;
+    seenLabels.add(norm);
+    mergedReadouts.push({ text, startMs, endMs, idx });
+  });
+
+  mergedReadouts.forEach((item, rIdx) => {
+    const isLast = rIdx === mergedReadouts.length - 1;
     layers.push(
       makeBaseLayer({
-        id: uid(`s${sceneIdx}-hud-b${idx}`, 180 + idx),
-        name: `Beat Readout · ${wordSafeClip(text, 24)}`,
+        id: uid(`s${sceneIdx}-hud-b${item.idx}`, 180 + item.idx),
+        name: `Beat Readout · ${wordSafeClip(item.text, 24)}`,
         kind: 'text',
         x: slot.x,
         y: slot.y,
         width: badgeW,
         height: badgeH,
         zIndex: 33,
-        startMs,
-        endMs,
+        startMs: item.startMs,
+        endMs: item.endMs,
         color: lightBg ? '#0f172a' : '#f8fafc',
         backgroundColor: lightBg ? 'rgba(255, 255, 255, 0.94)' : 'rgba(6, 13, 28, 0.90)',
-        borderColor: idx % 2 === 0 ? style.palette.accent : style.palette.accentSecondary,
+        borderColor: rIdx % 2 === 0 ? style.palette.accent : style.palette.accentSecondary,
         borderWidth: 1.5,
-        borderRadius: 8,
+        borderRadius: 10,
         shadow: createDefaultShadow(true),
         parallaxDepth: 0.12,
         tracks: [
           mkTrack('opacity', [
-            mkKf(startMs, 0, 'ease-out'),
-            mkKf(Math.min(endMs, startMs + 220), 1, 'ease-out'),
-            mkKf(Math.max(startMs + 260, endMs - 140), 1, 'linear'),
-            mkKf(endMs, idx === beats.length - 1 ? 1 : 0, 'ease-in'),
+            mkKf(item.startMs, 0, 'ease-out'),
+            mkKf(Math.min(item.endMs, item.startMs + 220), 1, 'ease-out'),
+            mkKf(Math.max(item.startMs + 260, item.endMs - 140), 1, 'linear'),
+            mkKf(item.endMs, isLast ? 1 : 0, 'ease-in'),
           ]),
           mkTrack('x', [
-            mkKf(startMs, slot.x + (isVertical ? 0 : 16), 'ease-out'),
-            mkKf(Math.min(endMs, startMs + 260), slot.x, 'ease-out'),
+            mkKf(item.startMs, slot.x + (isVertical ? 0 : 16), 'ease-out'),
+            mkKf(Math.min(item.endMs, item.startMs + 260), slot.x, 'ease-out'),
           ]),
         ],
         textConfig: {
-          content: text.toUpperCase(),
+          content: item.text.toUpperCase(),
           fontFamily: style.typography.monoFont,
           fontSize: badgeFont,
           fontWeight: 800,
@@ -3408,6 +3734,21 @@ function buildSceneLayers(
       break;
     }
   }
+
+  // 6a. Multi-plane visual depth enrichment (atmospheric parallax particles, vector flow arc & midground visual props)
+  pushVisualDepthLayers(layers, {
+    sceneIdx,
+    beats,
+    plan,
+    style,
+    envPreset,
+    primaryIllPreset: illPreset,
+    contextText,
+    lightBg,
+    W,
+    H,
+    isVertical,
+  });
 
   // 6b. Stretch primary progressive visuals and focal beat choreography across the full beat cadence
   choreographPrimaryVisualAcrossBeats(layers, beats, dur, W, H);

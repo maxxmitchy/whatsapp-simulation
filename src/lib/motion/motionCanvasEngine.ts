@@ -339,11 +339,12 @@ function draw2DMapLayer(
 
     if (hl?.label) {
       const c = projectLonLatToBox(poly.centroid[0], poly.centroid[1], bounds, w, h);
-      ctx.font = '800 18px "Plus Jakarta Sans", system-ui, sans-serif';
+      const countryFont = Math.max(22, Math.min(30, Math.round(Math.min(w, h) * 0.03)));
+      ctx.font = `800 ${countryFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = isDark ? '#f8fafc' : '#0f172a';
-      ctx.fillText(hl.label, c.x, c.y + 34);
+      ctx.fillText(hl.label, c.x, c.y + Math.round(countryFont * 1.5), w * 0.45);
     }
 
     // Optional scale comparison overlay (e.g. Maryland outline overlaid on Taiwan)
@@ -367,13 +368,18 @@ function draw2DMapLayer(
       }
       const c = projectLonLatToBox(cmp.centroid[0], cmp.centroid[1], bounds, w, h);
       ctx.setLineDash([]);
+      const scaleFont = Math.max(17, Math.min(22, Math.round(Math.min(w, h) * 0.022)));
+      ctx.font = `800 ${scaleFont}px "IBM Plex Mono", monospace`;
+      const scaleW = Math.max(168, ctx.measureText('MARYLAND SCALE').width + 24);
+      const scaleH = Math.round(scaleFont * 1.8);
       ctx.fillStyle = '#0f172a';
-      ctx.fillRect(c.x - 62, c.y - 66, 124, 24);
+      ctx.beginPath();
+      ctx.roundRect(c.x - scaleW / 2, c.y - scaleH - 42, scaleW, scaleH, 6);
+      ctx.fill();
       ctx.fillStyle = '#fef08a';
-      ctx.font = '700 12px "IBM Plex Mono", monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('MARYLAND SCALE', c.x, c.y - 54);
+      ctx.fillText('MARYLAND SCALE', c.x, c.y - scaleH / 2 - 42, scaleW - 14);
       ctx.restore();
     }
   }
@@ -452,25 +458,37 @@ function draw2DMapLayer(
 
     // Floating editorial label badge (clamped safely inside viewport bounds)
     ctx.save();
-    ctx.font = '700 13px "Plus Jakarta Sans", system-ui, sans-serif';
-    const textW = ctx.measureText(pin.label).width;
-    const boxW = Math.min(w * 0.42, textW + 22);
-    const boxH = pin.sublabel ? 36 : 26;
-    const rawBx = pt.x + 14 + boxW > w - 12 ? pt.x - 14 - boxW : pt.x + 14;
+    const pinLabelFont = Math.max(20, Math.min(28, Math.round(Math.min(w, h) * 0.025)));
+    const pinSubFont = Math.max(16, Math.min(21, Math.round(pinLabelFont * 0.78)));
+    ctx.font = `800 ${pinLabelFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    const labelW = ctx.measureText(pin.label).width;
+    let subW = 0;
+    if (pin.sublabel) {
+      ctx.font = `600 ${pinSubFont}px "IBM Plex Mono", monospace`;
+      subW = ctx.measureText(pin.sublabel).width;
+    }
+    const padPinX = 14;
+    const padPinY = 9;
+    const boxW = Math.min(w * 0.56, Math.max(labelW, subW) + padPinX * 2);
+    const boxH = pin.sublabel
+      ? Math.round(pinLabelFont + pinSubFont + padPinY * 2 + 6)
+      : Math.round(pinLabelFont + padPinY * 2);
+    const rawBx = pt.x + 16 + boxW > w - 12 ? pt.x - 16 - boxW : pt.x + 16;
     const bx = Math.max(10, Math.min(w - boxW - 10, rawBx));
     const by = Math.max(10, Math.min(h - boxH - 10, pt.y - boxH / 2));
-    ctx.fillStyle = pin.badgeStyle === 'light' ? 'rgba(255,255,255,0.95)' : pin.badgeStyle === 'accent' ? pin.color : 'rgba(15, 23, 42, 0.9)';
+    ctx.fillStyle = pin.badgeStyle === 'light' ? 'rgba(255,255,255,0.96)' : pin.badgeStyle === 'accent' ? pin.color : 'rgba(15, 23, 42, 0.94)';
     ctx.beginPath();
-    ctx.roundRect(bx, by, boxW, boxH, 5);
+    ctx.roundRect(bx, by, boxW, boxH, 8);
     ctx.fill();
     ctx.fillStyle = pin.badgeStyle === 'light' ? '#0f172a' : '#ffffff';
+    ctx.font = `800 ${pinLabelFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText(pin.label, bx + 10, by + 6);
+    ctx.fillText(pin.label, bx + padPinX, by + padPinY, boxW - padPinX * 2);
     if (pin.sublabel) {
-      ctx.font = '600 10px "IBM Plex Mono", monospace';
-      ctx.globalAlpha = 0.82;
-      ctx.fillText(pin.sublabel, bx + 10, by + 21);
+      ctx.font = `600 ${pinSubFont}px "IBM Plex Mono", monospace`;
+      ctx.globalAlpha = 0.88;
+      ctx.fillText(pin.sublabel, bx + padPinX, by + padPinY + pinLabelFont + 5, boxW - padPinX * 2);
     }
     ctx.restore();
   }
@@ -501,60 +519,75 @@ function drawChartLayer(
     ctx.stroke();
   }
 
-  const padX = 26;
-  let topY = 24;
+  const padX = Math.max(26, Math.round(w * 0.04));
+  const titleFont = Math.max(24, Math.min(36, Math.round(Math.min(w * 0.044, h * 0.092))));
+  const subFont = Math.max(17, Math.min(24, Math.round(titleFont * 0.7)));
+  const valFont = Math.max(20, Math.min(29, Math.round(Math.min(w * 0.036, h * 0.078))));
+  const axisFont = Math.max(17, Math.min(23, Math.round(Math.min(w * 0.028, h * 0.066))));
+  const legendFont = Math.max(18, Math.min(24, Math.round(Math.min(w * 0.028, h * 0.068))));
+
+  let topY = Math.max(22, Math.round(h * 0.055));
   if (cfg.title) {
     ctx.fillStyle = evalLayer.color;
-    ctx.font = '700 20px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.font = `800 ${titleFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText(cfg.title, padX, topY);
-    topY += 28;
+    ctx.fillText(cfg.title, padX, topY, Math.max(80, w - padX * 2));
+    topY += Math.round(titleFont * 1.32);
   }
   if (cfg.subtitle) {
-    ctx.fillStyle = 'rgba(226, 232, 240, 0.72)';
-    ctx.font = '500 13px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText(cfg.subtitle, padX, topY);
-    topY += 26;
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.78)';
+    ctx.font = `600 ${subFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(cfg.subtitle, padX, topY, Math.max(80, w - padX * 2));
+    topY += Math.round(subFont * 1.48);
   }
 
   const plotW = w - padX * 2;
-  const plotH = Math.max(40, h - topY - 38);
+  const bottomReserve = Math.max(46, Math.round(axisFont * 2.15));
+  const plotH = Math.max(60, h - topY - bottomReserve);
   const maxVal = Math.max(1, ...cfg.data.map(d => d.value));
 
   if (cfg.chartType === 'bar') {
     const count = Math.max(1, cfg.data.length);
-    const barGap = 18;
-    const barW = Math.max(24, (plotW - barGap * (count - 1)) / count);
+    const barGap = Math.max(14, Math.round(plotW * 0.03));
+    const barW = Math.max(28, (plotW - barGap * (count - 1)) / count);
+    const valueHeadroom = Math.round(valFont * 1.45);
     cfg.data.forEach((d, idx) => {
       const bx = padX + idx * (barW + barGap);
-      const bh = (d.value / maxVal) * (plotH - 28) * prog;
+      const bh = (d.value / maxVal) * Math.max(24, plotH - valueHeadroom) * prog;
       const by = topY + plotH - bh;
       ctx.fillStyle = d.color;
       ctx.beginPath();
-      ctx.roundRect(bx, by, barW, Math.max(2, bh), [6, 6, 0, 0]);
+      ctx.roundRect(bx, by, barW, Math.max(4, bh), [8, 8, 0, 0]);
       ctx.fill();
       if (cfg.showValues) {
         ctx.fillStyle = '#ffffff';
-        ctx.font = '700 18px "IBM Plex Mono", monospace';
+        ctx.font = `800 ${valFont}px "IBM Plex Mono", monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'bottom';
-        ctx.fillText(`${Math.round(d.value * prog)}${cfg.unit ?? ''}`, bx + barW / 2, by - 6);
+        ctx.fillText(
+          `${Math.round(d.value * prog)}${cfg.unit ?? ''}`,
+          bx + barW / 2,
+          by - 8,
+          barW + barGap * 0.7,
+        );
       }
-      ctx.fillStyle = 'rgba(226, 232, 240, 0.9)';
-      ctx.font = '600 13px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(241, 245, 249, 0.94)';
+      ctx.font = `700 ${axisFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
-      ctx.fillText(d.label, bx + barW / 2, topY + plotH + 8);
+      ctx.fillText(d.label, bx + barW / 2, topY + plotH + 10, barW + barGap * 0.75);
     });
   } else if (cfg.chartType === 'line') {
     const pts = cfg.data.map((d, idx) => ({
       x: padX + (idx / Math.max(1, cfg.data.length - 1)) * plotW,
-      y: topY + plotH - (d.value / maxVal) * (plotH - 20),
+      y: topY + plotH - (d.value / maxVal) * Math.max(24, plotH - 28),
       datum: d,
     }));
     ctx.strokeStyle = cfg.data[0]?.color || '#38bdf8';
-    ctx.lineWidth = 3.5;
+    ctx.lineWidth = 4;
     ctx.beginPath();
     const visiblePts = Math.max(1, Math.ceil(pts.length * prog));
     for (let i = 0; i < visiblePts; i += 1) {
@@ -562,16 +595,22 @@ function drawChartLayer(
       else ctx.lineTo(pts[i].x, pts[i].y);
     }
     ctx.stroke();
+    const maxPtLabelW = Math.max(52, plotW / Math.max(1, pts.length));
     for (let i = 0; i < visiblePts; i += 1) {
       ctx.beginPath();
-      ctx.arc(pts[i].x, pts[i].y, 5, 0, Math.PI * 2);
+      ctx.arc(pts[i].x, pts[i].y, 6.5, 0, Math.PI * 2);
       ctx.fillStyle = pts[i].datum.color;
       ctx.fill();
+      ctx.fillStyle = 'rgba(241, 245, 249, 0.92)';
+      ctx.font = `700 ${axisFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
+      ctx.textAlign = i === 0 ? 'left' : i === pts.length - 1 ? 'right' : 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText(pts[i].datum.label, pts[i].x, topY + plotH + 10, maxPtLabelW);
     }
   } else if (cfg.chartType === 'pie' || cfg.chartType === 'donut') {
     const total = Math.max(1, cfg.data.reduce((sum, d) => sum + d.value, 0));
-    const r = Math.min(plotW, plotH) * 0.42;
-    const cx = padX + r + 14;
+    const r = Math.min(plotW * 0.34, plotH * 0.44);
+    const cx = padX + r + 12;
     const cy = topY + plotH / 2;
     let startA = -Math.PI / 2;
     const sweepTotal = Math.PI * 2 * prog;
@@ -600,16 +639,21 @@ function drawChartLayer(
       ctx.fill();
     }
     // Legend
+    const lx = cx + r + 26;
+    const legendMaxW = Math.max(80, w - lx - padX - 24);
+    const rowStep = Math.max(Math.round(legendFont * 1.55), Math.min(44, Math.floor(plotH / Math.max(1, cfg.data.length))));
     cfg.data.forEach((d, idx) => {
-      const ly = topY + 20 + idx * 28;
-      const lx = cx + r + 28;
+      const ly = topY + 14 + idx * rowStep;
+      const swatch = Math.max(14, Math.round(legendFont * 0.75));
       ctx.fillStyle = d.color;
-      ctx.fillRect(lx, ly, 14, 14);
+      ctx.beginPath();
+      ctx.roundRect(lx, ly + 2, swatch, swatch, 4);
+      ctx.fill();
       ctx.fillStyle = evalLayer.color;
-      ctx.font = '600 14px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.font = `700 ${legendFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillText(`${d.label} (${d.value}${cfg.unit ?? ''})`, lx + 22, ly);
+      ctx.fillText(`${d.label} (${d.value}${cfg.unit ?? ''})`, lx + swatch + 12, ly, legendMaxW);
     });
   } else if (cfg.chartType === 'area') {
     const pts = cfg.data.map((d, idx) => ({
@@ -632,46 +676,57 @@ function drawChartLayer(
       ctx.globalAlpha = 1;
 
       ctx.strokeStyle = cfg.data[0]?.color || '#38bdf8';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.5;
       ctx.beginPath();
       pts.forEach((p, idx) => {
         if (idx === 0) ctx.moveTo(p.x, p.y);
         else ctx.lineTo(p.x, p.y);
       });
       ctx.stroke();
-      pts.forEach(p => {
+      const maxPtLabelW = Math.max(52, plotW / Math.max(1, pts.length));
+      pts.forEach((p, idx) => {
         ctx.beginPath();
-        ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, 5.5, 0, Math.PI * 2);
         ctx.fillStyle = p.d.color;
         ctx.fill();
+        ctx.fillStyle = 'rgba(241, 245, 249, 0.9)';
+        ctx.font = `700 ${axisFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
+        ctx.textAlign = idx === 0 ? 'left' : idx === pts.length - 1 ? 'right' : 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(p.d.label, p.x, topY + plotH + 10, maxPtLabelW);
       });
     }
   } else {
     // Progress & comparison horizontal bars
-    const rowH = Math.min(54, plotH / Math.max(1, cfg.data.length));
+    const availableH = Math.max(60, h - topY - 22);
+    const rowH = Math.max(48, Math.min(78, availableH / Math.max(1, cfg.data.length)));
+    const rowFont = Math.max(18, Math.min(25, Math.round(rowH * 0.36)));
+    const trackH = cfg.chartType === 'comparison' ? Math.max(18, Math.round(rowH * 0.28)) : Math.max(14, Math.round(rowH * 0.24));
+    const trackOffset = Math.round(rowFont * 1.28);
     cfg.data.forEach((d, idx) => {
       const ry = topY + idx * rowH;
       ctx.fillStyle = evalLayer.color;
-      ctx.font = '600 13px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.font = `700 ${rowFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillText(d.label, padX, ry);
+      ctx.fillText(d.label, padX, ry, plotW * 0.72);
       if (cfg.showValues !== false) {
+        ctx.font = `800 ${rowFont}px "IBM Plex Mono", monospace`;
         ctx.textAlign = 'right';
-        ctx.fillText(`${Math.round(d.value * prog)}${cfg.unit ?? ''}`, padX + plotW, ry);
+        ctx.fillText(`${Math.round(d.value * prog)}${cfg.unit ?? ''}`, padX + plotW, ry, plotW * 0.28);
       }
       ctx.fillStyle = 'rgba(255,255,255,0.14)';
       ctx.beginPath();
-      ctx.roundRect(padX, ry + 18, plotW, cfg.chartType === 'comparison' ? 16 : 12, 6);
+      ctx.roundRect(padX, ry + trackOffset, plotW, trackH, trackH / 2);
       ctx.fill();
       ctx.fillStyle = d.color;
       ctx.beginPath();
       ctx.roundRect(
         padX,
-        ry + 18,
-        Math.max(4, plotW * (d.value / maxVal) * prog),
-        cfg.chartType === 'comparison' ? 16 : 12,
-        6,
+        ry + trackOffset,
+        Math.max(8, plotW * (d.value / maxVal) * prog),
+        trackH,
+        trackH / 2,
       );
       ctx.fill();
     });
@@ -925,16 +980,18 @@ function drawLayerContent(
         if (layer.borderWidth > 0) ctx.stroke();
         ctx.fillStyle = cfg?.accentColor || '#ef4444';
         ctx.fillRect(0, 0, 8, h);
-        const textMaxW = Math.max(60, w - 36);
+        const textMaxW = Math.max(80, w - 42);
+        const ltTitleFont = Math.max(24, Math.min(34, Math.round(h * 0.34)));
+        const ltSubFont = Math.max(18, Math.min(24, Math.round(h * 0.24)));
         ctx.fillStyle = isLightCard ? '#0f172a' : '#f8fafc';
-        ctx.font = '800 20px "Plus Jakarta Sans", system-ui, sans-serif';
+        ctx.font = `800 ${ltTitleFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText((cfg?.label || layer.name).slice(0, 34), 22, h * 0.36, textMaxW);
+        ctx.fillText((cfg?.label || layer.name).slice(0, 38), 24, cfg?.sublabel ? h * 0.35 : h * 0.5, textMaxW);
         if (cfg?.sublabel) {
           ctx.fillStyle = isLightCard ? '#334155' : '#cbd5e1';
-          ctx.font = '600 13px "IBM Plex Mono", monospace';
-          ctx.fillText(cfg.sublabel.slice(0, 56), 22, h * 0.72, textMaxW);
+          ctx.font = `600 ${ltSubFont}px "IBM Plex Mono", monospace`;
+          ctx.fillText(cfg.sublabel.slice(0, 62), 24, h * 0.72, textMaxW);
         }
       } else if (st === 'callout-box') {
         ctx.beginPath();
@@ -942,13 +999,14 @@ function drawLayerContent(
         ctx.fill();
         if (layer.borderWidth > 0) ctx.stroke();
         ctx.fillStyle = cfg?.accentColor || '#38bdf8';
-        ctx.fillRect(0, 0, 6, h);
+        ctx.fillRect(0, 0, 7, h);
         if (cfg?.label) {
+          const calloutFont = Math.max(22, Math.min(32, Math.round(h * 0.36)));
           ctx.fillStyle = evalLayer.color || '#f8fafc';
-          ctx.font = '600 18px "Plus Jakarta Sans", system-ui, sans-serif';
+          ctx.font = `700 ${calloutFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
-          ctx.fillText(cfg.label, 22, h / 2);
+          ctx.fillText(cfg.label, 24, h / 2, Math.max(80, w - 38));
         }
       } else if (st === 'badge') {
         ctx.beginPath();
@@ -956,11 +1014,12 @@ function drawLayerContent(
         ctx.fill();
         if (layer.borderWidth > 0) ctx.stroke();
         if (cfg?.label) {
+          const badgeFont = Math.max(20, Math.min(28, Math.round(h * 0.44)));
           ctx.fillStyle = evalLayer.color || '#ffffff';
-          ctx.font = '800 16px "IBM Plex Mono", monospace';
+          ctx.font = `800 ${badgeFont}px "IBM Plex Mono", monospace`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(cfg.label, w / 2, h / 2);
+          ctx.fillText(cfg.label, w / 2, h / 2, Math.max(60, w - 24));
         }
       } else if (st === 'progress-bar') {
         ctx.beginPath();
@@ -973,11 +1032,12 @@ function drawLayerContent(
         ctx.roundRect(4, 4, Math.max(12, (w - 8) * fillFrac), Math.max(6, h - 8), (h - 8) / 2);
         ctx.fill();
         if (cfg?.label) {
+          const progFont = Math.max(18, Math.min(26, Math.round(h * 0.46)));
           ctx.fillStyle = '#ffffff';
-          ctx.font = '700 12px "IBM Plex Mono", monospace';
+          ctx.font = `800 ${progFont}px "IBM Plex Mono", monospace`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(`${cfg.label} · ${Math.round(fillFrac * 100)}%`, w / 2, h / 2);
+          ctx.fillText(`${cfg.label} · ${Math.round(fillFrac * 100)}%`, w / 2, h / 2, Math.max(60, w - 24));
         }
       } else {
         ctx.beginPath();
@@ -1117,11 +1177,17 @@ function drawLayerContent(
       ctx.font = `900 ${cfg.fontSize}px ${cfg.fontFamily || 'Plus Jakarta Sans, system-ui, sans-serif'}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(evalLayer.counterText ?? String(cfg.to), w / 2, cfg.subtitle ? h * 0.43 : h * 0.5);
+      ctx.fillText(
+        evalLayer.counterText ?? String(cfg.to),
+        w / 2,
+        cfg.subtitle ? h * 0.42 : h * 0.5,
+        Math.max(80, w - 28),
+      );
       if (cfg.subtitle) {
-        ctx.font = '700 15px "IBM Plex Mono", monospace';
-        ctx.globalAlpha = 0.88;
-        ctx.fillText(cfg.subtitle, w / 2, h * 0.68);
+        const counterSubFont = Math.max(20, Math.min(30, Math.round(Math.min(h * 0.16, w * 0.075))));
+        ctx.font = `800 ${counterSubFont}px "IBM Plex Mono", monospace`;
+        ctx.globalAlpha = 0.92;
+        ctx.fillText(cfg.subtitle, w / 2, h * 0.7, Math.max(80, w - 32));
       }
       break;
     }
@@ -1217,7 +1283,7 @@ function drawLayerContent(
 
       // Inner photo box
       const inset = 18;
-      const photoH = h * 0.64;
+      const photoH = h * 0.58;
       ctx.fillStyle = '#e7e0d2';
       ctx.fillRect(inset, inset + 8, w - inset * 2, photoH);
       if (cfg.illustrationPreset) {
@@ -1242,14 +1308,17 @@ function drawLayerContent(
       }
 
       // Caption text
+      const evTitleFont = Math.max(22, Math.min(30, Math.round(w * 0.068)));
+      const evSubFont = Math.max(17, Math.min(23, Math.round(w * 0.05)));
+      const evMaxW = Math.max(60, w - inset * 2);
       ctx.fillStyle = '#1c1917';
-      ctx.font = '800 15px "IBM Plex Mono", monospace';
+      ctx.font = `800 ${evTitleFont}px "IBM Plex Mono", monospace`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillText(cfg.title, inset, inset + photoH + 22);
-      ctx.fillStyle = '#57534e';
-      ctx.font = '500 13px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillText(cfg.subtitle, inset, inset + photoH + 45);
+      ctx.fillText(cfg.title, inset, inset + photoH + 22, evMaxW);
+      ctx.fillStyle = '#44403c';
+      ctx.font = `600 ${evSubFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
+      ctx.fillText(cfg.subtitle, inset, inset + photoH + 28 + evTitleFont, evMaxW);
 
       // Masking tape strip on corner
       ctx.save();
@@ -1296,7 +1365,8 @@ function drawLayerContent(
       ctx.textBaseline = 'middle';
       ctx.fillText(cfg.text, w / 2, cfg.subtext ? h * 0.41 : h * 0.5, innerMaxW);
       if (cfg.subtext) {
-        ctx.font = '700 12px "IBM Plex Mono", monospace';
+        const stampSubFont = Math.max(17, Math.min(24, Math.round(h * 0.2)));
+        ctx.font = `800 ${stampSubFont}px "IBM Plex Mono", monospace`;
         ctx.fillText(cfg.subtext, w / 2, h * 0.77, innerMaxW);
       }
       break;
@@ -1341,14 +1411,14 @@ function drawLayerContent(
         ctx.strokeRect(3, 3, Math.max(0, w - 6), Math.max(0, h - 6));
         ctx.setLineDash([]);
         ctx.fillStyle = '#cbd5e1';
-        const fontSize = Math.max(12, Math.min(20, Math.round(Math.min(w, h) * 0.08)));
-        ctx.font = `600 ${fontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
+        const fontSize = Math.max(18, Math.min(28, Math.round(Math.min(w, h) * 0.085)));
+        ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        const maxLabelW = Math.max(40, w - 28);
+        const maxLabelW = Math.max(60, w - 28);
         ctx.fillText(layer.name || 'Image Layer', w / 2, h / 2 - fontSize * 0.65, maxLabelW);
         ctx.fillStyle = '#94a3b8';
-        ctx.font = `500 ${Math.max(11, Math.round(fontSize * 0.72))}px "IBM Plex Mono", monospace`;
+        ctx.font = `600 ${Math.max(15, Math.round(fontSize * 0.72))}px "IBM Plex Mono", monospace`;
         ctx.fillText(hasRef ? 'MEDIA UNAVAILABLE / LOADING' : 'ATTACH IMAGE IN INSPECTOR', w / 2, h / 2 + fontSize * 0.75, maxLabelW);
       }
       break;
@@ -1431,15 +1501,15 @@ function drawLayerContent(
         ctx.setLineDash([8, 6]);
         ctx.strokeRect(3, 3, Math.max(0, w - 6), Math.max(0, h - 6));
         ctx.setLineDash([]);
-        const fontSize = Math.max(12, Math.min(20, Math.round(Math.min(w, h) * 0.075)));
-        const maxLabelW = Math.max(40, w - 28);
+        const fontSize = Math.max(18, Math.min(28, Math.round(Math.min(w, h) * 0.08)));
+        const maxLabelW = Math.max(60, w - 28);
         ctx.fillStyle = '#e2e8f0';
         ctx.font = `700 ${fontSize}px "IBM Plex Mono", monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(layer.name || 'Video Layer', w / 2, h / 2 - fontSize * 0.65, maxLabelW);
         ctx.fillStyle = '#94a3b8';
-        ctx.font = `500 ${Math.max(11, Math.round(fontSize * 0.72))}px "IBM Plex Mono", monospace`;
+        ctx.font = `600 ${Math.max(15, Math.round(fontSize * 0.72))}px "IBM Plex Mono", monospace`;
         ctx.fillText(hasMediaRef ? 'VIDEO UNAVAILABLE / LOADING' : 'UPLOAD VIDEO CLIP IN INSPECTOR', w / 2, h / 2 + fontSize * 0.75, maxLabelW);
       }
       break;
