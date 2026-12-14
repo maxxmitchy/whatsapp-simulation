@@ -1057,24 +1057,41 @@ Do not mark a phase complete until its acceptance gate has evidence.
 
 ### Current checkpoint (verified 2026-12-14)
 
-- **Current main SHA:** `011dbb20b326a281b708e39e0c8f4792964959bc`
-- **Latest commit:** `docs(motion): define production brilliance expansion roadmap`
-- **Asset-registry code SHA:** `777130f30c45d61617f0b17a263ba0f4ee2c7f8d` (`test(motion): include asset registry tests in suite`). The subsequent commit updated this master plan only.
-- **Primary CI run:** Web application CI run `49406024827` (run #1853), for code SHA `777130f...`, was still **in progress** at last verification. The following steps had passed: dependency install/audit, TypeScript validation, production build, bundle budget, browser-bundle credential check, and project schema/server-render tests. Container builds/health checks and browser E2E were not yet confirmed.
-- **Parallel dependency-remediation workflow:** run `49406024710` completed **failure** at its “Project and server-render tests” step. TypeScript validation and production build passed in that job. This failure must be investigated; do not assume it is unrelated or ignore it. The lockfile/security remediation did not complete its downstream steps.
-- **Deployment:** not verified.
-- **Phase status:** Phase 0 audit has been started; Phase 1 registry foundation is committed but is **not complete until its dedicated tests and required CI gates are green**. Phases 2–12 remain pending.
-- **Stories/narration:** no story catalog or narration content was intentionally modified during this setup.
+- **Current main SHA before this checkpoint update:** `c8d3771eacdca522c0dcd9c8d08ccfbeb76ae6fc`.
+- **Latest implementation commits in this session:**
+  - `c3fedba3a2c8c0ff38503e8133b40fa21c74d00c` — added explicit asset resolution and registry diagnostics.
+  - `9083e3c37f620eda562f74dce2bec44035c4ea07` — added resolver/diagnostic tests.
+  - `f63fb71043044c0b508a1b678cec35d84bfecfcd` — included the new test in the normal test command.
+  - `5efc72de39b4ef93939b5c9e73e24c16074936d3` — narrowed the registry test fixture for strict TypeScript compatibility.
+  - `614e918d6363aecc31b70f26bc37441cb05e6634` — replaced style-derived illustration categorization with an exhaustive semantic subject taxonomy and added per-asset genre metadata.
+  - `c8d3771eacdca522c0dcd9c8d08ccfbeb76ae6fc` — updated the medicine taxonomy expectation.
+- **Phase 1 status:** In progress; **not accepted yet**. The canonical inventory now has semantic categories for the current assets, per-asset tags/genre suitability, explicit AI-selectability for the current 3D schema subset, an explicit resolver with fallback reason codes, and registry integrity diagnostics. Remaining acceptance work includes explicit asset version/status semantics, verifying the AI schema and renderer capability declarations against the registry, saved-project compatibility coverage, and a green required CI run for the latest code.
+- **Latest completed CI evidence:** Run `49406661735` on the earlier documentation checkpoint commit `db5a2453...` completed TypeScript validation, production build, bundle budget, browser credential scan, schema/server-render tests, production container build and health checks, and Chromium renderer container build and health checks successfully. The browser E2E step was still running at last inspection and is deferred by project-owner instruction; it is not counted as a pass.
+- **Superseded CI attempt:** Run `49407540494` was cancelled during Node setup before validation began after subsequent pushes. It provides no test evidence for the new commits.
+- **Outstanding backend/render test failure from the dependency-remediation workflow:** Run `49406024710` failed two server-render fidelity tests because FFmpeg reported pixel format `yuvj420p` where tests assert `yuv420p` (`server/motionFidelity.test.ts:256` and `server/motionServerRenderer.test.ts:152`). This is a real test failure and remains open; do not classify it as an E2E failure or ignore it. The Chromium renderer already requests `-pix_fmt yuv420p`, so investigate the output/probe/validation path and the FFmpeg version/environment before changing behavior.
+- **TypeScript/build status:** TypeScript validation and production build passed on run `49406661735` for the earlier checkpoint. No typecheck/build has yet been confirmed for the latest registry/resolver commits.
+- **Deployment:** not verified; no deployment was attempted.
+- **Creative-content integrity:** no story catalog, narration, script, scene timing, or Gemini-authored content was intentionally modified.
+- **E2E policy:** browser E2E may remain pending or be deferred while implementation proceeds, but its state must be reported honestly and it must not mask typecheck, backend, unit, integration, build, or lint failures.
+
+### Work completed in this session
+
+1. Added `src/lib/motion/assetResolver.ts` with explicit resolution results: resolved, unknown asset, explicit fallback applied, and fallback unavailable. Unknown IDs are never silently treated as successful.
+2. Added registry diagnostics for duplicate IDs, empty names, missing semantic tags, missing genre metadata, and taxonomy membership.
+3. Added `src/lib/motion/assetResolver.test.ts` covering successful lookup, unknown IDs, explicit fallbacks, unavailable fallbacks, clean-registry checks, and diagnostic reporting.
+4. Added the new test file to the standard `npm test` command.
+5. Reworked illustration categorization to use subject semantics instead of the old visual-style category (for example, chip → technology, capsule → medicine, cargo ship → vehicles, briefcase/cash → business-finance). Added explicit per-asset genre metadata.
+6. Updated the existing registry test to assert the corrected medicine category.
 
 ### Immediate next actions
 
-1. Re-check run `49406024827` and record its final result; verify whether the remaining container and browser E2E stages pass.
-2. Investigate the test failure in run `49406024710` and determine whether it is caused by the registry changes, an existing regression, or the lockfile-remediation path. Fix only with evidence.
-3. Confirm the new registry tests are actually executed by the standard test command and pass in CI.
-4. Finish Phase 0 with a precise asset-to-renderer and AI-to-export capability matrix, including all fallback paths and style ID mismatches.
-5. Finish Phase 1 by adding any missing registry/resolver diagnostics and tests required by the acceptance gate.
-6. Begin Phase 2: establish renderer capability parity and backward-compatibility coverage.
-7. Only then begin adding the first production-ready balanced 2D asset batch.
+1. Finish Phase 1 metadata semantics: add an explicit asset version and lifecycle status contract, then test it.
+2. Cross-check all 22 illustration IDs and 14 3D primitive IDs against their actual renderer branches and the AI schema allowlist; do not infer support from types alone.
+3. Add backward-compatibility tests showing that existing saved projects with current asset IDs still validate and resolve unchanged.
+4. Run the new focused registry tests, full non-E2E test suite, typecheck, lint, and production build. Treat any backend/unit failure as a blocker.
+5. Investigate and fix the FFmpeg pixel-format mismatch in the two failed server-render tests without weakening meaningful export validation.
+6. Check CI for the exact latest main SHA. Defer only browser E2E; do not wait on a hanging browser job before fixing non-browser failures.
+7. Complete Phase 1 only when its acceptance gate has evidence, then begin Phase 2 renderer parity.
 
 ### Open questions to resolve through repository evidence (not assumptions)
 
