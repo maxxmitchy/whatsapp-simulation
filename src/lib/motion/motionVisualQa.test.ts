@@ -122,3 +122,24 @@ test('collision QA distinguishes text-to-text and text-to-focal collisions', () 
   const mixedReport = analyzeMotionProjectVisualQa(mixedPair);
   assert.equal(mixedReport.issues.some(issue => issue.code === 'TEXT_FOCAL_COLLISION'), true);
 });
+
+test('collision QA treats overlapping pose variants of the same character as one subject', () => {
+  const project = makePair(0.5, 0.5, 300, 330);
+  for (const [index, layer] of project.scenes[0].layers.entries()) {
+    layer.kind = 'character';
+    layer.characterConfig = {
+      characterId: 'same-person',
+      name: 'Same Person',
+      style: 'minimal-editorial',
+      pose: index === 0 ? 'inspect' : 'present',
+      expression: 'neutral',
+      primaryColor: '#0284c7',
+      secondaryColor: '#0f172a',
+      prop: 'none',
+      cutoutBorder: false,
+      facing: 'right',
+    };
+  }
+  const report = analyzeMotionProjectVisualQa(project);
+  assert.equal(report.issues.some(issue => issue.code === 'FOCAL_COLLISION'), false);
+});
