@@ -36,7 +36,8 @@ test('canonical registry has no missing metadata or duplicate IDs', () => {
 });
 
 test('registry diagnostics identify duplicate IDs and incomplete metadata', () => {
-  const valid = MOTION_ASSET_REGISTRY[0];
+  const valid = MOTION_ASSET_REGISTRY.find(asset => asset.id === 'jet-727');
+  assert.ok(valid);
   const incomplete: MotionAssetDescriptor = {
     ...valid,
     name: ' ',
