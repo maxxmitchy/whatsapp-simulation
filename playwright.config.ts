@@ -47,6 +47,12 @@ export default defineConfig({
     {
       command: 'npm run dev -- --host 127.0.0.1 --port 4173 --strictPort',
       url: 'http://127.0.0.1:4173',
+      // This is the Vite-backed server the browser actually calls. It sets
+      // NODE_ENV=development in server.ts, so pass the explicit E2E-only
+      // rate-limit adapter flag to this process as well.
+      env: {
+        RATE_LIMIT_IN_MEMORY_TEST_ADAPTER: 'true',
+      },
       reuseExistingServer: !process.env.CI,
       timeout: 30_000,
     },
