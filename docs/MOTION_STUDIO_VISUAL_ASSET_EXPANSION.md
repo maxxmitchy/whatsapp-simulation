@@ -1055,33 +1055,25 @@ Do not mark a phase complete until its acceptance gate has evidence.
 3. `package.json` — included the new test file in the standard test command.
 4. This document — master plan and durable handoff.
 
-### Current checkpoint (verified 2026-12-14)
+### Current checkpoint (verified 2026-12-15)
 
-- **Current main SHA before this checkpoint update:** `c8d3771eacdca522c0dcd9c8d08ccfbeb76ae6fc`.
-- **Latest implementation commits in this session:**
-  - `c3fedba3a2c8c0ff38503e8133b40fa21c74d00c` — added explicit asset resolution and registry diagnostics.
-  - `9083e3c37f620eda562f74dce2bec44035c4ea07` — added resolver/diagnostic tests.
-  - `f63fb71043044c0b508a1b678cec35d84bfecfcd` — included the new test in the normal test command.
-  - `5efc72de39b4ef93939b5c9e73e24c16074936d3` — narrowed the registry test fixture for strict TypeScript compatibility.
-  - `614e918d6363aecc31b70f26bc37441cb05e6634` — replaced style-derived illustration categorization with an exhaustive semantic subject taxonomy and added per-asset genre metadata.
-  - `c8d3771eacdca522c0dcd9c8d08ccfbeb76ae6fc` — updated the medicine taxonomy expectation.
-- **Phase 1 status:** In progress; **not accepted yet**. The canonical inventory now has semantic categories for the current assets, per-asset tags/genre suitability, explicit AI-selectability for the current 3D schema subset, an explicit resolver with fallback reason codes, and registry integrity diagnostics. Remaining acceptance work includes explicit asset version/status semantics, verifying the AI schema and renderer capability declarations against the registry, saved-project compatibility coverage, and a green required CI run for the latest code.
-- **Latest completed CI evidence:** Run `49406661735` on the earlier documentation checkpoint commit `db5a2453...` completed TypeScript validation, production build, bundle budget, browser credential scan, schema/server-render tests, production container build and health checks, and Chromium renderer container build and health checks successfully. The browser E2E step was still running at last inspection and is deferred by project-owner instruction; it is not counted as a pass.
-- **Superseded CI attempt:** Run `49407540494` was cancelled during Node setup before validation began after subsequent pushes. It provides no test evidence for the new commits.
-- **Outstanding backend/render test failure from the dependency-remediation workflow:** Run `49406024710` failed two server-render fidelity tests because FFmpeg reported pixel format `yuvj420p` where tests assert `yuv420p` (`server/motionFidelity.test.ts:256` and `server/motionServerRenderer.test.ts:152`). This is a real test failure and remains open; do not classify it as an E2E failure or ignore it. The Chromium renderer already requests `-pix_fmt yuv420p`, so investigate the output/probe/validation path and the FFmpeg version/environment before changing behavior.
-- **TypeScript/build status:** TypeScript validation and production build passed on run `49406661735` for the earlier checkpoint. No typecheck/build has yet been confirmed for the latest registry/resolver commits.
+- **Current main SHA:** `2c76e9341d4690f5a913dce4d433d2b5d8f8dc63`.
+- **Phase 1 status:** In progress; not accepted yet.
+- **Verified prior CI run:** Run `49407687734` on commit `0034dbf7cef63f1c943fd86792d0d23fbf2b0518` completed successfully. Its TypeScript validation, production build, bundle budget, browser credential scan, complete `npm test` suite (including server-render fidelity), production app container build/health, Chromium renderer container build/health, and backend Firestore emulator tests all passed. The browser E2E step also completed successfully in this run; it is configured as non-blocking with `continue-on-error`, so future browser failures will not block required validation.
+- **Latest code commits after that successful CI run:**
+  - `3546d67c70a07fd4544dc37d6ccdfc6219c27d01` — added explicit semantic version and lifecycle status to every registry descriptor.
+  - `c36ebe9be34de4d18eb4db1874cc877b4a4d28ba` — added diagnostics for malformed asset versions and unsupported lifecycle status values.
+  - `7efd15e2513ca26f4db4d24af53f9d777b56b74c` — added lifecycle/version tests.
+  - `5ad568f514ac9700623cdb2a3afb86431abbedb0` and `a34b24a6c9928b02889a1aae9423c7f3a90160ba` — corrected the semver validation regular expression in implementation and test.
+  - `6b4f2ae5c04172369e5a3d4d15fcee3e3c9a6fd4` — exported the AI illustration and 3D primitive schema allowlists for direct parity verification.
+  - `2c76e9341d4690f5a913dce4d433d2b5d8f8dc63` — added tests asserting that registry AI-selectability exactly matches the Zod schema allowlists.
+- **Current verification gap:** No workflow run or status check was returned for the latest code SHA `2c76e934...` at checkpoint time. Therefore the newly added lifecycle and schema-parity changes have not yet been verified by CI. Do not claim they pass until a run for this SHA (or a later code-equivalent SHA) completes.
+- **Renderer mapping audit (source inspection):** All 14 typed 3D primitive IDs appear in the Three.js renderer. Ten have dedicated geometry branches; `terrain-map`, `globe`, `prism`, and `orbital-node` use generic geometry behavior. The AI schema exposes seven 3D primitives, and the new test now checks that this allowlist and registry flags remain exactly aligned. The 2D schema allowlist is also checked against the 2D registry.
+- **Earlier FFmpeg discrepancy:** Run `49406024710` had two server-render pixel-format assertion failures (`yuvj420p` versus `yuv420p`). They did not reproduce in the complete successful `49407687734` run, whose full server-render test step passed. Retain the history, but treat it as not currently reproduced rather than an open active failure.
+- **Still required for Phase 1:** Saved-project compatibility tests proving existing IDs still resolve without reinterpretation; explicit validation of renderer strategy declarations against actual renderer branches; full CI for the latest commits; and any required lint/type/backend fixes found by that run.
 - **Deployment:** not verified; no deployment was attempted.
 - **Creative-content integrity:** no story catalog, narration, script, scene timing, or Gemini-authored content was intentionally modified.
-- **E2E policy:** browser E2E may remain pending or be deferred while implementation proceeds, but its state must be reported honestly and it must not mask typecheck, backend, unit, integration, build, or lint failures.
-
-### Work completed in this session
-
-1. Added `src/lib/motion/assetResolver.ts` with explicit resolution results: resolved, unknown asset, explicit fallback applied, and fallback unavailable. Unknown IDs are never silently treated as successful.
-2. Added registry diagnostics for duplicate IDs, empty names, missing semantic tags, missing genre metadata, and taxonomy membership.
-3. Added `src/lib/motion/assetResolver.test.ts` covering successful lookup, unknown IDs, explicit fallbacks, unavailable fallbacks, clean-registry checks, and diagnostic reporting.
-4. Added the new test file to the standard `npm test` command.
-5. Reworked illustration categorization to use subject semantics instead of the old visual-style category (for example, chip → technology, capsule → medicine, cargo ship → vehicles, briefcase/cash → business-finance). Added explicit per-asset genre metadata.
-6. Updated the existing registry test to assert the corrected medicine category.
+- **E2E policy:** E2E remains non-blocking in CI. Report its result separately; it must never mask TypeScript, backend, unit, build, or lint failures.
 
 ### Immediate next actions
 
