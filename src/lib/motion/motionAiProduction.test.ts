@@ -1653,6 +1653,30 @@ test('reviseMotionProjectWithGemini rejects non-object JSON, whitelists unexpect
   assert.equal(noopResult.changedScenes, 0);
   assert.equal(noopResult.project.revision ?? 0, origRevision);
   assert.equal(noopResult.project.aiMeta?.revisionHistory?.length ?? 0, origHistoryLen);
+
+  // 4. A matching scene patch with no supported/effective fields is also a no-op.
+  const emptyPatchClient = {
+    models: {
+      generateContent: async () => ({
+        text: JSON.stringify({
+          summary: 'No effective edits',
+          scenePatches: [{ sceneId: firstScene.id, unsupportedField: 'ignored' }],
+        }),
+      }),
+    },
+  } as unknown as MockReviseClient;
+  const emptyPatchResult = await reviseMotionProjectWithGemini(
+    {
+      project: baseProject,
+      scope: 'scene',
+      activeSceneId: firstScene.id,
+      instruction: 'Make no changes',
+    },
+    { client: emptyPatchClient, model: 'gemini-2.5-flash' },
+  );
+  assert.equal(emptyPatchResult.changedScenes, 0);
+  assert.equal(emptyPatchResult.project.revision ?? 0, origRevision);
+  assert.equal(emptyPatchResult.project.aiMeta?.revisionHistory?.length ?? 0, origHistoryLen);
 });
 
 test('buildMotionFfmpegAudioArgs appends alimiter=limit=0.95 after amix to prevent multi-track clipping', () => {
