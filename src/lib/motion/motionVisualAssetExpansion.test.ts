@@ -10,6 +10,9 @@ import {
 import { ILLUSTRATION_CATALOG } from './motionCutoutLibrary';
 import type { MotionThreePrimitive } from './motionTypes';
 import { MotionIllustrationPresetEnum, MotionThreePrimitiveEnum } from './motionAiTypes';
+import { createGeographicExplainerTemplate, createPaperCutoutDocumentaryTemplate } from './motionTemplates';
+import { parseMotionProjects } from './motionProjectStorage';
+
 
 test('motion asset registry mirrors every existing procedural illustration without changing IDs', () => {
   assert.deepEqual(
@@ -54,4 +57,41 @@ test('AI schema allowlists exactly match registry AI-selectability declarations'
   const aiThreePrimitives = [...MotionThreePrimitiveEnum.options].sort();
   const registeredThreePrimitives = MOTION_3D_ASSET_REGISTRY.filter(asset => asset.aiSelectable).map(asset => asset.id).sort();
   assert.deepEqual(registeredThreePrimitives, aiThreePrimitives);
+});
+
+
+test('legacy saved Motion Studio projects preserve their asset IDs, scene timing, and visual content', () => {
+  const legacyProjects = [
+    createGeographicExplainerTemplate('legacy-geo-project'),
+    createPaperCutoutDocumentaryTemplate('legacy-doc-project'),
+  ].map(project => JSON.parse(JSON.stringify(project)) as typeof project);
+
+  const restored = parseMotionProjects(JSON.stringify(legacyProjects));
+  assert.equal(restored.length, legacyProjects.length);
+
+  for (const original of legacyProjects) {
+    const restoredProject = restored.find(project => project.id === original.id);
+    assert.ok(restoredProject, `Expected legacy project ${original.id} to load.`);
+
+    assert.deepEqual(
+      restoredProject.scenes.map(scene => ({ id: scene.id, durationMs: scene.durationMs })),
+      original.scenes.map(scene => ({ id: scene.id, durationMs: scene.durationMs })),
+    );
+
+    const getVisualIds = (project: typeof original) => project.scenes.flatMap(scene =>
+      scene.layers.flatMap(layer => [
+        ...(layer.illustrationConfig?.preset ? [`2d:${layer.illustrationConfig.preset}`] : []),
+        ...(layer.evidenceConfig?.illustrationPreset ? [`2d:${layer.evidenceConfig.illustrationPreset}`] : []),
+        ...(layer.threeConfig?.primitive ? [`3d:${layer.threeConfig.primitive}`] : []),
+      ]),
+    );
+
+    assert.deepEqual(getVisualIds(restoredProject), getVisualIds(original));
+    for (const visualId of getVisualIds(restoredProject)) {
+      const [domain, assetId] = visualId.split(':');
+      const resolution = resolveMotionAsset(assetId);
+      assert.equal(resolution.resolvedId, assetId, `Expected legacy ${domain} asset ${assetId} to resolve unchanged.`);
+      assert.equal(resolution.fallbackUsed, false);
+    }
+  }
 });
