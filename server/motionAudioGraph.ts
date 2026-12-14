@@ -484,7 +484,7 @@ export function buildMotionFfmpegAudioArgs(params: {
   }
 
   filterChains.push(
-    `${mixLabels.join('')}amix=inputs=${mixLabels.length}:duration=first:dropout_transition=0:normalize=0[aout]`,
+    `${mixLabels.join('')}amix=inputs=${mixLabels.length}:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95:attack=5:release=50[aout]`,
   );
 
   return {

@@ -150,3 +150,66 @@ test('lookupMotionMediaFromCache prioritizes objectKey, then assetId, then src',
   assert.equal(lookupMotionMediaFromCache(cache, { src: 'https://example.com/a.png' }), 'by-src');
   assert.equal(lookupMotionMediaFromCache(cache, { src: 'missing' }), undefined);
 });
+
+test('sanitizeMotionProjectForCloud and collectMotionObjectKeys walk both active scenes and aspectVariants', () => {
+  const project = createBlankMotionProject('motion-variant-sanitize-test');
+  project.assets = [
+    {
+      id: 'asset-variant-img',
+      name: 'hero.png',
+      kind: 'image',
+      mimeType: 'image/png',
+      size: 64000,
+      objectKey: 'users/uid1/assets/variant-hero.png',
+      localUrl: 'blob:http://localhost:3000/variant-hero',
+      createdAt: new Date().toISOString(),
+    },
+  ];
+  const variantScene = {
+    ...project.scenes[0],
+    id: 'v-scene-1',
+    layers: [
+      {
+        ...project.scenes[0].layers[0],
+        id: 'variant-img-layer',
+        kind: 'image' as const,
+        mediaConfig: {
+          assetId: 'asset-variant-img',
+          src: 'blob:http://localhost:3000/variant-hero',
+          fit: 'cover' as const,
+        },
+      },
+      {
+        ...project.scenes[0].layers[0],
+        id: 'variant-signed-layer',
+        kind: 'video' as const,
+        mediaConfig: {
+          objectKey: 'users/uid1/assets/variant-broll.mp4',
+          src: 'https://bucket.r2.cloudflarestorage.com/users/uid1/assets/variant-broll.mp4?X-Amz-Signature=xyz',
+          fit: 'cover' as const,
+        },
+      },
+    ],
+  };
+  project.aspectVariants = {
+    '16:9': {
+      width: 1920,
+      height: 1080,
+      scenes: [variantScene],
+    },
+  };
+
+  const sanitized = sanitizeMotionProjectForCloud(project);
+  const vLayers = sanitized.aspectVariants?.['16:9']?.scenes[0].layers ?? [];
+  assert.equal(vLayers[0].mediaConfig?.objectKey, 'users/uid1/assets/variant-hero.png');
+  assert.equal(vLayers[0].mediaConfig?.src, undefined);
+  assert.equal(vLayers[1].mediaConfig?.objectKey, 'users/uid1/assets/variant-broll.mp4');
+  assert.equal(vLayers[1].mediaConfig?.src, undefined);
+
+  const collected = collectMotionObjectKeys(sanitized).sort();
+  assert.deepEqual(collected, [
+    'users/uid1/assets/variant-broll.mp4',
+    'users/uid1/assets/variant-hero.png',
+  ]);
+});
+

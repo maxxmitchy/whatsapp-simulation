@@ -4,11 +4,13 @@ import {
   applyCameraPresetToScene,
   applyEasing,
   applyMotionPresetToLayer,
+  canvasDeltaToLayerWorldDelta,
   computeAudioTrackGainAtTime,
   computeVideoLayerTimeSec,
   evaluateMotionProjectAtTime,
   getProjectDurationMs,
   getSceneTimeRanges,
+  hitTestEvaluatedLayers,
   interpolateColor,
   samplePolylineAtProgress,
 } from './motionTimeline';
@@ -20,6 +22,8 @@ import {
 } from './motionTemplates';
 import { MOTION_RESOLUTION_PRESETS, MotionProjectSchema, type MotionPresetId } from './motionTypes';
 import { createPressSendExplainerTemplate } from './motionStoryTemplates';
+import { computeOfflineAudioMixPlan } from './motionVideoExporter';
+import { computeThreeBundleKey } from './motionThreeRenderer';
 
 
 test('press-send pilot is a schema-valid, fully timed 120-second vertical editable project', () => {
@@ -276,3 +280,214 @@ test('universal Creative Blocks, resolution presets, video timing, and audio gai
   assert.equal(Number(computeAudioTrackGainAtTime(track, 4500).toFixed(2)), 0.4);
   assert.equal(computeAudioTrackGainAtTime({ ...track, muted: true }, 2500), 0);
 });
+
+test('hitTestEvaluatedLayers and canvasDeltaToLayerWorldDelta accurately invert rotation, scale, anchor, z-order, and camera parallax', () => {
+  const project = createBlankMotionProject('hit-test-proj');
+  project.width = 1280;
+  project.height = 720;
+  const scene = project.scenes[0];
+  scene.camera = {
+    ...scene.camera,
+    x: 40,
+    y: -20,
+    zoom: 1.5,
+    rotation: 15,
+    tracks: [],
+  };
+
+  const baseLayer = scene.layers[0];
+  scene.layers = [
+    // Background environment should be skipped by hit-testing
+    {
+      ...baseLayer,
+      id: 'bg-env',
+      kind: 'environment',
+      x: 640,
+      y: 360,
+      width: 1280,
+      height: 720,
+      zIndex: 0,
+      parallaxDepth: 0.4,
+    },
+    // Locked layer on top of everything should be skipped
+    {
+      ...baseLayer,
+      id: 'locked-top',
+      kind: 'shape',
+      x: 640,
+      y: 360,
+      width: 400,
+      height: 400,
+      zIndex: 99,
+      locked: true,
+    },
+    // Rotated, scaled, non-center anchor layer
+    {
+      ...baseLayer,
+      id: 'rotated-card',
+      kind: 'shape',
+      x: 640,
+      y: 360,
+      width: 200,
+      height: 100,
+      anchorX: 0,
+      anchorY: 0,
+      rotation: 90,
+      scaleX: 2,
+      scaleY: 0.5,
+      zIndex: 5,
+      parallaxDepth: 1,
+    },
+  ];
+
+  const evaluated = evaluateMotionProjectAtTime(project, 500).activeScene;
+  // Compute forward-transformed canvas point for local point (100, 50) inside 'rotated-card'
+  // Local offset from anchor (0,0) = (100, 50) -> scaled (200, 25) -> rotated +90deg = (-25, 200) -> world (615, 560)
+  const worldX = 640 - 25;
+  const worldY = 360 + 200;
+  // Apply camera transform: T(w/2 - cam.x*d, h/2 - cam.y*d) * S(zoom) * R(cam.rot) * T(-w/2, -h/2)
+  const rad = (15 * Math.PI) / 180;
+  const dx0 = worldX - 640;
+  const dy0 = worldY - 360;
+  const rx = dx0 * Math.cos(rad) - dy0 * Math.sin(rad);
+  const ry = dx0 * Math.sin(rad) + dy0 * Math.cos(rad);
+  const canvasX = 640 - 40 + rx * 1.5;
+  const canvasY = 360 - -20 + ry * 1.5;
+
+  const hit = hitTestEvaluatedLayers(evaluated, canvasX, canvasY, 1280, 720);
+  assert.ok(hit, 'Expected rotated, scaled, non-center-anchored layer under camera transform to be hit');
+  assert.equal(hit.layer.id, 'rotated-card');
+
+  // Outside the rotated rectangle should miss (and not accidentally hit environment or locked layer)
+  const miss = hitTestEvaluatedLayers(evaluated, 40, 40, 1280, 720);
+  assert.equal(miss, null);
+
+  // Verify canvasDeltaToLayerWorldDelta inverts camera zoom + rotation cleanly
+  const delta = canvasDeltaToLayerWorldDelta(150, 0, evaluated.camera, 1);
+  // Forward-rotate + scale delta back to canvas space and check exact round-trip
+  const backDx = (delta.dx * Math.cos(rad) - delta.dy * Math.sin(rad)) * 1.5;
+  const backDy = (delta.dx * Math.sin(rad) + delta.dy * Math.cos(rad)) * 1.5;
+  assert.ok(Math.abs(backDx - 150) < 1e-6 && Math.abs(backDy) < 1e-6);
+});
+
+test('computeOfflineAudioMixPlan resolves URLs, clamps fades, filters muted tracks, and computes music ducking windows', () => {
+  const project = createBlankMotionProject('audio-plan-test');
+  project.assets = [
+    {
+      id: 'asset-music',
+      name: 'bed.wav',
+      kind: 'audio',
+      mimeType: 'audio/wav',
+      size: 1024,
+      objectKey: 'users/u1/bed.wav',
+      createdAt: new Date().toISOString(),
+    },
+  ];
+  project.audioTracks = [
+    {
+      id: 'music-1',
+      name: 'Music Bed',
+      assetId: 'asset-music',
+      role: 'music',
+      startMs: 0,
+      durationMs: 10_000,
+      trimStartMs: 500,
+      trimEndMs: 4500,
+      loop: true,
+      volume: 0.7,
+      fadeInMs: 8000, // exceeds half duration -> clamped to 5.0s
+      fadeOutMs: 1000,
+      muted: false,
+    },
+    {
+      id: 'vo-1',
+      name: 'Narrator',
+      src: 'data:audio/wav;base64,AAAA',
+      role: 'voiceover',
+      startMs: 2000,
+      durationMs: 3500,
+      volume: 1.0,
+      fadeInMs: 100,
+      fadeOutMs: 100,
+      muted: false,
+    },
+    {
+      id: 'sfx-muted',
+      name: 'Muted Ping',
+      src: 'data:audio/wav;base64,BBBB',
+      role: 'sfx',
+      startMs: 1000,
+      durationMs: 500,
+      volume: 1.0,
+      muted: true,
+    },
+  ];
+
+  const plan = computeOfflineAudioMixPlan(project, 10, {
+    'users/u1/bed.wav': 'https://signed.example.com/bed.wav',
+  });
+
+  assert.equal(plan.length, 2, 'Muted track must be excluded');
+  const music = plan.find(p => p.trackId === 'music-1')!;
+  assert.equal(music.sourceUrl, 'https://signed.example.com/bed.wav');
+  assert.equal(music.trimStartSec, 0.5);
+  assert.equal(music.trimEndSec, 4.5);
+  assert.equal(music.loop, true);
+  assert.equal(music.fadeInSec, 5.0, 'fadeInSec must be clamped to half track duration');
+  assert.deepEqual(music.duckWindows, [{ startSec: 2, endSec: 5.5 }]);
+
+  const vo = plan.find(p => p.trackId === 'vo-1')!;
+  assert.equal(vo.duckWindows.length, 0, 'Voiceover tracks must not self-duck');
+});
+
+test('computeThreeBundleKey reflects 3D visual config changes and ignores transform-only edits', () => {
+  const geo = createGeographicExplainerTemplate('three-key-test');
+  const mapLayer = geo.scenes[0].layers.find(l => l.kind === 'map-3d') ?? {
+    ...geo.scenes[0].layers[0],
+    id: 'm3d',
+    kind: 'map-3d' as const,
+    mapConfig: {
+      region: 'pacific-corridor' as const,
+      style: 'globe-3d' as const,
+      highlightCountries: [{ code: 'TW', fill: '#ef4444' }],
+      pins: [],
+      routes: [],
+    },
+  };
+
+  const baseKey = computeThreeBundleKey(mapLayer);
+  const movedKey = computeThreeBundleKey({ ...mapLayer, x: mapLayer.x + 120, y: mapLayer.y - 40, rotation: 22 });
+  assert.equal(movedKey, baseKey, 'Transform-only edits must not invalidate cached Three.js bundle');
+
+  const newRegionKey = computeThreeBundleKey({
+    ...mapLayer,
+    mapConfig: { ...mapLayer.mapConfig!, region: 'europe' },
+  });
+  assert.notEqual(newRegionKey, baseKey, 'Map region change must invalidate Three.js bundle key');
+
+  const recoloredHighlightKey = computeThreeBundleKey({
+    ...mapLayer,
+    mapConfig: {
+      ...mapLayer.mapConfig!,
+      highlightCountries: [{ code: 'TW', fill: '#22c55e', stroke: '#ffffff', label: 'TAIWAN' }],
+    },
+  });
+  assert.notEqual(recoloredHighlightKey, baseKey, 'Map highlight color edit must invalidate Three.js bundle key');
+
+  const objLayer = {
+    ...geo.scenes[0].layers[0],
+    id: 'o3d',
+    kind: 'object-3d' as const,
+    color: '#38bdf8',
+    threeConfig: { primitive: 'silicon-wafer' as const, metalness: 0.85, roughness: 0.22, lightingPreset: 'studio' as const },
+  };
+  const objKeyA = computeThreeBundleKey(objLayer);
+  const objKeyRecolored = computeThreeBundleKey({ ...objLayer, color: '#22c55e' });
+  assert.notEqual(objKeyRecolored, objKeyA, 'Object 3D color change must invalidate bundle key');
+  const objKeyB = computeThreeBundleKey({
+    ...objLayer,
+    threeConfig: { ...objLayer.threeConfig, lightingPreset: 'night-radar' },
+  });
+  assert.notEqual(objKeyA, objKeyB, 'Lighting preset change must invalidate 3D object bundle key');
+});
+

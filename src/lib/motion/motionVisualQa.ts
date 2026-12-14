@@ -12,9 +12,15 @@ export interface MotionVisualQaIssue {
     | 'MISSING_BEAT_PROGRESSION'
     | 'FOCAL_COLLISION'
     | 'TEXT_COLLISION'
-    | 'TEXT_FOCAL_COLLISION';
+    | 'TEXT_FOCAL_COLLISION'
+    | 'SMALL_FONT_SIZE'
+    | 'TEXT_OVERFLOW_ESTIMATE'
+    | 'LOW_CONTRAST_TEXT'
+    | 'SHORT_TEXT_DURATION';
   sceneId?: string;
   sceneIndex?: number;
+  intervalMs?: [number, number];
+  layerIds?: string[];
   message: string;
 }
 
@@ -23,6 +29,8 @@ export interface MotionSceneVisualQaReport {
   sceneName: string;
   durationMs: number;
   maxStaticGapMs: number;
+  stagnantIntervalMs?: [number, number];
+  stagnantFocalLayers?: string[];
   visualBeatCount: number;
   dominantKinds: string[];
   hasEnvironmentOrWorld: boolean;
@@ -268,6 +276,142 @@ function rotatedBounds(layer: MotionLayer, evaluated: {
   };
 }
 
+function parseColorRgb(raw: string | undefined): { r: number; g: number; b: number; a: number } | null {
+  if (!raw) return null;
+  const s = raw.trim().toLowerCase();
+  if (s === 'transparent' || s === 'none') return { r: 0, g: 0, b: 0, a: 0 };
+  const hexMatch = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(s);
+  if (hexMatch) {
+    const h = hexMatch[1];
+    if (h.length === 3) {
+      return {
+        r: parseInt(h[0] + h[0], 16),
+        g: parseInt(h[1] + h[1], 16),
+        b: parseInt(h[2] + h[2], 16),
+        a: 1,
+      };
+    }
+    return {
+      r: parseInt(h.slice(0, 2), 16),
+      g: parseInt(h.slice(2, 4), 16),
+      b: parseInt(h.slice(4, 6), 16),
+      a: 1,
+    };
+  }
+  const rgbaMatch = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/.exec(s);
+  if (rgbaMatch) {
+    return {
+      r: Math.max(0, Math.min(255, Number(rgbaMatch[1]))),
+      g: Math.max(0, Math.min(255, Number(rgbaMatch[2]))),
+      b: Math.max(0, Math.min(255, Number(rgbaMatch[3]))),
+      a: rgbaMatch[4] === undefined ? 1 : Math.max(0, Math.min(1, Number(rgbaMatch[4]))),
+    };
+  }
+  return null;
+}
+
+function relativeLuminance(rgb: { r: number; g: number; b: number }): number {
+  const chan = [rgb.r, rgb.g, rgb.b].map(v => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * chan[0] + 0.7152 * chan[1] + 0.0722 * chan[2];
+}
+
+function contrastRatioRgb(
+  fg: { r: number; g: number; b: number },
+  bg: { r: number; g: number; b: number },
+): number {
+  const l1 = relativeLuminance(fg);
+  const l2 = relativeLuminance(bg);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+function blendOver(
+  fg: { r: number; g: number; b: number; a: number },
+  bg: { r: number; g: number; b: number },
+): { r: number; g: number; b: number } {
+  const a = fg.a;
+  return {
+    r: fg.r * a + bg.r * (1 - a),
+    g: fg.g * a + bg.g * (1 - a),
+    b: fg.b * a + bg.b * (1 - a),
+  };
+}
+
+function resolveEffectiveBackdropColor(
+  layer: MotionLayer,
+  scene: MotionScene,
+): { r: number; g: number; b: number } | null {
+  const bgSpec = scene.background;
+  let sceneBg =
+    parseColorRgb(bgSpec?.color) ??
+    { r: 11, g: 18, b: 32, a: 1 };
+  const envLayer = scene.layers.find(l => l.visible && l.kind === 'environment' && l.environmentConfig);
+  if (envLayer?.environmentConfig) {
+    const envColor = parseColorRgb(envLayer.environmentConfig.skyColor || envLayer.environmentConfig.groundColor);
+    if (envColor && envColor.a >= 0.8) {
+      sceneBg = envColor;
+    }
+  }
+  const ownBg = parseColorRgb(layer.backgroundColor);
+  if (ownBg && ownBg.a >= 0.45) {
+    return blendOver(ownBg, sceneBg);
+  }
+  // Check if this text layer sits inside a containing background card
+  let bestCardBg: { r: number; g: number; b: number } | null = null;
+  let bestZ = -Infinity;
+  const textBox = { x: layer.x, y: layer.y, w: layer.width, h: layer.height };
+  for (const candidate of scene.layers) {
+    if (candidate.id === layer.id || !candidate.visible || candidate.zIndex >= layer.zIndex) continue;
+    if (candidate.kind !== 'shape') continue;
+    if (candidate.endMs <= layer.startMs || candidate.startMs >= layer.endMs) continue;
+    const cBg = parseColorRgb(candidate.backgroundColor);
+    if (!cBg || cBg.a < 0.45) continue;
+    const ratio = computeBoxIntersectionRatio(textBox, {
+      x: candidate.x,
+      y: candidate.y,
+      w: candidate.width,
+      h: candidate.height,
+    });
+    if (ratio >= 0.85 && candidate.zIndex > bestZ) {
+      bestZ = candidate.zIndex;
+      bestCardBg = blendOver(cBg, sceneBg);
+    }
+  }
+  if (bestCardBg) return bestCardBg;
+  if (ownBg && ownBg.a > 0) return blendOver(ownBg, sceneBg);
+  return sceneBg;
+}
+
+function estimateWrappedLineCount(content: string, fontSize: number, boxWidth: number): number {
+  const usableW = Math.max(40, boxWidth - 20);
+  const avgCharW = Math.max(5, fontSize * 0.56);
+  const charsPerLine = Math.max(4, Math.floor(usableW / avgCharW));
+  let lines = 0;
+  for (const rawPara of content.split(/\n/)) {
+    const words = rawPara.trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) {
+      lines += 1;
+      continue;
+    }
+    let currentLen = 0;
+    let paraLines = 1;
+    for (const word of words) {
+      if (currentLen === 0) {
+        currentLen = word.length;
+      } else if (currentLen + 1 + word.length <= charsPerLine) {
+        currentLen += 1 + word.length;
+      } else {
+        paraLines += 1;
+        currentLen = word.length;
+      }
+    }
+    lines += paraLines;
+  }
+  return Math.max(1, lines);
+}
+
 /**
  * Programmatic Visual Stagnation & Production Craft QA Analyzer.
  * Samples every scene at 500ms intervals to detect static slideshow stalls (>4.5s without genuine
@@ -293,6 +437,9 @@ export function analyzeMotionProjectVisualQa(
     const baseScene = stripSecondaryMotion(scene);
     let lastMeaningfulChangeMs = 0;
     let maxStaticGapMs = 0;
+    let stagnantStartMs = 0;
+    let stagnantEndMs = 0;
+    let stagnantFocalLayers: string[] = [];
     let visualBeatCount = 1; // opening beat at t=0
     let prevSig = captureSignature(baseScene, sceneIndex, 0, project.height);
 
@@ -301,7 +448,12 @@ export function analyzeMotionProjectVisualQa(
       const sig = captureSignature(baseScene, sceneIndex, sampleT, project.height);
       if (hasMeaningfulVisualChange(prevSig, sig)) {
         const gap = sampleT - lastMeaningfulChangeMs;
-        if (gap > maxStaticGapMs) maxStaticGapMs = gap;
+        if (gap > maxStaticGapMs) {
+          maxStaticGapMs = gap;
+          stagnantStartMs = lastMeaningfulChangeMs;
+          stagnantEndMs = sampleT;
+          stagnantFocalLayers = Array.from(prevSig.focalState.keys());
+        }
         if (sampleT - lastMeaningfulChangeMs >= 900) {
           visualBeatCount += 1;
         }
@@ -309,7 +461,12 @@ export function analyzeMotionProjectVisualQa(
         prevSig = sig;
       } else {
         const gap = sampleT - lastMeaningfulChangeMs;
-        if (gap > maxStaticGapMs) maxStaticGapMs = gap;
+        if (gap > maxStaticGapMs) {
+          maxStaticGapMs = gap;
+          stagnantStartMs = lastMeaningfulChangeMs;
+          stagnantEndMs = sampleT;
+          stagnantFocalLayers = Array.from(sig.focalState.keys());
+        }
       }
     }
 
@@ -330,14 +487,21 @@ export function analyzeMotionProjectVisualQa(
 
     // 1. Stagnation check
     let scenePassed = true;
+    const stagnantInterval: [number, number] | undefined =
+      maxStaticGapMs > 0 ? [stagnantStartMs, stagnantEndMs] : undefined;
     if (dur >= 5500 && maxStaticGapMs > maxAllowedStaticGapMs) {
       scenePassed = false;
+      const focalNames = stagnantFocalLayers
+        .map(id => scene.layers.find(l => l.id === id)?.name || id)
+        .slice(0, 4);
       issues.push({
         severity: 'error',
         code: 'VISUAL_STAGNATION',
         sceneId: scene.id,
         sceneIndex,
-        message: `Scene "${scene.name}" stays visually stagnant for ${(maxStaticGapMs / 1000).toFixed(1)}s (limit ${(maxAllowedStaticGapMs / 1000).toFixed(1)}s).`,
+        intervalMs: stagnantInterval,
+        layerIds: stagnantFocalLayers,
+        message: `Scene "${scene.name}" stays visually stagnant for ${(maxStaticGapMs / 1000).toFixed(1)}s [${stagnantStartMs}ms..${stagnantEndMs}ms] (limit ${(maxAllowedStaticGapMs / 1000).toFixed(1)}s)${focalNames.length ? ` · active focal layers: ${focalNames.join(', ')}` : ''}.`,
       });
     }
 
@@ -425,19 +589,101 @@ export function analyzeMotionProjectVisualQa(
       }
     }
 
-    // 4. Wall-of-text & safe-area checks
+    // 4. Wall-of-text, safe-area & resolution-scaled typography readability checks
+    const refScale = Math.min(project.width, project.height) / 1080;
     for (const layer of scene.layers) {
       if (layer.kind === 'text' && layer.textConfig) {
-        const contentLen = layer.textConfig.content.trim().length;
+        const content = layer.textConfig.content.trim();
+        const contentLen = content.length;
+        const lowerName = layer.name.toLowerCase();
+        const fontSize = layer.textConfig.fontSize;
         if (contentLen > 165) {
           issues.push({
             severity: 'warning',
             code: 'WALL_OF_TEXT',
             sceneId: scene.id,
             sceneIndex,
+            layerIds: [layer.id],
             message: `Text layer "${layer.name}" in "${scene.name}" has ${contentLen} characters; split across shorter beat chunks.`,
           });
         }
+
+        // Resolution-scaled comfortable minimum font sizes (reference 1080px short edge)
+        const isSubtitle = lowerName.includes('subtitle') || lowerName.includes('caption');
+        const isTitle = lowerName.includes('scene title') || lowerName.includes('main title');
+        const isFootnote = lowerName.includes('source note') || lowerName.includes('accuracy note');
+        const isHudOrEyebrow = lowerName.includes('dateline') || lowerName.includes('eyebrow') || lowerName.includes('beat readout');
+        const minRefPx = isTitle
+          ? 36
+          : isSubtitle
+            ? 28
+            : isFootnote
+              ? 18
+              : isHudOrEyebrow
+                ? 19
+                : 22;
+        const minScaledPx = Math.max(12, Math.round(minRefPx * refScale));
+        if (fontSize < minScaledPx) {
+          issues.push({
+            severity: 'warning',
+            code: 'SMALL_FONT_SIZE',
+            sceneId: scene.id,
+            sceneIndex,
+            layerIds: [layer.id],
+            message: `Text layer "${layer.name}" in "${scene.name}" uses ${fontSize}px font (below readable minimum ${minScaledPx}px at ${project.width}x${project.height}).`,
+          });
+        }
+
+        // Estimated text wrap overflow against container height
+        const estLines = estimateWrappedLineCount(content, fontSize, layer.width);
+        const estHeight = estLines * fontSize * (layer.textConfig.lineHeight || 1.24);
+        if (estHeight > layer.height * 1.38 && layer.height > 0) {
+          issues.push({
+            severity: 'warning',
+            code: 'TEXT_OVERFLOW_ESTIMATE',
+            sceneId: scene.id,
+            sceneIndex,
+            layerIds: [layer.id],
+            message: `Text layer "${layer.name}" in "${scene.name}" (~${estLines} lines, ~${Math.round(estHeight)}px) likely overflows its ${Math.round(layer.height)}px container.`,
+          });
+        }
+
+        // Foreground vs effective background contrast check (skip stroked text over dark scenes where stroke guarantees legibility)
+        const fgRgb = parseColorRgb(layer.color);
+        const bgRgb = resolveEffectiveBackdropColor(layer, scene);
+        const hasStrongStroke = Boolean(layer.textConfig.strokeColor && (layer.textConfig.strokeWidth ?? 0) >= 2);
+        if (fgRgb && bgRgb && !hasStrongStroke) {
+          const cr = contrastRatioRgb(fgRgb, bgRgb);
+          const minContrast = fontSize >= Math.round(28 * refScale) ? 3.0 : 3.8;
+          if (cr < minContrast) {
+            issues.push({
+              severity: 'warning',
+              code: 'LOW_CONTRAST_TEXT',
+              sceneId: scene.id,
+              sceneIndex,
+              layerIds: [layer.id],
+              message: `Text layer "${layer.name}" in "${scene.name}" has low contrast (${cr.toFixed(1)}:1, target >= ${minContrast.toFixed(1)}:1).`,
+            });
+          }
+        }
+
+        // Reading duration check for multi-word captions/callouts
+        const activeDurMs = Math.max(0, Math.min(dur, layer.endMs) - Math.max(0, layer.startMs));
+        const wordCount = content.split(/\s+/).filter(Boolean).length;
+        if (wordCount >= 4 && activeDurMs > 0) {
+          const minReadMs = Math.min(2600, Math.max(700, wordCount * 165));
+          if (activeDurMs < minReadMs) {
+            issues.push({
+              severity: 'warning',
+              code: 'SHORT_TEXT_DURATION',
+              sceneId: scene.id,
+              sceneIndex,
+              layerIds: [layer.id],
+              message: `Text layer "${layer.name}" in "${scene.name}" shows ${wordCount} words for only ${(activeDurMs / 1000).toFixed(2)}s.`,
+            });
+          }
+        }
+
         // Use the same evaluated, anchor-aware and rotation-aware bounds as
         // collision QA; raw x/y ± width/2 is incorrect for non-centre anchors.
         const textSampleTimes = new Set<number>([0, dur]);
@@ -465,6 +711,7 @@ export function analyzeMotionProjectVisualQa(
             code: 'SAFE_AREA_VIOLATION',
             sceneId: scene.id,
             sceneIndex,
+            layerIds: [layer.id],
             message: `Text layer "${layer.name}" in "${scene.name}" moves too close to the viewport edge.`,
           });
         }
@@ -517,6 +764,8 @@ export function analyzeMotionProjectVisualQa(
       sceneName: scene.name,
       durationMs: dur,
       maxStaticGapMs,
+      stagnantIntervalMs: stagnantInterval,
+      stagnantFocalLayers: stagnantFocalLayers.length ? stagnantFocalLayers : undefined,
       visualBeatCount,
       dominantKinds,
       hasEnvironmentOrWorld,

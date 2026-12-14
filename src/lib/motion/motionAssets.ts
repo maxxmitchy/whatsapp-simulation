@@ -34,9 +34,17 @@ export function collectMotionObjectKeys(project: MotionProject): string[] {
   for (const asset of project.assets) {
     if (asset.objectKey) keys.add(asset.objectKey);
   }
-  for (const scene of project.scenes) {
-    for (const layer of scene.layers) {
-      if (layer.mediaConfig?.objectKey) keys.add(layer.mediaConfig.objectKey);
+  const collectFromScenes = (scenes: MotionProject['scenes']) => {
+    for (const scene of scenes) {
+      for (const layer of scene.layers) {
+        if (layer.mediaConfig?.objectKey) keys.add(layer.mediaConfig.objectKey);
+      }
+    }
+  };
+  collectFromScenes(project.scenes);
+  if (project.aspectVariants) {
+    for (const variant of Object.values(project.aspectVariants)) {
+      if (variant?.scenes) collectFromScenes(variant.scenes);
     }
   }
   for (const track of project.audioTracks) {
@@ -61,6 +69,7 @@ export function getLayerObjectKey(layer: MotionLayer, assetsById: Map<string, Mo
  * - Drops redundant `dataUrl` copies whenever a durable R2 `objectKey` is present,
  *   keeping Firestore documents well under the 700 KB limit.
  * - Propagates `objectKey` from `project.assets` onto any layer or audio track referencing `assetId`.
+ * - Sanitizes both active `scenes` and stored `aspectVariants` (`9:16` / `16:9`).
  * - Preserves legacy inline `data:` URLs for older projects that have no `objectKey`.
  */
 export function sanitizeMotionProjectForCloud(project: MotionProject): MotionProject {
@@ -79,24 +88,42 @@ export function sanitizeMotionProjectForCloud(project: MotionProject): MotionPro
     return next;
   });
 
-  const scenes = project.scenes.map(scene => ({
-    ...scene,
-    layers: scene.layers.map(layer => {
-      if (!layer.mediaConfig) return layer;
-      const linkedAsset = layer.mediaConfig.assetId ? assetById.get(layer.mediaConfig.assetId) : undefined;
-      const objectKey = layer.mediaConfig.objectKey || linkedAsset?.objectKey;
-      const nextMedia = { ...layer.mediaConfig };
-      if (objectKey) {
-        nextMedia.objectKey = objectKey;
-        if (isEphemeralMediaUrl(nextMedia.src) || nextMedia.src?.startsWith('data:')) {
+  const sanitizeScenes = (inputScenes: MotionProject['scenes']) =>
+    inputScenes.map(scene => ({
+      ...scene,
+      layers: scene.layers.map(layer => {
+        if (!layer.mediaConfig) return layer;
+        const linkedAsset = layer.mediaConfig.assetId ? assetById.get(layer.mediaConfig.assetId) : undefined;
+        const objectKey = layer.mediaConfig.objectKey || linkedAsset?.objectKey;
+        const nextMedia = { ...layer.mediaConfig };
+        if (objectKey) {
+          nextMedia.objectKey = objectKey;
+          if (isEphemeralMediaUrl(nextMedia.src) || nextMedia.src?.startsWith('data:')) {
+            delete nextMedia.src;
+          }
+        } else if (isEphemeralMediaUrl(nextMedia.src)) {
           delete nextMedia.src;
         }
-      } else if (isEphemeralMediaUrl(nextMedia.src)) {
-        delete nextMedia.src;
+        return { ...layer, mediaConfig: nextMedia };
+      }),
+    }));
+
+  const scenes = sanitizeScenes(project.scenes);
+  let aspectVariants: MotionProject['aspectVariants'] = project.aspectVariants;
+  if (project.aspectVariants) {
+    const nextVariants: NonNullable<MotionProject['aspectVariants']> = {};
+    for (const [ratio, variant] of Object.entries(project.aspectVariants) as Array<
+      ['9:16' | '16:9', NonNullable<MotionProject['aspectVariants']>[keyof NonNullable<MotionProject['aspectVariants']>]]
+    >) {
+      if (variant) {
+        nextVariants[ratio] = {
+          ...variant,
+          scenes: sanitizeScenes(variant.scenes),
+        };
       }
-      return { ...layer, mediaConfig: nextMedia };
-    }),
-  }));
+    }
+    aspectVariants = nextVariants;
+  }
 
   const audioTracks = project.audioTracks.map(track => {
     const linkedAsset = track.assetId ? assetById.get(track.assetId) : undefined;
@@ -117,6 +144,7 @@ export function sanitizeMotionProjectForCloud(project: MotionProject): MotionPro
     ...project,
     assets,
     scenes,
+    ...(aspectVariants ? { aspectVariants } : {}),
     audioTracks,
   };
 }

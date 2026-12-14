@@ -1,9 +1,11 @@
 /* Strictly scoped styles for Motion Studio — zero leakage into WhatsApp, Gmail or Chrome studios */
 .motion-studio-root {
   display: grid;
-  grid-template-rows: 52px minmax(0, 1fr) 216px;
+  grid-template-rows: auto minmax(0, 1fr) 216px;
   height: calc(100vh - 60px);
   min-height: 620px;
+  width: 100%;
+  max-width: 100%;
   background: #0b1120;
   color: #e2e8f0;
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
@@ -17,10 +19,12 @@
 
 .motion-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 0 14px;
+  gap: 6px 10px;
+  min-height: 52px;
+  padding: 6px 12px;
   background: #0f172a;
   border-bottom: 1px solid #1e293b;
   overflow-x: auto;
@@ -29,7 +33,7 @@
 .motion-toolbar-group {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
@@ -39,9 +43,9 @@
   color: #f8fafc;
   font-size: 13px;
   font-weight: 700;
-  padding: 5px 10px;
+  padding: 5px 9px;
   border-radius: 6px;
-  width: 210px;
+  width: 165px;
 }
 
 .motion-title-input:focus {
@@ -57,7 +61,7 @@
   color: #e2e8f0;
   border: 1px solid #334155;
   border-radius: 6px;
-  padding: 5px 10px;
+  padding: 5px 9px;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -111,9 +115,11 @@
   color: #e2e8f0;
   border: 1px solid #334155;
   border-radius: 6px;
-  padding: 5px 8px;
+  padding: 5px 7px;
   font-size: 12px;
   font-weight: 600;
+  max-width: 132px;
+  text-overflow: ellipsis;
 }
 
 .motion-timecode {
@@ -386,11 +392,44 @@
   position: absolute;
   bottom: 8px;
   right: 12px;
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 11px;
   color: #94a3b8;
   font-family: 'IBM Plex Mono', monospace;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
+}
+
+.motion-export-notice {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  right: 12px;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.35;
+  backdrop-filter: blur(8px);
+}
+
+.motion-export-notice--warning {
+  background: rgba(120, 53, 15, 0.88);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  color: #fef3c7;
+}
+
+.motion-export-notice--error {
+  background: rgba(127, 29, 29, 0.92);
+  border: 1px solid rgba(248, 113, 113, 0.6);
+  color: #fee2e2;
 }
 
 .motion-field-grid {
@@ -613,13 +652,16 @@
     height: auto;
     min-height: calc(100dvh - 56px);
     grid-template-rows: auto auto auto auto;
-    overflow: visible;
+    overflow-x: hidden;
+    overflow-y: visible;
   }
 
   .motion-toolbar {
     padding: 8px 10px;
     gap: 8px;
     flex-wrap: nowrap;
+    max-width: 100%;
+    min-width: 0;
     -webkit-overflow-scrolling: touch;
   }
 
@@ -896,6 +938,11 @@
   background: transparent;
   border-color: #26334a;
   color: #cbd5e1;
+}
+
+.ms-btn-full {
+  width: 100%;
+  justify-content: center;
 }
 
 .ms-accent-icon { color: #38bdf8; flex-shrink: 0; }
@@ -1589,4 +1636,76 @@
     display: none;
   }
 }
+
+@media (max-width: 640px) {
+  .ms-modal-backdrop {
+    padding: 8px;
+  }
+
+  .ms-modal-shell {
+    max-height: calc(100dvh - 16px);
+    border-radius: 10px;
+  }
+
+  .ms-modal-header,
+  .ms-modal-body,
+  .ms-modal-footer,
+  .ms-library-toolbar {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .ms-modal-footer {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .ms-library-controls,
+  .ms-search-wrap,
+  .ms-search-wrap .ms-input,
+  .ms-library-style-select {
+    width: 100%;
+  }
+
+  .ms-template-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ms-style-grid {
+    grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+  }
+
+  .ms-ai-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ms-revise-drawer {
+    left: 8px;
+    right: 8px;
+    width: auto;
+    top: 52px;
+    bottom: 8px;
+  }
+}
+
+@media (max-width: 400px) {
+  .motion-timeline-row {
+    grid-template-columns: 92px minmax(0, 1fr);
+  }
+
+  .motion-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .motion-dock-tabs button {
+    font-size: 10px;
+    padding: 8px 2px;
+  }
+
+  .motion-mobile-tabs button {
+    font-size: 9px;
+    gap: 2px;
+  }
+}
+
 

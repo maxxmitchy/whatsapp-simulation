@@ -28,6 +28,7 @@ import {
   Volume2,
   VolumeX,
   Wand2,
+  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import { renderMotionFrameToCanvas } from '../../lib/motion/motionCanvasEngine';
@@ -43,15 +44,19 @@ import {
   createPaperCutoutDocumentaryTemplate,
 } from '../../lib/motion/motionTemplates';
 import { createPressSendExplainerTemplate } from '../../lib/motion/motionStoryTemplates';
+import { buildCuratedStoryStoryboard, getCuratedStoryById } from '../../lib/motion/motionStoryCatalog';
+import { compileStoryboardToMotionProject } from '../../lib/motion/motionProductionCompiler';
 import type { MotionThreeRenderer } from '../../lib/motion/motionThreeRenderer';
 import {
   applyCameraPresetToScene,
   applyMotionPresetToLayer,
-  computeAudioTrackGainAtTime,
+  canvasDeltaToLayerWorldDelta,
+  computeAudioTrackGainWithDucking,
   computeVideoLayerTimeSec,
   evaluateMotionProjectAtTime,
   getProjectDurationMs,
   getSceneTimeRanges,
+  hitTestEvaluatedLayers,
 } from '../../lib/motion/motionTimeline';
 import {
   createDefaultCamera,
@@ -374,6 +379,7 @@ export default function MotionStudio({
   const [bitrateMbps, setBitrateMbps] = useState<ExportVideoBitrateMbps>(12);
   const [webmExportBusy, setWebmExportBusy] = useState(false);
   const [webmExportProgress, setWebmExportProgress] = useState<MotionExportProgress | null>(null);
+  const [webmExportNotice, setWebmExportNotice] = useState<{ type: 'error' | 'warning'; text: string } | null>(null);
   const [kfProperty, setKfProperty] = useState<MotionTrackProperty>('x');
   const [kfEasing, setKfEasing] = useState<MotionEasingType>('ease-out');
   const [aiModalOpen, setAiModalOpen] = useState(Boolean(initialOpenAi));
@@ -402,11 +408,24 @@ export default function MotionStudio({
   const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const videoCacheRef = useRef<Map<string, HTMLVideoElement>>(new Map());
   const audioPlayersRef = useRef<Map<string, HTMLAudioElement>>(new Map());
+  const ownedObjectUrlsRef = useRef<Set<string>>(new Set());
   const inFlightKeysRef = useRef<Map<string, AbortController>>(new Map());
   const refreshedKeysRef = useRef<Set<string>>(new Set());
+  const webmExportAbortRef = useRef<AbortController | null>(null);
   const projectRef = useRef<MotionProject>(project);
   projectRef.current = project;
-  const dragRef = useRef<{ layerId: string; startX: number; startY: number; origX: number; origY: number } | null>(null);
+  const dragRef = useRef<{
+    layerId: string;
+    sceneId: string;
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+    preDragProject: MotionProject;
+    moved: boolean;
+    pointerId: number;
+    parallaxDepth: number;
+  } | null>(null);
   const assetInputRef = useRef<HTMLInputElement | null>(null);
   const audioInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -446,6 +465,8 @@ export default function MotionStudio({
   }, [projectUses3D]);
 
   useEffect(() => () => {
+    webmExportAbortRef.current?.abort();
+    webmExportAbortRef.current = null;
     threeRef.current?.dispose();
     threeRef.current = null;
   }, []);
@@ -475,7 +496,14 @@ export default function MotionStudio({
       try {
         const downloadUrl = await getR2DownloadUrl(objectKey, session, { signal: controller.signal });
         if (controller.signal.aborted) return;
-        setResolvedAssetUrls(prev => ({ ...prev, [objectKey]: downloadUrl }));
+        setResolvedAssetUrls(prev => {
+          const previousUrl = prev[objectKey];
+          if (previousUrl && previousUrl !== downloadUrl && ownedObjectUrlsRef.current.has(previousUrl)) {
+            URL.revokeObjectURL(previousUrl);
+            ownedObjectUrlsRef.current.delete(previousUrl);
+          }
+          return { ...prev, [objectKey]: downloadUrl };
+        });
         setAssetSyncStatus(prev => ({ ...prev, [objectKey]: 'synced' }));
       } catch (error) {
         if (isAbortError(error) || controller.signal.aborted) return;
@@ -582,15 +610,34 @@ export default function MotionStudio({
     }
   }, [project.assets, project.scenes, resolvedAssetUrls, session, resolveSingleObjectKey]);
 
-  // Dispose cached audio elements on unmount
+  // Dispose cached audio/video/image elements and revoke owned blob: URLs on unmount
   useEffect(() => {
-    const map = audioPlayersRef.current;
+    const audioMap = audioPlayersRef.current;
+    const videoMap = videoCacheRef.current;
+    const imageMap = imageCacheRef.current;
+    const blobUrls = ownedObjectUrlsRef.current;
     return () => {
-      for (const el of map.values()) {
+      for (const el of audioMap.values()) {
         el.pause();
         el.src = '';
       }
-      map.clear();
+      audioMap.clear();
+
+      const seenVideos = new Set<HTMLVideoElement>();
+      for (const vid of videoMap.values()) {
+        if (seenVideos.has(vid)) continue;
+        seenVideos.add(vid);
+        vid.pause();
+        vid.removeAttribute('src');
+        vid.load();
+      }
+      videoMap.clear();
+      imageMap.clear();
+
+      for (const url of blobUrls) {
+        URL.revokeObjectURL(url);
+      }
+      blobUrls.clear();
     };
   }, []);
 
@@ -632,7 +679,7 @@ export default function MotionStudio({
         el.src = src;
       }
 
-      const gain = computeAudioTrackGainAtTime(track, currentTimeMs);
+      const gain = computeAudioTrackGainWithDucking(track, project.audioTracks, currentTimeMs);
       const isActiveWindow =
         isPlaying &&
         !track.muted &&
@@ -750,33 +797,96 @@ export default function MotionStudio({
 
   const commitChange = useCallback(
     (updater: (prev: MotionProject) => MotionProject) => {
-      setUndoStack(stack => [...stack.slice(-49), project]);
+      const current = projectRef.current;
+      setUndoStack(stack => [...stack.slice(-49), current]);
       setRedoStack([]);
-      const updated = updater(project);
+      const updated = updater(current);
       onChange({
         ...updated,
         updatedAt: new Date().toISOString(),
         revision: (updated.revision ?? 0) + 1,
       });
     },
-    [project, onChange],
+    [onChange],
   );
 
-  const handleUndo = () => {
-    if (!undoStack.length) return;
-    const prev = undoStack[undoStack.length - 1];
-    setUndoStack(s => s.slice(0, -1));
-    setRedoStack(s => [...s, project]);
-    onChange(prev);
-  };
+  const handleUndo = useCallback(() => {
+    setUndoStack(stack => {
+      if (!stack.length) return stack;
+      const prev = stack[stack.length - 1];
+      setRedoStack(r => [...r.slice(-49), projectRef.current]);
+      onChange(prev);
+      return stack.slice(0, -1);
+    });
+  }, [onChange]);
 
-  const handleRedo = () => {
-    if (!redoStack.length) return;
-    const next = redoStack[redoStack.length - 1];
-    setRedoStack(s => s.slice(0, -1));
-    setUndoStack(s => [...s, project]);
-    onChange(next);
-  };
+  const handleRedo = useCallback(() => {
+    setRedoStack(stack => {
+      if (!stack.length) return stack;
+      const next = stack[stack.length - 1];
+      setUndoStack(u => [...u.slice(-49), projectRef.current]);
+      onChange(next);
+      return stack.slice(0, -1);
+    });
+  }, [onChange]);
+
+  // Global keyboard shortcuts: Undo (Ctrl/Cmd+Z), Redo (Ctrl/Cmd+Shift+Z / Ctrl+Y), Delete selected layer, Space play/pause
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (aiModalOpen || templateLibraryOpen) return;
+      const target = e.target as HTMLElement | null;
+      const isEditable =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && !isEditable && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          handleRedo();
+        } else {
+          handleUndo();
+        }
+        return;
+      }
+      if (mod && !isEditable && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        handleRedo();
+        return;
+      }
+      if (!isEditable && (e.key === 'Delete' || e.key === 'Backspace') && selectedLayerId) {
+        const scene = activeScene;
+        const targetLayer = scene.layers.find(l => l.id === selectedLayerId);
+        if (targetLayer && !targetLayer.locked) {
+          e.preventDefault();
+          commitChange(prev => ({
+            ...prev,
+            scenes: prev.scenes.map(s =>
+              s.id === scene.id
+                ? { ...s, layers: s.layers.filter(l => l.id !== selectedLayerId) }
+                : s,
+            ),
+          }));
+          setSelectedLayerId(null);
+        }
+        return;
+      }
+      if (
+        !isEditable &&
+        e.code === 'Space' &&
+        target?.tagName !== 'BUTTON' &&
+        target?.tagName !== 'A'
+      ) {
+        e.preventDefault();
+        setIsPlaying(p => !p);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [aiModalOpen, templateLibraryOpen, handleUndo, handleRedo, selectedLayerId, activeScene, commitChange]);
 
   const updateActiveScene = (updater: (scene: MotionScene) => MotionScene) => {
     commitChange(prev => ({
@@ -808,12 +918,68 @@ export default function MotionStudio({
     }
     const preset = MOTION_RESOLUTION_PRESETS.find(p => p.id === presetId);
     if (!preset) return;
-    commitChange(prev => ({
-      ...prev,
-      aspectRatio: preset.aspectRatio,
-      width: preset.width,
-      height: preset.height,
-    }));
+    commitChange(prev => {
+      const prevRatio = prev.aspectRatio === '9:16' || prev.aspectRatio === '16:9' ? prev.aspectRatio : null;
+      const nextRatio = preset.aspectRatio === '9:16' || preset.aspectRatio === '16:9' ? preset.aspectRatio : null;
+
+      // Save current edits into aspectVariants before switching formats
+      const nextVariants = { ...(prev.aspectVariants ?? {}) };
+      if (prevRatio) {
+        nextVariants[prevRatio] = {
+          width: prev.width,
+          height: prev.height,
+          scenes: structuredClone(prev.scenes),
+        };
+      }
+
+      if (nextRatio && nextRatio !== prevRatio) {
+        const storedVariant = nextVariants[nextRatio];
+        if (storedVariant && storedVariant.scenes.length > 0) {
+          return {
+            ...prev,
+            aspectRatio: preset.aspectRatio,
+            width: preset.width,
+            height: preset.height,
+            scenes: structuredClone(storedVariant.scenes),
+            aspectVariants: nextVariants,
+          };
+        }
+
+        // If project originated from a curated story, compile native target layout on demand
+        const storyId = prev.templateId ?? prev.aiMeta?.sourceStoryId;
+        if (storyId && getCuratedStoryById(storyId)) {
+          const sb = buildCuratedStoryStoryboard(storyId, prev.aiMeta?.primaryStyleId, nextRatio);
+          sb.width = preset.width;
+          sb.height = preset.height;
+          const compiled = compileStoryboardToMotionProject(sb, {
+            projectId: prev.id,
+            prompt: prev.aiMeta?.prompt,
+            modelUsed: prev.aiMeta?.modelUsed ?? 'native-curated-story',
+          });
+          nextVariants[nextRatio] = {
+            width: preset.width,
+            height: preset.height,
+            scenes: structuredClone(compiled.project.scenes),
+          };
+          return {
+            ...prev,
+            aspectRatio: preset.aspectRatio,
+            width: preset.width,
+            height: preset.height,
+            scenes: compiled.project.scenes,
+            aspectVariants: nextVariants,
+          };
+        }
+      }
+
+      return {
+        ...prev,
+        aspectRatio: preset.aspectRatio,
+        width: preset.width,
+        height: preset.height,
+        aspectVariants: Object.keys(nextVariants).length > 0 ? nextVariants : prev.aspectVariants,
+      };
+    });
   };
 
   const handleInsertCreativeBlock = (block: CreativeBlockDefinition) => {
@@ -926,6 +1092,7 @@ export default function MotionStudio({
 
     const kind = mime === 'image/svg+xml' ? 'svg' : isImage ? 'image' : isVideo ? 'video' : 'audio';
     const localUrl = URL.createObjectURL(file);
+    ownedObjectUrlsRef.current.add(localUrl);
     const assetId = `asset-${crypto.randomUUID().slice(0, 8)}`;
     const maxZ = activeScene.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
     const createdLayerId = kind !== 'audio' ? `layer-${crypto.randomUUID().slice(0, 8)}` : null;
@@ -1119,32 +1286,42 @@ export default function MotionStudio({
     });
   };
 
-  // Interactive canvas hit-test & drag repositioning
+  // Interactive canvas hit-test & drag repositioning (camera/rotation/scale/anchor-aware + single-entry undo)
   const handleCanvasPointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
     const px = ((e.clientX - rect.left) / rect.width) * project.width;
     const py = ((e.clientY - rect.top) / rect.height) * project.height;
 
-    const layersTopDown = [...evaluatedFrame.activeScene.layers].reverse();
-    const hit = layersTopDown.find(item => {
-      if (!item.visible || item.layer.locked || item.layer.kind === 'path' || item.layer.kind === 'particles') return false;
-      const left = item.x - item.width * item.layer.anchorX;
-      const top = item.y - item.height * item.layer.anchorY;
-      return px >= left && px <= left + item.width && py >= top && py <= top + item.height;
-    });
+    const hit = hitTestEvaluatedLayers(
+      evaluatedFrame.activeScene,
+      px,
+      py,
+      project.width,
+      project.height,
+    );
 
     if (hit) {
       setSelectedLayerId(hit.layer.id);
       dragRef.current = {
         layerId: hit.layer.id,
+        sceneId: activeScene.id,
         startX: px,
         startY: py,
         origX: hit.layer.x,
         origY: hit.layer.y,
+        preDragProject: projectRef.current,
+        moved: false,
+        pointerId: e.pointerId,
+        parallaxDepth: typeof hit.layer.parallaxDepth === 'number' ? hit.layer.parallaxDepth : 1,
       };
-      canvas.setPointerCapture(e.pointerId);
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unavailable in synthetic tests
+      }
     } else {
       setSelectedLayerId(null);
     }
@@ -1155,14 +1332,25 @@ export default function MotionStudio({
     const canvas = canvasRef.current;
     if (!drag || !canvas) return;
     const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
     const px = ((e.clientX - rect.left) / rect.width) * project.width;
     const py = ((e.clientY - rect.top) / rect.height) * project.height;
-    const nextX = Math.round(drag.origX + (px - drag.startX));
-    const nextY = Math.round(drag.origY + (py - drag.startY));
+    const worldDelta = canvasDeltaToLayerWorldDelta(
+      px - drag.startX,
+      py - drag.startY,
+      evaluatedFrame.activeScene.camera,
+      drag.parallaxDepth,
+    );
+    const nextX = Math.round(drag.origX + worldDelta.dx);
+    const nextY = Math.round(drag.origY + worldDelta.dy);
+    if (nextX !== drag.origX || nextY !== drag.origY) {
+      drag.moved = true;
+    }
+    const latest = projectRef.current;
     onChange({
-      ...project,
-      scenes: project.scenes.map(scene =>
-        scene.id !== activeScene.id
+      ...latest,
+      scenes: latest.scenes.map(scene =>
+        scene.id !== drag.sceneId
           ? scene
           : {
               ...scene,
@@ -1172,8 +1360,49 @@ export default function MotionStudio({
     });
   };
 
-  const handleCanvasPointerUp = () => {
+  const handleCanvasPointerUp = (e: PointerEvent<HTMLCanvasElement>) => {
+    const drag = dragRef.current;
+    const canvas = canvasRef.current;
     dragRef.current = null;
+    if (!drag) return;
+    if (canvas) {
+      try {
+        if (canvas.hasPointerCapture(e.pointerId)) {
+          canvas.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore
+      }
+    }
+    if (drag.moved) {
+      setUndoStack(stack => [...stack.slice(-49), drag.preDragProject]);
+      setRedoStack([]);
+      const latest = projectRef.current;
+      onChange({
+        ...latest,
+        updatedAt: new Date().toISOString(),
+        revision: (latest.revision ?? 0) + 1,
+      });
+    }
+  };
+
+  const handleCanvasPointerCancel = (e: PointerEvent<HTMLCanvasElement>) => {
+    const drag = dragRef.current;
+    const canvas = canvasRef.current;
+    dragRef.current = null;
+    if (!drag) return;
+    if (canvas) {
+      try {
+        if (canvas.hasPointerCapture(e.pointerId)) {
+          canvas.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore
+      }
+    }
+    if (drag.moved) {
+      onChange(drag.preDragProject);
+    }
   };
 
   const handleTimelineScrub = (e: MouseEvent<HTMLDivElement>) => {
@@ -1228,10 +1457,17 @@ export default function MotionStudio({
     });
   };
 
+  const handleCancelWebmExport = () => {
+    webmExportAbortRef.current?.abort();
+  };
+
   const handleExportWebmOffline = async () => {
     if (webmExportBusy) return;
     setIsPlaying(false);
     setWebmExportBusy(true);
+    setWebmExportNotice(null);
+    const controller = new AbortController();
+    webmExportAbortRef.current = controller;
     try {
       if (projectUses3D && !threeRef.current) {
         const { MotionThreeRenderer } = await import('../../lib/motion/motionThreeRenderer');
@@ -1241,7 +1477,9 @@ export default function MotionStudio({
         bitrateMbps,
         imageCache: imageCacheRef.current,
         videoCache: videoCacheRef.current,
+        resolvedAssetUrls: resolvedAssetUrlsRef.current,
         threeRenderer: threeRef.current,
+        signal: controller.signal,
         onProgress: setWebmExportProgress,
       });
       const url = URL.createObjectURL(result.blob);
@@ -1252,7 +1490,23 @@ export default function MotionStudio({
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
+      if (result.warnings.length > 0) {
+        setWebmExportNotice({
+          type: 'warning',
+          text: `WebM exported with warnings: ${result.warnings.join(' · ')}`,
+        });
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        // User-initiated cancel or component unmount — do not show an error alert
+      } else {
+        const message = err instanceof Error ? err.message : 'Offline WebM export failed.';
+        setWebmExportNotice({ type: 'error', text: message });
+      }
     } finally {
+      if (webmExportAbortRef.current === controller) {
+        webmExportAbortRef.current = null;
+      }
       setWebmExportBusy(false);
       setWebmExportProgress(null);
     }
@@ -1417,10 +1671,20 @@ export default function MotionStudio({
             className="motion-btn"
             disabled={webmExportBusy}
             onClick={() => void handleExportWebmOffline()}
-            title="Offline WebM export"
+            title="Offline WebM export with mixed multi-track audio"
           >
             <Download size={13} /> {webmExportBusy ? `WebM ${webmExportProgress?.percent ?? 0}%` : 'WebM'}
           </button>
+          {webmExportBusy && (
+            <button
+              type="button"
+              className="motion-btn danger"
+              onClick={handleCancelWebmExport}
+              title="Cancel offline WebM export"
+            >
+              <X size={13} /> Cancel
+            </button>
+          )}
           <button
             type="button"
             className="motion-btn accent"
@@ -1753,9 +2017,13 @@ export default function MotionStudio({
                               type="button"
                               className="motion-icon-btn"
                               title="Remove asset"
-                              onClick={() =>
-                                commitChange(prev => ({ ...prev, assets: prev.assets.filter(a => a.id !== asset.id) }))
-                              }
+                              onClick={() => {
+                                if (asset.localUrl && ownedObjectUrlsRef.current.has(asset.localUrl)) {
+                                  URL.revokeObjectURL(asset.localUrl);
+                                  ownedObjectUrlsRef.current.delete(asset.localUrl);
+                                }
+                                commitChange(prev => ({ ...prev, assets: prev.assets.filter(a => a.id !== asset.id) }));
+                              }}
                             >
                               <Trash2 size={12} />
                             </button>
@@ -1914,6 +2182,22 @@ export default function MotionStudio({
 
         {/* Center Composition Stage */}
         <section className="motion-stage" aria-label="Motion composition canvas">
+          {webmExportNotice && (
+            <div
+              className={`motion-export-notice motion-export-notice--${webmExportNotice.type}`}
+              role={webmExportNotice.type === 'error' ? 'alert' : 'status'}
+            >
+              <span>{webmExportNotice.text}</span>
+              <button
+                type="button"
+                className="motion-icon-btn"
+                aria-label="Dismiss export notice"
+                onClick={() => setWebmExportNotice(null)}
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
           <div className="motion-canvas-shell">
             <canvas
               ref={canvasRef}
@@ -1922,6 +2206,7 @@ export default function MotionStudio({
               onPointerDown={handleCanvasPointerDown}
               onPointerMove={handleCanvasPointerMove}
               onPointerUp={handleCanvasPointerUp}
+              onPointerCancel={handleCanvasPointerCancel}
             />
           </div>
           <div className="motion-stage-meta">

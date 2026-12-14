@@ -1148,15 +1148,38 @@ export async function reviseMotionProjectWithGemini(
   };
 
   try {
-    patch = JSON.parse(text);
+    const parsed: unknown = JSON.parse(text);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('INVALID_AI_JSON');
+    }
+    patch = parsed as typeof patch;
   } catch {
     throw new Error('INVALID_AI_JSON');
   }
 
-  const styleOverride = patch.applyStyleId
-    ? resolveMotionStyleSpec({ primaryStyleId: patch.applyStyleId })
-    : null;
-  const patchByScene = new Map((patch.scenePatches ?? []).map(p => [p.sceneId, p]));
+  const VALID_REV_TRANSITIONS = new Set([
+    'none', 'fade', 'wipe-left', 'slide-up', 'zoom-cut',
+    'page-turn', 'flash-flare', 'iris-wipe', 'whip-pan', 'grid-zoom', 'match-dissolve',
+  ]);
+  const VALID_REV_BG_KINDS = new Set(['solid', 'gradient', 'paper', 'grid', 'blueprint', 'cinema-dark']);
+  const VALID_REV_COLOR_GRADES = new Set([
+    'none', 'warm-documentary', 'cool-tech', 'noir-contrast', 'teal-orange', 'archival-sepia', 'anime-vibrant',
+  ]);
+  const VALID_REV_TEXTURES = new Set(['none', 'paper-grain', 'film-grain', 'halftone-dots', 'scanlines', 'blueprint-grid']);
+  const VALID_REV_REVEAL_MODES = new Set(['instant', 'typewriter', 'word', 'karaoke', 'selection-box', 'neon-beat', 'redacted-scramble']);
+  const VALID_REV_POSES = new Set(['idle', 'wave', 'point', 'think', 'walk', 'celebrate', 'present']);
+  const VALID_REV_EXPRESSIONS = new Set(['neutral', 'happy', 'curious', 'surprised', 'serious', 'focused']);
+
+  const styleOverride =
+    typeof patch.applyStyleId === 'string' && patch.applyStyleId.trim()
+      ? resolveMotionStyleSpec({ primaryStyleId: patch.applyStyleId.trim() })
+      : null;
+  const rawScenePatches = Array.isArray(patch.scenePatches) ? patch.scenePatches : [];
+  const patchByScene = new Map(
+    rawScenePatches
+      .filter((p): p is NonNullable<typeof patch.scenePatches>[number] => Boolean(p && typeof p === 'object' && typeof p.sceneId === 'string'))
+      .map(p => [p.sceneId, p]),
+  );
 
   let changedScenes = 0;
   let preservedLayers = 0;
@@ -1175,7 +1198,12 @@ export async function reviseMotionProjectWithGemini(
     }
 
     changedScenes += 1;
-    const layerPatchMap = new Map((sp?.layerPatches ?? []).map(lp => [lp.layerId, lp]));
+    const rawLayerPatches = Array.isArray(sp?.layerPatches) ? sp.layerPatches : [];
+    const layerPatchMap = new Map(
+      rawLayerPatches
+        .filter((lp): lp is NonNullable<typeof rawLayerPatches>[number] => Boolean(lp && typeof lp === 'object' && typeof lp.layerId === 'string'))
+        .map(lp => [lp.layerId, lp]),
+    );
     const updatedLayers = scene.layers.map(layer => {
       const lp = layerPatchMap.get(layer.id);
       const canTouch =
@@ -1210,57 +1238,111 @@ export async function reviseMotionProjectWithGemini(
         };
       }
       if (lp) {
-        if (lp.color) next.color = lp.color;
-        if (lp.backgroundColor) next.backgroundColor = lp.backgroundColor;
-        if (typeof lp.opacity === 'number') next.opacity = Math.max(0, Math.min(1, lp.opacity));
+        if (typeof lp.color === 'string' && lp.color.trim()) next.color = lp.color.trim().slice(0, 40);
+        if (typeof lp.backgroundColor === 'string' && lp.backgroundColor.trim()) next.backgroundColor = lp.backgroundColor.trim().slice(0, 40);
+        if (typeof lp.opacity === 'number' && Number.isFinite(lp.opacity)) next.opacity = Math.max(0, Math.min(1, lp.opacity));
         if (typeof lp.visible === 'boolean') next.visible = lp.visible;
         if (next.textConfig) {
+          const safeRevealMode =
+            typeof lp.revealMode === 'string' && VALID_REV_REVEAL_MODES.has(lp.revealMode)
+              ? (lp.revealMode as NonNullable<MotionScene['layers'][number]['textConfig']>['revealMode'])
+              : undefined;
           next.textConfig = {
             ...next.textConfig,
-            ...(lp.textContent !== undefined ? { content: lp.textContent } : {}),
-            ...(typeof lp.fontSize === 'number' ? { fontSize: Math.max(12, Math.min(140, lp.fontSize)) } : {}),
-            ...(lp.revealMode ? { revealMode: lp.revealMode } : {}),
+            ...(typeof lp.textContent === 'string' ? { content: lp.textContent.slice(0, 600) } : {}),
+            ...(typeof lp.fontSize === 'number' && Number.isFinite(lp.fontSize) ? { fontSize: Math.max(12, Math.min(140, lp.fontSize)) } : {}),
+            ...(safeRevealMode ? { revealMode: safeRevealMode } : {}),
           };
         }
         if (next.characterConfig) {
+          const safePose =
+            typeof lp.characterPose === 'string' && VALID_REV_POSES.has(lp.characterPose)
+              ? (lp.characterPose as NonNullable<MotionScene['layers'][number]['characterConfig']>['pose'])
+              : undefined;
+          const safeExpression =
+            typeof lp.characterExpression === 'string' && VALID_REV_EXPRESSIONS.has(lp.characterExpression)
+              ? (lp.characterExpression as NonNullable<MotionScene['layers'][number]['characterConfig']>['expression'])
+              : undefined;
           next.characterConfig = {
             ...next.characterConfig,
-            ...(lp.characterPose ? { pose: lp.characterPose } : {}),
-            ...(lp.characterExpression ? { expression: lp.characterExpression } : {}),
+            ...(safePose ? { pose: safePose } : {}),
+            ...(safeExpression ? { expression: safeExpression } : {}),
           };
         }
-        if (next.stampConfig && lp.stampText) {
-          next.stampConfig = { ...next.stampConfig, text: lp.stampText };
+        if (next.stampConfig && typeof lp.stampText === 'string' && lp.stampText.trim()) {
+          next.stampConfig = { ...next.stampConfig, text: lp.stampText.trim().slice(0, 60) };
         }
       }
       return next;
     });
 
+    const safeTransition =
+      typeof sp?.transition === 'string' && VALID_REV_TRANSITIONS.has(sp.transition)
+        ? (sp.transition as MotionScene['transition'])
+        : undefined;
+    const safeBgKind =
+      typeof sp?.backgroundKind === 'string' && VALID_REV_BG_KINDS.has(sp.backgroundKind)
+        ? (sp.backgroundKind as MotionScene['background']['kind'])
+        : undefined;
+    const safeColorGrade =
+      typeof sp?.colorGrade === 'string' && VALID_REV_COLOR_GRADES.has(sp.colorGrade)
+        ? (sp.colorGrade as NonNullable<MotionScene['effects']>['colorGrade'])
+        : undefined;
+    const safeTextureOverlay =
+      typeof sp?.textureOverlay === 'string' && VALID_REV_TEXTURES.has(sp.textureOverlay)
+        ? (sp.textureOverlay as NonNullable<MotionScene['effects']>['textureOverlay'])
+        : undefined;
+
     return {
       ...scene,
-      name: sp?.name ? sp.name.slice(0, 110) : scene.name,
-      durationMs: typeof sp?.durationMs === 'number' ? Math.max(2000, Math.min(60_000, Math.round(sp.durationMs))) : scene.durationMs,
-      transition: sp?.transition ?? (styleOverride && idx > 0 ? styleOverride.transitions[idx % styleOverride.transitions.length] : scene.transition),
+      name: typeof sp?.name === 'string' && sp.name.trim() ? sp.name.trim().slice(0, 110) : scene.name,
+      durationMs:
+        typeof sp?.durationMs === 'number' && Number.isFinite(sp.durationMs)
+          ? Math.max(2000, Math.min(60_000, Math.round(sp.durationMs)))
+          : scene.durationMs,
+      transition: safeTransition ?? (styleOverride && idx > 0 ? styleOverride.transitions[idx % styleOverride.transitions.length] : scene.transition),
       background: {
         ...scene.background,
-        kind: sp?.backgroundKind ?? styleOverride?.backgroundKind ?? scene.background.kind,
-        color: sp?.backgroundColor ?? styleOverride?.palette.bgPrimary ?? scene.background.color,
-        secondaryColor: sp?.secondaryColor ?? styleOverride?.palette.bgSecondary ?? scene.background.secondaryColor,
+        kind: safeBgKind ?? styleOverride?.backgroundKind ?? scene.background.kind,
+        color: typeof sp?.backgroundColor === 'string' && sp.backgroundColor.trim() ? sp.backgroundColor.trim().slice(0, 40) : (styleOverride?.palette.bgPrimary ?? scene.background.color),
+        secondaryColor: typeof sp?.secondaryColor === 'string' && sp.secondaryColor.trim() ? sp.secondaryColor.trim().slice(0, 40) : (styleOverride?.palette.bgSecondary ?? scene.background.secondaryColor),
         grain: styleOverride ? styleOverride.grain : scene.background.grain,
       },
       effects: {
         ...scene.effects,
-        colorGrade: sp?.colorGrade ?? styleOverride?.colorGrade ?? scene.effects?.colorGrade,
-        vignette: typeof sp?.vignette === 'number' ? sp.vignette : styleOverride?.vignette ?? scene.effects?.vignette,
+        colorGrade: safeColorGrade ?? styleOverride?.colorGrade ?? scene.effects?.colorGrade,
+        vignette:
+          typeof sp?.vignette === 'number' && Number.isFinite(sp.vignette)
+            ? Math.max(0, Math.min(0.85, sp.vignette))
+            : styleOverride?.vignette ?? scene.effects?.vignette,
         letterbox: typeof sp?.letterbox === 'boolean' ? sp.letterbox : styleOverride?.letterbox ?? scene.effects?.letterbox,
-        textureOverlay: sp?.textureOverlay ?? styleOverride?.textureOverlay ?? scene.effects?.textureOverlay,
+        textureOverlay: safeTextureOverlay ?? styleOverride?.textureOverlay ?? scene.effects?.textureOverlay,
       },
       layers: updatedLayers,
     };
   });
 
+  if (changedScenes === 0) {
+    const validatedUnchanged = validateAndNormalizeMotionProject(project);
+    return {
+      project: validatedUnchanged.project,
+      summary: typeof patch.summary === 'string' && patch.summary.trim()
+        ? patch.summary.trim().slice(0, 380)
+        : 'No matching scenes or layers were modified by this revision request.',
+      changedScenes: 0,
+      preservedLayers,
+      warnings: [
+        ...validatedUnchanged.warnings,
+        'AI revision did not produce changes matching the selected scope.',
+      ],
+    };
+  }
+
   const now = new Date().toISOString();
-  const summary = patch.summary?.trim() || `Applied AI revision across ${changedScenes} scene${changedScenes === 1 ? '' : 's'}.`;
+  const summary =
+    typeof patch.summary === 'string' && patch.summary.trim()
+      ? patch.summary.trim()
+      : `Applied AI revision across ${changedScenes} scene${changedScenes === 1 ? '' : 's'}.`;
   const nextProject: MotionProject = {
     ...project,
     updatedAt: now,

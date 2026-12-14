@@ -205,6 +205,39 @@ function createWaferDieTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+export function computeThreeBundleKey(layer: MotionLayer): string {
+  const mode =
+    layer.kind === 'map-3d'
+      ? layer.mapConfig?.style === 'globe-3d'
+        ? 'globe'
+        : 'terrain'
+      : `obj:${layer.threeConfig?.primitive ?? 'silicon-wafer'}`;
+  const cfgPart =
+    layer.kind === 'map-3d'
+      ? JSON.stringify({
+          style: layer.mapConfig?.style ?? 'terrain-3d',
+          region: layer.mapConfig?.region ?? 'pacific-corridor',
+          centerLon: layer.mapConfig?.centerLon ?? null,
+          centerLat: layer.mapConfig?.centerLat ?? null,
+          highlights: layer.mapConfig?.highlightCountries ?? [],
+          routes: layer.mapConfig?.routes ?? [],
+          pins: layer.mapConfig?.pins?.slice(0, 2) ?? [],
+        })
+      : JSON.stringify({
+          color: layer.color || '#38bdf8',
+          primitive: layer.threeConfig?.primitive ?? 'silicon-wafer',
+          lightingPreset: layer.threeConfig?.lightingPreset ?? 'studio',
+          accentColor: layer.threeConfig?.accentColor ?? '#f97316',
+          emissiveColor: layer.threeConfig?.emissiveColor ?? null,
+          emissiveIntensity: layer.threeConfig?.emissiveIntensity ?? null,
+          metalness: layer.threeConfig?.metalness ?? null,
+          roughness: layer.threeConfig?.roughness ?? null,
+          wireframe: Boolean(layer.threeConfig?.wireframe),
+          spinSpeed: layer.threeConfig?.spinSpeed ?? 0.7,
+        });
+  return `${mode}:${layer.id}:${cfgPart}`;
+}
+
 /**
  * Deterministic Three.js 3D renderer for Motion Studio.
  * Renders 3D relief terrain maps, 3D orbital globes with glowing route splines,
@@ -218,11 +251,26 @@ export class MotionThreeRenderer {
   private bundles = new Map<string, CachedSceneBundle>();
   private softwareMode = false;
   private available = true;
+  private handleContextLost: (event: Event) => void;
+  private handleContextRestored: () => void;
 
   constructor() {
     this.canvas = document.createElement('canvas');
     this.canvas.width = 640;
     this.canvas.height = 360;
+
+    this.handleContextLost = (event: Event) => {
+      event.preventDefault();
+      this.available = false;
+      this.disposeBundlesAndEnv();
+    };
+
+    this.handleContextRestored = () => {
+      if (!this.renderer) return;
+      this.rebuildEnvironment();
+      this.available = true;
+    };
+
     try {
       const renderer = new THREE.WebGLRenderer({
         canvas: this.canvas,
@@ -237,23 +285,53 @@ export class MotionThreeRenderer {
       this.softwareMode = isSoftwareRenderer(renderer.getContext());
       renderer.setPixelRatio(this.softwareMode ? 1 : Math.min(window.devicePixelRatio || 1, 2));
 
-      const pmrem = new THREE.PMREMGenerator(renderer);
+      this.renderer = renderer;
+      this.rebuildEnvironment();
+
+      this.canvas.addEventListener('webglcontextlost', this.handleContextLost);
+      this.canvas.addEventListener('webglcontextrestored', this.handleContextRestored);
+    } catch {
+      this.available = false;
+      this.renderer = null;
+    }
+  }
+
+  private rebuildEnvironment(): void {
+    if (!this.renderer) return;
+    if (this.pmremEnv) {
+      this.pmremEnv.dispose();
+      this.pmremEnv = null;
+    }
+    try {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
       const roomEnv = new RoomEnvironment();
       this.pmremEnv = pmrem.fromScene(roomEnv, 0.04).texture;
       roomEnv.dispose();
       pmrem.dispose();
-
-      this.canvas.addEventListener('webglcontextlost', event => {
-        event.preventDefault();
-        this.available = false;
-      });
-      this.canvas.addEventListener('webglcontextrestored', () => {
-        this.available = true;
-      });
-      this.renderer = renderer;
     } catch {
-      this.available = false;
-      this.renderer = null;
+      this.pmremEnv = null;
+    }
+  }
+
+  private disposeBundle(bundle: CachedSceneBundle): void {
+    for (const fn of bundle.disposables) {
+      try {
+        fn();
+      } catch {
+        // Ignore individual GPU cleanup errors after context loss
+      }
+    }
+    bundle.scene.clear();
+  }
+
+  private disposeBundlesAndEnv(): void {
+    for (const bundle of this.bundles.values()) {
+      this.disposeBundle(bundle);
+    }
+    this.bundles.clear();
+    if (this.pmremEnv) {
+      this.pmremEnv.dispose();
+      this.pmremEnv = null;
     }
   }
 
@@ -1021,30 +1099,42 @@ export class MotionThreeRenderer {
   }
 
   private getOrCreateBundle(layer: MotionLayer): CachedSceneBundle {
+    const key = computeThreeBundleKey(layer);
+    const existing = this.bundles.get(key);
+    if (existing) return existing;
+
+    // Clean stale bundles for same layer id whenever its mode or visual config changed
+    const layerIdToken = `:${layer.id}:`;
+    for (const [k, b] of this.bundles.entries()) {
+      if (k.includes(layerIdToken)) {
+        this.disposeBundle(b);
+        this.bundles.delete(k);
+      }
+    }
+
+    // Cap total cached bundles to avoid unbounded GPU memory across long editing sessions
+    if (this.bundles.size >= 24) {
+      const oldestKey = this.bundles.keys().next().value;
+      if (oldestKey) {
+        const oldest = this.bundles.get(oldestKey);
+        if (oldest) this.disposeBundle(oldest);
+        this.bundles.delete(oldestKey);
+      }
+    }
+
     const mode =
       layer.kind === 'map-3d'
         ? layer.mapConfig?.style === 'globe-3d'
           ? 'globe'
           : 'terrain'
-        : `obj:${layer.threeConfig?.primitive ?? 'silicon-wafer'}`;
-    const key = `${mode}:${layer.id}`;
-    const existing = this.bundles.get(key);
-    if (existing) return existing;
-
-    // Clean stale bundles for same layer id if its mode changed
-    for (const [k, b] of this.bundles.entries()) {
-      if (k.endsWith(`:${layer.id}`)) {
-        b.disposables.forEach(fn => fn());
-        this.bundles.delete(k);
-      }
-    }
-
+        : 'object';
     const bundle =
       mode === 'terrain'
         ? this.buildTerrainBundle(layer)
         : mode === 'globe'
           ? this.buildGlobeBundle(layer)
           : this.buildObjectBundle(layer);
+    bundle.key = key;
     this.bundles.set(key, bundle);
     return bundle;
   }
@@ -1071,17 +1161,13 @@ export class MotionThreeRenderer {
   }
 
   dispose(): void {
-    for (const bundle of this.bundles.values()) {
-      bundle.disposables.forEach(fn => fn());
-    }
-    this.bundles.clear();
-    if (this.pmremEnv) {
-      this.pmremEnv.dispose();
-      this.pmremEnv = null;
-    }
+    this.canvas.removeEventListener('webglcontextlost', this.handleContextLost);
+    this.canvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
+    this.disposeBundlesAndEnv();
     if (this.renderer) {
       this.renderer.dispose();
       this.renderer = null;
     }
+    this.available = false;
   }
 }

@@ -1,5 +1,5 @@
 import { AlertCircle, CheckCircle2, Loader2, Sparkles, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { MotionLayer, MotionProject, MotionScene } from '../../lib/motion/motionTypes';
 import { requestMotionAiRevision } from '../../services/motionAiService';
 import type { FirebaseSession } from '../../services/firebaseRest';
@@ -38,6 +38,23 @@ export default function MotionAiReviseDrawer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
+  const requestSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      requestSeqRef.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) {
+      requestSeqRef.current += 1;
+      setBusy(false);
+    }
+  }, [open]);
 
   if (!open) return null;
 
@@ -59,6 +76,7 @@ export default function MotionAiReviseDrawer({
       return;
     }
 
+    const seq = ++requestSeqRef.current;
     setBusy(true);
     setError(null);
     setSummary(null);
@@ -73,13 +91,19 @@ export default function MotionAiReviseDrawer({
         },
         session.idToken,
       );
-      onCommitRevision(response.project);
+      if (!mountedRef.current || requestSeqRef.current !== seq) return;
+      if (response.changedScenes > 0) {
+        onCommitRevision(response.project);
+      }
       setSummary(response.summary || 'Revision applied to your timeline (undoable with Ctrl/Cmd+Z).');
       setInstruction('');
     } catch (err) {
+      if (!mountedRef.current || requestSeqRef.current !== seq) return;
       setError(err instanceof Error ? err.message : 'Unable to apply AI revision.');
     } finally {
-      setBusy(false);
+      if (mountedRef.current && requestSeqRef.current === seq) {
+        setBusy(false);
+      }
     }
   };
 
@@ -172,8 +196,7 @@ export default function MotionAiReviseDrawer({
       <div className="ms-revise-foot">
         <button
           type="button"
-          className="ms-btn ms-btn-primary"
-          style={{ width: '100%', justifyContent: 'center' }}
+          className="ms-btn ms-btn-primary ms-btn-full"
           disabled={busy || instruction.trim().length < 4}
           onClick={handleApply}
         >

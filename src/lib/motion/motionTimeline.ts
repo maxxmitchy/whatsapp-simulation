@@ -968,3 +968,85 @@ export function applyCameraPresetToScene(
     },
   };
 }
+
+const NON_INTERACTIVE_LAYER_KINDS = new Set(['environment', 'particles', 'light-cone', 'path']);
+
+/**
+ * Inverse-transforms a composition-space canvas point (canvasX, canvasY) through
+ * a layer's exact camera parallax and local rotation/scale/anchor transform,
+ * returning the topmost visible, unlocked, interactive layer hit.
+ */
+export function hitTestEvaluatedLayers(
+  sceneState: EvaluatedSceneState,
+  canvasX: number,
+  canvasY: number,
+  width: number,
+  height: number,
+): EvaluatedLayer | null {
+  const cam = sceneState.camera;
+  const layersTopDown = [...sceneState.layers].reverse();
+
+  for (const item of layersTopDown) {
+    if (!item.visible || item.opacity <= 0.01 || item.layer.locked) continue;
+    if (NON_INTERACTIVE_LAYER_KINDS.has(item.layer.kind)) continue;
+    if (Math.abs(item.scaleX) < 1e-4 || Math.abs(item.scaleY) < 1e-4) continue;
+
+    // 1. Inverse camera parallax transform
+    let wx = canvasX;
+    let wy = canvasY;
+    const depth = typeof item.layer.parallaxDepth === 'number' ? item.layer.parallaxDepth : 1;
+    if (depth > 0.001) {
+      const layerZoom = 1 + (cam.zoom - 1) * depth;
+      if (Math.abs(layerZoom) < 1e-4) continue;
+      const camRotRad = -((cam.rotation * Math.min(1.2, depth)) * Math.PI) / 180;
+      const dx = (canvasX - (width / 2 - cam.x * depth)) / layerZoom;
+      const dy = (canvasY - (height / 2 - cam.y * depth)) / layerZoom;
+      const cosC = Math.cos(camRotRad);
+      const sinC = Math.sin(camRotRad);
+      wx = dx * cosC - dy * sinC + width / 2;
+      wy = dx * sinC + dy * cosC + height / 2;
+    }
+
+    // 2. Inverse layer translate -> rotate -> scale -> anchor
+    const relX = wx - item.x;
+    const relY = wy - item.y;
+    const layerRotRad = (-item.rotation * Math.PI) / 180;
+    const cosL = Math.cos(layerRotRad);
+    const sinL = Math.sin(layerRotRad);
+    const unrotX = relX * cosL - relY * sinL;
+    const unrotY = relX * sinL + relY * cosL;
+
+    const lx = unrotX / item.scaleX + item.width * item.layer.anchorX;
+    const ly = unrotY / item.scaleY + item.height * item.layer.anchorY;
+
+    if (lx >= 0 && lx <= item.width && ly >= 0 && ly <= item.height) {
+      return item;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Converts a composition-space drag delta (dx, dy) into scene-world delta
+ * compensated for the active scene camera's zoom, rotation, and layer parallaxDepth.
+ */
+export function canvasDeltaToLayerWorldDelta(
+  dx: number,
+  dy: number,
+  camera: EvaluatedCamera,
+  parallaxDepth = 1,
+): { dx: number; dy: number } {
+  if (parallaxDepth <= 0.001) return { dx, dy };
+  const layerZoom = Math.max(0.05, 1 + (camera.zoom - 1) * parallaxDepth);
+  const camRotRad = -((camera.rotation * Math.min(1.2, parallaxDepth)) * Math.PI) / 180;
+  const sx = dx / layerZoom;
+  const sy = dy / layerZoom;
+  const cos = Math.cos(camRotRad);
+  const sin = Math.sin(camRotRad);
+  return {
+    dx: sx * cos - sy * sin,
+    dy: sx * sin + sy * cos,
+  };
+}
+

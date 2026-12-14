@@ -1332,16 +1332,24 @@ function drawLayerContent(
           ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
         }
       } else {
+        const hasRef = Boolean(layer.mediaConfig?.objectKey || layer.mediaConfig?.src || layer.mediaConfig?.assetId);
         ctx.fillStyle = '#1e293b';
         ctx.fillRect(0, 0, w, h);
-        ctx.strokeStyle = '#475569';
+        ctx.strokeStyle = hasRef ? '#64748b' : '#475569';
         ctx.lineWidth = 2;
-        ctx.strokeRect(2, 2, w - 4, h - 4);
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '600 14px "Plus Jakarta Sans", system-ui, sans-serif';
+        ctx.setLineDash([8, 6]);
+        ctx.strokeRect(3, 3, Math.max(0, w - 6), Math.max(0, h - 6));
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#cbd5e1';
+        const fontSize = Math.max(12, Math.min(20, Math.round(Math.min(w, h) * 0.08)));
+        ctx.font = `600 ${fontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(layer.name, w / 2, h / 2);
+        const maxLabelW = Math.max(40, w - 28);
+        ctx.fillText(layer.name || 'Image Layer', w / 2, h / 2 - fontSize * 0.65, maxLabelW);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = `500 ${Math.max(11, Math.round(fontSize * 0.72))}px "IBM Plex Mono", monospace`;
+        ctx.fillText(hasRef ? 'MEDIA UNAVAILABLE / LOADING' : 'ATTACH IMAGE IN INSPECTOR', w / 2, h / 2 + fontSize * 0.75, maxLabelW);
       }
       break;
     }
@@ -1420,12 +1428,19 @@ function drawLayerContent(
         ctx.fillRect(0, 0, w, h);
         ctx.strokeStyle = '#38bdf8';
         ctx.lineWidth = 2;
-        ctx.strokeRect(2, 2, w - 4, h - 4);
-        ctx.fillStyle = '#cbd5e1';
-        ctx.font = '700 15px "IBM Plex Mono", monospace';
+        ctx.setLineDash([8, 6]);
+        ctx.strokeRect(3, 3, Math.max(0, w - 6), Math.max(0, h - 6));
+        ctx.setLineDash([]);
+        const fontSize = Math.max(12, Math.min(20, Math.round(Math.min(w, h) * 0.075)));
+        const maxLabelW = Math.max(40, w - 28);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = `700 ${fontSize}px "IBM Plex Mono", monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(hasMediaRef ? `VIDEO CLIP · ${layer.name}` : 'UPLOAD VIDEO CLIP IN INSPECTOR', w / 2, h / 2);
+        ctx.fillText(layer.name || 'Video Layer', w / 2, h / 2 - fontSize * 0.65, maxLabelW);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = `500 ${Math.max(11, Math.round(fontSize * 0.72))}px "IBM Plex Mono", monospace`;
+        ctx.fillText(hasMediaRef ? 'VIDEO UNAVAILABLE / LOADING' : 'UPLOAD VIDEO CLIP IN INSPECTOR', w / 2, h / 2 + fontSize * 0.75, maxLabelW);
       }
       break;
     }

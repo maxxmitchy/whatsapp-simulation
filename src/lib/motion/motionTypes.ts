@@ -707,6 +707,12 @@ export interface MotionProjectAiMeta {
   }>;
 }
 
+export interface MotionAspectVariant {
+  width: number;
+  height: number;
+  scenes: MotionScene[];
+}
+
 export interface MotionProject {
   id: string;
   title: string;
@@ -724,6 +730,7 @@ export interface MotionProject {
   templateId?: string;
   thumbnailDataUrl?: string;
   aiMeta?: MotionProjectAiMeta;
+  aspectVariants?: Partial<Record<'9:16' | '16:9', MotionAspectVariant>>;
 }
 
 export const MOTION_ASPECT_PRESETS: Record<Exclude<MotionAspectRatio, 'custom'>, { label: string; width: number; height: number }> = {
@@ -931,6 +938,12 @@ export const MotionProjectAiMetaSchema = z.object({
   })).max(30).optional(),
 }).passthrough().optional();
 
+export const MotionAspectVariantSchema = z.object({
+  width: z.number().int().min(320).max(3840),
+  height: z.number().int().min(320).max(3840),
+  scenes: z.array(MotionSceneSchema).min(1).max(40),
+});
+
 export const MotionProjectSchema = z.object({
   id: z.string().min(1).max(80),
   title: z.string().trim().min(1).max(120),
@@ -948,6 +961,10 @@ export const MotionProjectSchema = z.object({
   templateId: z.string().min(1).max(80).optional(),
   thumbnailDataUrl: z.string().max(120_000).optional(),
   aiMeta: MotionProjectAiMetaSchema,
+  aspectVariants: z.object({
+    '9:16': MotionAspectVariantSchema.optional(),
+    '16:9': MotionAspectVariantSchema.optional(),
+  }).optional(),
 });
 
 export function createDefaultCamera(): MotionCameraState {

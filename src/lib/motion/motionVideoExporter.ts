@@ -1,11 +1,15 @@
 import { renderMotionFrameToCanvas } from './motionCanvasEngine';
 import { MotionThreeRenderer } from './motionThreeRenderer';
-import { getProjectDurationMs } from './motionTimeline';
-import type { MotionProject } from './motionTypes';
+import {
+  computeVideoLayerTimeSec,
+  evaluateMotionProjectAtTime,
+  getProjectDurationMs,
+} from './motionTimeline';
+import type { MotionAudioTrack, MotionProject } from './motionTypes';
 import type { ExportVideoBitrateMbps } from '../exportCanvas';
 
 export interface MotionExportProgress {
-  stage: 'preparing' | 'rendering' | 'encoding';
+  stage: 'preparing' | 'rendering' | 'mixing-audio' | 'encoding';
   framesCompleted: number;
   totalFrames: number;
   percent: number;
@@ -18,9 +22,98 @@ export interface MotionWebmExportOptions {
   bitrateMbps: ExportVideoBitrateMbps;
   imageCache?: Map<string, HTMLImageElement>;
   videoCache?: Map<string, HTMLVideoElement>;
+  resolvedAssetUrls?: Record<string, string>;
   threeRenderer?: MotionThreeRenderer | null;
   signal?: AbortSignal;
   onProgress?: (progress: MotionExportProgress) => void;
+}
+
+export interface OfflineAudioTrackPlan {
+  trackId: string;
+  name: string;
+  role: MotionAudioTrack['role'];
+  sourceUrl: string | null;
+  startSec: number;
+  durationSec: number;
+  trimStartSec: number;
+  trimEndSec: number | null;
+  loop: boolean;
+  volume: number;
+  fadeInSec: number;
+  fadeOutSec: number;
+  duckWindows: Array<{ startSec: number; endSec: number }>;
+}
+
+/**
+ * Pure deterministic planner for offline multi-track audio mixing.
+ * Resolves track URLs, trims, fades, loop bounds, and automatic voiceover ducking windows.
+ */
+export function computeOfflineAudioMixPlan(
+  project: MotionProject,
+  totalDurationSec: number,
+  resolvedAssetUrls: Record<string, string> = {},
+): OfflineAudioTrackPlan[] {
+  const assetById = new Map(project.assets.map(a => [a.id, a]));
+  const voiceoverWindows = project.audioTracks
+    .filter(t => !t.muted && t.volume > 0.005 && t.role === 'voiceover' && t.durationMs > 0)
+    .map(t => ({
+      startSec: Math.max(0, Math.min(totalDurationSec, t.startMs / 1000)),
+      endSec: Math.max(0, Math.min(totalDurationSec, (t.startMs + t.durationMs) / 1000)),
+    }))
+    .filter(w => w.endSec > w.startSec)
+    .sort((a, b) => a.startSec - b.startSec);
+
+  const plans: OfflineAudioTrackPlan[] = [];
+  for (const track of project.audioTracks) {
+    if (track.muted || track.volume <= 0.005) continue;
+    const startSec = Math.max(0, track.startMs / 1000);
+    if (startSec >= totalDurationSec) continue;
+    const durationSec = Math.max(0.05, Math.min(totalDurationSec - startSec, track.durationMs / 1000));
+    const trimStartSec = Math.max(0, (track.trimStartMs ?? 0) / 1000);
+    const trimEndSec =
+      track.trimEndMs && track.trimEndMs > (track.trimStartMs ?? 0)
+        ? track.trimEndMs / 1000
+        : null;
+    const fadeInSec = Math.max(0, Math.min(durationSec * 0.5, (track.fadeInMs ?? 0) / 1000));
+    const fadeOutSec = Math.max(0, Math.min(durationSec * 0.5, (track.fadeOutMs ?? 0) / 1000));
+
+    const linkedAsset = track.assetId ? assetById.get(track.assetId) : undefined;
+    const objectKey = track.objectKey || linkedAsset?.objectKey;
+    const sourceUrl =
+      (objectKey ? resolvedAssetUrls[objectKey] : undefined) ||
+      track.src ||
+      linkedAsset?.localUrl ||
+      linkedAsset?.dataUrl ||
+      null;
+
+    // Music beds automatically duck during active voiceover windows
+    const duckWindows =
+      track.role === 'music'
+        ? voiceoverWindows
+            .map(w => ({
+              startSec: Math.max(startSec, w.startSec),
+              endSec: Math.min(startSec + durationSec, w.endSec),
+            }))
+            .filter(w => w.endSec > w.startSec)
+        : [];
+
+    plans.push({
+      trackId: track.id,
+      name: track.name,
+      role: track.role,
+      sourceUrl,
+      startSec,
+      durationSec,
+      trimStartSec,
+      trimEndSec,
+      loop: Boolean(track.loop),
+      volume: Math.max(0, Math.min(1.5, track.volume)),
+      fadeInSec,
+      fadeOutSec,
+      duckWindows,
+    });
+  }
+  return plans;
 }
 
 function projectNeedsThree(project: MotionProject): boolean {
@@ -35,30 +128,216 @@ function throwIfAborted(signal?: AbortSignal): void {
   }
 }
 
+async function seekVideoForOfflineExport(video: HTMLVideoElement, targetSec: number): Promise<void> {
+  if (video.readyState < 2) return;
+  const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : targetSec + 1;
+  const clamped = Math.max(0, Math.min(Math.max(0, duration - 0.004), targetSec));
+  if (Math.abs(video.currentTime - clamped) <= 0.01) return;
+
+  await new Promise<void>(resolve => {
+    const timer = window.setTimeout(() => {
+      cleanup();
+      resolve();
+    }, 1200);
+    const done = () => {
+      cleanup();
+      resolve();
+    };
+    const cleanup = () => {
+      window.clearTimeout(timer);
+      video.removeEventListener('seeked', done);
+      video.removeEventListener('error', done);
+    };
+    video.addEventListener('seeked', done);
+    video.addEventListener('error', done);
+    try {
+      video.currentTime = clamped;
+    } catch {
+      cleanup();
+      resolve();
+    }
+  });
+}
+
 /**
- * Offline Motion Studio WebM export using explicit frame timestamps.
+ * Renders all unmuted project audio tracks into a single stereo 48kHz AudioBuffer
+ * using OfflineAudioContext with fades, trims, looping, voiceover ducking, and limiting.
+ */
+async function renderOfflineMixedAudioBuffer(
+  project: MotionProject,
+  totalDurationSec: number,
+  resolvedAssetUrls: Record<string, string>,
+  signal?: AbortSignal,
+): Promise<{ buffer: AudioBuffer | null; warnings: string[] }> {
+  const warnings: string[] = [];
+  const plans = computeOfflineAudioMixPlan(project, totalDurationSec, resolvedAssetUrls);
+  if (plans.length === 0) {
+    return { buffer: null, warnings };
+  }
+
+  const OfflineCtx =
+    typeof OfflineAudioContext !== 'undefined'
+      ? OfflineAudioContext
+      : (globalThis as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext;
+
+  if (!OfflineCtx) {
+    warnings.push('OfflineAudioContext is unavailable in this browser; exported WebM without audio.');
+    return { buffer: null, warnings };
+  }
+
+  const sampleRate = 48000;
+  const totalSamples = Math.max(1, Math.ceil(totalDurationSec * sampleRate));
+  const offlineCtx = new OfflineCtx(2, totalSamples, sampleRate);
+
+  // Master compressor to prevent clipping when multiple tracks overlap
+  const compressor = offlineCtx.createDynamicsCompressor();
+  compressor.threshold.setValueAtTime(-12, 0);
+  compressor.knee.setValueAtTime(10, 0);
+  compressor.ratio.setValueAtTime(4, 0);
+  compressor.attack.setValueAtTime(0.003, 0);
+  compressor.release.setValueAtTime(0.15, 0);
+  compressor.connect(offlineCtx.destination);
+
+  let decodedCount = 0;
+
+  for (const plan of plans) {
+    throwIfAborted(signal);
+    if (!plan.sourceUrl) {
+      warnings.push(`Skipped audio track "${plan.name}" (no readable audio source).`);
+      continue;
+    }
+
+    try {
+      const response = await fetch(plan.sourceUrl, { signal });
+      if (!response.ok) {
+        warnings.push(`Skipped audio track "${plan.name}" (HTTP ${response.status}).`);
+        continue;
+      }
+      const arrayBuf = await response.arrayBuffer();
+      throwIfAborted(signal);
+      const decoded = await offlineCtx.decodeAudioData(arrayBuf.slice(0));
+
+      const source = offlineCtx.createBufferSource();
+      source.buffer = decoded;
+
+      const safeTrimStart = Math.min(Math.max(0, plan.trimStartSec), Math.max(0, decoded.duration - 0.02));
+      const safeTrimEnd =
+        plan.trimEndSec !== null
+          ? Math.min(decoded.duration, Math.max(safeTrimStart + 0.05, plan.trimEndSec))
+          : decoded.duration;
+      const clipSpan = Math.max(0.05, safeTrimEnd - safeTrimStart);
+
+      if (plan.loop) {
+        source.loop = true;
+        source.loopStart = safeTrimStart;
+        source.loopEnd = safeTrimEnd;
+      }
+
+      // Envelope gain node (volume + fadeIn + fadeOut)
+      const envGain = offlineCtx.createGain();
+      const t0 = plan.startSec;
+      const tEnd = Math.min(totalDurationSec, t0 + plan.durationSec);
+      const effectiveDur = Math.max(0.05, tEnd - t0);
+
+      if (plan.fadeInSec > 0.01) {
+        envGain.gain.setValueAtTime(0.0001, t0);
+        envGain.gain.linearRampToValueAtTime(plan.volume, Math.min(tEnd, t0 + plan.fadeInSec));
+      } else {
+        envGain.gain.setValueAtTime(plan.volume, t0);
+      }
+
+      if (plan.fadeOutSec > 0.01) {
+        const fadeOutStart = Math.max(t0 + plan.fadeInSec, tEnd - plan.fadeOutSec);
+        envGain.gain.setValueAtTime(plan.volume, fadeOutStart);
+        envGain.gain.linearRampToValueAtTime(0.0001, tEnd);
+      }
+
+      // Separate ducking gain node so music smoothly ducks during voiceover without colliding with fade ramps
+      const duckGain = offlineCtx.createGain();
+      duckGain.gain.setValueAtTime(1.0, 0);
+      for (const win of plan.duckWindows) {
+        const rampDownStart = Math.max(t0, win.startSec - 0.08);
+        const rampDownEnd = Math.min(win.endSec, win.startSec + 0.08);
+        const rampUpStart = Math.max(rampDownEnd, win.endSec - 0.05);
+        const rampUpEnd = Math.min(tEnd, win.endSec + 0.16);
+        duckGain.gain.setValueAtTime(1.0, rampDownStart);
+        duckGain.gain.linearRampToValueAtTime(0.35, rampDownEnd);
+        duckGain.gain.setValueAtTime(0.35, rampUpStart);
+        duckGain.gain.linearRampToValueAtTime(1.0, rampUpEnd);
+      }
+
+      source.connect(envGain);
+      envGain.connect(duckGain);
+      duckGain.connect(compressor);
+
+      const playDur = plan.loop ? effectiveDur : Math.min(effectiveDur, clipSpan);
+      source.start(t0, safeTrimStart, playDur);
+      decodedCount += 1;
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') throw err;
+      warnings.push(`Skipped audio track "${plan.name}" (unable to decode audio).`);
+    }
+  }
+
+  if (decodedCount === 0) {
+    return { buffer: null, warnings };
+  }
+
+  throwIfAborted(signal);
+  const rendered = await offlineCtx.startRendering();
+
+  // Soft-clip safety limiter across all channels to prevent any peak > 0.98
+  for (let ch = 0; ch < rendered.numberOfChannels; ch += 1) {
+    const data = rendered.getChannelData(ch);
+    for (let i = 0; i < data.length; i += 1) {
+      const s = data[i];
+      if (s > 0.98 || s < -0.98) {
+        data[i] = Math.tanh(s) * 0.98;
+      }
+    }
+  }
+
+  return { buffer: rendered, warnings };
+}
+
+/**
+ * Offline Motion Studio WebM export using explicit frame timestamps + offline mixed Opus audio.
  *
  * Each canvas frame is assigned its project-time timestamp and duration by
- * Mediabunny/WebCodecs. Awaiting CanvasSource.add() propagates encoder and
- * muxer backpressure, so frame production cannot outrun the output pipeline.
+ * Mediabunny/WebCodecs. Multi-track project audio (voiceover, music with ducking,
+ * SFX, trims, loops, fades) is rendered offline via OfflineAudioContext and muxed
+ * via Mediabunny AudioBufferSource for exact audio/video sync.
  */
 export async function recordMotionProjectToWebm(
   project: MotionProject,
   options: MotionWebmExportOptions,
-): Promise<{ blob: Blob; durationSec: number; totalFrames: number; mimeType: string }> {
+): Promise<{
+  blob: Blob;
+  durationSec: number;
+  totalFrames: number;
+  mimeType: string;
+  hasAudio: boolean;
+  warnings: string[];
+}> {
   if (typeof VideoEncoder === 'undefined') {
     throw new Error('This browser does not support WebCodecs video encoding. Use the server MP4 export instead.');
   }
 
   throwIfAborted(options.signal);
 
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    await document.fonts.ready.catch(() => undefined);
+  }
+
   // Keep the encoder out of the initial Motion Studio bundle; load it only for WebM export.
   const {
+    AudioBufferSource,
     BufferTarget,
     CanvasSource,
     Output,
     Quality,
     WebMOutputFormat,
+    getFirstEncodableAudioCodec,
     getFirstEncodableVideoCodec,
   } = await import('mediabunny');
 
@@ -111,6 +390,41 @@ export async function recordMotionProjectToWebm(
     );
   }
 
+  // Mix multi-track audio offline before opening muxer tracks
+  options.onProgress?.({
+    stage: 'mixing-audio',
+    framesCompleted: 0,
+    totalFrames,
+    percent: 2,
+    elapsedMs: Math.round(performance.now() - startedAt),
+    etaSeconds: null,
+    fpsMeasured: null,
+  });
+
+  const { buffer: mixedAudioBuffer, warnings } = await renderOfflineMixedAudioBuffer(
+    project,
+    durationSec,
+    options.resolvedAssetUrls ?? {},
+    options.signal,
+  );
+
+  throwIfAborted(options.signal);
+
+  let audioCodec: Awaited<ReturnType<typeof getFirstEncodableAudioCodec>> = null;
+  if (mixedAudioBuffer && typeof AudioEncoder !== 'undefined') {
+    const audioQuality = new Quality({ bitrate: 160_000 });
+    audioCodec = await getFirstEncodableAudioCodec(format.getSupportedAudioCodecs(), {
+      numberOfChannels: mixedAudioBuffer.numberOfChannels,
+      sampleRate: mixedAudioBuffer.sampleRate,
+      quality: audioQuality,
+    });
+    if (!audioCodec) {
+      warnings.push('This browser does not support WebM Opus audio encoding; exported video without audio track.');
+    }
+  } else if (mixedAudioBuffer && typeof AudioEncoder === 'undefined') {
+    warnings.push('WebCodecs AudioEncoder unavailable; exported WebM video without audio track.');
+  }
+
   const target = new BufferTarget();
   const output = new Output({ format, target });
   const videoSource = new CanvasSource(canvas, {
@@ -121,6 +435,15 @@ export async function recordMotionProjectToWebm(
   });
   output.addVideoTrack(videoSource);
 
+  let audioSource: InstanceType<typeof AudioBufferSource> | null = null;
+  if (mixedAudioBuffer && audioCodec) {
+    audioSource = new AudioBufferSource({
+      codec: audioCodec,
+      quality: new Quality({ bitrate: 160_000 }),
+    });
+    output.addAudioTrack(audioSource);
+  }
+
   let outputStarted = false;
   try {
     await output.start();
@@ -130,6 +453,27 @@ export async function recordMotionProjectToWebm(
       throwIfAborted(options.signal);
 
       const frameTimeMs = (frameIndex / fps) * 1000;
+
+      // Deterministic video layer seeking for parity with preview & server MP4
+      if (options.videoCache && options.videoCache.size > 0) {
+        const frame = evaluateMotionProjectAtTime(project, frameTimeMs);
+        const evalLayers = [
+          ...frame.activeScene.layers,
+          ...(frame.outgoingScene ? frame.outgoingScene.layers : []),
+        ];
+        for (const el of evalLayers) {
+          if (el.layer.kind !== 'video' || !el.visible) continue;
+          const cfg = el.layer.mediaConfig;
+          const vid =
+            (cfg?.objectKey ? options.videoCache.get(cfg.objectKey) : undefined) ||
+            (cfg?.assetId ? options.videoCache.get(cfg.assetId) : undefined) ||
+            (cfg?.src ? options.videoCache.get(cfg.src) : undefined);
+          if (vid) {
+            await seekVideoForOfflineExport(vid, computeVideoLayerTimeSec(el));
+          }
+        }
+      }
+
       renderMotionFrameToCanvas(ctx, project, frameTimeMs, {
         threeRenderer,
         imageCache: options.imageCache,
@@ -143,7 +487,7 @@ export async function recordMotionProjectToWebm(
 
       const elapsedMs = performance.now() - startedAt;
       const completed = frameIndex + 1;
-      const pct = Math.min(99, Math.round((completed / totalFrames) * 100));
+      const pct = Math.min(95, 4 + Math.round((completed / totalFrames) * 91));
       const fpsMeasured = elapsedMs > 250 ? completed / (elapsedMs / 1000) : null;
       const remainingFrames = totalFrames - completed;
       const etaSeconds =
@@ -166,6 +510,20 @@ export async function recordMotionProjectToWebm(
 
     throwIfAborted(options.signal);
     videoSource.close();
+
+    if (audioSource && mixedAudioBuffer) {
+      options.onProgress?.({
+        stage: 'mixing-audio',
+        framesCompleted: totalFrames,
+        totalFrames,
+        percent: 97,
+        elapsedMs: Math.round(performance.now() - startedAt),
+        etaSeconds: 1,
+        fpsMeasured: null,
+      });
+      await audioSource.add(mixedAudioBuffer);
+      audioSource.close();
+    }
 
     options.onProgress?.({
       stage: 'encoding',
@@ -199,6 +557,8 @@ export async function recordMotionProjectToWebm(
       durationSec: Math.round(durationSec * 1000) / 1000,
       totalFrames,
       mimeType,
+      hasAudio: Boolean(audioSource && mixedAudioBuffer),
+      warnings,
     };
   } catch (error) {
     if (outputStarted && output.state !== 'finalized' && output.state !== 'canceled') {

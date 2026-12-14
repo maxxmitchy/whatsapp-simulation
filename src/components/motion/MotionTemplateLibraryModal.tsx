@@ -5,6 +5,7 @@ import type { MotionAiBrief } from '../../lib/motion/motionAiTypes';
 import {
   buildCuratedStoryBrief,
   buildCuratedStoryProject,
+  getCuratedStoryDurationSec,
   MOTION_CURATED_STORIES,
   type CuratedStoryCategory,
 } from '../../lib/motion/motionStoryCatalog';
@@ -80,6 +81,7 @@ export default function MotionTemplateLibraryModal({
   const [category, setCategory] = useState<CategoryFilter>('all');
   const [query, setQuery] = useState('');
   const [styleOverrideId, setStyleOverrideId] = useState<string>('default');
+  const [storyAspectRatio, setStoryAspectRatio] = useState<'9:16' | '16:9'>('9:16');
 
   const normalizedQuery = query.trim().toLowerCase();
 
@@ -160,6 +162,16 @@ export default function MotionTemplateLibraryModal({
               />
             </div>
             <select
+              className="ms-input ms-library-aspect-select"
+              value={storyAspectRatio}
+              onChange={e => setStoryAspectRatio(e.target.value as '9:16' | '16:9')}
+              aria-label="Target aspect ratio for curated stories"
+              title="Open curated stories in independent native 9:16 vertical or 16:9 widescreen layouts"
+            >
+              <option value="9:16">Format: 9:16 Vertical</option>
+              <option value="16:9">Format: 16:9 Widescreen</option>
+            </select>
+            <select
               className="ms-input ms-library-style-select"
               value={styleOverrideId}
               onChange={e => setStyleOverrideId(e.target.value)}
@@ -212,20 +224,23 @@ export default function MotionTemplateLibraryModal({
           {filteredStories.length > 0 && (
             <div className="ms-library-group">
               <div className="ms-ai-section-head">
-                <span>20-Story Curated Collection (120s · 9:16 · 30fps)</span>
-                <span className="ms-ai-muted">Every scene, caption, diagram, and voiceover script stays editable</span>
+                <span>20-Story Curated Collection (Native 9:16 &amp; 16:9 · 30fps)</span>
+                <span className="ms-ai-muted">Natural narration pacing · independent vertical &amp; widescreen layouts</span>
               </div>
               <div className="ms-template-grid">
                 {filteredStories.map(story => {
                   const chosenStyleId = styleOverrideId === 'default' ? story.recommendedStyleId : styleOverrideId;
                   const styleSpec = getMotionStyleById(chosenStyleId);
+                  const naturalDurationSec = getCuratedStoryDurationSec(story);
                   return (
                     <article key={story.id} className="ms-template-card">
                       <div className="ms-template-card-top">
                         <span className="ms-template-badge">
                           {story.number} · {story.subCategory}
                         </span>
-                        <span className="ms-ai-muted">{story.scenes.length} scenes · 120s</span>
+                        <span className="ms-ai-muted">
+                          {story.scenes.length} scenes · {naturalDurationSec}s · {storyAspectRatio}
+                        </span>
                       </div>
                       <h4>{story.title}</h4>
                       <p>{story.hook}</p>
@@ -246,12 +261,13 @@ export default function MotionTemplateLibraryModal({
                               story.id,
                               currentProjectId,
                               styleOverrideId === 'default' ? undefined : styleOverrideId,
+                              storyAspectRatio,
                             );
                             onLoadProject(proj);
                             onClose();
                           }}
                         >
-                          Open ($0)
+                          Open {storyAspectRatio} ($0)
                         </button>
                         <button
                           type="button"
@@ -260,6 +276,7 @@ export default function MotionTemplateLibraryModal({
                             const brief = buildCuratedStoryBrief(
                               story.id,
                               styleOverrideId === 'default' ? undefined : styleOverrideId,
+                              storyAspectRatio,
                             );
                             onClose();
                             onRestyleWithAi(brief);

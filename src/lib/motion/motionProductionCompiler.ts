@@ -1,6 +1,6 @@
 import { sanitizeSvgMarkup } from './motionNativePrimitives';
 import { resolveMotionStyleSpec, type MotionStyleSpec } from './motionStyles';
-import { applyMotionPresetToLayer } from './motionTimeline';
+import { applyMotionPresetToLayer, evaluateLayerAtTime } from './motionTimeline';
 import {
   createDefaultCamera,
   createDefaultShadow,
@@ -39,6 +39,43 @@ function uid(prefix: string, idx: number): string {
 function mkKf(timeMs: number, value: number | string | boolean, easing: MotionEasingType): MotionKeyframe {
   kfCounter += 1;
   return { id: `kf-${kfCounter}`, timeMs, value, easing };
+}
+
+/**
+ * Ensures an accent color maintains >= 4.5:1 visual legibility when rendered as text
+ * on light paper/white cards or dark cinematic cards.
+ */
+function ensureReadableAccentHex(hex: string, onLightSurface: boolean): string {
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return onLightSurface ? '#0f172a' : '#f8fafc';
+  const raw = m[1].length === 3 ? m[1].split('').map(c => c + c).join('') : m[1];
+  let r = parseInt(raw.slice(0, 2), 16);
+  let g = parseInt(raw.slice(2, 4), 16);
+  let b = parseInt(raw.slice(4, 6), 16);
+  const lum = (rr: number, gg: number, bb: number) => {
+    const ch = [rr, gg, bb].map(v => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+  };
+  const bgLum = onLightSurface ? 0.62 : 0.10;
+  const ratio = (rr: number, gg: number, bb: number) => {
+    const l = lum(rr, gg, bb);
+    return (Math.max(l, bgLum) + 0.05) / (Math.min(l, bgLum) + 0.05);
+  };
+  for (let step = 0; step < 14 && ratio(r, g, b) < 4.8; step += 1) {
+    if (onLightSurface) {
+      r = Math.round(r * 0.76);
+      g = Math.round(g * 0.76);
+      b = Math.round(b * 0.76);
+    } else {
+      r = Math.round(r + (255 - r) * 0.28);
+      g = Math.round(g + (255 - g) * 0.28);
+      b = Math.round(b + (255 - b) * 0.28);
+    }
+  }
+  return `#${[r, g, b].map(v => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0')).join('')}`;
 }
 
 function mkTrack(property: MotionTrackProperty, keyframes: MotionKeyframe[]): AnimationTrack {
@@ -380,13 +417,13 @@ function infer3DVisual(
   if (plan.archetype === 'map-corridor' && (/global|world|continent|subsea|transatlantic|ocean|corridor|trade/.test(t) || sceneIdx % 2 === 1)) {
     return 'globe-3d';
   }
-  if (/mrna|molecul|protein|immune|cell|medicine|biolog|chemical|receptor/.test(t)) return 'medical-molecule';
-  if (/satellit|gps|orbit|space|beacon|telemetry/.test(t)) return 'orbital-satellite';
-  if (/turbine|power|electric|grid|solar|energy|engine|jet|aero|biogas/.test(t)) return 'industrial-turbine';
-  if (/parliament|monument|bridge|tunnel|railway|history|19\d\d|archive|civic/.test(t)) return 'architectural-monument';
-  if (/chip|silicon|wafer|processor|qr|barcode/.test(t)) return 'silicon-wafer';
-  if (/phone|app|tap|message|send|android|mobile|quiz|checkout/.test(t)) return 'product-phone';
-  if (/data|server|cloud|network|market|price|rank|leaderboard/.test(t)) return 'data-towers';
+  if (/\b(mrna|molecul\w*|protein|immune|cell|medicine|biolog\w*|chemical|receptor)\b/.test(t)) return 'medical-molecule';
+  if (/\b(satellit\w*|gps|orbit\w*|space|beacon|telemetry)\b/.test(t)) return 'orbital-satellite';
+  if (/\b(turbine|power|electric\w*|grid|solar|energy|engine|jet|aero\w*|biogas)\b/.test(t)) return 'industrial-turbine';
+  if (/\b(parliament|monument|bridge|tunnel|railway|history|19\d\d|archive|civic)\b/.test(t)) return 'architectural-monument';
+  if (/\b(chip|silicon|wafer|processor|qr|barcode)\b/.test(t)) return 'silicon-wafer';
+  if (/\b(phone|app|apps|tap|message|send|android|mobile|quiz|checkout)\b/.test(t)) return 'product-phone';
+  if (/\b(data|server|cloud|network|market|price|rank|leaderboard)\b/.test(t)) return 'data-towers';
   return null;
 }
 
@@ -588,7 +625,13 @@ type TitlePlacementMode = 'editorial-top' | 'lower-third-accent' | 'integrated-l
 
 function resolveTitlePlacement(plan: MotionAiScenePlan, sceneIdx: number, totalScenes: number, isVertical: boolean): TitlePlacementMode {
   // Prevent archetype-specific collisions regardless of requested titlePlacement
-  if (plan.archetype === 'data-telemetry' || plan.archetype === 'cutaway-cross-section' || plan.archetype === 'comparison-split') {
+  if (
+    plan.archetype === 'data-telemetry' ||
+    plan.archetype === 'cutaway-cross-section' ||
+    plan.archetype === 'comparison-split' ||
+    plan.archetype === 'process-flow' ||
+    plan.archetype === 'character-explainer'
+  ) {
     return 'editorial-top';
   }
   if (plan.titlePlacement) {
@@ -631,29 +674,45 @@ function pushBeatEvolvingCharacter(
   },
 ): void {
   const { sceneIdx, beats, dur, x, y, width, height, zIndex, bibleChar, style, flipX, idSeed } = options;
-  // Split scene into 2–3 distinct character acting beats (pose + expression + subtle staging shift)
-  const segments = Math.min(3, Math.max(2, Math.ceil(beats.length / 2)));
-  const poses: MotionCharacterPose[] = [
-    options.basePose || beats[0]?.characterPose || 'inspect',
-    beats[1]?.characterPose || 'point',
-    beats[beats.length - 1]?.characterPose || 'present',
-  ];
-  const exprs: MotionCharacterExpression[] = [
-    options.baseExpr || beats[0]?.characterExpression || 'curious',
-    beats[1]?.characterExpression || 'surprised',
-    beats[beats.length - 1]?.characterExpression || 'happy',
-  ];
+  // Align character acting segments to narrative beats and ensure long scenes never hold > 3.8s on one pose
+  const usableBeats: Array<Partial<MotionAiVisualBeat> & { startOffsetMs: number; durationMs: number }> =
+    beats.length >= 2 ? beats : [{ startOffsetMs: 0, durationMs: dur, purpose: 'establish', visualEvent: '' }];
+  const desiredSegments = Math.min(6, Math.max(2, Math.ceil(dur / 3600)));
+  const defaultPoses: MotionCharacterPose[] = ['inspect', 'point', 'present', 'alert', 'idle', 'walk'];
+  const defaultExprs: MotionCharacterExpression[] = ['curious', 'surprised', 'happy', 'concerned', 'neutral', 'curious'];
 
-  for (let s = 0; s < segments; s += 1) {
-    const segStart = Math.round((s / segments) * dur);
-    const segEnd = s === segments - 1 ? dur : Math.round(((s + 1) / segments) * dur) + 140;
-    const dx = s === 0 ? 0 : s === 1 ? (flipX ? -12 : 12) : 4;
-    const scaleBoost = s === 1 ? 1.03 : 1.0;
+  let segStarts: number[] = [];
+  if (usableBeats.length >= desiredSegments) {
+    for (let s = 0; s < desiredSegments; s += 1) {
+      const bIndex = Math.min(usableBeats.length - 1, Math.round((s * usableBeats.length) / desiredSegments));
+      const rawStart = s === 0 ? 0 : usableBeats[bIndex].startOffsetMs;
+      segStarts.push(Math.max(s === 0 ? 0 : (segStarts[s - 1] ?? 0) + 1200, Math.min(dur - 1000, rawStart)));
+    }
+    const hasWideGap = segStarts.some((t, i) => ((segStarts[i + 1] ?? dur) - t) > 3800);
+    if (hasWideGap) {
+      segStarts = Array.from({ length: desiredSegments }, (_, s) => Math.round((s / desiredSegments) * dur));
+    }
+  } else {
+    for (let s = 0; s < desiredSegments; s += 1) {
+      segStarts.push(Math.round((s / desiredSegments) * dur));
+    }
+  }
+
+  for (let s = 0; s < segStarts.length; s += 1) {
+    const segStart = segStarts[s];
+    const segEnd = s === segStarts.length - 1 ? dur : Math.min(dur, segStarts[s + 1] + 140);
+    const beatRef = usableBeats[Math.min(usableBeats.length - 1, s)];
+    const pose: MotionCharacterPose =
+      (s === 0 ? options.basePose : undefined) || beatRef?.characterPose || defaultPoses[s % defaultPoses.length];
+    const expr: MotionCharacterExpression =
+      (s === 0 ? options.baseExpr : undefined) || beatRef?.characterExpression || defaultExprs[s % defaultExprs.length];
+    const dx = s % 2 === 0 ? 0 : flipX ? -10 : 10;
+    const scaleBoost = s % 2 === 1 ? 1.03 : 1.0;
 
     layers.push(
       makeBaseLayer({
         id: uid(`s${sceneIdx}-char-b${s}`, idSeed + s),
-        name: `${bibleChar.name} · Beat ${s + 1} (${poses[s]})`,
+        name: `${bibleChar.name} · Beat ${s + 1} (${pose})`,
         kind: 'character',
         x: x + dx,
         y,
@@ -675,13 +734,13 @@ function pushBeatEvolvingCharacter(
                   mkKf(0, 0, 'ease-out'),
                   mkKf(320, 1, 'ease-out'),
                   mkKf(Math.max(400, segEnd - 180), 1, 'linear'),
-                  mkKf(Math.min(dur, segEnd), segments > 1 ? 0 : 1, 'ease-in'),
+                  mkKf(Math.min(dur, segEnd), segStarts.length > 1 ? 0 : 1, 'ease-in'),
                 ]
               : [
                   mkKf(segStart, 0, 'ease-out'),
                   mkKf(Math.min(dur, segStart + 160), 1, 'ease-out'),
                   mkKf(Math.max(segStart + 220, segEnd - 160), 1, 'linear'),
-                  mkKf(Math.min(dur, segEnd), s === segments - 1 ? 1 : 0, 'ease-in'),
+                  mkKf(Math.min(dur, segEnd), s === segStarts.length - 1 ? 1 : 0, 'ease-in'),
                 ],
           ),
           mkTrack('y', [
@@ -693,8 +752,8 @@ function pushBeatEvolvingCharacter(
           characterId: bibleChar.id,
           name: bibleChar.name,
           style: style.characterStyle === 'presenter-avatar' ? 'presenter-avatar' : bibleChar.style,
-          pose: poses[s],
-          expression: exprs[s],
+          pose,
+          expression: expr,
           primaryColor: bibleChar.primaryColor,
           secondaryColor: bibleChar.secondaryColor,
           accentColor: bibleChar.accentColor || style.palette.accent,
@@ -727,23 +786,48 @@ function pushBeatSubtitles(
   const { sceneIdx, beats, plan, style, lightBg, W, H, isVertical } = options;
   const dur = plan.durationMs;
   const fallbackChunks = splitCaptionIntoBeatChunks(plan.captionText, plan.narration, beats.length);
-  const subW = Math.round(W * (isVertical ? 0.86 : 0.62));
-  const subH = isVertical ? 96 : 72;
-  const subY = isVertical ? Math.round(H * 0.862) : Math.round(H * 0.892);
-  const subFont = isVertical ? Math.round(W * 0.036) : Math.round(H * 0.033);
+  const refScale = Math.min(W, H) / 1080;
+  const subW = Math.round(W * (isVertical ? 0.88 : 0.68));
+  const subFont = Math.max(Math.round(30 * refScale), isVertical ? Math.round(W * 0.035) : Math.round(H * 0.034));
+  const subY = isVertical ? Math.round(H * 0.868) : Math.round(H * 0.892);
   const captionBg =
     style.captionMode === 'selection-box'
-      ? 'rgba(10, 15, 28, 0.78)'
+      ? 'rgba(10, 15, 28, 0.84)'
       : lightBg
-        ? 'rgba(255, 255, 255, 0.90)'
-        : 'rgba(2, 6, 23, 0.74)';
+        ? 'rgba(255, 255, 255, 0.94)'
+        : 'rgba(2, 6, 23, 0.80)';
 
+  // Gather subtitle chunks and split overly long chunks (> 11 words) so every cue stays effortlessly readable
+  const rawChunks: string[] = [];
   beats.forEach((beat, bIdx) => {
-    const chunkText = (beat.captionChunk ?? fallbackChunks[bIdx] ?? '').trim();
-    if (!chunkText) return;
-    const startMs = beat.startOffsetMs;
-    const endMs = bIdx === beats.length - 1 ? dur : Math.min(dur, beats[bIdx + 1].startOffsetMs);
+    const text = (beat.captionChunk ?? fallbackChunks[bIdx] ?? '').replace(/\s+/g, ' ').trim();
+    if (!text) return;
+    if (rawChunks.length > 0 && rawChunks[rawChunks.length - 1] === text) return;
+    const words = text.split(/\s+/).filter(Boolean);
+    if (words.length > 11) {
+      const mid = Math.ceil(words.length / 2);
+      rawChunks.push(words.slice(0, mid).join(' '));
+      rawChunks.push(words.slice(mid).join(' '));
+    } else {
+      rawChunks.push(text);
+    }
+  });
+
+  const chunks = rawChunks.length > 0 ? rawChunks : [plan.captionText.trim()].filter(Boolean);
+  const wordWeights = chunks.map(c => Math.max(3, c.split(/\s+/).filter(Boolean).length));
+  const totalWeight = Math.max(1, wordWeights.reduce((sum, w) => sum + w, 0));
+
+  let cursorMs = 0;
+  chunks.forEach((chunkText, bIdx) => {
+    const isLast = bIdx === chunks.length - 1;
+    const shareMs = Math.round((dur * wordWeights[bIdx]) / totalWeight);
+    const startMs = cursorMs;
+    const endMs = isLast ? dur : Math.min(dur - 400, Math.max(startMs + 600, startMs + shareMs));
+    cursorMs = endMs;
     if (endMs - startMs < 400) return;
+    const charsPerLine = Math.max(14, Math.floor((subW - 28) / (subFont * 0.56)));
+    const estLines = Math.max(1, Math.min(3, Math.ceil(chunkText.length / charsPerLine)));
+    const subH = Math.max(isVertical ? 82 : 64, Math.round(estLines * subFont * 1.28 + 22));
 
     layers.push(
       makeBaseLayer({
@@ -751,7 +835,7 @@ function pushBeatSubtitles(
         name: `Subtitle · Beat ${bIdx + 1}`,
         kind: 'text',
         x: W / 2,
-        y: subY,
+        y: Math.min(H - Math.ceil(subH / 2) - 10, subY),
         width: subW,
         height: subH,
         zIndex: 44,
@@ -768,7 +852,7 @@ function pushBeatSubtitles(
             mkKf(startMs, 0, 'ease-out'),
             mkKf(Math.min(endMs, startMs + 180), 1, 'ease-out'),
             mkKf(Math.max(startMs + 220, endMs - 140), 1, 'linear'),
-            mkKf(endMs, bIdx === beats.length - 1 ? 1 : 0, 'ease-in'),
+            mkKf(endMs, bIdx === chunks.length - 1 ? 1 : 0, 'ease-in'),
           ]),
           mkTrack('y', [
             mkKf(startMs, subY + 8, 'ease-out'),
@@ -794,10 +878,58 @@ function pushBeatSubtitles(
   });
 }
 
+function computeRotatedBoundsBox(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  scaleX = 1,
+  scaleY = 1,
+  rotationDeg = 0,
+  anchorX = 0.5,
+  anchorY = 0.5,
+): { x: number; y: number; w: number; h: number } {
+  const w = Math.max(1, width * Math.abs(scaleX));
+  const h = Math.max(1, height * Math.abs(scaleY));
+  const rad = (rotationDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const localCenterX = (0.5 - anchorX) * width * scaleX;
+  const localCenterY = (0.5 - anchorY) * height * scaleY;
+  return {
+    x: x + localCenterX * cos - localCenterY * sin,
+    y: y + localCenterX * sin + localCenterY * cos,
+    w: w * Math.abs(cos) + h * Math.abs(sin),
+    h: w * Math.abs(sin) + h * Math.abs(cos),
+  };
+}
+
+function boxOverlapRatio(
+  a: { x: number; y: number; w: number; h: number },
+  b: { x: number; y: number; w: number; h: number },
+): number {
+  const ix = Math.max(0, Math.min(a.x + a.w / 2, b.x + b.w / 2) - Math.max(a.x - a.w / 2, b.x - b.w / 2));
+  const iy = Math.max(0, Math.min(a.y + a.h / 2, b.y + b.h / 2) - Math.max(a.y - a.h / 2, b.y - b.h / 2));
+  if (ix <= 0 || iy <= 0) return 0;
+  return (ix * iy) / Math.min(Math.max(1, a.w * a.h), Math.max(1, b.w * b.h));
+}
+
+export interface CollisionSlotOptions {
+  rotation?: number;
+  scaleX?: number;
+  scaleY?: number;
+  anchorX?: number;
+  anchorY?: number;
+  viewportWidth?: number;
+  viewportHeight?: number;
+  safeMargin?: number;
+}
+
 /**
- * Picks the candidate slot with minimal bounding-box overlap against active focal layers in [startMs, endMs].
+ * Picks the candidate slot with minimal rotated, scaled, anchor-aware, and time-aware
+ * bounding-box overlap against active focal layers in [startMs, endMs].
  */
-function pickCollisionFreeSlot(
+export function pickCollisionFreeSlot(
   layers: MotionLayer[],
   candidates: Array<{ x: number; y: number }>,
   width: number,
@@ -805,55 +937,122 @@ function pickCollisionFreeSlot(
   startMs: number,
   endMs: number,
   maxAllowedScore = Number.POSITIVE_INFINITY,
+  options: CollisionSlotOptions = {},
 ): { x: number; y: number } | null {
+  if (!candidates.length) return null;
   const SKIP_KINDS = new Set<MotionLayer['kind']>([
     'environment',
     'particles',
     'light-cone',
-    'map-2d',
+    'path',
   ]);
   const activeObstacles = layers.filter(l => {
     if (!l.visible || SKIP_KINDS.has(l.kind)) return false;
     if (l.endMs <= startMs || l.startMs >= endMs) return false;
-    if (l.name.toLowerCase().includes('subtitle') || l.name.toLowerCase().includes('source note')) return false;
+    const lower = l.name.toLowerCase();
+    if (lower.includes('source note')) return false;
+    // Exclude full-frame backdrops
+    if (
+      options.viewportWidth &&
+      options.viewportHeight &&
+      (l.kind === 'shape' || l.kind === 'svg') &&
+      l.width >= options.viewportWidth * 0.88 &&
+      l.height >= options.viewportHeight * 0.72
+    ) {
+      return false;
+    }
     return true;
   });
 
+  // Collect representative sample times across [startMs, endMs] plus obstacle keyframe timestamps
+  const sampleTimes = new Set<number>([
+    startMs,
+    Math.round((startMs + endMs) / 2),
+    Math.max(startMs, endMs - 50),
+  ]);
+  const span = Math.max(1, endMs - startMs);
+  const step = Math.max(250, Math.round(span / 8));
+  for (let t = startMs + step; t < endMs; t += step) sampleTimes.add(t);
+  for (const obs of activeObstacles) {
+    for (const tr of obs.tracks) {
+      if (!['x', 'y', 'width', 'height', 'scaleX', 'scaleY', 'rotation', 'opacity', 'visible'].includes(tr.property)) continue;
+      for (const kf of tr.keyframes) {
+        if (kf.timeMs >= startMs && kf.timeMs <= endMs) sampleTimes.add(kf.timeMs);
+      }
+    }
+  }
+  const sortedTimes = Array.from(sampleTimes).sort((a, b) => a - b);
+
+  // Pre-evaluate obstacle rotated bounds at each sample time
+  const obsBoxesByTime = sortedTimes.map(t => {
+    const boxes: Array<{ x: number; y: number; w: number; h: number }> = [];
+    for (const obs of activeObstacles) {
+      const ev = evaluateLayerAtTime(obs, t);
+      if (!ev.visible || ev.opacity < 0.25) continue;
+      boxes.push(
+        computeRotatedBoundsBox(
+          ev.x,
+          ev.y,
+          ev.width,
+          ev.height,
+          ev.scaleX,
+          ev.scaleY,
+          ev.rotation,
+          obs.anchorX,
+          obs.anchorY,
+        ),
+      );
+    }
+    return boxes;
+  });
+
+  const safeMargin = options.safeMargin ?? 12;
   let best = candidates[0];
   let bestScore = Number.POSITIVE_INFINITY;
 
   for (const cand of candidates) {
-    const ax1 = cand.x - width * 0.5;
-    const ay1 = cand.y - height * 0.5;
-    const ax2 = cand.x + width * 0.5;
-    const ay2 = cand.y + height * 0.5;
-    const candArea = Math.max(1, width * height);
+    const candBox = computeRotatedBoundsBox(
+      cand.x,
+      cand.y,
+      width,
+      height,
+      options.scaleX ?? 1,
+      options.scaleY ?? 1,
+      options.rotation ?? 0,
+      options.anchorX ?? 0.5,
+      options.anchorY ?? 0.5,
+    );
+
+    // Reject candidates that breach the viewport safe area when dimensions are supplied
+    if (options.viewportWidth && options.viewportHeight) {
+      if (
+        candBox.x - candBox.w / 2 < safeMargin ||
+        candBox.x + candBox.w / 2 > options.viewportWidth - safeMargin ||
+        candBox.y - candBox.h / 2 < safeMargin ||
+        candBox.y + candBox.h / 2 > options.viewportHeight - safeMargin
+      ) {
+        continue;
+      }
+    }
 
     let maxOverlap = 0;
     let totalOverlap = 0;
-    for (const obs of activeObstacles) {
-      const bx1 = obs.x - obs.width * 0.5;
-      const by1 = obs.y - obs.height * 0.5;
-      const bx2 = obs.x + obs.width * 0.5;
-      const by2 = obs.y + obs.height * 0.5;
-      const ix = Math.max(0, Math.min(ax2, bx2) - Math.max(ax1, bx1));
-      const iy = Math.max(0, Math.min(ay2, by2) - Math.max(ay1, by1));
-      if (ix > 0 && iy > 0) {
-        const obsArea = Math.max(1, obs.width * obs.height);
-        const ratio = (ix * iy) / Math.min(candArea, obsArea);
-        if (ratio > maxOverlap) maxOverlap = ratio;
-        totalOverlap += ratio;
+    for (const boxesAtT of obsBoxesByTime) {
+      for (const obsBox of boxesAtT) {
+        const ratio = boxOverlapRatio(candBox, obsBox);
+        if (ratio > 0) {
+          if (ratio > maxOverlap) maxOverlap = ratio;
+          totalOverlap += ratio;
+        }
       }
     }
-    const score = maxOverlap * 10 + totalOverlap;
+    const score = maxOverlap * 10 + totalOverlap / Math.max(1, sortedTimes.length);
     if (score < bestScore) {
       bestScore = score;
       best = cand;
       if (score === 0) break;
     }
   }
-  // Do not force a placement when every candidate collides with existing composition.
-  // Callers can omit secondary overlays rather than obscure a hero, comparison, or title.
   return bestScore <= maxAllowedScore ? best : null;
 }
 
@@ -890,59 +1089,423 @@ function deriveBeatReadoutText(beat: MotionAiVisualBeat, idx: number, plan: Moti
   return wordSafeClip(snippet ? `${prefix}${snippet}` : `${prefix}${stageLabel}`, 34);
 }
 
+type EditorialLayerRole =
+  | 'background'
+  | 'decorative'
+  | 'caption-hud'
+  | 'data-viz'
+  | 'character'
+  | 'primary-focal'
+  | 'supporting';
+
+function classifyEditorialRole(layer: MotionLayer): EditorialLayerRole {
+  if (layer.kind === 'environment') return 'background';
+  if (layer.kind === 'particles' || layer.kind === 'light-cone') return 'decorative';
+  const lower = layer.name.toLowerCase();
+  if (
+    lower.includes('subtitle') ||
+    lower.includes('caption') ||
+    lower.includes('source note') ||
+    lower.includes('dateline') ||
+    lower.includes('scene title') ||
+    lower.includes('beat readout')
+  ) {
+    return 'caption-hud';
+  }
+  if (
+    layer.kind === 'cutaway' ||
+    layer.kind === 'chart' ||
+    layer.kind === 'timeline-ribbon' ||
+    layer.kind === 'counter' ||
+    layer.kind === 'gauge' ||
+    layer.kind === 'caliper' ||
+    layer.kind === 'map-2d' ||
+    layer.kind === 'map-3d' ||
+    layer.kind === 'path'
+  ) {
+    return 'data-viz';
+  }
+  if (layer.kind === 'character') return 'character';
+  if (
+    layer.kind === 'illustration' ||
+    layer.kind === 'evidence-card' ||
+    layer.kind === 'image' ||
+    layer.kind === 'object-3d' ||
+    layer.kind === 'svg' ||
+    layer.kind === 'video'
+  ) {
+    return 'primary-focal';
+  }
+  return 'supporting';
+}
+
+function isTargetScaleCollisionFree(
+  target: MotionLayer,
+  scaleFactor: number,
+  allLayers: MotionLayer[],
+  atMs: number,
+  W?: number,
+  H?: number,
+): boolean {
+  const ev = evaluateLayerAtTime(target, atMs);
+  const scaledBox = computeRotatedBoundsBox(
+    ev.x,
+    ev.y,
+    ev.width,
+    ev.height,
+    ev.scaleX * scaleFactor,
+    ev.scaleY * scaleFactor,
+    ev.rotation,
+    target.anchorX,
+    target.anchorY,
+  );
+  if (W && H) {
+    if (
+      scaledBox.x - scaledBox.w / 2 < 8 ||
+      scaledBox.x + scaledBox.w / 2 > W - 8 ||
+      scaledBox.y - scaledBox.h / 2 < 8 ||
+      scaledBox.y + scaledBox.h / 2 > H - 8
+    ) {
+      return false;
+    }
+  }
+  for (const other of allLayers) {
+    if (other.id === target.id || !other.visible) continue;
+    if (other.kind === 'environment' || other.kind === 'particles' || other.kind === 'light-cone' || other.kind === 'path') {
+      continue;
+    }
+    if (other.endMs <= atMs || other.startMs >= atMs) continue;
+    if (W && H && (other.kind === 'shape' || other.kind === 'svg') && other.width >= W * 0.88 && other.height >= H * 0.72) {
+      continue;
+    }
+    const oEv = evaluateLayerAtTime(other, atMs);
+    if (!oEv.visible || oEv.opacity < 0.25) continue;
+    const oBox = computeRotatedBoundsBox(
+      oEv.x,
+      oEv.y,
+      oEv.width,
+      oEv.height,
+      oEv.scaleX,
+      oEv.scaleY,
+      oEv.rotation,
+      other.anchorX,
+      other.anchorY,
+    );
+    const ratio = boxOverlapRatio(scaledBox, oBox);
+    const contained =
+      (ratio >= 0.98 && scaledBox.w * scaledBox.h > oBox.w * oBox.h) ||
+      (ratio >= 0.98 && oBox.w * oBox.h > scaledBox.w * scaledBox.h);
+    if (ratio >= 0.3 && !contained) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /**
- * Stretches primary reveal/counter/gauge tracks across the full beat cadence so centerpieces keep
- * visually evolving through the middle and final sections of long scenes instead of finishing at t=2s.
+ * Beat-synchronized Motion Choreography Engine.
+ * Orchestrates progressive data-viz reveals, comparison card spotlight transitions, and
+ * editorial framing transitions across ALL focal layer types so scenes evolve meaningfully
+ * through opening, middle, and closing beats without static multi-second holds or collisions.
  */
 function choreographPrimaryVisualAcrossBeats(
   layers: MotionLayer[],
   beats: MotionAiVisualBeat[],
   dur: number,
+  W?: number,
+  H?: number,
 ): void {
-  if (dur < 5500 || beats.length < 2) return;
-  const targetFinishMs = Math.round(dur * 0.88);
-  const PROGRESSIVE_KINDS = new Set<MotionLayer['kind']>([
+  if (dur < 5200) return;
+
+  // Build deterministic beat checkpoints spaced <= 3.6s apart across the scene
+  const beatTimes: number[] = beats.length >= 2
+    ? beats.map(b => b.startOffsetMs)
+    : [0, Math.round(dur * 0.35), Math.round(dur * 0.7)];
+  const checkpoints: number[] = [0];
+  for (const t of beatTimes) {
+    if (t > checkpoints[checkpoints.length - 1] + 1500 && t < dur - 700) {
+      checkpoints.push(t);
+    }
+  }
+  // Subdivide any gap > 3.6s so long scenes maintain steady visual cadence
+  const denseCheckpoints: number[] = [];
+  const allBounds = [...checkpoints, dur];
+  for (let i = 0; i < allBounds.length - 1; i += 1) {
+    const start = allBounds[i];
+    const end = allBounds[i + 1];
+    denseCheckpoints.push(start);
+    const gap = end - start;
+    if (gap > 3600) {
+      const steps = Math.ceil(gap / 3200);
+      for (let s = 1; s < steps; s += 1) {
+        const mid = Math.round(start + (gap * s) / steps);
+        if (mid < dur - 650) denseCheckpoints.push(mid);
+      }
+    }
+  }
+  const targetFinishMs = Math.round(dur * 0.9);
+
+  // 1. Synchronize progressive data-viz & path tracks across the full beat cadence
+  const PROGRESSIVE_REVEAL_KINDS = new Set<MotionLayer['kind']>([
     'cutaway',
     'chart',
     'timeline-ribbon',
     'counter',
     'gauge',
+    'caliper',
+  ]);
+  const PROGRESSIVE_PATH_KINDS = new Set<MotionLayer['kind']>([
+    'map-2d',
+    'map-3d',
+    'path',
+    'illustration',
   ]);
 
+  const stretchTrackAcrossBeats = (layer: MotionLayer, property: 'revealProgress' | 'pathProgress') => {
+    const track = layer.tracks.find(t => t.property === property && t.keyframes.length >= 2);
+    if (!track) return false;
+    const firstKf = track.keyframes[0];
+    const lastKf = track.keyframes[track.keyframes.length - 1];
+    const startVal = Number(firstKf.value);
+    const endVal = Number(lastKf.value);
+    if (!Number.isFinite(startVal) || !Number.isFinite(endVal) || Math.abs(endVal - startVal) < 0.05) {
+      return false;
+    }
+    const activeStart = Math.max(layer.startMs, firstKf.timeMs);
+    const finishMs = Math.max(lastKf.timeMs, Math.min(layer.endMs - 120, targetFinishMs));
+    if (finishMs - activeStart < 2000) return true;
+    const beatStops = denseCheckpoints.filter(t => t > activeStart + 700 && t < finishMs - 500);
+    if (beatStops.length > 0 && lastKf.timeMs < dur * 0.82) {
+      const newKfs: MotionKeyframe[] = [{ ...firstKf, timeMs: activeStart }];
+      beatStops.forEach((t, idx) => {
+        const frac = (idx + 1) / (beatStops.length + 1);
+        const val = startVal + (endVal - startVal) * (0.22 + frac * 0.68);
+        newKfs.push({
+          id: `${track.id}-beat-${idx}`,
+          timeMs: t,
+          value: Number(val.toFixed(3)),
+          easing: 'ease-out',
+        });
+      });
+      newKfs.push({
+        ...lastKf,
+        timeMs: finishMs,
+      });
+      track.keyframes = newKfs;
+    }
+    return true;
+  };
+
   for (const layer of layers) {
-    if (!layer.visible || !PROGRESSIVE_KINDS.has(layer.kind)) continue;
-    for (const track of layer.tracks) {
-      if (
-        track.property === 'revealProgress' &&
-        track.keyframes.length >= 2
-      ) {
-        const lastKf = track.keyframes[track.keyframes.length - 1];
-        const firstKf = track.keyframes[0];
-        if (lastKf.timeMs < dur * 0.72 && lastKf.value !== firstKf.value) {
-          const startVal = Number(firstKf.value);
-          const endVal = Number(lastKf.value);
-          if (!Number.isFinite(startVal) || !Number.isFinite(endVal)) continue;
-          const activeBeats = beats.filter(b => b.startOffsetMs > firstKf.timeMs && b.startOffsetMs < targetFinishMs);
-          if (activeBeats.length > 0) {
-            const newKfs = [firstKf];
-            activeBeats.forEach((b, i) => {
-              const frac = (i + 1) / (activeBeats.length + 1);
-              const val = startVal + (endVal - startVal) * (0.28 + frac * 0.62);
-              newKfs.push({
-                id: `${track.id}-step-${i}`,
-                timeMs: b.startOffsetMs,
-                value: Number(val.toFixed(3)),
-                easing: 'ease-out',
-              });
+    if (!layer.visible) continue;
+    if (PROGRESSIVE_REVEAL_KINDS.has(layer.kind)) {
+      const stretched = stretchTrackAcrossBeats(layer, 'revealProgress');
+      if (!stretched && (layer.kind === 'gauge' || layer.kind === 'caliper')) {
+        const startT = layer.startMs;
+        const finishT = Math.min(layer.endMs - 120, targetFinishMs);
+        if (finishT > startT + 1200) {
+          const kfs: MotionKeyframe[] = [mkKf(startT, 0.08, 'ease-out')];
+          denseCheckpoints
+            .filter(t => t > startT + 700 && t < finishT - 500)
+            .forEach((t, idx, arr) => {
+              kfs.push(mkKf(t, Number((0.26 + ((idx + 1) / (arr.length + 1)) * 0.64).toFixed(3)), 'ease-out'));
             });
-            newKfs.push({
-              ...lastKf,
-              timeMs: Math.max(lastKf.timeMs, targetFinishMs),
-            });
-            track.keyframes = newKfs;
+          kfs.push(mkKf(finishT, 1, 'ease-out'));
+          layer.tracks.push(mkTrack('revealProgress', kfs));
+        }
+      }
+    }
+    if (PROGRESSIVE_PATH_KINDS.has(layer.kind)) {
+      stretchTrackAcrossBeats(layer, 'pathProgress');
+    }
+  }
+
+  // 2. Comparison Card Editorial Spotlight Choreography
+  // When comparison-split cards sit side-by-side after entrance, spotlight each card on its narrative beat
+  // and synchronize child Compare Title / Compare Detail opacity & scale so inner text stays 100% contained!
+  const compareCards = layers.filter(l => l.visible && l.kind === 'shape' && l.name.startsWith('Compare · '));
+  if (compareCards.length >= 2 && denseCheckpoints.length >= 2) {
+    const lastCardStart = Math.max(...compareCards.map(c => c.startMs));
+    const spotlightStart = Math.min(dur - 2600, Math.max(lastCardStart + 900, denseCheckpoints[1] ?? 2600));
+    if (dur - spotlightStart >= 2200) {
+      const focusSteps = Math.max(compareCards.length, Math.min(4, denseCheckpoints.filter(t => t >= spotlightStart).length + 1));
+      const stepSpan = Math.max(1400, Math.floor((dur - spotlightStart - 400) / focusSteps));
+      compareCards.forEach((card, cardIdx) => {
+        const suffix = card.name.slice('Compare · '.length);
+        const childTexts = layers.filter(
+          l => l.kind === 'text' && (l.name === `Compare Title · ${suffix}` || l.name === `Compare Detail · ${suffix}`),
+        );
+        const scaleKfs: MotionKeyframe[] = [mkKf(Math.max(card.startMs, spotlightStart - 250), 1, 'ease-out')];
+        const opKfs: MotionKeyframe[] = [
+          mkKf(card.startMs, 0, 'ease-out'),
+          mkKf(Math.min(dur, card.startMs + 340), 1, 'ease-out'),
+          mkKf(Math.max(card.startMs + 400, spotlightStart - 250), 1, 'linear'),
+        ];
+        for (let s = 0; s < focusSteps; s += 1) {
+          const t = Math.min(dur - 350, spotlightStart + s * stepSpan);
+          const isFocused = s === focusSteps - 1 ? true : s % compareCards.length === cardIdx;
+          const targetScale = isFocused ? 1.0 : 0.91;
+          const targetOp = isFocused ? 1.0 : 0.68;
+          scaleKfs.push(mkKf(t, targetScale, 'ease-in-out'));
+          opKfs.push(mkKf(t, targetOp, 'ease-in-out'));
+        }
+        scaleKfs.push(mkKf(dur, 1, 'ease-out'));
+        opKfs.push(mkKf(dur, 1, 'ease-out'));
+
+        // Replace/append scaleX, scaleY, opacity tracks on parent card
+        const upsertTrack = (target: MotionLayer, prop: MotionTrackProperty, kfs: MotionKeyframe[]) => {
+          const existingIdx = target.tracks.findIndex(tr => tr.property === prop);
+          if (existingIdx >= 0) {
+            target.tracks[existingIdx] = mkTrack(prop, kfs);
           } else {
-            lastKf.timeMs = Math.max(lastKf.timeMs, targetFinishMs);
+            target.tracks.push(mkTrack(prop, kfs));
           }
+        };
+        upsertTrack(card, 'scaleX', scaleKfs);
+        upsertTrack(card, 'scaleY', scaleKfs.map(k => ({ ...k, id: `${k.id}-y` })));
+        upsertTrack(card, 'opacity', opKfs);
+
+        // Synchronize child title & detail layers so they scale & dim identically with their parent card
+        for (const child of childTexts) {
+          const cStart = child.startMs;
+          const childOpKfs: MotionKeyframe[] = [
+            mkKf(cStart, 0, 'ease-out'),
+            mkKf(Math.min(dur, cStart + 280), 1, 'ease-out'),
+            ...opKfs.filter(k => k.timeMs > cStart + 300).map(k => ({ ...k, id: `${k.id}-${child.id}` })),
+          ];
+          const childScaleKfs = scaleKfs.map(k => ({ ...k, id: `${k.id}-${child.id}` }));
+          upsertTrack(child, 'scaleX', childScaleKfs);
+          upsertTrack(child, 'scaleY', childScaleKfs.map(k => ({ ...k, id: `${k.id}-y` })));
+          upsertTrack(child, 'opacity', childOpKfs);
+        }
+      });
+    }
+  }
+
+  // 3. Beat-Synced Editorial Framing for Primary Focal Visuals when a beat window has no structural/progressive change
+  const focalLayers = layers.filter(l => {
+    if (!l.visible) return false;
+    const role = classifyEditorialRole(l);
+    return role === 'primary-focal' || role === 'data-viz' || role === 'supporting';
+  });
+
+  const windowHasActiveEvent = (wStart: number, wEnd: number): boolean => {
+    for (const l of layers) {
+      if (!l.visible) continue;
+      const role = classifyEditorialRole(l);
+      if (role === 'background' || role === 'decorative' || role === 'caption-hud') continue;
+      if (l.startMs > wStart + 200 && l.startMs < wEnd - 100) return true;
+      if (l.endMs > wStart + 200 && l.endMs < wEnd - 100) return true;
+      for (const tr of l.tracks) {
+        if (tr.keyframes.length < 2) continue;
+        if (tr.property === 'revealProgress' || tr.property === 'pathProgress') {
+          const evA = evaluateLayerAtTime(l, wStart + 100);
+          const evB = evaluateLayerAtTime(l, wEnd - 100);
+          const delta =
+            tr.property === 'revealProgress'
+              ? Math.abs(evB.revealProgress - evA.revealProgress)
+              : Math.abs(evB.pathProgress - evA.pathProgress);
+          if (delta >= 0.1) return true;
+        }
+        if (tr.property === 'scaleX' || tr.property === 'opacity' || tr.property === 'x' || tr.property === 'y') {
+          const evA = evaluateLayerAtTime(l, wStart + 100);
+          const evB = evaluateLayerAtTime(l, wEnd - 100);
+          if (
+            Math.abs(evB.scaleX - evA.scaleX) >= 0.085 ||
+            Math.abs(evB.opacity - evA.opacity) >= 0.25 ||
+            Math.hypot(evB.x - evA.x, evB.y - evA.y) >= 34
+          ) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  };
+
+  // Prefer primary-focal visuals (illustrations, evidence cards, 3D objects, SVGs, images) for editorial push/pull emphasis
+  const emphasisCandidates = focalLayers
+    .filter(l => {
+      const role = classifyEditorialRole(l);
+      if (role !== 'primary-focal' && l.kind !== 'shape') return false;
+      if (l.kind === 'shape' && l.name.startsWith('Compare · ')) return false;
+      if (l.kind === 'shape' && W && H && l.width >= W * 0.85 && l.height >= H * 0.7) return false;
+      return l.endMs - l.startMs >= 3500;
+    })
+    .sort((a, b) => {
+      const aPrimary = classifyEditorialRole(a) === 'primary-focal' ? 1 : 0;
+      const bPrimary = classifyEditorialRole(b) === 'primary-focal' ? 1 : 0;
+      if (aPrimary !== bPrimary) return bPrimary - aPrimary;
+      return b.width * b.height - a.width * a.height;
+    });
+
+  if (emphasisCandidates.length > 0 && denseCheckpoints.length >= 2) {
+    // Walk continuously across beat checkpoints so consecutive short quiet windows cannot accumulate > 3.2s of stagnation
+    const stagnantWindows: Array<{ start: number; end: number }> = [];
+    let lastActiveMs = 0;
+    for (let i = 0; i < denseCheckpoints.length; i += 1) {
+      const wStart = denseCheckpoints[i];
+      const wEnd = i + 1 < denseCheckpoints.length ? denseCheckpoints[i + 1] : dur;
+      if (windowHasActiveEvent(wStart, wEnd)) {
+        lastActiveMs = Math.round((wStart + wEnd) / 2);
+      } else if (wEnd - lastActiveMs >= 3200) {
+        const cueStart = Math.max(lastActiveMs + 2200, wStart);
+        if (cueStart < dur - 900) {
+          stagnantWindows.push({ start: cueStart, end: Math.min(dur, cueStart + 1200) });
+          lastActiveMs = cueStart + 900;
+        }
+      }
+    }
+
+    if (stagnantWindows.length > 0) {
+      const hero = emphasisCandidates[0];
+      const existingScaleX = hero.tracks.find(t => t.property === 'scaleX');
+      const existingSpanMs =
+        existingScaleX && existingScaleX.keyframes.length >= 2
+          ? existingScaleX.keyframes[existingScaleX.keyframes.length - 1].timeMs - existingScaleX.keyframes[0].timeMs
+          : 0;
+      const hasMultiBeatScale = existingSpanMs > 1800;
+      if (!hasMultiBeatScale) {
+        const baseScaleX = hero.scaleX || 1;
+        const baseScaleY = hero.scaleY || 1;
+        const introEnd = existingScaleX ? existingScaleX.keyframes[existingScaleX.keyframes.length - 1].timeMs : hero.startMs + 420;
+        const kfsX: MotionKeyframe[] = existingScaleX
+          ? existingScaleX.keyframes.map(k => ({ ...k }))
+          : [mkKf(hero.startMs, baseScaleX, 'ease-out')];
+        const kfsY: MotionKeyframe[] = (hero.tracks.find(t => t.property === 'scaleY')?.keyframes ?? [mkKf(hero.startMs, baseScaleY, 'ease-out')]).map(k => ({ ...k }));
+
+        let currentScaleX = Number(kfsX[kfsX.length - 1]?.value ?? baseScaleX);
+        let currentScaleY = Number(kfsY[kfsY.length - 1]?.value ?? baseScaleY);
+        stagnantWindows.forEach((win, idx) => {
+          const prevT = kfsX[kfsX.length - 1]?.timeMs ?? introEnd;
+          const holdT = Math.max(prevT + 150, introEnd + 200, win.start);
+          const transT = Math.min(hero.endMs - 250, holdT + 850);
+          if (transT <= holdT + 120 || transT >= hero.endMs - 200) return;
+          // Hold steady prior to beat cue, then execute a crisp editorial framing shift
+          const wantTight = idx % 2 === 0;
+          const tightSafe = isTargetScaleCollisionFree(hero, 1.13, layers, transT, W, H);
+          const factor = wantTight && tightSafe ? 1.13 : 0.87;
+          const nextX = Number((baseScaleX * factor).toFixed(3));
+          const nextY = Number((baseScaleY * factor).toFixed(3));
+          if (holdT > prevT + 100) {
+            kfsX.push(mkKf(holdT, currentScaleX, 'linear'));
+            kfsY.push(mkKf(holdT, currentScaleY, 'linear'));
+          }
+          kfsX.push(mkKf(transT, nextX, 'ease-in-out'));
+          kfsY.push(mkKf(transT, nextY, 'ease-in-out'));
+          currentScaleX = nextX;
+          currentScaleY = nextY;
+        });
+
+        if (kfsX.length >= 2) {
+          kfsX.push(mkKf(hero.endMs, baseScaleX, 'ease-out'));
+          kfsY.push(mkKf(hero.endMs, baseScaleY, 'ease-out'));
+          const sxIdx = hero.tracks.findIndex(t => t.property === 'scaleX');
+          if (sxIdx >= 0) hero.tracks[sxIdx] = mkTrack('scaleX', kfsX);
+          else hero.tracks.push(mkTrack('scaleX', kfsX));
+          const syIdx = hero.tracks.findIndex(t => t.property === 'scaleY');
+          if (syIdx >= 0) hero.tracks[syIdx] = mkTrack('scaleY', kfsY);
+          else hero.tracks.push(mkTrack('scaleY', kfsY));
         }
       }
     }
@@ -976,8 +1539,10 @@ function pushBeatOnScreenCallouts(
   // Emit beat readouts whenever Gemini provided onScreenText OR the scene is long enough (>= 6s) to benefit from chapter telemetry
   if (!hasAnyExplicit && dur < 6000) return;
 
-  const badgeW = isVertical ? Math.round(W * 0.56) : Math.round(W * 0.25);
-  const badgeH = isVertical ? 34 : 38;
+  const refScale = Math.min(W, H) / 1080;
+  const badgeFont = Math.max(Math.round(20 * refScale), isVertical ? 16 : 15);
+  const badgeW = isVertical ? Math.round(W * 0.58) : Math.round(W * 0.27);
+  const badgeH = isVertical ? 40 : 42;
 
   const candidates: Array<{ x: number; y: number }> = isVertical
     ? [
@@ -992,25 +1557,25 @@ function pushBeatOnScreenCallouts(
       ]
     : hasStampTopRight || titlePlacement === 'kinetic-center'
       ? [
-          { x: Math.round(W * 0.17), y: Math.round(H * 0.79) },
+          { x: Math.round(W * 0.17), y: Math.round(H * 0.76) },
           { x: Math.round(W * 0.22), y: Math.round(H * 0.5) },
-          { x: Math.round(W * 0.83), y: Math.round(H * 0.79) },
+          { x: Math.round(W * 0.83), y: Math.round(H * 0.76) },
           { x: Math.round(W * 0.83), y: Math.round(H * 0.5) },
           { x: Math.round(W * 0.5), y: Math.round(H * 0.5) },
         ]
       : [
-          // The editorial dateline occupies the top title band for the full scene.
-          // Never offer a top-edge HUD slot that can collide with that persistent text.
-          { x: Math.round(W * 0.17), y: Math.round(H * 0.79) },
+          { x: Math.round(W * 0.17), y: Math.round(H * 0.76) },
           { x: Math.round(W * 0.22), y: Math.round(H * 0.5) },
-          { x: Math.round(W * 0.83), y: Math.round(H * 0.79) },
+          { x: Math.round(W * 0.83), y: Math.round(H * 0.76) },
           { x: Math.round(W * 0.83), y: Math.round(H * 0.5) },
           { x: Math.round(W * 0.5), y: Math.round(H * 0.5) },
         ];
 
-  // Beat telemetry is decorative/secondary. If no genuinely clear slot exists, preserve
-  // the primary composition and omit the HUD instead of knowingly layering over focal content.
-  const slot = pickCollisionFreeSlot(layers, candidates, badgeW, badgeH, 0, dur, 0);
+  const slot = pickCollisionFreeSlot(layers, candidates, badgeW, badgeH, 0, dur, 0, {
+    viewportWidth: W,
+    viewportHeight: H,
+    safeMargin: 16,
+  });
   if (!slot) return;
 
   beats.forEach((beat, idx) => {
@@ -1033,7 +1598,7 @@ function pushBeatOnScreenCallouts(
         startMs,
         endMs,
         color: lightBg ? '#0f172a' : '#f8fafc',
-        backgroundColor: lightBg ? 'rgba(255, 255, 255, 0.92)' : 'rgba(6, 13, 28, 0.86)',
+        backgroundColor: lightBg ? 'rgba(255, 255, 255, 0.94)' : 'rgba(6, 13, 28, 0.90)',
         borderColor: idx % 2 === 0 ? style.palette.accent : style.palette.accentSecondary,
         borderWidth: 1.5,
         borderRadius: 8,
@@ -1054,10 +1619,10 @@ function pushBeatOnScreenCallouts(
         textConfig: {
           content: text.toUpperCase(),
           fontFamily: style.typography.monoFont,
-          fontSize: isVertical ? 16 : 14,
+          fontSize: badgeFont,
           fontWeight: 800,
           align: 'center',
-          letterSpacing: 1.0,
+          letterSpacing: 0.8,
           lineHeight: 1.15,
           revealMode: 'none',
           uppercase: true,
@@ -1234,11 +1799,17 @@ function buildSceneLayers(
       : isVertical
         ? Math.round(W * 0.86)
         : Math.round(W * 0.58);
-  const baseTitleFont = titlePlacement === 'lower-third-accent' ? Math.round(titleFont * 0.78) : titleFont;
-  const approxCharsPerLine = Math.max(12, Math.floor((titleBoxW - 36) / (baseTitleFont * 0.62)));
+  const refScale = Math.min(W, H) / 1080;
+  const minTitlePx = Math.round((sceneIdx === 0 ? 44 : 38) * refScale);
+  const baseTitleFont = Math.max(
+    minTitlePx,
+    titlePlacement === 'lower-third-accent' ? Math.round(titleFont * 0.82) : titleFont,
+  );
+  const charWidthFactor = style.typography.uppercaseTitles ? 0.68 : 0.58;
+  const approxCharsPerLine = Math.max(12, Math.floor((titleBoxW - 32) / (baseTitleFont * charWidthFactor)));
   const approxLines = Math.max(1, Math.min(3, Math.ceil(plan.title.length / approxCharsPerLine)));
-  const resolvedTitleFont = approxLines >= 2 ? Math.round(baseTitleFont * 0.86) : baseTitleFont;
-  const titleBlockH = Math.max(isVertical ? 76 : 64, Math.round(approxLines * resolvedTitleFont * 1.14 + 16));
+  const resolvedTitleFont = Math.max(minTitlePx, approxLines >= 2 ? Math.round(baseTitleFont * 0.86) : baseTitleFont);
+  const titleBlockH = Math.max(isVertical ? 80 : 72, Math.round(approxLines * resolvedTitleFont * 1.24 + 22));
 
   const titleX =
     titlePlacement === 'kinetic-center'
@@ -1250,24 +1821,23 @@ function buildSceneLayers(
           : Math.round(W * 0.33);
   const rawTitleY =
     titlePlacement === 'kinetic-center'
-      ? isVertical
-        ? Math.round(H * 0.145)
-        : Math.round(H * 0.145)
+      ? Math.round(H * 0.145)
       : titlePlacement === 'lower-third-accent'
         ? isVertical
           ? Math.round(H * 0.745)
           : Math.round(H * 0.765)
         : titlePlacement === 'integrated-left' && isWide
           ? Math.round(H * 0.32)
-          : stageTop + Math.round(titleBlockH / 2) + (isVertical ? 28 : 20);
-  // Guarantee generous 22px+ separation between kicker and top of wrapped multi-line title
-  const minSafeTitleY = Math.round(titleBlockH / 2) + (isVertical ? 58 : 48);
+          : stageTop + Math.round(titleBlockH / 2) + (isVertical ? 32 : 28);
+  // Guarantee generous separation between top safe margin, kicker, and wrapped multi-line title
+  const minSafeTitleY = Math.round(titleBlockH / 2) + (isVertical ? 70 : 66);
   const titleY = titlePlacement === 'lower-third-accent' ? rawTitleY : Math.max(rawTitleY, minSafeTitleY);
-  const kickerY = Math.max(22, Math.round(titleY - titleBlockH / 2 - (isVertical ? 18 : 16)));
+  const kickerFont = Math.max(Math.round(20 * refScale), isVertical ? 18 : 16);
+  const kickerY = Math.max(26, Math.round(titleY - titleBlockH / 2 - (isVertical ? 24 : 24)));
   // Keep titles present cleanly across the scene (never vanish abruptly mid-scene!)
   const titleEndMs = dur;
 
-  // Crisp editorial eyebrow (guaranteed above wrapped title lines with zero overlap)
+  // Crisp editorial eyebrow (guaranteed above wrapped title lines with zero overlap and high contrast over any sky/environment)
   layers.push(
     makeBaseLayer({
       id: uid(`s${sceneIdx}-eyebrow`, 4),
@@ -1276,9 +1846,11 @@ function buildSceneLayers(
       x: titleX,
       y: kickerY,
       width: titleBoxW,
-      height: 26,
+      height: Math.max(28, Math.round(kickerFont * 1.45)),
       zIndex: 35,
-      color: style.palette.accent,
+      color: ensureReadableAccentHex(style.palette.accent, lightBg),
+      backgroundColor: lightBg ? 'rgba(255, 255, 255, 0.88)' : 'rgba(2, 6, 23, 0.76)',
+      borderRadius: 6,
       endMs: titleEndMs,
       parallaxDepth: 0.08,
       tracks: [
@@ -1296,11 +1868,11 @@ function buildSceneLayers(
       textConfig: {
         content: kickerText,
         fontFamily: style.typography.monoFont,
-        fontSize: isVertical ? 18 : 16,
+        fontSize: kickerFont,
         fontWeight: 800,
         align: titleAlign,
-        letterSpacing: 2.2,
-        lineHeight: 1.1,
+        letterSpacing: 1.8,
+        lineHeight: 1.15,
         revealMode: 'typewriter',
         uppercase: true,
       },
@@ -1395,7 +1967,8 @@ function buildSceneLayers(
       const useGlobe =
         (plan.use3DVisual === 'globe-3d' || (threeVisual === 'globe-3d' && isGlobalRegion)) &&
         style.id !== 'paper-cutout-documentary';
-      const mapHasSidePanel = Boolean(plan.chartData?.length || plan.timelineEvents?.length || sceneIdx === totalScenes - 1);
+      // On 16:9 widescreen, always reserve the right column for telemetry/callout cards so they never overlap the map/globe
+      const mapHasSidePanel = isWide || Boolean(plan.chartData?.length || plan.timelineEvents?.length || sceneIdx === totalScenes - 1);
       const mapW = Math.round(W * (isWide ? (mapHasSidePanel ? 0.58 : 0.86) : 0.9));
       const mapH = Math.round(H * (isWide ? 0.58 : 0.36));
       const mapX = isWide ? (mapHasSidePanel ? Math.round(W * 0.34) : W / 2) : W / 2;
@@ -1702,7 +2275,7 @@ function buildSceneLayers(
 
       // Beat 1: Companion 3D PBR Object or Precision Gauge enters cleanly separated from cutaway (zero overlap!)
       const compX = isWide ? (focalRight ? W * 0.21 : W * 0.79) : W * 0.28;
-      const compY = isWide ? Math.round(H * 0.48) : Math.round(H * 0.67);
+      const compY = isWide ? Math.round(H * 0.45) : Math.round(H * 0.635);
       if (threeVisual && threeVisual !== 'globe-3d') {
         layers.push(
           applyMotionPresetToLayer(
@@ -1713,7 +2286,7 @@ function buildSceneLayers(
               x: compX,
               y: compY,
               width: isWide ? Math.round(W * 0.28) : Math.round(W * 0.42),
-              height: isWide ? Math.round(H * 0.4) : Math.round(H * 0.175),
+              height: isWide ? Math.round(H * 0.36) : Math.round(H * 0.16),
               zIndex: 18,
               startMs: b1,
               endMs: dur,
@@ -1740,7 +2313,7 @@ function buildSceneLayers(
               x: compX,
               y: compY,
               width: isWide ? Math.round(W * 0.24) : Math.round(W * 0.4),
-              height: isWide ? Math.round(H * 0.32) : Math.round(H * 0.165),
+              height: isWide ? Math.round(H * 0.30) : Math.round(H * 0.155),
               zIndex: 18,
               startMs: b1,
               endMs: dur,
@@ -1774,9 +2347,9 @@ function buildSceneLayers(
             name: 'Dimension Caliper',
             kind: 'caliper',
             x: isWide ? cutX : W * 0.72,
-            y: isWide ? Math.round(H * 0.745) : Math.round(H * 0.665),
+            y: isWide ? Math.round(H * 0.73) : Math.round(H * 0.64),
             width: isWide ? Math.round(cutW * 0.72) : Math.round(W * 0.42),
-            height: 50,
+            height: 48,
             zIndex: 22,
             startMs: b2,
             endMs: dur,
@@ -1798,7 +2371,7 @@ function buildSceneLayers(
         ),
       );
 
-      // Beat 3: Late-stage verification callout card so the final third of S2 never stalls!
+      // Beat 3: Late-stage verification callout card positioned cleanly between gauge/caliper and subtitle safe band
       if (b3 > b2 + 500) {
         layers.push(
           applyMotionPresetToLayer(
@@ -1807,9 +2380,9 @@ function buildSceneLayers(
               name: 'Cutaway Stage Readout',
               kind: 'shape',
               x: isWide ? compX : W * 0.5,
-              y: isWide ? Math.round(H * 0.745) : Math.round(H * 0.775),
+              y: isWide ? Math.round(H * 0.73) : Math.round(H * 0.768),
               width: isWide ? Math.round(W * 0.25) : Math.round(W * 0.84),
-              height: isWide ? 62 : 48,
+              height: isWide ? 54 : 44,
               zIndex: 23,
               startMs: b3,
               endMs: dur,
@@ -2007,8 +2580,8 @@ function buildSceneLayers(
         cards.forEach((card, idx) => {
           const cardStart = idx === 0 ? b1 : b2;
           const cardY = isWide
-            ? Math.round(H * 0.62) + idx * 96
-            : Math.round(H * 0.56) + idx * 112;
+            ? Math.round(H * 0.56) + idx * 88
+            : Math.round(H * 0.56) + idx * 108;
           layers.push(
             applyMotionPresetToLayer(
               makeBaseLayer({
@@ -2018,7 +2591,7 @@ function buildSceneLayers(
                 x: panelX,
                 y: cardY,
                 width: panelW,
-                height: isWide ? 82 : 90,
+                height: isWide ? 74 : 86,
                 zIndex: 20 + idx,
                 startMs: cardStart,
                 endMs: dur,
@@ -2147,14 +2720,17 @@ function buildSceneLayers(
         const cardW = isWide
           ? Math.round((maxContentW - gap * (count - 1)) / count)
           : Math.round(W * 0.84);
-        const cardH = isWide ? Math.round(H * 0.46) : Math.round(H * (count === 3 ? 0.165 : 0.22));
+        const cardH = isWide ? Math.round(H * 0.42) : Math.round(H * (count === 3 ? 0.165 : 0.22));
         const startX = isWide ? Math.round((W - (cardW * count + gap * (count - 1))) / 2 + cardW / 2) : W / 2;
-        const startY = isWide ? Math.round(H * 0.49) : Math.round(H * 0.31);
+        const startY = isWide ? Math.round(H * 0.46) : Math.round(H * 0.31);
+        const cmpTitleFont = Math.max(Math.round(28 * refScale), isWide ? 24 : 26);
+        const cmpDetailFont = Math.max(Math.round(24 * refScale), isWide ? 18 : 22);
 
         cards.forEach((card, idx) => {
           const cx = isWide ? startX + idx * (cardW + gap) : W / 2;
           const cy = isWide ? startY : startY + idx * (cardH + gap);
           const accent = card.color || (idx % 2 === 0 ? style.palette.accent : style.palette.accentSecondary);
+          const readableAccent = ensureReadableAccentHex(accent, lightBg);
           const startAt = idx === 0 ? 120 : idx === 1 ? b1 : b2;
 
           layers.push(
@@ -2189,18 +2765,18 @@ function buildSceneLayers(
               name: `Compare Title · ${card.title}`,
               kind: 'text',
               x: cx,
-              y: cy - Math.round(cardH * 0.2),
-              width: cardW - 32,
-              height: 44,
+              y: cy - Math.round(cardH * 0.22),
+              width: cardW - 44,
+              height: Math.max(46, Math.round(cardH * 0.28)),
               zIndex: 16,
               startMs: startAt + 120,
               endMs: dur,
-              color: accent,
+              color: readableAccent,
               parallaxDepth: 1.04,
               textConfig: {
-                content: card.title,
+                content: wordSafeClip(card.title, 34),
                 fontFamily: style.typography.displayFont,
-                fontSize: isWide ? 24 : 28,
+                fontSize: cmpTitleFont,
                 fontWeight: 800,
                 align: 'center',
                 letterSpacing: -0.2,
@@ -2216,27 +2792,62 @@ function buildSceneLayers(
               name: `Compare Detail · ${card.title}`,
               kind: 'text',
               x: cx,
-              y: cy + Math.round(cardH * 0.12),
-              width: cardW - 34,
-              height: Math.round(cardH * 0.44),
+              y: cy + Math.round(cardH * 0.14),
+              width: cardW - 44,
+              height: Math.round(cardH * 0.48),
               zIndex: 16,
               startMs: startAt + 220,
               endMs: dur,
               color: textPrimary,
               parallaxDepth: 1.04,
               textConfig: {
-                content: card.detail,
+                content: wordSafeClip(card.detail, 84),
                 fontFamily: style.typography.bodyFont,
-                fontSize: isWide ? 18 : 22,
+                fontSize: cmpDetailFont,
                 fontWeight: 600,
                 align: 'center',
                 letterSpacing: 0,
-                lineHeight: 1.32,
+                lineHeight: 1.3,
                 revealMode: 'word',
               },
             }),
           );
         });
+
+        // Beat 3 Synthesis Callout beneath comparison cards (positioned safely above subtitle zone!)
+        if (b3 > b1 + 700) {
+          const synthY = isWide ? Math.round(H * 0.735) : Math.round(H * 0.755);
+          layers.push(
+            applyMotionPresetToLayer(
+              makeBaseLayer({
+                id: uid(`s${sceneIdx}-cmp-synth`, 45),
+                name: 'Comparison Synthesis Callout',
+                kind: 'shape',
+                x: W / 2,
+                y: synthY,
+                width: Math.round(W * (isWide ? 0.56 : 0.84)),
+                height: isWide ? 54 : 48,
+                zIndex: 22,
+                startMs: b3,
+                endMs: dur,
+                color: textPrimary,
+                backgroundColor: cardBg,
+                borderColor: style.palette.accent,
+                borderWidth: 1.5,
+                borderRadius: 10,
+                shadow: createDefaultShadow(true),
+                parallaxDepth: 1.1,
+                shapeConfig: {
+                  shapeType: 'lower-third',
+                  label: wordSafeClip(beats[beats.length - 1]?.onScreenText || 'KEY COMPARISON TAKEAWAY', 28),
+                  sublabel: wordSafeClip(beats[beats.length - 1]?.subjectFocus || plan.metricLabel || plan.captionText, 48),
+                  accentColor: style.palette.accent,
+                },
+              }),
+              'slide',
+            ),
+          );
+        }
       }
       break;
     }
@@ -2798,10 +3409,10 @@ function buildSceneLayers(
     }
   }
 
-  // 6b. Stretch primary progressive visuals across the full beat cadence so centerpieces evolve through the finale
-  choreographPrimaryVisualAcrossBeats(layers, beats, dur);
+  // 6b. Stretch primary progressive visuals and focal beat choreography across the full beat cadence
+  choreographPrimaryVisualAcrossBeats(layers, beats, dur, W, H);
 
-  // 7. Beat 3 Dramatic Impact Stamp (placed via collision-free slot solver so it NEVER blocks Cutaways, Counters, Timelines, or Exhibits!)
+  // 7. Beat 3 Dramatic Impact Stamp (placed via rotation/anchor/time-aware collision-free slot solver!)
   let hasStampTopRight = false;
   if (plan.stampText) {
     const stampW = isWide ? 280 : 210;
@@ -2809,17 +3420,22 @@ function buildSceneLayers(
     const stampCandidates: Array<{ x: number; y: number }> = isWide
       ? [
           { x: Math.round(W * 0.82), y: Math.round(H * 0.135) },
-          { x: Math.round(W * 0.82), y: Math.round(H * 0.775) },
-          { x: Math.round(W * 0.18), y: Math.round(H * 0.775) },
-          { x: Math.round(W * 0.5), y: Math.round(H * 0.775) },
+          { x: Math.round(W * 0.82), y: Math.round(H * 0.755) },
+          { x: Math.round(W * 0.18), y: Math.round(H * 0.755) },
+          { x: Math.round(W * 0.5), y: Math.round(H * 0.755) },
         ]
       : [
-          { x: Math.round(W * 0.27), y: Math.round(H * 0.715) },
-          { x: Math.round(W * 0.74), y: Math.round(H * 0.745) },
+          { x: Math.round(W * 0.27), y: Math.round(H * 0.705) },
+          { x: Math.round(W * 0.74), y: Math.round(H * 0.735) },
           { x: Math.round(W * 0.74), y: Math.round(H * 0.215) },
           { x: Math.round(W * 0.74), y: Math.round(H * 0.088) },
         ];
-    const stampSlot = pickCollisionFreeSlot(layers, stampCandidates, stampW, stampH, b3, dur);
+    const stampSlot = pickCollisionFreeSlot(layers, stampCandidates, stampW, stampH, b3, dur, 0, {
+      rotation: -6,
+      viewportWidth: W,
+      viewportHeight: H,
+      safeMargin: 16,
+    });
     if (stampSlot) {
       hasStampTopRight = isWide && stampSlot.x > W * 0.65 && stampSlot.y < H * 0.25;
       layers.push(
@@ -2875,28 +3491,32 @@ function buildSceneLayers(
     isVertical,
   });
 
-  // 9. Clean Muted Footer Attribution Note on Final Scene (when present)
+  // 9. Clean Readable Footer Attribution Note on Final Scene (resolution-scaled & high-contrast scrim)
   if (storyboard.sourceAccuracyNote && sceneIdx === totalScenes - 1) {
+    const noteFont = Math.max(14, Math.round(20 * refScale));
+    const noteH = Math.max(28, Math.round(noteFont * 1.65));
     layers.push(
       makeBaseLayer({
         id: uid(`s${sceneIdx}-note`, 96),
         name: 'Illustrative Source Note',
         kind: 'text',
         x: W / 2,
-        y: H - 22,
+        y: H - Math.ceil(noteH / 2) - 8,
         width: maxContentW,
-        height: 24,
+        height: noteH,
         zIndex: 46,
-        color: textMuted,
+        color: lightBg ? '#0f172a' : '#f1f5f9',
+        backgroundColor: lightBg ? 'rgba(255, 255, 255, 0.90)' : 'rgba(2, 6, 23, 0.84)',
+        borderRadius: 6,
         endMs: dur,
         parallaxDepth: 0,
         textConfig: {
-          content: storyboard.sourceAccuracyNote.slice(0, 110),
+          content: wordSafeClip(storyboard.sourceAccuracyNote, 86),
           fontFamily: style.typography.monoFont,
-          fontSize: 11,
+          fontSize: noteFont,
           fontWeight: 600,
           align: 'center',
-          letterSpacing: 0.3,
+          letterSpacing: 0.25,
           lineHeight: 1.2,
           revealMode: 'none',
         },

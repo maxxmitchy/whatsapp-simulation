@@ -33,6 +33,7 @@ import {
   normalizeStoryboardPayload,
   reviseMotionProjectWithGemini,
 } from '../../../server/motionAiDirector';
+import { buildMotionFfmpegAudioArgs } from '../../../server/motionAudioGraph';
 import { resolveChromiumExecutablePath } from '../../../server/motionChromiumRenderer';
 
 test('provided storyboard beat durations are normalized to the next beat boundary', () => {
@@ -210,7 +211,7 @@ test('computeSafeMotionExportConfig keeps 120s 9:16 30fps well under 85% pixel b
 // 5. All 20 Curated PDF Stories: Schema, Duration, Grounding & Style Override
 // ============================================================================
 
-test('All 20 curated PDF stories compile natively to valid 120s MotionProjects with strict Careflux & QUIZARE grounding', () => {
+test('All 20 curated PDF stories compile natively to valid dual-aspect (9:16 + 16:9) MotionProjects with natural pacing & strict grounding', () => {
   assert.equal(MOTION_CURATED_STORIES.length, 20);
   const carefluxStories = MOTION_CURATED_STORIES.filter(s => s.category === 'careflux');
   const quizareStories = MOTION_CURATED_STORIES.filter(s => s.category === 'quizare');
@@ -220,31 +221,59 @@ test('All 20 curated PDF stories compile natively to valid 120s MotionProjects w
   assert.equal(generalStories.length, 12);
 
   for (const story of MOTION_CURATED_STORIES) {
-    const project = buildCuratedStoryProject(story.id);
-    const parsed = MotionProjectSchema.safeParse(project);
-    assert.ok(parsed.success, `Story ${story.number} (${story.title}) failed schema validation: ${!parsed.success ? parsed.error.message : ''}`);
+    // Structural pacing & anti-repetition checks on story blueprint
+    assert.ok(story.scenes.length >= 6 && story.scenes.length <= 10, `Story ${story.number} must have 6–10 scenes`);
+    for (let i = 0; i < story.scenes.length; i++) {
+      const sc = story.scenes[i];
+      assert.ok(sc.environmentPreset, `Story ${story.number} ${sc.id} must specify an environmentPreset`);
+      assert.ok(sc.beats && sc.beats.length >= 2, `Story ${story.number} ${sc.id} must define >= 2 timed beats`);
+      assert.ok(sc.durationMs >= 5500 && sc.durationMs <= 14500, `Story ${story.number} ${sc.id} duration (${sc.durationMs}ms) must be naturally paced`);
+      if (i > 0) {
+        assert.notEqual(
+          sc.archetype,
+          story.scenes[i - 1].archetype,
+          `Story ${story.number} has consecutive duplicate archetype ${sc.archetype} on ${story.scenes[i - 1].id} -> ${sc.id}`,
+        );
+      }
+    }
 
-    const totalMs = getProjectDurationMs(project);
-    assert.equal(totalMs, 120_000, `Story ${story.number} must equal 120,000ms (got ${totalMs}ms)`);
-    assert.ok(project.scenes.length >= 6 && project.scenes.length <= 10, `Story ${story.number} must have 6–10 scenes`);
-    assert.equal(project.width, 720);
-    assert.equal(project.height, 1280);
-    assert.equal(project.fps, 30);
+    for (const aspectRatio of ['9:16', '16:9'] as const) {
+      const project = buildCuratedStoryProject(story.id, undefined, undefined, aspectRatio);
+      const parsed = MotionProjectSchema.safeParse(project);
+      assert.ok(
+        parsed.success,
+        `Story ${story.number} (${aspectRatio}) failed schema validation: ${!parsed.success ? parsed.error.message : ''}`,
+      );
 
-    // Ensure no blob: URLs exist anywhere in compiled templates
-    const serialized = JSON.stringify(project);
-    assert.ok(!serialized.includes('blob:'), `Story ${story.number} must not contain blob: URLs`);
+      const totalMs = getProjectDurationMs(project);
+      assert.ok(
+        totalMs >= 55_000 && totalMs <= 105_000,
+        `Story ${story.number} (${aspectRatio}) should have natural narration-driven duration 55–105s (got ${totalMs}ms)`,
+      );
+      if (aspectRatio === '9:16') {
+        assert.ok(project.width >= 720 && project.height >= 1280 && project.height > project.width, `Story ${story.number} (9:16) expected portrait HD dimensions, got ${project.width}x${project.height}`);
+      } else {
+        assert.ok(project.width >= 1280 && project.height >= 720 && project.width > project.height, `Story ${story.number} (16:9) expected landscape HD dimensions, got ${project.width}x${project.height}`);
+      }
+      assert.equal(project.fps, 30);
+      assert.ok(project.aspectVariants?.['9:16'] && project.aspectVariants?.['16:9'], `Story ${story.number} must store both independent aspect variants`);
 
-    // Ensure frame evaluation succeeds cleanly at start, midpoint, and near end
-    for (const sampleMs of [0, 30_000, 60_000, 118_000]) {
-      const frame = evaluateMotionProjectAtTime(project, sampleMs);
-      assert.ok(frame.activeScene.scene.layers.length >= 2);
+      // Ensure no blob: URLs exist anywhere in compiled templates
+      const serialized = JSON.stringify(project);
+      assert.ok(!serialized.includes('blob:'), `Story ${story.number} (${aspectRatio}) must not contain blob: URLs`);
+
+      // Ensure frame evaluation succeeds cleanly at start, quarter, midpoint, and near end
+      for (const frac of [0, 0.25, 0.5, 0.95]) {
+        const frame = evaluateMotionProjectAtTime(project, Math.round(totalMs * frac));
+        assert.ok(frame.activeScene.scene.layers.length >= 2);
+      }
     }
 
     // Verify Restyle-with-AI brief helper preserves sourceStoryId & grounding note
-    const brief = buildCuratedStoryBrief(story.id, 'paper-cutout-documentary');
+    const brief = buildCuratedStoryBrief(story.id, 'paper-cutout-documentary', '16:9');
     assert.equal(brief.sourceStoryId, story.id);
     assert.equal(brief.primaryStyleId, 'paper-cutout-documentary');
+    assert.equal(brief.aspectRatio, '16:9');
     assert.ok(brief.prompt.includes(story.title));
   }
 
@@ -532,18 +561,26 @@ test('reviseMotionProjectWithGemini applies scoped scene edits without mutating 
 // 7. Visual Stagnation Detection, Dual-Format 9:16 vs 16:9, & New Native Primitives
 // ============================================================================
 
-test('analyzeMotionProjectVisualQa passes beat-directed stories and reliably catches artificially stagnant slides', () => {
-  // All 20 curated stories must pass cinematic visual QA with zero stagnation errors
+test('analyzeMotionProjectVisualQa passes all 40 beat-directed story variants (9:16 + 16:9) and reliably catches artificially stagnant slides', () => {
+  // All 20 curated stories in BOTH native 9:16 and 16:9 (40 productions) must pass visual QA with zero errors
   for (const story of MOTION_CURATED_STORIES) {
-    const project = buildCuratedStoryProject(story.id);
-    const report = analyzeMotionProjectVisualQa(project);
-    assert.equal(
-      report.passed,
-      true,
-      `Curated story ${story.number} failed visual QA: ${report.issues.map(i => i.message).join('; ')}`,
-    );
-    assert.ok(report.maxStaticGapMs <= 4500, `Story ${story.number} exceeded 4.5s static gap (${report.maxStaticGapMs}ms)`);
-    assert.ok(report.averageBeatsPerScene >= 2, `Story ${story.number} must have multi-beat progression`);
+    for (const aspectRatio of ['9:16', '16:9'] as const) {
+      const project = buildCuratedStoryProject(story.id, undefined, undefined, aspectRatio);
+      const report = analyzeMotionProjectVisualQa(project);
+      assert.equal(
+        report.passed,
+        true,
+        `Curated story ${story.number} (${aspectRatio}) failed visual QA: ${report.issues.map(i => i.message).join('; ')}`,
+      );
+      assert.ok(
+        report.maxStaticGapMs <= 4500,
+        `Story ${story.number} (${aspectRatio}) exceeded 4.5s static gap (${report.maxStaticGapMs}ms)`,
+      );
+      assert.ok(
+        report.averageBeatsPerScene >= 2,
+        `Story ${story.number} (${aspectRatio}) must have multi-beat progression`,
+      );
+    }
   }
 
   // Construct an artificially stagnant 12s static slide (even with ambient particles!) and confirm QA catches it
@@ -1519,5 +1556,142 @@ test('resolveChromiumExecutablePath auto-discovers installed Playwright Chromium
     if (prev !== undefined) process.env.CHROMIUM_EXECUTABLE_PATH = prev;
   }
 });
+
+test('reviseMotionProjectWithGemini rejects non-object JSON, whitelists unexpected LLM enums, and skips revision bump on no-op patches', async () => {
+  const baseProject = buildCuratedStoryProject('story-01-same-medicine-different-prices', undefined, undefined, '9:16');
+  const firstScene = baseProject.scenes[0];
+  const firstTextLayer = firstScene.layers.find(l => l.kind === 'text')!;
+  const origRevision = baseProject.revision ?? 0;
+  const origHistoryLen = baseProject.aiMeta?.revisionHistory?.length ?? 0;
+
+  type MockReviseClient = NonNullable<Parameters<typeof reviseMotionProjectWithGemini>[1]>['client'];
+
+  // 1. Array JSON must be rejected with INVALID_AI_JSON
+  const arrayClient = {
+    models: {
+      generateContent: async () => ({ text: '["unexpected-array"]' }),
+    },
+  } as unknown as MockReviseClient;
+  await assert.rejects(
+    () =>
+      reviseMotionProjectWithGemini(
+        {
+          project: baseProject,
+          scope: 'scene',
+          activeSceneId: firstScene.id,
+          instruction: 'Make title punchier',
+        },
+        { client: arrayClient, model: 'gemini-2.5-flash' },
+      ),
+    /INVALID_AI_JSON/,
+  );
+
+  // 2. Unexpected enum strings are safely ignored while valid text edits apply cleanly
+  const weirdEnumClient = {
+    models: {
+      generateContent: async () => ({
+        text: JSON.stringify({
+          summary: 'Updated headline and ignored unsupported enum strings',
+          scenePatches: [
+            {
+              sceneId: firstScene.id,
+              transition: 'quantum-hyper-wipe',
+              backgroundKind: 'hologram-void',
+              colorGrade: 'ultra-neon-99',
+              textureOverlay: 'wet-marble',
+              layerPatches: [
+                {
+                  layerId: firstTextLayer.id,
+                  textContent: 'Clear Pharmacy Price Comparison',
+                  revealMode: 'laser-beam',
+                  characterPose: 'backflip',
+                  characterExpression: 'telepathic',
+                },
+              ],
+            },
+          ],
+        }),
+      }),
+    },
+  } as unknown as MockReviseClient;
+  const revised = await reviseMotionProjectWithGemini(
+    {
+      project: baseProject,
+      scope: 'scene',
+      activeSceneId: firstScene.id,
+      instruction: 'Refine opening title',
+    },
+    { client: weirdEnumClient, model: 'gemini-2.5-flash' },
+  );
+  assert.equal(MotionProjectSchema.safeParse(revised.project).success, true);
+  assert.equal(revised.changedScenes, 1);
+  assert.equal(revised.project.revision, origRevision + 1);
+  const updatedLayer = revised.project.scenes[0].layers.find(l => l.id === firstTextLayer.id)!;
+  assert.equal(updatedLayer.textConfig?.content, 'Clear Pharmacy Price Comparison');
+  assert.equal(revised.project.scenes[0].transition, firstScene.transition, 'Invalid transition enum must be ignored');
+
+  // 3. No-op patch (unmatched sceneId) must NOT bump revision or pollute revisionHistory
+  const noopClient = {
+    models: {
+      generateContent: async () => ({
+        text: JSON.stringify({
+          summary: 'No matching scenes',
+          scenePatches: [{ sceneId: 'non-existent-scene-id', name: 'Ignored' }],
+        }),
+      }),
+    },
+  } as unknown as MockReviseClient;
+  const noopResult = await reviseMotionProjectWithGemini(
+    {
+      project: baseProject,
+      scope: 'scene',
+      activeSceneId: firstScene.id,
+      instruction: 'Do nothing',
+    },
+    { client: noopClient, model: 'gemini-2.5-flash' },
+  );
+  assert.equal(noopResult.changedScenes, 0);
+  assert.equal(noopResult.project.revision ?? 0, origRevision);
+  assert.equal(noopResult.project.aiMeta?.revisionHistory?.length ?? 0, origHistoryLen);
+});
+
+test('buildMotionFfmpegAudioArgs appends alimiter=limit=0.95 after amix to prevent multi-track clipping', () => {
+  const built = buildMotionFfmpegAudioArgs({
+    totalDurationSec: 8,
+    audioTrackInputs: [
+      {
+        filePath: '/tmp/vo.wav',
+        track: {
+          id: 't1',
+          name: 'VO',
+          role: 'voiceover',
+          startMs: 0,
+          durationMs: 5000,
+          volume: 1.0,
+          muted: false,
+        },
+      },
+      {
+        filePath: '/tmp/music.wav',
+        track: {
+          id: 't2',
+          name: 'Bed',
+          role: 'music',
+          startMs: 0,
+          durationMs: 8000,
+          volume: 0.7,
+          muted: false,
+        },
+      },
+    ],
+    videoAudioInputs: [],
+  });
+
+  const fcIdx = built.filterAndMapArgs.indexOf('-filter_complex');
+  assert.ok(fcIdx >= 0, 'Expected -filter_complex for multi-track audio');
+  const filterGraph = built.filterAndMapArgs[fcIdx + 1];
+  assert.match(filterGraph, /amix=inputs=3:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0\.95:attack=5:release=50\[aout\]/);
+});
+
 
 
