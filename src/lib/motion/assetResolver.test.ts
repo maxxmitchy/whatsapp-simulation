@@ -54,7 +54,7 @@ test('registry diagnostics identify duplicate IDs and incomplete metadata', () =
 });
 
 test('canonical assets carry semantic versions and an explicit lifecycle status', () => {
-  assert.ok(MOTION_ASSET_REGISTRY.every(asset => /^\\d+\\.\\d+\\.\\d+$/.test(asset.version)));
+  assert.ok(MOTION_ASSET_REGISTRY.every(asset => /^\d+\.\d+\.\d+$/.test(asset.version)));
   assert.ok(MOTION_ASSET_REGISTRY.every(asset => ['available', 'experimental', 'deprecated'].includes(asset.status)));
   assert.ok(MOTION_ASSET_REGISTRY.every(asset => asset.status === 'available'));
 });
