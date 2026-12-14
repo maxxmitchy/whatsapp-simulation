@@ -117,7 +117,9 @@ test('explicit test-only in-memory adapter enforces per-user rolling limits with
   const envKeys = ['NODE_ENV', 'RATE_LIMIT_IN_MEMORY_TEST_ADAPTER'] as const;
   const previousEnv = Object.fromEntries(envKeys.map(key => [key, process.env[key]]));
   const originalFetch = globalThis.fetch;
-  process.env.NODE_ENV = 'test';
+  // The Vite-backed API server forces NODE_ENV=development even in E2E.
+  // The explicit opt-in must still select the in-memory adapter there.
+  process.env.NODE_ENV = 'development';
   process.env.RATE_LIMIT_IN_MEMORY_TEST_ADAPTER = 'true';
   globalThis.fetch = (async () => {
     throw new Error('The in-memory test adapter must not make network requests.');
