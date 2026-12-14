@@ -32,6 +32,12 @@ export default defineConfig({
       env: {
         NODE_ENV: 'test',
         FIRESTORE_EMULATOR_TRANSACTION_FALLBACK: 'true',
+        // The API server is spawned as a separate Playwright webServer process.
+        // Pass the emulator endpoints explicitly so its rate-limit adapter never
+        // falls through to production Firestore transaction semantics in CI.
+        FIRESTORE_EMULATOR_HOST: process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8085',
+        FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID || 'demo-conversation-studio',
+        FIREBASE_AUTH_EMULATOR_HOST: process.env.FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9099',
       },
       reuseExistingServer: !process.env.CI,
       timeout: 30_000,
