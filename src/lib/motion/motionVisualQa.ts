@@ -354,9 +354,25 @@ export function analyzeMotionProjectVisualQa(
     // 3. Focal overlap / collision check. Sample scene boundaries and every 10% so
     // short-lived intersections between the old three checkpoints are not invisible.
     const reportedPairs = new Set<string>();
-    const sampleFractions = Array.from({ length: 11 }, (_, index) => index / 10);
-    for (const frac of sampleFractions) {
-      const evalFrame = evaluateSceneAtTime(baseScene, sceneIndex, Math.round(dur * frac));
+    // A 10% scene sampling interval misses short collisions in fast transitions.
+    // Sample at 100ms intervals and at authored geometry/visibility keyframes so
+    // collision checks align with the moments where the layout actually changes.
+    const collisionSampleTimes = new Set<number>([0, dur]);
+    for (let sampleMs = 100; sampleMs < dur; sampleMs += 100) {
+      collisionSampleTimes.add(sampleMs);
+    }
+    for (const layer of scene.layers) {
+      for (const track of layer.tracks) {
+        if (!['x', 'y', 'width', 'height', 'scaleX', 'scaleY', 'rotation', 'opacity', 'visible'].includes(track.property)) continue;
+        for (const keyframe of track.keyframes) {
+          if (keyframe.timeMs >= 0 && keyframe.timeMs <= dur) {
+            collisionSampleTimes.add(keyframe.timeMs);
+          }
+        }
+      }
+    }
+    for (const sampleTimeMs of Array.from(collisionSampleTimes).sort((a, b) => a - b)) {
+      const evalFrame = evaluateSceneAtTime(baseScene, sceneIndex, sampleTimeMs);
       const collidable = evalFrame.layers.filter(ev => {
         if (!ev.visible || ev.opacity < 0.25) return false;
         if (COLLISION_EXEMPT_KINDS.has(ev.layer.kind)) return false;
@@ -386,7 +402,7 @@ export function analyzeMotionProjectVisualQa(
               code: 'FOCAL_COLLISION',
               sceneId: scene.id,
               sceneIndex,
-              message: `Layers "${a.layer.name}" and "${b.layer.name}" overlap by ${Math.round(ratio * 100)}% in "${scene.name}" (sampled at ${Math.round(frac * 100)}%).`,
+              message: `Layers "${a.layer.name}" and "${b.layer.name}" overlap by ${Math.round(ratio * 100)}% in "${scene.name}" (sampled at ${sampleTimeMs}ms).`,
             });
           }
         }
