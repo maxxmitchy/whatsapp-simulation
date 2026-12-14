@@ -815,13 +815,19 @@ function dedupeSubtitleChunks(rawList: string[]): string[] {
     const norm = normalizeSubtitleCompare(candidate);
     if (!norm) continue;
 
-    // Skip if identical to, or fully contained inside, any previously emitted chunk in this scene
-    const isDuplicateOrContained = seenNorms.some(prev => {
-      if (prev === norm) return true;
-      if (norm.length >= 6 && prev.includes(norm)) return true;
-      return false;
-    });
-    if (isDuplicateOrContained) continue;
+    // Skip duplicates and containment in either direction. When a later chunk
+    // contains an earlier one, keep the more complete wording rather than emitting
+    // both versions of the same subtitle content.
+    const containedIndex = seenNorms.findIndex(
+      prev => prev === norm || (norm.length >= 6 && prev.includes(norm)) || (prev.length >= 6 && norm.includes(prev)),
+    );
+    if (containedIndex >= 0) {
+      if (norm.length > seenNorms[containedIndex].length) {
+        result[containedIndex] = candidate;
+        seenNorms[containedIndex] = norm;
+      }
+      continue;
+    }
 
     // Skip if >= 70% of candidate words are an exact subsequence of the immediately preceding chunk
     if (seenNorms.length > 0) {
