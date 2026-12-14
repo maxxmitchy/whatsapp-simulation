@@ -90,7 +90,10 @@ function isRateLimitEmulatorTest(): boolean {
 const inMemoryTestRateLimits = new Map<string, number[]>();
 
 function isInMemoryRateLimitTestAdapter(): boolean {
-  return process.env.NODE_ENV === 'test' &&
+  // The opt-in flag is set only on Playwright's isolated API server. That
+  // server deliberately runs in development mode, so gate on non-production
+  // rather than NODE_ENV=test. Never permit this adapter in production.
+  return process.env.NODE_ENV !== 'production' &&
     process.env.RATE_LIMIT_IN_MEMORY_TEST_ADAPTER === 'true';
 }
 
