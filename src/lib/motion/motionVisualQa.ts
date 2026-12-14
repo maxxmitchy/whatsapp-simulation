@@ -421,15 +421,34 @@ export function analyzeMotionProjectVisualQa(
             message: `Text layer "${layer.name}" in "${scene.name}" has ${contentLen} characters; split across shorter beat chunks.`,
           });
         }
-        const topEdge = layer.y - layer.height / 2;
-        const bottomEdge = layer.y + layer.height / 2;
-        if (topEdge < 4 || bottomEdge > project.height - 2) {
+        // Use the same evaluated, anchor-aware and rotation-aware bounds as
+        // collision QA; raw x/y ± width/2 is incorrect for non-centre anchors.
+        const textSampleTimes = new Set<number>([0, dur]);
+        for (const track of layer.tracks) {
+          if (!['x', 'y', 'width', 'height', 'scaleX', 'scaleY', 'rotation', 'opacity', 'visible'].includes(track.property)) continue;
+          for (const keyframe of track.keyframes) {
+            if (keyframe.timeMs >= 0 && keyframe.timeMs <= dur) textSampleTimes.add(keyframe.timeMs);
+          }
+        }
+        let violatesSafeArea = false;
+        for (const sampleTimeMs of textSampleTimes) {
+          const evaluated = evaluateSceneAtTime(baseScene, sceneIndex, sampleTimeMs).layers.find(item => item.layer.id === layer.id);
+          if (!evaluated?.visible || evaluated.opacity < 0.08) continue;
+          const bounds = rotatedBounds(layer, evaluated);
+          const topEdge = bounds.y - bounds.h / 2;
+          const bottomEdge = bounds.y + bounds.h / 2;
+          if (topEdge < 4 || bottomEdge > project.height - 2) {
+            violatesSafeArea = true;
+            break;
+          }
+        }
+        if (violatesSafeArea) {
           issues.push({
             severity: 'warning',
             code: 'SAFE_AREA_VIOLATION',
             sceneId: scene.id,
             sceneIndex,
-            message: `Text layer "${layer.name}" in "${scene.name}" sits too close to the viewport edge.`,
+            message: `Text layer "${layer.name}" in "${scene.name}" moves too close to the viewport edge.`,
           });
         }
       }
@@ -437,15 +456,19 @@ export function analyzeMotionProjectVisualQa(
 
     // 5. Widescreen horizontal utilization check (16:9 shouldn't look like a centered 9:16 strip)
     if (isWide) {
-      const focalLayers = scene.layers.filter(
-        l =>
-          !DECORATIVE_KINDS.has(l.kind) &&
-          l.kind !== 'environment' &&
-          !isSubtitleOrChromeLayer(l, project.height),
+      const wideFrame = evaluateSceneAtTime(baseScene, sceneIndex, Math.round(dur / 2));
+      const focalLayers = wideFrame.layers.filter(
+        ev =>
+          ev.visible &&
+          ev.opacity >= 0.08 &&
+          !DECORATIVE_KINDS.has(ev.layer.kind) &&
+          ev.layer.kind !== 'environment' &&
+          !isSubtitleOrChromeLayer(ev.layer, project.height),
       );
       if (focalLayers.length >= 2) {
-        const minLeft = Math.min(...focalLayers.map(l => l.x - l.width / 2));
-        const maxRight = Math.max(...focalLayers.map(l => l.x + l.width / 2));
+        const focalBounds = focalLayers.map(ev => rotatedBounds(ev.layer, ev));
+        const minLeft = Math.min(...focalBounds.map(bounds => bounds.x - bounds.w / 2));
+        const maxRight = Math.max(...focalBounds.map(bounds => bounds.x + bounds.w / 2));
         const horizontalSpanRatio = (maxRight - minLeft) / project.width;
         if (horizontalSpanRatio < 0.45) {
           issues.push({
