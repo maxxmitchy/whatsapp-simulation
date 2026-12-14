@@ -9,6 +9,7 @@ import {
 } from './assetRegistry';
 import { ILLUSTRATION_CATALOG } from './motionCutoutLibrary';
 import type { MotionThreePrimitive } from './motionTypes';
+import { MotionIllustrationPresetEnum, MotionThreePrimitiveEnum } from './motionAiTypes';
 
 test('motion asset registry mirrors every existing procedural illustration without changing IDs', () => {
   assert.deepEqual(
@@ -43,4 +44,14 @@ test('AI selectability is explicit for current 3D schema support', () => {
     'architectural-monument', 'data-towers', 'industrial-turbine', 'medical-molecule',
     'orbital-satellite', 'product-phone', 'silicon-wafer',
   ].sort());
+});
+
+test('AI schema allowlists exactly match registry AI-selectability declarations', () => {
+  const aiIllustrations = [...MotionIllustrationPresetEnum.options].sort();
+  const registeredIllustrations = MOTION_2D_ASSET_REGISTRY.filter(asset => asset.aiSelectable).map(asset => asset.id).sort();
+  assert.deepEqual(registeredIllustrations, aiIllustrations);
+
+  const aiThreePrimitives = [...MotionThreePrimitiveEnum.options].sort();
+  const registeredThreePrimitives = MOTION_3D_ASSET_REGISTRY.filter(asset => asset.aiSelectable).map(asset => asset.id).sort();
+  assert.deepEqual(registeredThreePrimitives, aiThreePrimitives);
 });
