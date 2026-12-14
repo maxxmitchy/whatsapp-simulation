@@ -1,84 +1,1098 @@
-# Motion Studio Visual Asset Expansion
+# Motion Studio — Visual Asset Expansion & Production Brilliance Master Plan
 
-## Direction
+> **Purpose of this document:** This is the durable source of truth for the Motion Studio visual-asset expansion. It is deliberately self-contained so work can resume in a new ChatGPT conversation without relying on chat history. Update the execution log and current checkpoint whenever a phase is completed or the plan changes.
 
-**Architecture:** hybrid. Use procedural Canvas/SVG/2.5D assets for broad coverage and fast deterministic rendering; retain native Three.js primitives for reusable 3D scenes; add imported GLB/GLTF or generated raster/vector assets only where procedural construction is not a good fit.
+**Project:** `maxxmitchy/whatsapp-simulation`  
+**Working branch:** `main` (the project owner has directed that implementation work be made on `main`)  
+**Architecture decision:** **Hybrid** — procedural 2D/2.5D + native Three.js + curated/imported 3D and generated media where justified.  
+**Initial priority:** **Balanced genre coverage** — do not optimize the system around documentary/geography alone, and do not overcorrect by making every video cartoon-like.  
+**Quality ambition:** **Absolute production brilliance** — the system should consistently produce visually distinctive, coherent, polished, export-safe videos across genres, not merely pass type checks or contain a large asset count.
 
-**Initial priority:** balanced genre coverage. The first release should improve characters and people, animals, vehicles, architecture, nature, science, everyday objects, products, historical/editorial props, and abstract visual metaphors without allowing geography/documentary assets to dominate unrelated stories.
+---
 
-## Guardrails
+## 1. The problem we are solving
 
-- Preserve all existing story catalog entries, story text, narration, timing, and Gemini-authored creative content.
-- Keep existing asset IDs and rendering behavior backward compatible.
-- The registry describes assets that are actually renderable today. Planned taxonomy categories must not be mistaken for implemented assets.
-- AI may request only validated registry IDs. Unknown IDs must resolve through an explicit safe fallback, never silently masquerade as a different asset.
-- Do not add remote asset URLs as implicit dependencies. Imported assets need provenance, licensing, format, size, loading, and fallback policies.
-- Keep renderer-specific implementations behind stable asset metadata and resolver APIs.
-- Prefer deterministic, testable selection. Diversity should reduce repetitive output without randomizing away story relevance.
+Motion Studio has a capable production foundation, but its visual vocabulary and selection behavior do not yet match the breadth of video genres it is expected to produce. The observed symptom is that a batch of 29 generated videos looks too similar. The diagnosis from the repository audit is that the system has a limited and uneven asset vocabulary, a documentary/geography-heavy procedural illustration collection, keyword-driven compiler inference and fallback behavior that can repeatedly select similar visual motifs, and gaps between declared capabilities and what the AI schema can actually request.
 
-## Implementation stages and gates
+This is an architectural and production-quality problem, not simply a request to add more pictures.
 
-### Stage 0 — Baseline and compatibility audit
-- Record the current main commit and current CI state.
-- Inventory procedural illustrations, character configuration, environments, native 3D primitives, scene archetypes, and animation/effect capabilities.
-- Trace each asset from Gemini schema through validation, compilation, and both browser/server rendering.
-- Identify schema/render support mismatches before adding new AI-selectable assets.
+The goal is to make the visual system capable of expressing the subject and emotional intent of each story. A video about a person, a wildlife story, a product launch, a medical explanation, a historical event, a scientific mechanism, a business concept, a mystery, or a travel story should not all inherit the same visual grammar.
 
-**Gate:** inventory is evidence-based; no story or production output changes.
+### The outcome we want
 
-### Stage 1 — Asset registry and taxonomy (current)
-- Add one typed registry for existing 2D and 3D renderable assets.
-- Attach domain, category, renderer strategy, tags, genre suitability, and AI-selectability metadata.
-- Separate current inventory from planned categories.
-- Add registry integrity tests for unique IDs, catalog parity, and explicit 3D AI support.
+Given a story and its creative brief, Motion Studio should be able to:
 
-**Gate:** tests pass; existing IDs remain unchanged; no rendering behavior changes.
+1. Understand the subject, genre, tone, emotional arc, audience, and visual opportunities.
+2. Select an appropriate visual language and style.
+3. Build a scene-by-scene visual plan with intentional subjects, assets, environments, compositions, camera language, motion, lighting, and transitions.
+4. Resolve every requested asset to a real, supported implementation.
+5. Render consistently in browser preview and production/server export.
+6. Produce visual variety across scenes and across different videos without arbitrary randomness or loss of narrative coherence.
+7. Detect weak, repetitive, empty, broken, or visually unbalanced output before a video is considered production-ready.
+8. Preserve the story, dialogue, narration, timing, and creative content that the user or Gemini authored.
 
-### Stage 2 — Expand balanced 2D coverage
-- Add representative reusable families: people/characters, animals, vehicles, buildings, nature, food/everyday objects, science, and product objects.
-- Favor configurable variants (pose, expression, palette, materials, scale) over one-off hard-coded illustrations.
-- Add preview fixtures and visual regression samples.
+### What success is not
 
-**Gate:** each new asset has metadata, renderer coverage, safe fallback, and a representative test/preview.
+- A large registry containing IDs that have no renderer.
+- Randomly changing assets to create superficial variety.
+- Replacing all existing visual styles with one new style.
+- Making every video depend on expensive external model downloads or network calls.
+- Treating a successful build as proof that the exported videos look excellent.
+- Rewriting story catalog content to make visuals easier to implement.
+- Declaring success based on a handful of attractive screenshots while other genres fail.
 
-### Stage 3 — Expand 3D and environment coverage
-- Audit actual Three.js geometry/material support and model-loading lifecycle.
-- Add new native primitives where they can be rendered cleanly and efficiently.
-- Add GLB/GLTF loading only with explicit asset manifests, loading/error states, disposal, caching, and offline/export-safe fallbacks.
-- Broaden environment presets and lighting/material combinations without forcing every genre into a documentary look.
+---
 
-**Gate:** browser and server render parity, bounded memory/resource disposal, and export tests.
+## 2. Non-negotiable principles and guardrails
 
-### Stage 4 — AI-directed asset selection
-- Extend Gemini scene planning with structured asset IDs, variants, roles, animation intent, composition, and camera intent.
-- Validate all generated IDs against the registry before compilation.
-- Keep keyword inference as a fallback, not the primary art director.
-- Fix mismatches between style IDs, schema enums, and renderer capability declarations.
+### 2.1 Preserve existing creative content
 
-**Gate:** schema tests, invalid-ID tests, genre fixtures, and backward compatibility for stored projects.
+Unless the project owner explicitly authorizes it, do not rewrite, regenerate, normalize, truncate, reorder, or otherwise alter:
 
-### Stage 5 — Animation, effects, and composition
-- Add reusable action presets (walk, run, point, rotate, assemble, reveal) and environment effects (rain, smoke, fire, water, dust, sparks) where supported.
-- Add composition recipes for establishing shots, character-led scenes, product showcases, comparisons, cutaways, and finales.
+- Existing story catalog entries and story text.
+- Gemini-authored scripts, dialogue, narration, scene descriptions, and creative direction.
+- Existing story timing, scene durations, and audio/subtitle synchronization.
+- Existing project data, saved projects, and user-created assets.
+- Existing style definitions and visual identities merely to make the new architecture easier.
 
-**Gate:** deterministic timing, reduced visual repetition, and no regression in subtitle/audio synchronization.
+Visual infrastructure may be improved around existing content. Any necessary data migration must be backward-compatible, reversible where practical, and separately tested.
 
-### Stage 6 — Diversity QA and release
-- Measure repeated asset/environment frequency, composition repetition, and genre coverage across generated scenes.
-- Test documentary, cartoon, educational, scientific, cinematic, product/commercial, and abstract explainers.
-- Inspect actual rendered frames and exports, not just schema output.
-- Run the complete CI suite and verify deployment separately.
+### 2.2 Backward compatibility
 
-**Gate:** representative videos visibly differ in visual vocabulary while retaining story coherence; CI and deployment status are reported independently.
+- Preserve existing asset IDs and meanings.
+- Treat persisted projects as contracts: old projects must still load and render.
+- New schema fields should be optional or versioned with explicit migration/default behavior.
+- Never silently reinterpret an old asset ID as a different visual.
+- Unknown or unsupported AI asset requests must produce a documented safe fallback and a diagnostic.
+- Do not remove existing render paths until equivalent coverage and regression tests exist.
 
-## Balanced first-release targets
+### 2.3 Honest capability declarations
 
-These are targets, not claims about the current repository:
+An asset is not available merely because it appears in a TypeScript union, Zod enum, prompt, or registry. It is available only when the full path exists:
 
-- 50+ reusable 2D assets across the balanced taxonomy.
-- 20+ useful 3D assets/primitives or imported models.
-- 10+ character/people variations.
-- 15+ environment presets.
-- 20+ animation/effect presets.
+**AI/schema (where applicable) → validation → resolver → renderer implementation → browser preview → server/export renderer → tests.**
 
-Delivery is incremental. A smaller, fully rendered and tested asset set is preferable to a large catalog of IDs that do not render.
+The registry must distinguish:
+- Implemented and renderable.
+- Implemented but not AI-selectable.
+- Experimental.
+- Planned / not implemented.
+- Deprecated but retained for old-project compatibility.
+
+Never market or expose a planned asset as available.
+
+### 2.4 Deterministic quality
+
+- Prefer seeded, reproducible variation.
+- Randomness must be bounded, seeded, and story-aware.
+- Visual diversity must not override semantic relevance.
+- The same project should render consistently across repeated runs, within documented rendering tolerances.
+- Avoid arbitrary external URLs and runtime dependencies.
+
+### 2.5 Hybrid architecture
+
+Use the right technique for the visual:
+
+- **Procedural Canvas/SVG/2D:** reusable illustrations, icons, diagrams, character variants, stylized objects, labels, effects, and quick-to-render visual metaphors.
+- **2.5D composition:** layered depth, parallax, cutouts, foreground/midground/background, lighting overlays, and camera movement.
+- **Native Three.js:** reusable geometry, materials, lighting, camera movement, scientific objects, products, architecture, machinery, and abstract 3D compositions.
+- **Curated/imported GLB/GLTF:** detailed objects or characters that would be wasteful or visually weak to recreate procedurally.
+- **Generated raster/vector media:** hero imagery or unique visual material where an asset library or procedural renderer cannot meet the brief. Generated media must still have provenance, safe storage, licensing review, fallback, and export handling.
+
+Do not force all content through one renderer.
+
+---
+
+## 3. Repository baseline and known starting point
+
+The following reflects the repository inspection performed during the initial audit. Reconfirm counts and implementation details before changing the relevant systems; these counts are a baseline snapshot, not permanent truths.
+
+### Existing systems found
+
+- Procedural cutout/illustration library: **22 illustration presets** in `motionCutoutLibrary.ts`, with a strong documentary, geography, scrapbook, science, and civic bias.
+- Declared native 3D primitive type: **14 primitives** in `motionTypes.ts`.
+- Gemini scene-plan schema exposed only **7 of those 3D primitive values** at the time of inspection.
+- Environment preset type: **12 environments**.
+- Scene archetypes: hero hook, character explainer, cutaway/cross-section, comparison split, process flow, data telemetry, map corridor, cinematic finale.
+- Creative blocks: lower-third, ticker, chapter title, presentation bullets, product promo card, KPI dashboard, 3D data sculpture, progress milestone.
+- Existing character configuration supports styles, poses, expressions, colors, and selected props.
+- Existing animation vocabulary includes camera moves, transitions, particles, keyframe properties, and secondary motion.
+- Existing Three.js renderer has dedicated geometry for a subset of primitives and a generic geometric fallback for others.
+- Existing Canvas and server-rendering infrastructure should be reused rather than duplicated.
+- The production compiler includes keyword-based environment, illustration, 3D visual, secondary-depth, and visual-layer inference.
+- The AI director can generate/sanitize procedural SVG for some scene archetypes, but this is not a complete asset ecosystem.
+- Style/catalog identifiers have previously been found that did not match the style library and therefore fell through to a generic style fallback. This class of mismatch must be audited and eliminated safely.
+
+### Key source files to re-audit during implementation
+
+- `src/lib/motion/motionTypes.ts`
+- `src/lib/motion/motionCutoutLibrary.ts`
+- `src/lib/motion/motionNativePrimitives.ts`
+- `src/lib/motion/motionThreeRenderer.ts`
+- `src/lib/motion/motionCanvasEngine.ts`
+- `src/lib/motion/motionAssets.ts`
+- `src/lib/motion/motionAiTypes.ts`
+- `src/lib/motion/motionStyles.ts`
+- `src/lib/motion/motionStoryCatalog.ts`
+- `src/lib/motion/motionProductionCompiler.ts`
+- `src/lib/motion/motionVisualQa.ts`
+- `server/motionAiDirector.ts`
+- `server/motionServerRenderer.ts`
+- `server/motionChromiumRenderer.ts`
+- `server/motionFidelity.test.ts`
+- `server/motionServerRenderer.test.ts`
+
+The repository may evolve. Before each phase, inspect the current versions and actual call paths rather than relying on this list as a substitute for code review.
+
+---
+
+## 4. Target architecture
+
+The asset system should have one canonical description of each asset and explicit adapters into the renderers.
+
+### 4.1 Conceptual pipeline
+
+```text
+Story + creative brief
+        |
+        v
+Genre / tone / audience / story-beat analysis
+        |
+        v
+Visual direction (style, palette, visual grammar)
+        |
+        v
+Scene storyboard and visual-beat plan
+        |
+        v
+Asset intent (subject, role, category, variant, action)
+        |
+        v
+Schema validation + registry resolution
+        |
+        +----------------+------------------+
+        |                |                  |
+        v                v                  v
+Procedural 2D/2.5D   Native Three.js   Curated/imported media
+        |                |                  |
+        +----------------+------------------+
+                         |
+                         v
+                Composition + camera + motion
+                         |
+                         v
+             Browser preview / server renderer
+                         |
+                         v
+              Export + visual QA + diagnostics
+                         |
+                         v
+              Approved production video
+```
+
+### 4.2 Registry and resolver responsibilities
+
+The registry is the source of truth for:
+- Stable ID and human-readable name.
+- Domain (2D, 2.5D, 3D, media, environment, effect, character).
+- Semantic category and subcategory.
+- Tags, synonyms, and supported subjects.
+- Genre and tone suitability.
+- Rendering strategy and renderer capabilities.
+- Supported variants, parameters, poses, and actions.
+- AI-selectability and schema exposure.
+- Asset version, status, provenance, license, attribution, and source.
+- Performance cost, memory/texture budget, and fallback.
+- Accessibility/semantic description where appropriate.
+
+The resolver must:
+- Resolve stable IDs and supported aliases.
+- Validate requested variants and parameters.
+- Check renderer capability and export compatibility.
+- Select explicit fallbacks with reason codes.
+- Return structured diagnostics rather than silently substituting.
+- Support old project versions.
+- Never execute arbitrary markup or fetch arbitrary URLs supplied by model output.
+
+### 4.3 Suggested modular structure
+
+Adapt to existing conventions; do not move stable production files wholesale just to match this illustration.
+
+```text
+src/lib/motion/assets/
+  registry/
+    assetRegistry.ts
+    assetTypes.ts
+    assetResolver.ts
+    assetValidation.ts
+    assetDiagnostics.ts
+    assetVersioning.ts
+  2d/
+    characters/
+    people/
+    animals/
+    vehicles/
+    architecture/
+    nature/
+    science/
+    everyday/
+    products/
+    historical/
+    editorial/
+    abstract/
+  3d/
+    characters/
+    vehicles/
+    architecture/
+    machinery/
+    science/
+    nature/
+    products/
+    environments/
+  environments/
+  animation/
+  effects/
+  materials/
+  composition/
+  manifests/
+  previews/
+  tests/
+```
+
+The first registry implementation already exists at `src/lib/motion/assetRegistry.ts`. Treat it as a starting point and evolve it deliberately; avoid creating competing registries.
+
+---
+
+## 5. Complete asset and visual capability scope
+
+The categories below define the breadth we must cover. They are a target taxonomy, not a claim that all these assets already exist.
+
+### 5.1 People and characters
+
+- Adult, child, older adult, presenter, professional, worker, customer, student, scientist, doctor, nurse, engineer, farmer, driver, pilot, journalist, public official, historical figure archetypes.
+- Human silhouettes, editorial cutouts, flat vector, storybook, stylized 2D, anime-inspired, semi-realistic illustrated, and 3D-ready forms.
+- Distinct body types, clothing, uniforms, hairstyles, accessories, skin-tone palettes, and cultural/contextual variants handled respectfully and without stereotypes.
+- Poses: idle, walk, run, sit, stand, point, hold, carry, inspect, explain, operate, react, celebrate, worry, collaborate, hand over, and interact.
+- Expressions: neutral, curious, happy, concerned, surprised, focused, confused, confident, sad, relieved, determined.
+- Character continuity: recurring characters must retain visual identity across scenes and across the same story.
+- Props and hand/object interactions where the renderer can support them.
+- Group scenes, crowds, teams, families, classrooms, workplaces, and one-to-one interactions.
+
+### 5.2 Animals and living systems
+
+- Mammals, birds, reptiles, amphibians, fish, insects, marine life, microorganisms, and selected extinct species.
+- Domestic, wild, farm, urban, and habitat-specific variants.
+- Poses/actions such as walking, running, flying, swimming, feeding, hunting, resting, migration, and life-cycle transitions.
+- Anatomy and biological diagrams where appropriate.
+- Habitat, ecosystem, food-chain, and environmental interactions.
+
+### 5.3 Vehicles and transport
+
+- Cars, buses, trucks, motorcycles, bicycles, trains, aircraft, helicopters, ships, boats, submarines, spacecraft, emergency vehicles, construction vehicles, and logistics fleets.
+- Front/side/top/three-quarter views, moving and stationary variants, doors/panels/cutaways where supported.
+- Roads, rail, ports, airports, traffic, routes, cargo, and passenger contexts.
+
+### 5.4 Architecture, places, and infrastructure
+
+- Homes, apartments, offices, schools, hospitals, laboratories, factories, warehouses, shops, restaurants, farms, stadiums, airports, stations, ports, bridges, roads, tunnels, power plants, data centers, civic buildings, monuments, and city skylines.
+- Interior and exterior environments.
+- Urban, suburban, rural, industrial, historical, futuristic, and natural settlement types.
+- Day/night, weather, season, and lighting variants.
+
+### 5.5 Nature, landscapes, and weather
+
+- Mountains, hills, valleys, plains, forests, deserts, rivers, lakes, oceans, beaches, islands, caves, volcanoes, glaciers, wetlands, coral reefs, and skies.
+- Trees, flowers, crops, grasses, fungi, and vegetation groups.
+- Sun, moon, clouds, rain, snow, fog, storms, lightning, wind, fire, smoke, and seasonal effects.
+- Layered landscapes suitable for parallax and camera travel.
+
+### 5.6 Science, medicine, and technology
+
+- Human anatomy, organs, cells, DNA, proteins, molecules, atoms, microbes, plants, ecosystems, and biological processes.
+- Medical equipment, diagnostic tools, medication forms, clinical environments, and treatment mechanisms.
+- Electronics, circuit boards, chips, batteries, phones, computers, servers, networks, sensors, robots, AI concepts, and data systems.
+- Physics, chemistry, energy, electricity, optics, mechanics, materials, engineering, and industrial processes.
+- Scientific cutaways, exploded views, transparent housings, flow diagrams, and scale comparisons.
+
+### 5.7 Everyday objects, food, and products
+
+- Furniture, clothing, bags, tools, household appliances, kitchen objects, stationery, money, documents, books, packaging, toys, sports equipment, and personal devices.
+- Ingredients, meals, fruit, vegetables, drinks, cooking utensils, and food preparation.
+- Consumer products, retail packaging, product hero shots, feature callouts, and comparison scenes.
+- Configurable colors, materials, labels, shapes, and brand-safe generic variants.
+
+### 5.8 History, culture, and editorial
+
+- Period-appropriate buildings, clothing, tools, transport, artifacts, maps, documents, books, newspapers, photographs, letters, archives, and historical settings.
+- Editorial graphics, evidence boards, timelines, headlines, stamps, annotations, and document treatments.
+- Cultural and historical context must be accurate to the story; avoid generic archival treatments when the subject calls for a different visual language.
+
+### 5.9 Business, finance, society, and abstract concepts
+
+- Shops, offices, factories, marketplaces, supply chains, logistics, payments, banking, cashless transactions, agriculture, education, government, justice, and community settings.
+- Graphs, charts, dashboards, financial metaphors, process systems, networks, flows, and comparisons.
+- Abstract concepts represented through coherent metaphors, not the same generic floating cubes and glowing nodes in every video.
+
+### 5.10 3D model families
+
+Where native geometry or imported models are justified:
+- People and characters.
+- Animals.
+- Vehicles.
+- Buildings and interiors.
+- Industrial machinery and tools.
+- Scientific/medical models.
+- Consumer products and packaging.
+- Landscapes and terrain.
+- Abstract data/geometry.
+- Environmental props and set dressing.
+
+Prioritize high-reuse models and clear visual storytelling. Detailed models are not automatically better than well-designed stylized geometry.
+
+---
+
+## 6. Visual styles and genre coverage
+
+The goal is not to create one universal style. Motion Studio must select and combine visual language intentionally.
+
+### Required genre test matrix
+
+1. Documentary / investigative.
+2. Historical reconstruction.
+3. Geography / travel / infrastructure.
+4. Cartoon / character-led explainer.
+5. Children's / family-friendly educational explainer.
+6. Scientific / medical / biological explainer.
+7. Engineering / technical / industrial explainer.
+8. Cinematic human story.
+9. Mystery / suspense / noir.
+10. Product showcase / advertising / commercial.
+11. Business / finance / entrepreneurship.
+12. News / current affairs / editorial.
+13. Nature / wildlife / climate.
+14. Food / lifestyle / everyday how-to.
+15. Abstract / philosophical / conceptual story.
+16. Data-heavy / statistics / comparison.
+17. Tutorial / step-by-step / process.
+18. Social impact / community / public education.
+
+For each genre, define:
+- Appropriate style families and palettes.
+- Suitable 2D/3D asset categories.
+- Environment families.
+- Camera and composition conventions.
+- Animation and pacing vocabulary.
+- Typography and caption treatment.
+- Transition and sound-design cues.
+- Common failure modes and disallowed mismatches.
+
+A genre must not be reduced to a single template. Two documentaries should still be able to look meaningfully different when their subject, tone, or narrative structure differs.
+
+### Style system work
+
+- Audit every style ID referenced by catalogs, templates, prompts, and stored projects.
+- Eliminate silent fallback caused by unknown style IDs; use diagnostics and an explicit compatibility map.
+- Distinguish style family from scene-level visual treatment.
+- Support intentional hybrid styles where justified.
+- Ensure style controls palette, texture, lighting, camera, typography, transitions, and composition coherently.
+- Avoid style changes that break old projects.
+- Add tests for every known style ID and every catalog reference.
+
+---
+
+## 7. Animation, effects, and visual storytelling
+
+Assets must be alive and useful in scenes, not static stickers placed on a background.
+
+### 7.1 Character and object actions
+
+Build reusable, renderer-supported action primitives:
+- Enter/exit, walk, run, jump, fly, swim, drive, rotate, turn, look, point, gesture, present, hold, pick up, put down, open, close, assemble, disassemble, reveal, inspect, interact, collide, react, celebrate, and transition.
+- Object-specific actions: spin, unfold, open panel, explode into parts, flow, pulse, grow, shrink, transform, and assemble.
+- Ensure actions have duration, easing, direction, origin, and composability.
+
+### 7.2 Environment and simulation effects
+
+- Rain, snow, wind, fog, smoke, steam, fire, sparks, dust, debris, bubbles, underwater caustics, lightning, water flow, waves, leaves, falling objects, light rays, shadows, reflections, and atmospheric particles.
+- Scientific/technical effects: electrical arcs, signal pulses, fluid flow, molecular motion, particle paths, energy transfer, and data flow.
+- Effects must be restrained and motivated by the scene. Avoid adding decorative particles to every scene by default.
+
+### 7.3 Camera and composition language
+
+- Push-in, pull-out, pan, tilt, orbit, tracking, crane, dolly, parallax travel, rack-focus simulation, overhead, close-up, macro, wide establishing shot, reveal, and match movement.
+- Camera movement must support the subject and not obscure captions or important facts.
+- Use shot-size variation: wide, medium, close-up, extreme close-up, insert, and detail.
+- Composition recipes: centered hero, rule-of-thirds, leading lines, foreground frame, split-screen, grid, comparison, process sequence, layered cutaway, character-and-object interaction, product hero, and cinematic reveal.
+- Respect safe zones for captions and platform aspect ratios.
+
+### 7.4 Timing and choreography
+
+- Coordinate motion with narration, subtitles, music, and sound effects.
+- Use meaningful entrance, emphasis, hold, and exit beats.
+- Avoid continuous movement when a deliberate still frame would be stronger.
+- Ensure motion is readable at mobile size and during compressed social-video playback.
+- All animation must remain deterministic under export frame timing.
+
+---
+
+## 8. AI art direction and asset selection
+
+Gemini should function as a visual director operating within known capabilities, not as an unrestricted source of arbitrary asset names or markup.
+
+### 8.1 Structured scene direction
+
+For each scene/visual beat, the AI plan should be able to specify:
+- Story beat and intended audience takeaway.
+- Subject and semantic entities.
+- Primary visual, supporting visuals, and visual role.
+- Asset IDs, category, variant, and safe parameters.
+- Character identity, pose, expression, clothing/prop choices.
+- Environment and time/lighting conditions.
+- Visual style and palette intent.
+- Composition recipe and shot size.
+- Camera movement and depth layers.
+- Animation/action and effect cues.
+- Caption-safe region and negative space.
+- Transition into and out of the scene.
+- Fallback intent if an exact asset is unavailable.
+
+Use Zod or the existing validation layer to constrain all output. Bound array lengths, string sizes, numeric values, colors, and nested structures. Do not accept executable SVG/HTML or arbitrary URLs from model output.
+
+### 8.2 Selection hierarchy
+
+The preferred decision sequence:
+
+1. Semantic relevance to the current story beat.
+2. Genre and style compatibility.
+3. Continuity with recurring characters and objects.
+4. Composition and shot intent.
+5. Variety relative to nearby scenes and recent videos.
+6. Performance and export capability.
+7. Safe fallback.
+
+Diversity is a constraint and quality signal, not the top-level objective. Do not select a less relevant animal or vehicle merely because it has not appeared recently.
+
+### 8.3 Keyword inference
+
+- Retain keyword-based inference as a fallback for legacy projects and incomplete AI plans.
+- Reduce brittle keyword maps as the primary art-direction mechanism.
+- Make fallback choices explicit and observable.
+- Use semantic synonyms/tags from the registry rather than duplicating unrelated keyword maps.
+- Add tests for ambiguous terms, false positives, and no-match cases.
+
+### 8.4 Schema/capability parity
+
+- Compare TypeScript unions, Zod enums, Gemini prompts, server allowlists, compiler switches, and renderer cases.
+- Generate shared enums/allowlists from one source where practical.
+- Test that every AI-selectable asset can be resolved and rendered.
+- Do not expose unsupported Three.js primitives to Gemini merely because the TypeScript union contains them.
+- Resolve style catalog IDs that do not exist in the style library through explicit migrations or compatibility aliases.
+
+---
+
+## 9. Imported and generated asset pipeline
+
+Procedural assets will not be the right answer for every subject. A controlled media pipeline is required for high-fidelity imagery and models.
+
+### 9.1 Supported formats and metadata
+
+Evaluate and explicitly support only what the renderer can handle reliably:
+- Images: PNG, JPEG, WebP, SVG only through sanitization and trusted internal generation.
+- 3D: GLB/GLTF initially, with texture and animation constraints.
+- Video: existing supported browser/server formats and codecs.
+- Audio: existing project audio pipeline.
+
+Every imported asset manifest should include:
+- Stable asset ID and version.
+- File path/object key and content hash.
+- Format, dimensions, file size, texture sizes, polygon/vertex estimates where applicable.
+- License, source, attribution, and rights status.
+- Creator/generation provenance.
+- Semantic tags, categories, and genre suitability.
+- Renderer requirements and supported features.
+- Thumbnail/preview.
+- Fallback asset or procedural substitute.
+- Review/approval status.
+
+### 9.2 Model loading and lifecycle
+
+Before enabling imported 3D assets, verify:
+- GLTF loader integration and code-splitting.
+- Texture loading and color-space handling.
+- Material compatibility.
+- Skeleton/rig/animation support, if required.
+- Resource disposal and object URL cleanup.
+- Cache key/versioning and deduplication.
+- Failure/loading states.
+- Browser and server render compatibility.
+- Offline and export-safe behavior.
+- Memory budgets and concurrent model limits.
+- Safe handling of malformed or oversized assets.
+
+Never let a broken model block an entire export. Provide a clear fallback and diagnostic.
+
+### 9.3 Licensing and security
+
+- Use assets with clear rights for the intended commercial use.
+- Record licenses and attribution obligations.
+- Do not scrape or redistribute assets without permission.
+- Sanitize SVG and other active formats.
+- Validate MIME type and file signatures; do not trust extensions.
+- Enforce file size, dimension, texture, and polygon limits.
+- Do not allow arbitrary external URLs from Gemini to be loaded in production.
+- Review generated assets for trademarks, copyrighted characters, and inappropriate content.
+
+---
+
+## 10. Performance, reliability, and production constraints
+
+The visual expansion must not destroy Motion Studio's ability to preview, render, and export reliably.
+
+### Performance budgets to establish and enforce
+
+Measure before setting final hard limits:
+- Initial editor bundle size and incremental renderer chunks.
+- Scene memory footprint and total decoded texture memory.
+- Number of simultaneous Three.js contexts and active meshes.
+- Canvas draw time per frame.
+- Frame render time at supported output resolutions and frame rates.
+- Model load time and cache hit rate.
+- Export wall-clock time and peak memory.
+- Server-render concurrency and cleanup.
+- Mobile preview responsiveness.
+
+### Required engineering behavior
+
+- Lazy-load heavy renderers and model families.
+- Reuse geometry, materials, textures, and asset instances where safe.
+- Dispose GPU resources and event listeners deterministically.
+- Use stable cache keys and invalidate on asset version changes.
+- Avoid repeated decode/load of the same asset.
+- Limit scene complexity adaptively for preview while preserving export quality.
+- Keep render output deterministic.
+- Ensure fallback rendering works if WebGL or a model fails.
+- Preserve audio, subtitle, and timeline synchronization.
+- Keep browser preview and server export visually consistent.
+- Add cancellation and timeout handling for expensive generation/loading tasks.
+
+---
+
+## 11. Production-quality visual QA
+
+This is the most important release discipline. Passing TypeScript and tests is necessary but insufficient.
+
+### 11.1 Automated QA
+
+Extend the existing visual QA infrastructure to assess:
+- Empty or near-empty frames.
+- Missing/failed assets.
+- Invalid or unresolved asset IDs.
+- Duplicate assets and repeated compositions.
+- Subject scale and visibility.
+- Contrast and text readability.
+- Caption-safe zones and clipping.
+- Excessive overlap and visual clutter.
+- Aspect-ratio safe zones.
+- Scene-to-scene continuity.
+- Excessive identical backgrounds or camera moves.
+- Color/palette coherence.
+- Renderer fallback frequency.
+- 2D/3D render errors and asset load failures.
+
+### 11.2 Diversity metrics
+
+Track at project and batch level:
+- Unique assets and categories used.
+- Asset frequency and concentration.
+- Environment reuse.
+- Style-family reuse.
+- Shot-size and composition distribution.
+- Camera movement distribution.
+- Effect and transition frequency.
+- Repeated visual motif across adjacent scenes.
+- Repeated visual motif across separate generated videos.
+- Genre/category coverage.
+- Semantic match between story entities and selected visuals.
+
+Metrics should surface patterns for review, not enforce arbitrary quotas that damage storytelling.
+
+### 11.3 Human review
+
+For each representative test video:
+- Inspect the opening hook, middle scenes, transitions, and ending.
+- Inspect both full frames and mobile-size playback.
+- Review the complete exported video, not just a single preview frame.
+- Confirm the visuals explain or strengthen the narration.
+- Check continuity of characters, props, environments, and style.
+- Check pacing and whether the viewer has enough time to understand each visual.
+- Review captions, safe zones, and text hierarchy.
+- Compare multiple videos of the same genre and different genres.
+- Record defects with frame/time references and severity.
+
+### 11.4 Golden test suite
+
+Create a maintained collection of representative stories and expected visual outputs. Preserve their original story content. Use fixed seeds and controlled generation settings where possible.
+
+Every renderer, registry, AI schema, compiler, and style change must run the relevant golden tests. Visual diffs should be reviewed rather than blindly accepted.
+
+---
+
+## 12. Phased implementation roadmap and acceptance gates
+
+Phases may overlap only when dependencies are clear. Do not skip gates to increase asset count.
+
+### Phase 0 — Baseline, scope freeze, and system audit
+
+**Objective:** Establish exactly what exists and where repetition enters the pipeline.
+
+Work:
+- Record the starting commit, branch, workflow state, and current test baseline.
+- Re-inventory 2D illustrations, characters, primitives, environments, styles, creative blocks, animation presets, particles, transitions, and scene archetypes.
+- Trace Gemini output through schema validation, AI director, production compiler, Canvas/Three.js, browser preview, and server export.
+- Identify every fallback and default selection.
+- Identify style ID/catalog mismatches and schema/renderer mismatches.
+- Inspect representative generated projects/videos if available; do not assume all 29 share one cause without inspecting them.
+- Capture baseline screenshots/frames and current visual diversity metrics.
+
+Deliverables:
+- Inventory and call-path map.
+- Repetition root-cause report.
+- Baseline CI and render report.
+- Regression fixture list.
+
+**Acceptance gate:** Every key path and fallback is understood; no creative content is changed.
+
+### Phase 1 — Canonical registry, taxonomy, and diagnostics
+
+**Objective:** Establish one truthful source of asset capabilities.
+
+Work:
+- Complete and test the initial registry already added at `src/lib/motion/assetRegistry.ts`.
+- Add typed metadata and explicit status/capability semantics.
+- Ensure complete parity with current illustration catalog and primitive types.
+- Mark which 3D assets are AI-selectable versus merely typed/renderable.
+- Add asset resolver, validation, fallback reason codes, and diagnostics.
+- Establish stable ID/versioning conventions.
+- Add integrity tests and integrate them into the normal test command.
+- Document current versus planned inventory.
+
+Deliverables:
+- Canonical typed registry.
+- Resolver and validation contract.
+- Inventory tests.
+- Developer documentation.
+
+**Acceptance gate:** No duplicate IDs; no unsupported asset marked available; unknown IDs have explicit fallback behavior; all old projects remain compatible; CI passes.
+
+### Phase 2 — Renderer capability contract and parity
+
+**Objective:** Ensure that an asset really renders wherever Motion Studio claims it can.
+
+Work:
+- Define capability declarations for Canvas, browser Three.js, Chromium/server renderer, and export.
+- Map every registry asset to actual render implementation(s).
+- Identify browser/server differences.
+- Add missing safe fallback paths.
+- Verify resource cleanup and caching.
+- Add tests for renderer support and unsupported combinations.
+- Fix style/schema mismatches with compatibility aliases or migrations, not silent substitutions.
+- Add diagnostics for renderer fallback and asset failure.
+
+Deliverables:
+- Renderer capability matrix.
+- Parity tests.
+- Compatibility map.
+- Explicit fallback behavior.
+
+**Acceptance gate:** Every production asset has a supported render path or is clearly marked experimental; no silent renderer mismatch; old projects still render.
+
+### Phase 3 — Balanced 2D visual library expansion
+
+**Objective:** Broaden visual vocabulary with efficient, reusable, expressive assets.
+
+Priority batches:
+1. People and character variants.
+2. Animals and wildlife.
+3. Vehicles and transport.
+4. Architecture and places.
+5. Nature, landscapes, and weather.
+6. Science, medicine, and technology.
+7. Everyday objects, food, and products.
+8. Historical/editorial and civic objects.
+9. Business, finance, and abstract metaphors.
+
+For each batch:
+- Design a consistent visual family with reusable parameters.
+- Add meaningful variants rather than near-duplicate IDs.
+- Define semantic tags and genre suitability.
+- Implement Canvas/SVG drawing or an appropriate renderer adapter.
+- Add pose/action support where relevant.
+- Provide preview thumbnails and sample scenes.
+- Add tests for rendering, parameters, fallback, and stable IDs.
+- Review at multiple aspect ratios and output sizes.
+
+Deliverables:
+- Expanded procedural 2D library.
+- Asset previews and manifests.
+- Tests and representative scenes.
+
+**Acceptance gate:** Assets are visually distinct, legible at mobile size, semantically relevant, renderable in production, and do not introduce regressions.
+
+### Phase 4 — Character system and continuity
+
+**Objective:** Make character-led storytelling reliable and expressive.
+
+Work:
+- Expand character archetypes, styles, body/clothing/accessory variants.
+- Add action and expression coverage.
+- Support recurring character identity across scenes.
+- Support interactions with props and other characters where feasible.
+- Establish pose interpolation and animation consistency.
+- Add crowd/group composition only where it remains performant and readable.
+- Avoid stereotyped or culturally careless representations.
+- Add golden character continuity tests.
+
+Deliverables:
+- Character catalog and configuration model.
+- Action/pose library.
+- Continuity rules.
+- Character-led golden videos.
+
+**Acceptance gate:** A recurring character remains recognizable across scenes; actions read clearly; characters do not break captions, layout, or exports.
+
+### Phase 5 — Native 3D expansion and scene environments
+
+**Objective:** Make 3D useful across science, products, nature, architecture, engineering, and storytelling—not only technical documentary scenes.
+
+Work:
+- Audit all existing Three.js primitives and generic fallbacks.
+- Expand dedicated native geometry for high-value reusable families.
+- Add environment presets across studio, home, office, classroom, hospital, laboratory, factory, city, rural, nature, underwater, space, historical, and abstract contexts as appropriate.
+- Expand lighting, materials, shadows, reflections, fog, and atmosphere.
+- Add composition templates for hero objects, turntables, cutaways, exploded views, and spatial diagrams.
+- Add camera and depth presets.
+- Ensure efficient geometry/material reuse and disposal.
+- Keep unsupported assets out of AI-selectable schemas.
+
+Deliverables:
+- Expanded 3D primitive library.
+- Environment and material catalog.
+- Preview fixtures and render tests.
+
+**Acceptance gate:** 3D scenes are coherent, performant, export-safe, and visually distinct from one another; browser/server parity is verified.
+
+### Phase 6 — Curated/imported model and generated media pipeline
+
+**Objective:** Add fidelity where procedural assets cannot meet production requirements.
+
+Work:
+- Evaluate GLB/GLTF loader and animation support.
+- Define asset manifest, metadata, license/provenance, versioning, and review status.
+- Implement lazy loading, caching, loading/error states, disposal, and fallback.
+- Establish model/texture/polygon limits.
+- Create a curated high-value model starter set.
+- Add generated image/vector pipeline with sanitization and storage controls.
+- Validate all external/generated media for export and offline behavior.
+- Add licensing and attribution review process.
+
+Deliverables:
+- Imported asset pipeline.
+- Curated model collection.
+- Generated media rules.
+- Security/performance tests.
+
+**Acceptance gate:** Imported assets cannot crash exports; license/provenance is recorded; all models have tested fallbacks and bounded resource use.
+
+### Phase 7 — Environments, visual worlds, and set dressing
+
+**Objective:** Make scenes feel like places rather than floating objects on generic backgrounds.
+
+Work:
+- Expand environment taxonomy and presets.
+- Add interior/exterior, time-of-day, season, and weather variations.
+- Add reusable set dressing: furniture, equipment, vegetation, signage, lighting, props, and background activity.
+- Support foreground/midground/background planes and parallax.
+- Add scene-level environment selection and continuity.
+- Ensure environments are not repeated mechanically across unrelated videos.
+
+Deliverables:
+- Environment catalog.
+- Set-dressing library.
+- Environment selection rules and tests.
+
+**Acceptance gate:** Scene environments support the subject and tone; foreground/background layering is coherent; no unnecessary performance cost.
+
+### Phase 8 — Animation, effects, camera, and composition library
+
+**Objective:** Build a coherent motion vocabulary.
+
+Work:
+- Expand reusable character and object actions.
+- Expand environmental and scientific effects.
+- Add camera movement and shot-size recipes.
+- Add transitions and choreography presets.
+- Coordinate with captions, narration, and audio.
+- Add deterministic seeds and stable timing.
+- Add mobile readability and reduced-motion considerations where appropriate.
+- Avoid default effects that make every scene look alike.
+
+Deliverables:
+- Animation/action registry.
+- Effects library.
+- Camera and composition recipes.
+- Timing and motion tests.
+
+**Acceptance gate:** Motion is purposeful, smooth, deterministic, synchronized, and export-safe.
+
+### Phase 9 — Gemini visual director and semantic asset resolution
+
+**Objective:** Make the AI choose visuals intentionally using the actual asset library.
+
+Work:
+- Extend structured scene plans with asset roles, IDs, variants, actions, environment, shot, composition, lighting, and transitions.
+- Add semantic tags/synonyms and entity-to-asset matching.
+- Validate all output against the registry and Zod schemas.
+- Bound model-generated values and reject unsafe markup/URLs.
+- Preserve current story and narration content.
+- Make AI direction primary where reliable; retain keyword inference as explicit fallback.
+- Add continuity memory for characters and important props within a project.
+- Add fallback explanations and diagnostics.
+- Resolve style IDs and schema allowlists from shared definitions where practical.
+- Create genre-specific prompt guidance and test fixtures without forcing a single style per genre.
+
+Deliverables:
+- Updated AI visual schema and prompt.
+- Validated asset resolver integration.
+- Genre and fallback tests.
+- Compatibility tests for stored projects.
+
+**Acceptance gate:** Gemini requests only supported assets; generated visual plans match the story; unsupported requests degrade gracefully; old projects remain compatible.
+
+### Phase 10 — Diversity engine and anti-repetition intelligence
+
+**Objective:** Reduce visual sameness while protecting narrative relevance.
+
+Work:
+- Build a per-video visual fingerprint from asset IDs/categories, style, environment, shot, composition, camera, effects, and palette.
+- Measure repetition within adjacent scenes and across recent videos where project history is available.
+- Detect repeated generic fallback motifs and excessive default environment reuse.
+- Apply soft diversity penalties, not hard quotas.
+- Prefer semantic variety: alternate relevant visual explanations, shot sizes, compositions, and asset families.
+- Maintain character and prop continuity where repetition is intentional.
+- Add seeded diversity so output is reproducible.
+- Provide diagnostics explaining why a repeated visual was retained or changed.
+
+Deliverables:
+- Diversity scoring and diagnostics.
+- Batch comparison reports.
+- Repetition regression tests.
+
+**Acceptance gate:** Similar stories can share visual language, but unrelated stories no longer collapse into the same recurring asset/composition pattern; meaningful continuity is preserved.
+
+### Phase 11 — Visual QA, golden videos, and production review
+
+**Objective:** Turn visual quality into a measurable, repeatable release gate.
+
+Work:
+- Expand automated frame and scene checks.
+- Build a representative golden story suite covering the full genre matrix.
+- Generate full videos using fixed inputs and seeds.
+- Inspect hooks, middle sections, transitions, finales, and complete exports.
+- Review at mobile playback size and full resolution.
+- Compare browser preview with server/export output.
+- Measure render performance, frame drops, memory, export time, and failure rate.
+- Add defect severity and acceptance criteria.
+- Run visual review after every major asset, compiler, AI, or renderer change.
+
+Deliverables:
+- Golden video suite.
+- Visual QA reports.
+- Regression snapshots.
+- Performance and export report.
+
+**Acceptance gate:** All critical visual defects are fixed; no regression in story/audio/subtitle integrity; representative videos meet agreed production standards.
+
+### Phase 12 — Release hardening, rollout, and ongoing governance
+
+**Objective:** Ship the expanded system safely and keep it excellent.
+
+Work:
+- Run full typecheck, lint, unit, integration, server-render, browser, E2E, bundle, security, and production-container checks.
+- Verify deployment independently; CI green does not prove production deployment.
+- Roll out behind a feature flag or controlled cohort if risk warrants.
+- Monitor render errors, fallback rates, asset load failures, performance, and user feedback.
+- Preserve an emergency fallback to known stable rendering paths.
+- Document rollback and asset deprecation procedures.
+- Establish a regular asset quality review and curation process.
+- Add new genres/assets through the same registry, renderer, and QA gates.
+
+Deliverables:
+- Release checklist and evidence.
+- Deployment verification.
+- Rollback plan.
+- Operations and asset governance documentation.
+
+**Acceptance gate:** Production is stable, observable, reversible, and demonstrably better across the genre matrix.
+
+---
+
+## 13. Balanced first-release targets
+
+These are ambitious planning targets, not current inventory claims. Revisit them after the baseline and performance audits.
+
+- **50+** production-ready reusable 2D assets across the balanced taxonomy.
+- **20+** useful 3D assets/primitives or curated models.
+- **10+** character/people variants, with continuity and action support.
+- **15+** meaningful environment presets.
+- **20+** animation/effect presets.
+- Representative golden videos across at least **10 distinct genres** for the first major acceptance milestone, expanding to the full genre matrix before final production sign-off.
+
+Asset counts are secondary to quality. A smaller library of beautifully rendered, configurable, reusable assets is better than hundreds of weak or nonfunctional entries.
+
+---
+
+## 14. Definition of production brilliance
+
+The project is complete only when the following are true:
+
+### Visual quality
+- Videos are visually engaging from the opening hook to the ending.
+- Visuals directly reinforce the story and narration.
+- Each genre has an appropriate visual vocabulary.
+- Unrelated stories do not look like variants of the same template.
+- Assets are polished, proportionate, well-composed, and legible on mobile.
+- Character identity, environments, props, lighting, and style remain coherent within a story.
+- Motion, camera, effects, and transitions feel intentional rather than decorative.
+
+### Coverage
+- The balanced taxonomy is represented by real, production-ready assets.
+- 2D, 2.5D, and 3D are all useful, not merely nominally supported.
+- Imported/generated assets work through a safe, governed pipeline.
+- Every AI-selectable asset has a complete render path.
+
+### Reliability
+- Browser preview and exported output are acceptably consistent.
+- Old projects and saved stories remain compatible.
+- Audio, narration, subtitles, timing, and aspect ratios remain correct.
+- Missing assets and renderer failures degrade gracefully.
+- Performance budgets and memory cleanup are enforced.
+
+### Diversity
+- Repetition is measured and controlled.
+- Variety is semantic and intentional.
+- The system can generate multiple distinct visual treatments for similar subjects without sacrificing accuracy.
+- No single asset family, environment, camera move, or visual effect dominates without a story reason.
+
+### Verification
+- Typecheck, build, unit, integration, browser, server-render, and export checks pass.
+- Golden videos are inspected end-to-end.
+- Critical visual defects are resolved.
+- Deployment is independently verified.
+- The team can explain what is implemented, what is experimental, and what remains planned.
+
+**Final success statement:** Motion Studio can take a broad range of stories and consistently produce visually distinctive, coherent, polished, reliable, production-ready videos—with the right visual language for each story—without requiring a bespoke engineering redesign for every new genre.
+
+---
+
+## 15. Working protocol for future chats and implementation sessions
+
+Every new chat should begin by reading this file from the repository's current `main` branch. Do not rely on a pasted summary if the latest file is accessible.
+
+### At the start of every work session
+
+1. Read this master plan from the current repository.
+2. Check the current `main` commit and working tree/branch state.
+3. Read the execution log and current checkpoint below.
+4. Inspect the latest CI run and relevant job/step results.
+5. Re-open the files involved in the next task; do not rely on stale snippets.
+6. Confirm the next phase's dependencies and acceptance gate.
+7. Make the smallest coherent implementation increment.
+
+### During implementation
+
+- Work directly on `main`, as instructed by the project owner.
+- Make surgical, reviewable changes.
+- Do not modify story content, narration, or Gemini-authored creative content unless explicitly authorized.
+- Keep registry, schema, compiler, and renderer changes synchronized.
+- Add tests with each capability, not at the end of the project.
+- Run the narrowest relevant tests first, then the full required suite.
+- Inspect actual rendered output for visual changes.
+- Do not claim CI passed until the exact current commit's run is complete and green.
+- Do not claim deployment succeeded based only on a green GitHub Actions run.
+- Record every discovered regression and its resolution.
+
+### At the end of every work session
+
+Update this file's:
+- Current checkpoint.
+- Completed work.
+- Commit SHA.
+- CI run and exact status.
+- Test results.
+- Open issues and risks.
+- Exact next action.
+
+Do not mark a phase complete until its acceptance gate has evidence.
+
+---
+
+## 16. Execution log and current checkpoint
+
+### Decisions confirmed by the project owner
+
+- Hybrid architecture.
+- Balanced initial priority.
+- Expand the visual asset system across 2D and 3D genres.
+- Preserve existing story content.
+- Verify each stage.
+- Work toward production brilliance, not a superficial asset-count milestone.
+- Work on `main`.
+
+### Work already committed during initial setup
+
+1. `src/lib/motion/assetRegistry.ts` — initial typed inventory for the existing 22 procedural illustrations and 14 declared 3D primitives, with category, tags, renderer strategy, genre suitability, and explicit AI-selectability.
+2. `src/lib/motion/motionVisualAssetExpansion.test.ts` — initial registry integrity and capability tests.
+3. `package.json` — included the new test file in the standard test command.
+4. This document — master plan and durable handoff.
+
+### Current checkpoint at document creation
+
+- **Last verified main SHA:** `777130f30c45d61617f0b17a263ba0f4ee2c7f8d`
+- **Last commit message:** `test(motion): include asset registry tests in suite`
+- **Latest observed workflow:** Web application CI run `49406024827` (run #1853), at the time of the last check it was **in progress**. Dependency installation and dependency audit steps had passed; later typecheck, build, and full test results were not yet confirmed.
+- **Deployment:** not verified by this checkpoint.
+- **Phase status:** Phase 0 audit has been started; Phase 1 registry foundation has been committed but is **not complete until CI and acceptance checks pass**. Phases 2–12 remain pending.
+- **Stories/narration:** no story catalog or narration content was intentionally modified during this setup.
+
+### Immediate next actions
+
+1. Re-check run `49406024827` and any newer runs for the exact current main SHA. Record final results; investigate failures before adding more scope.
+2. Run/verify the new registry tests and TypeScript/build checks.
+3. Finish Phase 0 with a precise asset-to-renderer and AI-to-export capability matrix, including all fallback paths and style ID mismatches.
+4. Finish Phase 1 by adding any missing registry/resolver diagnostics and tests required by the acceptance gate.
+5. Begin Phase 2: establish renderer capability parity and backward-compatibility coverage.
+6. Only then begin adding the first production-ready balanced 2D asset batch.
+
+### Open questions to resolve through repository evidence (not assumptions)
+
+- Which declared 3D primitives have dedicated geometry versus generic fallback?
+- Which of the 14 primitives can safely be exposed to Gemini today?
+- Which assets render in browser preview and which also render in the server/export path?
+- Does the server renderer share the browser Three.js implementation or have independent constraints?
+- What GLB/GLTF loading and animation infrastructure already exists, if any?
+- Which existing character actions are fully rendered versus configuration-only?
+- Which effects and camera movements are available in every output path?
+- Which style IDs in story catalogs/templates are missing from the style library?
+- Which of the reported 29 similar videos can be inspected as actual projects/exports to quantify repetition?
+- What are the current bundle, frame-time, memory, and export performance baselines?
+
+Resolve these questions as part of the relevant phases and update this file with evidence.
+
+---
+
+## 17. Change log
+
+| Date | Change |
+|---|---|
+| 2026-12-14 | Initial master plan created. Hybrid architecture and balanced priority recorded. Initial registry, test, and documentation foundation committed; CI still pending verification at the time of writing. |
+
