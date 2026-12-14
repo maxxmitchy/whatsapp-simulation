@@ -88,3 +88,37 @@ test('safe-area QA respects a text layer anchored from its top edge', () => {
   const report = analyzeMotionProjectVisualQa(project);
   assert.equal(report.issues.some(issue => issue.code === 'SAFE_AREA_VIOLATION'), false);
 });
+
+test('collision QA distinguishes text-to-text and text-to-focal collisions', () => {
+  const textPair = makePair(0.5, 0.5, 300, 330);
+  for (const layer of textPair.scenes[0].layers) {
+    layer.kind = 'text';
+    layer.textConfig = {
+      content: layer.name,
+      fontFamily: 'Arial',
+      fontSize: 28,
+      fontWeight: 700,
+      align: 'center',
+      letterSpacing: 0,
+      lineHeight: 1.2,
+      revealMode: 'none',
+    };
+  }
+  const textReport = analyzeMotionProjectVisualQa(textPair);
+  assert.equal(textReport.issues.some(issue => issue.code === 'TEXT_COLLISION'), true);
+
+  const mixedPair = makePair(0.5, 0.5, 300, 330);
+  mixedPair.scenes[0].layers[0].kind = 'text';
+  mixedPair.scenes[0].layers[0].textConfig = {
+    content: 'Headline',
+    fontFamily: 'Arial',
+    fontSize: 28,
+    fontWeight: 700,
+    align: 'center',
+    letterSpacing: 0,
+    lineHeight: 1.2,
+    revealMode: 'none',
+  };
+  const mixedReport = analyzeMotionProjectVisualQa(mixedPair);
+  assert.equal(mixedReport.issues.some(issue => issue.code === 'TEXT_FOCAL_COLLISION'), true);
+});
