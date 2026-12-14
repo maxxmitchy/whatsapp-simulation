@@ -804,7 +804,8 @@ function pickCollisionFreeSlot(
   height: number,
   startMs: number,
   endMs: number,
-): { x: number; y: number } {
+  maxAllowedScore = Number.POSITIVE_INFINITY,
+): { x: number; y: number } | null {
   const SKIP_KINDS = new Set<MotionLayer['kind']>([
     'environment',
     'particles',
@@ -851,7 +852,9 @@ function pickCollisionFreeSlot(
       if (score === 0) break;
     }
   }
-  return best;
+  // Do not force a placement when every candidate collides with existing composition.
+  // Callers can omit secondary overlays rather than obscure a hero, comparison, or title.
+  return bestScore <= maxAllowedScore ? best : null;
 }
 
 /**
@@ -1005,7 +1008,10 @@ function pushBeatOnScreenCallouts(
           { x: Math.round(W * 0.5), y: Math.round(H * 0.5) },
         ];
 
-  const slot = pickCollisionFreeSlot(layers, candidates, badgeW, badgeH, 0, dur);
+  // Beat telemetry is decorative/secondary. If no genuinely clear slot exists, preserve
+  // the primary composition and omit the HUD instead of knowingly layering over focal content.
+  const slot = pickCollisionFreeSlot(layers, candidates, badgeW, badgeH, 0, dur, 0);
+  if (!slot) return;
 
   beats.forEach((beat, idx) => {
     const text = deriveBeatReadoutText(beat, idx, plan);
@@ -2814,31 +2820,33 @@ function buildSceneLayers(
           { x: Math.round(W * 0.74), y: Math.round(H * 0.088) },
         ];
     const stampSlot = pickCollisionFreeSlot(layers, stampCandidates, stampW, stampH, b3, dur);
-    hasStampTopRight = isWide && stampSlot.x > W * 0.65 && stampSlot.y < H * 0.25;
-    layers.push(
-      applyMotionPresetToLayer(
-        makeBaseLayer({
-          id: uid(`s${sceneIdx}-stamp`, 72),
-          name: `Stamp · ${plan.stampText}`,
-          kind: 'stamp',
-          x: stampSlot.x,
-          y: stampSlot.y,
-          width: stampW,
-          height: stampH,
-          rotation: -6,
-          zIndex: 31,
-          startMs: b3,
-          endMs: dur,
-          parallaxDepth: 1.22,
-          stampConfig: {
-            text: plan.stampText.toUpperCase(),
-            inkColor: style.palette.danger,
-            distressed: true,
-          },
-        }),
-        'pop',
-      ),
-    );
+    if (stampSlot) {
+      hasStampTopRight = isWide && stampSlot.x > W * 0.65 && stampSlot.y < H * 0.25;
+      layers.push(
+        applyMotionPresetToLayer(
+          makeBaseLayer({
+            id: uid(`s${sceneIdx}-stamp`, 72),
+            name: `Stamp · ${plan.stampText}`,
+            kind: 'stamp',
+            x: stampSlot.x,
+            y: stampSlot.y,
+            width: stampW,
+            height: stampH,
+            rotation: -6,
+            zIndex: 31,
+            startMs: b3,
+            endMs: dur,
+            parallaxDepth: 1.22,
+            stampConfig: {
+              text: plan.stampText.toUpperCase(),
+              inkColor: style.palette.danger,
+              distressed: true,
+            },
+          }),
+          'pop',
+        ),
+      );
+    }
   }
 
   // 7b. Beat-Timed On-Screen HUD Readouts (honors Gemini's beats[].onScreenText across Beats 0..3!)
