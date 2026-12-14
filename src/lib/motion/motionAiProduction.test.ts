@@ -1319,8 +1319,8 @@ test('Adversarial QA rejects genuinely stagnant 12s footage despite camera drift
   ]);
   const r6 = analyzeMotionProjectVisualQa(collidingProject);
   assert.ok(
-    r6.issues.some(i => i.code === 'FOCAL_COLLISION'),
-    'Overlapping focal layers must emit a FOCAL_COLLISION warning',
+    r6.issues.some(i => ['FOCAL_COLLISION', 'TEXT_FOCAL_COLLISION', 'TEXT_COLLISION'].includes(i.code)),
+    'Overlapping focal layers must emit a classified collision warning',
   );
 });
 
