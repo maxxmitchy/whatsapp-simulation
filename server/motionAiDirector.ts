@@ -1197,7 +1197,6 @@ export async function reviseMotionProjectWithGemini(
       return scene;
     }
 
-    changedScenes += 1;
     const rawLayerPatches = Array.isArray(sp?.layerPatches) ? sp.layerPatches : [];
     const layerPatchMap = new Map(
       rawLayerPatches
@@ -1293,7 +1292,7 @@ export async function reviseMotionProjectWithGemini(
         ? (sp.textureOverlay as NonNullable<MotionScene['effects']>['textureOverlay'])
         : undefined;
 
-    return {
+    const nextScene: MotionScene = {
       ...scene,
       name: typeof sp?.name === 'string' && sp.name.trim() ? sp.name.trim().slice(0, 110) : scene.name,
       durationMs:
@@ -1308,18 +1307,28 @@ export async function reviseMotionProjectWithGemini(
         secondaryColor: typeof sp?.secondaryColor === 'string' && sp.secondaryColor.trim() ? sp.secondaryColor.trim().slice(0, 40) : (styleOverride?.palette.bgSecondary ?? scene.background.secondaryColor),
         grain: styleOverride ? styleOverride.grain : scene.background.grain,
       },
-      effects: {
-        ...scene.effects,
-        colorGrade: safeColorGrade ?? styleOverride?.colorGrade ?? scene.effects?.colorGrade,
-        vignette:
-          typeof sp?.vignette === 'number' && Number.isFinite(sp.vignette)
-            ? Math.max(0, Math.min(0.85, sp.vignette))
-            : styleOverride?.vignette ?? scene.effects?.vignette,
-        letterbox: typeof sp?.letterbox === 'boolean' ? sp.letterbox : styleOverride?.letterbox ?? scene.effects?.letterbox,
-        textureOverlay: safeTextureOverlay ?? styleOverride?.textureOverlay ?? scene.effects?.textureOverlay,
-      },
+      effects:
+        scene.effects ||
+        safeColorGrade ||
+        safeTextureOverlay ||
+        styleOverride ||
+        typeof sp?.vignette === 'number' ||
+        typeof sp?.letterbox === 'boolean'
+          ? {
+              ...scene.effects,
+              colorGrade: safeColorGrade ?? styleOverride?.colorGrade ?? scene.effects?.colorGrade,
+              vignette:
+                typeof sp?.vignette === 'number' && Number.isFinite(sp.vignette)
+                  ? Math.max(0, Math.min(0.85, sp.vignette))
+                  : styleOverride?.vignette ?? scene.effects?.vignette,
+              letterbox: typeof sp?.letterbox === 'boolean' ? sp.letterbox : styleOverride?.letterbox ?? scene.effects?.letterbox,
+              textureOverlay: safeTextureOverlay ?? styleOverride?.textureOverlay ?? scene.effects?.textureOverlay,
+            }
+          : scene.effects,
       layers: updatedLayers,
     };
+    if (JSON.stringify(nextScene) !== JSON.stringify(scene)) changedScenes += 1;
+    return nextScene;
   });
 
   if (changedScenes === 0) {
