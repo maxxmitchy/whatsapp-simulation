@@ -978,29 +978,31 @@ function pushBeatOnScreenCallouts(
 
   const candidates: Array<{ x: number; y: number }> = isVertical
     ? [
-        // Keep portrait beat telemetry in the open middle band. Lower-third proof/payoff
-        // cards intentionally occupy the bottom 25%, so bottom-edge HUD slots collide.
+        // Keep portrait beat telemetry out of the editorial title/dateline band and
+        // the lower-third proof/payoff band. Prefer the open middle field first.
         { x: Math.round(W * 0.5), y: Math.round(H * 0.565) },
-        { x: Math.round(W * 0.18), y: Math.round(H * 0.565) },
-        { x: Math.round(W * 0.82), y: Math.round(H * 0.565) },
-        { x: Math.round(W * 0.5), y: Math.round(H * 0.205) },
-        { x: Math.round(W * 0.5), y: Math.round(H * 0.245) },
-        { x: Math.round(W * 0.5), y: Math.round(H * 0.082) },
+        { x: Math.round(W * 0.27), y: Math.round(H * 0.46) },
+        { x: Math.round(W * 0.73), y: Math.round(H * 0.46) },
+        { x: Math.round(W * 0.5), y: Math.round(H * 0.42) },
+        { x: Math.round(W * 0.27), y: Math.round(H * 0.565) },
+        { x: Math.round(W * 0.73), y: Math.round(H * 0.565) },
       ]
     : hasStampTopRight || titlePlacement === 'kinetic-center'
       ? [
           { x: Math.round(W * 0.17), y: Math.round(H * 0.79) },
-          { x: Math.round(W * 0.22), y: Math.round(H * 0.235) },
+          { x: Math.round(W * 0.22), y: Math.round(H * 0.5) },
           { x: Math.round(W * 0.83), y: Math.round(H * 0.79) },
-          { x: Math.round(W * 0.835), y: Math.round(H * 0.24) },
-          { x: Math.round(W * 0.835), y: Math.round(H * 0.105) },
+          { x: Math.round(W * 0.83), y: Math.round(H * 0.5) },
+          { x: Math.round(W * 0.5), y: Math.round(H * 0.5) },
         ]
       : [
-          { x: Math.round(W * 0.835), y: Math.round(H * 0.105) },
+          // The editorial dateline occupies the top title band for the full scene.
+          // Never offer a top-edge HUD slot that can collide with that persistent text.
           { x: Math.round(W * 0.17), y: Math.round(H * 0.79) },
-          { x: Math.round(W * 0.22), y: Math.round(H * 0.235) },
+          { x: Math.round(W * 0.22), y: Math.round(H * 0.5) },
           { x: Math.round(W * 0.83), y: Math.round(H * 0.79) },
-          { x: Math.round(W * 0.835), y: Math.round(H * 0.24) },
+          { x: Math.round(W * 0.83), y: Math.round(H * 0.5) },
+          { x: Math.round(W * 0.5), y: Math.round(H * 0.5) },
         ];
 
   const slot = pickCollisionFreeSlot(layers, candidates, badgeW, badgeH, 0, dur);
