@@ -1055,23 +1055,26 @@ Do not mark a phase complete until its acceptance gate has evidence.
 3. `package.json` — included the new test file in the standard test command.
 4. This document — master plan and durable handoff.
 
-### Current checkpoint at document creation
+### Current checkpoint (verified 2026-12-14)
 
-- **Last verified main SHA:** `777130f30c45d61617f0b17a263ba0f4ee2c7f8d`
-- **Last commit message:** `test(motion): include asset registry tests in suite`
-- **Latest observed workflow:** Web application CI run `49406024827` (run #1853), at the time of the last check it was **in progress**. Dependency installation and dependency audit steps had passed; later typecheck, build, and full test results were not yet confirmed.
-- **Deployment:** not verified by this checkpoint.
-- **Phase status:** Phase 0 audit has been started; Phase 1 registry foundation has been committed but is **not complete until CI and acceptance checks pass**. Phases 2–12 remain pending.
+- **Current main SHA:** `011dbb20b326a281b708e39e0c8f4792964959bc`
+- **Latest commit:** `docs(motion): define production brilliance expansion roadmap`
+- **Asset-registry code SHA:** `777130f30c45d61617f0b17a263ba0f4ee2c7f8d` (`test(motion): include asset registry tests in suite`). The subsequent commit updated this master plan only.
+- **Primary CI run:** Web application CI run `49406024827` (run #1853), for code SHA `777130f...`, was still **in progress** at last verification. The following steps had passed: dependency install/audit, TypeScript validation, production build, bundle budget, browser-bundle credential check, and project schema/server-render tests. Container builds/health checks and browser E2E were not yet confirmed.
+- **Parallel dependency-remediation workflow:** run `49406024710` completed **failure** at its “Project and server-render tests” step. TypeScript validation and production build passed in that job. This failure must be investigated; do not assume it is unrelated or ignore it. The lockfile/security remediation did not complete its downstream steps.
+- **Deployment:** not verified.
+- **Phase status:** Phase 0 audit has been started; Phase 1 registry foundation is committed but is **not complete until its dedicated tests and required CI gates are green**. Phases 2–12 remain pending.
 - **Stories/narration:** no story catalog or narration content was intentionally modified during this setup.
 
 ### Immediate next actions
 
-1. Re-check run `49406024827` and any newer runs for the exact current main SHA. Record final results; investigate failures before adding more scope.
-2. Run/verify the new registry tests and TypeScript/build checks.
-3. Finish Phase 0 with a precise asset-to-renderer and AI-to-export capability matrix, including all fallback paths and style ID mismatches.
-4. Finish Phase 1 by adding any missing registry/resolver diagnostics and tests required by the acceptance gate.
-5. Begin Phase 2: establish renderer capability parity and backward-compatibility coverage.
-6. Only then begin adding the first production-ready balanced 2D asset batch.
+1. Re-check run `49406024827` and record its final result; verify whether the remaining container and browser E2E stages pass.
+2. Investigate the test failure in run `49406024710` and determine whether it is caused by the registry changes, an existing regression, or the lockfile-remediation path. Fix only with evidence.
+3. Confirm the new registry tests are actually executed by the standard test command and pass in CI.
+4. Finish Phase 0 with a precise asset-to-renderer and AI-to-export capability matrix, including all fallback paths and style ID mismatches.
+5. Finish Phase 1 by adding any missing registry/resolver diagnostics and tests required by the acceptance gate.
+6. Begin Phase 2: establish renderer capability parity and backward-compatibility coverage.
+7. Only then begin adding the first production-ready balanced 2D asset batch.
 
 ### Open questions to resolve through repository evidence (not assumptions)
 
@@ -1094,5 +1097,5 @@ Resolve these questions as part of the relevant phases and update this file with
 
 | Date | Change |
 |---|---|
-| 2026-12-14 | Initial master plan created. Hybrid architecture and balanced priority recorded. Initial registry, test, and documentation foundation committed; CI still pending verification at the time of writing. |
+| 2026-12-14 | Initial master plan created and expanded into a complete 13-phase roadmap. Hybrid architecture and balanced priority recorded. Initial registry and tests committed. CI checkpoint updated with passing TypeScript/build/schema-render steps and outstanding test/remediation workflow failures. |
 
