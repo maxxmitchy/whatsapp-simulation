@@ -96,3 +96,32 @@ test('legacy saved Motion Studio projects preserve their asset IDs, scene timing
     }
   }
 });
+
+
+test('registry renderer strategies match the actual Canvas and Three.js renderer branches', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const cutoutSource = await readFile(new URL('./motionCutoutLibrary.ts', import.meta.url), 'utf8');
+  const threeSource = await readFile(new URL('./motionThreeRenderer.ts', import.meta.url), 'utf8');
+
+  const canvasRendererIds = [...cutoutSource.matchAll(/case\\s+'([^']+)'/g)].map(match => match[1]).sort();
+  const registeredCanvasIds = MOTION_2D_ASSET_REGISTRY
+    .filter(asset => asset.renderStrategy === 'canvas-procedural')
+    .map(asset => asset.id)
+    .sort();
+  assert.deepEqual(canvasRendererIds, registeredCanvasIds);
+
+  const dedicatedThreeRendererIds = [
+    ...threeSource.matchAll(/(?:if|else if)\\s*\\(cfg\\.primitive === '([^']+)'\\)/g),
+  ].map(match => match[1]).sort();
+  const registeredDedicatedThreeIds = MOTION_3D_ASSET_REGISTRY
+    .filter(asset => asset.renderStrategy === 'three-dedicated')
+    .map(asset => asset.id)
+    .sort();
+  assert.deepEqual(dedicatedThreeRendererIds, registeredDedicatedThreeIds);
+
+  const genericThreeIds = MOTION_3D_ASSET_REGISTRY
+    .filter(asset => asset.renderStrategy === 'three-generic')
+    .map(asset => asset.id)
+    .sort();
+  assert.deepEqual(genericThreeIds, ['globe', 'orbital-node', 'prism', 'terrain-map'].sort());
+});
