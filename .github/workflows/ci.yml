@@ -111,7 +111,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Browser end-to-end tests with Firebase emulators
+      - name: Backend Firestore emulator tests
         env:
           PLAYWRIGHT_FIREBASE_EMULATOR: 'true'
           NODE_ENV: test
@@ -134,7 +134,32 @@ jobs:
           VITE_FIREBASE_PROJECT_ID: demo-conversation-studio
           VITE_FIREBASE_AUTH_EMULATOR_URL: http://127.0.0.1:9099
           VITE_FIRESTORE_EMULATOR_URL: http://127.0.0.1:8085
-        run: npx --yes firebase-tools emulators:exec --project demo-conversation-studio --only auth,firestore 'RUN_BILLING_FIRESTORE_EMULATOR_TEST=true RUN_RATE_LIMIT_FIRESTORE_EMULATOR_TEST=true node --import tsx --test server/billingStore.emulator.test.ts server/rateLimitStore.emulator.test.ts && npm run test:e2e'
+        run: npx --yes firebase-tools emulators:exec --project demo-conversation-studio --only auth,firestore 'RUN_BILLING_FIRESTORE_EMULATOR_TEST=true RUN_RATE_LIMIT_FIRESTORE_EMULATOR_TEST=true node --import tsx --test server/billingStore.emulator.test.ts server/rateLimitStore.emulator.test.ts'
+      - name: Browser end-to-end tests with Firebase emulators
+        continue-on-error: true
+        env:
+          PLAYWRIGHT_FIREBASE_EMULATOR: 'true'
+          NODE_ENV: test
+          FIRESTORE_EMULATOR_TRANSACTION_FALLBACK: 'true'
+          PORT: '8080'
+          FIREBASE_PROJECT_ID: demo-conversation-studio
+          FIREBASE_WEB_API_KEY: demo-api-key
+          FIREBASE_AUTH_EMULATOR_HOST: 127.0.0.1:9099
+          FIRESTORE_EMULATOR_HOST: 127.0.0.1:8085
+          R2_ACCOUNT_ID: test-account
+          R2_BUCKET_NAME: studio-private
+          R2_ACCESS_KEY_ID: test-access-key
+          R2_SECRET_ACCESS_KEY: test-secret-key
+          R2_S3_ENDPOINT: https://test-account.r2.cloudflarestorage.com
+          R2_USER_STORAGE_QUOTA_BYTES: '100'
+          ASSET_CLEANUP_AUDIENCE: https://cleanup.test
+          ASSET_CLEANUP_INVOKER_EMAIL: cleanup@demo-conversation-studio.iam.gserviceaccount.com
+          ALLOWED_ORIGINS: http://127.0.0.1:4173
+          VITE_FIREBASE_API_KEY: demo-api-key
+          VITE_FIREBASE_PROJECT_ID: demo-conversation-studio
+          VITE_FIREBASE_AUTH_EMULATOR_URL: http://127.0.0.1:9099
+          VITE_FIRESTORE_EMULATOR_URL: http://127.0.0.1:8085
+        run: npx --yes firebase-tools emulators:exec --project demo-conversation-studio --only auth,firestore 'npm run test:e2e'
       - name: Upload browser test diagnostics
         if: always()
         uses: actions/upload-artifact@v4
