@@ -388,6 +388,14 @@ export function analyzeMotionProjectVisualQa(
         for (let j = i + 1; j < collidable.length; j += 1) {
           const a = collidable[i];
           const b = collidable[j];
+          // Pose variants of one character intentionally overlap during cross-fades.
+          // They represent a single semantic subject, not two competing focal objects.
+          const sameCharacter =
+            a.layer.kind === 'character' &&
+            b.layer.kind === 'character' &&
+            Boolean(a.layer.characterConfig?.characterId) &&
+            a.layer.characterConfig?.characterId === b.layer.characterConfig?.characterId;
+          if (sameCharacter) continue;
           const pairKey = [a.layer.id, b.layer.id].sort().join('::');
           if (reportedPairs.has(pairKey)) continue;
           const aBounds = rotatedBounds(a.layer, a);
