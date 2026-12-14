@@ -23,6 +23,8 @@ test('Firestore rate limits are atomic across concurrent callers and isolated by
     assert.equal(attempts.filter(Boolean).length, 7);
     assert.equal(await consumeRateLimit(uid, 'generation', 7, 60_000, now + 1), false);
     assert.equal(await consumeRateLimit(uid, 'checkout', 3, 600_000, now + 1), true);
+    assert.equal(await consumeRateLimit(uid, 'asset-upload', 10, 60_000, now + 2), true);
+    assert.equal(await consumeRateLimit(uid, 'asset-upload', 10, 60_000, now + 3), true);
     assert.equal(await consumeRateLimit(uid, 'generation', 7, 60_000, now + 60_001), true);
   } finally {
     await Promise.all(['generation', 'checkout', 'asset-upload'].map(remove));

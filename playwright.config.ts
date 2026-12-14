@@ -32,6 +32,8 @@ export default defineConfig({
       env: {
         NODE_ENV: 'test',
         FIRESTORE_EMULATOR_TRANSACTION_FALLBACK: 'true',
+        // Browser E2E exercises API auth and quotas; Firestore persistence is covered by the dedicated emulator integration test.
+        RATE_LIMIT_IN_MEMORY_TEST_ADAPTER: 'true',
         // The API server is spawned as a separate Playwright webServer process.
         // Pass the emulator endpoints explicitly so its rate-limit adapter never
         // falls through to production Firestore transaction semantics in CI.

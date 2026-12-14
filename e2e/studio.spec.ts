@@ -3447,6 +3447,10 @@ test('restores a guest advert asset and composition settings after reloading a c
   expect(savedProject?.exportSettings?.composition?.layoutMode).toBe('reels-background-ad');
   expect(savedProject?.exportSettings?.composition?.advertHeadline).toBe('Saved campaign headline');
   expect(savedProject?.exportSettings?.advertAsset?.storage?.type).toBe('local');
+  const browserProjectId = savedProject?.id as string;
+  const localAdvertAssetId = savedProject?.exportSettings?.advertAsset?.storage?.assetId as string;
+  expect(browserProjectId).toBeTruthy();
+  expect(localAdvertAssetId).toBeTruthy();
   expect(savedProject?.exportSettings?.advertAsset?.storage?.assetId).toBeTruthy();
   expect(JSON.stringify(savedProject)).not.toContain('blob:');
 
@@ -3495,11 +3499,45 @@ test('restores a guest advert asset and export layout when reopening a browser p
 
   await page.reload();
   await page.locator('.browser-editor-tabs').getByRole('button', { name: 'Export', exact: true }).click();
+
+  await expect(page.getByLabel('Export canvas ratio')).toHaveValue('16:9');
   await expect(page.getByLabel('Composition layout')).toHaveValue('side-ad');
   await expect(page.getByLabel('Advert headline')).toHaveValue('Browser project advert');
   await expect(page.locator('.export-advert-storage-status')).toHaveText('Saved on this device');
   await expect(page.locator('.export-advert-selected')).toContainText('browser-campaign.png');
   await expect(page.locator('.export-compose-ad-full-background img, .export-compose-ad-region img')).toBeVisible();
+
+  const indexedDbContainsAdvert = () => page.evaluate((assetId: string) => new Promise<boolean>((resolve, reject) => {
+    const openRequest = indexedDB.open('conversation-studio-export-assets');
+    openRequest.onerror = () => reject(openRequest.error ?? new Error('Could not open advert storage.'));
+    openRequest.onsuccess = () => {
+      const database = openRequest.result;
+      if (!database.objectStoreNames.contains('assets')) {
+        database.close();
+        resolve(false);
+        return;
+      }
+      const transaction = database.transaction('assets', 'readonly');
+      const getRequest = transaction.objectStore('assets').get(assetId);
+      let exists = false;
+      getRequest.onsuccess = () => { exists = Boolean(getRequest.result); };
+      getRequest.onerror = () => reject(getRequest.error ?? new Error('Could not inspect advert storage.'));
+      transaction.oncomplete = () => {
+        database.close();
+        resolve(exists);
+      };
+      transaction.onerror = () => reject(transaction.error ?? new Error('Could not inspect advert storage.'));
+    };
+  }), localAdvertAssetId);
+
+  await expect.poll(indexedDbContainsAdvert).toBe(true);
+  await page.locator('.export-advert-selected').getByRole('button', { name: 'Remove' }).click();
+  await expect(page.locator('.export-advert-selected')).toHaveCount(0);
+  await expect.poll(async () => page.evaluate((id: string) => {
+    const projects = JSON.parse(localStorage.getItem('conversation-studio.browser-projects.v1') ?? '[]') as Array<Record<string, any>>;
+    return projects.find(project => project.id === id)?.exportSettings?.advertAsset ?? null;
+  }, browserProjectId)).toBeNull();
+  await expect.poll(indexedDbContainsAdvert).toBe(false);
 });
 
 

@@ -87,6 +87,32 @@ function isRateLimitEmulatorTest(): boolean {
     Boolean(process.env.FIRESTORE_EMULATOR_HOST);
 }
 
+const inMemoryTestRateLimits = new Map<string, number[]>();
+
+function isInMemoryRateLimitTestAdapter(): boolean {
+  return process.env.NODE_ENV === 'test' &&
+    process.env.RATE_LIMIT_IN_MEMORY_TEST_ADAPTER === 'true';
+}
+
+function consumeRateLimitInMemoryTest(
+  uid: string,
+  scope: string,
+  limit: number,
+  windowMs: number,
+  now: number,
+): boolean {
+  const key = uid + ':' + scope;
+  const recent = (inMemoryTestRateLimits.get(key) ?? [])
+    .filter(timestamp => timestamp > now - windowMs && timestamp <= now);
+  if (recent.length >= limit) {
+    inMemoryTestRateLimits.set(key, recent);
+    return false;
+  }
+  recent.push(now);
+  inMemoryTestRateLimits.set(key, recent);
+  return true;
+}
+
 async function withRateLimitEmulatorLock<T>(key: string, operation: () => Promise<T>): Promise<T> {
   const previous = emulatorRateLimitLocks.get(key) ?? Promise.resolve();
   let release!: () => void;
@@ -166,6 +192,9 @@ export async function consumeRateLimit(
   if (!uid || uid.length > 128 || !Number.isSafeInteger(limit) || limit < 1 ||
       !Number.isSafeInteger(windowMs) || windowMs < 1 || !Number.isSafeInteger(now) || now < 1) {
     throw new Error('INVALID_RATE_LIMIT_ARGUMENTS');
+  }
+  if (isInMemoryRateLimitTestAdapter()) {
+    return consumeRateLimitInMemoryTest(uid, scope, limit, windowMs, now);
   }
   const path = rateLimitPath(uid, scope);
   if (isRateLimitEmulatorTest()) {

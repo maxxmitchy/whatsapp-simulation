@@ -111,3 +111,34 @@ test('production rate-limit path uses Firestore transactions and enforces rollin
     }
   }
 });
+
+
+test('explicit test-only in-memory adapter enforces per-user rolling limits without Firestore', async () => {
+  const envKeys = ['NODE_ENV', 'RATE_LIMIT_IN_MEMORY_TEST_ADAPTER'] as const;
+  const previousEnv = Object.fromEntries(envKeys.map(key => [key, process.env[key]]));
+  const originalFetch = globalThis.fetch;
+  process.env.NODE_ENV = 'test';
+  process.env.RATE_LIMIT_IN_MEMORY_TEST_ADAPTER = 'true';
+  globalThis.fetch = (async () => {
+    throw new Error('The in-memory test adapter must not make network requests.');
+  }) as typeof fetch;
+
+  try {
+    const uid = 'in-memory-rate-limit-' + Math.random().toString(36).slice(2);
+    const now = 1_798_000_000_000;
+    const attempts = await Promise.all(
+      Array.from({ length: 5 }, (_, index) => consumeRateLimit(uid, 'asset-upload', 3, 60_000, now + index)),
+    );
+    assert.equal(attempts.filter(Boolean).length, 3);
+    assert.equal(await consumeRateLimit(uid, 'asset-upload', 3, 60_000, now + 10), false);
+    assert.equal(await consumeRateLimit(uid, 'checkout', 1, 60_000, now + 10), true);
+    assert.equal(await consumeRateLimit(uid, 'asset-upload', 3, 60_000, now + 60_001), true);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const key of envKeys) {
+      const value = previousEnv[key];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
