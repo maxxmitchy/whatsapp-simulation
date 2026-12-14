@@ -241,13 +241,24 @@ function rotatedBounds(layer: MotionLayer, evaluated: {
   const width = Math.max(1, layer.width * Math.abs(evaluated.scaleX));
   const height = Math.max(1, layer.height * Math.abs(evaluated.scaleY));
   const radians = (evaluated.rotation * Math.PI) / 180;
-  const cos = Math.abs(Math.cos(radians));
-  const sin = Math.abs(Math.sin(radians));
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+
+  // Canvas rendering translates to (x, y), rotates/scales, then offsets by
+  // anchorX/anchorY. The transformed box centre is therefore not generally
+  // located at (x, y); account for that offset before constructing its AABB.
+  const localCenterX = (0.5 - layer.anchorX) * width;
+  const localCenterY = (0.5 - layer.anchorY) * height;
+  const centerX = evaluated.x + localCenterX * cos - localCenterY * sin;
+  const centerY = evaluated.y + localCenterX * sin + localCenterY * cos;
+  const absCos = Math.abs(cos);
+  const absSin = Math.abs(sin);
+
   return {
-    x: evaluated.x,
-    y: evaluated.y,
-    w: width * cos + height * sin,
-    h: width * sin + height * cos,
+    x: centerX,
+    y: centerY,
+    w: width * absCos + height * absSin,
+    h: width * absSin + height * absCos,
   };
 }
 
@@ -345,6 +356,10 @@ export function analyzeMotionProjectVisualQa(
       const collidable = evalFrame.layers.filter(ev => {
         if (!ev.visible || ev.opacity < 0.25) return false;
         if (COLLISION_EXEMPT_KINDS.has(ev.layer.kind)) return false;
+        // Path primitives draw in absolute composition coordinates rather than
+        // through the layer's anchored rectangular transform; their layer box is
+        // not a valid collision proxy.
+        if (ev.layer.kind === 'path') return false;
         if (isFullFrameBackdrop(ev.layer, project)) return false;
         return true;
       });
