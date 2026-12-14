@@ -12,6 +12,7 @@ import type { MotionThreePrimitive } from './motionTypes';
 import { MotionIllustrationPresetEnum, MotionThreePrimitiveEnum } from './motionAiTypes';
 import { createGeographicExplainerTemplate, createPaperCutoutDocumentaryTemplate } from './motionTemplates';
 import { parseMotionProjects } from './motionProjectStorage';
+import { resolveMotionAsset } from './assetResolver';
 
 
 test('motion asset registry mirrors every existing procedural illustration without changing IDs', () => {
