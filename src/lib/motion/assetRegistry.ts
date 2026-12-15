@@ -1,6 +1,18 @@
 import type { MotionIllustrationPreset, MotionThreePrimitive } from './motionTypes';
 import { ILLUSTRATION_CATALOG } from './motionCutoutLibrary';
 
+/**
+ * Explicit legacy defaults retained for schema-v1 projects that predate required
+ * visual preset references. Visual QA reports each application; new content should
+ * always persist an explicit asset ID.
+ */
+export const MOTION_LEGACY_ASSET_DEFAULTS = {
+  illustration: 'wafer-chip' satisfies MotionIllustrationPreset,
+  icon: 'wafer-chip' satisfies MotionIllustrationPreset,
+  object3d: 'silicon-wafer' satisfies MotionThreePrimitive,
+  map3d: 'terrain-map' satisfies MotionThreePrimitive,
+} as const;
+
 export type MotionAssetDomain = '2d' | '3d';
 export type MotionAssetCategory =
   | 'people'
