@@ -34,7 +34,8 @@ export function createMotionGoldenVideoProject(fixture: MotionGoldenVideoFixture
     layer.name = `Golden ${role}`;
     layer.kind = 'character';
     layer.x = fixture.width * (index === 0 ? 0.34 : 0.66);
-    layer.y = fixture.height * 0.16;
+    // Layer position is its center anchor; keep the full character rig inside the frame.
+    layer.y = fixture.height * 0.5;
     layer.width = fixture.width * 0.3;
     layer.height = fixture.height * 0.68;
     layer.startMs = 0;
