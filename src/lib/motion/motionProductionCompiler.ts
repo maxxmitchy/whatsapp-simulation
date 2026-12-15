@@ -873,7 +873,9 @@ function pushBeatSubtitles(
   const refScale = Math.min(W, H) / 1080;
   const subW = Math.round(W * (isVertical ? 0.90 : 0.76));
   const subFont = Math.max(Math.round(38 * refScale), isVertical ? Math.round(W * 0.040) : Math.round(H * 0.039));
-  const subY = isVertical ? Math.round(H * 0.870) : Math.round(H * 0.892);
+  // Keep the caption's full animated bounds above the reserved 9% lower band.
+  // The per-chunk clamp below accounts for two/three-line captions and the entrance offset.
+  const subY = Math.round(H * (isVertical ? 0.855 : 0.845));
   const captionBg =
     style.captionMode === 'selection-box'
       ? 'rgba(10, 15, 28, 0.88)'
@@ -923,6 +925,7 @@ function pushBeatSubtitles(
     const estLines = Math.max(1, Math.min(3, Math.ceil(chunkText.length / charsPerLine)));
     const subH = Math.max(isVertical ? 94 : 74, Math.round(estLines * subFont * 1.26 + 26));
     const subSpan = endMs - startMs;
+    const safeSubY = Math.min(subY, H - Math.ceil(H * 0.09) - Math.ceil(subH / 2) - 12);
 
     const subTracks = [
       mkTrack('opacity', [
@@ -932,8 +935,8 @@ function pushBeatSubtitles(
         mkKf(endMs, isLast ? 1 : 0, 'ease-in'),
       ]),
       mkTrack('y', [
-        mkKf(startMs, subY + 8, 'ease-out'),
-        mkKf(Math.min(endMs, startMs + 200), subY, 'ease-out'),
+        mkKf(startMs, safeSubY + 8, 'ease-out'),
+        mkKf(Math.min(endMs, startMs + 200), safeSubY, 'ease-out'),
       ]),
     ];
 
@@ -953,7 +956,7 @@ function pushBeatSubtitles(
         name: `Subtitle · Beat ${bIdx + 1}`,
         kind: 'text',
         x: W / 2,
-        y: Math.min(H - Math.ceil(subH / 2) - 10, subY),
+        y: safeSubY,
         width: subW,
         height: subH,
         zIndex: 44,
@@ -1878,7 +1881,7 @@ function pushBeatOnScreenCallouts(
   const slot = pickCollisionFreeSlot(layers, candidates, badgeW, badgeH, 0, dur, 0, {
     viewportWidth: W,
     viewportHeight: H,
-    safeMargin: 16,
+    safeMargin: Math.ceil(W * 0.035),
   });
   if (!slot) return;
 
@@ -2452,7 +2455,7 @@ function buildSceneLayers(
                 color: d.color || (i % 2 === 0 ? style.palette.accent : style.palette.accentSecondary),
               })),
               showValues: true,
-              unit: plan.metricUnit || '',
+              unit: plan.metricUnit?.trim() || 'Illustrative index (unit not supplied)',
             },
           }),
         );
@@ -3871,10 +3874,12 @@ function buildSceneLayers(
     plan.metricFrom !== undefined ||
     plan.metricTo !== undefined
   );
-  if (
-    storyboard.sourceAccuracyNote &&
-    (sceneIdx === totalScenes - 1 || sceneHasQuantitativeGraphics)
-  ) {
+  if (sceneIdx === totalScenes - 1 || sceneHasQuantitativeGraphics) {
+    const noteContent = storyboard.sourceAccuracyNote?.trim() || (
+      sceneHasQuantitativeGraphics
+        ? 'Illustrative values; source and measurement methodology were not supplied.'
+        : ''
+    );
     const noteFont = Math.max(14, Math.round(20 * refScale));
     const noteH = Math.max(28, Math.round(noteFont * 1.65));
     layers.push(
@@ -3883,7 +3888,7 @@ function buildSceneLayers(
         name: 'Illustrative Source Note',
         kind: 'text',
         x: W / 2,
-        y: H - Math.ceil(noteH / 2) - 8,
+        y: H - Math.ceil(H * 0.03) - Math.ceil(noteH / 2) - 8,
         width: maxContentW,
         height: noteH,
         zIndex: 46,
@@ -3893,7 +3898,7 @@ function buildSceneLayers(
         endMs: dur,
         parallaxDepth: 0,
         textConfig: {
-          content: wordSafeClip(storyboard.sourceAccuracyNote, 86),
+          content: wordSafeClip(noteContent, 86),
           fontFamily: style.typography.monoFont,
           fontSize: noteFont,
           fontWeight: 600,
