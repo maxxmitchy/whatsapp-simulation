@@ -96,7 +96,7 @@ export function evaluateMotionThreeBehaviors(
     } else if (behavior.type === 'exit') {
       const startMs = Math.max(0, behavior.startMs);
       const durationMs = Math.max(1, behavior.durationMs);
-      const progress = clamp((timeMs - startMs) / durationMs, 0, 1);
+      const progress = clamp((behaviorTimeMs - startMs) / durationMs, 0, 1);
       const toScale = clamp(behavior.toScale ?? 0.82, 0.05, 2);
       result.opacity *= 1 - progress;
       result.scale *= 1 + (toScale - 1) * progress;
