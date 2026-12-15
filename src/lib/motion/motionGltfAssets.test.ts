@@ -218,6 +218,36 @@ test('GLTF cache disposes late model results when teardown happens during loadin
   assert.equal(cache.getStats().usedBytes, 0);
 });
 
+test('GLTF cache permits layer-specific attribution and fallback metadata for the same model version', async () => {
+  let loadCount = 0;
+  const cache = new MotionGltfAssetCache(1024 * 1024, async entry => {
+    loadCount += 1;
+    return {
+      assetId: entry.id,
+      version: entry.version,
+      scene: new THREE.Group(),
+      animations: [],
+      animationNames: [],
+      bounds: new THREE.Box3(),
+      estimatedMemoryBytes: 128,
+    };
+  });
+  const entry = validEntry();
+  const first = await cache.acquire(entry, { appOrigin: 'https://app.example.com' });
+  const layerVariant = {
+    ...entry,
+    title: 'Alternate display title',
+    license: { name: 'Commercial license', attributionRequired: false },
+    fallbackPrimitive: 'product-phone' as const,
+  };
+  const second = await cache.acquire(layerVariant, { appOrigin: 'https://app.example.com' });
+  assert.equal(loadCount, 1);
+  assert.equal(first.asset, second.asset);
+  first.release();
+  second.release();
+  cache.dispose();
+});
+
 test('GLTF cache rejects different manifests that reuse the same stable asset ID and version', async () => {
   const cache = new MotionGltfAssetCache(1024 * 1024, async entry => ({
     assetId: entry.id,
