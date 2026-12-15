@@ -1279,9 +1279,10 @@ function drawLayerContent(
 
     case 'illustration':
     case 'icon': {
-      const cfg = layer.illustrationConfig ?? {
-        preset: MOTION_LEGACY_ASSET_DEFAULTS[layer.kind],
-        cutoutBorder: true,
+      const cfg = {
+        ...(layer.illustrationConfig ?? {}),
+        preset: layer.illustrationConfig?.preset ?? MOTION_LEGACY_ASSET_DEFAULTS[layer.kind],
+        cutoutBorder: layer.illustrationConfig?.cutoutBorder ?? true,
       };
       drawIllustrationPreset(ctx, cfg.preset, w, h, {
         accentColor: cfg.accentColor || evalLayer.color,
