@@ -496,7 +496,9 @@ export class MotionThreeRenderer {
         softwareRenderer,
         maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE),
         maxRenderbufferSize: gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),
-        maxSamples: gl.getParameter(gl.MAX_SAMPLES) ?? 0,
+        maxSamples: 'MAX_SAMPLES' in gl
+          ? gl.getParameter((gl as WebGL2RenderingContext).MAX_SAMPLES) ?? 0
+          : 0,
       });
       // This renderer feeds deterministic project-resolution frames into the 2D compositor.
       // Device pixel ratio belongs to the editor's CSS presentation layer, not this export canvas.
