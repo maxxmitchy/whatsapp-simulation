@@ -142,6 +142,13 @@ const ILLUSTRATION_CATEGORY_MAP: Record<MotionIllustrationPreset, MotionAssetCat
   'editorial-megaphone': 'editorial',
   'business-storefront': 'business-finance',
   'business-shopping-bag': 'business-finance',
+  'person-nurse': 'people',
+  'person-child': 'people',
+  'animal-dog': 'nature',
+  'animal-lion': 'nature',
+  'animal-butterfly': 'nature',
+  'science-dna': 'science',
+  'technology-server': 'technology',
 };
 
 const ILLUSTRATION_TAGS: Record<MotionIllustrationPreset, readonly string[]> = {
@@ -190,6 +197,13 @@ const ILLUSTRATION_TAGS: Record<MotionIllustrationPreset, readonly string[]> = {
   'editorial-megaphone': ['editorial', 'megaphone', 'illustration', 'visual'],
   'business-storefront': ['business', 'storefront', 'illustration', 'visual'],
   'business-shopping-bag': ['business', 'shopping-bag', 'illustration', 'visual'],
+  'person-nurse': ["person","nurse","healthcare","clinical"],
+  'person-child': ["person","child","family","education"],
+  'animal-dog': ["animal","dog","canine","pet"],
+  'animal-lion': ["animal","lion","wildlife","mammal"],
+  'animal-butterfly': ["animal","butterfly","insect","pollinator"],
+  'science-dna': ["science","dna","genetics","biology"],
+  'technology-server': ["technology","server","datacenter","computing"],
 };
 
 const ILLUSTRATION_GENRES: Record<MotionIllustrationPreset, readonly string[]> = {
@@ -238,6 +252,13 @@ const ILLUSTRATION_GENRES: Record<MotionIllustrationPreset, readonly string[]> =
   'editorial-megaphone': ['news', 'editorial', 'documentary'],
   'business-storefront': ['business', 'commercial', 'education'],
   'business-shopping-bag': ['business', 'commercial', 'education'],
+  'person-nurse': ["medical","education","social-impact"],
+  'person-child': ["education","family","social-impact"],
+  'animal-dog': ["nature","wildlife","family"],
+  'animal-lion': ["nature","wildlife","documentary"],
+  'animal-butterfly': ["nature","wildlife","education"],
+  'science-dna': ["science","medical","education"],
+  'technology-server': ["technology","business","documentary"],
 };
 
 const THREE_PRIMITIVE_METADATA: Array<{
