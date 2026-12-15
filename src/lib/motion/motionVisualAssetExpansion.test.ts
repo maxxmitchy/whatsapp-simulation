@@ -11,7 +11,7 @@ import {
 import { ILLUSTRATION_CATALOG, drawIllustrationPreset } from './motionCutoutLibrary';
 import type { MotionLayer, MotionThreePrimitive } from './motionTypes';
 import { MotionIllustrationPresetEnum, MotionThreePrimitiveEnum } from './motionAiTypes';
-import { createBlankMotionProject, createGeographicExplainerTemplate, createPaperCutoutDocumentaryTemplate } from './motionTemplates';
+import { createBalanced2DAssetShowcaseTemplate, createBlankMotionProject, createGeographicExplainerTemplate, createPaperCutoutDocumentaryTemplate } from './motionTemplates';
 import { parseMotionProjects } from './motionProjectStorage';
 import { resolveMotionAsset } from './assetResolver';
 import { getRegionPolygons, REGION_BOUNDS } from './motionGeoData';
@@ -79,6 +79,23 @@ test('phase 3 procedural illustrations execute drawing paths at portrait and lan
       assert.ok(calls.includes('fill') || calls.includes('stroke') || calls.includes('fillRect'), `Expected ${id} to produce visible drawing operations.`);
     }
   }
+});
+
+test('balanced 2D showcase template contains representative production-renderable sample scenes', () => {
+  const project = createBalanced2DAssetShowcaseTemplate('phase-3-asset-showcase');
+  assert.equal(project.templateId, 'balanced-2d-asset-showcase');
+  assert.equal(project.scenes.length, 4);
+  const presets = project.scenes.flatMap(scene => scene.layers
+    .filter(layer => layer.kind === 'illustration')
+    .map(layer => layer.illustrationConfig?.preset)
+    .filter((preset): preset is NonNullable<typeof preset> => Boolean(preset)));
+  assert.deepEqual(presets, [
+    'person-doctor', 'person-farmer', 'person-student',
+    'animal-elephant', 'nature-tree', 'animal-bird',
+    'food-apple', 'everyday-book', 'business-storefront',
+    'science-dna', 'technology-server', 'vehicle-car',
+  ]);
+  assert.ok(project.scenes.every(scene => scene.durationMs === 5200));
 });
 
 test('motion 3D registry covers the complete typed primitive inventory', () => {
