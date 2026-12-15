@@ -548,8 +548,33 @@ export const MOTION_STYLE_LIBRARY: MotionStyleSpec[] = [
   },
 ];
 
+export const DEFAULT_MOTION_STYLE_ID: MotionStyleFamilyId = 'technical-3d-cutaway';
+
+/**
+ * Explicit compatibility aliases belong here when a persisted legacy style ID
+ * is confirmed. Unknown explicit IDs must never silently become another style.
+ */
+export const MOTION_STYLE_COMPATIBILITY_ALIASES: Readonly<Record<string, MotionStyleFamilyId>> = {};
+
+export function resolveMotionStyleId(styleId?: string): MotionStyleFamilyId {
+  if (!styleId) return DEFAULT_MOTION_STYLE_ID;
+  if (MOTION_STYLE_LIBRARY.some(style => style.id === styleId)) {
+    return styleId as MotionStyleFamilyId;
+  }
+  const compatibleId = MOTION_STYLE_COMPATIBILITY_ALIASES[styleId];
+  if (compatibleId && MOTION_STYLE_LIBRARY.some(style => style.id === compatibleId)) {
+    return compatibleId;
+  }
+  throw new Error(`MOTION_STYLE_UNRESOLVED: Unknown style ID "${styleId}". Choose a registered Motion Studio style.`);
+}
+
 export function getMotionStyleById(styleId?: string): MotionStyleSpec {
-  return MOTION_STYLE_LIBRARY.find(s => s.id === styleId) ?? MOTION_STYLE_LIBRARY[5];
+  const resolvedId = resolveMotionStyleId(styleId);
+  const style = MOTION_STYLE_LIBRARY.find(item => item.id === resolvedId);
+  if (!style) {
+    throw new Error(`MOTION_STYLE_UNRESOLVED: Registered style "${resolvedId}" has no style definition.`);
+  }
+  return style;
 }
 
 function parseHex(hex: string): [number, number, number] | null {
@@ -585,8 +610,11 @@ export function resolveMotionStyleSpec(options: {
   styleIntensity?: number; // 0.5..1.5
 }): MotionStyleSpec {
   const primary = getMotionStyleById(options.primaryStyleId);
-  const secondary = options.secondaryStyleId && options.secondaryStyleId !== primary.id
-    ? MOTION_STYLE_LIBRARY.find(s => s.id === options.secondaryStyleId)
+  const secondaryId = options.secondaryStyleId
+    ? resolveMotionStyleId(options.secondaryStyleId)
+    : undefined;
+  const secondary = secondaryId && secondaryId !== primary.id
+    ? getMotionStyleById(secondaryId)
     : undefined;
   const w = secondary ? Math.max(0.1, Math.min(0.5, options.blendWeight ?? 0.3)) : 0;
   const intensity = Math.max(0.5, Math.min(1.5, options.styleIntensity ?? 1));
