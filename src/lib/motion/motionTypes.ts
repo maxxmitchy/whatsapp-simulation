@@ -760,7 +760,7 @@ export interface MotionProject {
   templateId?: string;
   thumbnailDataUrl?: string;
   aiMeta?: MotionProjectAiMeta;
-  aspectVariants?: Partial<Record<'9:16' | '16:9', MotionAspectVariant>>;
+  aspectVariants?: Partial<Record<Exclude<MotionAspectRatio, 'custom'>, MotionAspectVariant>>;
 }
 
 export const MOTION_ASPECT_PRESETS: Record<Exclude<MotionAspectRatio, 'custom'>, { label: string; width: number; height: number }> = {
@@ -994,6 +994,9 @@ export const MotionProjectSchema = z.object({
   aspectVariants: z.object({
     '9:16': MotionAspectVariantSchema.optional(),
     '16:9': MotionAspectVariantSchema.optional(),
+    '1:1': MotionAspectVariantSchema.optional(),
+    '4:5': MotionAspectVariantSchema.optional(),
+    '21:9': MotionAspectVariantSchema.optional(),
   }).optional(),
 });
 
