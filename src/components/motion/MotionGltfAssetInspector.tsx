@@ -233,13 +233,12 @@ export function MotionGltfAssetInspector({
               <label>Animation Clip</label>
               <select
                 value={layer.threeConfig?.gltfAnimationName ?? ''}
-                onChange={event => onChange(current => ({
-                  ...current,
-                  threeConfig: {
-                    ...(current.threeConfig ?? { primitive: fallbackPrimitive }),
-                    gltfAnimationName: event.target.value || undefined,
-                  },
-                }))}
+                onChange={event => onChange(current => {
+                  const threeConfig = { ...(current.threeConfig ?? { primitive: fallbackPrimitive }) };
+                  if (event.target.value) threeConfig.gltfAnimationName = event.target.value;
+                  else delete threeConfig.gltfAnimationName;
+                  return { ...current, threeConfig };
+                })}
               >
                 <option value="">Default Clip</option>
                 {animationNames.map(name => <option key={name} value={name}>{name}</option>)}
