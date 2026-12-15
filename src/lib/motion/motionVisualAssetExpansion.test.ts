@@ -89,9 +89,20 @@ test('style resolution preserves the explicit default but rejects unknown primar
     /MOTION_STYLE_UNRESOLVED/,
   );
   assert.throws(
+    () => resolveMotionStyleId(''),
+    /MOTION_STYLE_UNRESOLVED/,
+  );
+  assert.throws(
     () => resolveMotionStyleSpec({
       primaryStyleId: 'technical-3d-cutaway',
       secondaryStyleId: 'unknown-secondary-style',
+    }),
+    /MOTION_STYLE_UNRESOLVED/,
+  );
+  assert.throws(
+    () => resolveMotionStyleSpec({
+      primaryStyleId: 'technical-3d-cutaway',
+      secondaryStyleId: '',
     }),
     /MOTION_STYLE_UNRESOLVED/,
   );
