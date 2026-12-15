@@ -1491,9 +1491,16 @@ test('normalizeStoryboardPayload safely normalizes natural Gemini 4 JSON shapes 
         use3DVisual: 'product-phone',
         beats: [
           {
+            id: 'cutaway-establish',
+            startOffsetMs: 0,
+            durationMs: 6000,
+            purpose: 'establish',
+            visualEvent: 'Establish the layered subsea cable cross-section.',
+          },
+          {
             id: 'model-reveal',
-            startOffsetMs: 2400,
-            durationMs: 3200,
+            startOffsetMs: 6000,
+            durationMs: 6000,
             purpose: 'reveal',
             visualEvent: 'A product model rotates into the cutaway composition.',
             threeAnimationBehaviors: [
