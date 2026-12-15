@@ -1481,8 +1481,6 @@ export class MotionThreeRenderer {
     const cfg = { ...(layer.threeConfig ?? {}), primitive: layer.threeConfig?.primitive ?? 'silicon-wafer' };
     this.createLighting(scene, cfg.lightingPreset ?? 'studio');
     const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
-    camera.position.set(0, 1.8, 5.4);
-    camera.lookAt(0, 0, 0);
 
     const root = new THREE.Group();
     scene.add(root);
@@ -1493,8 +1491,11 @@ export class MotionThreeRenderer {
     const maxDimension = Math.max(size.x, size.y, size.z, 0.001);
     const fitScale = 2.8 / maxDimension;
     const modelContainer = new THREE.Group();
-    modelContainer.position.copy(center).multiplyScalar(-fitScale);
     modelContainer.scale.setScalar(fitScale);
+    const cameraTarget = center.clone().multiplyScalar(fitScale);
+    camera.userData.motionTarget = cameraTarget.toArray();
+    camera.position.set(cameraTarget.x, cameraTarget.y + 1.8, cameraTarget.z + 5.4);
+    camera.lookAt(cameraTarget);
 
     const clonedMaterials = new Map<THREE.Material, THREE.Material>();
     const modelMaterials: THREE.Material[] = [];
@@ -2296,8 +2297,12 @@ export class MotionThreeRenderer {
     if (evalLayer.layer.kind === 'object-3d' && evalLayer.layer.threeConfig?.gltfAsset) {
       const aspect = w / h;
       const distance = 5.4 * Math.max(1, 0.9 / aspect);
-      bundle.camera.position.set(0, distance * 0.333, distance);
-      bundle.camera.lookAt(0, 0, 0);
+      const target = bundle.camera.userData.motionTarget as [number, number, number] | undefined;
+      const targetX = target?.[0] ?? 0;
+      const targetY = target?.[1] ?? 0;
+      const targetZ = target?.[2] ?? 0;
+      bundle.camera.position.set(targetX, targetY + distance * 0.333, targetZ + distance);
+      bundle.camera.lookAt(targetX, targetY, targetZ);
     }
     bundle.update(evalLayer, cameraState);
     const postProcessingSettings = resolveMotionThreePostProcessingSettings(evalLayer.layer);
