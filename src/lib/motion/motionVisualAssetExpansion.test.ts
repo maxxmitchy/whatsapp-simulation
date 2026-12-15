@@ -8,7 +8,7 @@ import {
   getMotionAssetById,
 } from './assetRegistry';
 import { ILLUSTRATION_CATALOG, drawIllustrationPreset } from './motionCutoutLibrary';
-import type { MotionThreePrimitive } from './motionTypes';
+import type { MotionLayer, MotionThreePrimitive } from './motionTypes';
 import { MotionIllustrationPresetEnum, MotionThreePrimitiveEnum } from './motionAiTypes';
 import { createBlankMotionProject, createGeographicExplainerTemplate, createPaperCutoutDocumentaryTemplate } from './motionTemplates';
 import { parseMotionProjects } from './motionProjectStorage';
@@ -257,6 +257,46 @@ test('WebGL fallback runtime behavior matches the canonical capability matrix', 
       .filter(asset => asset.id !== 'terrain-map' && asset.id !== 'globe')
       .every(asset => asset.rendererCapabilities.browserWebglFallback === 'unavailable'),
   );
+});
+
+test('every renderer-only layer kind is rejected by the SVG-only server fallback', () => {
+  const project = createBlankMotionProject('svg-fallback-capability-fixture');
+  const base = project.scenes[0].layers[0];
+  const unsupportedKinds: MotionLayer['kind'][] = [
+    'map-3d',
+    'object-3d',
+    'video',
+    'illustration',
+    'icon',
+    'character',
+    'cutaway',
+    'gauge',
+    'caliper',
+    'light-cone',
+    'environment',
+    'timeline-ribbon',
+    'svg',
+    'evidence-card',
+  ];
+  project.scenes[0].layers = unsupportedKinds.map((kind, index) => ({
+    ...base,
+    id: `unsupported-${kind}-${index}`,
+    name: `Unsupported ${kind}`,
+    kind,
+    visible: true,
+    ...(kind === 'svg' ? { svgConfig: { svgMarkup: '<svg xmlns="http://www.w3.org/2000/svg"/>' } } : {}),
+    ...(kind === 'evidence-card' ? {
+      evidenceConfig: { title: 'Evidence', subtitle: 'Media', illustrationPreset: 'jet-727' } as never,
+    } : {}),
+  })) as MotionLayer[];
+
+  const reasons = detectFeaturesRequiringChromium(project);
+  for (const kind of unsupportedKinds) {
+    assert.ok(
+      reasons.some(reason => reason.includes(kind)),
+      `Expected SVG-only fallback to reject renderer-only layer kind "${kind}".`,
+    );
+  }
 });
 
 test('server export capability gate requires Chromium for native 2D and 3D asset layers', () => {
