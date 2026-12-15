@@ -1,5 +1,5 @@
 import { evaluateSceneAtTime } from './motionTimeline';
-import { getMotionAssetById } from './assetRegistry';
+import { getMotionAssetById, MOTION_LEGACY_ASSET_DEFAULTS } from './assetRegistry';
 import { MOTION_STYLE_LIBRARY } from './motionStyles';
 import type { MotionLayer, MotionProject, MotionScene } from './motionTypes';
 
@@ -27,7 +27,8 @@ export interface MotionVisualQaIssue {
     | 'CHARACTER_IDENTITY_DRIFT'
     | 'CHARACTER_GROUP_STAGING'
     | 'ASSET_RESOLUTION_FAILURE'
-    | 'STYLE_METADATA_UNRESOLVED';
+    | 'STYLE_METADATA_UNRESOLVED'
+    | 'LEGACY_ASSET_DEFAULT_APPLIED';
   sceneId?: string;
   sceneIndex?: number;
   intervalMs?: [number, number];
@@ -597,32 +598,48 @@ export function analyzeMotionProjectVisualQa(
     }
   }
 
-  // Validate explicit registry-backed layer references before visual heuristics run.
+  // Validate registry-backed references and report explicit compatibility defaults
+  // used by older schema-v1 projects that did not persist a preset/primitive ID.
+  const reportLegacyAssetDefault = (
+    sceneId: string,
+    sceneIndex: number,
+    layerId: string,
+    layerName: string,
+    assetId: string,
+    domain: '2d' | '3d',
+  ) => {
+    issues.push({
+      severity: 'warning',
+      code: 'LEGACY_ASSET_DEFAULT_APPLIED',
+      sceneId,
+      sceneIndex,
+      layerIds: [layerId],
+      message: `Layer "${layerName}" has no explicit ${domain.toUpperCase()} asset reference; compatibility default "${assetId}" is being used. Save an explicit asset ID to remove this warning.`,
+    });
+  };
+
   for (const [sceneIndex, scene] of project.scenes.entries()) {
     for (const layer of scene.layers) {
       if (!layer.visible) continue;
       let requestedId: string | undefined;
       let expectedDomain: '2d' | '3d' | undefined;
-      if (layer.kind === 'illustration') {
+      if (layer.kind === 'illustration' || layer.kind === 'icon') {
         requestedId = layer.illustrationConfig?.preset;
         expectedDomain = '2d';
         if (!requestedId) {
-          issues.push({
-            severity: 'error',
-            code: 'ASSET_RESOLUTION_FAILURE',
-            sceneId: scene.id,
-            sceneIndex,
-            layerIds: [layer.id],
-            message: `Illustration layer "${layer.name}" has no registered preset reference.`,
-          });
-          continue;
+          requestedId = MOTION_LEGACY_ASSET_DEFAULTS[layer.kind];
+          reportLegacyAssetDefault(scene.id, sceneIndex, layer.id, layer.name, requestedId, '2d');
         }
       } else if (layer.kind === 'evidence-card') {
         requestedId = layer.evidenceConfig?.illustrationPreset;
         expectedDomain = '2d';
       } else if (layer.kind === 'object-3d') {
-        requestedId = layer.threeConfig?.primitive ?? 'silicon-wafer';
+        requestedId = layer.threeConfig?.primitive;
         expectedDomain = '3d';
+        if (!requestedId) {
+          requestedId = MOTION_LEGACY_ASSET_DEFAULTS.object3d;
+          reportLegacyAssetDefault(scene.id, sceneIndex, layer.id, layer.name, requestedId, '3d');
+        }
       } else if (layer.kind === 'map-3d') {
         const mapStyle = layer.mapConfig?.style;
         if (
@@ -639,8 +656,11 @@ export function analyzeMotionProjectVisualQa(
           });
           continue;
         }
-        requestedId = mapStyle === 'globe-3d' ? 'globe' : 'terrain-map';
+        requestedId = mapStyle === 'globe-3d' ? 'globe' : MOTION_LEGACY_ASSET_DEFAULTS.map3d;
         expectedDomain = '3d';
+        if (mapStyle === undefined) {
+          reportLegacyAssetDefault(scene.id, sceneIndex, layer.id, layer.name, requestedId, '3d');
+        }
       }
       if (!requestedId || !expectedDomain) continue;
       const asset = getMotionAssetById(requestedId);
