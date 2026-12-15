@@ -1322,3 +1322,6 @@ The project owner has changed the development cadence: **CI is not an implementa
 - `9d165565` — updated the WebGL fallback regression assertion to cover the new diagnostic-first rendering branch.
 - `1749d5f1` — regression coverage verifies the Three.js renderer rejects unknown primitives/map styles rather than entering its generic orbital-node branch.
 - Server MP4 remains fail-closed with an explicit 422 when Chromium is unavailable for a Chromium-required project, and with a 503 when Chromium cannot initialize WebGL.
+
+
+- `da6bcd1a` — added regression assertions for the Three.js renderer's bounded 24-bundle cache, stale-bundle disposal, environment cleanup, renderer disposal, and WebGL context listener removal.
