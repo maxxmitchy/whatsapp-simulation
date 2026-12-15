@@ -1383,12 +1383,13 @@ export class MotionThreeRenderer {
     if (mixer && selectedClip) mixer.clipAction(selectedClip).play();
 
     const childBases = model.children.map((child, index) => {
-      const basePosition = child.position.clone();
-      const direction = basePosition.lengthSq() > 1e-6
-        ? basePosition.clone().normalize()
+      const initialPosition = child.position.clone();
+      const direction = initialPosition.lengthSq() > 1e-6
+        ? initialPosition.clone().normalize()
         : new THREE.Vector3(Math.cos(index * 2.399), 0.35, Math.sin(index * 2.399)).normalize();
-      return { child, basePosition, direction };
+      return { child, direction };
     });
+    let lastExplosionDistance = 0;
     const baseMaterialStates = new Map<THREE.Material, { opacity: number; transparent: boolean }>();
     for (const material of modelMaterials) {
       const opacityMaterial = material as THREE.Material & { opacity?: number; transparent?: boolean };
@@ -1411,6 +1412,7 @@ export class MotionThreeRenderer {
       ],
       update: evalLayer => {
         const seconds = evalLayer.localTimeMs / 1000;
+        for (const item of childBases) item.child.position.addScaledVector(item.direction, -lastExplosionDistance);
         mixer?.setTime(seconds);
         const behavior = evaluateMotionThreeBehaviors(cfg.animationBehaviors ?? [], evalLayer.localTimeMs, cfg.animationSeed ?? 0);
         root.position.set(...behavior.position);
@@ -1421,8 +1423,9 @@ export class MotionThreeRenderer {
         );
         root.scale.setScalar(behavior.scale);
         for (const item of childBases) {
-          item.child.position.copy(item.basePosition).addScaledVector(item.direction, behavior.explosionDistance);
+          item.child.position.addScaledVector(item.direction, behavior.explosionDistance);
         }
+        lastExplosionDistance = behavior.explosionDistance;
         for (const [material, base] of baseMaterialStates) {
           const opacityMaterial = material as THREE.Material & { opacity?: number; transparent?: boolean };
           if (typeof opacityMaterial.opacity !== 'number') continue;
