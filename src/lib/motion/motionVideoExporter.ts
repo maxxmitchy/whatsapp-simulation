@@ -122,6 +122,16 @@ function projectNeedsThree(project: MotionProject): boolean {
   );
 }
 
+/**
+ * Enforces the WebM audio contract: a project with active audio tracks must never
+ * produce a successful video-only file. Projects with no active audio may export silently.
+ */
+export function assertMotionWebmAudioTrackIntegrity(expectedTrackCount: number, hasAudioTrack: boolean): void {
+  if (expectedTrackCount > 0 && !hasAudioTrack) {
+    throw new Error('WebM export was stopped because this project has active audio tracks but the output contains no audio track. Use the server MP4 export or resolve the audio issue before retrying.');
+  }
+}
+
 function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) {
     throw new DOMException('Export cancelled by user.', 'AbortError');
@@ -272,6 +282,7 @@ async function renderOfflineMixedAudioBuffer(
       decodedCount += 1;
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') throw err;
+      if (err instanceof Error && err.message.startsWith('Cannot export this project as WebM:')) throw err;
       const detail = err instanceof Error ? ` ${err.message}` : '';
       throw new Error(`Cannot export this project as WebM: audio track "${plan.name}" could not be decoded.${detail}`);
     }
@@ -444,6 +455,7 @@ export async function recordMotionProjectToWebm(
     });
     output.addAudioTrack(audioSource);
   }
+  assertMotionWebmAudioTrackIntegrity(expectedTrackCount, Boolean(audioSource));
 
   let outputStarted = false;
   try {
