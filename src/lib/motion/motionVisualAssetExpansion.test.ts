@@ -15,6 +15,7 @@ import { parseMotionProjects } from './motionProjectStorage';
 import { resolveMotionAsset } from './assetResolver';
 import { getRegionPolygons, REGION_BOUNDS } from './motionGeoData';
 import { detectFeaturesRequiringChromium } from '../../../server/motionLimits';
+import { renderMotionProjectOnServer } from '../../../server/motionServerRenderer';
 
 
 test('motion asset registry mirrors every existing procedural illustration without changing IDs', () => {
@@ -211,6 +212,39 @@ test('server export capability gate requires Chromium for native 2D and 3D asset
     detectFeaturesRequiringChromium(illustrationOnly).some(reason => reason.includes('Native visual primitive')),
     'Visible procedural illustration layers must require the Chromium export path',
   );
+});
+
+test('server MP4 export rejects visible 3D assets when Chromium is unavailable instead of downgrading', async () => {
+  const geo = createGeographicExplainerTemplate('server-no-webgl-rejection');
+  const threeLayer = geo.scenes.flatMap(scene => scene.layers)
+    .find(layer => layer.kind === 'map-3d' || layer.kind === 'object-3d');
+  assert.ok(threeLayer);
+
+  const project = createBlankMotionProject('server-no-webgl-rejection-project');
+  project.scenes[0].layers = [{ ...threeLayer, visible: true }];
+
+  const previous = process.env.DISABLE_CHROMIUM_RENDERER;
+  process.env.DISABLE_CHROMIUM_RENDERER = 'true';
+  try {
+    await assert.rejects(
+      renderMotionProjectOnServer({
+        project,
+        userId: 'renderer-capability-test',
+        tempDir: '/tmp/motion-renderer-capability-test',
+        outputPath: '/tmp/motion-renderer-capability-test.mp4',
+        bitrateMbps: 6,
+        r2Configured: false,
+        isCancelled: () => false,
+      }),
+      (error: unknown) =>
+        Boolean(error && typeof error === 'object' && 'code' in error &&
+          error.code === 'UNSUPPORTED_SERVER_RENDER_FEATURES' &&
+          'status' in error && error.status === 422),
+    );
+  } finally {
+    if (previous === undefined) delete process.env.DISABLE_CHROMIUM_RENDERER;
+    else process.env.DISABLE_CHROMIUM_RENDERER = previous;
+  }
 });
 
 test('3D terrain renderer honors the selected map region for land, route, and marker projection', async () => {
