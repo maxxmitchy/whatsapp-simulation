@@ -8,7 +8,7 @@ import { createBlankMotionProject } from '../src/lib/motion/motionTemplates';
 import { createDefaultShadow, type MotionProject } from '../src/lib/motion/motionTypes';
 import { validateExportedMp4 } from './exportJobs';
 import { buildAtempoFilters } from './motionAudioGraph';
-import { isMotionChromiumAvailable, resolveChromiumExecutablePath } from './motionChromiumRenderer';
+import { assertChromiumRendererWebglAvailable, isMotionChromiumAvailable, resolveChromiumExecutablePath } from './motionChromiumRenderer';
 import {
   assessMotionProjectLimits,
   detectFeaturesRequiringChromium,
@@ -247,6 +247,17 @@ function buildMixedMediaProject(assets: {
 
   return project;
 }
+
+test('Chromium MP4 export returns an explicit 503 when the renderer cannot initialize WebGL', () => {
+  assert.doesNotThrow(() => assertChromiumRendererWebglAvailable(true));
+  assert.throws(
+    () => assertChromiumRendererWebglAvailable(false),
+    (error: unknown) =>
+      error instanceof MotionExportValidationError &&
+      error.code === 'WEBGL_UNAVAILABLE_ON_RENDERER' &&
+      error.status === 503,
+  );
+});
 
 test('Phase 4: Chromium server renderer produces pixel-accurate MP4 matching browser preview (Three.js 3D + video clip + image + mixed audio)', async () => {
   const available = await isMotionChromiumAvailable();
