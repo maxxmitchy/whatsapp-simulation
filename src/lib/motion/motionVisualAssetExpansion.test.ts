@@ -81,6 +81,25 @@ test('phase 3 procedural illustrations execute drawing paths at portrait and lan
   }
 });
 
+test('wildlife presets retain a consistent sticker-cutout silhouette in portrait and landscape', () => {
+  for (const id of ['animal-bird', 'animal-elephant', 'animal-fish', 'animal-dog', 'animal-lion', 'animal-butterfly'] as const) {
+    for (const [width, height] of [[180, 320], [320, 180]] as const) {
+      let shadowBlur = 0;
+      const ctx = new Proxy({}, {
+        get(_target, property) {
+          return (..._args: unknown[]) => undefined;
+        },
+        set(_target, property, value) {
+          if (property === 'shadowBlur') shadowBlur = Number(value);
+          return true;
+        },
+      }) as CanvasRenderingContext2D;
+      drawIllustrationPreset(ctx, id, width, height, { cutoutBorder: true });
+      assert.ok(shadowBlur > 0, `Expected ${id} to apply the sticker-cutout shadow at ${width}x${height}.`);
+    }
+  }
+});
+
 test('balanced 2D showcase template contains representative production-renderable sample scenes', () => {
   const project = createBalanced2DAssetShowcaseTemplate('phase-3-asset-showcase');
   assert.equal(project.templateId, 'balanced-2d-asset-showcase');
