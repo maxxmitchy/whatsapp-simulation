@@ -3,6 +3,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import {
   disposeMotionGltfScene,
+  createMotionGltfNormalizedRoot,
   estimateMotionGltfMemoryBytes,
   getMotionGltfEffectiveUnitScale,
   normalizeMotionGltfScene,
@@ -61,6 +62,22 @@ test('GLTF source URLs allow HTTPS and same-origin HTTP but reject unsafe protoc
     () => resolveMotionGltfSourceUrl('https://user:pass@cdn.example.com/model.glb', 'https://app.example.com'),
     /embedded credentials/,
   );
+});
+
+test('GLTF normalization wrapper preserves manifest pivot when animation tracks modify the authored root', () => {
+  const entry = validEntry();
+  entry.units = 'cm';
+  entry.unitScale = 2;
+  entry.pivot = [1, 2, 3];
+  const authoredRoot = new THREE.Group();
+  const normalizedRoot = createMotionGltfNormalizedRoot(authoredRoot, entry);
+  assert.equal(normalizedRoot.children[0], authoredRoot);
+  assert.deepEqual(normalizedRoot.position.toArray(), [-0.02, -0.04, -0.06]);
+  assert.deepEqual(normalizedRoot.scale.toArray(), [0.02, 0.02, 0.02]);
+
+  authoredRoot.position.set(8, 4, 2);
+  assert.deepEqual(normalizedRoot.position.toArray(), [-0.02, -0.04, -0.06]);
+  disposeMotionGltfScene(normalizedRoot);
 });
 
 test('GLTF scene normalization applies unit scale and pivot before measuring bounds', () => {
