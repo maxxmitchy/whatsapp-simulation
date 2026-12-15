@@ -1342,3 +1342,5 @@ The project owner has changed the development cadence: **CI is not an implementa
 - `027385a8`, `85dbea60` — asset QA now also catches visible illustration layers with no preset reference, not just unknown or wrong-domain IDs.
 
 - `76c258b6`, `00ec94b3` — visual QA warns when a saved project's primary or secondary style metadata references a retired/unknown style ID, while keeping already-compiled scenes renderable. Regeneration requires an explicit alias or migration rather than an assumed replacement.
+
+- `0ae941c7`, `ba6d0557` — expanded the SVG-only server fallback contract test across every renderer-only layer kind (3D, video, procedural illustration/icon, character, cutaway, gauge, caliper, light-cone, environment, timeline ribbon, custom SVG and media-backed evidence card).
