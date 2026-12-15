@@ -277,3 +277,14 @@ test('3D bundle identity changes when the GLTF asset version or selected animati
   layer.threeConfig.gltfAnimationName = 'Walk';
   assert.notEqual(computeThreeBundleKey(layer), first);
 });
+
+test('Three.js GPU memory estimation counts interleaved vertex buffers only once', () => {
+  const scene = new THREE.Scene();
+  const geometry = new THREE.BufferGeometry();
+  const interleaved = new THREE.InterleavedBuffer(new Float32Array(24), 6);
+  geometry.setAttribute('position', new THREE.InterleavedBufferAttribute(interleaved, 3, 0));
+  geometry.setAttribute('normal', new THREE.InterleavedBufferAttribute(interleaved, 3, 3));
+  scene.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial()));
+  assert.equal(estimateMotionThreeSceneGpuBytes(scene), interleaved.array.byteLength);
+  geometry.dispose();
+});
