@@ -548,6 +548,14 @@ export interface MotionLayer {
     depth?: number;
     spinSpeed?: number;
     lightingPreset?: MotionThreeLightingPreset;
+    postProcessing?: {
+      bloom?: {
+        enabled: boolean;
+        strength?: number;
+        radius?: number;
+        threshold?: number;
+      };
+    };
     accentColor?: string;
     label?: string;
   };
