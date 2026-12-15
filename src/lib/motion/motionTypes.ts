@@ -879,7 +879,27 @@ const MotionGltfManifestSchema = z.object({
     'orbital-satellite', 'architectural-monument', 'industrial-turbine',
   ]),
   animationNames: z.array(z.string().min(1).max(120)).max(32).optional(),
-}).passthrough();
+}).passthrough().superRefine((entry, context) => {
+  if (entry.license.attributionRequired && !entry.license.attributionText?.trim()) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['license', 'attributionText'],
+      message: 'Attribution text is required by this model license.',
+    });
+  }
+  if (entry.expectedBounds) {
+    for (let axis = 0; axis < 3; axis += 1) {
+      if (entry.expectedBounds.min[axis] >= entry.expectedBounds.max[axis]) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['expectedBounds'],
+          message: 'Expected bounds must have increasing min/max coordinates.',
+        });
+        break;
+      }
+    }
+  }
+});
 
 const MotionThreeConfigSchema = z.object({
   primitive: z.string().min(1).max(80).optional(),
