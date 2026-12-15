@@ -1749,8 +1749,88 @@
   white-space: nowrap;
 }
 
+.ms-asset-atlas {
+  margin-top: 8px;
+}
+
+.ms-asset-atlas-content {
+  margin-top: 8px;
+}
+
+.ms-asset-atlas-content > p {
+  margin: 0 0 8px;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.ms-asset-atlas-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  max-height: 520px;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.32);
+}
+
+.ms-asset-atlas-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 4px;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.48);
+}
+
+.ms-asset-atlas-frames {
+  width: 100%;
+  min-height: 96px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
+}
+
+.ms-asset-atlas-frames canvas {
+  display: block;
+  width: auto;
+  max-width: 48%;
+  max-height: 96px;
+  height: auto;
+  object-fit: contain;
+}
+
+.ms-asset-atlas-card > span {
+  width: 100%;
+  overflow: hidden;
+  color: var(--ms-text-primary, #e2e8f0);
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.2;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ms-asset-atlas-card > small {
+  color: var(--ms-text-muted, #94a3b8);
+  font-size: 9px;
+  line-height: 1.2;
+  text-align: center;
+}
+
 @media (max-width: 560px) {
   .ms-asset-preview-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .ms-asset-atlas-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-height: 440px;
   }
 }
