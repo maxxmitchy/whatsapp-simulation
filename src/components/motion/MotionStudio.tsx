@@ -2492,6 +2492,73 @@ export default function MotionStudio({
                         />
                       </div>
                     )}
+                    <div className="motion-section-title"><span>Colour Grade & Vignette</span></div>
+                    <div className="motion-field-grid">
+                      <div className="motion-field">
+                        <label>Contrast</label>
+                        <input type="range" min={0.5} max={1.5} step={0.05}
+                          value={selectedLayer.threeConfig?.postProcessing?.colorGrade?.contrast ?? 1}
+                          onChange={e => updateSelectedLayer(l => ({
+                            ...l,
+                            threeConfig: {
+                              ...(l.threeConfig ?? { primitive: 'silicon-wafer' as MotionThreePrimitive }),
+                              postProcessing: {
+                                ...l.threeConfig?.postProcessing,
+                                colorGrade: { ...l.threeConfig?.postProcessing?.colorGrade, contrast: Number(e.target.value) },
+                              },
+                            },
+                          }))}
+                        />
+                      </div>
+                      <div className="motion-field">
+                        <label>Saturation</label>
+                        <input type="range" min={0} max={2} step={0.05}
+                          value={selectedLayer.threeConfig?.postProcessing?.colorGrade?.saturation ?? 1}
+                          onChange={e => updateSelectedLayer(l => ({
+                            ...l,
+                            threeConfig: {
+                              ...(l.threeConfig ?? { primitive: 'silicon-wafer' as MotionThreePrimitive }),
+                              postProcessing: {
+                                ...l.threeConfig?.postProcessing,
+                                colorGrade: { ...l.threeConfig?.postProcessing?.colorGrade, saturation: Number(e.target.value) },
+                              },
+                            },
+                          }))}
+                        />
+                      </div>
+                      <div className="motion-field">
+                        <label>Warmth</label>
+                        <input type="range" min={-1} max={1} step={0.05}
+                          value={selectedLayer.threeConfig?.postProcessing?.colorGrade?.warmth ?? 0}
+                          onChange={e => updateSelectedLayer(l => ({
+                            ...l,
+                            threeConfig: {
+                              ...(l.threeConfig ?? { primitive: 'silicon-wafer' as MotionThreePrimitive }),
+                              postProcessing: {
+                                ...l.threeConfig?.postProcessing,
+                                colorGrade: { ...l.threeConfig?.postProcessing?.colorGrade, warmth: Number(e.target.value) },
+                              },
+                            },
+                          }))}
+                        />
+                      </div>
+                      <div className="motion-field">
+                        <label>Vignette</label>
+                        <input type="range" min={0} max={1} step={0.05}
+                          value={selectedLayer.threeConfig?.postProcessing?.colorGrade?.vignette ?? 0}
+                          onChange={e => updateSelectedLayer(l => ({
+                            ...l,
+                            threeConfig: {
+                              ...(l.threeConfig ?? { primitive: 'silicon-wafer' as MotionThreePrimitive }),
+                              postProcessing: {
+                                ...l.threeConfig?.postProcessing,
+                                colorGrade: { ...l.threeConfig?.postProcessing?.colorGrade, vignette: Number(e.target.value) },
+                              },
+                            },
+                          }))}
+                        />
+                      </div>
+                    </div>
                     <MotionGltfAssetInspector
                       layer={selectedLayer}
                       loadErrors={threeRef.current?.getGltfLoadErrors() ?? []}
