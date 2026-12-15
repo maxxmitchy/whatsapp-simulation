@@ -1923,3 +1923,21 @@ Implemented on `main`:
 - Character identity traits now flow from the Gemini production bible through normalization and compilation into the rendered character layer.
 
 These checks remain warnings/reporting, not automatic mutation. The director must not silently change a recurring character's appearance to satisfy QA.
+
+## Phase 4 implementation checkpoint — 15 December 2026
+
+The current implementation adds the following foundations:
+
+- Deterministic, timestamp-driven action choreography for carry, hand-over, and collaborate. Arm angles, prop travel, prop rotation, and action emphasis are sampled from layer-local time; no wall-clock state is used.
+- A canonical five-profile character catalog with stable IDs, identity seeds, design traits, and a profile application helper.
+- A Motion Studio People dock with a live canvas preview and profile selection. Profiles can be applied to a selected character layer without replacing its current pose or expression.
+- Landscape (1280×720) and portrait (720×1280) golden-video fixture definitions with matching CFR sample timestamps and deterministic timeline-evaluation tests.
+
+### Remaining Phase 4 verification gates
+
+- Run full CI after this implementation batch and resolve all type, lint, unit, integration, and browser failures.
+- Extend the continuity QA contract so canonical profile identity is checked in addition to recurring-ID drift across scenes.
+- Add export-level golden-frame comparisons that decode the actual browser WebM and server MP4 outputs at the same CFR timestamps. The fixture/timeline tests currently verify deterministic source timestamps; they do not by themselves prove codec-output pixel parity.
+- Verify browser preview, WebM, and server MP4 against the same golden fixtures, recording renderer-specific tolerances and any unsupported feature differences.
+
+Do not mark Phase 4 complete until these export-level checks pass.
