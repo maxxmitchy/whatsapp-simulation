@@ -3838,8 +3838,19 @@ function buildSceneLayers(
     isVertical,
   });
 
-  // 9. Clean Readable Footer Attribution Note on Final Scene (resolution-scaled & high-contrast scrim)
-  if (storyboard.sourceAccuracyNote && sceneIdx === totalScenes - 1) {
+  // 9. Visible grounding note on the final scene and every scene that presents
+  // quantitative graphics. Scene-local notes let visual QA verify context at the
+  // exact point where illustrative metrics/charts appear.
+  const sceneHasQuantitativeGraphics = Boolean(
+    plan.metricLabel?.trim() ||
+    plan.chartData?.length ||
+    plan.metricFrom !== undefined ||
+    plan.metricTo !== undefined
+  );
+  if (
+    storyboard.sourceAccuracyNote &&
+    (sceneIdx === totalScenes - 1 || sceneHasQuantitativeGraphics)
+  ) {
     const noteFont = Math.max(14, Math.round(20 * refScale));
     const noteH = Math.max(28, Math.round(noteFont * 1.65));
     layers.push(
