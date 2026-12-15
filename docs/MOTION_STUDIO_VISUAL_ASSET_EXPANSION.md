@@ -1235,3 +1235,8 @@ The project owner has changed the development cadence: **CI is not an implementa
 - `3d904997`, `d2d01cb7`, `a4599fc6`, `b177462f` — added a warning when a scene explicitly describes a human-centred beat (for example, civilian impact, displacement, diplomacy, families or famine) but contains no explicit character or contextually identified human visual. The check is deliberately a prompt for review, not an automatic instruction to fabricate historical likenesses.
 - The checks are heuristic diagnostics. They must be tuned against the full golden-project set to avoid false positives for deliberate visual callbacks, maps-only explanatory beats, or scenes where people appear inside imported footage without descriptive metadata.
 - **Current implementation head at this checkpoint:** `b177462fd5e0b4b9daf102c0ee183f510f3b0987`. CI has not been polled or used as a gate under the new fast-development cadence; targeted tests were added but are not claimed as executed.
+
+#### Map readability and internal label-density QA extension
+
+- `589dcc60`, `2d206d04` — added a map-legibility risk diagnostic for dense pin/route/country-label configurations in undersized map canvases, long labels likely to compress, and excessive pin badges. This complements existing inter-layer collision and text-size checks; it is a density heuristic, not pixel-level label-collision proof.
+- This benchmark work now adds QA coverage for metric provenance, human-centred visual representation, repeated focal composition, and map label density. The warnings are designed to guide the AI director/editor toward a stronger treatment while preserving authored narrative content.
