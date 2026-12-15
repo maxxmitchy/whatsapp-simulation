@@ -1457,7 +1457,7 @@ export class MotionThreeRenderer {
 
     if (
       layer.kind === 'map-3d' &&
-      layer.mapConfig?.style &&
+      layer.mapConfig?.style !== undefined &&
       !['editorial-flat', 'dark-radar', 'satellite-relief', 'globe-3d'].includes(layer.mapConfig.style)
     ) {
       throw new Error(`MOTION_ASSET_UNRESOLVED: Unknown 3D map style "${String(layer.mapConfig.style)}".`);
