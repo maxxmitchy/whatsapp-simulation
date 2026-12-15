@@ -54,8 +54,8 @@ function MotionAssetPreviewStrip() {
           <div className="ms-asset-preview-item" key={id}>
             <canvas
               ref={element => { canvasRefs.current[index] = element; }}
-              width={120}
-              height={88}
+              width={240}
+              height={176}
               role="img"
               aria-label={preset?.name ?? id}
             />
