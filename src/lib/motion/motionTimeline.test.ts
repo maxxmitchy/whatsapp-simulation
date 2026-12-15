@@ -22,7 +22,7 @@ import {
 } from './motionTemplates';
 import { MOTION_RESOLUTION_PRESETS, MotionProjectSchema, type MotionPresetId } from './motionTypes';
 import { createPressSendExplainerTemplate } from './motionStoryTemplates';
-import { assertMotionWebmAudioTrackIntegrity, computeOfflineAudioMixPlan } from './motionVideoExporter';
+import { assertMotionWebmAudioTrackIntegrity, assertMotionWebmEmbeddedVideoAudioSupport, computeOfflineAudioMixPlan } from './motionVideoExporter';
 import { computeThreeBundleKey } from './motionThreeRenderer';
 
 
@@ -451,6 +451,41 @@ test('computeOfflineAudioMixPlan resolves URLs, clamps fades, filters muted trac
 
   const vo = plan.find(p => p.trackId === 'vo-1')!;
   assert.equal(vo.duckWindows.length, 0, 'Voiceover tracks must not self-duck');
+});
+
+test('browser WebM rejects potentially audible video layers until embedded audio is supported', () => {
+  const project = createBlankMotionProject();
+  const baseLayer = {
+    ...createGeographicExplainerTemplate().scenes[0].layers[0],
+    id: 'video-layer',
+    name: 'Interview footage',
+    kind: 'video' as const,
+    mediaConfig: { fit: 'cover' as const, muted: false, volume: 1 },
+  };
+  project.scenes[0].layers = [baseLayer];
+
+  assert.throws(
+    () => assertMotionWebmEmbeddedVideoAudioSupport(project),
+    /Interview footage.*embedded audio.*server MP4 export/i,
+  );
+
+  project.scenes[0].layers[0] = {
+    ...baseLayer,
+    mediaConfig: { ...baseLayer.mediaConfig, muted: true },
+  };
+  assert.doesNotThrow(() => assertMotionWebmEmbeddedVideoAudioSupport(project));
+
+  project.scenes[0].layers[0] = {
+    ...baseLayer,
+    visible: false,
+  };
+  assert.doesNotThrow(() => assertMotionWebmEmbeddedVideoAudioSupport(project));
+
+  project.scenes[0].layers[0] = {
+    ...baseLayer,
+    mediaConfig: { ...baseLayer.mediaConfig, volume: 0 },
+  };
+  assert.doesNotThrow(() => assertMotionWebmEmbeddedVideoAudioSupport(project));
 });
 
 test('computeThreeBundleKey reflects 3D visual config changes and ignores transform-only edits', () => {
