@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { analyzeMotionProjectVisualQa } from './motionVisualQa';
+import { applyCharacterProfile, resolveMotionCharacterProfile } from './motionCharacterProfiles';
 import { createBlankMotionProject, createGeographicExplainerTemplate } from './motionTemplates';
 
 function makePair(anchorA: number, anchorB: number, xA = 300, xB = 300) {
@@ -571,4 +572,42 @@ test('collision QA treats overlapping pose variants of the same character as one
   }
   const report = analyzeMotionProjectVisualQa(project);
   assert.equal(report.issues.some(issue => issue.code === 'FOCAL_COLLISION'), false);
+});
+
+
+test('canonical character profiles are enforced while acting remains editable', () => {
+  const profile = resolveMotionCharacterProfile('documentary-subject');
+  assert.ok(profile);
+  const project = createBlankMotionProject('canonical-character-profile-fixture');
+  const base = project.scenes[0].layers[0];
+  const canonical = applyCharacterProfile({
+    ...profile.config,
+    pose: 'point',
+    expression: 'curious',
+  }, profile);
+  project.scenes[0].layers = [{
+    ...base,
+    id: 'documentary-subject-scene-1',
+    name: 'Documentary subject',
+    kind: 'character',
+    characterConfig: canonical,
+  }];
+
+  const valid = analyzeMotionProjectVisualQa(project);
+  assert.equal(valid.issues.some(issue => issue.code === 'CHARACTER_IDENTITY_DRIFT'), false);
+
+  project.scenes[0].layers[0] = {
+    ...project.scenes[0].layers[0],
+    characterConfig: { ...canonical, wardrobe: 'professional' },
+  };
+  const drift = analyzeMotionProjectVisualQa(project);
+  const issue = drift.issues.find(item => item.code === 'CHARACTER_IDENTITY_DRIFT');
+  assert.ok(issue, 'Expected canonical wardrobe drift to be detected');
+  assert.deepEqual(issue.layerIds, ['documentary-subject-scene-1']);
+
+  const repaired = applyCharacterProfile(project.scenes[0].layers[0].characterConfig!, profile);
+  assert.equal(repaired.wardrobe, profile.config.wardrobe);
+  assert.equal(repaired.identitySeed, profile.config.identitySeed);
+  assert.equal(repaired.pose, 'point');
+  assert.equal(repaired.expression, 'curious');
 });
