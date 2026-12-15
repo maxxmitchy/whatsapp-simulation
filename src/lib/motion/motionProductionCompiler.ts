@@ -2035,7 +2035,7 @@ function buildSceneLayers(
         ...behavior,
         startOffsetMs: Math.max(0, beat.startOffsetMs - layerStartMs) + (behavior.startOffsetMs ?? 0),
       })),
-    );
+    ).slice(0, 8);
 
   // Asymmetric left/right staging side on 16:9 widescreen (alternates scene-to-scene to avoid repetition)
   const focalRight = isWide && sceneIdx % 2 === 0;
