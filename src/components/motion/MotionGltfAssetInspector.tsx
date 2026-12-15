@@ -33,6 +33,9 @@ export function MotionGltfAssetInspector({
   const [attributionText, setAttributionText] = useState(existing?.license.attributionText ?? '');
   const [units, setUnits] = useState<MotionGltfManifestEntry['units']>(existing?.units ?? 'm');
   const [unitScale, setUnitScale] = useState(existing?.unitScale ?? 1);
+  const [pivotX, setPivotX] = useState(existing?.pivot[0] ?? 0);
+  const [pivotY, setPivotY] = useState(existing?.pivot[1] ?? 0);
+  const [pivotZ, setPivotZ] = useState(existing?.pivot[2] ?? 0);
   const [memoryBudgetMiB, setMemoryBudgetMiB] = useState((existing?.memoryBudgetBytes ?? 64 * 1024 * 1024) / (1024 * 1024));
   const [fallbackPrimitive, setFallbackPrimitive] = useState<MotionThreePrimitive>(
     existing?.fallbackPrimitive ?? layer.threeConfig?.primitive ?? 'silicon-wafer',
@@ -46,6 +49,9 @@ export function MotionGltfAssetInspector({
     setAttributionText(existing?.license.attributionText ?? '');
     setUnits(existing?.units ?? 'm');
     setUnitScale(existing?.unitScale ?? 1);
+    setPivotX(existing?.pivot[0] ?? 0);
+    setPivotY(existing?.pivot[1] ?? 0);
+    setPivotZ(existing?.pivot[2] ?? 0);
     setMemoryBudgetMiB((existing?.memoryBudgetBytes ?? 64 * 1024 * 1024) / (1024 * 1024));
     setFallbackPrimitive(existing?.fallbackPrimitive ?? layer.threeConfig?.primitive ?? 'silicon-wafer');
     setValidationError('');
@@ -64,12 +70,12 @@ export function MotionGltfAssetInspector({
     },
     units,
     unitScale,
-    pivot: existing?.pivot ?? [0, 0, 0],
+    pivot: [pivotX, pivotY, pivotZ],
     expectedBounds: existing?.expectedBounds,
     memoryBudgetBytes: Math.round(memoryBudgetMiB * 1024 * 1024),
     fallbackPrimitive,
     animationNames: existing?.animationNames,
-  }), [existing, layer.id, layer.name, source, licenseName, attributionRequired, attributionText, units, unitScale, memoryBudgetMiB, fallbackPrimitive]);
+  }), [existing, layer.id, layer.name, source, licenseName, attributionRequired, attributionText, units, unitScale, memoryBudgetMiB, fallbackPrimitive, pivotX, pivotY, pivotZ]);
 
   const issues = useMemo(() => validateMotionGltfManifestEntry(manifest), [manifest]);
   const canApply = issues.length === 0 && Boolean(source.trim());
@@ -85,6 +91,7 @@ export function MotionGltfAssetInspector({
         source.trim() !== existing.source ||
         units !== existing.units ||
         unitScale !== existing.unitScale ||
+        pivotX !== existing.pivot[0] || pivotY !== existing.pivot[1] || pivotZ !== existing.pivot[2] ||
         Math.round(memoryBudgetMiB * 1024 * 1024) !== existing.memoryBudgetBytes;
       const nextManifest = {
         ...manifest,
@@ -175,6 +182,20 @@ export function MotionGltfAssetInspector({
         <div className="motion-field">
           <label>Unit Scale</label>
           <input type="number" min={0.001} max={1000} step={0.01} value={unitScale} onChange={event => setUnitScale(Number(event.target.value))} />
+        </div>
+      </div>
+      <div className="motion-field-grid">
+        <div className="motion-field">
+          <label>Pivot X</label>
+          <input type="number" step={0.01} value={pivotX} onChange={event => setPivotX(Number(event.target.value))} />
+        </div>
+        <div className="motion-field">
+          <label>Pivot Y</label>
+          <input type="number" step={0.01} value={pivotY} onChange={event => setPivotY(Number(event.target.value))} />
+        </div>
+        <div className="motion-field">
+          <label>Pivot Z</label>
+          <input type="number" step={0.01} value={pivotZ} onChange={event => setPivotZ(Number(event.target.value))} />
         </div>
       </div>
       <div className="motion-field-grid">
