@@ -15,6 +15,7 @@ import { parseMotionProjects } from './motionProjectStorage';
 import { resolveMotionAsset } from './assetResolver';
 import { getRegionPolygons, REGION_BOUNDS } from './motionGeoData';
 import { detectFeaturesRequiringChromium } from '../../../server/motionLimits';
+import { assertMotionWebmRendererAvailability } from './motionVideoExporter';
 import { renderMotionProjectOnServer } from '../../../server/motionServerRenderer';
 
 
@@ -63,6 +64,15 @@ test('renderer capability matrix declares native browser and Chromium export pat
   }
 });
 
+
+test('browser WebM export fails closed instead of encoding 3D placeholders without WebGL', () => {
+  assert.doesNotThrow(() => assertMotionWebmRendererAvailability(false, false));
+  assert.doesNotThrow(() => assertMotionWebmRendererAvailability(true, true));
+  assert.throws(
+    () => assertMotionWebmRendererAvailability(true, false),
+    /WEBGL_UNAVAILABLE_ON_BROWSER_EXPORT/,
+  );
+});
 
 test('browser WebM export is explicitly covered by every production asset capability contract', () => {
   assert.ok(MOTION_ASSET_REGISTRY.every(asset => asset.rendererCapabilities.browserWebmExport === 'native'));
