@@ -1,6 +1,8 @@
 import { BookOpen, Search, Sparkles, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MotionProject } from '../../lib/motion/motionTypes';
+import type { MotionIllustrationPreset } from '../../lib/motion/motionTypes';
+import { drawIllustrationPreset, ILLUSTRATION_CATALOG } from '../../lib/motion/motionCutoutLibrary';
 import type { MotionAiBrief } from '../../lib/motion/motionAiTypes';
 import {
   buildCuratedStoryBrief,
@@ -17,6 +19,51 @@ import {
   createPaperCutoutDocumentaryTemplate,
 } from '../../lib/motion/motionTemplates';
 import { createPressSendExplainerTemplate } from '../../lib/motion/motionStoryTemplates';
+
+const ASSET_PREVIEW_IDS: MotionIllustrationPreset[] = [
+  'person-doctor', 'person-farmer', 'person-student', 'animal-elephant',
+  'animal-bird', 'nature-tree', 'nature-mountain', 'vehicle-car',
+  'architecture-house', 'food-apple', 'everyday-book', 'business-storefront',
+];
+
+function MotionAssetPreviewStrip() {
+  const canvasRefs = useRef<Array<HTMLCanvasElement | null>>([]);
+
+  useEffect(() => {
+    ASSET_PREVIEW_IDS.forEach((id, index) => {
+      const canvas = canvasRefs.current[index];
+      const context = canvas?.getContext('2d');
+      const preset = ILLUSTRATION_CATALOG.find(item => item.id === id);
+      if (!canvas || !context || !preset) return;
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      drawIllustrationPreset(context, id, canvas.width, canvas.height, {
+        accentColor: preset.defaultColor,
+        secondaryColor: preset.defaultSecondary,
+        cutoutBorder: true,
+      });
+    });
+  }, []);
+
+  return (
+    <div className="ms-asset-preview-grid" aria-label="Balanced 2D asset previews">
+      {ASSET_PREVIEW_IDS.map((id, index) => {
+        const preset = ILLUSTRATION_CATALOG.find(item => item.id === id);
+        return (
+          <div className="ms-asset-preview-item" key={id}>
+            <canvas
+              ref={element => { canvasRefs.current[index] = element; }}
+              width={120}
+              height={88}
+              role="img"
+              aria-label={preset?.name ?? id}
+            />
+            <span>{preset?.name ?? id}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 interface MotionTemplateLibraryModalProps {
   open: boolean;
@@ -210,6 +257,7 @@ export default function MotionTemplateLibraryModal({
                       <span className="ms-template-badge">{item.badge}</span>
                       <span className="ms-ai-muted">{item.durationLabel}</span>
                     </div>
+                    {item.id === 'starter-2d-assets' && <MotionAssetPreviewStrip />}
                     <h4>{item.title}</h4>
                     <p>{item.subtitle}</p>
                     <div className="ms-template-card-actions">
