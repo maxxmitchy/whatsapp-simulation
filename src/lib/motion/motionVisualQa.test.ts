@@ -235,6 +235,10 @@ test('character continuity QA flags core visual identity drift but permits actin
       expression: pose === 'idle' ? 'neutral' as const : 'concerned' as const,
       primaryColor,
       secondaryColor: '#334155',
+      hairStyle: 'short' as const,
+      bodyType: 'average' as const,
+      wardrobe: 'casual' as const,
+      identitySeed: 42,
     },
   });
   project.scenes[0].layers = [
@@ -250,6 +254,14 @@ test('character continuity QA flags core visual identity drift but permits actin
   assert.ok(issue, 'Expected a warning when one character ID changes defining colours');
   assert.equal(issue.severity, 'warning');
   assert.deepEqual(issue.layerIds, ['mara-beat-1', 'mara-beat-2']);
+
+  const wardrobeVariant = characterLayer('mara-beat-2', '#0f172a', 'point');
+  project.scenes[0].layers[1] = {
+    ...wardrobeVariant,
+    characterConfig: { ...wardrobeVariant.characterConfig, wardrobe: 'professional' },
+  };
+  const wardrobeDrift = analyzeMotionProjectVisualQa(project);
+  assert.equal(wardrobeDrift.issues.some(item => item.code === 'CHARACTER_IDENTITY_DRIFT'), true, 'Expected wardrobe changes to be detected as identity drift.');
 });
 
 test('quantitative visual QA flags charts without metric context or source notes', () => {
