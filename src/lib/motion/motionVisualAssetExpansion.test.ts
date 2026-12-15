@@ -66,7 +66,8 @@ test('browser WebM export is explicitly covered by every production asset capabi
   assert.ok(MOTION_ASSET_REGISTRY.every(asset => asset.rendererCapabilities.browserWebmExport === 'native'));
   assert.ok(MOTION_ASSET_REGISTRY.every(asset => asset.rendererCapabilities.chromiumExport === 'native'));
 });
-\ntest('registry exposes only known assets and keeps planned taxonomy separate from inventory', () => {
+
+test('registry exposes only known assets and keeps planned taxonomy separate from inventory', () => {
   assert.equal(getMotionAssetById('medical-capsule')?.category, 'medicine');
   assert.equal(getMotionAssetById('not-yet-implemented-animal'), undefined);
   assert.ok(MOTION_ASSET_TAXONOMY.includes('animals'));
