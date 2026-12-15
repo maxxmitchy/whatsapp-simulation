@@ -13,6 +13,7 @@ import {
   resolveMotionThreeBloomSettings,
   estimateMotionThreeSceneGpuBytes,
   summarizeMotionThreeFrameTimings,
+  computeThreeBundleKey,
 } from './motionThreeRenderer';
 
 test('Three.js offscreen output remains at exact project pixel dimensions independent of device DPR', () => {
@@ -221,4 +222,58 @@ test('Motion project schema preserves legacy unknown 3D primitive and lighting i
     lightingPreset: 'retired-lighting-rig' as never,
   };
   assert.equal(MotionProjectSchema.safeParse(project).success, true);
+});
+
+test('Motion project schema validates GLTF provenance, units, memory budget and fallback metadata', () => {
+  const project = createBlankMotionProject('gltf-layer-schema');
+  const layer = project.scenes[0].layers[0];
+  layer.kind = 'object-3d';
+  layer.threeConfig = {
+    primitive: 'silicon-wafer',
+    gltfAsset: {
+      id: 'sample-model',
+      version: '1.0.0',
+      title: 'Sample Model',
+      source: 'https://cdn.example.com/sample.glb',
+      license: { name: 'CC BY 4.0', attributionRequired: true, attributionText: 'Artist attribution' },
+      units: 'cm',
+      unitScale: 1,
+      pivot: [0, 0, 0],
+      memoryBudgetBytes: 16 * 1024 * 1024,
+      fallbackPrimitive: 'architectural-monument',
+      animationNames: ['Idle'],
+    },
+    gltfAnimationName: 'Idle',
+  };
+  assert.equal(MotionProjectSchema.safeParse(project).success, true);
+  layer.threeConfig.gltfAsset.license.attributionText = '';
+  assert.equal(MotionProjectSchema.safeParse(project).success, false);
+});
+
+test('3D bundle identity changes when the GLTF asset version or selected animation changes', () => {
+  const project = createBlankMotionProject('gltf-bundle-key');
+  const layer = project.scenes[0].layers[0];
+  layer.kind = 'object-3d';
+  layer.threeConfig = {
+    primitive: 'silicon-wafer',
+    gltfAsset: {
+      id: 'sample-model',
+      version: '1.0.0',
+      title: 'Sample Model',
+      source: 'https://cdn.example.com/sample.glb',
+      license: { name: 'CC0', attributionRequired: false },
+      units: 'm',
+      unitScale: 1,
+      pivot: [0, 0, 0],
+      memoryBudgetBytes: 16 * 1024 * 1024,
+      fallbackPrimitive: 'silicon-wafer',
+    },
+    gltfAnimationName: 'Idle',
+  };
+  const first = computeThreeBundleKey(layer);
+  layer.threeConfig.gltfAsset.version = '1.1.0';
+  assert.notEqual(computeThreeBundleKey(layer), first);
+  layer.threeConfig.gltfAsset.version = '1.0.0';
+  layer.threeConfig.gltfAnimationName = 'Walk';
+  assert.notEqual(computeThreeBundleKey(layer), first);
 });
