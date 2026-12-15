@@ -1548,6 +1548,12 @@ Completed on `main`:
   - Added a live 3D diagnostics summary to the Motion Studio inspector showing quality profile, draw calls, triangles, bundle/GLTF cache usage, load errors and average/p95 render-submit timings.
   - Remaining: add WebGL context-loss stress coverage and deterministic golden-frame comparison across preview and headless export.
 - The focused Foundation A tests have been authored but not executed yet. No CI workflow has been triggered; run the consolidated Phase 3 workflow once the implementation and visual review are ready.
+**Additional implementation refinements**
+- The GLTF inspector now exposes source URL, license/provenance, attribution, source units, unit scale, XYZ pivot, per-model memory budget and procedural fallback. Source/transform/budget changes advance the manifest patch version; loaded animation clips are discovered and selectable without requiring a predeclared clip list.
+- Added retry for failed model loads and stale-request protection so removed or superseded asynchronous loads cannot retain a cache lease. Renderer-level preload calls are deduplicated, and cached layer bundles are invalidated before their underlying model lease is released.
+- Imported GLTF materials are cloned per layer while geometry/textures remain shared under the asset-cache lease. Animation mixers are evaluated from timeline time; model-fit transforms are isolated from animation tracks.
+- Added transparent-safe RGBA golden-frame comparison utilities and included their tests in the main test command. Actual golden baselines still need to be captured from browser preview and headless export.
+- Aligned the per-model GLTF budget ceiling with the renderer's 256 MiB asset cache capacity.
 **Still required before acceptance**
 - Run the responsive showcase tests and consolidated CI at the agreed Phase 3 checkpoint.
 - Inspect actual rendered preview and exported frames at 16:9 HD, 16:9 Full HD, 9:16 HD, 1:1 and 4:5. Source-level bounds tests are not a substitute for pixel review.
