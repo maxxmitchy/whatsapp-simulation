@@ -1291,31 +1291,61 @@ export class MotionThreeRenderer {
     const center = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3());
     const maxDimension = Math.max(size.x, size.y, size.z, 0.001);
-    model.position.sub(center);
-    model.scale.multiplyScalar(2.8 / maxDimension);
+    const fitScale = 2.8 / maxDimension;
+    model.position.copy(center).multiplyScalar(-fitScale);
+    model.scale.multiplyScalar(fitScale);
+
+    const clonedMaterials = new Map<THREE.Material, THREE.Material>();
+    const modelMaterials: THREE.Material[] = [];
+    model.traverse(object => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const cloneMaterial = (material: THREE.Material) => {
+        let clone = clonedMaterials.get(material);
+        if (!clone) {
+          clone = material.clone();
+          clonedMaterials.set(material, clone);
+          modelMaterials.push(clone);
+        }
+        return clone;
+      };
+      mesh.material = Array.isArray(mesh.material)
+        ? mesh.material.map(cloneMaterial)
+        : cloneMaterial(mesh.material);
+    });
     root.add(model);
 
     const mixer = asset.animations.length ? new THREE.AnimationMixer(model) : null;
     const selectedClip = asset.animations.find(clip => clip.name === cfg.gltfAnimationName) ?? asset.animations[0];
     if (mixer && selectedClip) mixer.clipAction(selectedClip).play();
 
-    const childBases = root.children.map((child, index) => {
+    const childBases = model.children.map((child, index) => {
       const basePosition = child.position.clone();
       const direction = basePosition.lengthSq() > 1e-6
         ? basePosition.clone().normalize()
         : new THREE.Vector3(Math.cos(index * 2.399), 0.35, Math.sin(index * 2.399)).normalize();
       return { child, basePosition, direction };
     });
+    const baseMaterialStates = new Map<THREE.Material, { opacity: number; transparent: boolean }>();
+    for (const material of modelMaterials) {
+      const opacityMaterial = material as THREE.Material & { opacity?: number; transparent?: boolean };
+      if (typeof opacityMaterial.opacity === 'number') {
+        baseMaterialStates.set(material, { opacity: opacityMaterial.opacity, transparent: Boolean(opacityMaterial.transparent) });
+      }
+    }
     const spinSpeed = cfg.spinSpeed ?? 0.7;
 
     return {
       key: `gltf:${layer.id}:${asset.assetId}@${asset.version}`,
       scene,
       camera,
-      disposables: [() => {
-        mixer?.stopAllAction();
-        if (mixer) mixer.uncacheRoot(model);
-      }],
+      disposables: [
+        () => {
+          mixer?.stopAllAction();
+          if (mixer) mixer.uncacheRoot(model);
+        },
+        ...modelMaterials.map(material => () => material.dispose()),
+      ],
       update: evalLayer => {
         const seconds = evalLayer.localTimeMs / 1000;
         mixer?.setTime(seconds);
@@ -1330,22 +1360,17 @@ export class MotionThreeRenderer {
         for (const item of childBases) {
           item.child.position.copy(item.basePosition).addScaledVector(item.direction, behavior.explosionDistance);
         }
-        model.traverse(object => {
-          const mesh = object as THREE.Mesh;
-          if (!mesh.isMesh) return;
-          const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-          for (const material of materials) {
-            const opacityMaterial = material as THREE.Material & { opacity?: number; transparent?: boolean };
-            if (typeof opacityMaterial.opacity !== 'number') continue;
-            const nextOpacity = behavior.opacity;
-            const nextTransparent = nextOpacity < 0.999;
-            if (opacityMaterial.opacity !== nextOpacity) opacityMaterial.opacity = nextOpacity;
-            if (opacityMaterial.transparent !== nextTransparent) {
-              opacityMaterial.transparent = nextTransparent;
-              opacityMaterial.needsUpdate = true;
-            }
+        for (const [material, base] of baseMaterialStates) {
+          const opacityMaterial = material as THREE.Material & { opacity?: number; transparent?: boolean };
+          if (typeof opacityMaterial.opacity !== 'number') continue;
+          const nextOpacity = base.opacity * behavior.opacity;
+          const nextTransparent = base.transparent || nextOpacity < 0.999;
+          if (opacityMaterial.opacity !== nextOpacity) opacityMaterial.opacity = nextOpacity;
+          if (opacityMaterial.transparent !== nextTransparent) {
+            opacityMaterial.transparent = nextTransparent;
+            opacityMaterial.needsUpdate = true;
           }
-        });
+        }
       },
     };
   }
