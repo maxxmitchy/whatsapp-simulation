@@ -45,6 +45,14 @@ test('visual QA warns about retired style metadata without blocking compiled-sce
   assert.equal(issues.length, 2);
   assert.ok(issues.every(issue => issue.severity === 'warning'));
   assert.ok(issues.every(issue => issue.message.includes('Existing compiled scenes remain renderable')));
+
+  const emptyStyleProject = createBlankMotionProject('empty-style-metadata-fixture');
+  emptyStyleProject.aiMeta = { primaryStyleId: '' };
+  assert.ok(
+    analyzeMotionProjectVisualQa(emptyStyleProject).issues.some(issue =>
+      issue.code === 'STYLE_METADATA_UNRESOLVED' && issue.message.includes('primaryStyleId'),
+    ),
+  );
 });
 
 test('visual QA reports unresolved and domain-mismatched registry asset references', () => {
