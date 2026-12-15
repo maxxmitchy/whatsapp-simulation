@@ -140,6 +140,13 @@ test('GLTF source units convert to metres before applying manifest scale', () =>
   assert.equal(getMotionGltfEffectiveUnitScale({ units: 'mm', unitScale: 2 }), 0.002);
 });
 
+test('GLTF cache initializes with its default capacity and rejects capacities below 1 MiB', () => {
+  const cache = new MotionGltfAssetCache();
+  assert.equal(cache.getStats().maxBytes, 256 * 1024 * 1024);
+  cache.dispose();
+  assert.throws(() => new MotionGltfAssetCache(1024 * 1024 - 1), /at least 1 MiB/);
+});
+
 test('GLTF cache evicts least-recently-used unleased models within its memory budget', async () => {
   let loads = 0;
   const cache = new MotionGltfAssetCache(1024 * 1024, async entry => {
