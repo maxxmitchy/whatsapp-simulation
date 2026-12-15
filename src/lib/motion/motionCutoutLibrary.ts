@@ -1056,7 +1056,7 @@ export function drawIllustrationPreset(
     case 'animal-elephant': {
       const elephantBody=()=>{ctx.beginPath();ctx.ellipse(cx,height*.52,width*.31,height*.24,0,0,Math.PI*2);ctx.arc(width*.68,height*.39,width*.18,0,Math.PI*2);};
       applyStickerOutline(elephantBody,5);elephantBody();ctx.fillStyle=accent;ctx.fill();
-      ctx.fillStyle=secondary;ctx.beginPath();ctx.ellipse(width*.56,height*.4,width*.15,height*.2,-.2,0,Math.PI*2);ctx.fill();
+      const elephantEar=()=>{ctx.beginPath();ctx.ellipse(width*.56,height*.4,width*.15,height*.2,-.2,0,Math.PI*2);};applyStickerOutline(elephantEar,4);elephantEar();ctx.fillStyle=secondary;ctx.fill();
       const elephantTrunk=()=>{ctx.beginPath();ctx.moveTo(width*.78,height*.48);ctx.quadraticCurveTo(width*.86,height*.66,width*.76,height*.72);};ctx.lineCap='round';ctx.lineWidth=Math.max(12,width*.08);applyStickerOutline(elephantTrunk,Math.max(9,ctx.lineWidth/2+4));elephantTrunk();ctx.strokeStyle=accent;ctx.stroke();
       const elephantLegs=()=>{ctx.beginPath();ctx.rect(width*.34,height*.65,width*.1,height*.2);ctx.rect(width*.58,height*.65,width*.1,height*.2);};applyStickerOutline(elephantLegs,5);elephantLegs();ctx.fillStyle=accent;ctx.fill();break;
     }
@@ -1108,7 +1108,7 @@ export function drawIllustrationPreset(
     case 'food-apple': {
       const apple=()=>{ctx.beginPath();ctx.moveTo(cx,height*.3);ctx.bezierCurveTo(width*.1,height*.1,width*.12,height*.83,cx,height*.88);ctx.bezierCurveTo(width*.88,height*.83,width*.9,height*.1,cx,height*.3);ctx.closePath();};
       applyStickerOutline(apple,5);apple();ctx.fillStyle=accent;ctx.fill();
-      ctx.fillStyle='#15803d';ctx.beginPath();ctx.ellipse(width*.61,height*.18,width*.12,height*.06,-.5,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#854d0e';ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(cx,height*.31);ctx.lineTo(width*.55,height*.12);ctx.stroke();break;
+      const appleLeaf=()=>{ctx.beginPath();ctx.ellipse(width*.61,height*.18,width*.12,height*.06,-.5,0,Math.PI*2);};applyStickerOutline(appleLeaf,3);appleLeaf();ctx.fillStyle='#15803d';ctx.fill();const appleStem=()=>{ctx.beginPath();ctx.moveTo(cx,height*.31);ctx.lineTo(width*.55,height*.12);};ctx.lineCap='round';ctx.lineWidth=7;applyStickerOutline(appleStem,6);appleStem();ctx.strokeStyle='#854d0e';ctx.stroke();break;
     }
     case 'food-bowl': {
       const bowl=()=>{ctx.beginPath();ctx.moveTo(width*.12,height*.48);ctx.quadraticCurveTo(cx,height*.98,width*.88,height*.48);ctx.closePath();};
@@ -1135,7 +1135,7 @@ export function drawIllustrationPreset(
     }
     case 'business-shopping-bag': {
       const shoppingBag=()=>{ctx.beginPath();ctx.roundRect(width*.18,height*.35,width*.64,height*.52,10);};
-      applyStickerOutline(shoppingBag,5);shoppingBag();ctx.fillStyle=accent;ctx.fill();ctx.strokeStyle='#334155';ctx.lineWidth=3;ctx.stroke();ctx.strokeStyle=secondary;ctx.lineWidth=8;ctx.beginPath();ctx.arc(cx,height*.39,width*.17,Math.PI,0);ctx.stroke();break;
+      applyStickerOutline(shoppingBag,5);shoppingBag();ctx.fillStyle=accent;ctx.fill();ctx.strokeStyle='#334155';ctx.lineWidth=3;ctx.stroke();const bagHandle=()=>{ctx.beginPath();ctx.arc(cx,height*.39,width*.17,Math.PI,0);};ctx.lineCap='round';ctx.lineWidth=8;applyStickerOutline(bagHandle,6);bagHandle();ctx.strokeStyle=secondary;ctx.stroke();break;
     }
 
 
