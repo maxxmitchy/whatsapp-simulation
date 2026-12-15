@@ -856,7 +856,7 @@ const MotionThreeAnimationBehaviorSchema = z.discriminatedUnion('type', [
 
 const MotionGltfManifestSchema = z.object({
   id: z.string().regex(/^[a-z0-9][a-z0-9._-]{1,79}$/),
-  version: z.string().regex(/^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$/),
+  version: z.string().regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/),
   title: z.string().trim().min(1).max(120),
   source: z.string().trim().min(1).max(2048),
   license: z.object({
