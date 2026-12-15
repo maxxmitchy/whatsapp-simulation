@@ -1406,21 +1406,23 @@ The 30 new presets added during this sprint cover:
 - Added drawing-path tests for the new presets at portrait (180×320) and landscape (320×180) sizes, plus semantic registry coverage.
 - Added `createBalanced2DAssetShowcaseTemplate`, with four sample scenes for people/professions, wildlife/nature, everyday/commercial objects, and science/technology/transport. It is available from Motion Studio's template library as **Balanced 2D Asset Showcase**.
 - Added a live Canvas thumbnail strip to the template card, covering representative assets across the expanded categories; previews are drawn by the same production illustration renderer, not separate placeholder artwork.
-- Added a sample-scene regression test verifying its preset inventory and scene timing.
+- Refined the showcase composition: each of the 12 sample illustrations now has a visible, high-contrast caption beneath it, with the artwork resized and repositioned to leave a clear title/artwork/caption hierarchy.
+- Added consistent sticker-cutout silhouette outlines to the six wildlife presets and three nature presets, and to the house/factory architectural silhouettes. Added portrait/landscape regression coverage that asserts the wildlife and nature outline treatment is active.
+- Added sample-scene regression coverage for its preset inventory, scene timing, per-asset captions, and illustration/caption spacing.
 
 #### Compatibility and content protection
 
 - Existing asset IDs and meanings remain unchanged.
 - Existing story catalog entries, Gemini-authored narration/dialogue, scene durations, audio/subtitle synchronization, and saved projects were not rewritten.
 - The new human and animal illustrations are generic archetypes, not depictions of named real people or claims of historical likeness.
-- All implementation work remains on `main`. The latest implementation commit before this roadmap update is `c78760cfc1e3e6a90ebdab61d378dce4099cefa9`.
+- All implementation work remains on `main`. The latest implementation commit before this roadmap update is `9cacb6463ad8d9dcbdbe36fd31d82793701b43eb`.
 - CI has deliberately not been polled during this implementation sprint, in accordance with the updated cadence. No consolidated CI result or visual acceptance is claimed yet.
 
 #### Remaining Phase 3 work before the single phase-end CI gate
 
-1. Review and refine the full 52-preset library in the showcase project at portrait and landscape output sizes; specifically inspect mobile-size legibility, silhouettes, facial/limb details, cutout outlines, and contrast.
-2. Add any missing high-value 2D assets discovered by the visual review, avoiding near-duplicate IDs.
-3. Confirm every category has representative visual coverage and that the showcase template remains readable with captions and overlays.
+1. Complete a rendered visual review of all 52 presets at portrait and landscape output sizes; specifically inspect mobile-size legibility, silhouettes, facial/limb details, cutout outlines, and contrast. Current automated drawing-path checks are not a substitute for rendered-frame review.
+2. Add any missing high-value 2D assets discovered by that visual review, avoiding near-duplicate IDs.
+3. Inspect the showcase template in the actual Motion Studio preview at its intended 16:9 composition and verify that captions and overlays remain readable at mobile display sizes.
 4. Run the consolidated CI workflow once, after the implementation and visual-review batch is complete. Fix all failures before marking Phase 3 accepted.
 
 **Next implementation batch:** complete the visual review and fill any remaining high-value gaps across the nine priority families. Continue without intermediate CI polling.
