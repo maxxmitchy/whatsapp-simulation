@@ -100,7 +100,7 @@ export function inspectMotionAssetRegistry(
     if (asset.genres.length === 0) {
       diagnostics.push({ code: 'missing-genres', assetId: asset.id, message: 'Asset must declare at least one supported genre.' });
     }
-    if (!/^\d+\.\d+\.\d+$/.test(asset.version)) {
+    if (!SEMVER_PATTERN.test(asset.version)) {
       diagnostics.push({ code: 'invalid-version', assetId: asset.id, message: `Asset version "${asset.version}" must use MAJOR.MINOR.PATCH format.` });
     }
     if (!['available', 'experimental', 'deprecated'].includes(asset.status)) {
