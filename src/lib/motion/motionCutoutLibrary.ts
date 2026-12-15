@@ -23,7 +23,30 @@ export type IllustrationPresetId =
   | 'vessel-silhouette'
   | 'satellite-orbit'
   | 'gavel-scales'
-  | 'neural-network';
+  | 'neural-network'
+  | 'person-presenter'
+  | 'person-worker'
+  | 'person-student'
+  | 'person-doctor'
+  | 'person-farmer'
+  | 'person-journalist'
+  | 'animal-bird'
+  | 'animal-elephant'
+  | 'animal-fish'
+  | 'vehicle-car'
+  | 'vehicle-train'
+  | 'architecture-house'
+  | 'architecture-factory'
+  | 'nature-tree'
+  | 'nature-mountain'
+  | 'nature-wave'
+  | 'food-apple'
+  | 'food-bowl'
+  | 'everyday-book'
+  | 'everyday-lamp'
+  | 'editorial-megaphone'
+  | 'business-storefront'
+  | 'business-shopping-bag';
 
 export const ILLUSTRATION_CATALOG: Array<{
   id: IllustrationPresetId;
@@ -57,6 +80,26 @@ export const ILLUSTRATION_CATALOG: Array<{
   { id: 'person-presenter', name: 'Presenter Character', category: 'people', defaultColor: '#2563eb', defaultSecondary: '#f1c7a5' },
   { id: 'person-worker', name: 'Worker Character', category: 'people', defaultColor: '#f59e0b', defaultSecondary: '#e8b995' },
   { id: 'person-student', name: 'Student Character', category: 'people', defaultColor: '#7c3aed', defaultSecondary: '#d9aa87' },
+  { id: 'person-doctor', name: 'Doctor Character', category: 'people', defaultColor: '#0f766e', defaultSecondary: '#e8b995' },
+  { id: 'person-farmer', name: 'Farmer Character', category: 'people', defaultColor: '#65a30d', defaultSecondary: '#c58f68' },
+  { id: 'person-journalist', name: 'Journalist Character', category: 'people', defaultColor: '#7c3aed', defaultSecondary: '#d9aa87' },
+  { id: 'animal-bird', name: 'Songbird', category: 'nature', defaultColor: '#0ea5e9', defaultSecondary: '#facc15' },
+  { id: 'animal-elephant', name: 'Elephant', category: 'nature', defaultColor: '#64748b', defaultSecondary: '#cbd5e1' },
+  { id: 'animal-fish', name: 'Fish', category: 'nature', defaultColor: '#0891b2', defaultSecondary: '#fbbf24' },
+  { id: 'vehicle-car', name: 'Passenger Car', category: 'vehicles', defaultColor: '#dc2626', defaultSecondary: '#cbd5e1' },
+  { id: 'vehicle-train', name: 'Passenger Train', category: 'vehicles', defaultColor: '#2563eb', defaultSecondary: '#e2e8f0' },
+  { id: 'architecture-house', name: 'Family Home', category: 'architecture', defaultColor: '#b45309', defaultSecondary: '#fef3c7' },
+  { id: 'architecture-factory', name: 'Industrial Factory', category: 'architecture', defaultColor: '#475569', defaultSecondary: '#94a3b8' },
+  { id: 'nature-tree', name: 'Canopy Tree', category: 'nature', defaultColor: '#15803d', defaultSecondary: '#86efac' },
+  { id: 'nature-mountain', name: 'Mountain Range', category: 'nature', defaultColor: '#64748b', defaultSecondary: '#cbd5e1' },
+  { id: 'nature-wave', name: 'Ocean Wave', category: 'nature', defaultColor: '#0284c7', defaultSecondary: '#7dd3fc' },
+  { id: 'food-apple', name: 'Fresh Apple', category: 'everyday-objects', defaultColor: '#dc2626', defaultSecondary: '#fca5a5' },
+  { id: 'food-bowl', name: 'Meal Bowl', category: 'everyday-objects', defaultColor: '#d97706', defaultSecondary: '#fde68a' },
+  { id: 'everyday-book', name: 'Hardcover Book', category: 'everyday-objects', defaultColor: '#7c3aed', defaultSecondary: '#c4b5fd' },
+  { id: 'everyday-lamp', name: 'Desk Lamp', category: 'everyday-objects', defaultColor: '#ca8a04', defaultSecondary: '#fef08a' },
+  { id: 'editorial-megaphone', name: 'Editorial Megaphone', category: 'editorial', defaultColor: '#dc2626', defaultSecondary: '#fecaca' },
+  { id: 'business-storefront', name: 'Retail Storefront', category: 'business-finance', defaultColor: '#0f766e', defaultSecondary: '#99f6e4' },
+  { id: 'business-shopping-bag', name: 'Shopping Bag', category: 'business-finance', defaultColor: '#7c3aed', defaultSecondary: '#ddd6fe' },
 ];
 
 export function drawIllustrationPreset(
@@ -962,6 +1005,95 @@ export function drawIllustrationPreset(
     }
 
   }
+
+    case 'person-doctor':
+    case 'person-farmer':
+    case 'person-journalist': {
+      const doctor=preset==='person-doctor', farmer=preset==='person-farmer', skin=secondary;
+      const hr=Math.min(width,height)*.115, hy=height*.25;
+      ctx.strokeStyle=skin;ctx.lineWidth=Math.max(12,width*.07);ctx.lineCap='round';ctx.beginPath();
+      ctx.moveTo(width*.34,height*.59);ctx.lineTo(width*.2,height*.77);ctx.moveTo(width*.66,height*.59);ctx.lineTo(width*.8,height*.76);ctx.stroke();
+      const body=()=>{ctx.beginPath();ctx.moveTo(width*.31,height*.88);ctx.lineTo(width*.34,height*.55);ctx.quadraticCurveTo(cx,height*.47,width*.66,height*.55);ctx.lineTo(width*.69,height*.88);ctx.closePath();};
+      applyStickerOutline(body,5);body();ctx.fillStyle=doctor?'#f8fafc':farmer?'#65a30d':accent;ctx.fill();ctx.strokeStyle='#334155';ctx.lineWidth=2;ctx.stroke();
+      if(doctor){ctx.strokeStyle='#0f766e';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(cx,height*.58);ctx.lineTo(cx,height*.87);ctx.stroke();ctx.fillStyle='#0ea5e9';ctx.fillRect(width*.53,height*.62,width*.08,height*.1);}
+      if(farmer){ctx.fillStyle='#a16207';ctx.beginPath();ctx.ellipse(cx,height*.13,width*.2,height*.06,0,0,Math.PI*2);ctx.fill();ctx.fillRect(cx-width*.13,height*.1,width*.26,height*.035);}
+      if(!doctor&&!farmer){ctx.fillStyle='#1e293b';ctx.fillRect(width*.53,height*.6,width*.1,height*.12);}
+      ctx.fillStyle=skin;ctx.fillRect(cx-width*.05,height*.36,width*.1,height*.1);ctx.beginPath();ctx.arc(cx,hy,hr,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#7c4a35';ctx.lineWidth=1.5;ctx.stroke();
+      ctx.fillStyle='#292524';ctx.beginPath();ctx.arc(cx,hy-hr*.12,hr,Math.PI,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#1f2937';ctx.beginPath();ctx.arc(cx-hr*.32,hy,2.5,0,Math.PI*2);ctx.arc(cx+hr*.32,hy,2.5,0,Math.PI*2);ctx.fill();
+      if(doctor){ctx.fillStyle='#f8fafc';ctx.fillRect(cx-hr*.7,hy-hr*1.18,hr*1.4,hr*.22);}break;
+    }
+    case 'animal-bird': {
+      ctx.fillStyle=accent;ctx.beginPath();ctx.ellipse(cx,height*.52,width*.28,height*.19,-.12,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#334155';ctx.lineWidth=2;ctx.stroke();
+      ctx.fillStyle=secondary;ctx.beginPath();ctx.ellipse(cx-width*.04,height*.49,width*.16,height*.12,-.5,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle=accent;ctx.beginPath();ctx.arc(width*.68,height*.34,width*.12,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#f59e0b';ctx.beginPath();ctx.moveTo(width*.78,height*.34);ctx.lineTo(width*.91,height*.39);ctx.lineTo(width*.78,height*.43);ctx.closePath();ctx.fill();
+      ctx.strokeStyle=accent;ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(width*.43,height*.67);ctx.lineTo(width*.41,height*.84);ctx.moveTo(width*.58,height*.67);ctx.lineTo(width*.6,height*.84);ctx.stroke();ctx.fillStyle='#0f172a';ctx.beginPath();ctx.arc(width*.71,height*.31,3,0,Math.PI*2);ctx.fill();break;
+    }
+    case 'animal-elephant': {
+      ctx.fillStyle=accent;ctx.beginPath();ctx.ellipse(cx,height*.52,width*.31,height*.24,0,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(width*.68,height*.39,width*.18,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle=secondary;ctx.beginPath();ctx.ellipse(width*.56,height*.4,width*.15,height*.2,-.2,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle=accent;ctx.lineWidth=Math.max(12,width*.08);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(width*.78,height*.48);ctx.quadraticCurveTo(width*.86,height*.66,width*.76,height*.72);ctx.stroke();
+      ctx.fillStyle=accent;ctx.fillRect(width*.34,height*.65,width*.1,height*.2);ctx.fillRect(width*.58,height*.65,width*.1,height*.2);break;
+    }
+    case 'animal-fish': {
+      ctx.fillStyle=accent;ctx.beginPath();ctx.ellipse(cx,height*.5,width*.31,height*.2,0,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.moveTo(width*.22,height*.5);ctx.lineTo(width*.05,height*.32);ctx.lineTo(width*.05,height*.68);ctx.closePath();ctx.fill();
+      ctx.fillStyle=secondary;ctx.beginPath();ctx.moveTo(cx,height*.34);ctx.lineTo(width*.57,height*.18);ctx.lineTo(width*.65,height*.37);ctx.closePath();ctx.fill();ctx.fillStyle='#0f172a';ctx.beginPath();ctx.arc(width*.72,height*.46,4,0,Math.PI*2);ctx.fill();break;
+    }
+    case 'vehicle-car': {
+      const body=()=>{ctx.beginPath();ctx.moveTo(width*.12,height*.62);ctx.lineTo(width*.2,height*.47);ctx.lineTo(width*.38,height*.43);ctx.lineTo(width*.52,height*.25);ctx.lineTo(width*.76,height*.27);ctx.lineTo(width*.88,height*.48);ctx.lineTo(width*.94,height*.55);ctx.lineTo(width*.94,height*.7);ctx.lineTo(width*.1,height*.7);ctx.closePath();};
+      applyStickerOutline(body,5);body();ctx.fillStyle=accent;ctx.fill();ctx.strokeStyle='#1e293b';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle=secondary;ctx.beginPath();ctx.moveTo(width*.42,height*.44);ctx.lineTo(width*.54,height*.3);ctx.lineTo(width*.72,height*.31);ctx.lineTo(width*.81,height*.47);ctx.closePath();ctx.fill();
+      for(const x of [width*.28,width*.74]){ctx.fillStyle='#0f172a';ctx.beginPath();ctx.arc(x,height*.7,width*.09,0,Math.PI*2);ctx.fill();ctx.fillStyle='#cbd5e1';ctx.beginPath();ctx.arc(x,height*.7,width*.04,0,Math.PI*2);ctx.fill();}break;
+    }
+    case 'vehicle-train': {
+      const x=width*.13,y=height*.25,w=width*.74,h=height*.53;ctx.fillStyle=accent;ctx.beginPath();ctx.roundRect(x,y,w,h,12);ctx.fill();ctx.strokeStyle='#1e293b';ctx.lineWidth=3;ctx.stroke();
+      for(let i=0;i<4;i++){ctx.fillStyle=secondary;ctx.fillRect(x+width*(.08+i*.17),y+height*.1,width*.12,height*.17);}
+      ctx.fillStyle='#0f172a';ctx.fillRect(x+width*.08,y+height*.34,width*.58,height*.08);ctx.fillStyle='#334155';ctx.fillRect(x+width*.12,y+h,width*.1,height*.07);ctx.fillRect(x+width*.72,y+h,width*.1,height*.07);break;
+    }
+    case 'architecture-house': {
+      ctx.fillStyle=secondary;ctx.fillRect(width*.2,height*.43,width*.6,height*.43);ctx.fillStyle=accent;ctx.beginPath();ctx.moveTo(width*.12,height*.46);ctx.lineTo(cx,height*.12);ctx.lineTo(width*.88,height*.46);ctx.closePath();ctx.fill();ctx.strokeStyle='#334155';ctx.lineWidth=3;ctx.stroke();
+      ctx.fillStyle='#78350f';ctx.fillRect(width*.44,height*.63,width*.14,height*.23);ctx.fillStyle='#93c5fd';ctx.fillRect(width*.27,height*.55,width*.12,height*.12);ctx.fillRect(width*.64,height*.55,width*.12,height*.12);break;
+    }
+    case 'architecture-factory': {
+      ctx.fillStyle=secondary;ctx.fillRect(width*.12,height*.48,width*.76,height*.4);ctx.fillStyle=accent;ctx.beginPath();ctx.moveTo(width*.12,height*.48);ctx.lineTo(width*.3,height*.3);ctx.lineTo(width*.3,height*.48);ctx.lineTo(width*.49,height*.3);ctx.lineTo(width*.49,height*.48);ctx.lineTo(width*.88,height*.48);ctx.closePath();ctx.fill();
+      ctx.fillRect(width*.68,height*.12,width*.1,height*.36);ctx.fillStyle='#f8fafc';ctx.beginPath();ctx.arc(width*.73,height*.1,width*.07,0,Math.PI*2);ctx.fill();for(let i=0;i<4;i++){ctx.fillStyle='#fef3c7';ctx.fillRect(width*(.2+i*.17),height*.62,width*.1,height*.12);}break;
+    }
+    case 'nature-tree': {
+      ctx.fillStyle='#854d0e';ctx.fillRect(cx-width*.07,height*.48,width*.14,height*.4);
+      for(const [x,y,r] of [[.5,.28,.24],[.34,.42,.18],[.67,.42,.18],[.5,.48,.2]] as const){ctx.fillStyle=accent;ctx.beginPath();ctx.arc(width*x,height*y,width*r,0,Math.PI*2);ctx.fill();}break;
+    }
+    case 'nature-mountain': {
+      ctx.fillStyle=accent;ctx.beginPath();ctx.moveTo(width*.04,height*.86);ctx.lineTo(width*.37,height*.2);ctx.lineTo(width*.55,height*.55);ctx.lineTo(width*.72,height*.3);ctx.lineTo(width*.98,height*.86);ctx.closePath();ctx.fill();
+      ctx.fillStyle=secondary;ctx.beginPath();ctx.moveTo(width*.28,height*.38);ctx.lineTo(width*.37,height*.2);ctx.lineTo(width*.46,height*.39);ctx.closePath();ctx.fill();ctx.fillStyle='#0f766e';ctx.fillRect(width*.04,height*.86,width*.94,height*.07);break;
+    }
+    case 'nature-wave': {
+      ctx.fillStyle=accent;ctx.beginPath();ctx.moveTo(width*.04,height*.68);ctx.bezierCurveTo(width*.25,height*.35,width*.48,height*.92,width*.72,height*.56);ctx.bezierCurveTo(width*.83,height*.4,width*.92,height*.47,width*.98,height*.4);ctx.lineTo(width*.98,height*.9);ctx.lineTo(width*.04,height*.9);ctx.closePath();ctx.fill();
+      ctx.strokeStyle=secondary;ctx.lineWidth=Math.max(5,width*.035);ctx.beginPath();ctx.moveTo(width*.08,height*.66);ctx.bezierCurveTo(width*.28,height*.38,width*.48,height*.82,width*.73,height*.55);ctx.stroke();break;
+    }
+    case 'food-apple': {
+      ctx.fillStyle=accent;ctx.beginPath();ctx.moveTo(cx,height*.3);ctx.bezierCurveTo(width*.1,height*.1,width*.12,height*.83,cx,height*.88);ctx.bezierCurveTo(width*.88,height*.83,width*.9,height*.1,cx,height*.3);ctx.fill();
+      ctx.fillStyle='#15803d';ctx.beginPath();ctx.ellipse(width*.61,height*.18,width*.12,height*.06,-.5,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#854d0e';ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(cx,height*.31);ctx.lineTo(width*.55,height*.12);ctx.stroke();break;
+    }
+    case 'food-bowl': {
+      ctx.fillStyle=secondary;ctx.beginPath();ctx.ellipse(cx,height*.48,width*.4,height*.15,0,Math.PI,Math.PI*2);ctx.fill();ctx.fillStyle=accent;ctx.beginPath();ctx.moveTo(width*.12,height*.48);ctx.quadraticCurveTo(cx,height*.98,width*.88,height*.48);ctx.closePath();ctx.fill();
+      ctx.strokeStyle='#78350f';ctx.lineWidth=4;ctx.beginPath();ctx.ellipse(cx,height*.48,width*.4,height*.15,0,0,Math.PI);ctx.stroke();for(let i=0;i<5;i++){ctx.fillStyle=['#16a34a','#dc2626','#facc15'][i%3];ctx.beginPath();ctx.arc(width*(.28+i*.11),height*(.44+(i%2)*.06),width*.045,0,Math.PI*2);ctx.fill();}break;
+    }
+    case 'everyday-book': {
+      ctx.fillStyle=accent;ctx.beginPath();ctx.roundRect(width*.17,height*.14,width*.66,height*.72,8);ctx.fill();ctx.strokeStyle='#1e293b';ctx.lineWidth=3;ctx.stroke();ctx.fillStyle=secondary;ctx.fillRect(width*.25,height*.22,width*.52,height*.56);ctx.strokeStyle=accent;ctx.lineWidth=3;ctx.strokeRect(width*.3,height*.28,width*.42,height*.44);ctx.fillStyle='#334155';ctx.fillRect(width*.4,height*.45,width*.22,height*.035);break;
+    }
+    case 'everyday-lamp': {
+      ctx.strokeStyle=accent;ctx.lineWidth=12;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(cx,height*.82);ctx.lineTo(cx,height*.5);ctx.lineTo(width*.66,height*.31);ctx.stroke();ctx.fillStyle=secondary;ctx.beginPath();ctx.moveTo(width*.42,height*.32);ctx.lineTo(width*.78,height*.32);ctx.lineTo(width*.7,height*.12);ctx.lineTo(width*.5,height*.12);ctx.closePath();ctx.fill();ctx.fillStyle=accent;ctx.fillRect(width*.3,height*.82,width*.4,height*.07);break;
+    }
+    case 'editorial-megaphone': {
+      ctx.fillStyle=accent;ctx.beginPath();ctx.moveTo(width*.16,height*.38);ctx.lineTo(width*.84,height*.16);ctx.lineTo(width*.84,height*.72);ctx.lineTo(width*.16,height*.56);ctx.closePath();ctx.fill();ctx.strokeStyle='#334155';ctx.lineWidth=3;ctx.stroke();ctx.fillStyle=secondary;ctx.fillRect(width*.2,height*.4,width*.18,height*.14);ctx.fillStyle='#475569';ctx.beginPath();ctx.moveTo(width*.3,height*.57);ctx.lineTo(width*.42,height*.86);ctx.lineTo(width*.55,height*.86);ctx.lineTo(width*.47,height*.6);ctx.closePath();ctx.fill();break;
+    }
+    case 'business-storefront': {
+      ctx.fillStyle=secondary;ctx.fillRect(width*.15,height*.38,width*.7,height*.48);ctx.fillStyle=accent;ctx.fillRect(width*.12,height*.28,width*.76,height*.16);for(let i=0;i<5;i++){ctx.fillStyle=i%2?'#f8fafc':'#fca5a5';ctx.fillRect(width*(.14+i*.145),height*.28,width*.145,height*.16);}ctx.fillStyle='#0f172a';ctx.fillRect(width*.25,height*.55,width*.2,height*.31);ctx.fillRect(width*.57,height*.55,width*.19,height*.17);break;
+    }
+    case 'business-shopping-bag': {
+      ctx.fillStyle=accent;ctx.beginPath();ctx.roundRect(width*.18,height*.35,width*.64,height*.52,10);ctx.fill();ctx.strokeStyle='#334155';ctx.lineWidth=3;ctx.stroke();ctx.strokeStyle=secondary;ctx.lineWidth=8;ctx.beginPath();ctx.arc(cx,height*.39,width*.17,Math.PI,0);ctx.stroke();break;
+    }
+
 
   ctx.restore();
 }
