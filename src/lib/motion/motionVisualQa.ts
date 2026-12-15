@@ -27,6 +27,7 @@ export interface MotionVisualQaIssue {
     | 'OVERLAY_PRIORITY_CONFLICT'
     | 'CHARACTER_IDENTITY_DRIFT'
     | 'CHARACTER_GROUP_STAGING'
+    | 'CHARACTER_INTERACTION_INVALID'
     | 'ASSET_RESOLUTION_FAILURE'
     | 'STYLE_METADATA_UNRESOLVED'
     | 'LEGACY_ASSET_DEFAULT_APPLIED';
@@ -743,6 +744,65 @@ export function analyzeMotionProjectVisualQa(
     const characterLayers = scene.layers.filter(
       layer => layer.kind === 'character' && layer.characterConfig?.characterId,
     );
+    const interactionGroups = new Map<string, MotionLayer[]>();
+    const malformedInteractionLayers: string[] = [];
+    for (const layer of characterLayers) {
+      const config = layer.characterConfig!;
+      const groupId = config.interactionGroupId?.trim();
+      if (!groupId && !config.interactionRole) continue;
+      if (!groupId || !config.interactionRole) {
+        malformedInteractionLayers.push(layer.id);
+        continue;
+      }
+      const members = interactionGroups.get(groupId) ?? [];
+      members.push(layer);
+      interactionGroups.set(groupId, members);
+    }
+    if (malformedInteractionLayers.length > 0) {
+      issues.push({
+        severity: 'warning',
+        code: 'CHARACTER_INTERACTION_INVALID',
+        sceneId: scene.id,
+        sceneIndex,
+        layerIds: malformedInteractionLayers,
+        message: 'Character interaction metadata must provide both a non-empty interaction group ID and an interaction role.',
+      });
+    }
+    for (const [groupId, members] of interactionGroups) {
+      const reasons: string[] = [];
+      if (members.length !== 2) {
+        reasons.push(`expected exactly two participants, found ${members.length}`);
+      } else {
+        const [first, second] = members;
+        const firstConfig = first.characterConfig!;
+        const secondConfig = second.characterConfig!;
+        const roles = [firstConfig.interactionRole, secondConfig.interactionRole];
+        if (roles.filter(role => role === 'giver').length !== 1 || roles.filter(role => role === 'receiver').length !== 1) {
+          reasons.push('expected exactly one giver and one receiver');
+        }
+        if ((first.startMs ?? 0) !== (second.startMs ?? 0) || (first.endMs ?? scene.durationMs) !== (second.endMs ?? scene.durationMs)) {
+          reasons.push('participants must share the same active interval');
+        }
+        if (!firstConfig.prop || firstConfig.prop === 'none' || firstConfig.prop !== secondConfig.prop) {
+          reasons.push('participants must reference the same non-empty prop');
+        }
+        const left = first.x <= second.x ? first : second;
+        const right = left === first ? second : first;
+        if (left.x === right.x || left.characterConfig?.facing !== 'right' || right.characterConfig?.facing !== 'left') {
+          reasons.push('participants must be staged on opposite sides and face one another');
+        }
+      }
+      if (reasons.length > 0) {
+        issues.push({
+          severity: 'warning',
+          code: 'CHARACTER_INTERACTION_INVALID',
+          sceneId: scene.id,
+          sceneIndex,
+          layerIds: members.map(layer => layer.id),
+          message: `Character interaction "${groupId}" is incomplete: ${reasons.join('; ')}.`,
+        });
+      }
+    }
     const groupStagingPairs: string[] = [];
     for (let i = 0; i < characterLayers.length; i += 1) {
       const a = characterLayers[i];
