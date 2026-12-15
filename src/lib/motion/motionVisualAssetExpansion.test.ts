@@ -81,8 +81,8 @@ test('phase 3 procedural illustrations execute drawing paths at portrait and lan
   }
 });
 
-test('wildlife presets retain a consistent sticker-cutout silhouette in portrait and landscape', () => {
-  for (const id of ['animal-bird', 'animal-elephant', 'animal-fish', 'animal-dog', 'animal-lion', 'animal-butterfly'] as const) {
+test('wildlife and nature presets retain consistent sticker-cutout silhouettes in portrait and landscape', () => {
+  for (const id of ['animal-bird', 'animal-elephant', 'animal-fish', 'animal-dog', 'animal-lion', 'animal-butterfly', 'nature-tree', 'nature-mountain', 'nature-wave'] as const) {
     for (const [width, height] of [[180, 320], [320, 180]] as const) {
       let shadowBlur = 0;
       const ctx = new Proxy({}, {
