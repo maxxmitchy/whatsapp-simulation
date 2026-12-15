@@ -1356,3 +1356,5 @@ The project owner has changed the development cadence: **CI is not an implementa
 - `71cb49a1`, `3c451524` — empty explicit primary/secondary style IDs now fail just like unknown IDs; only an omitted style ID uses the documented default.
 
 - `35432677` — added a focused regression case where capability declarations are internally valid but the renderer strategy contradicts the asset's 2D domain.
+
+- `7d89badd`, `2a8fe5b0` — centralized and directly tested the Chromium WebGL guard: a missing server WebGL context yields `WEBGL_UNAVAILABLE_ON_RENDERER` with HTTP 503.
