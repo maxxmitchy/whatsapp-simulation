@@ -1786,3 +1786,8 @@ This work should be staged and scoped against Phase 3 capacity. Do not let it bl
 5. Fix only verified defects, update this log and supporting MD files, then run the single consolidated Phase 3 CI workflow. Report visual acceptance and CI results separately.
 
 **Phase 3 remains IN PROGRESS.** The licensing shortlist improves the intake path but does not satisfy the curated-asset requirement; source-level tests do not satisfy browser/export validation; and no rendered visual review or consolidated CI result is claimed.
+**Implementation follow-up — provenance contract**
+- Extended the optional GLTF license manifest metadata with SPDX identifier, exact model source URL, immutable hexadecimal source revision, ISO-8601 UTC retrieval timestamp, and creator/rights-holder attribution. These fields are validated when supplied while remaining optional for legacy saved projects.
+- Added focused regression coverage for malformed SPDX IDs, non-HTTPS provenance URLs, mutable branch names in place of immutable revisions, malformed retrieval timestamps, and blank author attribution.
+- Provenance remains separate from the resource fingerprint: changing a credit/license record does not falsely imply that the model's geometry/texture resource identity changed. Source/normalization/bounds/animation changes still require a version increment.
+- The new regression test and validation changes are committed but have **not** been executed. No CI was triggered.
