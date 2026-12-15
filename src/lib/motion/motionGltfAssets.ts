@@ -151,16 +151,22 @@ export function validateMotionGltfBounds(
   return issues;
 }
 
+export function getMotionGltfEffectiveUnitScale(entry: Pick<MotionGltfManifestEntry, 'units' | 'unitScale'>): number {
+  const metersPerUnit: Record<MotionGltfUnit, number> = { m: 1, cm: 0.01, mm: 0.001 };
+  return metersPerUnit[entry.units] * entry.unitScale;
+}
+
 export function normalizeMotionGltfScene(
   root: Group,
-  entry: Pick<MotionGltfManifestEntry, 'unitScale' | 'pivot'>,
+  entry: Pick<MotionGltfManifestEntry, 'units' | 'unitScale' | 'pivot'>,
 ): { bounds: THREE.Box3; center: THREE.Vector3; size: THREE.Vector3 } {
+  const effectiveScale = getMotionGltfEffectiveUnitScale(entry);
   root.position.set(
-    -entry.pivot[0] * entry.unitScale,
-    -entry.pivot[1] * entry.unitScale,
-    -entry.pivot[2] * entry.unitScale,
+    -entry.pivot[0] * effectiveScale,
+    -entry.pivot[1] * effectiveScale,
+    -entry.pivot[2] * effectiveScale,
   );
-  root.scale.setScalar(entry.unitScale);
+  root.scale.setScalar(effectiveScale);
   root.updateMatrixWorld(true);
   const bounds = new THREE.Box3().setFromObject(root);
   const center = bounds.getCenter(new THREE.Vector3());
