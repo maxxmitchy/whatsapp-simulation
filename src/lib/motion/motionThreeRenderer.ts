@@ -947,18 +947,26 @@ export class MotionThreeRenderer {
 
   async prepareGltfAssets(layers: readonly MotionLayer[], appOrigin = window.location.origin): Promise<{ loaded: number; errors: string[] }> {
     const requested = new Map<string, { entry: NonNullable<NonNullable<MotionLayer['threeConfig']>['gltfAsset']>; layerIds: string[] }>();
+    const manifestConflicts = new Map<string, string>();
     for (const layer of layers) {
       const entry = layer.visible && layer.kind === 'object-3d' ? layer.threeConfig?.gltfAsset : undefined;
       if (!entry) continue;
       const key = `${entry.id}@${entry.version}`;
       const existing = requested.get(key);
+      if (existing && JSON.stringify(existing.entry) !== JSON.stringify(entry)) {
+        manifestConflicts.set(key, `Conflicting manifests use the same 3D asset identity ${key}; increment the version for changed source or normalization settings.`);
+        requested.delete(key);
+        continue;
+      }
+      if (manifestConflicts.has(key)) continue;
       if (existing) existing.layerIds.push(layer.id);
       else requested.set(key, { entry, layerIds: [layer.id] });
     }
 
     const requestedKeys = new Set(requested.keys());
     const generation = ++this.gltfPrepareGeneration;
-    const errors: string[] = [];
+    const errors: string[] = [...manifestConflicts.values()];
+    for (const [key, message] of manifestConflicts) this.gltfLoadErrors.set(key, message);
     let loaded = 0;
     for (const [key, item] of requested) {
       if (generation !== this.gltfPrepareGeneration) break;
