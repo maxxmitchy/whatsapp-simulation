@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { GEO_POLYGONS, getRegionPolygons, lonLatToSphereCoords, REGION_BOUNDS } from './motionGeoData';
 import { getMotionAssetById, MOTION_LEGACY_ASSET_DEFAULTS } from './assetRegistry';
 import type { EvaluatedCamera, EvaluatedLayer } from './motionTimeline';
@@ -508,6 +512,24 @@ export const MOTION_THREE_LIGHTING_PRESETS: Record<MotionThreeLightingPresetId, 
   },
 };
 
+export interface MotionThreeBloomSettings {
+  strength: number;
+  radius: number;
+  threshold: number;
+}
+
+export function resolveMotionThreeBloomSettings(layer: MotionLayer): MotionThreeBloomSettings | null {
+  const bloom = layer.kind === 'object-3d' ? layer.threeConfig?.postProcessing?.bloom : undefined;
+  if (!bloom?.enabled) return null;
+  const clamp = (value: number | undefined, fallback: number, min: number, max: number) =>
+    Math.min(max, Math.max(min, Number.isFinite(value) ? value as number : fallback));
+  return {
+    strength: clamp(bloom.strength, 0.45, 0, 2),
+    radius: clamp(bloom.radius, 0.35, 0, 1),
+    threshold: clamp(bloom.threshold, 0.82, 0, 1),
+  };
+}
+
 export function createMotionStandardMaterial(
   options: THREE.MeshStandardMaterialParameters = {},
 ): THREE.MeshStandardMaterial {
@@ -538,6 +560,11 @@ export class MotionThreeRenderer {
   private qualityProfile: MotionThreeQualityProfile = MOTION_THREE_QUALITY_PROFILES.balanced;
   private readonly requestedQualityProfile: MotionThreeQualityProfileId | 'auto';
   private frameDurationsMs: number[] = [];
+  private bloomComposer: EffectComposer | null = null;
+  private bloomRenderPass: RenderPass | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
+  private bloomOutputPass: OutputPass | null = null;
+  private bloomComposerSize: { width: number; height: number } | null = null;
   private slowFrameStreak = 0;
   private fastFrameStreak = 0;
   private available = true;
@@ -646,7 +673,50 @@ export class MotionThreeRenderer {
     bundle.scene.clear();
   }
 
+  private disposeBloomPipeline(): void {
+    this.bloomPass?.dispose();
+    this.bloomOutputPass?.dispose();
+    this.bloomComposer?.dispose();
+    this.bloomComposer = null;
+    this.bloomRenderPass = null;
+    this.bloomPass = null;
+    this.bloomOutputPass = null;
+    this.bloomComposerSize = null;
+  }
+
+  private renderWithBloom(
+    scene: THREE.Scene,
+    camera: THREE.PerspectiveCamera,
+    width: number,
+    height: number,
+    settings: MotionThreeBloomSettings,
+  ): void {
+    if (!this.renderer) return;
+    if (!this.bloomComposer || !this.bloomRenderPass || !this.bloomPass || !this.bloomOutputPass) {
+      this.bloomComposer = new EffectComposer(this.renderer);
+      this.bloomRenderPass = new RenderPass(scene, camera);
+      this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), settings.strength, settings.radius, settings.threshold);
+      this.bloomOutputPass = new OutputPass();
+      this.bloomComposer.addPass(this.bloomRenderPass);
+      this.bloomComposer.addPass(this.bloomPass);
+      this.bloomComposer.addPass(this.bloomOutputPass);
+      this.bloomComposerSize = { width, height };
+    } else {
+      this.bloomRenderPass.scene = scene;
+      this.bloomRenderPass.camera = camera;
+      if (this.bloomComposerSize?.width !== width || this.bloomComposerSize?.height !== height) {
+        this.bloomComposer.setSize(width, height);
+        this.bloomComposerSize = { width, height };
+      }
+    }
+    this.bloomPass.strength = settings.strength;
+    this.bloomPass.radius = settings.radius;
+    this.bloomPass.threshold = settings.threshold;
+    this.bloomComposer.render();
+  }
+
   private disposeBundlesAndEnv(): void {
+    this.disposeBloomPipeline();
     for (const bundle of this.bundles.values()) {
       this.disposeBundle(bundle);
     }
@@ -1663,7 +1733,12 @@ export class MotionThreeRenderer {
     const bundle = this.getOrCreateBundle(evalLayer.layer);
     bundle.camera.aspect = w / h;
     bundle.update(evalLayer, cameraState);
-    this.renderer.render(bundle.scene, bundle.camera);
+    const bloomSettings = resolveMotionThreeBloomSettings(evalLayer.layer);
+    if (bloomSettings) {
+      this.renderWithBloom(bundle.scene, bundle.camera, w, h, bloomSettings);
+    } else {
+      this.renderer.render(bundle.scene, bundle.camera);
+    }
     this.adaptQualityToMeasuredPerformance(performance.now() - renderStartedAt);
     return this.canvas;
   }
