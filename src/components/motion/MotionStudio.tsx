@@ -24,6 +24,7 @@ import {
   Trash2,
   Undo2,
   Unlock,
+  UserRound,
   Upload,
   Volume2,
   VolumeX,
@@ -83,6 +84,8 @@ import {
 } from '../../lib/motion/motionTypes';
 import { recordMotionProjectToWebm, type MotionExportProgress } from '../../lib/motion/motionVideoExporter';
 import { collectMotionObjectKeys } from '../../lib/motion/motionAssets';
+import MotionCharacterCatalog from './MotionCharacterCatalog';
+import { applyCharacterProfile } from '../../lib/motion/motionCharacterProfiles';
 import type { ExportVideoBitrateMbps } from '../../lib/exportCanvas';
 import { getR2DownloadUrl, isAbortError, uploadMediaToR2WithMeta } from '../../services/r2Service';
 import type { FirebaseSession } from '../../services/firebaseRest';
@@ -371,8 +374,8 @@ const LAYER_PRESETS: Array<{ id: MotionPresetId; label: string }> = [
   { id: 'ticker-scroll', label: 'Ticker Scroll' },
 ];
 
-type DockTab = 'scenes' | 'layers' | 'blocks' | 'assets' | 'audio';
-type MobilePanel = 'scenes' | 'layers' | 'blocks' | 'assets' | 'audio' | 'inspector' | 'timeline';
+type DockTab = 'scenes' | 'layers' | 'blocks' | 'assets' | 'audio' | 'characters';
+type MobilePanel = 'scenes' | 'layers' | 'blocks' | 'assets' | 'audio' | 'characters' | 'inspector' | 'timeline';
 
 export default function MotionStudio({
   project,
@@ -1790,6 +1793,7 @@ export default function MotionStudio({
             { id: 'blocks', label: 'Blocks', icon: Sparkles },
             { id: 'scenes', label: 'Scenes', icon: Film },
             { id: 'audio', label: 'Audio', icon: Music },
+            { id: 'characters', label: 'People', icon: UserRound },
             { id: 'inspector', label: 'Inspect', icon: SlidersHorizontal },
             { id: 'timeline', label: 'Timeline', icon: Play },
           ] as const
@@ -1803,7 +1807,7 @@ export default function MotionStudio({
               className={active ? 'active' : ''}
               onClick={() => {
                 setMobilePanel(tab.id);
-                if (tab.id === 'scenes' || tab.id === 'layers' || tab.id === 'blocks' || tab.id === 'audio') {
+                if (tab.id === 'scenes' || tab.id === 'layers' || tab.id === 'blocks' || tab.id === 'audio' || tab.id === 'characters') {
                   setDockTab(tab.id);
                 }
               }}
@@ -1838,6 +1842,12 @@ export default function MotionStudio({
           </div>
 
           <div className="motion-panel-scroll">
+            {dockTab === 'characters' && (
+              <MotionCharacterCatalog
+                canUse={selectedLayer?.kind === 'character'}
+                onUse={profile => updateSelectedLayer(layer => layer.kind === 'character' && layer.characterConfig ? ({ ...layer, characterConfig: applyCharacterProfile({ ...layer.characterConfig, pose: layer.characterConfig.pose, expression: layer.characterConfig.expression }, profile) }) : layer)}
+              />
+            )}
             {dockTab === 'scenes' && (
               <>
                 <div className="motion-section-title">
