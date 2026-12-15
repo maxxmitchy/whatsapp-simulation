@@ -13,6 +13,7 @@ interface MotionRenderLoadResult {
   webglAvailable: boolean;
   imagesLoaded: number;
   videosLoaded: number;
+  gltfWarnings: string[];
 }
 
 declare global {
@@ -278,6 +279,7 @@ export function mountMotionHeadlessRenderer(container: HTMLElement): void {
       webglAvailable: !needsThree || Boolean(threeRenderer?.isAvailable()),
       imagesLoaded,
       videosLoaded,
+      gltfWarnings: threeRenderer?.getGltfLoadErrors() ?? [],
     };
   };
 
