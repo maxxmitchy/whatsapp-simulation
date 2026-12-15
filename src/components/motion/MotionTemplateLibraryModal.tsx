@@ -24,6 +24,7 @@ const ASSET_PREVIEW_IDS: MotionIllustrationPreset[] = [
   'person-doctor', 'person-farmer', 'person-student', 'animal-elephant',
   'animal-bird', 'nature-tree', 'nature-mountain', 'vehicle-car',
   'architecture-house', 'food-apple', 'everyday-book', 'business-storefront',
+  'science-dna', 'technology-server', 'editorial-megaphone', 'business-shopping-bag',
 ];
 
 function MotionAssetPreviewStrip() {
