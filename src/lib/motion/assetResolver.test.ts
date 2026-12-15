@@ -78,7 +78,7 @@ test('registry diagnostics reject malformed SemVer versions', () => {
 test('registry diagnostics reject unsupported runtime lifecycle status values', () => {
   const valid = MOTION_ASSET_REGISTRY.find(asset => asset.id === 'jet-727');
   assert.ok(valid);
-  const malformed = { ...valid, status: 'planned' as typeof valid.status };
+  const malformed = { ...valid, status: 'planned' as MotionAssetDescriptor['status'] };
   const diagnostics = inspectMotionAssetRegistry([malformed]);
   assert.deepEqual(diagnostics.map(item => item.code), ['invalid-status']);
 });
