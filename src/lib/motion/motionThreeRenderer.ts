@@ -1399,6 +1399,11 @@ export class MotionThreeRenderer {
         baseMaterialStates.set(material, { opacity: opacityMaterial.opacity, transparent: Boolean(opacityMaterial.transparent) });
       }
     }
+    const clonedSkeletons = new Set<THREE.Skeleton>();
+    model.traverse(object => {
+      const skinnedMesh = object as THREE.SkinnedMesh;
+      if (skinnedMesh.isSkinnedMesh) clonedSkeletons.add(skinnedMesh.skeleton);
+    });
     const spinSpeed = cfg.spinSpeed ?? 0.7;
 
     return {
@@ -1411,6 +1416,7 @@ export class MotionThreeRenderer {
           if (mixer) mixer.uncacheRoot(model);
         },
         ...modelMaterials.map(material => () => material.dispose()),
+        ...[...clonedSkeletons].map(skeleton => () => skeleton.dispose()),
       ],
       update: evalLayer => {
         const seconds = evalLayer.localTimeMs / 1000;
