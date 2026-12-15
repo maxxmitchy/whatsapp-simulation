@@ -1520,16 +1520,11 @@ export default function MotionStudio({
     const controller = new AbortController();
     webmExportAbortRef.current = controller;
     try {
-      if (projectUses3D && !threeRef.current) {
-        const { MotionThreeRenderer } = await import('../../lib/motion/motionThreeRenderer');
-        threeRef.current = new MotionThreeRenderer();
-      }
       const result = await recordMotionProjectToWebm(project, {
         bitrateMbps,
         imageCache: imageCacheRef.current,
         videoCache: videoCacheRef.current,
         resolvedAssetUrls: resolvedAssetUrlsRef.current,
-        threeRenderer: threeRef.current,
         signal: controller.signal,
         onProgress: setWebmExportProgress,
       });
