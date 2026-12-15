@@ -178,6 +178,19 @@ test('secondary silhouette components receive cutout borders across asset famili
   }
 });
 
+test('live asset preview strip uses 20 production-rendered retina thumbnails', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../../components/motion/MotionTemplateLibraryModal.tsx', import.meta.url), 'utf8');
+  const previewList = source.match(/const ASSET_PREVIEW_IDS:[^=]+=[\s\S]*?\];/);
+  assert.ok(previewList, 'Expected the live asset preview list.');
+  const previewIds = [...previewList[0].matchAll(/'([^']+)'/g)].map(match => match[1]);
+  assert.equal(previewIds.length, 20);
+  assert.equal(new Set(previewIds).size, 20);
+  assert.ok(previewIds.every(id => ILLUSTRATION_CATALOG.some(asset => asset.id === id)));
+  assert.match(source, /drawIllustrationPreset\(context, id, canvas\.width, canvas\.height/);
+  assert.match(source, /width=\{240\}\s+height=\{176\}/);
+});
+
 test('balanced 2D showcase template contains representative production-renderable sample scenes', () => {
   const project = createBalanced2DAssetShowcaseTemplate('phase-3-asset-showcase');
   assert.equal(project.templateId, 'balanced-2d-asset-showcase');
