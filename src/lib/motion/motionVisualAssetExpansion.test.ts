@@ -42,6 +42,20 @@ test('human illustration family is registered with distinct semantic roles', () 
   }
 });
 
+test('phase 3 balanced 2D families are registered with semantic metadata and native renderer paths', () => {
+  const expected = ["person-doctor","person-farmer","person-journalist","animal-bird","animal-elephant","animal-fish","vehicle-car","vehicle-train","architecture-house","architecture-factory","nature-tree","nature-mountain","nature-wave","food-apple","food-bowl","everyday-book","everyday-lamp","editorial-megaphone","business-storefront","business-shopping-bag"] as const;
+  for (const id of expected) {
+    const asset = MOTION_2D_ASSET_REGISTRY.find(item => item.id === id);
+    assert.ok(asset, `Expected ${id} to be registered.`);
+    assert.ok(asset.name.length > 2);
+    assert.ok(asset.tags.length >= 3);
+    assert.ok(asset.genres.length >= 3);
+    assert.equal(asset.status, 'available');
+    assert.equal(asset.rendererCapabilities.browserCanvas, 'native');
+    assert.equal(asset.rendererCapabilities.chromiumExport, 'native');
+  }
+});
+
 test('motion 3D registry covers the complete typed primitive inventory', () => {
   const expected: MotionThreePrimitive[] = [
     'terrain-map', 'globe', 'silicon-wafer', 'prism', 'orbital-node', 'product-phone',
