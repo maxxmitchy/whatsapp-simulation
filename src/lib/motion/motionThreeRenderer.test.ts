@@ -12,6 +12,7 @@ import {
   MOTION_THREE_LIGHTING_PRESETS,
   resolveMotionThreeBloomSettings,
   estimateMotionThreeSceneGpuBytes,
+  estimateMotionThreeRenderTargetGpuBytes,
   summarizeMotionThreeFrameTimings,
   computeThreeBundleKey,
 } from './motionThreeRenderer';
@@ -301,4 +302,10 @@ test('Three.js GPU memory estimation counts interleaved vertex buffers only once
   scene.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial()));
   assert.equal(estimateMotionThreeSceneGpuBytes(scene), interleaved.array.byteLength);
   geometry.dispose();
+});
+
+test('shared Three.js render-target estimates include colour and optional depth buffers', () => {
+  assert.equal(estimateMotionThreeRenderTargetGpuBytes(128, 64, 8), 128 * 64 * 8);
+  assert.equal(estimateMotionThreeRenderTargetGpuBytes(128, 64, 8, true), 128 * 64 * 12);
+  assert.equal(estimateMotionThreeRenderTargetGpuBytes(Number.NaN, 64), 0);
 });
