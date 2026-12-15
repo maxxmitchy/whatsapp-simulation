@@ -451,7 +451,7 @@ export default function MotionStudio({
   }, [project.id]);
 
   const projectUses3D = useMemo(
-    () => project.scenes.some(s => s.layers.some(l => l.kind === 'map-3d' || l.kind === 'object-3d')),
+    () => project.scenes.some(s => s.layers.some(l => l.visible && (l.kind === 'map-3d' || l.kind === 'object-3d'))),
     [project.scenes],
   );
 
