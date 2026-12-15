@@ -1896,7 +1896,16 @@ test('Maximum supported 10-scene cinematic storyboards compile cleanly', () => {
       lighting: 'Crisp studio light',
       cameraMotif: 'Dynamic cuts',
       soundDesign: 'Clean pulses',
-      characters: [],
+      characters: [{
+        id: 'lead-character',
+        name: 'Lead Character',
+        role: 'Narrative guide',
+        style: 'minimal-editorial',
+        primaryColor: '#38bdf8',
+        secondaryColor: '#0f172a',
+        accentColor: '#f59e0b',
+        prop: 'magnifier',
+      }],
     },
     scenes,
     usageEstimate: {
@@ -1908,9 +1917,16 @@ test('Maximum supported 10-scene cinematic storyboards compile cleanly', () => {
     },
   };
 
+  // An explicit but unknown character reference must not silently inherit the first Bible character.
+  scenes[0].characterId = 'missing-character-id';
   const parsedSb = MotionAiStoryboardSchema.safeParse(sb);
   assert.ok(parsedSb.success, `10-scene storyboard should pass schema validation: ${!parsedSb.success ? parsedSb.error.message : ''}`);
   const compiled = compileStoryboardToMotionProject(sb);
+  assert.equal(
+    compiled.project.scenes[0].layers.some(layer => layer.kind === 'character'),
+    false,
+    'Unknown explicit character IDs must not silently render as another character',
+  );
   assert.equal(compiled.project.scenes.length, 10);
   assert.ok(MotionProjectSchema.safeParse(compiled.project).success);
 });
