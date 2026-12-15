@@ -678,3 +678,50 @@ test('character continuity QA spans separate scenes while allowing pose, express
   assert.ok(issue, 'A cross-scene hair change must be reported as identity drift');
   assert.deepEqual(issue.layerIds, ['mara-arrival', 'mara-conversation']);
 });
+
+
+test('caption safe-area QA reserves a lower margin and samples interpolated motion', () => {
+  const project = createBlankMotionProject('caption-safe-area-fixture');
+  const scene = project.scenes[0];
+  const base = scene.layers[0];
+  const caption = {
+    ...base,
+    id: 'bottom-caption',
+    name: 'Bottom Caption',
+    kind: 'text' as const,
+    x: project.width / 2,
+    y: project.height * 0.94,
+    width: project.width * 0.72,
+    height: 54,
+    startMs: 0,
+    endMs: scene.durationMs,
+    textConfig: {
+      content: 'A readable caption line',
+      fontFamily: 'Arial',
+      fontSize: 24,
+      fontWeight: 500,
+      align: 'center' as const,
+      letterSpacing: 0,
+      lineHeight: 1.2,
+      revealMode: 'none' as const,
+    },
+  };
+  scene.layers = [caption];
+  const lowerCaption = analyzeMotionProjectVisualQa(project);
+  assert.equal(lowerCaption.issues.some(issue => issue.code === 'SAFE_AREA_VIOLATION' && issue.layerIds?.includes('bottom-caption')), true);
+
+  scene.layers[0] = {
+    ...caption,
+    y: project.height / 2,
+    tracks: [{
+      id: 'caption-crosses-safe-edge',
+      property: 'y',
+      keyframes: [
+        { id: 'safe-start', timeMs: 0, value: project.height / 2, easing: 'linear' },
+        { id: 'safe-end', timeMs: scene.durationMs, value: project.height * 0.94, easing: 'linear' },
+      ],
+    }],
+  };
+  const movingCaption = analyzeMotionProjectVisualQa(project);
+  assert.equal(movingCaption.issues.some(issue => issue.code === 'SAFE_AREA_VIOLATION' && issue.layerIds?.includes('bottom-caption')), true);
+});
