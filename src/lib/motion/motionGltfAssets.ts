@@ -202,7 +202,7 @@ export function disposeMotionGltfScene(root: Object3D): void {
 
 export async function loadMotionGltfAsset(
   entry: MotionGltfManifestEntry,
-  options: { appOrigin: string; loader?: GLTFLoader },
+  options: { appOrigin: string },
 ): Promise<MotionGltfLoadResult> {
   const issues = validateMotionGltfManifestEntry(entry);
   if (issues.length) throw new Error(`Invalid 3D asset manifest: ${issues.join(' ')}`);
@@ -213,7 +213,7 @@ export async function loadMotionGltfAsset(
     if (url.startsWith('data:')) return url;
     return resolveMotionGltfSourceUrl(url, dependencyBase);
   });
-  const loader = options.loader ?? new GLTFLoader(manager);
+  const loader = new GLTFLoader(manager);
   const gltf = await loader.loadAsync(sourceUrl);
   const scene = gltf.scene;
   normalizeMotionGltfScene(scene, entry);
