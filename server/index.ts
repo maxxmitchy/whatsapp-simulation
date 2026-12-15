@@ -59,6 +59,7 @@ import type { ExportStudioType } from './exportStore';
 import { consumeBillingCredit, createBillingOrder, getBillingEntitlement, getBillingOrder, grantVerifiedBillingOrder, listBillingLedger, refundBillingCredit, updateBillingOrder } from './billingStore';
 import compression from 'compression';
 import { createPublicRuntimeConfig } from './publicRuntimeConfig';
+import { registerImessagePrankRoutes } from './imessagePrankRoutes';
 
 type AuthenticatedRequest = Request & { userId?: string; email?: string };
 type FirebaseCerts = { keys: Record<string, string>; expiresAt: number };
@@ -538,6 +539,8 @@ app.post(
     }
   },
 );
+
+registerImessagePrankRoutes(app, requireFirebaseUser);
 
 app.use(express.json({ limit: '32kb', strict: true, verify: (req, _res, buffer) => { (req as RawBodyRequest).rawBody = Buffer.from(buffer); } }));
 
