@@ -321,6 +321,21 @@ test('server MP4 export rejects visible 3D assets when Chromium is unavailable i
   }
 });
 
+test('interactive preview, headless Chromium and MP4 fidelity checks share the same frame renderer', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const studioSource = await readFile(new URL('../../components/motion/MotionStudio.tsx', import.meta.url), 'utf8');
+  const headlessSource = await readFile(new URL('../../components/motion/MotionHeadlessRenderer.tsx', import.meta.url), 'utf8');
+  const chromiumSource = await readFile(new URL('../../../server/motionChromiumRenderer.ts', import.meta.url), 'utf8');
+  const fidelitySource = await readFile(new URL('../../../server/motionFidelity.test.ts', import.meta.url), 'utf8');
+
+  assert.match(studioSource, /renderMotionFrameToCanvas\(ctx, project, currentTimeMs/);
+  assert.match(headlessSource, /renderMotionFrameToCanvas\(ctx, activeProject, timeMs/);
+  assert.match(chromiumSource, /__MOTION_RENDER_FRAME__/);
+  assert.match(fidelitySource, /computeMeanAbsolutePixelError/);
+  assert.match(fidelitySource, /mae < 18/);
+  assert.match(fidelitySource, /Three\.js 3D \+ video clip \+ image \+ mixed audio/);
+});
+
 test('Three.js renderer retains bounded cache eviction and explicit GPU resource disposal', async () => {
   const { readFile } = await import('node:fs/promises');
   const threeSource = await readFile(new URL('./motionThreeRenderer.ts', import.meta.url), 'utf8');
