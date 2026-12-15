@@ -21,13 +21,16 @@ export function evaluatePairedCharacterChoreography(
   const reach = smooth(phase / 0.28);
   const transfer = smooth((phase - 0.43) / 0.16);
   const recover = smooth((phase - 0.68) / 0.24);
-  const reachAngle = role === 'giver' ? -0.08 : -0.16;
+  // Canvas arms extend downward from the shoulder; a negative angle rotates the forearm inward.
+  // The receiver is mirrored by the character renderer, so both participants use the same local angle.
+  const reachAngle = -1.08;
   const restAngle = role === 'giver' ? 0.62 : 0.56;
   const arm = lerp(restAngle, reachAngle, reach) + recover * (restAngle - reachAngle);
   return {
     leftArmAngle: 0.58,
     rightArmAngle: arm,
-    propX: 0.92 + transfer * 0.04,
+    // Keep both parcel anchors at the inward edge of each torso so the mirrored hands meet.
+    propX: 1.0,
     propY: 0.36 - Math.sin(Math.PI * clamp01(phase)) * 0.035,
     propRotation: lerp(-0.06, 0.06, transfer),
     emphasis: reach * (1 - recover),
