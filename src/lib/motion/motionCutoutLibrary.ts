@@ -1066,23 +1066,31 @@ export function drawIllustrationPreset(
       ctx.fillStyle='#0f172a';ctx.fillRect(x+width*.08,y+height*.34,width*.58,height*.08);ctx.fillStyle='#334155';ctx.fillRect(x+width*.12,y+h,width*.1,height*.07);ctx.fillRect(x+width*.72,y+h,width*.1,height*.07);break;
     }
     case 'architecture-house': {
-      ctx.fillStyle=secondary;ctx.fillRect(width*.2,height*.43,width*.6,height*.43);ctx.fillStyle=accent;ctx.beginPath();ctx.moveTo(width*.12,height*.46);ctx.lineTo(cx,height*.12);ctx.lineTo(width*.88,height*.46);ctx.closePath();ctx.fill();ctx.strokeStyle='#334155';ctx.lineWidth=3;ctx.stroke();
+      const houseBody=()=>{ctx.beginPath();ctx.rect(width*.2,height*.43,width*.6,height*.43);};
+      applyStickerOutline(houseBody,5);houseBody();ctx.fillStyle=secondary;ctx.fill();
+      const roof=()=>{ctx.beginPath();ctx.moveTo(width*.12,height*.46);ctx.lineTo(cx,height*.12);ctx.lineTo(width*.88,height*.46);ctx.closePath();};
+      applyStickerOutline(roof,5);roof();ctx.fillStyle=accent;ctx.fill();ctx.strokeStyle='#334155';ctx.lineWidth=3;ctx.stroke();
       ctx.fillStyle='#78350f';ctx.fillRect(width*.44,height*.63,width*.14,height*.23);ctx.fillStyle='#93c5fd';ctx.fillRect(width*.27,height*.55,width*.12,height*.12);ctx.fillRect(width*.64,height*.55,width*.12,height*.12);break;
     }
     case 'architecture-factory': {
-      ctx.fillStyle=secondary;ctx.fillRect(width*.12,height*.48,width*.76,height*.4);ctx.fillStyle=accent;ctx.beginPath();ctx.moveTo(width*.12,height*.48);ctx.lineTo(width*.3,height*.3);ctx.lineTo(width*.3,height*.48);ctx.lineTo(width*.49,height*.3);ctx.lineTo(width*.49,height*.48);ctx.lineTo(width*.88,height*.48);ctx.closePath();ctx.fill();
+      const factory=()=>{ctx.beginPath();ctx.moveTo(width*.12,height*.48);ctx.lineTo(width*.3,height*.3);ctx.lineTo(width*.3,height*.48);ctx.lineTo(width*.49,height*.3);ctx.lineTo(width*.49,height*.48);ctx.lineTo(width*.88,height*.48);ctx.lineTo(width*.88,height*.88);ctx.lineTo(width*.12,height*.88);ctx.closePath();};
+      applyStickerOutline(factory,5);factory();ctx.fillStyle=secondary;ctx.fill();ctx.fillStyle=accent;ctx.fill();
       ctx.fillRect(width*.68,height*.12,width*.1,height*.36);ctx.fillStyle='#f8fafc';ctx.beginPath();ctx.arc(width*.73,height*.1,width*.07,0,Math.PI*2);ctx.fill();for(let i=0;i<4;i++){ctx.fillStyle='#fef3c7';ctx.fillRect(width*(.2+i*.17),height*.62,width*.1,height*.12);}break;
     }
     case 'nature-tree': {
-      ctx.fillStyle='#854d0e';ctx.fillRect(cx-width*.07,height*.48,width*.14,height*.4);
-      for(const [x,y,r] of [[.5,.28,.24],[.34,.42,.18],[.67,.42,.18],[.5,.48,.2]] as const){ctx.fillStyle=accent;ctx.beginPath();ctx.arc(width*x,height*y,width*r,0,Math.PI*2);ctx.fill();}break;
+      const trunk=()=>{ctx.beginPath();ctx.rect(cx-width*.07,height*.48,width*.14,height*.4);};
+      applyStickerOutline(trunk,5);trunk();ctx.fillStyle='#854d0e';ctx.fill();
+      const canopy=()=>{ctx.beginPath();ctx.arc(width*.5,height*.28,width*.24,0,Math.PI*2);ctx.arc(width*.34,height*.42,width*.18,0,Math.PI*2);ctx.arc(width*.67,height*.42,width*.18,0,Math.PI*2);ctx.arc(width*.5,height*.48,width*.2,0,Math.PI*2);};
+      applyStickerOutline(canopy,5);canopy();ctx.fillStyle=accent;ctx.fill();break;
     }
     case 'nature-mountain': {
-      ctx.fillStyle=accent;ctx.beginPath();ctx.moveTo(width*.04,height*.86);ctx.lineTo(width*.37,height*.2);ctx.lineTo(width*.55,height*.55);ctx.lineTo(width*.72,height*.3);ctx.lineTo(width*.98,height*.86);ctx.closePath();ctx.fill();
+      const mountain=()=>{ctx.beginPath();ctx.moveTo(width*.04,height*.86);ctx.lineTo(width*.37,height*.2);ctx.lineTo(width*.55,height*.55);ctx.lineTo(width*.72,height*.3);ctx.lineTo(width*.98,height*.86);ctx.closePath();};
+      applyStickerOutline(mountain,5);mountain();ctx.fillStyle=accent;ctx.fill();
       ctx.fillStyle=secondary;ctx.beginPath();ctx.moveTo(width*.28,height*.38);ctx.lineTo(width*.37,height*.2);ctx.lineTo(width*.46,height*.39);ctx.closePath();ctx.fill();ctx.fillStyle='#0f766e';ctx.fillRect(width*.04,height*.86,width*.94,height*.07);break;
     }
     case 'nature-wave': {
-      ctx.fillStyle=accent;ctx.beginPath();ctx.moveTo(width*.04,height*.68);ctx.bezierCurveTo(width*.25,height*.35,width*.48,height*.92,width*.72,height*.56);ctx.bezierCurveTo(width*.83,height*.4,width*.92,height*.47,width*.98,height*.4);ctx.lineTo(width*.98,height*.9);ctx.lineTo(width*.04,height*.9);ctx.closePath();ctx.fill();
+      const wave=()=>{ctx.beginPath();ctx.moveTo(width*.04,height*.68);ctx.bezierCurveTo(width*.25,height*.35,width*.48,height*.92,width*.72,height*.56);ctx.bezierCurveTo(width*.83,height*.4,width*.92,height*.47,width*.98,height*.4);ctx.lineTo(width*.98,height*.9);ctx.lineTo(width*.04,height*.9);ctx.closePath();};
+      applyStickerOutline(wave,5);wave();ctx.fillStyle=accent;ctx.fill();
       ctx.strokeStyle=secondary;ctx.lineWidth=Math.max(5,width*.035);ctx.beginPath();ctx.moveTo(width*.08,height*.66);ctx.bezierCurveTo(width*.28,height*.38,width*.48,height*.82,width*.73,height*.55);ctx.stroke();break;
     }
     case 'food-apple': {
