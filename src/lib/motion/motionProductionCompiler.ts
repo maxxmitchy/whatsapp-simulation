@@ -21,6 +21,7 @@ import {
   type MotionProject,
   type MotionScene,
   type MotionSceneSoundCue,
+  type MotionThreeAnimationBehavior,
   type MotionThreePrimitive,
   type MotionTrackProperty,
 } from './motionTypes';
@@ -2029,7 +2030,7 @@ function buildSceneLayers(
   const b2 = beats[2]?.startOffsetMs ?? Math.round(dur * 0.56);
   const b3 = beats[beats.length - 1]?.startOffsetMs ?? Math.round(dur * 0.78);
 
-  const getThreeAnimationBehaviors = (layerStartMs: number) =>
+  const getThreeAnimationBehaviors = (layerStartMs: number): MotionThreeAnimationBehavior[] =>
     beats.filter(beat => beat.startOffsetMs >= layerStartMs).flatMap(beat =>
       (beat.threeAnimationBehaviors ?? []).map(behavior => ({
         ...behavior,
