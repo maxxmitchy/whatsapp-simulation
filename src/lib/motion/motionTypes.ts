@@ -1,3 +1,4 @@
+import type { MotionGltfManifestEntry } from './motionGltfAssets';
 import { z } from 'zod';
 
 export type MotionAspectRatio = '16:9' | '9:16' | '1:1' | '4:5' | '21:9' | 'custom';
@@ -570,6 +571,8 @@ export interface MotionLayer {
     };
     animationBehaviors?: MotionThreeAnimationBehavior[];
     animationSeed?: number;
+    gltfAsset?: MotionGltfManifestEntry;
+    gltfAnimationName?: string;
     accentColor?: string;
     label?: string;
   };
@@ -851,6 +854,33 @@ const MotionThreeAnimationBehaviorSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('explode'), distance: z.number().min(0).max(100), speed: z.number().min(-20).max(20), phase: z.number().optional(), seed: z.number().int().optional() }),
 ]);
 
+const MotionGltfManifestSchema = z.object({
+  id: z.string().regex(/^[a-z0-9][a-z0-9._-]{1,79}$/),
+  version: z.string().regex(/^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$/),
+  title: z.string().trim().min(1).max(120),
+  source: z.string().trim().min(1).max(2048),
+  license: z.object({
+    name: z.string().trim().min(1).max(120),
+    url: z.string().url().optional(),
+    attributionRequired: z.boolean(),
+    attributionText: z.string().max(500).optional(),
+  }),
+  units: z.enum(['m', 'cm', 'mm']),
+  unitScale: z.number().positive().max(1000),
+  pivot: z.tuple([z.number(), z.number(), z.number()]),
+  expectedBounds: z.object({
+    min: z.tuple([z.number(), z.number(), z.number()]),
+    max: z.tuple([z.number(), z.number(), z.number()]),
+  }).optional(),
+  memoryBudgetBytes: z.number().int().min(1024 * 1024).max(512 * 1024 * 1024),
+  fallbackPrimitive: z.enum([
+    'terrain-map', 'globe', 'silicon-wafer', 'prism', 'orbital-node', 'product-phone',
+    'product-box', 'data-towers', 'cube-cluster', 'camera-lens', 'medical-molecule',
+    'orbital-satellite', 'architectural-monument', 'industrial-turbine',
+  ]),
+  animationNames: z.array(z.string().min(1).max(120)).max(32).optional(),
+}).passthrough();
+
 const MotionThreeConfigSchema = z.object({
   primitive: z.string().min(1).max(80).optional(),
   wireframe: z.boolean().optional(),
@@ -871,6 +901,8 @@ const MotionThreeConfigSchema = z.object({
   }).optional(),
   animationBehaviors: z.array(MotionThreeAnimationBehaviorSchema).max(8).optional(),
   animationSeed: z.number().int().optional(),
+  gltfAsset: MotionGltfManifestSchema.optional(),
+  gltfAnimationName: z.string().max(120).optional(),
   accentColor: z.string().max(64).optional(),
   label: z.string().max(120).optional(),
 }).passthrough();
