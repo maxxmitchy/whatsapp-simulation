@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   MOTION_THREE_RENDER_PIXEL_RATIO,
   normalizeMotionThreeRenderTargetSize,
+  resolveMotionThreeQualityProfile,
 } from './motionThreeRenderer';
 
 test('Three.js offscreen output remains at exact project pixel dimensions independent of device DPR', () => {
@@ -16,4 +17,67 @@ test('Three.js render target dimensions are rounded, bounded and safe for invali
   assert.deepEqual(normalizeMotionThreeRenderTargetSize(12, 24), { width: 64, height: 64 });
   assert.deepEqual(normalizeMotionThreeRenderTargetSize(Number.NaN, Number.POSITIVE_INFINITY), { width: 64, height: 64 });
   assert.deepEqual(normalizeMotionThreeRenderTargetSize(9000, 9000), { width: 8192, height: 8192 });
+});
+
+test('Three.js quality profiles expose predictable geometry and environment budgets', () => {
+  const capabilities = {
+    softwareRenderer: false,
+    maxTextureSize: 8192,
+    maxRenderbufferSize: 8192,
+    maxSamples: 4,
+  };
+  assert.deepEqual(resolveMotionThreeQualityProfile('performance', capabilities), {
+    id: 'performance',
+    terrainSegments: 32,
+    sphereWidthSegments: 24,
+    sphereHeightSegments: 16,
+    environmentMap: false,
+  });
+  assert.deepEqual(resolveMotionThreeQualityProfile('balanced', capabilities), {
+    id: 'balanced',
+    terrainSegments: 48,
+    sphereWidthSegments: 32,
+    sphereHeightSegments: 24,
+    environmentMap: true,
+  });
+  assert.deepEqual(resolveMotionThreeQualityProfile('high', capabilities), {
+    id: 'high',
+    terrainSegments: 72,
+    sphereWidthSegments: 48,
+    sphereHeightSegments: 32,
+    environmentMap: true,
+  });
+  assert.deepEqual(resolveMotionThreeQualityProfile('production', capabilities), {
+    id: 'production',
+    terrainSegments: 96,
+    sphereWidthSegments: 64,
+    sphereHeightSegments: 48,
+    environmentMap: true,
+  });
+});
+
+test('automatic Three.js quality selection uses WebGL capabilities and software-renderer detection', () => {
+  assert.equal(resolveMotionThreeQualityProfile('auto', {
+    softwareRenderer: true, maxTextureSize: 16384, maxRenderbufferSize: 16384, maxSamples: 8,
+  }).id, 'performance');
+  assert.equal(resolveMotionThreeQualityProfile('auto', {
+    softwareRenderer: false, maxTextureSize: 2048, maxRenderbufferSize: 8192, maxSamples: 8,
+  }).id, 'performance');
+  assert.equal(resolveMotionThreeQualityProfile('auto', {
+    softwareRenderer: false, maxTextureSize: 4096, maxRenderbufferSize: 4096, maxSamples: 4,
+  }).id, 'balanced');
+  assert.equal(resolveMotionThreeQualityProfile('auto', {
+    softwareRenderer: false, maxTextureSize: 8192, maxRenderbufferSize: 8192, maxSamples: 4,
+  }).id, 'high');
+});
+
+test('explicit Three.js quality selection is stable even on constrained hardware', () => {
+  const constrained = {
+    softwareRenderer: true,
+    maxTextureSize: 1024,
+    maxRenderbufferSize: 1024,
+    maxSamples: 0,
+  };
+  assert.equal(resolveMotionThreeQualityProfile('production', constrained).id, 'production');
+  assert.equal(resolveMotionThreeQualityProfile('high', constrained).id, 'high');
 });
