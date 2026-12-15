@@ -532,10 +532,25 @@ export function drawIllustrationPreset(
       ctx.stroke();
       ctx.fillStyle = secondary;
       ctx.fillRect(width * 0.1, height * 0.14, width * 0.8, height * 0.05);
-      ctx.font = `800 ${Math.round(height * 0.22)}px Georgia, serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(options.label || 'SPECIAL EDITION', cx, height * 0.44);
+      ctx.fillStyle = '#292524';
+      if (options.label) {
+        let labelFont = Math.round(height * 0.2);
+        const maxLabelWidth = width * 0.78;
+        ctx.font = `800 ${labelFont}px Georgia, serif`;
+        while (labelFont > 9 && ctx.measureText(options.label).width > maxLabelWidth) {
+          labelFont -= 1;
+          ctx.font = `800 ${labelFont}px Georgia, serif`;
+        }
+        ctx.fillText(options.label, cx, height * 0.44, maxLabelWidth);
+      } else {
+        // Split the editorial slug into two intentional lines so it never
+        // escapes the paper tile or collides with neighboring atlas cells.
+        ctx.font = `800 ${Math.round(height * 0.15)}px Georgia, serif`;
+        ctx.fillText('SPECIAL', cx, height * 0.34, width * 0.8);
+        ctx.fillText('EDITION', cx, height * 0.49, width * 0.8);
+      }
       ctx.fillStyle = '#78716c';
       for (let i = 0; i < 3; i += 1) {
         ctx.fillRect(width * 0.12, height * (0.64 + i * 0.09), width * (0.76 - i * 0.12), height * 0.04);
@@ -1029,21 +1044,151 @@ export function drawIllustrationPreset(
     case 'person-doctor':
     case 'person-farmer':
     case 'person-journalist': {
-      const doctor=preset==='person-doctor', farmer=preset==='person-farmer', skin=secondary;
-      const hr=Math.min(width,height)*.115, hy=height*.25;
-      const arms=()=>{ctx.beginPath();ctx.moveTo(width*.34,height*.59);ctx.lineTo(width*.2,height*.77);ctx.moveTo(width*.66,height*.59);ctx.lineTo(width*.8,height*.76);};
-      ctx.lineWidth=Math.max(12,width*.07);ctx.lineCap='round';applyStickerOutline(arms,Math.max(8,ctx.lineWidth/2+4));arms();ctx.strokeStyle=skin;ctx.stroke();
-      const body=()=>{ctx.beginPath();ctx.moveTo(width*.31,height*.88);ctx.lineTo(width*.34,height*.55);ctx.quadraticCurveTo(cx,height*.47,width*.66,height*.55);ctx.lineTo(width*.69,height*.88);ctx.closePath();};
-      applyStickerOutline(body,5);body();ctx.fillStyle=doctor?'#f8fafc':farmer?'#65a30d':accent;ctx.fill();ctx.strokeStyle='#334155';ctx.lineWidth=2;ctx.stroke();
-      if(doctor){ctx.strokeStyle='#0f766e';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(cx,height*.58);ctx.lineTo(cx,height*.87);ctx.stroke();ctx.fillStyle='#0ea5e9';ctx.fillRect(width*.53,height*.62,width*.08,height*.1);}
-      if(farmer){ctx.fillStyle='#a16207';ctx.beginPath();ctx.ellipse(cx,height*.13,width*.2,height*.06,0,0,Math.PI*2);ctx.fill();ctx.fillRect(cx-width*.13,height*.1,width*.26,height*.035);}
-      if(!doctor&&!farmer){ctx.fillStyle='#1e293b';ctx.fillRect(width*.53,height*.6,width*.1,height*.12);}
-      ctx.fillStyle=skin;ctx.fillRect(cx-width*.05,height*.36,width*.1,height*.1);
-      const face=()=>{ctx.beginPath();ctx.arc(cx,hy,hr,0,Math.PI*2);};
-      applyStickerOutline(face,4);face();ctx.fill();ctx.strokeStyle='#7c4a35';ctx.lineWidth=1.5;ctx.stroke();
-      ctx.fillStyle='#292524';ctx.beginPath();ctx.arc(cx,hy-hr*.12,hr,Math.PI,Math.PI*2);ctx.fill();
-      ctx.fillStyle='#1f2937';ctx.beginPath();ctx.arc(cx-hr*.32,hy,2.5,0,Math.PI*2);ctx.arc(cx+hr*.32,hy,2.5,0,Math.PI*2);ctx.fill();
-      if(doctor){ctx.fillStyle='#f8fafc';ctx.fillRect(cx-hr*.7,hy-hr*1.18,hr*1.4,hr*.22);}break;
+      const doctor = preset === 'person-doctor';
+      const farmer = preset === 'person-farmer';
+      const skin = secondary;
+      const headRadius = Math.min(width, height) * 0.115;
+      const headY = height * 0.25;
+
+      const drawArms = () => {
+        ctx.beginPath();
+        ctx.moveTo(width * 0.34, height * 0.59);
+        ctx.lineTo(width * 0.2, height * 0.77);
+        ctx.moveTo(width * 0.66, height * 0.59);
+        ctx.lineTo(width * 0.8, height * 0.76);
+      };
+      ctx.lineWidth = Math.max(12, width * 0.07);
+      ctx.lineCap = 'round';
+      applyStickerOutline(drawArms, Math.max(8, ctx.lineWidth / 2 + 4));
+      drawArms();
+      ctx.strokeStyle = skin;
+      ctx.stroke();
+
+      const drawBody = () => {
+        ctx.beginPath();
+        ctx.moveTo(width * 0.31, height * 0.88);
+        ctx.lineTo(width * 0.34, height * 0.55);
+        ctx.quadraticCurveTo(cx, height * 0.47, width * 0.66, height * 0.55);
+        ctx.lineTo(width * 0.69, height * 0.88);
+        ctx.closePath();
+      };
+      applyStickerOutline(drawBody, 5);
+      drawBody();
+      ctx.fillStyle = doctor ? '#f8fafc' : farmer ? '#65a30d' : accent;
+      ctx.fill();
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      if (doctor) {
+        // Coat lapels and pocket make the white uniform read as a lab coat.
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(width * 0.38, height * 0.57);
+        ctx.lineTo(width * 0.46, height * 0.68);
+        ctx.lineTo(cx, height * 0.61);
+        ctx.moveTo(width * 0.62, height * 0.57);
+        ctx.lineTo(width * 0.54, height * 0.68);
+        ctx.lineTo(cx, height * 0.61);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#0f766e';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(cx, height * 0.61);
+        ctx.lineTo(cx, height * 0.83);
+        ctx.stroke();
+
+        // Stethoscope loop and chest piece.
+        ctx.strokeStyle = '#0f766e';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(width * 0.43, height * 0.62);
+        ctx.lineTo(width * 0.43, height * 0.72);
+        ctx.quadraticCurveTo(width * 0.43, height * 0.79, cx, height * 0.79);
+        ctx.quadraticCurveTo(width * 0.57, height * 0.79, width * 0.57, height * 0.72);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(width * 0.57, height * 0.73, width * 0.025, 0, Math.PI * 2);
+        ctx.fillStyle = '#0ea5e9';
+        ctx.fill();
+        ctx.strokeStyle = '#0f766e';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.fillStyle = '#0ea5e9';
+        ctx.fillRect(width * 0.54, height * 0.58, width * 0.09, height * 0.08);
+      } else if (farmer) {
+        // Small workwear details keep the green outfit distinct without
+        // making the character depend on a floating hat for recognition.
+        ctx.fillStyle = '#854d0e';
+        ctx.fillRect(width * 0.43, height * 0.59, width * 0.14, height * 0.045);
+        ctx.strokeStyle = '#d9f99d';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(width * 0.5, height * 0.64);
+        ctx.lineTo(width * 0.5, height * 0.86);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(width * 0.53, height * 0.6, width * 0.1, height * 0.12);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(width * 0.4, height * 0.6, width * 0.1, height * 0.035);
+      }
+
+      ctx.fillStyle = skin;
+      ctx.fillRect(cx - width * 0.05, height * 0.36, width * 0.1, height * 0.1);
+      const drawFace = () => {
+        ctx.beginPath();
+        ctx.arc(cx, headY, headRadius, 0, Math.PI * 2);
+      };
+      applyStickerOutline(drawFace, 4);
+      drawFace();
+      ctx.fill();
+      ctx.strokeStyle = '#7c4a35';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = '#292524';
+      ctx.beginPath();
+      ctx.arc(cx, headY - headRadius * 0.12, headRadius, Math.PI, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1f2937';
+      ctx.beginPath();
+      ctx.arc(cx - headRadius * 0.32, headY, 2.5, 0, Math.PI * 2);
+      ctx.arc(cx + headRadius * 0.32, headY, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#7c4a35';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(cx, headY + headRadius * 0.18, headRadius * 0.25, 0.15, Math.PI - 0.15);
+      ctx.stroke();
+
+      if (doctor) {
+        // A compact clinical cap sits on the head rather than floating above it.
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.roundRect(cx - headRadius * 0.78, headY - headRadius * 1.24, headRadius * 1.56, headRadius * 0.3, 2);
+        ctx.fill();
+        ctx.strokeStyle = '#0f766e';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      } else if (farmer) {
+        // Layer the brim and crown after the face so the hat visibly rests on it.
+        ctx.fillStyle = '#a16207';
+        ctx.beginPath();
+        ctx.ellipse(cx, headY - headRadius * 0.82, headRadius * 1.95, headRadius * 0.3, 0, Math.PI, Math.PI * 2);
+        ctx.quadraticCurveTo(cx, headY - headRadius * 1.15, cx - headRadius * 1.95, headY - headRadius * 0.82);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.roundRect(cx - headRadius * 0.78, headY - headRadius * 1.65, headRadius * 1.56, headRadius * 0.86, 5);
+        ctx.fill();
+        ctx.strokeStyle = '#854d0e';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      break;
     }
     case 'animal-bird': {
       const birdBody=()=>{ctx.beginPath();ctx.ellipse(cx,height*.52,width*.28,height*.19,-.12,0,Math.PI*2);};
