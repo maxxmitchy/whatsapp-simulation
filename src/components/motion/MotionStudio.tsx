@@ -2501,6 +2501,24 @@ export default function MotionStudio({
                         {threeRef.current?.getGltfLoadErrors().some(error => error.startsWith(selectedLayer.threeConfig?.gltfAsset?.id ?? '')) && (
                           <div className="motion-hint" role="status">
                             Model unavailable. The declared procedural fallback is being used.
+                            <button
+                              type="button"
+                              className="motion-btn"
+                              onClick={() => {
+                                const manifest = selectedLayer.threeConfig?.gltfAsset;
+                                const renderer = threeRef.current;
+                                if (!manifest || !renderer) return;
+                                renderer.retryGltfAsset(manifest.id, manifest.version);
+                                void renderer.prepareGltfAssets([selectedLayer]).then(result => {
+                                  if (result.loaded > 0) setMediaRevision(revision => revision + 1);
+                                  if (result.errors.length > 0) {
+                                    setWebmExportNotice({ type: 'warning', text: result.errors.join(' · ') });
+                                  }
+                                });
+                              }}
+                            >
+                              Retry model
+                            </button>
                           </div>
                         )}
                       </>
