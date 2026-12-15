@@ -1766,6 +1766,28 @@ export class MotionThreeRenderer {
     }
 
     const spinSpeed = cfg.spinSpeed ?? 0.7;
+    const explodedChildren = root.children.map((child, index) => {
+      const basePosition = child.position.clone();
+      const direction = basePosition.lengthSq() > 1e-6
+        ? basePosition.clone().normalize()
+        : new THREE.Vector3(Math.cos(index * 2.399), 0.35, Math.sin(index * 2.399)).normalize();
+      return { child, basePosition, direction };
+    });
+    const baseMaterialStates = new Map<THREE.Material, { opacity: number; transparent: boolean }>();
+    root.traverse(object => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const material of materials) {
+        const opacityMaterial = material as THREE.Material & { opacity?: number; transparent?: boolean };
+        if (typeof opacityMaterial.opacity === 'number' && !baseMaterialStates.has(material)) {
+          baseMaterialStates.set(material, {
+            opacity: opacityMaterial.opacity,
+            transparent: Boolean(opacityMaterial.transparent),
+          });
+        }
+      }
+    });
 
     return {
       key: `obj:${layer.id}:${cfg.primitive}`,
@@ -1786,6 +1808,20 @@ export class MotionThreeRenderer {
           behavior.rotation[2] + Math.sin(sec * 1.1) * 0.12,
         );
         root.scale.setScalar(behavior.scale);
+        for (const item of explodedChildren) {
+          item.child.position.copy(item.basePosition).addScaledVector(item.direction, behavior.explosionDistance);
+        }
+        for (const [material, base] of baseMaterialStates) {
+          const opacityMaterial = material as THREE.Material & { opacity?: number; transparent?: boolean };
+          if (typeof opacityMaterial.opacity !== 'number') continue;
+          const nextOpacity = base.opacity * behavior.opacity;
+          const nextTransparent = base.transparent || nextOpacity < 0.999;
+          if (opacityMaterial.opacity !== nextOpacity || opacityMaterial.transparent !== nextTransparent) {
+            opacityMaterial.opacity = nextOpacity;
+            opacityMaterial.transparent = nextTransparent;
+            opacityMaterial.needsUpdate = true;
+          }
+        }
       },
     };
   }
