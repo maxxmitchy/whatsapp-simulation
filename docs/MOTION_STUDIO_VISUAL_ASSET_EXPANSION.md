@@ -1539,7 +1539,8 @@ Completed on `main`:
   - Cache accounting is decremented during bundle disposal, renderer teardown, context loss and quality-profile changes.
   - Added regression coverage for deduplicated shared geometry/material/texture estimates. Tests are authored but not executed.
   - GLTF model cache leases are now owned by the renderer and released when models leave the project or the renderer is disposed; per-layer clones share cached geometry/textures while owning isolated material instances.
-  - Remaining: account for shared PMREM/composer targets and verify all context-restoration paths under stress.
+  - Added estimated shared-resource accounting for the PMREM environment and bloom composer/render targets, including half-float colour and optional depth-buffer costs; the inspector reports these separately from scene bundles and GLTF source assets.
+  - Remaining: validate the estimates against browser GPU telemetry and verify all context-restoration paths under stress.
 - [ ] Foundation H — diagnostics, profiling and visual regression QA (renderer telemetry implemented; automated golden-frame comparison remains).
   - Added a renderer diagnostics snapshot for availability, selected quality profile, pixel ratio, actual drawing-buffer dimensions, cached bundle count, estimated bundle GPU bytes/budget, draw calls, triangles, points, geometry count and texture count.
   - Diagnostics also report GLTF cache entry count, estimated asset bytes, cache capacity, active leases and model-load errors.
