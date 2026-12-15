@@ -878,7 +878,7 @@ export class MotionThreeRenderer {
 
   private createLighting(scene: THREE.Scene, preset: MotionThreeLightingPresetId = 'studio'): void {
     if (this.pmremEnv) scene.environment = this.pmremEnv;
-    const rig = MOTION_THREE_LIGHTING_PRESETS[preset];
+    const rig = MOTION_THREE_LIGHTING_PRESETS[preset] ?? MOTION_THREE_LIGHTING_PRESETS.studio;
     const keyLight = new THREE.DirectionalLight(rig.keyColor, rig.keyIntensity);
     keyLight.position.set(...rig.keyPosition);
     scene.add(keyLight);
