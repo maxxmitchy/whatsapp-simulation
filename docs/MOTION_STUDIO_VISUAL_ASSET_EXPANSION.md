@@ -1541,9 +1541,11 @@ Completed on `main`:
   - Added a 256 MiB estimated scene-bundle budget alongside the existing 24-bundle count ceiling; least-recently-used bundles are disposed until the next bundle fits, while one oversized active bundle may remain resident rather than making rendering fail.
   - Cache accounting is decremented during bundle disposal, renderer teardown, context loss and quality-profile changes.
   - Added regression coverage for deduplicated shared geometry/material/texture estimates. Tests are authored but not executed.
-  - Remaining: account for shared PMREM/composer targets, verify all context-restoration paths, and reconcile GLTF cache leases with renderer-level resource ownership.
+  - GLTF model cache leases are now owned by the renderer and released when models leave the project or the renderer is disposed; per-layer clones share cached geometry/textures while owning isolated material instances.
+  - Remaining: account for shared PMREM/composer targets and verify all context-restoration paths under stress.
 - [ ] Foundation H — diagnostics, profiling and visual regression QA (renderer telemetry implemented; automated golden-frame comparison remains).
   - Added a renderer diagnostics snapshot for availability, selected quality profile, pixel ratio, actual drawing-buffer dimensions, cached bundle count, estimated bundle GPU bytes/budget, draw calls, triangles, points, geometry count and texture count.
+- Diagnostics now also report GLTF cache entry count, estimated asset bytes, cache capacity, active leases and model-load errors.
   - Added rolling frame timing summaries (sample count, average and p95); fixed-quality export renderers now collect timings without changing their selected quality.
   - Added unit coverage for finite-sample filtering, average and p95 calculations. Tests are authored but not executed.
   - Remaining: expose diagnostics in a developer-facing panel/log, add WebGL context-loss stress coverage, and build deterministic golden-frame comparison across preview and headless export.
