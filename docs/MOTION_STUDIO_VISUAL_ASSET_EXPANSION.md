@@ -1313,3 +1313,12 @@ The project owner has changed the development cadence: **CI is not an implementa
 - `097b7713` — browser WebM export now checks native WebGL availability before encoding whenever the project contains visible 3D layers. It rejects with `WEBGL_UNAVAILABLE_ON_BROWSER_EXPORT` and directs the user to server MP4 export rather than successfully producing a file containing 3D placeholders.
 - Browser preview retains its labelled map approximation / 3D-unavailable states and emits the fallback diagnostic. Chromium MP4 already rejects when its WebGL context cannot initialize. Browser WebM now follows the same export-integrity rule.
 - `113c9688` — added direct regression coverage for projects without 3D, projects with an available WebGL renderer, and projects requiring 3D while WebGL is unavailable.
+
+
+#### Phase 2 — export integrity and explicit asset failure
+
+- `6ff8b3c2`, `b35c3acd` — visual QA now catches invalid explicit 3D map styles as asset-resolution errors instead of treating every unknown style as terrain.
+- `097b7713`, `113c9688` — browser WebM export refuses to encode when visible 3D layers require WebGL but the native renderer is unavailable. Preview fallback remains visible and diagnostic; actual export no longer records an unavailable object as if it were rendered.
+- `9d165565` — updated the WebGL fallback regression assertion to cover the new diagnostic-first rendering branch.
+- `1749d5f1` — regression coverage verifies the Three.js renderer rejects unknown primitives/map styles rather than entering its generic orbital-node branch.
+- Server MP4 remains fail-closed with an explicit 422 when Chromium is unavailable for a Chromium-required project, and with a 503 when Chromium cannot initialize WebGL.
