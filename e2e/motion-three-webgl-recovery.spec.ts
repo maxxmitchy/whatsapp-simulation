@@ -35,10 +35,11 @@ test('Three.js renderer restores an imported GLTF model after a real WebGL conte
   await page.goto('/');
 
   const result = await page.evaluate(async (asset) => {
+    const importAppModule = (path: string) => import(/* @vite-ignore */ path);
     const [{ MotionThreeRenderer }, { createBlankMotionProject }, { evaluateLayerAtTime, evaluateCameraAtTime }] = await Promise.all([
-      import('/src/lib/motion/motionThreeRenderer.ts'),
-      import('/src/lib/motion/motionTemplates.ts'),
-      import('/src/lib/motion/motionTimeline.ts'),
+      importAppModule('/src/lib/motion/motionThreeRenderer.ts'),
+      importAppModule('/src/lib/motion/motionTemplates.ts'),
+      importAppModule('/src/lib/motion/motionTimeline.ts'),
     ]);
     const renderer = new MotionThreeRenderer({ qualityProfile: 'balanced' });
     const canvas = (renderer as unknown as { canvas: HTMLCanvasElement }).canvas;
