@@ -189,6 +189,11 @@ test('live asset preview strip uses 20 production-rendered retina thumbnails', a
   assert.ok(previewIds.every(id => ILLUSTRATION_CATALOG.some(asset => asset.id === id)));
   assert.match(source, /drawIllustrationPreset\(context, id, canvas\.width, canvas\.height/);
   assert.match(source, /width=\{240\}\s+height=\{176\}/);
+  assert.match(source, /function MotionAssetAtlas\(\)/);
+  assert.match(source, /ILLUSTRATION_CATALOG\.map\(\(preset, index\)/);
+  assert.match(source, /width=\{96\}\s+height=\{144\}/);
+  assert.match(source, /width=\{144\}\s+height=\{96\}/);
+  assert.match(source, /drawIllustrationPreset\(context, preset\.id, canvas\.width, canvas\.height/);
 });
 
 test('balanced 2D showcase template contains representative production-renderable sample scenes', () => {
