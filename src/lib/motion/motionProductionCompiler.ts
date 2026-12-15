@@ -2260,9 +2260,9 @@ function buildSceneLayers(
   );
 
   // Resolve recurring character from Production Bible
-  const bibleChar =
-    storyboard.productionBible.characters.find(c => c.id === plan.characterId) ??
-    storyboard.productionBible.characters[0];
+  const bibleChar = plan.characterId
+    ? storyboard.productionBible.characters.find(c => c.id === plan.characterId)
+    : storyboard.productionBible.characters[0];
 
   // 5. Optional custom sanitized inline SVG illustration directed by Gemini
   const cleanSvg = plan.customSvgMarkup ? sanitizeSvgMarkup(plan.customSvgMarkup) : '';
