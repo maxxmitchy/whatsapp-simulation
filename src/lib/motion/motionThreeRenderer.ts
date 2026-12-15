@@ -11,7 +11,7 @@ import { getMotionAssetById, MOTION_LEGACY_ASSET_DEFAULTS } from './assetRegistr
 import type { EvaluatedCamera, EvaluatedLayer } from './motionTimeline';
 import { evaluateMotionThreeBehaviors } from './motionThreeBehaviors';
 import { MotionGltfAssetCache, type MotionGltfAssetCacheLease, type MotionGltfLoadResult } from './motionGltfAssets';
-import type { MotionLayer, MotionThreeLightingPreset } from './motionTypes';
+import type { MotionLayer, MotionThreeLightingPreset, MotionThreePrimitive } from './motionTypes';
 
 interface CachedSceneBundle {
   key: string;
@@ -372,10 +372,10 @@ function createWaferDieTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-export function resolveMotionThreePrimitiveId(primitive: string | undefined): string {
+export function resolveMotionThreePrimitiveId(primitive: string | undefined): MotionThreePrimitive {
   const requested = primitive ?? MOTION_LEGACY_ASSET_DEFAULTS.object3d;
   const asset = getMotionAssetById(requested);
-  return asset?.domain === '3d' ? requested : MOTION_LEGACY_ASSET_DEFAULTS.object3d;
+  return asset?.domain === '3d' ? requested as MotionThreePrimitive : MOTION_LEGACY_ASSET_DEFAULTS.object3d;
 }
 
 export function computeThreeBundleKey(layer: MotionLayer): string {
