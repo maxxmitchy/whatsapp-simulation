@@ -52,7 +52,7 @@ test('renderer capability matrix declares native browser and Chromium export pat
     assert.deepEqual(asset.rendererCapabilities, {
       browserCanvas: 'unsupported',
       browserThree: 'native',
-      browserWebglFallback: 'unavailable',
+      browserWebglFallback: asset.id === 'terrain-map' || asset.id === 'globe' ? 'approximation' : 'unavailable',
       chromiumExport: 'native',
       svgFallback: 'unsupported',
     }, `Unexpected 3D renderer capability declaration for ${asset.id}`);
