@@ -1834,3 +1834,11 @@
     max-height: 440px;
   }
 }
+
+
+.motion-gltf-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
