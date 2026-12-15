@@ -85,8 +85,13 @@ test('human, wildlife, nature, transport, architecture and object presets retain
   for (const id of ['person-presenter', 'person-worker', 'person-student', 'person-doctor', 'person-farmer', 'person-journalist', 'person-nurse', 'person-child', 'animal-bird', 'animal-elephant', 'animal-fish', 'animal-dog', 'animal-lion', 'animal-butterfly', 'nature-tree', 'nature-mountain', 'nature-wave', 'vehicle-train', 'architecture-house', 'architecture-factory', 'food-apple', 'food-bowl', 'everyday-book', 'everyday-lamp', 'editorial-megaphone', 'business-storefront', 'business-shopping-bag', 'technology-server'] as const) {
     for (const [width, height] of [[180, 320], [320, 180]] as const) {
       let shadowBlur = 0;
+      let shadowedStrokeCount = 0;
+      const shadowStack: number[] = [];
       const ctx = new Proxy({}, {
         get(_target, property) {
+          if (property === 'save') return () => { shadowStack.push(shadowBlur); };
+          if (property === 'restore') return () => { shadowBlur = shadowStack.pop() ?? 0; };
+          if (property === 'stroke') return () => { if (shadowBlur > 0) shadowedStrokeCount += 1; };
           return (..._args: unknown[]) => undefined;
         },
         set(_target, property, value) {
@@ -95,7 +100,10 @@ test('human, wildlife, nature, transport, architecture and object presets retain
         },
       }) as CanvasRenderingContext2D;
       drawIllustrationPreset(ctx, id, width, height, { cutoutBorder: true });
-      assert.ok(shadowBlur > 0, `Expected ${id} to apply the sticker-cutout shadow at ${width}x${height}.`);
+      assert.ok(
+        shadowedStrokeCount > 0,
+        `Expected ${id} to draw a real sticker-cutout outline at ${width}x${height}.`,
+      );
     }
   }
 });
