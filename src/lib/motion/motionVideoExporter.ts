@@ -1,4 +1,4 @@
-import { renderMotionFrameToCanvas, type MotionRendererFallbackDiagnostic } from './motionCanvasEngine';
+import { renderMotionFrameToCanvas } from './motionCanvasEngine';
 import { MotionThreeRenderer } from './motionThreeRenderer';
 import {
   computeVideoLayerTimeSec,
@@ -26,7 +26,6 @@ export interface MotionWebmExportOptions {
   threeRenderer?: MotionThreeRenderer | null;
   signal?: AbortSignal;
   onProgress?: (progress: MotionExportProgress) => void;
-  onRendererFallback?: (diagnostic: MotionRendererFallbackDiagnostic) => void;
 }
 
 export interface OfflineAudioTrackPlan {
@@ -492,7 +491,6 @@ export async function recordMotionProjectToWebm(
   const threeRenderer = options.threeRenderer ?? (ownsThree ? new MotionThreeRenderer() : null);
 
   let outputStarted = false;
-  const reportedRendererFallbackLayerIds = new Set<string>();
   try {
     assertMotionWebmRendererAvailability(projectNeedsThree(project), Boolean(threeRenderer?.isAvailable()));
     await output.start();
@@ -500,6 +498,8 @@ export async function recordMotionProjectToWebm(
 
     for (let frameIndex = 0; frameIndex < totalFrames; frameIndex += 1) {
       throwIfAborted(options.signal);
+      // Recheck every frame so a mid-export WebGL context loss cannot become a placeholder video.
+      assertMotionWebmRendererAvailability(projectNeedsThree(project), Boolean(threeRenderer?.isAvailable()));
 
       const frameTimeMs = (frameIndex / fps) * 1000;
 
@@ -528,8 +528,6 @@ export async function recordMotionProjectToWebm(
         imageCache: options.imageCache,
         videoCache: options.videoCache,
         showSelectionOverlay: false,
-        onRendererFallback: options.onRendererFallback,
-        reportedRendererFallbackLayerIds,
       });
 
       // Explicit timestamps are based only on the project frame index, never wall time.
