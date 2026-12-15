@@ -1791,3 +1791,14 @@ This work should be staged and scoped against Phase 3 capacity. Do not let it bl
 - Added focused regression coverage for malformed SPDX IDs, non-HTTPS provenance URLs, mutable branch names in place of immutable revisions, malformed retrieval timestamps, and blank author attribution.
 - Provenance remains separate from the resource fingerprint: changing a credit/license record does not falsely imply that the model's geometry/texture resource identity changed. Source/normalization/bounds/animation changes still require a version increment.
 - The new regression test and validation changes are committed but have **not** been executed. No CI was triggered.
+### Fast continuation — browser WebGL recovery coverage (2026-12-15)
+
+- Added `e2e/motion-three-webgl-recovery.spec.ts`, automatically discovered by the existing Playwright `e2e` test directory. The browser test serves a tiny self-contained GLTF 2.0 PBR triangle fixture, loads it through the production `MotionThreeRenderer.prepareGltfAssets` path, renders it, forces a real `WEBGL_lose_context` loss/restore cycle, renders again, and checks renderer availability plus retained GLTF cache lease ownership.
+- The fixture is synthetic test data and does not add third-party asset licensing/provenance overhead. This keeps the lifecycle test deterministic and independent of network access.
+- Browser module imports are intentionally runtime-resolved through Vite to avoid TypeScript attempting to resolve browser URL paths as local Node modules.
+- Tightened optional GLTF provenance timestamp validation to reject impossible calendar dates, not just malformed timestamp strings; added a focused regression test.
+- **Execution status:** these browser and unit tests are committed but have not been run. No CI workflow has been triggered.
+
+**Asset sourcing policy for the remaining implementation:** do not spend time expanding the licensing research matrix. Prefer synthetic fixtures and simple, clearly reusable public-domain/CC0 assets when a real model is necessary. Do not import a third-party binary with unclear rights, but do not let complex attribution/trademark review block renderer engineering.
+
+**Next batch:** inspect and, where possible, improve the actual preview/export path for imported GLTF models; add browser parity coverage using the synthetic fixture; then build the 52-preset visual review atlas and inspect the 16:9 showcase. Keep Phase 3 open until rendered visual inspection and the single consolidated CI gate are complete.
