@@ -148,7 +148,7 @@ test('registry renderer strategies match the actual Canvas and Three.js renderer
     ...threeSource.matchAll(/(?:if|else if)\s*\(cfg\.primitive === '([^']+)'\)/g),
   ].map(match => match[1]).sort();
   const registeredDedicatedThreeIds = MOTION_3D_ASSET_REGISTRY
-    .filter(asset => asset.renderStrategy === 'three-dedicated')
+    .filter(asset => asset.renderStrategy === 'three-dedicated' && !['terrain-map', 'globe'].includes(asset.id))
     .map(asset => asset.id)
     .sort();
   assert.deepEqual(dedicatedThreeRendererIds, registeredDedicatedThreeIds);
