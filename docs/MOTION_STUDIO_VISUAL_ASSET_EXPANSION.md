@@ -1999,3 +1999,106 @@ The project owner approved formalizing the Gemini/ChatGPT division of responsibi
 - **Important constraint:** Gemini is not being asked to implement competing production code or independently edit the registry. A creative concept does not become a production asset until its full schema-to-export path is implemented and verified.
 - **Next planning action:** create a genre-by-asset-family coverage matrix from the existing inventory, identify under-covered genres and missing asset families, then prioritize implementation batches by breadth, reuse, semantic value, and renderer feasibility. Do not set an arbitrary asset-count target.
 - This is a responsibility and workflow decision, not a claim that the remaining asset library or all 13 roadmap phases are complete.
+
+
+## Genre × asset-family coverage matrix — 15 December 2026
+
+### How to read this audit
+
+This is a repository-source audit of the current `main` branch, not a claim that every visual family has been judged artistically. A family is counted as production-capable only where there is a concrete implementation path. A declared type, taxonomy entry, AI enum, catalog label, or generic 3D fallback alone is not proof of a dedicated asset. Ratings below describe practical breadth for the named genre, not whether the application can render any scene at all.
+
+**Evidence snapshot (main, 15 December 2026):**
+- **52 procedural 2D illustration presets**, each with a `drawIllustrationPreset` Canvas case, represented in the asset registry, exposed through the AI illustration enum, and covered by the 52-entry rendered atlas test. These are mostly compact cutout illustrations, not complete hero scenes or a library of detailed illustrations.
+- **14 registered 3D primitives.** Registry metadata classifies 13 as dedicated-three and one (`orbital-node`) as generic-three. The dedicated-renderer parity test explicitly excludes `terrain-map` and `globe` from the non-map dedicated list and separately verifies both map renderers. Only **7 of the 14** are currently in the Gemini/AI primitive enum. The other declared/registered primitives are not therefore automatically story-directable by Gemini.
+- **12 environment presets**, with matching preset cases in `drawEnvironmentLayer`. Environments are layered Canvas backdrops, not 12 imported 3D locations.
+- **11 motion style profiles**, **8 scene archetypes**, **8 creative blocks**, and **12 transition values** are declared. These provide layout and visual-grammar building blocks; they are not equivalent to subject-specific asset families.
+- An imported GLTF loader, normalizer, manifest validator, and resource cache exist. The inspected manifest module defines the contract but no populated curated model catalogue. Imported GLTF support is therefore marked as infrastructure/experimental rather than broad off-the-shelf model coverage.
+- The current scene effects interface declares color grade, vignette, letterbox, and texture overlay. It is useful post-treatment, not a comprehensive genre-specific VFX library.
+
+### Status definitions
+
+- **Strong foundation:** meaningful, reusable implemented coverage for core needs of this genre, while still leaving room to expand.
+- **Partial:** useful capabilities exist but coverage is shallow, uneven, or not sufficiently specific to reliably produce distinctive output.
+- **Weak:** only isolated objects or generic building blocks exist; a coherent family is missing.
+- **Experimental / infrastructure:** an engine, loader, or generic mechanism exists, but no dependable curated production-ready asset family has been demonstrated.
+
+### Coverage matrix
+
+| Genre | People / characters | Objects / props | Animals / nature | Places / environments | 3D / imported models | Graphics / story grammar | Overall | Evidence and principal gap |
+|---|---|---|---|---|---|---|---|---|
+| Explainer / education | Partial | Partial | Weak | Partial | Partial | Strong foundation | Partial | Character rig, cutaway/gauge/caliper/timeline and process-flow/comparison layouts exist. Need subject-specific educational manipulatives, everyday demonstrations, models and visual examples. |
+| Documentary / history | Partial | Partial | Weak | Partial | Partial | Strong foundation | Partial | Paper-cutout treatment, dossier, newspaper, archival photo, aircraft, ship, civic objects, archival desk and historical town exist. Needs broader historical people, period-specific artefacts, locations and real visual variety beyond paper collage. |
+| Science / medicine | Partial | Partial | Partial | Partial | Partial | Strong foundation | Partial | Medical molecule, microscope, capsule, DNA, satellite, clinical lab, microscopic field and cutaway primitives exist. Major gaps: anatomy, organs, cells, instruments, mechanisms, medical procedures, ecology and richer scientific models. |
+| Technology / engineering | Partial | Partial | Weak | Partial | Partial | Strong foundation | Partial | Wafer, server, phone, camera lens, network, turbine, data sculpture and industrial grid exist. Needs real breadth for consumer devices, electronics, robotics, cyber-security, infrastructure and engineering mechanisms. |
+| Wildlife / nature | Partial | Partial | Partial | Partial | Weak | Partial | Partial | Bird, elephant, fish, dog, lion, butterfly, tree, mountain, wave, storm, coastal and valley backdrops exist. No robust species/habitat/ecosystem library, animal action catalogue or detailed wildlife model collection. |
+| Travel / geography | Partial | Partial | Partial | Strong foundation | Strong foundation | Strong foundation | Strong foundation | Dedicated terrain/globe, regional map data/layouts, route geometry, city skyline, coastal horizon, historical town, mountain valley, transport and maritime/aviation cutouts. Still needs landmarks, transport variants and culturally specific street/architecture sets. |
+| Product / advertising | Weak | Weak | Not central | Partial | Partial | Partial | Weak | Product phone, product box, camera lens, shopping bag, minimal-object style and promo card exist. Missing broad product categories, accurate silhouettes, materials, exploded views, packaging families, studio rigs and consistent product turnarounds. |
+| Business / finance | Partial | Partial | Not central | Partial | Partial | Partial | Partial | Storefront, shopping bag, cash, briefcase, data towers, KPI dashboard, 3D data sculpture and industrial grid exist. Missing offices, teams, retail interiors, supply chains, finance concepts, market environments and a richer business-object family. |
+| News / editorial | Partial | Partial | Weak | Partial | Weak | Strong foundation | Partial | Journalist, megaphone, newspaper, archival print, dossier, lower-third, ticker and chapter title exist. Missing broadcast studio packages, camera/reportage gear, interview staging, press environments, civic event coverage and editorial chart families. |
+| Lifestyle / food | Partial | Weak | Partial | Partial | Weak | Weak | Weak | Child/person, apple, meal bowl, book, lamp, family house and simple nature elements exist. Missing complete food groups, kitchen/cooking, home interiors, daily routines, fitness, fashion, travel/lifestyle props and coherent location sets. |
+| Fiction / mystery / fantasy | Partial | Weak | Partial | Weak | Weak | Partial | Weak | Reusable character rig, general animals, storm and atmospheric styles give a base. Missing genre-specific cast archetypes, costumes, signature props, creatures, interiors/exteriors, magical/suspense effects and scene kits. |
+| Social / creator / music | Partial | Partial | Weak | Partial | Weak | Partial | Weak | Presenter, character rig, camera lens, studio cyclorama, lower-third/ticker and transitions exist. Missing microphone/audio rigs, instruments, stage/live-performance environments, creator desks, ring lights, camera gear, social-native motion packages and music-reactive visuals. |
+
+### Cross-cutting asset-family gaps and priority
+
+Priorities below are ordered by the number of weakly served genres, reuse across stories, and the risk of visually generic output. They are not quotas for how many assets to create.
+
+**P0 — Product and everyday object families.** This is the clearest practical weakness for commercial, instructional, lifestyle and business content. Define reusable product families (consumer electronics, household appliances, personal care, packaged goods, medical products, tools and vehicles) with front/side/three-quarter views, scale cues, material/finish variants, exploded/feature views, packaging and a neutral studio staging system. Do not make all products as the same box or generic primitive.
+
+**P0 — Environments and scene kits beyond documentary backdrops.** Add reusable interiors and exteriors for home, kitchen, retail, office, classroom, clinic, laboratory, workshop, newsroom, creator studio, performance stage, street/transport hub and fantasy/mystery settings. A background gradient or a generic skyline is not a complete environment. Brief foreground/midground/background layers, depth, practical lights, set dressing, camera positions and scene-specific props.
+
+**P1 — Science, medicine and engineering subject models.** Expand from isolated molecule/wafer/turbine examples into coherent families: anatomy and organs, cells and tissue, lab instruments, diagnostic devices, mechanical assemblies, electronics, robotics, energy systems and cross-section/exploded educational models. Preserve scientific accuracy and flag uncertain details for research.
+
+**P1 — Animals, wildlife and ecology.** Build distinguishable species and action/pose variations plus habitat sets and environmental interactions. Six animal cutouts are a useful start, not broad wildlife coverage. Include life stage/scale cues only where the story needs them, and avoid treating species as interchangeable silhouettes.
+
+**P1 — Character and costume breadth.** The current rig provides reusable poses, expressions, identity traits and five profiles, but a rig does not automatically create a cast. Define role-based visual bibles, costume/wardrobe variants, action sheets, group staging and continuity references across genres without stereotyping.
+
+**P2 — Editorial, creator and social-specific visual packages.** Extend the current eight generic creative blocks into distinct broadcast/news, interview, creator, podcast, tutorial, live music, social-story and product-launch packages. Each should specify typography hierarchy, safe areas, motion timing, lower-third and data styles, not merely recolour an existing block.
+
+**P2 — Genre-specific motion and VFX grammar.** The transition enum and simple scene effects are a foundation. Gemini should propose when a transition/effect is narratively justified, while engineering determines implementation. Explore practical camera behaviours, lighting changes, volumetrics/particles, weather, environmental motion, object interaction, match cuts, typography choreography and sound-synchronised visual accents. Avoid adding effects for decoration alone.
+
+**P2 — Curated/imported 3D starter families.** The GLTF loader/cache/manifest architecture exists, but the inspected repository does not yet demonstrate a populated curated model library. Start with project-owned synthetic fixtures or straightforward permissive, provenance-recorded models representing categories where procedural 3D is weakest. Record model version, exact source, licence, attribution, expected bounds, units, memory and fallback. Do not count a loader or a manifest type as an asset.
+
+### Gemini creative assignment — first coordinated deliverable
+
+**Role:** act as visual creative director and asset researcher for Motion Studio. Do not write or alter production code, asset registry entries, schemas, renderer code, test files, or story catalogue content.
+
+**Goal:** produce a prioritized creative design pack that fills the gaps above and makes Motion Studio capable of producing genuinely different visual treatments across genres. The existing implementation must be treated as the baseline; do not propose a second asset system or duplicate any of the implemented families without a clear reason.
+
+**First assignment: deliver 6 family briefs, in this priority order:**
+1. Product and consumer-object system (consumer devices, home appliances, personal care, packaged goods, medical products and tools).
+2. Everyday life and home/kitchen/food props plus matching environment kits.
+3. Interior/exterior environment kits for office, retail, classroom, clinic, newsroom, workshop, creator studio and stage.
+4. Science/medicine/engineering models (anatomy, instruments, cells, mechanisms, electronics and robotics).
+5. Wildlife/ecology families (distinct species, action/pose sheets and habitats).
+6. Fiction/mystery/fantasy visual kits (cast archetypes, creatures, signature props and atmospheric locations).
+
+For each family, return:
+- Family purpose and genres served; what existing gap it addresses.
+- 6–12 distinct *concepts* selected for semantic usefulness (not a required asset quota), each with proposed stable ID, display name, category/subcategory, search tags/synonyms, genres and tone fit.
+- For each concept: distinctive silhouette/form language, key visual details, variants, viewpoints/turnaround, poses/actions or animation beats, scale cues, material/palette guidance, and contextual use.
+- Recommended production path per concept: procedural 2D/2.5D, native Three.js, curated GLB/GLTF, or generated media. Explain why; do not default everything to 3D.
+- A scene-kit proposal where multiple assets should work together, with foreground/midground/background, lighting, camera framing, set dressing and reusable composition rules.
+- Three representative story beats/scenes demonstrating actual use across at least two genres.
+- References for factual/model accuracy where relevant, with exact provenance and licence notes. Mark unknown/uncertain facts clearly; never invent licences or claim rights are cleared.
+- Visual acceptance checks: recognizability at small/mobile size, distinct silhouette, story relevance, composition, legibility, continuity, variant quality and asset differentiation from existing library.
+
+**Output contract:** one structured Markdown pack, with an executive gap summary, then one section per family. Include a compact comparison table of proposed concepts and recommended renderer. Mark every ID as **proposed/unregistered**. Do not send giant undifferentiated asset lists, generic prompts such as “make more icons,” or code. Include a “do not duplicate” list for the current 52 illustration presets, 14 3D primitive IDs, 12 environments, 11 style profiles and 8 creative blocks. Gemini must explicitly identify which proposals are genuinely new and why existing assets are insufficient.
+
+### ChatGPT engineering execution after Gemini handoff
+
+1. Review the creative pack for semantic coverage, duplicates, feasibility, implementation effort, accuracy, licensing, performance and value across genres.
+2. Convert accepted concepts to a single canonical backlog; keep proposed IDs unregistered until the implementation is real.
+3. Implement one reusable family at a time using the proper renderer path. Do not grow the 2D list indiscriminately if an environment, scene-kit or native 3D family is the right answer.
+4. Keep schema/director/normalization/compiler/registry/preview/export capabilities aligned. Explicitly mark AI-selectability and renderer support separately.
+5. Add renderable fixtures and visual-review atlases/contact sheets. Tests must verify visible geometry/output and renderer paths, not only catalogue membership.
+6. Compare representative outputs across browser preview, browser WebM and server MP4 at portrait and landscape sizes. Record actual evidence and unresolved export differences.
+
+### Audit caveats and next engineering gate
+
+- This matrix assesses asset-family breadth from source code and existing tests. It does not claim that every 3D model has been visually reviewed or that all styles work equally well for every subject.
+- The 52 illustrations are registered as a 2D family; their visual style is largely a shared cutout/sticker vocabulary. Count is not the same as style diversity.
+- The 14 3D registry entries do not all have equal dedicated renderer coverage, and only seven are exposed in the Gemini primitive enum. The generic `orbital-node` fallback must not be represented as a bespoke model.
+- Imported GLTF infrastructure must not be represented as a populated production library without actual catalogued models and browser/export test evidence.
+- Scene archetypes, transitions, styles, creative blocks, and post-effects are composition tools, not substitute assets.
+- Phase 4 remains open. The CI run `49584444986` failed three project visual-QA tests because the stricter caption-safe-area check reports existing curated 16:9 and 9:16 story captions/text entering the reserved lower margin (plus a few quantitative-graphic documentation warnings). TypeScript and production build passed; the project schema/server-render test step failed, so later workflow jobs were skipped. Fix these production story/layout regressions without weakening the safe-area evaluator or rewriting user-authored story content, then rerun the consolidated workflow.
