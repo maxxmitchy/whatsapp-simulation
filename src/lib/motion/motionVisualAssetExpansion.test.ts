@@ -8,7 +8,8 @@ import {
   MOTION_LEGACY_ASSET_DEFAULTS,
   getMotionAssetById,
 } from './assetRegistry';
-import { ILLUSTRATION_CATALOG, drawIllustrationPreset } from './motionCutoutLibrary';\nimport { drawParametricCharacter } from './motionNativePrimitives';
+import { ILLUSTRATION_CATALOG, drawIllustrationPreset } from './motionCutoutLibrary';
+import { drawParametricCharacter } from './motionNativePrimitives';
 import { MotionProjectSchema, type MotionLayer, type MotionThreePrimitive } from './motionTypes';
 import { MotionIllustrationPresetEnum, MotionThreePrimitiveEnum } from './motionAiTypes';
 import { createBalanced2DAssetShowcaseTemplate, createBalanced2DAssetShowcaseVariant, createBlankMotionProject, createGeographicExplainerTemplate, createPaperCutoutDocumentaryTemplate } from './motionTemplates';
