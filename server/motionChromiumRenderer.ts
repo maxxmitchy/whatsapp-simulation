@@ -20,6 +20,16 @@ export interface ChromiumMotionRenderProgress {
   etaSeconds: number | null;
 }
 
+export function assertChromiumRendererWebglAvailable(webglAvailable: boolean): void {
+  if (!webglAvailable) {
+    throw new MotionExportValidationError(
+      'WEBGL_UNAVAILABLE_ON_RENDERER',
+      '3D WebGL context could not be initialized on the server renderer.',
+      503,
+    );
+  }
+}
+
 export interface ChromiumMotionRenderOptions {
   project: MotionProject;
   userId: string;
@@ -400,13 +410,7 @@ export async function renderMotionProjectWithChromium(options: ChromiumMotionRen
       { proj: project, urls: mediaUrlMap },
     );
 
-    if (!loadResult.webglAvailable) {
-      throw new MotionExportValidationError(
-        'WEBGL_UNAVAILABLE_ON_RENDERER',
-        '3D WebGL context could not be initialized on the server renderer.',
-        503,
-      );
-    }
+    assertChromiumRendererWebglAvailable(loadResult.webglAvailable);
 
     if (isCancelled()) throw new Error('EXPORT_CANCELLED');
 
