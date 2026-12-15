@@ -43,7 +43,7 @@ test('human illustration family is registered with distinct semantic roles', () 
 });
 
 test('phase 3 balanced 2D families are registered with semantic metadata and native renderer paths', () => {
-  const expected = ["person-doctor","person-farmer","person-journalist","animal-bird","animal-elephant","animal-fish","vehicle-car","vehicle-train","architecture-house","architecture-factory","nature-tree","nature-mountain","nature-wave","food-apple","food-bowl","everyday-book","everyday-lamp","editorial-megaphone","business-storefront","business-shopping-bag"] as const;
+  const expected = ["person-presenter","person-worker","person-student","person-doctor","person-farmer","person-journalist","animal-bird","animal-elephant","animal-fish","vehicle-car","vehicle-train","architecture-house","architecture-factory","nature-tree","nature-mountain","nature-wave","food-apple","food-bowl","everyday-book","everyday-lamp","editorial-megaphone","business-storefront","business-shopping-bag","person-nurse","person-child","animal-dog","animal-lion","animal-butterfly","science-dna","technology-server"] as const;
   for (const id of expected) {
     const asset = MOTION_2D_ASSET_REGISTRY.find(item => item.id === id);
     assert.ok(asset, `Expected ${id} to be registered.`);
@@ -63,6 +63,7 @@ test('phase 3 procedural illustrations execute drawing paths at portrait and lan
     'vehicle-train', 'architecture-house', 'architecture-factory', 'nature-tree',
     'nature-mountain', 'nature-wave', 'food-apple', 'food-bowl', 'everyday-book',
     'everyday-lamp', 'editorial-megaphone', 'business-storefront', 'business-shopping-bag',
+    'person-nurse', 'person-child', 'animal-dog', 'animal-lion', 'animal-butterfly', 'science-dna', 'technology-server',
   ] as const;
 
   for (const id of ids) {
