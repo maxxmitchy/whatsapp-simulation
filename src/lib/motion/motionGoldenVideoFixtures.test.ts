@@ -44,6 +44,17 @@ test('portrait and landscape golden fixtures cover identical CFR interaction bea
 
   for (const fixture of [landscape, portrait]) {
     const project = createMotionGoldenVideoProject(fixture);
+    const giverLayer = project.scenes[0].layers.find(layer => layer.characterConfig?.interactionRole === 'giver')!;
+    const receiverLayer = project.scenes[0].layers.find(layer => layer.characterConfig?.interactionRole === 'receiver')!;
+    const giverProp = evaluatePairedCharacterChoreography('giver', 1800);
+    const receiverProp = evaluatePairedCharacterChoreography('receiver', 1800);
+    const torsoWidth = (layerWidth: number) => layerWidth * 0.36;
+    const giverPropWorldX = giverLayer.x + torsoWidth(giverLayer.width) * giverProp.propX;
+    const receiverPropWorldX = receiverLayer.x - torsoWidth(receiverLayer.width) * receiverProp.propX;
+    assert.ok(
+      Math.abs(giverPropWorldX - receiverPropWorldX) <= fixture.width * 0.03,
+      `${fixture.id} parcel anchors must converge at the handoff point`,
+    );
     const samples = fixture.sampleTimeMs.map(requested => {
       const frameTime = getGoldenVideoFrameTime(fixture, requested);
       const frame = evaluateMotionProjectAtTime(project, frameTime);
