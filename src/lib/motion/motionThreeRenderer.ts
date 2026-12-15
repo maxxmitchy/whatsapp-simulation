@@ -463,6 +463,73 @@ export function resolveMotionThreeQualityProfile(
   return { ...MOTION_THREE_QUALITY_PROFILES[selected] };
 }
 
+export type MotionThreeLightingPresetId =
+  | 'studio'
+  | 'editorial-warm'
+  | 'night-radar'
+  | 'dramatic-noir'
+  | 'cool-tech'
+  | 'architectural-daylight'
+  | 'scientific-clinical';
+
+export interface MotionThreeLightingPreset {
+  keyColor: number;
+  keyIntensity: number;
+  fillColor: number;
+  groundColor: number;
+  fillIntensity: number;
+  rimColor: number;
+  rimIntensity: number;
+  keyPosition: [number, number, number];
+  rimPosition: [number, number, number];
+}
+
+export const MOTION_THREE_LIGHTING_PRESETS: Record<MotionThreeLightingPresetId, MotionThreeLightingPreset> = {
+  studio: {
+    keyColor: 0xffffff, keyIntensity: 2.2, fillColor: 0xdbeafe, groundColor: 0x1e293b,
+    fillIntensity: 0.85, rimColor: 0x38bdf8, rimIntensity: 0.95, keyPosition: [6, 9, 6], rimPosition: [-7, 4, -6],
+  },
+  'editorial-warm': {
+    keyColor: 0xfff0d6, keyIntensity: 2.2, fillColor: 0xdbeafe, groundColor: 0x1e293b,
+    fillIntensity: 0.85, rimColor: 0xf97316, rimIntensity: 0.95, keyPosition: [6, 9, 6], rimPosition: [-7, 4, -6],
+  },
+  'night-radar': {
+    keyColor: 0xbbe8ff, keyIntensity: 2.2, fillColor: 0x38bdf8, groundColor: 0x1e293b,
+    fillIntensity: 0.85, rimColor: 0x38bdf8, rimIntensity: 0.95, keyPosition: [6, 9, 6], rimPosition: [-7, 4, -6],
+  },
+  'dramatic-noir': {
+    keyColor: 0xf8fafc, keyIntensity: 2.8, fillColor: 0xdbeafe, groundColor: 0x090d16,
+    fillIntensity: 0.35, rimColor: 0xe11d48, rimIntensity: 1.4, keyPosition: [8, 9, 6], rimPosition: [-7, 4, -6],
+  },
+  'cool-tech': {
+    keyColor: 0xe0f2fe, keyIntensity: 2.2, fillColor: 0x38bdf8, groundColor: 0x1e293b,
+    fillIntensity: 0.85, rimColor: 0x38bdf8, rimIntensity: 0.95, keyPosition: [6, 9, 6], rimPosition: [-7, 4, -6],
+  },
+  'architectural-daylight': {
+    keyColor: 0xfff4dc, keyIntensity: 2.4, fillColor: 0xe0f2fe, groundColor: 0x475569,
+    fillIntensity: 0.72, rimColor: 0x93c5fd, rimIntensity: 0.7, keyPosition: [7, 10, 5], rimPosition: [-6, 5, -5],
+  },
+  'scientific-clinical': {
+    keyColor: 0xffffff, keyIntensity: 2.0, fillColor: 0xffffff, groundColor: 0x64748b,
+    fillIntensity: 0.95, rimColor: 0x67e8f9, rimIntensity: 0.65, keyPosition: [5, 8, 7], rimPosition: [-6, 3, -5],
+  },
+};
+
+export function createMotionStandardMaterial(
+  options: THREE.MeshStandardMaterialParameters = {},
+): THREE.MeshStandardMaterial {
+  const clampUnit = (value: number) => Math.min(1, Math.max(0, value));
+  return createMotionStandardMaterial({
+    ...options,
+    roughness: clampUnit(options.roughness ?? 0.5),
+    metalness: clampUnit(options.metalness ?? 0),
+    envMapIntensity: Math.max(0, options.envMapIntensity ?? 1),
+    ...(options.emissiveIntensity !== undefined
+      ? { emissiveIntensity: Math.max(0, Math.min(8, options.emissiveIntensity)) }
+      : {}),
+  });
+}
+
 export const MOTION_THREE_RENDER_PIXEL_RATIO = 1;
 
 export function normalizeMotionThreeRenderTargetSize(width: number, height: number): { width: number; height: number } {
@@ -629,35 +696,18 @@ export class MotionThreeRenderer {
     this.rebuildEnvironment();
   }
 
-  private createLighting(
-    scene: THREE.Scene,
-    preset: 'studio' | 'editorial-warm' | 'night-radar' | 'dramatic-noir' | 'cool-tech' = 'studio',
-  ): void {
+  private createLighting(scene: THREE.Scene, preset: MotionThreeLightingPresetId = 'studio'): void {
     if (this.pmremEnv) scene.environment = this.pmremEnv;
-    const keyColor =
-      preset === 'editorial-warm' ? 0xfff0d6
-      : preset === 'night-radar' ? 0xbbe8ff
-      : preset === 'dramatic-noir' ? 0xf8fafc
-      : preset === 'cool-tech' ? 0xe0f2fe
-      : 0xffffff;
-    const keyIntensity = preset === 'dramatic-noir' ? 2.8 : 2.2;
-    const keyLight = new THREE.DirectionalLight(keyColor, keyIntensity);
-    keyLight.position.set(preset === 'dramatic-noir' ? 8 : 6, 9, 6);
+    const rig = MOTION_THREE_LIGHTING_PRESETS[preset];
+    const keyLight = new THREE.DirectionalLight(rig.keyColor, rig.keyIntensity);
+    keyLight.position.set(...rig.keyPosition);
     scene.add(keyLight);
 
-    const hemi = new THREE.HemisphereLight(
-      preset === 'night-radar' || preset === 'cool-tech' ? 0x38bdf8 : 0xdbeafe,
-      preset === 'dramatic-noir' ? 0x090d16 : 0x1e293b,
-      preset === 'dramatic-noir' ? 0.35 : 0.85,
-    );
-    scene.add(hemi);
+    const fill = new THREE.HemisphereLight(rig.fillColor, rig.groundColor, rig.fillIntensity);
+    scene.add(fill);
 
-    const rimColor =
-      preset === 'editorial-warm' ? 0xf97316
-      : preset === 'dramatic-noir' ? 0xe11d48
-      : 0x38bdf8;
-    const rim = new THREE.DirectionalLight(rimColor, preset === 'dramatic-noir' ? 1.4 : 0.95);
-    rim.position.set(-7, 4, -6);
+    const rim = new THREE.DirectionalLight(rig.rimColor, rig.rimIntensity);
+    rim.position.set(...rig.rimPosition);
     scene.add(rim);
   }
 
@@ -729,7 +779,7 @@ export class MotionThreeRenderer {
     planeGeo.computeVertexNormals();
 
     const albedo = createTerrainAlbedoTexture(bounds, regionPolygons);
-    const terrainMat = new THREE.MeshStandardMaterial({
+    const terrainMat = createMotionStandardMaterial({
       map: albedo,
       roughness: 0.62,
       metalness: 0.15,
@@ -771,7 +821,7 @@ export class MotionThreeRenderer {
     const p1 = p0.clone().lerp(p2, 0.5).add(new THREE.Vector3(0, 0.85, 0));
     const curve = new THREE.QuadraticBezierCurve3(p0, p1, p2);
     const tubeGeo = new THREE.TubeGeometry(curve, 64, 0.055, 10, false);
-    const tubeMat = new THREE.MeshStandardMaterial({
+    const tubeMat = createMotionStandardMaterial({
       color: new THREE.Color(route.color || '#f97316'),
       emissive: new THREE.Color(route.color || '#f97316'),
       emissiveIntensity: 1.4,
@@ -781,7 +831,7 @@ export class MotionThreeRenderer {
     scene.add(tubeMesh);
 
     const headGeo = new THREE.SphereGeometry(0.14, 16, 16);
-    const headMat = new THREE.MeshStandardMaterial({
+    const headMat = createMotionStandardMaterial({
       color: 0xffffff,
       emissive: new THREE.Color(route.color || '#f97316'),
       emissiveIntensity: 2.2,
@@ -853,7 +903,7 @@ export class MotionThreeRenderer {
     const radius = 2.25;
     const sphereGeo = new THREE.SphereGeometry(radius, this.qualityProfile.sphereWidthSegments, this.qualityProfile.sphereHeightSegments);
     const globeTex = createGlobeAlbedoTexture(layer.mapConfig?.highlightCountries ?? []);
-    const sphereMat = new THREE.MeshStandardMaterial({
+    const sphereMat = createMotionStandardMaterial({
       map: globeTex,
       roughness: 0.55,
       metalness: 0.18,
@@ -900,7 +950,7 @@ export class MotionThreeRenderer {
       const mid = start.clone().add(end).multiplyScalar(0.5).normalize().multiplyScalar(radius * 1.38);
       const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
       const arcGeo = new THREE.TubeGeometry(curve, 52, 0.028, 8, false);
-      const arcMat = new THREE.MeshStandardMaterial({
+      const arcMat = createMotionStandardMaterial({
         color: new THREE.Color(r.color || '#38bdf8'),
         emissive: new THREE.Color(r.color || '#38bdf8'),
         emissiveIntensity: 1.5,
@@ -1018,7 +1068,7 @@ export class MotionThreeRenderer {
       disposables.push(() => waferTex.dispose());
       const disc = new THREE.Mesh(
         track(new THREE.CylinderGeometry(1.65, 1.65, 0.14, 48)),
-        track(new THREE.MeshStandardMaterial({
+        track(createMotionStandardMaterial({
           map: waferTex,
           metalness: cfg.metalness ?? 0.85,
           roughness: cfg.roughness ?? 0.22,
@@ -1031,7 +1081,7 @@ export class MotionThreeRenderer {
 
       const ring = new THREE.Mesh(
         track(new THREE.TorusGeometry(1.78, 0.045, 16, 64)),
-        track(new THREE.MeshStandardMaterial({
+        track(createMotionStandardMaterial({
           color: 0xfacc15,
           metalness: 0.9,
           roughness: 0.2,
@@ -1043,7 +1093,7 @@ export class MotionThreeRenderer {
       root.add(ring);
     } else if (cfg.primitive === 'product-phone') {
       // Composite smartphone hardware showcase (chassis + OLED screen + camera bump + lenses + side buttons)
-      const chassisMat = track(new THREE.MeshStandardMaterial({
+      const chassisMat = track(createMotionStandardMaterial({
         color: 0x1e293b,
         metalness: cfg.metalness ?? 0.88,
         roughness: cfg.roughness ?? 0.24,
@@ -1053,7 +1103,7 @@ export class MotionThreeRenderer {
 
       const bezel = new THREE.Mesh(
         track(new THREE.BoxGeometry(1.42, 2.76, 0.12)),
-        track(new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.92, roughness: 0.18 })),
+        track(createMotionStandardMaterial({ color: 0x64748b, metalness: 0.92, roughness: 0.18 })),
       );
       root.add(bezel);
 
@@ -1066,7 +1116,7 @@ export class MotionThreeRenderer {
       );
       const screen = new THREE.Mesh(
         track(new THREE.PlaneGeometry(1.24, 2.52)),
-        track(new THREE.MeshStandardMaterial({
+        track(createMotionStandardMaterial({
           map: screenTex,
           emissive: new THREE.Color(0xffffff),
           emissiveMap: screenTex,
@@ -1081,12 +1131,12 @@ export class MotionThreeRenderer {
       // Dynamic island & metallic side buttons
       const island = new THREE.Mesh(
         track(new THREE.BoxGeometry(0.36, 0.08, 0.014)),
-        track(new THREE.MeshStandardMaterial({ color: 0x020617, roughness: 0.35 })),
+        track(createMotionStandardMaterial({ color: 0x020617, roughness: 0.35 })),
       );
       island.position.set(0, 1.09, 0.104);
       root.add(island);
 
-      const btnMat = track(new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.94, roughness: 0.18 }));
+      const btnMat = track(createMotionStandardMaterial({ color: 0x94a3b8, metalness: 0.94, roughness: 0.18 }));
       const powerBtn = new THREE.Mesh(track(new THREE.BoxGeometry(0.03, 0.32, 0.06)), btnMat);
       powerBtn.position.set(0.72, 0.42, 0);
       root.add(powerBtn);
@@ -1100,7 +1150,7 @@ export class MotionThreeRenderer {
       // Holographic orbital signal ring & pulsing data nodes around device
       const orbitRing = new THREE.Mesh(
         track(new THREE.TorusGeometry(1.62, 0.028, 14, 72)),
-        track(new THREE.MeshStandardMaterial({
+        track(createMotionStandardMaterial({
           color: accentColor,
           emissive: accentColor,
           emissiveIntensity: 1.25,
@@ -1115,7 +1165,7 @@ export class MotionThreeRenderer {
       root.add(orbitRing);
 
       const nodeGeo = track(new THREE.SphereGeometry(0.085, 16, 16));
-      const nodeMat = track(new THREE.MeshStandardMaterial({
+      const nodeMat = track(createMotionStandardMaterial({
         color: 0xffffff,
         emissive: primaryColor,
         emissiveIntensity: 1.8,
@@ -1138,7 +1188,7 @@ export class MotionThreeRenderer {
 
       const lensGeo = track(new THREE.CylinderGeometry(0.11, 0.11, 0.05, 24));
       lensGeo.rotateX(Math.PI / 2);
-      const lensMat = track(new THREE.MeshStandardMaterial({
+      const lensMat = track(createMotionStandardMaterial({
         color: 0x0f172a,
         metalness: 0.95,
         roughness: 0.08,
@@ -1155,14 +1205,14 @@ export class MotionThreeRenderer {
       // Composite product packaging box on studio pedestal with metallic ribbon trim
       const basePedestal = new THREE.Mesh(
         track(new THREE.CylinderGeometry(1.9, 2.05, 0.2, 48)),
-        track(new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.6, roughness: 0.38 })),
+        track(createMotionStandardMaterial({ color: 0x0f172a, metalness: 0.6, roughness: 0.38 })),
       );
       basePedestal.position.y = -1.25;
       root.add(basePedestal);
 
       const boxBody = new THREE.Mesh(
         track(new THREE.BoxGeometry(1.85, 2.05, 1.25)),
-        track(new THREE.MeshStandardMaterial({
+        track(createMotionStandardMaterial({
           color: primaryColor,
           metalness: cfg.metalness ?? 0.35,
           roughness: cfg.roughness ?? 0.32,
@@ -1173,14 +1223,14 @@ export class MotionThreeRenderer {
 
       const lid = new THREE.Mesh(
         track(new THREE.BoxGeometry(1.92, 0.38, 1.32)),
-        track(new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.55, roughness: 0.28 })),
+        track(createMotionStandardMaterial({ color: 0x1e293b, metalness: 0.55, roughness: 0.28 })),
       );
       lid.position.y = 0.85;
       root.add(lid);
 
       const badge = new THREE.Mesh(
         track(new THREE.BoxGeometry(0.95, 0.42, 0.04)),
-        track(new THREE.MeshStandardMaterial({
+        track(createMotionStandardMaterial({
           color: accentColor,
           emissive: accentColor,
           emissiveIntensity: 0.35,
@@ -1194,7 +1244,7 @@ export class MotionThreeRenderer {
       // Multi-part 3D infographic bar sculpture on grid plinth
       const plinth = new THREE.Mesh(
         track(new THREE.BoxGeometry(3.5, 0.18, 2.1)),
-        track(new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.62, roughness: 0.35 })),
+        track(createMotionStandardMaterial({ color: 0x0f172a, metalness: 0.62, roughness: 0.35 })),
       );
       plinth.position.y = -1.15;
       root.add(plinth);
@@ -1202,7 +1252,7 @@ export class MotionThreeRenderer {
       // Illuminated telemetry grid frame on plinth
       const plinthRim = new THREE.Mesh(
         track(new THREE.BoxGeometry(3.56, 0.04, 2.16)),
-        track(new THREE.MeshStandardMaterial({
+        track(createMotionStandardMaterial({
           color: accentColor,
           emissive: accentColor,
           emissiveIntensity: 0.95,
@@ -1217,7 +1267,7 @@ export class MotionThreeRenderer {
       heights.forEach((h, idx) => {
         const bar = new THREE.Mesh(
           track(new THREE.BoxGeometry(0.42, h, 0.42)),
-          track(new THREE.MeshStandardMaterial({
+          track(createMotionStandardMaterial({
             color: colors[idx],
             emissive: colors[idx],
             emissiveIntensity: 0.32,
@@ -1230,24 +1280,24 @@ export class MotionThreeRenderer {
 
         const cap = new THREE.Mesh(
           track(new THREE.BoxGeometry(0.48, 0.07, 0.48)),
-          track(new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: colors[idx], emissiveIntensity: 0.85 })),
+          track(createMotionStandardMaterial({ color: 0xf8fafc, emissive: colors[idx], emissiveIntensity: 0.85 })),
         );
         cap.position.set(-1.2 + idx * 0.6, -1.06 + h + 0.035, 0);
         root.add(cap);
       });
     } else if (cfg.primitive === 'cube-cluster') {
       // Architectural modular cube cluster with glowing core
-      const matA = track(new THREE.MeshStandardMaterial({
+      const matA = track(createMotionStandardMaterial({
         color: primaryColor,
         metalness: cfg.metalness ?? 0.65,
         roughness: cfg.roughness ?? 0.25,
       }));
-      const matB = track(new THREE.MeshStandardMaterial({
+      const matB = track(createMotionStandardMaterial({
         color: 0x1e293b,
         metalness: 0.78,
         roughness: 0.22,
       }));
-      const matGlow = track(new THREE.MeshStandardMaterial({
+      const matGlow = track(createMotionStandardMaterial({
         color: accentColor,
         emissive: accentColor,
         emissiveIntensity: 0.9,
@@ -1271,8 +1321,8 @@ export class MotionThreeRenderer {
       }
     } else if (cfg.primitive === 'camera-lens') {
       // Cinema prime lens composite (barrel + focus ring + red accent stripe + coated glass front element)
-      const barrelMat = track(new THREE.MeshStandardMaterial({ color: 0x18181b, metalness: 0.72, roughness: 0.32 }));
-      const gripMat = track(new THREE.MeshStandardMaterial({ color: 0x27272a, metalness: 0.45, roughness: 0.65 }));
+      const barrelMat = track(createMotionStandardMaterial({ color: 0x18181b, metalness: 0.72, roughness: 0.32 }));
+      const gripMat = track(createMotionStandardMaterial({ color: 0x27272a, metalness: 0.45, roughness: 0.65 }));
       const barrel = new THREE.Mesh(track(new THREE.CylinderGeometry(1.18, 1.04, 1.9, 40)), barrelMat);
       barrel.rotation.x = Math.PI / 2;
       root.add(barrel);
@@ -1284,7 +1334,7 @@ export class MotionThreeRenderer {
 
       const accentRing = new THREE.Mesh(
         track(new THREE.TorusGeometry(1.2, 0.04, 14, 48)),
-        track(new THREE.MeshStandardMaterial({
+        track(createMotionStandardMaterial({
           color: accentColor,
           emissive: accentColor,
           emissiveIntensity: 0.65,
@@ -1297,7 +1347,7 @@ export class MotionThreeRenderer {
 
       const glass = new THREE.Mesh(
         track(new THREE.SphereGeometry(0.95, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.35)),
-        track(new THREE.MeshStandardMaterial({
+        track(createMotionStandardMaterial({
           color: primaryColor,
           emissive: primaryColor,
           emissiveIntensity: 0.35,
@@ -1310,21 +1360,21 @@ export class MotionThreeRenderer {
       root.add(glass);
     } else if (cfg.primitive === 'medical-molecule') {
       // Composite molecular structure (central receptor core + bonded atoms + glowing orbital ring)
-      const atomMatA = track(new THREE.MeshStandardMaterial({
+      const atomMatA = track(createMotionStandardMaterial({
         color: primaryColor,
         emissive: primaryColor,
         emissiveIntensity: 0.28,
         metalness: 0.25,
         roughness: 0.2,
       }));
-      const atomMatB = track(new THREE.MeshStandardMaterial({
+      const atomMatB = track(createMotionStandardMaterial({
         color: accentColor,
         emissive: accentColor,
         emissiveIntensity: 0.35,
         metalness: 0.3,
         roughness: 0.22,
       }));
-      const bondMat = track(new THREE.MeshStandardMaterial({
+      const bondMat = track(createMotionStandardMaterial({
         color: 0xe2e8f0,
         metalness: 0.65,
         roughness: 0.25,
@@ -1355,7 +1405,7 @@ export class MotionThreeRenderer {
       });
 
       // Twin glowing orbital electron rings for scientific studio depth
-      const ringMat = track(new THREE.MeshStandardMaterial({
+      const ringMat = track(createMotionStandardMaterial({
         color: accentColor,
         emissive: accentColor,
         emissiveIntensity: 1.0,
@@ -1370,9 +1420,9 @@ export class MotionThreeRenderer {
       root.add(orbitB);
     } else if (cfg.primitive === 'orbital-satellite') {
       // Composite orbital satellite (gold foil bus + photovoltaic solar grid + parabolic dish + signal beam)
-      const busMat = track(new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.88, roughness: 0.22 }));
+      const busMat = track(createMotionStandardMaterial({ color: 0xf59e0b, metalness: 0.88, roughness: 0.22 }));
       const solarTex = track(createSolarPanelTexture(`#${primaryColor.getHexString()}`));
-      const panelMat = track(new THREE.MeshStandardMaterial({
+      const panelMat = track(createMotionStandardMaterial({
         map: solarTex,
         emissive: primaryColor,
         emissiveMap: solarTex,
@@ -1380,7 +1430,7 @@ export class MotionThreeRenderer {
         metalness: 0.68,
         roughness: 0.18,
       }));
-      const frameMat = track(new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.9, roughness: 0.2 }));
+      const frameMat = track(createMotionStandardMaterial({ color: 0xcbd5e1, metalness: 0.9, roughness: 0.2 }));
 
       root.add(new THREE.Mesh(track(new THREE.BoxGeometry(0.95, 1.15, 0.95)), busMat));
       const wingGeo = track(new THREE.BoxGeometry(1.75, 0.06, 0.78));
@@ -1405,7 +1455,7 @@ export class MotionThreeRenderer {
       // Glowing telemetry transmission ring below satellite
       const signalRing = new THREE.Mesh(
         track(new THREE.TorusGeometry(0.72, 0.025, 12, 48)),
-        track(new THREE.MeshStandardMaterial({
+        track(createMotionStandardMaterial({
           color: accentColor,
           emissive: accentColor,
           emissiveIntensity: 1.5,
@@ -1417,8 +1467,8 @@ export class MotionThreeRenderer {
       root.add(signalRing);
     } else if (cfg.primitive === 'architectural-monument') {
       // Stepped civic pedestal + classical columns + dome crown
-      const stoneMat = track(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.18, roughness: 0.55 }));
-      const accentMat = track(new THREE.MeshStandardMaterial({
+      const stoneMat = track(createMotionStandardMaterial({ color: 0xe2e8f0, metalness: 0.18, roughness: 0.55 }));
+      const accentMat = track(createMotionStandardMaterial({
         color: accentColor,
         metalness: 0.75,
         roughness: 0.22,
@@ -1447,9 +1497,9 @@ export class MotionThreeRenderer {
       turbineGroup.rotation.y = 0.45;
       root.add(turbineGroup);
 
-      const casingMat = track(new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.88, roughness: 0.26, side: THREE.DoubleSide }));
-      const bladeMat = track(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.78, roughness: 0.2 }));
-      const glowMat = track(new THREE.MeshStandardMaterial({
+      const casingMat = track(createMotionStandardMaterial({ color: 0x1e293b, metalness: 0.88, roughness: 0.26, side: THREE.DoubleSide }));
+      const bladeMat = track(createMotionStandardMaterial({ color: 0xe2e8f0, metalness: 0.78, roughness: 0.2 }));
+      const glowMat = track(createMotionStandardMaterial({
         color: accentColor,
         emissive: accentColor,
         emissiveIntensity: 0.55,
@@ -1497,7 +1547,7 @@ export class MotionThreeRenderer {
       const prismGeo = track(new THREE.CylinderGeometry(1.12, 1.12, 2.2, 3, 1, false));
       prismGeo.rotateY(Math.PI / 6);
       prismGeo.rotateZ(0.12);
-      const prismMat = track(new THREE.MeshStandardMaterial({
+      const prismMat = track(createMotionStandardMaterial({
         color: primaryColor,
         metalness: cfg.metalness ?? 0.48,
         roughness: cfg.roughness ?? 0.24,
@@ -1516,7 +1566,7 @@ export class MotionThreeRenderer {
     } else {
       // Orbital node retains the shared icosahedral core and orbit treatment.
       const coreGeo = track(new THREE.IcosahedronGeometry(1.25, cfg.primitive === 'orbital-node' ? 1 : 0));
-      const coreMat = track(new THREE.MeshStandardMaterial({
+      const coreMat = track(createMotionStandardMaterial({
         color: primaryColor,
         metalness: cfg.metalness ?? 0.65,
         roughness: cfg.roughness ?? 0.25,
@@ -1525,7 +1575,7 @@ export class MotionThreeRenderer {
       root.add(new THREE.Mesh(coreGeo, coreMat));
 
       const orbitGeo = track(new THREE.TorusGeometry(1.8, 0.04, 12, 56));
-      const orbitMat = track(new THREE.MeshStandardMaterial({
+      const orbitMat = track(createMotionStandardMaterial({
         color: 0xf8fafc,
         emissive: primaryColor,
         emissiveIntensity: 0.8,
