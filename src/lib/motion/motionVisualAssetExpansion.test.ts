@@ -13,6 +13,7 @@ import { MotionIllustrationPresetEnum, MotionThreePrimitiveEnum } from './motion
 import { createGeographicExplainerTemplate, createPaperCutoutDocumentaryTemplate } from './motionTemplates';
 import { parseMotionProjects } from './motionProjectStorage';
 import { resolveMotionAsset } from './assetResolver';
+import { getRegionPolygons, REGION_BOUNDS } from './motionGeoData';
 
 
 test('motion asset registry mirrors every existing procedural illustration without changing IDs', () => {
@@ -147,4 +148,24 @@ test('registry renderer strategies match the actual Canvas and Three.js renderer
     .map(asset => asset.id)
     .sort();
   assert.deepEqual(genericThreeIds, ['globe', 'orbital-node', 'prism', 'terrain-map'].sort());
+});
+
+
+test('3D terrain renderer honors the selected map region for land, route, and marker projection', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const threeSource = await readFile(new URL('./motionThreeRenderer.ts', import.meta.url), 'utf8');
+
+  for (const region of Object.keys(REGION_BOUNDS) as Array<keyof typeof REGION_BOUNDS>) {
+    assert.ok(getRegionPolygons(region).length > 0, `Expected land geometry for map region ${region}.`);
+  }
+
+  const terrainStart = threeSource.indexOf('private buildTerrainBundle');
+  const globeStart = threeSource.indexOf('private buildGlobeBundle');
+  assert.ok(terrainStart >= 0 && globeStart > terrainStart);
+  const terrainSource = threeSource.slice(terrainStart, globeStart);
+  assert.match(terrainSource, /const region = layer\.mapConfig\?\.region/);
+  assert.match(terrainSource, /REGION_BOUNDS\[region\]/);
+  assert.match(terrainSource, /getRegionPolygons\(region\)/);
+  assert.match(terrainSource, /const routeOrigin = mapToWorld\(route\.fromLon, route\.fromLat/);
+  assert.doesNotMatch(terrainSource, /mapToWorld\(121\.1, 24\.3/);
 });
