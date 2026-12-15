@@ -204,6 +204,7 @@ export const MOTION_2D_ASSET_REGISTRY: readonly MotionAssetDescriptor[] = ILLUST
     browserThree: 'unsupported',
     browserWebglFallback: 'not-applicable',
     browserWebmExport: 'native',
+    browserWebmExport: 'native',
     chromiumExport: 'native',
     svgFallback: 'unsupported',
   },
