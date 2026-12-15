@@ -1260,3 +1260,11 @@ The project owner has changed the development cadence: **CI is not an implementa
 - `a5f49b5a` — added a regression test for the fallback sequence and its first-five shot-type diversity.
 - This applies only when a scene has fewer than two authored beats and the compiler must synthesize a fallback sequence. Existing authored beat shot choices remain untouched. No narration, captions, story timing or existing project content was edited.
 - The new test has not yet been executed in this checkpoint; no CI result is claimed.
+
+
+#### Recurring character identity continuity QA
+
+- `e64f5e5f` — added project-level character identity diagnostics. Layers sharing a `characterId` are expected to retain their defining name, style and colour palette across scenes and beats. A mismatch produces a warning identifying the affected layers.
+- Pose, expression and facing are deliberately excluded from the identity signature so characters can act, react and turn naturally without being treated as redesigned.
+- `4c4fef5b` — added regression coverage proving that pose/expression changes remain valid while a defining colour change is flagged.
+- This is a warning-only QA check. It does not rewrite existing projects, force a particular character into a scene, or fabricate historical likenesses. The test has not yet been executed in this checkpoint.
