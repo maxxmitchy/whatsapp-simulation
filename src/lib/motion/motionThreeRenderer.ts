@@ -825,7 +825,7 @@ export class MotionThreeRenderer {
   }
 
   async prepareGltfAssets(layers: readonly MotionLayer[], appOrigin = window.location.origin): Promise<{ loaded: number; errors: string[] }> {
-    const requested = new Map<string, { entry: NonNullable<MotionLayer['threeConfig']>['gltfAsset']; layerIds: string[] }>();
+    const requested = new Map<string, { entry: NonNullable<NonNullable<MotionLayer['threeConfig']>['gltfAsset']>; layerIds: string[] }>();
     for (const layer of layers) {
       const entry = layer.visible && layer.kind === 'object-3d' ? layer.threeConfig?.gltfAsset : undefined;
       if (!entry) continue;
