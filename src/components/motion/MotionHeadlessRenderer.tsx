@@ -200,7 +200,7 @@ export function mountMotionHeadlessRenderer(container: HTMLElement): void {
       scene.layers.some(layer => layer.visible && (layer.kind === 'map-3d' || layer.kind === 'object-3d')),
     );
     if (needsThree) {
-      threeRenderer = new MotionThreeRenderer();
+      threeRenderer = new MotionThreeRenderer({ qualityProfile: 'production' });
     }
 
     if (document.fonts?.ready) {
