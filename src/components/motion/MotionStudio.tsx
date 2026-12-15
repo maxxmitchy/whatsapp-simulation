@@ -459,6 +459,7 @@ export default function MotionStudio({
     () => activeScene.layers.find(l => l.id === selectedLayerId) ?? null,
     [activeScene, selectedLayerId],
   );
+  const threeDiagnostics = threeRef.current?.getDiagnostics() ?? null;
 
   const resolvedAssetUrlsRef = useRef(resolvedAssetUrls);
   resolvedAssetUrlsRef.current = resolvedAssetUrls;
@@ -2396,6 +2397,25 @@ export default function MotionStudio({
 
                 {selectedLayer.kind === 'object-3d' && (
                   <>
+                    {threeDiagnostics && (
+                      <div className="motion-hint" aria-label="Three.js renderer diagnostics">
+                        <b>3D Diagnostics · {threeDiagnostics.qualityProfile}</b>
+                        {threeDiagnostics.renderer && (
+                          <span>
+                            {threeDiagnostics.renderer.drawCalls} draw calls · {threeDiagnostics.renderer.triangles.toLocaleString()} triangles
+                          </span>
+                        )}
+                        <span>
+                          Bundle cache: {(threeDiagnostics.estimatedBundleGpuBytes / (1024 * 1024)).toFixed(1)} / {(threeDiagnostics.bundleGpuBudgetBytes / (1024 * 1024)).toFixed(0)} MiB
+                        </span>
+                        <span>
+                          GLTF cache: {(threeDiagnostics.gltfCache.usedBytes / (1024 * 1024)).toFixed(1)} / {(threeDiagnostics.gltfCache.maxBytes / (1024 * 1024)).toFixed(0)} MiB · {threeDiagnostics.gltfCache.loadErrors} load errors
+                        </span>
+                        <span>
+                          Render submit avg / p95: {threeDiagnostics.frameTiming.averageMs.toFixed(1)} / {threeDiagnostics.frameTiming.p95Ms.toFixed(1)} ms
+                        </span>
+                      </div>
+                    )}
                     <div className="motion-section-title"><span>3D Rendering & Motion</span></div>
                     <div className="motion-field">
                       <label>Lighting Rig</label>
