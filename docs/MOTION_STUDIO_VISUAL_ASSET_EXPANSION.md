@@ -1487,7 +1487,12 @@ Completed on `main`:
 
 **Three.js workstream progress**
 - [x] Foundation A — deterministic resolution and output dimensions: fixed the offscreen pixel ratio at 1, normalized and bounded render-target dimensions, and added focused unit tests.
-- [ ] Foundation B — device/capability-aware quality profiles and measured-performance adaptation.
+- [x] Foundation B — device/capability-aware quality profiles and measured-performance adaptation.
+  - Added explicit performance, balanced, high and production profiles with documented geometry budgets and optional environment lighting.
+  - Automatic preview selection uses WebGL software-renderer detection, maximum texture/renderbuffer dimensions and multisampling capability rather than user-agent or device labels.
+  - Automatic preview quality uses a 30-frame rolling render-time window. It steps down after sustained averages above 24 ms and recovers after sustained averages below 12 ms; the hysteresis prevents quality oscillation.
+  - Preview defaults to automatic quality. Owned WebM and headless export renderers explicitly request production quality, so adaptive preview changes cannot silently lower export quality.
+  - Added focused unit coverage for all profile budgets, capability selection, explicit profile stability and adaptive thresholds. These tests are authored but not executed; CI remains deferred until the full workstream is complete.
 - [ ] Foundation C — reusable lighting and material presets.
 - [ ] Foundation D — selective, deterministic post-processing.
 - [ ] Foundation E — curated GLB/GLTF asset pipeline.
