@@ -20,7 +20,7 @@ export function resolveMotionCharacterProfile(profileId: string): MotionCharacte
 }
 
 export function applyCharacterProfile(config: MotionCharacterConfig, profile: MotionCharacterProfile): MotionCharacterConfig {
-  return { ...profile.config, ...config, characterId: profile.id, name: profile.name };
+  return { ...config, ...profile.config, pose: config.pose, expression: config.expression, characterId: profile.id, name: profile.name };
 }
 
 export function getCharacterProfileStyle(profile: MotionCharacterProfile): MotionCharacterStyle {
