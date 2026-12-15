@@ -58,6 +58,7 @@ test('Three.js renderer restores an imported GLTF model after a real WebGL conte
         restoredFrameBytes: 0,
         loadedAssets: 0,
         retainedLeases: 0,
+        successfulRecoveryCycles: 0,
       };
     }
 
@@ -81,17 +82,22 @@ test('Three.js renderer restores an imported GLTF model after a real WebGL conte
     const initialFrameBytes = initialFrame?.toDataURL('image/png').length ?? 0;
     const initialAvailable = renderer.isAvailable();
 
-    const lostEvent = waitForCanvasEvent('webglcontextlost');
-    extension.loseContext();
-    await lostEvent;
-    const lostAvailable = renderer.isAvailable();
+    let lostAvailable = true;
+    let restoredAvailable = false;
+    const recoveryFrameBytes: number[] = [];
+    for (let cycle = 0; cycle < 2; cycle += 1) {
+      const lostEvent = waitForCanvasEvent('webglcontextlost');
+      extension.loseContext();
+      await lostEvent;
+      lostAvailable = lostAvailable && !renderer.isAvailable();
 
-    const restoredEvent = waitForCanvasEvent('webglcontextrestored');
-    extension.restoreContext();
-    await restoredEvent;
-    const restoredAvailable = renderer.isAvailable();
-    const restoredFrame = renderer.renderLayerToCanvas(evaluatedLayer, evaluatedCamera, 640, 360);
-    const restoredFrameBytes = restoredFrame?.toDataURL('image/png').length ?? 0;
+      const restoredEvent = waitForCanvasEvent('webglcontextrestored');
+      extension.restoreContext();
+      await restoredEvent;
+      restoredAvailable = renderer.isAvailable();
+      const restoredFrame = renderer.renderLayerToCanvas(evaluatedLayer, evaluatedCamera, 640, 360);
+      recoveryFrameBytes.push(restoredFrame?.toDataURL('image/png').length ?? 0);
+    }
     const diagnostics = renderer.getDiagnostics();
     const diagnosticsAvailable = diagnostics.available;
     const retainedLeases = diagnostics.gltfCache.leasedEntries;
@@ -104,7 +110,8 @@ test('Three.js renderer restores an imported GLTF model after a real WebGL conte
       restoredAvailable,
       diagnosticsAvailable,
       initialFrameBytes,
-      restoredFrameBytes,
+      restoredFrameBytes: recoveryFrameBytes[recoveryFrameBytes.length - 1] ?? 0,
+      successfulRecoveryCycles: recoveryFrameBytes.filter(bytes => bytes > 1000).length,
       loadedAssets: prepared.loaded,
       retainedLeases,
     };
@@ -137,5 +144,6 @@ test('Three.js renderer restores an imported GLTF model after a real WebGL conte
   expect(result.restoredAvailable).toBe(true);
   expect(result.diagnosticsAvailable).toBe(true);
   expect(result.retainedLeases).toBe(1);
+  expect(result.successfulRecoveryCycles).toBe(2);
   expect(result.restoredFrameBytes).toBeGreaterThan(1000);
 });
