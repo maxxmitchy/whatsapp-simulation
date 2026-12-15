@@ -1488,6 +1488,20 @@ test('normalizeStoryboardPayload safely normalizes natural Gemini 4 JSON shapes 
         narration: 'Multiple layers of steel, copper, and polyethylene guard hair-thin glass cores.',
         captionText: 'Seven armor layers shield hair-thin glass.',
         visualDirection: 'Cross section of submarine fiber cable.',
+        use3DVisual: 'product-phone',
+        beats: [
+          {
+            id: 'model-reveal',
+            startOffsetMs: 2400,
+            durationMs: 3200,
+            purpose: 'reveal',
+            visualEvent: 'A product model rotates into the cutaway composition.',
+            threeAnimationBehaviors: [
+              { type: 'rotate', axis: 'y', speed: 0.7 },
+              { type: 'entrance', durationMs: 650, fromScale: 0.72 },
+            ],
+          },
+        ],
         cutawayStrata: [
           'Polyethylene Outer Jacket',
           'Galvanized Steel Wire Armor',
@@ -1568,6 +1582,7 @@ test('normalizeStoryboardPayload safely normalizes natural Gemini 4 JSON shapes 
   assert.equal(normalized.scenes[0].archetype, 'hero-hook');
   assert.equal(normalized.scenes[1].archetype, 'cutaway-cross-section');
   assert.equal(normalized.scenes[1].cutawayStrata?.length, 4, 'String cutawayStrata must normalize into 4 strata objects');
+  assert.equal(normalized.scenes[1].beats?.[0].threeAnimationBehaviors?.length, 2, 'AI normalization must preserve 3D beat behaviors');
   assert.ok(
     (normalized.scenes[1].fluidLevel ?? 0) > 0 && (normalized.scenes[1].fluidLevel ?? 2) <= 1,
     'Percent fluidLevel (82) must normalize to 0..1 ratio',
@@ -1588,6 +1603,8 @@ test('normalizeStoryboardPayload safely normalizes natural Gemini 4 JSON shapes 
   const { project: proj9x16 } = recompileStoryboardForAspectRatio(normalized, '9:16');
   const qa16 = analyzeMotionProjectVisualQa(proj16x9);
   const qa9 = analyzeMotionProjectVisualQa(proj9x16);
+  const compiled3DLayer = proj16x9.scenes[1].layers.find(layer => layer.kind === 'object-3d');
+  assert.ok(compiled3DLayer?.threeConfig?.animationBehaviors?.some(behavior => behavior.type === 'rotate'), 'Beat-authored 3D motion must reach the compiled 3D layer');
 
   assert.equal(qa16.passed, true, `Compiled 16:9 failed strict QA: ${qa16.issues.map(i => i.message).join('; ')}`);
   assert.equal(qa9.passed, true, `Compiled 9:16 failed strict QA: ${qa9.issues.map(i => i.message).join('; ')}`);
