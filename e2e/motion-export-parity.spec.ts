@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { MotionGoldenVideoFixture } from '../src/lib/motion/motionGoldenVideoFixtures';
+import type { MotionProject } from '../src/lib/motion/motionTypes';
 
 function run(command: string, args: string[]): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolveRun, reject) => {
@@ -69,7 +70,7 @@ test('paired-character golden fixtures preserve preview, browser WebM and server
       importAppModule('/src/lib/motion/motionCanvasEngine.ts'),
       importAppModule('/src/lib/motion/motionVideoExporter.ts'),
     ]);
-    const results: Array<{ fixture: MotionGoldenVideoFixture; project: unknown; webmBase64: string; previewFrames: Array<{ timeMs: number; base64: string }> }> = [];
+    const results: Array<{ fixture: MotionGoldenVideoFixture; project: MotionProject; webmBase64: string; previewFrames: Array<{ timeMs: number; base64: string }> }> = [];
 
     for (const fixture of MOTION_GOLDEN_VIDEO_FIXTURES) {
       const project = createMotionGoldenVideoProject(fixture);
@@ -102,7 +103,6 @@ test('paired-character golden fixtures preserve preview, browser WebM and server
 
   for (const result of fixtures) {
     const fixture = result.fixture;
-    const prefix = fixture.aspectRatio.replace(':', 'x');
     const webmPath = join(outputDir, `${fixture.id}.webm`);
     const mp4Path = join(outputDir, `${fixture.id}-server.mp4`);
     for (const frame of result.previewFrames) {
