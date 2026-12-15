@@ -53,7 +53,43 @@ test('registry diagnostics identify duplicate IDs and incomplete metadata', () =
   ]);
 });
 
-test('canonical assets carry semantic versions and an explicit lifecycle status', () => {
+
+test('registry diagnostics reject missing and invalid renderer capability declarations', () => {
+  const valid = MOTION_ASSET_REGISTRY.find(asset => asset.id === 'jet-727');
+  assert.ok(valid);
+  const missing = {
+    ...valid,
+    rendererCapabilities: {
+      ...valid.rendererCapabilities,
+      browserWebmExport: undefined,
+    },
+  } as unknown as MotionAssetDescriptor;
+  assert.ok(inspectMotionAssetRegistry([missing]).some(item => item.code === 'missing-renderer-capability'));
+
+  const invalid = {
+    ...valid,
+    rendererCapabilities: {
+      ...valid.rendererCapabilities,
+      browserWebmExport: 'sometimes' as never,
+    },
+  };
+  assert.ok(inspectMotionAssetRegistry([invalid]).some(item => item.code === 'invalid-renderer-capability'));
+});
+
+test('registry diagnostics reject capability declarations that contradict the renderer strategy', () => {
+  const valid = MOTION_ASSET_REGISTRY.find(asset => asset.id === 'jet-727');
+  assert.ok(valid);
+  const mismatch = {
+    ...valid,
+    rendererCapabilities: {
+      ...valid.rendererCapabilities,
+      browserCanvas: 'unsupported' as const,
+    },
+  };
+  const diagnostics = inspectMotionAssetRegistry([mismatch]);
+  assert.ok(diagnostics.some(item => item.code === 'renderer-strategy-mismatch'));
+});
+\ntest('canonical assets carry semantic versions and an explicit lifecycle status', () => {
   assert.ok(MOTION_ASSET_REGISTRY.every(asset => /^\d+\.\d+\.\d+$/.test(asset.version)));
   assert.ok(MOTION_ASSET_REGISTRY.every(asset => ['available', 'experimental', 'deprecated'].includes(asset.status)));
   assert.ok(MOTION_ASSET_REGISTRY.every(asset => asset.status === 'available'));
