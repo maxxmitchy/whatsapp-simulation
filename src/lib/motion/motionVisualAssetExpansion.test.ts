@@ -134,12 +134,14 @@ test('compound animal silhouettes outline secondary parts, not only their centra
 test('secondary silhouette components receive cutout borders across asset families', () => {
   const expectedOutlinePasses = [
     ['animal-bird', 2],
-    ['animal-elephant', 3],
+    ['animal-elephant', 4],
     ['animal-fish', 2],
     ['animal-lion', 2],
     ['vehicle-car', 2],
     ['vehicle-train', 2],
     ['everyday-lamp', 2],
+    ['food-apple', 3],
+    ['business-shopping-bag', 2],
     ['business-storefront', 1],
     ['editorial-megaphone', 2],
   ] as const;
