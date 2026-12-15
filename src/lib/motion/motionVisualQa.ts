@@ -238,7 +238,7 @@ function sceneHasQuantitativeSourceNote(scene: MotionScene): boolean {
       layer.name,
       layer.kind === 'text' ? layer.textConfig?.content : '',
     ].filter(Boolean).join(' ');
-    return /\\b(source|sources|data source|based on|estimate|estimated|illustrative|methodology|reference)\\b/i.test(text);
+    return /\b(source|sources|data source|based on|estimate|estimated|illustrative|methodology|reference)\b/i.test(text);
   });
 }
 
