@@ -16,7 +16,7 @@ import {
 import { sanitizeSvgMarkup } from '../src/lib/motion/motionNativePrimitives';
 import { compileStoryboardToMotionProject, validateAndNormalizeMotionProject } from '../src/lib/motion/motionProductionCompiler';
 import { MOTION_STYLE_LIBRARY, resolveMotionStyleSpec } from '../src/lib/motion/motionStyles';
-import type { MotionProject, MotionScene } from '../src/lib/motion/motionTypes';
+import { MotionThreeAnimationBehaviorSchema, type MotionProject, type MotionScene } from '../src/lib/motion/motionTypes';
 
 /**
  * Configurable server-side Gemini reasoning model for Motion Studio creative direction.
@@ -670,6 +670,12 @@ export function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: 
               characterExpression: mapCharacterExpression(beat.characterExpression),
               sfxCue: mapSfxCue(beat.sfxCue),
               holdJustification: typeof beat.holdJustification === 'string' && beat.holdJustification.trim() ? trimWordSafe(beat.holdJustification, 170) : undefined,
+              threeAnimationBehaviors: Array.isArray(beat.threeAnimationBehaviors)
+                ? beat.threeAnimationBehaviors.slice(0, 8).flatMap(rawBehavior => {
+                    const parsed = MotionThreeAnimationBehaviorSchema.safeParse(rawBehavior);
+                    return parsed.success ? [parsed.data] : [];
+                  })
+                : undefined,
             };
           })
         : undefined;
@@ -919,7 +925,7 @@ export async function generateMotionStoryboardWithGemini(
     `  - mapRegion? (world|africa|west-africa|europe|americas|middle-east|south-asia|pacific-corridor|north-america-pnw), mapHighlights?: [{ code: "US", label: "United States", fill?: "#..." }], mapPins?: [{ lon, lat, label, sublabel? }], mapRoutes?: [{ fromLon, fromLat, toLon, toLat, label?, color? }]`,
     `  - cutawayStrata?: [{ label, sublabel?, color: "#...", ratio: 0.25, pattern?: "solid"|"rock"|"water"|"circuit"|"grid"|"organic" }], fluidLevel? (0.0 to 1.0), caliperMeasurement?, caliperLabel?`,
     `  - evidenceCards?: [{ title, subtitle, illustrationPreset? }], comparisonCards?: [{ title, detail, badge?, color? }], chartData?: [{ label, value: number, color? }], checklistItems?: [{ text, status: "done"|"fail"|"pending" }], timelineEvents?: [{ date, label, highlight? }], metricLabel?, metricFrom?, metricTo?, metricUnit?, stampText?, useLightCone? (none|flashlight|vertical-shaft|radial-glow), titlePlacement? (editorial-top|lower-third-accent|integrated-left|kinetic-center|minimal-whisper)`,
-    `  - beats[] (3 to 5 timed visual beats per scene with id, startOffsetMs, durationMs, purpose: establish|escalate|reveal|action|detail|contrast|payoff|transition, shotType: wide|medium|close-up|insert|overhead|split, cameraAction: push-in|pull-out|pan-left|pan-right|reframe-up|reframe-down|punch-in|settle, visualEvent, subjectFocus, onScreenText?, captionChunk?, characterPose?: idle|walk|point|present|inspect|alert, characterExpression?: neutral|curious|happy|concerned|surprised, sfxCue?: whoosh|stamp-thud|typewriter|radar-ping|paper-flip|bass-hit|chime|ambient-swell, holdJustification?).`,
+    `  - beats[] (3 to 5 timed visual beats per scene with id, startOffsetMs, durationMs, purpose: establish|escalate|reveal|action|detail|contrast|payoff|transition, shotType: wide|medium|close-up|insert|overhead|split, cameraAction: push-in|pull-out|pan-left|pan-right|reframe-up|reframe-down|punch-in|settle, visualEvent, subjectFocus, onScreenText?, captionChunk?, characterPose?: idle|walk|point|present|inspect|alert, characterExpression?: neutral|curious|happy|concerned|surprised, sfxCue?: whoosh|stamp-thud|typewriter|radar-ping|paper-flip|bass-hit|chime|ambient-swell, holdJustification?, threeAnimationBehaviors?: [{ type: orbit|float|rotate|pulse|path-follow|entrance|exit|explode, bounded type-specific parameters, optional startOffsetMs relative to this beat }]). Use 3D behaviors only when the scene has a meaningful 3D focal object; prefer one or two subtle behaviors over stacking effects.`,
   ]
     .filter(Boolean)
     .join('\n\n');
