@@ -68,7 +68,10 @@ export type MotionAssetDiagnosticCode =
   | 'missing-genres'
   | 'unknown-category'
   | 'invalid-version'
-  | 'invalid-status';
+  | 'invalid-status'
+  | 'missing-renderer-capability'
+  | 'invalid-renderer-capability'
+  | 'renderer-strategy-mismatch';
 
 export interface MotionAssetDiagnostic {
   code: MotionAssetDiagnosticCode;
@@ -107,6 +110,67 @@ export function inspectMotionAssetRegistry(
     if (!['available', 'experimental', 'deprecated'].includes(asset.status)) {
       diagnostics.push({ code: 'invalid-status', assetId: asset.id, message: `Asset lifecycle status "${asset.status}" is not supported.` });
     }
+    const capabilityKeys = [
+      'browserCanvas',
+      'browserThree',
+      'browserWebglFallback',
+      'browserWebmExport',
+      'chromiumExport',
+      'svgFallback',
+    ] as const;
+    const supportedCapabilityValues: readonly string[] = [
+      'native',
+      'approximation',
+      'unavailable',
+      'unsupported',
+      'not-applicable',
+    ];
+    const capabilities = asset.rendererCapabilities as unknown as Record<string, unknown>;
+    for (const key of capabilityKeys) {
+      const value = capabilities?.[key];
+      if (value === undefined || value === null) {
+        diagnostics.push({
+          code: 'missing-renderer-capability',
+          assetId: asset.id,
+          message: `Renderer capability "${key}" must be explicitly declared.`,
+        });
+      } else if (!supportedCapabilityValues.includes(String(value))) {
+        diagnostics.push({
+          code: 'invalid-renderer-capability',
+          assetId: asset.id,
+          message: `Renderer capability "${key}" has unsupported value "${String(value)}".`,
+        });
+      }
+    }
+
+    const strategyMismatch =
+      asset.renderStrategy === 'canvas-procedural'
+        ? capabilities?.browserCanvas !== 'native' ||
+          capabilities?.browserThree !== 'unsupported' ||
+          capabilities?.browserWebglFallback !== 'not-applicable' ||
+          capabilities?.browserWebmExport !== 'native'
+        : capabilities?.browserCanvas !== 'unsupported' ||
+          capabilities?.browserThree !== 'native' ||
+          !['approximation', 'unavailable'].includes(String(capabilities?.browserWebglFallback)) ||
+          capabilities?.browserWebmExport !== 'native';
+    if (strategyMismatch) {
+      diagnostics.push({
+        code: 'renderer-strategy-mismatch',
+        assetId: asset.id,
+        message: `Declared renderer capabilities do not match the "${asset.renderStrategy}" implementation strategy.`,
+      });
+    }
+    if (
+      asset.status === 'available' &&
+      (capabilities?.chromiumExport !== 'native')
+    ) {
+      diagnostics.push({
+        code: 'renderer-strategy-mismatch',
+        assetId: asset.id,
+        message: 'Available production assets must declare a native Chromium export path.',
+      });
+    }
+
     if (!MOTION_ASSET_TAXONOMY.includes(asset.category)) {
       diagnostics.push({
         code: 'unknown-category',
