@@ -426,6 +426,24 @@ const MOTION_THREE_QUALITY_PROFILES: Record<MotionThreeQualityProfileId, MotionT
   production: { id: 'production', terrainSegments: 96, sphereWidthSegments: 64, sphereHeightSegments: 48, environmentMap: true },
 };
 
+const MOTION_THREE_QUALITY_ORDER: MotionThreeQualityProfileId[] = ['performance', 'balanced', 'high', 'production'];
+
+export function getAdaptiveMotionThreeQualityProfile(
+  current: MotionThreeQualityProfileId,
+  averageFrameMs: number,
+  sustainedFrames: number,
+): MotionThreeQualityProfileId {
+  if (!Number.isFinite(averageFrameMs) || sustainedFrames < 1) return current;
+  const index = MOTION_THREE_QUALITY_ORDER.indexOf(current);
+  if (averageFrameMs > 24 && sustainedFrames >= 30) {
+    return MOTION_THREE_QUALITY_ORDER[Math.max(0, index - 1)];
+  }
+  if (averageFrameMs < 12 && sustainedFrames >= 120) {
+    return MOTION_THREE_QUALITY_ORDER[Math.min(MOTION_THREE_QUALITY_ORDER.length - 2, index + 1)];
+  }
+  return current;
+}
+
 export function resolveMotionThreeQualityProfile(
   requested: MotionThreeQualityProfileId | 'auto',
   capabilities: MotionThreeRendererCapabilities,
@@ -458,11 +476,16 @@ export class MotionThreeRenderer {
   private pmremEnv: THREE.Texture | null = null;
   private bundles = new Map<string, CachedSceneBundle>();
   private qualityProfile: MotionThreeQualityProfile = MOTION_THREE_QUALITY_PROFILES.balanced;
+  private readonly requestedQualityProfile: MotionThreeQualityProfileId | 'auto';
+  private frameDurationsMs: number[] = [];
+  private slowFrameStreak = 0;
+  private fastFrameStreak = 0;
   private available = true;
   private handleContextLost: (event: Event) => void;
   private handleContextRestored: () => void;
 
   constructor(options: { qualityProfile?: MotionThreeQualityProfileId | 'auto' } = {}) {
+    this.requestedQualityProfile = options.qualityProfile ?? 'auto';
     this.canvas = document.createElement('canvas');
     this.canvas.width = 640;
     this.canvas.height = 360;
@@ -492,7 +515,7 @@ export class MotionThreeRenderer {
       renderer.toneMappingExposure = 1.08;
       const gl = renderer.getContext();
       const softwareRenderer = isSoftwareRenderer(gl);
-      this.qualityProfile = resolveMotionThreeQualityProfile(options.qualityProfile ?? 'auto', {
+      this.qualityProfile = resolveMotionThreeQualityProfile(this.requestedQualityProfile, {
         softwareRenderer,
         maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE),
         maxRenderbufferSize: gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),
@@ -580,6 +603,30 @@ export class MotionThreeRenderer {
 
   getQualityProfile(): MotionThreeQualityProfile {
     return { ...this.qualityProfile };
+  }
+
+  private adaptQualityToMeasuredPerformance(frameDurationMs: number): void {
+    if (this.requestedQualityProfile !== 'auto' || !Number.isFinite(frameDurationMs)) return;
+    this.frameDurationsMs.push(frameDurationMs);
+    if (this.frameDurationsMs.length > 30) this.frameDurationsMs.shift();
+    if (this.frameDurationsMs.length < 30) return;
+
+    const averageFrameMs = this.frameDurationsMs.reduce((sum, duration) => sum + duration, 0) / this.frameDurationsMs.length;
+    this.slowFrameStreak = averageFrameMs > 24 ? this.slowFrameStreak + 1 : 0;
+    this.fastFrameStreak = averageFrameMs < 12 ? this.fastFrameStreak + 1 : 0;
+    const nextId = getAdaptiveMotionThreeQualityProfile(
+      this.qualityProfile.id,
+      averageFrameMs,
+      this.slowFrameStreak || this.fastFrameStreak,
+    );
+    if (nextId === this.qualityProfile.id) return;
+
+    this.qualityProfile = { ...MOTION_THREE_QUALITY_PROFILES[nextId] };
+    this.slowFrameStreak = 0;
+    this.fastFrameStreak = 0;
+    this.frameDurationsMs = [];
+    this.disposeBundlesAndEnv();
+    this.rebuildEnvironment();
   }
 
   private createLighting(
@@ -1569,10 +1616,12 @@ export class MotionThreeRenderer {
       this.renderer.setSize(w, h, false);
     }
 
+    const renderStartedAt = performance.now();
     const bundle = this.getOrCreateBundle(evalLayer.layer);
     bundle.camera.aspect = w / h;
     bundle.update(evalLayer, cameraState);
     this.renderer.render(bundle.scene, bundle.camera);
+    this.adaptQualityToMeasuredPerformance(performance.now() - renderStartedAt);
     return this.canvas;
   }
 
