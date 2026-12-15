@@ -1252,3 +1252,11 @@ The project owner has changed the development cadence: **CI is not an implementa
 - `38bd5cfa` — strengthened the Gemini creative-director system instruction to rotate supported shot types (wide, medium, close-up, insert, overhead, split), vary composition/subject scale/depth, and treat camera movement as distinct from shot composition. Added explicit respectful human-representation and overlay/mobile-legibility direction. These are generation constraints; they do not retroactively alter existing projects or authored stories.
 - `956a9e5e` — expanded deterministic map-label candidate positions vertically so clustered pins have more opportunity to avoid overlap while remaining inside the map viewport.
 - Tests were added for overlay hierarchy and map-label placement. They have not yet been executed in this checkpoint; no CI result is claimed.
+
+
+#### Fallback storyboard shot progression
+
+- `d5e38276` — expanded the deterministic fallback beat shot matrix from five positions to six by adding an overhead framing beat. The generated sequence now covers wide, medium, insert, close-up and overhead before returning to medium, reducing the previous early medium-shot repetition.
+- `a5f49b5a` — added a regression test for the fallback sequence and its first-five shot-type diversity.
+- This applies only when a scene has fewer than two authored beats and the compiler must synthesize a fallback sequence. Existing authored beat shot choices remain untouched. No narration, captions, story timing or existing project content was edited.
+- The new test has not yet been executed in this checkpoint; no CI result is claimed.
