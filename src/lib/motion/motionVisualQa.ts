@@ -1,6 +1,7 @@
 import { evaluateSceneAtTime } from './motionTimeline';
 import { getMotionAssetById, MOTION_LEGACY_ASSET_DEFAULTS } from './assetRegistry';
 import { MOTION_STYLE_LIBRARY } from './motionStyles';
+import { resolveMotionCharacterProfile } from './motionCharacterProfiles';
 import type { MotionLayer, MotionProject, MotionScene } from './motionTypes';
 
 export interface MotionVisualQaIssue {
@@ -684,6 +685,22 @@ export function analyzeMotionProjectVisualQa(
     for (const layer of scene.layers) {
       const character = layer.kind === 'character' ? layer.characterConfig : undefined;
       if (!character?.characterId) continue;
+      const canonicalProfile = resolveMotionCharacterProfile(character.characterId);
+      if (canonicalProfile) {
+        const canonical = canonicalProfile.config;
+        const canonicalMatches = character.name === canonical.name && character.style === canonical.style &&
+          character.primaryColor.toLowerCase() === canonical.primaryColor.toLowerCase() &&
+          character.secondaryColor.toLowerCase() === canonical.secondaryColor.toLowerCase() &&
+          (character.hairStyle ?? '') === (canonical.hairStyle ?? '') &&
+          (character.bodyType ?? '') === (canonical.bodyType ?? '') &&
+          (character.wardrobe ?? '') === (canonical.wardrobe ?? '') &&
+          (character.identitySeed ?? 0) === (canonical.identitySeed ?? 0);
+        if (!canonicalMatches) {
+          const existing = characterIdentity.get(character.characterId);
+          characterIdentity.set(character.characterId, { signature: '__drift__', layerIds: [...(existing?.layerIds ?? []), layer.id], name: character.name ?? character.characterId });
+          continue;
+        }
+      }
       const signature = JSON.stringify({
         name: character.name ?? '',
         style: character.style,
