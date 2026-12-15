@@ -1126,3 +1126,14 @@ The audit identified these evidence-based priorities:
 - Phase 12 must verify complete export integrity, including expected audio tracks.
 
 Do not modify the story, script or narration to make this benchmark easier to pass. The supplied export lacks audio, so sound design and narration quality remain unreviewed until the source project or an audio-bearing export is available.
+
+
+### Video audit follow-up and current repository checkpoint (2026-12-15)
+
+- **Current main documentation checkpoint:** `146528d597a9afbe399802da3ad2a39c43639262` (the Biafran video audit's audio-path clarification; the roadmap integration commit is `024157bab2af1a53487831ff48dfab8e7f9ac187`).
+- **Phase 1:** remains complete per the verified registry/resolver/schema/compatibility evidence above. Do not reopen or duplicate Phase 1 work solely because the video audit adds new requirements; carry those requirements into the relevant phases.
+- **New real-video audit:** `docs/MOTION_STUDIO_BIAFRA_VIDEO_AUDIT.md`, based on a full 120-second, 1280×720, 24 fps WebM review. It identifies repetitive scrapbook/dashboard grammar, generic human silhouettes, unexplained changing gauge values, overlay competition, map readability, weak ending resolution, and no audio stream in the supplied file.
+- **Audio investigation refinement:** repository inspection found that both server renderers use `server/motionAudioGraph.ts`; its FFmpeg graph intentionally creates a silent stereo clock when a project has no audio sources. Therefore, the file's lack of an audio stream does not yet identify a server-render bug. Determine which export route generated the file and whether its source project contained audio before changing behavior.
+- **Latest workflow observed:** run `49435670642` (run #1912) for the roadmap/audit documentation update was in progress at the time of inspection. The typecheck/build job was still installing locked dependencies; no pass/fail result is claimed.
+- **Next implementation priority:** Phase 2 renderer capability and preview/server/export parity, including actual audio stream expectations, text/caption safe areas, overlay occlusion, map readability and the semantic integrity of chart/gauge data. Keep TypeScript, backend, unit, build and lint checks blocking; E2E remains non-blocking and separately reported.
+- **No source project was supplied:** do not infer the exact compiler/AI/renderer root cause of visual symptoms from the final video alone. Locate the saved project/scene plan/audio configuration before changing generated content. Preserve the existing script and narration.
