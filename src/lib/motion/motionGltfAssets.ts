@@ -355,6 +355,10 @@ export class MotionGltfAssetCache {
       cached.refCount = Math.max(0, cached.refCount - 1);
       throw error;
     }
+    if (this.disposed || this.entries.get(key) !== cached) {
+      cached.refCount = Math.max(0, cached.refCount - 1);
+      throw new Error('3D asset cache was disposed before the model lease could be issued.');
+    }
 
     let released = false;
     return {
