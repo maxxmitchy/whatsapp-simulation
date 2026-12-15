@@ -1175,14 +1175,17 @@ export function drawIllustrationPreset(
         ctx.lineWidth = 1.5;
         ctx.stroke();
       } else if (farmer) {
-        // Layer the brim and crown after the face so the hat visibly rests on it.
+        // Seat the brim across the forehead and overlap the crown with it;
+        // the shared silhouette avoids the detached/floating-hat appearance.
         ctx.fillStyle = '#a16207';
         ctx.beginPath();
-        ctx.ellipse(cx, headY - headRadius * 0.82, headRadius * 1.95, headRadius * 0.3, 0, Math.PI, Math.PI * 2);
-        ctx.quadraticCurveTo(cx, headY - headRadius * 1.15, cx - headRadius * 1.95, headY - headRadius * 0.82);
+        ctx.ellipse(cx, headY - headRadius * 0.58, headRadius * 1.95, headRadius * 0.3, 0, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = '#854d0e';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
         ctx.beginPath();
-        ctx.roundRect(cx - headRadius * 0.78, headY - headRadius * 1.65, headRadius * 1.56, headRadius * 0.86, 5);
+        ctx.roundRect(cx - headRadius * 0.78, headY - headRadius * 1.42, headRadius * 1.56, headRadius * 0.9, 5);
         ctx.fill();
         ctx.strokeStyle = '#854d0e';
         ctx.lineWidth = 1.5;
