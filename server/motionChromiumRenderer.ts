@@ -453,7 +453,9 @@ export async function renderMotionProjectWithChromium(options: ChromiumMotionRen
       ...audioInputArgs,
       ...filterAndMapArgs,
       '-t', totalDurationSec.toFixed(3),
-      '-vf', `scale=${width}:${height}:flags=lanczos`,
+      // Chromium screenshot frames decode as full-range RGB. Normalize explicitly to limited-range
+      // yuv420p before H.264 encoding so FFmpeg versions do not emit legacy yuvj420p output.
+      '-vf', `scale=${width}:${height}:flags=lanczos:in_range=pc:out_range=tv,format=yuv420p`,
       '-c:v', 'libx264',
       '-preset', 'medium',
       '-profile:v', 'high',
