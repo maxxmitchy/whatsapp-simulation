@@ -96,6 +96,14 @@ test('balanced 2D showcase template contains representative production-renderabl
     'science-dna', 'technology-server', 'vehicle-car',
   ]);
   assert.ok(project.scenes.every(scene => scene.durationMs === 5200));
+  for (const scene of project.scenes) {
+    const illustrations = scene.layers.filter(layer => layer.kind === 'illustration');
+    const labels = scene.layers.filter(layer => layer.kind === 'text' && layer.name.endsWith(' Label'));
+    assert.equal(illustrations.length, 3, `Expected three illustration assets in ${scene.id}.`);
+    assert.equal(labels.length, 3, `Expected a visible caption for every asset in ${scene.id}.`);
+    assert.ok(illustrations.every(layer => layer.y === 380 && layer.height === 225));
+    assert.ok(labels.every(layer => layer.y === 565 && layer.textConfig?.content));
+  }
 });
 
 test('motion 3D registry covers the complete typed primitive inventory', () => {
