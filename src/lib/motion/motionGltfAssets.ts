@@ -240,3 +240,128 @@ export async function loadMotionGltfAsset(
     estimatedMemoryBytes,
   };
 }
+
+
+export interface MotionGltfAssetCacheLease {
+  asset: MotionGltfLoadResult;
+  release: () => void;
+}
+
+interface MotionGltfAssetCacheEntry {
+  key: string;
+  promise: Promise<MotionGltfLoadResult>;
+  result?: MotionGltfLoadResult;
+  refCount: number;
+  lastAccess: number;
+}
+
+export type MotionGltfAssetLoader = (
+  entry: MotionGltfManifestEntry,
+  options: { appOrigin: string },
+) => Promise<MotionGltfLoadResult>;
+
+export class MotionGltfAssetCache {
+  private readonly entries = new Map<string, MotionGltfAssetCacheEntry>();
+  private usedBytes = 0;
+  private accessSequence = 0;
+
+  constructor(
+    private readonly maxBytes = 256 * 1024 * 1024,
+    private readonly loader: MotionGltfAssetLoader = loadMotionGltfAsset,
+  ) {
+    if (!Number.isInteger(maxBytes) || maxBytes < MIN_MODEL_BUDGET_BYTES) {
+      throw new Error('3D asset cache capacity must be at least 1 MiB.');
+    }
+  }
+
+  private makeKey(entry: MotionGltfManifestEntry): string {
+    return `${entry.id}@${entry.version}`;
+  }
+
+  private evictFor(incomingBytes: number, protectedKey: string): boolean {
+    if (incomingBytes > this.maxBytes) return false;
+    const candidates = [...this.entries.values()]
+      .filter(item => item.key !== protectedKey && item.result && item.refCount === 0)
+      .sort((a, b) => a.lastAccess - b.lastAccess);
+    for (const candidate of candidates) {
+      if (this.usedBytes + incomingBytes <= this.maxBytes) break;
+      if (candidate.result) {
+        disposeMotionGltfScene(candidate.result.scene);
+        this.usedBytes -= candidate.result.estimatedMemoryBytes;
+      }
+      this.entries.delete(candidate.key);
+    }
+    return this.usedBytes + incomingBytes <= this.maxBytes;
+  }
+
+  async acquire(
+    entry: MotionGltfManifestEntry,
+    options: { appOrigin: string },
+  ): Promise<MotionGltfAssetCacheLease> {
+    const key = this.makeKey(entry);
+    let cached = this.entries.get(key);
+    if (!cached) {
+      const cacheEntry: MotionGltfAssetCacheEntry = {
+        key,
+        promise: Promise.resolve(null as unknown as MotionGltfLoadResult),
+        refCount: 0,
+        lastAccess: ++this.accessSequence,
+      };
+      cacheEntry.promise = this.loader(entry, options).then(result => {
+        if (!this.evictFor(result.estimatedMemoryBytes, key)) {
+          disposeMotionGltfScene(result.scene);
+          throw new Error('3D asset cache is full; release another model before loading this asset.');
+        }
+        cacheEntry.result = result;
+        this.usedBytes += result.estimatedMemoryBytes;
+        return result;
+      }).catch(error => {
+        this.entries.delete(key);
+        throw error;
+      });
+      cached = cacheEntry;
+      this.entries.set(key, cached);
+    }
+
+    cached.refCount += 1;
+    cached.lastAccess = ++this.accessSequence;
+    let asset: MotionGltfLoadResult;
+    try {
+      asset = await cached.promise;
+    } catch (error) {
+      cached.refCount = Math.max(0, cached.refCount - 1);
+      throw error;
+    }
+
+    let released = false;
+    return {
+      asset,
+      release: () => {
+        if (released) return;
+        released = true;
+        const current = this.entries.get(key);
+        if (current) {
+          current.refCount = Math.max(0, current.refCount - 1);
+          current.lastAccess = ++this.accessSequence;
+        }
+      },
+    };
+  }
+
+  getStats(): { entryCount: number; usedBytes: number; maxBytes: number; leasedEntries: number } {
+    return {
+      entryCount: this.entries.size,
+      usedBytes: this.usedBytes,
+      maxBytes: this.maxBytes,
+      leasedEntries: [...this.entries.values()].filter(item => item.refCount > 0).length,
+    };
+  }
+
+  dispose(): void {
+    for (const item of this.entries.values()) {
+      if (item.result) disposeMotionGltfScene(item.result.scene);
+    }
+    this.entries.clear();
+    this.usedBytes = 0;
+  }
+}
