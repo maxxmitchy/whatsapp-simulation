@@ -111,6 +111,13 @@ test('visual QA reports explicit legacy defaults for layers without persisted as
     },
     {
       ...base,
+      id: 'legacy-illustration-empty-config',
+      name: 'Legacy illustration with partial config',
+      kind: 'illustration',
+      illustrationConfig: {} as never,
+    },
+    {
+      ...base,
       id: 'legacy-icon',
       name: 'Legacy icon',
       kind: 'icon',
@@ -133,7 +140,7 @@ test('visual QA reports explicit legacy defaults for layers without persisted as
   ];
   const report = analyzeMotionProjectVisualQa(project);
   const defaults = report.issues.filter(issue => issue.code === 'LEGACY_ASSET_DEFAULT_APPLIED');
-  assert.equal(defaults.length, 4);
+  assert.equal(defaults.length, 5);
   assert.ok(defaults.every(issue => issue.severity === 'warning'));
   assert.ok(defaults.some(issue => issue.message.includes('wafer-chip')));
   assert.ok(defaults.some(issue => issue.message.includes('silicon-wafer')));
