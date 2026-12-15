@@ -4,6 +4,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { GEO_POLYGONS, getRegionPolygons, lonLatToSphereCoords, REGION_BOUNDS } from './motionGeoData';
 import { getMotionAssetById, MOTION_LEGACY_ASSET_DEFAULTS } from './assetRegistry';
@@ -538,6 +539,72 @@ export function resolveMotionThreeBloomSettings(layer: MotionLayer): MotionThree
     threshold: clamp(bloom.threshold, 0.82, 0, 1),
   };
 }
+
+export interface MotionThreePostProcessingSettings {
+  bloom: MotionThreeBloomSettings | null;
+  contrast: number;
+  saturation: number;
+  warmth: number;
+  vignette: number;
+  enabled: boolean;
+}
+
+export function resolveMotionThreePostProcessingSettings(layer: MotionLayer): MotionThreePostProcessingSettings {
+  const colorGrade = layer.kind === 'object-3d' ? layer.threeConfig?.postProcessing?.colorGrade : undefined;
+  const finiteClamp = (value: number | undefined, fallback: number, min: number, max: number) =>
+    Math.min(max, Math.max(min, Number.isFinite(value) ? value as number : fallback));
+  const bloom = resolveMotionThreeBloomSettings(layer);
+  const contrast = finiteClamp(colorGrade?.contrast, 1, 0.5, 1.5);
+  const saturation = finiteClamp(colorGrade?.saturation, 1, 0, 2);
+  const warmth = finiteClamp(colorGrade?.warmth, 0, -1, 1);
+  const vignette = finiteClamp(colorGrade?.vignette, 0, 0, 1);
+  return {
+    bloom,
+    contrast,
+    saturation,
+    warmth,
+    vignette,
+    enabled: Boolean(bloom) || contrast !== 1 || saturation !== 1 || warmth !== 0 || vignette > 0,
+  };
+}
+
+const MOTION_THREE_COLOR_GRADE_SHADER = {
+  uniforms: {
+    tDiffuse: { value: null },
+    contrast: { value: 1 },
+    saturation: { value: 1 },
+    warmth: { value: 0 },
+    vignette: { value: 0 },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform float contrast;
+    uniform float saturation;
+    uniform float warmth;
+    uniform float vignette;
+    varying vec2 vUv;
+    void main() {
+      vec4 source = texture2D(tDiffuse, vUv);
+      vec3 colour = source.rgb;
+      float luminance = dot(colour, vec3(0.2126, 0.7152, 0.0722));
+      colour = mix(vec3(luminance), colour, saturation);
+      colour = (colour - 0.5) * contrast + 0.5;
+      colour.r += warmth * 0.055;
+      colour.b -= warmth * 0.055;
+      float radial = distance(vUv, vec2(0.5));
+      float vignetteMask = 1.0 - smoothstep(0.22, 0.76, radial);
+      colour *= 1.0 - vignette * (1.0 - vignetteMask);
+      gl_FragColor = vec4(clamp(colour, 0.0, 1.0), source.a);
+    }
+  `,
+};
 
 export function createMotionStandardMaterial(
   options: THREE.MeshStandardMaterialParameters = {},
