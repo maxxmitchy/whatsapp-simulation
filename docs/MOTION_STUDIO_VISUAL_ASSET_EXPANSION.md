@@ -1519,6 +1519,7 @@ Completed on `main`:
   - Live preview, WebM export and headless Chromium rendering all preload model assets before frame rendering. Export falls back to the manifest-declared procedural primitive and reports a warning if a model cannot load.
   - The 3D inspector displays model provenance and exposes animation-clip selection using clips discovered from the loaded GLTF, even when the manifest did not predeclare animation names. The procedural fallback remains active until the model is ready or if loading fails.
   - Added an in-app GLB/GLTF manifest inspector with source URL, license/provenance, attribution requirement, units, unit scale, XYZ pivot, memory budget and procedural fallback controls. It validates source security before attaching the model and provides a retry action when loading fails.
+- Split manifest validation and URL policy into a lightweight module so opening the 3D inspector does not eagerly import the Three.js/GLTF runtime; the renderer remains dynamically loaded only when a project contains 3D layers.
   - Source, unit or memory-budget changes increment the manifest patch version so the renderer cannot silently reuse stale cached model data.
   - Remaining: add curated licensed starter models and validate actual model preview/export parity, animation clips, external dependencies and failure handling.
 - [ ] Foundation F — reusable deterministic animation behaviours (core evaluator and inspector authoring implemented; AI storyboard authoring and playback validation remain).
