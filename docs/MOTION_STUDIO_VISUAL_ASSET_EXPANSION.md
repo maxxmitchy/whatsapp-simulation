@@ -1521,7 +1521,7 @@ Completed on `main`:
   - Added an in-app GLB/GLTF manifest inspector with source URL, license/provenance, attribution requirement, units, unit scale, XYZ pivot, memory budget and procedural fallback controls. It validates source security before attaching the model and provides a retry action when loading fails.
 - Split manifest validation and URL policy into a lightweight module so opening the 3D inspector does not eagerly import the Three.js/GLTF runtime; the renderer remains dynamically loaded only when a project contains 3D layers.
   - Source, unit or memory-budget changes increment the manifest patch version so the renderer cannot silently reuse stale cached model data.
-  - Remaining: add curated licensed starter models and validate actual model preview/export parity, animation clips, external dependencies and failure handling.
+  - Remaining: add curated licensed starter models, decide whether to include Draco/meshopt/KTX2 decoder support after bundle-size and runtime testing, and validate actual model preview/export parity, animation clips, external dependencies and failure handling.
 - [ ] Foundation F — reusable deterministic animation behaviours (core evaluator and inspector authoring implemented; AI storyboard authoring and playback validation remain).
   - Added a pure timeline-time evaluator for orbit, float, rotate, pulse and path-follow behaviours.
   - Added deterministic seeded phase variation; no wall-clock reads or random calls are used by the evaluator.
