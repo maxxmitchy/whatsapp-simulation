@@ -9,9 +9,9 @@ import {
   getMotionAssetById,
 } from './assetRegistry';
 import { ILLUSTRATION_CATALOG, drawIllustrationPreset } from './motionCutoutLibrary';
-import type { MotionLayer, MotionThreePrimitive } from './motionTypes';
+import { MotionProjectSchema, type MotionLayer, type MotionThreePrimitive } from './motionTypes';
 import { MotionIllustrationPresetEnum, MotionThreePrimitiveEnum } from './motionAiTypes';
-import { createBalanced2DAssetShowcaseTemplate, createBlankMotionProject, createGeographicExplainerTemplate, createPaperCutoutDocumentaryTemplate } from './motionTemplates';
+import { createBalanced2DAssetShowcaseTemplate, createBalanced2DAssetShowcaseVariant, createBlankMotionProject, createGeographicExplainerTemplate, createPaperCutoutDocumentaryTemplate } from './motionTemplates';
 import { parseMotionProjects } from './motionProjectStorage';
 import { resolveMotionAsset } from './assetResolver';
 import { getRegionPolygons, REGION_BOUNDS } from './motionGeoData';
@@ -225,6 +225,51 @@ test('balanced 2D showcase template contains representative production-renderabl
     ));
     const heading = scene.layers.find(layer => layer.kind === 'text' && layer.name === 'Scene Heading');
     assert.ok(heading?.textConfig?.fontSize === 40, `Expected a mobile-legible heading in ${scene.id}.`);
+  }
+});
+
+test('balanced 2D showcase ships valid native aspect variants with every layer inside safe canvas bounds', () => {
+  const project = createBalanced2DAssetShowcaseTemplate('phase-3-responsive-showcase');
+  const parsed = MotionProjectSchema.safeParse(project);
+  assert.equal(parsed.success, true, parsed.success ? undefined : parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; '));
+
+  for (const [ratio, width, height] of [
+    ['9:16', 720, 1280],
+    ['1:1', 1080, 1080],
+    ['4:5', 864, 1080],
+    ['21:9', 1920, 822],
+  ] as const) {
+    const variant = project.aspectVariants?.[ratio];
+    assert.ok(variant, `Expected a native ${ratio} variant.`);
+    assert.equal(variant.width, width);
+    assert.equal(variant.height, height);
+    assert.equal(variant.scenes.length, 4);
+    for (const scene of variant.scenes) {
+      for (const layer of scene.layers.filter(item => item.visible)) {
+        assert.ok(layer.x - layer.width / 2 >= 32, `${ratio} ${layer.id} exceeds the left safe area.`);
+        assert.ok(layer.x + layer.width / 2 <= width - 32, `${ratio} ${layer.id} exceeds the right safe area.`);
+        assert.ok(layer.y - layer.height / 2 >= 32, `${ratio} ${layer.id} exceeds the top safe area.`);
+        assert.ok(layer.y + layer.height / 2 <= height - 32, `${ratio} ${layer.id} exceeds the bottom safe area.`);
+      }
+      assert.equal(scene.layers.filter(layer => layer.kind === 'illustration').length, 3);
+      assert.equal(scene.layers.filter(layer => layer.kind === 'text' && layer.name.endsWith(' Label')).length, 3);
+    }
+  }
+});
+
+test('balanced 2D showcase layout compiler retains layer identities and adapts portrait and square geometry', () => {
+  const project = createBalanced2DAssetShowcaseTemplate('phase-3-layout-identity');
+  const vertical = createBalanced2DAssetShowcaseVariant(project.scenes, 720, 1280, '9:16');
+  const square = createBalanced2DAssetShowcaseVariant(project.scenes, 1080, 1080, '1:1');
+  assert.deepEqual(vertical.map(scene => scene.id), project.scenes.map(scene => scene.id));
+  assert.deepEqual(square.map(scene => scene.id), project.scenes.map(scene => scene.id));
+  for (const [index, scene] of project.scenes.entries()) {
+    assert.deepEqual(vertical[index].layers.map(layer => layer.id), scene.layers.map(layer => layer.id));
+    assert.deepEqual(square[index].layers.map(layer => layer.id), scene.layers.map(layer => layer.id));
+    const verticalX = vertical[index].layers.filter(layer => layer.kind === 'illustration').map(layer => layer.x);
+    assert.deepEqual(verticalX, [360, 360, 360]);
+    const squareX = square[index].layers.filter(layer => layer.kind === 'illustration').map(layer => layer.x);
+    assert.deepEqual(squareX, [320, 760, 540]);
   }
 });
 
