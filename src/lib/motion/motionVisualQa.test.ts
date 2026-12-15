@@ -34,6 +34,42 @@ function makePair(anchorA: number, anchorB: number, xA = 300, xB = 300) {
   return project;
 }
 
+test('visual QA reports unresolved and domain-mismatched registry asset references', () => {
+  const project = createBlankMotionProject('asset-resolution-fixture');
+  const base = project.scenes[0].layers[0];
+  project.scenes[0].layers = [
+    {
+      ...base,
+      id: 'unknown-illustration',
+      name: 'Unknown illustration',
+      kind: 'illustration',
+      illustrationConfig: { preset: 'missing-illustration' as never },
+    },
+    {
+      ...base,
+      id: 'wrong-domain-illustration',
+      name: '3D asset used as illustration',
+      kind: 'illustration',
+      illustrationConfig: { preset: 'globe' as never },
+    },
+    {
+      ...base,
+      id: 'unknown-object',
+      name: 'Unknown 3D object',
+      kind: 'object-3d',
+      threeConfig: { primitive: 'missing-primitive' as never },
+    },
+  ];
+  const report = analyzeMotionProjectVisualQa(project);
+  const failures = report.issues.filter(issue => issue.code === 'ASSET_RESOLUTION_FAILURE');
+  assert.equal(failures.length, 3);
+  assert.deepEqual(
+    failures.map(issue => issue.layerIds?.[0]).sort(),
+    ['unknown-illustration', 'unknown-object', 'wrong-domain-illustration'].sort(),
+  );
+  assert.ok(failures.every(issue => issue.severity === 'error'));
+});
+
 test('group staging QA flags distinct characters stacked in identical blocking but permits separated or varied actors', () => {
   const project = createBlankMotionProject('group-staging-fixture');
   const base = project.scenes[0].layers[0];
