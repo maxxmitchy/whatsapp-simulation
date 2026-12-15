@@ -373,7 +373,7 @@ export function computeThreeBundleKey(layer: MotionLayer): string {
     layer.kind === 'map-3d'
       ? JSON.stringify({
           style: layer.mapConfig?.style ?? 'terrain-3d',
-          region: layer.mapConfig?.region ?? 'pacific-corridor',
+          region: layer.mapConfig?.region ?? 'taiwan-strait',
           centerLon: layer.mapConfig?.centerLon ?? null,
           centerLat: layer.mapConfig?.centerLat ?? null,
           highlights: layer.mapConfig?.highlightCountries ?? [],
