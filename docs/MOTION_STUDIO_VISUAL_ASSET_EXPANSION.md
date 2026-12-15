@@ -1484,6 +1484,16 @@ Completed on `main`:
 - Cloud-save validation now includes the first eight Zod issue paths and messages in the returned error instead of hiding the cause behind a generic message. The precise original failing field still needs to be captured from a real save attempt; do not mark the cloud-sync defect fully resolved until that is observed and verified.
 - Updated the renderer's offscreen WebGL canvas to use a fixed pixel ratio of 1. This canvas feeds project-resolution frames into the 2D compositor; device pixel ratio is a presentation concern and must not multiply export-frame dimensions. This also removes the mismatch that could cause `setSize()` to run on every frame at DPR greater than 1.
 
+**Three.js workstream progress**
+- [x] Foundation A — deterministic resolution and output dimensions: fixed the offscreen pixel ratio at 1, normalized and bounded render-target dimensions, and added focused unit tests.
+- [ ] Foundation B — device/capability-aware quality profiles and measured-performance adaptation.
+- [ ] Foundation C — reusable lighting and material presets.
+- [ ] Foundation D — selective, deterministic post-processing.
+- [ ] Foundation E — curated GLB/GLTF asset pipeline.
+- [ ] Foundation F — reusable deterministic animation behaviours.
+- [ ] Foundation G — memory-aware GPU resource management.
+- [ ] Foundation H — diagnostics, profiling and visual regression QA.
+- The focused Foundation A tests have been authored but not executed yet. No CI workflow has been triggered; run the consolidated Phase 3 workflow once the implementation and visual review are ready.
 **Still required before acceptance**
 - Run the responsive showcase tests and consolidated CI at the agreed Phase 3 checkpoint.
 - Inspect actual rendered preview and exported frames at 16:9 HD, 16:9 Full HD, 9:16 HD, 1:1 and 4:5. Source-level bounds tests are not a substitute for pixel review.
