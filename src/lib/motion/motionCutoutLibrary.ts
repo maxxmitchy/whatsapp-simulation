@@ -100,6 +100,13 @@ export const ILLUSTRATION_CATALOG: Array<{
   { id: 'editorial-megaphone', name: 'Editorial Megaphone', category: 'editorial', defaultColor: '#dc2626', defaultSecondary: '#fecaca' },
   { id: 'business-storefront', name: 'Retail Storefront', category: 'business-finance', defaultColor: '#0f766e', defaultSecondary: '#99f6e4' },
   { id: 'business-shopping-bag', name: 'Shopping Bag', category: 'business-finance', defaultColor: '#7c3aed', defaultSecondary: '#ddd6fe' },
+  { id: 'person-nurse', name: 'Nurse Character', category: 'people', defaultColor: '#0e7490', defaultSecondary: '#d7a58a' },
+  { id: 'person-child', name: 'Child Character', category: 'people', defaultColor: '#ea580c', defaultSecondary: '#d9aa87' },
+  { id: 'animal-dog', name: 'Dog', category: 'nature', defaultColor: '#a16207', defaultSecondary: '#e7c9a5' },
+  { id: 'animal-lion', name: 'Lion', category: 'nature', defaultColor: '#d97706', defaultSecondary: '#fcd34d' },
+  { id: 'animal-butterfly', name: 'Butterfly', category: 'nature', defaultColor: '#7c3aed', defaultSecondary: '#f0abfc' },
+  { id: 'science-dna', name: 'DNA Helix', category: 'science', defaultColor: '#0d9488', defaultSecondary: '#67e8f9' },
+  { id: 'technology-server', name: 'Server Rack', category: 'technology', defaultColor: '#334155', defaultSecondary: '#38bdf8' },
 ];
 
 export function drawIllustrationPreset(
@@ -1004,8 +1011,6 @@ export function drawIllustrationPreset(
       break;
     }
 
-  }
-
     case 'person-doctor':
     case 'person-farmer':
     case 'person-journalist': {
@@ -1094,6 +1099,43 @@ export function drawIllustrationPreset(
       ctx.fillStyle=accent;ctx.beginPath();ctx.roundRect(width*.18,height*.35,width*.64,height*.52,10);ctx.fill();ctx.strokeStyle='#334155';ctx.lineWidth=3;ctx.stroke();ctx.strokeStyle=secondary;ctx.lineWidth=8;ctx.beginPath();ctx.arc(cx,height*.39,width*.17,Math.PI,0);ctx.stroke();break;
     }
 
+
+  
+    case 'person-nurse':
+    case 'person-child': {
+      const child=preset==='person-child', skin=secondary, headR=Math.min(width,height)*(child?.14:.115), headY=height*.25;
+      const body=()=>{ctx.beginPath();ctx.moveTo(width*.3,height*.88);ctx.lineTo(width*.34,height*.55);ctx.quadraticCurveTo(cx,height*.47,width*.66,height*.55);ctx.lineTo(width*.7,height*.88);ctx.closePath();};
+      ctx.strokeStyle=skin;ctx.lineWidth=Math.max(12,width*.075);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(width*.34,height*.59);ctx.lineTo(width*.18,height*.75);ctx.moveTo(width*.66,height*.59);ctx.lineTo(width*.82,height*.75);ctx.stroke();
+      applyStickerOutline(body,5);body();ctx.fillStyle=child?accent:'#f8fafc';ctx.fill();ctx.strokeStyle='#334155';ctx.lineWidth=2;ctx.stroke();
+      if(!child){ctx.fillStyle='#dc2626';ctx.fillRect(cx-width*.045,height*.62,width*.09,height*.18);ctx.fillRect(cx-width*.09,height*.665,width*.18,height*.07);}
+      ctx.fillStyle=skin;ctx.fillRect(cx-width*.05,height*.36,width*.1,height*.1);ctx.beginPath();ctx.arc(cx,headY,headR,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#7c4a35';ctx.stroke();
+      ctx.fillStyle='#3f2d27';ctx.beginPath();ctx.arc(cx,headY-headR*.12,headR,Math.PI,Math.PI*2);ctx.fill();ctx.fillStyle='#1f2937';ctx.beginPath();ctx.arc(cx-headR*.32,headY,2.5,0,Math.PI*2);ctx.arc(cx+headR*.32,headY,2.5,0,Math.PI*2);ctx.fill();break;
+    }
+    case 'animal-dog': {
+      ctx.fillStyle=accent;ctx.beginPath();ctx.ellipse(cx,height*.55,width*.28,height*.2,0,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(width*.68,height*.39,width*.16,0,Math.PI*2);ctx.fill();
+      ctx.beginPath();ctx.ellipse(width*.57,height*.34,width*.08,height*.18,-.45,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.ellipse(width*.77,height*.34,width*.08,height*.18,.45,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle=accent;ctx.lineWidth=10;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(width*.36,height*.66);ctx.lineTo(width*.34,height*.84);ctx.moveTo(width*.61,height*.66);ctx.lineTo(width*.63,height*.84);ctx.moveTo(width*.28,height*.5);ctx.quadraticCurveTo(width*.12,height*.35,width*.16,height*.26);ctx.stroke();ctx.fillStyle='#0f172a';ctx.beginPath();ctx.arc(width*.73,height*.37,3,0,Math.PI*2);ctx.fill();break;
+    }
+    case 'animal-lion': {
+      ctx.fillStyle=accent;ctx.beginPath();ctx.arc(cx,height*.46,width*.34,0,Math.PI*2);ctx.fill();ctx.fillStyle=secondary;ctx.beginPath();ctx.arc(cx,height*.47,width*.22,0,Math.PI*2);ctx.fill();ctx.fillStyle=accent;ctx.beginPath();ctx.arc(cx,height*.51,width*.14,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#0f172a';ctx.beginPath();ctx.arc(cx-width*.07,height*.44,3,0,Math.PI*2);ctx.arc(cx+width*.07,height*.44,3,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#78350f';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(cx,height*.52);ctx.lineTo(cx,height*.59);ctx.stroke();break;
+    }
+    case 'animal-butterfly': {
+      ctx.fillStyle=accent;ctx.beginPath();ctx.ellipse(width*.32,height*.4,width*.22,height*.29,-.5,0,Math.PI*2);ctx.ellipse(width*.68,height*.4,width*.22,height*.29,.5,0,Math.PI*2);ctx.ellipse(width*.34,height*.7,width*.15,height*.17,.5,0,Math.PI*2);ctx.ellipse(width*.66,height*.7,width*.15,height*.17,-.5,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle='#312e81';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(cx,height*.28);ctx.lineTo(cx,height*.76);ctx.moveTo(cx,height*.3);ctx.quadraticCurveTo(width*.38,height*.12,width*.34,height*.2);ctx.moveTo(cx,height*.3);ctx.quadraticCurveTo(width*.62,height*.12,width*.66,height*.2);ctx.stroke();ctx.fillStyle=secondary;
+      for(const [x,y] of [[.28,.4],[.72,.4],[.36,.7],[.64,.7]] as const){ctx.beginPath();ctx.arc(width*x,height*y,width*.045,0,Math.PI*2);ctx.fill();}break;
+    }
+    case 'science-dna': {
+      ctx.strokeStyle=accent;ctx.lineWidth=Math.max(5,width*.035);ctx.beginPath();for(let i=0;i<=30;i++){const t=i/30,y=height*(.12+t*.76),x=cx+Math.sin(t*Math.PI*4)*width*.2;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.stroke();
+      ctx.strokeStyle=secondary;ctx.beginPath();for(let i=0;i<=30;i++){const t=i/30,y=height*(.12+t*.76),x=cx-Math.sin(t*Math.PI*4)*width*.2;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.stroke();
+      for(let i=0;i<9;i++){const t=i/8,y=height*(.14+t*.72),x1=cx+Math.sin(t*Math.PI*4)*width*.2,x2=cx-Math.sin(t*Math.PI*4)*width*.2;ctx.strokeStyle=i%2?secondary:accent;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x1,y);ctx.lineTo(x2,y);ctx.stroke();}break;
+    }
+    case 'technology-server': {
+      ctx.fillStyle=accent;ctx.beginPath();ctx.roundRect(width*.25,height*.08,width*.5,height*.84,10);ctx.fill();ctx.strokeStyle='#0f172a';ctx.lineWidth=3;ctx.stroke();
+      for(let i=0;i<4;i++){const y=height*(.16+i*.19);ctx.fillStyle='#0f172a';ctx.fillRect(width*.32,y,width*.36,height*.13);ctx.fillStyle=secondary;ctx.beginPath();ctx.arc(width*.38,y+height*.065,4,0,Math.PI*2);ctx.fill();ctx.fillStyle='#64748b';ctx.fillRect(width*.46,y+height*.045,width*.17,height*.04);}break;
+    }
+
+  }
 
   ctx.restore();
 }
