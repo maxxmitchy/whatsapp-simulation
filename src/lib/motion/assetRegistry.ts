@@ -34,7 +34,9 @@ export interface MotionAssetRendererCapabilities {
   browserThree: MotionAssetRendererSupport;
   /** Explicit outcome when WebGL is unavailable; never imply native 3D fidelity. */
   browserWebglFallback: MotionAssetRendererSupport;
-  /** Chromium server renderer uses the same browser rendering pipeline for export. */
+  /** Browser WebM export reuses Canvas 2D and the Three.js renderer. */
+  browserWebmExport: MotionAssetRendererSupport;
+  /** Chromium server renderer uses the same browser rendering pipeline for MP4 export. */
   chromiumExport: MotionAssetRendererSupport;
   /** Lightweight SVG-only server fallback, which must not fake unsupported assets. */
   svgFallback: MotionAssetRendererSupport;
@@ -201,6 +203,7 @@ export const MOTION_2D_ASSET_REGISTRY: readonly MotionAssetDescriptor[] = ILLUST
     browserCanvas: 'native',
     browserThree: 'unsupported',
     browserWebglFallback: 'not-applicable',
+    browserWebmExport: 'native',
     chromiumExport: 'native',
     svgFallback: 'unsupported',
   },
