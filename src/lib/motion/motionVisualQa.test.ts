@@ -167,7 +167,7 @@ test('visual QA flags human-centred scenes without explicit people representatio
       characterId: 'civilian-01',
       name: 'Civilian',
       style: 'minimal-editorial',
-      pose: 'sit',
+      pose: 'idle',
       expression: 'concerned',
       primaryColor: '#64748b',
       secondaryColor: '#1e293b',
