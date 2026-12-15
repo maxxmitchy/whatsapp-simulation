@@ -852,19 +852,15 @@ const MotionThreeAnimationBehaviorSchema = z.discriminatedUnion('type', [
 ]);
 
 const MotionThreeConfigSchema = z.object({
-  primitive: z.enum([
-    'terrain-map', 'globe', 'silicon-wafer', 'prism', 'orbital-node', 'product-phone',
-    'product-box', 'data-towers', 'cube-cluster', 'camera-lens', 'medical-molecule',
-    'orbital-satellite', 'architectural-monument', 'industrial-turbine',
-  ]),
+  primitive: z.string().min(1).max(80).optional(),
   wireframe: z.boolean().optional(),
-  metalness: z.number().min(0).max(1).optional(),
-  roughness: z.number().min(0).max(1).optional(),
+  metalness: z.number().optional(),
+  roughness: z.number().optional(),
   emissiveColor: z.string().max(64).optional(),
-  emissiveIntensity: z.number().min(0).max(8).optional(),
+  emissiveIntensity: z.number().optional(),
   depth: z.number().min(0).max(100).optional(),
   spinSpeed: z.number().min(-20).max(20).optional(),
-  lightingPreset: z.enum(['studio', 'editorial-warm', 'night-radar', 'dramatic-noir', 'cool-tech', 'architectural-daylight', 'scientific-clinical']).optional(),
+  lightingPreset: z.string().max(64).optional(),
   postProcessing: z.object({
     bloom: z.object({
       enabled: z.boolean(),
