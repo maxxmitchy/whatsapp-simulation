@@ -372,6 +372,12 @@ function createWaferDieTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+export function resolveMotionThreePrimitiveId(primitive: string | undefined): string {
+  const requested = primitive ?? MOTION_LEGACY_ASSET_DEFAULTS.object3d;
+  const asset = getMotionAssetById(requested);
+  return asset?.domain === '3d' ? requested : MOTION_LEGACY_ASSET_DEFAULTS.object3d;
+}
+
 export function computeThreeBundleKey(layer: MotionLayer): string {
   const mode =
     layer.kind === 'map-3d'
@@ -1612,9 +1618,10 @@ export class MotionThreeRenderer {
         threeConfig: { ...fallbackConfig, primitive: cfg.gltfAsset.fallbackPrimitive },
       });
     }
+    cfg.primitive = resolveMotionThreePrimitiveId(cfg.primitive);
     const asset = getMotionAssetById(cfg.primitive);
     if (!asset || asset.domain !== '3d') {
-      throw new Error(`MOTION_ASSET_UNRESOLVED: Unknown 3D primitive "${String(cfg.primitive)}".`);
+      throw new Error('MOTION_ASSET_UNRESOLVED: No valid procedural 3D fallback is registered.');
     }
     this.createLighting(scene, cfg.lightingPreset ?? 'studio');
     const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
