@@ -21,7 +21,8 @@ export interface MotionVisualQaIssue {
     | 'REPETITIVE_VISUAL_GRAMMAR'
     | 'HUMAN_STORY_WITHOUT_PEOPLE'
     | 'MAP_LEGIBILITY_RISK'
-    | 'OVERLAY_PRIORITY_CONFLICT';
+    | 'OVERLAY_PRIORITY_CONFLICT'
+    | 'CHARACTER_IDENTITY_DRIFT';
   sceneId?: string;
   sceneIndex?: number;
   intervalMs?: [number, number];
@@ -575,6 +576,47 @@ export function analyzeMotionProjectVisualQa(
   let totalBeats = 0;
   let prevLayoutSignature = '';
   let prevVisualGrammarSignature = '';
+
+  // A recurring character ID represents one visual identity across the project.
+  // Pose, expression, facing and scene staging may evolve; core design attributes should not.
+  const characterIdentity = new Map<string, { signature: string; layerIds: string[]; name: string }>();
+  for (const scene of project.scenes) {
+    for (const layer of scene.layers) {
+      const character = layer.kind === 'character' ? layer.characterConfig : undefined;
+      if (!character?.characterId) continue;
+      const signature = JSON.stringify({
+        name: character.name ?? '',
+        style: character.style,
+        primaryColor: character.primaryColor.toLowerCase(),
+        secondaryColor: character.secondaryColor.toLowerCase(),
+        skinColor: character.skinColor?.toLowerCase() ?? '',
+        hairColor: character.hairColor?.toLowerCase() ?? '',
+      });
+      const existing = characterIdentity.get(character.characterId);
+      if (!existing) {
+        characterIdentity.set(character.characterId, {
+          signature,
+          layerIds: [layer.id],
+          name: character.name || character.characterId,
+        });
+      } else {
+        existing.layerIds.push(layer.id);
+        if (existing.signature !== signature) {
+          existing.signature = '__drift__';
+        }
+      }
+    }
+  }
+  for (const [characterId, identity] of characterIdentity) {
+    if (identity.signature === '__drift__') {
+      issues.push({
+        severity: 'warning',
+        code: 'CHARACTER_IDENTITY_DRIFT',
+        layerIds: identity.layerIds,
+        message: `Recurring character "${identity.name}" (${characterId}) changes core visual identity across layers. Keep style and defining colours consistent; vary pose, expression and staging instead.`,
+      });
+    }
+  }
 
   project.scenes.forEach((scene, sceneIndex) => {
     const dur = Math.max(500, scene.durationMs);
