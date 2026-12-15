@@ -4,7 +4,7 @@ import {
   resolveMotionGltfSourceUrl,
   validateMotionGltfManifestEntry,
   type MotionGltfManifestEntry,
-} from '../../lib/motion/motionGltfAssets';
+} from '../../lib/motion/motionGltfManifest';
 
 interface MotionGltfAssetInspectorProps {
   layer: MotionLayer;
