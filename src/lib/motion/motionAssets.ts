@@ -113,7 +113,7 @@ export function sanitizeMotionProjectForCloud(project: MotionProject): MotionPro
   if (project.aspectVariants) {
     const nextVariants: NonNullable<MotionProject['aspectVariants']> = {};
     for (const [ratio, variant] of Object.entries(project.aspectVariants) as Array<
-      ['9:16' | '16:9', NonNullable<MotionProject['aspectVariants']>[keyof NonNullable<MotionProject['aspectVariants']>]]
+      [Exclude<MotionProject['aspectRatio'], 'custom'>, NonNullable<MotionProject['aspectVariants']>[keyof NonNullable<MotionProject['aspectVariants']>]]
     >) {
       if (variant) {
         nextVariants[ratio] = {
