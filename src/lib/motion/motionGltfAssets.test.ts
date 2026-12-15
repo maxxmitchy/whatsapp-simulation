@@ -11,6 +11,7 @@ import {
   validateMotionGltfBounds,
   validateMotionGltfManifestEntry,
   type MotionGltfManifestEntry,
+  type MotionGltfLoadResult,
 } from './motionGltfAssets';
 
 const validEntry = (): MotionGltfManifestEntry => ({
@@ -149,8 +150,8 @@ test('GLTF cache refuses to evict leased models and releases leases idempotently
 });
 
 test('GLTF cache disposes late model results when teardown happens during loading', async () => {
-  let resolveLoad: ((value: Awaited<ReturnType<NonNullable<ConstructorParameters<typeof MotionGltfAssetCache>[1]>>>) => void) | undefined;
-  const cache = new MotionGltfAssetCache(1024 * 1024, () => new Promise(resolve => {
+  let resolveLoad: ((value: MotionGltfLoadResult) => void) | undefined;
+  const cache = new MotionGltfAssetCache(1024 * 1024, () => new Promise<MotionGltfLoadResult>(resolve => {
     resolveLoad = resolve;
   }));
   const pending = cache.acquire(validEntry(), { appOrigin: 'https://app.example.com' });
