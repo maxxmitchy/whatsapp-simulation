@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MotionThreeAnimationBehaviorSchema } from './motionTypes';
 import type {
   MotionAspectRatio,
   MotionCharacterExpression,
@@ -87,6 +88,7 @@ export const MotionAiVisualBeatSchema = z.object({
     .enum(['whoosh', 'stamp-thud', 'typewriter', 'radar-ping', 'paper-flip', 'bass-hit', 'chime', 'ambient-swell'])
     .optional(),
   holdJustification: z.string().max(180).optional(),
+  threeAnimationBehaviors: z.array(MotionThreeAnimationBehaviorSchema).max(8).optional(),
 });
 
 export type MotionAiVisualBeat = z.infer<typeof MotionAiVisualBeatSchema>;
