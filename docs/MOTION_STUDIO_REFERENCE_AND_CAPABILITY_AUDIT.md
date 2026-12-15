@@ -49,3 +49,20 @@ Every uploaded `.mp4` in `public/assets/aistudio/` was inspected visually and me
 | Transitions | 6 transitions (`none`, `fade`, `wipe-left`, `slide-up`, `zoom-cut`, `page-turn`) | Added 5 transitions (`flash-flare`, `iris-wipe`, `whip-pan`, `grid-zoom`, `match-dissolve`). |
 | Audio & narration | Multi-track audio, trim/fade/loop, WebM & FFmpeg mix | Added narration WPM duration estimation, beat-synced subtitle generation, and music-bed ducking helpers. |
 | Rendering & export | Deterministic canvas/Three.js preview, WebM, Chromium/FFmpeg MP4 | 100% preserved; added Chromium feature detection for new primitives and an **≤85% export pixel-budget safety guard** (`720×1280 @ 30fps` default for 120s vertical projects). |
+
+
+---
+
+## Phase 2 Renderer Contract Addendum
+
+The current production registry now distinguishes the actual render paths instead of treating all export routes as one capability:
+
+- 2D procedural illustrations: native browser Canvas and browser WebM; native Chromium MP4; unsupported by the lightweight SVG-only fallback.
+- 3D assets: native browser Three.js, browser WebM and Chromium MP4 when WebGL is available. If WebGL is unavailable, preview reports a labelled map approximation or unavailable 3D object; browser WebM and Chromium MP4 fail closed rather than encoding placeholder 3D content.
+- Terrain and globe are dedicated Three.js scene builders. Orbital-node alone uses the generic icosahedral/orbit object treatment. The registry's render strategy now reflects those implementations.
+- Unknown 2D illustration IDs, 3D primitive IDs and explicit map styles are rejected; no generic orbital or terrain substitution is permitted for unknown IDs.
+- Project visual QA emits `ASSET_RESOLUTION_FAILURE` for unresolved or domain-incompatible registry references. Preview reports typed `WEBGL_FALLBACK` diagnostics.
+- Server MP4 rejects Chromium-required projects with 422 when Chromium is unavailable, and rejects unavailable WebGL with 503.
+- The legacy template round-trip test still verifies preservation of asset IDs, scene IDs and timings. No creative content or scene timing was rewritten by this contract work.
+
+This addendum records implementation and test coverage. Full CI and representative browser/Chromium export parity evidence are still pending; it is not a Phase 2 completion declaration.
