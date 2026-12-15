@@ -22,7 +22,7 @@ import {
 } from './motionTemplates';
 import { MOTION_RESOLUTION_PRESETS, MotionProjectSchema, type MotionPresetId } from './motionTypes';
 import { createPressSendExplainerTemplate } from './motionStoryTemplates';
-import { computeOfflineAudioMixPlan } from './motionVideoExporter';
+import { assertMotionWebmAudioTrackIntegrity, computeOfflineAudioMixPlan } from './motionVideoExporter';
 import { computeThreeBundleKey } from './motionThreeRenderer';
 
 
@@ -368,6 +368,19 @@ test('hitTestEvaluatedLayers and canvasDeltaToLayerWorldDelta accurately invert 
   const backDx = (delta.dx * Math.cos(rad) - delta.dy * Math.sin(rad)) * 1.5;
   const backDy = (delta.dx * Math.sin(rad) + delta.dy * Math.cos(rad)) * 1.5;
   assert.ok(Math.abs(backDx - 150) < 1e-6 && Math.abs(backDy) < 1e-6);
+});
+
+test('WebM audio integrity rejects silent output when active audio tracks are expected', () => {
+  assert.doesNotThrow(() => assertMotionWebmAudioTrackIntegrity(0, false), 'Explicitly silent projects remain exportable.');
+  assert.doesNotThrow(() => assertMotionWebmAudioTrackIntegrity(1, true), 'A project with active audio passes when an audio track is muxed.');
+  assert.throws(
+    () => assertMotionWebmAudioTrackIntegrity(1, false),
+    /active audio tracks but the output contains no audio track/,
+  );
+  assert.throws(
+    () => assertMotionWebmAudioTrackIntegrity(3, false),
+    /active audio tracks but the output contains no audio track/,
+  );
 });
 
 test('computeOfflineAudioMixPlan resolves URLs, clamps fades, filters muted tracks, and computes music ducking windows', () => {
