@@ -1268,3 +1268,11 @@ The project owner has changed the development cadence: **CI is not an implementa
 - Pose, expression and facing are deliberately excluded from the identity signature so characters can act, react and turn naturally without being treated as redesigned.
 - `4c4fef5b` — added regression coverage proving that pose/expression changes remain valid while a defining colour change is flagged.
 - This is a warning-only QA check. It does not rewrite existing projects, force a particular character into a scene, or fabricate historical likenesses. The test has not yet been executed in this checkpoint.
+
+
+#### Group-scene character blocking QA
+
+- `a14c45bf` — added a warning for distinct recurring character IDs that overlap in time, occupy nearly the same position and share the same pose/facing. This catches stacked cutouts and mechanically duplicated group staging.
+- The diagnostic ignores repeated beat layers belonging to the same character, requires at least one second of overlap, and remains warning-only. It does not reposition characters or rewrite authored scenes.
+- `7fdb2f2f` — added tests for stacked identical actors, separated actors and actors with distinct actions.
+- Group staging is a review signal, not a universal rule: intentional close groupings can be retained after human review. Tests have not yet been executed in this checkpoint.
