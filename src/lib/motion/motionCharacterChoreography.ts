@@ -7,6 +7,32 @@ export interface CharacterChoreographyFrame {
   propY: number;
   propRotation: number;
   emphasis: number;
+  propVisible?: boolean;
+}
+
+export type CharacterInteractionRole = 'giver' | 'receiver';
+
+/** Both participants sample the same clock so reach, transfer and recovery stay synchronized. */
+export function evaluatePairedCharacterChoreography(
+  role: CharacterInteractionRole,
+  localTimeMs: number,
+): CharacterChoreographyFrame {
+  const phase = (Math.max(0, localTimeMs) % 4000) / 4000;
+  const reach = smooth(phase / 0.28);
+  const transfer = smooth((phase - 0.43) / 0.16);
+  const recover = smooth((phase - 0.68) / 0.24);
+  const reachAngle = role === 'giver' ? -0.08 : -0.16;
+  const restAngle = role === 'giver' ? 0.62 : 0.56;
+  const arm = lerp(restAngle, reachAngle, reach) + recover * (restAngle - reachAngle);
+  return {
+    leftArmAngle: 0.58,
+    rightArmAngle: arm,
+    propX: 0.92 + transfer * 0.04,
+    propY: 0.36 - Math.sin(Math.PI * clamp01(phase)) * 0.035,
+    propRotation: lerp(-0.06, 0.06, transfer),
+    emphasis: reach * (1 - recover),
+    propVisible: role === 'giver' ? phase < 0.52 : phase >= 0.52,
+  };
 }
 
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
