@@ -1544,6 +1544,7 @@ Completed on `main`:
   - Diagnostics also report GLTF cache entry count, estimated asset bytes, cache capacity, active leases and model-load errors.
   - Added rolling frame timing summaries (sample count, average and p95); fixed-quality export renderers now collect timings without changing their selected quality.
   - Added unit coverage for finite-sample filtering, average and p95 calculations. Tests are authored but not executed.
+  - Added a deterministic RGBA golden-frame comparison utility with dimension checks, channel/mean-error thresholds, changed-pixel ratios and transparent-pixel RGB handling. Its focused tests are included in the main test command; actual browser/export golden baselines remain to be captured.
   - Added a live 3D diagnostics summary to the Motion Studio inspector showing quality profile, draw calls, triangles, bundle/GLTF cache usage, load errors and average/p95 render-submit timings.
   - Remaining: add WebGL context-loss stress coverage and deterministic golden-frame comparison across preview and headless export.
 - The focused Foundation A tests have been authored but not executed yet. No CI workflow has been triggered; run the consolidated Phase 3 workflow once the implementation and visual review are ready.
