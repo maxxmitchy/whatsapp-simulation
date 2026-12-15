@@ -89,7 +89,7 @@ export function validateMotionGltfManifestEntry(entry: MotionGltfManifestEntry):
   if (entry.license.sourceRevision && !/^[A-Fa-f0-9]{7,64}$/.test(entry.license.sourceRevision)) {
     issues.push('Model provenance revision must be an immutable hexadecimal commit identifier.');
   }
-  if (entry.license.retrievedAt && !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$/.test(entry.license.retrievedAt)) {
+  if (entry.license.retrievedAt && !/^\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\.\d+)?Z$/.test(entry.license.retrievedAt)) {
     issues.push('Model provenance retrieval time must be an ISO-8601 UTC timestamp.');
   }
   if (entry.license.author && (!entry.license.author.trim() || entry.license.author.length > 160)) {
