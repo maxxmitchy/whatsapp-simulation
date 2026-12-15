@@ -100,6 +100,34 @@ test('human, wildlife, nature, transport, architecture and object presets retain
   }
 });
 
+test('compound animal silhouettes outline secondary parts, not only their central body', () => {
+  for (const [id, minimumOutlinePasses] of [['animal-dog', 4], ['animal-butterfly', 2]] as const) {
+    for (const [width, height] of [[180, 320], [320, 180]] as const) {
+      let shadowBlur = 0;
+      let outlinedStrokes = 0;
+      const ctx = new Proxy({}, {
+        get(_target, property) {
+          if (property === 'stroke') {
+            return () => {
+              if (shadowBlur > 0) outlinedStrokes += 1;
+            };
+          }
+          return (..._args: unknown[]) => undefined;
+        },
+        set(_target, property, value) {
+          if (property === 'shadowBlur') shadowBlur = Number(value);
+          return true;
+        },
+      }) as CanvasRenderingContext2D;
+      drawIllustrationPreset(ctx, id, width, height, { cutoutBorder: true });
+      assert.ok(
+        outlinedStrokes >= minimumOutlinePasses,
+        `Expected ${id} to outline its separate silhouette components at ${width}x${height}; got ${outlinedStrokes} outline passes.`,
+      );
+    }
+  }
+});
+
 test('balanced 2D showcase template contains representative production-renderable sample scenes', () => {
   const project = createBalanced2DAssetShowcaseTemplate('phase-3-asset-showcase');
   assert.equal(project.templateId, 'balanced-2d-asset-showcase');
