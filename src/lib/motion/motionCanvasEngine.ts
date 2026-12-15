@@ -733,6 +733,45 @@ function drawChartLayer(
   }
 }
 
+function drawRendererFallbackNotice(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  title: string,
+  detail?: string,
+  compact = false,
+): void {
+  const boxWidth = compact ? Math.min(width - 16, 148) : Math.min(width - 20, 300);
+  const boxHeight = compact ? 24 : 58;
+  const x = compact ? 8 : (width - boxWidth) / 2;
+  const y = compact ? 8 : (height - boxHeight) / 2;
+
+  ctx.save();
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.filter = 'none';
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 0;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+  ctx.fillRect(x, y, boxWidth, boxHeight);
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.95)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x, y, boxWidth, boxHeight);
+  ctx.fillStyle = '#fef3c7';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = compact ? '600 10px sans-serif' : '700 12px sans-serif';
+  ctx.fillText(title, x + boxWidth / 2, y + (compact ? 12 : 20), boxWidth - 12);
+  if (!compact && detail) {
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '10px sans-serif';
+    ctx.fillText(detail, x + boxWidth / 2, y + 40, boxWidth - 12);
+  }
+  ctx.restore();
+}
+
 function drawLayerContent(
   ctx: CanvasRenderingContext2D,
   evalLayer: EvaluatedLayer,
@@ -1061,13 +1100,18 @@ function drawLayerContent(
       if (webglCanvas) {
         ctx.drawImage(webglCanvas, 0, 0, w, h);
       } else if (layer.kind === 'map-3d') {
-        // Graceful 2D vector fallback when WebGL is unavailable
+        // Preserve useful geography context, but label the result as a 2D approximation.
         draw2DMapLayer(ctx, evalLayer, w, h);
+        drawRendererFallbackNotice(ctx, w, h, '2D MAP PREVIEW', undefined, true);
       } else {
-        drawIllustrationPreset(ctx, 'wafer-chip', w, h, {
-          accentColor: evalLayer.color,
-          timeMs: evalLayer.localTimeMs,
-        });
+        // Never substitute an unrelated wafer-chip illustration for an arbitrary 3D asset.
+        drawRendererFallbackNotice(
+          ctx,
+          w,
+          h,
+          '3D PREVIEW UNAVAILABLE',
+          'WebGL is unavailable on this device.',
+        );
       }
       break;
     }
