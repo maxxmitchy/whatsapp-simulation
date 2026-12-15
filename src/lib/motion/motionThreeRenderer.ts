@@ -608,7 +608,7 @@ export class MotionThreeRenderer {
     }
     planeGeo.computeVertexNormals();
 
-    const albedo = createTerrainAlbedoTexture();
+    const albedo = createTerrainAlbedoTexture(bounds, regionPolygons);
     const terrainMat = new THREE.MeshStandardMaterial({
       map: albedo,
       roughness: 0.62,
