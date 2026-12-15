@@ -51,7 +51,7 @@ export type IllustrationPresetId =
 export const ILLUSTRATION_CATALOG: Array<{
   id: IllustrationPresetId;
   name: string;
-  category: 'documentary' | 'geography' | 'scrapbook' | 'science' | 'civic' | 'people';
+  category: 'documentary' | 'geography' | 'scrapbook' | 'science' | 'civic' | 'people' | 'nature' | 'vehicles' | 'architecture' | 'everyday-objects' | 'editorial' | 'business-finance';
   defaultColor: string;
   defaultSecondary: string;
 }> = [
