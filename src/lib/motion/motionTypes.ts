@@ -360,6 +360,26 @@ export type MotionIllustrationPreset =
   | 'person-presenter'
   | 'person-worker'
   | 'person-student';
+  | 'person-doctor'
+  | 'person-farmer'
+  | 'person-journalist'
+  | 'animal-bird'
+  | 'animal-elephant'
+  | 'animal-fish'
+  | 'vehicle-car'
+  | 'vehicle-train'
+  | 'architecture-house'
+  | 'architecture-factory'
+  | 'nature-tree'
+  | 'nature-mountain'
+  | 'nature-wave'
+  | 'food-apple'
+  | 'food-bowl'
+  | 'everyday-book'
+  | 'everyday-lamp'
+  | 'editorial-megaphone'
+  | 'business-storefront'
+  | 'business-shopping-bag';
 
 export interface MotionKeyframe {
   id: string;
