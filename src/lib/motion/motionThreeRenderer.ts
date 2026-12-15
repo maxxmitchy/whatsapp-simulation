@@ -7,6 +7,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { GEO_POLYGONS, getRegionPolygons, lonLatToSphereCoords, REGION_BOUNDS } from './motionGeoData';
 import { getMotionAssetById, MOTION_LEGACY_ASSET_DEFAULTS } from './assetRegistry';
 import type { EvaluatedCamera, EvaluatedLayer } from './motionTimeline';
+import { evaluateMotionThreeBehaviors } from './motionThreeBehaviors';
 import type { MotionLayer, MotionThreeLightingPreset } from './motionTypes';
 
 interface CachedSceneBundle {
@@ -396,6 +397,9 @@ export function computeThreeBundleKey(layer: MotionLayer): string {
           roughness: layer.threeConfig?.roughness ?? null,
           wireframe: Boolean(layer.threeConfig?.wireframe),
           spinSpeed: layer.threeConfig?.spinSpeed ?? 0.7,
+          animationBehaviors: layer.threeConfig?.animationBehaviors ?? [],
+          animationSeed: layer.threeConfig?.animationSeed ?? 0,
+          postProcessing: layer.threeConfig?.postProcessing ?? null,
         });
   return `${mode}:${layer.id}:${cfgPart}`;
 }
@@ -1657,8 +1661,18 @@ export class MotionThreeRenderer {
       disposables,
       update: evalLayer => {
         const sec = evalLayer.localTimeMs / 1000;
-        root.rotation.y = sec * spinSpeed;
-        root.rotation.z = Math.sin(sec * 1.1) * 0.12;
+        const behavior = evaluateMotionThreeBehaviors(
+          cfg.animationBehaviors ?? [],
+          evalLayer.localTimeMs,
+          cfg.animationSeed ?? 0,
+        );
+        root.position.set(...behavior.position);
+        root.rotation.set(
+          behavior.rotation[0],
+          behavior.rotation[1] + sec * spinSpeed,
+          behavior.rotation[2] + Math.sin(sec * 1.1) * 0.12,
+        );
+        root.scale.setScalar(behavior.scale);
       },
     };
   }
