@@ -220,6 +220,82 @@ test('group staging QA flags distinct characters stacked in identical blocking b
   assert.equal(varied.issues.some(item => item.code === 'CHARACTER_GROUP_STAGING'), false);
 });
 
+test('paired character interaction QA requires one giver and receiver, shared timing, a shared prop, and inward staging', () => {
+  const project = createBlankMotionProject('paired-interaction-contract');
+  const base = project.scenes[0].layers[0];
+  const actor = (id: string, role: 'giver' | 'receiver', x: number) => ({
+    ...base,
+    id,
+    name: id,
+    kind: 'character' as const,
+    x,
+    y: 300,
+    width: 140,
+    height: 190,
+    startMs: 500,
+    endMs: 4500,
+    characterConfig: {
+      characterId: id,
+      name: id,
+      style: 'documentary-silhouette' as const,
+      pose: 'hand-over' as const,
+      expression: 'focused' as const,
+      primaryColor: '#0f172a',
+      secondaryColor: '#334155',
+      prop: 'parcel' as const,
+      facing: role === 'giver' ? 'right' as const : 'left' as const,
+      interactionGroupId: 'parcel-handoff',
+      interactionRole: role,
+    },
+  });
+  const giver = actor('giver', 'giver', 260);
+  const receiver = actor('receiver', 'receiver', 520);
+  project.scenes[0].layers = [giver, receiver];
+
+  const valid = analyzeMotionProjectVisualQa(project);
+  assert.equal(valid.issues.some(issue => issue.code === 'CHARACTER_INTERACTION_INVALID'), false);
+
+  receiver.characterConfig.interactionRole = 'giver';
+  assert.equal(
+    analyzeMotionProjectVisualQa(project).issues.some(issue => issue.code === 'CHARACTER_INTERACTION_INVALID'),
+    true,
+    'duplicate giver roles must be reported',
+  );
+  receiver.characterConfig.interactionRole = 'receiver';
+
+  receiver.characterConfig.prop = 'phone';
+  assert.equal(
+    analyzeMotionProjectVisualQa(project).issues.some(issue => issue.code === 'CHARACTER_INTERACTION_INVALID'),
+    true,
+    'mismatched props must be reported',
+  );
+  receiver.characterConfig.prop = 'parcel';
+
+  receiver.startMs = 700;
+  assert.equal(
+    analyzeMotionProjectVisualQa(project).issues.some(issue => issue.code === 'CHARACTER_INTERACTION_INVALID'),
+    true,
+    'different active intervals must be reported',
+  );
+  receiver.startMs = 500;
+
+  receiver.characterConfig.facing = 'right';
+  assert.equal(
+    analyzeMotionProjectVisualQa(project).issues.some(issue => issue.code === 'CHARACTER_INTERACTION_INVALID'),
+    true,
+    'participants facing the same direction must be reported',
+  );
+  receiver.characterConfig.facing = 'left';
+
+  project.scenes[0].layers = [giver];
+  giver.characterConfig.interactionRole = undefined;
+  assert.equal(
+    analyzeMotionProjectVisualQa(project).issues.some(issue => issue.code === 'CHARACTER_INTERACTION_INVALID'),
+    true,
+    'orphaned interaction metadata must be reported',
+  );
+});
+
 test('character continuity QA flags core visual identity drift but permits acting changes', () => {
   const project = createBlankMotionProject('character-continuity-fixture');
   const base = project.scenes[0].layers[0];
