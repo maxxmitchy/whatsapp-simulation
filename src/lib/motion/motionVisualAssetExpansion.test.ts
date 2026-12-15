@@ -153,11 +153,20 @@ test('registry renderer strategies match the actual Canvas and Three.js renderer
     .sort();
   assert.deepEqual(dedicatedThreeRendererIds, registeredDedicatedThreeIds);
 
+  const dedicatedMapIds = MOTION_3D_ASSET_REGISTRY
+    .filter(asset => asset.renderStrategy === 'three-dedicated' && ['terrain-map', 'globe'].includes(asset.id))
+    .map(asset => asset.id)
+    .sort();
+  assert.deepEqual(dedicatedMapIds, ['globe', 'terrain-map']);
+  assert.match(threeSource, /private buildTerrainBundle\(layer: MotionLayer\)/);
+  assert.match(threeSource, /private buildGlobeBundle\(layer: MotionLayer\)/);
+
   const genericThreeIds = MOTION_3D_ASSET_REGISTRY
     .filter(asset => asset.renderStrategy === 'three-generic')
     .map(asset => asset.id)
     .sort();
-  assert.deepEqual(genericThreeIds, ['globe', 'orbital-node', 'terrain-map'].sort());
+  assert.deepEqual(genericThreeIds, ['orbital-node']);
+  assert.match(threeSource, /Orbital node retains the shared icosahedral core and orbit treatment/);
   assert.match(threeSource, /cfg\.primitive === 'prism'[\s\S]*?new THREE\.CylinderGeometry\(1\.12, 1\.12, 2\.2, 3, 1, false\)/);
 });
 
