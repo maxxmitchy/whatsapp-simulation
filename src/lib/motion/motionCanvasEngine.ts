@@ -40,12 +40,23 @@ function getOrLoadInlineSvgImage(rawMarkup: string): HTMLImageElement | null {
   return img;
 }
 
+export interface MotionRendererFallbackDiagnostic {
+  code: 'WEBGL_FALLBACK';
+  layerId: string;
+  layerKind: 'map-3d' | 'object-3d';
+  outcome: 'approximation' | 'unavailable';
+  message: string;
+}
+
 export interface MotionRenderOptions {
   threeRenderer?: MotionThreeRenderer | null;
   imageCache?: Map<string, HTMLImageElement>;
   videoCache?: Map<string, HTMLVideoElement>;
   selectedLayerId?: string | null;
   showSelectionOverlay?: boolean;
+  /** Called once per affected layer per render-options lifecycle when WebGL cannot render it. */
+  onRendererFallback?: (diagnostic: MotionRendererFallbackDiagnostic) => void;
+  reportedRendererFallbackLayerIds?: Set<string>;
 }
 
 let cachedNoisePattern: HTMLCanvasElement | null = null;
@@ -1110,19 +1121,37 @@ function drawLayerContent(
         : null;
       if (webglCanvas) {
         ctx.drawImage(webglCanvas, 0, 0, w, h);
-      } else if (layer.kind === 'map-3d') {
+      } else {
+        const outcome = layer.kind === 'map-3d' ? 'approximation' : 'unavailable';
+        if (
+          options.onRendererFallback &&
+          !options.reportedRendererFallbackLayerIds?.has(layer.id)
+        ) {
+          options.reportedRendererFallbackLayerIds?.add(layer.id);
+          options.onRendererFallback({
+            code: 'WEBGL_FALLBACK',
+            layerId: layer.id,
+            layerKind: layer.kind,
+            outcome,
+            message: outcome === 'approximation'
+              ? 'WebGL is unavailable; the 3D map is being shown as a labelled 2D approximation.'
+              : 'WebGL is unavailable; this 3D object cannot be rendered on this device.',
+          });
+        }
+        if (layer.kind === 'map-3d') {
         // Preserve useful geography context, but label the result as a 2D approximation.
         draw2DMapLayer(ctx, evalLayer, w, h);
         drawRendererFallbackNotice(ctx, w, h, '2D MAP PREVIEW', undefined, true);
-      } else {
-        // Never substitute an unrelated wafer-chip illustration for an arbitrary 3D asset.
-        drawRendererFallbackNotice(
-          ctx,
-          w,
-          h,
-          '3D PREVIEW UNAVAILABLE',
-          'WebGL is unavailable on this device.',
-        );
+        } else {
+          // Never substitute an unrelated wafer-chip illustration for an arbitrary 3D asset.
+          drawRendererFallbackNotice(
+            ctx,
+            w,
+            h,
+            '3D PREVIEW UNAVAILABLE',
+            'WebGL is unavailable on this device.',
+          );
+        }
       }
       break;
     }
@@ -1726,6 +1755,9 @@ export function renderMotionFrameToCanvas(
   options: MotionRenderOptions = {},
 ): void {
   const { width, height } = project;
+  if (options.onRendererFallback && !options.reportedRendererFallbackLayerIds) {
+    options.reportedRendererFallbackLayerIds = new Set<string>();
+  }
   const frame = evaluateMotionProjectAtTime(project, timeMs);
 
   ctx.clearRect(0, 0, width, height);
