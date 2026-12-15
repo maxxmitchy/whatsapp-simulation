@@ -1417,6 +1417,30 @@ The 30 new presets added during this sprint cover:
 - Completed smaller cutout details on the elephant (ear), apple (leaf and stem), and shopping bag (handle), with explicit outline-pass regression expectations for each.
 - Strengthened outline tests to count actual strokes while the Canvas shadow is active, with save/restore state modeled in the test double. The 28-preset regression no longer passes merely because a mocked `shadowBlur` property was assigned; separate tests enforce multiple outline passes for compound assets in both orientations.
 
+#### Initial rendered screenshot review — 15 December 2026
+
+The project owner supplied nine screenshots covering the Balanced 2D Asset Showcase and the scrollable asset review atlas. This is an initial visual review of the supplied captures, not final pixel-level acceptance of every preset at native output resolution.
+
+**What the captures support**
+- The dark card treatment, thin borders, bright fills and white cutout outlines form a consistent visual system across the shown asset families.
+- The visible people, wildlife, transport, architecture, nature, food, everyday-object, editorial, business and science/technology assets are generally recognisable at thumbnail scale.
+- The screenshots do not show an obvious widespread blank-canvas, missing-renderer or broken-outline failure.
+- Portrait and landscape renderings are both present in the atlas. The landscape canvases are intentionally shorter due to their 3:2 aspect ratio; the captures alone do not establish a scaling defect.
+- Several card names are ellipsized because of the compact four-column grid. This is a discoverability issue rather than an illustration-rendering defect.
+
+**Targeted usability correction**
+- Added the full preset name as a native title tooltip to each live preview-strip label and atlas label, preserving the compact layout while making truncated names discoverable.
+- Added an accessible card label that includes the preset name, category, and the presence of portrait and landscape previews.
+- Added source-level regression assertions for these full-name and accessibility affordances. These assertions have been authored but have not yet been executed.
+
+**Items still requiring a closer review**
+- Inspect character faces, hands and limb separation at actual mobile playback size, not only in the atlas thumbnail.
+- Inspect compound silhouettes and thin details at native portrait and landscape output sizes, including dog, bird, fish, butterfly, vehicle and small-object variants.
+- Confirm contrast and cutout outline consistency against light and dark scene backgrounds.
+- Inspect the 16:9 showcase playback itself, especially scene headings, captions and overlays at mobile display size.
+
+Do not infer final visual acceptance from these screenshots alone. Continue the detailed review and make only evidence-backed refinements.
+
 #### Three.js rendering foundation upgrade — findings and planned scope
 
 The Phase 3 review identified a substantial opportunity to improve the native Three.js rendering foundation. This is a planned engineering workstream, not a claim that these upgrades have already been implemented. Preserve the existing renderer and evolve it incrementally; do not replace it wholesale or introduce a competing rendering path.
