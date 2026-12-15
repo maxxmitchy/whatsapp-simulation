@@ -72,22 +72,58 @@ test('visual QA reports unresolved and domain-mismatched registry asset referenc
       kind: 'object-3d',
       threeConfig: { primitive: 'missing-primitive' as never },
     },
-    {
-      ...base,
-      id: 'missing-illustration-preset',
-      name: 'Illustration without preset',
-      kind: 'illustration',
-      illustrationConfig: undefined,
-    },
   ];
   const report = analyzeMotionProjectVisualQa(project);
   const failures = report.issues.filter(issue => issue.code === 'ASSET_RESOLUTION_FAILURE');
-  assert.equal(failures.length, 4);
+  assert.equal(failures.length, 3);
   assert.deepEqual(
     failures.map(issue => issue.layerIds?.[0]).sort(),
-    ['unknown-illustration', 'unknown-object', 'wrong-domain-illustration', 'missing-illustration-preset'].sort(),
+    ['unknown-illustration', 'unknown-object', 'wrong-domain-illustration'].sort(),
   );
   assert.ok(failures.every(issue => issue.severity === 'error'));
+});
+
+test('visual QA reports explicit legacy defaults for layers without persisted asset IDs', () => {
+  const project = createBlankMotionProject('legacy-asset-default-fixture');
+  const base = project.scenes[0].layers[0];
+  project.scenes[0].layers = [
+    {
+      ...base,
+      id: 'legacy-illustration',
+      name: 'Legacy illustration',
+      kind: 'illustration',
+      illustrationConfig: undefined,
+    },
+    {
+      ...base,
+      id: 'legacy-icon',
+      name: 'Legacy icon',
+      kind: 'icon',
+      illustrationConfig: undefined,
+    },
+    {
+      ...base,
+      id: 'legacy-object',
+      name: 'Legacy 3D object',
+      kind: 'object-3d',
+      threeConfig: undefined,
+    },
+    {
+      ...base,
+      id: 'legacy-map',
+      name: 'Legacy 3D map',
+      kind: 'map-3d',
+      mapConfig: undefined,
+    },
+  ];
+  const report = analyzeMotionProjectVisualQa(project);
+  const defaults = report.issues.filter(issue => issue.code === 'LEGACY_ASSET_DEFAULT_APPLIED');
+  assert.equal(defaults.length, 4);
+  assert.ok(defaults.every(issue => issue.severity === 'warning'));
+  assert.ok(defaults.some(issue => issue.message.includes('wafer-chip')));
+  assert.ok(defaults.some(issue => issue.message.includes('silicon-wafer')));
+  assert.ok(defaults.some(issue => issue.message.includes('terrain-map')));
+  assert.equal(report.issues.some(issue => issue.code === 'ASSET_RESOLUTION_FAILURE'), false);
 });
 
 test('visual QA reports unknown explicit 3D map styles', () => {
