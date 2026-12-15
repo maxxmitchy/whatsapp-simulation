@@ -10,7 +10,7 @@ import {
 } from './assetRegistry';
 import { ILLUSTRATION_CATALOG, drawIllustrationPreset } from './motionCutoutLibrary';
 import { drawParametricCharacter } from './motionNativePrimitives';
-import { MotionProjectSchema, type MotionLayer, type MotionThreePrimitive } from './motionTypes';
+import { MotionProjectSchema, type MotionCharacterConfig, type MotionLayer, type MotionThreePrimitive } from './motionTypes';
 import { MotionIllustrationPresetEnum, MotionThreePrimitiveEnum } from './motionAiTypes';
 import { createBalanced2DAssetShowcaseTemplate, createBalanced2DAssetShowcaseVariant, createBlankMotionProject, createGeographicExplainerTemplate, createPaperCutoutDocumentaryTemplate } from './motionTemplates';
 import { parseMotionProjects } from './motionProjectStorage';
@@ -83,7 +83,7 @@ test('character continuity traits survive project schema parsing without changin
   const parsed = MotionProjectSchema.safeParse(project);
   assert.equal(parsed.success, true, parsed.success ? undefined : parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; '));
   if (parsed.success) {
-    const config = parsed.data.scenes[0].layers.find(layer => layer.id === 'phase-4-character-layer')?.characterConfig;
+    const config = parsed.data.scenes[0].layers.find(layer => layer.id === 'phase-4-character-layer')?.characterConfig as MotionCharacterConfig | undefined;
     assert.equal(config?.characterId, 'story-protagonist');
     assert.equal(config?.hairStyle, 'headwrap');
     assert.equal(config?.bodyType, 'average');
