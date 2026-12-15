@@ -89,7 +89,8 @@ test('registry diagnostics reject capability declarations that contradict the re
   const diagnostics = inspectMotionAssetRegistry([mismatch]);
   assert.ok(diagnostics.some(item => item.code === 'renderer-strategy-mismatch'));
 });
-\ntest('canonical assets carry semantic versions and an explicit lifecycle status', () => {
+
+test('canonical assets carry semantic versions and an explicit lifecycle status', () => {
   assert.ok(MOTION_ASSET_REGISTRY.every(asset => /^\d+\.\d+\.\d+$/.test(asset.version)));
   assert.ok(MOTION_ASSET_REGISTRY.every(asset => ['available', 'experimental', 'deprecated'].includes(asset.status)));
   assert.ok(MOTION_ASSET_REGISTRY.every(asset => asset.status === 'available'));
