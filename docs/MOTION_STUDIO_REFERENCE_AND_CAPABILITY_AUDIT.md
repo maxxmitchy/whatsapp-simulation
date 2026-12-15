@@ -71,3 +71,5 @@ This addendum records implementation and test coverage. Full CI and representati
 - Saved projects with retired style metadata receive a QA warning, but already-compiled scenes remain replayable. This separates style-based regeneration compatibility from rendering compatibility.
 - The SVG-only fallback has regression coverage for every renderer-only layer kind and rejects Chromium-required combinations rather than silently omitting them.
 - Browser WebM rechecks WebGL before each frame and aborts on mid-export context loss. The existing Chromium fidelity test compares decoded MP4 samples against the shared headless browser renderer (MAE threshold < 18).
+
+- Confirmed schema-v1 legacy defaults are centralized and surfaced by QA: missing illustration/icon presets retain the historic wafer-chip default, missing object primitives retain silicon-wafer, and missing map style retains terrain-map. Each is reported as `LEGACY_ASSET_DEFAULT_APPLIED`; explicit unknown IDs still fail.
