@@ -1358,3 +1358,11 @@ The project owner has changed the development cadence: **CI is not an implementa
 - `35432677` — added a focused regression case where capability declarations are internally valid but the renderer strategy contradicts the asset's 2D domain.
 
 - `7d89badd`, `2a8fe5b0` — centralized and directly tested the Chromium WebGL guard: a missing server WebGL context yields `WEBGL_UNAVAILABLE_ON_RENDERER` with HTTP 503.
+
+
+#### Explicit legacy asset defaults (backward compatibility)
+
+- `a0f65d29` — introduced a single compatibility map for schema-v1 layers that historically omitted explicit asset references: illustration/icon → `wafer-chip`, object-3D → `silicon-wafer`, map-3D → `terrain-map`.
+- `550c57cf`, `103f7fe9`, `428354ca` — browser Canvas and Three.js renderers now consume those centralized defaults rather than maintaining scattered implicit substitutions.
+- `3a60bfc3`, `0fa8a29f` — visual QA reports `LEGACY_ASSET_DEFAULT_APPLIED` warnings for old layers that rely on those defaults. Unknown explicit IDs remain errors; no guessed replacement is applied.
+- `af8c121a` — regression coverage verifies the defaults are centralized and used by the actual renderer paths.
