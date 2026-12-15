@@ -1810,3 +1810,9 @@ This work should be staged and scoped against Phase 3 capacity. Do not let it bl
 - The headless renderer imports the same `MotionThreeRenderer` and `renderMotionFrameToCanvas` engine used by interactive Motion Studio preview. This test therefore covers the production browser export entry point rather than only the renderer class in isolation.
 - The test skips only when the browser runtime does not expose usable WebGL; GLTF load warnings, empty frames, wrong output dimensions or non-deterministic same-time frames remain failures.
 - **Execution status:** Playwright has not been run and CI has not been triggered.
+### Rendered 2D visual-review capture harness (2026-12-15)
+
+- Added `e2e/motion-2d-visual-review.spec.ts` to generate a rendered contact sheet of every entry in `ILLUSTRATION_CATALOG` (expected 52 unique presets), using the actual `drawIllustrationPreset` canvas renderer and each preset's catalog colours. The test captures `test-results/motion-2d-asset-review-atlas.png` and checks each drawing region contains visible pixels.
+- Added a second browser capture using `createBalanced2DAssetShowcaseTemplate` and the production `renderMotionFrameToCanvas` engine at native 1280×720 (16:9), saved as `test-results/motion-2d-showcase-16x9.png`.
+- These tests produce reviewable rendered artifacts and catch blank/duplicate/mis-sized output, but they do **not** constitute human visual approval until the screenshots are generated and inspected.
+- **Execution status:** capture tests are committed but have not been run; screenshots do not yet exist from this checkpoint. No CI was triggered.
