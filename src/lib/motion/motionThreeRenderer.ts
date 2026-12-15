@@ -23,7 +23,10 @@ function isSoftwareRenderer(gl: WebGLRenderingContext | WebGL2RenderingContext):
   }
 }
 
-function createTerrainAlbedoTexture(): THREE.CanvasTexture {
+function createTerrainAlbedoTexture(
+  bounds: (typeof REGION_BOUNDS)[keyof typeof REGION_BOUNDS],
+  regionPolygons: ReturnType<typeof getRegionPolygons>,
+): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 512;
@@ -54,42 +57,41 @@ function createTerrainAlbedoTexture(): THREE.CanvasTexture {
       ctx.stroke();
     }
 
-    const bounds = REGION_BOUNDS['taiwan-strait'];
-    const drawPoly = (code: string, fill: string, stroke: string, ridgeColor?: string) => {
-      const poly = GEO_POLYGONS[code];
-      if (!poly) return;
-      for (const ring of poly.rings) {
+    // Paint the same selected-region polygons used by the terrain mesh. Keeping
+    // texture and geometry projections in lockstep prevents Taiwan appearing
+    // as a texture overlay when another region is selected.
+    const toTexturePoint = ([lon, lat]: [number, number]): [number, number] => [
+      ((lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * 1024,
+      (1 - (lat - bounds.minLat) / (bounds.maxLat - bounds.minLat)) * 512,
+    ];
+
+    regionPolygons.forEach((polygon, polygonIndex) => {
+      const fill = polygonIndex % 3 === 0 ? '#315443' : polygonIndex % 3 === 1 ? '#294b40' : '#365b48';
+      for (const ring of polygon.rings) {
         ctx.beginPath();
-        ring.forEach(([lon, lat], idx) => {
-          const px = ((lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * 1024;
-          const py = (1 - (lat - bounds.minLat) / (bounds.maxLat - bounds.minLat)) * 512;
-          if (idx === 0) ctx.moveTo(px, py);
+        ring.forEach((coordinate, index) => {
+          const [px, py] = toTexturePoint(coordinate);
+          if (index === 0) ctx.moveTo(px, py);
           else ctx.lineTo(px, py);
         });
         ctx.closePath();
         ctx.fillStyle = fill;
         ctx.fill();
-        ctx.strokeStyle = stroke;
+        ctx.strokeStyle = 'rgba(134, 190, 153, 0.72)';
         ctx.lineWidth = 2.5;
         ctx.stroke();
-        if (ridgeColor) {
-          ctx.save();
-          ctx.clip();
-          const cx = ((poly.centroid[0] - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * 1024;
-          const cy = (1 - (poly.centroid[1] - bounds.minLat) / (bounds.maxLat - bounds.minLat)) * 512;
-          const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, 120);
-          grad.addColorStop(0, ridgeColor);
-          grad.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.fillStyle = grad;
-          ctx.fillRect(0, 0, 1024, 512);
-          ctx.restore();
-        }
-      }
-    };
 
-    drawPoly('CN', '#28453a', '#4f7a65', 'rgba(134, 179, 127, 0.38)');
-    drawPoly('PH', '#2a453c', '#537b67');
-    drawPoly('TW', '#3f6e49', '#f8fafc', 'rgba(217, 178, 114, 0.55)');
+        ctx.save();
+        ctx.clip();
+        const [cx, cy] = toTexturePoint(polygon.centroid);
+        const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, 120);
+        grad.addColorStop(0, 'rgba(177, 205, 135, 0.34)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 1024, 512);
+        ctx.restore();
+      }
+    });
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -97,7 +99,6 @@ function createTerrainAlbedoTexture(): THREE.CanvasTexture {
   tex.anisotropy = 4;
   return tex;
 }
-
 function createPhoneScreenTexture(primaryHex: string, accentHex: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
