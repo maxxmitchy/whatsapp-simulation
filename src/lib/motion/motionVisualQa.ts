@@ -22,7 +22,8 @@ export interface MotionVisualQaIssue {
     | 'HUMAN_STORY_WITHOUT_PEOPLE'
     | 'MAP_LEGIBILITY_RISK'
     | 'OVERLAY_PRIORITY_CONFLICT'
-    | 'CHARACTER_IDENTITY_DRIFT';
+    | 'CHARACTER_IDENTITY_DRIFT'
+    | 'CHARACTER_GROUP_STAGING';
   sceneId?: string;
   sceneIndex?: number;
   intervalMs?: [number, number];
@@ -619,6 +620,40 @@ export function analyzeMotionProjectVisualQa(
   }
 
   project.scenes.forEach((scene, sceneIndex) => {
+    const characterLayers = scene.layers.filter(
+      layer => layer.kind === 'character' && layer.characterConfig?.characterId,
+    );
+    const groupStagingPairs: string[] = [];
+    for (let i = 0; i < characterLayers.length; i += 1) {
+      const a = characterLayers[i];
+      const aConfig = a.characterConfig!;
+      for (let j = i + 1; j < characterLayers.length; j += 1) {
+        const b = characterLayers[j];
+        const bConfig = b.characterConfig!;
+        if (aConfig.characterId === bConfig.characterId) continue;
+
+        const overlapStart = Math.max(a.startMs ?? 0, b.startMs ?? 0);
+        const overlapEnd = Math.min(a.endMs ?? scene.durationMs, b.endMs ?? scene.durationMs);
+        if (overlapEnd - overlapStart < 1000) continue;
+
+        const centerDistance = Math.hypot(a.x - b.x, a.y - b.y);
+        const stagingThreshold = Math.max(28, Math.min(a.width, a.height, b.width, b.height) * 0.12);
+        const sameActing = aConfig.pose === bConfig.pose && aConfig.facing === bConfig.facing;
+        if (centerDistance <= stagingThreshold && sameActing) {
+          groupStagingPairs.push(a.id, b.id);
+        }
+      }
+    }
+    if (groupStagingPairs.length > 0) {
+      issues.push({
+        severity: 'warning',
+        code: 'CHARACTER_GROUP_STAGING',
+        sceneId: scene.id,
+        sceneIndex,
+        layerIds: [...new Set(groupStagingPairs)],
+        message: 'Distinct characters occupy nearly the same position and share the same pose/facing for at least one second. Review group blocking so participants have clear, intentional positions and varied actions.',
+      });
+    }
     const dur = Math.max(500, scene.durationMs);
     const baseScene = stripSecondaryMotion(scene);
     let lastMeaningfulChangeMs = 0;
