@@ -2030,7 +2030,7 @@ function buildSceneLayers(
   const b3 = beats[beats.length - 1]?.startOffsetMs ?? Math.round(dur * 0.78);
 
   const getThreeAnimationBehaviors = (layerStartMs: number) =>
-    beats.flatMap(beat =>
+    beats.filter(beat => beat.startOffsetMs >= layerStartMs).flatMap(beat =>
       (beat.threeAnimationBehaviors ?? []).map(behavior => ({
         ...behavior,
         startOffsetMs: Math.max(0, beat.startOffsetMs - layerStartMs) + (behavior.startOffsetMs ?? 0),
