@@ -101,6 +101,49 @@ Use the right technique for the visual:
 
 Do not force all content through one renderer.
 
+### 2.6 Two-agent operating model: Gemini creative workstream + ChatGPT engineering workstream
+
+The project uses a deliberate division of responsibility. The agents collaborate through explicit, versioned creative briefs and structured implementation contracts; they must not create competing registries, renderers, or undocumented asset IDs.
+
+#### Gemini owns creative intelligence and visual-design deliverables
+
+Gemini is the creative director and visual-research partner. Its responsibilities are:
+
+1. **Story-to-visual planning:** interpret the story, genre, tone, audience, emotional arc, and individual story beats; propose a scene-by-scene visual plan with subject, composition, shot size, camera language, environment, lighting, motion, transition, and visual purpose.
+2. **Asset-family design briefs:** propose balanced, genre-aware families and meaningful variants across people, characters, animals, wildlife, vehicles, architecture, infrastructure, nature, weather, science, medicine, technology, everyday objects, food, products, history, culture, editorial, business, finance, society, and abstract concepts.
+3. **Visual concepts and references:** provide concrete design specifications, reference research, style frames, character sheets, object turnarounds, expression/action references, environment concepts, and scene-specific SVG concepts when requested. Identify provenance, source, licensing constraints, and uncertainty for external references.
+4. **Character and object continuity:** define reusable character bibles, canonical appearance, wardrobe/prop rules, object variants, and interaction intent across scenes.
+5. **Genre-specific visual languages:** propose distinct visual grammars rather than reusing one documentary, map, scrapbook, cartoon, or generic 3D treatment for unrelated subjects.
+6. **Rendered-output critique:** inspect supplied preview frames, contact sheets, and exports; report concrete defects with scene/time references and actionable visual corrections.
+7. **Creative acceptance proposals:** recommend whether a visual treatment communicates the story, is distinctive, and avoids repetition. Gemini may recommend acceptance but cannot certify renderer support, export parity, or production readiness.
+
+Gemini's outputs must be actionable. For asset proposals, return a structured brief containing at minimum: proposed stable ID (clearly marked as proposed, never assumed registered), display name, category/subcategory, semantic tags and synonyms, intended genres/tone, visual description, variants/parameters, supported poses/actions if relevant, intended rendering approach, dependencies, reference/provenance and licensing notes, and visual acceptance criteria. For scene plans, identify each visual beat and its relationship to narration/story content. Do not invent factual historical/scientific details; flag uncertain claims for verification.
+
+Gemini may generate SVG or other visual source concepts only within the agreed safety, sanitization, licensing, and renderer constraints. It must not modify production code, the canonical registry, schema allowlists, renderer implementations, or existing story content as part of this creative assignment.
+
+#### ChatGPT owns architecture, implementation, and technical verification
+
+ChatGPT is the engineering owner. Its responsibilities are:
+
+1. Maintain the canonical registry, taxonomy, stable IDs, versioning, resolver, diagnostics, and AI/schema-to-renderer contracts.
+2. Audit each Gemini proposal for usefulness, duplication, semantic coverage, implementation cost, licensing/provenance, performance, and compatibility before accepting it into the backlog.
+3. Implement reusable production assets and renderer adapters using the appropriate procedural 2D/2.5D, native Three.js, curated/imported media, or generated-media path.
+4. Integrate approved creative briefs into the Gemini schema, AI director, normalization, compiler, preview, and export pipelines without silently rewriting user-authored stories, narration, timing, or creative content.
+5. Implement animation, camera, composition, lighting, effects, environment/set dressing, resource management, caching, and responsive/export behavior.
+6. Build automated tests, golden fixtures, asset coverage and diversity metrics, accessibility/readability checks, visual QA diagnostics, and browser/WebM/server-MP4 parity verification.
+7. Review Gemini's visual critique against actual renders, make the code changes, and record evidence and unresolved limitations in this roadmap.
+
+#### Shared handoff and acceptance protocol
+
+1. Gemini proposes a creative brief or visual correction; proposals remain unregistered until reviewed.
+2. ChatGPT checks semantic coverage, overlap, feasibility, source/licensing, renderer fit, backward compatibility, and expected value. Rejected or deferred proposals receive a reason rather than being silently dropped.
+3. ChatGPT converts approved proposals into a technical implementation plan and adds only genuinely supported capabilities to the canonical registry and AI schema.
+4. The implementation must pass the full path: schema/validation → resolver → renderer → browser preview → browser WebM → Chromium/server MP4 → tests and diagnostics.
+5. Representative outputs are captured at intended aspect ratios and mobile/production sizes. Gemini may critique those outputs; ChatGPT verifies technical evidence and implements accepted corrections.
+6. The roadmap records what is implemented, experimental, planned, or unsupported. Neither agent may claim an asset is production-ready based only on a concept, prompt, registry entry, or successful build.
+
+**Boundary:** Gemini is accountable for the quality and usefulness of creative direction; ChatGPT is accountable for making approved directions real, deterministic, performant, compatible, testable, and export-safe. Both contribute to visual quality review, but technical production acceptance remains evidence-based and owned by the engineering workstream.
+
 ---
 
 ## 3. Repository baseline and known starting point
@@ -844,6 +887,10 @@ Deliverables:
 **Acceptance gate:** Motion is purposeful, smooth, deterministic, synchronized, and export-safe.
 
 ### Phase 9 — Gemini visual director and semantic asset resolution
+
+**Gemini's creative ownership for this phase:** story/genre/tone interpretation, visual-beat planning, semantic asset intent, style direction, character/object continuity briefs, reference-backed visual concepts, and critique of supplied rendered outputs.
+
+**ChatGPT's engineering ownership for this phase:** prompts and structured output contracts, schema validation, resolver/compiler integration, deterministic selection, diagnostics, renderer capability checks, backward compatibility, and all automated/export verification. Gemini proposes intent; the production system resolves only registered and supported capabilities. Unknown or proposed IDs must never be treated as available assets.
 
 **Objective:** Make the AI choose visuals intentionally using the actual asset library.
 
@@ -1941,3 +1988,14 @@ The current implementation adds the following foundations:
 - Verify browser preview, WebM, and server MP4 against the same golden fixtures, recording renderer-specific tolerances and any unsupported feature differences.
 
 Do not mark Phase 4 complete until these export-level checks pass.
+
+## Two-agent collaboration decision — 15 December 2026
+
+The project owner approved formalizing the Gemini/ChatGPT division of responsibility in this master roadmap.
+
+- **Gemini workstream:** creative direction, story-to-visual planning, genre-specific visual languages, asset-family and variation briefs, character/object/environment concepts, reference research, structured scene/asset proposals, and critique of rendered outputs.
+- **ChatGPT workstream:** architecture, canonical asset registry, production asset implementation, 2D/2.5D/3D and media renderer integration, AI/schema/compiler wiring, animation/effects/composition systems, compatibility, automated QA, golden videos, export parity, and technical acceptance.
+- **Shared workflow:** Gemini supplies structured creative proposals; ChatGPT reviews them, approves and implements the useful capabilities, then returns actual rendered outputs for creative critique. The canonical registry remains the sole source of truth for what is implemented and available.
+- **Important constraint:** Gemini is not being asked to implement competing production code or independently edit the registry. A creative concept does not become a production asset until its full schema-to-export path is implemented and verified.
+- **Next planning action:** create a genre-by-asset-family coverage matrix from the existing inventory, identify under-covered genres and missing asset families, then prioritize implementation batches by breadth, reuse, semantic value, and renderer feasibility. Do not set an arbitrary asset-count target.
+- This is a responsibility and workflow decision, not a claim that the remaining asset library or all 13 roadmap phases are complete.
