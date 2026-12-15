@@ -1110,7 +1110,9 @@ export function drawIllustrationPreset(
       applyStickerOutline(book,5);book();ctx.fillStyle=accent;ctx.fill();ctx.strokeStyle='#1e293b';ctx.lineWidth=3;ctx.stroke();ctx.fillStyle=secondary;ctx.fillRect(width*.25,height*.22,width*.52,height*.56);ctx.strokeStyle=accent;ctx.lineWidth=3;ctx.strokeRect(width*.3,height*.28,width*.42,height*.44);ctx.fillStyle='#334155';ctx.fillRect(width*.4,height*.45,width*.22,height*.035);break;
     }
     case 'everyday-lamp': {
-      ctx.strokeStyle=accent;ctx.lineWidth=12;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(cx,height*.82);ctx.lineTo(cx,height*.5);ctx.lineTo(width*.66,height*.31);ctx.stroke();ctx.fillStyle=secondary;ctx.beginPath();ctx.moveTo(width*.42,height*.32);ctx.lineTo(width*.78,height*.32);ctx.lineTo(width*.7,height*.12);ctx.lineTo(width*.5,height*.12);ctx.closePath();ctx.fill();ctx.fillStyle=accent;ctx.fillRect(width*.3,height*.82,width*.4,height*.07);break;
+      ctx.strokeStyle=accent;ctx.lineWidth=12;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(cx,height*.82);ctx.lineTo(cx,height*.5);ctx.lineTo(width*.66,height*.31);ctx.stroke();
+      const lampShade=()=>{ctx.beginPath();ctx.moveTo(width*.42,height*.32);ctx.lineTo(width*.78,height*.32);ctx.lineTo(width*.7,height*.12);ctx.lineTo(width*.5,height*.12);ctx.closePath();};
+      applyStickerOutline(lampShade,5);lampShade();ctx.fillStyle=secondary;ctx.fill();ctx.fillStyle=accent;ctx.fillRect(width*.3,height*.82,width*.4,height*.07);break;
     }
     case 'editorial-megaphone': {
       const megaphone=()=>{ctx.beginPath();ctx.moveTo(width*.16,height*.38);ctx.lineTo(width*.84,height*.16);ctx.lineTo(width*.84,height*.72);ctx.lineTo(width*.16,height*.56);ctx.closePath();};
