@@ -1368,8 +1368,8 @@ export class MotionThreeRenderer {
     } else if (cfg.primitive === 'prism') {
       // A true triangular prism rather than the generic orbital-core approximation.
       const prismGeo = track(new THREE.CylinderGeometry(1.12, 1.12, 2.2, 3, 1, false));
-      prismGeo.rotation.y = Math.PI / 6;
-      prismGeo.rotation.z = 0.12;
+      prismGeo.rotateY(Math.PI / 6);
+      prismGeo.rotateZ(0.12);
       const prismMat = track(new THREE.MeshStandardMaterial({
         color: primaryColor,
         metalness: cfg.metalness ?? 0.48,
