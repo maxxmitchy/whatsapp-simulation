@@ -50,6 +50,13 @@ test('capture all 52 procedural 2D illustrations for rendered visual review', as
     }
 
     document.body.replaceChildren(canvas);
+    // The atlas is taller than the default Playwright viewport (7 rows × 180px).
+    // Remove browser body margins so a full-page screenshot captures the exact
+    // canvas bounds instead of silently truncating the final rows.
+    document.documentElement.style.margin = '0';
+    document.body.style.margin = '0';
+    document.body.style.width = `${canvas.width}px`;
+    document.body.style.height = `${canvas.height}px`;
     return {
       assetCount: ILLUSTRATION_CATALOG.length,
       uniqueIds: new Set(ILLUSTRATION_CATALOG.map(asset => asset.id)).size,
@@ -59,7 +66,7 @@ test('capture all 52 procedural 2D illustrations for rendered visual review', as
     };
   });
 
-  await page.screenshot({ path: 'test-results/motion-2d-asset-review-atlas.png' });
+  await page.screenshot({ path: 'test-results/motion-2d-asset-review-atlas.png', fullPage: true });
   expect(result.assetCount).toBe(52);
   expect(result.uniqueIds).toBe(52);
   expect(result.failed).toEqual([]);
