@@ -5,6 +5,8 @@ import {
   normalizeMotionThreeRenderTargetSize,
   resolveMotionThreeQualityProfile,
   getAdaptiveMotionThreeQualityProfile,
+  createMotionStandardMaterial,
+  MOTION_THREE_LIGHTING_PRESETS,
 } from './motionThreeRenderer';
 
 test('Three.js offscreen output remains at exact project pixel dimensions independent of device DPR', () => {
@@ -96,4 +98,37 @@ test('automatic preview quality recovers only after sustained fast rendering and
   assert.equal(getAdaptiveMotionThreeQualityProfile('high', 9, 120), 'high');
   assert.equal(getAdaptiveMotionThreeQualityProfile('high', Number.NaN, 200), 'high');
   assert.equal(getAdaptiveMotionThreeQualityProfile('high', 10, 0), 'high');
+});
+
+test('reusable Three.js lighting registry contains all documented scene families', () => {
+  assert.deepEqual(Object.keys(MOTION_THREE_LIGHTING_PRESETS).sort(), [
+    'architectural-daylight',
+    'cool-tech',
+    'dramatic-noir',
+    'editorial-warm',
+    'night-radar',
+    'scientific-clinical',
+    'studio',
+  ]);
+  for (const preset of Object.values(MOTION_THREE_LIGHTING_PRESETS)) {
+    assert.ok(preset.keyIntensity > 0);
+    assert.ok(preset.fillIntensity >= 0);
+    assert.ok(preset.rimIntensity >= 0);
+    assert.equal(preset.keyPosition.length, 3);
+    assert.equal(preset.rimPosition.length, 3);
+  }
+});
+
+test('shared standard material factory clamps physical parameters to valid ranges', () => {
+  const material = createMotionStandardMaterial({
+    roughness: 1.5,
+    metalness: -0.5,
+    envMapIntensity: -2,
+    emissiveIntensity: 12,
+  });
+  assert.equal(material.roughness, 1);
+  assert.equal(material.metalness, 0);
+  assert.equal(material.envMapIntensity, 0);
+  assert.equal(material.emissiveIntensity, 8);
+  material.dispose();
 });
