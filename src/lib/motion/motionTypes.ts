@@ -216,8 +216,8 @@ export type MotionCharacterStyle =
   | 'documentary-silhouette'
   | 'presenter-avatar';
 
-export type MotionCharacterPose = 'idle' | 'walk' | 'point' | 'present' | 'inspect' | 'alert';
-export type MotionCharacterExpression = 'neutral' | 'curious' | 'happy' | 'concerned' | 'surprised';
+export type MotionCharacterPose = 'idle' | 'walk' | 'point' | 'present' | 'inspect' | 'alert' | 'sit' | 'run' | 'carry' | 'collaborate' | 'react' | 'celebrate' | 'worry' | 'relieved' | 'determined' | 'hand-over' | 'interact';
+export type MotionCharacterExpression = 'neutral' | 'curious' | 'happy' | 'concerned' | 'surprised' | 'focused' | 'confused' | 'confident' | 'sad' | 'relieved' | 'determined';
 
 export interface MotionSecondaryMotion {
   type: 'breathe' | 'float' | 'pulse' | 'flicker' | 'sway';
