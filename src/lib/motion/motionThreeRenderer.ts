@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GEO_POLYGONS, getRegionPolygons, lonLatToSphereCoords, REGION_BOUNDS } from './motionGeoData';
-import { getMotionAssetById } from './assetRegistry';
+import { getMotionAssetById, MOTION_LEGACY_ASSET_DEFAULTS } from './assetRegistry';
 import type { EvaluatedCamera, EvaluatedLayer } from './motionTimeline';
 import type { MotionLayer } from './motionTypes';
 
@@ -383,7 +383,7 @@ export function computeThreeBundleKey(layer: MotionLayer): string {
         })
       : JSON.stringify({
           color: layer.color || '#38bdf8',
-          primitive: layer.threeConfig?.primitive ?? 'silicon-wafer',
+          primitive: layer.threeConfig?.primitive ?? MOTION_LEGACY_ASSET_DEFAULTS.object3d,
           lightingPreset: layer.threeConfig?.lightingPreset ?? 'studio',
           accentColor: layer.threeConfig?.accentColor ?? '#f97316',
           emissiveColor: layer.threeConfig?.emissiveColor ?? null,
