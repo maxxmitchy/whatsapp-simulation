@@ -67,6 +67,71 @@ function MotionAssetPreviewStrip() {
   );
 }
 
+function MotionAssetAtlas() {
+  const [expanded, setExpanded] = useState(false);
+  const canvasRefs = useRef<Array<HTMLCanvasElement | null>>([]);
+
+  useEffect(() => {
+    if (!expanded) return;
+    ILLUSTRATION_CATALOG.forEach((preset, index) => {
+      const portraitCanvas = canvasRefs.current[index * 2];
+      const landscapeCanvas = canvasRefs.current[index * 2 + 1];
+      for (const canvas of [portraitCanvas, landscapeCanvas]) {
+        const context = canvas?.getContext('2d');
+        if (!canvas || !context) continue;
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        drawIllustrationPreset(context, preset.id, canvas.width, canvas.height, {
+          accentColor: preset.defaultColor,
+          secondaryColor: preset.defaultSecondary,
+          cutoutBorder: true,
+        });
+      }
+    });
+  }, [expanded]);
+
+  return (
+    <div className="ms-asset-atlas">
+      <button
+        type="button"
+        className="ms-btn ms-btn-ghost"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(value => !value)}
+      >
+        {expanded ? 'Hide full asset atlas' : 'Review all 52 assets · portrait + landscape'}
+      </button>
+      {expanded && (
+        <div className="ms-asset-atlas-content">
+          <p className="ms-ai-muted">Every registered 2D illustration, rendered by the production Canvas renderer in both orientations.</p>
+          <div className="ms-asset-atlas-grid" aria-label="All 52 procedural illustrations in portrait and landscape">
+            {ILLUSTRATION_CATALOG.map((preset, index) => (
+              <article className="ms-asset-atlas-card" key={preset.id}>
+                <div className="ms-asset-atlas-frames">
+                  <canvas
+                    ref={element => { canvasRefs.current[index * 2] = element; }}
+                    width={96}
+                    height={144}
+                    role="img"
+                    aria-label={`${preset.name} portrait preview`}
+                  />
+                  <canvas
+                    ref={element => { canvasRefs.current[index * 2 + 1] = element; }}
+                    width={144}
+                    height={96}
+                    role="img"
+                    aria-label={`${preset.name} landscape preview`}
+                  />
+                </div>
+                <span>{preset.name}</span>
+                <small>{preset.category}</small>
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface MotionTemplateLibraryModalProps {
   open: boolean;
   onClose: () => void;
@@ -260,6 +325,7 @@ export default function MotionTemplateLibraryModal({
                       <span className="ms-ai-muted">{item.durationLabel}</span>
                     </div>
                     {item.id === 'starter-2d-assets' && <MotionAssetPreviewStrip />}
+                    {item.id === 'starter-2d-assets' && <MotionAssetAtlas />}
                     <h4>{item.title}</h4>
                     <p>{item.subtitle}</p>
                     <div className="ms-template-card-actions">
