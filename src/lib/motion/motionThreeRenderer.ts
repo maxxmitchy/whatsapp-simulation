@@ -2123,6 +2123,12 @@ export class MotionThreeRenderer {
     const renderStartedAt = performance.now();
     const bundle = this.getOrCreateBundle(evalLayer.layer);
     bundle.camera.aspect = w / h;
+    if (evalLayer.layer.kind === 'object-3d' && evalLayer.layer.threeConfig?.gltfAsset) {
+      const aspect = w / h;
+      const distance = 5.4 * Math.max(1, 0.9 / aspect);
+      bundle.camera.position.set(0, distance * 0.333, distance);
+      bundle.camera.lookAt(0, 0, 0);
+    }
     bundle.update(evalLayer, cameraState);
     const bloomSettings = resolveMotionThreeBloomSettings(evalLayer.layer);
     if (bloomSettings) {
