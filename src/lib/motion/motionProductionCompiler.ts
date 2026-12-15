@@ -2029,6 +2029,14 @@ function buildSceneLayers(
   const b2 = beats[2]?.startOffsetMs ?? Math.round(dur * 0.56);
   const b3 = beats[beats.length - 1]?.startOffsetMs ?? Math.round(dur * 0.78);
 
+  const getThreeAnimationBehaviors = (layerStartMs: number) =>
+    beats.flatMap(beat =>
+      (beat.threeAnimationBehaviors ?? []).map(behavior => ({
+        ...behavior,
+        startOffsetMs: Math.max(0, beat.startOffsetMs - layerStartMs) + (behavior.startOffsetMs ?? 0),
+      })),
+    );
+
   // Asymmetric left/right staging side on 16:9 widescreen (alternates scene-to-scene to avoid repetition)
   const focalRight = isWide && sceneIdx % 2 === 0;
   const stageTop = isVertical ? Math.round(H * 0.085) : Math.round(H * 0.075);
@@ -2630,6 +2638,8 @@ function buildSceneLayers(
                 spinSpeed: 0.75,
                 metalness: 0.68,
                 roughness: 0.26,
+                animationBehaviors: getThreeAnimationBehaviors(b1),
+                animationSeed: sceneIdx + 1,
               },
             }),
             'zoom',
@@ -3242,6 +3252,8 @@ function buildSceneLayers(
                 spinSpeed: 0.8,
                 metalness: 0.65,
                 roughness: 0.28,
+                animationBehaviors: getThreeAnimationBehaviors(b1),
+                animationSeed: sceneIdx + 1,
               },
             }),
             'zoom',
@@ -3602,6 +3614,8 @@ function buildSceneLayers(
                 spinSpeed: 0.7,
                 metalness: 0.7,
                 roughness: 0.25,
+                animationBehaviors: getThreeAnimationBehaviors(0),
+                animationSeed: sceneIdx + 1,
               },
             }),
             'zoom',
