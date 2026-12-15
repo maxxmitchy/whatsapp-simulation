@@ -586,6 +586,40 @@ export function estimateMotionThreeSceneGpuBytes(scene: THREE.Scene): number {
   return bytes;
 }
 
+export interface MotionThreeFrameTimingSummary {
+  sampleCount: number;
+  averageMs: number;
+  p95Ms: number;
+}
+
+export function summarizeMotionThreeFrameTimings(samples: readonly number[]): MotionThreeFrameTimingSummary {
+  const valid = samples.filter(value => Number.isFinite(value) && value >= 0).sort((a, b) => a - b);
+  if (!valid.length) return { sampleCount: 0, averageMs: 0, p95Ms: 0 };
+  const averageMs = valid.reduce((sum, value) => sum + value, 0) / valid.length;
+  const p95Index = Math.min(valid.length - 1, Math.ceil(valid.length * 0.95) - 1);
+  return { sampleCount: valid.length, averageMs, p95Ms: valid[p95Index] };
+}
+
+export interface MotionThreeRendererDiagnostics {
+  available: boolean;
+  qualityProfile: MotionThreeQualityProfileId;
+  pixelRatio: number;
+  renderTarget: { width: number; height: number };
+  cachedBundles: number;
+  estimatedBundleGpuBytes: number;
+  bundleGpuBudgetBytes: number;
+  frameTiming: MotionThreeFrameTimingSummary;
+  renderer: {
+    drawCalls: number;
+    triangles: number;
+    points: number;
+    geometries: number;
+    textures: number;
+    maxTextureSize: number;
+    maxRenderbufferSize: number;
+  } | null;
+}
+
 export const MOTION_THREE_RENDER_PIXEL_RATIO = 1;
 
 export function normalizeMotionThreeRenderTargetSize(width: number, height: number): { width: number; height: number } {
@@ -778,6 +812,44 @@ export class MotionThreeRenderer {
 
   getQualityProfile(): MotionThreeQualityProfile {
     return { ...this.qualityProfile };
+  }
+
+  getDiagnostics(): MotionThreeRendererDiagnostics {
+    const frameTiming = summarizeMotionThreeFrameTimings(this.frameDurationsMs);
+    if (!this.renderer) {
+      return {
+        available: false,
+        qualityProfile: this.qualityProfile.id,
+        pixelRatio: MOTION_THREE_RENDER_PIXEL_RATIO,
+        renderTarget: { width: this.canvas.width, height: this.canvas.height },
+        cachedBundles: this.bundles.size,
+        estimatedBundleGpuBytes: this.bundleMemoryBytes,
+        bundleGpuBudgetBytes: this.maxBundleMemoryBytes,
+        frameTiming,
+        renderer: null,
+      };
+    }
+    const drawingBuffer = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const gl = this.renderer.getContext();
+    return {
+      available: this.isAvailable(),
+      qualityProfile: this.qualityProfile.id,
+      pixelRatio: this.renderer.getPixelRatio(),
+      renderTarget: { width: drawingBuffer.x, height: drawingBuffer.y },
+      cachedBundles: this.bundles.size,
+      estimatedBundleGpuBytes: this.bundleMemoryBytes,
+      bundleGpuBudgetBytes: this.maxBundleMemoryBytes,
+      frameTiming,
+      renderer: {
+        drawCalls: this.renderer.info.render.calls,
+        triangles: this.renderer.info.render.triangles,
+        points: this.renderer.info.render.points,
+        geometries: this.renderer.info.memory.geometries,
+        textures: this.renderer.info.memory.textures,
+        maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE),
+        maxRenderbufferSize: gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),
+      },
+    };
   }
 
   private adaptQualityToMeasuredPerformance(frameDurationMs: number): void {
