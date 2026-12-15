@@ -168,11 +168,11 @@ async function renderOfflineMixedAudioBuffer(
   totalDurationSec: number,
   resolvedAssetUrls: Record<string, string>,
   signal?: AbortSignal,
-): Promise<{ buffer: AudioBuffer | null; warnings: string[] }> {
+): Promise<{ buffer: AudioBuffer | null; warnings: string[]; expectedTrackCount: number }> {
   const warnings: string[] = [];
   const plans = computeOfflineAudioMixPlan(project, totalDurationSec, resolvedAssetUrls);
   if (plans.length === 0) {
-    return { buffer: null, warnings };
+    return { buffer: null, warnings, expectedTrackCount: 0 };
   }
 
   const OfflineCtx =
@@ -181,8 +181,7 @@ async function renderOfflineMixedAudioBuffer(
       : (globalThis as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext;
 
   if (!OfflineCtx) {
-    warnings.push('OfflineAudioContext is unavailable in this browser; exported WebM without audio.');
-    return { buffer: null, warnings };
+    throw new Error('Cannot export this project as WebM with audio: OfflineAudioContext is unavailable. Use the server MP4 export instead.');
   }
 
   const sampleRate = 48000;
@@ -203,15 +202,13 @@ async function renderOfflineMixedAudioBuffer(
   for (const plan of plans) {
     throwIfAborted(signal);
     if (!plan.sourceUrl) {
-      warnings.push(`Skipped audio track "${plan.name}" (no readable audio source).`);
-      continue;
+      throw new Error(`Cannot export this project as WebM: audio track "${plan.name}" has no readable source. Re-link the audio or use the server MP4 export.`);
     }
 
     try {
       const response = await fetch(plan.sourceUrl, { signal });
       if (!response.ok) {
-        warnings.push(`Skipped audio track "${plan.name}" (HTTP ${response.status}).`);
-        continue;
+        throw new Error(`Cannot export this project as WebM: audio track "${plan.name}" could not be loaded (HTTP ${response.status}).`);
       }
       const arrayBuf = await response.arrayBuffer();
       throwIfAborted(signal);
@@ -275,12 +272,13 @@ async function renderOfflineMixedAudioBuffer(
       decodedCount += 1;
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') throw err;
-      warnings.push(`Skipped audio track "${plan.name}" (unable to decode audio).`);
+      const detail = err instanceof Error ? ` ${err.message}` : '';
+      throw new Error(`Cannot export this project as WebM: audio track "${plan.name}" could not be decoded.${detail}`);
     }
   }
 
-  if (decodedCount === 0) {
-    return { buffer: null, warnings };
+  if (decodedCount !== plans.length) {
+    throw new Error(`Cannot export this project as WebM: mixed ${decodedCount} of ${plans.length} active audio tracks.`);
   }
 
   throwIfAborted(signal);
@@ -297,7 +295,7 @@ async function renderOfflineMixedAudioBuffer(
     }
   }
 
-  return { buffer: rendered, warnings };
+  return { buffer: rendered, warnings, expectedTrackCount: plans.length };
 }
 
 /**
@@ -401,7 +399,7 @@ export async function recordMotionProjectToWebm(
     fpsMeasured: null,
   });
 
-  const { buffer: mixedAudioBuffer, warnings } = await renderOfflineMixedAudioBuffer(
+  const { buffer: mixedAudioBuffer, warnings, expectedTrackCount } = await renderOfflineMixedAudioBuffer(
     project,
     durationSec,
     options.resolvedAssetUrls ?? {},
@@ -419,10 +417,10 @@ export async function recordMotionProjectToWebm(
       quality: audioQuality,
     });
     if (!audioCodec) {
-      warnings.push('This browser does not support WebM Opus audio encoding; exported video without audio track.');
+      throw new Error('Cannot export this project as WebM with audio: this browser does not support a compatible Opus encoder. Use the server MP4 export instead.');
     }
   } else if (mixedAudioBuffer && typeof AudioEncoder === 'undefined') {
-    warnings.push('WebCodecs AudioEncoder unavailable; exported WebM video without audio track.');
+    throw new Error('Cannot export this project as WebM with audio: WebCodecs AudioEncoder is unavailable. Use the server MP4 export instead.');
   }
 
   const target = new BufferTarget();
@@ -436,6 +434,9 @@ export async function recordMotionProjectToWebm(
   output.addVideoTrack(videoSource);
 
   let audioSource: InstanceType<typeof AudioBufferSource> | null = null;
+  if (expectedTrackCount > 0 && (!mixedAudioBuffer || !audioCodec)) {
+    throw new Error('Cannot export this project as WebM: active audio tracks could not be included in the output. Use the server MP4 export instead.');
+  }
   if (mixedAudioBuffer && audioCodec) {
     audioSource = new AudioBufferSource({
       codec: audioCodec,
