@@ -14,6 +14,7 @@ import { createBlankMotionProject, createGeographicExplainerTemplate, createPape
 import { parseMotionProjects } from './motionProjectStorage';
 import { resolveMotionAsset } from './assetResolver';
 import { getRegionPolygons, REGION_BOUNDS } from './motionGeoData';
+import { getMotionStyleById, resolveMotionStyleId, resolveMotionStyleSpec } from './motionStyles';
 import { detectFeaturesRequiringChromium } from '../../../server/motionLimits';
 import { assertMotionWebmRendererAvailability } from './motionVideoExporter';
 import { renderMotionProjectOnServer } from '../../../server/motionServerRenderer';
@@ -77,6 +78,23 @@ test('browser WebM export fails closed instead of encoding 3D placeholders witho
 test('browser WebM export is explicitly covered by every production asset capability contract', () => {
   assert.ok(MOTION_ASSET_REGISTRY.every(asset => asset.rendererCapabilities.browserWebmExport === 'native'));
   assert.ok(MOTION_ASSET_REGISTRY.every(asset => asset.rendererCapabilities.chromiumExport === 'native'));
+});
+
+test('style resolution preserves the explicit default but rejects unknown primary and secondary IDs', () => {
+  assert.equal(resolveMotionStyleId(), 'technical-3d-cutaway');
+  assert.equal(resolveMotionStyleId('paper-cutout-documentary'), 'paper-cutout-documentary');
+  assert.equal(getMotionStyleById('paper-cutout-documentary').id, 'paper-cutout-documentary');
+  assert.throws(
+    () => resolveMotionStyleId('unknown-legacy-style'),
+    /MOTION_STYLE_UNRESOLVED/,
+  );
+  assert.throws(
+    () => resolveMotionStyleSpec({
+      primaryStyleId: 'technical-3d-cutaway',
+      secondaryStyleId: 'unknown-secondary-style',
+    }),
+    /MOTION_STYLE_UNRESOLVED/,
+  );
 });
 
 test('registry exposes only known assets and keeps planned taxonomy separate from inventory', () => {
