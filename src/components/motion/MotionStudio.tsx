@@ -77,6 +77,7 @@ import {
   type MotionShapeType,
   type MotionThreeLightingPreset,
   type MotionThreePrimitive,
+  type MotionThreeAnimationBehavior,
   type MotionTrackProperty,
   type MotionTransitionType,
 } from '../../lib/motion/motionTypes';
@@ -91,6 +92,19 @@ import MotionAiModal from './MotionAiModal';
 import MotionTemplateLibraryModal from './MotionTemplateLibraryModal';
 import MotionAiReviseDrawer from './MotionAiReviseDrawer';
 import './motionStudio.css';
+
+function createDefaultMotionThreeBehavior(type: MotionThreeAnimationBehavior['type']): MotionThreeAnimationBehavior {
+  switch (type) {
+    case 'orbit': return { type, axis: 'y', radius: 1.2, speed: 0.6, phase: 0 };
+    case 'float': return { type, axis: 'y', amplitude: 0.2, speed: 1.2, phase: 0 };
+    case 'rotate': return { type, axis: 'y', speed: 0.7, phase: 0 };
+    case 'pulse': return { type, amplitude: 0.08, speed: 2, phase: 0 };
+    case 'path-follow': return { type, points: [[0, 0, 0], [0.8, 0.2, 0], [0, 0, 0]], durationMs: 3000, loop: true };
+    case 'entrance': return { type, startMs: 0, durationMs: 700, fromScale: 0.72 };
+    case 'exit': return { type, startMs: 1800, durationMs: 700, toScale: 0.82 };
+    case 'explode': return { type, distance: 0.35, speed: 1, phase: 0 };
+  }
+}
 
 interface MotionStudioProps {
   project: MotionProject;
@@ -2357,6 +2371,229 @@ export default function MotionStudio({
                     </select>
                   </div>
                 </div>
+
+                {selectedLayer.kind === 'object-3d' && (
+                  <>
+                    <div className="motion-section-title"><span>3D Rendering & Motion</span></div>
+                    <div className="motion-field">
+                      <label>Lighting Rig</label>
+                      <select
+                        value={selectedLayer.threeConfig?.lightingPreset ?? 'studio'}
+                        onChange={e => updateSelectedLayer(l => ({
+                          ...l,
+                          threeConfig: {
+                            ...(l.threeConfig ?? { primitive: 'silicon-wafer' as MotionThreePrimitive }),
+                            lightingPreset: e.target.value as MotionThreeLightingPreset,
+                          },
+                        }))}
+                      >
+                        <option value="studio">Product Studio</option>
+                        <option value="editorial-warm">Editorial Warm</option>
+                        <option value="night-radar">Night Radar</option>
+                        <option value="dramatic-noir">Dramatic Noir</option>
+                        <option value="cool-tech">Cool Tech</option>
+                        <option value="architectural-daylight">Architectural Daylight</option>
+                        <option value="scientific-clinical">Scientific Clinical</option>
+                      </select>
+                    </div>
+                    <div className="motion-field">
+                      <label>Selective Bloom</label>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(selectedLayer.threeConfig?.postProcessing?.bloom?.enabled)}
+                        onChange={e => updateSelectedLayer(l => ({
+                          ...l,
+                          threeConfig: {
+                            ...(l.threeConfig ?? { primitive: 'silicon-wafer' as MotionThreePrimitive }),
+                            postProcessing: {
+                              ...l.threeConfig?.postProcessing,
+                              bloom: {
+                                enabled: e.target.checked,
+                                strength: l.threeConfig?.postProcessing?.bloom?.strength ?? 0.45,
+                                radius: l.threeConfig?.postProcessing?.bloom?.radius ?? 0.35,
+                                threshold: l.threeConfig?.postProcessing?.bloom?.threshold ?? 0.82,
+                              },
+                            },
+                          },
+                        }))}
+                      />
+                    </div>
+                    {selectedLayer.threeConfig?.postProcessing?.bloom?.enabled && (
+                      <div className="motion-field">
+                        <label>Bloom Strength</label>
+                        <input
+                          type="range"
+                          min={0}
+                          max={2}
+                          step={0.05}
+                          value={selectedLayer.threeConfig.postProcessing.bloom.strength ?? 0.45}
+                          onChange={e => updateSelectedLayer(l => ({
+                            ...l,
+                            threeConfig: {
+                              ...(l.threeConfig ?? { primitive: 'silicon-wafer' as MotionThreePrimitive }),
+                              postProcessing: {
+                                ...l.threeConfig?.postProcessing,
+                                bloom: {
+                                  enabled: true,
+                                  strength: Number(e.target.value),
+                                  radius: l.threeConfig?.postProcessing?.bloom?.radius ?? 0.35,
+                                  threshold: l.threeConfig?.postProcessing?.bloom?.threshold ?? 0.82,
+                                },
+                              },
+                            },
+                          }))}
+                        />
+                      </div>
+                    )}
+                    <div className="motion-field">
+                      <label>Add Animation Behaviour</label>
+                      <select
+                        value=""
+                        onChange={e => {
+                          if (!e.target.value) return;
+                          const behavior = createDefaultMotionThreeBehavior(e.target.value as MotionThreeAnimationBehavior['type']);
+                          updateSelectedLayer(l => ({
+                            ...l,
+                            threeConfig: {
+                              ...(l.threeConfig ?? { primitive: 'silicon-wafer' as MotionThreePrimitive }),
+                              animationBehaviors: [...(l.threeConfig?.animationBehaviors ?? []), behavior].slice(0, 8),
+                            },
+                          }));
+                        }}
+                      >
+                        <option value="">Choose behaviour…</option>
+                        <option value="orbit">Orbit</option>
+                        <option value="float">Float</option>
+                        <option value="rotate">Mechanical Rotation</option>
+                        <option value="pulse">Pulse</option>
+                        <option value="path-follow">Path Follow</option>
+                        <option value="entrance">Entrance</option>
+                        <option value="exit">Exit</option>
+                        <option value="explode">Exploded View</option>
+                      </select>
+                    </div>
+                    {(selectedLayer.threeConfig?.animationBehaviors ?? []).map((behavior, index) => (
+                      <div className="motion-field-grid" key={`${selectedLayer.id}-three-behavior-${index}`}>
+                        <div className="motion-field">
+                          <label>{behavior.type}</label>
+                          <button
+                            type="button"
+                            className="motion-btn"
+                            onClick={() => updateSelectedLayer(l => ({
+                              ...l,
+                              threeConfig: {
+                                ...(l.threeConfig ?? { primitive: 'silicon-wafer' as MotionThreePrimitive }),
+                                animationBehaviors: (l.threeConfig?.animationBehaviors ?? []).filter((_, itemIndex) => itemIndex !== index),
+                              },
+                            }))}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                        {'speed' in behavior && (
+                          <div className="motion-field">
+                            <label>Speed</label>
+                            <input
+                              type="number"
+                              min={-20}
+                              max={20}
+                              step={0.1}
+                              value={behavior.speed}
+                              onChange={e => updateSelectedLayer(l => ({
+                                ...l,
+                                threeConfig: {
+                                  ...(l.threeConfig ?? { primitive: 'silicon-wafer' as MotionThreePrimitive }),
+                                  animationBehaviors: (l.threeConfig?.animationBehaviors ?? []).map((item, itemIndex) =>
+                                    itemIndex === index && 'speed' in item ? { ...item, speed: Number(e.target.value) } : item),
+                                },
+                              }))}
+                            />
+                          </div>
+                        )}
+                        {'amplitude' in behavior && (
+                          <div className="motion-field">
+                            <label>Amplitude</label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              step={0.05}
+                              value={behavior.amplitude}
+                              onChange={e => updateSelectedLayer(l => ({
+                                ...l,
+                                threeConfig: {
+                                  ...(l.threeConfig ?? { primitive: 'silicon-wafer' as MotionThreePrimitive }),
+                                  animationBehaviors: (l.threeConfig?.animationBehaviors ?? []).map((item, itemIndex) =>
+                                    itemIndex === index && 'amplitude' in item ? { ...item, amplitude: Number(e.target.value) } : item),
+                                },
+                              }))}
+                            />
+                          </div>
+                        )}
+                        {'radius' in behavior && (
+                          <div className="motion-field">
+                            <label>Orbit Radius</label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              step={0.1}
+                              value={behavior.radius}
+                              onChange={e => updateSelectedLayer(l => ({
+                                ...l,
+                                threeConfig: {
+                                  ...(l.threeConfig ?? { primitive: 'silicon-wafer' as MotionThreePrimitive }),
+                                  animationBehaviors: (l.threeConfig?.animationBehaviors ?? []).map((item, itemIndex) =>
+                                    itemIndex === index && 'radius' in item ? { ...item, radius: Number(e.target.value) } : item),
+                                },
+                              }))}
+                            />
+                          </div>
+                        )}
+                        {'distance' in behavior && (
+                          <div className="motion-field">
+                            <label>Explosion Distance</label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              step={0.05}
+                              value={behavior.distance}
+                              onChange={e => updateSelectedLayer(l => ({
+                                ...l,
+                                threeConfig: {
+                                  ...(l.threeConfig ?? { primitive: 'silicon-wafer' as MotionThreePrimitive }),
+                                  animationBehaviors: (l.threeConfig?.animationBehaviors ?? []).map((item, itemIndex) =>
+                                    itemIndex === index && 'distance' in item ? { ...item, distance: Number(e.target.value) } : item),
+                                },
+                              }))}
+                            />
+                          </div>
+                        )}
+                        {'durationMs' in behavior && (
+                          <div className="motion-field">
+                            <label>Duration (ms)</label>
+                            <input
+                              type="number"
+                              min={100}
+                              max={120000}
+                              step={100}
+                              value={behavior.durationMs}
+                              onChange={e => updateSelectedLayer(l => ({
+                                ...l,
+                                threeConfig: {
+                                  ...(l.threeConfig ?? { primitive: 'silicon-wafer' as MotionThreePrimitive }),
+                                  animationBehaviors: (l.threeConfig?.animationBehaviors ?? []).map((item, itemIndex) =>
+                                    itemIndex === index && 'durationMs' in item ? { ...item, durationMs: Math.max(100, Number(e.target.value)) } : item),
+                                },
+                              }))}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </>
+                )}
 
                 {/* Type-specific settings */}
                 {selectedLayer.textConfig && (
