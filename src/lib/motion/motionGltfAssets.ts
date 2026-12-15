@@ -272,6 +272,7 @@ export class MotionGltfAssetCache {
   private readonly entries = new Map<string, MotionGltfAssetCacheEntry>();
   private usedBytes = 0;
   private accessSequence = 0;
+  private disposed = false;
 
   constructor(
     private readonly maxBytes = 256 * 1024 * 1024,
@@ -306,6 +307,7 @@ export class MotionGltfAssetCache {
     entry: MotionGltfManifestEntry,
     options: { appOrigin: string },
   ): Promise<MotionGltfAssetCacheLease> {
+    if (this.disposed) throw new Error('3D asset cache has been disposed.');
     const key = this.makeKey(entry);
     let cached = this.entries.get(key);
     if (!cached) {
@@ -316,6 +318,10 @@ export class MotionGltfAssetCache {
         lastAccess: ++this.accessSequence,
       };
       cacheEntry.promise = this.loader(entry, options).then(result => {
+        if (this.disposed || !this.entries.has(key)) {
+          disposeMotionGltfScene(result.scene);
+          throw new Error('3D asset cache was disposed while the model was loading.');
+        }
         if (!this.evictFor(result.estimatedMemoryBytes, key)) {
           disposeMotionGltfScene(result.scene);
           throw new Error('3D asset cache is full; release another model before loading this asset.');
@@ -366,6 +372,7 @@ export class MotionGltfAssetCache {
   }
 
   dispose(): void {
+    this.disposed = true;
     for (const item of this.entries.values()) {
       if (item.result) disposeMotionGltfScene(item.result.scene);
     }
