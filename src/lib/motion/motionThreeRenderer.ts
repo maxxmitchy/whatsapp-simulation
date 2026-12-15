@@ -458,14 +458,27 @@ export class MotionThreeRenderer {
       this.pmremEnv.dispose();
       this.pmremEnv = null;
     }
+
+    let pmrem: THREE.PMREMGenerator | null = null;
+    let roomEnv: RoomEnvironment | null = null;
     try {
-      const pmrem = new THREE.PMREMGenerator(this.renderer);
-      const roomEnv = new RoomEnvironment();
+      pmrem = new THREE.PMREMGenerator(this.renderer);
+      roomEnv = new RoomEnvironment();
       this.pmremEnv = pmrem.fromScene(roomEnv, 0.04).texture;
-      roomEnv.dispose();
-      pmrem.dispose();
     } catch {
       this.pmremEnv = null;
+    } finally {
+      // Both helpers own GPU resources even when PMREM generation fails midway.
+      try {
+        roomEnv?.dispose();
+      } catch {
+        // Context loss can make cleanup fail; continue releasing the generator.
+      }
+      try {
+        pmrem?.dispose();
+      } catch {
+        // Ignore individual GPU cleanup errors after context loss.
+      }
     }
   }
 
