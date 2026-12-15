@@ -13,6 +13,11 @@ interface MotionGltfAssetInspectorProps {
   onRetry: () => void;
 }
 
+function incrementPatchVersion(version: string): string {
+  const [major, minor, patch] = version.split('.').map(Number);
+  return `${major}.${minor}.${patch + 1}`;
+}
+
 export function MotionGltfAssetInspector({
   layer,
   loadErrors,
@@ -74,12 +79,21 @@ export function MotionGltfAssetInspector({
         setValidationError(issues.join(' '));
         return;
       }
+      const requiresReload = !existing ||
+        source.trim() !== existing.source ||
+        units !== existing.units ||
+        unitScale !== existing.unitScale ||
+        Math.round(memoryBudgetMiB * 1024 * 1024) !== existing.memoryBudgetBytes;
+      const nextManifest = {
+        ...manifest,
+        version: existing && requiresReload ? incrementPatchVersion(existing.version) : manifest.version,
+      };
       onChange(current => ({
         ...current,
         threeConfig: {
           ...(current.threeConfig ?? { primitive: fallbackPrimitive }),
           primitive: fallbackPrimitive,
-          gltfAsset: manifest,
+          gltfAsset: nextManifest,
         },
       }));
       setValidationError('');
