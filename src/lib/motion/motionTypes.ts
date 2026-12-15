@@ -840,6 +840,45 @@ const LayerShadowSchema = z.object({
   offsetY: z.number().min(-120).max(120),
 });
 
+const MotionThreeAnimationBehaviorSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('orbit'), axis: z.enum(['x', 'y', 'z']), radius: z.number().min(0).max(1000), speed: z.number().min(-20).max(20), phase: z.number().optional(), seed: z.number().int().optional() }),
+  z.object({ type: z.literal('float'), axis: z.enum(['x', 'y', 'z']), amplitude: z.number().min(-100).max(100), speed: z.number().min(-20).max(20), phase: z.number().optional(), seed: z.number().int().optional() }),
+  z.object({ type: z.literal('rotate'), axis: z.enum(['x', 'y', 'z']), speed: z.number().min(-20).max(20), phase: z.number().optional(), seed: z.number().int().optional() }),
+  z.object({ type: z.literal('pulse'), amplitude: z.number().min(0).max(0.8), speed: z.number().min(-20).max(20), phase: z.number().optional(), seed: z.number().int().optional() }),
+  z.object({ type: z.literal('path-follow'), points: z.array(z.tuple([z.number(), z.number(), z.number()])).min(1).max(32), durationMs: z.number().int().min(1).max(120_000), loop: z.boolean().optional() }),
+  z.object({ type: z.literal('entrance'), startMs: z.number().min(0).max(120_000).optional(), durationMs: z.number().int().min(1).max(120_000), fromScale: z.number().min(0.05).max(2).optional() }),
+  z.object({ type: z.literal('exit'), startMs: z.number().min(0).max(120_000), durationMs: z.number().int().min(1).max(120_000), toScale: z.number().min(0.05).max(2).optional() }),
+  z.object({ type: z.literal('explode'), distance: z.number().min(0).max(100), speed: z.number().min(-20).max(20), phase: z.number().optional(), seed: z.number().int().optional() }),
+]);
+
+const MotionThreeConfigSchema = z.object({
+  primitive: z.enum([
+    'terrain-map', 'globe', 'silicon-wafer', 'prism', 'orbital-node', 'product-phone',
+    'product-box', 'data-towers', 'cube-cluster', 'camera-lens', 'medical-molecule',
+    'orbital-satellite', 'architectural-monument', 'industrial-turbine',
+  ]),
+  wireframe: z.boolean().optional(),
+  metalness: z.number().min(0).max(1).optional(),
+  roughness: z.number().min(0).max(1).optional(),
+  emissiveColor: z.string().max(64).optional(),
+  emissiveIntensity: z.number().min(0).max(8).optional(),
+  depth: z.number().min(0).max(100).optional(),
+  spinSpeed: z.number().min(-20).max(20).optional(),
+  lightingPreset: z.enum(['studio', 'editorial-warm', 'night-radar', 'dramatic-noir', 'cool-tech', 'architectural-daylight', 'scientific-clinical']).optional(),
+  postProcessing: z.object({
+    bloom: z.object({
+      enabled: z.boolean(),
+      strength: z.number().min(0).max(2).optional(),
+      radius: z.number().min(0).max(1).optional(),
+      threshold: z.number().min(0).max(1).optional(),
+    }).optional(),
+  }).optional(),
+  animationBehaviors: z.array(MotionThreeAnimationBehaviorSchema).max(8).optional(),
+  animationSeed: z.number().int().optional(),
+  accentColor: z.string().max(64).optional(),
+  label: z.string().max(120).optional(),
+}).passthrough();
+
 export const MotionLayerSchema = z.object({
   id: z.string().min(1).max(80),
   name: z.string().min(1).max(120),
@@ -875,6 +914,7 @@ export const MotionLayerSchema = z.object({
   startMs: z.number().min(0),
   endMs: z.number().min(0),
   tracks: z.array(AnimationTrackSchema).max(32),
+  threeConfig: MotionThreeConfigSchema.optional(),
   parallaxDepth: z.number().min(0).max(2.5).optional(),
   groupId: z.string().max(80).optional(),
   secondaryMotion: z.object({
