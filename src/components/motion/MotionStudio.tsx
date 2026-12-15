@@ -500,7 +500,6 @@ export default function MotionStudio({
     const gltfLayers = project.scenes.flatMap(scene =>
       scene.layers.filter(layer => layer.visible && layer.kind === 'object-3d' && layer.threeConfig?.gltfAsset),
     );
-    if (gltfLayers.length === 0) return;
     let cancelled = false;
     void renderer.prepareGltfAssets(gltfLayers).then(result => {
       if (!cancelled) {
