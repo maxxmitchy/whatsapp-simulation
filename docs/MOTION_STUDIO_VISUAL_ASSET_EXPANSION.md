@@ -1336,3 +1336,5 @@ The project owner has changed the development cadence: **CI is not an implementa
 - `df2a65a2` — added regression tests for the explicit default, a known style ID, and unknown primary/secondary style IDs.
 
 - `7121e45e` — extended the legacy project round-trip fixture with a retired/unknown style ID in metadata, verifying that already-compiled scene assets and timing remain loadable without resolving or rewriting the obsolete style metadata.
+
+- `bedbb6c2` — added a parity contract test tying interactive Motion Studio preview, headless Chromium rendering, and the existing decoded-MP4 pixel fidelity test to the same `renderMotionFrameToCanvas` implementation. The existing fidelity gate compares sample frames with MAE < 18 across Three.js, video, image and mixed audio content.
