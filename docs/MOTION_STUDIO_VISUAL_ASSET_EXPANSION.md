@@ -1865,3 +1865,17 @@ The focused browser run confirms that GLTF loading and the headless export path 
 - The farmer's hat still read slightly detached at smaller display sizes. Adjusted the brim to sit lower across the forehead and overlapped the crown with the brim to create one continuous hat silhouette.
 - **Commit:** `49e91b7ddbe38b5265248411ea916e270cbc085e`.
 - **Verification:** the supplied atlas was generated before this final hat adjustment. Regenerate the atlas and 16:9 showcase and inspect the updated farmer character before visual sign-off. No consolidated CI has been run; Phase 3 remains open.
+
+
+### Phase 3 visual review acceptance and focused Playwright result — 2026-12-15
+
+- User confirmed local HEAD is `453755a` on `main`, matching `origin/main`.
+- User reran both focused Playwright files against that checkout: **3 passed, 1 skipped, 0 failed** (20.2s).
+  - All 52 procedural 2D illustrations captured successfully.
+  - Balanced 1280×720 (16:9) showcase captured successfully.
+  - Headless Motion export loaded imported GLTF assets through the production Three.js renderer successfully.
+  - Real WebGL context restoration test remains **skipped** in this Chromium runtime because the runtime does not dispatch the restoration event. This is explicitly unverified, not a pass.
+- Reviewed the latest user-supplied atlas and showcase. Atlas is 1280×1260, contains all 52 illustrations in seven rows, and has a consistent navy background including unused final-row cells. Showcase is 1280×720; doctor, farmer and student are legible and balanced. Newspaper headline is contained; farmer hat positioning is improved.
+- **2D rendered visual review: accepted.** No further 2D illustration changes are planned unless a new defect is reproduced.
+- **Phase 3 remains IN PROGRESS** pending the consolidated CI workflow and a WebGL restoration verification on a browser/runtime that supports the restoration event.
+- The repository CI workflow runs on pushes to `main` and via `workflow_dispatch`. This documentation commit is the intended final Phase 3 CI trigger after focused visual acceptance.
