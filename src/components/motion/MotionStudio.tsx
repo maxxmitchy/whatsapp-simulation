@@ -405,6 +405,7 @@ export default function MotionStudio({
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const threeRef = useRef<MotionThreeRenderer | null>(null);
+  const rendererFallbacksRef = useRef<Set<string>>(new Set());
   const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const videoCacheRef = useRef<Map<string, HTMLVideoElement>>(new Map());
   const audioPlayersRef = useRef<Map<string, HTMLAudioElement>>(new Map());
@@ -445,6 +446,10 @@ export default function MotionStudio({
 
   const resolvedAssetUrlsRef = useRef(resolvedAssetUrls);
   resolvedAssetUrlsRef.current = resolvedAssetUrls;
+  useEffect(() => {
+    rendererFallbacksRef.current.clear();
+  }, [project.id]);
+
   const projectUses3D = useMemo(
     () => project.scenes.some(s => s.layers.some(l => l.kind === 'map-3d' || l.kind === 'object-3d')),
     [project.scenes],
@@ -768,6 +773,10 @@ export default function MotionStudio({
       videoCache: videoCacheRef.current,
       selectedLayerId,
       showSelectionOverlay: !isPlaying,
+      reportedRendererFallbackLayerIds: rendererFallbacksRef.current,
+      onRendererFallback: diagnostic => {
+        console.warn(`[Motion Studio] ${diagnostic.code}: ${diagnostic.message}`, diagnostic);
+      },
     });
   }, [project, currentTimeMs, selectedLayerId, isPlaying, evaluatedFrame, mediaRevision]);
 
