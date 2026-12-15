@@ -61,9 +61,11 @@ export function evaluateMotionThreeBehaviors(
     if (normalizedTimeMs < startOffsetMs && behavior.type !== 'entrance' && behavior.type !== 'exit') return;
     const behaviorTimeMs = Math.max(0, normalizedTimeMs - startOffsetMs);
     const seconds = behaviorTimeMs / 1000;
-    const phase = Number.isFinite(behavior.phase)
-      ? behavior.phase as number
-      : deterministicPhase(behavior.seed ?? seed, index);
+    const explicitPhase = 'phase' in behavior ? behavior.phase : undefined;
+    const behaviorSeed = 'seed' in behavior ? behavior.seed : undefined;
+    const phase = Number.isFinite(explicitPhase)
+      ? explicitPhase as number
+      : deterministicPhase(behaviorSeed ?? seed, index);
     if (behavior.type === 'orbit') {
       const angle = seconds * clamp(behavior.speed, -20, 20) + phase;
       const radius = clamp(behavior.radius, 0, 1000);
