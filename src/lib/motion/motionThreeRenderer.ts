@@ -879,20 +879,12 @@ export class MotionThreeRenderer {
     settings: MotionThreePostProcessingSettings,
   ): void {
     if (!this.renderer) return;
-    if (!this.bloomComposer || !this.bloomRenderPass || !this.bloomPass || !this.bloomOutputPass) {
+    if (!this.bloomComposer || !this.bloomRenderPass || !this.colorGradePass || !this.bloomOutputPass) {
       this.bloomComposer = new EffectComposer(this.renderer);
       this.bloomRenderPass = new RenderPass(scene, camera);
-      const bloom = settings.bloom;
-      this.bloomPass = new UnrealBloomPass(
-        new THREE.Vector2(width, height),
-        bloom?.strength ?? 0,
-        bloom?.radius ?? 0.35,
-        bloom?.threshold ?? 0.82,
-      );
       this.colorGradePass = new ShaderPass(MOTION_THREE_COLOR_GRADE_SHADER);
       this.bloomOutputPass = new OutputPass();
       this.bloomComposer.addPass(this.bloomRenderPass);
-      this.bloomComposer.addPass(this.bloomPass);
       this.bloomComposer.addPass(this.colorGradePass);
       this.bloomComposer.addPass(this.bloomOutputPass);
       this.bloomComposerSize = { width, height };
@@ -904,9 +896,25 @@ export class MotionThreeRenderer {
         this.bloomComposerSize = { width, height };
       }
     }
-    this.bloomPass.strength = settings.bloom?.strength ?? 0;
-    this.bloomPass.radius = settings.bloom?.radius ?? 0.35;
-    this.bloomPass.threshold = settings.bloom?.threshold ?? 0.82;
+
+    if (settings.bloom && !this.bloomPass) {
+      this.bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(width, height),
+        settings.bloom.strength,
+        settings.bloom.radius,
+        settings.bloom.threshold,
+      );
+      this.bloomComposer.insertPass(this.bloomPass, 1);
+    } else if (!settings.bloom && this.bloomPass) {
+      this.bloomComposer.removePass(this.bloomPass);
+      this.bloomPass.dispose();
+      this.bloomPass = null;
+    }
+    if (this.bloomPass && settings.bloom) {
+      this.bloomPass.strength = settings.bloom.strength;
+      this.bloomPass.radius = settings.bloom.radius;
+      this.bloomPass.threshold = settings.bloom.threshold;
+    }
     if (this.colorGradePass) {
       this.colorGradePass.uniforms.contrast.value = settings.contrast;
       this.colorGradePass.uniforms.saturation.value = settings.saturation;
