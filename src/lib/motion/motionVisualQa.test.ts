@@ -611,3 +611,70 @@ test('canonical character profiles are enforced while acting remains editable', 
   assert.equal(repaired.pose, 'point');
   assert.equal(repaired.expression, 'curious');
 });
+
+test('character continuity QA spans separate scenes while allowing pose, expression, and facing changes', () => {
+  const project = createBlankMotionProject('cross-scene-character-continuity');
+  const firstScene = project.scenes[0];
+  firstScene.id = 'scene-arrival';
+  firstScene.name = 'Arrival';
+  firstScene.durationMs = 4000;
+  const base = firstScene.layers[0];
+  const firstCharacter = {
+    ...base,
+    id: 'mara-arrival',
+    name: 'Mara arrival',
+    kind: 'character' as const,
+    characterConfig: {
+      characterId: 'mara-01',
+      name: 'Mara',
+      style: 'playful-cartoon' as const,
+      pose: 'idle' as const,
+      expression: 'neutral' as const,
+      primaryColor: '#2563eb',
+      secondaryColor: '#1e293b',
+      skinColor: '#a66b48',
+      hairColor: '#172554',
+      hairStyle: 'curly' as const,
+      bodyType: 'average' as const,
+      wardrobe: 'professional' as const,
+      identitySeed: 8421,
+      facing: 'right' as const,
+    },
+  };
+  firstScene.layers = [firstCharacter];
+
+  const secondScene = {
+    ...firstScene,
+    id: 'scene-conversation',
+    name: 'Conversation',
+    layers: [{
+      ...firstCharacter,
+      id: 'mara-conversation',
+      name: 'Mara conversation',
+      x: 460,
+      characterConfig: {
+        ...firstCharacter.characterConfig,
+        pose: 'point' as const,
+        expression: 'confident' as const,
+        facing: 'left' as const,
+      },
+    }],
+  };
+  project.scenes = [firstScene, secondScene];
+
+  const stable = analyzeMotionProjectVisualQa(project);
+  assert.equal(stable.issues.some(issue => issue.code === 'CHARACTER_IDENTITY_DRIFT'), false,
+    'The same character must retain identity across scenes while acting and facing evolve');
+
+  project.scenes[1].layers[0] = {
+    ...project.scenes[1].layers[0],
+    characterConfig: {
+      ...project.scenes[1].layers[0].characterConfig!,
+      hairStyle: 'headwrap',
+    },
+  };
+  const drift = analyzeMotionProjectVisualQa(project);
+  const issue = drift.issues.find(item => item.code === 'CHARACTER_IDENTITY_DRIFT');
+  assert.ok(issue, 'A cross-scene hair change must be reported as identity drift');
+  assert.deepEqual(issue.layerIds, ['mara-arrival', 'mara-conversation']);
+});
