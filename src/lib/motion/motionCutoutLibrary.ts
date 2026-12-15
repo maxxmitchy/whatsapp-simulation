@@ -28,7 +28,7 @@ export type IllustrationPresetId =
 export const ILLUSTRATION_CATALOG: Array<{
   id: IllustrationPresetId;
   name: string;
-  category: 'documentary' | 'geography' | 'scrapbook' | 'science' | 'civic';
+  category: 'documentary' | 'geography' | 'scrapbook' | 'science' | 'civic' | 'people';
   defaultColor: string;
   defaultSecondary: string;
 }> = [
@@ -54,6 +54,9 @@ export const ILLUSTRATION_CATALOG: Array<{
   { id: 'satellite-orbit', name: 'Orbital Telemetry Satellite', category: 'science', defaultColor: '#38bdf8', defaultSecondary: '#e2e8f0' },
   { id: 'gavel-scales', name: 'Civic Justice Scales', category: 'civic', defaultColor: '#f59e0b', defaultSecondary: '#fde68a' },
   { id: 'neural-network', name: 'Neural Pathway Web', category: 'science', defaultColor: '#818cf8', defaultSecondary: '#38bdf8' },
+  { id: 'person-presenter', name: 'Presenter Character', category: 'people', defaultColor: '#2563eb', defaultSecondary: '#f1c7a5' },
+  { id: 'person-worker', name: 'Worker Character', category: 'people', defaultColor: '#f59e0b', defaultSecondary: '#e8b995' },
+  { id: 'person-student', name: 'Student Character', category: 'people', defaultColor: '#7c3aed', defaultSecondary: '#d9aa87' },
 ];
 
 export function drawIllustrationPreset(
@@ -817,6 +820,147 @@ export function drawIllustrationPreset(
       });
       break;
     }
+
+    case 'person-presenter':
+    case 'person-worker':
+    case 'person-student': {
+      const isWorker = preset === 'person-worker';
+      const isStudent = preset === 'person-student';
+      const skin = secondary;
+      const jacket = accent;
+      const headX = cx;
+      const headY = height * 0.25;
+      const headR = Math.min(width, height) * 0.115;
+      const drawTorso = () => {
+        ctx.beginPath();
+        ctx.moveTo(width * 0.31, height * 0.88);
+        ctx.lineTo(width * 0.34, height * 0.56);
+        ctx.quadraticCurveTo(cx, height * 0.45, width * 0.66, height * 0.56);
+        ctx.lineTo(width * 0.69, height * 0.88);
+        ctx.closePath();
+      };
+      // Optional backpack gives the student a distinct silhouette.
+      if (isStudent) {
+        ctx.fillStyle = '#92400e';
+        ctx.beginPath();
+        ctx.roundRect(width * 0.19, height * 0.58, width * 0.2, height * 0.31, 12);
+        ctx.fill();
+      }
+      // Arms are drawn behind the torso; the presenter gestures, the worker holds a tool.
+      ctx.strokeStyle = skin;
+      ctx.lineWidth = Math.max(12, width * 0.075);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      if (isWorker) {
+        ctx.moveTo(width * 0.35, height * 0.59);
+        ctx.lineTo(width * 0.2, height * 0.75);
+        ctx.lineTo(width * 0.24, height * 0.88);
+        ctx.moveTo(width * 0.65, height * 0.59);
+        ctx.lineTo(width * 0.79, height * 0.73);
+      } else if (isStudent) {
+        ctx.moveTo(width * 0.35, height * 0.59);
+        ctx.lineTo(width * 0.23, height * 0.76);
+        ctx.moveTo(width * 0.65, height * 0.59);
+        ctx.lineTo(width * 0.77, height * 0.76);
+      } else {
+        ctx.moveTo(width * 0.35, height * 0.59);
+        ctx.lineTo(width * 0.18, height * 0.47);
+        ctx.moveTo(width * 0.65, height * 0.59);
+        ctx.lineTo(width * 0.82, height * 0.4);
+      }
+      ctx.stroke();
+      applyStickerOutline(drawTorso, 5);
+      drawTorso();
+      ctx.fillStyle = jacket;
+      ctx.fill();
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // Clothing details distinguish each role without relying on stereotypes.
+      if (isWorker) {
+        ctx.fillStyle = '#fef3c7';
+        ctx.fillRect(width * 0.43, height * 0.58, width * 0.045, height * 0.29);
+        ctx.fillRect(width * 0.53, height * 0.58, width * 0.045, height * 0.29);
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(width * 0.76, height * 0.65, width * 0.035, height * 0.2);
+      } else if (isStudent) {
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.moveTo(cx, height * 0.57);
+        ctx.lineTo(width * 0.43, height * 0.68);
+        ctx.lineTo(cx, height * 0.79);
+        ctx.lineTo(width * 0.57, height * 0.68);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#7c2d12';
+        ctx.fillRect(width * 0.42, height * 0.84, width * 0.16, height * 0.035);
+      } else {
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(cx, height * 0.57);
+        ctx.lineTo(cx, height * 0.85);
+        ctx.stroke();
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.moveTo(cx, height * 0.58);
+        ctx.lineTo(width * 0.44, height * 0.69);
+        ctx.lineTo(cx, height * 0.75);
+        ctx.lineTo(width * 0.56, height * 0.69);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Neck and face.
+      ctx.fillStyle = skin;
+      ctx.fillRect(cx - width * 0.055, height * 0.37, width * 0.11, height * 0.1);
+      ctx.beginPath();
+      ctx.arc(headX, headY, headR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#7c4a35';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      // Hair and simple facial features.
+      ctx.fillStyle = isWorker ? '#292524' : '#3f2d27';
+      ctx.beginPath();
+      ctx.arc(headX, headY - headR * 0.1, headR * 1.02, Math.PI * 1.05, Math.PI * 1.95);
+      ctx.fill();
+      ctx.fillStyle = '#1f2937';
+      ctx.beginPath();
+      ctx.arc(headX - headR * 0.34, headY, 2.5, 0, Math.PI * 2);
+      ctx.arc(headX + headR * 0.34, headY, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#7c4a35';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(headX, headY + headR * 0.18, headR * 0.25, 0.15, Math.PI - 0.15);
+      ctx.stroke();
+      if (isWorker) {
+        // Safety helmet and brim.
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.arc(headX, headY - headR * 0.38, headR * 1.12, Math.PI, 0);
+        ctx.fill();
+        ctx.fillRect(headX - headR * 1.12, headY - headR * 0.4, headR * 2.24, headR * 0.16);
+      } else if (isStudent) {
+        // Simple cap, intentionally generic and non-institutional.
+        ctx.fillStyle = '#312e81';
+        ctx.beginPath();
+        ctx.arc(headX, headY - headR * 0.35, headR * 1.02, Math.PI, 0);
+        ctx.fill();
+        ctx.fillRect(headX - headR * 1.25, headY - headR * 0.25, headR * 2.5, headR * 0.08);
+      }
+      // Presenter gesture: a small pointer-like cue held in the raised hand.
+      if (!isWorker && !isStudent) {
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(width * 0.82, height * 0.4);
+        ctx.lineTo(width * 0.9, height * 0.27);
+        ctx.stroke();
+      }
+      break;
+    }
+
   }
 
   ctx.restore();
