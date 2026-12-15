@@ -888,7 +888,7 @@ export class MotionThreeRenderer {
     }
 
     for (const [key, lease] of this.gltfLeases.entries()) {
-      if (requested.has(key)) continue;
+      if (this.gltfRequestedKeys.has(key)) continue;
       for (const layerId of this.gltfLayerIdsByKey.get(key) ?? []) this.invalidateLayerBundle(layerId);
       lease.release();
       this.gltfLeases.delete(key);
@@ -896,10 +896,10 @@ export class MotionThreeRenderer {
       this.gltfLayerIdsByKey.delete(key);
     }
     for (const key of this.gltfLoadErrors.keys()) {
-      if (!requested.has(key)) this.gltfLoadErrors.delete(key);
+      if (!this.gltfRequestedKeys.has(key)) this.gltfLoadErrors.delete(key);
     }
     for (const key of this.gltfLayerIdsByKey.keys()) {
-      if (!requested.has(key)) this.gltfLayerIdsByKey.delete(key);
+      if (!this.gltfRequestedKeys.has(key)) this.gltfLayerIdsByKey.delete(key);
     }
     return { loaded, errors };
   }
