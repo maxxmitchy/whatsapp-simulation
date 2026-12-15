@@ -25,6 +25,18 @@ export type MotionAssetCategory =
 
 export type MotionAssetRenderStrategy = 'canvas-procedural' | 'three-dedicated' | 'three-generic';
 export type MotionAssetLifecycleStatus = 'available' | 'experimental' | 'deprecated';
+export type MotionAssetRendererSupport = 'native' | 'unsupported';
+
+export interface MotionAssetRendererCapabilities {
+  /** Interactive 2D Canvas renderer used by browser preview. */
+  browserCanvas: MotionAssetRendererSupport;
+  /** Interactive Three.js renderer used by browser preview. */
+  browserThree: MotionAssetRendererSupport;
+  /** Chromium server renderer uses the same browser rendering pipeline for export. */
+  chromiumExport: MotionAssetRendererSupport;
+  /** Lightweight SVG-only server fallback, which must not fake unsupported assets. */
+  svgFallback: MotionAssetRendererSupport;
+}
 
 export interface MotionAssetDescriptor {
   id: string;
@@ -32,6 +44,7 @@ export interface MotionAssetDescriptor {
   domain: MotionAssetDomain;
   category: MotionAssetCategory;
   renderStrategy: MotionAssetRenderStrategy;
+  rendererCapabilities: MotionAssetRendererCapabilities;
   tags: readonly string[];
   genres: readonly string[];
   aiSelectable: boolean;
@@ -182,6 +195,12 @@ export const MOTION_2D_ASSET_REGISTRY: readonly MotionAssetDescriptor[] = ILLUST
   domain: '2d',
   category: ILLUSTRATION_CATEGORY_MAP[item.id],
   renderStrategy: 'canvas-procedural',
+  rendererCapabilities: {
+    browserCanvas: 'native',
+    browserThree: 'unsupported',
+    chromiumExport: 'native',
+    svgFallback: 'unsupported',
+  },
   tags: ILLUSTRATION_TAGS[item.id],
   genres: ILLUSTRATION_GENRES[item.id],
   aiSelectable: true,
@@ -195,6 +214,12 @@ export const MOTION_3D_ASSET_REGISTRY: readonly MotionAssetDescriptor[] = THREE_
   domain: '3d',
   category: item.category,
   renderStrategy: item.strategy,
+  rendererCapabilities: {
+    browserCanvas: 'unsupported',
+    browserThree: 'native',
+    chromiumExport: 'native',
+    svgFallback: 'unsupported',
+  },
   tags: item.tags,
   genres: item.genres,
   aiSelectable: AI_SUPPORTED_THREE_PRIMITIVES.has(item.id),
