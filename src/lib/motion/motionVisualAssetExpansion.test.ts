@@ -91,6 +91,7 @@ test('legacy asset defaults are centralized and explicitly consumed by renderers
   const canvasSource = await readFile(new URL('./motionCanvasEngine.ts', import.meta.url), 'utf8');
   const threeSource = await readFile(new URL('./motionThreeRenderer.ts', import.meta.url), 'utf8');
   assert.match(canvasSource, /MOTION_LEGACY_ASSET_DEFAULTS\[layer\.kind\]/);
+  assert.match(canvasSource, /layer\.illustrationConfig\?\.preset \?\? MOTION_LEGACY_ASSET_DEFAULTS\[layer\.kind\]/);
   assert.match(threeSource, /MOTION_LEGACY_ASSET_DEFAULTS\.object3d/);
   assert.match(threeSource, /MOTION_LEGACY_ASSET_DEFAULTS\.map3d/);
 });
