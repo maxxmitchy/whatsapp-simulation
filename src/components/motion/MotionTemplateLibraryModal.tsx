@@ -20,9 +20,11 @@ import {
 import { createPressSendExplainerTemplate } from '../../lib/motion/motionStoryTemplates';
 
 const ASSET_PREVIEW_IDS: MotionIllustrationPreset[] = [
-  'person-doctor', 'person-farmer', 'person-student', 'animal-elephant',
-  'animal-bird', 'nature-tree', 'nature-mountain', 'vehicle-car',
-  'architecture-house', 'food-apple', 'everyday-book', 'business-storefront',
+  'person-doctor', 'person-farmer', 'person-student', 'person-nurse',
+  'person-child', 'animal-elephant', 'animal-bird', 'animal-dog',
+  'animal-fish', 'nature-tree', 'nature-mountain', 'vehicle-car',
+  'vehicle-train', 'architecture-house', 'architecture-factory', 'food-apple',
+  'food-bowl', 'everyday-book', 'everyday-lamp', 'business-storefront',
   'science-dna', 'technology-server', 'editorial-megaphone', 'business-shopping-bag',
 ];
 
