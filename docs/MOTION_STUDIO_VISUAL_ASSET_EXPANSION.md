@@ -1534,7 +1534,11 @@ Completed on `main`:
   - Cache accounting is decremented during bundle disposal, renderer teardown, context loss and quality-profile changes.
   - Added regression coverage for deduplicated shared geometry/material/texture estimates. Tests are authored but not executed.
   - Remaining: account for shared PMREM/composer targets, verify all context-restoration paths, and reconcile GLTF cache leases with renderer-level resource ownership.
-- [ ] Foundation H — diagnostics, profiling and visual regression QA.
+- [ ] Foundation H — diagnostics, profiling and visual regression QA (renderer telemetry implemented; automated golden-frame comparison remains).
+  - Added a renderer diagnostics snapshot for availability, selected quality profile, pixel ratio, actual drawing-buffer dimensions, cached bundle count, estimated bundle GPU bytes/budget, draw calls, triangles, points, geometry count and texture count.
+  - Added rolling frame timing summaries (sample count, average and p95); fixed-quality export renderers now collect timings without changing their selected quality.
+  - Added unit coverage for finite-sample filtering, average and p95 calculations. Tests are authored but not executed.
+  - Remaining: expose diagnostics in a developer-facing panel/log, add WebGL context-loss stress coverage, and build deterministic golden-frame comparison across preview and headless export.
 - The focused Foundation A tests have been authored but not executed yet. No CI workflow has been triggered; run the consolidated Phase 3 workflow once the implementation and visual review are ready.
 **Still required before acceptance**
 - Run the responsive showcase tests and consolidated CI at the agreed Phase 3 checkpoint.
