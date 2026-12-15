@@ -220,7 +220,7 @@ test('procedural illustration renderer rejects unknown IDs instead of rendering 
   );
 });
 
-test('runtime WebGL fallback diagnostics are available to preview and browser WebM export callers', async () => {
+test('preview reports WebGL fallbacks while browser WebM enforces native WebGL', async () => {
   const { readFile } = await import('node:fs/promises');
   const canvasSource = await readFile(new URL('./motionCanvasEngine.ts', import.meta.url), 'utf8');
   const exportSource = await readFile(new URL('./motionVideoExporter.ts', import.meta.url), 'utf8');
