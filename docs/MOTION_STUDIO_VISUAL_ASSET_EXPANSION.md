@@ -1417,7 +1417,7 @@ The 30 new presets added during this sprint cover:
 - Existing asset IDs and meanings remain unchanged.
 - Existing story catalog entries, Gemini-authored narration/dialogue, scene durations, audio/subtitle synchronization, and saved projects were not rewritten.
 - The new human and animal illustrations are generic archetypes, not depictions of named real people or claims of historical likeness.
-- All implementation work remains on `main`. The implementation commits for the latest silhouette and showcase refinements are `fe44398e4916f3e50b95962c278f31f9a8e25a0f`, `5e53048e71956847a398a90afc9aca91fae3b5d7`, `5d513683a6baf13dd49e2e38927212e3be54f333`, `6101945ff976ade375cd9fadd659a016f47e90fd`, and `bff047440b0bacac1927cc4e3a6e1d69e210460c`.
+- All implementation work remains on `main`. The implementation commits for the latest silhouette and showcase refinements are `fe44398e4916f3e50b95962c278f31f9a8e25a0f`, `5e53048e71956847a398a90afc9aca91fae3b5d7`, `5d513683a6baf13dd49e2e38927212e3be54f333`, `6101945ff976ade375cd9fadd659a016f47e90fd`, and `bff047440b0bacac1927cc4e3a6e1d69e210460c`, and `eac034ce297a86ac7acd4f11f0e25ff0497f2d4b`.
 - CI has deliberately not been polled during this implementation sprint, in accordance with the updated cadence. No consolidated CI result or visual acceptance is claimed yet.
 
 #### Remaining Phase 3 work before the single phase-end CI gate
