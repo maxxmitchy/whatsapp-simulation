@@ -489,6 +489,27 @@ export default function MotionStudio({
     };
   }, [projectUses3D]);
 
+  useEffect(() => {
+    const renderer = threeRef.current;
+    if (!renderer) return;
+    const gltfLayers = project.scenes.flatMap(scene =>
+      scene.layers.filter(layer => layer.visible && layer.kind === 'object-3d' && layer.threeConfig?.gltfAsset),
+    );
+    if (gltfLayers.length === 0) return;
+    let cancelled = false;
+    void renderer.prepareGltfAssets(gltfLayers).then(result => {
+      if (!cancelled) {
+        if (result.loaded > 0) setMediaRevision(revision => revision + 1);
+        if (result.errors.length > 0) {
+          setWebmExportNotice({ type: 'warning', text: `Some 3D models are using their procedural fallback: ${result.errors.join(' · ')}` });
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [project.scenes, projectUses3D, mediaRevision]);
+
   useEffect(() => () => {
     webmExportAbortRef.current?.abort();
     webmExportAbortRef.current = null;
