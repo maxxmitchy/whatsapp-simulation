@@ -1471,6 +1471,21 @@ The project owner supplied eight Motion Studio screenshots of the Balanced 2D As
 - The 9:16 and 1:1 captures are not acceptable as responsive outputs because essential content is clipped.
 - This review does not yet constitute mobile-device playback, final export, or full visual acceptance.
 
+**Implementation update — responsive showcase and cloud validation diagnostics**
+
+Completed on `main`:
+- Added native showcase compositions for 9:16, 1:1, 4:5 and 21:9 while retaining the original 16:9 master layout.
+- Added format-aware placement for heading, illustrations and captions. The vertical composition stacks all three assets; square uses a two-row arrangement; 4:5 uses a compact vertical arrangement.
+- Added aspect-variant schema/type support for all five non-custom ratios and updated cloud sanitization so every saved variant is retained.
+- Updated resolution switching to preserve per-ratio scene edits, reuse saved variants, generate missing showcase variants, and scale showcase compositions when changing resolution within the same ratio (e.g. HD to Full HD).
+- Added regression coverage for schema validity, layer identity preservation, all native variants, and safe-canvas bounds.
+- Cloud-save validation now includes the first eight Zod issue paths and messages in the returned error instead of hiding the cause behind a generic message. The precise original failing field still needs to be captured from a real save attempt; do not mark the cloud-sync defect fully resolved until that is observed and verified.
+- Updated the renderer's offscreen WebGL canvas to use a fixed pixel ratio of 1. This canvas feeds project-resolution frames into the 2D compositor; device pixel ratio is a presentation concern and must not multiply export-frame dimensions. This also removes the mismatch that could cause `setSize()` to run on every frame at DPR greater than 1.
+
+**Still required before acceptance**
+- Run the responsive showcase tests and consolidated CI at the agreed Phase 3 checkpoint.
+- Inspect actual rendered preview and exported frames at 16:9 HD, 16:9 Full HD, 9:16 HD, 1:1 and 4:5. Source-level bounds tests are not a substitute for pixel review.
+- Reproduce the cloud save with the new validation details and fix the exact rejected field if any remains.
 #### Three.js rendering foundation upgrade — findings and planned scope
 
 The Phase 3 review identified a substantial opportunity to improve the native Three.js rendering foundation. This is a planned engineering workstream, not a claim that these upgrades have already been implemented. Preserve the existing renderer and evolve it incrementally; do not replace it wholesale or introduce a competing rendering path.
