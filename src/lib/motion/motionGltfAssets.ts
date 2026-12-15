@@ -132,6 +132,25 @@ export function estimateMotionGltfMemoryBytes(root: Object3D): number {
   return bytes;
 }
 
+export function validateMotionGltfBounds(
+  actual: THREE.Box3,
+  expected?: MotionGltfManifestEntry['expectedBounds'],
+): string[] {
+  if (!expected) return [];
+  const actualMin = [actual.min.x, actual.min.y, actual.min.z];
+  const actualMax = [actual.max.x, actual.max.y, actual.max.z];
+  const issues: string[] = [];
+  for (let axis = 0; axis < 3; axis += 1) {
+    const expectedSize = expected.max[axis] - expected.min[axis];
+    const tolerance = Math.max(0.01, expectedSize * 0.05);
+    if (actualMin[axis] < expected.min[axis] - tolerance ||
+        actualMax[axis] > expected.max[axis] + tolerance) {
+      issues.push(`Loaded model bounds exceed the declared manifest bounds on axis ${axis}.`);
+    }
+  }
+  return issues;
+}
+
 export function normalizeMotionGltfScene(
   root: Group,
   entry: Pick<MotionGltfManifestEntry, 'unitScale' | 'pivot'>,
@@ -185,6 +204,12 @@ export async function loadMotionGltfAsset(
   const scene = gltf.scene;
   normalizeMotionGltfScene(scene, entry);
   const estimatedMemoryBytes = estimateMotionGltfMemoryBytes(scene);
+  const bounds = new THREE.Box3().setFromObject(scene);
+  const boundsIssues = validateMotionGltfBounds(bounds, entry.expectedBounds);
+  if (boundsIssues.length) {
+    disposeMotionGltfScene(scene);
+    throw new Error(`3D asset "${entry.id}" failed bounds validation: ${boundsIssues.join(' ')}`);
+  }
   if (estimatedMemoryBytes > entry.memoryBudgetBytes) {
     disposeMotionGltfScene(scene);
     throw new Error(
@@ -199,7 +224,6 @@ export async function loadMotionGltfAsset(
       throw new Error(`3D asset "${entry.id}" is missing declared animation clips: ${missing.join(', ')}.`);
     }
   }
-  const bounds = new THREE.Box3().setFromObject(scene);
   return {
     assetId: entry.id,
     version: entry.version,
