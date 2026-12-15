@@ -1405,6 +1405,7 @@ The 30 new presets added during this sprint cover:
 - The existing renderer parity test compares the complete procedural catalog with the actual Canvas switch branches.
 - Added drawing-path tests for the new presets at portrait (180×320) and landscape (320×180) sizes, plus semantic registry coverage.
 - Added `createBalanced2DAssetShowcaseTemplate`, with four sample scenes for people/professions, wildlife/nature, everyday/commercial objects, and science/technology/transport. It is available from Motion Studio's template library as **Balanced 2D Asset Showcase**.
+- Added a live Canvas thumbnail strip to the template card, covering representative assets across the expanded categories; previews are drawn by the same production illustration renderer, not separate placeholder artwork.
 - Added a sample-scene regression test verifying its preset inventory and scene timing.
 
 #### Compatibility and content protection
@@ -1412,7 +1413,7 @@ The 30 new presets added during this sprint cover:
 - Existing asset IDs and meanings remain unchanged.
 - Existing story catalog entries, Gemini-authored narration/dialogue, scene durations, audio/subtitle synchronization, and saved projects were not rewritten.
 - The new human and animal illustrations are generic archetypes, not depictions of named real people or claims of historical likeness.
-- All implementation work remains on `main`. The latest code/test commit before this roadmap update is `8157e05db38af14614705866b8663b76b383173d`.
+- All implementation work remains on `main`. The latest implementation commit before this roadmap update is `c78760cfc1e3e6a90ebdab61d378dce4099cefa9`.
 - CI has deliberately not been polled during this implementation sprint, in accordance with the updated cadence. No consolidated CI result or visual acceptance is claimed yet.
 
 #### Remaining Phase 3 work before the single phase-end CI gate
