@@ -2032,10 +2032,15 @@ function buildSceneLayers(
 
   const getThreeAnimationBehaviors = (layerStartMs: number): MotionThreeAnimationBehavior[] =>
     beats.filter(beat => beat.startOffsetMs >= layerStartMs).flatMap(beat =>
-      (beat.threeAnimationBehaviors ?? []).map(behavior => ({
-        ...behavior,
-        startOffsetMs: Math.max(0, beat.startOffsetMs - layerStartMs) + (behavior.startOffsetMs ?? 0),
-      })),
+      (beat.threeAnimationBehaviors ?? []).map(behavior => {
+        // The beat schema validates tuple coordinates at runtime; align its inferred Zod tuple
+        // with the canonical renderer-facing behavior type here.
+        const typedBehavior = behavior as unknown as MotionThreeAnimationBehavior;
+        return {
+          ...typedBehavior,
+          startOffsetMs: Math.max(0, beat.startOffsetMs - layerStartMs) + (typedBehavior.startOffsetMs ?? 0),
+        };
+      }),
     ).slice(0, 8);
 
   // Asymmetric left/right staging side on 16:9 widescreen (alternates scene-to-scene to avoid repetition)
