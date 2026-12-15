@@ -1374,19 +1374,31 @@ The project owner has changed the development cadence: **CI is not an implementa
 - `93ee1ac7`, `52206822`, `56893275` — legacy illustration defaults now also fill partially populated configuration objects (not only entirely missing configs), with QA warnings retained.
 
 
-### Phase 2 implementation checkpoint — 15 December 2026
+### Phase 2 acceptance checkpoint — 15 December 2026
 
-**Implementation status: complete; acceptance verification pending the consolidated CI run.**
+**Phase 2 status: COMPLETE — acceptance verification passed.**
 
-The implementation now covers the full Phase 2 work list:
+- The consolidated workflow run [49451061475](https://github.com/maxxmitchy/whatsapp-simulation/actions/runs/49451061475) completed successfully on commit `74db34e1079f1ffb098592335a960f41b04a34d0`.
+- The workflow's complete job passed: dependency audit, TypeScript validation, production build, asset bundle budgets, browser credential isolation, project schema/server-render tests, production app container build and health, Chromium renderer container build and health, Firestore emulator tests, and browser end-to-end tests.
+- This verifies the Phase 2 renderer capability contract, fail-closed export behavior, registry/renderer mapping, resource cleanup, compatibility behavior, and the existing renderer fidelity tests exercised by the workflow.
+- No deployment was performed or inferred from CI.
 
-- A capability matrix for browser Canvas, browser Three.js, browser WebM, Chromium MP4, WebGL-unavailable outcomes, and SVG-only fallback.
-- Registry-to-renderer mapping for all current 2D and 3D production assets, with dedicated terrain/globe builders and an explicitly generic orbital-node path.
-- Explicit browser/server differences and fail-closed export behavior for unsupported or unavailable renderer paths.
-- Bounded Three.js bundle caching, GPU-resource disposal, context-listener cleanup, and preview renderer lifecycle cleanup.
-- Registry diagnostics for missing/invalid capability declarations, invalid domain/strategy values, and domain/strategy contradictions.
-- Strict style-ID resolution, a dedicated compatibility-alias map, explicit legacy asset defaults, and QA warnings for retired metadata or compatibility defaults.
-- Runtime fallback diagnostics and blocking asset-resolution errors; no unknown explicit asset ID is silently replaced.
-- Regression coverage for unsupported SVG fallback combinations, legacy project replay, renderer strategy mapping, WebGL/export failure, and the existing browser-vs-MP4 pixel fidelity gate.
+### Phase 3 implementation checkpoint — 15 December 2026
 
-**Acceptance is deliberately not marked complete yet.** The consolidated GitHub Actions run must pass typecheck, build, unit/server-render tests, and the Chromium pixel-fidelity checks. If it exposes a defect, Phase 2 remains open until fixed and reverified. No deployment is authorized by this checkpoint.
+**Phase 3 status: IN PROGRESS — first people/character batch implemented; verification pending.**
+
+- Current first batch adds three procedural human presets: `person-presenter`, `person-worker`, and `person-student`.
+- The presets are implemented in the existing Canvas illustration renderer and added to the canonical asset registry, TypeScript preset type, Gemini Zod allowlist, and semantic metadata.
+- Added registry tests for category, tags, genre metadata, availability, and browser/Chromium capability declarations. Existing inventory/schema/renderer parity tests automatically include the new IDs.
+- Existing illustration IDs and renderer paths are retained. No story catalog, authored narration, dialogue, scene timing, saved project, or existing character identity was rewritten.
+- The new human assets are generic illustrative archetypes, not historical likenesses or representations of specific real people.
+- Implementation commits on `main`: `ea6eadc8`, `09763057`, `7ab2bd92`, `b9a5902e`, and `35c1e76f`.
+- Latest Phase 3 implementation commit: `35c1e76fb880001f0184e535345f6fb7c1459d6f`. CI verification for this head is pending; do not treat the presets as accepted until the run passes and the rendered output is reviewed.
+
+**Next actions**
+1. Verify the current main-head CI run and resolve any type/schema/renderer/test regressions before adding more assets.
+2. Inspect the three new presets at portrait and landscape sizes, including sticker outline, facial details, limb visibility, and overlap with captions.
+3. Refine the human asset configuration only where the rendered evidence demonstrates a real issue.
+4. Expand the first batch with meaningful role/pose/style variation rather than near-duplicate presets; preserve the registry/schema/renderer/test parity contract.
+5. Keep the Biafran War benchmark findings active: audio-stream integrity, evidence-grounded quantitative graphics, human-centred visual representation, non-repetitive archival treatment, map/caption legibility, overlay hierarchy, and environmental/compositional quality.
+
