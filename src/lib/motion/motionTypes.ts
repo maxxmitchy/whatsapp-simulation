@@ -356,7 +356,10 @@ export type MotionIllustrationPreset =
   | 'vessel-silhouette'
   | 'satellite-orbit'
   | 'gavel-scales'
-  | 'neural-network';
+  | 'neural-network'
+  | 'person-presenter'
+  | 'person-worker'
+  | 'person-student';
 
 export interface MotionKeyframe {
   id: string;
