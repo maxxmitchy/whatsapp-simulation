@@ -144,6 +144,15 @@ export type MotionThreePrimitive =
   | 'architectural-monument'
   | 'industrial-turbine';
 
+export type MotionThreeBehaviorAxis = 'x' | 'y' | 'z';
+
+export type MotionThreeAnimationBehavior =
+  | { type: 'orbit'; axis: MotionThreeBehaviorAxis; radius: number; speed: number; phase?: number; seed?: number }
+  | { type: 'float'; axis: MotionThreeBehaviorAxis; amplitude: number; speed: number; phase?: number; seed?: number }
+  | { type: 'rotate'; axis: MotionThreeBehaviorAxis; speed: number; phase?: number; seed?: number }
+  | { type: 'pulse'; amplitude: number; speed: number; phase?: number; seed?: number }
+  | { type: 'path-follow'; points: Array<[number, number, number]>; durationMs: number; loop?: boolean };
+
 export type MotionThreeLightingPreset =
   | 'studio'
   | 'editorial-warm'
@@ -556,6 +565,8 @@ export interface MotionLayer {
         threshold?: number;
       };
     };
+    animationBehaviors?: MotionThreeAnimationBehavior[];
+    animationSeed?: number;
     accentColor?: string;
     label?: string;
   };
