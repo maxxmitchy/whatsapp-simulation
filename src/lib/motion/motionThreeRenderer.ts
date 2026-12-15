@@ -16,6 +16,7 @@ interface CachedSceneBundle {
   camera: THREE.PerspectiveCamera;
   disposables: Array<() => void>;
   update: (evalLayer: EvaluatedLayer, cam: EvaluatedCamera) => void;
+  estimatedGpuBytes?: number;
 }
 
 function isSoftwareRenderer(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
@@ -549,6 +550,42 @@ export function createMotionStandardMaterial(
   });
 }
 
+export function estimateMotionThreeSceneGpuBytes(scene: THREE.Scene): number {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
+  let bytes = 0;
+  scene.traverse(object => {
+    const mesh = object as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (mesh.geometry && !geometries.has(mesh.geometry)) {
+      geometries.add(mesh.geometry);
+      for (const attribute of Object.values(mesh.geometry.attributes)) {
+        const item = attribute as THREE.BufferAttribute & { data?: THREE.InterleavedBuffer };
+        if (item.array) bytes += item.array.byteLength;
+        else if (item.data?.array) bytes += item.data.array.byteLength;
+      }
+      if (mesh.geometry.index) bytes += mesh.geometry.index.array.byteLength;
+    }
+    const list = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+    for (const material of list) {
+      if (materials.has(material)) continue;
+      materials.add(material);
+      for (const value of Object.values(material)) {
+        if (value && typeof value === 'object' && (value as THREE.Texture).isTexture) {
+          const texture = value as THREE.Texture;
+          if (textures.has(texture)) continue;
+          textures.add(texture);
+          const image = texture.image as { width?: number; height?: number; data?: ArrayBufferView } | undefined;
+          if (image?.data && ArrayBuffer.isView(image.data)) bytes += image.data.byteLength;
+          else if (image?.width && image?.height) bytes += image.width * image.height * 4;
+        }
+      }
+    }
+  });
+  return bytes;
+}
+
 export const MOTION_THREE_RENDER_PIXEL_RATIO = 1;
 
 export function normalizeMotionThreeRenderTargetSize(width: number, height: number): { width: number; height: number } {
@@ -561,6 +598,8 @@ export class MotionThreeRenderer {
   private renderer: THREE.WebGLRenderer | null = null;
   private pmremEnv: THREE.Texture | null = null;
   private bundles = new Map<string, CachedSceneBundle>();
+  private bundleMemoryBytes = 0;
+  private readonly maxBundleMemoryBytes = 256 * 1024 * 1024;
   private qualityProfile: MotionThreeQualityProfile = MOTION_THREE_QUALITY_PROFILES.balanced;
   private readonly requestedQualityProfile: MotionThreeQualityProfileId | 'auto';
   private frameDurationsMs: number[] = [];
@@ -674,6 +713,8 @@ export class MotionThreeRenderer {
         // Ignore individual GPU cleanup errors after context loss
       }
     }
+    this.bundleMemoryBytes = Math.max(0, this.bundleMemoryBytes - (bundle.estimatedGpuBytes ?? 0));
+    bundle.estimatedGpuBytes = 0;
     bundle.scene.clear();
   }
 
@@ -1680,7 +1721,11 @@ export class MotionThreeRenderer {
   private getOrCreateBundle(layer: MotionLayer): CachedSceneBundle {
     const key = computeThreeBundleKey(layer);
     const existing = this.bundles.get(key);
-    if (existing) return existing;
+    if (existing) {
+      this.bundles.delete(key);
+      this.bundles.set(key, existing);
+      return existing;
+    }
 
     // Clean stale bundles for same layer id whenever its mode or visual config changed
     const layerIdToken = `:${layer.id}:`;
@@ -1691,15 +1736,7 @@ export class MotionThreeRenderer {
       }
     }
 
-    // Cap total cached bundles to avoid unbounded GPU memory across long editing sessions
-    if (this.bundles.size >= 24) {
-      const oldestKey = this.bundles.keys().next().value;
-      if (oldestKey) {
-        const oldest = this.bundles.get(oldestKey);
-        if (oldest) this.disposeBundle(oldest);
-        this.bundles.delete(oldestKey);
-      }
-    }
+    // Keep both count and estimated GPU memory bounded. Map insertion order is the LRU order.
 
     if (
       layer.kind === 'map-3d' &&
@@ -1726,7 +1763,19 @@ export class MotionThreeRenderer {
           ? this.buildGlobeBundle(layer)
           : this.buildObjectBundle(layer);
     bundle.key = key;
+    bundle.estimatedGpuBytes = estimateMotionThreeSceneGpuBytes(bundle.scene);
+    while (
+      this.bundles.size >= 24 ||
+      (this.bundleMemoryBytes + bundle.estimatedGpuBytes > this.maxBundleMemoryBytes && this.bundles.size > 0)
+    ) {
+      const oldestKey = this.bundles.keys().next().value;
+      if (!oldestKey) break;
+      const oldest = this.bundles.get(oldestKey);
+      if (oldest) this.disposeBundle(oldest);
+      this.bundles.delete(oldestKey);
+    }
     this.bundles.set(key, bundle);
+    this.bundleMemoryBytes += bundle.estimatedGpuBytes;
     return bundle;
   }
 
