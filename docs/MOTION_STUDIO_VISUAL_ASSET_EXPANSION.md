@@ -1409,13 +1409,15 @@ The 30 new presets added during this sprint cover:
 - Refined the showcase composition: each of the 12 sample illustrations now has a visible, high-contrast caption beneath it, with the artwork resized and repositioned to leave a clear title/artwork/caption hierarchy.
 - Added consistent sticker-cutout silhouette outlines across human figures, wildlife, nature, transport, architecture, food, everyday objects, editorial, commerce and technology assets where a solid silhouette is appropriate. Human heads, torsos and arms now receive a consistent outline treatment, with arm borders sized to remain visible around the skin strokes. The regression suite asserts the outline treatment is active for 28 representative presets at portrait and landscape sizes; line-based scientific diagrams remain intentionally unoutlined.
 - Added sample-scene regression coverage for its preset inventory, scene timing, per-asset captions, and illustration/caption spacing.
+- Improved showcase typography from 30/22 px to 40/34 px for scene headings and asset captions, respectively, and added regression assertions so the stronger hierarchy is not accidentally reduced. This improves the intended 16:9 composition when scaled down for mobile, but still requires visual confirmation in the actual Motion Studio preview.
+- Refined compound animal cutouts: the dog now receives separate sticker outlines around its ears and limb/tail strokes as well as its central body, and the butterfly's body/antennae receive their own outline. Added portrait/landscape regression coverage that counts the actual shadowed outline passes for these compound silhouettes.
 
 #### Compatibility and content protection
 
 - Existing asset IDs and meanings remain unchanged.
 - Existing story catalog entries, Gemini-authored narration/dialogue, scene durations, audio/subtitle synchronization, and saved projects were not rewritten.
 - The new human and animal illustrations are generic archetypes, not depictions of named real people or claims of historical likeness.
-- All implementation work remains on `main`. The latest implementation commit before this roadmap update is `78c3e16cc42997cda0e474e0b0e4172e5aa9d2c5`.
+- All implementation work remains on `main`. The implementation commits for the latest silhouette and showcase refinements are `fe44398e4916f3e50b95962c278f31f9a8e25a0f`, `5e53048e71956847a398a90afc9aca91fae3b5d7`, `5d513683a6baf13dd49e2e38927212e3be54f333`, `6101945ff976ade375cd9fadd659a016f47e90fd`, and `bff047440b0bacac1927cc4e3a6e1d69e210460c`.
 - CI has deliberately not been polled during this implementation sprint, in accordance with the updated cadence. No consolidated CI result or visual acceptance is claimed yet.
 
 #### Remaining Phase 3 work before the single phase-end CI gate
@@ -1425,4 +1427,4 @@ The 30 new presets added during this sprint cover:
 3. Inspect the showcase template in the actual Motion Studio preview at its intended 16:9 composition and verify that captions and overlays remain readable at mobile display sizes.
 4. Run the consolidated CI workflow once, after the implementation and visual-review batch is complete. Fix all failures before marking Phase 3 accepted.
 
-**Next implementation batch:** complete the visual review and fill any remaining high-value gaps across the nine priority families. Continue without intermediate CI polling.
+**Next implementation batch:** complete rendered visual review across all 52 presets and inspect the showcase at 16:9 and mobile preview sizes. Add only corrections supported by that review, then run the single consolidated CI gate without intermediate polling.
