@@ -1768,3 +1768,21 @@ This work should be staged and scoped against Phase 3 capacity. Do not let it bl
 4. Run the consolidated CI workflow once, after the implementation and visual-review batch is complete. Fix all failures before marking Phase 3 accepted.
 
 **Next implementation batch:** complete rendered visual review across all 52 presets and inspect the showcase at 16:9 and mobile preview sizes. Add only corrections supported by that review, then run the single consolidated CI gate without intermediate polling.
+### Continuation checkpoint — GLTF intake and Phase 3 closeout (2026-12-15)
+
+- **Working branch:** `main`.
+- **Latest documentation commit:** `ea92045baf35235aee1eb1b31ac910b3e29abc3c`.
+- **Latest renderer refinement observed before this documentation update:** `02fa80fe8906133ea763d643a83f28b00cd65d48`.
+- **GLTF starter assets:** researched and recorded a per-model licensing shortlist from Khronos glTF Sample Assets. ToyCar, AnimatedMorphCube and Cube are candidate CC0 assets; CesiumMan is excluded from the initial set pending trademark/logo clearance. No upstream model has yet been downloaded, structurally validated, copied into controlled storage, or approved for runtime/AI use.
+- **License guardrail:** repository-level licensing is not treated as a blanket license. Every candidate requires its own pinned per-model license/credit record, dependency inspection, GLB validation, bounded-resource review, controlled hosting and browser/export visual approval.
+- **CI status:** deliberately deferred. Do not trigger or poll CI during this implementation batch.
+- **Test status:** the focused Three.js/GLTF regression tests remain authored and included in the main test command; they have not been executed in this checkpoint.
+
+**Remaining work, in execution order**
+1. Acquire the selected CC0 GLB candidates, pin upstream provenance and exact per-model license records, validate the binaries/dependencies, and place approved copies in controlled storage. Keep any candidate experimental until preview/export review passes.
+2. Add browser-level imported-model preview and export fixtures, including at least one static PBR model and one animated/morphing model; verify deterministic timeline seeking and browser/server parity.
+3. Add WebGL context-loss/restoration stress coverage for repeated loss/restore, active imported-model leases, bloom render targets, environment regeneration, renderer disposal and post-restore rendering. Confirm CPU-side source data survives and GPU resources are rebuilt rather than reused stale.
+4. Complete rendered visual inspection of all 52 2D presets, including the 16:9 showcase, at mobile and production output sizes. Capture and review actual rendered frames; do not substitute source assertions.
+5. Fix only verified defects, update this log and supporting MD files, then run the single consolidated Phase 3 CI workflow. Report visual acceptance and CI results separately.
+
+**Phase 3 remains IN PROGRESS.** The licensing shortlist improves the intake path but does not satisfy the curated-asset requirement; source-level tests do not satisfy browser/export validation; and no rendered visual review or consolidated CI result is claimed.
