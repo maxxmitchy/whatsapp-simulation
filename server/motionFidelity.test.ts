@@ -655,9 +655,11 @@ test('Phase 4: golden character scenes match across browser preview, encoded Web
       try {
         await page.goto(origin, { waitUntil: 'domcontentloaded' });
         const webmBase64 = await page.evaluate(async ({ projectData, bitrateMbps }) => {
+          const exporterModuleUrl = '/src/lib/motion/motionVideoExporter.ts';
+          const canvasModuleUrl = '/src/lib/motion/motionCanvasEngine.ts';
           const [{ recordMotionProjectToWebm }, { renderMotionFrameToCanvas }] = await Promise.all([
-            import('/src/lib/motion/motionVideoExporter.ts'),
-            import('/src/lib/motion/motionCanvasEngine.ts'),
+            import(/* @vite-ignore */ exporterModuleUrl),
+            import(/* @vite-ignore */ canvasModuleUrl),
           ]);
           const result = await recordMotionProjectToWebm(projectData as never, { bitrateMbps: bitrateMbps as never });
           const bytes = new Uint8Array(await result.blob.arrayBuffer());
