@@ -155,7 +155,30 @@ function buildMixedMediaProject(assets: {
       },
       tracks: [],
     },
-    // 2. Real video clip with trim, playbackRate, looping, and unmuted audio
+    // 2. Real Three.js regional terrain map; exercise browser/export texture parity outside Taiwan.
+    {
+      ...baseLayer,
+      id: 'layer-3d-west-africa',
+      name: 'West Africa Terrain',
+      kind: 'map-3d',
+      x: 480,
+      y: 205,
+      width: 220,
+      height: 170,
+      zIndex: 3,
+      startMs: 0,
+      endMs: 1000,
+      textConfig: undefined,
+      mapConfig: {
+        region: 'west-africa',
+        style: 'satellite-relief',
+        highlightCountries: [],
+        pins: [],
+        routes: [],
+      },
+      tracks: [],
+    },
+    // 3. Real video clip with trim, playbackRate, looping, and unmuted audio
     {
       ...baseLayer,
       id: 'layer-video-clip',
@@ -180,7 +203,7 @@ function buildMixedMediaProject(assets: {
       },
       tracks: [],
     },
-    // 3. Real uploaded image with cutout border and drop shadow
+    // 4. Real uploaded image with cutout border and drop shadow
     {
       ...baseLayer,
       id: 'layer-photo',
@@ -204,7 +227,7 @@ function buildMixedMediaProject(assets: {
     },
   );
 
-  // 4. Looping WAV audio track
+  // 5. Looping WAV audio track
   project.audioTracks = [
     {
       id: 'aud-loop',
