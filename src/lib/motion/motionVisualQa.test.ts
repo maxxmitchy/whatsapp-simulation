@@ -34,6 +34,19 @@ function makePair(anchorA: number, anchorB: number, xA = 300, xB = 300) {
   return project;
 }
 
+test('visual QA warns about retired style metadata without blocking compiled-scene replay', () => {
+  const project = createBlankMotionProject('retired-style-metadata-fixture');
+  project.aiMeta = {
+    primaryStyleId: 'retired-style-family',
+    secondaryStyleId: 'another-retired-style',
+  };
+  const report = analyzeMotionProjectVisualQa(project);
+  const issues = report.issues.filter(issue => issue.code === 'STYLE_METADATA_UNRESOLVED');
+  assert.equal(issues.length, 2);
+  assert.ok(issues.every(issue => issue.severity === 'warning'));
+  assert.ok(issues.every(issue => issue.message.includes('Existing compiled scenes remain renderable')));
+});
+
 test('visual QA reports unresolved and domain-mismatched registry asset references', () => {
   const project = createBlankMotionProject('asset-resolution-fixture');
   const base = project.scenes[0].layers[0];
