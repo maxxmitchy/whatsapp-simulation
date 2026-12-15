@@ -56,7 +56,10 @@ export function evaluateMotionThreeBehaviors(
   };
 
   behaviors.slice(0, 8).forEach((behavior, index) => {
-    const behaviorTimeMs = Math.max(0, (Number.isFinite(timeMs) ? timeMs : 0) - (behavior.startOffsetMs ?? 0));
+    const normalizedTimeMs = Math.max(0, Number.isFinite(timeMs) ? timeMs : 0);
+    const startOffsetMs = behavior.startOffsetMs ?? 0;
+    if (normalizedTimeMs < startOffsetMs && behavior.type !== 'entrance' && behavior.type !== 'exit') return;
+    const behaviorTimeMs = Math.max(0, normalizedTimeMs - startOffsetMs);
     const seconds = behaviorTimeMs / 1000;
     const phase = Number.isFinite(behavior.phase)
       ? behavior.phase as number
