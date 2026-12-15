@@ -533,11 +533,12 @@ export function resolveMotionThreeBloomSettings(layer: MotionLayer): MotionThree
   if (!bloom?.enabled) return null;
   const clamp = (value: number | undefined, fallback: number, min: number, max: number) =>
     Math.min(max, Math.max(min, Number.isFinite(value) ? value as number : fallback));
-  return {
+  const settings = {
     strength: clamp(bloom.strength, 0.45, 0, 2),
     radius: clamp(bloom.radius, 0.35, 0, 1),
     threshold: clamp(bloom.threshold, 0.82, 0, 1),
   };
+  return settings.strength > 0 ? settings : null;
 }
 
 export interface MotionThreePostProcessingSettings {
