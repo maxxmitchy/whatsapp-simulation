@@ -42,6 +42,7 @@ import {
   createBlankMotionProject,
   createGeographicExplainerTemplate,
   createPaperCutoutDocumentaryTemplate,
+  createBalanced2DAssetShowcaseVariant,
 } from '../../lib/motion/motionTemplates';
 import { createPressSendExplainerTemplate } from '../../lib/motion/motionStoryTemplates';
 import { buildCuratedStoryStoryboard, getCuratedStoryById } from '../../lib/motion/motionStoryCatalog';
@@ -933,11 +934,11 @@ export default function MotionStudio({
     const preset = MOTION_RESOLUTION_PRESETS.find(p => p.id === presetId);
     if (!preset) return;
     commitChange(prev => {
-      const prevRatio = prev.aspectRatio === '9:16' || prev.aspectRatio === '16:9' ? prev.aspectRatio : null;
-      const nextRatio = preset.aspectRatio === '9:16' || preset.aspectRatio === '16:9' ? preset.aspectRatio : null;
-
-      // Save current edits into aspectVariants before switching formats
+      const supportedRatios: MotionAspectRatio[] = ['16:9', '9:16', '1:1', '4:5', '21:9'];
+      const prevRatio = supportedRatios.includes(prev.aspectRatio) ? prev.aspectRatio : null;
+      const nextRatio = preset.aspectRatio;
       const nextVariants = { ...(prev.aspectVariants ?? {}) };
+
       if (prevRatio) {
         nextVariants[prevRatio] = {
           width: prev.width,
@@ -946,43 +947,78 @@ export default function MotionStudio({
         };
       }
 
-      if (nextRatio && nextRatio !== prevRatio) {
+      const isShowcase = prev.templateId === 'balanced-2d-asset-showcase';
+      let nextScenes = prev.scenes;
+
+      if (isShowcase) {
+        if (nextRatio === prevRatio) {
+          const scaleX = preset.width / prev.width;
+          const scaleY = preset.height / prev.height;
+          const scale = Math.min(scaleX, scaleY);
+          nextScenes = prev.scenes.map(scene => ({
+            ...scene,
+            layers: scene.layers.map(layer => ({
+              ...layer,
+              x: Math.round(preset.width / 2 + (layer.x - prev.width / 2) * scaleX),
+              y: Math.round(preset.height / 2 + (layer.y - prev.height / 2) * scaleY),
+              width: Math.max(1, Math.round(layer.width * scale)),
+              height: Math.max(1, Math.round(layer.height * scale)),
+              ...(layer.textConfig ? {
+                textConfig: { ...layer.textConfig, fontSize: Math.max(12, Math.round(layer.textConfig.fontSize * scale)) },
+              } : {}),
+            })),
+          }));
+        } else {
+          const storedVariant = nextVariants[nextRatio];
+          if (storedVariant?.scenes.length) {
+            const scaleX = preset.width / storedVariant.width;
+            const scaleY = preset.height / storedVariant.height;
+            const scale = Math.min(scaleX, scaleY);
+            nextScenes = storedVariant.scenes.map(scene => ({
+              ...scene,
+              layers: scene.layers.map(layer => ({
+                ...layer,
+                x: Math.round(preset.width / 2 + (layer.x - storedVariant.width / 2) * scaleX),
+                y: Math.round(preset.height / 2 + (layer.y - storedVariant.height / 2) * scaleY),
+                width: Math.max(1, Math.round(layer.width * scale)),
+                height: Math.max(1, Math.round(layer.height * scale)),
+                ...(layer.textConfig ? {
+                  textConfig: { ...layer.textConfig, fontSize: Math.max(12, Math.round(layer.textConfig.fontSize * scale)) },
+                } : {}),
+              })),
+            }));
+          } else {
+            nextScenes = createBalanced2DAssetShowcaseVariant(prev.scenes, preset.width, preset.height, nextRatio);
+          }
+        }
+        nextVariants[nextRatio] = {
+          width: preset.width,
+          height: preset.height,
+          scenes: structuredClone(nextScenes),
+        };
+      } else if (nextRatio !== prevRatio) {
         const storedVariant = nextVariants[nextRatio];
         if (storedVariant && storedVariant.scenes.length > 0) {
-          return {
-            ...prev,
-            aspectRatio: preset.aspectRatio,
-            width: preset.width,
-            height: preset.height,
-            scenes: structuredClone(storedVariant.scenes),
-            aspectVariants: nextVariants,
-          };
-        }
-
-        // If project originated from a curated story, compile native target layout on demand
-        const storyId = prev.templateId ?? prev.aiMeta?.sourceStoryId;
-        if (storyId && getCuratedStoryById(storyId)) {
-          const sb = buildCuratedStoryStoryboard(storyId, prev.aiMeta?.primaryStyleId, nextRatio);
-          sb.width = preset.width;
-          sb.height = preset.height;
-          const compiled = compileStoryboardToMotionProject(sb, {
-            projectId: prev.id,
-            prompt: prev.aiMeta?.prompt,
-            modelUsed: prev.aiMeta?.modelUsed ?? 'native-curated-story',
-          });
-          nextVariants[nextRatio] = {
-            width: preset.width,
-            height: preset.height,
-            scenes: structuredClone(compiled.project.scenes),
-          };
-          return {
-            ...prev,
-            aspectRatio: preset.aspectRatio,
-            width: preset.width,
-            height: preset.height,
-            scenes: compiled.project.scenes,
-            aspectVariants: nextVariants,
-          };
+          nextScenes = structuredClone(storedVariant.scenes);
+        } else {
+          // If project originated from a curated story, compile its native target layout on demand.
+          const storyId = prev.templateId ?? prev.aiMeta?.sourceStoryId;
+          if (storyId && (nextRatio === '9:16' || nextRatio === '16:9') && getCuratedStoryById(storyId)) {
+            const sb = buildCuratedStoryStoryboard(storyId, prev.aiMeta?.primaryStyleId, nextRatio);
+            sb.width = preset.width;
+            sb.height = preset.height;
+            const compiled = compileStoryboardToMotionProject(sb, {
+              projectId: prev.id,
+              prompt: prev.aiMeta?.prompt,
+              modelUsed: prev.aiMeta?.modelUsed ?? 'native-curated-story',
+            });
+            nextScenes = compiled.project.scenes;
+            nextVariants[nextRatio] = {
+              width: preset.width,
+              height: preset.height,
+              scenes: structuredClone(compiled.project.scenes),
+            };
+          }
         }
       }
 
@@ -991,6 +1027,7 @@ export default function MotionStudio({
         aspectRatio: preset.aspectRatio,
         width: preset.width,
         height: preset.height,
+        scenes: nextScenes,
         aspectVariants: Object.keys(nextVariants).length > 0 ? nextVariants : prev.aspectVariants,
       };
     });
