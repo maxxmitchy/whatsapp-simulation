@@ -246,3 +246,10 @@ This audit does not replace the roadmap. It adds a real generated-video benchmar
 ---
 
 **Review conclusion:** Motion Studio has a functioning visual production pipeline, but the next quality leap will come from scene intelligence, semantic visual direction, composition/overlay discipline, expressive human and environmental representation, trustworthy data graphics, and complete export integrity—not asset quantity alone.
+
+
+### Additional renderer-path note (repository inspection, 2026-12-15)
+
+The current server-side render path imports `buildMotionFfmpegAudioArgs` from `server/motionAudioGraph.ts`. That graph deliberately creates a silent stereo clock with `anullsrc` when a project has no audio sources, so the server FFmpeg path is designed to map an audio stream even for a silent project. The supplied WebM nevertheless has no audio stream. This does **not** prove a universal server-render defect: the file may have been produced by a browser/client export path, or post-processed. The exact export route and source project's audio configuration must be identified before assigning root cause.
+
+The server renderer and Chromium renderer both call the shared audio graph. This gives Phase 2 a concrete parity task: verify the actual export route used for this file, then assert expected audio-stream behavior for browser and server exports. A silent project should have either a documented video-only output contract or a deliberate silent audio track, consistently across routes.
