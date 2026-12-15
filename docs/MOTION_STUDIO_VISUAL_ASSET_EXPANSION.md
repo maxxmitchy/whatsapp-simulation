@@ -1525,16 +1525,18 @@ Completed on `main`:
   - Source, unit, pivot or memory-budget changes increment the manifest patch version so the renderer cannot silently reuse stale cached model data.
   - Cache identity is immutable per asset ID/version: conflicting manifests that reuse an identity with different content are rejected. Concurrent acquires share one network/model load but receive independent leases; overlapping project preload generations cannot retain stale models after a project change.
   - Remaining: add curated licensed starter models, decide whether to include Draco/meshopt/KTX2 decoder support after bundle-size and runtime testing, and validate actual model preview/export parity, animation clips, external dependencies and failure handling.
-- [ ] Foundation F — reusable deterministic animation behaviours (core evaluator and inspector authoring implemented; AI storyboard authoring and playback validation remain).
+- [ ] Foundation F — reusable deterministic animation behaviours (core evaluator, inspector authoring and AI storyboard authoring implemented; rendered playback validation remains).
   - Added a pure timeline-time evaluator for orbit, float, rotate, pulse and path-follow behaviours.
   - Added deterministic seeded phase variation; no wall-clock reads or random calls are used by the evaluator.
   - Integrated the evaluator into procedural 3D object transforms while preserving the existing deterministic base spin.
   - Included behaviour settings and seed in the 3D scene-bundle cache key so editing behaviour configuration cannot reuse stale scene state.
   - Added focused tests for time evaluation, path interpolation/looping, seed repeatability and bounded parameters. Tests are authored but not executed.
   - Added entrance, exit and exploded-view behaviours. Entrance/exit animate material opacity and scale; exploded-view offsets each top-level object component from its authored position without accumulating transform drift.
+  - Added per-behaviour timeline offsets so motion can begin at the intended storyboard beat rather than at the start of the 3D layer.
   - Added a 3D inspector in Motion Studio with lighting-rig selection, selective-bloom controls, and add/remove controls for all eight behaviour types; numeric controls are exposed for speed, amplitude, radius, distance and duration where applicable.
   - Added Zod validation for behaviour types, bounded parameters, bloom settings and the eight-behaviour limit while preserving legacy unknown primitive/lighting identifiers for explicit fallback handling.
-  - Remaining: add AI storyboard authoring for these controls and validate playback in browser preview and export.
+  - Gemini storyboard prompts and payload normalization now support optional 3D animation behaviours per visual beat; the native compiler transfers them to 3D layers with offsets relative to the layer start and enforces the eight-behaviour ceiling.
+  - Remaining: validate behaviour playback and timing in actual browser preview and export.
 - [ ] Foundation G — memory-aware GPU resource management (scene-bundle budget and LRU implemented; shared-resource/context recovery audit remains).
   - Added scene GPU-memory estimation across unique geometry attributes, index buffers and texture payloads.
   - Replaced insertion-only cache eviction with true LRU ordering on bundle access.
@@ -1555,6 +1557,7 @@ Completed on `main`:
 - Focused unit/regression tests for the implemented Three.js foundations have been added to the main test command but have not been executed. No CI workflow has been triggered; run the consolidated Phase 3 workflow only after implementation and rendered visual review are complete.
 **Additional implementation refinements**
 - The GLTF inspector now exposes source URL, license/provenance, attribution, source units, unit scale, XYZ pivot, per-model memory budget and procedural fallback. Source/transform/budget changes advance the manifest patch version; loaded animation clips are discovered and selectable without requiring a predeclared clip list.
+- AI storyboard visual beats can now author bounded 3D animation behaviours with beat-relative start offsets; normalization validates each behaviour and the native compiler applies them to the matching 3D scene layer.
 - Added retry for failed model loads and stale-request protection so removed or superseded asynchronous loads cannot retain a cache lease. Renderer-level preload calls are deduplicated, and cached layer bundles are invalidated before their underlying model lease is released.
 - Imported GLTF materials are cloned per layer while geometry/textures remain shared under the asset-cache lease. Animation mixers are evaluated from timeline time; model-fit transforms are isolated from animation tracks.
 - Added transparent-safe RGBA golden-frame comparison utilities and included their tests in the main test command. Actual golden baselines still need to be captured from browser preview and headless export.
