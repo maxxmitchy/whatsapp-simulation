@@ -871,7 +871,7 @@ export class MotionThreeRenderer {
     this.bloomComposerSize = null;
   }
 
-  private renderWithBloom(
+  private renderWithPostProcessing(
     scene: THREE.Scene,
     camera: THREE.PerspectiveCamera,
     width: number,
