@@ -20,7 +20,8 @@ export interface MotionVisualQaIssue {
     | 'UNSUPPORTED_QUANTITATIVE_GRAPHIC'
     | 'REPETITIVE_VISUAL_GRAMMAR'
     | 'HUMAN_STORY_WITHOUT_PEOPLE'
-    | 'MAP_LEGIBILITY_RISK';
+    | 'MAP_LEGIBILITY_RISK'
+    | 'OVERLAY_PRIORITY_CONFLICT';
   sceneId?: string;
   sceneIndex?: number;
   intervalMs?: [number, number];
@@ -86,6 +87,30 @@ function isSubtitleOrChromeLayer(layer: MotionLayer, projectHeight: number): boo
   }
   return false;
 }
+
+type MotionOverlayRole = 'headline' | 'lower-third' | 'caption' | 'timeline' | 'watermark' | 'hud' | 'generic';
+
+function getMotionOverlayRole(layer: MotionLayer): MotionOverlayRole | null {
+  const identity = `${layer.id} ${layer.name}`.toLowerCase();
+  if (/watermark|logo-bug|brand-mark/.test(identity)) return 'watermark';
+  if (/subtitle|caption|transcript|karaoke/.test(identity)) return 'caption';
+  if (/lower[-_ ]?third|speaker[-_ ]?id|name[-_ ]?plate/.test(identity)) return 'lower-third';
+  if (/headline|title|chapter[-_ ]?heading|scene[-_ ]?title/.test(identity)) return 'headline';
+  if (/timeline|ticker|status[-_ ]?bar|progress[-_ ]?hud/.test(identity) || layer.kind === 'timeline-ribbon') return 'timeline';
+  if (/hud|dashboard|status[-_ ]?panel|info[-_ ]?panel/.test(identity)) return 'hud';
+  if (layer.kind === 'text') return 'generic';
+  return null;
+}
+
+const OVERLAY_ROLE_PRIORITY: Record<MotionOverlayRole, number> = {
+  headline: 6,
+  'lower-third': 5,
+  caption: 4,
+  timeline: 3,
+  hud: 2,
+  generic: 1,
+  watermark: 0,
+};
 
 function hasDistinctTrackValues(layer: MotionLayer, property: string): boolean {
   const track = layer.tracks.find(t => t.property === property && t.keyframes.length >= 2);
@@ -655,6 +680,7 @@ export function analyzeMotionProjectVisualQa(
         }
       }
     }
+    const reportedOverlayPairs = new Set<string>();
     for (const sampleTimeMs of Array.from(collisionSampleTimes).sort((a, b) => a - b)) {
       const evalFrame = evaluateSceneAtTime(baseScene, sceneIndex, sampleTimeMs);
       const collidable = evalFrame.layers.filter(ev => {
@@ -684,6 +710,28 @@ export function analyzeMotionProjectVisualQa(
           const aBounds = rotatedBounds(a.layer, a);
           const bBounds = rotatedBounds(b.layer, b);
           const ratio = computeBoxIntersectionRatio(aBounds, bBounds);
+          const aOverlayRole = getMotionOverlayRole(a.layer);
+          const bOverlayRole = getMotionOverlayRole(b.layer);
+          if (aOverlayRole && bOverlayRole && ratio >= 0.08) {
+            const aPriority = OVERLAY_ROLE_PRIORITY[aOverlayRole];
+            const bPriority = OVERLAY_ROLE_PRIORITY[bOverlayRole];
+            if (aPriority !== bPriority) {
+              const overlayPairKey = [a.layer.id, b.layer.id].sort().join('::');
+              if (!reportedOverlayPairs.has(overlayPairKey)) {
+                reportedOverlayPairs.add(overlayPairKey);
+                const lower = aPriority < bPriority ? a : b;
+                const higher = aPriority < bPriority ? b : a;
+                issues.push({
+                  severity: 'warning',
+                  code: 'OVERLAY_PRIORITY_CONFLICT',
+                  sceneId: scene.id,
+                  sceneIndex,
+                  layerIds: [higher.layer.id, lower.layer.id],
+                  message: `${higher.layer.name} (${aPriority < bPriority ? bOverlayRole : aOverlayRole}) overlaps ${lower.layer.name} (${aPriority < bPriority ? aOverlayRole : bOverlayRole}) in "${scene.name}". Preserve the higher-priority information and reposition, shorten, or suppress the lower-priority overlay during this interval.`,
+                });
+              }
+            }
+          }
           // Fully contained layers are commonly intentional (text on cards, icons on badges).
           const aContainsB = ratio >= 0.98 && aBounds.w * aBounds.h > bBounds.w * bBounds.h;
           const bContainsA = ratio >= 0.98 && bBounds.w * bBounds.h > aBounds.w * aBounds.h;
