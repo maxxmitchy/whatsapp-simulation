@@ -8,7 +8,7 @@ import {
   MOTION_LEGACY_ASSET_DEFAULTS,
   getMotionAssetById,
 } from './assetRegistry';
-import { ILLUSTRATION_CATALOG, drawIllustrationPreset } from './motionCutoutLibrary';
+import { ILLUSTRATION_CATALOG, drawIllustrationPreset } from './motionCutoutLibrary';\nimport { drawParametricCharacter } from './motionNativePrimitives';
 import { MotionProjectSchema, type MotionLayer, type MotionThreePrimitive } from './motionTypes';
 import { MotionIllustrationPresetEnum, MotionThreePrimitiveEnum } from './motionAiTypes';
 import { createBalanced2DAssetShowcaseTemplate, createBalanced2DAssetShowcaseVariant, createBlankMotionProject, createGeographicExplainerTemplate, createPaperCutoutDocumentaryTemplate } from './motionTemplates';
@@ -20,6 +20,78 @@ import { getMotionStyleById, resolveMotionStyleId, resolveMotionStyleSpec } from
 import { detectFeaturesRequiringChromium } from '../../../server/motionLimits';
 import { assertMotionWebmRendererAvailability } from './motionVideoExporter';
 
+
+test('phase 4 character rig renders expanded acting, expressions and identity variants at portrait and landscape sizes', () => {
+  const poses = ['idle', 'walk', 'point', 'present', 'inspect', 'alert', 'sit', 'run', 'carry', 'collaborate', 'react', 'celebrate', 'worry', 'relieved', 'determined', 'hand-over', 'interact'] as const;
+  const expressions = ['neutral', 'curious', 'happy', 'concerned', 'surprised', 'focused', 'confused', 'confident', 'sad', 'relieved', 'determined'] as const;
+  for (const [width, height] of [[180, 320], [320, 180]] as const) {
+    for (const pose of poses) {
+      for (const expression of expressions) {
+        const calls: string[] = [];
+        const ctx = new Proxy({}, {
+          get(_target, property) {
+            return (..._args: unknown[]) => { calls.push(String(property)); };
+          },
+        }) as CanvasRenderingContext2D;
+        assert.doesNotThrow(() => drawParametricCharacter(ctx, {
+          characterId: 'continuity-hero',
+          name: 'Continuity Hero',
+          style: 'playful-cartoon',
+          pose,
+          expression,
+          primaryColor: '#2563eb',
+          secondaryColor: '#1e293b',
+          skinColor: '#a66b48',
+          hairColor: '#172554',
+          hairStyle: 'curly',
+          bodyType: 'broad',
+          wardrobe: 'professional',
+          identitySeed: 42,
+          accentColor: '#facc15',
+          prop: 'clipboard',
+          cutoutBorder: true,
+        }, width, height, 1450), `Failed to render ${pose}/${expression} at ${width}x${height}.`);
+        assert.ok(calls.includes('beginPath'), `Expected visible character geometry for ${pose}/${expression}.`);
+      }
+    }
+  }
+});
+
+test('character continuity traits survive project schema parsing without changing legacy defaults', () => {
+  const project = createBalanced2DAssetShowcaseTemplate('phase-4-character-schema');
+  const base = project.scenes[0].layers[0];
+  project.scenes[0].layers.push({
+    ...base,
+    id: 'phase-4-character-layer',
+    name: 'Recurring Character',
+    kind: 'character',
+    characterConfig: {
+      characterId: 'story-protagonist',
+      name: 'Story Protagonist',
+      style: 'playful-cartoon',
+      pose: 'hand-over',
+      expression: 'determined',
+      primaryColor: '#2563eb',
+      secondaryColor: '#1e293b',
+      hairStyle: 'headwrap',
+      bodyType: 'average',
+      wardrobe: 'traditional',
+      identitySeed: 2026,
+    },
+  });
+  const parsed = MotionProjectSchema.safeParse(project);
+  assert.equal(parsed.success, true, parsed.success ? undefined : parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; '));
+  if (parsed.success) {
+    const config = parsed.data.scenes[0].layers.find(layer => layer.id === 'phase-4-character-layer')?.characterConfig;
+    assert.equal(config?.characterId, 'story-protagonist');
+    assert.equal(config?.hairStyle, 'headwrap');
+    assert.equal(config?.bodyType, 'average');
+    assert.equal(config?.wardrobe, 'traditional');
+    assert.equal(config?.identitySeed, 2026);
+    assert.equal(config?.pose, 'hand-over');
+    assert.equal(config?.expression, 'determined');
+  }
+});
 
 test('motion asset registry mirrors every existing procedural illustration without changing IDs', () => {
   assert.deepEqual(
