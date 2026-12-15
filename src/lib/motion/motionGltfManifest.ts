@@ -1,0 +1,88 @@
+import type { MotionThreePrimitive } from './motionTypes';
+
+export type MotionGltfUnit = 'm' | 'cm' | 'mm';
+
+export interface MotionGltfManifestEntry {
+  id: string;
+  version: string;
+  title: string;
+  source: string;
+  license: {
+    name: string;
+    url?: string;
+    attributionRequired: boolean;
+    attributionText?: string;
+  };
+  units: MotionGltfUnit;
+  unitScale: number;
+  pivot: [number, number, number];
+  expectedBounds?: {
+    min: [number, number, number];
+    max: [number, number, number];
+  };
+  memoryBudgetBytes: number;
+  fallbackPrimitive: MotionThreePrimitive;
+  animationNames?: string[];
+}
+
+export interface MotionGltfLoadResult {
+  assetId: string;
+  version: string;
+  scene: Group;
+  animations: AnimationClip[];
+  animationNames: string[];
+  bounds: THREE.Box3;
+  estimatedMemoryBytes: number;
+}
+
+const SEMVER_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+const MIN_MODEL_BUDGET_BYTES = 1024 * 1024;
+const MAX_MODEL_BUDGET_BYTES = 256 * 1024 * 1024;
+
+export function validateMotionGltfManifestEntry(entry: MotionGltfManifestEntry): string[] {
+  const issues: string[] = [];
+  if (!/^[a-z0-9][a-z0-9._-]{1,79}$/.test(entry.id)) issues.push('Asset ID must be a stable lowercase identifier.');
+  if (!SEMVER_PATTERN.test(entry.version)) issues.push('Asset version must use MAJOR.MINOR.PATCH.');
+  if (!entry.title.trim() || entry.title.length > 120) issues.push('Asset title must contain 1–120 characters.');
+  if (!entry.source.trim()) issues.push('Asset source URL is required.');
+  if (!entry.license.name.trim()) issues.push('License name is required.');
+  if (entry.license.attributionRequired && !entry.license.attributionText?.trim()) {
+    issues.push('Required license attribution text is missing.');
+  }
+  if (!['m', 'cm', 'mm'].includes(entry.units)) issues.push('Model units must be m, cm or mm.');
+  if (!Number.isFinite(entry.unitScale) || entry.unitScale <= 0 || entry.unitScale > 1000) {
+    issues.push('Unit scale must be greater than 0 and no greater than 1000.');
+  }
+  if (!entry.pivot.every(Number.isFinite)) issues.push('Pivot coordinates must be finite numbers.');
+  if (!Number.isInteger(entry.memoryBudgetBytes) ||
+      entry.memoryBudgetBytes < MIN_MODEL_BUDGET_BYTES ||
+      entry.memoryBudgetBytes > MAX_MODEL_BUDGET_BYTES) {
+    issues.push('Memory budget must be between 1 MiB and 256 MiB.');
+  }
+  if (entry.expectedBounds) {
+    for (let axis = 0; axis < 3; axis += 1) {
+      if (!Number.isFinite(entry.expectedBounds.min[axis]) ||
+          !Number.isFinite(entry.expectedBounds.max[axis]) ||
+          entry.expectedBounds.min[axis] >= entry.expectedBounds.max[axis]) {
+        issues.push('Expected model bounds must contain finite, increasing min/max coordinates.');
+        break;
+      }
+    }
+  }
+  return issues;
+}
+
+export function resolveMotionGltfSourceUrl(source: string, appOrigin: string): string {
+  const url = new URL(source, appOrigin);
+  const app = new URL(appOrigin);
+  const isSecure = url.protocol === 'https:';
+  const isSameOriginHttp = url.protocol === 'http:' && url.origin === app.origin;
+  if (!isSecure && !isSameOriginHttp) {
+    throw new Error('3D model sources must use HTTPS or the application origin.');
+  }
+  if (url.username || url.password) {
+    throw new Error('3D model source URLs must not contain embedded credentials.');
+  }
+  return url.href;
+}
+
