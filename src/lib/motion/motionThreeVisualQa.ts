@@ -35,10 +35,11 @@ export function compareMotionThreeFramePixels(
     throw new Error(`RGBA frame buffers must contain exactly ${expectedLength} bytes.`);
   }
 
-  const channelTolerance = Math.max(0, options.channelTolerance ?? 2);
-  const maxMeanAbsoluteError = Math.max(0, options.maxMeanAbsoluteError ?? 1.5);
-  const maxChangedPixelRatio = Math.min(1, Math.max(0, options.maxChangedPixelRatio ?? 0.002));
-  const alphaThreshold = Math.min(255, Math.max(0, options.transparentAlphaThreshold ?? 1));
+  const finiteOr = (value: number | undefined, fallback: number) => Number.isFinite(value) ? value as number : fallback;
+  const channelTolerance = Math.max(0, finiteOr(options.channelTolerance, 2));
+  const maxMeanAbsoluteError = Math.max(0, finiteOr(options.maxMeanAbsoluteError, 1.5));
+  const maxChangedPixelRatio = Math.min(1, Math.max(0, finiteOr(options.maxChangedPixelRatio, 0.002)));
+  const alphaThreshold = Math.min(255, Math.max(0, finiteOr(options.transparentAlphaThreshold, 1)));
   let changedPixels = 0;
   let absoluteError = 0;
   let comparedChannels = 0;
