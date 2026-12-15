@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GEO_POLYGONS, getRegionPolygons, lonLatToSphereCoords, REGION_BOUNDS } from './motionGeoData';
+import { getMotionAssetById } from './assetRegistry';
 import type { EvaluatedCamera, EvaluatedLayer } from './motionTimeline';
 import type { MotionLayer } from './motionTypes';
 
@@ -870,6 +871,10 @@ export class MotionThreeRenderer {
   private buildObjectBundle(layer: MotionLayer): CachedSceneBundle {
     const scene = new THREE.Scene();
     const cfg = layer.threeConfig ?? { primitive: 'silicon-wafer' };
+    const asset = getMotionAssetById(cfg.primitive);
+    if (!asset || asset.domain !== '3d') {
+      throw new Error(`MOTION_ASSET_UNRESOLVED: Unknown 3D primitive "${String(cfg.primitive)}".`);
+    }
     this.createLighting(scene, cfg.lightingPreset ?? 'studio');
     const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
     camera.position.set(0, 2.2, 5.4);
