@@ -1526,7 +1526,8 @@ Completed on `main`:
   - Integrated the evaluator into procedural 3D object transforms while preserving the existing deterministic base spin.
   - Included behaviour settings and seed in the 3D scene-bundle cache key so editing behaviour configuration cannot reuse stale scene state.
   - Added focused tests for time evaluation, path interpolation/looping, seed repeatability and bounded parameters. Tests are authored but not executed.
-  - Remaining: add entrance/exit and exploded-view behaviours, expose behaviour controls in the editor/AI contract, and validate behaviour playback in browser preview and export.
+  - Added entrance, exit and exploded-view behaviours. Entrance/exit animate material opacity and scale; exploded-view offsets each top-level object component from its authored position without accumulating transform drift.
+  - Remaining: expose behaviour controls in the editor/AI authoring contract and validate playback in browser preview and export.
 - [ ] Foundation G — memory-aware GPU resource management (scene-bundle budget and LRU implemented; shared-resource/context recovery audit remains).
   - Added scene GPU-memory estimation across unique geometry attributes, index buffers and texture payloads.
   - Replaced insertion-only cache eviction with true LRU ordering on bundle access.
