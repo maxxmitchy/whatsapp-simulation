@@ -1441,6 +1441,36 @@ The project owner supplied nine screenshots covering the Balanced 2D Asset Showc
 
 Do not infer final visual acceptance from these screenshots alone. Continue the detailed review and make only evidence-backed refinements.
 
+#### Showcase playback review — aspect-ratio and synchronization findings
+
+The project owner supplied eight Motion Studio screenshots of the Balanced 2D Asset Showcase at 16:9 HD, 16:9 Full HD, 9:16 vertical, and 1:1 square settings. These captures expose composition and persistence issues that were not visible in the static asset atlas.
+
+**Confirmed composition defects**
+- The showcase is authored with fixed 1280×720 coordinates: the three asset centers are x=260, 640 and 1020; the heading is centered at x=640; the illustration row is y=380 and labels are y=565.
+- At 9:16 (720×1280), the third asset is outside the visible frame and the heading is clipped. The vertical canvas does not have a native vertical scene arrangement.
+- At 1:1 (1080×1080), the rightmost asset and label are clipped. The widescreen coordinates are also being reused without a square-safe layout.
+- At 16:9 Full HD (1920×1080), the original 1280×720 coordinate composition is preserved but appears smaller within the larger output, so verify the editor's scale/fit behavior separately from scene-coordinate correctness.
+- The same scene assets are not sufficient to guarantee responsive composition. The showcase needs explicit native layouts for each supported aspect ratio, not merely a canvas resize.
+
+**Required correction**
+- Keep the current 16:9 layout as the landscape master.
+- Add a dedicated 9:16 variant with a vertically stacked three-item composition, safe margins, centered heading and labels, and no overlap.
+- Add a dedicated 1:1 square composition with a balanced two-row or otherwise square-safe arrangement; do not squeeze three wide-spaced items into a square.
+- Preserve scene IDs, layer IDs where possible, timing, asset identity, colours and editability across variants.
+- Verify 16:9 HD and Full HD, 9:16 HD, 1:1, and 4:5 before declaring the template responsive. Confirm preview and export use the same variant.
+- Add regression tests that assert all visible layer bounds remain within each variant's logical canvas, with a small explicit safe-area inset.
+
+**Separate cloud synchronization defect**
+- A screenshot taken after changing output formats displays: “Could not save Motion project: This Motion Studio project is invalid and cannot be synchronized.”
+- This is a persistence/validation failure, not an illustration or composition defect. The exact rejected field and validation issue have not yet been captured, so do not attribute it to aspectVariants or the template without reproducing the schema failure and recording the Zod issue path/message.
+- Trace the cloud-save validation path, surface structured validation details in development diagnostics, and add a regression test that validates the Balanced 2D Asset Showcase before and after switching 16:9 → 9:16 → 1:1 → 16:9.
+- Ensure a failed cloud save does not silently discard the locally edited project or falsely show a successful sync state.
+
+**Visual assessment**
+- The 16:9 compositions shown are balanced and the three asset silhouettes are recognisable. The scene heading and object labels have strong contrast.
+- The 9:16 and 1:1 captures are not acceptable as responsive outputs because essential content is clipped.
+- This review does not yet constitute mobile-device playback, final export, or full visual acceptance.
+
 #### Three.js rendering foundation upgrade — findings and planned scope
 
 The Phase 3 review identified a substantial opportunity to improve the native Three.js rendering foundation. This is a planned engineering workstream, not a claim that these upgrades have already been implemented. Preserve the existing renderer and evolve it incrementally; do not replace it wholesale or introduce a competing rendering path.
