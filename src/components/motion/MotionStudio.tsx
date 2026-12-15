@@ -457,7 +457,12 @@ export default function MotionStudio({
 
   // Lazy-load and instantiate Three.js WebGL renderer only when the project uses 3D layers
   useEffect(() => {
-    if (!projectUses3D || threeRef.current) return;
+    if (!projectUses3D) {
+      threeRef.current?.dispose();
+      threeRef.current = null;
+      return;
+    }
+    if (threeRef.current) return;
     let cancelled = false;
     void import('../../lib/motion/motionThreeRenderer').then(({ MotionThreeRenderer }) => {
       if (cancelled || threeRef.current) return;
