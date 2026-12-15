@@ -489,7 +489,7 @@ export async function recordMotionProjectToWebm(
   // audio export cannot leak an otherwise-unused GPU context.
   const needsThree = projectNeedsThree(project);
   const ownsThree = !options.threeRenderer && needsThree;
-  const threeRenderer = options.threeRenderer ?? (ownsThree ? new MotionThreeRenderer() : null);
+  const threeRenderer = options.threeRenderer ?? (ownsThree ? new MotionThreeRenderer({ qualityProfile: 'production' }) : null);
 
   let outputStarted = false;
   try {
