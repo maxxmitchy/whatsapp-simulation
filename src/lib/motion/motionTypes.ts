@@ -359,7 +359,7 @@ export type MotionIllustrationPreset =
   | 'neural-network'
   | 'person-presenter'
   | 'person-worker'
-  | 'person-student';
+  | 'person-student'
   | 'person-doctor'
   | 'person-farmer'
   | 'person-journalist'
