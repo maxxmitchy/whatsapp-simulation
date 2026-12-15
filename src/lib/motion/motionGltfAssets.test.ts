@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {
   disposeMotionGltfScene,
   estimateMotionGltfMemoryBytes,
+  getMotionGltfEffectiveUnitScale,
   normalizeMotionGltfScene,
   resolveMotionGltfSourceUrl,
   validateMotionGltfBounds,
@@ -64,7 +65,7 @@ test('GLTF scene normalization applies unit scale and pivot before measuring bou
   const root = new THREE.Group();
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshStandardMaterial());
   root.add(mesh);
-  const result = normalizeMotionGltfScene(root, { unitScale: 0.5, pivot: [1, 0, 0] });
+  const result = normalizeMotionGltfScene(root, { units: 'm', unitScale: 0.5, pivot: [1, 0, 0] });
   assert.deepEqual(result.size.toArray().map(value => Number(value.toFixed(4))), [1, 1, 1]);
   assert.deepEqual(result.bounds.min.toArray().map(value => Number(value.toFixed(4))), [-1, -0.5, -0.5]);
   disposeMotionGltfScene(root);
@@ -86,4 +87,10 @@ test('GLTF bounds validation rejects models that exceed their declared manifest 
   const expected = { min: [-1, -1, -1] as [number, number, number], max: [1, 1, 1] as [number, number, number] };
   assert.ok(validateMotionGltfBounds(actual, expected).some(issue => issue.includes('axis 0')));
   assert.deepEqual(validateMotionGltfBounds(actual, undefined), []);
+});
+
+test('GLTF source units convert to metres before applying manifest scale', () => {
+  assert.equal(getMotionGltfEffectiveUnitScale({ units: 'm', unitScale: 1 }), 1);
+  assert.equal(getMotionGltfEffectiveUnitScale({ units: 'cm', unitScale: 1 }), 0.01);
+  assert.equal(getMotionGltfEffectiveUnitScale({ units: 'mm', unitScale: 2 }), 0.002);
 });
