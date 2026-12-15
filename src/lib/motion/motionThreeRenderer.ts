@@ -854,6 +854,7 @@ export class MotionThreeRenderer {
     const errors: string[] = [];
     let loaded = 0;
     for (const [key, item] of requested) {
+      if (!this.gltfRequestedKeys.has(key)) continue;
       const nextLayerIds = new Set(item.layerIds);
       for (const previousLayerId of this.gltfLayerIdsByKey.get(key) ?? []) {
         if (!nextLayerIds.has(previousLayerId)) this.invalidateLayerBundle(previousLayerId);
