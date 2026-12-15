@@ -3,6 +3,7 @@ import test from 'node:test';
 import { analyzeMotionProjectVisualQa } from './motionVisualQa';
 import { applyCharacterProfile, resolveMotionCharacterProfile } from './motionCharacterProfiles';
 import { createBlankMotionProject, createGeographicExplainerTemplate } from './motionTemplates';
+import type { MotionCharacterConfig } from './motionTypes';
 
 function makePair(anchorA: number, anchorB: number, xA = 300, xB = 300) {
   const project = createBlankMotionProject('collision-fixture');
@@ -242,10 +243,10 @@ test('paired character interaction QA requires one giver and receiver, shared ti
       expression: 'focused' as const,
       primaryColor: '#0f172a',
       secondaryColor: '#334155',
-      prop: 'parcel' as const,
+      prop: 'parcel' as MotionCharacterConfig['prop'],
       facing: role === 'giver' ? 'right' as const : 'left' as const,
       interactionGroupId: 'parcel-handoff',
-      interactionRole: role,
+      interactionRole: role as MotionCharacterConfig['interactionRole'],
     },
   });
   const giver = actor('giver', 'giver', 260);
