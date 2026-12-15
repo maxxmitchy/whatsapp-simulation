@@ -4,10 +4,12 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { GEO_POLYGONS, getRegionPolygons, lonLatToSphereCoords, REGION_BOUNDS } from './motionGeoData';
 import { getMotionAssetById, MOTION_LEGACY_ASSET_DEFAULTS } from './assetRegistry';
 import type { EvaluatedCamera, EvaluatedLayer } from './motionTimeline';
 import { evaluateMotionThreeBehaviors } from './motionThreeBehaviors';
+import { MotionGltfAssetCache, type MotionGltfAssetCacheLease, type MotionGltfLoadResult } from './motionGltfAssets';
 import type { MotionLayer, MotionThreeLightingPreset } from './motionTypes';
 
 interface CachedSceneBundle {
@@ -401,6 +403,8 @@ export function computeThreeBundleKey(layer: MotionLayer): string {
           animationBehaviors: layer.threeConfig?.animationBehaviors ?? [],
           animationSeed: layer.threeConfig?.animationSeed ?? 0,
           postProcessing: layer.threeConfig?.postProcessing ?? null,
+          gltfAsset: layer.threeConfig?.gltfAsset ? { id: layer.threeConfig.gltfAsset.id, version: layer.threeConfig.gltfAsset.version } : null,
+          gltfAnimationName: layer.threeConfig?.gltfAnimationName ?? null,
         });
   return `${mode}:${layer.id}:${cfgPart}`;
 }
@@ -634,6 +638,9 @@ export class MotionThreeRenderer {
   private bundles = new Map<string, CachedSceneBundle>();
   private bundleMemoryBytes = 0;
   private readonly maxBundleMemoryBytes = 256 * 1024 * 1024;
+  private readonly gltfAssetCache = new MotionGltfAssetCache(256 * 1024 * 1024);
+  private readonly gltfLeases = new Map<string, MotionGltfAssetCacheLease>();
+  private readonly gltfLoadErrors = new Map<string, string>();
   private qualityProfile: MotionThreeQualityProfile = MOTION_THREE_QUALITY_PROFILES.balanced;
   private readonly requestedQualityProfile: MotionThreeQualityProfileId | 'auto';
   private frameDurationsMs: number[] = [];
@@ -804,6 +811,56 @@ export class MotionThreeRenderer {
       this.pmremEnv.dispose();
       this.pmremEnv = null;
     }
+  }
+
+  private invalidateLayerBundle(layerId: string): void {
+    const token = `:${layerId}:`;
+    for (const [key, bundle] of this.bundles.entries()) {
+      if (!key.includes(token)) continue;
+      this.disposeBundle(bundle);
+      this.bundles.delete(key);
+    }
+  }
+
+  async prepareGltfAssets(layers: readonly MotionLayer[], appOrigin = window.location.origin): Promise<string[]> {
+    const requested = new Map<string, { entry: NonNullable<MotionLayer['threeConfig']>['gltfAsset']; layerIds: string[] }>();
+    for (const layer of layers) {
+      const entry = layer.visible && layer.kind === 'object-3d' ? layer.threeConfig?.gltfAsset : undefined;
+      if (!entry) continue;
+      const key = `${entry.id}@${entry.version}`;
+      const existing = requested.get(key);
+      if (existing) existing.layerIds.push(layer.id);
+      else requested.set(key, { entry, layerIds: [layer.id] });
+    }
+
+    const errors: string[] = [];
+    for (const [key, item] of requested) {
+      if (this.gltfLeases.has(key) || this.gltfLoadErrors.has(key)) continue;
+      try {
+        const lease = await this.gltfAssetCache.acquire(item.entry, { appOrigin });
+        this.gltfLeases.set(key, lease);
+        this.gltfLoadErrors.delete(key);
+        item.layerIds.forEach(layerId => this.invalidateLayerBundle(layerId));
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Unknown GLTF loading error.';
+        this.gltfLoadErrors.set(key, message);
+        errors.push(`${item.entry.id}: ${message}`);
+      }
+    }
+
+    for (const [key, lease] of this.gltfLeases.entries()) {
+      if (requested.has(key)) continue;
+      lease.release();
+      this.gltfLeases.delete(key);
+    }
+    for (const key of this.gltfLoadErrors.keys()) {
+      if (!requested.has(key)) this.gltfLoadErrors.delete(key);
+    }
+    return errors;
+  }
+
+  getGltfLoadErrors(): string[] {
+    return [...this.gltfLoadErrors.entries()].map(([key, message]) => `${key}: ${message}`);
   }
 
   isAvailable(): boolean {
@@ -1217,12 +1274,95 @@ export class MotionThreeRenderer {
     };
   }
 
+  private buildGltfObjectBundle(layer: MotionLayer, asset: MotionGltfLoadResult): CachedSceneBundle {
+    const scene = new THREE.Scene();
+    const cfg = layer.threeConfig ?? { primitive: 'silicon-wafer' as const };
+    this.createLighting(scene, cfg.lightingPreset ?? 'studio');
+    const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
+    camera.position.set(0, 1.8, 5.4);
+    camera.lookAt(0, 0, 0);
+
+    const root = new THREE.Group();
+    scene.add(root);
+    const model = cloneSkeleton(asset.scene);
+    const bounds = new THREE.Box3().setFromObject(model);
+    const center = bounds.getCenter(new THREE.Vector3());
+    const size = bounds.getSize(new THREE.Vector3());
+    const maxDimension = Math.max(size.x, size.y, size.z, 0.001);
+    model.position.sub(center);
+    model.scale.multiplyScalar(2.8 / maxDimension);
+    root.add(model);
+
+    const mixer = asset.animations.length ? new THREE.AnimationMixer(model) : null;
+    const selectedClip = asset.animations.find(clip => clip.name === cfg.gltfAnimationName) ?? asset.animations[0];
+    if (mixer && selectedClip) mixer.clipAction(selectedClip).play();
+
+    const childBases = root.children.map((child, index) => {
+      const basePosition = child.position.clone();
+      const direction = basePosition.lengthSq() > 1e-6
+        ? basePosition.clone().normalize()
+        : new THREE.Vector3(Math.cos(index * 2.399), 0.35, Math.sin(index * 2.399)).normalize();
+      return { child, basePosition, direction };
+    });
+    const spinSpeed = cfg.spinSpeed ?? 0.7;
+
+    return {
+      key: `gltf:${layer.id}:${asset.assetId}@${asset.version}`,
+      scene,
+      camera,
+      disposables: [() => {
+        mixer?.stopAllAction();
+        if (mixer) mixer.uncacheRoot(model);
+      }],
+      update: evalLayer => {
+        const seconds = evalLayer.localTimeMs / 1000;
+        mixer?.setTime(seconds);
+        const behavior = evaluateMotionThreeBehaviors(cfg.animationBehaviors ?? [], evalLayer.localTimeMs, cfg.animationSeed ?? 0);
+        root.position.set(...behavior.position);
+        root.rotation.set(
+          behavior.rotation[0],
+          behavior.rotation[1] + seconds * spinSpeed,
+          behavior.rotation[2] + Math.sin(seconds * 1.1) * 0.12,
+        );
+        root.scale.setScalar(behavior.scale);
+        for (const item of childBases) {
+          item.child.position.copy(item.basePosition).addScaledVector(item.direction, behavior.explosionDistance);
+        }
+        model.traverse(object => {
+          const mesh = object as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          for (const material of materials) {
+            const opacityMaterial = material as THREE.Material & { opacity?: number; transparent?: boolean };
+            if (typeof opacityMaterial.opacity !== 'number') continue;
+            const nextOpacity = behavior.opacity;
+            const nextTransparent = nextOpacity < 0.999;
+            if (opacityMaterial.opacity !== nextOpacity) opacityMaterial.opacity = nextOpacity;
+            if (opacityMaterial.transparent !== nextTransparent) {
+              opacityMaterial.transparent = nextTransparent;
+              opacityMaterial.needsUpdate = true;
+            }
+          }
+        });
+      },
+    };
+  }
+
   private buildObjectBundle(layer: MotionLayer): CachedSceneBundle {
     const scene = new THREE.Scene();
     const cfg = {
       ...(layer.threeConfig ?? {}),
       primitive: layer.threeConfig?.primitive ?? 'silicon-wafer',
     };
+    if (cfg.gltfAsset) {
+      const gltfKey = `${cfg.gltfAsset.id}@${cfg.gltfAsset.version}`;
+      const lease = this.gltfLeases.get(gltfKey);
+      if (lease) return this.buildGltfObjectBundle(layer, lease.asset);
+      return this.buildObjectBundle({
+        ...layer,
+        threeConfig: { ...cfg, gltfAsset: undefined, primitive: cfg.gltfAsset.fallbackPrimitive },
+      });
+    }
     const asset = getMotionAssetById(cfg.primitive);
     if (!asset || asset.domain !== '3d') {
       throw new Error(`MOTION_ASSET_UNRESOLVED: Unknown 3D primitive "${String(cfg.primitive)}".`);
@@ -1920,6 +2060,10 @@ export class MotionThreeRenderer {
     this.canvas.removeEventListener('webglcontextlost', this.handleContextLost);
     this.canvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
     this.disposeBundlesAndEnv();
+    for (const lease of this.gltfLeases.values()) lease.release();
+    this.gltfLeases.clear();
+    this.gltfAssetCache.dispose();
+    this.gltfLoadErrors.clear();
     if (this.renderer) {
       this.renderer.dispose();
       this.renderer = null;
