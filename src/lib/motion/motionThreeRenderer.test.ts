@@ -7,6 +7,7 @@ import {
   getAdaptiveMotionThreeQualityProfile,
   createMotionStandardMaterial,
   MOTION_THREE_LIGHTING_PRESETS,
+  resolveMotionThreeBloomSettings,
 } from './motionThreeRenderer';
 
 test('Three.js offscreen output remains at exact project pixel dimensions independent of device DPR', () => {
@@ -131,4 +132,26 @@ test('shared standard material factory clamps physical parameters to valid range
   assert.equal(material.envMapIntensity, 0);
   assert.equal(material.emissiveIntensity, 8);
   material.dispose();
+});
+
+test('bloom post-processing is opt-in for 3D object layers and clamps unsafe settings', () => {
+  const project = createBlankMotionProject('bloom-layer-fixture');
+  const layer = project.scenes[0].layers[0];
+  layer.kind = 'object-3d';
+  layer.threeConfig = {
+    primitive: 'product-box',
+    postProcessing: { bloom: { enabled: true, strength: 4, radius: -1, threshold: 1.5 } },
+  };
+  assert.deepEqual(resolveMotionThreeBloomSettings(layer), {
+    strength: 2,
+    radius: 0,
+    threshold: 1,
+  });
+
+  layer.threeConfig.postProcessing.bloom.enabled = false;
+  assert.equal(resolveMotionThreeBloomSettings(layer), null);
+
+  layer.kind = 'map-3d';
+  layer.threeConfig.postProcessing.bloom.enabled = true;
+  assert.equal(resolveMotionThreeBloomSettings(layer), null);
 });
