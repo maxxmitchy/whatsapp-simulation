@@ -487,12 +487,13 @@ export async function recordMotionProjectToWebm(
 
   // Allocate the WebGL renderer only after audio preflight succeeds, so a rejected
   // audio export cannot leak an otherwise-unused GPU context.
-  const ownsThree = !options.threeRenderer && projectNeedsThree(project);
+  const needsThree = projectNeedsThree(project);
+  const ownsThree = !options.threeRenderer && needsThree;
   const threeRenderer = options.threeRenderer ?? (ownsThree ? new MotionThreeRenderer() : null);
 
   let outputStarted = false;
   try {
-    assertMotionWebmRendererAvailability(projectNeedsThree(project), Boolean(threeRenderer?.isAvailable()));
+    assertMotionWebmRendererAvailability(needsThree, Boolean(threeRenderer?.isAvailable()));
     await output.start();
     outputStarted = true;
 
