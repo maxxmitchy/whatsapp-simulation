@@ -34,6 +34,71 @@ function makePair(anchorA: number, anchorB: number, xA = 300, xB = 300) {
   return project;
 }
 
+test('quantitative visual QA flags charts without metric context or source notes', () => {
+  const project = createBlankMotionProject('quantitative-qa-fixture');
+  const base = project.scenes[0].layers[0];
+  project.scenes[0].layers = [{
+    ...base,
+    id: 'unsupported-chart',
+    name: 'War impact chart',
+    kind: 'chart',
+    chartConfig: {
+      chartType: 'bar',
+      title: '',
+      data: [{ label: 'A', value: 42, color: '#ef4444' }],
+      showValues: true,
+      unit: '',
+    },
+  } as typeof base];
+
+  const report = analyzeMotionProjectVisualQa(project);
+  assert.equal(report.issues.some(issue => issue.code === 'UNSUPPORTED_QUANTITATIVE_GRAPHIC'), true);
+
+  project.scenes[0].layers[0] = {
+    ...project.scenes[0].layers[0],
+    chartConfig: {
+      chartType: 'bar',
+      title: 'Displacement estimate',
+      subtitle: 'Illustrative estimate',
+      data: [{ label: 'A', value: 42, color: '#ef4444' }],
+      showValues: true,
+      unit: 'thousand people',
+    },
+  };
+  project.scenes[0].layers.push({
+    ...base,
+    id: 'source-note',
+    name: 'Source note',
+    kind: 'text',
+    textConfig: {
+      content: 'Source: documented archival estimate',
+      fontFamily: 'Arial',
+      fontSize: 20,
+      fontWeight: 500,
+      align: 'left',
+      letterSpacing: 0,
+      lineHeight: 1.2,
+      revealMode: 'none',
+    },
+  });
+  const explained = analyzeMotionProjectVisualQa(project);
+  assert.equal(explained.issues.some(issue => issue.code === 'UNSUPPORTED_QUANTITATIVE_GRAPHIC'), false);
+});
+
+test('quantitative visual QA flags unlabeled gauges and counters', () => {
+  const project = createBlankMotionProject('quantitative-gauge-qa-fixture');
+  const base = project.scenes[0].layers[0];
+  project.scenes[0].layers = [{
+    ...base,
+    id: 'unexplained-gauge',
+    name: 'Progress gauge',
+    kind: 'gauge',
+    gaugeConfig: { variant: 'resource-bar', label: '', min: 0, max: 100, fromValue: 0, toValue: 68 },
+  } as typeof base];
+  const report = analyzeMotionProjectVisualQa(project);
+  assert.equal(report.issues.some(issue => issue.code === 'UNSUPPORTED_QUANTITATIVE_GRAPHIC'), true);
+});
+
 test('collision QA uses anchor-adjusted bounds instead of treating layer positions as centres', () => {
   // The left layer ends at x=300 and the right layer begins at x=300.
   // Their anchors differ, but their rendered rectangles only touch.
