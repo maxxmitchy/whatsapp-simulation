@@ -1509,6 +1509,7 @@ Completed on `main`:
   - Added an opt-in Unreal Bloom pipeline for individual 3D object layers. Bloom is not applied to maps, 2D illustrations, text or the general canvas compositor, keeping information-heavy layers sharp by default.
   - Bloom strength, radius and luminance threshold are explicit layer settings with bounded values and stable defaults.
   - The pipeline uses the same fixed project-pixel render dimensions and fixed settings for a given frame; it is disabled unless a layer explicitly opts in.
+  - Added inspector controls to enable/disable bloom and adjust strength without editing project JSON.
   - Added lazy composer creation, render-size synchronization and disposal on renderer teardown, context loss and quality-profile changes.
   - Added regression coverage for opt-in behaviour, layer eligibility and settings clamping. Tests are authored but not executed.
   - Current scope is bloom only. Additional effects (ambient occlusion, depth of field, vignette and motion blur) remain deliberately deferred until their alpha, text-sharpness and export costs can be validated.
@@ -1527,7 +1528,9 @@ Completed on `main`:
   - Included behaviour settings and seed in the 3D scene-bundle cache key so editing behaviour configuration cannot reuse stale scene state.
   - Added focused tests for time evaluation, path interpolation/looping, seed repeatability and bounded parameters. Tests are authored but not executed.
   - Added entrance, exit and exploded-view behaviours. Entrance/exit animate material opacity and scale; exploded-view offsets each top-level object component from its authored position without accumulating transform drift.
-  - Remaining: expose behaviour controls in the editor/AI authoring contract and validate playback in browser preview and export.
+  - Added a 3D inspector in Motion Studio with lighting-rig selection, selective-bloom controls, and add/remove controls for all eight behaviour types; numeric controls are exposed for speed, amplitude, radius, distance and duration where applicable.
+  - Added Zod validation for behaviour types, bounded parameters, bloom settings and the eight-behaviour limit while preserving legacy unknown primitive/lighting identifiers for explicit fallback handling.
+  - Remaining: add AI storyboard authoring for these controls and validate playback in browser preview and export.
 - [ ] Foundation G — memory-aware GPU resource management (scene-bundle budget and LRU implemented; shared-resource/context recovery audit remains).
   - Added scene GPU-memory estimation across unique geometry attributes, index buffers and texture payloads.
   - Replaced insertion-only cache eviction with true LRU ordering on bundle access.
