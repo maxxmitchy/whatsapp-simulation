@@ -1208,3 +1208,23 @@ The WebM alone does not reveal whether a visual issue originated in Gemini's sce
 ### Working rule
 
 Use this video as a cross-phase benchmark throughout implementation. Fix root causes in the phase where they belong; do not create one-off hardcoded fixes for this video. Preserve the source story and narration.
+
+### Fast implementation checkpoint (2026-12-15)
+
+The project owner has changed the development cadence: **CI is not an implementation gate during active work.** Do not poll or wait for Actions after each commit, and do not interrupt a coherent engineering batch because a workflow is pending. Continue directly on `main`; use focused local/static validation when practical; run the accumulated CI suite at major milestones. This supersedes earlier checkpoint wording that treated every CI run as a blocking gate. It does not authorize deployment.
+
+#### Latest engineering batch
+
+- `2b58d613` — browser WebM now fails closed when a visible video layer is not explicitly muted and has non-zero volume. The current browser audio mixer handles project audio tracks but cannot reliably demux embedded video audio; the exporter now directs these projects to server MP4 or asks the user to mute those video layers. This is intentionally conservative because browser metadata support is inconsistent; silent video clips may also require explicit muting.
+- `e2bbe8d0` — regression tests cover the embedded-video-audio guard, including muted, hidden and zero-volume video layers.
+- `3278c03b`, `9370d376`, `c5b23e96`, `b2799f04` — quantitative visual QA now warns when visible charts, counters or numeric gauges lack a meaningful metric label, unit/measurement basis, data points where applicable, or a visible text-layer source/methodology/estimate note. Tests cover unsupported charts and unlabeled gauges. These are QA warnings, not claims that the values are factually false; the system must distinguish ungrounded presentation from verified falsity.
+
+#### Current phase status
+
+- Phase 1 remains complete.
+- Phase 2 remains open. The browser/server embedded-audio parity limitation is now explicit and fail-closed rather than silently ignored. Full native embedded-audio mixing in browser WebM remains future work.
+- Existing collision, safe-area, font-size, text-overflow and contrast checks remain in the visual QA engine. The new metric provenance check extends that system; it does not yet prove map legibility, semantic human representation, or cinematic shot quality.
+- The uploaded Biafran export is confirmed to contain a VP9 video stream and no audio stream. The exact source project and its intended audio configuration remain unknown, so the root cause for that export is not attributed.
+- No CI result is claimed for this batch. No story, narration, scene timing or deployment was changed.
+
+**Next batch:** improve scene-level visual grammar and human representation across genres, then strengthen map/caption/overlay QA with renderer-aware and resolution-aware checks. Preserve all authored narrative content and timing.
