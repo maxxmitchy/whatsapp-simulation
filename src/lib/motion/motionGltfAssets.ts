@@ -155,8 +155,19 @@ export async function loadMotionGltfAsset(
   });
   const loader = new GLTFLoader(manager);
   const gltf = await loader.loadAsync(sourceUrl);
-  const scene = gltf.scene;
-  normalizeMotionGltfScene(scene, entry);
+  // Keep unit/pivot normalization on a wrapper so animation tracks targeting the
+  // authored GLTF scene root cannot overwrite the manifest transform.
+  const scene = new THREE.Group();
+  scene.name = `${entry.id}-normalized-root`;
+  const effectiveScale = getMotionGltfEffectiveUnitScale(entry);
+  scene.position.set(
+    -entry.pivot[0] * effectiveScale,
+    -entry.pivot[1] * effectiveScale,
+    -entry.pivot[2] * effectiveScale,
+  );
+  scene.scale.setScalar(effectiveScale);
+  scene.add(gltf.scene);
+  scene.updateMatrixWorld(true);
   const estimatedMemoryBytes = estimateMotionGltfMemoryBytes(scene);
   const bounds = new THREE.Box3().setFromObject(scene);
   const boundsIssues = validateMotionGltfBounds(bounds, entry.expectedBounds);
