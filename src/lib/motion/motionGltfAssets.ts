@@ -4,6 +4,16 @@ import type { AnimationClip, Group, Object3D } from 'three';
 import type { MotionThreePrimitive } from './motionTypes';
 
 import type { MotionGltfManifestEntry, MotionGltfUnit } from './motionGltfManifest';
+
+export interface MotionGltfLoadResult {
+  assetId: string;
+  version: string;
+  scene: Group;
+  animations: AnimationClip[];
+  animationNames: string[];
+  bounds: THREE.Box3;
+  estimatedMemoryBytes: number;
+}
 export { resolveMotionGltfSourceUrl, validateMotionGltfManifestEntry } from './motionGltfManifest';
 export type { MotionGltfManifestEntry, MotionGltfUnit } from './motionGltfManifest';
 
