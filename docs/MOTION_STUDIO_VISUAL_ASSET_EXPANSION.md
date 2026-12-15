@@ -1368,3 +1368,5 @@ The project owner has changed the development cadence: **CI is not an implementa
 - `af8c121a` — regression coverage verifies the defaults are centralized and used by the actual renderer paths.
 
 - `480a2c4b`, `5cac2e9d` — QA now distinguishes an omitted legacy asset ID (explicit compatibility warning/default) from an empty explicit ID (asset-resolution error), matching runtime renderer behavior.
+
+- `a66c70b1`, `488e63b0` — empty explicit primary/secondary style metadata is now diagnosed as unresolved, matching strict style resolution while leaving compiled scenes intact.
