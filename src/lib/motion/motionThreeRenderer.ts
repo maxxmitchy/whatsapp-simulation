@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { GEO_POLYGONS, lonLatToSphereCoords, REGION_BOUNDS } from './motionGeoData';
+import { GEO_POLYGONS, getRegionPolygons, lonLatToSphereCoords, REGION_BOUNDS } from './motionGeoData';
 import type { EvaluatedCamera, EvaluatedLayer } from './motionTimeline';
 import type { MotionLayer } from './motionTypes';
 
@@ -552,26 +552,56 @@ export class MotionThreeRenderer {
     const planeGeo = new THREE.PlaneGeometry(11.5, 6.2, segs, Math.round(segs * 0.55));
     planeGeo.rotateX(-Math.PI / 2);
 
-    // Deterministic topographic height displacement (Taiwan central mountain spine + mainland foothills)
+    // Project the selected region rather than silently rendering Taiwan for every map.
+    const region = layer.mapConfig?.region ?? 'taiwan-strait';
+    const bounds = REGION_BOUNDS[region];
+    const regionPolygons = getRegionPolygons(region);
     const pos = planeGeo.attributes.position;
-    const bounds = REGION_BOUNDS['taiwan-strait'];
+    const isInsideRing = (lon: number, lat: number, ring: Array<[number, number]>): boolean => {
+      let inside = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+        const [xi, yi] = ring[i];
+        const [xj, yj] = ring[j];
+        const crosses = (yi > lat) !== (yj > lat);
+        if (crosses && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+      }
+      return inside;
+    };
+
     for (let i = 0; i < pos.count; i += 1) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
       const lon = bounds.minLon + ((x + 5.75) / 11.5) * (bounds.maxLon - bounds.minLon);
       const lat = bounds.maxLat - ((z + 3.1) / 6.2) * (bounds.maxLat - bounds.minLat);
+      const isLand = regionPolygons.some(polygon =>
+        polygon.rings.some(ring => isInsideRing(lon, lat, ring)),
+      );
 
-      let elev = 0;
-      // Taiwan island mountain ridge
-      const twDist = Math.hypot((lon - 121.05) * 1.45, (lat - 23.75) * 0.62);
-      if (twDist < 1.15) {
-        elev += Math.pow(Math.max(0, 1 - twDist / 1.15), 1.6) * 0.72;
-        elev += Math.sin(lon * 11 + lat * 9) * 0.04;
+      if (!isLand) {
+        pos.setY(i, 0);
+        continue;
       }
-      // Fujian / Mainland coastal hills
-      if (lon < 119.2 && lat > 22.8) {
-        const coastal = Math.min(1, (119.2 - lon) / 2.2);
-        elev += coastal * (0.28 + 0.14 * Math.sin(lon * 2.7) * Math.cos(lat * 2.9));
+
+      const nx = (lon - bounds.minLon) / (bounds.maxLon - bounds.minLon);
+      const ny = (lat - bounds.minLat) / (bounds.maxLat - bounds.minLat);
+      let elev: number;
+      if (region === 'taiwan-strait') {
+        // Preserve the original Taiwan Strait relief profile for existing projects.
+        const twDist = Math.hypot((lon - 121.05) * 1.45, (lat - 23.75) * 0.62);
+        elev = twDist < 1.15
+          ? Math.pow(Math.max(0, 1 - twDist / 1.15), 1.6) * 0.72
+            + Math.sin(lon * 11 + lat * 9) * 0.04
+          : 0.035;
+        if (lon < 119.2 && lat > 22.8) {
+          const coastal = Math.min(1, (119.2 - lon) / 2.2);
+          elev += coastal * (0.28 + 0.14 * Math.sin(lon * 2.7) * Math.cos(lat * 2.9));
+        }
+      } else {
+        // Deterministic stylized relief follows the selected region's land polygons.
+        const ridgeA = Math.exp(-Math.pow((nx - (0.28 + 0.12 * Math.sin(ny * Math.PI * 3))) / 0.13, 2)) * 0.52;
+        const ridgeB = Math.exp(-Math.pow((nx - (0.72 + 0.08 * Math.sin(ny * Math.PI * 4))) / 0.1, 2)) * 0.34;
+        const rolling = (Math.sin(nx * Math.PI * 8 + ny * 5) * Math.cos(ny * Math.PI * 7)) * 0.045;
+        elev = Math.max(0.035, ridgeA + ridgeB + rolling);
       }
       pos.setY(i, Math.max(0, elev));
     }
@@ -599,10 +629,10 @@ export class MotionThreeRenderer {
     };
 
     const route = layer.mapConfig?.routes?.[0] ?? {
-      fromLon: 118.4,
-      fromLat: 24.5,
-      toLon: 120.7,
-      toLat: 24.1,
+      fromLon: bounds.minLon + (bounds.maxLon - bounds.minLon) * 0.36,
+      fromLat: bounds.minLat + (bounds.maxLat - bounds.minLat) * 0.48,
+      toLon: bounds.minLon + (bounds.maxLon - bounds.minLon) * 0.64,
+      toLat: bounds.minLat + (bounds.maxLat - bounds.minLat) * 0.52,
       color: '#f97316',
     };
     const p0 = mapToWorld(route.fromLon, route.fromLat, 0.28);
@@ -628,7 +658,7 @@ export class MotionThreeRenderer {
     const headMesh = new THREE.Mesh(headGeo, headMat);
     scene.add(headMesh);
 
-    // Pulsing Radar Ring over Taiwan
+    // Pulse the route origin so the marker remains meaningful in every selected region.
     const ringGeo = new THREE.RingGeometry(0.18, 0.24, 36);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({
@@ -638,8 +668,8 @@ export class MotionThreeRenderer {
       side: THREE.DoubleSide,
     });
     const radarRing = new THREE.Mesh(ringGeo, ringMat);
-    const twCenter = mapToWorld(121.1, 24.3, 0.42);
-    radarRing.position.copy(twCenter);
+    const routeOrigin = mapToWorld(route.fromLon, route.fromLat, 0.42);
+    radarRing.position.copy(routeOrigin);
     scene.add(radarRing);
 
     disposables.push(() => {
