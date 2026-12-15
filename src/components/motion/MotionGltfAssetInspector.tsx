@@ -9,6 +9,7 @@ import {
 interface MotionGltfAssetInspectorProps {
   layer: MotionLayer;
   loadErrors: string[];
+  animationNames: string[];
   onChange: (updater: (layer: MotionLayer) => MotionLayer) => void;
   onRetry: () => void;
 }
@@ -21,6 +22,7 @@ function incrementPatchVersion(version: string): string {
 export function MotionGltfAssetInspector({
   layer,
   loadErrors,
+  animationNames,
   onChange,
   onRetry,
 }: MotionGltfAssetInspectorProps) {
@@ -205,7 +207,7 @@ export function MotionGltfAssetInspector({
             <span>License: {existing.license.name}</span>
             {existing.license.attributionText && <span>{existing.license.attributionText}</span>}
           </div>
-          {(existing.animationNames?.length ?? 0) > 0 && (
+          {animationNames.length > 0 && (
             <div className="motion-field">
               <label>Animation Clip</label>
               <select
@@ -219,7 +221,7 @@ export function MotionGltfAssetInspector({
                 }))}
               >
                 <option value="">Default Clip</option>
-                {existing.animationNames?.map(name => <option key={name} value={name}>{name}</option>)}
+                {animationNames.map(name => <option key={name} value={name}>{name}</option>)}
               </select>
             </div>
           )}
