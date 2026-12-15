@@ -568,6 +568,12 @@ export interface MotionLayer {
         radius?: number;
         threshold?: number;
       };
+      colorGrade?: {
+        contrast?: number;
+        saturation?: number;
+        warmth?: number;
+        vignette?: number;
+      };
     };
     animationBehaviors?: MotionThreeAnimationBehavior[];
     animationSeed?: number;
@@ -917,6 +923,12 @@ const MotionThreeConfigSchema = z.object({
       strength: z.number().min(0).max(2).optional(),
       radius: z.number().min(0).max(1).optional(),
       threshold: z.number().min(0).max(1).optional(),
+    }).optional(),
+    colorGrade: z.object({
+      contrast: z.number().min(0.5).max(1.5).optional(),
+      saturation: z.number().min(0).max(2).optional(),
+      warmth: z.number().min(-1).max(1).optional(),
+      vignette: z.number().min(0).max(1).optional(),
     }).optional(),
   }).optional(),
   animationBehaviors: z.array(MotionThreeAnimationBehaviorSchema).max(8).optional(),
