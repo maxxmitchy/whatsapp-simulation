@@ -850,14 +850,14 @@ const LayerShadowSchema = z.object({
 });
 
 export const MotionThreeAnimationBehaviorSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('orbit'), axis: z.enum(['x', 'y', 'z']), radius: z.number().min(0).max(1000), speed: z.number().min(-20).max(20), phase: z.number().optional(), seed: z.number().int().optional() }),
-  z.object({ type: z.literal('float'), axis: z.enum(['x', 'y', 'z']), amplitude: z.number().min(-100).max(100), speed: z.number().min(-20).max(20), phase: z.number().optional(), seed: z.number().int().optional() }),
-  z.object({ type: z.literal('rotate'), axis: z.enum(['x', 'y', 'z']), speed: z.number().min(-20).max(20), phase: z.number().optional(), seed: z.number().int().optional() }),
-  z.object({ type: z.literal('pulse'), amplitude: z.number().min(0).max(0.8), speed: z.number().min(-20).max(20), phase: z.number().optional(), seed: z.number().int().optional() }),
-  z.object({ type: z.literal('path-follow'), points: z.array(z.tuple([z.number(), z.number(), z.number()])).min(1).max(32), durationMs: z.number().int().min(1).max(120_000), loop: z.boolean().optional() }),
-  z.object({ type: z.literal('entrance'), startMs: z.number().min(0).max(120_000).optional(), durationMs: z.number().int().min(1).max(120_000), fromScale: z.number().min(0.05).max(2).optional() }),
-  z.object({ type: z.literal('exit'), startMs: z.number().min(0).max(120_000), durationMs: z.number().int().min(1).max(120_000), toScale: z.number().min(0.05).max(2).optional() }),
-  z.object({ type: z.literal('explode'), distance: z.number().min(0).max(100), speed: z.number().min(-20).max(20), phase: z.number().optional(), seed: z.number().int().optional() }),
+  z.object({ type: z.literal('orbit'), axis: z.enum(['x', 'y', 'z']), radius: z.number().min(0).max(1000), speed: z.number().min(-20).max(20), phase: z.number().optional(), seed: z.number().int().optional(), startOffsetMs: z.number().int().min(0).max(120_000).optional() }),
+  z.object({ type: z.literal('float'), axis: z.enum(['x', 'y', 'z']), amplitude: z.number().min(-100).max(100), speed: z.number().min(-20).max(20), phase: z.number().optional(), seed: z.number().int().optional(), startOffsetMs: z.number().int().min(0).max(120_000).optional() }),
+  z.object({ type: z.literal('rotate'), axis: z.enum(['x', 'y', 'z']), speed: z.number().min(-20).max(20), phase: z.number().optional(), seed: z.number().int().optional(), startOffsetMs: z.number().int().min(0).max(120_000).optional() }),
+  z.object({ type: z.literal('pulse'), amplitude: z.number().min(0).max(0.8), speed: z.number().min(-20).max(20), phase: z.number().optional(), seed: z.number().int().optional(), startOffsetMs: z.number().int().min(0).max(120_000).optional() }),
+  z.object({ type: z.literal('path-follow'), points: z.array(z.tuple([z.number(), z.number(), z.number()])).min(1).max(32), durationMs: z.number().int().min(1).max(120_000), loop: z.boolean().optional(), startOffsetMs: z.number().int().min(0).max(120_000).optional() }),
+  z.object({ type: z.literal('entrance'), startMs: z.number().min(0).max(120_000).optional(), durationMs: z.number().int().min(1).max(120_000), fromScale: z.number().min(0.05).max(2).optional(), startOffsetMs: z.number().int().min(0).max(120_000).optional() }),
+  z.object({ type: z.literal('exit'), startMs: z.number().min(0).max(120_000), durationMs: z.number().int().min(1).max(120_000), toScale: z.number().min(0.05).max(2).optional(), startOffsetMs: z.number().int().min(0).max(120_000).optional() }),
+  z.object({ type: z.literal('explode'), distance: z.number().min(0).max(100), speed: z.number().min(-20).max(20), phase: z.number().optional(), seed: z.number().int().optional(), startOffsetMs: z.number().int().min(0).max(120_000).optional() }),
 ]);
 
 const MotionGltfManifestSchema = z.object({
