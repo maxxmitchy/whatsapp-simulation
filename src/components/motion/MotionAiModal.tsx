@@ -85,7 +85,7 @@ const ARCHETYPE_LABELS: Array<{ value: MotionSceneArchetype; label: string }> = 
 
 const TRANSITION_OPTIONS: MotionTransitionType[] = [
   'fade', 'wipe-left', 'slide-up', 'zoom-cut', 'page-turn',
-  'flash-flare', 'iris-wipe', 'whip-pan', 'grid-zoom', 'match-dissolve',
+  'flash-flare', 'iris-wipe', 'whip-pan', 'grid-zoom', 'match-dissolve', 'crossfade',
 ];
 
 async function downscaleReferenceImage(file: File): Promise<string> {
