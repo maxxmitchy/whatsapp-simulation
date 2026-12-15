@@ -849,7 +849,7 @@ const LayerShadowSchema = z.object({
   offsetY: z.number().min(-120).max(120),
 });
 
-const MotionThreeAnimationBehaviorSchema = z.discriminatedUnion('type', [
+export const MotionThreeAnimationBehaviorSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('orbit'), axis: z.enum(['x', 'y', 'z']), radius: z.number().min(0).max(1000), speed: z.number().min(-20).max(20), phase: z.number().optional(), seed: z.number().int().optional() }),
   z.object({ type: z.literal('float'), axis: z.enum(['x', 'y', 'z']), amplitude: z.number().min(-100).max(100), speed: z.number().min(-20).max(20), phase: z.number().optional(), seed: z.number().int().optional() }),
   z.object({ type: z.literal('rotate'), axis: z.enum(['x', 'y', 'z']), speed: z.number().min(-20).max(20), phase: z.number().optional(), seed: z.number().int().optional() }),
