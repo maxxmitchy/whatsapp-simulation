@@ -13,6 +13,7 @@ import { MotionProjectSchema, type MotionLayer, type MotionThreePrimitive } from
 import { MotionIllustrationPresetEnum, MotionThreePrimitiveEnum } from './motionAiTypes';
 import { createBalanced2DAssetShowcaseTemplate, createBalanced2DAssetShowcaseVariant, createBlankMotionProject, createGeographicExplainerTemplate, createPaperCutoutDocumentaryTemplate } from './motionTemplates';
 import { parseMotionProjects } from './motionProjectStorage';
+import { sanitizeMotionProjectForCloud } from './motionAssets';
 import { resolveMotionAsset } from './assetResolver';
 import { getRegionPolygons, REGION_BOUNDS } from './motionGeoData';
 import { getMotionStyleById, resolveMotionStyleId, resolveMotionStyleSpec } from './motionStyles';
@@ -271,6 +272,17 @@ test('balanced 2D showcase layout compiler retains layer identities and adapts p
     const squareX = square[index].layers.filter(layer => layer.kind === 'illustration').map(layer => layer.x);
     assert.deepEqual(squareX, [320, 760, 540]);
   }
+});
+
+test('cloud sanitization retains every supported responsive showcase variant', () => {
+  const project = createBalanced2DAssetShowcaseTemplate('phase-3-cloud-variants');
+  const sanitized = sanitizeMotionProjectForCloud(project);
+  assert.deepEqual(
+    Object.keys(sanitized.aspectVariants ?? {}).sort(),
+    ['1:1', '21:9', '4:5', '9:16'].sort(),
+  );
+  const parsed = MotionProjectSchema.safeParse(sanitized);
+  assert.equal(parsed.success, true, parsed.success ? undefined : parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; '));
 });
 
 test('motion 3D registry covers the complete typed primitive inventory', () => {
