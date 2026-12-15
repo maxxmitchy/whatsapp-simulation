@@ -59,10 +59,11 @@ test('canonical assets carry semantic versions and an explicit lifecycle status'
   assert.ok(MOTION_ASSET_REGISTRY.every(asset => asset.status === 'available'));
 });
 
-test('registry diagnostics reject malformed asset versions', () => {
+test('registry diagnostics accept valid SemVer prerelease/build metadata', () => {\n  const valid = MOTION_ASSET_REGISTRY.find(asset => asset.id === 'jet-727');\n  assert.ok(valid);\n  const versioned = { ...valid, version: '1.2.3-alpha.1+build.7' };\n  assert.deepEqual(inspectMotionAssetRegistry([versioned]), []);\n});\n\ntest('registry diagnostics reject malformed SemVer versions', () => {
   const valid = MOTION_ASSET_REGISTRY.find(asset => asset.id === 'jet-727');
   assert.ok(valid);
-  const malformed = { ...valid, version: 'v1' };
+  const malformed = { ...valid, version: '01.2.3' };
   const diagnostics = inspectMotionAssetRegistry([malformed]);
   assert.deepEqual(diagnostics.map(item => item.code), ['invalid-version']);
 });
+\n\ntest('registry diagnostics reject unsupported runtime lifecycle status values', () => {\n  const valid = MOTION_ASSET_REGISTRY.find(asset => asset.id === 'jet-727');\n  assert.ok(valid);\n  const malformed = { ...valid, status: 'planned' as typeof valid.status };\n  const diagnostics = inspectMotionAssetRegistry([malformed]);\n  assert.deepEqual(diagnostics.map(item => item.code), ['invalid-status']);\n});\n
