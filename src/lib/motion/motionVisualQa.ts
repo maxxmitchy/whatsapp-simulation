@@ -1,4 +1,5 @@
 import { evaluateSceneAtTime } from './motionTimeline';
+import { getMotionAssetById } from './assetRegistry';
 import type { MotionLayer, MotionProject, MotionScene } from './motionTypes';
 
 export interface MotionVisualQaIssue {
@@ -23,7 +24,8 @@ export interface MotionVisualQaIssue {
     | 'MAP_LEGIBILITY_RISK'
     | 'OVERLAY_PRIORITY_CONFLICT'
     | 'CHARACTER_IDENTITY_DRIFT'
-    | 'CHARACTER_GROUP_STAGING';
+    | 'CHARACTER_GROUP_STAGING'
+    | 'ASSET_RESOLUTION_FAILURE';
   sceneId?: string;
   sceneIndex?: number;
   intervalMs?: [number, number];
@@ -577,6 +579,40 @@ export function analyzeMotionProjectVisualQa(
   let totalBeats = 0;
   let prevLayoutSignature = '';
   let prevVisualGrammarSignature = '';
+
+  // Validate explicit registry-backed layer references before visual heuristics run.
+  for (const [sceneIndex, scene] of project.scenes.entries()) {
+    for (const layer of scene.layers) {
+      if (!layer.visible) continue;
+      let requestedId: string | undefined;
+      let expectedDomain: '2d' | '3d' | undefined;
+      if (layer.kind === 'illustration') {
+        requestedId = layer.illustrationConfig?.preset;
+        expectedDomain = '2d';
+      } else if (layer.kind === 'evidence-card') {
+        requestedId = layer.evidenceConfig?.illustrationPreset;
+        expectedDomain = '2d';
+      } else if (layer.kind === 'object-3d') {
+        requestedId = layer.threeConfig?.primitive ?? 'silicon-wafer';
+        expectedDomain = '3d';
+      } else if (layer.kind === 'map-3d') {
+        requestedId = layer.mapConfig?.style === 'globe-3d' ? 'globe' : 'terrain-map';
+        expectedDomain = '3d';
+      }
+      if (!requestedId || !expectedDomain) continue;
+      const asset = getMotionAssetById(requestedId);
+      if (!asset || asset.domain !== expectedDomain) {
+        issues.push({
+          severity: 'error',
+          code: 'ASSET_RESOLUTION_FAILURE',
+          sceneId: scene.id,
+          sceneIndex,
+          layerIds: [layer.id],
+          message: `Layer "${layer.name}" references unknown or incompatible ${expectedDomain.toUpperCase()} asset "${requestedId}". Select a registered ${expectedDomain.toUpperCase()} asset; renderer substitutions are not permitted.`,
+        });
+      }
+    }
+  }
 
   // A recurring character ID represents one visual identity across the project.
   // Pose, expression, facing and scene staging may evolve; core design attributes should not.
