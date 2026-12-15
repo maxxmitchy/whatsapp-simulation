@@ -42,7 +42,7 @@ export function MotionGltfAssetInspector({
     setMemoryBudgetMiB((existing?.memoryBudgetBytes ?? 64 * 1024 * 1024) / (1024 * 1024));
     setFallbackPrimitive(existing?.fallbackPrimitive ?? layer.threeConfig?.primitive ?? 'silicon-wafer');
     setValidationError('');
-  }, [layer.id, existing?.id, existing?.version, existing?.source]);
+  }, [layer.id, existing?.id, existing?.version, existing?.source, existing?.license.name, existing?.license.attributionRequired, existing?.license.attributionText, existing?.units, existing?.unitScale, existing?.memoryBudgetBytes, existing?.fallbackPrimitive]);
 
   const manifest = useMemo<MotionGltfManifestEntry>(() => ({
     id: existing?.id ?? `model-${layer.id.toLowerCase().replace(/[^a-z0-9._-]/g, '-').slice(0, 64)}`,
@@ -91,7 +91,9 @@ export function MotionGltfAssetInspector({
   const removeManifest = () => {
     onChange(current => {
       if (!current.threeConfig) return current;
-      const { gltfAsset: _removed, gltfAnimationName: _animation, ...threeConfig } = current.threeConfig;
+      const threeConfig = { ...current.threeConfig };
+      delete threeConfig.gltfAsset;
+      delete threeConfig.gltfAnimationName;
       return { ...current, threeConfig };
     });
     setSource('');
