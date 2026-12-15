@@ -1568,6 +1568,34 @@ Completed on `main`:
 - Run the responsive showcase tests and consolidated CI at the agreed Phase 3 checkpoint.
 - Inspect actual rendered preview and exported frames at 16:9 HD, 16:9 Full HD, 9:16 HD, 1:1 and 4:5. Source-level bounds tests are not a substitute for pixel review.
 - Reproduce the cloud save with the new validation details and fix the exact rejected field if any remains.
+### Curated GLTF starter-asset intake — licensing gate (2026-12-15)
+
+A first-party starter set has been researched, but **no third-party model is yet approved for runtime use**. The following are candidate source records only; do not point production manifests at upstream GitHub URLs. Download, inspect, pin and copy approved binary assets into controlled application storage before creating runtime manifests.
+
+| Candidate | Intended coverage | Per-model license evidence | Intake decision |
+|---|---|---|---|
+| Khronos ToyCar | Consumer product / vehicle; PBR material and clearcoat fixture | CC0 1.0 Universal in the Khronos model index | Candidate; verify exact directory README and binary contents before import |
+| Khronos AnimatedMorphCube | Deterministic morph-animation fixture | CC0 1.0 Universal in the Khronos model index | Candidate; verify exact directory README and binary contents before import |
+| Khronos Cube | Minimal core geometry / orientation fixture | CC0 1.0 Universal in the Khronos model index | Candidate; verify exact directory README and binary contents before import |
+| Khronos CesiumMan | Skinned character and animation coverage | CC-BY 4.0; model directory also identifies a Cesium trademark/logo restriction | Excluded from initial starter pack until logo/trademark content is removed or separately cleared |
+
+Source-of-truth links:
+- Khronos model index and its per-model credit/license summaries: https://github.com/KhronosGroup/glTF-Sample-Assets/blob/main/Models/Models.md
+- ToyCar directory: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/ToyCar
+- AnimatedMorphCube directory: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/AnimatedMorphCube
+- Cube directory: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Cube
+- CesiumMan directory and explicit trademark caveat: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CesiumMan
+
+**Mandatory intake checklist for each model**
+1. Pin the upstream repository commit and retain the exact per-model README/LICENSE text with the binary.
+2. Verify the chosen GLB file and all embedded/external dependencies; reject unresolved external references.
+3. Record author/credit, SPDX license identifier, license URL, source URL, retrieval date, upstream commit, and any trademark/attribution constraints in the manifest.
+4. Run GLB structural validation, extension allow-list validation, triangle/texture/dimension limits, animation inspection, bounds/unit/pivot review, and malware/content review.
+5. Copy the approved binary to controlled application storage; runtime manifests must reference only that approved storage URL, never a model-generated or upstream arbitrary URL.
+6. Capture a review thumbnail and rendered browser/export fixture before marking the model available or AI-selectable.
+7. Keep the asset experimental until both preview and export have been visually inspected and the license record is complete.
+
+This is a licensing and intake shortlist, not a claim that the models have been downloaded, validated, bundled, or exposed in the product. The model repository explicitly states that licenses are per model and directs integrators to each model's own README; a repository-level license must not be treated as a blanket grant.
 #### Three.js rendering foundation upgrade — findings and planned scope
 
 The Phase 3 review identified a substantial opportunity to improve the native Three.js rendering foundation. This is a planned engineering workstream, not a claim that these upgrades have already been implemented. Preserve the existing renderer and evolve it incrementally; do not replace it wholesale or introduce a competing rendering path.
