@@ -477,8 +477,7 @@ Diversity is a constraint and quality signal, not the top-level objective. Do no
 - Retain keyword-based inference as a fallback for legacy projects and incomplete AI plans.
 - Reduce brittle keyword maps as the primary art-direction mechanism.
 - Make fallback choices explicit and observable.
-- Use semantic synonyms/tags from the registry rather than duplicating unrelated keyword maps.
-- Add tests for ambiguous terms, false positives, and no-match cases.
+- Use semantic synonyms/tags from the registry rather than duplicating unrelated keyword maps.- Add tests for ambiguous terms, false positives, and no-match cases.
 
 ### 8.4 Schema/capability parity
 
@@ -957,8 +956,7 @@ The project is complete only when the following are true:
 
 ### Visual quality
 - Videos are visually engaging from the opening hook to the ending.
-- Visuals directly reinforce the story and narration.
-- Each genre has an appropriate visual vocabulary.
+- Visuals directly reinforce the story and narration.- Each genre has an appropriate visual vocabulary.
 - Unrelated stories do not look like variants of the same template.
 - Assets are polished, proportionate, well-composed, and legible on mobile.
 - Character identity, environments, props, lighting, and style remain coherent within a story.
@@ -1418,6 +1416,162 @@ The 30 new presets added during this sprint cover:
 - Expanded the drawing-path regression from only the 30 new presets to the complete 52-preset catalogue in both portrait and landscape dimensions.
 - Completed smaller cutout details on the elephant (ear), apple (leaf and stem), and shopping bag (handle), with explicit outline-pass regression expectations for each.
 - Strengthened outline tests to count actual strokes while the Canvas shadow is active, with save/restore state modeled in the test double. The 28-preset regression no longer passes merely because a mocked `shadowBlur` property was assigned; separate tests enforce multiple outline passes for compound assets in both orientations.
+
+#### Three.js rendering foundation upgrade — findings and planned scope
+
+The Phase 3 review identified a substantial opportunity to improve the native Three.js rendering foundation. This is a planned engineering workstream, not a claim that these upgrades have already been implemented. Preserve the existing renderer and evolve it incrementally; do not replace it wholesale or introduce a competing rendering path.
+
+**Current implementation facts observed during the audit**
+
+- The native renderer lives in `src/lib/motion/motionThreeRenderer.ts`. It owns an offscreen WebGL canvas, creates a `THREE.WebGLRenderer`, sets sRGB output, ACES filmic tone mapping and exposure, detects common software renderers, and chooses a device pixel ratio capped at 2 for hardware rendering.
+- It uses `RoomEnvironment` and `PMREMGenerator` for environment reflections, with explicit cleanup of the temporary environment and generator.
+- Terrain, globe and procedural object scenes are built as cached scene bundles. Bundles carry scene/camera/update/disposal responsibilities; stale bundles are disposed and the cache is currently capped at 24 entries.
+- Procedural objects use dedicated geometry/material construction for supported primitives, with per-layer timeline time driving deterministic object rotation. Terrain and globe bundles also update their cameras from evaluated timeline camera state.
+- `renderLayerToCanvas()` currently receives target dimensions, compares them with the canvas dimensions, calls `renderer.setSize()` when they differ, updates camera aspect, updates the bundle, renders, and returns the WebGL canvas for 2D compositing.
+- The same `renderMotionFrameToCanvas` engine and `MotionThreeRenderer` are used by interactive preview, headless Chromium rendering and video export. Browser WebM export checks WebGL availability before rendering and again during the frame loop; Chromium/server paths also have explicit WebGL failure handling.
+- Existing work includes context-loss listeners, renderer/environment cleanup, explicit asset resolution failures, and tests for bounded bundle caching and disposal. Retain and extend these protections.
+
+**Important resolution audit finding — verify and correct before adding effects**
+
+The constructor sets a device pixel ratio on the Three.js renderer, while `renderLayerToCanvas()` compares the canvas's physical `width`/`height` against requested target dimensions and invokes `setSize()`. Because Three.js applies pixel ratio when calculating drawing-buffer dimensions, this interaction needs a focused audit: it may cause repeated resizing or a mismatch between logical target dimensions and physical drawing-buffer dimensions on high-DPI devices. Do not assume the issue is proven solely from source inspection; add tests/instrumentation and verify actual canvas dimensions, drawing-buffer dimensions and compositing output at DPR 1, 1.5 and 2 before choosing the correction.
+
+The rendering contract must explicitly distinguish:
+- Logical project/output dimensions.
+- CSS display dimensions.
+- WebGL drawing-buffer dimensions.
+- Device pixel ratio.
+- Optional export supersampling factor.
+
+Preview quality must never silently change the requested project composition or export dimensions. Final export must render at exact project dimensions (or a documented supersampling multiple followed by deterministic downsampling). Resizing should occur only when the effective target changes. Add regression coverage for portrait, landscape, square and non-16:9 dimensions, high-DPI preview, repeated same-size renders, and preview/export dimension parity.
+
+**Upgrade workstreams**
+
+1. **Resolution, colour and deterministic rendering foundation — critical**
+   - Define one explicit render-target contract for logical size, physical buffer size, DPR and export scale.
+   - Separate preview scaling from production output resolution. Export dimensions must be derived from the project, not the display device.
+   - Make camera aspect and any viewport/scissor settings derive from the actual render target; verify there is no stale viewport after resizing.
+   - Preserve consistent sRGB output, tone mapping and exposure across preview and export. Document any intentional preview-only differences.
+   - Ensure transparent-background/alpha compositing remains correct where required.
+   - Keep animation a pure function of evaluated timeline time; never make exported frame appearance depend on elapsed wall-clock time or accumulated frame deltas.
+   - Test deterministic repeated frame rendering, seeking forward/backward, scene transitions, resizing, and browser/headless parity.
+
+2. **Device-aware quality profiles — critical**
+   - Introduce explicit profiles such as `performance`, `balanced`, `high` and `production`.
+   - Profiles should govern pixel ratio/render scale, geometry segment counts, texture resolution, shadow quality, antialiasing strategy, post-processing and optional effects.
+   - Select a starting profile using actual WebGL capabilities and observed performance, not device labels alone. Consider maximum texture size, WebGL version/extensions, renderer information where available, software-renderer detection and measured frame/render time.
+   - Provide a stable user override where appropriate, and avoid quality oscillation by using conservative thresholds/hysteresis if adaptive adjustment is introduced.
+   - Production profile must be deterministic and must not silently downgrade visual requirements. If a required feature cannot render, surface a clear diagnostic or fail export according to the established fail-closed policy.
+   - Respect reduced-motion/accessibility settings in preview interactions without changing deterministic export semantics unexpectedly.
+
+3. **Lighting, materials and colour consistency — high**
+   - Evolve the existing lighting presets into reusable, named lighting rigs: studio/product, editorial-warm, night-radar, dramatic-noir, cool-tech, architectural/daylight, scientific/clinical and other justified families.
+   - Improve material authoring through consistent defaults and optional controls for roughness, metalness, clearcoat, emissive colour/intensity, opacity and transmission where supported.
+   - Use environment reflections intentionally; reuse PMREM outputs and avoid regenerating environment maps per frame or per object.
+   - Add controlled key/fill/rim lighting, soft shadow support where worthwhile, and contact-shadow/AO treatment only where it produces measurable visual benefit.
+   - Define a colour-management contract so imported GLTF materials, procedural materials, Canvas textures and post-processing agree on colour space, tone mapping and exposure.
+   - Avoid over-lighting scientific/diagrammatic content or sacrificing legibility for cinematic effects.
+
+4. **Selective post-processing pipeline — high**
+   - Introduce an optional, scene/profile-aware post-processing stage rather than applying an expensive universal effect stack.
+   - Evaluate bloom for emissive/glowing elements, ambient occlusion for contact depth, colour grading for visual cohesion, depth of field for intentional focal hierarchy, subtle vignette for composition, and motion blur only where it can be rendered deterministically and efficiently.
+   - Scientific diagrams, maps with dense labels and text-heavy scenes should default to crisp output; effects must not reduce information legibility.
+   - Effects must be deterministic for a given project frame and quality profile. Define how they handle transparency, alpha compositing, colour space and export dimensions.
+   - Measure GPU cost and memory before enabling each effect by default. Provide graceful, explicit profile-based omission on constrained preview hardware while preserving the documented production behavior.
+   - Prefer a small, maintainable set of well-tested effects over an unbounded shader/effect catalogue.
+
+5. **Curated/imported 3D asset pipeline — high strategic value**
+   - Retain procedural geometry for lightweight, configurable and parametric objects. Add GLB/GLTF support for complex models that are inefficient or visually weak to construct procedurally. Support hybrid compositions combining imported models with procedural geometry, labels, paths, particles and lighting.
+   - Establish an asset manifest with stable ID/version, source/provenance, license/attribution, dimensions/scale, origin/pivot, units, bounds, supported animations, material/texture dependencies, renderer requirements, memory/quality tiers and fallback.
+   - Validate and sanitize imported assets; do not trust arbitrary model-provided URLs or unbounded resources. Resolve assets through the canonical registry and approved storage path.
+   - Add loading progress, cancellation, caching, deduplication, lazy loading and deterministic failure behavior. Avoid blocking the first preview while unrelated models load.
+   - Evaluate geometry compression (for example meshopt/Draco where appropriate) and texture compression (KTX2/Basis where supported) only with a compatible, tested server/browser decode path. Include fallback assets or explicit unresolved diagnostics.
+   - Normalize scale, orientation, origin, material colour space and animation time conventions at import.
+   - Add license/provenance checks and storage/export tests before exposing an imported model to AI selection.
+
+6. **Reusable animation behaviour system — high**
+   - Build composable behaviours for entrance/exit, orbit, dolly, camera tracking, hover/floating, mechanical rotation, path following, particles, exploded views, morph/deformation and coordinated multi-object motion.
+   - Behaviours must consume the evaluated timeline time and return deterministic transforms/parameters. Avoid frame-delta accumulation, uncontrolled randomness and hidden internal clocks.
+   - Support seeded variation when a scene needs organic motion; persist the seed or derive it from stable project/scene/layer identifiers.
+   - Define how behaviour parameters are serialized, validated, versioned and exposed to the AI director. Unknown behaviour IDs or invalid parameters must be diagnosed, not silently substituted.
+   - Add timeline-seeking and repeated-render tests for each behaviour family, including scene transitions and export.
+
+7. **GPU resource and scene-cache management — high**
+   - Retain explicit disposal, context-loss handling and bounded caching, but move beyond a fixed bundle-count limit as the only memory safeguard.
+   - Track estimated geometry, texture and render-target memory; record bundle last-use and reuse counts; evict least-recently-used resources under a configurable memory budget.
+   - Deduplicate/share immutable geometry, materials and textures safely across compatible assets. Use instanced meshes for repeated objects where it reduces draw calls without changing visual output.
+   - Ensure shared resources have reference-counted ownership so disposing one scene cannot invalidate another.
+   - Dispose render targets, post-processing passes, imported model resources, textures, materials, geometries and event listeners on eviction, context loss and renderer teardown.
+   - On WebGL context restoration, rebuild environment resources and reconstruct invalidated scene/GPU resources from retained CPU-side descriptions. Do not merely mark the renderer available if cached GPU objects remain unusable.
+   - Monitor context loss, allocation failures, texture limits and resource pressure; surface actionable diagnostics.
+
+8. **Diagnostics, profiling and automated visual QA — critical**
+   - Add a development-only diagnostics surface for draw calls, triangles, geometry count, texture count, estimated texture/GPU memory, render-target dimensions, DPR, active quality profile, WebGL capability/context state, frame/render time and cache hit/eviction counts.
+   - Use `renderer.info` for supported renderer counters and add explicit timing/ownership instrumentation for information it does not provide. Clearly label estimates versus measured values.
+   - Record per-scene/per-layer rendering cost so expensive assets and effects can be identified.
+   - Add representative 3D visual fixtures: procedural objects, terrain, globe, reflective product, emissive scientific object, imported GLTF, transparency and mixed 2D/3D composition.
+   - Capture golden frames at fixed timeline timestamps and compare preview, headless Chromium and final export using documented pixel tolerances. Include portrait, landscape, square, high-DPI and production-resolution cases.
+   - Add stress tests for long sessions, repeated scene switching, cache churn, many repeated meshes, large textures, context loss/restoration and disposal.
+   - Treat performance budgets as measurable targets, not guesses. Establish baselines before setting hard thresholds.
+
+**Proposed shared rendering architecture**
+
+Keep one canonical scene compiler and rendering contract for all execution paths:
+
+```text
+Motion Studio timeline
+  (evaluated layers, camera, frame time)
+             |
+             v
+Three.js scene compiler
+  (registry resolution, scene construction, behaviours)
+             |
+             v
+Rendering configuration
+  (quality profile, target dimensions, colour contract)
+             |
+             v
+Render pipeline
+  (scene update -> lighting/materials -> optional effects)
+             |
+             v
+Deterministic output canvas
+             |
+       +-----+------+
+       |            |
+       v            v
+  Live preview   Video export
+       \\            /
+        \\          /
+         same scene/timeline semantics
+```
+
+Interactive preview, headless Chromium and browser/server video export must continue to share the same scene construction, evaluated timeline semantics and compositing contract. Quality settings may change sampling/performance, but must not change asset identity, framing, camera intent, animation timing or scene composition. If an export-only enhancement intentionally changes image quality, document it and cover it with fidelity tests.
+
+**Recommended implementation order**
+
+- **3D Foundation A — resolution and deterministic output:** prove/fix the DPR and drawing-buffer contract; validate camera/viewport resizing, alpha, colour consistency and preview/export parity.
+- **3D Foundation B — quality profiles:** introduce typed profiles and capability-based selection with explicit overrides and regression coverage.
+- **3D Foundation C — lighting/materials:** centralize lighting rigs, material defaults and colour management; add visual fixtures.
+- **3D Foundation D — post-processing:** add a minimal optional effect pipeline, starting with the highest-value effects and measuring cost.
+- **3D Foundation E — imported assets:** add validated GLB/GLTF loading, manifest/provenance, compression strategy, caching and deterministic fallbacks.
+- **3D Foundation F — animation behaviours:** formalize deterministic, serializable, composable 3D behaviours.
+- **3D Foundation G — resource management:** memory-aware cache/ownership, sharing, instancing and robust context restoration.
+- **3D Foundation H — diagnostics and QA:** profiling, golden-frame comparisons, stress tests and measurable performance budgets.
+
+This work should be staged and scoped against Phase 3 capacity. Do not let it block the current 52-preset 2D visual acceptance unnecessarily, but do not expand the 3D catalogue substantially until the resolution, deterministic-output and resource-management foundations are understood. If the project owner chooses to treat this as a separate follow-on phase, carry this entire subsection forward intact rather than dropping individual findings.
+
+**Three.js acceptance requirements**
+
+- No repeated canvas resize loop or logical/physical dimension ambiguity at DPR 1, 1.5 or 2.
+- Export dimensions match the project contract exactly; preview and export retain matching composition and timeline semantics.
+- Same project/time/quality configuration produces repeatable output within documented rendering tolerance.
+- All quality profiles have explicit, tested settings and capability/fallback behavior.
+- Lighting/material presets are reusable, documented and colour-consistent across procedural and imported assets.
+- Post-processing is optional, deterministic, transparent-safe where applicable, measurable and selectively enabled.
+- Imported assets have validated manifests, provenance/license data, bounded resource usage and explicit failure diagnostics.
+- Animation behaviours are serializable, seeded where needed and deterministic under arbitrary timeline seeking.
+- Cache eviction and context restoration release/rebuild all owned resources safely.
+- Diagnostics expose sufficient counters to identify rendering bottlenecks, and automated visual/performance fixtures cover the supported rendering paths.
 
 #### Compatibility and content protection
 
