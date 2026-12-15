@@ -1503,10 +1503,12 @@ Completed on `main`:
   - Added an opt-in Unreal Bloom pipeline for individual 3D object layers. Bloom is not applied to maps, 2D illustrations, text or the general canvas compositor, keeping information-heavy layers sharp by default.
   - Bloom strength, radius and luminance threshold are explicit layer settings with bounded values and stable defaults.
   - The pipeline uses the same fixed project-pixel render dimensions and fixed settings for a given frame; it is disabled unless a layer explicitly opts in.
-  - Added inspector controls to enable/disable bloom and adjust strength without editing project JSON.
+  - Added a colour-grade shader pass for contrast, saturation, warmth and vignette while preserving the source alpha channel.
+  - Added inspector sliders for bloom, contrast, saturation, warmth and vignette. Values are bounded in the persisted schema and normalized again at render time.
+  - Bloom render targets are allocated only when bloom is enabled; colour grading/vignette can run without the bloom pyramid.
   - Added lazy composer creation, render-size synchronization and disposal on renderer teardown, context loss and quality-profile changes.
-  - Added regression coverage for opt-in behaviour, layer eligibility and settings clamping. Tests are authored but not executed.
-  - Current scope is bloom only. Additional effects (ambient occlusion, depth of field, vignette and motion blur) remain deliberately deferred until their alpha, text-sharpness and export costs can be validated.
+  - Added regression coverage for opt-in behaviour, layer eligibility, colour-grade ranges, non-finite values and settings clamping. Tests are authored but not executed.
+  - Remaining effects (ambient occlusion, depth of field and motion blur) remain deliberately deferred until their alpha, text-sharpness and export costs can be validated.
 - [ ] Foundation E — curated GLB/GLTF asset pipeline (manifest, cache, renderer integration and URL-based import editor implemented; curated starter library and visual parity remain).
   - Added a typed model manifest contract covering stable ID/version, source URL, license and attribution, source units, scale, pivot, expected bounds, memory budget, animation names and explicit procedural fallback.
   - Added source URL policy: HTTPS or same-origin HTTP only; embedded credentials and insecure cross-origin HTTP are rejected.
