@@ -626,6 +626,9 @@ export interface MotionThreeRendererDiagnostics {
   estimatedBundleGpuBytes: number;
   bundleGpuBudgetBytes: number;
   frameTiming: MotionThreeFrameTimingSummary;
+  sharedGpuBytes: number;
+  pmremGpuBytes: number;
+  postProcessingGpuBytes: number;
   gltfCache: { entryCount: number; usedBytes: number; maxBytes: number; leasedEntries: number; loadErrors: number };
   renderer: {
     drawCalls: number;
@@ -636,6 +639,17 @@ export interface MotionThreeRendererDiagnostics {
     maxTextureSize: number;
     maxRenderbufferSize: number;
   } | null;
+}
+
+export function estimateMotionThreeRenderTargetGpuBytes(
+  width: number,
+  height: number,
+  bytesPerPixel = 8,
+  includeDepthBuffer = false,
+): number {
+  if (![width, height, bytesPerPixel].every(Number.isFinite) || width <= 0 || height <= 0 || bytesPerPixel <= 0) return 0;
+  const pixelCount = Math.ceil(width) * Math.ceil(height);
+  return Math.ceil(pixelCount * (bytesPerPixel + (includeDepthBuffer ? 4 : 0)));
 }
 
 export const MOTION_THREE_RENDER_PIXEL_RATIO = 1;
@@ -926,8 +940,44 @@ export class MotionThreeRenderer {
     return { ...this.qualityProfile };
   }
 
+  private estimateSharedGpuResources(): { sharedGpuBytes: number; pmremGpuBytes: number; postProcessingGpuBytes: number } {
+    const pmremImage = this.pmremEnv?.image as { width?: number; height?: number } | undefined;
+    const pmremGpuBytes = pmremImage?.width && pmremImage?.height
+      ? estimateMotionThreeRenderTargetGpuBytes(pmremImage.width, pmremImage.height, 8)
+      : 0;
+    const targets = new Set<THREE.WebGLRenderTarget>();
+    if (this.bloomComposer) {
+      targets.add(this.bloomComposer.readBuffer);
+      targets.add(this.bloomComposer.writeBuffer);
+    }
+    const bloomTargets = this.bloomPass as (UnrealBloomPass & {
+      renderTargetsHorizontal?: THREE.WebGLRenderTarget[];
+      renderTargetsVertical?: THREE.WebGLRenderTarget[];
+    }) | null;
+    bloomTargets?.renderTargetsHorizontal?.forEach(target => targets.add(target));
+    bloomTargets?.renderTargetsVertical?.forEach(target => targets.add(target));
+    let postProcessingGpuBytes = 0;
+    for (const target of targets) {
+      const bytesPerPixel = target.texture.type === THREE.FloatType ? 16
+        : target.texture.type === THREE.HalfFloatType ? 8
+        : 4;
+      postProcessingGpuBytes += estimateMotionThreeRenderTargetGpuBytes(
+        target.width,
+        target.height,
+        bytesPerPixel,
+        target.depthBuffer,
+      );
+    }
+    return {
+      sharedGpuBytes: pmremGpuBytes + postProcessingGpuBytes,
+      pmremGpuBytes,
+      postProcessingGpuBytes,
+    };
+  }
+
   getDiagnostics(): MotionThreeRendererDiagnostics {
     const frameTiming = summarizeMotionThreeFrameTimings(this.frameDurationsMs);
+    const sharedGpu = this.estimateSharedGpuResources();
     if (!this.renderer) {
       return {
         available: false,
@@ -938,6 +988,7 @@ export class MotionThreeRenderer {
         estimatedBundleGpuBytes: this.bundleMemoryBytes,
         bundleGpuBudgetBytes: this.maxBundleMemoryBytes,
         frameTiming,
+        ...sharedGpu,
         gltfCache: { ...this.gltfAssetCache.getStats(), loadErrors: this.gltfLoadErrors.size },
         renderer: null,
       };
@@ -953,6 +1004,7 @@ export class MotionThreeRenderer {
       estimatedBundleGpuBytes: this.bundleMemoryBytes,
       bundleGpuBudgetBytes: this.maxBundleMemoryBytes,
       frameTiming,
+      ...sharedGpu,
       gltfCache: { ...this.gltfAssetCache.getStats(), loadErrors: this.gltfLoadErrors.size },
       renderer: {
         drawCalls: this.renderer.info.render.calls,
