@@ -596,7 +596,22 @@ export function analyzeMotionProjectVisualQa(
         requestedId = layer.threeConfig?.primitive ?? 'silicon-wafer';
         expectedDomain = '3d';
       } else if (layer.kind === 'map-3d') {
-        requestedId = layer.mapConfig?.style === 'globe-3d' ? 'globe' : 'terrain-map';
+        const mapStyle = layer.mapConfig?.style;
+        if (
+          mapStyle &&
+          !['editorial-flat', 'dark-radar', 'satellite-relief', 'globe-3d'].includes(mapStyle)
+        ) {
+          issues.push({
+            severity: 'error',
+            code: 'ASSET_RESOLUTION_FAILURE',
+            sceneId: scene.id,
+            sceneIndex,
+            layerIds: [layer.id],
+            message: `Layer "${layer.name}" references unknown 3D map style "${String(mapStyle)}".`,
+          });
+          continue;
+        }
+        requestedId = mapStyle === 'globe-3d' ? 'globe' : 'terrain-map';
         expectedDomain = '3d';
       }
       if (!requestedId || !expectedDomain) continue;
