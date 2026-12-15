@@ -46,7 +46,14 @@ export type IllustrationPresetId =
   | 'everyday-lamp'
   | 'editorial-megaphone'
   | 'business-storefront'
-  | 'business-shopping-bag';
+  | 'business-shopping-bag'
+  | 'person-nurse'
+  | 'person-child'
+  | 'animal-dog'
+  | 'animal-lion'
+  | 'animal-butterfly'
+  | 'science-dna'
+  | 'technology-server';
 
 export const ILLUSTRATION_CATALOG: Array<{
   id: IllustrationPresetId;
