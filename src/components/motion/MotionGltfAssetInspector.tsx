@@ -234,7 +234,9 @@ export function MotionGltfAssetInspector({
               <select
                 value={layer.threeConfig?.gltfAnimationName ?? ''}
                 onChange={event => onChange(current => {
-                  const threeConfig = { ...(current.threeConfig ?? { primitive: fallbackPrimitive }) };
+                  const threeConfig: NonNullable<MotionLayer['threeConfig']> = {
+                    ...(current.threeConfig ?? { primitive: fallbackPrimitive }),
+                  };
                   if (event.target.value) threeConfig.gltfAnimationName = event.target.value;
                   else delete threeConfig.gltfAnimationName;
                   return { ...current, threeConfig };
