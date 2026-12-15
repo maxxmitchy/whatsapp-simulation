@@ -166,6 +166,15 @@ test('3D terrain renderer honors the selected map region for land, route, and ma
   assert.match(terrainSource, /const region = layer\.mapConfig\?\.region/);
   assert.match(terrainSource, /REGION_BOUNDS\[region\]/);
   assert.match(terrainSource, /getRegionPolygons\(region\)/);
+  assert.match(terrainSource, /createTerrainAlbedoTexture\(bounds, regionPolygons\)/);
   assert.match(terrainSource, /const routeOrigin = mapToWorld\(route\.fromLon, route\.fromLat/);
+
+  const textureStart = threeSource.indexOf('function createTerrainAlbedoTexture');
+  const textureEnd = threeSource.indexOf('function createPhoneScreenTexture', textureStart);
+  assert.ok(textureStart >= 0 && textureEnd > textureStart);
+  const textureSource = threeSource.slice(textureStart, textureEnd);
+  assert.match(textureSource, /regionPolygons\.forEach/);
+  assert.match(textureSource, /bounds\.minLon/);
+  assert.doesNotMatch(textureSource, /drawPoly\('CN'|drawPoly\('TW'|REGION_BOUNDS\['taiwan-strait'\]/);
   assert.doesNotMatch(terrainSource, /mapToWorld\(121\.1, 24\.3/);
 });
