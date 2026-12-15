@@ -66,3 +66,8 @@ The current production registry now distinguishes the actual render paths instea
 - The legacy template round-trip test still verifies preservation of asset IDs, scene IDs and timings. No creative content or scene timing was rewritten by this contract work.
 
 This addendum records implementation and test coverage. Full CI and representative browser/Chromium export parity evidence are still pending; it is not a Phase 2 completion declaration.
+
+- Style IDs are now resolved strictly: omitted style IDs use the documented default, while unknown explicit primary/secondary IDs fail instead of silently selecting the technical cutaway style. A dedicated compatibility-alias map exists for confirmed legacy IDs; it is intentionally empty until aliases are evidenced.
+- Saved projects with retired style metadata receive a QA warning, but already-compiled scenes remain replayable. This separates style-based regeneration compatibility from rendering compatibility.
+- The SVG-only fallback has regression coverage for every renderer-only layer kind and rejects Chromium-required combinations rather than silently omitting them.
+- Browser WebM rechecks WebGL before each frame and aborts on mid-export context loss. The existing Chromium fidelity test compares decoded MP4 samples against the shared headless browser renderer (MAE threshold < 18).
