@@ -54,6 +54,7 @@ test('renderer capability matrix declares native browser and Chromium export pat
       browserCanvas: 'unsupported',
       browserThree: 'native',
       browserWebglFallback: asset.id === 'terrain-map' || asset.id === 'globe' ? 'approximation' : 'unavailable',
+      browserWebmExport: 'native',
       chromiumExport: 'native',
       svgFallback: 'unsupported',
     }, `Unexpected 3D renderer capability declaration for ${asset.id}`);
