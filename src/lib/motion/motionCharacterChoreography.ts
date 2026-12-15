@@ -16,22 +16,30 @@ export type CharacterInteractionRole = 'giver' | 'receiver';
 export function evaluatePairedCharacterChoreography(
   role: CharacterInteractionRole,
   localTimeMs: number,
+  dimensions: { width: number; height: number } = { width: 384, height: 489 },
 ): CharacterChoreographyFrame {
   const phase = (Math.max(0, localTimeMs) % 4000) / 4000;
   const reach = smooth(phase / 0.28);
   const transfer = smooth((phase - 0.43) / 0.16);
   const recover = smooth((phase - 0.68) / 0.24);
-  // Canvas arms extend downward from the shoulder; a negative angle rotates the forearm inward.
-  // The receiver is mirrored by the character renderer, so both participants use the same local angle.
-  const reachAngle = -1.08;
+  // Match the hand endpoint to the parcel anchor in the character's local coordinate space.
+  // Paired rigs shorten the forearm on tall portrait canvases so it still reaches inward,
+  // rather than pointing down past the prop. The receiver is mirrored by the renderer.
+  const torsoW = dimensions.width * 0.36;
+  const torsoH = dimensions.height * 0.34;
+  const armLength = Math.min(torsoH * 0.88, torsoW * 1.5);
+  const propX = 1.48;
+  const horizontalReach = torsoW * (propX - 0.46);
+  const verticalReach = Math.sqrt(Math.max(0, armLength ** 2 - horizontalReach ** 2));
+  const reachAngle = -Math.atan2(horizontalReach, verticalReach);
+  const propY = (verticalReach + torsoH * 0.18) / torsoH;
   const restAngle = role === 'giver' ? 0.62 : 0.56;
   const arm = lerp(restAngle, reachAngle, reach) + recover * (restAngle - reachAngle);
   return {
     leftArmAngle: 0.58,
     rightArmAngle: arm,
-    // Keep both parcel anchors at the inward edge of each torso so the mirrored hands meet.
-    propX: 1.0,
-    propY: 0.36 - Math.sin(Math.PI * clamp01(phase)) * 0.035,
+    propX,
+    propY: propY - Math.sin(Math.PI * clamp01(phase)) * 0.012,
     propRotation: lerp(-0.06, 0.06, transfer),
     emphasis: reach * (1 - recover),
     propVisible: role === 'giver' ? phase < 0.52 : phase >= 0.52,
