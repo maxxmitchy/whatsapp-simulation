@@ -168,3 +168,23 @@ test('GLTF cache disposes late model results when teardown happens during loadin
   await assert.rejects(pending, /disposed while the model was loading/);
   assert.equal(cache.getStats().usedBytes, 0);
 });
+
+test('GLTF cache rejects different manifests that reuse the same stable asset ID and version', async () => {
+  const cache = new MotionGltfAssetCache(1024 * 1024, async entry => ({
+    assetId: entry.id,
+    version: entry.version,
+    scene: new THREE.Group(),
+    animations: [],
+    animationNames: [],
+    bounds: new THREE.Box3(),
+    estimatedMemoryBytes: 128,
+  }));
+  const entry = validEntry();
+  const lease = await cache.acquire(entry, { appOrigin: 'https://app.example.com' });
+  await assert.rejects(
+    cache.acquire({ ...entry, source: 'https://cdn.example.com/models/other.glb' }, { appOrigin: 'https://app.example.com' }),
+    /identity conflict/,
+  );
+  lease.release();
+  cache.dispose();
+});
