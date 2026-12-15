@@ -1139,9 +1139,9 @@ function drawLayerContent(
           });
         }
         if (layer.kind === 'map-3d') {
-        // Preserve useful geography context, but label the result as a 2D approximation.
-        draw2DMapLayer(ctx, evalLayer, w, h);
-        drawRendererFallbackNotice(ctx, w, h, '2D MAP PREVIEW', undefined, true);
+          // Preserve useful geography context, but label the result as a 2D approximation.
+          draw2DMapLayer(ctx, evalLayer, w, h);
+          drawRendererFallbackNotice(ctx, w, h, '2D MAP PREVIEW', undefined, true);
         } else {
           // Never substitute an unrelated wafer-chip illustration for an arbitrary 3D asset.
           drawRendererFallbackNotice(
