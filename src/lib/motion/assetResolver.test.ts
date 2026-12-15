@@ -90,6 +90,26 @@ test('registry diagnostics reject capability declarations that contradict the re
   assert.ok(diagnostics.some(item => item.code === 'renderer-strategy-mismatch'));
 });
 
+test('registry diagnostics reject a renderer strategy that contradicts the asset domain', () => {
+  const valid = MOTION_ASSET_REGISTRY.find(asset => asset.id === 'jet-727');
+  assert.ok(valid);
+  const wrongDomainStrategy = {
+    ...valid,
+    renderStrategy: 'three-generic' as const,
+    rendererCapabilities: {
+      browserCanvas: 'unsupported' as const,
+      browserThree: 'native' as const,
+      browserWebglFallback: 'unavailable' as const,
+      browserWebmExport: 'native' as const,
+      chromiumExport: 'native' as const,
+      svgFallback: 'unsupported' as const,
+    },
+  };
+  assert.ok(
+    inspectMotionAssetRegistry([wrongDomainStrategy]).some(item => item.code === 'renderer-strategy-mismatch'),
+  );
+});
+
 test('registry diagnostics reject invalid render domains and strategies', () => {
   const valid = MOTION_ASSET_REGISTRY.find(asset => asset.id === 'jet-727');
   assert.ok(valid);
