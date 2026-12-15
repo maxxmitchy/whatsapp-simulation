@@ -1343,6 +1343,14 @@ export class MotionThreeRenderer {
         let clone = clonedMaterials.get(material);
         if (!clone) {
           clone = material.clone();
+          if (clone instanceof THREE.MeshStandardMaterial) {
+            if (cfg.metalness !== undefined) clone.metalness = Math.min(1, Math.max(0, Number.isFinite(cfg.metalness) ? cfg.metalness : clone.metalness));
+            if (cfg.roughness !== undefined) clone.roughness = Math.min(1, Math.max(0, Number.isFinite(cfg.roughness) ? cfg.roughness : clone.roughness));
+            if (cfg.emissiveColor) clone.emissive.set(cfg.emissiveColor);
+            if (cfg.emissiveIntensity !== undefined) {
+              clone.emissiveIntensity = Math.min(8, Math.max(0, Number.isFinite(cfg.emissiveIntensity) ? cfg.emissiveIntensity : clone.emissiveIntensity));
+            }
+          }
           clonedMaterials.set(material, clone);
           modelMaterials.push(clone);
         }
