@@ -613,6 +613,7 @@ export interface MotionThreeRendererDiagnostics {
   estimatedBundleGpuBytes: number;
   bundleGpuBudgetBytes: number;
   frameTiming: MotionThreeFrameTimingSummary;
+  gltfCache: { entryCount: number; usedBytes: number; maxBytes: number; leasedEntries: number; loadErrors: number };
   renderer: {
     drawCalls: number;
     triangles: number;
@@ -885,6 +886,7 @@ export class MotionThreeRenderer {
         estimatedBundleGpuBytes: this.bundleMemoryBytes,
         bundleGpuBudgetBytes: this.maxBundleMemoryBytes,
         frameTiming,
+        gltfCache: { ...this.gltfAssetCache.getStats(), loadErrors: this.gltfLoadErrors.size },
         renderer: null,
       };
     }
@@ -899,6 +901,7 @@ export class MotionThreeRenderer {
       estimatedBundleGpuBytes: this.bundleMemoryBytes,
       bundleGpuBudgetBytes: this.maxBundleMemoryBytes,
       frameTiming,
+      gltfCache: { ...this.gltfAssetCache.getStats(), loadErrors: this.gltfLoadErrors.size },
       renderer: {
         drawCalls: this.renderer.info.render.calls,
         triangles: this.renderer.info.render.triangles,
