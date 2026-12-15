@@ -1348,6 +1348,92 @@ export function createPaperCutoutDocumentaryTemplate(id: string = crypto.randomU
   };
 }
 
+export function createBalanced2DAssetShowcaseTemplate(id: string = crypto.randomUUID()): MotionProject {
+  const project = createBlankMotionProject(id);
+  const scene = (
+    sceneId: string,
+    name: string,
+    presets: Array<{ id: string; name: string; preset: NonNullable<MotionLayer['illustrationConfig']>['preset']; x: number; accent: string; secondary: string }>,
+    background: { color: string; secondaryColor: string },
+  ): MotionScene => ({
+    id: sceneId,
+    name,
+    durationMs: 5200,
+    background: { kind: 'dark-atlas', ...background, grain: 0.035 },
+    transition: 'crossfade',
+    transitionDurationMs: 420,
+    camera: createDefaultCamera(),
+    layers: [
+      makeLayer({
+        id: `${sceneId}-title`,
+        name: 'Scene Heading',
+        kind: 'text',
+        x: 640,
+        y: 95,
+        width: 1000,
+        height: 70,
+        zIndex: 5,
+        endMs: 5200,
+        color: '#f8fafc',
+        textConfig: {
+          content: name.toUpperCase(),
+          fontFamily: 'Plus Jakarta Sans, system-ui, sans-serif',
+          fontSize: 30,
+          fontWeight: 800,
+          align: 'center',
+          letterSpacing: 2,
+          lineHeight: 1.1,
+          revealMode: 'word',
+        },
+      }),
+      ...presets.map(item => makeLayer({
+        id: `${sceneId}-${item.id}`,
+        name: item.name,
+        kind: 'illustration',
+        x: item.x,
+        y: 405,
+        width: 230,
+        height: 285,
+        zIndex: 2,
+        endMs: 5200,
+        shadow: createDefaultShadow(true),
+        illustrationConfig: {
+          preset: item.preset,
+          cutoutBorder: true,
+          accentColor: item.accent,
+          secondaryColor: item.secondary,
+        },
+      })),
+    ],
+  });
+
+  project.title = 'Balanced 2D Asset Showcase';
+  project.templateId = 'balanced-2d-asset-showcase';
+  project.scenes = [
+    scene('asset-people', 'People & Professions', [
+      { id: 'doctor', name: 'Doctor', preset: 'person-doctor', x: 260, accent: '#0f766e', secondary: '#e8b995' },
+      { id: 'farmer', name: 'Farmer', preset: 'person-farmer', x: 640, accent: '#65a30d', secondary: '#c58f68' },
+      { id: 'student', name: 'Student', preset: 'person-student', x: 1020, accent: '#7c3aed', secondary: '#d9aa87' },
+    ], { color: '#102a43', secondaryColor: '#1e3a5f' }),
+    scene('asset-nature', 'Wildlife & Nature', [
+      { id: 'elephant', name: 'Elephant', preset: 'animal-elephant', x: 260, accent: '#64748b', secondary: '#cbd5e1' },
+      { id: 'tree', name: 'Tree', preset: 'nature-tree', x: 640, accent: '#15803d', secondary: '#86efac' },
+      { id: 'bird', name: 'Songbird', preset: 'animal-bird', x: 1020, accent: '#0ea5e9', secondary: '#facc15' },
+    ], { color: '#123524', secondaryColor: '#166534' }),
+    scene('asset-everyday', 'Everyday Life & Commerce', [
+      { id: 'apple', name: 'Apple', preset: 'food-apple', x: 260, accent: '#dc2626', secondary: '#fca5a5' },
+      { id: 'book', name: 'Book', preset: 'everyday-book', x: 640, accent: '#7c3aed', secondary: '#c4b5fd' },
+      { id: 'store', name: 'Storefront', preset: 'business-storefront', x: 1020, accent: '#0f766e', secondary: '#99f6e4' },
+    ], { color: '#312e2b', secondaryColor: '#57534e' }),
+    scene('asset-science', 'Science & Technology', [
+      { id: 'dna', name: 'DNA', preset: 'science-dna', x: 260, accent: '#0d9488', secondary: '#67e8f9' },
+      { id: 'server', name: 'Server Rack', preset: 'technology-server', x: 640, accent: '#334155', secondary: '#38bdf8' },
+      { id: 'car', name: 'Passenger Car', preset: 'vehicle-car', x: 1020, accent: '#dc2626', secondary: '#cbd5e1' },
+    ], { color: '#101827', secondaryColor: '#263449' }),
+  ];
+  return project;
+}
+
 export function createBlankMotionProject(id: string = crypto.randomUUID()): MotionProject {
   const now = new Date().toISOString();
   return {
