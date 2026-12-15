@@ -190,6 +190,9 @@ test('live asset preview strip uses 20 production-rendered retina thumbnails', a
   assert.match(source, /drawIllustrationPreset\(context, id, canvas\.width, canvas\.height/);
   assert.match(source, /width=\{240\}\s+height=\{176\}/);
   assert.match(source, /function MotionAssetAtlas\(\)/);
+  assert.match(source, /<span title=\{preset\?\.name \?\? id\}>\{preset\?\.name \?\? id\}<\/span>/);
+  assert.match(source, /aria-label=\{\`\$\{preset\.name\}, \$\{preset\.category\}, portrait and landscape previews\`\}/);
+  assert.match(source, /<span title=\{preset\.name\}>\{preset\.name\}<\/span>/);
   assert.match(source, /ILLUSTRATION_CATALOG\.map\(\(preset, index\)/);
   assert.match(source, /width=\{96\}\s+height=\{144\}/);
   assert.match(source, /width=\{144\}\s+height=\{96\}/);
