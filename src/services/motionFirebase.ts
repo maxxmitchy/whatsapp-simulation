@@ -80,7 +80,14 @@ export async function listCloudMotionProjects(session: FirebaseSession): Promise
 async function writeCloudMotionProject(session: FirebaseSession, project: MotionProject): Promise<void> {
   const sanitized = sanitizeMotionProjectForCloud(project);
   const parsed = MotionProjectSchema.safeParse(sanitized);
-  if (!parsed.success) throw new Error('This Motion Studio project is invalid and cannot be synchronized.');
+  if (!parsed.success) {
+    const details = parsed.error.issues.slice(0, 8).map(issue => {
+      const path = issue.path.length ? issue.path.join('.') : '(project)';
+      return `${path}: ${issue.message}`;
+    });
+    const suffix = details.length ? ` Validation: ${details.join('; ')}` : '';
+    throw new Error(`This Motion Studio project is invalid and cannot be synchronized.${suffix}`);
+  }
   const payloadJson = JSON.stringify(parsed.data);
   if (new Blob([payloadJson]).size > MAX_MOTION_PROJECT_BYTES) {
     throw new Error('This Motion Studio project is too large for Firestore. Upload large media to R2 instead of embedding.');
