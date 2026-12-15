@@ -163,7 +163,8 @@ test('3D terrain renderer honors the selected map region for land, route, and ma
   const globeStart = threeSource.indexOf('private buildGlobeBundle');
   assert.ok(terrainStart >= 0 && globeStart > terrainStart);
   const terrainSource = threeSource.slice(terrainStart, globeStart);
-  assert.match(terrainSource, /const region = layer\.mapConfig\?\.region/);
+  assert.match(threeSource, /region: layer\.mapConfig\?\.region \?\? 'taiwan-strait'/);
+  assert.match(terrainSource, /const region = layer\.mapConfig\?\.region \?\? 'taiwan-strait'/);
   assert.match(terrainSource, /REGION_BOUNDS\[region\]/);
   assert.match(terrainSource, /getRegionPolygons\(region\)/);
   assert.match(terrainSource, /createTerrainAlbedoTexture\(bounds, regionPolygons\)/);
