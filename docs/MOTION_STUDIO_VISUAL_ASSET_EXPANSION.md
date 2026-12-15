@@ -1505,7 +1505,13 @@ Completed on `main`:
   - Lighting rigs share a key/fill/rim structure with preset-specific colours, intensities and positions; existing terrain, globe and object lighting assignments remain stable.
   - Expanded the persisted lighting-preset TypeScript contract to include architectural and clinical presets.
   - Added focused tests for lighting registry coverage and physical material parameter normalization. Tests are authored but not executed.
-- [ ] Foundation D — selective, deterministic post-processing.
+- [x] Foundation D — selective, deterministic post-processing.
+  - Added an opt-in Unreal Bloom pipeline for individual 3D object layers. Bloom is not applied to maps, 2D illustrations, text or the general canvas compositor, keeping information-heavy layers sharp by default.
+  - Bloom strength, radius and luminance threshold are explicit layer settings with bounded values and stable defaults.
+  - The pipeline uses the same fixed project-pixel render dimensions and fixed settings for a given frame; it is disabled unless a layer explicitly opts in.
+  - Added lazy composer creation, render-size synchronization and disposal on renderer teardown, context loss and quality-profile changes.
+  - Added regression coverage for opt-in behaviour, layer eligibility and settings clamping. Tests are authored but not executed.
+  - Current scope is bloom only. Additional effects (ambient occlusion, depth of field, vignette and motion blur) remain deliberately deferred until their alpha, text-sharpness and export costs can be validated.
 - [ ] Foundation E — curated GLB/GLTF asset pipeline.
 - [ ] Foundation F — reusable deterministic animation behaviours.
 - [ ] Foundation G — memory-aware GPU resource management.
