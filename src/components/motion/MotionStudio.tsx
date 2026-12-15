@@ -2492,6 +2492,52 @@ export default function MotionStudio({
                         />
                       </div>
                     )}
+                    {selectedLayer.threeConfig?.postProcessing?.bloom?.enabled && (
+                      <div className="motion-field-grid">
+                        <div className="motion-field">
+                          <label>Bloom Radius</label>
+                          <input type="range" min={0} max={1} step={0.05}
+                            value={selectedLayer.threeConfig.postProcessing.bloom.radius ?? 0.35}
+                            onChange={e => updateSelectedLayer(l => ({
+                              ...l,
+                              threeConfig: {
+                                ...(l.threeConfig ?? { primitive: 'silicon-wafer' as MotionThreePrimitive }),
+                                postProcessing: {
+                                  ...l.threeConfig?.postProcessing,
+                                  bloom: {
+                                    enabled: true,
+                                    strength: l.threeConfig?.postProcessing?.bloom?.strength ?? 0.45,
+                                    radius: Number(e.target.value),
+                                    threshold: l.threeConfig?.postProcessing?.bloom?.threshold ?? 0.82,
+                                  },
+                                },
+                              },
+                            }))}
+                          />
+                        </div>
+                        <div className="motion-field">
+                          <label>Bloom Threshold</label>
+                          <input type="range" min={0} max={1} step={0.05}
+                            value={selectedLayer.threeConfig.postProcessing.bloom.threshold ?? 0.82}
+                            onChange={e => updateSelectedLayer(l => ({
+                              ...l,
+                              threeConfig: {
+                                ...(l.threeConfig ?? { primitive: 'silicon-wafer' as MotionThreePrimitive }),
+                                postProcessing: {
+                                  ...l.threeConfig?.postProcessing,
+                                  bloom: {
+                                    enabled: true,
+                                    strength: l.threeConfig?.postProcessing?.bloom?.strength ?? 0.45,
+                                    radius: l.threeConfig?.postProcessing?.bloom?.radius ?? 0.35,
+                                    threshold: Number(e.target.value),
+                                  },
+                                },
+                              },
+                            }))}
+                          />
+                        </div>
+                      </div>
+                    )}
                     <div className="motion-section-title"><span>Colour Grade & Vignette</span></div>
                     <div className="motion-field-grid">
                       <div className="motion-field">
