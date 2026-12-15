@@ -441,7 +441,11 @@ export class MotionThreeRenderer {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.08;
       this.softwareMode = isSoftwareRenderer(renderer.getContext());
-      renderer.setPixelRatio(this.softwareMode ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+      // This renderer feeds deterministic project-resolution frames into the 2D compositor.
+      // Device pixel ratio belongs to the editor's CSS presentation layer, not this export canvas.
+      // Keeping the drawing buffer at 1:1 also prevents setSize() from being re-triggered every frame
+      // when canvas.width/height are compared with logical project dimensions.
+      renderer.setPixelRatio(1);
 
       this.renderer = renderer;
       this.rebuildEnvironment();
