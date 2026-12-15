@@ -17,7 +17,8 @@ export interface MotionVisualQaIssue {
     | 'TEXT_OVERFLOW_ESTIMATE'
     | 'LOW_CONTRAST_TEXT'
     | 'SHORT_TEXT_DURATION'
-    | 'UNSUPPORTED_QUANTITATIVE_GRAPHIC';
+    | 'UNSUPPORTED_QUANTITATIVE_GRAPHIC'
+    | 'REPETITIVE_VISUAL_GRAMMAR';
   sceneId?: string;
   sceneIndex?: number;
   intervalMs?: [number, number];
@@ -229,6 +230,47 @@ function computeBoxIntersectionRatio(
   if (interArea <= 0) return 0;
   const minArea = Math.min(Math.max(1, a.w * a.h), Math.max(1, b.w * b.h));
   return interArea / minArea;
+}
+
+function sceneVisualGrammarSignature(scene: MotionScene, sceneIndex: number, project: MotionProject): string {
+  const frame = evaluateSceneAtTime(scene, sceneIndex, Math.round(scene.durationMs / 2));
+  const focal = frame.layers
+    .filter(ev =>
+      ev.visible &&
+      ev.opacity >= 0.2 &&
+      !DECORATIVE_KINDS.has(ev.layer.kind) &&
+      ev.layer.kind !== 'environment' &&
+      ev.layer.kind !== 'text' &&
+      ev.layer.kind !== 'shape' &&
+      !isSubtitleOrChromeLayer(ev.layer, project.height),
+    )
+    .sort((a, b) => (b.width * b.height) - (a.width * a.height))
+    .slice(0, 5);
+
+  if (focal.length < 2) return '';
+  return focal.map(ev => {
+    const bounds = rotatedBounds(ev.layer, ev);
+    const xBand = Math.max(0, Math.min(3, Math.floor((bounds.x / project.width) * 4)));
+    const yBand = Math.max(0, Math.min(3, Math.floor((bounds.y / project.height) * 4)));
+    const areaRatio = (bounds.w * bounds.h) / (project.width * project.height);
+    const sizeBand = areaRatio >= 0.2 ? 'large' : areaRatio >= 0.06 ? 'medium' : 'small';
+    const layer = ev.layer;
+    const semantic =
+      layer.kind === 'illustration'
+        ? `illustration:${layer.illustrationConfig?.preset ?? 'generic'}`
+        : layer.kind === 'character'
+          ? `character:${layer.characterConfig?.style ?? 'generic'}`
+          : layer.kind === 'environment'
+            ? `environment:${layer.environmentConfig?.preset ?? 'generic'}`
+            : layer.kind === 'map-2d' || layer.kind === 'map-3d'
+              ? `map:${layer.mapConfig?.style ?? 'generic'}`
+              : layer.kind === 'object-3d'
+                ? `object3d:${layer.threeConfig?.primitive ?? 'generic'}`
+                : layer.kind === 'chart'
+                  ? `chart:${layer.chartConfig?.chartType ?? 'generic'}`
+                  : layer.kind;
+    return `${semantic}@${xBand}${yBand}:${sizeBand}`;
+  }).sort().join('|');
 }
 
 function sceneHasQuantitativeSourceNote(scene: MotionScene): boolean {
@@ -473,6 +515,7 @@ export function analyzeMotionProjectVisualQa(
   let projectMaxGap = 0;
   let totalBeats = 0;
   let prevLayoutSignature = '';
+  let prevVisualGrammarSignature = '';
 
   project.scenes.forEach((scene, sceneIndex) => {
     const dur = Math.max(500, scene.durationMs);
@@ -800,7 +843,8 @@ export function analyzeMotionProjectVisualQa(
       }
     }
 
-    // 6. Consecutive compositional monotony check
+    // 6. Consecutive compositional monotony check. Compare focal subject families,
+    // coarse placement and relative scale, not just the layer-kind inventory.
     const layoutSig = dominantKinds.slice().sort().join('+') || 'text-only';
     if (sceneIndex > 0 && layoutSig === 'text-only' && prevLayoutSignature === 'text-only') {
       issues.push({
@@ -811,7 +855,18 @@ export function analyzeMotionProjectVisualQa(
         message: `Consecutive text-only scenes detected at "${scene.name}".`,
       });
     }
+    const visualGrammarSig = sceneVisualGrammarSignature(baseScene, sceneIndex, project);
+    if (sceneIndex > 0 && visualGrammarSig && visualGrammarSig === prevVisualGrammarSignature) {
+      issues.push({
+        severity: 'warning',
+        code: 'REPETITIVE_VISUAL_GRAMMAR',
+        sceneId: scene.id,
+        sceneIndex,
+        message: `Scene "${scene.name}" repeats the previous scene's focal subject families, placement and scale. Change the shot type, visual subject, environment or composition while preserving the authored narrative.`,
+      });
+    }
     prevLayoutSignature = layoutSig;
+    prevVisualGrammarSignature = visualGrammarSig;
 
     sceneReports.push({
       sceneId: scene.id,
