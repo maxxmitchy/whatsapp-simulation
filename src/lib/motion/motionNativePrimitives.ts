@@ -52,7 +52,7 @@ export function drawParametricCharacter(
   const sec = localTimeMs / 1000;
   const cx = width * 0.5;
   const breathe = Math.sin(sec * 2.6) * (height * 0.012);
-  const walkSwing = cfg.pose === 'walk' ? Math.sin(sec * 6.5) : 0;
+  const isMoving = cfg.pose === 'walk' || cfg.pose === 'run';\n  const walkSwing = isMoving ? Math.sin(sec * (cfg.pose === 'run' ? 10 : 6.5)) : 0;
   const blinkPhase = sec % 3.8;
   const isBlinking = blinkPhase > 3.62 && blinkPhase < 3.74;
   const skin = cfg.skinColor || (cfg.style === 'documentary-silhouette' ? '#0f172a' : '#f4c7a1');
@@ -208,7 +208,7 @@ export function drawParametricCharacter(
   const headY = height * 0.24 + breathe;
   const torsoTop = headY + headR * 0.88;
   const torsoH = height * 0.34;
-  const torsoW = width * 0.36;
+  const bodyWidth = cfg.bodyType === 'slim' ? 0.82 : cfg.bodyType === 'broad' ? 1.2 : 1;\n  const torsoW = width * 0.36 * bodyWidth;
   const legTop = torsoTop + torsoH - 4;
   const legH = height * 0.28;
 
@@ -262,7 +262,7 @@ export function drawParametricCharacter(
   // Arms
   const armW = torsoW * 0.26;
   const armLen = torsoH * 0.88;
-  const leftArmAngle = cfg.pose === 'alert' ? -2.2 : 0.22 + walkSwing * 0.2;
+  const leftArmAngle = cfg.pose === 'alert' || cfg.pose === 'celebrate' ? -2.2 : cfg.pose === 'worry' ? -1.1 : cfg.pose === 'carry' ? 0.75 : 0.22 + walkSwing * (cfg.pose === 'run' ? 0.42 : 0.2);
   const rightArmAngle =
     cfg.pose === 'point' || cfg.pose === 'present'
       ? -1.25 + Math.sin(sec * 3) * 0.08
@@ -359,14 +359,14 @@ function drawFaceExpression(
 
   // Eyebrows
   const browY = eyeY - r * 0.22;
-  if (expression === 'concerned') {
+  if (expression === 'concerned' || expression === 'worry' || expression === 'sad') {
     ctx.beginPath();
     ctx.moveTo(cx - eyeOffsetX - eyeR, browY + 3);
     ctx.lineTo(cx - eyeOffsetX + eyeR, browY - 2);
     ctx.moveTo(cx + eyeOffsetX - eyeR, browY - 2);
     ctx.lineTo(cx + eyeOffsetX + eyeR, browY + 3);
     ctx.stroke();
-  } else if (expression === 'curious') {
+  } else if (expression === 'curious' || expression === 'confused') {
     ctx.beginPath();
     ctx.moveTo(cx - eyeOffsetX - eyeR, browY);
     ctx.lineTo(cx - eyeOffsetX + eyeR, browY);
@@ -378,11 +378,11 @@ function drawFaceExpression(
   // Mouth
   const mouthY = cy + r * 0.3;
   ctx.beginPath();
-  if (expression === 'happy') {
+  if (expression === 'happy' || expression === 'relieved' || expression === 'confident') {
     ctx.arc(cx, mouthY - r * 0.08, r * 0.24, 0.15 * Math.PI, 0.85 * Math.PI);
-  } else if (expression === 'concerned') {
+  } else if (expression === 'concerned' || expression === 'worry' || expression === 'sad') {
     ctx.arc(cx, mouthY + r * 0.16, r * 0.22, 1.15 * Math.PI, 1.85 * Math.PI);
-  } else if (expression === 'surprised') {
+  } else if (expression === 'surprised' || expression === 'confused') {
     ctx.arc(cx, mouthY, r * 0.14, 0, Math.PI * 2);
   } else {
     ctx.moveTo(cx - r * 0.2, mouthY);
