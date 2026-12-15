@@ -1004,7 +1004,7 @@ export class MotionThreeRenderer {
       this.gltfLayerIdsByKey.delete(key);
     }
     for (const key of this.gltfLoadErrors.keys()) {
-      if (generation === this.gltfPrepareGeneration && !requestedKeys.has(key)) this.gltfLoadErrors.delete(key);
+      if (generation === this.gltfPrepareGeneration && !requestedKeys.has(key) && !manifestConflicts.has(key)) this.gltfLoadErrors.delete(key);
     }
     for (const key of this.gltfLayerIdsByKey.keys()) {
       if (generation === this.gltfPrepareGeneration && !requestedKeys.has(key)) this.gltfLayerIdsByKey.delete(key);
