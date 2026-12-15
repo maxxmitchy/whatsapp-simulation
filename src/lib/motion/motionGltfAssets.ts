@@ -17,6 +17,8 @@ export interface MotionGltfLoadResult {
 export { getMotionGltfResourceFingerprint, resolveMotionGltfSourceUrl, validateMotionGltfManifestEntry };
 export type { MotionGltfManifestEntry, MotionGltfUnit } from './motionGltfManifest';
 
+const MIN_MODEL_BUDGET_BYTES = 1024 * 1024;
+
 function estimateTextureBytes(texture: THREE.Texture): number {
   const image = texture.image as { width?: number; height?: number; data?: ArrayBufferView } | undefined;
   if (!image) return 0;
