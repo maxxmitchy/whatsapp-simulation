@@ -50,6 +50,12 @@ function isValidHttpsUrl(value: string): boolean {
   }
 }
 
+function isValidIsoUtcTimestamp(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(value)) return false;
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 19) === value.slice(0, 19);
+}
+
 export function getMotionGltfResourceFingerprint(entry: MotionGltfManifestEntry): string {
   return JSON.stringify({
     id: entry.id,
@@ -89,7 +95,7 @@ export function validateMotionGltfManifestEntry(entry: MotionGltfManifestEntry):
   if (entry.license.sourceRevision && !/^[A-Fa-f0-9]{7,64}$/.test(entry.license.sourceRevision)) {
     issues.push('Model provenance revision must be an immutable hexadecimal commit identifier.');
   }
-  if (entry.license.retrievedAt && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(entry.license.retrievedAt)) {
+  if (entry.license.retrievedAt && !isValidIsoUtcTimestamp(entry.license.retrievedAt)) {
     issues.push('Model provenance retrieval time must be an ISO-8601 UTC timestamp.');
   }
   if (entry.license.author && (!entry.license.author.trim() || entry.license.author.length > 160)) {
