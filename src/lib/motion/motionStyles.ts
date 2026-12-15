@@ -554,7 +554,12 @@ export const DEFAULT_MOTION_STYLE_ID: MotionStyleFamilyId = 'technical-3d-cutawa
  * Explicit compatibility aliases belong here when a persisted legacy style ID
  * is confirmed. Unknown explicit IDs must never silently become another style.
  */
-export const MOTION_STYLE_COMPATIBILITY_ALIASES: Readonly<Record<string, MotionStyleFamilyId>> = {};
+export const MOTION_STYLE_COMPATIBILITY_ALIASES: Readonly<Record<string, MotionStyleFamilyId>> = {
+  // Legacy story-catalog IDs retained for saved briefs and curated productions.
+  'anime-cinematic-illustration': 'anime-noir-typography',
+  'dark-noir-suspense': 'atmospheric-documentary',
+  'archival-aerial-montage': 'archival-aerial-doc',
+};
 
 export function resolveMotionStyleId(styleId?: string): MotionStyleFamilyId {
   if (styleId === undefined) return DEFAULT_MOTION_STYLE_ID;
