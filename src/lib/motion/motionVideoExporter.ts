@@ -134,6 +134,16 @@ export function assertMotionWebmAudioTrackIntegrity(expectedTrackCount: number, 
 }
 
 /**
+ * Browser WebM must not encode placeholder 3D frames when WebGL is unavailable.
+ * Preview may show labelled fallbacks, but export requires the native renderer.
+ */
+export function assertMotionWebmRendererAvailability(requiresThree: boolean, webglAvailable: boolean): void {
+  if (requiresThree && !webglAvailable) {
+    throw new Error('WEBGL_UNAVAILABLE_ON_BROWSER_EXPORT: This project contains visible 3D layers, but WebGL is unavailable. Use the server MP4 export or enable a supported WebGL renderer before exporting.');
+  }
+}
+
+/**
  * Browser WebM currently mixes project audio tracks but cannot reliably demux audio
  * embedded in video files. Reject potentially audible video layers instead of
  * silently exporting without their sound. Server MP4 probes each file and mixes
@@ -484,6 +494,7 @@ export async function recordMotionProjectToWebm(
   let outputStarted = false;
   const reportedRendererFallbackLayerIds = new Set<string>();
   try {
+    assertMotionWebmRendererAvailability(projectNeedsThree(project), Boolean(threeRenderer?.isAvailable()));
     await output.start();
     outputStarted = true;
 
