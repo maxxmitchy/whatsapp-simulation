@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { AnimationClip, Group, Object3D } from 'three';
 
 import type { MotionGltfManifestEntry, MotionGltfUnit } from './motionGltfManifest';
-import { resolveMotionGltfSourceUrl, validateMotionGltfManifestEntry } from './motionGltfManifest';
+import { getMotionGltfResourceFingerprint, resolveMotionGltfSourceUrl, validateMotionGltfManifestEntry } from './motionGltfManifest';
 
 export interface MotionGltfLoadResult {
   assetId: string;
@@ -14,7 +14,7 @@ export interface MotionGltfLoadResult {
   bounds: THREE.Box3;
   estimatedMemoryBytes: number;
 }
-export { resolveMotionGltfSourceUrl, validateMotionGltfManifestEntry };
+export { getMotionGltfResourceFingerprint, resolveMotionGltfSourceUrl, validateMotionGltfManifestEntry };
 export type { MotionGltfManifestEntry, MotionGltfUnit } from './motionGltfManifest';
 
 function estimateTextureBytes(texture: THREE.Texture): number {
@@ -269,7 +269,7 @@ export class MotionGltfAssetCache {
   ): Promise<MotionGltfAssetCacheLease> {
     if (this.disposed) throw new Error('3D asset cache has been disposed.');
     const key = this.makeKey(entry);
-    const manifestFingerprint = JSON.stringify(entry);
+    const manifestFingerprint = getMotionGltfResourceFingerprint(entry);
     let cached = this.entries.get(key);
     if (cached && cached.manifestFingerprint !== manifestFingerprint) {
       throw new Error(`3D asset identity conflict: ${key} was already registered with different manifest content. Increment the asset version when changing its source or normalization settings.`);
