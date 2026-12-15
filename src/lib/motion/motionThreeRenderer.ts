@@ -1462,11 +1462,16 @@ export class MotionThreeRenderer {
     ) {
       throw new Error(`MOTION_ASSET_UNRESOLVED: Unknown 3D map style "${String(layer.mapConfig.style)}".`);
     }
+    const mapAssetId = layer.kind === 'map-3d'
+      ? layer.mapConfig?.style === undefined
+        ? MOTION_LEGACY_ASSET_DEFAULTS.map3d
+        : layer.mapConfig.style === 'globe-3d'
+          ? 'globe'
+          : 'terrain-map'
+      : undefined;
     const mode =
       layer.kind === 'map-3d'
-        ? layer.mapConfig?.style === 'globe-3d'
-          ? 'globe'
-          : 'terrain'
+        ? mapAssetId === 'globe' ? 'globe' : 'terrain'
         : 'object';
     const bundle =
       mode === 'terrain'
