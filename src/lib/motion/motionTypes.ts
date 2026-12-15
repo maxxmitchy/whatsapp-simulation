@@ -235,6 +235,10 @@ export interface MotionCharacterConfig {
   secondaryColor: string;
   skinColor?: string;
   hairColor?: string;
+  hairStyle?: 'short' | 'curly' | 'long' | 'headwrap' | 'bald';
+  bodyType?: 'slim' | 'average' | 'broad';
+  wardrobe?: 'casual' | 'professional' | 'workwear' | 'lab-coat' | 'uniform' | 'traditional';
+  identitySeed?: number;
   accentColor?: string;
   prop?: 'none' | 'clipboard' | 'flashlight' | 'phone' | 'magnifier' | 'parcel' | 'stethoscope';
   facing?: 'left' | 'right';
@@ -761,6 +765,11 @@ export interface MotionProjectAiMeta {
       primaryColor: string;
       secondaryColor: string;
       accentColor?: string;
+      hairStyle?: MotionCharacterConfig['hairStyle'];
+      bodyType?: MotionCharacterConfig['bodyType'];
+      wardrobe?: MotionCharacterConfig['wardrobe'];
+      identitySeed?: number;
+      prop?: MotionCharacterConfig['prop'];
     }>;
   };
   revisionHistory?: Array<{
