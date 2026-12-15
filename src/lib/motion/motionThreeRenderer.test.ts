@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { createBlankMotionProject } from './motionTemplates';
+import { MotionProjectSchema } from './motionTypes';
 import {
   MOTION_THREE_RENDER_PIXEL_RATIO,
   normalizeMotionThreeRenderTargetSize,
@@ -186,4 +187,38 @@ test('Three.js frame timing diagnostics report average and p95 from finite sampl
     averageMs: 0,
     p95Ms: 0,
   });
+});
+
+test('Motion project schema accepts bounded 3D behavior and post-processing settings', () => {
+  const project = createBlankMotionProject('three-config-schema');
+  const layer = project.scenes[0].layers[0];
+  layer.kind = 'object-3d';
+  layer.threeConfig = {
+    primitive: 'product-box',
+    lightingPreset: 'scientific-clinical',
+    postProcessing: { bloom: { enabled: true, strength: 1.2, radius: 0.4, threshold: 0.8 } },
+    animationBehaviors: [
+      { type: 'orbit', axis: 'y', radius: 1, speed: 0.5, phase: 0 },
+      { type: 'entrance', durationMs: 700, fromScale: 0.72 },
+      { type: 'explode', distance: 0.4, speed: 1, phase: 0 },
+    ],
+  };
+  const valid = MotionProjectSchema.safeParse(project);
+  assert.equal(valid.success, true, valid.success ? undefined : valid.error.issues.map(issue => issue.path.join('.')).join(', '));
+
+  layer.threeConfig.animationBehaviors = [
+    { type: 'pulse', amplitude: 2, speed: 1, phase: 0 },
+  ];
+  assert.equal(MotionProjectSchema.safeParse(project).success, false);
+});
+
+test('Motion project schema preserves legacy unknown 3D primitive and lighting identifiers for explicit renderer fallback', () => {
+  const project = createBlankMotionProject('legacy-three-config-schema');
+  const layer = project.scenes[0].layers[0];
+  layer.kind = 'object-3d';
+  layer.threeConfig = {
+    primitive: 'retired-primitive' as never,
+    lightingPreset: 'retired-lighting-rig' as never,
+  };
+  assert.equal(MotionProjectSchema.safeParse(project).success, true);
 });
