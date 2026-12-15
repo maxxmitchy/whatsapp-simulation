@@ -11,6 +11,7 @@ import { buildAtempoFilters } from './motionAudioGraph';
 import { isMotionChromiumAvailable, resolveChromiumExecutablePath } from './motionChromiumRenderer';
 import {
   assessMotionProjectLimits,
+  detectFeaturesRequiringChromium,
   detectUnresolvableBlobAssets,
   MotionExportValidationError,
 } from './motionLimits';
@@ -349,6 +350,47 @@ test('Phase 4: Disabling Chromium explicitly rejects 3D/video projects with 422 
         assert.equal(err.code, 'UNSUPPORTED_SERVER_RENDER_FEATURES');
         assert.equal(err.status, 422);
         assert.ok((err.details?.length ?? 0) >= 2, 'Should list unsupported 3D/video/shadow reasons');
+        return true;
+      },
+    );
+  } finally {
+    if (prevDisable === undefined) delete process.env.DISABLE_CHROMIUM_RENDERER;
+    else process.env.DISABLE_CHROMIUM_RENDERER = prevDisable;
+    await rm(workDir, { recursive: true, force: true });
+  }
+});
+
+test('Phase 2: Chromium-disabled server rejects procedural illustration layers instead of emitting SVG placeholders', async () => {
+  const workDir = await mkdtemp(join(tmpdir(), 'motion-illustration-reject-'));
+  const prevDisable = process.env.DISABLE_CHROMIUM_RENDERER;
+  process.env.DISABLE_CHROMIUM_RENDERER = 'true';
+  try {
+    const project = createBlankMotionProject('motion-illustration-reject');
+    const illustration = project.scenes[0].layers[0];
+    illustration.kind = 'illustration';
+    illustration.name = 'Procedural medical illustration';
+
+    const reasons = detectFeaturesRequiringChromium(project);
+    assert.ok(
+      reasons.some(reason => reason.includes('Native visual primitive') && reason.includes('(illustration)')),
+      'Procedural illustration must be classified as Chromium-required',
+    );
+
+    await assert.rejects(
+      () => renderMotionProjectOnServer({
+        project,
+        userId: 'illustration-reject-user',
+        tempDir: join(workDir, 'tmp'),
+        outputPath: join(workDir, 'out.mp4'),
+        bitrateMbps: 8,
+        r2Configured: false,
+        isCancelled: () => false,
+      }),
+      (err: unknown) => {
+        assert.ok(err instanceof MotionExportValidationError);
+        assert.equal(err.code, 'UNSUPPORTED_SERVER_RENDER_FEATURES');
+        assert.equal(err.status, 422);
+        assert.ok(err.details?.some(reason => reason.includes('(illustration)')));
         return true;
       },
     );
