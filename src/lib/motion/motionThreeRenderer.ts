@@ -478,7 +478,7 @@ export function resolveMotionThreeQualityProfile(
 
 export type MotionThreeLightingPresetId = MotionThreeLightingPreset;
 
-export interface MotionThreeLightingPreset {
+export interface MotionThreeLightingRig {
   keyColor: number;
   keyIntensity: number;
   fillColor: number;
@@ -490,7 +490,7 @@ export interface MotionThreeLightingPreset {
   rimPosition: [number, number, number];
 }
 
-export const MOTION_THREE_LIGHTING_PRESETS: Record<MotionThreeLightingPresetId, MotionThreeLightingPreset> = {
+export const MOTION_THREE_LIGHTING_PRESETS: Record<MotionThreeLightingPresetId, MotionThreeLightingRig> = {
   studio: {
     keyColor: 0xffffff, keyIntensity: 2.2, fillColor: 0xdbeafe, groundColor: 0x1e293b,
     fillIntensity: 0.85, rimColor: 0x38bdf8, rimIntensity: 0.95, keyPosition: [6, 9, 6], rimPosition: [-7, 4, -6],
