@@ -147,7 +147,8 @@ test('registry renderer strategies match the actual Canvas and Three.js renderer
     .filter(asset => asset.renderStrategy === 'three-generic')
     .map(asset => asset.id)
     .sort();
-  assert.deepEqual(genericThreeIds, ['globe', 'orbital-node', 'prism', 'terrain-map'].sort());
+  assert.deepEqual(genericThreeIds, ['globe', 'orbital-node', 'terrain-map'].sort());
+  assert.match(threeSource, /cfg\.primitive === 'prism'[\s\S]*?new THREE\.CylinderGeometry\(1\.12, 1\.12, 2\.2, 3, 1, false\)/);
 });
 
 
