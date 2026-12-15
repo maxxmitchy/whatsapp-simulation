@@ -159,6 +159,14 @@ jobs:
           VITE_FIREBASE_AUTH_EMULATOR_URL: http://127.0.0.1:9099
           VITE_FIRESTORE_EMULATOR_URL: http://127.0.0.1:8085
         run: npx --yes firebase-tools emulators:exec --project demo-conversation-studio --only auth,firestore 'npm run test:motion-export-parity'
+      - name: Upload Motion export parity evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: motion-export-parity-evidence
+          path: test-results/motion-export-parity/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Browser end-to-end tests with Firebase emulators
         continue-on-error: true
         env:
