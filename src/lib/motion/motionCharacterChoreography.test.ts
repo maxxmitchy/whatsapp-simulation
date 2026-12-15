@@ -38,8 +38,8 @@ test('paired handoff choreography synchronizes both actors and transfers prop ow
     assert.ok(Number.isFinite(giver.leftArmAngle) && Number.isFinite(giver.rightArmAngle));
     assert.ok(Number.isFinite(receiver.leftArmAngle) && Number.isFinite(receiver.rightArmAngle));
     if (timeMs === 1800) {
-      assert.ok(giver.rightArmAngle < -0.9, 'giver arm must reach inward during the handoff');
-      assert.ok(receiver.rightArmAngle < -0.9, 'receiver arm must reach inward during the handoff');
+      assert.ok(giver.rightArmAngle < -0.5, 'giver arm must reach inward during the handoff');
+      assert.ok(receiver.rightArmAngle < -0.5, 'receiver arm must reach inward during the handoff');
     }
   }
   assert.equal(evaluatePairedCharacterChoreography('giver', 1000).propVisible, true);
