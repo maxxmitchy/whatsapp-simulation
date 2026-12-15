@@ -1354,3 +1354,5 @@ The project owner has changed the development cadence: **CI is not an implementa
 - `00147768`, `5d432819` — empty-but-explicit map style values are now rejected and diagnosed just like unknown non-empty styles; only an omitted legacy style retains the terrain default.
 
 - `71cb49a1`, `3c451524` — empty explicit primary/secondary style IDs now fail just like unknown IDs; only an omitted style ID uses the documented default.
+
+- `35432677` — added a focused regression case where capability declarations are internally valid but the renderer strategy contradicts the asset's 2D domain.
