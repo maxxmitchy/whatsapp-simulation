@@ -1031,14 +1031,16 @@ export function drawIllustrationPreset(
     case 'person-journalist': {
       const doctor=preset==='person-doctor', farmer=preset==='person-farmer', skin=secondary;
       const hr=Math.min(width,height)*.115, hy=height*.25;
-      ctx.strokeStyle=skin;ctx.lineWidth=Math.max(12,width*.07);ctx.lineCap='round';ctx.beginPath();
-      ctx.moveTo(width*.34,height*.59);ctx.lineTo(width*.2,height*.77);ctx.moveTo(width*.66,height*.59);ctx.lineTo(width*.8,height*.76);ctx.stroke();
+      const arms=()=>{ctx.beginPath();ctx.moveTo(width*.34,height*.59);ctx.lineTo(width*.2,height*.77);ctx.moveTo(width*.66,height*.59);ctx.lineTo(width*.8,height*.76);};
+      ctx.lineWidth=Math.max(12,width*.07);ctx.lineCap='round';applyStickerOutline(arms,5);arms();ctx.strokeStyle=skin;ctx.stroke();
       const body=()=>{ctx.beginPath();ctx.moveTo(width*.31,height*.88);ctx.lineTo(width*.34,height*.55);ctx.quadraticCurveTo(cx,height*.47,width*.66,height*.55);ctx.lineTo(width*.69,height*.88);ctx.closePath();};
       applyStickerOutline(body,5);body();ctx.fillStyle=doctor?'#f8fafc':farmer?'#65a30d':accent;ctx.fill();ctx.strokeStyle='#334155';ctx.lineWidth=2;ctx.stroke();
       if(doctor){ctx.strokeStyle='#0f766e';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(cx,height*.58);ctx.lineTo(cx,height*.87);ctx.stroke();ctx.fillStyle='#0ea5e9';ctx.fillRect(width*.53,height*.62,width*.08,height*.1);}
       if(farmer){ctx.fillStyle='#a16207';ctx.beginPath();ctx.ellipse(cx,height*.13,width*.2,height*.06,0,0,Math.PI*2);ctx.fill();ctx.fillRect(cx-width*.13,height*.1,width*.26,height*.035);}
       if(!doctor&&!farmer){ctx.fillStyle='#1e293b';ctx.fillRect(width*.53,height*.6,width*.1,height*.12);}
-      ctx.fillStyle=skin;ctx.fillRect(cx-width*.05,height*.36,width*.1,height*.1);ctx.beginPath();ctx.arc(cx,hy,hr,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#7c4a35';ctx.lineWidth=1.5;ctx.stroke();
+      ctx.fillStyle=skin;ctx.fillRect(cx-width*.05,height*.36,width*.1,height*.1);
+      const face=()=>{ctx.beginPath();ctx.arc(cx,hy,hr,0,Math.PI*2);};
+      applyStickerOutline(face,4);face();ctx.fill();ctx.strokeStyle='#7c4a35';ctx.lineWidth=1.5;ctx.stroke();
       ctx.fillStyle='#292524';ctx.beginPath();ctx.arc(cx,hy-hr*.12,hr,Math.PI,Math.PI*2);ctx.fill();
       ctx.fillStyle='#1f2937';ctx.beginPath();ctx.arc(cx-hr*.32,hy,2.5,0,Math.PI*2);ctx.arc(cx+hr*.32,hy,2.5,0,Math.PI*2);ctx.fill();
       if(doctor){ctx.fillStyle='#f8fafc';ctx.fillRect(cx-hr*.7,hy-hr*1.18,hr*1.4,hr*.22);}break;
@@ -1142,10 +1144,13 @@ export function drawIllustrationPreset(
     case 'person-child': {
       const child=preset==='person-child', skin=secondary, headR=Math.min(width,height)*(child?.14:.115), headY=height*.25;
       const body=()=>{ctx.beginPath();ctx.moveTo(width*.3,height*.88);ctx.lineTo(width*.34,height*.55);ctx.quadraticCurveTo(cx,height*.47,width*.66,height*.55);ctx.lineTo(width*.7,height*.88);ctx.closePath();};
-      ctx.strokeStyle=skin;ctx.lineWidth=Math.max(12,width*.075);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(width*.34,height*.59);ctx.lineTo(width*.18,height*.75);ctx.moveTo(width*.66,height*.59);ctx.lineTo(width*.82,height*.75);ctx.stroke();
+      const arms=()=>{ctx.beginPath();ctx.moveTo(width*.34,height*.59);ctx.lineTo(width*.18,height*.75);ctx.moveTo(width*.66,height*.59);ctx.lineTo(width*.82,height*.75);};
+      ctx.lineWidth=Math.max(12,width*.075);ctx.lineCap='round';applyStickerOutline(arms,5);arms();ctx.strokeStyle=skin;ctx.stroke();
       applyStickerOutline(body,5);body();ctx.fillStyle=child?accent:'#f8fafc';ctx.fill();ctx.strokeStyle='#334155';ctx.lineWidth=2;ctx.stroke();
       if(!child){ctx.fillStyle='#dc2626';ctx.fillRect(cx-width*.045,height*.62,width*.09,height*.18);ctx.fillRect(cx-width*.09,height*.665,width*.18,height*.07);}
-      ctx.fillStyle=skin;ctx.fillRect(cx-width*.05,height*.36,width*.1,height*.1);ctx.beginPath();ctx.arc(cx,headY,headR,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#7c4a35';ctx.stroke();
+      ctx.fillStyle=skin;ctx.fillRect(cx-width*.05,height*.36,width*.1,height*.1);
+      const face=()=>{ctx.beginPath();ctx.arc(cx,headY,headR,0,Math.PI*2);};
+      applyStickerOutline(face,4);face();ctx.fill();ctx.strokeStyle='#7c4a35';ctx.stroke();
       ctx.fillStyle='#3f2d27';ctx.beginPath();ctx.arc(cx,headY-headR*.12,headR,Math.PI,Math.PI*2);ctx.fill();ctx.fillStyle='#1f2937';ctx.beginPath();ctx.arc(cx-headR*.32,headY,2.5,0,Math.PI*2);ctx.arc(cx+headR*.32,headY,2.5,0,Math.PI*2);ctx.fill();break;
     }
     case 'animal-dog': {
