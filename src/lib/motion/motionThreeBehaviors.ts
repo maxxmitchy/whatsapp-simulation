@@ -47,7 +47,6 @@ export function evaluateMotionThreeBehaviors(
   timeMs: number,
   seed = 0,
 ): MotionThreeBehaviorTransform {
-  const seconds = Math.max(0, Number.isFinite(timeMs) ? timeMs : 0) / 1000;
   const result: MotionThreeBehaviorTransform = {
     position: [0, 0, 0],
     rotation: [0, 0, 0],
@@ -57,6 +56,8 @@ export function evaluateMotionThreeBehaviors(
   };
 
   behaviors.slice(0, 8).forEach((behavior, index) => {
+    const behaviorTimeMs = Math.max(0, (Number.isFinite(timeMs) ? timeMs : 0) - (behavior.startOffsetMs ?? 0));
+    const seconds = behaviorTimeMs / 1000;
     const phase = Number.isFinite(behavior.phase)
       ? behavior.phase as number
       : deterministicPhase(behavior.seed ?? seed, index);
@@ -79,7 +80,7 @@ export function evaluateMotionThreeBehaviors(
       result.scale *= 1 + pulse * clamp(behavior.amplitude, 0, 0.8);
     } else if (behavior.type === 'path-follow') {
       const durationMs = Math.max(1, behavior.durationMs);
-      const elapsed = behavior.loop ? ((Math.max(0, timeMs) % durationMs) / durationMs) : clamp(timeMs / durationMs, 0, 1);
+      const elapsed = behavior.loop ? ((behaviorTimeMs % durationMs) / durationMs) : clamp(behaviorTimeMs / durationMs, 0, 1);
       const position = interpolatePath(behavior.points, elapsed);
       result.position[0] += position[0];
       result.position[1] += position[1];
@@ -87,7 +88,7 @@ export function evaluateMotionThreeBehaviors(
     } else if (behavior.type === 'entrance') {
       const startMs = Math.max(0, behavior.startMs ?? 0);
       const durationMs = Math.max(1, behavior.durationMs);
-      const progress = clamp((timeMs - startMs) / durationMs, 0, 1);
+      const progress = clamp((behaviorTimeMs - startMs) / durationMs, 0, 1);
       const eased = 1 - Math.pow(1 - progress, 3);
       const fromScale = clamp(behavior.fromScale ?? 0.72, 0.05, 2);
       result.opacity *= eased;
