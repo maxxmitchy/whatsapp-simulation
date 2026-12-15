@@ -201,7 +201,7 @@ export function MotionGltfAssetInspector({
       <div className="motion-field-grid">
         <div className="motion-field">
           <label>Memory Budget (MiB)</label>
-          <input type="number" min={1} max={512} step={1} value={memoryBudgetMiB} onChange={event => setMemoryBudgetMiB(Number(event.target.value))} />
+          <input type="number" min={1} max={256} step={1} value={memoryBudgetMiB} onChange={event => setMemoryBudgetMiB(Number(event.target.value))} />
         </div>
         <div className="motion-field">
           <label>Procedural Fallback</label>
