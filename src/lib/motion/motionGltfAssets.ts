@@ -38,7 +38,7 @@ export interface MotionGltfLoadResult {
   estimatedMemoryBytes: number;
 }
 
-const SEMVER_PATTERN = /^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$/;
+const SEMVER_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const MIN_MODEL_BUDGET_BYTES = 1024 * 1024;
 const MAX_MODEL_BUDGET_BYTES = 512 * 1024 * 1024;
 
