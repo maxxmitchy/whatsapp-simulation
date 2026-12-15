@@ -47,3 +47,28 @@ test('3D behavior evaluation bounds unsafe amplitude, speed, scale and behavior 
   assert.ok(result.scale <= 5);
   assert.ok(result.position[1] <= 800);
 });
+
+test('3D entrance, exit and exploded-view behaviours produce bounded deterministic transforms', () => {
+  const entrance = evaluateMotionThreeBehaviors([
+    { type: 'entrance', startMs: 0, durationMs: 1000, fromScale: 0.5 },
+  ], 0);
+  assert.equal(entrance.opacity, 0);
+  assert.equal(entrance.scale, 0.5);
+
+  const entranceComplete = evaluateMotionThreeBehaviors([
+    { type: 'entrance', startMs: 0, durationMs: 1000, fromScale: 0.5 },
+  ], 1000);
+  assert.equal(entranceComplete.opacity, 1);
+  assert.equal(entranceComplete.scale, 1);
+
+  const exit = evaluateMotionThreeBehaviors([
+    { type: 'exit', startMs: 1000, durationMs: 1000, toScale: 0.8 },
+  ], 2000);
+  assert.equal(exit.opacity, 0);
+  assert.ok(Math.abs(exit.scale - 0.8) < 1e-9);
+
+  const exploded = evaluateMotionThreeBehaviors([
+    { type: 'explode', distance: 10, speed: Math.PI / 2, phase: 0 },
+  ], 1000);
+  assert.ok(Math.abs(exploded.explosionDistance - 5) < 1e-9);
+});
