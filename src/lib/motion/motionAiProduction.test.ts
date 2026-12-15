@@ -1611,7 +1611,9 @@ test('normalizeStoryboardPayload safely normalizes natural Gemini 4 JSON shapes 
   const qa16 = analyzeMotionProjectVisualQa(proj16x9);
   const qa9 = analyzeMotionProjectVisualQa(proj9x16);
   const compiled3DLayer = proj16x9.scenes[1].layers.find(layer => layer.kind === 'object-3d');
-  assert.ok(compiled3DLayer?.threeConfig?.animationBehaviors?.some(behavior => behavior.type === 'rotate'), 'Beat-authored 3D motion must reach the compiled 3D layer');
+  const compiledRotate = compiled3DLayer?.threeConfig?.animationBehaviors?.find(behavior => behavior.type === 'rotate');
+  assert.ok(compiledRotate, 'Beat-authored 3D motion must reach the compiled 3D layer');
+  assert.ok((compiledRotate.startOffsetMs ?? 0) > 0, '3D behavior timing must be offset relative to the layer entrance');
 
   assert.equal(qa16.passed, true, `Compiled 16:9 failed strict QA: ${qa16.issues.map(i => i.message).join('; ')}`);
   assert.equal(qa9.passed, true, `Compiled 9:16 failed strict QA: ${qa9.issues.map(i => i.message).join('; ')}`);
