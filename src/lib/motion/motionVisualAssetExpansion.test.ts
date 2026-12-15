@@ -297,6 +297,19 @@ test('server MP4 export rejects visible 3D assets when Chromium is unavailable i
   }
 });
 
+test('Three.js renderer retains bounded cache eviction and explicit GPU resource disposal', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const threeSource = await readFile(new URL('./motionThreeRenderer.ts', import.meta.url), 'utf8');
+
+  assert.match(threeSource, /if \(this\.bundles\.size >= 24\)/);
+  assert.match(threeSource, /this\.disposeBundle\(oldest\)/);
+  assert.match(threeSource, /private disposeBundlesAndEnv\(\)/);
+  assert.match(threeSource, /this\.disposeBundle\(bundle\)/);
+  assert.match(threeSource, /this\.renderer\.dispose\(\)/);
+  assert.match(threeSource, /removeEventListener\('webglcontextlost'/);
+  assert.match(threeSource, /removeEventListener\('webglcontextrestored'/);
+});
+
 test('3D terrain renderer honors the selected map region for land, route, and marker projection', async () => {
   const { readFile } = await import('node:fs/promises');
   const threeSource = await readFile(new URL('./motionThreeRenderer.ts', import.meta.url), 'utf8');
