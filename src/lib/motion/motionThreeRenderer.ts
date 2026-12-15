@@ -1365,8 +1365,29 @@ export class MotionThreeRenderer {
         blade.rotation.x = 0.42;
         turbineGroup.add(blade);
       }
+    } else if (cfg.primitive === 'prism') {
+      // A true triangular prism rather than the generic orbital-core approximation.
+      const prismGeo = track(new THREE.CylinderGeometry(1.12, 1.12, 2.2, 3, 1, false));
+      prismGeo.rotation.y = Math.PI / 6;
+      prismGeo.rotation.z = 0.12;
+      const prismMat = track(new THREE.MeshStandardMaterial({
+        color: primaryColor,
+        metalness: cfg.metalness ?? 0.48,
+        roughness: cfg.roughness ?? 0.24,
+        emissive: new THREE.Color(cfg.emissiveColor ?? '#0c4a6e'),
+        emissiveIntensity: cfg.emissiveIntensity ?? 0.22,
+      }));
+      root.add(new THREE.Mesh(prismGeo, prismMat));
+
+      const edgeGeo = track(new THREE.EdgesGeometry(prismGeo, 15));
+      const edgeMat = track(new THREE.LineBasicMaterial({
+        color: accentColor,
+        transparent: true,
+        opacity: 0.92,
+      }));
+      root.add(new THREE.LineSegments(edgeGeo, edgeMat));
     } else {
-      // Composite geometric prism / orbital core
+      // Orbital node retains the shared icosahedral core and orbit treatment.
       const coreGeo = track(new THREE.IcosahedronGeometry(1.25, cfg.primitive === 'orbital-node' ? 1 : 0));
       const coreMat = track(new THREE.MeshStandardMaterial({
         color: primaryColor,
