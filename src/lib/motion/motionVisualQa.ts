@@ -638,7 +638,10 @@ export function analyzeMotionProjectVisualQa(
 
         const centerDistance = Math.hypot(a.x - b.x, a.y - b.y);
         const stagingThreshold = Math.max(28, Math.min(a.width, a.height, b.width, b.height) * 0.12);
-        const sameActing = aConfig.pose === bConfig.pose && aConfig.facing === bConfig.facing;
+        const sameActing =
+          aConfig.pose === bConfig.pose &&
+          aConfig.expression === bConfig.expression &&
+          aConfig.facing === bConfig.facing;
         if (centerDistance <= stagingThreshold && sameActing) {
           groupStagingPairs.push(a.id, b.id);
         }
