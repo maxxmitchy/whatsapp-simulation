@@ -137,6 +137,10 @@ test('legacy saved Motion Studio projects preserve their asset IDs, scene timing
 
   const restored = parseMotionProjects(JSON.stringify(legacyProjects));
   assert.equal(restored.length, legacyProjects.length);
+  assert.equal(
+    restored.find(project => project.id === 'legacy-geo-project')?.aiMeta?.primaryStyleId,
+    'legacy-style-id-no-longer-in-catalog',
+  );
 
   for (const original of legacyProjects) {
     const restoredProject = restored.find(project => project.id === original.id);
