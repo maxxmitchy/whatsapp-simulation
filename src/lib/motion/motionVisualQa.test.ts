@@ -34,6 +34,62 @@ function makePair(anchorA: number, anchorB: number, xA = 300, xB = 300) {
   return project;
 }
 
+test('group staging QA flags distinct characters stacked in identical blocking but permits separated or varied actors', () => {
+  const project = createBlankMotionProject('group-staging-fixture');
+  const base = project.scenes[0].layers[0];
+  const actor = (
+    id: string,
+    characterId: string,
+    x: number,
+    pose: 'idle' | 'point' = 'idle',
+    startMs = 0,
+    endMs = 6000,
+  ) => ({
+    ...base,
+    id,
+    name: id,
+    kind: 'character' as const,
+    x,
+    y: 300,
+    width: 140,
+    height: 190,
+    startMs,
+    endMs,
+    characterConfig: {
+      characterId,
+      name: characterId,
+      style: 'documentary-silhouette' as const,
+      pose,
+      expression: 'neutral' as const,
+      primaryColor: '#0f172a',
+      secondaryColor: '#334155',
+      facing: 'right' as const,
+    },
+  });
+  project.scenes[0].layers = [
+    actor('actor-a', 'person-a', 300),
+    actor('actor-b', 'person-b', 304),
+  ];
+  const stacked = analyzeMotionProjectVisualQa(project);
+  const issue = stacked.issues.find(item => item.code === 'CHARACTER_GROUP_STAGING');
+  assert.ok(issue, 'Expected a warning for stacked characters with identical acting');
+  assert.deepEqual(issue.layerIds, ['actor-a', 'actor-b']);
+
+  project.scenes[0].layers = [
+    actor('actor-a', 'person-a', 240),
+    actor('actor-b', 'person-b', 520),
+  ];
+  const separated = analyzeMotionProjectVisualQa(project);
+  assert.equal(separated.issues.some(item => item.code === 'CHARACTER_GROUP_STAGING'), false);
+
+  project.scenes[0].layers = [
+    actor('actor-a', 'person-a', 300, 'idle'),
+    actor('actor-b', 'person-b', 304, 'point'),
+  ];
+  const varied = analyzeMotionProjectVisualQa(project);
+  assert.equal(varied.issues.some(item => item.code === 'CHARACTER_GROUP_STAGING'), false);
+});
+
 test('character continuity QA flags core visual identity drift but permits acting changes', () => {
   const project = createBlankMotionProject('character-continuity-fixture');
   const base = project.scenes[0].layers[0];
