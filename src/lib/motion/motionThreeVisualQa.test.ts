@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { compareMotionThreeFramePixels } from './motionThreeVisualQa';
 
 test('Three.js golden frame comparison passes identical RGBA frames', () => {
@@ -39,4 +40,10 @@ test('Three.js golden frame comparison ignores undefined RGB values beneath full
 test('Three.js golden frame comparison rejects mismatched dimensions and buffer sizes', () => {
   assert.throws(() => compareMotionThreeFramePixels(new Uint8Array(4), new Uint8Array(4), 0, 1), /positive integers/);
   assert.throws(() => compareMotionThreeFramePixels(new Uint8Array(4), new Uint8Array(8), 1, 1), /exactly 4 bytes/);
+});
+
+test('GLTF manifest inspector preserves lazy Three.js loading boundaries', () => {
+  const source = readFileSync(new URL('../../components/motion/MotionGltfAssetInspector.tsx', import.meta.url), 'utf8');
+  assert.match(source, /motionGltfManifest/);
+  assert.doesNotMatch(source, /motionGltfAssets/);
 });
