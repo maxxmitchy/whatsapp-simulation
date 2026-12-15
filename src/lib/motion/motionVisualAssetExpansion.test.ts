@@ -205,8 +205,8 @@ test('runtime WebGL fallback diagnostics are available to preview and browser We
   assert.match(canvasSource, /code: 'WEBGL_FALLBACK'/);
   assert.match(canvasSource, /reportedRendererFallbackLayerIds/);
   assert.match(canvasSource, /outcome: 'approximation' \| 'unavailable'/);
-  assert.match(exportSource, /onRendererFallback: options\.onRendererFallback/);
-  assert.match(exportSource, /reportedRendererFallbackLayerIds/);
+  assert.match(exportSource, /assertMotionWebmRendererAvailability\(projectNeedsThree\(project\), Boolean\(threeRenderer\?\.isAvailable\(\)\)\)/);
+  assert.match(exportSource, /Recheck every frame so a mid-export WebGL context loss cannot become a placeholder video/);
   assert.match(studioSource, /onRendererFallback: diagnostic =>/);
   assert.match(studioSource, /if \(!projectUses3D\)[\s\S]*threeRef\.current\?\.dispose\(\)/);
   assert.match(studioSource, /l\.visible && \(l\.kind === 'map-3d' \|\| l\.kind === 'object-3d'\)/);
