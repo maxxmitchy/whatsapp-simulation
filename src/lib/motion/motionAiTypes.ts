@@ -207,7 +207,7 @@ export const MotionAiScenePlanSchema = z.object({
   cameraMove: z.enum(['camera-push-in', 'camera-pan', 'camera-pull-out', 'camera-orbit']).default('camera-push-in'),
   transition: z.enum([
     'none', 'fade', 'wipe-left', 'slide-up', 'zoom-cut', 'page-turn',
-    'flash-flare', 'iris-wipe', 'whip-pan', 'grid-zoom', 'match-dissolve',
+    'flash-flare', 'iris-wipe', 'whip-pan', 'grid-zoom', 'match-dissolve', 'crossfade',
   ]).default('fade'),
   requiredAssets: z.array(z.string().max(80)).max(8).default([]),
   characterId: z.string().max(40).optional(),
