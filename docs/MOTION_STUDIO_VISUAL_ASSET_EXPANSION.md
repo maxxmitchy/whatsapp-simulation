@@ -1325,3 +1325,5 @@ The project owner has changed the development cadence: **CI is not an implementa
 
 
 - `da6bcd1a` — added regression assertions for the Three.js renderer's bounded 24-bundle cache, stale-bundle disposal, environment cleanup, renderer disposal, and WebGL context listener removal.
+
+- `f4d71108`, `35d59596` — browser WebM now rechecks WebGL availability before every frame, so context loss during encoding aborts instead of producing a partially placeholder-based export.
