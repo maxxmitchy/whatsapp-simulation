@@ -263,9 +263,13 @@ test('balanced 2D showcase layout compiler retains layer identities and adapts p
   const vertical = createBalanced2DAssetShowcaseVariant(project.scenes, 720, 1280, '9:16');
   const square = createBalanced2DAssetShowcaseVariant(project.scenes, 1080, 1080, '1:1');
   const wideFullHd = createBalanced2DAssetShowcaseVariant(vertical, 1920, 1080, '16:9');
+  const verticalFullHd = createBalanced2DAssetShowcaseVariant(project.scenes, 1080, 1920, '9:16');
+  const portraitFourFive = createBalanced2DAssetShowcaseVariant(project.scenes, 1080, 1350, '4:5');
   assert.deepEqual(vertical.map(scene => scene.id), project.scenes.map(scene => scene.id));
   assert.deepEqual(square.map(scene => scene.id), project.scenes.map(scene => scene.id));
   assert.deepEqual(wideFullHd.map(scene => scene.id), project.scenes.map(scene => scene.id));
+  assert.deepEqual(verticalFullHd.map(scene => scene.id), project.scenes.map(scene => scene.id));
+  assert.deepEqual(portraitFourFive.map(scene => scene.id), project.scenes.map(scene => scene.id));
   for (const [index, scene] of project.scenes.entries()) {
     assert.deepEqual(vertical[index].layers.map(layer => layer.id), scene.layers.map(layer => layer.id));
     assert.deepEqual(square[index].layers.map(layer => layer.id), scene.layers.map(layer => layer.id));
@@ -275,6 +279,8 @@ test('balanced 2D showcase layout compiler retains layer identities and adapts p
     assert.deepEqual(squareX, [320, 760, 540]);
     const wideX = wideFullHd[index].layers.filter(layer => layer.kind === 'illustration').map(layer => layer.x);
     assert.deepEqual(wideX, [390, 960, 1530]);
+    assert.deepEqual(verticalFullHd[index].layers.filter(layer => layer.kind === 'illustration').map(layer => layer.x), [540, 540, 540]);
+    assert.deepEqual(portraitFourFive[index].layers.filter(layer => layer.kind === 'illustration').map(layer => layer.x), [540, 540, 540]);
   }
 });
 
