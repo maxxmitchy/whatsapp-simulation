@@ -936,7 +936,7 @@ export default function MotionStudio({
     commitChange(prev => {
       const supportedRatios: MotionAspectRatio[] = ['16:9', '9:16', '1:1', '4:5', '21:9'];
       const prevRatio = supportedRatios.includes(prev.aspectRatio) ? prev.aspectRatio : null;
-      const nextRatio = preset.aspectRatio;
+      const nextRatio = preset.aspectRatio as Exclude<MotionAspectRatio, 'custom'>;
       const nextVariants = { ...(prev.aspectVariants ?? {}) };
 
       if (prevRatio) {
