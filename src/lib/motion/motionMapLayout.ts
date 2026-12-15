@@ -37,6 +37,10 @@ export function layoutMapPinLabels(
       { x: label.anchorX - label.width - anchorGap, y: label.anchorY - label.height / 2 },
       { x: label.anchorX - label.width / 2, y: label.anchorY - label.height - anchorGap },
       { x: label.anchorX - label.width / 2, y: label.anchorY + anchorGap },
+      // Wider lateral offsets let a dense cluster place badges beside, rather than
+      // partially over, the top/bottom badges already anchored at the same point.
+      { x: label.anchorX + label.width / 2 + anchorGap, y: label.anchorY - label.height / 2 },
+      { x: label.anchorX - label.width * 1.5 - anchorGap, y: label.anchorY - label.height / 2 },
     ];
     const candidates = rawCandidates.map(candidate => ({
       ...label,
