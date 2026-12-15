@@ -902,6 +902,10 @@ export class MotionThreeRenderer {
     this.gltfLoadErrors.delete(key);
   }
 
+  getGltfAnimationNames(assetId: string, version: string): string[] {
+    return this.gltfLeases.get(`${assetId}@${version}`)?.asset.animationNames ?? [];
+  }
+
   getGltfLoadErrors(): string[] {
     return [...this.gltfLoadErrors.entries()].map(([key, message]) => `${key}: ${message}`);
   }
