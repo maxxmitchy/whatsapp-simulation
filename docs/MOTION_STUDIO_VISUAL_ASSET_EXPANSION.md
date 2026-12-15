@@ -1520,7 +1520,13 @@ Completed on `main`:
   - Added a bounded LRU cache with explicit acquire/release leases. Leased models cannot be evicted; cache overflow fails clearly rather than silently exceeding the configured memory ceiling.
   - Added focused tests for manifest validation, URL policy, unit conversion, normalization, bounds, memory estimation, disposal, LRU eviction and active leases. Tests are authored but not executed.
   - Remaining: connect manifest assets to Motion Studio's layer schema and asset registry, load them lazily from the renderer, expose animation selection, and render the declared procedural fallback while loading or when a model cannot be used.
-- [ ] Foundation F — reusable deterministic animation behaviours.
+- [ ] Foundation F — reusable deterministic animation behaviours (core evaluator implemented; behaviour coverage and authoring integration remain).
+  - Added a pure timeline-time evaluator for orbit, float, rotate, pulse and path-follow behaviours.
+  - Added deterministic seeded phase variation; no wall-clock reads or random calls are used by the evaluator.
+  - Integrated the evaluator into procedural 3D object transforms while preserving the existing deterministic base spin.
+  - Included behaviour settings and seed in the 3D scene-bundle cache key so editing behaviour configuration cannot reuse stale scene state.
+  - Added focused tests for time evaluation, path interpolation/looping, seed repeatability and bounded parameters. Tests are authored but not executed.
+  - Remaining: add entrance/exit and exploded-view behaviours, expose behaviour controls in the editor/AI contract, and validate behaviour playback in browser preview and export.
 - [ ] Foundation G — memory-aware GPU resource management.
 - [ ] Foundation H — diagnostics, profiling and visual regression QA.
 - The focused Foundation A tests have been authored but not executed yet. No CI workflow has been triggered; run the consolidated Phase 3 workflow once the implementation and visual review are ready.
