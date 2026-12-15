@@ -149,7 +149,9 @@ export type MotionThreeLightingPreset =
   | 'editorial-warm'
   | 'night-radar'
   | 'dramatic-noir'
-  | 'cool-tech';
+  | 'cool-tech'
+  | 'architectural-daylight'
+  | 'scientific-clinical';
 
 export type MotionShapeType =
   | 'rect'
