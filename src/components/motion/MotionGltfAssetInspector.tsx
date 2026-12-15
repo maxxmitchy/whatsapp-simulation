@@ -64,17 +64,17 @@ export function MotionGltfAssetInspector({
     source: source.trim(),
     license: {
       name: licenseName.trim(),
-      url: existing?.license.url,
+      ...(existing?.license.url ? { url: existing.license.url } : {}),
       attributionRequired,
       ...(attributionText.trim() ? { attributionText: attributionText.trim() } : {}),
     },
     units,
     unitScale,
     pivot: [pivotX, pivotY, pivotZ],
-    expectedBounds: existing?.expectedBounds,
+    ...(existing?.expectedBounds ? { expectedBounds: existing.expectedBounds } : {}),
     memoryBudgetBytes: Math.round(memoryBudgetMiB * 1024 * 1024),
     fallbackPrimitive,
-    animationNames: existing?.animationNames,
+    ...(existing?.animationNames ? { animationNames: existing.animationNames } : {}),
   }), [existing, layer.id, layer.name, source, licenseName, attributionRequired, attributionText, units, unitScale, memoryBudgetMiB, fallbackPrimitive, pivotX, pivotY, pivotZ]);
 
   const issues = useMemo(() => validateMotionGltfManifestEntry(manifest), [manifest]);
