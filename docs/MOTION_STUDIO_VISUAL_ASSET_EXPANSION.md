@@ -1801,7 +1801,7 @@ This work should be staged and scoped against Phase 3 capacity. Do not let it bl
 
 **Asset sourcing policy for the remaining implementation:** do not spend time expanding the licensing research matrix. Prefer synthetic fixtures and simple, clearly reusable public-domain/CC0 assets when a real model is necessary. Do not import a third-party binary with unclear rights, but do not let complex attribution/trademark review block renderer engineering.
 
-**Next batch:** inspect and, where possible, improve the actual preview/export path for imported GLTF models; add browser parity coverage using the synthetic fixture; then build the 52-preset visual review atlas and inspect the 16:9 showcase. Keep Phase 3 open until rendered visual inspection and the single consolidated CI gate are complete.
+**Next batch:** run the focused Playwright capture suite locally (without triggering CI), inspect `motion-2d-asset-review-atlas.png` and `motion-2d-showcase-16x9.png`, and fix only defects visible in those rendered outputs. Then inspect the imported GLTF browser/headless-export fixtures and record their actual results. Keep Phase 3 open until rendered visual inspection and the single consolidated CI gate are complete.
 **Latest continuation commit:** `242e34fd0724c54cff36c736cc7d4d5c3517502e` — browser recovery test now performs two consecutive context-loss/restoration cycles and verifies both post-restore renders plus retained imported-model lease ownership. The test remains unexecuted; CI remains deferred.
 **Type-safety refinement:** the browser fixture now explicitly preserves the GLTF manifest's unit literal, fallback primitive literal, and mutable three-number pivot tuple when crossing Playwright's serialized `page.evaluate` boundary. This is a source-level correction only; the Playwright test has not been executed.
 ### Headless export-path coverage added (2026-12-15)
@@ -1815,4 +1815,10 @@ This work should be staged and scoped against Phase 3 capacity. Do not let it bl
 - Added `e2e/motion-2d-visual-review.spec.ts` to generate a rendered contact sheet of every entry in `ILLUSTRATION_CATALOG` (expected 52 unique presets), using the actual `drawIllustrationPreset` canvas renderer and each preset's catalog colours. The test captures `test-results/motion-2d-asset-review-atlas.png` and checks each drawing region contains visible pixels.
 - Added a second browser capture using `createBalanced2DAssetShowcaseTemplate` and the production `renderMotionFrameToCanvas` engine at native 1280×720 (16:9), saved as `test-results/motion-2d-showcase-16x9.png`.
 - These tests produce reviewable rendered artifacts and catch blank/duplicate/mis-sized output, but they do **not** constitute human visual approval until the screenshots are generated and inspected.
-- **Execution status:** capture tests are committed but have not been run; screenshots do not yet exist from this checkpoint. No CI was triggered.
+- **Execution status:** capture tests are committed but have not been run; screenshots do not yet exist from this checkpoint. The next verification action is the focused local Playwright run, not CI.
+**Current work queue after capture-harness implementation**
+1. Execute the focused Playwright tests for GLTF context recovery, headless GLTF export, 52-preset atlas generation and the 16:9 showcase. This is local focused verification only; keep the consolidated CI deferred.
+2. Inspect the generated screenshots at full resolution and mobile-scale crops; log concrete defects per asset and correct only those defects.
+3. If the GLTF browser/headless tests pass, move on to a real imported-model animation fixture and arbitrary timeline seeking; if they fail, fix the underlying load/render/recovery path before adding starter models.
+4. Finish any remaining starter-model curation using original project-owned assets or straightforward permissive assets; avoid spending time on complicated third-party licensing reviews.
+5. Run the one consolidated Phase 3 CI workflow only after implementation and visual inspection are complete.
