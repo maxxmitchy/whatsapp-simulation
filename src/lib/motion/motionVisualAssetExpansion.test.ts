@@ -56,6 +56,30 @@ test('phase 3 balanced 2D families are registered with semantic metadata and nat
   }
 });
 
+test('phase 3 procedural illustrations execute drawing paths at portrait and landscape sizes', () => {
+  const ids = [
+    'person-presenter', 'person-worker', 'person-student', 'person-doctor', 'person-farmer',
+    'person-journalist', 'animal-bird', 'animal-elephant', 'animal-fish', 'vehicle-car',
+    'vehicle-train', 'architecture-house', 'architecture-factory', 'nature-tree',
+    'nature-mountain', 'nature-wave', 'food-apple', 'food-bowl', 'everyday-book',
+    'everyday-lamp', 'editorial-megaphone', 'business-storefront', 'business-shopping-bag',
+  ] as const;
+
+  for (const id of ids) {
+    for (const [width, height] of [[180, 320], [320, 180]] as const) {
+      const calls: string[] = [];
+      const ctx = new Proxy({}, {
+        get(_target, property) {
+          return (..._args: unknown[]) => { calls.push(String(property)); };
+        },
+      }) as CanvasRenderingContext2D;
+      assert.doesNotThrow(() => drawIllustrationPreset(ctx, id, width, height), `Renderer threw for ${id} at ${width}x${height}.`);
+      assert.ok(calls.includes('beginPath'), `Expected ${id} to draw a path.`);
+      assert.ok(calls.includes('fill') || calls.includes('stroke') || calls.includes('fillRect'), `Expected ${id} to produce visible drawing operations.`);
+    }
+  }
+});
+
 test('motion 3D registry covers the complete typed primitive inventory', () => {
   const expected: MotionThreePrimitive[] = [
     'terrain-map', 'globe', 'silicon-wafer', 'prism', 'orbital-node', 'product-phone',
