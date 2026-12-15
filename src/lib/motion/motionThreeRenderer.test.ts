@@ -11,6 +11,7 @@ import {
   createMotionStandardMaterial,
   MOTION_THREE_LIGHTING_PRESETS,
   resolveMotionThreeBloomSettings,
+  resolveMotionThreePostProcessingSettings,
   estimateMotionThreeSceneGpuBytes,
   estimateMotionThreeRenderTargetGpuBytes,
   summarizeMotionThreeFrameTimings,
@@ -302,6 +303,30 @@ test('Three.js GPU memory estimation counts interleaved vertex buffers only once
   scene.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial()));
   assert.equal(estimateMotionThreeSceneGpuBytes(scene), interleaved.array.byteLength);
   geometry.dispose();
+});
+
+test('selective post-processing resolves bloom, colour grade and vignette without enabling effects by default', () => {
+  const project = createBlankMotionProject('post-processing-settings');
+  const layer = project.scenes[0].layers[0];
+  layer.kind = 'object-3d';
+  layer.threeConfig = { primitive: 'silicon-wafer' };
+  assert.equal(resolveMotionThreePostProcessingSettings(layer).enabled, false);
+
+  layer.threeConfig.postProcessing = {
+    colorGrade: { contrast: 1.2, saturation: 0.8, warmth: 0.3, vignette: 0.4 },
+  };
+  const grade = resolveMotionThreePostProcessingSettings(layer);
+  assert.equal(grade.enabled, true);
+  assert.equal(grade.bloom, null);
+  assert.equal(grade.contrast, 1.2);
+  assert.equal(grade.saturation, 0.8);
+  assert.equal(grade.warmth, 0.3);
+  assert.equal(grade.vignette, 0.4);
+
+  layer.threeConfig.postProcessing.bloom = { enabled: true, strength: 0.7, radius: 0.25, threshold: 0.9 };
+  const combined = resolveMotionThreePostProcessingSettings(layer);
+  assert.equal(combined.enabled, true);
+  assert.equal(combined.bloom?.strength, 0.7);
 });
 
 test('shared Three.js render-target estimates include colour and optional depth buffers', () => {
