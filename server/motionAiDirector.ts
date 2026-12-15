@@ -304,7 +304,7 @@ function mapCameraMove(raw: unknown, fallback: MotionAiScenePlan['cameraMove']):
 function mapTransition(raw: unknown, fallback: MotionAiScenePlan['transition']): MotionAiScenePlan['transition'] {
   const valid: MotionAiScenePlan['transition'][] = [
     'none', 'fade', 'wipe-left', 'slide-up', 'zoom-cut', 'page-turn',
-    'flash-flare', 'iris-wipe', 'whip-pan', 'grid-zoom', 'match-dissolve',
+    'flash-flare', 'iris-wipe', 'whip-pan', 'grid-zoom', 'match-dissolve', 'crossfade',
   ];
   if (typeof raw === 'string' && valid.includes(raw as MotionAiScenePlan['transition'])) {
     return raw as MotionAiScenePlan['transition'];
