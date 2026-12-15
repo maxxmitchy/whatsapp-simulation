@@ -1106,6 +1106,9 @@ export function analyzeMotionProjectVisualQa(
         // Use the same evaluated, anchor-aware and rotation-aware bounds as
         // collision QA; raw x/y ± width/2 is incorrect for non-centre anchors.
         const textSampleTimes = new Set<number>([0, dur]);
+        // Sample between keyframes as well: linear/eased motion can cross a safe
+        // boundary without placing a keyframe at the point of violation.
+        for (let sampleMs = 100; sampleMs < dur; sampleMs += 100) textSampleTimes.add(sampleMs);
         for (const track of layer.tracks) {
           if (!['x', 'y', 'width', 'height', 'scaleX', 'scaleY', 'rotation', 'opacity', 'visible'].includes(track.property)) continue;
           for (const keyframe of track.keyframes) {
@@ -1113,13 +1116,24 @@ export function analyzeMotionProjectVisualQa(
           }
         }
         let violatesSafeArea = false;
+        const isCaption = /subtitle|caption|transcript|karaoke/i.test(`${layer.id} ${layer.name}`);
+        const horizontalInset = project.width * 0.035;
+        const topInset = project.height * 0.03;
+        const bottomInset = project.height * (isCaption ? 0.09 : 0.03);
         for (const sampleTimeMs of textSampleTimes) {
           const evaluated = evaluateSceneAtTime(baseScene, sceneIndex, sampleTimeMs).layers.find(item => item.layer.id === layer.id);
           if (!evaluated?.visible || evaluated.opacity < 0.08) continue;
           const bounds = rotatedBounds(layer, evaluated);
+          const leftEdge = bounds.x - bounds.w / 2;
+          const rightEdge = bounds.x + bounds.w / 2;
           const topEdge = bounds.y - bounds.h / 2;
           const bottomEdge = bounds.y + bounds.h / 2;
-          if (topEdge < 4 || bottomEdge > project.height - 2) {
+          if (
+            leftEdge < horizontalInset ||
+            rightEdge > project.width - horizontalInset ||
+            topEdge < topInset ||
+            bottomEdge > project.height - bottomInset
+          ) {
             violatesSafeArea = true;
             break;
           }
@@ -1131,7 +1145,9 @@ export function analyzeMotionProjectVisualQa(
             sceneId: scene.id,
             sceneIndex,
             layerIds: [layer.id],
-            message: `Text layer "${layer.name}" in "${scene.name}" moves too close to the viewport edge.`,
+            message: isCaption
+              ? `Caption layer "${layer.name}" in "${scene.name}" enters the reserved caption-safe margin or crosses the viewport edge during its active interval.`
+              : `Text layer "${layer.name}" in "${scene.name}" enters the text-safe margin or crosses the viewport edge during its active interval.`,
           });
         }
       }
