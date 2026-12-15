@@ -904,27 +904,31 @@ export function drawIllustrationPreset(
         ctx.fill();
       }
       // Arms are drawn behind the torso; the presenter gestures, the worker holds a tool.
-      ctx.strokeStyle = skin;
-      ctx.lineWidth = Math.max(12, width * 0.075);
+      const drawArms = () => {
+        ctx.beginPath();
+        if (isWorker) {
+          ctx.moveTo(width * 0.35, height * 0.59);
+          ctx.lineTo(width * 0.2, height * 0.75);
+          ctx.lineTo(width * 0.24, height * 0.88);
+          ctx.moveTo(width * 0.65, height * 0.59);
+          ctx.lineTo(width * 0.79, height * 0.73);
+        } else if (isStudent) {
+          ctx.moveTo(width * 0.35, height * 0.59);
+          ctx.lineTo(width * 0.23, height * 0.76);
+          ctx.moveTo(width * 0.65, height * 0.59);
+          ctx.lineTo(width * 0.77, height * 0.76);
+        } else {
+          ctx.moveTo(width * 0.35, height * 0.59);
+          ctx.lineTo(width * 0.18, height * 0.47);
+          ctx.moveTo(width * 0.65, height * 0.59);
+          ctx.lineTo(width * 0.82, height * 0.4);
+        }
+      };
       ctx.lineCap = 'round';
-      ctx.beginPath();
-      if (isWorker) {
-        ctx.moveTo(width * 0.35, height * 0.59);
-        ctx.lineTo(width * 0.2, height * 0.75);
-        ctx.lineTo(width * 0.24, height * 0.88);
-        ctx.moveTo(width * 0.65, height * 0.59);
-        ctx.lineTo(width * 0.79, height * 0.73);
-      } else if (isStudent) {
-        ctx.moveTo(width * 0.35, height * 0.59);
-        ctx.lineTo(width * 0.23, height * 0.76);
-        ctx.moveTo(width * 0.65, height * 0.59);
-        ctx.lineTo(width * 0.77, height * 0.76);
-      } else {
-        ctx.moveTo(width * 0.35, height * 0.59);
-        ctx.lineTo(width * 0.18, height * 0.47);
-        ctx.moveTo(width * 0.65, height * 0.59);
-        ctx.lineTo(width * 0.82, height * 0.4);
-      }
+      ctx.lineWidth = Math.max(12, width * 0.075);
+      applyStickerOutline(drawArms, 5);
+      drawArms();
+      ctx.strokeStyle = skin;
       ctx.stroke();
       applyStickerOutline(drawTorso, 5);
       drawTorso();
@@ -970,8 +974,12 @@ export function drawIllustrationPreset(
       // Neck and face.
       ctx.fillStyle = skin;
       ctx.fillRect(cx - width * 0.055, height * 0.37, width * 0.11, height * 0.1);
-      ctx.beginPath();
-      ctx.arc(headX, headY, headR, 0, Math.PI * 2);
+      const drawHead = () => {
+        ctx.beginPath();
+        ctx.arc(headX, headY, headR, 0, Math.PI * 2);
+      };
+      applyStickerOutline(drawHead, 4);
+      drawHead();
       ctx.fill();
       ctx.strokeStyle = '#7c4a35';
       ctx.lineWidth = 1.5;
