@@ -190,11 +190,16 @@ test('runtime WebGL fallback diagnostics are available to preview and browser We
   const { readFile } = await import('node:fs/promises');
   const canvasSource = await readFile(new URL('./motionCanvasEngine.ts', import.meta.url), 'utf8');
   const exportSource = await readFile(new URL('./motionVideoExporter.ts', import.meta.url), 'utf8');
+  const studioSource = await readFile(new URL('../../components/motion/MotionStudio.tsx', import.meta.url), 'utf8');
 
   assert.match(canvasSource, /code: 'WEBGL_FALLBACK'/);
   assert.match(canvasSource, /reportedRendererFallbackLayerIds/);
   assert.match(canvasSource, /outcome: 'approximation' \| 'unavailable'/);
   assert.match(exportSource, /onRendererFallback: options\.onRendererFallback/);
+  assert.match(exportSource, /reportedRendererFallbackLayerIds/);
+  assert.match(studioSource, /onRendererFallback: diagnostic =>/);
+  assert.match(studioSource, /if \(!projectUses3D\)[\s\S]*threeRef\.current\?\.dispose\(\)/);
+  assert.match(studioSource, /l\.visible && \(l\.kind === 'map-3d' \|\| l\.kind === 'object-3d'\)/);
 });
 
 test('WebGL fallback runtime behavior matches the canonical capability matrix', async () => {
