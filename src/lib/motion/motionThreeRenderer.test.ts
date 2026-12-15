@@ -11,6 +11,7 @@ import {
   MOTION_THREE_LIGHTING_PRESETS,
   resolveMotionThreeBloomSettings,
   estimateMotionThreeSceneGpuBytes,
+  summarizeMotionThreeFrameTimings,
 } from './motionThreeRenderer';
 
 test('Three.js offscreen output remains at exact project pixel dimensions independent of device DPR', () => {
@@ -172,4 +173,17 @@ test('Three.js GPU memory estimation deduplicates shared geometry, materials and
   geometry.dispose();
   texture.dispose();
   material.dispose();
+});
+
+test('Three.js frame timing diagnostics report average and p95 from finite samples', () => {
+  assert.deepEqual(summarizeMotionThreeFrameTimings([10, 20, 30, 40, 50]), {
+    sampleCount: 5,
+    averageMs: 30,
+    p95Ms: 50,
+  });
+  assert.deepEqual(summarizeMotionThreeFrameTimings([Number.NaN, -1, Number.POSITIVE_INFINITY]), {
+    sampleCount: 0,
+    averageMs: 0,
+    p95Ms: 0,
+  });
 });
