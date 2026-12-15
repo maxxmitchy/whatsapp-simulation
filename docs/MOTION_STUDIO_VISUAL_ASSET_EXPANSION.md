@@ -1285,3 +1285,13 @@ The project owner has changed the development cadence: **CI is not an implementa
 - `57b29971` — the production compiler no longer substitutes the first Production Bible character when a scene explicitly names an unknown `characterId`. An omitted ID may still use the established default; an invalid explicit ID now produces no character layer rather than silently depicting the wrong person.
 - `5741c3a2` — added a regression assertion using a valid Production Bible character plus an invalid explicit scene reference. This protects story continuity from accidental identity substitution.
 - Existing narration, scene content and timings are unchanged. Verification is pending.
+
+
+#### Phase 2 — capability contract hardening (still in progress)
+
+- `4b37cdf2`, `e33e071b`, `975674f5` — made browser WebM export an explicit capability alongside browser Canvas, browser Three.js, Chromium MP4 export, WebGL fallback, and the SVG-only fallback. Both 2D Canvas assets and 3D assets declare native browser WebM support; their WebGL-unavailable outcomes remain separately declared and visible.
+- `535fcc16` — registry diagnostics now reject missing/invalid renderer capability declarations and capability/strategy mismatches. Available assets must declare a native Chromium export path.
+- `7eedb2f6`, `a1befae7`, `02749ab9`, `b87a3f30` — added regression coverage for browser WebM declarations, missing/invalid capability values, and strategy mismatch diagnostics.
+- `f55bf40b`, `1774afa2`, `e5e4dc13` — corrected the renderer strategy metadata: terrain and globe use dedicated Three.js scene builders; only orbital-node uses the generic icosahedral/orbit object treatment. Tests now compare registry declarations with those actual implementation paths.
+- `3c27c688`, `f093b8a3`, `c55cd72c` — added export-gate coverage proving visible 3D layers and procedural illustration layers require Chromium, hidden 3D layers do not force that renderer, and server MP4 export returns the explicit 422 unsupported-feature error rather than silently downgrading when Chromium is disabled.
+- These are contract and regression-test additions, not a claim of completed renderer parity. Phase 2 remains open until the complete test suite and representative browser/Chromium exports are verified together.
