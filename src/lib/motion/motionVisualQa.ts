@@ -19,7 +19,8 @@ export interface MotionVisualQaIssue {
     | 'SHORT_TEXT_DURATION'
     | 'UNSUPPORTED_QUANTITATIVE_GRAPHIC'
     | 'REPETITIVE_VISUAL_GRAMMAR'
-    | 'HUMAN_STORY_WITHOUT_PEOPLE';
+    | 'HUMAN_STORY_WITHOUT_PEOPLE'
+    | 'MAP_LEGIBILITY_RISK';
   sceneId?: string;
   sceneIndex?: number;
   intervalMs?: [number, number];
@@ -276,6 +277,34 @@ function sceneVisualGrammarSignature(scene: MotionScene, sceneIndex: number, pro
     return `${semantic}@${xBand}${yBand}:${sizeBand}`;
   });
   return [...focalTokens, ...environmentTokens].sort().join('|');
+}
+
+function mapLegibilityIssues(scene: MotionScene): Array<{ layer: MotionLayer; reason: string }> {
+  const issues: Array<{ layer: MotionLayer; reason: string }> = [];
+  for (const layer of scene.layers) {
+    if (!layer.visible || (layer.kind !== 'map-2d' && layer.kind !== 'map-3d') || !layer.mapConfig) continue;
+    const cfg = layer.mapConfig;
+    const mapWidth = layer.width * Math.abs(layer.scaleX);
+    const mapHeight = layer.height * Math.abs(layer.scaleY);
+    const pinCount = cfg.pins.length;
+    const routeCount = cfg.routes.length;
+    const countryLabelCount = cfg.highlightCountries.filter(item => item.label?.trim()).length;
+    const hasLongPinLabel = cfg.pins.some(pin => pin.label.trim().length > 24 || (pin.sublabel?.trim().length ?? 0) > 30);
+    const denseLabels = pinCount >= 4 || countryLabelCount >= 4;
+    const denseRoutes = routeCount >= 3;
+    const reasons: string[] = [];
+    if ((denseLabels || denseRoutes) && (mapWidth < 480 || mapHeight < 300)) {
+      reasons.push(`map canvas is only ${Math.round(mapWidth)}×${Math.round(mapHeight)}px for ${pinCount} pins, ${countryLabelCount} country labels and ${routeCount} routes`);
+    }
+    if (hasLongPinLabel && mapWidth < 640) {
+      reasons.push('long pin labels are likely to be compressed or truncated in the available map width');
+    }
+    if (pinCount >= 8) {
+      reasons.push('eight or more pin badges create a high risk of internal label overlap');
+    }
+    if (reasons.length > 0) issues.push({ layer, reason: reasons.join('; ') });
+  }
+  return issues;
 }
 
 function sceneHasQuantitativeSourceNote(scene: MotionScene): boolean {
@@ -677,6 +706,18 @@ export function analyzeMotionProjectVisualQa(
           }
         }
       }
+    }
+
+    // 3b. Map labels are rendered inside the map layer, so ordinary layer-box collision QA cannot see internal density.
+    for (const item of mapLegibilityIssues(scene)) {
+      issues.push({
+        severity: 'warning',
+        code: 'MAP_LEGIBILITY_RISK',
+        sceneId: scene.id,
+        sceneIndex,
+        layerIds: [item.layer.id],
+        message: `Map "${item.layer.name}" in "${scene.name}" has a readability risk: ${item.reason}. Enlarge the map, reduce simultaneous labels/routes, or reveal geographic information progressively.`,
+      });
     }
 
     // Human-centred story beats should not be reduced to documents, dashboards or abstract symbols alone.
