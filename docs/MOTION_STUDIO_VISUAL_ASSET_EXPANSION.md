@@ -1822,3 +1822,13 @@ This work should be staged and scoped against Phase 3 capacity. Do not let it bl
 3. If the GLTF browser/headless tests pass, move on to a real imported-model animation fixture and arbitrary timeline seeking; if they fail, fix the underlying load/render/recovery path before adding starter models.
 4. Finish any remaining starter-model curation using original project-owned assets or straightforward permissive assets; avoid spending time on complicated third-party licensing reviews.
 5. Run the one consolidated Phase 3 CI workflow only after implementation and visual inspection are complete.
+
+### Continuation checkpoint — test-fixture contract review (2026-12-15)
+
+- Re-audited the committed Playwright fixtures against the live GLTF manifest validator, Three.js renderer, headless Motion export mount, procedural illustration catalog, and production canvas compositor.
+- Corrected the synthetic GLTF fixture metadata: removed placeholder CC0/SPDX and fabricated upstream provenance fields. The fixture is now explicitly identified as project-owned synthetic test data, without implying an external license grant or a nonexistent upstream revision.
+- The recovery fixture continues to exercise the production GLTF prepare/render path and two context-loss/restoration cycles. The headless fixture continues to exercise the real `?view=motion-render` load/frame/dispose hooks.
+- **Execution limitation:** this ChatGPT runtime has no checked-out repository workspace and cannot resolve GitHub for a local clone. The Playwright suite therefore remains unexecuted here. This is not a test pass; no screenshots have been generated or visually approved.
+- **CI remains deferred** as requested. No workflow was dispatched or polled.
+
+**Next action:** run the focused Playwright files in the repository's local development environment, inspect both generated screenshots, and address only reproduced failures or visible defects. Do not add real starter GLB binaries until the synthetic preview/export/recovery path has been verified.
