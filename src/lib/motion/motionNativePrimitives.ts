@@ -1,3 +1,4 @@
+import { evaluateCharacterChoreography } from './motionCharacterChoreography';
 import type {
   MotionCaliperConfig,
   MotionCharacterConfig,
