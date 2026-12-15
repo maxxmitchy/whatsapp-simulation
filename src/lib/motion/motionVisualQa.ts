@@ -589,7 +589,7 @@ export function analyzeMotionProjectVisualQa(
     ['primaryStyleId', project.aiMeta?.primaryStyleId],
     ['secondaryStyleId', project.aiMeta?.secondaryStyleId],
   ] as const) {
-    if (styleId && !MOTION_STYLE_LIBRARY.some(style => style.id === styleId)) {
+    if (styleId !== undefined && !MOTION_STYLE_LIBRARY.some(style => style.id === styleId)) {
       issues.push({
         severity: 'warning',
         code: 'STYLE_METADATA_UNRESOLVED',
