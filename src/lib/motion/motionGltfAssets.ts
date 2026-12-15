@@ -92,7 +92,9 @@ export function resolveMotionGltfSourceUrl(source: string, appOrigin: string): s
 function estimateTextureBytes(texture: THREE.Texture): number {
   const image = texture.image as { width?: number; height?: number; data?: ArrayBufferView } | undefined;
   if (!image) return 0;
-  if (image.data && ArrayBuffer.isView(image.data)) return image.data.byteLength;
+  if (image.data && ArrayBuffer.isView(image.data)) {
+    return texture.generateMipmaps ? Math.ceil(image.data.byteLength * 4 / 3) : image.data.byteLength;
+  }
   const width = Number(image.width ?? 0);
   const height = Number(image.height ?? 0);
   if (width <= 0 || height <= 0) return 0;
