@@ -626,7 +626,7 @@ export function analyzeMotionProjectVisualQa(
       if (layer.kind === 'illustration' || layer.kind === 'icon') {
         requestedId = layer.illustrationConfig?.preset;
         expectedDomain = '2d';
-        if (!requestedId) {
+        if (requestedId === undefined) {
           requestedId = MOTION_LEGACY_ASSET_DEFAULTS[layer.kind];
           reportLegacyAssetDefault(scene.id, sceneIndex, layer.id, layer.name, requestedId, '2d');
         }
@@ -636,7 +636,7 @@ export function analyzeMotionProjectVisualQa(
       } else if (layer.kind === 'object-3d') {
         requestedId = layer.threeConfig?.primitive;
         expectedDomain = '3d';
-        if (!requestedId) {
+        if (requestedId === undefined) {
           requestedId = MOTION_LEGACY_ASSET_DEFAULTS.object3d;
           reportLegacyAssetDefault(scene.id, sceneIndex, layer.id, layer.name, requestedId, '3d');
         }
@@ -662,7 +662,7 @@ export function analyzeMotionProjectVisualQa(
           reportLegacyAssetDefault(scene.id, sceneIndex, layer.id, layer.name, requestedId, '3d');
         }
       }
-      if (!requestedId || !expectedDomain) continue;
+      if (requestedId === undefined || !expectedDomain) continue;
       const asset = getMotionAssetById(requestedId);
       if (!asset || asset.domain !== expectedDomain) {
         issues.push({
