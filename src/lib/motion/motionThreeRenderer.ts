@@ -860,8 +860,6 @@ export class MotionThreeRenderer {
           this.gltfLeases.set(key, lease);
           loaded += 1;
           item.layerIds.forEach(layerId => this.invalidateLayerBundle(layerId));
-        } else {
-          lease.release();
         }
         this.gltfLoadErrors.delete(key);
       } catch (error) {
