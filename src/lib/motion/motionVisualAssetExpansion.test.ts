@@ -151,6 +151,29 @@ test('registry renderer strategies match the actual Canvas and Three.js renderer
 });
 
 
+
+test('WebGL fallback runtime behavior matches the canonical capability matrix', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const canvasSource = await readFile(new URL('./motionCanvasEngine.ts', import.meta.url), 'utf8');
+  const mapFallbackStart = canvasSource.indexOf("} else if (layer.kind === 'map-3d') {");
+  const pathStart = canvasSource.indexOf("case 'path':", mapFallbackStart);
+  assert.ok(mapFallbackStart >= 0 && pathStart > mapFallbackStart);
+  const fallbackSource = canvasSource.slice(mapFallbackStart, pathStart);
+
+  assert.match(fallbackSource, /draw2DMapLayer\(ctx, evalLayer, w, h\)/);
+  assert.match(fallbackSource, /'2D MAP PREVIEW'/);
+  assert.match(fallbackSource, /'3D PREVIEW UNAVAILABLE'/);
+  assert.match(fallbackSource, /WebGL is unavailable on this device/);
+
+  assert.equal(getMotionAssetById('terrain-map')?.rendererCapabilities.browserWebglFallback, 'approximation');
+  assert.equal(getMotionAssetById('globe')?.rendererCapabilities.browserWebglFallback, 'approximation');
+  assert.ok(
+    MOTION_3D_ASSET_REGISTRY
+      .filter(asset => asset.id !== 'terrain-map' && asset.id !== 'globe')
+      .every(asset => asset.rendererCapabilities.browserWebglFallback === 'unavailable'),
+  );
+});
+
 test('3D terrain renderer honors the selected map region for land, route, and marker projection', async () => {
   const { readFile } = await import('node:fs/promises');
   const threeSource = await readFile(new URL('./motionThreeRenderer.ts', import.meta.url), 'utf8');
