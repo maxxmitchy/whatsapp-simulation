@@ -1306,3 +1306,10 @@ The project owner has changed the development cadence: **CI is not an implementa
 - `05580291`, `9611861d`, `1749d5f1`, `24eb1e6a` — added regression assertions for invalid asset IDs, runtime fallback reporting, preview integration, and renderer cleanup.
 - `48d66ff0`, `cb3d7cec` — preview now allocates WebGL only when a visible 3D layer exists and disposes the renderer when the project no longer needs visible 3D. This closes the hidden-layer resource retention gap.
 - These changes strengthen the failure contract; they do not complete the Phase 2 acceptance gate. Full CI and representative export parity checks remain intentionally deferred until the Phase 2 implementation batch is finished.
+
+
+#### Browser WebM parity — fail closed for unavailable 3D
+
+- `097b7713` — browser WebM export now checks native WebGL availability before encoding whenever the project contains visible 3D layers. It rejects with `WEBGL_UNAVAILABLE_ON_BROWSER_EXPORT` and directs the user to server MP4 export rather than successfully producing a file containing 3D placeholders.
+- Browser preview retains its labelled map approximation / 3D-unavailable states and emits the fallback diagnostic. Chromium MP4 already rejects when its WebGL context cannot initialize. Browser WebM now follows the same export-integrity rule.
+- `113c9688` — added direct regression coverage for projects without 3D, projects with an available WebGL renderer, and projects requiring 3D while WebGL is unavailable.
