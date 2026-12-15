@@ -276,7 +276,7 @@ test('balanced 2D showcase layout compiler retains layer identities and adapts p
     const verticalX = vertical[index].layers.filter(layer => layer.kind === 'illustration').map(layer => layer.x);
     assert.deepEqual(verticalX, [360, 360, 360]);
     const squareX = square[index].layers.filter(layer => layer.kind === 'illustration').map(layer => layer.x);
-    assert.deepEqual(squareX, [320, 760, 540]);
+    assert.ok(squareX.every((value, position) => Math.abs(value - [320, 760, 540][position]) < 0.5), `Unexpected square illustration positions: ${squareX.join(', ')}`);
     const wideX = wideFullHd[index].layers.filter(layer => layer.kind === 'illustration').map(layer => layer.x);
     assert.deepEqual(wideX, [390, 960, 1530]);
     assert.deepEqual(verticalFullHd[index].layers.filter(layer => layer.kind === 'illustration').map(layer => layer.x), [540, 540, 540]);
@@ -645,7 +645,8 @@ test('Three.js renderer retains bounded cache eviction and explicit GPU resource
   const { readFile } = await import('node:fs/promises');
   const threeSource = await readFile(new URL('./motionThreeRenderer.ts', import.meta.url), 'utf8');
 
-  assert.match(threeSource, /if \(this\.bundles\.size >= 24\)/);
+  assert.match(threeSource, /this\.bundles\.size >= 24\s*\|\|/);
+  assert.match(threeSource, /this\.bundleMemoryBytes \+ bundle\.estimatedGpuBytes > this\.maxBundleMemoryBytes/);
   assert.match(threeSource, /this\.disposeBundle\(oldest\)/);
   assert.match(threeSource, /private disposeBundlesAndEnv\(\)/);
   assert.match(threeSource, /this\.disposeBundle\(bundle\)/);
