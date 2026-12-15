@@ -65,12 +65,12 @@ async function compareImageSsim(referencePath: string, candidatePath: string): P
 async function probeVideo(path: string) {
   const { stdout } = await run('ffprobe', [
     '-v', 'error',
-    '-show_entries', 'stream=codec_name,codec_type,width,height:format=duration',
+    '-show_entries', 'stream=codec_name,codec_type,width,height,pix_fmt:format=duration',
     '-of', 'json',
     path,
   ]);
   const parsed = JSON.parse(stdout) as {
-    streams?: Array<{ codec_name?: string; codec_type?: string; width?: number; height?: number }>;
+    streams?: Array<{ codec_name?: string; codec_type?: string; width?: number; height?: number; pix_fmt?: string }>;
     format?: { duration?: string };
   };
   const video = parsed.streams?.find(stream => stream.codec_type === 'video');
@@ -80,6 +80,7 @@ async function probeVideo(path: string) {
     width: video.width,
     height: video.height,
     durationSec: Number(parsed.format?.duration),
+    pixelFormat: video.pix_fmt,
   };
 }
 
@@ -189,6 +190,7 @@ test('paired-character golden fixtures preserve preview, browser WebM and server
     expect(webmInfo.height).toBe(fixture.height);
     expect(mp4Info.width).toBe(fixture.width);
     expect(mp4Info.height).toBe(fixture.height);
+    expect(mp4Info.pixelFormat).toBe('yuv420p');
     expect(webmInfo.durationSec).toBeGreaterThanOrEqual(fixture.durationMs / 1000 - 0.2);
     expect(mp4Info.durationSec).toBeGreaterThanOrEqual(fixture.durationMs / 1000 - 0.2);
 
