@@ -1370,3 +1370,5 @@ The project owner has changed the development cadence: **CI is not an implementa
 - `480a2c4b`, `5cac2e9d` — QA now distinguishes an omitted legacy asset ID (explicit compatibility warning/default) from an empty explicit ID (asset-resolution error), matching runtime renderer behavior.
 
 - `a66c70b1`, `488e63b0` — empty explicit primary/secondary style metadata is now diagnosed as unresolved, matching strict style resolution while leaving compiled scenes intact.
+
+- `93ee1ac7`, `52206822`, `56893275` — legacy illustration defaults now also fill partially populated configuration objects (not only entirely missing configs), with QA warnings retained.
