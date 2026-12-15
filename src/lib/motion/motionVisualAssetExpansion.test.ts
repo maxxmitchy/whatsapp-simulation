@@ -29,6 +29,19 @@ test('motion asset registry mirrors every existing procedural illustration witho
   assert.ok(MOTION_2D_ASSET_REGISTRY.every(asset => asset.domain === '2d' && asset.renderStrategy === 'canvas-procedural'));
 });
 
+test('human illustration family is registered with distinct semantic roles', () => {
+  for (const id of ['person-presenter', 'person-worker', 'person-student']) {
+    const asset = MOTION_2D_ASSET_REGISTRY.find(item => item.id === id);
+    assert.ok(asset, `Expected ${id} to be registered.`);
+    assert.equal(asset.category, 'people');
+    assert.ok(asset.tags.includes('person'));
+    assert.ok(asset.genres.length > 0);
+    assert.equal(asset.status, 'available');
+    assert.equal(asset.rendererCapabilities.browserCanvas, 'native');
+    assert.equal(asset.rendererCapabilities.chromiumExport, 'native');
+  }
+});
+
 test('motion 3D registry covers the complete typed primitive inventory', () => {
   const expected: MotionThreePrimitive[] = [
     'terrain-map', 'globe', 'silicon-wafer', 'prism', 'orbital-node', 'product-phone',
