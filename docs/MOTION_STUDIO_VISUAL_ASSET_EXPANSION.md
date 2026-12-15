@@ -1327,3 +1327,10 @@ The project owner has changed the development cadence: **CI is not an implementa
 - `da6bcd1a` — added regression assertions for the Three.js renderer's bounded 24-bundle cache, stale-bundle disposal, environment cleanup, renderer disposal, and WebGL context listener removal.
 
 - `f4d71108`, `35d59596` — browser WebM now rechecks WebGL availability before every frame, so context loss during encoding aborts instead of producing a partially placeholder-based export.
+
+
+#### Phase 2 — style/schema mismatch handling
+
+- `07094593` — removed the silent fallback in `getMotionStyleById`. An omitted style ID still uses the explicit established default, `technical-3d-cutaway`; a supplied unknown primary or secondary style ID now fails with `MOTION_STYLE_UNRESOLVED`.
+- Added a dedicated compatibility-alias map as the single approved location for future confirmed legacy style IDs. It is intentionally empty until an actual persisted alias is evidenced; no speculative aliases are introduced.
+- `df2a65a2` — added regression tests for the explicit default, a known style ID, and unknown primary/secondary style IDs.
