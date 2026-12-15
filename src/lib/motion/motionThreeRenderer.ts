@@ -853,10 +853,10 @@ export class MotionThreeRenderer {
   }
 
   private adaptQualityToMeasuredPerformance(frameDurationMs: number): void {
-    if (this.requestedQualityProfile !== 'auto' || !Number.isFinite(frameDurationMs)) return;
+    if (!Number.isFinite(frameDurationMs)) return;
     this.frameDurationsMs.push(frameDurationMs);
     if (this.frameDurationsMs.length > 30) this.frameDurationsMs.shift();
-    if (this.frameDurationsMs.length < 30) return;
+    if (this.requestedQualityProfile !== 'auto' || this.frameDurationsMs.length < 30) return;
 
     const averageFrameMs = this.frameDurationsMs.reduce((sum, duration) => sum + duration, 0) / this.frameDurationsMs.length;
     this.slowFrameStreak = averageFrameMs > 24 ? this.slowFrameStreak + 1 : 0;
