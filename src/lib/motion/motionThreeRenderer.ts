@@ -822,7 +822,7 @@ export class MotionThreeRenderer {
     }
   }
 
-  async prepareGltfAssets(layers: readonly MotionLayer[], appOrigin = window.location.origin): Promise<string[]> {
+  async prepareGltfAssets(layers: readonly MotionLayer[], appOrigin = window.location.origin): Promise<{ loaded: number; errors: string[] }> {
     const requested = new Map<string, { entry: NonNullable<MotionLayer['threeConfig']>['gltfAsset']; layerIds: string[] }>();
     for (const layer of layers) {
       const entry = layer.visible && layer.kind === 'object-3d' ? layer.threeConfig?.gltfAsset : undefined;
@@ -834,12 +834,14 @@ export class MotionThreeRenderer {
     }
 
     const errors: string[] = [];
+    let loaded = 0;
     for (const [key, item] of requested) {
       if (this.gltfLeases.has(key) || this.gltfLoadErrors.has(key)) continue;
       try {
         const lease = await this.gltfAssetCache.acquire(item.entry, { appOrigin });
         this.gltfLeases.set(key, lease);
         this.gltfLoadErrors.delete(key);
+        loaded += 1;
         item.layerIds.forEach(layerId => this.invalidateLayerBundle(layerId));
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Unknown GLTF loading error.';
@@ -856,7 +858,7 @@ export class MotionThreeRenderer {
     for (const key of this.gltfLoadErrors.keys()) {
       if (!requested.has(key)) this.gltfLoadErrors.delete(key);
     }
-    return errors;
+    return { loaded, errors };
   }
 
   getGltfLoadErrors(): string[] {
