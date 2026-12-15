@@ -404,14 +404,14 @@ function drawFaceExpression(
 
   // Eyebrows
   const browY = eyeY - r * 0.22;
-  if (expression === 'concerned' || expression === 'worry' || expression === 'sad' || expression === 'confused') {
+  if (expression === 'concerned' || expression === 'sad' || expression === 'confused') {
     ctx.beginPath();
     ctx.moveTo(cx - eyeOffsetX - eyeR, browY + 3);
     ctx.lineTo(cx - eyeOffsetX + eyeR, browY - 2);
     ctx.moveTo(cx + eyeOffsetX - eyeR, browY - 2);
     ctx.lineTo(cx + eyeOffsetX + eyeR, browY + 3);
     ctx.stroke();
-  } else if (expression === 'curious' || expression === 'confused') {
+  } else if (expression === 'curious') {
     ctx.beginPath();
     ctx.moveTo(cx - eyeOffsetX - eyeR, browY);
     ctx.lineTo(cx - eyeOffsetX + eyeR, browY);
@@ -425,7 +425,7 @@ function drawFaceExpression(
   ctx.beginPath();
   if (expression === 'happy' || expression === 'relieved' || expression === 'confident') {
     ctx.arc(cx, mouthY - r * 0.08, r * 0.24, 0.15 * Math.PI, 0.85 * Math.PI);
-  } else if (expression === 'concerned' || expression === 'worry' || expression === 'sad') {
+  } else if (expression === 'concerned' || expression === 'sad') {
     ctx.arc(cx, mouthY + r * 0.16, r * 0.22, 1.15 * Math.PI, 1.85 * Math.PI);
   } else if (expression === 'surprised' || expression === 'confused') {
     ctx.arc(cx, mouthY, r * 0.14, 0, Math.PI * 2);
