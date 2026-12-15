@@ -220,7 +220,7 @@ export const MOTION_3D_ASSET_REGISTRY: readonly MotionAssetDescriptor[] = THREE_
   rendererCapabilities: {
     browserCanvas: 'unsupported',
     browserThree: 'native',
-    browserWebglFallback: 'unavailable',
+    browserWebglFallback: item.id === 'terrain-map' || item.id === 'globe' ? 'approximation' : 'unavailable',
     chromiumExport: 'native',
     svgFallback: 'unsupported',
   },
