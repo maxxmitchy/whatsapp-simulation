@@ -265,9 +265,20 @@ function mapSfxCue(raw: unknown): NonNullable<MotionAiScenePlan['beats']>[number
 function mapCharacterPose(raw: unknown): MotionAiScenePlan['characterPose'] | undefined {
   if (typeof raw !== 'string') return undefined;
   const s = raw.toLowerCase();
-  if (['idle', 'walk', 'point', 'present', 'inspect', 'alert'].includes(s)) {
+  if (['idle', 'walk', 'point', 'present', 'inspect', 'alert', 'sit', 'run', 'carry', 'collaborate', 'react', 'celebrate', 'worry', 'relieved', 'determined', 'hand-over', 'interact'].includes(s)) {
     return s as MotionAiScenePlan['characterPose'];
   }
+  if (/celebrat|cheer|triumph/.test(s)) return 'celebrate';
+  if (/hand.?over|pass|transfer/.test(s)) return 'hand-over';
+  if (/collaborat|team|discuss/.test(s)) return 'collaborate';
+  if (/carry|lift|transport/.test(s)) return 'carry';
+  if (/run|sprint|rush/.test(s)) return 'run';
+  if (/sit|seated|rest/.test(s)) return 'sit';
+  if (/worry|anxious|distress/.test(s)) return 'worry';
+  if (/reliev/.test(s)) return 'relieved';
+  if (/determin|resolve|defiant/.test(s)) return 'determined';
+  if (/react|flinch/.test(s)) return 'react';
+  if (/interact|touch|use/.test(s)) return 'interact';
   if (/point|gestur|pinch|diagram/.test(s)) return 'point';
   if (/inspect|observ|lean|look/.test(s)) return 'inspect';
   if (/alert|warn|alarm/.test(s)) return 'alert';
@@ -279,10 +290,15 @@ function mapCharacterPose(raw: unknown): MotionAiScenePlan['characterPose'] | un
 function mapCharacterExpression(raw: unknown): MotionAiScenePlan['characterExpression'] | undefined {
   if (typeof raw !== 'string') return undefined;
   const s = raw.toLowerCase();
-  if (['neutral', 'curious', 'happy', 'concerned', 'surprised'].includes(s)) {
+  if (['neutral', 'curious', 'happy', 'concerned', 'surprised', 'focused', 'confused', 'confident', 'sad', 'relieved', 'determined'].includes(s)) {
     return s as MotionAiScenePlan['characterExpression'];
   }
-  if (/curious|analytical|engaged|focused/.test(s)) return 'curious';
+  if (/focused|concentrat|attentive/.test(s)) return 'focused';
+  if (/confus|uncertain|perplex/.test(s)) return 'confused';
+  if (/sad|grief|sorrow|mourn/.test(s)) return 'sad';
+  if (/determined|resolute/.test(s)) return 'determined';
+  if (/confident|assured/.test(s)) return 'confident';
+  if (/curious|analytical|engaged/.test(s)) return 'curious';
   if (/concern|serious|worried|tense/.test(s)) return 'concerned';
   if (/surpris|impress|amazed/.test(s)) return 'surprised';
   if (/happy|reliev|inspir|confid/.test(s)) return 'happy';
@@ -804,6 +820,10 @@ export function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: 
           primaryColor: typeof ch.primaryColor === 'string' ? ch.primaryColor.slice(0, 28) : style.palette.accentSecondary,
           secondaryColor: typeof ch.secondaryColor === 'string' ? ch.secondaryColor.slice(0, 28) : style.palette.surfaceAlt,
           accentColor: typeof ch.accentColor === 'string' ? ch.accentColor.slice(0, 28) : style.palette.accent,
+          hairStyle: typeof ch.hairStyle === 'string' && ['short', 'curly', 'long', 'headwrap', 'bald'].includes(ch.hairStyle) ? ch.hairStyle as MotionAiStoryboard['productionBible']['characters'][number]['hairStyle'] : 'short',
+          bodyType: typeof ch.bodyType === 'string' && ['slim', 'average', 'broad'].includes(ch.bodyType) ? ch.bodyType as MotionAiStoryboard['productionBible']['characters'][number]['bodyType'] : 'average',
+          wardrobe: typeof ch.wardrobe === 'string' && ['casual', 'professional', 'workwear', 'lab-coat', 'uniform', 'traditional'].includes(ch.wardrobe) ? ch.wardrobe as MotionAiStoryboard['productionBible']['characters'][number]['wardrobe'] : 'casual',
+          identitySeed: typeof ch.identitySeed === 'number' && Number.isInteger(ch.identitySeed) ? Math.max(0, Math.min(2_147_483_647, ch.identitySeed)) : i + 1,
           prop:
             typeof ch.prop === 'string' && ['none', 'clipboard', 'flashlight', 'phone', 'magnifier', 'parcel', 'stethoscope'].includes(ch.prop)
               ? (ch.prop as MotionAiStoryboard['productionBible']['characters'][number]['prop'])
@@ -820,6 +840,10 @@ export function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: 
           secondaryColor: style.palette.surfaceAlt,
           accentColor: style.palette.accent,
           prop: 'clipboard' as const,
+          hairStyle: 'short' as const,
+          bodyType: 'average' as const,
+          wardrobe: 'professional' as const,
+          identitySeed: 1,
         },
       ];
 
@@ -917,7 +941,7 @@ export async function generateMotionStoryboardWithGemini(
     `RETURN ONLY JSON with exact top-level keys:`,
     `- title, hook, logline`,
     `- creativeVision { narrativeConcept, targetAudience, visualApproach, pacingProfile, retentionArc, typographyDirection, soundscapeDirection }`,
-    `- productionBible { palette: ["#hex1","#hex2","#hex3","#hex4"], lighting, cameraMotif, soundDesign, characters: [{ id, name, role, style: "playful-cartoon"|"minimal-editorial"|"documentary-silhouette"|"presenter-avatar", primaryColor, secondaryColor, accentColor, prop: "none"|"clipboard"|"flashlight"|"phone"|"magnifier"|"parcel"|"stethoscope" }] }`,
+    `- productionBible { palette: ["#hex1","#hex2","#hex3","#hex4"], lighting, cameraMotif, soundDesign, characters: [{ id, name, role, style, primaryColor, secondaryColor, accentColor, prop, hairStyle, bodyType, wardrobe, identitySeed }] }`,
     `- scenes[] where EACH scene has:`,
     `  - id, title (2-6 punchy words), kicker, durationMs, archetype (EXACTLY ONE OF: hero-hook | character-explainer | cutaway-cross-section | comparison-split | process-flow | data-telemetry | map-corridor | cinematic-finale), narration, captionText (10-18 words), visualDirection, animationDirection`,
     `  - cameraMove (camera-push-in|camera-pan|camera-pull-out|camera-orbit), transition (none|fade|wipe-left|slide-up|zoom-cut|page-turn|flash-flare|iris-wipe|whip-pan|grid-zoom|match-dissolve)`,
@@ -925,7 +949,7 @@ export async function generateMotionStoryboardWithGemini(
     `  - mapRegion? (world|africa|west-africa|europe|americas|middle-east|south-asia|pacific-corridor|north-america-pnw), mapHighlights?: [{ code: "US", label: "United States", fill?: "#..." }], mapPins?: [{ lon, lat, label, sublabel? }], mapRoutes?: [{ fromLon, fromLat, toLon, toLat, label?, color? }]`,
     `  - cutawayStrata?: [{ label, sublabel?, color: "#...", ratio: 0.25, pattern?: "solid"|"rock"|"water"|"circuit"|"grid"|"organic" }], fluidLevel? (0.0 to 1.0), caliperMeasurement?, caliperLabel?`,
     `  - evidenceCards?: [{ title, subtitle, illustrationPreset? }], comparisonCards?: [{ title, detail, badge?, color? }], chartData?: [{ label, value: number, color? }], checklistItems?: [{ text, status: "done"|"fail"|"pending" }], timelineEvents?: [{ date, label, highlight? }], metricLabel?, metricFrom?, metricTo?, metricUnit?, stampText?, useLightCone? (none|flashlight|vertical-shaft|radial-glow), titlePlacement? (editorial-top|lower-third-accent|integrated-left|kinetic-center|minimal-whisper)`,
-    `  - beats[] (3 to 5 timed visual beats per scene with id, startOffsetMs, durationMs, purpose: establish|escalate|reveal|action|detail|contrast|payoff|transition, shotType: wide|medium|close-up|insert|overhead|split, cameraAction: push-in|pull-out|pan-left|pan-right|reframe-up|reframe-down|punch-in|settle, visualEvent, subjectFocus, onScreenText?, captionChunk?, characterPose?: idle|walk|point|present|inspect|alert, characterExpression?: neutral|curious|happy|concerned|surprised, sfxCue?: whoosh|stamp-thud|typewriter|radar-ping|paper-flip|bass-hit|chime|ambient-swell, holdJustification?, threeAnimationBehaviors?: [{ type: orbit|float|rotate|pulse|path-follow|entrance|exit|explode, bounded type-specific parameters, optional startOffsetMs relative to this beat }]). Use 3D behaviors only when the scene has a meaningful 3D focal object; prefer one or two subtle behaviors over stacking effects.`,
+    `  - beats[] (3 to 5 timed visual beats per scene with id, startOffsetMs, durationMs, purpose: establish|escalate|reveal|action|detail|contrast|payoff|transition, shotType: wide|medium|close-up|insert|overhead|split, cameraAction: push-in|pull-out|pan-left|pan-right|reframe-up|reframe-down|punch-in|settle, visualEvent, subjectFocus, onScreenText?, captionChunk?, characterPose?: idle|walk|run|sit|point|present|inspect|alert|carry|collaborate|react|celebrate|worry|relieved|determined|hand-over|interact, characterExpression?: neutral|curious|happy|concerned|surprised|focused|confused|confident|sad|relieved|determined, sfxCue?: whoosh|stamp-thud|typewriter|radar-ping|paper-flip|bass-hit|chime|ambient-swell, holdJustification?, threeAnimationBehaviors?: [{ type: orbit|float|rotate|pulse|path-follow|entrance|exit|explode, bounded type-specific parameters, optional startOffsetMs relative to this beat }]). Use 3D behaviors only when the scene has a meaningful 3D focal object; prefer one or two subtle behaviors over stacking effects.`,
   ]
     .filter(Boolean)
     .join('\n\n');
