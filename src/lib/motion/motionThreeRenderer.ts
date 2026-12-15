@@ -542,14 +542,17 @@ export function resolveMotionThreeBloomSettings(layer: MotionLayer): MotionThree
 export function createMotionStandardMaterial(
   options: THREE.MeshStandardMaterialParameters = {},
 ): THREE.MeshStandardMaterial {
-  const clampUnit = (value: number) => Math.min(1, Math.max(0, value));
+  const clampUnit = (value: number, fallback: number) =>
+    Math.min(1, Math.max(0, Number.isFinite(value) ? value : fallback));
+  const emissiveIntensity = options.emissiveIntensity;
+  const envMapIntensity = options.envMapIntensity;
   return new THREE.MeshStandardMaterial({
     ...options,
-    roughness: clampUnit(options.roughness ?? 0.5),
-    metalness: clampUnit(options.metalness ?? 0),
-    envMapIntensity: Math.max(0, options.envMapIntensity ?? 1),
-    ...(options.emissiveIntensity !== undefined
-      ? { emissiveIntensity: Math.max(0, Math.min(8, options.emissiveIntensity)) }
+    roughness: clampUnit(options.roughness ?? 0.5, 0.5),
+    metalness: clampUnit(options.metalness ?? 0, 0),
+    envMapIntensity: Number.isFinite(envMapIntensity) ? Math.max(0, envMapIntensity as number) : 1,
+    ...(emissiveIntensity !== undefined
+      ? { emissiveIntensity: Number.isFinite(emissiveIntensity) ? Math.max(0, Math.min(8, emissiveIntensity)) : 1 }
       : {}),
   });
 }
