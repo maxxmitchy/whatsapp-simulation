@@ -149,7 +149,11 @@ test('balanced 2D showcase template contains representative production-renderabl
     assert.equal(illustrations.length, 3, `Expected three illustration assets in ${scene.id}.`);
     assert.equal(labels.length, 3, `Expected a visible caption for every asset in ${scene.id}.`);
     assert.ok(illustrations.every(layer => layer.y === 380 && layer.height === 225));
-    assert.ok(labels.every(layer => layer.y === 565 && layer.textConfig?.content));
+    assert.ok(labels.every(layer =>
+      layer.y === 565 && layer.width === 280 && layer.textConfig?.content && layer.textConfig.fontSize === 34,
+    ));
+    const heading = scene.layers.find(layer => layer.kind === 'text' && layer.name === 'Scene Heading');
+    assert.ok(heading?.textConfig?.fontSize === 40, `Expected a mobile-legible heading in ${scene.id}.`);
   }
 });
 
