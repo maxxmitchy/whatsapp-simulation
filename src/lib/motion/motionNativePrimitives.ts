@@ -295,9 +295,10 @@ export function drawParametricCharacter(
 
   // Arms
   const armW = torsoW * 0.26;
-  const armLen = torsoH * 0.88;
-  const choreography = cfg.interactionGroupId && cfg.interactionRole
-    ? evaluatePairedCharacterChoreography(cfg.interactionRole, localTimeMs)
+  const isPairedInteraction = Boolean(cfg.interactionGroupId && cfg.interactionRole);
+  const armLen = isPairedInteraction ? Math.min(torsoH * 0.88, torsoW * 1.5) : torsoH * 0.88;
+  const choreography = isPairedInteraction
+    ? evaluatePairedCharacterChoreography(cfg.interactionRole!, localTimeMs, { width, height })
     : evaluateCharacterChoreography(cfg.pose, localTimeMs);
   const leftArmAngle = cfg.pose === 'carry' || cfg.pose === 'hand-over' || cfg.pose === 'collaborate' ? choreography.leftArmAngle : cfg.pose === 'alert' || cfg.pose === 'celebrate' ? -2.2 : cfg.pose === 'worry' ? -1.1 : 0.22 + walkSwing * (cfg.pose === 'run' ? 0.42 : 0.2);
   const rightArmAngle =
