@@ -12,6 +12,7 @@ import {
 import { getMotionStyleById, MOTION_STYLE_LIBRARY } from '../../lib/motion/motionStyles';
 import {
   createBlankMotionProject,
+  createBalanced2DAssetShowcaseTemplate,
   createGeographicExplainerTemplate,
   createPaperCutoutDocumentaryTemplate,
 } from '../../lib/motion/motionTemplates';
@@ -37,6 +38,14 @@ interface StarterItem {
 }
 
 const STARTER_ITEMS: StarterItem[] = [
+  {
+    id: 'starter-2d-assets',
+    title: 'Balanced 2D Asset Showcase',
+    subtitle: 'Four sample scenes covering people, wildlife, nature, everyday objects, commerce, science, technology, and transport.',
+    badge: 'ASSET LIBRARY · 16:9',
+    durationLabel: '21s',
+    build: id => createBalanced2DAssetShowcaseTemplate(id),
+  },
   {
     id: 'starter-geo',
     title: 'Geographic Corridor Explainer',
