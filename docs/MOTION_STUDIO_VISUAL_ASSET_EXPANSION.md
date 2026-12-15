@@ -1525,6 +1525,7 @@ Completed on `main`:
   - Split manifest validation and URL policy into a lightweight module so opening the 3D inspector does not eagerly import the Three.js/GLTF runtime; the renderer remains dynamically loaded only when a project contains 3D layers.
   - Source, unit, pivot or memory-budget changes increment the manifest patch version so the renderer cannot silently reuse stale cached model data.
   - Cache identity is immutable per asset ID/version: conflicting manifests that reuse an identity with different content are rejected. Concurrent acquires share one network/model load but receive independent leases; overlapping project preload generations cannot retain stale models after a project change.
+  - Legacy or retired procedural 3D primitive identifiers now resolve to the registered silicon-wafer fallback instead of failing scene construction.
   - Remaining: add curated licensed starter models, decide whether to include Draco/meshopt/KTX2 decoder support after bundle-size and runtime testing, and validate actual model preview/export parity, animation clips, external dependencies and failure handling.
 - [ ] Foundation F — reusable deterministic animation behaviours (core evaluator, inspector authoring and AI storyboard authoring implemented; rendered playback validation remains).
   - Added a pure timeline-time evaluator for orbit, float, rotate, pulse and path-follow behaviours.
