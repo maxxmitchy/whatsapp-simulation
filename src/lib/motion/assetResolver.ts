@@ -71,7 +71,9 @@ export type MotionAssetDiagnosticCode =
   | 'invalid-status'
   | 'missing-renderer-capability'
   | 'invalid-renderer-capability'
-  | 'renderer-strategy-mismatch';
+  | 'renderer-strategy-mismatch'
+  | 'invalid-render-strategy'
+  | 'invalid-render-domain';
 
 export interface MotionAssetDiagnostic {
   code: MotionAssetDiagnosticCode;
@@ -94,6 +96,21 @@ export function inspectMotionAssetRegistry(
       });
     }
     seenIds.add(asset.id);
+
+    if (!['2d', '3d'].includes(asset.domain)) {
+      diagnostics.push({
+        code: 'invalid-render-domain',
+        assetId: asset.id,
+        message: `Asset domain "${String(asset.domain)}" is not supported.`,
+      });
+    }
+    if (!['canvas-procedural', 'three-dedicated', 'three-generic'].includes(asset.renderStrategy)) {
+      diagnostics.push({
+        code: 'invalid-render-strategy',
+        assetId: asset.id,
+        message: `Render strategy "${String(asset.renderStrategy)}" is not supported.`,
+      });
+    }
 
     if (!asset.name.trim()) {
       diagnostics.push({ code: 'empty-name', assetId: asset.id, message: 'Asset name must not be empty.' });
@@ -153,7 +170,10 @@ export function inspectMotionAssetRegistry(
           capabilities?.browserThree !== 'native' ||
           !['approximation', 'unavailable'].includes(String(capabilities?.browserWebglFallback)) ||
           capabilities?.browserWebmExport !== 'native';
-    if (strategyMismatch) {
+    const domainStrategyMismatch =
+      (asset.domain === '2d' && asset.renderStrategy !== 'canvas-procedural') ||
+      (asset.domain === '3d' && asset.renderStrategy === 'canvas-procedural');
+    if (strategyMismatch || domainStrategyMismatch) {
       diagnostics.push({
         code: 'renderer-strategy-mismatch',
         assetId: asset.id,
