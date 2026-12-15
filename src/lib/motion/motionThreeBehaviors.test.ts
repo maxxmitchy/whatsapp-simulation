@@ -83,6 +83,20 @@ test('3D behaviors remain inactive until their authored timeline offset', () => 
   assert.ok(Math.abs(after.position[1] - 2) < 1e-9);
 });
 
+test('orbit and path motion do not alter the layer before their authored start offset', () => {
+  const orbit = { type: 'orbit' as const, axis: 'y' as const, radius: 2, speed: 1, phase: 0, startOffsetMs: 1000 };
+  const path = {
+    type: 'path-follow' as const,
+    points: [[4, 0, 0], [8, 0, 0]] as Array<[number, number, number]>,
+    durationMs: 1000,
+    startOffsetMs: 1000,
+  };
+  const before = evaluateMotionThreeBehaviors([orbit, path], 500);
+  const atStart = evaluateMotionThreeBehaviors([orbit, path], 1000);
+  assert.deepEqual(before.position, [0, 0, 0]);
+  assert.deepEqual(atStart.position, [6, 0, 0]);
+});
+
 test('3D path-follow and entrance behaviors apply their own offsets relative to layer time', () => {
   const path = {
     type: 'path-follow' as const,
