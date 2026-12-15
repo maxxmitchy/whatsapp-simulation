@@ -1403,7 +1403,7 @@ The 30 new presets added during this sprint cover:
 - New presets use the existing Canvas cutout renderer; no second rendering pipeline or external runtime dependency was introduced.
 - The canonical registry metadata and renderer capability declarations include the expanded catalog. Static consistency checks confirmed 52 catalog entries, 52 preset-union entries, 52 Gemini schema entries, 52 renderer switch branches, and no missing category/tag/genre mappings.
 - The existing renderer parity test compares the complete procedural catalog with the actual Canvas switch branches.
-- Added drawing-path tests for the new presets at portrait (180×320) and landscape (320×180) sizes, plus semantic registry coverage.
+- Added drawing-path tests for all 52 presets at portrait (180×320) and landscape (320×180) sizes, plus semantic registry coverage. The test now iterates the canonical catalogue rather than only the 30 new IDs.
 - Added `createBalanced2DAssetShowcaseTemplate`, with four sample scenes for people/professions, wildlife/nature, everyday/commercial objects, and science/technology/transport. It is available from Motion Studio's template library as **Balanced 2D Asset Showcase**.
 - Added a compact live Canvas thumbnail strip to the template card, covering 20 representative assets across the expanded categories; previews are drawn by the same production illustration renderer, not separate placeholder artwork.
 - Refined the showcase composition: each of the 12 sample illustrations now has a visible, high-contrast caption beneath it, with the artwork resized and repositioned to leave a clear title/artwork/caption hierarchy.
@@ -1412,6 +1412,7 @@ The 30 new presets added during this sprint cover:
 - Improved showcase typography from 30/22 px to 40/34 px for scene headings and asset captions, respectively, and added regression assertions so the stronger hierarchy is not accidentally reduced. This improves the intended 16:9 composition when scaled down for mobile, but still requires visual confirmation in the actual Motion Studio preview.
 - Refined compound animal cutouts: the dog now receives separate sticker outlines around its ears and limb/tail strokes as well as its central body, and the butterfly's body/antennae receive their own outline. Added portrait/landscape regression coverage that counts the actual shadowed outline passes for these compound silhouettes.
 - Extended the same silhouette treatment to secondary parts across additional families: bird legs, elephant trunk and legs, fish fin, lion face, car wheels, train bogies, lamp stand, and megaphone handle. Corrected a storefront rendering defect where its outline path was stroked but the path itself was never subsequently filled.
+- Expanded the drawing-path regression from only the 30 new presets to the complete 52-preset catalogue in both portrait and landscape dimensions.
 - Strengthened outline tests to count actual strokes while the Canvas shadow is active, with save/restore state modeled in the test double. The 28-preset regression no longer passes merely because a mocked `shadowBlur` property was assigned; separate tests enforce multiple outline passes for compound assets in both orientations.
 
 #### Compatibility and content protection
@@ -1419,7 +1420,7 @@ The 30 new presets added during this sprint cover:
 - Existing asset IDs and meanings remain unchanged.
 - Existing story catalog entries, Gemini-authored narration/dialogue, scene durations, audio/subtitle synchronization, and saved projects were not rewritten.
 - The new human and animal illustrations are generic archetypes, not depictions of named real people or claims of historical likeness.
-- All implementation work remains on `main`. The implementation commits for the latest silhouette and showcase refinements are `fe44398e4916f3e50b95962c278f31f9a8e25a0f`, `5e53048e71956847a398a90afc9aca91fae3b5d7`, `5d513683a6baf13dd49e2e38927212e3be54f333`, `6101945ff976ade375cd9fadd659a016f47e90fd`, and `bff047440b0bacac1927cc4e3a6e1d69e210460c`, and `eac034ce297a86ac7acd4f11f0e25ff0497f2d4b`, `a5ebf6095cae8ed0a76edc305609d4eec1b80dcd`, `688ed544d18889a8e7eb5194e75d6b602519e2cc`, and `6a8d9ec588306621e88ac0416f74709cc66f64af`.
+- All implementation work remains on `main`. The implementation commits for the latest silhouette and showcase refinements are `fe44398e4916f3e50b95962c278f31f9a8e25a0f`, `5e53048e71956847a398a90afc9aca91fae3b5d7`, `5d513683a6baf13dd49e2e38927212e3be54f333`, `6101945ff976ade375cd9fadd659a016f47e90fd`, and `bff047440b0bacac1927cc4e3a6e1d69e210460c`, and `eac034ce297a86ac7acd4f11f0e25ff0497f2d4b`, `a5ebf6095cae8ed0a76edc305609d4eec1b80dcd`, `688ed544d18889a8e7eb5194e75d6b602519e2cc`, and `6a8d9ec588306621e88ac0416f74709cc66f64af`, and `7207ef815ff657f90d7bf65c58c1330604b9c806`.
 - CI has deliberately not been polled during this implementation sprint, in accordance with the updated cadence. No consolidated CI result or visual acceptance is claimed yet.
 
 #### Remaining Phase 3 work before the single phase-end CI gate
