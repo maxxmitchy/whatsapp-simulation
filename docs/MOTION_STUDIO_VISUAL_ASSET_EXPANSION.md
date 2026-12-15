@@ -1507,7 +1507,7 @@ Completed on `main`:
   - Added lazy composer creation, render-size synchronization and disposal on renderer teardown, context loss and quality-profile changes.
   - Added regression coverage for opt-in behaviour, layer eligibility and settings clamping. Tests are authored but not executed.
   - Current scope is bloom only. Additional effects (ambient occlusion, depth of field, vignette and motion blur) remain deliberately deferred until their alpha, text-sharpness and export costs can be validated.
-- [ ] Foundation E — curated GLB/GLTF asset pipeline (manifest, cache and renderer integration implemented; import UX and curated library remain).
+- [ ] Foundation E — curated GLB/GLTF asset pipeline (manifest, cache, renderer integration and URL-based import editor implemented; curated starter library and visual parity remain).
   - Added a typed model manifest contract covering stable ID/version, source URL, license and attribution, source units, scale, pivot, expected bounds, memory budget, animation names and explicit procedural fallback.
   - Added source URL policy: HTTPS or same-origin HTTP only; embedded credentials and insecure cross-origin HTTP are rejected.
   - Added unit normalization (m/cm/mm), pivot application, expected-bounds validation, animation-clip validation and post-load memory-budget enforcement.
@@ -1521,7 +1521,7 @@ Completed on `main`:
   - Added an in-app GLB/GLTF manifest inspector with source URL, license/provenance, attribution requirement, units, unit scale, memory budget and procedural fallback controls. It validates source security before attaching the model and provides a retry action when loading fails.
   - Source, unit or memory-budget changes increment the manifest patch version so the renderer cannot silently reuse stale cached model data.
   - Remaining: add curated licensed starter models and validate actual model preview/export parity, animation clips, external dependencies and failure handling.
-- [ ] Foundation F — reusable deterministic animation behaviours (core evaluator and inspector authoring implemented; AI authoring and playback validation remain).
+- [ ] Foundation F — reusable deterministic animation behaviours (core evaluator and inspector authoring implemented; AI storyboard authoring and playback validation remain).
   - Added a pure timeline-time evaluator for orbit, float, rotate, pulse and path-follow behaviours.
   - Added deterministic seeded phase variation; no wall-clock reads or random calls are used by the evaluator.
   - Integrated the evaluator into procedural 3D object transforms while preserving the existing deterministic base spin.
