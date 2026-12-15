@@ -7,7 +7,7 @@ import {
   MOTION_ASSET_TAXONOMY,
   getMotionAssetById,
 } from './assetRegistry';
-import { ILLUSTRATION_CATALOG } from './motionCutoutLibrary';
+import { ILLUSTRATION_CATALOG, drawIllustrationPreset } from './motionCutoutLibrary';
 import type { MotionThreePrimitive } from './motionTypes';
 import { MotionIllustrationPresetEnum, MotionThreePrimitiveEnum } from './motionAiTypes';
 import { createBlankMotionProject, createGeographicExplainerTemplate, createPaperCutoutDocumentaryTemplate } from './motionTemplates';
@@ -171,6 +171,29 @@ test('registry renderer strategies match the actual Canvas and Three.js renderer
 });
 
 
+
+test('procedural illustration renderer rejects unknown IDs instead of rendering an empty placeholder', () => {
+  assert.throws(
+    () => drawIllustrationPreset(
+      undefined as unknown as CanvasRenderingContext2D,
+      'missing-illustration' as never,
+      240,
+      180,
+    ),
+    /MOTION_ASSET_UNRESOLVED/,
+  );
+});
+
+test('runtime WebGL fallback diagnostics are available to preview and browser WebM export callers', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const canvasSource = await readFile(new URL('./motionCanvasEngine.ts', import.meta.url), 'utf8');
+  const exportSource = await readFile(new URL('./motionVideoExporter.ts', import.meta.url), 'utf8');
+
+  assert.match(canvasSource, /code: 'WEBGL_FALLBACK'/);
+  assert.match(canvasSource, /reportedRendererFallbackLayerIds/);
+  assert.match(canvasSource, /outcome: 'approximation' \| 'unavailable'/);
+  assert.match(exportSource, /onRendererFallback: options\.onRendererFallback/);
+});
 
 test('WebGL fallback runtime behavior matches the canonical capability matrix', async () => {
   const { readFile } = await import('node:fs/promises');
