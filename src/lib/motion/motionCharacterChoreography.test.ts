@@ -25,3 +25,21 @@ test('canonical character profiles preserve stable identity while allowing actin
     assert.equal(applied.expression, 'curious');
   }
 });
+
+
+test('paired handoff choreography synchronizes both actors and transfers prop ownership once', () => {
+  const samples = [0, 700, 1800, 3000, 3900];
+  for (const timeMs of samples) {
+    const giver = evaluatePairedCharacterChoreography('giver', timeMs);
+    const receiver = evaluatePairedCharacterChoreography('receiver', timeMs);
+    assert.equal(giver.emphasis, receiver.emphasis);
+    assert.equal(giver.propX, receiver.propX);
+    assert.notEqual(giver.propVisible, receiver.propVisible);
+    assert.ok(Number.isFinite(giver.leftArmAngle) && Number.isFinite(giver.rightArmAngle));
+    assert.ok(Number.isFinite(receiver.leftArmAngle) && Number.isFinite(receiver.rightArmAngle));
+  }
+  assert.equal(evaluatePairedCharacterChoreography('giver', 1000).propVisible, true);
+  assert.equal(evaluatePairedCharacterChoreography('receiver', 1000).propVisible, false);
+  assert.equal(evaluatePairedCharacterChoreography('giver', 2600).propVisible, false);
+  assert.equal(evaluatePairedCharacterChoreography('receiver', 2600).propVisible, true);
+});
