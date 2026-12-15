@@ -72,3 +72,38 @@ test('3D entrance, exit and exploded-view behaviours produce bounded determinist
   ], 1000);
   assert.ok(Math.abs(exploded.explosionDistance - 5) < 1e-9);
 });
+
+test('3D behaviors remain inactive until their authored timeline offset', () => {
+  const behavior = { type: 'float' as const, axis: 'y' as const, amplitude: 2, speed: Math.PI / 2, phase: 0, startOffsetMs: 1000 };
+  const before = evaluateMotionThreeBehaviors([behavior], 500);
+  const atStart = evaluateMotionThreeBehaviors([behavior], 1000);
+  const after = evaluateMotionThreeBehaviors([behavior], 2000);
+  assert.equal(before.position[1], 0);
+  assert.equal(atStart.position[1], 0);
+  assert.ok(Math.abs(after.position[1] - 2) < 1e-9);
+});
+
+test('3D path-follow and entrance behaviors apply their own offsets relative to layer time', () => {
+  const path = {
+    type: 'path-follow' as const,
+    points: [[0, 0, 0], [8, 0, 0]] as Array<[number, number, number]>,
+    durationMs: 1000,
+    startOffsetMs: 500,
+  };
+  const beforePath = evaluateMotionThreeBehaviors([path], 250);
+  const halfwayPath = evaluateMotionThreeBehaviors([path], 1000);
+  assert.deepEqual(beforePath.position, [0, 0, 0]);
+  assert.deepEqual(halfwayPath.position, [4, 0, 0]);
+
+  const entrance = {
+    type: 'entrance' as const,
+    startOffsetMs: 500,
+    startMs: 250,
+    durationMs: 500,
+    fromScale: 0.5,
+  };
+  const beforeEntrance = evaluateMotionThreeBehaviors([entrance], 600);
+  const afterEntrance = evaluateMotionThreeBehaviors([entrance], 1500);
+  assert.equal(beforeEntrance.opacity, 0);
+  assert.equal(afterEntrance.opacity, 1);
+});
