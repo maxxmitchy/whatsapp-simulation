@@ -72,13 +72,20 @@ test('visual QA reports unresolved and domain-mismatched registry asset referenc
       kind: 'object-3d',
       threeConfig: { primitive: 'missing-primitive' as never },
     },
+    {
+      ...base,
+      id: 'empty-illustration-preset',
+      name: 'Empty explicit illustration preset',
+      kind: 'illustration',
+      illustrationConfig: { preset: '' as never },
+    },
   ];
   const report = analyzeMotionProjectVisualQa(project);
   const failures = report.issues.filter(issue => issue.code === 'ASSET_RESOLUTION_FAILURE');
-  assert.equal(failures.length, 3);
+  assert.equal(failures.length, 4);
   assert.deepEqual(
     failures.map(issue => issue.layerIds?.[0]).sort(),
-    ['unknown-illustration', 'unknown-object', 'wrong-domain-illustration'].sort(),
+    ['unknown-illustration', 'unknown-object', 'wrong-domain-illustration', 'empty-illustration-preset'].sort(),
   );
   assert.ok(failures.every(issue => issue.severity === 'error'));
 });
