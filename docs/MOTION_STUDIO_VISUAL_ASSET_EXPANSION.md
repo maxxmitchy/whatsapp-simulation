@@ -1912,3 +1912,14 @@ Implemented on `main`:
 6. Verify browser preview, WebM and server MP4 use the same character appearance and timeline state.
 
 **Current status:** Phase 4 implementation has started; the first code/test sweep is committed. Do not mark Phase 4 complete until the continuity, interaction, rendered-output and export-parity gates pass.
+
+
+### Phase 4 follow-up — identity QA and renderer refinement (2026-12-15)
+
+- Extended the project-level `CHARACTER_IDENTITY_DRIFT` check so recurring IDs must retain hair style, body type, wardrobe and identity seed as well as name, render style and defining colours. Pose, expression, facing and staging remain free to evolve.
+- Added regression coverage proving a wardrobe change is flagged while acting changes remain permitted.
+- Added stable appearance-seed derivation from character ID for legacy characters that predate the optional identity seed field; distinct IDs no longer all receive the same fallback appearance.
+- Added explicit wardrobe details and hair silhouettes to the native Canvas renderer, including lab coat, professional/uniform/traditional styling, workwear, headwrap, long, curly and bald hair treatments.
+- Character identity traits now flow from the Gemini production bible through normalization and compilation into the rendered character layer.
+
+These checks remain warnings/reporting, not automatic mutation. The director must not silently change a recurring character's appearance to satisfy QA.
