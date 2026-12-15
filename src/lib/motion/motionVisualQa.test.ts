@@ -212,6 +212,27 @@ test('visual QA flags dense map labels in an undersized map composition', () => 
   assert.equal(report.issues.some(issue => issue.code === 'MAP_LEGIBILITY_RISK'), true);
 });
 
+test('overlay QA flags overlapping headline and caption hierarchy', () => {
+  const project = makePair(0.5, 0.5, 300, 330);
+  project.scenes[0].layers[0].name = 'Chapter Headline';
+  project.scenes[0].layers[1].name = 'Subtitle Caption';
+  for (const layer of project.scenes[0].layers) {
+    layer.kind = 'text';
+    layer.textConfig = {
+      content: layer.name,
+      fontFamily: 'Arial',
+      fontSize: 32,
+      fontWeight: 700,
+      align: 'center',
+      letterSpacing: 0,
+      lineHeight: 1.2,
+      revealMode: 'none',
+    };
+  }
+  const report = analyzeMotionProjectVisualQa(project);
+  assert.equal(report.issues.some(issue => issue.code === 'OVERLAY_PRIORITY_CONFLICT'), true);
+});
+
 test('collision QA uses anchor-adjusted bounds instead of treating layer positions as centres', () => {
   // The left layer ends at x=300 and the right layer begins at x=300.
   // Their anchors differ, but their rendered rectangles only touch.
