@@ -103,6 +103,7 @@ function createDefaultMotionThreeBehavior(type: MotionThreeAnimationBehavior['ty
     case 'entrance': return { type, startMs: 0, durationMs: 700, fromScale: 0.72 };
     case 'exit': return { type, startMs: 1800, durationMs: 700, toScale: 0.82 };
     case 'explode': return { type, distance: 0.35, speed: 1, phase: 0 };
+    default: return { type: 'float', axis: 'y', amplitude: 0.2, speed: 1.2, phase: 0 };
   }
 }
 
