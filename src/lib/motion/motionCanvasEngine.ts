@@ -1,4 +1,5 @@
 import { drawIllustrationPreset } from './motionCutoutLibrary';
+import { MOTION_LEGACY_ASSET_DEFAULTS } from './assetRegistry';
 import {
   drawCaliperCallout,
   drawCutawayVisualisation,
@@ -1278,7 +1279,10 @@ function drawLayerContent(
 
     case 'illustration':
     case 'icon': {
-      const cfg = layer.illustrationConfig ?? { preset: 'wafer-chip', cutoutBorder: true };
+      const cfg = layer.illustrationConfig ?? {
+        preset: MOTION_LEGACY_ASSET_DEFAULTS[layer.kind],
+        cutoutBorder: true,
+      };
       drawIllustrationPreset(ctx, cfg.preset, w, h, {
         accentColor: cfg.accentColor || evalLayer.color,
         secondaryColor: cfg.secondaryColor,
