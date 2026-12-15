@@ -31,6 +31,20 @@ const SEMVER_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const MIN_MODEL_BUDGET_BYTES = 1024 * 1024;
 const MAX_MODEL_BUDGET_BYTES = 256 * 1024 * 1024;
 
+export function getMotionGltfResourceFingerprint(entry: MotionGltfManifestEntry): string {
+  return JSON.stringify({
+    id: entry.id,
+    version: entry.version,
+    source: entry.source,
+    units: entry.units,
+    unitScale: entry.unitScale,
+    pivot: entry.pivot,
+    expectedBounds: entry.expectedBounds ?? null,
+    memoryBudgetBytes: entry.memoryBudgetBytes,
+    animationNames: entry.animationNames ?? [],
+  });
+}
+
 export function validateMotionGltfManifestEntry(entry: MotionGltfManifestEntry): string[] {
   const issues: string[] = [];
   if (!/^[a-z0-9][a-z0-9._-]{1,79}$/.test(entry.id)) issues.push('Asset ID must be a stable lowercase identifier.');
