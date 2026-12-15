@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { evaluateCharacterChoreography } from './motionCharacterChoreography';
+import { evaluateCharacterChoreography, evaluatePairedCharacterChoreography } from './motionCharacterChoreography';
 import { MOTION_CHARACTER_PROFILES, applyCharacterProfile, resolveMotionCharacterProfile } from './motionCharacterProfiles';
 
 test('carry, hand-over and collaboration choreography is deterministic and changes through its timed beats', () => {
