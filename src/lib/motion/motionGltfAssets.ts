@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { AnimationClip, Group, Object3D } from 'three';
-import type { MotionThreePrimitive } from './motionTypes';
 
 import type { MotionGltfManifestEntry, MotionGltfUnit } from './motionGltfManifest';
 import { resolveMotionGltfSourceUrl, validateMotionGltfManifestEntry } from './motionGltfManifest';
