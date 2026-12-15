@@ -270,10 +270,23 @@ export function drawParametricCharacter(
   ctx.fill();
   if (!isSilhouette) ctx.stroke();
 
-  // Center detail stripe (uniform / jacket / wetsuit)
+  // Wardrobe details are explicit design tokens, not inferred from a character's role.
   if (!isSilhouette) {
-    ctx.fillStyle = accent;
-    ctx.fillRect(cx - torsoW * 0.08, torsoTop + 6, torsoW * 0.16, torsoH - 12);
+    if (cfg.wardrobe === 'lab-coat') {
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath(); ctx.moveTo(cx - torsoW * 0.42, torsoTop + 2); ctx.lineTo(cx - torsoW * 0.12, torsoTop + 8); ctx.lineTo(cx, torsoTop + torsoH * 0.92); ctx.lineTo(cx - torsoW * 0.34, torsoTop + torsoH * 0.88); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(cx + torsoW * 0.42, torsoTop + 2); ctx.lineTo(cx + torsoW * 0.12, torsoTop + 8); ctx.lineTo(cx, torsoTop + torsoH * 0.92); ctx.lineTo(cx + torsoW * 0.34, torsoTop + torsoH * 0.88); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1.5; ctx.stroke();
+    } else if (cfg.wardrobe === 'professional' || cfg.wardrobe === 'uniform' || cfg.wardrobe === 'traditional') {
+      ctx.fillStyle = cfg.wardrobe === 'traditional' ? accent : secondary;
+      ctx.beginPath(); ctx.moveTo(cx - torsoW * 0.16, torsoTop + 2); ctx.lineTo(cx, torsoTop + torsoH * 0.28); ctx.lineTo(cx + torsoW * 0.16, torsoTop + 2); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = accent; ctx.fillRect(cx - torsoW * 0.035, torsoTop + torsoH * 0.28, torsoW * 0.07, torsoH * 0.55);
+    } else if (cfg.wardrobe === 'workwear') {
+      ctx.fillStyle = accent; ctx.fillRect(cx - torsoW * 0.43, torsoTop + torsoH * 0.32, torsoW * 0.86, torsoH * 0.12);
+      ctx.fillStyle = '#f8fafc'; ctx.fillRect(cx - torsoW * 0.32, torsoTop + torsoH * 0.35, torsoW * 0.12, torsoH * 0.06);
+    } else {
+      ctx.fillStyle = accent; ctx.fillRect(cx - torsoW * 0.08, torsoTop + 6, torsoW * 0.16, torsoH - 12);
+    }
   }
 
   // Arms
@@ -285,9 +298,12 @@ export function drawParametricCharacter(
       ? -1.25 + Math.sin(sec * 3) * 0.08
       : cfg.pose === 'inspect'
         ? -0.85
-        : cfg.pose === 'alert'
+        : cfg.pose === 'alert' || cfg.pose === 'celebrate'
           ? 2.2
-          : -0.22 - walkSwing * 0.2;
+          : cfg.pose === 'carry' || cfg.pose === 'hand-over' ? 0.9
+          : cfg.pose === 'collaborate' ? -0.9
+          : cfg.pose === 'worry' ? -1.1
+          : -0.22 - walkSwing * (cfg.pose === 'run' ? 0.42 : 0.2);
 
   for (const [side, angle] of [[-1, leftArmAngle], [1, rightArmAngle]] as const) {
     ctx.save();
@@ -316,10 +332,19 @@ export function drawParametricCharacter(
 
   // Hair / helmet / silhouette rim
   ctx.fillStyle = isSilhouette ? '#1e293b' : hair;
-  ctx.beginPath();
-  ctx.arc(cx, headY - headR * 0.16, headR * 1.03, Math.PI * 1.02, Math.PI * 1.98);
-  ctx.closePath();
-  ctx.fill();
+  if (resolvedHairStyle === 'bald') {
+    // No hair shape; retain the stable head silhouette.
+  } else if (resolvedHairStyle === 'headwrap') {
+    ctx.beginPath(); ctx.ellipse(cx, headY - headR * 0.35, headR * 1.08, headR * 0.42, 0, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.fillRect(cx - headR * 1.05, headY - headR * 0.28, headR * 2.1, headR * 0.18);
+  } else if (resolvedHairStyle === 'long') {
+    ctx.beginPath(); ctx.arc(cx, headY - headR * 0.16, headR * 1.03, Math.PI * 1.02, Math.PI * 1.98); ctx.lineTo(cx + headR * 0.92, headY + headR * 1.2); ctx.lineTo(cx - headR * 0.92, headY + headR * 1.2); ctx.closePath(); ctx.fill();
+  } else {
+    ctx.beginPath(); ctx.arc(cx, headY - headR * 0.16, headR * 1.03, Math.PI * 1.02, Math.PI * 1.98); ctx.closePath(); ctx.fill();
+    if (resolvedHairStyle === 'curly') {
+      for (let i = -2; i <= 2; i += 1) { ctx.beginPath(); ctx.arc(cx + i * headR * 0.38, headY - headR * 0.78 - (i % 2 === 0 ? 0 : headR * 0.08), headR * 0.34, 0, Math.PI * 2); ctx.fill(); }
+    }
+  }
   if (!isSilhouette) ctx.stroke();
 
   if (!isSilhouette) {
