@@ -1527,7 +1527,13 @@ Completed on `main`:
   - Included behaviour settings and seed in the 3D scene-bundle cache key so editing behaviour configuration cannot reuse stale scene state.
   - Added focused tests for time evaluation, path interpolation/looping, seed repeatability and bounded parameters. Tests are authored but not executed.
   - Remaining: add entrance/exit and exploded-view behaviours, expose behaviour controls in the editor/AI contract, and validate behaviour playback in browser preview and export.
-- [ ] Foundation G — memory-aware GPU resource management.
+- [ ] Foundation G — memory-aware GPU resource management (scene-bundle budget and LRU implemented; shared-resource/context recovery audit remains).
+  - Added scene GPU-memory estimation across unique geometry attributes, index buffers and texture payloads.
+  - Replaced insertion-only cache eviction with true LRU ordering on bundle access.
+  - Added a 256 MiB estimated scene-bundle budget alongside the existing 24-bundle count ceiling; least-recently-used bundles are disposed until the next bundle fits, while one oversized active bundle may remain resident rather than making rendering fail.
+  - Cache accounting is decremented during bundle disposal, renderer teardown, context loss and quality-profile changes.
+  - Added regression coverage for deduplicated shared geometry/material/texture estimates. Tests are authored but not executed.
+  - Remaining: account for shared PMREM/composer targets, verify all context-restoration paths, and reconcile GLTF cache leases with renderer-level resource ownership.
 - [ ] Foundation H — diagnostics, profiling and visual regression QA.
 - The focused Foundation A tests have been authored but not executed yet. No CI workflow has been triggered; run the consolidated Phase 3 workflow once the implementation and visual review are ready.
 **Still required before acceptance**
