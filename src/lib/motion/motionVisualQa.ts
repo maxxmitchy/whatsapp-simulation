@@ -16,7 +16,8 @@ export interface MotionVisualQaIssue {
     | 'SMALL_FONT_SIZE'
     | 'TEXT_OVERFLOW_ESTIMATE'
     | 'LOW_CONTRAST_TEXT'
-    | 'SHORT_TEXT_DURATION';
+    | 'SHORT_TEXT_DURATION'
+    | 'UNSUPPORTED_QUANTITATIVE_GRAPHIC';
   sceneId?: string;
   sceneIndex?: number;
   intervalMs?: [number, number];
@@ -228,6 +229,50 @@ function computeBoxIntersectionRatio(
   if (interArea <= 0) return 0;
   const minArea = Math.min(Math.max(1, a.w * a.h), Math.max(1, b.w * b.h));
   return interArea / minArea;
+}
+
+function sceneHasQuantitativeSourceNote(scene: MotionScene): boolean {
+  return scene.layers.some(layer => {
+    if (!layer.visible) return false;
+    const text = [
+      layer.name,
+      layer.kind === 'text' ? layer.textConfig?.content : '',
+    ].filter(Boolean).join(' ');
+    return /\\b(source|sources|data source|based on|estimate|estimated|illustrative|methodology|reference)\\b/i.test(text);
+  });
+}
+
+function quantitativeGraphicIssues(scene: MotionScene): Array<{ layer: MotionLayer; reason: string }> {
+  const hasSourceNote = sceneHasQuantitativeSourceNote(scene);
+  const issues: Array<{ layer: MotionLayer; reason: string }> = [];
+  for (const layer of scene.layers) {
+    if (!layer.visible) continue;
+    const reasons: string[] = [];
+    if (layer.kind === 'chart' && layer.chartConfig) {
+      if (!layer.chartConfig.title?.trim() && !layer.chartConfig.subtitle?.trim()) reasons.push('no clear metric title');
+      if (!layer.chartConfig.unit?.trim()) reasons.push('no unit or measurement basis');
+      if (layer.chartConfig.data.length === 0) reasons.push('no underlying data points');
+    } else if (layer.kind === 'counter' && layer.counterConfig) {
+      if (!layer.counterConfig.subtitle?.trim()) reasons.push('no metric label');
+      if (!layer.counterConfig.prefix?.trim() && !layer.counterConfig.suffix?.trim()) reasons.push('no unit or measurement basis');
+    } else if (
+      layer.kind === 'gauge' &&
+      layer.gaugeConfig &&
+      ['dial', 'depth-ruler', 'resource-bar'].includes(layer.gaugeConfig.variant)
+    ) {
+      if (!layer.gaugeConfig.label.trim()) reasons.push('no metric label');
+      if (!layer.gaugeConfig.unit?.trim()) reasons.push('no unit or measurement basis');
+    }
+    if (reasons.length > 0) {
+      issues.push({ layer, reason: reasons.join(', ') });
+    } else if (!hasSourceNote && (
+      layer.kind === 'chart' || layer.kind === 'counter' ||
+      (layer.kind === 'gauge' && layer.gaugeConfig && ['dial', 'depth-ruler', 'resource-bar'].includes(layer.gaugeConfig.variant))
+    )) {
+      issues.push({ layer, reason: 'no visible source, estimate, or methodology note in the scene' });
+    }
+  }
+  return issues;
 }
 
 const COLLISION_EXEMPT_KINDS = new Set<MotionLayer['kind']>([
@@ -589,7 +634,19 @@ export function analyzeMotionProjectVisualQa(
       }
     }
 
-    // 4. Wall-of-text, safe-area & resolution-scaled typography readability checks
+    // 4. Quantitative graphics must explain what is measured and where the value comes from.
+    for (const item of quantitativeGraphicIssues(scene)) {
+      issues.push({
+        severity: 'warning',
+        code: 'UNSUPPORTED_QUANTITATIVE_GRAPHIC',
+        sceneId: scene.id,
+        sceneIndex,
+        layerIds: [item.layer.id],
+        message: `Quantitative graphic "${item.layer.name}" in "${scene.name}" is not adequately explained: ${item.reason}. Add a precise label, unit/basis, and a visible source or methodology note; do not present illustrative values as historical fact.`,
+      });
+    }
+
+    // 5. Wall-of-text, safe-area & resolution-scaled typography readability checks
     const refScale = Math.min(project.width, project.height) / 1080;
     for (const layer of scene.layers) {
       if (layer.kind === 'text' && layer.textConfig) {
