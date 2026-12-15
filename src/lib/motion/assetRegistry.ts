@@ -25,13 +25,15 @@ export type MotionAssetCategory =
 
 export type MotionAssetRenderStrategy = 'canvas-procedural' | 'three-dedicated' | 'three-generic';
 export type MotionAssetLifecycleStatus = 'available' | 'experimental' | 'deprecated';
-export type MotionAssetRendererSupport = 'native' | 'unsupported';
+export type MotionAssetRendererSupport = 'native' | 'approximation' | 'unavailable' | 'unsupported' | 'not-applicable';
 
 export interface MotionAssetRendererCapabilities {
   /** Interactive 2D Canvas renderer used by browser preview. */
   browserCanvas: MotionAssetRendererSupport;
   /** Interactive Three.js renderer used by browser preview. */
   browserThree: MotionAssetRendererSupport;
+  /** Explicit outcome when WebGL is unavailable; never imply native 3D fidelity. */
+  browserWebglFallback: MotionAssetRendererSupport;
   /** Chromium server renderer uses the same browser rendering pipeline for export. */
   chromiumExport: MotionAssetRendererSupport;
   /** Lightweight SVG-only server fallback, which must not fake unsupported assets. */
@@ -198,6 +200,7 @@ export const MOTION_2D_ASSET_REGISTRY: readonly MotionAssetDescriptor[] = ILLUST
   rendererCapabilities: {
     browserCanvas: 'native',
     browserThree: 'unsupported',
+    browserWebglFallback: 'not-applicable',
     chromiumExport: 'native',
     svgFallback: 'unsupported',
   },
@@ -217,6 +220,7 @@ export const MOTION_3D_ASSET_REGISTRY: readonly MotionAssetDescriptor[] = THREE_
   rendererCapabilities: {
     browserCanvas: 'unsupported',
     browserThree: 'native',
+    browserWebglFallback: 'unavailable',
     chromiumExport: 'native',
     svgFallback: 'unsupported',
   },
