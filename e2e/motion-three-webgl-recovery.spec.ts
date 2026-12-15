@@ -153,3 +153,90 @@ test('Three.js renderer restores an imported GLTF model after a real WebGL conte
   expect(result.successfulRecoveryCycles).toBe(2);
   expect(result.restoredFrameBytes).toBeGreaterThan(1000);
 });
+
+test('headless Motion export loads imported GLTF assets through the same Three.js renderer', async ({ page }) => {
+  await page.route('**/motion-headless-fixture.gltf', route => route.fulfill({
+    status: 200,
+    contentType: 'model/gltf+json',
+    body: createMinimalGltfFixture(),
+  }));
+  await page.goto('/?view=motion-render');
+  await page.waitForFunction(() => (window as Window & { __MOTION_RENDER_READY__?: boolean }).__MOTION_RENDER_READY__ === true);
+
+  const result = await page.evaluate(async (asset) => {
+    const importAppModule = (path: string) => import(/* @vite-ignore */ path);
+    const { createBlankMotionProject } = await importAppModule('/src/lib/motion/motionTemplates.ts');
+    const renderWindow = window as Window & {
+      __MOTION_RENDER_LOAD__?: (project: unknown, urls: Record<string, string>) => Promise<{
+        width: number;
+        height: number;
+        webglAvailable: boolean;
+        gltfWarnings: string[];
+      }>;
+      __MOTION_RENDER_FRAME__?: (timeMs: number, format?: 'jpeg' | 'png') => Promise<string>;
+      __MOTION_RENDER_DISPOSE__?: () => void;
+    };
+    if (!renderWindow.__MOTION_RENDER_LOAD__ || !renderWindow.__MOTION_RENDER_FRAME__) {
+      throw new Error('Headless Motion renderer hooks were not mounted.');
+    }
+
+    const project = createBlankMotionProject('headless-gltf-export-fixture');
+    const layer = project.scenes[0].layers[0];
+    layer.kind = 'object-3d';
+    layer.width = 960;
+    layer.height = 540;
+    layer.x = 640;
+    layer.y = 360;
+    layer.threeConfig = {
+      primitive: 'product-box',
+      lightingPreset: 'studio',
+      gltfAsset: {
+        ...asset,
+        units: 'm',
+        pivot: [0, 0, 0],
+        fallbackPrimitive: 'product-box',
+      },
+    };
+
+    const loaded = await renderWindow.__MOTION_RENDER_LOAD__(project, {});
+    const frameA = await renderWindow.__MOTION_RENDER_FRAME__(1200, 'jpeg');
+    const frameB = await renderWindow.__MOTION_RENDER_FRAME__(1200, 'jpeg');
+    renderWindow.__MOTION_RENDER_DISPOSE__?.();
+
+    return {
+      width: loaded.width,
+      height: loaded.height,
+      webglAvailable: loaded.webglAvailable,
+      gltfWarnings: loaded.gltfWarnings,
+      frameBytes: frameA.length,
+      deterministicFrame: frameA === frameB,
+    };
+  }, {
+    id: 'headless-gltf-fixture',
+    version: '1.0.0',
+    title: 'Headless GLTF Fixture',
+    source: '/motion-headless-fixture.gltf',
+    license: {
+      name: 'CC0-1.0 synthetic test fixture',
+      attributionRequired: false,
+      spdxId: 'CC0-1.0',
+      sourceUrl: 'https://example.com/motion-headless-fixture',
+      sourceRevision: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0',
+      retrievedAt: '2026-12-15T00:00:00Z',
+      author: 'Motion Studio test fixture',
+    },
+    units: 'm',
+    unitScale: 1,
+    pivot: [0, 0, 0],
+    memoryBudgetBytes: 1024 * 1024,
+    fallbackPrimitive: 'product-box',
+  });
+
+  expect(result.webglAvailable).toBe(true);
+  expect(result.gltfWarnings).toEqual([]);
+  expect(result.width).toBe(1280);
+  expect(result.height).toBe(720);
+  expect(result.frameBytes).toBeGreaterThan(1000);
+  expect(result.deterministicFrame).toBe(true);
+});
+
