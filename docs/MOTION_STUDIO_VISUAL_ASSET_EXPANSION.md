@@ -1548,7 +1548,7 @@ Completed on `main`:
   - Added a deterministic RGBA golden-frame comparison utility with dimension checks, channel/mean-error thresholds, changed-pixel ratios and transparent-pixel RGB handling. Its focused tests are included in the main test command; actual browser/export golden baselines remain to be captured.
   - Added a live 3D diagnostics summary to the Motion Studio inspector showing quality profile, draw calls, triangles, bundle/GLTF cache usage, load errors and average/p95 render-submit timings.
   - Remaining: add WebGL context-loss stress coverage and deterministic golden-frame comparison across preview and headless export.
-- The focused Foundation A tests have been authored but not executed yet. No CI workflow has been triggered; run the consolidated Phase 3 workflow once the implementation and visual review are ready.
+- Focused unit/regression tests for the implemented Three.js foundations have been added to the main test command but have not been executed. No CI workflow has been triggered; run the consolidated Phase 3 workflow only after implementation and rendered visual review are complete.
 **Additional implementation refinements**
 - The GLTF inspector now exposes source URL, license/provenance, attribution, source units, unit scale, XYZ pivot, per-model memory budget and procedural fallback. Source/transform/budget changes advance the manifest patch version; loaded animation clips are discovered and selectable without requiring a predeclared clip list.
 - Added retry for failed model loads and stale-request protection so removed or superseded asynchronous loads cannot retain a cache lease. Renderer-level preload calls are deduplicated, and cached layer bundles are invalidated before their underlying model lease is released.
