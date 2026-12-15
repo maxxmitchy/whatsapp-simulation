@@ -1036,20 +1036,23 @@ export function drawIllustrationPreset(
       if(doctor){ctx.fillStyle='#f8fafc';ctx.fillRect(cx-hr*.7,hy-hr*1.18,hr*1.4,hr*.22);}break;
     }
     case 'animal-bird': {
-      ctx.fillStyle=accent;ctx.beginPath();ctx.ellipse(cx,height*.52,width*.28,height*.19,-.12,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#334155';ctx.lineWidth=2;ctx.stroke();
+      const birdBody=()=>{ctx.beginPath();ctx.ellipse(cx,height*.52,width*.28,height*.19,-.12,0,Math.PI*2);};
+      applyStickerOutline(birdBody,5);birdBody();ctx.fillStyle=accent;ctx.fill();ctx.strokeStyle='#334155';ctx.lineWidth=2;ctx.stroke();
       ctx.fillStyle=secondary;ctx.beginPath();ctx.ellipse(cx-width*.04,height*.49,width*.16,height*.12,-.5,0,Math.PI*2);ctx.fill();
       ctx.fillStyle=accent;ctx.beginPath();ctx.arc(width*.68,height*.34,width*.12,0,Math.PI*2);ctx.fill();
       ctx.fillStyle='#f59e0b';ctx.beginPath();ctx.moveTo(width*.78,height*.34);ctx.lineTo(width*.91,height*.39);ctx.lineTo(width*.78,height*.43);ctx.closePath();ctx.fill();
       ctx.strokeStyle=accent;ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(width*.43,height*.67);ctx.lineTo(width*.41,height*.84);ctx.moveTo(width*.58,height*.67);ctx.lineTo(width*.6,height*.84);ctx.stroke();ctx.fillStyle='#0f172a';ctx.beginPath();ctx.arc(width*.71,height*.31,3,0,Math.PI*2);ctx.fill();break;
     }
     case 'animal-elephant': {
-      ctx.fillStyle=accent;ctx.beginPath();ctx.ellipse(cx,height*.52,width*.31,height*.24,0,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(width*.68,height*.39,width*.18,0,Math.PI*2);ctx.fill();
+      const elephantBody=()=>{ctx.beginPath();ctx.ellipse(cx,height*.52,width*.31,height*.24,0,0,Math.PI*2);ctx.arc(width*.68,height*.39,width*.18,0,Math.PI*2);};
+      applyStickerOutline(elephantBody,5);elephantBody();ctx.fillStyle=accent;ctx.fill();
       ctx.fillStyle=secondary;ctx.beginPath();ctx.ellipse(width*.56,height*.4,width*.15,height*.2,-.2,0,Math.PI*2);ctx.fill();
       ctx.strokeStyle=accent;ctx.lineWidth=Math.max(12,width*.08);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(width*.78,height*.48);ctx.quadraticCurveTo(width*.86,height*.66,width*.76,height*.72);ctx.stroke();
       ctx.fillStyle=accent;ctx.fillRect(width*.34,height*.65,width*.1,height*.2);ctx.fillRect(width*.58,height*.65,width*.1,height*.2);break;
     }
     case 'animal-fish': {
-      ctx.fillStyle=accent;ctx.beginPath();ctx.ellipse(cx,height*.5,width*.31,height*.2,0,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.moveTo(width*.22,height*.5);ctx.lineTo(width*.05,height*.32);ctx.lineTo(width*.05,height*.68);ctx.closePath();ctx.fill();
+      const fishBody=()=>{ctx.beginPath();ctx.ellipse(cx,height*.5,width*.31,height*.2,0,0,Math.PI*2);ctx.moveTo(width*.22,height*.5);ctx.lineTo(width*.05,height*.32);ctx.lineTo(width*.05,height*.68);ctx.closePath();};
+      applyStickerOutline(fishBody,5);fishBody();ctx.fillStyle=accent;ctx.fill();
       ctx.fillStyle=secondary;ctx.beginPath();ctx.moveTo(cx,height*.34);ctx.lineTo(width*.57,height*.18);ctx.lineTo(width*.65,height*.37);ctx.closePath();ctx.fill();ctx.fillStyle='#0f172a';ctx.beginPath();ctx.arc(width*.72,height*.46,4,0,Math.PI*2);ctx.fill();break;
     }
     case 'vehicle-car': {
@@ -1119,16 +1122,19 @@ export function drawIllustrationPreset(
       ctx.fillStyle='#3f2d27';ctx.beginPath();ctx.arc(cx,headY-headR*.12,headR,Math.PI,Math.PI*2);ctx.fill();ctx.fillStyle='#1f2937';ctx.beginPath();ctx.arc(cx-headR*.32,headY,2.5,0,Math.PI*2);ctx.arc(cx+headR*.32,headY,2.5,0,Math.PI*2);ctx.fill();break;
     }
     case 'animal-dog': {
-      ctx.fillStyle=accent;ctx.beginPath();ctx.ellipse(cx,height*.55,width*.28,height*.2,0,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(width*.68,height*.39,width*.16,0,Math.PI*2);ctx.fill();
+      const dogBody=()=>{ctx.beginPath();ctx.ellipse(cx,height*.55,width*.28,height*.2,0,0,Math.PI*2);ctx.arc(width*.68,height*.39,width*.16,0,Math.PI*2);};
+      applyStickerOutline(dogBody,5);dogBody();ctx.fillStyle=accent;ctx.fill();
       ctx.beginPath();ctx.ellipse(width*.57,height*.34,width*.08,height*.18,-.45,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.ellipse(width*.77,height*.34,width*.08,height*.18,.45,0,Math.PI*2);ctx.fill();
       ctx.strokeStyle=accent;ctx.lineWidth=10;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(width*.36,height*.66);ctx.lineTo(width*.34,height*.84);ctx.moveTo(width*.61,height*.66);ctx.lineTo(width*.63,height*.84);ctx.moveTo(width*.28,height*.5);ctx.quadraticCurveTo(width*.12,height*.35,width*.16,height*.26);ctx.stroke();ctx.fillStyle='#0f172a';ctx.beginPath();ctx.arc(width*.73,height*.37,3,0,Math.PI*2);ctx.fill();break;
     }
     case 'animal-lion': {
-      ctx.fillStyle=accent;ctx.beginPath();ctx.arc(cx,height*.46,width*.34,0,Math.PI*2);ctx.fill();ctx.fillStyle=secondary;ctx.beginPath();ctx.arc(cx,height*.47,width*.22,0,Math.PI*2);ctx.fill();ctx.fillStyle=accent;ctx.beginPath();ctx.arc(cx,height*.51,width*.14,0,Math.PI*2);ctx.fill();
+      const lionMane=()=>{ctx.beginPath();ctx.arc(cx,height*.46,width*.34,0,Math.PI*2);};
+      applyStickerOutline(lionMane,5);lionMane();ctx.fillStyle=accent;ctx.fill();ctx.fillStyle=secondary;ctx.beginPath();ctx.arc(cx,height*.47,width*.22,0,Math.PI*2);ctx.fill();ctx.fillStyle=accent;ctx.beginPath();ctx.arc(cx,height*.51,width*.14,0,Math.PI*2);ctx.fill();
       ctx.fillStyle='#0f172a';ctx.beginPath();ctx.arc(cx-width*.07,height*.44,3,0,Math.PI*2);ctx.arc(cx+width*.07,height*.44,3,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#78350f';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(cx,height*.52);ctx.lineTo(cx,height*.59);ctx.stroke();break;
     }
     case 'animal-butterfly': {
-      ctx.fillStyle=accent;ctx.beginPath();ctx.ellipse(width*.32,height*.4,width*.22,height*.29,-.5,0,Math.PI*2);ctx.ellipse(width*.68,height*.4,width*.22,height*.29,.5,0,Math.PI*2);ctx.ellipse(width*.34,height*.7,width*.15,height*.17,.5,0,Math.PI*2);ctx.ellipse(width*.66,height*.7,width*.15,height*.17,-.5,0,Math.PI*2);ctx.fill();
+      const butterflyWings=()=>{ctx.beginPath();ctx.ellipse(width*.32,height*.4,width*.22,height*.29,-.5,0,Math.PI*2);ctx.ellipse(width*.68,height*.4,width*.22,height*.29,.5,0,Math.PI*2);ctx.ellipse(width*.34,height*.7,width*.15,height*.17,.5,0,Math.PI*2);ctx.ellipse(width*.66,height*.7,width*.15,height*.17,-.5,0,Math.PI*2);};
+      applyStickerOutline(butterflyWings,5);butterflyWings();ctx.fillStyle=accent;ctx.fill();
       ctx.strokeStyle='#312e81';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(cx,height*.28);ctx.lineTo(cx,height*.76);ctx.moveTo(cx,height*.3);ctx.quadraticCurveTo(width*.38,height*.12,width*.34,height*.2);ctx.moveTo(cx,height*.3);ctx.quadraticCurveTo(width*.62,height*.12,width*.66,height*.2);ctx.stroke();ctx.fillStyle=secondary;
       for(const [x,y] of [[.28,.4],[.72,.4],[.36,.7],[.64,.7]] as const){ctx.beginPath();ctx.arc(width*x,height*y,width*.045,0,Math.PI*2);ctx.fill();}break;
     }
