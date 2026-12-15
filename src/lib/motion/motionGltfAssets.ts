@@ -95,7 +95,9 @@ function estimateTextureBytes(texture: THREE.Texture): number {
   if (image.data && ArrayBuffer.isView(image.data)) return image.data.byteLength;
   const width = Number(image.width ?? 0);
   const height = Number(image.height ?? 0);
-  return width > 0 && height > 0 ? width * height * 4 : 0;
+  if (width <= 0 || height <= 0) return 0;
+  const bytes = width * height * 4;
+  return texture.generateMipmaps ? Math.ceil(bytes * 4 / 3) : bytes;
 }
 
 export function estimateMotionGltfMemoryBytes(root: Object3D): number {
