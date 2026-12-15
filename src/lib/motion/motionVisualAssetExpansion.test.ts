@@ -128,6 +128,12 @@ test('legacy saved Motion Studio projects preserve their asset IDs, scene timing
     createGeographicExplainerTemplate('legacy-geo-project'),
     createPaperCutoutDocumentaryTemplate('legacy-doc-project'),
   ].map(project => JSON.parse(JSON.stringify(project)) as typeof project);
+  // Style metadata is not required to replay already-compiled scenes; preserve old content
+  // even if its former style ID is no longer in the current style catalog.
+  legacyProjects[0].aiMeta = {
+    ...legacyProjects[0].aiMeta,
+    primaryStyleId: 'legacy-style-id-no-longer-in-catalog',
+  };
 
   const restored = parseMotionProjects(JSON.stringify(legacyProjects));
   assert.equal(restored.length, legacyProjects.length);
