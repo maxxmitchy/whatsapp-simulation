@@ -110,7 +110,9 @@ export function estimateMotionGltfMemoryBytes(root: Object3D): number {
     if (mesh.geometry && !geometries.has(mesh.geometry)) {
       geometries.add(mesh.geometry);
       for (const attribute of Object.values(mesh.geometry.attributes)) {
-        bytes += attribute.array.byteLength;
+        const bufferAttribute = attribute as THREE.BufferAttribute & { data?: THREE.InterleavedBuffer };
+        if (bufferAttribute.array) bytes += bufferAttribute.array.byteLength;
+        else if (bufferAttribute.data?.array) bytes += bufferAttribute.data.array.byteLength;
       }
       if (mesh.geometry.index) bytes += mesh.geometry.index.array.byteLength;
     }
@@ -205,7 +207,13 @@ export async function loadMotionGltfAsset(
   const issues = validateMotionGltfManifestEntry(entry);
   if (issues.length) throw new Error(`Invalid 3D asset manifest: ${issues.join(' ')}`);
   const sourceUrl = resolveMotionGltfSourceUrl(entry.source, options.appOrigin);
-  const loader = options.loader ?? new GLTFLoader();
+  const manager = new THREE.LoadingManager();
+  const dependencyBase = new URL('.', sourceUrl).href;
+  manager.setURLModifier(url => {
+    if (url.startsWith('data:')) return url;
+    return resolveMotionGltfSourceUrl(url, dependencyBase);
+  });
+  const loader = options.loader ?? new GLTFLoader(manager);
   const gltf = await loader.loadAsync(sourceUrl);
   const scene = gltf.scene;
   normalizeMotionGltfScene(scene, entry);
