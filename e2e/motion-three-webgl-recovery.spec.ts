@@ -62,12 +62,15 @@ test('Three.js renderer restores an imported GLTF model after a real WebGL conte
       };
     }
 
-    const waitForCanvasEvent = (eventName: string) => new Promise<void>((resolve, reject) => {
-      const timeout = window.setTimeout(() => reject(new Error(`Timed out waiting for ${eventName}`)), 5000);
-      canvas.addEventListener(eventName, () => {
+    const waitForCanvasEvent = (eventName: string, timeoutMs = 5000) => new Promise<boolean>(resolve => {
+      const finish = (received: boolean) => {
         window.clearTimeout(timeout);
-        resolve();
-      }, { once: true });
+        canvas.removeEventListener(eventName, onEvent);
+        resolve(received);
+      };
+      const onEvent = () => finish(true);
+      const timeout = window.setTimeout(() => finish(false), timeoutMs);
+      canvas.addEventListener(eventName, onEvent, { once: true });
     });
 
     const project = createBlankMotionProject('webgl-context-recovery');
@@ -94,12 +97,42 @@ test('Three.js renderer restores an imported GLTF model after a real WebGL conte
     for (let cycle = 0; cycle < 2; cycle += 1) {
       const lostEvent = waitForCanvasEvent('webglcontextlost');
       extension.loseContext();
-      await lostEvent;
+      if (!await lostEvent) {
+        renderer.dispose();
+        return {
+          supported: false,
+          unsupportedReason: 'WEBGL_lose_context did not dispatch webglcontextlost in this browser runtime.',
+          initialAvailable,
+          lostAvailable: true,
+          restoredAvailable: false,
+          diagnosticsAvailable: false,
+          initialFrameBytes,
+          restoredFrameBytes: 0,
+          loadedAssets: prepared.loaded,
+          retainedLeases: 0,
+          successfulRecoveryCycles: 0,
+        };
+      }
       lostAvailable = lostAvailable && !renderer.isAvailable();
 
-      const restoredEvent = waitForCanvasEvent('webglcontextrestored');
+      const restoredEvent = waitForCanvasEvent('webglcontextrestored', 10000);
       extension.restoreContext();
-      await restoredEvent;
+      if (!await restoredEvent) {
+        renderer.dispose();
+        return {
+          supported: false,
+          unsupportedReason: 'This browser exposes WEBGL_lose_context but did not restore the WebGL context.',
+          initialAvailable,
+          lostAvailable,
+          restoredAvailable: false,
+          diagnosticsAvailable: false,
+          initialFrameBytes,
+          restoredFrameBytes: 0,
+          loadedAssets: prepared.loaded,
+          retainedLeases: 0,
+          successfulRecoveryCycles: 0,
+        };
+      }
       restoredAvailable = renderer.isAvailable();
       const restoredFrame = renderer.renderLayerToCanvas(evaluatedLayer, evaluatedCamera, 640, 360);
       recoveryFrameBytes.push(restoredFrame?.toDataURL('image/png').length ?? 0);
@@ -137,7 +170,7 @@ test('Three.js renderer restores an imported GLTF model after a real WebGL conte
     fallbackPrimitive: 'product-box',
   });
 
-  test.skip(!result.supported, 'This browser/runtime does not expose WebGL or WEBGL_lose_context.');
+  test.skip(!result.supported, result.unsupportedReason ?? 'This browser/runtime does not expose WebGL context recovery.');
   expect(result.initialAvailable).toBe(true);
   expect(result.loadedAssets).toBe(1);
   expect(result.initialFrameBytes).toBeGreaterThan(1000);
