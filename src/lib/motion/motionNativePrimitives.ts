@@ -52,7 +52,8 @@ export function drawParametricCharacter(
   const sec = localTimeMs / 1000;
   const cx = width * 0.5;
   const breathe = Math.sin(sec * 2.6) * (height * 0.012);
-  const isMoving = cfg.pose === 'walk' || cfg.pose === 'run';\n  const walkSwing = isMoving ? Math.sin(sec * (cfg.pose === 'run' ? 10 : 6.5)) : 0;
+  const isMoving = cfg.pose === 'walk' || cfg.pose === 'run';
+  const walkSwing = isMoving ? Math.sin(sec * (cfg.pose === 'run' ? 10 : 6.5)) : 0;
   const blinkPhase = sec % 3.8;
   const isBlinking = blinkPhase > 3.62 && blinkPhase < 3.74;
   const fallbackIdentitySeed = Array.from(cfg.characterId ?? '').reduce((hash, character) => ((hash * 31) + character.charCodeAt(0)) >>> 0, 0);
@@ -212,7 +213,8 @@ export function drawParametricCharacter(
   const headY = height * 0.24 + breathe;
   const torsoTop = headY + headR * 0.88;
   const torsoH = height * 0.34;
-  const bodyWidth = resolvedBodyType === 'slim' ? 0.82 : resolvedBodyType === 'broad' ? 1.2 : 1;\n  const torsoW = width * 0.36 * bodyWidth;
+  const bodyWidth = resolvedBodyType === 'slim' ? 0.82 : resolvedBodyType === 'broad' ? 1.2 : 1;
+  const torsoW = width * 0.36 * bodyWidth;
   const legTop = torsoTop + torsoH - 4;
   const legH = height * 0.28;
 
