@@ -12,6 +12,16 @@ export interface MotionGltfManifestEntry {
     url?: string;
     attributionRequired: boolean;
     attributionText?: string;
+    /** SPDX identifier for the exact model payload, not merely its source repository. */
+    spdxId?: string;
+    /** Original model page or immutable upstream source record. */
+    sourceUrl?: string;
+    /** Immutable upstream commit/tag used for this exact binary. */
+    sourceRevision?: string;
+    /** ISO-8601 retrieval timestamp for the approved binary. */
+    retrievedAt?: string;
+    /** Creator or rights holder required by the model's own license record. */
+    author?: string;
   };
   units: MotionGltfUnit;
   unitScale: number;
@@ -30,6 +40,15 @@ export interface MotionGltfManifestEntry {
 const SEMVER_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const MIN_MODEL_BUDGET_BYTES = 1024 * 1024;
 const MAX_MODEL_BUDGET_BYTES = 256 * 1024 * 1024;
+
+function isValidHttpsUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
 
 export function getMotionGltfResourceFingerprint(entry: MotionGltfManifestEntry): string {
   return JSON.stringify({
@@ -57,6 +76,24 @@ export function validateMotionGltfManifestEntry(entry: MotionGltfManifestEntry):
   }
   if (entry.license.attributionText && entry.license.attributionText.length > 500) {
     issues.push('License attribution text cannot exceed 500 characters.');
+  }
+  if (entry.license.spdxId && !/^[A-Za-z0-9.+-]{2,80}$/.test(entry.license.spdxId)) {
+    issues.push('License SPDX identifier is malformed.');
+  }
+  if (entry.license.url && (!isValidHttpsUrl(entry.license.url))) {
+    issues.push('License URL must be a valid HTTPS URL.');
+  }
+  if (entry.license.sourceUrl && !isValidHttpsUrl(entry.license.sourceUrl)) {
+    issues.push('Model provenance source URL must be a valid HTTPS URL.');
+  }
+  if (entry.license.sourceRevision && !/^[A-Fa-f0-9]{7,64}$/.test(entry.license.sourceRevision)) {
+    issues.push('Model provenance revision must be an immutable hexadecimal commit identifier.');
+  }
+  if (entry.license.retrievedAt && !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$/.test(entry.license.retrievedAt)) {
+    issues.push('Model provenance retrieval time must be an ISO-8601 UTC timestamp.');
+  }
+  if (entry.license.author && (!entry.license.author.trim() || entry.license.author.length > 160)) {
+    issues.push('Model author/rights holder must contain 1–160 characters.');
   }
   if (!['m', 'cm', 'mm'].includes(entry.units)) issues.push('Model units must be m, cm or mm.');
   if (!Number.isFinite(entry.unitScale) || entry.unitScale <= 0 || entry.unitScale > 1000) {
