@@ -1156,8 +1156,13 @@ export function drawIllustrationPreset(
     case 'animal-dog': {
       const dogBody=()=>{ctx.beginPath();ctx.ellipse(cx,height*.55,width*.28,height*.2,0,0,Math.PI*2);ctx.arc(width*.68,height*.39,width*.16,0,Math.PI*2);};
       applyStickerOutline(dogBody,5);dogBody();ctx.fillStyle=accent;ctx.fill();
-      ctx.beginPath();ctx.ellipse(width*.57,height*.34,width*.08,height*.18,-.45,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.ellipse(width*.77,height*.34,width*.08,height*.18,.45,0,Math.PI*2);ctx.fill();
-      ctx.strokeStyle=accent;ctx.lineWidth=10;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(width*.36,height*.66);ctx.lineTo(width*.34,height*.84);ctx.moveTo(width*.61,height*.66);ctx.lineTo(width*.63,height*.84);ctx.moveTo(width*.28,height*.5);ctx.quadraticCurveTo(width*.12,height*.35,width*.16,height*.26);ctx.stroke();ctx.fillStyle='#0f172a';ctx.beginPath();ctx.arc(width*.73,height*.37,3,0,Math.PI*2);ctx.fill();break;
+      const leftEar=()=>{ctx.beginPath();ctx.ellipse(width*.57,height*.34,width*.08,height*.18,-.45,0,Math.PI*2);};
+      const rightEar=()=>{ctx.beginPath();ctx.ellipse(width*.77,height*.34,width*.08,height*.18,.45,0,Math.PI*2);};
+      applyStickerOutline(leftEar,3);leftEar();ctx.fillStyle=accent;ctx.fill();
+      applyStickerOutline(rightEar,3);rightEar();ctx.fillStyle=accent;ctx.fill();
+      const dogLimbs=()=>{ctx.beginPath();ctx.moveTo(width*.36,height*.66);ctx.lineTo(width*.34,height*.84);ctx.moveTo(width*.61,height*.66);ctx.lineTo(width*.63,height*.84);ctx.moveTo(width*.28,height*.5);ctx.quadraticCurveTo(width*.12,height*.35,width*.16,height*.26);};
+      ctx.lineCap='round';ctx.lineWidth=10;applyStickerOutline(dogLimbs,8);dogLimbs();ctx.strokeStyle=accent;ctx.lineWidth=10;ctx.stroke();
+      ctx.fillStyle='#0f172a';ctx.beginPath();ctx.arc(width*.73,height*.37,3,0,Math.PI*2);ctx.fill();break;
     }
     case 'animal-lion': {
       const lionMane=()=>{ctx.beginPath();ctx.arc(cx,height*.46,width*.34,0,Math.PI*2);};
@@ -1167,7 +1172,8 @@ export function drawIllustrationPreset(
     case 'animal-butterfly': {
       const butterflyWings=()=>{ctx.beginPath();ctx.ellipse(width*.32,height*.4,width*.22,height*.29,-.5,0,Math.PI*2);ctx.ellipse(width*.68,height*.4,width*.22,height*.29,.5,0,Math.PI*2);ctx.ellipse(width*.34,height*.7,width*.15,height*.17,.5,0,Math.PI*2);ctx.ellipse(width*.66,height*.7,width*.15,height*.17,-.5,0,Math.PI*2);};
       applyStickerOutline(butterflyWings,5);butterflyWings();ctx.fillStyle=accent;ctx.fill();
-      ctx.strokeStyle='#312e81';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(cx,height*.28);ctx.lineTo(cx,height*.76);ctx.moveTo(cx,height*.3);ctx.quadraticCurveTo(width*.38,height*.12,width*.34,height*.2);ctx.moveTo(cx,height*.3);ctx.quadraticCurveTo(width*.62,height*.12,width*.66,height*.2);ctx.stroke();ctx.fillStyle=secondary;
+      const butterflyBody=()=>{ctx.beginPath();ctx.moveTo(cx,height*.28);ctx.lineTo(cx,height*.76);ctx.moveTo(cx,height*.3);ctx.quadraticCurveTo(width*.38,height*.12,width*.34,height*.2);ctx.moveTo(cx,height*.3);ctx.quadraticCurveTo(width*.62,height*.12,width*.66,height*.2);};
+      ctx.lineCap='round';ctx.lineWidth=5;applyStickerOutline(butterflyBody,5);butterflyBody();ctx.strokeStyle='#312e81';ctx.lineWidth=5;ctx.stroke();ctx.fillStyle=secondary;
       for(const [x,y] of [[.28,.4],[.72,.4],[.36,.7],[.64,.7]] as const){ctx.beginPath();ctx.arc(width*x,height*y,width*.045,0,Math.PI*2);ctx.fill();}break;
     }
     case 'science-dna': {
