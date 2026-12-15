@@ -1057,34 +1057,26 @@ Do not mark a phase complete until its acceptance gate has evidence.
 
 ### Current checkpoint (verified 2026-12-15)
 
-- **Current main SHA:** `8f12ba5555b642f5218c1b6d3ac535ed17bf692d` (documentation-only checkpoint commit); latest code SHA: `2c76e9341d4690f5a913dce4d433d2b5d8f8dc63`.
-- **Phase 1 status:** In progress; not accepted yet.
-- **Verified prior CI run:** Run `49407687734` on commit `0034dbf7cef63f1c943fd86792d0d23fbf2b0518` completed successfully. Its TypeScript validation, production build, bundle budget, browser credential scan, complete `npm test` suite (including server-render fidelity), production app container build/health, Chromium renderer container build/health, and backend Firestore emulator tests all passed. The browser E2E step also completed successfully in this run; it is configured as non-blocking with `continue-on-error`, so future browser failures will not block required validation.
-- **Latest code commits after that successful CI run:**
-  - `3546d67c70a07fd4544dc37d6ccdfc6219c27d01` — added explicit semantic version and lifecycle status to every registry descriptor.
-  - `c36ebe9be34de4d18eb4db1874cc877b4a4d28ba` — added diagnostics for malformed asset versions and unsupported lifecycle status values.
-  - `7efd15e2513ca26f4db4d24af53f9d777b56b74c` — added lifecycle/version tests.
-  - `5ad568f514ac9700623cdb2a3afb86431abbedb0` and `a34b24a6c9928b02889a1aae9423c7f3a90160ba` — corrected the semver validation regular expression in implementation and test.
-  - `6b4f2ae5c04172369e5a3d4d15fcee3e3c9a6fd4` — exported the AI illustration and 3D primitive schema allowlists for direct parity verification.
-  - `2c76e9341d4690f5a913dce4d433d2b5d8f8dc63` — added tests asserting that registry AI-selectability exactly matches the Zod schema allowlists.
-- **Current verification gap:** No workflow run or status check was returned for the latest code SHA `2c76e934...` at checkpoint time. Therefore the newly added lifecycle and schema-parity changes have not yet been verified by CI. Do not claim they pass until a run for this SHA (or a later code-equivalent SHA) completes.
-- **Renderer mapping audit (source inspection):** All 14 typed 3D primitive IDs appear in the Three.js renderer. Ten have dedicated geometry branches; `terrain-map`, `globe`, `prism`, and `orbital-node` use generic geometry behavior. The AI schema exposes seven 3D primitives, and the new test now checks that this allowlist and registry flags remain exactly aligned. The 2D schema allowlist is also checked against the 2D registry.
-- **Earlier FFmpeg discrepancy:** Run `49406024710` had two server-render pixel-format assertion failures (`yuvj420p` versus `yuv420p`). They did not reproduce in the complete successful `49407687734` run, whose full server-render test step passed. Retain the history, but treat it as not currently reproduced rather than an open active failure.
-- **Still required for Phase 1:** Saved-project compatibility tests proving existing IDs still resolve without reinterpretation; explicit validation of renderer strategy declarations against actual renderer branches; full CI for the latest commits; and any required lint/type/backend fixes found by that run.
+- **Current main code SHA:** `e725a93f4d7237301c9fccee17f2fcc9d6fd5406`.
+- **Phase 1 status:** <b>Complete</b>. Acceptance evidence is present for the canonical registry, duplicate/metadata/version/lifecycle diagnostics, explicit resolver behavior, AI schema parity, stable renderer mapping declarations, and representative saved-project compatibility.
+- **Latest verification:** GitHub Actions run `49427564348` on `e725a93f4d7237301c9fccee17f2fcc9d6fd5406`. The required checks completed successfully: TypeScript validation, production build, bundle budget, browser credential scan, project schema and server-render tests, production app container build/health, Chromium renderer container build/health, and backend Firestore emulator tests. The browser E2E step was still running when this checkpoint was written; it is configured as non-blocking and is tracked separately.
+- **SemVer correction:** The preceding run exposed two failing SemVer diagnostic tests. Commit `e725a93f4d7237301c9fccee17f2fcc9d6fd5406` corrected the prerelease validation expression. The corrected source passed the subsequent complete project schema/server-render test step.
+- **Registry and compatibility evidence:** `assetRegistry.ts` contains the current 22 procedural illustration assets and 14 declared 3D primitives, with explicit semantic metadata, version, lifecycle status, renderer strategy, genre suitability, and AI-selectability. Tests assert inventory parity, AI schema allowlist parity, renderer branch parity, stable IDs, and saved-project round-trip compatibility without fallback or loss of visual content/timing.
+- **Renderer fallback boundary:** `server/motionFidelity.test.ts` verifies that a project containing 3D/video features is rejected with `UNSUPPORTED_SERVER_RENDER_FEATURES` (422) when Chromium is disabled. A separate test verifies the pure-2D SVG fallback. These tests passed in run `49427564348`.
+- **Historical FFmpeg discrepancy:** Run `49406024710` had two pixel-format assertion failures (`yuvj420p` versus `yuv420p`). They did not reproduce in successful run `49407687734`; retain as historical, not an active failure.
 - **Deployment:** not verified; no deployment was attempted.
 - **Creative-content integrity:** no story catalog, narration, script, scene timing, or Gemini-authored content was intentionally modified.
-- **E2E policy:** E2E remains non-blocking in CI. Report its result separately; it must never mask TypeScript, backend, unit, build, or lint failures.
+- **E2E policy:** E2E remains non-blocking. The latest run's E2E step had not finished at checkpoint time; it does not block Phase 1 acceptance or Phase 2 implementation. Report its result separately if/when available.
 
 ### Immediate next actions
 
-1. Finish Phase 1 metadata semantics: add an explicit asset version and lifecycle status contract, then test it.
-2. Cross-check all 22 illustration IDs and 14 3D primitive IDs against their actual renderer branches and the AI schema allowlist; do not infer support from types alone.
-3. Add backward-compatibility tests showing that existing saved projects with current asset IDs still validate and resolve unchanged.
-4. Run the new focused registry tests, full non-E2E test suite, typecheck, lint, and production build. Treat any backend/unit failure as a blocker.
-5. Investigate and fix the FFmpeg pixel-format mismatch in the two failed server-render tests without weakening meaningful export validation.
-6. Check CI for the exact latest main SHA. Defer only browser E2E; do not wait on a hanging browser job before fixing non-browser failures.
-7. Complete Phase 1 only when its acceptance gate has evidence, then begin Phase 2 renderer parity.
-
+1. Begin Phase 2 by creating an evidence-based renderer capability matrix for Canvas 2D, browser Three.js, Chromium/server rendering, and export.
+2. Map every canonical asset ID to its actual renderer implementation and identify mismatches between registry strategy, browser preview, and server/export support.
+3. Verify the full set of asset kinds, visual effects, backgrounds, transitions, media, and 3D configurations against renderer behavior; distinguish native rendering from deliberate SVG approximations.
+4. Add targeted parity tests for any uncovered asset or feature families, including unsupported combinations and explicit fallback/error diagnostics.
+5. Audit Three.js resource lifecycle and bundle/cache behavior for geometry, materials, textures, and animation resources; fix concrete leaks or stale-cache risks.
+6. Preserve existing project IDs and visual content; use compatibility aliases or migrations for any schema/catalog mismatches rather than silent substitutions.
+7. Keep required TypeScript, unit/backend, build, and lint checks as blockers. E2E remains separately tracked and non-blocking.
 ### Open questions to resolve through repository evidence (not assumptions)
 
 - Which declared 3D primitives have dedicated geometry versus generic fallback?
