@@ -13,6 +13,7 @@ import {
 import {
   computeSafeExportDimensionsClient,
   MotionAiStoryboardSchema,
+  MotionAiVisualBeatSchema,
   type MotionAiBrief,
   type MotionAiScenePlan,
   type MotionAiStoryboard,
@@ -41,6 +42,27 @@ import {
 } from '../../../server/motionAiDirector';
 import { buildMotionFfmpegAudioArgs } from '../../../server/motionAudioGraph';
 import { resolveChromiumExecutablePath } from '../../../server/motionChromiumRenderer';
+
+test('AI visual beats accept bounded, timeline-offset 3D animation behaviors', () => {
+  const beat = MotionAiVisualBeatSchema.parse({
+    id: 'hero-model-motion',
+    startOffsetMs: 2400,
+    durationMs: 4200,
+    purpose: 'reveal',
+    visualEvent: 'A product model rotates into the hero frame.',
+    threeAnimationBehaviors: [
+      { type: 'rotate', axis: 'y', speed: 0.8, startOffsetMs: 200 },
+      { type: 'entrance', durationMs: 700, fromScale: 0.7 },
+      { type: 'explode', distance: 0.25, speed: 1.1 },
+    ],
+  });
+  assert.equal(beat.threeAnimationBehaviors?.length, 3);
+  assert.equal(beat.threeAnimationBehaviors?.[0].startOffsetMs, 200);
+  assert.equal(MotionAiVisualBeatSchema.safeParse({
+    ...beat,
+    threeAnimationBehaviors: [{ type: 'pulse', amplitude: 1.2, speed: 1 }],
+  }).success, false);
+});
 
 test('provided storyboard beat durations are normalized to the next beat boundary', () => {
   const plan = {
