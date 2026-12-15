@@ -99,6 +99,52 @@ test('quantitative visual QA flags unlabeled gauges and counters', () => {
   assert.equal(report.issues.some(issue => issue.code === 'UNSUPPORTED_QUANTITATIVE_GRAPHIC'), true);
 });
 
+test('visual QA detects repeated focal composition across consecutive scenes', () => {
+  const project = createBlankMotionProject('visual-grammar-fixture');
+  const sourceScene = project.scenes[0];
+  const base = sourceScene.layers[0];
+  const focal = (id: string, kind: 'illustration' | 'map-2d', x: number, y: number) => ({
+    ...base,
+    id,
+    name: id,
+    kind,
+    x,
+    y,
+    width: 220,
+    height: 160,
+    anchorX: 0.5,
+    anchorY: 0.5,
+    opacity: 1,
+    visible: true,
+    startMs: 0,
+    endMs: sourceScene.durationMs,
+    tracks: [],
+    ...(kind === 'illustration' ? { illustrationConfig: { preset: 'briefcase' as const } } : {
+      mapConfig: {
+        region: 'west-africa' as const,
+        style: 'editorial-flat' as const,
+        highlightCountries: [],
+        pins: [],
+        routes: [],
+      },
+    }),
+  });
+  sourceScene.layers = [
+    focal('hero-object', 'illustration', 320, 300),
+    focal('regional-map', 'map-2d', 900, 300),
+  ];
+  const repeated = {
+    ...sourceScene,
+    id: 'scene-repeated',
+    name: 'Repeated visual beat',
+    layers: sourceScene.layers.map(layer => ({ ...layer, id: `repeat-${layer.id}` })),
+  };
+  project.scenes = [sourceScene, repeated];
+
+  const report = analyzeMotionProjectVisualQa(project);
+  assert.equal(report.issues.some(issue => issue.code === 'REPETITIVE_VISUAL_GRAMMAR'), true);
+});
+
 test('collision QA uses anchor-adjusted bounds instead of treating layer positions as centres', () => {
   // The left layer ends at x=300 and the right layer begins at x=300.
   // Their anchors differ, but their rendered rectangles only touch.
