@@ -1352,3 +1352,5 @@ The project owner has changed the development cadence: **CI is not an implementa
 - `fd5c6d7a`, `69d371db` — registry diagnostics now also validate the render domain and strategy values and reject domain/strategy contradictions, preventing a descriptor from claiming a renderer family that does not match its asset domain.
 
 - `00147768`, `5d432819` — empty-but-explicit map style values are now rejected and diagnosed just like unknown non-empty styles; only an omitted legacy style retains the terrain default.
+
+- `71cb49a1`, `3c451524` — empty explicit primary/secondary style IDs now fail just like unknown IDs; only an omitted style ID uses the documented default.
