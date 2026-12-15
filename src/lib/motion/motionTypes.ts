@@ -228,6 +228,9 @@ export interface MotionSecondaryMotion {
 export interface MotionCharacterConfig {
   characterId?: string;
   name?: string;
+  /** Shared key and role coordinate a deterministic two-character exchange. */
+  interactionGroupId?: string;
+  interactionRole?: 'giver' | 'receiver';
   style: MotionCharacterStyle;
   pose: MotionCharacterPose;
   expression: MotionCharacterExpression;
