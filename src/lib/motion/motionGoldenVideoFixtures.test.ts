@@ -44,9 +44,11 @@ test('portrait and landscape golden-video fixtures sample identical CFR timestam
       const second = evaluateMotionProjectAtTime(project, frameTimeMs);
       assert.deepEqual(first, second, `${fixture.id} diverged at ${frameTimeMs}ms`);
       assert.equal(first.activeScene.localTimeMs, frameTimeMs);
+      const choreographyTime = first.activeScene.layers[0]?.localTimeMs ?? frameTimeMs;
       assert.deepEqual(
-        evaluateCharacterChoreography(fixture.action, first.activeScene.layers[0]?.localTimeMs ?? frameTimeMs),
-        evaluateCharacterChoreography(fixture.action, first.activeScene.layers[0]?.localTimeMs ?? frameTimeMs),
+        evaluateCharacterChoreography(fixture.action, choreographyTime),
+        evaluateCharacterChoreography(fixture.action, choreographyTime),
+        `${fixture.id} choreography must be deterministic at ${choreographyTime}ms`,
       );
     }
   }
@@ -58,4 +60,20 @@ test('golden-video fixtures cover the exact same interaction beats in both aspec
   assert.deepEqual(landscape.sampleTimeMs, portrait.sampleTimeMs);
   assert.equal(landscape.fps, portrait.fps);
   assert.equal(landscape.durationMs, portrait.durationMs);
+
+  for (const fixture of [landscape, portrait]) {
+    const frames = fixture.sampleTimeMs.map(time => evaluateCharacterChoreography(fixture.action, time));
+    assert.ok(
+      frames.some((frame, index) => index > 0 && JSON.stringify(frame) !== JSON.stringify(frames[0])),
+      `${fixture.id} must contain visible choreography changes across its golden samples`,
+    );
+    assert.ok(frames.every(frame =>
+      Number.isFinite(frame.leftArmAngle) &&
+      Number.isFinite(frame.rightArmAngle) &&
+      Number.isFinite(frame.propX) &&
+      Number.isFinite(frame.propY) &&
+      Number.isFinite(frame.propRotation) &&
+      Number.isFinite(frame.emphasis),
+    ));
+  }
 });
