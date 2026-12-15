@@ -1496,12 +1496,6 @@ Completed on `main`:
 - [x] Foundation C — reusable lighting and material presets.
   - Replaced scattered MeshStandardMaterial construction with a shared material factory that clamps roughness, metalness, environment intensity and emissive intensity to safe physical ranges.
   - Centralized seven reusable lighting rigs: studio, editorial-warm, night-radar, dramatic-noir, cool-tech, architectural-daylight and scientific-clinical.
-  - Lighting rigs now share the same key/fill/rim structure with preset-specific colours, intensities and positions; existing terrain, globe and object lighting assignments remain stable.
-  - Expanded the persisted lighting-preset TypeScript union to include the architectural and clinical presets.
-  - Added focused tests for lighting registry coverage and physical material parameter normalization. Tests are authored but not executed.
-- [x] Foundation C — reusable lighting and material presets.
-  - Replaced scattered MeshStandardMaterial construction with a shared material factory that clamps roughness, metalness, environment intensity and emissive intensity to safe physical ranges.
-  - Centralized seven reusable lighting rigs: studio, editorial-warm, night-radar, dramatic-noir, cool-tech, architectural-daylight and scientific-clinical.
   - Lighting rigs share a key/fill/rim structure with preset-specific colours, intensities and positions; existing terrain, globe and object lighting assignments remain stable.
   - Expanded the persisted lighting-preset TypeScript contract to include architectural and clinical presets.
   - Added focused tests for lighting registry coverage and physical material parameter normalization. Tests are authored but not executed.
@@ -1513,7 +1507,7 @@ Completed on `main`:
   - Added lazy composer creation, render-size synchronization and disposal on renderer teardown, context loss and quality-profile changes.
   - Added regression coverage for opt-in behaviour, layer eligibility and settings clamping. Tests are authored but not executed.
   - Current scope is bloom only. Additional effects (ambient occlusion, depth of field, vignette and motion blur) remain deliberately deferred until their alpha, text-sharpness and export costs can be validated.
-- [ ] Foundation E — curated GLB/GLTF asset pipeline (foundation implemented; renderer integration remains).
+- [ ] Foundation E — curated GLB/GLTF asset pipeline (manifest, cache and renderer integration implemented; import UX and curated library remain).
   - Added a typed model manifest contract covering stable ID/version, source URL, license and attribution, source units, scale, pivot, expected bounds, memory budget, animation names and explicit procedural fallback.
   - Added source URL policy: HTTPS or same-origin HTTP only; embedded credentials and insecure cross-origin HTTP are rejected.
   - Added unit normalization (m/cm/mm), pivot application, expected-bounds validation, animation-clip validation and post-load memory-budget enforcement.
@@ -1525,7 +1519,7 @@ Completed on `main`:
   - Live preview, WebM export and headless Chromium rendering all preload model assets before frame rendering. Export falls back to the manifest-declared procedural primitive and reports a warning if a model cannot load.
   - The 3D inspector displays model provenance and exposes animation-clip selection. The procedural fallback remains active until the model is ready or if loading fails.
   - Remaining: add a proper in-app model import/manifest editor and curated licensed starter models, then validate model preview/export parity and failure handling.
-- [ ] Foundation F — reusable deterministic animation behaviours (core evaluator implemented; behaviour coverage and authoring integration remain).
+- [ ] Foundation F — reusable deterministic animation behaviours (core evaluator and inspector authoring implemented; AI authoring and playback validation remain).
   - Added a pure timeline-time evaluator for orbit, float, rotate, pulse and path-follow behaviours.
   - Added deterministic seeded phase variation; no wall-clock reads or random calls are used by the evaluator.
   - Integrated the evaluator into procedural 3D object transforms while preserving the existing deterministic base spin.
@@ -1545,7 +1539,7 @@ Completed on `main`:
   - Remaining: account for shared PMREM/composer targets and verify all context-restoration paths under stress.
 - [ ] Foundation H — diagnostics, profiling and visual regression QA (renderer telemetry implemented; automated golden-frame comparison remains).
   - Added a renderer diagnostics snapshot for availability, selected quality profile, pixel ratio, actual drawing-buffer dimensions, cached bundle count, estimated bundle GPU bytes/budget, draw calls, triangles, points, geometry count and texture count.
-- Diagnostics now also report GLTF cache entry count, estimated asset bytes, cache capacity, active leases and model-load errors.
+  - Diagnostics also report GLTF cache entry count, estimated asset bytes, cache capacity, active leases and model-load errors.
   - Added rolling frame timing summaries (sample count, average and p95); fixed-quality export renderers now collect timings without changing their selected quality.
   - Added unit coverage for finite-sample filtering, average and p95 calculations. Tests are authored but not executed.
   - Remaining: expose diagnostics in a developer-facing panel/log, add WebGL context-loss stress coverage, and build deterministic golden-frame comparison across preview and headless export.
