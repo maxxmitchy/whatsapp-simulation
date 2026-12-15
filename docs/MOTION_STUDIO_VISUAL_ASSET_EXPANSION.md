@@ -1334,3 +1334,5 @@ The project owner has changed the development cadence: **CI is not an implementa
 - `07094593` — removed the silent fallback in `getMotionStyleById`. An omitted style ID still uses the explicit established default, `technical-3d-cutaway`; a supplied unknown primary or secondary style ID now fails with `MOTION_STYLE_UNRESOLVED`.
 - Added a dedicated compatibility-alias map as the single approved location for future confirmed legacy style IDs. It is intentionally empty until an actual persisted alias is evidenced; no speculative aliases are introduced.
 - `df2a65a2` — added regression tests for the explicit default, a known style ID, and unknown primary/secondary style IDs.
+
+- `7121e45e` — extended the legacy project round-trip fixture with a retired/unknown style ID in metadata, verifying that already-compiled scene assets and timing remain loadable without resolving or rewriting the obsolete style metadata.
