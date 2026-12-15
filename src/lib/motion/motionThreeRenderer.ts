@@ -865,9 +865,6 @@ export class MotionThreeRenderer {
   retryGltfAsset(assetId: string, version: string): void {
     const key = `${assetId}@${version}`;
     this.gltfLoadErrors.delete(key);
-    for (const layer of this.bundles.values()) {
-      void layer;
-    }
   }
 
   getGltfLoadErrors(): string[] {
