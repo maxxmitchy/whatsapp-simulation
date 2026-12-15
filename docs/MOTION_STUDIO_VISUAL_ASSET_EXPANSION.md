@@ -1350,3 +1350,5 @@ The project owner has changed the development cadence: **CI is not an implementa
 - `55fcecd7` — strengthened the legacy replay test to assert that retired style metadata is preserved byte-for-byte through parsing, rather than silently rewritten or discarded.
 
 - `fd5c6d7a`, `69d371db` — registry diagnostics now also validate the render domain and strategy values and reject domain/strategy contradictions, preventing a descriptor from claiming a renderer family that does not match its asset domain.
+
+- `00147768`, `5d432819` — empty-but-explicit map style values are now rejected and diagnosed just like unknown non-empty styles; only an omitted legacy style retains the terrain default.
