@@ -46,8 +46,8 @@ test('portrait and landscape golden fixtures cover identical CFR interaction bea
     const project = createMotionGoldenVideoProject(fixture);
     const giverLayer = project.scenes[0].layers.find(layer => layer.characterConfig?.interactionRole === 'giver')!;
     const receiverLayer = project.scenes[0].layers.find(layer => layer.characterConfig?.interactionRole === 'receiver')!;
-    const giverProp = evaluatePairedCharacterChoreography('giver', 1800);
-    const receiverProp = evaluatePairedCharacterChoreography('receiver', 1800);
+    const giverProp = evaluatePairedCharacterChoreography('giver', 1800, { width: giverLayer.width, height: giverLayer.height });
+    const receiverProp = evaluatePairedCharacterChoreography('receiver', 1800, { width: receiverLayer.width, height: receiverLayer.height });
     const torsoWidth = (layerWidth: number) => layerWidth * 0.36;
     const giverPropWorldX = giverLayer.x + torsoWidth(giverLayer.width) * giverProp.propX;
     const receiverPropWorldX = receiverLayer.x - torsoWidth(receiverLayer.width) * receiverProp.propX;
