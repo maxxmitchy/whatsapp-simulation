@@ -105,8 +105,11 @@ test('compound animal silhouettes outline secondary parts, not only their centra
     for (const [width, height] of [[180, 320], [320, 180]] as const) {
       let shadowBlur = 0;
       let outlinedStrokes = 0;
+      const shadowStack: number[] = [];
       const ctx = new Proxy({}, {
         get(_target, property) {
+          if (property === 'save') return () => { shadowStack.push(shadowBlur); };
+          if (property === 'restore') return () => { shadowBlur = shadowStack.pop() ?? 0; };
           if (property === 'stroke') {
             return () => {
               if (shadowBlur > 0) outlinedStrokes += 1;
