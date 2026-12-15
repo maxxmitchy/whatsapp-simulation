@@ -558,7 +558,13 @@ export function estimateMotionThreeSceneGpuBytes(scene: THREE.Scene): number {
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
   const textures = new Set<THREE.Texture>();
+  const buffers = new Set<ArrayBufferLike>();
   let bytes = 0;
+  const addBufferBytes = (array: ArrayBufferView | undefined) => {
+    if (!array || buffers.has(array.buffer)) return;
+    buffers.add(array.buffer);
+    bytes += array.buffer.byteLength;
+  };
   scene.traverse(object => {
     const mesh = object as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -566,10 +572,9 @@ export function estimateMotionThreeSceneGpuBytes(scene: THREE.Scene): number {
       geometries.add(mesh.geometry);
       for (const attribute of Object.values(mesh.geometry.attributes)) {
         const item = attribute as THREE.BufferAttribute & { data?: THREE.InterleavedBuffer };
-        if (item.array) bytes += item.array.byteLength;
-        else if (item.data?.array) bytes += item.data.array.byteLength;
+        addBufferBytes(item.array ?? item.data?.array);
       }
-      if (mesh.geometry.index) bytes += mesh.geometry.index.array.byteLength;
+      if (mesh.geometry.index) addBufferBytes(mesh.geometry.index.array);
     }
     const list = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
     for (const material of list) {
