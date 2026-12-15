@@ -1574,16 +1574,16 @@ A first-party starter set has been researched, but **no third-party model is yet
 
 | Candidate | Intended coverage | Per-model license evidence | Intake decision |
 |---|---|---|---|
-| Khronos ToyCar | Consumer product / vehicle; PBR material and clearcoat fixture | CC0 1.0 Universal in the Khronos model index | Candidate; verify exact directory README and binary contents before import |
-| Khronos AnimatedMorphCube | Deterministic morph-animation fixture | CC0 1.0 Universal in the Khronos model index | Candidate; verify exact directory README and binary contents before import |
-| Khronos Cube | Minimal core geometry / orientation fixture | CC0 1.0 Universal in the Khronos model index | Candidate; verify exact directory README and binary contents before import |
+| Khronos ToyCar | Consumer product / vehicle; PBR material and clearcoat fixture | CC0-1.0; credit Guido Odendahl (initial model) and Eric Chadwick (extensions/scene composition) | License verified from the model's own LICENSE/README; binary intake pending |
+| Khronos AnimatedMorphCube | Deterministic morph-animation fixture | CC0-1.0; Microsoft credited in model README | License verified from the model's own README and repository REUSE metadata; binary intake pending |
+| Khronos Cube | Minimal core geometry / orientation fixture | CC0-1.0; Norbert Nopper credited in the model index | License verified from repository per-model REUSE metadata; binary intake pending |
 | Khronos CesiumMan | Skinned character and animation coverage | CC-BY 4.0; model directory also identifies a Cesium trademark/logo restriction | Excluded from initial starter pack until logo/trademark content is removed or separately cleared |
 
 Source-of-truth links:
 - Khronos model index and its per-model credit/license summaries: https://github.com/KhronosGroup/glTF-Sample-Assets/blob/main/Models/Models.md
-- ToyCar directory: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/ToyCar
-- AnimatedMorphCube directory: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/AnimatedMorphCube
-- Cube directory: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Cube
+- ToyCar license and README: https://github.com/KhronosGroup/glTF-Sample-Assets/blob/main/Models/ToyCar/LICENSE.md and https://github.com/KhronosGroup/glTF-Sample-Assets/blob/main/Models/ToyCar/README.md
+- AnimatedMorphCube README: https://github.com/KhronosGroup/glTF-Sample-Assets/blob/main/Models/AnimatedMorphCube/README.md
+- Cube license metadata: https://github.com/KhronosGroup/glTF-Sample-Assets/blob/main/REUSE.toml
 - CesiumMan directory and explicit trademark caveat: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CesiumMan
 
 **Mandatory intake checklist for each model**
