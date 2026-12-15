@@ -69,6 +69,10 @@ export function drawIllustrationPreset(
     timeMs?: number;
   } = {},
 ): void {
+  if (!ILLUSTRATION_CATALOG.some(item => item.id === preset)) {
+    throw new Error(`MOTION_ASSET_UNRESOLVED: Unknown 2D illustration preset "${String(preset)}".`);
+  }
+
   const accent = options.accentColor || '#dc2626';
   const secondary = options.secondaryColor || '#f1f5f9';
   const cutout = options.cutoutBorder !== false;
