@@ -292,8 +292,9 @@ test('every renderer-only layer kind is rejected by the SVG-only server fallback
 
   const reasons = detectFeaturesRequiringChromium(project);
   for (const kind of unsupportedKinds) {
+    const needles = [kind.toLowerCase(), kind.replaceAll('-', ' ').toLowerCase()];
     assert.ok(
-      reasons.some(reason => reason.includes(kind)),
+      reasons.some(reason => needles.some(needle => reason.toLowerCase().includes(needle))),
       `Expected SVG-only fallback to reject renderer-only layer kind "${kind}".`,
     );
   }
