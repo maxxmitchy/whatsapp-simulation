@@ -1340,3 +1340,5 @@ The project owner has changed the development cadence: **CI is not an implementa
 - `bedbb6c2` — added a parity contract test tying interactive Motion Studio preview, headless Chromium rendering, and the existing decoded-MP4 pixel fidelity test to the same `renderMotionFrameToCanvas` implementation. The existing fidelity gate compares sample frames with MAE < 18 across Three.js, video, image and mixed audio content.
 
 - `027385a8`, `85dbea60` — asset QA now also catches visible illustration layers with no preset reference, not just unknown or wrong-domain IDs.
+
+- `76c258b6`, `00ec94b3` — visual QA warns when a saved project's primary or secondary style metadata references a retired/unknown style ID, while keeping already-compiled scenes renderable. Regeneration requires an explicit alias or migration rather than an assumed replacement.
