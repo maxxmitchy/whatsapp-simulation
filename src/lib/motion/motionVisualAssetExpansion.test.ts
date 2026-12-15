@@ -168,6 +168,8 @@ test('registry renderer strategies match the actual Canvas and Three.js renderer
   assert.deepEqual(genericThreeIds, ['orbital-node']);
   assert.match(threeSource, /Orbital node retains the shared icosahedral core and orbit treatment/);
   assert.match(threeSource, /cfg\.primitive === 'prism'[\s\S]*?new THREE\.CylinderGeometry\(1\.12, 1\.12, 2\.2, 3, 1, false\)/);
+  assert.match(threeSource, /getMotionAssetById\(cfg\.primitive\)[\s\S]*MOTION_ASSET_UNRESOLVED/);
+  assert.match(threeSource, /Unknown 3D map style/);
 });
 
 
