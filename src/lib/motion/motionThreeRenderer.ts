@@ -745,6 +745,7 @@ export class MotionThreeRenderer {
   private bloomComposer: EffectComposer | null = null;
   private bloomRenderPass: RenderPass | null = null;
   private bloomPass: UnrealBloomPass | null = null;
+  private colorGradePass: ShaderPass | null = null;
   private bloomOutputPass: OutputPass | null = null;
   private bloomComposerSize: { width: number; height: number } | null = null;
   private slowFrameStreak = 0;
@@ -859,11 +860,13 @@ export class MotionThreeRenderer {
 
   private disposeBloomPipeline(): void {
     this.bloomPass?.dispose();
+    this.colorGradePass?.dispose();
     this.bloomOutputPass?.dispose();
     this.bloomComposer?.dispose();
     this.bloomComposer = null;
     this.bloomRenderPass = null;
     this.bloomPass = null;
+    this.colorGradePass = null;
     this.bloomOutputPass = null;
     this.bloomComposerSize = null;
   }
@@ -873,16 +876,24 @@ export class MotionThreeRenderer {
     camera: THREE.PerspectiveCamera,
     width: number,
     height: number,
-    settings: MotionThreeBloomSettings,
+    settings: MotionThreePostProcessingSettings,
   ): void {
     if (!this.renderer) return;
     if (!this.bloomComposer || !this.bloomRenderPass || !this.bloomPass || !this.bloomOutputPass) {
       this.bloomComposer = new EffectComposer(this.renderer);
       this.bloomRenderPass = new RenderPass(scene, camera);
-      this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), settings.strength, settings.radius, settings.threshold);
+      const bloom = settings.bloom;
+      this.bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(width, height),
+        bloom?.strength ?? 0,
+        bloom?.radius ?? 0.35,
+        bloom?.threshold ?? 0.82,
+      );
+      this.colorGradePass = new ShaderPass(MOTION_THREE_COLOR_GRADE_SHADER);
       this.bloomOutputPass = new OutputPass();
       this.bloomComposer.addPass(this.bloomRenderPass);
       this.bloomComposer.addPass(this.bloomPass);
+      this.bloomComposer.addPass(this.colorGradePass);
       this.bloomComposer.addPass(this.bloomOutputPass);
       this.bloomComposerSize = { width, height };
     } else {
@@ -893,9 +904,15 @@ export class MotionThreeRenderer {
         this.bloomComposerSize = { width, height };
       }
     }
-    this.bloomPass.strength = settings.strength;
-    this.bloomPass.radius = settings.radius;
-    this.bloomPass.threshold = settings.threshold;
+    this.bloomPass.strength = settings.bloom?.strength ?? 0;
+    this.bloomPass.radius = settings.bloom?.radius ?? 0.35;
+    this.bloomPass.threshold = settings.bloom?.threshold ?? 0.82;
+    if (this.colorGradePass) {
+      this.colorGradePass.uniforms.contrast.value = settings.contrast;
+      this.colorGradePass.uniforms.saturation.value = settings.saturation;
+      this.colorGradePass.uniforms.warmth.value = settings.warmth;
+      this.colorGradePass.uniforms.vignette.value = settings.vignette;
+    }
     this.bloomComposer.render();
   }
 
@@ -2274,9 +2291,9 @@ export class MotionThreeRenderer {
       bundle.camera.lookAt(0, 0, 0);
     }
     bundle.update(evalLayer, cameraState);
-    const bloomSettings = resolveMotionThreeBloomSettings(evalLayer.layer);
-    if (bloomSettings) {
-      this.renderWithBloom(bundle.scene, bundle.camera, w, h, bloomSettings);
+    const postProcessingSettings = resolveMotionThreePostProcessingSettings(evalLayer.layer);
+    if (postProcessingSettings.enabled) {
+      this.renderWithBloom(bundle.scene, bundle.camera, w, h, postProcessingSettings);
     } else {
       this.renderer.render(bundle.scene, bundle.camera);
     }
