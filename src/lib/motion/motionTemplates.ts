@@ -1348,6 +1348,71 @@ export function createPaperCutoutDocumentaryTemplate(id: string = crypto.randomU
   };
 }
 
+export function createBalanced2DAssetShowcaseVariant(
+  sourceScenes: MotionScene[],
+  width: number,
+  height: number,
+  aspectRatio: MotionProject['aspectRatio'],
+): MotionScene[] {
+  const scaleScene = (scene: MotionScene, scaleX: number, scaleY: number): MotionScene => ({
+    ...scene,
+    layers: scene.layers.map(layer => ({
+      ...layer,
+      x: Math.round(width / 2 + (layer.x - 640) * scaleX),
+      y: Math.round(height / 2 + (layer.y - 360) * scaleY),
+      width: Math.max(1, Math.round(layer.width * Math.min(scaleX, scaleY))),
+      height: Math.max(1, Math.round(layer.height * Math.min(scaleX, scaleY))),
+      ...(layer.textConfig ? {
+        textConfig: {
+          ...layer.textConfig,
+          fontSize: Math.max(12, Math.round(layer.textConfig.fontSize * Math.min(scaleX, scaleY))),
+        },
+      } : {}),
+    })),
+  });
+
+  if (aspectRatio === '16:9' || aspectRatio === '21:9') {
+    const scaleX = width / 1280;
+    const scaleY = height / 720;
+    return sourceScenes.map(scene => scaleScene(scene, scaleX, scaleY));
+  }
+
+  const layout = aspectRatio === '9:16'
+    ? { headingY: 135, headingWidth: 620, headingHeight: 76, itemX: [360, 360, 360], itemY: [390, 700, 1010], itemWidth: 250, itemHeight: 210, labelOffset: 145, labelWidth: 500, labelHeight: 54, fontScale: 1 }
+    : aspectRatio === '1:1'
+      ? { headingY: 145, headingWidth: 900, headingHeight: 76, itemX: [320, 760, 540], itemY: [430, 430, 805], itemWidth: 230, itemHeight: 215, labelOffset: 145, labelWidth: 390, labelHeight: 54, fontScale: 1 }
+      : { headingY: 115, headingWidth: 760, headingHeight: 72, itemX: [432, 432, 432], itemY: [335, 610, 885], itemWidth: 220, itemHeight: 190, labelOffset: 130, labelWidth: 600, labelHeight: 50, fontScale: 0.94 };
+
+  return sourceScenes.map(scene => {
+    const heading = scene.layers.find(layer => layer.id === `${scene.id}-title`);
+    const illustrations = scene.layers.filter(layer => layer.kind === 'illustration');
+    return {
+      ...scene,
+      layers: scene.layers.map(layer => {
+        if (heading && layer.id === heading.id) {
+          return { ...layer, x: width / 2, y: layout.headingY, width: layout.headingWidth, height: layout.headingHeight,
+            textConfig: layer.textConfig ? { ...layer.textConfig, fontSize: Math.round(40 * layout.fontScale) } : layer.textConfig };
+        }
+        const illustrationIndex = illustrations.findIndex(item => item.id === layer.id);
+        if (illustrationIndex >= 0) {
+          return { ...layer, x: layout.itemX[illustrationIndex], y: layout.itemY[illustrationIndex],
+            width: layout.itemWidth, height: layout.itemHeight };
+        }
+        if (layer.id.endsWith('-label')) {
+          const itemId = layer.id.slice(scene.id.length + 1, -'-label'.length);
+          const illustrationIndex = illustrations.findIndex(item => item.id === `${scene.id}-${itemId}`);
+          if (illustrationIndex >= 0) {
+            return { ...layer, x: layout.itemX[illustrationIndex], y: layout.itemY[illustrationIndex] + layout.labelOffset,
+              width: layout.labelWidth, height: layout.labelHeight,
+              textConfig: layer.textConfig ? { ...layer.textConfig, fontSize: Math.round(34 * layout.fontScale) } : layer.textConfig };
+          }
+        }
+        return layer;
+      }),
+    };
+  });
+}
+
 export function createBalanced2DAssetShowcaseTemplate(id: string = crypto.randomUUID()): MotionProject {
   const project = createBlankMotionProject(id);
   const scene = (
@@ -1455,6 +1520,12 @@ export function createBalanced2DAssetShowcaseTemplate(id: string = crypto.random
       { id: 'car', name: 'Passenger Car', preset: 'vehicle-car', x: 1020, accent: '#dc2626', secondary: '#cbd5e1' },
     ], { color: '#101827', secondaryColor: '#263449' }),
   ];
+  project.aspectVariants = {
+    '9:16': { width: 720, height: 1280, scenes: createBalanced2DAssetShowcaseVariant(project.scenes, 720, 1280, '9:16') },
+    '1:1': { width: 1080, height: 1080, scenes: createBalanced2DAssetShowcaseVariant(project.scenes, 1080, 1080, '1:1') },
+    '4:5': { width: 864, height: 1080, scenes: createBalanced2DAssetShowcaseVariant(project.scenes, 864, 1080, '4:5') },
+    '21:9': { width: 1920, height: 822, scenes: createBalanced2DAssetShowcaseVariant(project.scenes, 1920, 822, '21:9') },
+  };
   return project;
 }
 
