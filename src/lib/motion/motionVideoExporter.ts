@@ -132,6 +132,28 @@ export function assertMotionWebmAudioTrackIntegrity(expectedTrackCount: number, 
   }
 }
 
+/**
+ * Browser WebM currently mixes project audio tracks but cannot reliably demux audio
+ * embedded in video files. Reject potentially audible video layers instead of
+ * silently exporting without their sound. Server MP4 probes each file and mixes
+ * embedded audio when present, so it remains the supported route for these projects.
+ */
+export function assertMotionWebmEmbeddedVideoAudioSupport(project: MotionProject): void {
+  const candidates = project.scenes.flatMap(scene => scene.layers).filter(layer =>
+    layer.visible &&
+    layer.kind === 'video' &&
+    layer.mediaConfig?.muted !== true &&
+    (layer.mediaConfig?.volume ?? 1) > 0.01,
+  );
+  if (candidates.length > 0) {
+    const names = candidates.slice(0, 3).map(layer => `"${layer.name}"`).join(', ');
+    const suffix = candidates.length > 3 ? ` and ${candidates.length - 3} more` : '';
+    throw new Error(
+      `Cannot export this project as browser WebM: ${names}${suffix} ${candidates.length === 1 ? 'may contain' : 'may contain'} embedded audio, which this export path cannot preserve yet. Use server MP4 export, or explicitly mute those video layers.`,
+    );
+  }
+}
+
 function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) {
     throw new DOMException('Export cancelled by user.', 'AbortError');
@@ -333,6 +355,7 @@ export async function recordMotionProjectToWebm(
   }
 
   throwIfAborted(options.signal);
+  assertMotionWebmEmbeddedVideoAudioSupport(project);
 
   if (typeof document !== 'undefined' && document.fonts?.ready) {
     await document.fonts.ready.catch(() => undefined);
