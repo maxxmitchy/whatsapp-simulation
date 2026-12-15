@@ -1,0 +1,226 @@
+import { useEffect, useMemo, useState } from 'react';
+import type { MotionLayer, MotionThreePrimitive } from '../../lib/motion/motionTypes';
+import {
+  resolveMotionGltfSourceUrl,
+  validateMotionGltfManifestEntry,
+  type MotionGltfManifestEntry,
+} from '../../lib/motion/motionGltfAssets';
+
+interface MotionGltfAssetInspectorProps {
+  layer: MotionLayer;
+  loadErrors: string[];
+  onChange: (updater: (layer: MotionLayer) => MotionLayer) => void;
+  onRetry: () => void;
+}
+
+export function MotionGltfAssetInspector({
+  layer,
+  loadErrors,
+  onChange,
+  onRetry,
+}: MotionGltfAssetInspectorProps) {
+  const existing = layer.threeConfig?.gltfAsset;
+  const [source, setSource] = useState(existing?.source ?? '');
+  const [licenseName, setLicenseName] = useState(existing?.license.name ?? '');
+  const [attributionRequired, setAttributionRequired] = useState(existing?.license.attributionRequired ?? true);
+  const [attributionText, setAttributionText] = useState(existing?.license.attributionText ?? '');
+  const [units, setUnits] = useState<MotionGltfManifestEntry['units']>(existing?.units ?? 'm');
+  const [unitScale, setUnitScale] = useState(existing?.unitScale ?? 1);
+  const [memoryBudgetMiB, setMemoryBudgetMiB] = useState((existing?.memoryBudgetBytes ?? 64 * 1024 * 1024) / (1024 * 1024));
+  const [fallbackPrimitive, setFallbackPrimitive] = useState<MotionThreePrimitive>(
+    existing?.fallbackPrimitive ?? layer.threeConfig?.primitive ?? 'silicon-wafer',
+  );
+  const [validationError, setValidationError] = useState('');
+
+  useEffect(() => {
+    setSource(existing?.source ?? '');
+    setLicenseName(existing?.license.name ?? '');
+    setAttributionRequired(existing?.license.attributionRequired ?? true);
+    setAttributionText(existing?.license.attributionText ?? '');
+    setUnits(existing?.units ?? 'm');
+    setUnitScale(existing?.unitScale ?? 1);
+    setMemoryBudgetMiB((existing?.memoryBudgetBytes ?? 64 * 1024 * 1024) / (1024 * 1024));
+    setFallbackPrimitive(existing?.fallbackPrimitive ?? layer.threeConfig?.primitive ?? 'silicon-wafer');
+    setValidationError('');
+  }, [layer.id, existing?.id, existing?.version, existing?.source]);
+
+  const manifest = useMemo<MotionGltfManifestEntry>(() => ({
+    id: existing?.id ?? `model-${layer.id.toLowerCase().replace(/[^a-z0-9._-]/g, '-').slice(0, 64)}`,
+    version: existing?.version ?? '1.0.0',
+    title: existing?.title ?? layer.name,
+    source: source.trim(),
+    license: {
+      name: licenseName.trim(),
+      url: existing?.license.url,
+      attributionRequired,
+      ...(attributionText.trim() ? { attributionText: attributionText.trim() } : {}),
+    },
+    units,
+    unitScale,
+    pivot: existing?.pivot ?? [0, 0, 0],
+    expectedBounds: existing?.expectedBounds,
+    memoryBudgetBytes: Math.round(memoryBudgetMiB * 1024 * 1024),
+    fallbackPrimitive,
+    animationNames: existing?.animationNames,
+  }), [existing, layer.id, layer.name, source, licenseName, attributionRequired, attributionText, units, unitScale, memoryBudgetMiB, fallbackPrimitive]);
+
+  const issues = useMemo(() => validateMotionGltfManifestEntry(manifest), [manifest]);
+  const canApply = issues.length === 0 && Boolean(source.trim());
+
+  const applyManifest = () => {
+    try {
+      resolveMotionGltfSourceUrl(manifest.source, window.location.origin);
+      if (!canApply) {
+        setValidationError(issues.join(' '));
+        return;
+      }
+      onChange(current => ({
+        ...current,
+        threeConfig: {
+          ...(current.threeConfig ?? { primitive: fallbackPrimitive }),
+          primitive: fallbackPrimitive,
+          gltfAsset: manifest,
+        },
+      }));
+      setValidationError('');
+    } catch (error) {
+      setValidationError(error instanceof Error ? error.message : 'Invalid 3D model source URL.');
+    }
+  };
+
+  const removeManifest = () => {
+    onChange(current => {
+      if (!current.threeConfig) return current;
+      const { gltfAsset: _removed, gltfAnimationName: _animation, ...threeConfig } = current.threeConfig;
+      return { ...current, threeConfig };
+    });
+    setSource('');
+    setLicenseName('');
+    setAttributionText('');
+    setValidationError('');
+  };
+
+  const hasLoadError = loadErrors.some(error => error.startsWith(existing?.id ?? ''));
+
+  return (
+    <section className="motion-gltf-inspector">
+      <div className="motion-section-title"><span>Imported GLB / GLTF Model</span></div>
+      <div className="motion-field">
+        <label htmlFor={`gltf-source-${layer.id}`}>Model Source URL</label>
+        <input
+          id={`gltf-source-${layer.id}`}
+          type="url"
+          value={source}
+          placeholder="https://cdn.example.com/model.glb"
+          onChange={event => setSource(event.target.value)}
+        />
+      </div>
+      <div className="motion-field">
+        <label htmlFor={`gltf-license-${layer.id}`}>License / Provenance</label>
+        <input
+          id={`gltf-license-${layer.id}`}
+          value={licenseName}
+          placeholder="e.g. CC BY 4.0, CC0, commercial license"
+          onChange={event => setLicenseName(event.target.value)}
+        />
+      </div>
+      <div className="motion-field">
+        <label>
+          <input
+            type="checkbox"
+            checked={attributionRequired}
+            onChange={event => setAttributionRequired(event.target.checked)}
+          />
+          Attribution is required
+        </label>
+      </div>
+      {attributionRequired && (
+        <div className="motion-field">
+          <label htmlFor={`gltf-attribution-${layer.id}`}>Required Attribution</label>
+          <input
+            id={`gltf-attribution-${layer.id}`}
+            value={attributionText}
+            placeholder="Creator / attribution text"
+            onChange={event => setAttributionText(event.target.value)}
+          />
+        </div>
+      )}
+      <div className="motion-field-grid">
+        <div className="motion-field">
+          <label>Source Units</label>
+          <select value={units} onChange={event => setUnits(event.target.value as MotionGltfManifestEntry['units'])}>
+            <option value="m">Metres</option>
+            <option value="cm">Centimetres</option>
+            <option value="mm">Millimetres</option>
+          </select>
+        </div>
+        <div className="motion-field">
+          <label>Unit Scale</label>
+          <input type="number" min={0.001} max={1000} step={0.01} value={unitScale} onChange={event => setUnitScale(Number(event.target.value))} />
+        </div>
+      </div>
+      <div className="motion-field-grid">
+        <div className="motion-field">
+          <label>Memory Budget (MiB)</label>
+          <input type="number" min={1} max={512} step={1} value={memoryBudgetMiB} onChange={event => setMemoryBudgetMiB(Number(event.target.value))} />
+        </div>
+        <div className="motion-field">
+          <label>Procedural Fallback</label>
+          <select value={fallbackPrimitive} onChange={event => setFallbackPrimitive(event.target.value as MotionThreePrimitive)}>
+            <option value="silicon-wafer">Silicon Wafer</option>
+            <option value="product-box">Product Box</option>
+            <option value="product-phone">Product Phone</option>
+            <option value="architectural-monument">Architectural Monument</option>
+            <option value="industrial-turbine">Industrial Turbine</option>
+            <option value="orbital-satellite">Orbital Satellite</option>
+            <option value="prism">Prism</option>
+            <option value="globe">Globe</option>
+          </select>
+        </div>
+      </div>
+      {(validationError || (issues.length > 0 && source.trim())) && (
+        <div className="motion-hint" role="alert">{validationError || issues.join(' ')}</div>
+      )}
+      {existing && (
+        <>
+          <div className="motion-hint">
+            <b>{existing.title}</b>
+            <span>{existing.id} · v{existing.version}</span>
+            <span>License: {existing.license.name}</span>
+            {existing.license.attributionText && <span>{existing.license.attributionText}</span>}
+          </div>
+          {(existing.animationNames?.length ?? 0) > 0 && (
+            <div className="motion-field">
+              <label>Animation Clip</label>
+              <select
+                value={layer.threeConfig?.gltfAnimationName ?? ''}
+                onChange={event => onChange(current => ({
+                  ...current,
+                  threeConfig: {
+                    ...(current.threeConfig ?? { primitive: fallbackPrimitive }),
+                    gltfAnimationName: event.target.value || undefined,
+                  },
+                }))}
+              >
+                <option value="">Default Clip</option>
+                {existing.animationNames?.map(name => <option key={name} value={name}>{name}</option>)}
+              </select>
+            </div>
+          )}
+        </>
+      )}
+      <div className="motion-field-grid">
+        <button type="button" className="motion-btn" disabled={!canApply} onClick={applyManifest}>
+          {existing ? 'Update Model Manifest' : 'Attach 3D Model'}
+        </button>
+        {existing && <button type="button" className="motion-btn" onClick={removeManifest}>Remove Model</button>}
+      </div>
+      {hasLoadError && (
+        <div className="motion-hint" role="status">
+          Model unavailable. The declared procedural fallback is being used.
+          <button type="button" className="motion-btn" onClick={onRetry}>Retry model</button>
+        </div>
+      )}
+    </section>
+  );
+}
