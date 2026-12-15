@@ -1387,10 +1387,25 @@ export function createBalanced2DAssetShowcaseVariant(
   }
 
   const layout = aspectRatio === '9:16'
-    ? { headingY: 135, headingWidth: 620, headingHeight: 76, itemX: [360, 360, 360], itemY: [390, 700, 1010], itemWidth: 250, itemHeight: 210, labelOffset: 145, labelWidth: 500, labelHeight: 54, fontScale: 1 }
+    ? {
+        headingY: height * 0.105, headingWidth: width * 0.86, headingHeight: height * 0.059,
+        itemX: [width / 2, width / 2, width / 2], itemY: [height * 0.305, height * 0.547, height * 0.789],
+        itemWidth: width * 0.347, itemHeight: height * 0.164, labelOffset: height * 0.113,
+        labelWidth: width * 0.694, labelHeight: height * 0.042, fontScale: height / 1280,
+      }
     : aspectRatio === '1:1'
-      ? { headingY: 145, headingWidth: 900, headingHeight: 76, itemX: [320, 760, 540], itemY: [430, 430, 805], itemWidth: 230, itemHeight: 215, labelOffset: 145, labelWidth: 390, labelHeight: 54, fontScale: 1 }
-      : { headingY: 115, headingWidth: 760, headingHeight: 72, itemX: [432, 432, 432], itemY: [335, 610, 885], itemWidth: 220, itemHeight: 190, labelOffset: 130, labelWidth: 600, labelHeight: 50, fontScale: 0.94 };
+      ? {
+          headingY: height * 0.134, headingWidth: width * 0.834, headingHeight: height * 0.07,
+          itemX: [width * 0.296, width * 0.704, width * 0.5], itemY: [height * 0.398, height * 0.398, height * 0.745],
+          itemWidth: width * 0.213, itemHeight: height * 0.199, labelOffset: height * 0.134,
+          labelWidth: width * 0.361, labelHeight: height * 0.05, fontScale: height / 1080,
+        }
+      : {
+          headingY: height * 0.106, headingWidth: width * 0.88, headingHeight: height * 0.067,
+          itemX: [width / 2, width / 2, width / 2], itemY: [height * 0.31, height * 0.565, height * 0.82],
+          itemWidth: width * 0.255, itemHeight: height * 0.176, labelOffset: height * 0.12,
+          labelWidth: width * 0.694, labelHeight: height * 0.046, fontScale: height / 1080,
+        };
 
   return sourceScenes.map(scene => {
     const heading = scene.layers.find(layer => layer.id === `${scene.id}-title`);
