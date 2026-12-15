@@ -152,6 +152,13 @@ export const MotionIllustrationPresetEnum = z.enum([
   'editorial-megaphone',
   'business-storefront',
   'business-shopping-bag',
+  'person-nurse',
+  'person-child',
+  'animal-dog',
+  'animal-lion',
+  'animal-butterfly',
+  'science-dna',
+  'technology-server',
 ]);
 
 const MotionMapRegionEnum = z.enum([
