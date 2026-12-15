@@ -1,4 +1,4 @@
-import { renderMotionFrameToCanvas } from './motionCanvasEngine';
+import { renderMotionFrameToCanvas, type MotionRendererFallbackDiagnostic } from './motionCanvasEngine';
 import { MotionThreeRenderer } from './motionThreeRenderer';
 import {
   computeVideoLayerTimeSec,
@@ -26,6 +26,7 @@ export interface MotionWebmExportOptions {
   threeRenderer?: MotionThreeRenderer | null;
   signal?: AbortSignal;
   onProgress?: (progress: MotionExportProgress) => void;
+  onRendererFallback?: (diagnostic: MotionRendererFallbackDiagnostic) => void;
 }
 
 export interface OfflineAudioTrackPlan {
@@ -515,6 +516,7 @@ export async function recordMotionProjectToWebm(
         imageCache: options.imageCache,
         videoCache: options.videoCache,
         showSelectionOverlay: false,
+        onRendererFallback: options.onRendererFallback,
       });
 
       // Explicit timestamps are based only on the project frame index, never wall time.
