@@ -402,6 +402,13 @@ export function computeThreeBundleKey(layer: MotionLayer): string {
  * and PBR composite 3D objects into an offscreen WebGL canvas that is composited
  * seamlessly into both live preview and deterministic MP4 export.
  */
+export const MOTION_THREE_RENDER_PIXEL_RATIO = 1;
+
+export function normalizeMotionThreeRenderTargetSize(width: number, height: number): { width: number; height: number } {
+  const normalize = (value: number) => Math.min(8192, Math.max(64, Number.isFinite(value) ? Math.round(value) : 64));
+  return { width: normalize(width), height: normalize(height) };
+}
+
 export class MotionThreeRenderer {
   private canvas: HTMLCanvasElement;
   private renderer: THREE.WebGLRenderer | null = null;
@@ -445,7 +452,7 @@ export class MotionThreeRenderer {
       // Device pixel ratio belongs to the editor's CSS presentation layer, not this export canvas.
       // Keeping the drawing buffer at 1:1 also prevents setSize() from being re-triggered every frame
       // when canvas.width/height are compared with logical project dimensions.
-      renderer.setPixelRatio(1);
+      renderer.setPixelRatio(MOTION_THREE_RENDER_PIXEL_RATIO);
 
       this.renderer = renderer;
       this.rebuildEnvironment();
@@ -1495,8 +1502,7 @@ export class MotionThreeRenderer {
     targetHeight: number,
   ): HTMLCanvasElement | null {
     if (!this.renderer || !this.available) return null;
-    const w = Math.max(64, Math.round(targetWidth));
-    const h = Math.max(64, Math.round(targetHeight));
+    const { width: w, height: h } = normalizeMotionThreeRenderTargetSize(targetWidth, targetHeight);
 
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.renderer.setSize(w, h, false);
