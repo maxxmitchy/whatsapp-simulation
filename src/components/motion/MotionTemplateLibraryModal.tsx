@@ -59,7 +59,7 @@ function MotionAssetPreviewStrip() {
               role="img"
               aria-label={preset?.name ?? id}
             />
-            <span>{preset?.name ?? id}</span>
+            <span title={preset?.name ?? id}>{preset?.name ?? id}</span>
           </div>
         );
       })}
@@ -104,7 +104,11 @@ function MotionAssetAtlas() {
           <p className="ms-ai-muted">Every registered 2D illustration, rendered by the production Canvas renderer in both orientations.</p>
           <div className="ms-asset-atlas-grid" aria-label="All 52 procedural illustrations in portrait and landscape">
             {ILLUSTRATION_CATALOG.map((preset, index) => (
-              <article className="ms-asset-atlas-card" key={preset.id}>
+              <article
+                className="ms-asset-atlas-card"
+                key={preset.id}
+                aria-label={`${preset.name}, ${preset.category}, portrait and landscape previews`}
+              >
                 <div className="ms-asset-atlas-frames">
                   <canvas
                     ref={element => { canvasRefs.current[index * 2] = element; }}
@@ -121,7 +125,7 @@ function MotionAssetAtlas() {
                     aria-label={`${preset.name} landscape preview`}
                   />
                 </div>
-                <span>{preset.name}</span>
+                <span title={preset.name}>{preset.name}</span>
                 <small>{preset.category}</small>
               </article>
             ))}
