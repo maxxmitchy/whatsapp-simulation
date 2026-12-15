@@ -90,6 +90,7 @@ import type { ClientTrackedExportJob } from '../../services/exportJobService';
 import type { MotionAiBrief } from '../../lib/motion/motionAiTypes';
 import MotionAiModal from './MotionAiModal';
 import MotionTemplateLibraryModal from './MotionTemplateLibraryModal';
+import { MotionGltfAssetInspector } from './MotionGltfAssetInspector';
 import MotionAiReviseDrawer from './MotionAiReviseDrawer';
 import './motionStudio.css';
 
@@ -2487,63 +2488,24 @@ export default function MotionStudio({
                         />
                       </div>
                     )}
-                    {selectedLayer.threeConfig?.gltfAsset && (
-                      <>
-                        <div className="motion-section-title"><span>Imported 3D Model</span></div>
-                        <div className="motion-hint">
-                          <b>{selectedLayer.threeConfig.gltfAsset.title}</b>
-                          <span>{selectedLayer.threeConfig.gltfAsset.id} · v{selectedLayer.threeConfig.gltfAsset.version}</span>
-                          <span>License: {selectedLayer.threeConfig.gltfAsset.license.name}</span>
-                          {selectedLayer.threeConfig.gltfAsset.license.attributionText && (
-                            <span>{selectedLayer.threeConfig.gltfAsset.license.attributionText}</span>
-                          )}
-                          <span>Units: {selectedLayer.threeConfig.gltfAsset.units} · Memory budget: {Math.round(selectedLayer.threeConfig.gltfAsset.memoryBudgetBytes / (1024 * 1024))} MiB</span>
-                        </div>
-                        {(selectedLayer.threeConfig.gltfAsset.animationNames?.length ?? 0) > 0 && (
-                          <div className="motion-field">
-                            <label>Animation Clip</label>
-                            <select
-                              value={selectedLayer.threeConfig.gltfAnimationName ?? ''}
-                              onChange={e => updateSelectedLayer(l => ({
-                                ...l,
-                                threeConfig: {
-                                  ...(l.threeConfig ?? { primitive: 'silicon-wafer' as MotionThreePrimitive }),
-                                  gltfAnimationName: e.target.value || undefined,
-                                },
-                              }))}
-                            >
-                              <option value="">Default Clip</option>
-                              {selectedLayer.threeConfig.gltfAsset.animationNames?.map(name => (
-                                <option key={name} value={name}>{name}</option>
-                              ))}
-                            </select>
-                          </div>
-                        )}
-                        {threeRef.current?.getGltfLoadErrors().some(error => error.startsWith(selectedLayer.threeConfig?.gltfAsset?.id ?? '')) && (
-                          <div className="motion-hint" role="status">
-                            Model unavailable. The declared procedural fallback is being used.
-                            <button
-                              type="button"
-                              className="motion-btn"
-                              onClick={() => {
-                                const manifest = selectedLayer.threeConfig?.gltfAsset;
-                                const renderer = threeRef.current;
-                                if (!manifest || !renderer) return;
-                                renderer.retryGltfAsset(manifest.id, manifest.version);
-                                void renderer.prepareGltfAssets([selectedLayer]).then(result => {
-                                  if (result.loaded > 0) setMediaRevision(revision => revision + 1);
-                                  if (result.errors.length > 0) {
-                                    setWebmExportNotice({ type: 'warning', text: result.errors.join(' · ') });
-                                  }
-                                });
-                              }}
-                            >
-                              Retry model
-                            </button>
-                          </div>
-                        )}
-                      </>
-                    )}
+                    <MotionGltfAssetInspector
+                      layer={selectedLayer}
+                      loadErrors={threeRef.current?.getGltfLoadErrors() ?? []}
+                      onChange={updateSelectedLayer}
+                      onRetry={() => {
+                        const manifest = selectedLayer.threeConfig?.gltfAsset;
+                        const renderer = threeRef.current;
+                        if (!manifest || !renderer) return;
+                        renderer.retryGltfAsset(manifest.id, manifest.version);
+                        void renderer.prepareGltfAssets([selectedLayer]).then(result => {
+                          if (result.loaded > 0) setMediaRevision(revision => revision + 1);
+                          if (result.errors.length > 0) {
+                            setWebmExportNotice({ type: 'warning', text: result.errors.join(' · ') });
+                          }
+                        });
+                      }}
+                    />
+
                     <div className="motion-field">
                       <label>Add Animation Behaviour</label>
                       <select
