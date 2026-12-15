@@ -1,9 +1,40 @@
 import { expect, test } from '@playwright/test';
 
-test('Three.js renderer recovers after a real WebGL context loss', async ({ page }) => {
+function createMinimalGltfFixture(): string {
+  const binary = Buffer.alloc(44);
+  const positions = new Float32Array([-1, -1, 0, 1, -1, 0, 0, 1, 0]);
+  const indices = new Uint16Array([0, 1, 2]);
+  Buffer.from(positions.buffer).copy(binary, 0);
+  Buffer.from(indices.buffer).copy(binary, 36);
+
+  return JSON.stringify({
+    asset: { version: '2.0', generator: 'Motion Studio browser recovery fixture' },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 0 }] }],
+    materials: [{ pbrMetallicRoughness: { baseColorFactor: [0.12, 0.62, 0.92, 1], metallicFactor: 0.25, roughnessFactor: 0.4 } }],
+    buffers: [{ uri: `data:application/octet-stream;base64,${binary.toString('base64')}`, byteLength: binary.length }],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: 36, target: 34962 },
+      { buffer: 0, byteOffset: 36, byteLength: 6, target: 34963 },
+    ],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [-1, -1, 0], max: [1, 1, 0] },
+      { bufferView: 1, componentType: 5123, count: 3, type: 'SCALAR' },
+    ],
+  });
+}
+
+test('Three.js renderer restores an imported GLTF model after a real WebGL context loss', async ({ page }) => {
+  await page.route('**/motion-recovery-fixture.gltf', route => route.fulfill({
+    status: 200,
+    contentType: 'model/gltf+json',
+    body: createMinimalGltfFixture(),
+  }));
   await page.goto('/');
 
-  const result = await page.evaluate(async () => {
+  const result = await page.evaluate(async (asset) => {
     const [{ MotionThreeRenderer }, { createBlankMotionProject }, { evaluateLayerAtTime, evaluateCameraAtTime }] = await Promise.all([
       import('/src/lib/motion/motionThreeRenderer.ts'),
       import('/src/lib/motion/motionTemplates.ts'),
@@ -16,7 +47,17 @@ test('Three.js renderer recovers after a real WebGL context loss', async ({ page
 
     if (!renderer.isAvailable() || !context || !extension) {
       renderer.dispose();
-      return { supported: false, initialAvailable: renderer.isAvailable(), lostAvailable: false, restoredAvailable: false, diagnosticsAvailable: false, initialFrameBytes: 0, restoredFrameBytes: 0 };
+      return {
+        supported: false,
+        initialAvailable: false,
+        lostAvailable: false,
+        restoredAvailable: false,
+        diagnosticsAvailable: false,
+        initialFrameBytes: 0,
+        restoredFrameBytes: 0,
+        loadedAssets: 0,
+        retainedLeases: 0,
+      };
     }
 
     const waitForCanvasEvent = (eventName: string) => new Promise<void>((resolve, reject) => {
@@ -31,12 +72,14 @@ test('Three.js renderer recovers after a real WebGL context loss', async ({ page
     const scene = project.scenes[0];
     const layer = scene.layers[0];
     layer.kind = 'object-3d';
-    layer.threeConfig = { primitive: 'product-box', lightingPreset: 'studio' };
+    layer.threeConfig = { primitive: 'product-box', lightingPreset: 'studio', gltfAsset: asset };
+    const prepared = await renderer.prepareGltfAssets([layer], window.location.origin);
     const evaluatedLayer = evaluateLayerAtTime(layer, 1200);
     const evaluatedCamera = evaluateCameraAtTime(scene.camera, 1200);
     const initialFrame = renderer.renderLayerToCanvas(evaluatedLayer, evaluatedCamera, 640, 360);
     const initialFrameBytes = initialFrame?.toDataURL('image/png').length ?? 0;
     const initialAvailable = renderer.isAvailable();
+
     const lostEvent = waitForCanvasEvent('webglcontextlost');
     extension.loseContext();
     await lostEvent;
@@ -45,21 +88,53 @@ test('Three.js renderer recovers after a real WebGL context loss', async ({ page
     const restoredEvent = waitForCanvasEvent('webglcontextrestored');
     extension.restoreContext();
     await restoredEvent;
-    // The restoration callback rebuilds shared environment resources synchronously.
     const restoredAvailable = renderer.isAvailable();
     const restoredFrame = renderer.renderLayerToCanvas(evaluatedLayer, evaluatedCamera, 640, 360);
     const restoredFrameBytes = restoredFrame?.toDataURL('image/png').length ?? 0;
-    const diagnosticsAvailable = renderer.getDiagnostics().available;
+    const diagnostics = renderer.getDiagnostics();
+    const diagnosticsAvailable = diagnostics.available;
+    const retainedLeases = diagnostics.gltfCache.leasedEntries;
     renderer.dispose();
 
-    return { supported: true, initialAvailable, lostAvailable, restoredAvailable, diagnosticsAvailable, initialFrameBytes, restoredFrameBytes };
+    return {
+      supported: true,
+      initialAvailable,
+      lostAvailable,
+      restoredAvailable,
+      diagnosticsAvailable,
+      initialFrameBytes,
+      restoredFrameBytes,
+      loadedAssets: prepared.loaded,
+      retainedLeases,
+    };
+  }, {
+    id: 'browser-recovery-triangle',
+    version: '1.0.0',
+    title: 'Browser Recovery Triangle',
+    source: '/motion-recovery-fixture.gltf',
+    license: {
+      name: 'CC0-1.0 test fixture',
+      attributionRequired: false,
+      spdxId: 'CC0-1.0',
+      sourceUrl: 'https://example.com/motion-recovery-fixture',
+      sourceRevision: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0',
+      retrievedAt: '2026-12-15T00:00:00Z',
+      author: 'Motion Studio test fixture',
+    },
+    units: 'm',
+    unitScale: 1,
+    pivot: [0, 0, 0],
+    memoryBudgetBytes: 1024 * 1024,
+    fallbackPrimitive: 'product-box',
   });
 
   test.skip(!result.supported, 'This browser/runtime does not expose WebGL or WEBGL_lose_context.');
   expect(result.initialAvailable).toBe(true);
+  expect(result.loadedAssets).toBe(1);
+  expect(result.initialFrameBytes).toBeGreaterThan(1000);
   expect(result.lostAvailable).toBe(false);
   expect(result.restoredAvailable).toBe(true);
   expect(result.diagnosticsAvailable).toBe(true);
-  expect(result.initialFrameBytes).toBeGreaterThan(1000);
+  expect(result.retainedLeases).toBe(1);
   expect(result.restoredFrameBytes).toBeGreaterThan(1000);
 });
