@@ -2491,6 +2491,9 @@ export default function MotionStudio({
                     <MotionGltfAssetInspector
                       layer={selectedLayer}
                       loadErrors={threeRef.current?.getGltfLoadErrors() ?? []}
+                      animationNames={selectedLayer.threeConfig?.gltfAsset
+                        ? threeRef.current?.getGltfAnimationNames(selectedLayer.threeConfig.gltfAsset.id, selectedLayer.threeConfig.gltfAsset.version) ?? selectedLayer.threeConfig.gltfAsset.animationNames ?? []
+                        : []}
                       onChange={updateSelectedLayer}
                       onRetry={() => {
                         const manifest = selectedLayer.threeConfig?.gltfAsset;
