@@ -145,6 +145,41 @@ test('visual QA detects repeated focal composition across consecutive scenes', (
   assert.equal(report.issues.some(issue => issue.code === 'REPETITIVE_VISUAL_GRAMMAR'), true);
 });
 
+test('visual QA flags human-centred scenes without explicit people representation', () => {
+  const project = createBlankMotionProject('human-representation-fixture');
+  project.scenes[0].name = 'The Human Cost';
+  const base = project.scenes[0].layers[0];
+  project.scenes[0].layers = [{
+    ...base,
+    id: 'archive-card',
+    name: 'Archive document',
+    kind: 'evidence-card',
+  }];
+  const withoutPeople = analyzeMotionProjectVisualQa(project);
+  assert.equal(withoutPeople.issues.some(issue => issue.code === 'HUMAN_STORY_WITHOUT_PEOPLE'), true);
+
+  project.scenes[0].layers.push({
+    ...base,
+    id: 'civilian-character',
+    name: 'Civilian',
+    kind: 'character',
+    characterConfig: {
+      characterId: 'civilian-01',
+      name: 'Civilian',
+      style: 'minimal-editorial',
+      pose: 'sit',
+      expression: 'concerned',
+      primaryColor: '#64748b',
+      secondaryColor: '#1e293b',
+      prop: 'none',
+      cutoutBorder: false,
+      facing: 'right',
+    },
+  });
+  const withPeople = analyzeMotionProjectVisualQa(project);
+  assert.equal(withPeople.issues.some(issue => issue.code === 'HUMAN_STORY_WITHOUT_PEOPLE'), false);
+});
+
 test('collision QA uses anchor-adjusted bounds instead of treating layer positions as centres', () => {
   // The left layer ends at x=300 and the right layer begins at x=300.
   // Their anchors differ, but their rendered rectangles only touch.
