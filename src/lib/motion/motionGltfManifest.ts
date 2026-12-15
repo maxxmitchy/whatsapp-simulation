@@ -25,15 +25,7 @@ export interface MotionGltfManifestEntry {
   animationNames?: string[];
 }
 
-export interface MotionGltfLoadResult {
-  assetId: string;
-  version: string;
-  scene: Group;
-  animations: AnimationClip[];
-  animationNames: string[];
-  bounds: THREE.Box3;
-  estimatedMemoryBytes: number;
-}
+
 
 const SEMVER_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const MIN_MODEL_BUDGET_BYTES = 1024 * 1024;
