@@ -216,7 +216,7 @@ export interface MotionGltfAssetCacheLease {
 
 interface MotionGltfAssetCacheEntry {
   key: string;
-  manifestFingerprint: string;
+  resourceFingerprint: string;
   promise: Promise<MotionGltfLoadResult>;
   result?: MotionGltfLoadResult;
   refCount: number;
@@ -269,15 +269,15 @@ export class MotionGltfAssetCache {
   ): Promise<MotionGltfAssetCacheLease> {
     if (this.disposed) throw new Error('3D asset cache has been disposed.');
     const key = this.makeKey(entry);
-    const manifestFingerprint = getMotionGltfResourceFingerprint(entry);
+    const resourceFingerprint = getMotionGltfResourceFingerprint(entry);
     let cached = this.entries.get(key);
-    if (cached && cached.manifestFingerprint !== manifestFingerprint) {
+    if (cached && cached.resourceFingerprint !== resourceFingerprint) {
       throw new Error(`3D asset identity conflict: ${key} was already registered with different manifest content. Increment the asset version when changing its source or normalization settings.`);
     }
     if (!cached) {
       const cacheEntry: MotionGltfAssetCacheEntry = {
         key,
-        manifestFingerprint,
+        resourceFingerprint,
         promise: Promise.resolve(null as unknown as MotionGltfLoadResult),
         refCount: 0,
         lastAccess: ++this.accessSequence,
