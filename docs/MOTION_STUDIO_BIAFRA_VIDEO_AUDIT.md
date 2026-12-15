@@ -253,3 +253,30 @@ This audit does not replace the roadmap. It adds a real generated-video benchmar
 The current server-side render path imports `buildMotionFfmpegAudioArgs` from `server/motionAudioGraph.ts`. That graph deliberately creates a silent stereo clock with `anullsrc` when a project has no audio sources, so the server FFmpeg path is designed to map an audio stream even for a silent project. The supplied WebM nevertheless has no audio stream. This does **not** prove a universal server-render defect: the file may have been produced by a browser/client export path, or post-processed. The exact export route and source project's audio configuration must be identified before assigning root cause.
 
 The server renderer and Chromium renderer both call the shared audio graph. This gives Phase 2 a concrete parity task: verify the actual export route used for this file, then assert expected audio-stream behavior for browser and server exports. A silent project should have either a documented video-only output contract or a deliberate silent audio track, consistently across routes.
+
+
+### Uploaded-export evidence addendum (2026-12-15)
+
+The owner supplied the exact review artifact in this conversation:
+`THE-BIAFRAN-WAR-THE-STORY-OF-A-NATION-DIVIDED (1)(1).webm`.
+
+The artifact was independently probed and visually sampled:
+- SHA-256: `aec6c10e42c4955b0aa2f0397995b51906e245bfeab5bacea75155f89aef5ef3`.
+- Duration: 120.000 seconds.
+- Video: VP9, 1280×720, 24 fps.
+- Container reports exactly one stream: stream 0 is video; no audio stream exists.
+- Visual review sampled frames at five-second intervals across the full two-minute runtime. This supports the scene-level navigation ranges above; they remain approximate, not edit-accurate.
+
+This confirms the missing-audio symptom for this specific exported artifact. It still does not establish whether narration/music was expected in the source project, because the upload contains only the flattened video export and no editable Motion Studio project, scene JSON, audio-track manifest or export logs.
+
+#### Additional code-path finding: browser WebM embedded-video audio parity
+
+A follow-up source inspection found a concrete browser/server parity gap:
+- Browser WebM export currently builds its offline mix from `project.audioTracks` only (`src/lib/motion/motionVideoExporter.ts`, `computeOfflineAudioMixPlan` / `renderOfflineMixedAudioBuffer`).
+- The server audio resolver separately detects audio streams embedded in visible, unmuted video layers and adds them to `videoAudioInputs` (`server/motionAudioGraph.ts`).
+- Therefore, if a project relies on audio embedded inside a video layer rather than a separate project audio track, the server FFmpeg path can include it while browser WebM currently does not. This is a confirmed implementation gap; it is a possible explanation for a silent browser export only if the source project actually contained an unmuted video layer with embedded audio.
+- Do not attribute this Biafran export to that gap without the source project and its export-route evidence. The visible sampled sequence is largely composed of generated editorial graphics, but that alone does not establish the underlying layer types or audio configuration.
+
+**Acceptance addition:** browser WebM and server MP4 must have a documented, tested contract for embedded audio in video layers. Either browser WebM must demux/mix supported embedded audio with the same trim, start, duration, playback-rate, loop, mute and volume semantics as server export, or it must detect the unsupported case and stop with an actionable error rather than silently omit expected sound. Include fixtures for (1) separate narration/music tracks, (2) unmuted video with embedded audio, (3) muted video with embedded audio, and (4) video with no audio stream. Keep silent-only projects valid. Validate final container streams with ffprobe in integration tests.
+
+The uploaded WebM remains an immutable visual/audio-integrity review artifact; do not overwrite or regenerate it during these fixes.
