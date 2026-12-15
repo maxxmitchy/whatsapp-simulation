@@ -5,6 +5,7 @@ import {
   MOTION_3D_ASSET_REGISTRY,
   MOTION_ASSET_REGISTRY,
   MOTION_ASSET_TAXONOMY,
+  MOTION_LEGACY_ASSET_DEFAULTS,
   getMotionAssetById,
 } from './assetRegistry';
 import { ILLUSTRATION_CATALOG, drawIllustrationPreset } from './motionCutoutLibrary';
@@ -77,6 +78,21 @@ test('browser WebM export fails closed instead of encoding 3D placeholders witho
 test('browser WebM export is explicitly covered by every production asset capability contract', () => {
   assert.ok(MOTION_ASSET_REGISTRY.every(asset => asset.rendererCapabilities.browserWebmExport === 'native'));
   assert.ok(MOTION_ASSET_REGISTRY.every(asset => asset.rendererCapabilities.chromiumExport === 'native'));
+});
+
+test('legacy asset defaults are centralized and explicitly consumed by renderers', async () => {
+  assert.deepEqual(MOTION_LEGACY_ASSET_DEFAULTS, {
+    illustration: 'wafer-chip',
+    icon: 'wafer-chip',
+    object3d: 'silicon-wafer',
+    map3d: 'terrain-map',
+  });
+  const { readFile } = await import('node:fs/promises');
+  const canvasSource = await readFile(new URL('./motionCanvasEngine.ts', import.meta.url), 'utf8');
+  const threeSource = await readFile(new URL('./motionThreeRenderer.ts', import.meta.url), 'utf8');
+  assert.match(canvasSource, /MOTION_LEGACY_ASSET_DEFAULTS\[layer\.kind\]/);
+  assert.match(threeSource, /MOTION_LEGACY_ASSET_DEFAULTS\.object3d/);
+  assert.match(threeSource, /MOTION_LEGACY_ASSET_DEFAULTS\.map3d/);
 });
 
 test('style resolution preserves the explicit default but rejects unknown primary and secondary IDs', () => {
