@@ -656,6 +656,7 @@ export class MotionThreeRenderer {
   private readonly gltfLeases = new Map<string, MotionGltfAssetCacheLease>();
   private readonly gltfLoadPromises = new Map<string, Promise<MotionGltfAssetCacheLease>>();
   private readonly gltfLayerIdsByKey = new Map<string, Set<string>>();
+  private gltfRequestedKeys = new Set<string>();
   private readonly gltfLoadErrors = new Map<string, string>();
   private qualityProfile: MotionThreeQualityProfile = MOTION_THREE_QUALITY_PROFILES.balanced;
   private readonly requestedQualityProfile: MotionThreeQualityProfileId | 'auto';
@@ -849,6 +850,7 @@ export class MotionThreeRenderer {
       else requested.set(key, { entry, layerIds: [layer.id] });
     }
 
+    this.gltfRequestedKeys = new Set(requested.keys());
     const errors: string[] = [];
     let loaded = 0;
     for (const [key, item] of requested) {
@@ -865,10 +867,15 @@ export class MotionThreeRenderer {
           this.gltfLoadPromises.set(key, loadPromise);
         }
         const lease = await loadPromise;
+        if (!this.gltfRequestedKeys.has(key)) {
+          lease.release();
+          this.gltfLoadPromises.delete(key);
+          continue;
+        }
         if (!this.gltfLeases.has(key)) {
           this.gltfLeases.set(key, lease);
           loaded += 1;
-          item.layerIds.forEach(layerId => this.invalidateLayerBundle(layerId));
+          for (const layerId of this.gltfLayerIdsByKey.get(key) ?? []) this.invalidateLayerBundle(layerId);
         }
         this.gltfLoadErrors.delete(key);
       } catch (error) {
