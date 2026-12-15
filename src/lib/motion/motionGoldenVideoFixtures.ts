@@ -33,7 +33,7 @@ export function createMotionGoldenVideoProject(fixture: MotionGoldenVideoFixture
     layer.id = `golden-${role}`;
     layer.name = `Golden ${role}`;
     layer.kind = 'character';
-    layer.x = fixture.width * (index === 0 ? 0.4 : 0.6);
+    layer.x = fixture.width * (index === 0 ? 0.34 : 0.66);
     layer.y = fixture.height * 0.16;
     layer.width = fixture.width * 0.3;
     layer.height = fixture.height * 0.68;
