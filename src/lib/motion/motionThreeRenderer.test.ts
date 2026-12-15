@@ -4,6 +4,7 @@ import {
   MOTION_THREE_RENDER_PIXEL_RATIO,
   normalizeMotionThreeRenderTargetSize,
   resolveMotionThreeQualityProfile,
+  getAdaptiveMotionThreeQualityProfile,
 } from './motionThreeRenderer';
 
 test('Three.js offscreen output remains at exact project pixel dimensions independent of device DPR', () => {
@@ -80,4 +81,19 @@ test('explicit Three.js quality selection is stable even on constrained hardware
   };
   assert.equal(resolveMotionThreeQualityProfile('production', constrained).id, 'production');
   assert.equal(resolveMotionThreeQualityProfile('high', constrained).id, 'high');
+});
+
+test('automatic preview quality degrades only after sustained slow rendering', () => {
+  assert.equal(getAdaptiveMotionThreeQualityProfile('high', 28, 29), 'high');
+  assert.equal(getAdaptiveMotionThreeQualityProfile('high', 28, 30), 'balanced');
+  assert.equal(getAdaptiveMotionThreeQualityProfile('balanced', 31, 30), 'performance');
+  assert.equal(getAdaptiveMotionThreeQualityProfile('performance', 40, 90), 'performance');
+});
+
+test('automatic preview quality recovers only after sustained fast rendering and never auto-selects production', () => {
+  assert.equal(getAdaptiveMotionThreeQualityProfile('balanced', 10, 119), 'balanced');
+  assert.equal(getAdaptiveMotionThreeQualityProfile('balanced', 10, 120), 'high');
+  assert.equal(getAdaptiveMotionThreeQualityProfile('high', 9, 120), 'high');
+  assert.equal(getAdaptiveMotionThreeQualityProfile('high', Number.NaN, 200), 'high');
+  assert.equal(getAdaptiveMotionThreeQualityProfile('high', 10, 0), 'high');
 });
