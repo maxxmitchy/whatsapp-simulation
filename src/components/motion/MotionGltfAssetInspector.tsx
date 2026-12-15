@@ -55,7 +55,7 @@ export function MotionGltfAssetInspector({
     setMemoryBudgetMiB((existing?.memoryBudgetBytes ?? 64 * 1024 * 1024) / (1024 * 1024));
     setFallbackPrimitive(existing?.fallbackPrimitive ?? layer.threeConfig?.primitive ?? 'silicon-wafer');
     setValidationError('');
-  }, [layer.id, existing?.id, existing?.version, existing?.source, existing?.license.name, existing?.license.attributionRequired, existing?.license.attributionText, existing?.units, existing?.unitScale, existing?.pivot[0], existing?.pivot[1], existing?.pivot[2], existing?.memoryBudgetBytes, existing?.fallbackPrimitive]);
+  }, [layer.id, existing?.id, existing?.version, existing?.source, existing?.license.name, existing?.license.attributionRequired, existing?.license.attributionText, existing?.units, existing?.unitScale, existing?.pivot[0], existing?.pivot[1], existing?.pivot[2], existing?.memoryBudgetBytes, existing?.fallbackPrimitive, layer.threeConfig?.primitive]);
 
   const manifest = useMemo<MotionGltfManifestEntry>(() => ({
     id: existing?.id ?? `model-${layer.id.toLowerCase().replace(/[^a-z0-9._-]/g, '-').slice(0, 64)}`,
