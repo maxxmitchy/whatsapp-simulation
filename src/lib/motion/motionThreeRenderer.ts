@@ -1816,8 +1816,10 @@ export class MotionThreeRenderer {
           if (typeof opacityMaterial.opacity !== 'number') continue;
           const nextOpacity = base.opacity * behavior.opacity;
           const nextTransparent = base.transparent || nextOpacity < 0.999;
-          if (opacityMaterial.opacity !== nextOpacity || opacityMaterial.transparent !== nextTransparent) {
+          if (opacityMaterial.opacity !== nextOpacity) {
             opacityMaterial.opacity = nextOpacity;
+          }
+          if (opacityMaterial.transparent !== nextTransparent) {
             opacityMaterial.transparent = nextTransparent;
             opacityMaterial.needsUpdate = true;
           }
