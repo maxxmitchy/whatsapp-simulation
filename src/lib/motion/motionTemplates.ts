@@ -1419,7 +1419,7 @@ export function createBalanced2DAssetShowcaseTemplate(id: string = crypto.random
           textConfig: {
             content: item.name.toUpperCase(),
             fontFamily: 'Plus Jakarta Sans, system-ui, sans-serif',
-            fontSize: 22,
+            fontSize: 34,
             fontWeight: 800,
             align: 'center',
             letterSpacing: 1.2,
