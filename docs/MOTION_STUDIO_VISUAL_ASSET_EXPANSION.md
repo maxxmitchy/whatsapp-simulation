@@ -1278,3 +1278,10 @@ The project owner has changed the development cadence: **CI is not an implementa
 - Group staging is a review signal, not a universal rule: intentional close groupings can be retained after human review. Tests have not yet been executed in this checkpoint.
 
 - `2c74af65` — refined the group-staging heuristic to treat expression as part of acting variety, reducing warnings when characters share a pose but visibly react differently.
+
+
+#### Explicit character-reference integrity
+
+- `57b29971` — the production compiler no longer substitutes the first Production Bible character when a scene explicitly names an unknown `characterId`. An omitted ID may still use the established default; an invalid explicit ID now produces no character layer rather than silently depicting the wrong person.
+- `5741c3a2` — added a regression assertion using a valid Production Bible character plus an invalid explicit scene reference. This protects story continuity from accidental identity substitution.
+- Existing narration, scene content and timings are unchanged. Verification is pending.
