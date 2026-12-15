@@ -589,6 +589,17 @@ export function analyzeMotionProjectVisualQa(
       if (layer.kind === 'illustration') {
         requestedId = layer.illustrationConfig?.preset;
         expectedDomain = '2d';
+        if (!requestedId) {
+          issues.push({
+            severity: 'error',
+            code: 'ASSET_RESOLUTION_FAILURE',
+            sceneId: scene.id,
+            sceneIndex,
+            layerIds: [layer.id],
+            message: `Illustration layer "${layer.name}" has no registered preset reference.`,
+          });
+          continue;
+        }
       } else if (layer.kind === 'evidence-card') {
         requestedId = layer.evidenceConfig?.illustrationPreset;
         expectedDomain = '2d';
