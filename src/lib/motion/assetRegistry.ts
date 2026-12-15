@@ -167,8 +167,8 @@ const THREE_PRIMITIVE_METADATA: Array<{
   tags: readonly string[];
   genres: readonly string[];
 }> = [
-  { id: 'terrain-map', name: 'Terrain Map', category: 'geography', strategy: 'three-generic', tags: ['terrain', 'geography', 'landscape'], genres: ['geography', 'travel', 'documentary'] },
-  { id: 'globe', name: 'Globe', category: 'geography', strategy: 'three-generic', tags: ['earth', 'planet', 'geography'], genres: ['geography', 'science', 'documentary'] },
+  { id: 'terrain-map', name: 'Terrain Map', category: 'geography', strategy: 'three-dedicated', tags: ['terrain', 'geography', 'landscape'], genres: ['geography', 'travel', 'documentary'] },
+  { id: 'globe', name: 'Globe', category: 'geography', strategy: 'three-dedicated', tags: ['earth', 'planet', 'geography'], genres: ['geography', 'science', 'documentary'] },
   { id: 'silicon-wafer', name: 'Silicon Wafer', category: 'technology', strategy: 'three-dedicated', tags: ['semiconductor', 'technology', 'hardware'], genres: ['technology', 'science', 'business'] },
   { id: 'prism', name: 'Geometric Prism', category: 'abstract', strategy: 'three-dedicated', tags: ['geometry', 'light', 'abstract'], genres: ['science', 'education', 'abstract'] },
   { id: 'orbital-node', name: 'Orbital Node', category: 'abstract', strategy: 'three-generic', tags: ['network', 'data', 'abstract'], genres: ['technology', 'business', 'abstract'] },
