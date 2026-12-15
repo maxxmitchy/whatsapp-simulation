@@ -10,7 +10,7 @@ import {
 import { ILLUSTRATION_CATALOG } from './motionCutoutLibrary';
 import type { MotionThreePrimitive } from './motionTypes';
 import { MotionIllustrationPresetEnum, MotionThreePrimitiveEnum } from './motionAiTypes';
-import { createGeographicExplainerTemplate, createPaperCutoutDocumentaryTemplate } from './motionTemplates';
+import { createBlankMotionProject, createGeographicExplainerTemplate, createPaperCutoutDocumentaryTemplate } from './motionTemplates';
 import { parseMotionProjects } from './motionProjectStorage';
 import { resolveMotionAsset } from './assetResolver';
 import { getRegionPolygons, REGION_BOUNDS } from './motionGeoData';
@@ -190,29 +190,23 @@ test('server export capability gate requires Chromium for native 2D and 3D asset
     .find(layer => layer.kind === 'map-3d' || layer.kind === 'object-3d');
   assert.ok(threeLayer, 'Geographic template must contain a real Three.js layer');
 
-  const threeOnly = createGeographicExplainerTemplate('renderer-gate-3d-only');
-  threeOnly.scenes = [{
-    ...threeOnly.scenes[0],
-    layers: [{ ...threeLayer, visible: true }],
-  }];
+  const threeOnly = createBlankMotionProject('renderer-gate-3d-only');
+  threeOnly.scenes[0].layers = [{ ...threeLayer, visible: true }];
   assert.ok(
     detectFeaturesRequiringChromium(threeOnly).some(reason => reason.includes('Three.js 3D layer')),
     'Visible Three.js layers must require the Chromium WebGL export path',
   );
 
-  const hiddenThree = structuredClone(threeOnly);
-  hiddenThree.scenes[0].layers[0].visible = false;
+  const hiddenThree = createBlankMotionProject('renderer-gate-hidden-3d');
+  hiddenThree.scenes[0].layers = [{ ...threeLayer, visible: false }];
   assert.equal(detectFeaturesRequiringChromium(hiddenThree).length, 0);
 
   const paper = createPaperCutoutDocumentaryTemplate('renderer-gate-2d-only');
   const illustration = paper.scenes.flatMap(scene => scene.layers)
     .find(layer => layer.kind === 'illustration');
   assert.ok(illustration, 'Paper-cutout template must contain a procedural illustration layer');
-  const illustrationOnly = createPaperCutoutDocumentaryTemplate('renderer-gate-2d-only-copy');
-  illustrationOnly.scenes = [{
-    ...illustrationOnly.scenes[0],
-    layers: [{ ...illustration, visible: true }],
-  }];
+  const illustrationOnly = createBlankMotionProject('renderer-gate-2d-only-copy');
+  illustrationOnly.scenes[0].layers = [{ ...illustration, visible: true }];
   assert.ok(
     detectFeaturesRequiringChromium(illustrationOnly).some(reason => reason.includes('Native visual primitive')),
     'Visible procedural illustration layers must require the Chromium export path',
