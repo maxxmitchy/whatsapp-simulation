@@ -35,6 +35,27 @@ test('motion 3D registry covers the complete typed primitive inventory', () => {
   assert.ok(MOTION_3D_ASSET_REGISTRY.every(asset => asset.domain === '3d'));
 });
 
+
+test('renderer capability matrix declares native browser and Chromium export paths without false SVG fallback support', () => {
+  for (const asset of MOTION_2D_ASSET_REGISTRY) {
+    assert.deepEqual(asset.rendererCapabilities, {
+      browserCanvas: 'native',
+      browserThree: 'unsupported',
+      chromiumExport: 'native',
+      svgFallback: 'unsupported',
+    }, `Unexpected 2D renderer capability declaration for ${asset.id}`);
+  }
+
+  for (const asset of MOTION_3D_ASSET_REGISTRY) {
+    assert.deepEqual(asset.rendererCapabilities, {
+      browserCanvas: 'unsupported',
+      browserThree: 'native',
+      chromiumExport: 'native',
+      svgFallback: 'unsupported',
+    }, `Unexpected 3D renderer capability declaration for ${asset.id}`);
+  }
+});
+
 test('registry exposes only known assets and keeps planned taxonomy separate from inventory', () => {
   assert.equal(getMotionAssetById('medical-capsule')?.category, 'medicine');
   assert.equal(getMotionAssetById('not-yet-implemented-animal'), undefined);
