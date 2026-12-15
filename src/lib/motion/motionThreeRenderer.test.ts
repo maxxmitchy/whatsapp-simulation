@@ -329,6 +329,21 @@ test('selective post-processing resolves bloom, colour grade and vignette withou
   assert.equal(combined.bloom?.strength, 0.7);
 });
 
+test('colour grading controls clamp invalid and non-finite values to safe renderer ranges', () => {
+  const project = createBlankMotionProject('post-processing-clamp');
+  const layer = project.scenes[0].layers[0];
+  layer.kind = 'object-3d';
+  layer.threeConfig = {
+    primitive: 'silicon-wafer',
+    postProcessing: { colorGrade: { contrast: Number.NaN, saturation: 4, warmth: -4, vignette: 3 } },
+  };
+  const settings = resolveMotionThreePostProcessingSettings(layer);
+  assert.equal(settings.contrast, 1);
+  assert.equal(settings.saturation, 2);
+  assert.equal(settings.warmth, -1);
+  assert.equal(settings.vignette, 1);
+});
+
 test('shared Three.js render-target estimates include colour and optional depth buffers', () => {
   assert.equal(estimateMotionThreeRenderTargetGpuBytes(128, 64, 8), 128 * 64 * 8);
   assert.equal(estimateMotionThreeRenderTargetGpuBytes(128, 64, 8, true), 128 * 64 * 12);
