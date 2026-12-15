@@ -16,6 +16,7 @@ import {
   estimateMotionThreeRenderTargetGpuBytes,
   summarizeMotionThreeFrameTimings,
   computeThreeBundleKey,
+  resolveMotionThreePrimitiveId,
 } from './motionThreeRenderer';
 
 test('Three.js offscreen output remains at exact project pixel dimensions independent of device DPR', () => {
@@ -227,6 +228,12 @@ test('Motion project schema accepts bounded 3D behavior and post-processing sett
     { type: 'pulse', amplitude: 2, speed: 1, phase: 0 },
   ];
   assert.equal(MotionProjectSchema.safeParse(project).success, false);
+});
+
+test('unknown and retired 3D primitive identifiers resolve to the registered procedural fallback', () => {
+  assert.equal(resolveMotionThreePrimitiveId('product-phone'), 'product-phone');
+  assert.equal(resolveMotionThreePrimitiveId('retired-primitive'), 'silicon-wafer');
+  assert.equal(resolveMotionThreePrimitiveId(undefined), 'silicon-wafer');
 });
 
 test('Motion project schema preserves legacy unknown 3D primitive and lighting identifiers for explicit renderer fallback', () => {
