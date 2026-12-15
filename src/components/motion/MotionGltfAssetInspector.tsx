@@ -125,7 +125,7 @@ export function MotionGltfAssetInspector({
     setValidationError('');
   };
 
-  const hasLoadError = loadErrors.some(error => error.startsWith(existing?.id ?? ''));
+  const hasLoadError = Boolean(existing && loadErrors.some(error => error.startsWith(`${existing.id}@${existing.version}:`)));
 
   return (
     <section className="motion-gltf-inspector">
