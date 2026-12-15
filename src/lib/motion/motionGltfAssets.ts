@@ -15,7 +15,7 @@ export interface MotionGltfLoadResult {
   bounds: THREE.Box3;
   estimatedMemoryBytes: number;
 }
-export { resolveMotionGltfSourceUrl, validateMotionGltfManifestEntry } from './motionGltfManifest';
+export { resolveMotionGltfSourceUrl, validateMotionGltfManifestEntry };
 export type { MotionGltfManifestEntry, MotionGltfUnit } from './motionGltfManifest';
 
 function estimateTextureBytes(texture: THREE.Texture): number {
