@@ -379,10 +379,6 @@ export async function recordMotionProjectToWebm(
     throw new Error('Could not initialize 2D canvas context for Motion Studio export.');
   }
 
-  // Reuse caller's Three.js renderer to avoid allocating a second WebGL context.
-  const ownsThree = !options.threeRenderer && projectNeedsThree(project);
-  const threeRenderer = options.threeRenderer ?? (ownsThree ? new MotionThreeRenderer() : null);
-
   const format = new WebMOutputFormat();
   const quality = new Quality({ bitrate: options.bitrateMbps * 1_000_000 });
   const codec = await getFirstEncodableVideoCodec(format.getSupportedVideoCodecs(), {
@@ -393,7 +389,6 @@ export async function recordMotionProjectToWebm(
   });
 
   if (!codec) {
-    if (ownsThree) threeRenderer?.dispose();
     throw new Error(
       'This browser or device cannot encode a compatible WebM video at this project resolution and frame rate. Use the server MP4 export instead.',
     );
@@ -456,6 +451,11 @@ export async function recordMotionProjectToWebm(
     output.addAudioTrack(audioSource);
   }
   assertMotionWebmAudioTrackIntegrity(expectedTrackCount, Boolean(audioSource));
+
+  // Allocate the WebGL renderer only after audio preflight succeeds, so a rejected
+  // audio export cannot leak an otherwise-unused GPU context.
+  const ownsThree = !options.threeRenderer && projectNeedsThree(project);
+  const threeRenderer = options.threeRenderer ?? (ownsThree ? new MotionThreeRenderer() : null);
 
   let outputStarted = false;
   try {
