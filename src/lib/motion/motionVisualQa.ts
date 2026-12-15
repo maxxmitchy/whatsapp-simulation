@@ -233,11 +233,8 @@ function computeBoxIntersectionRatio(
 
 function sceneHasQuantitativeSourceNote(scene: MotionScene): boolean {
   return scene.layers.some(layer => {
-    if (!layer.visible) return false;
-    const text = [
-      layer.name,
-      layer.kind === 'text' ? layer.textConfig?.content : '',
-    ].filter(Boolean).join(' ');
+    if (!layer.visible || layer.kind !== 'text' || !layer.textConfig) return false;
+    const text = [layer.name, layer.textConfig.content].join(' ');
     return /\b(source|sources|data source|based on|estimate|estimated|illustrative|methodology|reference)\b/i.test(text);
   });
 }
