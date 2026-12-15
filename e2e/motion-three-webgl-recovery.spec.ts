@@ -74,7 +74,13 @@ test('Three.js renderer restores an imported GLTF model after a real WebGL conte
     const scene = project.scenes[0];
     const layer = scene.layers[0];
     layer.kind = 'object-3d';
-    layer.threeConfig = { primitive: 'product-box', lightingPreset: 'studio', gltfAsset: asset };
+    const manifest = {
+      ...asset,
+      units: 'm' as const,
+      pivot: [0, 0, 0] as [number, number, number],
+      fallbackPrimitive: 'product-box' as const,
+    };
+    layer.threeConfig = { primitive: 'product-box', lightingPreset: 'studio', gltfAsset: manifest };
     const prepared = await renderer.prepareGltfAssets([layer], window.location.origin);
     const evaluatedLayer = evaluateLayerAtTime(layer, 1200);
     const evaluatedCamera = evaluateCameraAtTime(scene.camera, 1200);
