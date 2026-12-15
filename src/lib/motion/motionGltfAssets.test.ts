@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as THREE from 'three';
+import {
+  disposeMotionGltfScene,
+  estimateMotionGltfMemoryBytes,
+  normalizeMotionGltfScene,
+  resolveMotionGltfSourceUrl,
+  validateMotionGltfBounds,
+  validateMotionGltfManifestEntry,
+  type MotionGltfManifestEntry,
+} from './motionGltfAssets';
+
+const validEntry = (): MotionGltfManifestEntry => ({
+  id: 'editorial-city-model',
+  version: '1.0.0',
+  title: 'Editorial City Model',
+  source: 'https://cdn.example.com/models/city.glb',
+  license: {
+    name: 'CC BY 4.0',
+    url: 'https://creativecommons.org/licenses/by/4.0/',
+    attributionRequired: true,
+    attributionText: 'City model by Example Artist',
+  },
+  units: 'm',
+  unitScale: 1,
+  pivot: [0, 0, 0],
+  expectedBounds: { min: [-1, -1, -1], max: [1, 1, 1] },
+  memoryBudgetBytes: 32 * 1024 * 1024,
+  fallbackPrimitive: 'architectural-monument',
+});
+
+test('GLTF manifest validation requires stable identity, semver, provenance and bounded resource metadata', () => {
+  assert.deepEqual(validateMotionGltfManifestEntry(validEntry()), []);
+  const invalid = validEntry();
+  invalid.id = 'Unstable ID';
+  invalid.version = 'latest';
+  invalid.license.attributionText = '';
+  invalid.unitScale = 0;
+  invalid.memoryBudgetBytes = 32;
+  assert.equal(validateMotionGltfManifestEntry(invalid).length, 5);
+});
+
+test('GLTF source URLs allow HTTPS and same-origin HTTP but reject unsafe protocols and credentials', () => {
+  assert.equal(
+    resolveMotionGltfSourceUrl('/assets/model.glb', 'http://localhost:5173'),
+    'http://localhost:5173/assets/model.glb',
+  );
+  assert.equal(
+    resolveMotionGltfSourceUrl('https://cdn.example.com/model.glb', 'https://app.example.com'),
+    'https://cdn.example.com/model.glb',
+  );
+  assert.throws(
+    () => resolveMotionGltfSourceUrl('http://cdn.example.com/model.glb', 'https://app.example.com'),
+    /HTTPS or the application origin/,
+  );
+  assert.throws(
+    () => resolveMotionGltfSourceUrl('https://user:pass@cdn.example.com/model.glb', 'https://app.example.com'),
+    /embedded credentials/,
+  );
+});
+
+test('GLTF scene normalization applies unit scale and pivot before measuring bounds', () => {
+  const root = new THREE.Group();
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshStandardMaterial());
+  root.add(mesh);
+  const result = normalizeMotionGltfScene(root, { unitScale: 0.5, pivot: [1, 0, 0] });
+  assert.deepEqual(result.size.toArray().map(value => Number(value.toFixed(4))), [1, 1, 1]);
+  assert.deepEqual(result.bounds.min.toArray().map(value => Number(value.toFixed(4))), [-1, -0.5, -0.5]);
+  disposeMotionGltfScene(root);
+});
+
+test('GLTF memory estimation accounts for unique geometry buffers and disposal clears scene resources', () => {
+  const root = new THREE.Group();
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const material = new THREE.MeshStandardMaterial();
+  root.add(new THREE.Mesh(geometry, material));
+  root.add(new THREE.Mesh(geometry, material));
+  assert.ok(estimateMotionGltfMemoryBytes(root) > 0);
+  disposeMotionGltfScene(root);
+  assert.equal(root.children.length, 0);
+});
+
+test('GLTF bounds validation rejects models that exceed their declared manifest envelope', () => {
+  const actual = new THREE.Box3(new THREE.Vector3(-1.2, -0.5, -0.5), new THREE.Vector3(1.2, 0.5, 0.5));
+  const expected = { min: [-1, -1, -1] as [number, number, number], max: [1, 1, 1] as [number, number, number] };
+  assert.ok(validateMotionGltfBounds(actual, expected).some(issue => issue.includes('axis 0')));
+  assert.deepEqual(validateMotionGltfBounds(actual, undefined), []);
+});
