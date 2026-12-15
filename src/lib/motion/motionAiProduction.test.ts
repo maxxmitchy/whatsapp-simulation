@@ -82,6 +82,27 @@ test('provided storyboard beat durations are normalized to the next beat boundar
   assert.equal(beats[1].durationMs, 3000);
 });
 
+test('generated fallback beats rotate through distinct cinematic shot scales before repeating', () => {
+  const plan = {
+    id: 'shot-variety-test',
+    title: 'A six-beat visual progression',
+    durationMs: 18_000,
+    archetype: 'hero-hook' as const,
+    narration: 'A sequence that should move from context to detail and evidence.',
+    captionText: 'A clear progression across six distinct visual moments.',
+    visualDirection: 'Vary framing instead of repeating the same composition.',
+    cameraMove: 'camera-push-in' as const,
+    transition: 'fade' as const,
+    requiredAssets: [],
+  };
+  const beats = ensureSceneBeats(plan, 0);
+  assert.deepEqual(
+    beats.slice(0, 6).map(beat => beat.shotType),
+    ['wide', 'medium', 'insert', 'close-up', 'overhead', 'medium'],
+  );
+  assert.equal(new Set(beats.slice(0, 5).map(beat => beat.shotType)).size, 5);
+});
+
 test('short captions are distributed once instead of repeated across visual beats', () => {
   const plan = {
     id: 'short-caption-test',
