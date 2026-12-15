@@ -4,6 +4,7 @@ import type { AnimationClip, Group, Object3D } from 'three';
 import type { MotionThreePrimitive } from './motionTypes';
 
 import type { MotionGltfManifestEntry, MotionGltfUnit } from './motionGltfManifest';
+import { resolveMotionGltfSourceUrl, validateMotionGltfManifestEntry } from './motionGltfManifest';
 
 export interface MotionGltfLoadResult {
   assetId: string;
