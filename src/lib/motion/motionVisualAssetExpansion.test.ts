@@ -88,7 +88,7 @@ test('balanced 2D showcase template contains representative production-renderabl
   const presets = project.scenes.flatMap(scene => scene.layers
     .filter(layer => layer.kind === 'illustration')
     .map(layer => layer.illustrationConfig?.preset)
-    .filter((preset): preset is NonNullable<typeof preset> => Boolean(preset)));
+    .filter(Boolean));
   assert.deepEqual(presets, [
     'person-doctor', 'person-farmer', 'person-student',
     'animal-elephant', 'nature-tree', 'animal-bird',
