@@ -499,7 +499,8 @@ export async function recordMotionProjectToWebm(
         scene.layers.filter(layer => layer.visible && layer.kind === 'object-3d' && layer.threeConfig?.gltfAsset),
       );
       const gltfPreparation = await threeRenderer.prepareGltfAssets(gltfLayers);
-      warnings.push(...gltfPreparation.errors.map(message => `3D model fallback: ${message}`));
+      const gltfWarnings = [...new Set([...gltfPreparation.errors, ...threeRenderer.getGltfLoadErrors()])];
+      warnings.push(...gltfWarnings.map(message => `3D model fallback: ${message}`));
     }
     await output.start();
     outputStarted = true;
