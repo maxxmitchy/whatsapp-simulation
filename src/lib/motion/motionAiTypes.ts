@@ -66,6 +66,10 @@ export const MotionAiCharacterSheetSchema = z.object({
   primaryColor: z.string().max(32),
   secondaryColor: z.string().max(32),
   accentColor: z.string().max(32).optional(),
+  hairStyle: z.enum(['short', 'curly', 'long', 'headwrap', 'bald']).optional(),
+  bodyType: z.enum(['slim', 'average', 'broad']).optional(),
+  wardrobe: z.enum(['casual', 'professional', 'workwear', 'lab-coat', 'uniform', 'traditional']).optional(),
+  identitySeed: z.number().int().min(0).max(2_147_483_647).optional(),
   prop: z.enum(['none', 'clipboard', 'flashlight', 'phone', 'magnifier', 'parcel', 'stethoscope']).optional(),
 });
 
@@ -211,8 +215,8 @@ export const MotionAiScenePlanSchema = z.object({
   ]).default('fade'),
   requiredAssets: z.array(z.string().max(80)).max(8).default([]),
   characterId: z.string().max(40).optional(),
-  characterPose: z.enum(['idle', 'walk', 'point', 'present', 'inspect', 'alert']).optional(),
-  characterExpression: z.enum(['neutral', 'curious', 'happy', 'concerned', 'surprised']).optional(),
+  characterPose: z.enum(['idle', 'walk', 'point', 'present', 'inspect', 'alert', 'sit', 'run', 'carry', 'collaborate', 'react', 'celebrate', 'worry', 'relieved', 'determined', 'hand-over', 'interact']).optional(),
+  characterExpression: z.enum(['neutral', 'curious', 'happy', 'concerned', 'surprised', 'focused', 'confused', 'confident', 'sad', 'relieved', 'determined']).optional(),
   cutawayStrata: z.array(z.object({
     label: z.string().max(60),
     sublabel: z.string().max(80).optional(),
