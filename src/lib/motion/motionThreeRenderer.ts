@@ -3,7 +3,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { GEO_POLYGONS, getRegionPolygons, lonLatToSphereCoords, REGION_BOUNDS } from './motionGeoData';
 import { getMotionAssetById, MOTION_LEGACY_ASSET_DEFAULTS } from './assetRegistry';
 import type { EvaluatedCamera, EvaluatedLayer } from './motionTimeline';
-import type { MotionLayer } from './motionTypes';
+import type { MotionLayer, MotionThreeLightingPreset } from './motionTypes';
 
 interface CachedSceneBundle {
   key: string;
@@ -463,14 +463,7 @@ export function resolveMotionThreeQualityProfile(
   return { ...MOTION_THREE_QUALITY_PROFILES[selected] };
 }
 
-export type MotionThreeLightingPresetId =
-  | 'studio'
-  | 'editorial-warm'
-  | 'night-radar'
-  | 'dramatic-noir'
-  | 'cool-tech'
-  | 'architectural-daylight'
-  | 'scientific-clinical';
+export type MotionThreeLightingPresetId = MotionThreeLightingPreset;
 
 export interface MotionThreeLightingPreset {
   keyColor: number;
