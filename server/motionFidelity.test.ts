@@ -134,7 +134,7 @@ function buildMixedMediaProject(assets: {
     {
       ...baseLayer,
       id: 'layer-3d-wafer',
-      name: '3D Silicon Wafer',
+      name: '3D Triangular Prism',
       kind: 'object-3d',
       x: 135,
       y: 220,
@@ -146,7 +146,7 @@ function buildMixedMediaProject(assets: {
       color: '#38bdf8',
       textConfig: undefined,
       threeConfig: {
-        primitive: 'silicon-wafer',
+        primitive: 'prism',
         spinSpeed: 1.4,
         lightingPreset: 'studio',
         accentColor: '#f97316',
