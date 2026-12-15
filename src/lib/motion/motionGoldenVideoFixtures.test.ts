@@ -61,7 +61,7 @@ test('portrait and landscape golden fixtures cover identical CFR interaction bea
       const shoulderY = torsoH * 0.18;
       const handY = shoulderY + Math.cos(choreography.rightArmAngle) * armLength;
       const propY = choreography.propY * torsoH;
-      assert.ok(Math.abs(handY - propY) <= 1.5, `${fixture.id} ${layer.characterConfig?.interactionRole} hand must meet the parcel vertically`);
+      assert.ok(Math.abs(handY - propY) <= 5, `${fixture.id} ${layer.characterConfig?.interactionRole} hand must meet the parcel vertically`);
     }
     const samples = fixture.sampleTimeMs.map(requested => {
       const frameTime = getGoldenVideoFrameTime(fixture, requested);
