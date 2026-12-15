@@ -6,6 +6,7 @@ import {
   estimateMotionGltfMemoryBytes,
   getMotionGltfEffectiveUnitScale,
   normalizeMotionGltfScene,
+  MotionGltfAssetCache,
   resolveMotionGltfSourceUrl,
   validateMotionGltfBounds,
   validateMotionGltfManifestEntry,
@@ -93,4 +94,56 @@ test('GLTF source units convert to metres before applying manifest scale', () =>
   assert.equal(getMotionGltfEffectiveUnitScale({ units: 'm', unitScale: 1 }), 1);
   assert.equal(getMotionGltfEffectiveUnitScale({ units: 'cm', unitScale: 1 }), 0.01);
   assert.equal(getMotionGltfEffectiveUnitScale({ units: 'mm', unitScale: 2 }), 0.002);
+});
+
+test('GLTF cache evicts least-recently-used unleased models within its memory budget', async () => {
+  let loads = 0;
+  const cache = new MotionGltfAssetCache(1024 * 1024, async entry => {
+    loads += 1;
+    return {
+      assetId: entry.id,
+      version: entry.version,
+      scene: new THREE.Group(),
+      animations: [],
+      animationNames: [],
+      bounds: new THREE.Box3(),
+      estimatedMemoryBytes: 700 * 1024,
+    };
+  });
+  const first = validEntry();
+  const firstLease = await cache.acquire(first, { appOrigin: 'https://app.example.com' });
+  firstLease.release();
+  const second = { ...validEntry(), id: 'second-city-model' };
+  const secondLease = await cache.acquire(second, { appOrigin: 'https://app.example.com' });
+  assert.equal(loads, 2);
+  assert.deepEqual(cache.getStats(), {
+    entryCount: 1,
+    usedBytes: 700 * 1024,
+    maxBytes: 1024 * 1024,
+    leasedEntries: 1,
+  });
+  secondLease.release();
+  cache.dispose();
+  assert.equal(cache.getStats().usedBytes, 0);
+});
+
+test('GLTF cache refuses to evict leased models and releases leases idempotently', async () => {
+  const cache = new MotionGltfAssetCache(1024 * 1024, async entry => ({
+    assetId: entry.id,
+    version: entry.version,
+    scene: new THREE.Group(),
+    animations: [],
+    animationNames: [],
+    bounds: new THREE.Box3(),
+    estimatedMemoryBytes: 700 * 1024,
+  }));
+  const lease = await cache.acquire(validEntry(), { appOrigin: 'https://app.example.com' });
+  await assert.rejects(
+    () => cache.acquire({ ...validEntry(), id: 'second-city-model' }, { appOrigin: 'https://app.example.com' }),
+    /cache is full/,
+  );
+  lease.release();
+  lease.release();
+  assert.equal(cache.getStats().leasedEntries, 0);
+  cache.dispose();
 });
