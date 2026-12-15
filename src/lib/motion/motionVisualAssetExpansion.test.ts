@@ -41,6 +41,7 @@ test('renderer capability matrix declares native browser and Chromium export pat
     assert.deepEqual(asset.rendererCapabilities, {
       browserCanvas: 'native',
       browserThree: 'unsupported',
+      browserWebglFallback: 'not-applicable',
       chromiumExport: 'native',
       svgFallback: 'unsupported',
     }, `Unexpected 2D renderer capability declaration for ${asset.id}`);
@@ -50,6 +51,7 @@ test('renderer capability matrix declares native browser and Chromium export pat
     assert.deepEqual(asset.rendererCapabilities, {
       browserCanvas: 'unsupported',
       browserThree: 'native',
+      browserWebglFallback: 'unavailable',
       chromiumExport: 'native',
       svgFallback: 'unsupported',
     }, `Unexpected 3D renderer capability declaration for ${asset.id}`);
