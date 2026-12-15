@@ -50,7 +50,23 @@ test('GLTF manifest validation requires stable identity, semver, provenance and 
   assert.equal(validateMotionGltfManifestEntry(invalid).length, 5);
 });
 
-test('GLTF provenance metadata validates exact license, immutable source revision and retrieval timestamp', () => {\n  const invalid = validEntry();\n  invalid.license.spdxId = 'not a valid SPDX id';\n  invalid.license.sourceUrl = 'http://example.com/model';\n  invalid.license.sourceRevision = 'main';\n  invalid.license.retrievedAt = 'yesterday';\n  invalid.license.author = '   ';\n  const issues = validateMotionGltfManifestEntry(invalid);\n  assert.equal(issues.length, 5);\n  assert.ok(issues.some(issue => issue.includes('SPDX')));\n  assert.ok(issues.some(issue => issue.includes('source URL')));\n  assert.ok(issues.some(issue => issue.includes('revision')));\n  assert.ok(issues.some(issue => issue.includes('UTC timestamp')));\n  assert.ok(issues.some(issue => issue.includes('author/rights holder')));\n});\n\ntest('GLTF source URLs allow HTTPS and same-origin HTTP but reject unsafe protocols and credentials', () => {
+test('GLTF provenance metadata validates exact license, immutable source revision and retrieval timestamp', () => {
+  const invalid = validEntry();
+  invalid.license.spdxId = 'not a valid SPDX id';
+  invalid.license.sourceUrl = 'http://example.com/model';
+  invalid.license.sourceRevision = 'main';
+  invalid.license.retrievedAt = 'yesterday';
+  invalid.license.author = '   ';
+  const issues = validateMotionGltfManifestEntry(invalid);
+  assert.equal(issues.length, 5);
+  assert.ok(issues.some(issue => issue.includes('SPDX')));
+  assert.ok(issues.some(issue => issue.includes('source URL')));
+  assert.ok(issues.some(issue => issue.includes('revision')));
+  assert.ok(issues.some(issue => issue.includes('UTC timestamp')));
+  assert.ok(issues.some(issue => issue.includes('author/rights holder')));
+});
+
+test('GLTF source URLs allow HTTPS and same-origin HTTP but reject unsafe protocols and credentials', () => {
   assert.equal(
     resolveMotionGltfSourceUrl('/assets/model.glb', 'http://localhost:5173'),
     'http://localhost:5173/assets/model.glb',
