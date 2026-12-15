@@ -1589,7 +1589,7 @@ test('normalizeStoryboardPayload safely normalizes natural Gemini 4 JSON shapes 
   assert.equal(normalized.scenes[0].archetype, 'hero-hook');
   assert.equal(normalized.scenes[1].archetype, 'cutaway-cross-section');
   assert.equal(normalized.scenes[1].cutawayStrata?.length, 4, 'String cutawayStrata must normalize into 4 strata objects');
-  assert.equal(normalized.scenes[1].beats?.[0].threeAnimationBehaviors?.length, 2, 'AI normalization must preserve 3D beat behaviors');
+  assert.equal(normalized.scenes[1].beats?.[1].threeAnimationBehaviors?.length, 2, 'AI normalization must preserve 3D beat behaviors');
   assert.ok(
     (normalized.scenes[1].fluidLevel ?? 0) > 0 && (normalized.scenes[1].fluidLevel ?? 2) <= 1,
     'Percent fluidLevel (82) must normalize to 0..1 ratio',
