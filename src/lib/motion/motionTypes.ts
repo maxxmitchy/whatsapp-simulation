@@ -151,7 +151,10 @@ export type MotionThreeAnimationBehavior =
   | { type: 'float'; axis: MotionThreeBehaviorAxis; amplitude: number; speed: number; phase?: number; seed?: number }
   | { type: 'rotate'; axis: MotionThreeBehaviorAxis; speed: number; phase?: number; seed?: number }
   | { type: 'pulse'; amplitude: number; speed: number; phase?: number; seed?: number }
-  | { type: 'path-follow'; points: Array<[number, number, number]>; durationMs: number; loop?: boolean };
+  | { type: 'path-follow'; points: Array<[number, number, number]>; durationMs: number; loop?: boolean }
+  | { type: 'entrance'; startMs?: number; durationMs: number; fromScale?: number }
+  | { type: 'exit'; startMs: number; durationMs: number; toScale?: number }
+  | { type: 'explode'; distance: number; speed: number; phase?: number; seed?: number };
 
 export type MotionThreeLightingPreset =
   | 'studio'
