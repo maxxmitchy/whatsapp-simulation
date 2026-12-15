@@ -1407,7 +1407,7 @@ The 30 new presets added during this sprint cover:
 - Added `createBalanced2DAssetShowcaseTemplate`, with four sample scenes for people/professions, wildlife/nature, everyday/commercial objects, and science/technology/transport. It is available from Motion Studio's template library as **Balanced 2D Asset Showcase**.
 - Added a live Canvas thumbnail strip to the template card, covering representative assets across the expanded categories; previews are drawn by the same production illustration renderer, not separate placeholder artwork.
 - Refined the showcase composition: each of the 12 sample illustrations now has a visible, high-contrast caption beneath it, with the artwork resized and repositioned to leave a clear title/artwork/caption hierarchy.
-- Added consistent sticker-cutout silhouette outlines to the six wildlife presets and three nature presets, and to the house/factory architectural silhouettes. Added portrait/landscape regression coverage that asserts the wildlife and nature outline treatment is active.
+- Added consistent sticker-cutout silhouette outlines across wildlife, nature, transport, architecture, food, everyday objects, editorial, commerce and technology assets where a solid silhouette is appropriate. The regression suite asserts the outline treatment is active for 20 representative presets at portrait and landscape sizes; line-based scientific diagrams remain intentionally unoutlined.
 - Added sample-scene regression coverage for its preset inventory, scene timing, per-asset captions, and illustration/caption spacing.
 
 #### Compatibility and content protection
@@ -1415,7 +1415,7 @@ The 30 new presets added during this sprint cover:
 - Existing asset IDs and meanings remain unchanged.
 - Existing story catalog entries, Gemini-authored narration/dialogue, scene durations, audio/subtitle synchronization, and saved projects were not rewritten.
 - The new human and animal illustrations are generic archetypes, not depictions of named real people or claims of historical likeness.
-- All implementation work remains on `main`. The latest implementation commit before this roadmap update is `9cacb6463ad8d9dcbdbe36fd31d82793701b43eb`.
+- All implementation work remains on `main`. The latest implementation commit before this roadmap update is `8f25b47519ed1acd95cb8c030f891028a3d9a47a`.
 - CI has deliberately not been polled during this implementation sprint, in accordance with the updated cadence. No consolidated CI result or visual acceptance is claimed yet.
 
 #### Remaining Phase 3 work before the single phase-end CI gate
