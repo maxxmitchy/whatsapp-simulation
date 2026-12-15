@@ -4,6 +4,8 @@ export interface MotionThreeBehaviorTransform {
   position: [number, number, number];
   rotation: [number, number, number];
   scale: number;
+  opacity: number;
+  explosionDistance: number;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -50,6 +52,8 @@ export function evaluateMotionThreeBehaviors(
     position: [0, 0, 0],
     rotation: [0, 0, 0],
     scale: 1,
+    opacity: 1,
+    explosionDistance: 0,
   };
 
   behaviors.slice(0, 8).forEach((behavior, index) => {
@@ -80,9 +84,31 @@ export function evaluateMotionThreeBehaviors(
       result.position[0] += position[0];
       result.position[1] += position[1];
       result.position[2] += position[2];
+    } else if (behavior.type === 'entrance') {
+      const startMs = Math.max(0, behavior.startMs ?? 0);
+      const durationMs = Math.max(1, behavior.durationMs);
+      const progress = clamp((timeMs - startMs) / durationMs, 0, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const fromScale = clamp(behavior.fromScale ?? 0.72, 0.05, 2);
+      result.opacity *= eased;
+      result.scale *= fromScale + (1 - fromScale) * eased;
+    } else if (behavior.type === 'exit') {
+      const startMs = Math.max(0, behavior.startMs);
+      const durationMs = Math.max(1, behavior.durationMs);
+      const progress = clamp((timeMs - startMs) / durationMs, 0, 1);
+      const toScale = clamp(behavior.toScale ?? 0.82, 0.05, 2);
+      result.opacity *= 1 - progress;
+      result.scale *= 1 + (toScale - 1) * progress;
+    } else if (behavior.type === 'explode') {
+      const distance = clamp(behavior.distance, 0, 100);
+      const speed = clamp(behavior.speed, -20, 20);
+      const progress = 0.5 - 0.5 * Math.cos(seconds * speed + phase);
+      result.explosionDistance += distance * progress;
     }
   });
 
   result.scale = clamp(result.scale, 0.1, 5);
+  result.opacity = clamp(result.opacity, 0, 1);
+  result.explosionDistance = clamp(result.explosionDistance, 0, 100);
   return result;
 }
