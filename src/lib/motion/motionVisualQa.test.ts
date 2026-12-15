@@ -34,6 +34,39 @@ function makePair(anchorA: number, anchorB: number, xA = 300, xB = 300) {
   return project;
 }
 
+test('character continuity QA flags core visual identity drift but permits acting changes', () => {
+  const project = createBlankMotionProject('character-continuity-fixture');
+  const base = project.scenes[0].layers[0];
+  const characterLayer = (id: string, primaryColor: string, pose: 'idle' | 'point') => ({
+    ...base,
+    id,
+    name: `Mara · ${pose}`,
+    kind: 'character' as const,
+    characterConfig: {
+      characterId: 'mara-01',
+      name: 'Mara',
+      style: 'documentary-silhouette' as const,
+      pose,
+      expression: pose === 'idle' ? 'neutral' as const : 'concerned' as const,
+      primaryColor,
+      secondaryColor: '#334155',
+    },
+  });
+  project.scenes[0].layers = [
+    characterLayer('mara-beat-1', '#0f172a', 'idle'),
+    characterLayer('mara-beat-2', '#0f172a', 'point'),
+  ];
+  const stable = analyzeMotionProjectVisualQa(project);
+  assert.equal(stable.issues.some(issue => issue.code === 'CHARACTER_IDENTITY_DRIFT'), false);
+
+  project.scenes[0].layers[1] = characterLayer('mara-beat-2', '#dc2626', 'point');
+  const drift = analyzeMotionProjectVisualQa(project);
+  const issue = drift.issues.find(item => item.code === 'CHARACTER_IDENTITY_DRIFT');
+  assert.ok(issue, 'Expected a warning when one character ID changes defining colours');
+  assert.equal(issue.severity, 'warning');
+  assert.deepEqual(issue.layerIds, ['mara-beat-1', 'mara-beat-2']);
+});
+
 test('quantitative visual QA flags charts without metric context or source notes', () => {
   const project = createBlankMotionProject('quantitative-qa-fixture');
   const base = project.scenes[0].layers[0];
