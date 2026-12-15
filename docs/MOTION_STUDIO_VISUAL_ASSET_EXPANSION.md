@@ -1512,7 +1512,14 @@ Completed on `main`:
   - Added lazy composer creation, render-size synchronization and disposal on renderer teardown, context loss and quality-profile changes.
   - Added regression coverage for opt-in behaviour, layer eligibility and settings clamping. Tests are authored but not executed.
   - Current scope is bloom only. Additional effects (ambient occlusion, depth of field, vignette and motion blur) remain deliberately deferred until their alpha, text-sharpness and export costs can be validated.
-- [ ] Foundation E — curated GLB/GLTF asset pipeline.
+- [ ] Foundation E — curated GLB/GLTF asset pipeline (foundation implemented; renderer integration remains).
+  - Added a typed model manifest contract covering stable ID/version, source URL, license and attribution, source units, scale, pivot, expected bounds, memory budget, animation names and explicit procedural fallback.
+  - Added source URL policy: HTTPS or same-origin HTTP only; embedded credentials and insecure cross-origin HTTP are rejected.
+  - Added unit normalization (m/cm/mm), pivot application, expected-bounds validation, animation-clip validation and post-load memory-budget enforcement.
+  - Added geometry/texture memory estimation and complete deduplicated scene-resource disposal.
+  - Added a bounded LRU cache with explicit acquire/release leases. Leased models cannot be evicted; cache overflow fails clearly rather than silently exceeding the configured memory ceiling.
+  - Added focused tests for manifest validation, URL policy, unit conversion, normalization, bounds, memory estimation, disposal, LRU eviction and active leases. Tests are authored but not executed.
+  - Remaining: connect manifest assets to Motion Studio's layer schema and asset registry, load them lazily from the renderer, expose animation selection, and render the declared procedural fallback while loading or when a model cannot be used.
 - [ ] Foundation F — reusable deterministic animation behaviours.
 - [ ] Foundation G — memory-aware GPU resource management.
 - [ ] Foundation H — diagnostics, profiling and visual regression QA.
