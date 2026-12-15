@@ -685,7 +685,7 @@ function pushBeatEvolvingCharacter(
   const usableBeats: Array<Partial<MotionAiVisualBeat> & { startOffsetMs: number; durationMs: number }> =
     beats.length >= 2 ? beats : [{ startOffsetMs: 0, durationMs: dur, purpose: 'establish', visualEvent: '' }];
   const desiredSegments = Math.min(6, Math.max(2, Math.ceil(dur / 3600)));
-  const defaultPoses: MotionCharacterPose[] = ['inspect', 'point', 'present', 'alert', 'idle', 'walk'];
+  const defaultPoses: MotionCharacterPose[] = ['inspect', 'point', 'present', 'alert', 'walk', 'carry', 'celebrate', 'interact'];
   const defaultExprs: MotionCharacterExpression[] = ['curious', 'surprised', 'happy', 'concerned', 'neutral', 'curious'];
 
   let segStarts: number[] = [];
@@ -4205,7 +4205,7 @@ export function validateAndNormalizeMotionProject(
     const safeLayers = scene.layers.map((layer, lIdx) => {
       const safePose =
         layer.characterConfig?.pose &&
-        ['idle', 'walk', 'point', 'present', 'inspect', 'alert'].includes(layer.characterConfig.pose)
+        ['idle', 'walk', 'point', 'present', 'inspect', 'alert', 'sit', 'run', 'carry', 'collaborate', 'react', 'celebrate', 'worry', 'relieved', 'determined', 'hand-over', 'interact'].includes(layer.characterConfig.pose)
           ? layer.characterConfig.pose
           : 'present';
       const safeTracks = (layer.tracks ?? []).map((tr, tIdx) => ({
