@@ -131,6 +131,51 @@ test('compound animal silhouettes outline secondary parts, not only their centra
   }
 });
 
+test('secondary silhouette components receive cutout borders across asset families', () => {
+  const expectedOutlinePasses = [
+    ['animal-bird', 2],
+    ['animal-elephant', 3],
+    ['animal-fish', 2],
+    ['animal-lion', 2],
+    ['vehicle-car', 2],
+    ['vehicle-train', 2],
+    ['everyday-lamp', 2],
+    ['business-storefront', 1],
+    ['editorial-megaphone', 2],
+  ] as const;
+
+  for (const [id, minimumOutlinePasses] of expectedOutlinePasses) {
+    for (const [width, height] of [[180, 320], [320, 180]] as const) {
+      let shadowBlur = 0;
+      let outlinedStrokes = 0;
+      let fills = 0;
+      const shadowStack: number[] = [];
+      const ctx = new Proxy({}, {
+        get(_target, property) {
+          if (property === 'save') return () => { shadowStack.push(shadowBlur); };
+          if (property === 'restore') return () => { shadowBlur = shadowStack.pop() ?? 0; };
+          if (property === 'stroke') return () => { if (shadowBlur > 0) outlinedStrokes += 1; };
+          if (property === 'fill') return () => { fills += 1; };
+          return (..._args: unknown[]) => undefined;
+        },
+        set(_target, property, value) {
+          if (property === 'shadowBlur') shadowBlur = Number(value);
+          return true;
+        },
+      }) as CanvasRenderingContext2D;
+
+      drawIllustrationPreset(ctx, id, width, height, { cutoutBorder: true });
+      assert.ok(
+        outlinedStrokes >= minimumOutlinePasses,
+        `Expected ${id} to outline its separate silhouette components at ${width}x${height}; got ${outlinedStrokes} outline passes.`,
+      );
+      if (id === 'business-storefront') {
+        assert.ok(fills > 0, 'Expected the storefront outer path to be filled after its outline pass.');
+      }
+    }
+  }
+});
+
 test('balanced 2D showcase template contains representative production-renderable sample scenes', () => {
   const project = createBalanced2DAssetShowcaseTemplate('phase-3-asset-showcase');
   assert.equal(project.templateId, 'balanced-2d-asset-showcase');
