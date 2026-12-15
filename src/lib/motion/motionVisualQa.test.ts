@@ -180,6 +180,38 @@ test('visual QA flags human-centred scenes without explicit people representatio
   assert.equal(withPeople.issues.some(issue => issue.code === 'HUMAN_STORY_WITHOUT_PEOPLE'), false);
 });
 
+test('visual QA flags dense map labels in an undersized map composition', () => {
+  const project = createBlankMotionProject('map-legibility-fixture');
+  const base = project.scenes[0].layers[0];
+  project.scenes[0].layers = [{
+    ...base,
+    id: 'crowded-map',
+    name: 'Flight route map',
+    kind: 'map-2d',
+    width: 300,
+    height: 190,
+    mapConfig: {
+      region: 'west-africa',
+      style: 'editorial-flat',
+      highlightCountries: [],
+      pins: Array.from({ length: 5 }, (_, index) => ({
+        id: `pin-${index}`,
+        label: `Destination ${index}`,
+        lon: -5 + index,
+        lat: 5 + index,
+        color: '#ef4444',
+      })),
+      routes: [
+        { id: 'route-1', fromLon: -5, fromLat: 5, toLon: -4, toLat: 6, color: '#ef4444' },
+        { id: 'route-2', fromLon: -4, fromLat: 6, toLon: -3, toLat: 7, color: '#0ea5e9' },
+        { id: 'route-3', fromLon: -3, fromLat: 7, toLon: -2, toLat: 8, color: '#22c55e' },
+      ],
+    },
+  } as typeof base];
+  const report = analyzeMotionProjectVisualQa(project);
+  assert.equal(report.issues.some(issue => issue.code === 'MAP_LEGIBILITY_RISK'), true);
+});
+
 test('collision QA uses anchor-adjusted bounds instead of treating layer positions as centres', () => {
   // The left layer ends at x=300 and the right layer begins at x=300.
   // Their anchors differ, but their rendered rectangles only touch.
