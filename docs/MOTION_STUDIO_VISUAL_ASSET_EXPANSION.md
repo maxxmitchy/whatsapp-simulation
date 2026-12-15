@@ -1240,3 +1240,8 @@ The project owner has changed the development cadence: **CI is not an implementa
 
 - `589dcc60`, `2d206d04` — added a map-legibility risk diagnostic for dense pin/route/country-label configurations in undersized map canvases, long labels likely to compress, and excessive pin badges. This complements existing inter-layer collision and text-size checks; it is a density heuristic, not pixel-level label-collision proof.
 - This benchmark work now adds QA coverage for metric provenance, human-centred visual representation, repeated focal composition, and map label density. The warnings are designed to guide the AI director/editor toward a stronger treatment while preserving authored narrative content.
+
+#### Native map-label collision handling
+
+- `567f7ad3`, `dc907c5c`, `b7bbddf9`, `bd037d8c` — introduced a deterministic map pin-label layout helper and integrated it into the Canvas map renderer. Badge placement now evaluates multiple positions around each pin and minimizes overlap with previously placed labels while clamping badges inside the map viewport. Unit tests cover clustered pins and edge clamping.
+- This improves the native 2D map renderer used by browser preview and shared rendering paths. It is not a guarantee that every label can fit in a very small map; the map QA density warning remains necessary.
