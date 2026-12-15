@@ -981,6 +981,7 @@ export class MotionThreeRenderer {
         }
         this.gltfLoadErrors.delete(key);
       } catch (error) {
+        if (generation !== this.gltfPrepareGeneration) continue;
         const message = error instanceof Error ? error.message : 'Unknown GLTF loading error.';
         this.gltfLoadErrors.set(key, message);
         errors.push(`${item.entry.id}: ${message}`);
@@ -2302,6 +2303,7 @@ export class MotionThreeRenderer {
   }
 
   dispose(): void {
+    this.gltfPrepareGeneration += 1;
     this.canvas.removeEventListener('webglcontextlost', this.handleContextLost);
     this.canvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
     this.disposeBundlesAndEnv();
