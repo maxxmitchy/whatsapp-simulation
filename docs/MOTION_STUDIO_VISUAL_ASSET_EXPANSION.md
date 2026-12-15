@@ -1228,3 +1228,10 @@ The project owner has changed the development cadence: **CI is not an implementa
 - No CI result is claimed for this batch. No story, narration, scene timing or deployment was changed.
 
 **Next batch:** improve scene-level visual grammar and human representation across genres, then strengthen map/caption/overlay QA with renderer-aware and resolution-aware checks. Preserve all authored narrative content and timing.
+
+#### Visual-diversity and human-story QA extension
+
+- `dd74633c`, `9586068c` — added consecutive-scene visual-grammar comparison using focal subject family, coarse position, relative scale and environment preset. This catches identical compositions that a layer-kind inventory misses.
+- `3d904997`, `d2d01cb7`, `a4599fc6`, `b177462f` — added a warning when a scene explicitly describes a human-centred beat (for example, civilian impact, displacement, diplomacy, families or famine) but contains no explicit character or contextually identified human visual. The check is deliberately a prompt for review, not an automatic instruction to fabricate historical likenesses.
+- The checks are heuristic diagnostics. They must be tuned against the full golden-project set to avoid false positives for deliberate visual callbacks, maps-only explanatory beats, or scenes where people appear inside imported footage without descriptive metadata.
+- **Current implementation head at this checkpoint:** `b177462fd5e0b4b9daf102c0ee183f510f3b0987`. CI has not been polled or used as a gate under the new fast-development cadence; targeted tests were added but are not claimed as executed.
