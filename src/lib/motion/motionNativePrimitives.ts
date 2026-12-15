@@ -55,7 +55,8 @@ export function drawParametricCharacter(
   const isMoving = cfg.pose === 'walk' || cfg.pose === 'run';\n  const walkSwing = isMoving ? Math.sin(sec * (cfg.pose === 'run' ? 10 : 6.5)) : 0;
   const blinkPhase = sec % 3.8;
   const isBlinking = blinkPhase > 3.62 && blinkPhase < 3.74;
-  const identitySeed = Math.abs(Math.trunc(cfg.identitySeed ?? 0));
+  const fallbackIdentitySeed = Array.from(cfg.characterId ?? '').reduce((hash, character) => ((hash * 31) + character.charCodeAt(0)) >>> 0, 0);
+  const identitySeed = Math.abs(Math.trunc(cfg.identitySeed ?? fallbackIdentitySeed));
   const resolvedBodyType = cfg.bodyType ?? (identitySeed % 3 === 0 ? 'slim' : identitySeed % 3 === 1 ? 'average' : 'broad');
   const resolvedHairStyle = cfg.hairStyle ?? (identitySeed % 4 === 0 ? 'curly' : identitySeed % 4 === 1 ? 'short' : identitySeed % 4 === 2 ? 'long' : 'headwrap');
   const skin = cfg.skinColor || (cfg.style === 'documentary-silhouette' ? '#0f172a' : '#f4c7a1');
