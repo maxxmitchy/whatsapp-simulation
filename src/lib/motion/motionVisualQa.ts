@@ -1,5 +1,6 @@
 import { evaluateSceneAtTime } from './motionTimeline';
 import { getMotionAssetById } from './assetRegistry';
+import { MOTION_STYLE_LIBRARY } from './motionStyles';
 import type { MotionLayer, MotionProject, MotionScene } from './motionTypes';
 
 export interface MotionVisualQaIssue {
@@ -25,7 +26,8 @@ export interface MotionVisualQaIssue {
     | 'OVERLAY_PRIORITY_CONFLICT'
     | 'CHARACTER_IDENTITY_DRIFT'
     | 'CHARACTER_GROUP_STAGING'
-    | 'ASSET_RESOLUTION_FAILURE';
+    | 'ASSET_RESOLUTION_FAILURE'
+    | 'STYLE_METADATA_UNRESOLVED';
   sceneId?: string;
   sceneIndex?: number;
   intervalMs?: [number, number];
@@ -579,6 +581,21 @@ export function analyzeMotionProjectVisualQa(
   let totalBeats = 0;
   let prevLayoutSignature = '';
   let prevVisualGrammarSignature = '';
+
+  // Retired style metadata must not block replay of compiled scenes, but it must be visible
+  // so future AI revisions can request an explicit alias or migration instead of guessing.
+  for (const [field, styleId] of [
+    ['primaryStyleId', project.aiMeta?.primaryStyleId],
+    ['secondaryStyleId', project.aiMeta?.secondaryStyleId],
+  ] as const) {
+    if (styleId && !MOTION_STYLE_LIBRARY.some(style => style.id === styleId)) {
+      issues.push({
+        severity: 'warning',
+        code: 'STYLE_METADATA_UNRESOLVED',
+        message: `Project retains unrecognized ${field} "${styleId}". Existing compiled scenes remain renderable; style-based regeneration requires an explicit compatibility alias or migration.`,
+      });
+    }
+  }
 
   // Validate explicit registry-backed layer references before visual heuristics run.
   for (const [sceneIndex, scene] of project.scenes.entries()) {
