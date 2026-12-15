@@ -557,7 +557,7 @@ export const DEFAULT_MOTION_STYLE_ID: MotionStyleFamilyId = 'technical-3d-cutawa
 export const MOTION_STYLE_COMPATIBILITY_ALIASES: Readonly<Record<string, MotionStyleFamilyId>> = {};
 
 export function resolveMotionStyleId(styleId?: string): MotionStyleFamilyId {
-  if (!styleId) return DEFAULT_MOTION_STYLE_ID;
+  if (styleId === undefined) return DEFAULT_MOTION_STYLE_ID;
   if (MOTION_STYLE_LIBRARY.some(style => style.id === styleId)) {
     return styleId as MotionStyleFamilyId;
   }
@@ -610,7 +610,7 @@ export function resolveMotionStyleSpec(options: {
   styleIntensity?: number; // 0.5..1.5
 }): MotionStyleSpec {
   const primary = getMotionStyleById(options.primaryStyleId);
-  const secondaryId = options.secondaryStyleId
+  const secondaryId = options.secondaryStyleId !== undefined
     ? resolveMotionStyleId(options.secondaryStyleId)
     : undefined;
   const secondary = secondaryId && secondaryId !== primary.id
