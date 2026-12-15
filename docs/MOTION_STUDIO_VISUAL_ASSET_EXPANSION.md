@@ -1295,3 +1295,14 @@ The project owner has changed the development cadence: **CI is not an implementa
 - `f55bf40b`, `1774afa2`, `e5e4dc13` — corrected the renderer strategy metadata: terrain and globe use dedicated Three.js scene builders; only orbital-node uses the generic icosahedral/orbit object treatment. Tests now compare registry declarations with those actual implementation paths.
 - `3c27c688`, `f093b8a3`, `c55cd72c` — added export-gate coverage proving visible 3D layers and procedural illustration layers require Chromium, hidden 3D layers do not force that renderer, and server MP4 export returns the explicit 422 unsupported-feature error rather than silently downgrading when Chromium is disabled.
 - These are contract and regression-test additions, not a claim of completed renderer parity. Phase 2 remains open until the complete test suite and representative browser/Chromium exports are verified together.
+
+
+#### Phase 2 — fail-closed asset resolution and runtime fallback diagnostics
+
+- `7623083f` — procedural 2D illustration rendering rejects unknown preset IDs rather than drawing an empty/partial placeholder.
+- `8e4b63e3`, `97d48b73` — Three.js object rendering validates the primitive against the canonical registry; unknown primitives and unknown explicit map styles now fail with `MOTION_ASSET_UNRESOLVED` instead of falling through to a generic orbital object or terrain map. Omitted legacy object primitives retain the established silicon-wafer default.
+- `8eec561c`, `b1304589` — project visual QA now emits the blocking `ASSET_RESOLUTION_FAILURE` error for unknown or domain-incompatible registry-backed layer references.
+- `02aac909`, `a707c373`, `420286e4`, `882eddbb` — browser Canvas rendering exposes a typed `WEBGL_FALLBACK` diagnostic, deduplicated per layer for the preview/export lifecycle. Motion Studio logs the diagnostic while retaining the visible on-canvas approximation/unavailable label; browser WebM export can forward the same event to its caller.
+- `05580291`, `9611861d`, `1749d5f1`, `24eb1e6a` — added regression assertions for invalid asset IDs, runtime fallback reporting, preview integration, and renderer cleanup.
+- `48d66ff0`, `cb3d7cec` — preview now allocates WebGL only when a visible 3D layer exists and disposes the renderer when the project no longer needs visible 3D. This closes the hidden-layer resource retention gap.
+- These changes strengthen the failure contract; they do not complete the Phase 2 acceptance gate. Full CI and representative export parity checks remain intentionally deferred until the Phase 2 implementation batch is finished.
