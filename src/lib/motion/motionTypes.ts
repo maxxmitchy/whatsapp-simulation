@@ -379,7 +379,14 @@ export type MotionIllustrationPreset =
   | 'everyday-lamp'
   | 'editorial-megaphone'
   | 'business-storefront'
-  | 'business-shopping-bag';
+  | 'business-shopping-bag'
+  | 'person-nurse'
+  | 'person-child'
+  | 'animal-dog'
+  | 'animal-lion'
+  | 'animal-butterfly'
+  | 'science-dna'
+  | 'technology-server';
 
 export interface MotionKeyframe {
   id: string;
