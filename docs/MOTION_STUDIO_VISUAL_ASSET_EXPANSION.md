@@ -1137,3 +1137,74 @@ Do not modify the story, script or narration to make this benchmark easier to pa
 - **Latest workflow observed:** run `49435670642` (run #1912) for the roadmap/audit documentation update was in progress at the time of inspection. The typecheck/build job was still installing locked dependencies; no pass/fail result is claimed.
 - **Next implementation priority:** Phase 2 renderer capability and preview/server/export parity, including actual audio stream expectations, text/caption safe areas, overlay occlusion, map readability and the semantic integrity of chart/gauge data. Keep TypeScript, backend, unit, build and lint checks blocking; E2E remains non-blocking and separately reported.
 - **No source project was supplied:** do not infer the exact compiler/AI/renderer root cause of visual symptoms from the final video alone. Locate the saved project/scene plan/audio configuration before changing generated content. Preserve the existing script and narration.
+
+
+---
+
+## Real-world production benchmark: The Biafran War
+
+**Benchmark artifact:** `THE-BIAFRAN-WAR-THE-STORY-OF-A-NATION-DIVIDED.webm` (user-supplied; retain the original unchanged).  
+**Companion audit:** [`docs/MOTION_STUDIO_BIAFRA_VIDEO_AUDIT.md`](./MOTION_STUDIO_BIAFRA_VIDEO_AUDIT.md).
+
+This is a real Motion Studio output and must be used as a production benchmark across the roadmap, not treated as a one-off visual critique.
+
+### Verified export facts
+
+- WebM container, VP9 video, 1280×720, 16:9, 24 fps, approximately 120 seconds.
+- The supplied file contains a video stream and **no audio stream**.
+- This is P0 only if the intended deliverable includes narration, music or sound effects. First establish the source project's audio configuration and the exact export route. Do not rewrite narration or blindly add audio.
+- Repository inspection found the server-side audio graph can create a silent stereo clock with `anullsrc` when no audio sources exist, and both server and Chromium renderer paths use the shared graph. This does not identify the route that produced this particular WebM. Browser/client export or post-processing remains possible.
+
+### Production findings to carry through the phases
+
+1. **Narrow/repetitive visual grammar (P1):** archival scrapbook cards, pinned documents, red “SPECIAL EDITION” cards, navy dashboard/timeline panels, simplified maps, generic silhouettes and lower caption strips recur across different narrative beats. More assets alone will not fix this; scene intent and visual direction must vary the visual grammar.
+2. **Human representation (P1):** generic silhouettes and abstract symbols are insufficient for diplomacy, displacement and human-impact scenes. Expand expressive people, groups, contextual clothing/props/environments and character continuity. Do not fabricate photorealistic likenesses of real historical people; use clearly illustrative/symbolic treatments unless approved references exist.
+3. **Unsupported/unexplained metrics (P1):** the “BIAFRA DECLARED” gauge displays values including 31%, 42.9%, 52.5%, 66.5%, 83.5% and 94% without communicating what is measured. Nearby graph labels (“Surface”, “Mid-Zone”, “Deep Zone”, “Peak”) lack a clear visible relationship to the event. Do not assert the values are false; the demonstrated defect is missing meaning/provenance. Every quantitative visual must have a named metric, unit/context, grounded data/source or derivation, and meaningful scale. Otherwise use a non-quantitative visual.
+4. **Overlay/information hierarchy collisions (P1):** timelines, status panels, callouts, map labels and captions compete with or obscure the principal artwork. Establish safe zones, overlay priority/mutual exclusion, progressive disclosure, label collision avoidance and resolution-aware readability.
+5. **Map legibility/geographic storytelling (P1):** the “FLIGHT TO THE EAST” map has crowded small labels and insufficient geographic context at 720p. Support locator, regional, route, movement-density and destination/arrival map shot types; reveal geography and routes progressively; never invent routes or quantities.
+6. **Repeated composition/weak shot grammar (P2):** centered card/dashboard arrangements recur. Add intentional shot types (establishing wide, medium, close-up, detail insert, over-the-shoulder, top-down evidence, tracking map, environmental shot, full-bleed hero) and subject/negative-space/camera rules.
+7. **Underdeveloped environments (P2):** clean white/beige canvases and floating panels dominate. Add inhabited interiors/exteriors, foreground/midground/background, set dressing and contextual places where the story supports them; keep editorial surfaces as a deliberate choice.
+8. **Caption/embedded text legibility (P2):** small labels and stacked caption/panel combinations are hard to read at 720p/mobile size. Define role-based type tokens, minimum sizes, safe areas, contrast and clipping/overflow checks.
+9. **Ending/aftermath opportunity (editorial review):** the closing states that the war ended in January 1970 and that Nigeria remained changed, but the visual ending returns to the opening card grammar. Consider a stronger resolution/aftermath beat only after editorial review; do not rewrite story content automatically.
+
+### Approximate review anchors
+
+| Time | Section | Benchmark concern |
+|---|---|---|
+| 00:00–00:12 | A Nation Divided | Establishing hook; archival cards should not dominate too long. |
+| 00:12–00:25 | Fragile Independence | Timeline/status overlays compete with documents. |
+| 00:25–00:35 | The Coups of 1966 | Red headline cards become repetitive; event/date hierarchy. |
+| 00:35–00:45 | Flight to the East | Map context, route and label legibility. |
+| 00:45–00:55 | Diplomacy Breaks Down | Generic silhouette and repeated document grammar. |
+| 00:55–01:05 | Biafra Declared | Unexplained percentage gauge and graph labels. |
+| 01:05–01:15 | July 1967: War Begins | Conflict represented with repeated scrapbook cards. |
+| 01:15–01:25 | A Shrinking Enclave | Dashboard/gauge lacks clearly communicated semantic meaning. |
+| 01:25–01:45 | The Human Cost | Panels compete with imagery; human stakes need contextual treatment. |
+| 01:45–02:00 | A Nation Forever Changed | Ending repeats opening visual motif; aftermath opportunity. |
+
+Timecodes are approximate navigation anchors, not frame-accurate edit instructions.
+
+### Phase integration and acceptance criteria
+
+- **Phase 1 — Registry/taxonomy/diagnostics:** ensure the canonical capability model can describe people/groups, environments, maps and map-shot types, evidence/editorial graphics, data visualizations, overlays, shot types and composition roles. Categories must not be misrepresented as implemented assets.
+- **Phase 2 — Renderer contract/parity:** trace the exact export route for this file; verify audio stream behavior for narrated and intentionally silent projects; compare browser preview, Chromium and server output; test caption/overlay safe areas, map/text rendering and deterministic output.
+- **Phase 3 — 2D library:** prioritize contextual people/groups, historical props, environments, map symbols and editorial alternatives to paper cards and silhouettes.
+- **Phase 4 — Character continuity:** expressive, respectful human representation and recurring identity.
+- **Phase 5 — Native 3D:** use 3D only where spatial storytelling benefits; add suitable environments/objects without forcing the technique.
+- **Phase 6 — Curated/imported/generated media:** provenance, licensing, historical reference controls and safe fallbacks.
+- **Phase 7 — Environments/set dressing:** meaningful places and layered depth.
+- **Phase 8 — Animation/composition:** shot grammar, camera intent, progressive disclosure, map choreography and overlay priority.
+- **Phase 9 — Gemini visual director:** plan by narrative beat and semantic intent; quantitative graphics require grounded data; preserve script/narration.
+- **Phase 10 — Diversity:** detect repetition in asset families, composition, palette, camera and overlays within/across videos.
+- **Phase 11 — Visual QA:** make this a golden historical-documentary fixture; add checks for audio integrity, unexplained metrics, overlay occlusion, mobile/720p text and map legibility, human representation and ending quality.
+- **Phase 12 — Release hardening:** verify muxing, export integrity, preview/server parity, performance and diagnostics.
+
+**Benchmark acceptance gate:** the project should render with its expected audio contract; contain no unexplained quantitative graphics; preserve readable maps/captions; keep critical subjects unobscured; demonstrate beat-appropriate visual variation; and maintain story/narration/timing unchanged. The same project/seed must remain deterministic within documented tolerances.
+
+### Required investigation before attributing root cause
+
+The WebM alone does not reveal whether a visual issue originated in Gemini's scene plan, compiler inference, registry resolution, renderer layout or post-processing. Obtain the exact saved project, scene plan/JSON, AI prompt/response, asset manifest and render logs before assigning ownership. Trace the unexplained gauge and overlays to their source. The supplied export has no audio, so its narration, music, sound effects, mixing and audio/subtitle synchronization could not be assessed. This is not a full historical fact-check; factual claims and causal framing need separate editorial review.
+
+### Working rule
+
+Use this video as a cross-phase benchmark throughout implementation. Fix root causes in the phase where they belong; do not create one-off hardcoded fixes for this video. Preserve the source story and narration.
