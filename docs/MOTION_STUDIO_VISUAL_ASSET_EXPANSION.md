@@ -1372,3 +1372,21 @@ The project owner has changed the development cadence: **CI is not an implementa
 - `a66c70b1`, `488e63b0` — empty explicit primary/secondary style metadata is now diagnosed as unresolved, matching strict style resolution while leaving compiled scenes intact.
 
 - `93ee1ac7`, `52206822`, `56893275` — legacy illustration defaults now also fill partially populated configuration objects (not only entirely missing configs), with QA warnings retained.
+
+
+### Phase 2 implementation checkpoint — 15 December 2026
+
+**Implementation status: complete; acceptance verification pending the consolidated CI run.**
+
+The implementation now covers the full Phase 2 work list:
+
+- A capability matrix for browser Canvas, browser Three.js, browser WebM, Chromium MP4, WebGL-unavailable outcomes, and SVG-only fallback.
+- Registry-to-renderer mapping for all current 2D and 3D production assets, with dedicated terrain/globe builders and an explicitly generic orbital-node path.
+- Explicit browser/server differences and fail-closed export behavior for unsupported or unavailable renderer paths.
+- Bounded Three.js bundle caching, GPU-resource disposal, context-listener cleanup, and preview renderer lifecycle cleanup.
+- Registry diagnostics for missing/invalid capability declarations, invalid domain/strategy values, and domain/strategy contradictions.
+- Strict style-ID resolution, a dedicated compatibility-alias map, explicit legacy asset defaults, and QA warnings for retired metadata or compatibility defaults.
+- Runtime fallback diagnostics and blocking asset-resolution errors; no unknown explicit asset ID is silently replaced.
+- Regression coverage for unsupported SVG fallback combinations, legacy project replay, renderer strategy mapping, WebGL/export failure, and the existing browser-vs-MP4 pixel fidelity gate.
+
+**Acceptance is deliberately not marked complete yet.** The consolidated GitHub Actions run must pass typecheck, build, unit/server-render tests, and the Chromium pixel-fidelity checks. If it exposes a defect, Phase 2 remains open until fixed and reverified. No deployment is authorized by this checkpoint.
