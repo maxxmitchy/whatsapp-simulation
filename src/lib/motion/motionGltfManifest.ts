@@ -36,16 +36,22 @@ export function validateMotionGltfManifestEntry(entry: MotionGltfManifestEntry):
   if (!/^[a-z0-9][a-z0-9._-]{1,79}$/.test(entry.id)) issues.push('Asset ID must be a stable lowercase identifier.');
   if (!SEMVER_PATTERN.test(entry.version)) issues.push('Asset version must use MAJOR.MINOR.PATCH.');
   if (!entry.title.trim() || entry.title.length > 120) issues.push('Asset title must contain 1–120 characters.');
-  if (!entry.source.trim()) issues.push('Asset source URL is required.');
-  if (!entry.license.name.trim()) issues.push('License name is required.');
+  if (!entry.source.trim() || entry.source.length > 2048) issues.push('Asset source URL must contain 1–2048 characters.');
+  if (!entry.license.name.trim() || entry.license.name.length > 120) issues.push('License name must contain 1–120 characters.');
   if (entry.license.attributionRequired && !entry.license.attributionText?.trim()) {
     issues.push('Required license attribution text is missing.');
+  }
+  if (entry.license.attributionText && entry.license.attributionText.length > 500) {
+    issues.push('License attribution text cannot exceed 500 characters.');
   }
   if (!['m', 'cm', 'mm'].includes(entry.units)) issues.push('Model units must be m, cm or mm.');
   if (!Number.isFinite(entry.unitScale) || entry.unitScale <= 0 || entry.unitScale > 1000) {
     issues.push('Unit scale must be greater than 0 and no greater than 1000.');
   }
   if (!entry.pivot.every(Number.isFinite)) issues.push('Pivot coordinates must be finite numbers.');
+  if (entry.animationNames && (entry.animationNames.length > 32 || entry.animationNames.some(name => !name.trim() || name.length > 120))) {
+    issues.push('Animation names must contain 1–120 characters, with no more than 32 clips.');
+  }
   if (!Number.isInteger(entry.memoryBudgetBytes) ||
       entry.memoryBudgetBytes < MIN_MODEL_BUDGET_BYTES ||
       entry.memoryBudgetBytes > MAX_MODEL_BUDGET_BYTES) {
