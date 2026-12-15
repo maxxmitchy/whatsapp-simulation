@@ -55,6 +55,9 @@ export function drawParametricCharacter(
   const isMoving = cfg.pose === 'walk' || cfg.pose === 'run';\n  const walkSwing = isMoving ? Math.sin(sec * (cfg.pose === 'run' ? 10 : 6.5)) : 0;
   const blinkPhase = sec % 3.8;
   const isBlinking = blinkPhase > 3.62 && blinkPhase < 3.74;
+  const identitySeed = Math.abs(Math.trunc(cfg.identitySeed ?? 0));
+  const resolvedBodyType = cfg.bodyType ?? (identitySeed % 3 === 0 ? 'slim' : identitySeed % 3 === 1 ? 'average' : 'broad');
+  const resolvedHairStyle = cfg.hairStyle ?? (identitySeed % 4 === 0 ? 'curly' : identitySeed % 4 === 1 ? 'short' : identitySeed % 4 === 2 ? 'long' : 'headwrap');
   const skin = cfg.skinColor || (cfg.style === 'documentary-silhouette' ? '#0f172a' : '#f4c7a1');
   const hair = cfg.hairColor || '#1e293b';
   const primary = cfg.primaryColor || '#2563eb';
@@ -208,7 +211,7 @@ export function drawParametricCharacter(
   const headY = height * 0.24 + breathe;
   const torsoTop = headY + headR * 0.88;
   const torsoH = height * 0.34;
-  const bodyWidth = cfg.bodyType === 'slim' ? 0.82 : cfg.bodyType === 'broad' ? 1.2 : 1;\n  const torsoW = width * 0.36 * bodyWidth;
+  const bodyWidth = resolvedBodyType === 'slim' ? 0.82 : resolvedBodyType === 'broad' ? 1.2 : 1;\n  const torsoW = width * 0.36 * bodyWidth;
   const legTop = torsoTop + torsoH - 4;
   const legH = height * 0.28;
 
@@ -224,12 +227,26 @@ export function drawParametricCharacter(
     ctx.restore();
   }
 
-  // Legs
+  // Legs: seated characters use a distinct bent-leg silhouette rather than a standing fallback.
   ctx.fillStyle = isSilhouette ? '#0f172a' : secondary;
   ctx.strokeStyle = outline;
   ctx.lineWidth = strokeW;
   const legW = torsoW * 0.34;
-  for (const dir of [-1, 1]) {
+  if (cfg.pose === 'sit') {
+    for (const dir of [-1, 1]) {
+      ctx.save();
+      ctx.translate(cx + dir * torsoW * 0.18, legTop + legH * 0.08);
+      ctx.beginPath();
+      ctx.roundRect(dir < 0 ? -legW * 0.25 : -legW * 0.75, 0, legW * 1.55, legH * 0.34, legW * 0.4);
+      ctx.fill();
+      if (!isSilhouette) ctx.stroke();
+      ctx.beginPath();
+      ctx.roundRect(dir < 0 ? legW * 0.85 : -legW * 0.25, legH * 0.25, legW * 0.34, legH * 0.68, legW * 0.4);
+      ctx.fill();
+      if (!isSilhouette) ctx.stroke();
+      ctx.restore();
+    }
+  } else for (const dir of [-1, 1]) {
     ctx.save();
     ctx.translate(cx + dir * torsoW * 0.22, legTop);
     ctx.rotate(dir * walkSwing * 0.22);
@@ -262,7 +279,7 @@ export function drawParametricCharacter(
   // Arms
   const armW = torsoW * 0.26;
   const armLen = torsoH * 0.88;
-  const leftArmAngle = cfg.pose === 'alert' || cfg.pose === 'celebrate' ? -2.2 : cfg.pose === 'worry' ? -1.1 : cfg.pose === 'carry' ? 0.75 : 0.22 + walkSwing * (cfg.pose === 'run' ? 0.42 : 0.2);
+  const leftArmAngle = cfg.pose === 'alert' || cfg.pose === 'celebrate' ? -2.2 : cfg.pose === 'worry' ? -1.1 : cfg.pose === 'carry' || cfg.pose === 'hand-over' ? 0.75 : cfg.pose === 'collaborate' ? -0.75 : 0.22 + walkSwing * (cfg.pose === 'run' ? 0.42 : 0.2);
   const rightArmAngle =
     cfg.pose === 'point' || cfg.pose === 'present'
       ? -1.25 + Math.sin(sec * 3) * 0.08
@@ -341,7 +358,7 @@ function drawFaceExpression(
 
   const eyeOffsetX = r * 0.32;
   const eyeY = cy - r * 0.08;
-  const eyeR = Math.max(2, r * 0.1);
+  const eyeR = Math.max(2, r * (expression === 'focused' || expression === 'determined' ? 0.075 : 0.1));
 
   for (const dir of [-1, 1]) {
     const ex = cx + dir * eyeOffsetX;
@@ -359,7 +376,7 @@ function drawFaceExpression(
 
   // Eyebrows
   const browY = eyeY - r * 0.22;
-  if (expression === 'concerned' || expression === 'worry' || expression === 'sad') {
+  if (expression === 'concerned' || expression === 'worry' || expression === 'sad' || expression === 'confused') {
     ctx.beginPath();
     ctx.moveTo(cx - eyeOffsetX - eyeR, browY + 3);
     ctx.lineTo(cx - eyeOffsetX + eyeR, browY - 2);
