@@ -1347,8 +1347,9 @@ export class MotionThreeRenderer {
     const size = bounds.getSize(new THREE.Vector3());
     const maxDimension = Math.max(size.x, size.y, size.z, 0.001);
     const fitScale = 2.8 / maxDimension;
-    model.position.copy(center).multiplyScalar(-fitScale);
-    model.scale.multiplyScalar(fitScale);
+    const modelContainer = new THREE.Group();
+    modelContainer.position.copy(center).multiplyScalar(-fitScale);
+    modelContainer.scale.setScalar(fitScale);
 
     const clonedMaterials = new Map<THREE.Material, THREE.Material>();
     const modelMaterials: THREE.Material[] = [];
@@ -1376,7 +1377,8 @@ export class MotionThreeRenderer {
         ? mesh.material.map(cloneMaterial)
         : cloneMaterial(mesh.material);
     });
-    root.add(model);
+    modelContainer.add(model);
+    root.add(modelContainer);
 
     const mixer = asset.animations.length ? new THREE.AnimationMixer(model) : null;
     const selectedClip = asset.animations.find(clip => clip.name === cfg.gltfAnimationName) ?? asset.animations[0];
