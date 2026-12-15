@@ -15,7 +15,8 @@
     "start": "tsx server/start.ts",
     "server:dev": "tsx watch server/index.ts",
     "test:e2e": "playwright test",
-    "compare:video-fidelity": "node scripts/compare-video-fidelity.mjs"
+    "compare:video-fidelity": "node scripts/compare-video-fidelity.mjs",
+    "test:motion-export-parity": "playwright test e2e/motion-export-parity.spec.ts --project=chromium"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1184.0",
