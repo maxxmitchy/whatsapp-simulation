@@ -295,7 +295,8 @@ export function drawParametricCharacter(
   // Arms
   const armW = torsoW * 0.26;
   const armLen = torsoH * 0.88;
-  const leftArmAngle = cfg.pose === 'alert' || cfg.pose === 'celebrate' ? -2.2 : cfg.pose === 'worry' ? -1.1 : cfg.pose === 'carry' || cfg.pose === 'hand-over' ? 0.75 : cfg.pose === 'collaborate' ? -0.75 : 0.22 + walkSwing * (cfg.pose === 'run' ? 0.42 : 0.2);
+  const choreography = evaluateCharacterChoreography(cfg.pose, localTimeMs);
+  const leftArmAngle = cfg.pose === 'carry' || cfg.pose === 'hand-over' || cfg.pose === 'collaborate' ? choreography.leftArmAngle : cfg.pose === 'alert' || cfg.pose === 'celebrate' ? -2.2 : cfg.pose === 'worry' ? -1.1 : 0.22 + walkSwing * (cfg.pose === 'run' ? 0.42 : 0.2);
   const rightArmAngle =
     cfg.pose === 'point' || cfg.pose === 'present'
       ? -1.25 + Math.sin(sec * 3) * 0.08
@@ -303,8 +304,7 @@ export function drawParametricCharacter(
         ? -0.85
         : cfg.pose === 'alert' || cfg.pose === 'celebrate'
           ? 2.2
-          : cfg.pose === 'carry' || cfg.pose === 'hand-over' ? 0.9
-          : cfg.pose === 'collaborate' ? -0.9
+          : cfg.pose === 'carry' || cfg.pose === 'hand-over' || cfg.pose === 'collaborate' ? choreography.rightArmAngle
           : cfg.pose === 'worry' ? -1.1
           : -0.22 - walkSwing * (cfg.pose === 'run' ? 0.42 : 0.2);
 
@@ -361,7 +361,11 @@ export function drawParametricCharacter(
     ctx.stroke();
   }
 
-  drawCharacterProp(ctx, cfg.prop, cx + torsoW * 0.85, torsoTop + torsoH * 0.38, width * 0.2, accent);
+  ctx.save();
+  ctx.translate(cx + torsoW * choreography.propX, torsoTop + torsoH * choreography.propY);
+  ctx.rotate(choreography.propRotation);
+  drawCharacterProp(ctx, cfg.prop, 0, 0, width * 0.2, accent);
+  ctx.restore();
   ctx.restore();
 
   if (cfg.badgeLabel) {
