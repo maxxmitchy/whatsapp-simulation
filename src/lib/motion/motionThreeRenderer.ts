@@ -2318,7 +2318,7 @@ export class MotionThreeRenderer {
     bundle.update(evalLayer, cameraState);
     const postProcessingSettings = resolveMotionThreePostProcessingSettings(evalLayer.layer);
     if (postProcessingSettings.enabled) {
-      this.renderWithBloom(bundle.scene, bundle.camera, w, h, postProcessingSettings);
+      this.renderWithPostProcessing(bundle.scene, bundle.camera, w, h, postProcessingSettings);
     } else {
       this.renderer.render(bundle.scene, bundle.camera);
     }
