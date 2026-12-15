@@ -1499,6 +1499,12 @@ Completed on `main`:
   - Lighting rigs now share the same key/fill/rim structure with preset-specific colours, intensities and positions; existing terrain, globe and object lighting assignments remain stable.
   - Expanded the persisted lighting-preset TypeScript union to include the architectural and clinical presets.
   - Added focused tests for lighting registry coverage and physical material parameter normalization. Tests are authored but not executed.
+- [x] Foundation C — reusable lighting and material presets.
+  - Replaced scattered MeshStandardMaterial construction with a shared material factory that clamps roughness, metalness, environment intensity and emissive intensity to safe physical ranges.
+  - Centralized seven reusable lighting rigs: studio, editorial-warm, night-radar, dramatic-noir, cool-tech, architectural-daylight and scientific-clinical.
+  - Lighting rigs share a key/fill/rim structure with preset-specific colours, intensities and positions; existing terrain, globe and object lighting assignments remain stable.
+  - Expanded the persisted lighting-preset TypeScript contract to include architectural and clinical presets.
+  - Added focused tests for lighting registry coverage and physical material parameter normalization. Tests are authored but not executed.
 - [ ] Foundation D — selective, deterministic post-processing.
 - [ ] Foundation E — curated GLB/GLTF asset pipeline.
 - [ ] Foundation F — reusable deterministic animation behaviours.
