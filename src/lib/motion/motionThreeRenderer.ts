@@ -981,6 +981,9 @@ export class MotionThreeRenderer {
         if (!nextLayerIds.has(previousLayerId)) this.invalidateLayerBundle(previousLayerId);
       }
       this.gltfLayerIdsByKey.set(key, nextLayerIds);
+      if (this.gltfLoadErrors.get(key)?.startsWith('Conflicting manifests use the same 3D asset identity')) {
+        this.gltfLoadErrors.delete(key);
+      }
       if (this.gltfLeases.has(key) || this.gltfLoadErrors.has(key)) continue;
       try {
         const lease = await this.gltfAssetCache.acquire(item.entry, { appOrigin });
