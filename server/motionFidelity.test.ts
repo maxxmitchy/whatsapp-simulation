@@ -4,6 +4,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
+import { createServer as createViteServer } from 'vite';
 import { createBlankMotionProject } from '../src/lib/motion/motionTemplates';
 import { createDefaultShadow, type MotionProject } from '../src/lib/motion/motionTypes';
 import { validateExportedMp4 } from './exportJobs';
@@ -565,5 +566,159 @@ test('Phase 5: Limits, unsynced blob detection, silent-audio rejection, and atem
     );
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+
+test('Phase 4: golden character scenes match across browser preview, encoded WebM, and server MP4 in 16:9 and 9:16', async () => {
+  const available = await isMotionChromiumAvailable();
+  assert.equal(available, true, 'Headless Chromium must be available for three-way visual fidelity verification');
+
+  const { MOTION_GOLDEN_VIDEO_FIXTURES, getGoldenVideoFrameTime } = await import('../src/lib/motion/motionGoldenVideoFixtures');
+  const { chromium } = await import('@playwright/test');
+  const executablePath = await resolveChromiumExecutablePath();
+  assert.ok(executablePath, 'Chromium executable must resolve');
+
+  const vite = await createViteServer({
+    configFile: resolve(process.cwd(), 'vite.config.ts'),
+    server: { host: '127.0.0.1', port: 0, strictPort: false },
+    appType: 'spa',
+  });
+  await vite.listen();
+  const address = vite.httpServer?.address();
+  assert.ok(address && typeof address === 'object', 'Vite test server must expose its listening port');
+  const origin = `http://127.0.0.1:${address.port}`;
+  const browser = await chromium.launch({
+    executablePath,
+    headless: true,
+    args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+  });
+  const workDir = await mkdtemp(join(tmpdir(), 'motion-three-way-fidelity-'));
+
+  try {
+    for (const fixture of MOTION_GOLDEN_VIDEO_FIXTURES) {
+      const project = createBlankMotionProject(fixture.id);
+      project.width = fixture.width;
+      project.height = fixture.height;
+      project.aspectRatio = fixture.aspectRatio;
+      project.fps = fixture.fps;
+      project.scenes[0].durationMs = fixture.durationMs;
+      project.scenes[0].background = { kind: 'gradient', color: '#10243e', secondaryColor: '#070b14', grain: 0 };
+      const base = project.scenes[0].layers[0];
+      project.scenes[0].layers = [{
+        ...base,
+        id: `${fixture.id}-recurring-character`,
+        name: 'Golden recurring character',
+        kind: 'character',
+        x: fixture.width * 0.5,
+        y: fixture.height * 0.56,
+        width: Math.min(fixture.width * 0.34, fixture.height * 0.5),
+        height: Math.min(fixture.height * 0.62, fixture.width * 0.72),
+        startMs: 0,
+        endMs: fixture.durationMs,
+        tracks: [],
+        characterConfig: {
+          characterId: 'golden-recurring-character',
+          name: 'Golden recurring character',
+          style: 'playful-cartoon',
+          pose: fixture.action,
+          expression: 'focused',
+          primaryColor: '#2563eb',
+          secondaryColor: '#1e293b',
+          skinColor: '#a66b48',
+          hairColor: '#172554',
+          hairStyle: 'curly',
+          bodyType: 'average',
+          wardrobe: 'professional',
+          identitySeed: 8421,
+          accentColor: '#f59e0b',
+          prop: 'parcel',
+        },
+      } as typeof base];
+
+      const mp4Path = join(workDir, `${fixture.id}.mp4`);
+      await renderMotionProjectOnServer({
+        project,
+        userId: 'golden-three-way-fidelity',
+        tempDir: join(workDir, `${fixture.id}-tmp`),
+        outputPath: mp4Path,
+        bitrateMbps: 12,
+        r2Configured: false,
+        isCancelled: () => false,
+      });
+      const validation = await validateExportedMp4(mp4Path);
+      assert.equal(validation.width, fixture.width, `${fixture.id} MP4 width`);
+      assert.equal(validation.height, fixture.height, `${fixture.id} MP4 height`);
+      assert.equal(validation.videoCodec, 'h264');
+
+      const page = await browser.newPage({ viewport: { width: fixture.width, height: fixture.height } });
+      try {
+        await page.goto(origin, { waitUntil: 'domcontentloaded' });
+        const webmBase64 = await page.evaluate(async ({ projectData, bitrateMbps }) => {
+          const [{ recordMotionProjectToWebm }, { renderMotionFrameToCanvas }] = await Promise.all([
+            import('/src/lib/motion/motionVideoExporter.ts'),
+            import('/src/lib/motion/motionCanvasEngine.ts'),
+          ]);
+          const result = await recordMotionProjectToWebm(projectData as never, { bitrateMbps: bitrateMbps as never });
+          const bytes = new Uint8Array(await result.blob.arrayBuffer());
+          let binary = '';
+          const chunkSize = 0x8000;
+          for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+            binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+          }
+          (window as unknown as { __motionRenderFrame?: (p: unknown, t: number) => string }).__motionRenderFrame = (p, t) => {
+            const canvas = document.createElement('canvas');
+            canvas.width = (p as { width: number }).width;
+            canvas.height = (p as { height: number }).height;
+            const context = canvas.getContext('2d');
+            if (!context) throw new Error('2D preview canvas unavailable');
+            renderMotionFrameToCanvas(context, p as never, t, { showSelectionOverlay: false });
+            return canvas.toDataURL('image/png').split(',')[1];
+          };
+          return btoa(binary);
+        }, { projectData: project, bitrateMbps: 12 });
+
+        const webmPath = join(workDir, `${fixture.id}.webm`);
+        await writeFile(webmPath, Buffer.from(webmBase64, 'base64'));
+        const probe = await new Promise<string>((resolveProbe, reject) => {
+          const child = spawn(process.env.FFPROBE_PATH ?? 'ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,width,height', '-of', 'csv=p=0', webmPath], { stdio: ['ignore', 'pipe', 'pipe'] });
+          let stdout = '';
+          let stderr = '';
+          child.stdout?.on('data', chunk => { stdout += String(chunk); });
+          child.stderr?.on('data', chunk => { stderr += String(chunk); });
+          child.once('error', reject);
+          child.once('close', code => code === 0 ? resolveProbe(stdout.trim()) : reject(new Error(`ffprobe WebM failed (${code}): ${stderr}`)));
+        });
+        assert.match(probe, new RegExp(`vp8|vp9|av1`, 'i'), `${fixture.id} WebM must contain a supported video stream`);
+        assert.ok(probe.includes(String(fixture.width)) && probe.includes(String(fixture.height)), `${fixture.id} WebM dimensions: ${probe}`);
+
+        for (const requestedMs of fixture.sampleTimeMs) {
+          const frameMs = getGoldenVideoFrameTime(fixture, requestedMs);
+          const previewBase64 = await page.evaluate(({ projectData, timeMs }) => {
+            const render = (window as unknown as { __motionRenderFrame?: (p: unknown, t: number) => string }).__motionRenderFrame;
+            if (!render) throw new Error('Preview renderer was not initialized');
+            return render(projectData, timeMs);
+          }, { projectData: project, timeMs: frameMs });
+          const previewPath = join(workDir, `${fixture.id}-preview-${frameMs}.png`);
+          await writeFile(previewPath, Buffer.from(previewBase64, 'base64'));
+
+          const previewRgb = await decodeToRawRgb24(previewPath, fixture.width, fixture.height);
+          const webmRgb = await decodeToRawRgb24(webmPath, fixture.width, fixture.height, frameMs / 1000);
+          const mp4Rgb = await decodeToRawRgb24(mp4Path, fixture.width, fixture.height, frameMs / 1000);
+          const webmMae = computeMeanAbsolutePixelError(previewRgb, webmRgb);
+          const mp4Mae = computeMeanAbsolutePixelError(previewRgb, mp4Rgb);
+          const crossMae = computeMeanAbsolutePixelError(webmRgb, mp4Rgb);
+          assert.ok(webmMae < 22, `${fixture.id} browser preview vs WebM at ${frameMs}ms MAE ${webmMae.toFixed(2)} (limit 22)`);
+          assert.ok(mp4Mae < 22, `${fixture.id} browser preview vs MP4 at ${frameMs}ms MAE ${mp4Mae.toFixed(2)} (limit 22)`);
+          assert.ok(crossMae < 22, `${fixture.id} WebM vs MP4 at ${frameMs}ms MAE ${crossMae.toFixed(2)} (limit 22)`);
+        }
+      } finally {
+        await page.close();
+      }
+    }
+  } finally {
+    await browser.close();
+    await vite.close();
+    await rm(workDir, { recursive: true, force: true });
   }
 });
