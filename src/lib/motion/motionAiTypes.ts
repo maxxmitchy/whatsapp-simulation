@@ -82,8 +82,8 @@ export const MotionAiVisualBeatSchema = z.object({
   subjectFocus: z.string().max(120).optional(),
   onScreenText: z.string().max(72).optional(),
   captionChunk: z.string().max(110).optional(),
-  characterPose: z.enum(['idle', 'walk', 'point', 'present', 'inspect', 'alert']).optional(),
-  characterExpression: z.enum(['neutral', 'curious', 'happy', 'concerned', 'surprised']).optional(),
+  characterPose: z.enum(['idle', 'walk', 'point', 'present', 'inspect', 'alert', 'sit', 'run', 'carry', 'collaborate', 'react', 'celebrate', 'worry', 'relieved', 'determined', 'hand-over', 'interact']).optional(),
+  characterExpression: z.enum(['neutral', 'curious', 'happy', 'concerned', 'surprised', 'focused', 'confused', 'confident', 'sad', 'relieved', 'determined']).optional(),
   sfxCue: z
     .enum(['whoosh', 'stamp-thud', 'typewriter', 'radar-ping', 'paper-flip', 'bass-hit', 'chime', 'ambient-swell'])
     .optional(),
