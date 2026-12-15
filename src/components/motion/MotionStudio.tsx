@@ -2614,8 +2614,8 @@ export default function MotionStudio({
                             <label>Amplitude</label>
                             <input
                               type="number"
-                              min={0}
-                              max={100}
+                              min={behavior.type === 'float' ? -100 : 0}
+                              max={behavior.type === 'pulse' ? 0.8 : 100}
                               step={0.05}
                               value={behavior.amplitude}
                               onChange={e => updateSelectedLayer(l => ({
