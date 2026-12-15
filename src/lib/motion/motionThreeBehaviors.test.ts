@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { evaluateMotionThreeBehaviors } from './motionThreeBehaviors';
+
+test('3D orbit, float, rotate and pulse behaviours evaluate from timeline time', () => {
+  const result = evaluateMotionThreeBehaviors([
+    { type: 'orbit', axis: 'y', radius: 2, speed: 0, phase: 0 },
+    { type: 'float', axis: 'y', amplitude: 2, speed: Math.PI / 2, phase: 0 },
+    { type: 'rotate', axis: 'z', speed: 2, phase: 0 },
+    { type: 'pulse', amplitude: 0.2, speed: Math.PI / 2, phase: 0 },
+  ], 1000);
+  assert.ok(Math.abs(result.position[0] - 2) < 1e-9);
+  assert.ok(Math.abs(result.position[1] - 2) < 1e-9);
+  assert.ok(Math.abs(result.position[2]) < 1e-9);
+  assert.equal(result.rotation[2], 2);
+  assert.ok(Math.abs(result.scale - 1.2) < 1e-9);
+});
+
+test('3D path-follow interpolates between authored points and supports deterministic looping', () => {
+  const behavior = {
+    type: 'path-follow' as const,
+    points: [[0, 0, 0], [10, 4, -2], [20, 0, 0]] as Array<[number, number, number]>,
+    durationMs: 2000,
+  };
+  const middle = evaluateMotionThreeBehaviors([behavior], 1000);
+  assert.deepEqual(middle.position, [10, 4, -2]);
+  const looped = evaluateMotionThreeBehaviors([{ ...behavior, loop: true }], 3000);
+  assert.deepEqual(looped.position, [10, 4, -2]);
+  const ended = evaluateMotionThreeBehaviors([behavior], 9000);
+  assert.deepEqual(ended.position, [20, 0, 0]);
+});
+
+test('3D behaviour variation is seeded and repeatable without wall-clock or random state', () => {
+  const behavior = [{ type: 'float' as const, axis: 'x' as const, amplitude: 1, speed: 1 }];
+  const first = evaluateMotionThreeBehaviors(behavior, 1250, 42);
+  const repeated = evaluateMotionThreeBehaviors(behavior, 1250, 42);
+  const alternate = evaluateMotionThreeBehaviors(behavior, 1250, 43);
+  assert.deepEqual(first, repeated);
+  assert.notEqual(first.position[0], alternate.position[0]);
+});
+
+test('3D behavior evaluation bounds unsafe amplitude, speed, scale and behavior count', () => {
+  const result = evaluateMotionThreeBehaviors([
+    { type: 'pulse', amplitude: 20, speed: 500, phase: Math.PI / 2 },
+    ...Array.from({ length: 10 }, () => ({ type: 'float' as const, axis: 'y' as const, amplitude: 1000, speed: 20, phase: 0 })),
+  ], 1000);
+  assert.ok(result.scale <= 5);
+  assert.ok(result.position[1] <= 800);
+});
