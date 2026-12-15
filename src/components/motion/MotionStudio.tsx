@@ -460,10 +460,9 @@ export default function MotionStudio({
     () => activeScene.layers.find(l => l.id === selectedLayerId) ?? null,
     [activeScene, selectedLayerId],
   );
-  const threeDiagnostics = useMemo(
-    () => threeRef.current?.getDiagnostics() ?? null,
-    [mediaRevision, project.revision, selectedLayer?.id],
-  );
+  const threeDiagnostics = selectedLayer?.kind === 'object-3d'
+    ? threeRef.current?.getDiagnostics() ?? null
+    : null;
 
   const resolvedAssetUrlsRef = useRef(resolvedAssetUrls);
   resolvedAssetUrlsRef.current = resolvedAssetUrls;
