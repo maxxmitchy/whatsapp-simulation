@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createBlankMotionProject } from './motionTemplates';
 import {
   MOTION_THREE_RENDER_PIXEL_RATIO,
   normalizeMotionThreeRenderTargetSize,
