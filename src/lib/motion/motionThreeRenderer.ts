@@ -402,6 +402,49 @@ export function computeThreeBundleKey(layer: MotionLayer): string {
  * and PBR composite 3D objects into an offscreen WebGL canvas that is composited
  * seamlessly into both live preview and deterministic MP4 export.
  */
+export type MotionThreeQualityProfileId = 'performance' | 'balanced' | 'high' | 'production';
+
+export interface MotionThreeRendererCapabilities {
+  softwareRenderer: boolean;
+  maxTextureSize: number;
+  maxRenderbufferSize: number;
+  maxSamples: number;
+}
+
+export interface MotionThreeQualityProfile {
+  id: MotionThreeQualityProfileId;
+  terrainSegments: number;
+  sphereWidthSegments: number;
+  sphereHeightSegments: number;
+  environmentMap: boolean;
+}
+
+const MOTION_THREE_QUALITY_PROFILES: Record<MotionThreeQualityProfileId, MotionThreeQualityProfile> = {
+  performance: { id: 'performance', terrainSegments: 32, sphereWidthSegments: 24, sphereHeightSegments: 16, environmentMap: false },
+  balanced: { id: 'balanced', terrainSegments: 48, sphereWidthSegments: 32, sphereHeightSegments: 24, environmentMap: true },
+  high: { id: 'high', terrainSegments: 72, sphereWidthSegments: 48, sphereHeightSegments: 32, environmentMap: true },
+  production: { id: 'production', terrainSegments: 96, sphereWidthSegments: 64, sphereHeightSegments: 48, environmentMap: true },
+};
+
+export function resolveMotionThreeQualityProfile(
+  requested: MotionThreeQualityProfileId | 'auto',
+  capabilities: MotionThreeRendererCapabilities,
+): MotionThreeQualityProfile {
+  const selected = requested === 'auto'
+    ? capabilities.softwareRenderer ||
+      capabilities.maxTextureSize < 4096 ||
+      capabilities.maxRenderbufferSize < 4096 ||
+      capabilities.maxSamples < 2
+      ? 'performance'
+      : capabilities.maxTextureSize >= 8192 &&
+        capabilities.maxRenderbufferSize >= 8192 &&
+        capabilities.maxSamples >= 4
+        ? 'high'
+        : 'balanced'
+    : requested;
+  return { ...MOTION_THREE_QUALITY_PROFILES[selected] };
+}
+
 export const MOTION_THREE_RENDER_PIXEL_RATIO = 1;
 
 export function normalizeMotionThreeRenderTargetSize(width: number, height: number): { width: number; height: number } {
@@ -414,12 +457,12 @@ export class MotionThreeRenderer {
   private renderer: THREE.WebGLRenderer | null = null;
   private pmremEnv: THREE.Texture | null = null;
   private bundles = new Map<string, CachedSceneBundle>();
-  private softwareMode = false;
+  private qualityProfile: MotionThreeQualityProfile = MOTION_THREE_QUALITY_PROFILES.balanced;
   private available = true;
   private handleContextLost: (event: Event) => void;
   private handleContextRestored: () => void;
 
-  constructor() {
+  constructor(options: { qualityProfile?: MotionThreeQualityProfileId | 'auto' } = {}) {
     this.canvas = document.createElement('canvas');
     this.canvas.width = 640;
     this.canvas.height = 360;
@@ -447,7 +490,14 @@ export class MotionThreeRenderer {
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.08;
-      this.softwareMode = isSoftwareRenderer(renderer.getContext());
+      const gl = renderer.getContext();
+      const softwareRenderer = isSoftwareRenderer(gl);
+      this.qualityProfile = resolveMotionThreeQualityProfile(options.qualityProfile ?? 'auto', {
+        softwareRenderer,
+        maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE),
+        maxRenderbufferSize: gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),
+        maxSamples: gl.getParameter(gl.MAX_SAMPLES) ?? 0,
+      });
       // This renderer feeds deterministic project-resolution frames into the 2D compositor.
       // Device pixel ratio belongs to the editor's CSS presentation layer, not this export canvas.
       // Keeping the drawing buffer at 1:1 also prevents setSize() from being re-triggered every frame
@@ -467,6 +517,11 @@ export class MotionThreeRenderer {
 
   private rebuildEnvironment(): void {
     if (!this.renderer) return;
+    if (!this.qualityProfile.environmentMap) {
+      if (this.pmremEnv) this.pmremEnv.dispose();
+      this.pmremEnv = null;
+      return;
+    }
     if (this.pmremEnv) {
       this.pmremEnv.dispose();
       this.pmremEnv = null;
@@ -521,6 +576,10 @@ export class MotionThreeRenderer {
     return this.available && Boolean(this.renderer);
   }
 
+  getQualityProfile(): MotionThreeQualityProfile {
+    return { ...this.qualityProfile };
+  }
+
   private createLighting(
     scene: THREE.Scene,
     preset: 'studio' | 'editorial-warm' | 'night-radar' | 'dramatic-noir' | 'cool-tech' = 'studio',
@@ -561,7 +620,7 @@ export class MotionThreeRenderer {
     const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 100);
     const disposables: Array<() => void> = [];
 
-    const segs = this.softwareMode ? 48 : 96;
+    const segs = this.qualityProfile.terrainSegments;
     const planeGeo = new THREE.PlaneGeometry(11.5, 6.2, segs, Math.round(segs * 0.55));
     planeGeo.rotateX(-Math.PI / 2);
 
@@ -743,7 +802,7 @@ export class MotionThreeRenderer {
     scene.add(globeGroup);
 
     const radius = 2.25;
-    const sphereGeo = new THREE.SphereGeometry(radius, this.softwareMode ? 32 : 56, this.softwareMode ? 24 : 40);
+    const sphereGeo = new THREE.SphereGeometry(radius, this.qualityProfile.sphereWidthSegments, this.qualityProfile.sphereHeightSegments);
     const globeTex = createGlobeAlbedoTexture(layer.mapConfig?.highlightCountries ?? []);
     const sphereMat = new THREE.MeshStandardMaterial({
       map: globeTex,
