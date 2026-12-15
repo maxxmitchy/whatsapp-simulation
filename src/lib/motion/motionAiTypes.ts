@@ -129,6 +129,9 @@ export const MotionIllustrationPresetEnum = z.enum([
   'satellite-orbit',
   'gavel-scales',
   'neural-network',
+  'person-presenter',
+  'person-worker',
+  'person-student',
 ]);
 
 const MotionMapRegionEnum = z.enum([
