@@ -1422,7 +1422,7 @@ The 30 new presets added during this sprint cover:
 - Existing asset IDs and meanings remain unchanged.
 - Existing story catalog entries, Gemini-authored narration/dialogue, scene durations, audio/subtitle synchronization, and saved projects were not rewritten.
 - The new human and animal illustrations are generic archetypes, not depictions of named real people or claims of historical likeness.
-- All implementation work remains on `main`. The latest implementation refinements are recorded in commits `a5ebf6095cae8ed0a76edc305609d4eec1b80dcd`, `688ed544d18889a8e7eb5194e75d6b602519e2cc`, `6a8d9ec588306621e88ac0416f74709cc66f64af`, `7207ef815ff657f90d7bf65c58c1330604b9c806`, `b25dba8d05650aeb1c5bab5b80ba8f497c65bce9`, and `670518a58d53e2e66ec3015ed21d96bc1e05e5fc`. The latest roadmap checkpoint is commit `9b57009ec2dd1ac2a53b3c014a3c6038774b9a49`; the thumbnail-resolution refinement is commit `0fa7ff2ce481c52f444b07057ceb604aae8823a8`.
+- All implementation work remains on `main`. Recent renderer refinements are recorded in commits `a5ebf6095cae8ed0a76edc305609d4eec1b80dcd`, `688ed544d18889a8e7eb5194e75d6b602519e2cc`, `6a8d9ec588306621e88ac0416f74709cc66f64af`, `7207ef815ff657f90d7bf65c58c1330604b9c806`, `b25dba8d05650aeb1c5bab5b80ba8f497c65bce9`, and `670518a58d53e2e66ec3015ed21d96bc1e05e5fc`. The live retina-preview change is `0fa7ff2ce481c52f444b07057ceb604aae8823a8`; its regression coverage is `2451d49dd4e80ab4a893f356aca8b77a9b92c536`.
 - CI has deliberately not been polled during this implementation sprint, in accordance with the updated cadence. No consolidated CI result or visual acceptance is claimed yet.
 
 #### Remaining Phase 3 work before the single phase-end CI gate
