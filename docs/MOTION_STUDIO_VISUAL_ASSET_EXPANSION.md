@@ -1832,3 +1832,12 @@ This work should be staged and scoped against Phase 3 capacity. Do not let it bl
 - **CI remains deferred** as requested. No workflow was dispatched or polled.
 
 **Next action:** run the focused Playwright files in the repository's local development environment, inspect both generated screenshots, and address only reproduced failures or visible defects. Do not add real starter GLB binaries until the synthetic preview/export/recovery path has been verified.
+
+### Focused Playwright result and cache initialization fix (2026-12-15)
+
+- User executed both focused Playwright files: **2 passed, 2 failed**.
+- Both 2D review captures passed: all 52 procedural illustrations and the native 16:9 showcase.
+- Both GLTF browser tests failed at renderer construction with `ReferenceError: MIN_MODEL_BUDGET_BYTES is not defined` in `MotionGltfAssetCache`. The failure occurred before GLTF loading or WebGL context recovery, so it did not yet test those behaviors.
+- Root cause: the minimum budget constant was declared privately in `motionGltfManifest.ts` but referenced as an unbound identifier in the separate `motionGltfAssets.ts` module.
+- Fix: define the 1 MiB cache-capacity lower bound in the cache module where it is consumed. Added a regression test covering default 256 MiB cache initialization and rejection of capacities below 1 MiB.
+- **Pending verification:** rerun the focused Playwright files and the GLTF asset unit tests. No CI run has been started; Phase 3 remains open until the browser recovery/export tests pass and the generated screenshots are inspected.
