@@ -519,7 +519,7 @@ export function createMotionStandardMaterial(
   options: THREE.MeshStandardMaterialParameters = {},
 ): THREE.MeshStandardMaterial {
   const clampUnit = (value: number) => Math.min(1, Math.max(0, value));
-  return createMotionStandardMaterial({
+  return new THREE.MeshStandardMaterial({
     ...options,
     roughness: clampUnit(options.roughness ?? 0.5),
     metalness: clampUnit(options.metalness ?? 0),
