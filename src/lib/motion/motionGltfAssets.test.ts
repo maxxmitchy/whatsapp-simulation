@@ -66,6 +66,11 @@ test('GLTF provenance metadata validates exact license, immutable source revisio
   assert.ok(issues.some(issue => issue.includes('author/rights holder')));
 });
 
+test('GLTF provenance rejects impossible UTC calendar dates', () => {
+  const invalid = validEntry();
+  invalid.license.retrievedAt = '2026-02-30T00:00:00Z';
+  assert.ok(validateMotionGltfManifestEntry(invalid).some(issue => issue.includes('UTC timestamp')));
+});
 test('GLTF source URLs allow HTTPS and same-origin HTTP but reject unsafe protocols and credentials', () => {
   assert.equal(
     resolveMotionGltfSourceUrl('/assets/model.glb', 'http://localhost:5173'),
