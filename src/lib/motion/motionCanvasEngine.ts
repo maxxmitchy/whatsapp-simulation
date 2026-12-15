@@ -11,6 +11,7 @@ import {
   sanitizeSvgMarkup,
 } from './motionNativePrimitives';
 import { lookupMotionMediaFromCache } from './motionAssets';
+import { layoutMapPinLabels } from './motionMapLayout';
 import { GEO_POLYGONS, getRegionPolygons, projectLonLatToBox, resolveMapBounds } from './motionGeoData';
 import {
   evaluateMotionProjectAtTime,
@@ -431,8 +432,35 @@ function draw2DMapLayer(
     ctx.restore();
   }
 
+  // Pre-measure and collision-resolve every pin badge before drawing any labels.
+  const pinLabelFont = Math.max(20, Math.min(28, Math.round(Math.min(w, h) * 0.025)));
+  const pinSubFont = Math.max(16, Math.min(21, Math.round(pinLabelFont * 0.78)));
+  const padPinX = 14;
+  const padPinY = 9;
+  const pinLabelLayouts = layoutMapPinLabels(
+    cfg.pins.map(pin => {
+      const anchor = projectLonLatToBox(pin.lon, pin.lat, bounds, w, h);
+      ctx.save();
+      ctx.font = `800 ${pinLabelFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
+      const labelW = ctx.measureText(pin.label).width;
+      let subW = 0;
+      if (pin.sublabel) {
+        ctx.font = `600 ${pinSubFont}px "IBM Plex Mono", monospace`;
+        subW = ctx.measureText(pin.sublabel).width;
+      }
+      ctx.restore();
+      const width = Math.min(w * 0.56, Math.max(labelW, subW) + padPinX * 2);
+      const height = pin.sublabel
+        ? Math.round(pinLabelFont + pinSubFont + padPinY * 2 + 6)
+        : Math.round(pinLabelFont + padPinY * 2);
+      return { anchorX: anchor.x, anchorY: anchor.y, width, height };
+    }),
+    w,
+    h,
+  );
+
   // Location Pins & Pulsing Radar Rings
-  for (const pin of cfg.pins) {
+  cfg.pins.forEach((pin, pinIndex) => {
     const pt = projectLonLatToBox(pin.lon, pin.lat, bounds, w, h);
     if (pin.pulse) {
       const t = (evalLayer.localTimeMs % 1600) / 1600;
@@ -456,42 +484,25 @@ function draw2DMapLayer(
     ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    // Floating editorial label badge (clamped safely inside viewport bounds)
+    // Collision-resolved editorial label badge.
+    const layout = pinLabelLayouts[pinIndex];
     ctx.save();
-    const pinLabelFont = Math.max(20, Math.min(28, Math.round(Math.min(w, h) * 0.025)));
-    const pinSubFont = Math.max(16, Math.min(21, Math.round(pinLabelFont * 0.78)));
-    ctx.font = `800 ${pinLabelFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
-    const labelW = ctx.measureText(pin.label).width;
-    let subW = 0;
-    if (pin.sublabel) {
-      ctx.font = `600 ${pinSubFont}px "IBM Plex Mono", monospace`;
-      subW = ctx.measureText(pin.sublabel).width;
-    }
-    const padPinX = 14;
-    const padPinY = 9;
-    const boxW = Math.min(w * 0.56, Math.max(labelW, subW) + padPinX * 2);
-    const boxH = pin.sublabel
-      ? Math.round(pinLabelFont + pinSubFont + padPinY * 2 + 6)
-      : Math.round(pinLabelFont + padPinY * 2);
-    const rawBx = pt.x + 16 + boxW > w - 12 ? pt.x - 16 - boxW : pt.x + 16;
-    const bx = Math.max(10, Math.min(w - boxW - 10, rawBx));
-    const by = Math.max(10, Math.min(h - boxH - 10, pt.y - boxH / 2));
     ctx.fillStyle = pin.badgeStyle === 'light' ? 'rgba(255,255,255,0.96)' : pin.badgeStyle === 'accent' ? pin.color : 'rgba(15, 23, 42, 0.94)';
     ctx.beginPath();
-    ctx.roundRect(bx, by, boxW, boxH, 8);
+    ctx.roundRect(layout.x, layout.y, layout.width, layout.height, 8);
     ctx.fill();
     ctx.fillStyle = pin.badgeStyle === 'light' ? '#0f172a' : '#ffffff';
     ctx.font = `800 ${pinLabelFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText(pin.label, bx + padPinX, by + padPinY, boxW - padPinX * 2);
+    ctx.fillText(pin.label, layout.x + padPinX, layout.y + padPinY, layout.width - padPinX * 2);
     if (pin.sublabel) {
       ctx.font = `600 ${pinSubFont}px "IBM Plex Mono", monospace`;
       ctx.globalAlpha = 0.88;
-      ctx.fillText(pin.sublabel, bx + padPinX, by + padPinY + pinLabelFont + 5, boxW - padPinX * 2);
+      ctx.fillText(pin.sublabel, layout.x + padPinX, layout.y + padPinY + pinLabelFont + 5, layout.width - padPinX * 2);
     }
     ctx.restore();
-  }
+  });
 }
 
 function drawChartLayer(
