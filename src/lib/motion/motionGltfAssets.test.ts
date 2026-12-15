@@ -149,6 +149,38 @@ test('GLTF cache refuses to evict leased models and releases leases idempotently
   cache.dispose();
 });
 
+test('concurrent GLTF acquires share one load but receive independent releasable leases', async () => {
+  let loadCount = 0;
+  let resolveLoad: ((value: MotionGltfLoadResult) => void) | undefined;
+  const cache = new MotionGltfAssetCache(1024 * 1024, () => {
+    loadCount += 1;
+    return new Promise<MotionGltfLoadResult>(resolve => {
+      resolveLoad = resolve;
+    });
+  });
+  const entry = validEntry();
+  const firstPending = cache.acquire(entry, { appOrigin: 'https://app.example.com' });
+  const secondPending = cache.acquire(entry, { appOrigin: 'https://app.example.com' });
+  assert.equal(loadCount, 1);
+  resolveLoad?.({
+    assetId: entry.id,
+    version: entry.version,
+    scene: new THREE.Group(),
+    animations: [],
+    animationNames: [],
+    bounds: new THREE.Box3(),
+    estimatedMemoryBytes: 512,
+  });
+  const [first, second] = await Promise.all([firstPending, secondPending]);
+  assert.equal(first.asset, second.asset);
+  assert.equal(cache.getStats().leasedEntries, 1);
+  first.release();
+  assert.equal(cache.getStats().leasedEntries, 1);
+  second.release();
+  assert.equal(cache.getStats().leasedEntries, 0);
+  cache.dispose();
+});
+
 test('GLTF cache disposes late model results when teardown happens during loading', async () => {
   let resolveLoad: ((value: MotionGltfLoadResult) => void) | undefined;
   const cache = new MotionGltfAssetCache(1024 * 1024, () => new Promise<MotionGltfLoadResult>(resolve => {
