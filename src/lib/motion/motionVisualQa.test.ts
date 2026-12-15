@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { analyzeMotionProjectVisualQa } from './motionVisualQa';
-import { createBlankMotionProject } from './motionTemplates';
+import { createBlankMotionProject, createGeographicExplainerTemplate } from './motionTemplates';
 
 function makePair(anchorA: number, anchorB: number, xA = 300, xB = 300) {
   const project = createBlankMotionProject('collision-fixture');
@@ -68,6 +68,21 @@ test('visual QA reports unresolved and domain-mismatched registry asset referenc
     ['unknown-illustration', 'unknown-object', 'wrong-domain-illustration'].sort(),
   );
   assert.ok(failures.every(issue => issue.severity === 'error'));
+});
+
+test('visual QA reports unknown explicit 3D map styles', () => {
+  const project = createBlankMotionProject('invalid-map-style-fixture');
+  const geo = createGeographicExplainerTemplate('invalid-map-style-source');
+  const mapLayer = geo.scenes.flatMap(scene => scene.layers).find(layer => layer.kind === 'map-3d');
+  assert.ok(mapLayer?.mapConfig);
+  project.scenes[0].layers = [{
+    ...mapLayer,
+    mapConfig: { ...mapLayer.mapConfig, style: 'unsupported-map-style' as never },
+  }];
+  const report = analyzeMotionProjectVisualQa(project);
+  const issue = report.issues.find(item => item.code === 'ASSET_RESOLUTION_FAILURE');
+  assert.ok(issue);
+  assert.match(issue.message, /unknown 3D map style/);
 });
 
 test('group staging QA flags distinct characters stacked in identical blocking but permits separated or varied actors', () => {
