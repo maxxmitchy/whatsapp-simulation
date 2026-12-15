@@ -1453,9 +1453,11 @@ export class MotionThreeRenderer {
       const gltfKey = `${cfg.gltfAsset.id}@${cfg.gltfAsset.version}`;
       const lease = this.gltfLeases.get(gltfKey);
       if (lease) return this.buildGltfObjectBundle(layer, lease.asset);
+      const fallbackConfig = { ...cfg };
+      delete fallbackConfig.gltfAsset;
       return this.buildObjectBundle({
         ...layer,
-        threeConfig: { ...cfg, gltfAsset: undefined, primitive: cfg.gltfAsset.fallbackPrimitive },
+        threeConfig: { ...fallbackConfig, primitive: cfg.gltfAsset.fallbackPrimitive },
       });
     }
     const asset = getMotionAssetById(cfg.primitive);
