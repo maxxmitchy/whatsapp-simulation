@@ -1,4 +1,4 @@
-import type { MotionGltfManifestEntry } from './motionGltfAssets';
+import type { MotionGltfManifestEntry } from './motionGltfManifest';
 import { z } from 'zod';
 
 export type MotionAspectRatio = '16:9' | '9:16' | '1:1' | '4:5' | '21:9' | 'custom';
