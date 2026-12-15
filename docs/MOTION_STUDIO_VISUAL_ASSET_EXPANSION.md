@@ -1245,3 +1245,10 @@ The project owner has changed the development cadence: **CI is not an implementa
 
 - `567f7ad3`, `dc907c5c`, `b7bbddf9`, `bd037d8c` — introduced a deterministic map pin-label layout helper and integrated it into the Canvas map renderer. Badge placement now evaluates multiple positions around each pin and minimizes overlap with previously placed labels while clamping badges inside the map viewport. Unit tests cover clustered pins and edge clamping.
 - This improves the native 2D map renderer used by browser preview and shared rendering paths. It is not a guarantee that every label can fit in a very small map; the map QA density warning remains necessary.
+
+#### Overlay hierarchy and Gemini shot-direction extension
+
+- `441feb8d`, `b5bec440` — visual QA now classifies common headline, lower-third, caption, timeline, HUD, watermark and generic text overlays, then flags overlapping elements with conflicting hierarchy. The diagnostic identifies the higher-priority and lower-priority layers and recommends repositioning, shortening or suppressing the latter. It supplements—not replaces—the existing general text/focal collision checks.
+- `38bd5cfa` — strengthened the Gemini creative-director system instruction to rotate supported shot types (wide, medium, close-up, insert, overhead, split), vary composition/subject scale/depth, and treat camera movement as distinct from shot composition. Added explicit respectful human-representation and overlay/mobile-legibility direction. These are generation constraints; they do not retroactively alter existing projects or authored stories.
+- `956a9e5e` — expanded deterministic map-label candidate positions vertically so clustered pins have more opportunity to avoid overlap while remaining inside the map viewport.
+- Tests were added for overlay hierarchy and map-label placement. They have not yet been executed in this checkpoint; no CI result is claimed.
