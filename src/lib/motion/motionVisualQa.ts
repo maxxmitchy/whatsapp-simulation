@@ -691,6 +691,10 @@ export function analyzeMotionProjectVisualQa(
         secondaryColor: character.secondaryColor.toLowerCase(),
         skinColor: character.skinColor?.toLowerCase() ?? '',
         hairColor: character.hairColor?.toLowerCase() ?? '',
+        hairStyle: character.hairStyle ?? '',
+        bodyType: character.bodyType ?? '',
+        wardrobe: character.wardrobe ?? '',
+        identitySeed: character.identitySeed ?? null,
       });
       const existing = characterIdentity.get(character.characterId);
       if (!existing) {
@@ -713,7 +717,7 @@ export function analyzeMotionProjectVisualQa(
         severity: 'warning',
         code: 'CHARACTER_IDENTITY_DRIFT',
         layerIds: identity.layerIds,
-        message: `Recurring character "${identity.name}" (${characterId}) changes core visual identity across layers. Keep style and defining colours consistent; vary pose, expression and staging instead.`,
+        message: `Recurring character "${identity.name}" (${characterId}) changes core visual identity across layers. Keep style, defining colours, hair, body type, wardrobe and identity seed consistent; vary pose, expression, facing and staging instead.`,
       });
     }
   }
