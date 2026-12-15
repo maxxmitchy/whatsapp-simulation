@@ -119,6 +119,9 @@ const ILLUSTRATION_CATEGORY_MAP: Record<MotionIllustrationPreset, MotionAssetCat
   'satellite-orbit': 'science',
   'gavel-scales': 'civic',
   'neural-network': 'technology',
+  'person-presenter': 'people',
+  'person-worker': 'people',
+  'person-student': 'people',
 };
 
 const ILLUSTRATION_TAGS: Record<MotionIllustrationPreset, readonly string[]> = {
@@ -144,6 +147,9 @@ const ILLUSTRATION_TAGS: Record<MotionIllustrationPreset, readonly string[]> = {
   'satellite-orbit': ['space', 'satellite', 'science'],
   'gavel-scales': ['law', 'justice', 'civic'],
   'neural-network': ['ai', 'computing', 'science'],
+  'person-presenter': ['person', 'presenter', 'explainer', 'speaking'],
+  'person-worker': ['person', 'worker', 'occupation', 'safety'],
+  'person-student': ['person', 'student', 'education', 'learning'],
 };
 
 const ILLUSTRATION_GENRES: Record<MotionIllustrationPreset, readonly string[]> = {
@@ -169,6 +175,9 @@ const ILLUSTRATION_GENRES: Record<MotionIllustrationPreset, readonly string[]> =
   'satellite-orbit': ['science', 'technology', 'documentary'],
   'gavel-scales': ['law', 'civic', 'education'],
   'neural-network': ['technology', 'science', 'education'],
+  'person-presenter': ['education', 'business', 'documentary', 'tutorial'],
+  'person-worker': ['documentary', 'education', 'business', 'engineering'],
+  'person-student': ['education', 'tutorial', 'social-impact'],
 };
 
 const THREE_PRIMITIVE_METADATA: Array<{
