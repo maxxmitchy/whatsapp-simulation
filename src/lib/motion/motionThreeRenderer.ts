@@ -628,13 +628,23 @@ export class MotionThreeRenderer {
       return new THREE.Vector3(wx, yOffset, wz);
     };
 
-    const route = layer.mapConfig?.routes?.[0] ?? {
-      fromLon: bounds.minLon + (bounds.maxLon - bounds.minLon) * 0.36,
-      fromLat: bounds.minLat + (bounds.maxLat - bounds.minLat) * 0.48,
-      toLon: bounds.minLon + (bounds.maxLon - bounds.minLon) * 0.64,
-      toLat: bounds.minLat + (bounds.maxLat - bounds.minLat) * 0.52,
-      color: '#f97316',
-    };
+    const route = layer.mapConfig?.routes?.[0] ?? (
+      region === 'taiwan-strait'
+        ? {
+            fromLon: 118.4,
+            fromLat: 24.5,
+            toLon: 120.7,
+            toLat: 24.1,
+            color: '#f97316',
+          }
+        : {
+            fromLon: bounds.minLon + (bounds.maxLon - bounds.minLon) * 0.36,
+            fromLat: bounds.minLat + (bounds.maxLat - bounds.minLat) * 0.48,
+            toLon: bounds.minLon + (bounds.maxLon - bounds.minLon) * 0.64,
+            toLat: bounds.minLat + (bounds.maxLat - bounds.minLat) * 0.52,
+            color: '#f97316',
+          }
+    );
     const p0 = mapToWorld(route.fromLon, route.fromLat, 0.28);
     const p2 = mapToWorld(route.toLon, route.toLat, 0.32);
     const p1 = p0.clone().lerp(p2, 0.5).add(new THREE.Vector3(0, 0.85, 0));
