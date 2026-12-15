@@ -1413,6 +1413,7 @@ The 30 new presets added during this sprint cover:
 - Refined compound animal cutouts: the dog now receives separate sticker outlines around its ears and limb/tail strokes as well as its central body, and the butterfly's body/antennae receive their own outline. Added portrait/landscape regression coverage that counts the actual shadowed outline passes for these compound silhouettes.
 - Extended the same silhouette treatment to secondary parts across additional families: bird legs, elephant trunk and legs, fish fin, lion face, car wheels, train bogies, lamp stand, and megaphone handle. Corrected a storefront rendering defect where its outline path was stroked but the path itself was never subsequently filled.
 - Expanded the drawing-path regression from only the 30 new presets to the complete 52-preset catalogue in both portrait and landscape dimensions.
+- Completed smaller cutout details on the elephant (ear), apple (leaf and stem), and shopping bag (handle), with explicit outline-pass regression expectations for each.
 - Strengthened outline tests to count actual strokes while the Canvas shadow is active, with save/restore state modeled in the test double. The 28-preset regression no longer passes merely because a mocked `shadowBlur` property was assigned; separate tests enforce multiple outline passes for compound assets in both orientations.
 
 #### Compatibility and content protection
@@ -1420,7 +1421,7 @@ The 30 new presets added during this sprint cover:
 - Existing asset IDs and meanings remain unchanged.
 - Existing story catalog entries, Gemini-authored narration/dialogue, scene durations, audio/subtitle synchronization, and saved projects were not rewritten.
 - The new human and animal illustrations are generic archetypes, not depictions of named real people or claims of historical likeness.
-- All implementation work remains on `main`. The implementation commits for the latest silhouette and showcase refinements are `fe44398e4916f3e50b95962c278f31f9a8e25a0f`, `5e53048e71956847a398a90afc9aca91fae3b5d7`, `5d513683a6baf13dd49e2e38927212e3be54f333`, `6101945ff976ade375cd9fadd659a016f47e90fd`, and `bff047440b0bacac1927cc4e3a6e1d69e210460c`, and `eac034ce297a86ac7acd4f11f0e25ff0497f2d4b`, `a5ebf6095cae8ed0a76edc305609d4eec1b80dcd`, `688ed544d18889a8e7eb5194e75d6b602519e2cc`, and `6a8d9ec588306621e88ac0416f74709cc66f64af`, and `7207ef815ff657f90d7bf65c58c1330604b9c806`.
+- All implementation work remains on `main`. The implementation commits for the latest silhouette and showcase refinements are `fe44398e4916f3e50b95962c278f31f9a8e25a0f`, `5e53048e71956847a398a90afc9aca91fae3b5d7`, `5d513683a6baf13dd49e2e38927212e3be54f333`, `6101945ff976ade375cd9fadd659a016f47e90fd`, and `bff047440b0bacac1927cc4e3a6e1d69e210460c`, and `eac034ce297a86ac7acd4f11f0e25ff0497f2d4b`, `a5ebf6095cae8ed0a76edc305609d4eec1b80dcd`, `688ed544d18889a8e7eb5194e75d6b602519e2cc`, and `6a8d9ec588306621e88ac0416f74709cc66f64af`, and `7207ef815ff657f90d7bf65c58c1330604b9c806`, `b25dba8d05650aeb1c5bab5b80ba8f497c65bce9`, and `670518a58d53e2e66ec3015ed21d96bc1e05e5fc`.
 - CI has deliberately not been polled during this implementation sprint, in accordance with the updated cadence. No consolidated CI result or visual acceptance is claimed yet.
 
 #### Remaining Phase 3 work before the single phase-end CI gate
