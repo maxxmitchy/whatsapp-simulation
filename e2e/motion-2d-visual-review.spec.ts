@@ -17,6 +17,10 @@ test('capture all 52 procedural 2D illustrations for rendered visual review', as
     if (!ctx) throw new Error('2D canvas context unavailable for asset review atlas.');
 
     const background = [11, 18, 32];
+    // Paint the entire atlas, including unused cells in the final row, so
+    // transparent canvas pixels never inherit the browser's white page.
+    ctx.fillStyle = 'rgb(11, 18, 32)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
     const failed: string[] = [];
     for (const [index, asset] of ILLUSTRATION_CATALOG.entries()) {
       const x = (index % columns) * cellWidth;
