@@ -1221,13 +1221,10 @@ The project owner has changed the development cadence: **CI is not an implementa
 
 #### Current phase status
 
-- Phase 1 remains complete.
-- Phase 2 remains open. The browser/server embedded-audio parity limitation is now explicit and fail-closed rather than silently ignored. Full native embedded-audio mixing in browser WebM remains future work.
-- Existing collision, safe-area, font-size, text-overflow and contrast checks remain in the visual QA engine. The new metric provenance check extends that system; it does not yet prove map legibility, semantic human representation, or cinematic shot quality.
-- The uploaded Biafran export is confirmed to contain a VP9 video stream and no audio stream. The exact source project and its intended audio configuration remain unknown, so the root cause for that export is not attributed.
-- No CI result is claimed for this batch. No story, narration, scene timing or deployment was changed.
-
-**Next batch:** improve scene-level visual grammar and human representation across genres, then strengthen map/caption/overlay QA with renderer-aware and resolution-aware checks. Preserve all authored narrative content and timing.
+- Phase 1 is complete.
+- Phase 2 is complete. Consolidated acceptance run [49451061475](https://github.com/maxxmitchy/whatsapp-simulation/actions/runs/49451061475) passed the typecheck/build, schema and server-render suites, container health checks, Firestore emulator tests, and browser E2E checks. Browser WebM still fails closed for embedded video audio that the browser mixer cannot reliably demux; native embedded-audio mixing remains a separately scoped future capability.
+- The Biafran export remains confirmed as VP9 video with no audio stream. Its exact source project and intended audio configuration remain unknown; no root cause is attributed.
+- Development cadence: implement coherent phase batches directly on `main`; do not poll or wait for CI after every commit. Use static/targeted checks during implementation and run consolidated CI at phase completion. No deployment is authorized by this cadence change.
 
 #### Visual-diversity and human-story QA extension
 
@@ -1385,20 +1382,44 @@ The project owner has changed the development cadence: **CI is not an implementa
 
 ### Phase 3 implementation checkpoint — 15 December 2026
 
-**Phase 3 status: IN PROGRESS — first people/character batch implemented; verification pending.**
+**Phase 3 status: IN PROGRESS — balanced library implementation substantially expanded; consolidated CI and final visual acceptance are intentionally deferred until the phase is complete.**
 
-- Current first batch adds three procedural human presets: `person-presenter`, `person-worker`, and `person-student`.
-- The presets are implemented in the existing Canvas illustration renderer and added to the canonical asset registry, TypeScript preset type, Gemini Zod allowlist, and semantic metadata.
-- Added registry tests for category, tags, genre metadata, availability, and browser/Chromium capability declarations. Existing inventory/schema/renderer parity tests automatically include the new IDs.
-- Existing illustration IDs and renderer paths are retained. No story catalog, authored narration, dialogue, scene timing, saved project, or existing character identity was rewritten.
-- The new human assets are generic illustrative archetypes, not historical likenesses or representations of specific real people.
-- Implementation commits on `main`: `ea6eadc8`, `09763057`, `7ab2bd92`, `b9a5902e`, and `35c1e76f`.
-- Latest Phase 3 implementation commit: `35c1e76fb880001f0184e535345f6fb7c1459d6f`. CI verification for this head is pending; do not treat the presets as accepted until the run passes and the rendered output is reviewed.
+#### Implemented asset inventory
 
-**Next actions**
-1. Verify the current main-head CI run and resolve any type/schema/renderer/test regressions before adding more assets.
-2. Inspect the three new presets at portrait and landscape sizes, including sticker outline, facial details, limb visibility, and overlap with captions.
-3. Refine the human asset configuration only where the rendered evidence demonstrates a real issue.
-4. Expand the first batch with meaningful role/pose/style variation rather than near-duplicate presets; preserve the registry/schema/renderer/test parity contract.
-5. Keep the Biafran War benchmark findings active: audio-stream integrity, evidence-grounded quantitative graphics, human-centred visual representation, non-repetitive archival treatment, map/caption legibility, overlay hierarchy, and environmental/compositional quality.
+The procedural 2D library now contains **52 registered illustration presets**, each with a stable ID, Canvas renderer branch, category, semantic tags, genre suitability, TypeScript type, and Gemini Zod allowlist entry.
 
+The 30 new presets added during this sprint cover:
+- **People:** presenter, worker, student, doctor, farmer, journalist, nurse, child.
+- **Animals:** bird, elephant, fish, dog, lion, butterfly.
+- **Vehicles:** car and passenger train, alongside the existing aircraft, cargo ship, parachute and vessel.
+- **Architecture and places:** family house and factory, alongside existing control tower and civic architecture.
+- **Nature and weather:** tree, mountain range and ocean wave, alongside existing storm cloud.
+- **Science and technology:** DNA helix and server rack, alongside existing microscope, capsule, chip, satellite and neural network.
+- **Everyday life and food:** apple, meal bowl, hardcover book and desk lamp.
+- **Editorial and business:** megaphone, storefront and shopping bag, alongside the existing archival, evidence, finance and civic objects.
+
+#### Renderer and schema integration
+
+- New presets use the existing Canvas cutout renderer; no second rendering pipeline or external runtime dependency was introduced.
+- The canonical registry metadata and renderer capability declarations include the expanded catalog. Static consistency checks confirmed 52 catalog entries, 52 preset-union entries, 52 Gemini schema entries, 52 renderer switch branches, and no missing category/tag/genre mappings.
+- The existing renderer parity test compares the complete procedural catalog with the actual Canvas switch branches.
+- Added drawing-path tests for the new presets at portrait (180×320) and landscape (320×180) sizes, plus semantic registry coverage.
+- Added `createBalanced2DAssetShowcaseTemplate`, with four sample scenes for people/professions, wildlife/nature, everyday/commercial objects, and science/technology/transport. It is available from Motion Studio's template library as **Balanced 2D Asset Showcase**.
+- Added a sample-scene regression test verifying its preset inventory and scene timing.
+
+#### Compatibility and content protection
+
+- Existing asset IDs and meanings remain unchanged.
+- Existing story catalog entries, Gemini-authored narration/dialogue, scene durations, audio/subtitle synchronization, and saved projects were not rewritten.
+- The new human and animal illustrations are generic archetypes, not depictions of named real people or claims of historical likeness.
+- All implementation work remains on `main`. The latest code/test commit before this roadmap update is `8157e05db38af14614705866b8663b76b383173d`.
+- CI has deliberately not been polled during this implementation sprint, in accordance with the updated cadence. No consolidated CI result or visual acceptance is claimed yet.
+
+#### Remaining Phase 3 work before the single phase-end CI gate
+
+1. Review and refine the full 52-preset library in the showcase project at portrait and landscape output sizes; specifically inspect mobile-size legibility, silhouettes, facial/limb details, cutout outlines, and contrast.
+2. Add any missing high-value 2D assets discovered by the visual review, avoiding near-duplicate IDs.
+3. Confirm every category has representative visual coverage and that the showcase template remains readable with captions and overlays.
+4. Run the consolidated CI workflow once, after the implementation and visual-review batch is complete. Fix all failures before marking Phase 3 accepted.
+
+**Next implementation batch:** complete the visual review and fill any remaining high-value gaps across the nine priority families. Continue without intermediate CI polling.
