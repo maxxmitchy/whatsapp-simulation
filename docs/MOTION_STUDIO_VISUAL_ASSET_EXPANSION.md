@@ -1856,3 +1856,12 @@ The focused browser run confirms that GLTF loading and the headless export path 
 - **Important artifact discrepancy:** the atlas image supplied for review is 1280×720 and visibly contains 32 tiles (4×8), while the current committed Playwright test explicitly asserts 52 unique assets and a 1280×1260 atlas (7×8 grid). The supplied file therefore does not demonstrate the complete 52-asset capture. Regenerate it after pulling the latest changes and verify the output dimensions and final three rows before visual acceptance.
 - **Commit:** `8dfbf9768691485152677dae3d092658022d5c8a`.
 - **Verification:** source change committed on `main`; Playwright and visual recapture have not yet been run. CI remains deferred. Phase 3 remains open.
+
+
+### Final atlas review and farmer hat adjustment — 2026-12-15
+
+- Reviewed the regenerated 1280×1260 atlas. All 52 catalog illustrations are visible across seven rows; the final row contains four assets and the remaining cells correctly retain the navy atlas background.
+- The newspaper headline is contained within its tile. The doctor now reads clearly as medical staff, and the student/worker/profession set remains legible at atlas scale.
+- The farmer's hat still read slightly detached at smaller display sizes. Adjusted the brim to sit lower across the forehead and overlapped the crown with the brim to create one continuous hat silhouette.
+- **Commit:** `49e91b7ddbe38b5265248411ea916e270cbc085e`.
+- **Verification:** the supplied atlas was generated before this final hat adjustment. Regenerate the atlas and 16:9 showcase and inspect the updated farmer character before visual sign-off. No consolidated CI has been run; Phase 3 remains open.
