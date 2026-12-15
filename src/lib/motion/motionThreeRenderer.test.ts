@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
 import { createBlankMotionProject } from './motionTemplates';
 import {
   MOTION_THREE_RENDER_PIXEL_RATIO,
@@ -9,6 +10,7 @@ import {
   createMotionStandardMaterial,
   MOTION_THREE_LIGHTING_PRESETS,
   resolveMotionThreeBloomSettings,
+  estimateMotionThreeSceneGpuBytes,
 } from './motionThreeRenderer';
 
 test('Three.js offscreen output remains at exact project pixel dimensions independent of device DPR', () => {
@@ -155,4 +157,19 @@ test('bloom post-processing is opt-in for 3D object layers and clamps unsafe set
   layer.kind = 'map-3d';
   layer.threeConfig.postProcessing.bloom.enabled = true;
   assert.equal(resolveMotionThreeBloomSettings(layer), null);
+});
+
+test('Three.js GPU memory estimation deduplicates shared geometry, materials and textures', () => {
+  const scene = new THREE.Scene();
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const texture = new THREE.DataTexture(new Uint8Array(16), 2, 2);
+  const material = new THREE.MeshStandardMaterial({ map: texture });
+  scene.add(new THREE.Mesh(geometry, material));
+  scene.add(new THREE.Mesh(geometry, material));
+  const geometryBytes = Object.values(geometry.attributes).reduce((sum, attribute) => sum + attribute.array.byteLength, 0) +
+    (geometry.index?.array.byteLength ?? 0);
+  assert.equal(estimateMotionThreeSceneGpuBytes(scene), geometryBytes + 16);
+  geometry.dispose();
+  texture.dispose();
+  material.dispose();
 });
