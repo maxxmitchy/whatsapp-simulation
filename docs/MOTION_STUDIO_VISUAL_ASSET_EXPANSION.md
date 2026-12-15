@@ -1879,3 +1879,36 @@ The focused browser run confirms that GLTF loading and the headless export path 
 - **2D rendered visual review: accepted.** No further 2D illustration changes are planned unless a new defect is reproduced.
 - **Phase 3 remains IN PROGRESS** pending the consolidated CI workflow and a WebGL restoration verification on a browser/runtime that supports the restoration event.
 - The repository CI workflow runs on pushes to `main` and via `workflow_dispatch`. This documentation commit is the intended final Phase 3 CI trigger after focused visual acceptance.
+
+## Phase 3 closure and Phase 4 execution update — 2026-12-15
+
+### Phase 3 — evidence and remaining closure gate
+
+The implementation now contains 52 procedural 2D illustration presets, registry parity checks, semantic metadata checks, portrait/landscape drawing-path tests, a four-scene balanced showcase, and responsive showcase variants. The focused CI suite also validates that the assets are routed to the native Canvas and Chromium export paths.
+
+**Phase 3 remains open.** Automated drawing-path tests and a green CI run do not prove visual quality. The final acceptance evidence still requires inspection of the generated 52-asset atlas and native 16:9 showcase at actual rendered resolution, including mobile-size legibility and any visible clipping/overlap. The WebGL context-restoration test is a separate renderer-reliability item and must not be used as a substitute for 2D visual acceptance.
+
+### Phase 4 — first implementation sweep
+
+The existing parametric Canvas character renderer is the canonical foundation; this work extends it rather than introducing a second character engine.
+
+Implemented on `main`:
+- Expanded the acting vocabulary from six poses to seventeen: idle, walk, point, present, inspect, alert, sit, run, carry, collaborate, react, celebrate, worry, relieved, determined, hand-over and interact.
+- Expanded facial expression vocabulary from five to eleven states: neutral, curious, happy, concerned, surprised, focused, confused, confident, sad, relieved and determined.
+- Added explicit, optional character identity traits: hair style, body type, wardrobe and deterministic identity seed. Existing projects remain compatible because all new fields are optional.
+- Added renderer treatments for body proportions, short/curly/long/headwrap/bald hair, professional/workwear/lab-coat/uniform/traditional wardrobe details, seated posture, carrying/hand-over/collaboration gestures and additional facial expressions.
+- Added stable identity-seed fallbacks so a character without explicit appearance traits resolves to the same deterministic appearance whenever its seed is reused.
+- Extended the Gemini storyboard schema and prompt vocabulary so character sheets can declare these traits and timed beats can request the expanded poses and expressions.
+- Extended storyboard normalization and production compilation to retain the identity traits and accept the expanded acting vocabulary.
+- Added regression coverage for all pose/expression combinations at portrait and landscape dimensions, plus schema round-trip preservation of character identity fields.
+
+### Phase 4 — remaining work
+
+1. Add explicit continuity validation across scenes: a reused character ID must retain its canonical visual signature unless a deliberate wardrobe/appearance change is authored.
+2. Add prop interaction semantics and more complete animation for sitting, running, carrying, hand-over and two-character collaboration; avoid merely relabelling poses that still render as idle.
+3. Add character sheet preview/catalog UI and reusable preset configurations.
+4. Add multi-character staging constraints and caption/safe-area collision checks.
+5. Produce and inspect character-led golden videos in portrait and landscape, including recurring characters across multiple scenes.
+6. Verify browser preview, WebM and server MP4 use the same character appearance and timeline state.
+
+**Current status:** Phase 4 implementation has started; the first code/test sweep is committed. Do not mark Phase 4 complete until the continuity, interaction, rendered-output and export-parity gates pass.
