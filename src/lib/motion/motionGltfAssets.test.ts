@@ -25,6 +25,11 @@ const validEntry = (): MotionGltfManifestEntry => ({
     url: 'https://creativecommons.org/licenses/by/4.0/',
     attributionRequired: true,
     attributionText: 'City model by Example Artist',
+    spdxId: 'CC-BY-4.0',
+    sourceUrl: 'https://github.com/example/city-model',
+    sourceRevision: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0',
+    retrievedAt: '2026-12-15T00:00:00Z',
+    author: 'Example Artist',
   },
   units: 'm',
   unitScale: 1,
@@ -45,7 +50,7 @@ test('GLTF manifest validation requires stable identity, semver, provenance and 
   assert.equal(validateMotionGltfManifestEntry(invalid).length, 5);
 });
 
-test('GLTF source URLs allow HTTPS and same-origin HTTP but reject unsafe protocols and credentials', () => {
+test('GLTF provenance metadata validates exact license, immutable source revision and retrieval timestamp', () => {\n  const invalid = validEntry();\n  invalid.license.spdxId = 'not a valid SPDX id';\n  invalid.license.sourceUrl = 'http://example.com/model';\n  invalid.license.sourceRevision = 'main';\n  invalid.license.retrievedAt = 'yesterday';\n  invalid.license.author = '   ';\n  const issues = validateMotionGltfManifestEntry(invalid);\n  assert.equal(issues.length, 5);\n  assert.ok(issues.some(issue => issue.includes('SPDX')));\n  assert.ok(issues.some(issue => issue.includes('source URL')));\n  assert.ok(issues.some(issue => issue.includes('revision')));\n  assert.ok(issues.some(issue => issue.includes('UTC timestamp')));\n  assert.ok(issues.some(issue => issue.includes('author/rights holder')));\n});\n\ntest('GLTF source URLs allow HTTPS and same-origin HTTP but reject unsafe protocols and credentials', () => {
   assert.equal(
     resolveMotionGltfSourceUrl('/assets/model.glb', 'http://localhost:5173'),
     'http://localhost:5173/assets/model.glb',
