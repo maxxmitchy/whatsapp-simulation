@@ -90,6 +90,19 @@ test('registry diagnostics reject capability declarations that contradict the re
   assert.ok(diagnostics.some(item => item.code === 'renderer-strategy-mismatch'));
 });
 
+test('registry diagnostics reject invalid render domains and strategies', () => {
+  const valid = MOTION_ASSET_REGISTRY.find(asset => asset.id === 'jet-727');
+  assert.ok(valid);
+  const malformed = {
+    ...valid,
+    domain: '4d' as never,
+    renderStrategy: 'unknown-renderer' as never,
+  };
+  const codes = inspectMotionAssetRegistry([malformed]).map(item => item.code);
+  assert.ok(codes.includes('invalid-render-domain'));
+  assert.ok(codes.includes('invalid-render-strategy'));
+});
+
 test('canonical assets carry semantic versions and an explicit lifecycle status', () => {
   assert.ok(MOTION_ASSET_REGISTRY.every(asset => /^\d+\.\d+\.\d+$/.test(asset.version)));
   assert.ok(MOTION_ASSET_REGISTRY.every(asset => ['available', 'experimental', 'deprecated'].includes(asset.status)));
