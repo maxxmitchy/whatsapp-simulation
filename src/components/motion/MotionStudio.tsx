@@ -2411,6 +2411,9 @@ export default function MotionStudio({
                           Bundle cache: {(threeDiagnostics.estimatedBundleGpuBytes / (1024 * 1024)).toFixed(1)} / {(threeDiagnostics.bundleGpuBudgetBytes / (1024 * 1024)).toFixed(0)} MiB
                         </span>
                         <span>
+                          Shared targets: {(threeDiagnostics.sharedGpuBytes / (1024 * 1024)).toFixed(1)} MiB · PMREM {(threeDiagnostics.pmremGpuBytes / (1024 * 1024)).toFixed(1)} · effects {(threeDiagnostics.postProcessingGpuBytes / (1024 * 1024)).toFixed(1)}
+                        </span>
+                        <span>
                           GLTF cache: {(threeDiagnostics.gltfCache.usedBytes / (1024 * 1024)).toFixed(1)} / {(threeDiagnostics.gltfCache.maxBytes / (1024 * 1024)).toFixed(0)} MiB · {threeDiagnostics.gltfCache.loadErrors} load errors
                         </span>
                         <span>
