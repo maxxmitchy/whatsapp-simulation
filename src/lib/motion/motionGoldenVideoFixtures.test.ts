@@ -9,6 +9,12 @@ test('portrait and landscape golden fixtures contain two synchronized characters
     assert.equal(fixture.width / fixture.height, fixture.aspectRatio === '16:9' ? 16 / 9 : 9 / 16);
     const project = createMotionGoldenVideoProject(fixture);
     const characterLayers = project.scenes[0].layers.filter(layer => layer.kind === 'character');
+    for (const layer of characterLayers) {
+      const layerTop = layer.y - layer.height * layer.anchorY;
+      const layerBottom = layer.y + layer.height * (1 - layer.anchorY);
+      assert.ok(layerTop >= 0, `${fixture.id} ${layer.name} must not extend above the frame`);
+      assert.ok(layerBottom <= fixture.height, `${fixture.id} ${layer.name} must not extend below the frame`);
+    }
     assert.equal(characterLayers.length, 2, `${fixture.id} must render both interaction participants`);
 
     const roles = characterLayers.map(layer => layer.characterConfig?.interactionRole).sort();
