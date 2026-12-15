@@ -1,7 +1,6 @@
 import { BookOpen, Search, Sparkles, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { MotionProject } from '../../lib/motion/motionTypes';
-import type { MotionIllustrationPreset } from '../../lib/motion/motionTypes';
+import type { MotionIllustrationPreset, MotionProject } from '../../lib/motion/motionTypes';
 import { drawIllustrationPreset, ILLUSTRATION_CATALOG } from '../../lib/motion/motionCutoutLibrary';
 import type { MotionAiBrief } from '../../lib/motion/motionAiTypes';
 import {
