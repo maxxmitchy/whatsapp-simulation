@@ -1354,27 +1354,36 @@ export function createBalanced2DAssetShowcaseVariant(
   height: number,
   aspectRatio: MotionProject['aspectRatio'],
 ): MotionScene[] {
-  const scaleScene = (scene: MotionScene, scaleX: number, scaleY: number): MotionScene => ({
-    ...scene,
-    layers: scene.layers.map(layer => ({
-      ...layer,
-      x: Math.round(width / 2 + (layer.x - 640) * scaleX),
-      y: Math.round(height / 2 + (layer.y - 360) * scaleY),
-      width: Math.max(1, Math.round(layer.width * Math.min(scaleX, scaleY))),
-      height: Math.max(1, Math.round(layer.height * Math.min(scaleX, scaleY))),
-      ...(layer.textConfig ? {
-        textConfig: {
-          ...layer.textConfig,
-          fontSize: Math.max(12, Math.round(layer.textConfig.fontSize * Math.min(scaleX, scaleY))),
-        },
-      } : {}),
-    })),
-  });
-
   if (aspectRatio === '16:9' || aspectRatio === '21:9') {
-    const scaleX = width / 1280;
-    const scaleY = height / 720;
-    return sourceScenes.map(scene => scaleScene(scene, scaleX, scaleY));
+    const scale = height / 720;
+    const itemX = [width * 0.203125, width * 0.5, width * 0.796875];
+    return sourceScenes.map(scene => {
+      const illustrations = scene.layers.filter(layer => layer.kind === 'illustration');
+      return {
+        ...scene,
+        layers: scene.layers.map(layer => {
+          if (layer.id === `${scene.id}-title`) {
+            return { ...layer, x: width / 2, y: height * 0.132, width: 1000 * scale, height: 70 * scale,
+              textConfig: layer.textConfig ? { ...layer.textConfig, fontSize: Math.round(40 * scale) } : layer.textConfig };
+          }
+          const illustrationIndex = illustrations.findIndex(item => item.id === layer.id);
+          if (illustrationIndex >= 0) {
+            return { ...layer, x: itemX[illustrationIndex], y: height * 0.528,
+              width: 230 * scale, height: 225 * scale };
+          }
+          if (layer.id.endsWith('-label')) {
+            const itemId = layer.id.slice(scene.id.length + 1, -'-label'.length);
+            const illustrationIndex = illustrations.findIndex(item => item.id === `${scene.id}-${itemId}`);
+            if (illustrationIndex >= 0) {
+              return { ...layer, x: itemX[illustrationIndex], y: height * 0.785,
+                width: 280 * scale, height: 48 * scale,
+                textConfig: layer.textConfig ? { ...layer.textConfig, fontSize: Math.round(34 * scale) } : layer.textConfig };
+            }
+          }
+          return layer;
+        }),
+      };
+    });
   }
 
   const layout = aspectRatio === '9:16'
