@@ -11,6 +11,7 @@ import { getMotionAssetById, MOTION_LEGACY_ASSET_DEFAULTS } from './assetRegistr
 import type { EvaluatedCamera, EvaluatedLayer } from './motionTimeline';
 import { evaluateMotionThreeBehaviors } from './motionThreeBehaviors';
 import { MotionGltfAssetCache, type MotionGltfAssetCacheLease, type MotionGltfLoadResult } from './motionGltfAssets';
+import { getMotionGltfResourceFingerprint } from './motionGltfManifest';
 import type { MotionLayer, MotionThreeLightingPreset, MotionThreePrimitive } from './motionTypes';
 
 interface CachedSceneBundle {
@@ -959,7 +960,7 @@ export class MotionThreeRenderer {
       if (!entry) continue;
       const key = `${entry.id}@${entry.version}`;
       const existing = requested.get(key);
-      if (existing && JSON.stringify(existing.entry) !== JSON.stringify(entry)) {
+      if (existing && getMotionGltfResourceFingerprint(existing.entry) !== getMotionGltfResourceFingerprint(entry)) {
         manifestConflicts.set(key, `Conflicting manifests use the same 3D asset identity ${key}; increment the version for changed source or normalization settings.`);
         requested.delete(key);
         continue;
