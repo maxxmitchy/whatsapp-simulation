@@ -95,6 +95,24 @@ export function getMotionGltfEffectiveUnitScale(entry: Pick<MotionGltfManifestEn
   return metersPerUnit[entry.units] * entry.unitScale;
 }
 
+export function createMotionGltfNormalizedRoot(
+  sourceScene: Group,
+  entry: Pick<MotionGltfManifestEntry, 'id' | 'units' | 'unitScale' | 'pivot'>,
+): Group {
+  const effectiveScale = getMotionGltfEffectiveUnitScale(entry);
+  const normalizedRoot = new THREE.Group();
+  normalizedRoot.name = `${entry.id}-normalized-root`;
+  normalizedRoot.position.set(
+    -entry.pivot[0] * effectiveScale,
+    -entry.pivot[1] * effectiveScale,
+    -entry.pivot[2] * effectiveScale,
+  );
+  normalizedRoot.scale.setScalar(effectiveScale);
+  normalizedRoot.add(sourceScene);
+  normalizedRoot.updateMatrixWorld(true);
+  return normalizedRoot;
+}
+
 export function normalizeMotionGltfScene(
   root: Group,
   entry: Pick<MotionGltfManifestEntry, 'units' | 'unitScale' | 'pivot'>,
@@ -157,17 +175,7 @@ export async function loadMotionGltfAsset(
   const gltf = await loader.loadAsync(sourceUrl);
   // Keep unit/pivot normalization on a wrapper so animation tracks targeting the
   // authored GLTF scene root cannot overwrite the manifest transform.
-  const scene = new THREE.Group();
-  scene.name = `${entry.id}-normalized-root`;
-  const effectiveScale = getMotionGltfEffectiveUnitScale(entry);
-  scene.position.set(
-    -entry.pivot[0] * effectiveScale,
-    -entry.pivot[1] * effectiveScale,
-    -entry.pivot[2] * effectiveScale,
-  );
-  scene.scale.setScalar(effectiveScale);
-  scene.add(gltf.scene);
-  scene.updateMatrixWorld(true);
+  const scene = createMotionGltfNormalizedRoot(gltf.scene, entry);
   const estimatedMemoryBytes = estimateMotionGltfMemoryBytes(scene);
   const bounds = new THREE.Box3().setFromObject(scene);
   const boundsIssues = validateMotionGltfBounds(bounds, entry.expectedBounds);
