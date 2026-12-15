@@ -14,6 +14,7 @@ import { createGeographicExplainerTemplate, createPaperCutoutDocumentaryTemplate
 import { parseMotionProjects } from './motionProjectStorage';
 import { resolveMotionAsset } from './assetResolver';
 import { getRegionPolygons, REGION_BOUNDS } from './motionGeoData';
+import { detectFeaturesRequiringChromium } from '../../../server/motionLimits';
 
 
 test('motion asset registry mirrors every existing procedural illustration without changing IDs', () => {
@@ -180,6 +181,41 @@ test('WebGL fallback runtime behavior matches the canonical capability matrix', 
     MOTION_3D_ASSET_REGISTRY
       .filter(asset => asset.id !== 'terrain-map' && asset.id !== 'globe')
       .every(asset => asset.rendererCapabilities.browserWebglFallback === 'unavailable'),
+  );
+});
+
+test('server export capability gate requires Chromium for native 2D and 3D asset layers', () => {
+  const geo = createGeographicExplainerTemplate('renderer-gate-3d');
+  const threeLayer = geo.scenes.flatMap(scene => scene.layers)
+    .find(layer => layer.kind === 'map-3d' || layer.kind === 'object-3d');
+  assert.ok(threeLayer, 'Geographic template must contain a real Three.js layer');
+
+  const threeOnly = createGeographicExplainerTemplate('renderer-gate-3d-only');
+  threeOnly.scenes = [{
+    ...threeOnly.scenes[0],
+    layers: [{ ...threeLayer, visible: true }],
+  }];
+  assert.ok(
+    detectFeaturesRequiringChromium(threeOnly).some(reason => reason.includes('Three.js 3D layer')),
+    'Visible Three.js layers must require the Chromium WebGL export path',
+  );
+
+  const hiddenThree = structuredClone(threeOnly);
+  hiddenThree.scenes[0].layers[0].visible = false;
+  assert.equal(detectFeaturesRequiringChromium(hiddenThree).length, 0);
+
+  const paper = createPaperCutoutDocumentaryTemplate('renderer-gate-2d-only');
+  const illustration = paper.scenes.flatMap(scene => scene.layers)
+    .find(layer => layer.kind === 'illustration');
+  assert.ok(illustration, 'Paper-cutout template must contain a procedural illustration layer');
+  const illustrationOnly = createPaperCutoutDocumentaryTemplate('renderer-gate-2d-only-copy');
+  illustrationOnly.scenes = [{
+    ...illustrationOnly.scenes[0],
+    layers: [{ ...illustration, visible: true }],
+  }];
+  assert.ok(
+    detectFeaturesRequiringChromium(illustrationOnly).some(reason => reason.includes('Native visual primitive')),
+    'Visible procedural illustration layers must require the Chromium export path',
   );
 });
 
