@@ -482,6 +482,7 @@ export async function recordMotionProjectToWebm(
   const threeRenderer = options.threeRenderer ?? (ownsThree ? new MotionThreeRenderer() : null);
 
   let outputStarted = false;
+  const reportedRendererFallbackLayerIds = new Set<string>();
   try {
     await output.start();
     outputStarted = true;
@@ -517,6 +518,7 @@ export async function recordMotionProjectToWebm(
         videoCache: options.videoCache,
         showSelectionOverlay: false,
         onRendererFallback: options.onRendererFallback,
+        reportedRendererFallbackLayerIds,
       });
 
       // Explicit timestamps are based only on the project frame index, never wall time.
