@@ -72,7 +72,8 @@ export type MotionTransitionType =
   | 'iris-wipe'
   | 'whip-pan'
   | 'grid-zoom'
-  | 'match-dissolve';
+  | 'match-dissolve'
+  | 'crossfade';
 
 export type MotionLayerKind =
   | 'text'
@@ -148,14 +149,14 @@ export type MotionThreePrimitive =
 export type MotionThreeBehaviorAxis = 'x' | 'y' | 'z';
 
 export type MotionThreeAnimationBehavior =
-  | { type: 'orbit'; axis: MotionThreeBehaviorAxis; radius: number; speed: number; phase?: number; seed?: number }
-  | { type: 'float'; axis: MotionThreeBehaviorAxis; amplitude: number; speed: number; phase?: number; seed?: number }
-  | { type: 'rotate'; axis: MotionThreeBehaviorAxis; speed: number; phase?: number; seed?: number }
-  | { type: 'pulse'; amplitude: number; speed: number; phase?: number; seed?: number }
-  | { type: 'path-follow'; points: Array<[number, number, number]>; durationMs: number; loop?: boolean }
-  | { type: 'entrance'; startMs?: number; durationMs: number; fromScale?: number }
-  | { type: 'exit'; startMs: number; durationMs: number; toScale?: number }
-  | { type: 'explode'; distance: number; speed: number; phase?: number; seed?: number };
+  | { type: 'orbit'; axis: MotionThreeBehaviorAxis; radius: number; speed: number; phase?: number; seed?: number; startOffsetMs?: number }
+  | { type: 'float'; axis: MotionThreeBehaviorAxis; amplitude: number; speed: number; phase?: number; seed?: number; startOffsetMs?: number }
+  | { type: 'rotate'; axis: MotionThreeBehaviorAxis; speed: number; phase?: number; seed?: number; startOffsetMs?: number }
+  | { type: 'pulse'; amplitude: number; speed: number; phase?: number; seed?: number; startOffsetMs?: number }
+  | { type: 'path-follow'; points: Array<[number, number, number]>; durationMs: number; loop?: boolean; startOffsetMs?: number }
+  | { type: 'entrance'; startMs?: number; durationMs: number; fromScale?: number; startOffsetMs?: number }
+  | { type: 'exit'; startMs: number; durationMs: number; toScale?: number; startOffsetMs?: number }
+  | { type: 'explode'; distance: number; speed: number; phase?: number; seed?: number; startOffsetMs?: number };
 
 export type MotionThreeLightingPreset =
   | 'studio'
@@ -1023,7 +1024,7 @@ export const MotionSceneSchema = z.object({
   effects: MotionSceneEffectsSchema,
   transition: z.enum([
     'none', 'fade', 'wipe-left', 'slide-up', 'zoom-cut', 'page-turn',
-    'flash-flare', 'iris-wipe', 'whip-pan', 'grid-zoom', 'match-dissolve',
+    'flash-flare', 'iris-wipe', 'whip-pan', 'grid-zoom', 'match-dissolve', 'crossfade',
   ]),
   transitionDurationMs: z.number().int().min(0).max(3000),
   camera: MotionCameraSchema,
