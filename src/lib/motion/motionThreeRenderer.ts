@@ -867,7 +867,7 @@ export class MotionThreeRenderer {
         this.gltfLoadErrors.set(key, message);
         errors.push(`${item.entry.id}: ${message}`);
       } finally {
-        this.gltfLoadPromises.delete(key);
+        if (!this.gltfLeases.has(key)) this.gltfLoadPromises.delete(key);
       }
     }
 
@@ -876,6 +876,7 @@ export class MotionThreeRenderer {
       for (const layerId of this.gltfLayerIdsByKey.get(key) ?? []) this.invalidateLayerBundle(layerId);
       lease.release();
       this.gltfLeases.delete(key);
+      this.gltfLoadPromises.delete(key);
       this.gltfLayerIdsByKey.delete(key);
     }
     for (const key of this.gltfLoadErrors.keys()) {
