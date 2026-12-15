@@ -172,7 +172,7 @@ export function ensureSceneBeats(
   const dur = Math.max(3000, plan.durationMs);
   const maxBeatSpanMs = pacingProfile === 'fast-explainer' ? 2800 : 3400;
   const purposes: MotionAiVisualBeat['purpose'][] = ['establish', 'escalate', 'reveal', 'detail', 'payoff'];
-  const shotMatrix: MotionAiVisualBeat['shotType'][] = ['wide', 'medium', 'insert', 'close-up', 'medium'];
+  const shotMatrix: MotionAiVisualBeat['shotType'][] = ['wide', 'medium', 'insert', 'close-up', 'overhead', 'medium'];
   const camMatrix: MotionAiVisualBeat['cameraAction'][] =
     sceneIdx % 2 === 0
       ? ['push-in', 'pan-right', 'punch-in', 'pan-left', 'settle']
