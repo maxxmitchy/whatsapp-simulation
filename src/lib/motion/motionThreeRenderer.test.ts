@@ -322,6 +322,10 @@ test('selective post-processing resolves bloom, colour grade and vignette withou
   assert.equal(grade.saturation, 0.8);
   assert.equal(grade.warmth, 0.3);
   assert.equal(grade.vignette, 0.4);
+  assert.equal(MotionProjectSchema.safeParse(project).success, true);
+  layer.threeConfig.postProcessing.colorGrade.contrast = 2;
+  assert.equal(MotionProjectSchema.safeParse(project).success, false);
+  layer.threeConfig.postProcessing.colorGrade.contrast = 1.2;
 
   layer.threeConfig.postProcessing.bloom = { enabled: true, strength: 0.7, radius: 0.25, threshold: 0.9 };
   const combined = resolveMotionThreePostProcessingSettings(layer);
