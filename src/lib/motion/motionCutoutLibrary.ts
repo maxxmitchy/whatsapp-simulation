@@ -1074,7 +1074,7 @@ export function drawIllustrationPreset(
     }
     case 'architecture-factory': {
       const factory=()=>{ctx.beginPath();ctx.moveTo(width*.12,height*.48);ctx.lineTo(width*.3,height*.3);ctx.lineTo(width*.3,height*.48);ctx.lineTo(width*.49,height*.3);ctx.lineTo(width*.49,height*.48);ctx.lineTo(width*.88,height*.48);ctx.lineTo(width*.88,height*.88);ctx.lineTo(width*.12,height*.88);ctx.closePath();};
-      applyStickerOutline(factory,5);factory();ctx.fillStyle=secondary;ctx.fill();ctx.fillStyle=accent;ctx.fill();
+      applyStickerOutline(factory,5);factory();ctx.fillStyle=accent;ctx.fill();
       ctx.fillRect(width*.68,height*.12,width*.1,height*.36);ctx.fillStyle='#f8fafc';ctx.beginPath();ctx.arc(width*.73,height*.1,width*.07,0,Math.PI*2);ctx.fill();for(let i=0;i<4;i++){ctx.fillStyle='#fef3c7';ctx.fillRect(width*(.2+i*.17),height*.62,width*.1,height*.12);}break;
     }
     case 'nature-tree': {
