@@ -589,7 +589,9 @@ export function estimateMotionThreeSceneGpuBytes(scene: THREE.Scene): number {
           if (textures.has(texture)) continue;
           textures.add(texture);
           const image = texture.image as { width?: number; height?: number; data?: ArrayBufferView } | undefined;
-          if (image?.data && ArrayBuffer.isView(image.data)) bytes += image.data.byteLength;
+          if (image?.data && ArrayBuffer.isView(image.data)) {
+            bytes += texture.generateMipmaps ? Math.ceil(image.data.byteLength * 4 / 3) : image.data.byteLength;
+          }
           else if (image?.width && image?.height) {
             const textureBytes = image.width * image.height * 4;
             bytes += texture.generateMipmaps ? Math.ceil(textureBytes * 4 / 3) : textureBytes;
