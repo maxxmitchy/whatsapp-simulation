@@ -649,6 +649,7 @@ export class MotionThreeRenderer {
   private readonly maxBundleMemoryBytes = 256 * 1024 * 1024;
   private readonly gltfAssetCache = new MotionGltfAssetCache(256 * 1024 * 1024);
   private readonly gltfLeases = new Map<string, MotionGltfAssetCacheLease>();
+  private readonly gltfLoadPromises = new Map<string, Promise<MotionGltfAssetCacheLease>>();
   private readonly gltfLayerIdsByKey = new Map<string, Set<string>>();
   private readonly gltfLoadErrors = new Map<string, string>();
   private qualityProfile: MotionThreeQualityProfile = MOTION_THREE_QUALITY_PROFILES.balanced;
@@ -849,15 +850,26 @@ export class MotionThreeRenderer {
       this.gltfLayerIdsByKey.set(key, new Set(item.layerIds));
       if (this.gltfLeases.has(key) || this.gltfLoadErrors.has(key)) continue;
       try {
-        const lease = await this.gltfAssetCache.acquire(item.entry, { appOrigin });
-        this.gltfLeases.set(key, lease);
+        let loadPromise = this.gltfLoadPromises.get(key);
+        if (!loadPromise) {
+          loadPromise = this.gltfAssetCache.acquire(item.entry, { appOrigin });
+          this.gltfLoadPromises.set(key, loadPromise);
+        }
+        const lease = await loadPromise;
+        if (!this.gltfLeases.has(key)) {
+          this.gltfLeases.set(key, lease);
+          loaded += 1;
+          item.layerIds.forEach(layerId => this.invalidateLayerBundle(layerId));
+        } else {
+          lease.release();
+        }
         this.gltfLoadErrors.delete(key);
-        loaded += 1;
-        item.layerIds.forEach(layerId => this.invalidateLayerBundle(layerId));
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Unknown GLTF loading error.';
         this.gltfLoadErrors.set(key, message);
         errors.push(`${item.entry.id}: ${message}`);
+      } finally {
+        this.gltfLoadPromises.delete(key);
       }
     }
 
@@ -2112,6 +2124,7 @@ export class MotionThreeRenderer {
     this.disposeBundlesAndEnv();
     for (const lease of this.gltfLeases.values()) lease.release();
     this.gltfLeases.clear();
+    this.gltfLoadPromises.clear();
     this.gltfLayerIdsByKey.clear();
     this.gltfAssetCache.dispose();
     this.gltfLoadErrors.clear();
