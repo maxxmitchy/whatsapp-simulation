@@ -863,6 +863,9 @@ export class MotionThreeRenderer {
     for (const key of this.gltfLoadErrors.keys()) {
       if (!requested.has(key)) this.gltfLoadErrors.delete(key);
     }
+    for (const key of this.gltfLayerIdsByKey.keys()) {
+      if (!requested.has(key)) this.gltfLayerIdsByKey.delete(key);
+    }
     return { loaded, errors };
   }
 
