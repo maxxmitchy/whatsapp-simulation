@@ -1293,7 +1293,7 @@ export class MotionThreeRenderer {
 
   private buildGltfObjectBundle(layer: MotionLayer, asset: MotionGltfLoadResult): CachedSceneBundle {
     const scene = new THREE.Scene();
-    const cfg = layer.threeConfig ?? { primitive: 'silicon-wafer' as const };
+    const cfg = { ...(layer.threeConfig ?? {}), primitive: layer.threeConfig?.primitive ?? 'silicon-wafer' };
     this.createLighting(scene, cfg.lightingPreset ?? 'studio');
     const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
     camera.position.set(0, 1.8, 5.4);
