@@ -870,7 +870,10 @@ export class MotionThreeRenderer {
 
   private buildObjectBundle(layer: MotionLayer): CachedSceneBundle {
     const scene = new THREE.Scene();
-    const cfg = layer.threeConfig ?? { primitive: 'silicon-wafer' };
+    const cfg = {
+      ...(layer.threeConfig ?? {}),
+      primitive: layer.threeConfig?.primitive ?? 'silicon-wafer',
+    };
     const asset = getMotionAssetById(cfg.primitive);
     if (!asset || asset.domain !== '3d') {
       throw new Error(`MOTION_ASSET_UNRESOLVED: Unknown 3D primitive "${String(cfg.primitive)}".`);
@@ -1452,6 +1455,13 @@ export class MotionThreeRenderer {
       }
     }
 
+    if (
+      layer.kind === 'map-3d' &&
+      layer.mapConfig?.style &&
+      !['editorial-flat', 'dark-radar', 'satellite-relief', 'globe-3d'].includes(layer.mapConfig.style)
+    ) {
+      throw new Error(`MOTION_ASSET_UNRESOLVED: Unknown 3D map style "${String(layer.mapConfig.style)}".`);
+    }
     const mode =
       layer.kind === 'map-3d'
         ? layer.mapConfig?.style === 'globe-3d'
