@@ -1276,3 +1276,5 @@ The project owner has changed the development cadence: **CI is not an implementa
 - The diagnostic ignores repeated beat layers belonging to the same character, requires at least one second of overlap, and remains warning-only. It does not reposition characters or rewrite authored scenes.
 - `7fdb2f2f` — added tests for stacked identical actors, separated actors and actors with distinct actions.
 - Group staging is a review signal, not a universal rule: intentional close groupings can be retained after human review. Tests have not yet been executed in this checkpoint.
+
+- `2c74af65` — refined the group-staging heuristic to treat expression as part of acting variety, reducing warnings when characters share a pose but visibly react differently.
