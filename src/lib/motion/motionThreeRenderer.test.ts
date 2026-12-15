@@ -107,6 +107,20 @@ test('automatic preview quality recovers only after sustained fast rendering and
   assert.equal(getAdaptiveMotionThreeQualityProfile('high', 10, 0), 'high');
 });
 
+test('shared material factory replaces non-finite physical values with safe defaults', () => {
+  const material = createMotionStandardMaterial({
+    roughness: Number.NaN,
+    metalness: Number.POSITIVE_INFINITY,
+    envMapIntensity: Number.NaN,
+    emissiveIntensity: Number.NaN,
+  });
+  assert.equal(material.roughness, 0.5);
+  assert.equal(material.metalness, 0);
+  assert.equal(material.envMapIntensity, 1);
+  assert.equal(material.emissiveIntensity, 1);
+  material.dispose();
+});
+
 test('reusable Three.js lighting registry contains all documented scene families', () => {
   assert.deepEqual(Object.keys(MOTION_THREE_LIGHTING_PRESETS).sort(), [
     'architectural-daylight',
