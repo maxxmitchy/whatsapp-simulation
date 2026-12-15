@@ -18,7 +18,8 @@ export interface MotionVisualQaIssue {
     | 'LOW_CONTRAST_TEXT'
     | 'SHORT_TEXT_DURATION'
     | 'UNSUPPORTED_QUANTITATIVE_GRAPHIC'
-    | 'REPETITIVE_VISUAL_GRAMMAR';
+    | 'REPETITIVE_VISUAL_GRAMMAR'
+    | 'HUMAN_STORY_WITHOUT_PEOPLE';
   sceneId?: string;
   sceneIndex?: number;
   intervalMs?: [number, number];
@@ -248,7 +249,10 @@ function sceneVisualGrammarSignature(scene: MotionScene, sceneIndex: number, pro
     .slice(0, 5);
 
   if (focal.length < 2) return '';
-  return focal.map(ev => {
+  const environmentTokens = scene.layers
+    .filter(layer => layer.visible && layer.kind === 'environment' && layer.environmentConfig)
+    .map(layer => `environment:${layer.environmentConfig?.preset}`);
+  const focalTokens = focal.map(ev => {
     const bounds = rotatedBounds(ev.layer, ev);
     const xBand = Math.max(0, Math.min(3, Math.floor((bounds.x / project.width) * 4)));
     const yBand = Math.max(0, Math.min(3, Math.floor((bounds.y / project.height) * 4)));
@@ -270,7 +274,8 @@ function sceneVisualGrammarSignature(scene: MotionScene, sceneIndex: number, pro
                   ? `chart:${layer.chartConfig?.chartType ?? 'generic'}`
                   : layer.kind;
     return `${semantic}@${xBand}${yBand}:${sizeBand}`;
-  }).sort().join('|');
+  });
+  return [...focalTokens, ...environmentTokens].sort().join('|');
 }
 
 function sceneHasQuantitativeSourceNote(scene: MotionScene): boolean {
@@ -671,6 +676,34 @@ export function analyzeMotionProjectVisualQa(
             });
           }
         }
+      }
+    }
+
+    // Human-centred story beats should not be reduced to documents, dashboards or abstract symbols alone.
+    const humanStoryCue = /\\b(human cost|civilian|refugee|displacement|diplomac\\w*|family|community|people|population|survivor|worker|patient|student|soldier|leader|negotiat\\w*|evacuat\\w*|famine|hunger)\\b/i;
+    const humanStoryText = `${scene.name} ${scene.notes ?? ''}`;
+    if (humanStoryCue.test(humanStoryText)) {
+      const hasHumanRepresentation = scene.layers.some(layer => {
+        if (!layer.visible) return false;
+        if (layer.kind === 'character') return true;
+        const descriptiveText = [
+          layer.name,
+          layer.mediaConfig?.caption,
+          layer.illustrationConfig?.label,
+          layer.evidenceConfig?.title,
+          layer.evidenceConfig?.subtitle,
+        ].filter(Boolean).join(' ');
+        return (layer.kind === 'image' || layer.kind === 'video' || layer.kind === 'illustration' || layer.kind === 'evidence-card') &&
+          humanStoryCue.test(descriptiveText);
+      });
+      if (!hasHumanRepresentation) {
+        issues.push({
+          severity: 'warning',
+          code: 'HUMAN_STORY_WITHOUT_PEOPLE',
+          sceneId: scene.id,
+          sceneIndex,
+          message: `Scene "${scene.name}" describes a human-centred story beat but has no explicit character or contextually identified human visual. Consider respectful, story-appropriate people or group representation without inventing historical likenesses.`,
+        });
       }
     }
 
