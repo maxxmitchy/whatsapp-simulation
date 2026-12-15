@@ -56,17 +56,9 @@ test('phase 3 balanced 2D families are registered with semantic metadata and nat
   }
 });
 
-test('phase 3 procedural illustrations execute drawing paths at portrait and landscape sizes', () => {
-  const ids = [
-    'person-presenter', 'person-worker', 'person-student', 'person-doctor', 'person-farmer',
-    'person-journalist', 'animal-bird', 'animal-elephant', 'animal-fish', 'vehicle-car',
-    'vehicle-train', 'architecture-house', 'architecture-factory', 'nature-tree',
-    'nature-mountain', 'nature-wave', 'food-apple', 'food-bowl', 'everyday-book',
-    'everyday-lamp', 'editorial-megaphone', 'business-storefront', 'business-shopping-bag',
-    'person-nurse', 'person-child', 'animal-dog', 'animal-lion', 'animal-butterfly', 'science-dna', 'technology-server',
-  ] as const;
-
-  for (const id of ids) {
+test('every procedural illustration executes visible drawing paths at portrait and landscape sizes', () => {
+  assert.equal(ILLUSTRATION_CATALOG.length, 52);
+  for (const { id } of ILLUSTRATION_CATALOG) {
     for (const [width, height] of [[180, 320], [320, 180]] as const) {
       const calls: string[] = [];
       const ctx = new Proxy({}, {
