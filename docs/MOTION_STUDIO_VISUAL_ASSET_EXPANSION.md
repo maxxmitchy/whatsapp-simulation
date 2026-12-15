@@ -1100,3 +1100,29 @@ Resolve these questions as part of the relevant phases and update this file with
 |---|---|
 | 2026-12-14 | Initial master plan created and expanded into a complete 13-phase roadmap. Hybrid architecture and balanced priority recorded. Initial registry and tests committed. CI checkpoint updated with passing TypeScript/build/schema-render steps and outstanding test/remediation workflow failures. |
 
+
+
+## 18. Real-video production benchmark: Biafran War
+
+A complete review of a user-supplied 120-second Motion Studio export is recorded in [`docs/MOTION_STUDIO_BIAFRA_VIDEO_AUDIT.md`](./MOTION_STUDIO_BIAFRA_VIDEO_AUDIT.md). This is now a real-world historical-documentary benchmark for the roadmap, not a replacement for the 18-genre golden suite.
+
+The audit identified these evidence-based priorities:
+- The supplied WebM has a VP9 1280×720 24 fps video stream and **no audio stream**. Confirm whether the source project expected narration/music before treating this as an export defect; preserve explicit silent-export support.
+- The same archival scrapbook cards, pinned documents, red headline labels, navy dashboards, map panels and generic silhouettes recur across distinct narrative beats.
+- Human-impact and diplomacy scenes need more contextual, expressive and respectful people/group representation.
+- A “BIAFRA DECLARED” gauge visibly changes through several percentages without explaining what they measure; quantitative visuals must be grounded in named metrics and data, or use a non-quantitative treatment.
+- Timeline/status panels and dashboard overlays sometimes compete with or obscure the scene's primary artwork.
+- The displacement map needs stronger geographic context, route/label hierarchy and mobile legibility.
+- The ending returns to the opening card grammar and may need a stronger aftermath/resolution beat, subject to the original story brief and editorial approval.
+
+### How this benchmark changes execution
+
+- Phase 1 remains complete according to the registry/schema/resolver/compatibility evidence above; use the audit to confirm taxonomy coverage for people/groups, maps, data graphics, editorial documents, overlays, shot types and composition roles.
+- Phase 2 must explicitly include export stream integrity (audio expected vs silent), text/caption layout, overlay occlusion and map/text renderer parity.
+- Phases 3–8 must address visual vocabulary, human/character representation, contextual environments, shot grammar and overlay discipline—not just add asset counts.
+- Phase 9 must distinguish evidence-backed quantitative data from decorative metrics and direct visual choices from narrative beat semantics.
+- Phase 10 must measure repetition in composition, asset family, palette, camera and overlay usage, not asset IDs alone.
+- Phase 11 must include this exact project/export as a historical-documentary golden fixture, with mobile readability and visual QA.
+- Phase 12 must verify complete export integrity, including expected audio tracks.
+
+Do not modify the story, script or narration to make this benchmark easier to pass. The supplied export lacks audio, so sound design and narration quality remain unreviewed until the source project or an audio-bearing export is available.
