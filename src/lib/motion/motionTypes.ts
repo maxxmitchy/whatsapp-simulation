@@ -872,7 +872,7 @@ const MotionGltfManifestSchema = z.object({
     min: z.tuple([z.number(), z.number(), z.number()]),
     max: z.tuple([z.number(), z.number(), z.number()]),
   }).optional(),
-  memoryBudgetBytes: z.number().int().min(1024 * 1024).max(512 * 1024 * 1024),
+  memoryBudgetBytes: z.number().int().min(1024 * 1024).max(256 * 1024 * 1024),
   fallbackPrimitive: z.enum([
     'terrain-map', 'globe', 'silicon-wafer', 'prism', 'orbital-node', 'product-phone',
     'product-box', 'data-towers', 'cube-cluster', 'camera-lens', 'medical-molecule',
