@@ -626,7 +626,7 @@ export function analyzeMotionProjectVisualQa(
       } else if (layer.kind === 'map-3d') {
         const mapStyle = layer.mapConfig?.style;
         if (
-          mapStyle &&
+          mapStyle !== undefined &&
           !['editorial-flat', 'dark-radar', 'satellite-relief', 'globe-3d'].includes(mapStyle)
         ) {
           issues.push({
