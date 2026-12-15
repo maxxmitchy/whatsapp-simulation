@@ -147,3 +147,23 @@ test('GLTF cache refuses to evict leased models and releases leases idempotently
   assert.equal(cache.getStats().leasedEntries, 0);
   cache.dispose();
 });
+
+test('GLTF cache disposes late model results when teardown happens during loading', async () => {
+  let resolveLoad: ((value: Awaited<ReturnType<NonNullable<ConstructorParameters<typeof MotionGltfAssetCache>[1]>>>) => void) | undefined;
+  const cache = new MotionGltfAssetCache(1024 * 1024, () => new Promise(resolve => {
+    resolveLoad = resolve;
+  }));
+  const pending = cache.acquire(validEntry(), { appOrigin: 'https://app.example.com' });
+  cache.dispose();
+  resolveLoad?.({
+    assetId: 'editorial-city-model',
+    version: '1.0.0',
+    scene: new THREE.Group(),
+    animations: [],
+    animationNames: [],
+    bounds: new THREE.Box3(),
+    estimatedMemoryBytes: 512 * 1024,
+  });
+  await assert.rejects(pending, /disposed while the model was loading/);
+  assert.equal(cache.getStats().usedBytes, 0);
+});
