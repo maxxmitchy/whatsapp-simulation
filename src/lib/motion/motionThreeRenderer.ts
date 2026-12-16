@@ -1772,6 +1772,111 @@ export class MotionThreeRenderer {
       const lens2 = new THREE.Mesh(lensGeo, lensMat);
       lens2.position.set(-0.18, 0.74, -0.14);
       root.add(lens2);
+    } else if (cfg.primitive === 'product-headphones-over-ear') {
+      // Closed-back over-ear headphones: padded cups, articulated yokes and a continuous headband.
+      // All geometry is procedural and deterministic; no external model or texture is required.
+      const shellMaterial = track(createMotionStandardMaterial({
+        color: primaryColor,
+        metalness: cfg.metalness ?? 0.58,
+        roughness: cfg.roughness ?? 0.3,
+      }));
+      const cushionMaterial = track(createMotionStandardMaterial({
+        color: 0x111827,
+        roughness: 0.88,
+        metalness: 0.02,
+      }));
+      const trimMaterial = track(createMotionStandardMaterial({
+        color: accentColor,
+        metalness: 0.82,
+        roughness: 0.2,
+        emissive: accentColor,
+        emissiveIntensity: 0.12,
+      }));
+      const headbandCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-1.12, 0.42, 0),
+        new THREE.Vector3(-1.06, 1.05, 0),
+        new THREE.Vector3(-0.72, 1.68, 0),
+        new THREE.Vector3(0, 1.92, 0),
+        new THREE.Vector3(0.72, 1.68, 0),
+        new THREE.Vector3(1.06, 1.05, 0),
+        new THREE.Vector3(1.12, 0.42, 0),
+      ]);
+      root.add(new THREE.Mesh(
+        track(new THREE.TubeGeometry(headbandCurve, 72, 0.115, 16, false)),
+        shellMaterial,
+      ));
+      const innerBandCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.91, 0.72, -0.015),
+        new THREE.Vector3(-0.78, 1.28, -0.015),
+        new THREE.Vector3(0, 1.68, -0.015),
+        new THREE.Vector3(0.78, 1.28, -0.015),
+        new THREE.Vector3(0.91, 0.72, -0.015),
+      ]);
+      root.add(new THREE.Mesh(
+        track(new THREE.TubeGeometry(innerBandCurve, 56, 0.075, 12, false)),
+        cushionMaterial,
+      ));
+
+      for (const side of [-1, 1]) {
+        const hinge = new THREE.Mesh(
+          track(new THREE.BoxGeometry(0.16, 0.48, 0.2)),
+          trimMaterial,
+        );
+        hinge.position.set(side * 1.08, 0.43, 0);
+        root.add(hinge);
+
+        const yoke = new THREE.Mesh(
+          track(new THREE.TorusGeometry(0.39, 0.055, 12, 40, Math.PI * 1.55)),
+          shellMaterial,
+        );
+        yoke.position.set(side * 1.18, 0.02, 0);
+        yoke.rotation.z = side < 0 ? Math.PI * 0.22 : Math.PI * 0.78;
+        root.add(yoke);
+
+        const cup = new THREE.Mesh(
+          track(new THREE.CylinderGeometry(0.43, 0.43, 0.34, 40, 1)),
+          shellMaterial,
+        );
+        cup.rotation.z = Math.PI / 2;
+        cup.position.set(side * 1.22, 0.02, 0);
+        root.add(cup);
+
+        const cushion = new THREE.Mesh(
+          track(new THREE.TorusGeometry(0.345, 0.105, 16, 48)),
+          cushionMaterial,
+        );
+        cushion.rotation.y = Math.PI / 2;
+        cushion.position.set(side * 1.405, 0.02, 0);
+        root.add(cushion);
+
+        const outerAccent = new THREE.Mesh(
+          track(new THREE.TorusGeometry(0.37, 0.025, 10, 48)),
+          trimMaterial,
+        );
+        outerAccent.rotation.y = Math.PI / 2;
+        outerAccent.position.set(side * 1.405, 0.02, 0);
+        root.add(outerAccent);
+
+        const badge = new THREE.Mesh(
+          track(new THREE.CircleGeometry(0.19, 32)),
+          track(createMotionStandardMaterial({
+            color: 0x0f172a,
+            metalness: 0.72,
+            roughness: 0.24,
+          })),
+        );
+        badge.rotation.y = side < 0 ? -Math.PI / 2 : Math.PI / 2;
+        badge.position.set(side * 1.43, 0.02, 0);
+        root.add(badge);
+
+        const centerMark = new THREE.Mesh(
+          track(new THREE.CircleGeometry(0.055, 24)),
+          trimMaterial,
+        );
+        centerMark.rotation.y = side < 0 ? -Math.PI / 2 : Math.PI / 2;
+        centerMark.position.set(side * 1.445, 0.02, 0);
+        root.add(centerMark);
+      }
     } else if (cfg.primitive === 'product-box') {
       // Composite product packaging box on studio pedestal with metallic ribbon trim
       const basePedestal = new THREE.Mesh(

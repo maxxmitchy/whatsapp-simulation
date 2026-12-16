@@ -137,6 +137,7 @@ export type MotionThreePrimitive =
   | 'prism'
   | 'orbital-node'
   | 'product-phone'
+  | 'product-headphones-over-ear'
   | 'product-box'
   | 'data-towers'
   | 'cube-cluster'

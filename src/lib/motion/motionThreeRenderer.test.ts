@@ -4,6 +4,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { createBlankMotionProject } from './motionTemplates';
 import { MotionProjectSchema } from './motionTypes';
+import { getMotionAssetById } from './assetRegistry';
 import {
   MOTION_THREE_RENDER_PIXEL_RATIO,
   normalizeMotionThreeRenderTargetSize,
@@ -368,4 +369,24 @@ test('procedural CanvasTexture dimensions are rounded, bounded and deterministic
   assert.deepEqual(normalizeMotionCanvasTextureDimensions(511.6, 255.4), { width: 512, height: 255 });
   assert.deepEqual(normalizeMotionCanvasTextureDimensions(0, -1), { width: 16, height: 16 });
   assert.deepEqual(normalizeMotionCanvasTextureDimensions(9000, Number.NaN), { width: 4096, height: 512 });
+});
+
+
+test('over-ear headphones are a dedicated procedural product asset but remain gated from AI until fallback parity exists', () => {
+  const asset = getMotionAssetById('product-headphones-over-ear');
+  assert.ok(asset);
+  assert.equal(asset.domain, '3d');
+  assert.equal(asset.renderStrategy, 'three-dedicated');
+  assert.equal(asset.rendererCapabilities.browserThree, 'native');
+  assert.equal(asset.rendererCapabilities.browserWebmExport, 'native');
+  assert.equal(asset.rendererCapabilities.chromiumExport, 'native');
+  assert.equal(asset.rendererCapabilities.browserWebglFallback, 'unavailable');
+  assert.equal(asset.aiSelectable, false);
+  assert.equal(resolveMotionThreePrimitiveId('product-headphones-over-ear'), 'product-headphones-over-ear');
+
+  const project = createBlankMotionProject('headphones-product-asset');
+  const layer = project.scenes[0].layers[0];
+  layer.kind = 'object-3d';
+  layer.threeConfig = { primitive: 'product-headphones-over-ear' };
+  assert.equal(MotionProjectSchema.safeParse(project).success, true);
 });

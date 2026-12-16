@@ -275,6 +275,7 @@ const THREE_PRIMITIVE_METADATA: Array<{
   { id: 'prism', name: 'Geometric Prism', category: 'abstract', strategy: 'three-dedicated', tags: ['geometry', 'light', 'abstract'], genres: ['science', 'education', 'abstract'] },
   { id: 'orbital-node', name: 'Orbital Node', category: 'abstract', strategy: 'three-generic', tags: ['network', 'data', 'abstract'], genres: ['technology', 'business', 'abstract'] },
   { id: 'product-phone', name: 'Product Phone', category: 'products', strategy: 'three-dedicated', tags: ['device', 'technology', 'product'], genres: ['commercial', 'technology', 'tutorial'] },
+  { id: 'product-headphones-over-ear', name: 'Over-Ear Headphones', category: 'products', strategy: 'three-dedicated', tags: ['headphones', 'audio', 'wearable', 'consumer-electronics', 'product'], genres: ['commercial', 'technology', 'music', 'tutorial'] },
   { id: 'product-box', name: 'Product Box', category: 'products', strategy: 'three-dedicated', tags: ['packaging', 'product', 'commerce'], genres: ['commercial', 'business', 'tutorial'] },
   { id: 'data-towers', name: 'Data Towers', category: 'abstract', strategy: 'three-dedicated', tags: ['data', 'analytics', 'technology'], genres: ['business', 'technology', 'education'] },
   { id: 'cube-cluster', name: 'Cube Cluster', category: 'abstract', strategy: 'three-dedicated', tags: ['geometry', 'modular', 'abstract'], genres: ['abstract', 'science', 'education'] },
