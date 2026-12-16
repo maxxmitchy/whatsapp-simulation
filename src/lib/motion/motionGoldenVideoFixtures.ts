@@ -38,8 +38,11 @@ export function createMotionGoldenVideoProject(fixture: MotionGoldenVideoFixture
     layer.kind = 'object-3d';
     layer.x = fixture.width * 0.5;
     layer.y = fixture.height * 0.49;
-    layer.width = fixture.width * (fixture.aspectRatio === '9:16' ? 0.76 : 0.5);
-    layer.height = fixture.height * (fixture.aspectRatio === '9:16' ? 0.62 : 0.78);
+    layer.width = fixture.width * (fixture.aspectRatio === '9:16' ? 0.82 : 0.62);
+    // The model's tallest point is the crown of the continuous headband. Give
+    // the render viewport additional vertical breathing room so the crown is
+    // never cropped during the product turntable's changing camera angle.
+    layer.height = fixture.height * (fixture.aspectRatio === '9:16' ? 0.82 : 0.94);
     layer.startMs = 0;
     layer.endMs = fixture.durationMs;
     layer.visible = true;
