@@ -2432,6 +2432,36 @@ export default function MotionStudio({
                       </div>
                     )}
                     <div className="motion-section-title"><span>3D Rendering & Motion</span></div>
+                    <div className="motion-section-title"><span>Turntable</span></div>
+                    {(() => {
+                      const turntable = selectedLayer.threeConfig?.turntable ?? { axis:'y' as const, speed:selectedLayer.threeConfig?.spinSpeed ?? 0.7, easing:'linear' as const, durationMs:6000, pauseAtMs:0, pauseDurationMs:0 };
+                      const camera = selectedLayer.threeConfig?.camera ?? {};
+                      const updateThree = (patch: NonNullable<MotionLayer['threeConfig']>) => updateSelectedLayer(l => ({...l,threeConfig:{...(l.threeConfig ?? {primitive:'silicon-wafer' as MotionThreePrimitive}),...patch}}));
+                      return <>
+                        <div className="motion-field-grid">
+                          <div className="motion-field"><label>Rotation Axis</label><select value={turntable.axis} onChange={e=>updateThree({turntable:{...turntable,axis:e.target.value as 'x'|'y'|'z'}})}><option value="x">X · Pitch</option><option value="y">Y · Yaw</option><option value="z">Z · Roll</option></select></div>
+                          <div className="motion-field"><label>Rotation Speed (rad/s)</label><input type="number" min={-20} max={20} step={0.1} value={turntable.speed} onChange={e=>updateThree({turntable:{...turntable,speed:Math.max(-20,Math.min(20,Number(e.target.value)))}})}/></div>
+                          <div className="motion-field"><label>Rotation Easing</label><select value={turntable.easing??'linear'} onChange={e=>updateThree({turntable:{...turntable,easing:e.target.value as NonNullable<typeof turntable.easing>}})}><option value="linear">Linear</option><option value="ease-in">Ease In</option><option value="ease-out">Ease Out</option><option value="ease-in-out">Ease In / Out</option></select></div>
+                          <div className="motion-field"><label>Duration (ms)</label><input type="number" min={100} max={120000} step={100} value={turntable.durationMs??6000} onChange={e=>updateThree({turntable:{...turntable,durationMs:Math.max(100,Math.min(120000,Number(e.target.value)))}})}/></div>
+                          <div className="motion-field"><label>Pause At (ms)</label><input type="number" min={0} max={120000} step={100} value={turntable.pauseAtMs??0} onChange={e=>updateThree({turntable:{...turntable,pauseAtMs:Math.max(0,Number(e.target.value))}})}/></div>
+                          <div className="motion-field"><label>Pause Duration (ms)</label><input type="number" min={0} max={120000} step={100} value={turntable.pauseDurationMs??0} onChange={e=>updateThree({turntable:{...turntable,pauseDurationMs:Math.max(0,Number(e.target.value))}})}/></div>
+                        </div>
+                        <div className="motion-field-grid">
+                          <label className="motion-field"><span>Pause Rotation</span><input type="checkbox" checked={Boolean(turntable.paused)} onChange={e=>updateThree({turntable:{...turntable,paused:e.target.checked}})}/></label>
+                          <label className="motion-field"><span>Hold at End</span><input type="checkbox" checked={Boolean(turntable.holdAtEnd)} onChange={e=>updateThree({turntable:{...turntable,holdAtEnd:e.target.checked}})}/></label>
+                        </div>
+                        <div className="motion-section-title"><span>Camera Orbit & Framing</span></div>
+                        <div className="motion-field-grid">
+                          <label className="motion-field"><span>Enable Camera Orbit</span><input type="checkbox" checked={Boolean(camera.orbitEnabled)} onChange={e=>updateThree({camera:{...camera,orbitEnabled:e.target.checked}})}/></label>
+                          <div className="motion-field"><label>Orbit Speed (rad/s)</label><input type="number" min={-20} max={20} step={0.05} value={camera.orbitSpeed??0.35} onChange={e=>updateThree({camera:{...camera,orbitSpeed:Math.max(-20,Math.min(20,Number(e.target.value)))}})}/></div>
+                          <div className="motion-field"><label>Camera Radius</label><input type="number" min={0.5} max={100} step={0.1} value={camera.radius??5.4} onChange={e=>updateThree({camera:{...camera,radius:Math.max(0.5,Math.min(100,Number(e.target.value)))}})}/></div>
+                          <div className="motion-field"><label>Elevation</label><input type="number" min={-50} max={50} step={0.1} value={camera.elevation??1.8} onChange={e=>updateThree({camera:{...camera,elevation:Math.max(-50,Math.min(50,Number(e.target.value)))}})}/></div>
+                          <div className="motion-field"><label>Target Y Offset</label><input type="number" min={-20} max={20} step={0.1} value={camera.targetYOffset??0} onChange={e=>updateThree({camera:{...camera,targetYOffset:Math.max(-20,Math.min(20,Number(e.target.value)))}})}/></div>
+                          <div className="motion-field"><label>Framing Preset</label><select value={camera.framingPreset??'auto'} onChange={e=>updateThree({camera:{...camera,framingPreset:e.target.value as NonNullable<typeof camera.framingPreset>}})}><option value="auto">Auto</option><option value="portrait">Portrait</option><option value="landscape">Landscape</option><option value="close-up">Close-up</option><option value="wide">Wide</option></select></div>
+                        </div>
+                      </>;
+                    })()}
+
                     <div className="motion-field">
                       <label>Lighting Rig</label>
                       <select

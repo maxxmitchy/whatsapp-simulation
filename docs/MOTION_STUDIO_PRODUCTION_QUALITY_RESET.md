@@ -262,3 +262,12 @@ Review of the successful run `49729008892` parity artifact confirmed that the he
 The same artifact exposed a renderer integration defect missed by the pure choreography test: `drawParametricCharacter` computed the new `inspect` choreography, but the right-arm renderer still replaced its animated angle with a hard-coded `-0.85` pose. The prop therefore moved while the analyst's arm remained static. Fixed on main in commit `6fea611762199c807e49c20ad47312a878919a16` by routing the inspect arm through `choreography.rightArmAngle` like the other timed actions.
 
 This is an important QA lesson: deterministic choreography-unit tests alone do not prove that the renderer consumes the choreography. The next parity artifact must visibly show the analyst's arm moving through reach, inspection and recovery in both aspect ratios, and verify that the hand remains visually aligned with the magnifier. Do not mark this item accepted until rendered frames confirm it.
+
+
+## Phase 4 — reusable turntable authoring implementation (2026-12-16)
+
+- Added serializable per-object turntable controls for X/Y/Z rotation, angular speed, easing, timeline start, pause window, manual pause and end hold. Legacy `spinSpeed` remains supported when no turntable configuration is authored.
+- Added deterministic camera orbit, radius, elevation, target offset and aspect-aware framing presets. Camera and turntable transforms are resolved from evaluated project time, not wall-clock time, so preview and export use the same timestamp-based evaluation.
+- Exposed turntable and camera controls in the 3D layer inspector alongside existing lighting and post-processing settings.
+- Added pure evaluator regression tests for rotation axes, easing, pause/resume, end hold, camera orbit and framing; persisted settings are bounded by the project schema.
+- Acceptance remains subject to full CI and inspection of a fresh preview/WebM/MP4 parity artifact in portrait and landscape.

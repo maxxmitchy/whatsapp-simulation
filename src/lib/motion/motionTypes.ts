@@ -159,6 +159,17 @@ export type MotionThreeAnimationBehavior =
   | { type: 'exit'; startMs: number; durationMs: number; toScale?: number; startOffsetMs?: number }
   | { type: 'explode'; distance: number; speed: number; phase?: number; seed?: number; startOffsetMs?: number };
 
+export type MotionThreeRotationEasing = 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out';
+export type MotionThreeFramingPreset = 'auto' | 'portrait' | 'landscape' | 'close-up' | 'wide';
+export interface MotionThreeTurntableConfig {
+  axis: MotionThreeBehaviorAxis; speed: number; easing?: MotionThreeRotationEasing;
+  startOffsetMs?: number; durationMs?: number; pauseAtMs?: number; pauseDurationMs?: number;
+  paused?: boolean; holdAtEnd?: boolean;
+}
+export interface MotionThreeCameraConfig {
+  orbitEnabled?: boolean; orbitSpeed?: number; radius?: number; elevation?: number;
+  targetYOffset?: number; framingPreset?: MotionThreeFramingPreset;
+}
 export type MotionThreeLightingPreset =
   | 'studio'
   | 'editorial-warm'
@@ -569,6 +580,8 @@ export interface MotionLayer {
     emissiveIntensity?: number;
     depth?: number;
     spinSpeed?: number;
+    turntable?: MotionThreeTurntableConfig;
+    camera?: MotionThreeCameraConfig;
     lightingPreset?: MotionThreeLightingPreset;
     postProcessing?: {
       bloom?: {
@@ -930,6 +943,21 @@ const MotionThreeConfigSchema = z.object({
   emissiveIntensity: z.number().optional(),
   depth: z.number().min(0).max(100).optional(),
   spinSpeed: z.number().min(-20).max(20).optional(),
+  turntable: z.object({
+    axis: z.enum(['x', 'y', 'z']), speed: z.number().min(-20).max(20),
+    easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']).optional(),
+    startOffsetMs: z.number().int().min(0).max(120000).optional(),
+    durationMs: z.number().int().min(1).max(120000).optional(),
+    pauseAtMs: z.number().int().min(0).max(120000).optional(),
+    pauseDurationMs: z.number().int().min(0).max(120000).optional(),
+    paused: z.boolean().optional(), holdAtEnd: z.boolean().optional(),
+  }).optional(),
+  camera: z.object({
+    orbitEnabled: z.boolean().optional(), orbitSpeed: z.number().min(-20).max(20).optional(),
+    radius: z.number().min(0.5).max(100).optional(), elevation: z.number().min(-50).max(50).optional(),
+    targetYOffset: z.number().min(-20).max(20).optional(),
+    framingPreset: z.enum(['auto', 'portrait', 'landscape', 'close-up', 'wide']).optional(),
+  }).optional(),
   lightingPreset: z.string().max(64).optional(),
   postProcessing: z.object({
     bloom: z.object({

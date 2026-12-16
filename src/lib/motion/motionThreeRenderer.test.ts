@@ -20,6 +20,7 @@ import {
   computeThreeBundleKey,
   resolveMotionThreePrimitiveId,
 } from './motionThreeRenderer';
+import { evaluateMotionThreeTurntable, resolveMotionThreeCameraPose } from './motionThreeTurntable';
 
 test('Three.js offscreen output remains at exact project pixel dimensions independent of device DPR', () => {
   assert.equal(MOTION_THREE_RENDER_PIXEL_RATIO, 1);
@@ -232,6 +233,28 @@ test('Motion project schema accepts bounded 3D behavior and post-processing sett
   assert.equal(MotionProjectSchema.safeParse(project).success, false);
 });
 
+test('turntable axis, easing, pause, resume and hold are deterministic at project timestamps',()=>{
+  assert.deepEqual(evaluateMotionThreeTurntable({axis:'x',speed:2},1000),[2,0,0]);
+  assert.deepEqual(evaluateMotionThreeTurntable({axis:'y',speed:2},1000),[0,2,0]);
+  assert.deepEqual(evaluateMotionThreeTurntable({axis:'z',speed:2},1000),[0,0,2]);
+  assert.equal(evaluateMotionThreeTurntable({axis:'y',speed:2,durationMs:2000,easing:'ease-in'},1000)[1],1);
+  assert.equal(evaluateMotionThreeTurntable({axis:'y',speed:2,pauseAtMs:1000,pauseDurationMs:500},1250)[1],2);
+  assert.equal(evaluateMotionThreeTurntable({axis:'y',speed:2,pauseAtMs:1000,pauseDurationMs:500},2000)[1],3);
+  assert.equal(evaluateMotionThreeTurntable({axis:'y',speed:2,durationMs:1000,holdAtEnd:true},5000)[1],2);
+  assert.equal(evaluateMotionThreeTurntable({axis:'y',speed:2,paused:true},5000)[1],0);
+});
+test('camera orbit and framing presets resolve deterministically from project time and aspect',()=>{
+  const base:[number,number,number]=[0,2,6], target:[number,number,number]=[0,0,0];
+  const first=resolveMotionThreeCameraPose({orbitEnabled:true,orbitSpeed:Math.PI/2,radius:6,elevation:2},0,16/9,base,target,36);
+  const quarter=resolveMotionThreeCameraPose({orbitEnabled:true,orbitSpeed:Math.PI/2,radius:6,elevation:2},1000,16/9,base,target,36);
+  assert.deepEqual(first.position,[0,2,6]);
+  assert.ok(Math.abs(quarter.position[0]-6)<1e-9 && Math.abs(quarter.position[2])<1e-9);
+  const portrait=resolveMotionThreeCameraPose({framingPreset:'portrait'},0,9/16,base,target,36);
+  const wide=resolveMotionThreeCameraPose({framingPreset:'wide'},0,16/9,base,target,36);
+  assert.ok(Math.hypot(...portrait.position)>Math.hypot(...base));
+  assert.ok(Math.hypot(...wide.position)>Math.hypot(...base));
+  assert.equal(portrait.fov,41);
+});
 test('unknown and retired 3D primitive identifiers resolve to the registered procedural fallback', () => {
   assert.equal(resolveMotionThreePrimitiveId('product-phone'), 'product-phone');
   assert.equal(resolveMotionThreePrimitiveId('retired-primitive'), 'silicon-wafer');

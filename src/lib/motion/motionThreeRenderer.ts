@@ -11,6 +11,7 @@ import { GEO_POLYGONS, getRegionPolygons, lonLatToSphereCoords, REGION_BOUNDS } 
 import { getMotionAssetById, MOTION_LEGACY_ASSET_DEFAULTS } from './assetRegistry';
 import type { EvaluatedCamera, EvaluatedLayer } from './motionTimeline';
 import { evaluateMotionThreeBehaviors } from './motionThreeBehaviors';
+import { evaluateMotionThreeTurntable, resolveMotionThreeCameraPose } from './motionThreeTurntable';
 import { MotionGltfAssetCache, type MotionGltfAssetCacheLease, type MotionGltfLoadResult } from './motionGltfAssets';
 import { getMotionGltfResourceFingerprint } from './motionGltfManifest';
 import type { MotionLayer, MotionThreeLightingPreset, MotionThreePrimitive } from './motionTypes';
@@ -399,6 +400,7 @@ export function computeThreeBundleKey(layer: MotionLayer): string {
           roughness: layer.threeConfig?.roughness ?? null,
           wireframe: Boolean(layer.threeConfig?.wireframe),
           spinSpeed: layer.threeConfig?.spinSpeed ?? 0.7,
+          turntable: layer.threeConfig?.turntable ?? null,
           animationBehaviors: layer.threeConfig?.animationBehaviors ?? [],
           animationSeed: layer.threeConfig?.animationSeed ?? 0,
           postProcessing: layer.threeConfig?.postProcessing ?? null,
@@ -1572,9 +1574,9 @@ export class MotionThreeRenderer {
         const behavior = evaluateMotionThreeBehaviors(cfg.animationBehaviors ?? [], evalLayer.localTimeMs, cfg.animationSeed ?? 0);
         root.position.set(...behavior.position);
         root.rotation.set(
-          behavior.rotation[0],
-          behavior.rotation[1] + seconds * spinSpeed,
-          behavior.rotation[2] + Math.sin(seconds * 1.1) * 0.12,
+          behavior.rotation[0] + evaluateMotionThreeTurntable(cfg.turntable, evalLayer.localTimeMs, spinSpeed)[0],
+          behavior.rotation[1] + evaluateMotionThreeTurntable(cfg.turntable, evalLayer.localTimeMs, spinSpeed)[1],
+          behavior.rotation[2] + evaluateMotionThreeTurntable(cfg.turntable, evalLayer.localTimeMs, spinSpeed)[2] + (cfg.turntable ? 0 : Math.sin(seconds * 1.1) * 0.12),
         );
         root.scale.setScalar(behavior.scale);
         for (const item of childBases) {
@@ -2322,9 +2324,9 @@ export class MotionThreeRenderer {
         );
         root.position.set(...behavior.position);
         root.rotation.set(
-          behavior.rotation[0],
-          behavior.rotation[1] + sec * spinSpeed,
-          behavior.rotation[2] + Math.sin(sec * 1.1) * 0.12,
+          behavior.rotation[0] + evaluateMotionThreeTurntable(cfg.turntable, evalLayer.localTimeMs, spinSpeed)[0],
+          behavior.rotation[1] + evaluateMotionThreeTurntable(cfg.turntable, evalLayer.localTimeMs, spinSpeed)[1],
+          behavior.rotation[2] + evaluateMotionThreeTurntable(cfg.turntable, evalLayer.localTimeMs, spinSpeed)[2] + (cfg.turntable ? 0 : Math.sin(sec * 1.1) * 0.12),
         );
         root.scale.setScalar(behavior.scale);
         for (const item of explodedChildren) {
@@ -2444,6 +2446,15 @@ export class MotionThreeRenderer {
       bundle.camera.position.set(targetX, targetY + distance * 0.333, targetZ + distance);
       bundle.camera.lookAt(targetX, targetY, targetZ);
     }
+    const cameraConfig = evalLayer.layer.kind === 'object-3d' ? evalLayer.layer.threeConfig?.camera : undefined;
+    const target = (bundle.camera.userData.motionTarget as [number,number,number] | undefined)
+      ?? [0, evalLayer.layer.kind === 'object-3d' && evalLayer.layer.threeConfig?.primitive === 'product-headphones-over-ear' ? 0.92 : 0, 0];
+    const cameraPose = resolveMotionThreeCameraPose(cameraConfig, evalLayer.localTimeMs, w/h,
+      [bundle.camera.position.x,bundle.camera.position.y,bundle.camera.position.z], target, bundle.camera.fov);
+    bundle.camera.position.set(...cameraPose.position);
+    bundle.camera.lookAt(...cameraPose.target);
+    bundle.camera.fov=cameraPose.fov;
+    bundle.camera.updateProjectionMatrix();
     bundle.update(evalLayer, cameraState);
     const postProcessingSettings = resolveMotionThreePostProcessingSettings(evalLayer.layer);
     if (postProcessingSettings.enabled) {
