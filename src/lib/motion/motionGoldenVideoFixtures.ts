@@ -90,7 +90,7 @@ export function createMotionGoldenVideoProject(fixture: MotionGoldenVideoFixture
       characterId: `golden-${role}`,
       name: role === 'giver' ? 'Golden Giver' : 'Golden Receiver',
       style: 'playful-cartoon',
-      pose: fixture.action,
+      pose: fixture.action === 'hand-over' ? 'hand-over' : 'collaborate',
       expression: 'focused',
       primaryColor: index === 0 ? '#2563eb' : '#0f766e',
       secondaryColor: '#1e293b',
