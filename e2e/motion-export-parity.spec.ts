@@ -107,10 +107,11 @@ test('paired-character golden fixtures preserve preview, browser WebM and server
 
   const fixtures = await page.evaluate(async () => {
     const importAppModule = (path: string) => import(/* @vite-ignore */ path);
-    const [{ MOTION_GOLDEN_VIDEO_FIXTURES, createMotionGoldenVideoProject, getGoldenVideoFrameTime }, { renderMotionFrameToCanvas }, { recordMotionProjectToWebm }] = await Promise.all([
+    const [{ MOTION_GOLDEN_VIDEO_FIXTURES, createMotionGoldenVideoProject, getGoldenVideoFrameTime }, { renderMotionFrameToCanvas }, { recordMotionProjectToWebm }, { MotionThreeRenderer }] = await Promise.all([
       importAppModule('/src/lib/motion/motionGoldenVideoFixtures.ts'),
       importAppModule('/src/lib/motion/motionCanvasEngine.ts'),
       importAppModule('/src/lib/motion/motionVideoExporter.ts'),
+      importAppModule('/src/lib/motion/motionThreeRenderer.ts'),
     ]);
     const results: Array<{ fixture: MotionGoldenVideoFixture; project: MotionProject; webmBase64: string; previewFrames: Array<{ timeMs: number; base64: string }> }> = [];
 
@@ -122,10 +123,24 @@ test('paired-character golden fixtures preserve preview, browser WebM and server
       const context = canvas.getContext('2d');
       if (!context) throw new Error('Could not create preview canvas for golden export parity.');
       const previewFrames = [];
-      for (const requestedTimeMs of fixture.sampleTimeMs) {
-        const timeMs = getGoldenVideoFrameTime(fixture, requestedTimeMs);
-        renderMotionFrameToCanvas(context, project, timeMs, { showSelectionOverlay: false });
-        previewFrames.push({ timeMs, base64: canvas.toDataURL('image/png').split(',')[1] });
+      const needsThree = project.scenes.some(scene => scene.layers.some(layer =>
+        layer.visible && (layer.kind === 'map-3d' || layer.kind === 'object-3d'),
+      ));
+      const previewThreeRenderer = needsThree ? new MotionThreeRenderer({ qualityProfile: 'production' }) : null;
+      try {
+        if (needsThree && !previewThreeRenderer?.isAvailable()) {
+          throw new Error(`Three.js preview renderer unavailable for ${fixture.id}`);
+        }
+        for (const requestedTimeMs of fixture.sampleTimeMs) {
+          const timeMs = getGoldenVideoFrameTime(fixture, requestedTimeMs);
+          renderMotionFrameToCanvas(context, project, timeMs, {
+            threeRenderer: previewThreeRenderer,
+            showSelectionOverlay: false,
+          });
+          previewFrames.push({ timeMs, base64: canvas.toDataURL('image/png').split(',')[1] });
+        }
+      } finally {
+        previewThreeRenderer?.dispose();
       }
       const webm = await recordMotionProjectToWebm(project, { bitrateMbps: 12 });
       const bytes = new Uint8Array(await webm.blob.arrayBuffer());
