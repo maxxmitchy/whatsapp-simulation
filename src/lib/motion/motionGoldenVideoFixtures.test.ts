@@ -12,8 +12,12 @@ test('portrait and landscape golden fixtures contain two synchronized characters
     for (const layer of characterLayers) {
       const layerTop = layer.y - layer.height * layer.anchorY;
       const layerBottom = layer.y + layer.height * (1 - layer.anchorY);
+      const layerLeft = layer.x - layer.width * layer.anchorX;
+      const layerRight = layer.x + layer.width * (1 - layer.anchorX);
       assert.ok(layerTop >= 0, `${fixture.id} ${layer.name} must not extend above the frame`);
       assert.ok(layerBottom <= fixture.height, `${fixture.id} ${layer.name} must not extend below the frame`);
+      assert.ok(layerLeft >= 0, `${fixture.id} ${layer.name} must not extend left of the frame`);
+      assert.ok(layerRight <= fixture.width, `${fixture.id} ${layer.name} must not extend right of the frame`);
     }
     assert.equal(characterLayers.length, 2, `${fixture.id} must render both interaction participants`);
 
@@ -45,6 +49,12 @@ test('portrait and landscape golden fixtures cover identical CFR interaction bea
   const landscape = MOTION_GOLDEN_VIDEO_FIXTURES.find(fixture => fixture.aspectRatio === '16:9')!;
   const portrait = MOTION_GOLDEN_VIDEO_FIXTURES.find(fixture => fixture.aspectRatio === '9:16')!;
   assert.deepEqual(landscape.sampleTimeMs, portrait.sampleTimeMs);
+  const portraitProject = createMotionGoldenVideoProject(portrait);
+  const landscapeProject = createMotionGoldenVideoProject(landscape);
+  const portraitActors = portraitProject.scenes[0].layers.filter(layer => layer.kind === 'character');
+  const landscapeActors = landscapeProject.scenes[0].layers.filter(layer => layer.kind === 'character');
+  assert.ok(portraitActors.every(layer => layer.height / portrait.height > landscapeActors[0].height / landscape.height));
+  assert.ok(portraitActors.every(layer => layer.width / portrait.width > landscapeActors[0].width / landscape.width));
   assert.equal(landscape.fps, portrait.fps);
   assert.equal(landscape.durationMs, portrait.durationMs);
 

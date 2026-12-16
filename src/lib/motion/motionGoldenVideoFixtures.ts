@@ -33,11 +33,13 @@ export function createMotionGoldenVideoProject(fixture: MotionGoldenVideoFixture
     layer.id = `golden-${role}`;
     layer.name = `Golden ${role}`;
     layer.kind = 'character';
-    layer.x = fixture.width * (index === 0 ? 0.34 : 0.66);
-    // Layer position is its center anchor; keep the full character rig inside the frame.
+    const portrait = fixture.aspectRatio === '9:16';
+    layer.x = fixture.width * (index === 0 ? (portrait ? 0.3 : 0.34) : (portrait ? 0.7 : 0.66));
+    // Layer position is its center anchor. Portrait staging uses a larger rig so
+    // the participants read at mobile size without crossing the frame edges.
     layer.y = fixture.height * 0.5;
-    layer.width = fixture.width * 0.3;
-    layer.height = fixture.height * 0.68;
+    layer.width = fixture.width * (portrait ? 0.38 : 0.3);
+    layer.height = fixture.height * (portrait ? 0.9 : 0.68);
     layer.startMs = 0;
     layer.endMs = fixture.durationMs;
     layer.visible = true;
