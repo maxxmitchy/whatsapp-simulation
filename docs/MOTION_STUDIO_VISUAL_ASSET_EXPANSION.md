@@ -2211,3 +2211,28 @@ The clean install is now confirmed on CI, but the audit gate correctly blocked t
 - Restored those three direct dependencies and their lockfile graph from the last known-good manifest/lockfile state. Retained the scoped `node-abi → semver 7.8.6` override and lock entry to keep the transitive ReDoS fix.
 - This is a dependency graph correction, not a source-code workaround. CI must now confirm clean install, audit, typecheck, build, and the blocking Motion preview/WebM/server-MP4 parity suite.
 - Phase 4 remains open until the three-person collaboration fixture has fresh parity evidence and the staging/identity gates pass.
+
+
+### Phase 5 implementation checkpoint — 16 December 2026
+
+**First Wave 1 asset: procedural over-ear headphones**
+
+- Added `product-headphones-over-ear` as a dedicated Three.js primitive with a continuous headband, padded inner band, articulated yokes, ear cups, cushions, trim and badge details. It is registered as a product asset and accepted by the project schema.
+- Added a deterministic Canvas 2D fallback for WebGL-unavailable preview. The fallback draws a recognisable headphone silhouette and reports an explicit approximation diagnostic; it does not pretend to be native 3D.
+- Updated the renderer capability matrix to mark this one asset's WebGL fallback as `approximation`. The asset remains deliberately non-AI-selectable until preview, WebM and server MP4 visual parity are verified.
+- Added portrait/landscape fallback drawing coverage and corrected the canonical 3D inventory test to include the new primitive.
+
+**CI feedback and current gate**
+
+- CI for `1f59983` passed dependency installation/audit, TypeScript validation, production build, bundle budgets and browser-bundle credential checks. It failed in the project schema/server-render test stage because the expected 3D primitive inventory had not yet been updated for the newly registered headphones primitive (411 passed, 1 failed, 5 skipped).
+- The inventory contract was corrected in `7ecc539`; the 2D fallback and capability contract were added in `240897b`; fallback diagnostics were clarified in `44be258`.
+- CI for `240897b` was in progress at this checkpoint. The newer `44be258` run was queued. Do not treat either as passing until the latest-main run completes.
+- Motion export parity did not run in the failed `1f59983` workflow because the earlier test stage stopped the job. Phase 4 remains OPEN; no fresh three-person portrait/landscape parity evidence is available from that run.
+
+**Next acceptance work**
+
+1. Confirm clean CI on the latest main commit, including the new Canvas fallback tests.
+2. Exercise the actual headphones Three.js render and Canvas fallback at portrait and landscape dimensions; verify framing and recognizable silhouette, not only that drawing calls execute.
+3. Add a product-asset golden fixture and compare preview, browser WebM and server MP4 before enabling AI selection.
+4. Continue the reusable studio presentation system and remaining Wave 1 product assets only after the first asset's rendering contract is stable.
+5. Resume Phase 4's latest three-person portrait/landscape export parity and inspect the actual evidence frames.
