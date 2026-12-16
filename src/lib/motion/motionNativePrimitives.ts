@@ -305,7 +305,7 @@ export function drawParametricCharacter(
     cfg.pose === 'point' || cfg.pose === 'present'
       ? -1.25 + Math.sin(sec * 3) * 0.08
       : cfg.pose === 'inspect'
-        ? -0.85
+        ? choreography.rightArmAngle
         : cfg.pose === 'alert' || cfg.pose === 'celebrate'
           ? 2.2
           : cfg.pose === 'carry' || cfg.pose === 'hand-over' || cfg.pose === 'collaborate' ? choreography.rightArmAngle
