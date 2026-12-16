@@ -1,0 +1,143 @@
+import type { MotionThreePrimitive } from './motionTypes';
+
+export type MotionGltfUnit = 'm' | 'cm' | 'mm';
+
+export interface MotionGltfManifestEntry {
+  id: string;
+  version: string;
+  title: string;
+  source: string;
+  license: {
+    name: string;
+    url?: string;
+    attributionRequired: boolean;
+    attributionText?: string;
+    /** SPDX identifier for the exact model payload, not merely its source repository. */
+    spdxId?: string;
+    /** Original model page or immutable upstream source record. */
+    sourceUrl?: string;
+    /** Immutable upstream commit/tag used for this exact binary. */
+    sourceRevision?: string;
+    /** ISO-8601 retrieval timestamp for the approved binary. */
+    retrievedAt?: string;
+    /** Creator or rights holder required by the model's own license record. */
+    author?: string;
+  };
+  units: MotionGltfUnit;
+  unitScale: number;
+  pivot: [number, number, number];
+  expectedBounds?: {
+    min: [number, number, number];
+    max: [number, number, number];
+  };
+  memoryBudgetBytes: number;
+  fallbackPrimitive: MotionThreePrimitive;
+  animationNames?: string[];
+}
+
+
+
+const SEMVER_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+const MIN_MODEL_BUDGET_BYTES = 1024 * 1024;
+const MAX_MODEL_BUDGET_BYTES = 256 * 1024 * 1024;
+
+function isValidHttpsUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
+function isValidIsoUtcTimestamp(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(value)) return false;
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 19) === value.slice(0, 19);
+}
+
+export function getMotionGltfResourceFingerprint(entry: MotionGltfManifestEntry): string {
+  return JSON.stringify({
+    id: entry.id,
+    version: entry.version,
+    source: entry.source,
+    units: entry.units,
+    unitScale: entry.unitScale,
+    pivot: entry.pivot,
+    expectedBounds: entry.expectedBounds ?? null,
+    memoryBudgetBytes: entry.memoryBudgetBytes,
+    animationNames: entry.animationNames ?? [],
+  });
+}
+
+export function validateMotionGltfManifestEntry(entry: MotionGltfManifestEntry): string[] {
+  const issues: string[] = [];
+  if (!/^[a-z0-9][a-z0-9._-]{1,79}$/.test(entry.id)) issues.push('Asset ID must be a stable lowercase identifier.');
+  if (!SEMVER_PATTERN.test(entry.version)) issues.push('Asset version must use MAJOR.MINOR.PATCH.');
+  if (!entry.title.trim() || entry.title.length > 120) issues.push('Asset title must contain 1–120 characters.');
+  if (!entry.source.trim() || entry.source.length > 2048) issues.push('Asset source URL must contain 1–2048 characters.');
+  if (!entry.license.name.trim() || entry.license.name.length > 120) issues.push('License name must contain 1–120 characters.');
+  if (entry.license.attributionRequired && !entry.license.attributionText?.trim()) {
+    issues.push('Required license attribution text is missing.');
+  }
+  if (entry.license.attributionText && entry.license.attributionText.length > 500) {
+    issues.push('License attribution text cannot exceed 500 characters.');
+  }
+  if (entry.license.spdxId && !/^[A-Za-z0-9.+-]{2,80}$/.test(entry.license.spdxId)) {
+    issues.push('License SPDX identifier is malformed.');
+  }
+  if (entry.license.url && (!isValidHttpsUrl(entry.license.url))) {
+    issues.push('License URL must be a valid HTTPS URL.');
+  }
+  if (entry.license.sourceUrl && !isValidHttpsUrl(entry.license.sourceUrl)) {
+    issues.push('Model provenance source URL must be a valid HTTPS URL.');
+  }
+  if (entry.license.sourceRevision && !/^[A-Fa-f0-9]{7,64}$/.test(entry.license.sourceRevision)) {
+    issues.push('Model provenance revision must be an immutable hexadecimal commit identifier.');
+  }
+  if (entry.license.retrievedAt && !isValidIsoUtcTimestamp(entry.license.retrievedAt)) {
+    issues.push('Model provenance retrieval time must be an ISO-8601 UTC timestamp.');
+  }
+  if (entry.license.author && (!entry.license.author.trim() || entry.license.author.length > 160)) {
+    issues.push('Model author/rights holder must contain 1–160 characters.');
+  }
+  if (!['m', 'cm', 'mm'].includes(entry.units)) issues.push('Model units must be m, cm or mm.');
+  if (!Number.isFinite(entry.unitScale) || entry.unitScale <= 0 || entry.unitScale > 1000) {
+    issues.push('Unit scale must be greater than 0 and no greater than 1000.');
+  }
+  if (!entry.pivot.every(Number.isFinite)) issues.push('Pivot coordinates must be finite numbers.');
+  if (entry.animationNames && (entry.animationNames.length > 32 || entry.animationNames.some(name => !name.trim() || name.length > 120))) {
+    issues.push('Animation names must contain 1–120 characters, with no more than 32 clips.');
+  }
+  if (!Number.isInteger(entry.memoryBudgetBytes) ||
+      entry.memoryBudgetBytes < MIN_MODEL_BUDGET_BYTES ||
+      entry.memoryBudgetBytes > MAX_MODEL_BUDGET_BYTES) {
+    issues.push('Memory budget must be between 1 MiB and 256 MiB.');
+  }
+  if (entry.expectedBounds) {
+    for (let axis = 0; axis < 3; axis += 1) {
+      if (!Number.isFinite(entry.expectedBounds.min[axis]) ||
+          !Number.isFinite(entry.expectedBounds.max[axis]) ||
+          entry.expectedBounds.min[axis] >= entry.expectedBounds.max[axis]) {
+        issues.push('Expected model bounds must contain finite, increasing min/max coordinates.');
+        break;
+      }
+    }
+  }
+  return issues;
+}
+
+export function resolveMotionGltfSourceUrl(source: string, appOrigin: string): string {
+  const url = new URL(source, appOrigin);
+  const app = new URL(appOrigin);
+  const isSecure = url.protocol === 'https:';
+  const isSameOriginHttp = url.protocol === 'http:' && url.origin === app.origin;
+  if (!isSecure && !isSameOriginHttp) {
+    throw new Error('3D model sources must use HTTPS or the application origin.');
+  }
+  if (url.username || url.password) {
+    throw new Error('3D model source URLs must not contain embedded credentials.');
+  }
+  return url.href;
+}
+

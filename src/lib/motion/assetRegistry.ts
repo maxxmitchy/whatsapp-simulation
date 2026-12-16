@@ -1,0 +1,348 @@
+import type { MotionIllustrationPreset, MotionThreePrimitive } from './motionTypes';
+import { ILLUSTRATION_CATALOG } from './motionCutoutLibrary';
+
+/**
+ * Explicit legacy defaults retained for schema-v1 projects that predate required
+ * visual preset references. Visual QA reports each application; new content should
+ * always persist an explicit asset ID.
+ */
+export const MOTION_LEGACY_ASSET_DEFAULTS = {
+  illustration: 'wafer-chip' satisfies MotionIllustrationPreset,
+  icon: 'wafer-chip' satisfies MotionIllustrationPreset,
+  object3d: 'silicon-wafer' satisfies MotionThreePrimitive,
+  map3d: 'terrain-map' satisfies MotionThreePrimitive,
+} as const;
+
+export type MotionAssetDomain = '2d' | '3d';
+export type MotionAssetCategory =
+  | 'people'
+  | 'characters'
+  | 'animals'
+  | 'vehicles'
+  | 'architecture'
+  | 'nature'
+  | 'science'
+  | 'medicine'
+  | 'technology'
+  | 'everyday-objects'
+  | 'historical'
+  | 'products'
+  | 'geography'
+  | 'civic'
+  | 'editorial'
+  | 'business-finance'
+  | 'weather'
+  | 'communications'
+  | 'abstract';
+
+export type MotionAssetRenderStrategy = 'canvas-procedural' | 'three-dedicated' | 'three-generic';
+export type MotionAssetLifecycleStatus = 'available' | 'experimental' | 'deprecated';
+export type MotionAssetRendererSupport = 'native' | 'approximation' | 'unavailable' | 'unsupported' | 'not-applicable';
+
+export interface MotionAssetRendererCapabilities {
+  /** Interactive 2D Canvas renderer used by browser preview. */
+  browserCanvas: MotionAssetRendererSupport;
+  /** Interactive Three.js renderer used by browser preview. */
+  browserThree: MotionAssetRendererSupport;
+  /** Explicit outcome when WebGL is unavailable; never imply native 3D fidelity. */
+  browserWebglFallback: MotionAssetRendererSupport;
+  /** Browser WebM export reuses Canvas 2D and the Three.js renderer. */
+  browserWebmExport: MotionAssetRendererSupport;
+  /** Chromium server renderer uses the same browser rendering pipeline for MP4 export. */
+  chromiumExport: MotionAssetRendererSupport;
+  /** Lightweight SVG-only server fallback, which must not fake unsupported assets. */
+  svgFallback: MotionAssetRendererSupport;
+}
+
+export interface MotionAssetDescriptor {
+  id: string;
+  name: string;
+  domain: MotionAssetDomain;
+  category: MotionAssetCategory;
+  renderStrategy: MotionAssetRenderStrategy;
+  rendererCapabilities: MotionAssetRendererCapabilities;
+  tags: readonly string[];
+  genres: readonly string[];
+  aiSelectable: boolean;
+  /** Semver for the descriptor contract; increment when its meaning or render contract changes. */
+  version: string;
+  /** Planned assets are intentionally excluded from inventory until implemented. */
+  status: MotionAssetLifecycleStatus;
+}
+
+/**
+ * This is the canonical semantic taxonomy, not an inventory declaration.
+ * A category can exist here before a production-ready asset exists for it.
+ */
+export const MOTION_ASSET_TAXONOMY: readonly MotionAssetCategory[] = [
+  'people',
+  'characters',
+  'animals',
+  'vehicles',
+  'architecture',
+  'nature',
+  'science',
+  'medicine',
+  'technology',
+  'everyday-objects',
+  'historical',
+  'products',
+  'geography',
+  'civic',
+  'editorial',
+  'business-finance',
+  'weather',
+  'communications',
+  'abstract',
+];
+
+const ILLUSTRATION_CATEGORY_MAP: Record<MotionIllustrationPreset, MotionAssetCategory> = {
+  'jet-727': 'vehicles',
+  'control-tower': 'architecture',
+  briefcase: 'business-finance',
+  'cash-stack': 'business-finance',
+  parachute: 'vehicles',
+  'storm-cloud': 'weather',
+  'wafer-chip': 'technology',
+  'cargo-ship': 'vehicles',
+  'radar-beacon': 'communications',
+  pushpin: 'editorial',
+  'masking-tape': 'editorial',
+  'newspaper-clip': 'editorial',
+  'document-dossier': 'historical',
+  'medical-capsule': 'medicine',
+  microscope: 'science',
+  'parliament-dome': 'civic',
+  'radio-tower': 'communications',
+  'archive-photo': 'historical',
+  'vessel-silhouette': 'vehicles',
+  'satellite-orbit': 'science',
+  'gavel-scales': 'civic',
+  'neural-network': 'technology',
+  'person-presenter': 'people',
+  'person-worker': 'people',
+  'person-student': 'people',
+  'person-doctor': 'people',
+  'person-farmer': 'people',
+  'person-journalist': 'people',
+  'animal-bird': 'nature',
+  'animal-elephant': 'nature',
+  'animal-fish': 'nature',
+  'vehicle-car': 'vehicles',
+  'vehicle-train': 'vehicles',
+  'architecture-house': 'architecture',
+  'architecture-factory': 'architecture',
+  'nature-tree': 'nature',
+  'nature-mountain': 'nature',
+  'nature-wave': 'nature',
+  'food-apple': 'everyday-objects',
+  'food-bowl': 'everyday-objects',
+  'everyday-book': 'everyday-objects',
+  'everyday-lamp': 'everyday-objects',
+  'editorial-megaphone': 'editorial',
+  'business-storefront': 'business-finance',
+  'business-shopping-bag': 'business-finance',
+  'person-nurse': 'people',
+  'person-child': 'people',
+  'animal-dog': 'nature',
+  'animal-lion': 'nature',
+  'animal-butterfly': 'nature',
+  'science-dna': 'science',
+  'technology-server': 'technology',
+};
+
+const ILLUSTRATION_TAGS: Record<MotionIllustrationPreset, readonly string[]> = {
+  'jet-727': ['aircraft', 'aviation', 'transport'],
+  'control-tower': ['airport', 'aviation', 'building'],
+  briefcase: ['business', 'personal-object', 'work'],
+  'cash-stack': ['money', 'finance', 'currency'],
+  parachute: ['aviation', 'rescue', 'equipment'],
+  'storm-cloud': ['weather', 'atmosphere', 'storm'],
+  'wafer-chip': ['semiconductor', 'technology', 'hardware'],
+  'cargo-ship': ['shipping', 'logistics', 'transport'],
+  'radar-beacon': ['signal', 'navigation', 'technology'],
+  pushpin: ['editorial', 'annotation', 'evidence'],
+  'masking-tape': ['editorial', 'scrapbook', 'paper'],
+  'newspaper-clip': ['news', 'editorial', 'print'],
+  'document-dossier': ['archive', 'investigation', 'document'],
+  'medical-capsule': ['medicine', 'health', 'pharmaceutical'],
+  microscope: ['laboratory', 'science', 'research'],
+  'parliament-dome': ['government', 'civic', 'architecture'],
+  'radio-tower': ['broadcast', 'communications', 'infrastructure'],
+  'archive-photo': ['archive', 'editorial', 'photograph'],
+  'vessel-silhouette': ['maritime', 'transport', 'security'],
+  'satellite-orbit': ['space', 'satellite', 'science'],
+  'gavel-scales': ['law', 'justice', 'civic'],
+  'neural-network': ['ai', 'computing', 'science'],
+  'person-presenter': ['person', 'presenter', 'explainer', 'speaking'],
+  'person-worker': ['person', 'worker', 'occupation', 'safety'],
+  'person-student': ['person', 'student', 'education', 'learning'],
+  'person-doctor': ['person', 'doctor', 'illustration', 'visual'],
+  'person-farmer': ['person', 'farmer', 'illustration', 'visual'],
+  'person-journalist': ['person', 'journalist', 'illustration', 'visual'],
+  'animal-bird': ['animal', 'bird', 'illustration', 'visual'],
+  'animal-elephant': ['animal', 'elephant', 'illustration', 'visual'],
+  'animal-fish': ['animal', 'fish', 'illustration', 'visual'],
+  'vehicle-car': ['vehicle', 'car', 'illustration', 'visual'],
+  'vehicle-train': ['vehicle', 'train', 'illustration', 'visual'],
+  'architecture-house': ['architecture', 'house', 'illustration', 'visual'],
+  'architecture-factory': ['architecture', 'factory', 'illustration', 'visual'],
+  'nature-tree': ['nature', 'tree', 'illustration', 'visual'],
+  'nature-mountain': ['nature', 'mountain', 'illustration', 'visual'],
+  'nature-wave': ['nature', 'wave', 'illustration', 'visual'],
+  'food-apple': ['food', 'apple', 'illustration', 'visual'],
+  'food-bowl': ['food', 'bowl', 'illustration', 'visual'],
+  'everyday-book': ['everyday', 'book', 'illustration', 'visual'],
+  'everyday-lamp': ['everyday', 'lamp', 'illustration', 'visual'],
+  'editorial-megaphone': ['editorial', 'megaphone', 'illustration', 'visual'],
+  'business-storefront': ['business', 'storefront', 'illustration', 'visual'],
+  'business-shopping-bag': ['business', 'shopping-bag', 'illustration', 'visual'],
+  'person-nurse': ["person","nurse","healthcare","clinical"],
+  'person-child': ["person","child","family","education"],
+  'animal-dog': ["animal","dog","canine","pet"],
+  'animal-lion': ["animal","lion","wildlife","mammal"],
+  'animal-butterfly': ["animal","butterfly","insect","pollinator"],
+  'science-dna': ["science","dna","genetics","biology"],
+  'technology-server': ["technology","server","datacenter","computing"],
+};
+
+const ILLUSTRATION_GENRES: Record<MotionIllustrationPreset, readonly string[]> = {
+  'jet-727': ['documentary', 'history', 'travel'],
+  'control-tower': ['documentary', 'travel', 'engineering'],
+  briefcase: ['business', 'commercial', 'documentary'],
+  'cash-stack': ['business', 'finance', 'documentary'],
+  parachute: ['documentary', 'history', 'adventure'],
+  'storm-cloud': ['nature', 'weather', 'documentary'],
+  'wafer-chip': ['technology', 'science', 'business'],
+  'cargo-ship': ['documentary', 'business', 'logistics'],
+  'radar-beacon': ['documentary', 'technology', 'news'],
+  pushpin: ['editorial', 'documentary', 'tutorial'],
+  'masking-tape': ['editorial', 'history', 'tutorial'],
+  'newspaper-clip': ['news', 'editorial', 'history'],
+  'document-dossier': ['history', 'mystery', 'documentary'],
+  'medical-capsule': ['medical', 'science', 'education'],
+  microscope: ['science', 'medical', 'education'],
+  'parliament-dome': ['civic', 'history', 'news'],
+  'radio-tower': ['technology', 'documentary', 'news'],
+  'archive-photo': ['history', 'documentary', 'editorial'],
+  'vessel-silhouette': ['documentary', 'maritime', 'security'],
+  'satellite-orbit': ['science', 'technology', 'documentary'],
+  'gavel-scales': ['law', 'civic', 'education'],
+  'neural-network': ['technology', 'science', 'education'],
+  'person-presenter': ['education', 'business', 'documentary', 'tutorial'],
+  'person-worker': ['documentary', 'education', 'business', 'engineering'],
+  'person-student': ['education', 'tutorial', 'social-impact'],
+  'person-doctor': ['documentary', 'education', 'social-impact'],
+  'person-farmer': ['documentary', 'education', 'social-impact'],
+  'person-journalist': ['documentary', 'education', 'social-impact'],
+  'animal-bird': ['nature', 'wildlife', 'documentary'],
+  'animal-elephant': ['nature', 'wildlife', 'documentary'],
+  'animal-fish': ['nature', 'wildlife', 'documentary'],
+  'vehicle-car': ['travel', 'documentary', 'transport'],
+  'vehicle-train': ['travel', 'documentary', 'transport'],
+  'architecture-house': ['documentary', 'business', 'travel'],
+  'architecture-factory': ['documentary', 'business', 'travel'],
+  'nature-tree': ['nature', 'wildlife', 'documentary'],
+  'nature-mountain': ['nature', 'wildlife', 'documentary'],
+  'nature-wave': ['nature', 'wildlife', 'documentary'],
+  'food-apple': ['lifestyle', 'education', 'commercial'],
+  'food-bowl': ['lifestyle', 'education', 'commercial'],
+  'everyday-book': ['lifestyle', 'education', 'commercial'],
+  'everyday-lamp': ['lifestyle', 'education', 'commercial'],
+  'editorial-megaphone': ['news', 'editorial', 'documentary'],
+  'business-storefront': ['business', 'commercial', 'education'],
+  'business-shopping-bag': ['business', 'commercial', 'education'],
+  'person-nurse': ["medical","education","social-impact"],
+  'person-child': ["education","family","social-impact"],
+  'animal-dog': ["nature","wildlife","family"],
+  'animal-lion': ["nature","wildlife","documentary"],
+  'animal-butterfly': ["nature","wildlife","education"],
+  'science-dna': ["science","medical","education"],
+  'technology-server': ["technology","business","documentary"],
+};
+
+const THREE_PRIMITIVE_METADATA: Array<{
+  id: MotionThreePrimitive;
+  name: string;
+  category: MotionAssetCategory;
+  strategy: MotionAssetRenderStrategy;
+  tags: readonly string[];
+  genres: readonly string[];
+}> = [
+  { id: 'terrain-map', name: 'Terrain Map', category: 'geography', strategy: 'three-dedicated', tags: ['terrain', 'geography', 'landscape'], genres: ['geography', 'travel', 'documentary'] },
+  { id: 'globe', name: 'Globe', category: 'geography', strategy: 'three-dedicated', tags: ['earth', 'planet', 'geography'], genres: ['geography', 'science', 'documentary'] },
+  { id: 'silicon-wafer', name: 'Silicon Wafer', category: 'technology', strategy: 'three-dedicated', tags: ['semiconductor', 'technology', 'hardware'], genres: ['technology', 'science', 'business'] },
+  { id: 'prism', name: 'Geometric Prism', category: 'abstract', strategy: 'three-dedicated', tags: ['geometry', 'light', 'abstract'], genres: ['science', 'education', 'abstract'] },
+  { id: 'orbital-node', name: 'Orbital Node', category: 'abstract', strategy: 'three-generic', tags: ['network', 'data', 'abstract'], genres: ['technology', 'business', 'abstract'] },
+  { id: 'product-phone', name: 'Product Phone', category: 'products', strategy: 'three-dedicated', tags: ['device', 'technology', 'product'], genres: ['commercial', 'technology', 'tutorial'] },
+  { id: 'product-headphones-over-ear', name: 'Over-Ear Headphones', category: 'products', strategy: 'three-dedicated', tags: ['headphones', 'audio', 'wearable', 'consumer-electronics', 'product'], genres: ['commercial', 'technology', 'music', 'tutorial'] },
+  { id: 'product-box', name: 'Product Box', category: 'products', strategy: 'three-dedicated', tags: ['packaging', 'product', 'commerce'], genres: ['commercial', 'business', 'tutorial'] },
+  { id: 'data-towers', name: 'Data Towers', category: 'abstract', strategy: 'three-dedicated', tags: ['data', 'analytics', 'technology'], genres: ['business', 'technology', 'education'] },
+  { id: 'cube-cluster', name: 'Cube Cluster', category: 'abstract', strategy: 'three-dedicated', tags: ['geometry', 'modular', 'abstract'], genres: ['abstract', 'science', 'education'] },
+  { id: 'camera-lens', name: 'Camera Lens', category: 'products', strategy: 'three-dedicated', tags: ['camera', 'optics', 'product'], genres: ['commercial', 'technology', 'tutorial'] },
+  { id: 'medical-molecule', name: 'Medical Molecule', category: 'medicine', strategy: 'three-dedicated', tags: ['molecule', 'medicine', 'biology'], genres: ['medical', 'science', 'education'] },
+  { id: 'orbital-satellite', name: 'Orbital Satellite', category: 'science', strategy: 'three-dedicated', tags: ['space', 'satellite', 'engineering'], genres: ['science', 'technology', 'documentary'] },
+  { id: 'architectural-monument', name: 'Architectural Monument', category: 'architecture', strategy: 'three-dedicated', tags: ['architecture', 'landmark', 'building'], genres: ['history', 'travel', 'documentary'] },
+  { id: 'industrial-turbine', name: 'Industrial Turbine', category: 'science', strategy: 'three-dedicated', tags: ['engineering', 'machinery', 'industry'], genres: ['engineering', 'business', 'education'] },
+];
+
+const AI_SUPPORTED_THREE_PRIMITIVES = new Set<MotionThreePrimitive>([
+  'silicon-wafer',
+  'data-towers',
+  'product-phone',
+  'medical-molecule',
+  'orbital-satellite',
+  'architectural-monument',
+  'industrial-turbine',
+]);
+
+export const MOTION_2D_ASSET_REGISTRY: readonly MotionAssetDescriptor[] = ILLUSTRATION_CATALOG.map(item => ({
+  id: item.id,
+  name: item.name,
+  domain: '2d',
+  category: ILLUSTRATION_CATEGORY_MAP[item.id],
+  renderStrategy: 'canvas-procedural',
+  rendererCapabilities: {
+    browserCanvas: 'native',
+    browserThree: 'unsupported',
+    browserWebglFallback: 'not-applicable',
+    browserWebmExport: 'native',
+    chromiumExport: 'native',
+    svgFallback: 'unsupported',
+  },
+  tags: ILLUSTRATION_TAGS[item.id],
+  genres: ILLUSTRATION_GENRES[item.id],
+  aiSelectable: true,
+  version: '1.0.0',
+  status: 'available',
+}));
+
+export const MOTION_3D_ASSET_REGISTRY: readonly MotionAssetDescriptor[] = THREE_PRIMITIVE_METADATA.map(item => ({
+  id: item.id,
+  name: item.name,
+  domain: '3d',
+  category: item.category,
+  renderStrategy: item.strategy,
+  rendererCapabilities: {
+    browserCanvas: 'unsupported',
+    browserThree: 'native',
+    browserWebglFallback: item.id === 'terrain-map' || item.id === 'globe' || item.id === 'product-headphones-over-ear' ? 'approximation' : 'unavailable',
+    browserWebmExport: 'native',
+    chromiumExport: 'native',
+    svgFallback: 'unsupported',
+  },
+  tags: item.tags,
+  genres: item.genres,
+  aiSelectable: AI_SUPPORTED_THREE_PRIMITIVES.has(item.id),
+  version: '1.0.0',
+  status: 'available',
+}));
+
+export const MOTION_ASSET_REGISTRY: readonly MotionAssetDescriptor[] = [
+  ...MOTION_2D_ASSET_REGISTRY,
+  ...MOTION_3D_ASSET_REGISTRY,
+];
+
+export function getMotionAssetById(id: string): MotionAssetDescriptor | undefined {
+  return MOTION_ASSET_REGISTRY.find(asset => asset.id === id);
+}

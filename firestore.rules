@@ -1,0 +1,106 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedInAs(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    match /users/{userId} {
+      allow read: if signedInAs(userId);
+      allow create, update: if signedInAs(userId)
+        && request.resource.data.keys().hasOnly(['displayName', 'createdAt', 'updatedAt', 'plan']);
+      allow delete: if false;
+
+      match /projects/{projectId} {
+        allow read, delete: if signedInAs(userId);
+        allow create, update: if signedInAs(userId)
+          && request.resource.data.ownerUid == userId
+          && request.resource.data.schemaVersion == 1
+          && request.resource.data.payloadJson is string
+          && request.resource.data.payloadJson.size() <= 700000
+          && (!('exportSettingsJson' in request.resource.data)
+            || (request.resource.data.exportSettingsJson is string
+              && request.resource.data.exportSettingsJson.size() <= 25000))
+          && request.resource.data.keys().hasOnly([
+            'ownerUid', 'title', 'schemaVersion', 'status', 'payloadJson',
+            'exportSettingsJson', 'createdAt', 'updatedAt', 'lastOpenedAt'
+          ]);
+      }
+
+      match /browserProjects/{projectId} {
+        allow read, delete: if signedInAs(userId);
+        allow create, update: if signedInAs(userId)
+          && request.resource.data.ownerUid == userId
+          && request.resource.data.projectType == 'browser'
+          && request.resource.data.schemaVersion == 1
+          && request.resource.data.payloadJson is string
+          && request.resource.data.payloadJson.size() <= 700000
+          && request.resource.data.keys().hasOnly([
+            'ownerUid', 'title', 'schemaVersion', 'projectType', 'payloadJson', 'updatedAt'
+          ]);
+      }
+
+      match /gmailProjects/{projectId} {
+        allow read, delete: if signedInAs(userId);
+        allow create, update: if signedInAs(userId)
+          && request.resource.data.ownerUid == userId
+          && request.resource.data.projectType == 'gmail'
+          && request.resource.data.schemaVersion == 1
+          && request.resource.data.payloadJson is string
+          && request.resource.data.payloadJson.size() <= 700000
+          && request.resource.data.keys().hasOnly([
+            'ownerUid', 'title', 'schemaVersion', 'projectType', 'payloadJson', 'updatedAt'
+          ]);
+      }
+
+      match /projects/{projectId}/versions/{versionId} {
+        allow read: if signedInAs(userId);
+        allow create: if signedInAs(userId)
+          && request.resource.data.schemaVersion == 1
+          && request.resource.data.keys().hasOnly(['schemaVersion', 'snapshot', 'createdAt', 'reason']);
+        allow update, delete: if false;
+      }
+
+      match /assets/{assetId} {
+        allow read: if signedInAs(userId);
+        // Asset metadata is server-managed; clients may only read their own records.
+        // Cloud Run uses its dedicated Firestore service identity for registry mutations.
+        allow create, update, delete: if false;
+      }
+
+      match /motionProjects/{projectId} {
+        allow read, delete: if signedInAs(userId);
+        allow create, update: if signedInAs(userId)
+          && request.resource.data.ownerUid == userId
+          && request.resource.data.projectType == 'motion'
+          && request.resource.data.schemaVersion == 1
+          && request.resource.data.payloadJson is string
+          && request.resource.data.payloadJson.size() <= 700000
+          && request.resource.data.keys().hasOnly([
+            'ownerUid', 'title', 'schemaVersion', 'projectType', 'payloadJson', 'updatedAt'
+          ]);
+      }
+
+      match /exports/{exportId} {
+        allow read: if signedInAs(userId);
+        // Export records and R2 object cleanup are server-managed to preserve integrity.
+        allow create, update, delete: if false;
+      }
+
+      match /exportJobs/{jobId} {
+        allow read: if signedInAs(userId);
+        allow create, update, delete: if false;
+      }
+
+      match /usage/{periodId} {
+        allow read: if signedInAs(userId);
+        allow write: if false;
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

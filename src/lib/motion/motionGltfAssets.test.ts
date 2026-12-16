@@ -1,0 +1,302 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as THREE from 'three';
+import {
+  disposeMotionGltfScene,
+  createMotionGltfNormalizedRoot,
+  estimateMotionGltfMemoryBytes,
+  getMotionGltfEffectiveUnitScale,
+  normalizeMotionGltfScene,
+  MotionGltfAssetCache,
+  resolveMotionGltfSourceUrl,
+  validateMotionGltfBounds,
+  validateMotionGltfManifestEntry,
+  type MotionGltfManifestEntry,
+  type MotionGltfLoadResult,
+} from './motionGltfAssets';
+
+const validEntry = (): MotionGltfManifestEntry => ({
+  id: 'editorial-city-model',
+  version: '1.0.0',
+  title: 'Editorial City Model',
+  source: 'https://cdn.example.com/models/city.glb',
+  license: {
+    name: 'CC BY 4.0',
+    url: 'https://creativecommons.org/licenses/by/4.0/',
+    attributionRequired: true,
+    attributionText: 'City model by Example Artist',
+    spdxId: 'CC-BY-4.0',
+    sourceUrl: 'https://github.com/example/city-model',
+    sourceRevision: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0',
+    retrievedAt: '2026-12-15T00:00:00Z',
+    author: 'Example Artist',
+  },
+  units: 'm',
+  unitScale: 1,
+  pivot: [0, 0, 0],
+  expectedBounds: { min: [-1, -1, -1], max: [1, 1, 1] },
+  memoryBudgetBytes: 32 * 1024 * 1024,
+  fallbackPrimitive: 'architectural-monument',
+});
+
+test('GLTF manifest validation requires stable identity, semver, provenance and bounded resource metadata', () => {
+  assert.deepEqual(validateMotionGltfManifestEntry(validEntry()), []);
+  const invalid = validEntry();
+  invalid.id = 'Unstable ID';
+  invalid.version = 'latest';
+  invalid.license.attributionText = '';
+  invalid.unitScale = 0;
+  invalid.memoryBudgetBytes = 32;
+  assert.equal(validateMotionGltfManifestEntry(invalid).length, 5);
+});
+
+test('GLTF provenance metadata validates exact license, immutable source revision and retrieval timestamp', () => {
+  const invalid = validEntry();
+  invalid.license.spdxId = 'not a valid SPDX id';
+  invalid.license.sourceUrl = 'http://example.com/model';
+  invalid.license.sourceRevision = 'main';
+  invalid.license.retrievedAt = 'yesterday';
+  invalid.license.author = '   ';
+  const issues = validateMotionGltfManifestEntry(invalid);
+  assert.equal(issues.length, 5);
+  assert.ok(issues.some(issue => issue.includes('SPDX')));
+  assert.ok(issues.some(issue => issue.includes('source URL')));
+  assert.ok(issues.some(issue => issue.includes('revision')));
+  assert.ok(issues.some(issue => issue.includes('UTC timestamp')));
+  assert.ok(issues.some(issue => issue.includes('author/rights holder')));
+});
+
+test('GLTF provenance rejects impossible UTC calendar dates', () => {
+  const invalid = validEntry();
+  invalid.license.retrievedAt = '2026-02-30T00:00:00Z';
+  assert.ok(validateMotionGltfManifestEntry(invalid).some(issue => issue.includes('UTC timestamp')));
+});
+test('GLTF source URLs allow HTTPS and same-origin HTTP but reject unsafe protocols and credentials', () => {
+  assert.equal(
+    resolveMotionGltfSourceUrl('/assets/model.glb', 'http://localhost:5173'),
+    'http://localhost:5173/assets/model.glb',
+  );
+  assert.equal(
+    resolveMotionGltfSourceUrl('https://cdn.example.com/model.glb', 'https://app.example.com'),
+    'https://cdn.example.com/model.glb',
+  );
+  assert.throws(
+    () => resolveMotionGltfSourceUrl('http://cdn.example.com/model.glb', 'https://app.example.com'),
+    /HTTPS or the application origin/,
+  );
+  assert.throws(
+    () => resolveMotionGltfSourceUrl('https://user:pass@cdn.example.com/model.glb', 'https://app.example.com'),
+    /embedded credentials/,
+  );
+});
+
+test('GLTF normalization wrapper preserves manifest pivot when animation tracks modify the authored root', () => {
+  const entry = validEntry();
+  entry.units = 'cm';
+  entry.unitScale = 2;
+  entry.pivot = [1, 2, 3];
+  const authoredRoot = new THREE.Group();
+  const normalizedRoot = createMotionGltfNormalizedRoot(authoredRoot, entry);
+  assert.equal(normalizedRoot.children[0], authoredRoot);
+  assert.deepEqual(normalizedRoot.position.toArray(), [-0.02, -0.04, -0.06]);
+  assert.deepEqual(normalizedRoot.scale.toArray(), [0.02, 0.02, 0.02]);
+
+  authoredRoot.position.set(8, 4, 2);
+  assert.deepEqual(normalizedRoot.position.toArray(), [-0.02, -0.04, -0.06]);
+  disposeMotionGltfScene(normalizedRoot);
+});
+
+test('GLTF scene normalization applies unit scale and pivot before measuring bounds', () => {
+  const root = new THREE.Group();
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshStandardMaterial());
+  root.add(mesh);
+  const result = normalizeMotionGltfScene(root, { units: 'm', unitScale: 0.5, pivot: [1, 0, 0] });
+  assert.deepEqual(result.size.toArray().map(value => Number(value.toFixed(4))), [1, 1, 1]);
+  assert.deepEqual(result.bounds.min.toArray().map(value => Number(value.toFixed(4))), [-1, -0.5, -0.5]);
+  disposeMotionGltfScene(root);
+});
+
+test('GLTF memory estimation accounts for unique geometry buffers and disposal clears scene resources', () => {
+  const root = new THREE.Group();
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const material = new THREE.MeshStandardMaterial();
+  root.add(new THREE.Mesh(geometry, material));
+  root.add(new THREE.Mesh(geometry, material));
+  assert.ok(estimateMotionGltfMemoryBytes(root) > 0);
+  disposeMotionGltfScene(root);
+  assert.equal(root.children.length, 0);
+});
+
+test('GLTF bounds validation rejects models that exceed their declared manifest envelope', () => {
+  const actual = new THREE.Box3(new THREE.Vector3(-1.2, -0.5, -0.5), new THREE.Vector3(1.2, 0.5, 0.5));
+  const expected = { min: [-1, -1, -1] as [number, number, number], max: [1, 1, 1] as [number, number, number] };
+  assert.ok(validateMotionGltfBounds(actual, expected).some(issue => issue.includes('axis 0')));
+  assert.deepEqual(validateMotionGltfBounds(actual, undefined), []);
+});
+
+test('GLTF source units convert to metres before applying manifest scale', () => {
+  assert.equal(getMotionGltfEffectiveUnitScale({ units: 'm', unitScale: 1 }), 1);
+  assert.equal(getMotionGltfEffectiveUnitScale({ units: 'cm', unitScale: 1 }), 0.01);
+  assert.equal(getMotionGltfEffectiveUnitScale({ units: 'mm', unitScale: 2 }), 0.002);
+});
+
+test('GLTF cache initializes with its default capacity and rejects capacities below 1 MiB', () => {
+  const cache = new MotionGltfAssetCache();
+  assert.equal(cache.getStats().maxBytes, 256 * 1024 * 1024);
+  cache.dispose();
+  assert.throws(() => new MotionGltfAssetCache(1024 * 1024 - 1), /at least 1 MiB/);
+});
+
+test('GLTF cache evicts least-recently-used unleased models within its memory budget', async () => {
+  let loads = 0;
+  const cache = new MotionGltfAssetCache(1024 * 1024, async entry => {
+    loads += 1;
+    return {
+      assetId: entry.id,
+      version: entry.version,
+      scene: new THREE.Group(),
+      animations: [],
+      animationNames: [],
+      bounds: new THREE.Box3(),
+      estimatedMemoryBytes: 700 * 1024,
+    };
+  });
+  const first = validEntry();
+  const firstLease = await cache.acquire(first, { appOrigin: 'https://app.example.com' });
+  firstLease.release();
+  const second = { ...validEntry(), id: 'second-city-model' };
+  const secondLease = await cache.acquire(second, { appOrigin: 'https://app.example.com' });
+  assert.equal(loads, 2);
+  assert.deepEqual(cache.getStats(), {
+    entryCount: 1,
+    usedBytes: 700 * 1024,
+    maxBytes: 1024 * 1024,
+    leasedEntries: 1,
+  });
+  secondLease.release();
+  cache.dispose();
+  assert.equal(cache.getStats().usedBytes, 0);
+});
+
+test('GLTF cache refuses to evict leased models and releases leases idempotently', async () => {
+  const cache = new MotionGltfAssetCache(1024 * 1024, async entry => ({
+    assetId: entry.id,
+    version: entry.version,
+    scene: new THREE.Group(),
+    animations: [],
+    animationNames: [],
+    bounds: new THREE.Box3(),
+    estimatedMemoryBytes: 700 * 1024,
+  }));
+  const lease = await cache.acquire(validEntry(), { appOrigin: 'https://app.example.com' });
+  await assert.rejects(
+    () => cache.acquire({ ...validEntry(), id: 'second-city-model' }, { appOrigin: 'https://app.example.com' }),
+    /cache is full/,
+  );
+  lease.release();
+  lease.release();
+  assert.equal(cache.getStats().leasedEntries, 0);
+  cache.dispose();
+});
+
+test('concurrent GLTF acquires share one load but receive independent releasable leases', async () => {
+  let loadCount = 0;
+  let resolveLoad: ((value: MotionGltfLoadResult) => void) | undefined;
+  const cache = new MotionGltfAssetCache(1024 * 1024, () => {
+    loadCount += 1;
+    return new Promise<MotionGltfLoadResult>(resolve => {
+      resolveLoad = resolve;
+    });
+  });
+  const entry = validEntry();
+  const firstPending = cache.acquire(entry, { appOrigin: 'https://app.example.com' });
+  const secondPending = cache.acquire(entry, { appOrigin: 'https://app.example.com' });
+  assert.equal(loadCount, 1);
+  resolveLoad?.({
+    assetId: entry.id,
+    version: entry.version,
+    scene: new THREE.Group(),
+    animations: [],
+    animationNames: [],
+    bounds: new THREE.Box3(),
+    estimatedMemoryBytes: 512,
+  });
+  const [first, second] = await Promise.all([firstPending, secondPending]);
+  assert.equal(first.asset, second.asset);
+  assert.equal(cache.getStats().leasedEntries, 1);
+  first.release();
+  assert.equal(cache.getStats().leasedEntries, 1);
+  second.release();
+  assert.equal(cache.getStats().leasedEntries, 0);
+  cache.dispose();
+});
+
+test('GLTF cache disposes late model results when teardown happens during loading', async () => {
+  let resolveLoad: ((value: MotionGltfLoadResult) => void) | undefined;
+  const cache = new MotionGltfAssetCache(1024 * 1024, () => new Promise<MotionGltfLoadResult>(resolve => {
+    resolveLoad = resolve;
+  }));
+  const pending = cache.acquire(validEntry(), { appOrigin: 'https://app.example.com' });
+  cache.dispose();
+  resolveLoad?.({
+    assetId: 'editorial-city-model',
+    version: '1.0.0',
+    scene: new THREE.Group(),
+    animations: [],
+    animationNames: [],
+    bounds: new THREE.Box3(),
+    estimatedMemoryBytes: 512 * 1024,
+  });
+  await assert.rejects(pending, /disposed while the model was loading/);
+  assert.equal(cache.getStats().usedBytes, 0);
+});
+
+test('GLTF cache permits layer-specific attribution and fallback metadata for the same model version', async () => {
+  let loadCount = 0;
+  const cache = new MotionGltfAssetCache(1024 * 1024, async entry => {
+    loadCount += 1;
+    return {
+      assetId: entry.id,
+      version: entry.version,
+      scene: new THREE.Group(),
+      animations: [],
+      animationNames: [],
+      bounds: new THREE.Box3(),
+      estimatedMemoryBytes: 128,
+    };
+  });
+  const entry = validEntry();
+  const first = await cache.acquire(entry, { appOrigin: 'https://app.example.com' });
+  const layerVariant = {
+    ...entry,
+    title: 'Alternate display title',
+    license: { name: 'Commercial license', attributionRequired: false },
+    fallbackPrimitive: 'product-phone' as const,
+  };
+  const second = await cache.acquire(layerVariant, { appOrigin: 'https://app.example.com' });
+  assert.equal(loadCount, 1);
+  assert.equal(first.asset, second.asset);
+  first.release();
+  second.release();
+  cache.dispose();
+});
+
+test('GLTF cache rejects different manifests that reuse the same stable asset ID and version', async () => {
+  const cache = new MotionGltfAssetCache(1024 * 1024, async entry => ({
+    assetId: entry.id,
+    version: entry.version,
+    scene: new THREE.Group(),
+    animations: [],
+    animationNames: [],
+    bounds: new THREE.Box3(),
+    estimatedMemoryBytes: 128,
+  }));
+  const entry = validEntry();
+  const lease = await cache.acquire(entry, { appOrigin: 'https://app.example.com' });
+  await assert.rejects(
+    cache.acquire({ ...entry, source: 'https://cdn.example.com/models/other.glb' }, { appOrigin: 'https://app.example.com' }),
+    /identity conflict/,
+  );
+  lease.release();
+  cache.dispose();
+});

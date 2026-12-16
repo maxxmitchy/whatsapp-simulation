@@ -1,0 +1,14 @@
+node_modules
+dist
+.git
+.data
+test-results
+playwright-report
+bun.lock
+public/assets/aistudio
+npm-audit-*.json
+.env
+.env.*
+!.env.example
+coverage
+*.log

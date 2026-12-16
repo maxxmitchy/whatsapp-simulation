@@ -1,0 +1,61 @@
+import 'dotenv/config';
+import { createServer as createViteServer } from 'vite';
+
+// This entry point is the Vite-backed development server, including hosted
+// app-preview containers. Set the environment before importing the app so
+// backend selection and production-only middleware use development settings.
+process.env.NODE_ENV = 'development';
+
+export function parseListenOptions(
+  argv: string[],
+  envPort = process.env.PORT,
+): { port: number; host: string } {
+  let port = Number(envPort ?? 3000);
+  let host = '0.0.0.0';
+
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === '--port' && argv[index + 1]) {
+      const parsed = Number(argv[index + 1]);
+      if (Number.isInteger(parsed) && parsed > 0) port = parsed;
+      index += 1;
+    } else if (arg.startsWith('--port=')) {
+      const parsed = Number(arg.slice('--port='.length));
+      if (Number.isInteger(parsed) && parsed > 0) port = parsed;
+    } else if (arg === '--host' && argv[index + 1]) {
+      host = argv[index + 1];
+      index += 1;
+    } else if (arg.startsWith('--host=')) {
+      host = arg.slice('--host='.length);
+    }
+  }
+
+  if (!Number.isInteger(port) || port <= 0) port = 3000;
+  return { port, host };
+}
+
+async function startDevServer() {
+  const { app } = await import('./server/index');
+  const { port, host } = parseListenOptions(process.argv.slice(2));
+  const hmrDisabled = process.env.DISABLE_HMR === 'true' || Boolean(process.env.K_SERVICE);
+  const vite = await createViteServer({
+    server: {
+      middlewareMode: true,
+      hmr: hmrDisabled ? false : true,
+      ...(hmrDisabled ? { ws: false } : {}),
+    },
+    appType: 'spa',
+  });
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API_ROUTE_NOT_FOUND', message: 'The requested API endpoint does not exist.' });
+  });
+
+  app.use(vite.middlewares);
+
+  app.listen(port, host, () => {
+    console.log(`Conversation Studio full-stack dev server listening on http://${host}:${port}`);
+  });
+}
+
+void startDevServer();

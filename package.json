@@ -1,0 +1,75 @@
+{
+  "name": "conversation-studio",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx server.ts",
+    "build": "NODE_ENV=production vite build",
+    "check:bundle": "node scripts/check-bundle-budget.mjs",
+    "preview": "vite preview",
+    "clean": "rm -rf dist",
+    "lint": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test src/lib/projectSchema.test.ts src/lib/projectLifecycle.test.ts src/platforms/registry.test.ts src/lib/deterministicVideoRecorder.test.ts src/lib/deviceProfiles.test.ts src/lib/sceneRenderContract.test.ts src/lib/browserProject.test.ts src/lib/browserRenderTimeline.test.ts src/lib/gmailSanitizer.test.ts src/lib/gmailProject.test.ts src/lib/timeline.test.ts src/lib/reactionExport.test.ts src/lib/mediaSync.test.ts src/lib/imessagePrank/imessagePrank.test.ts src/lib/motion/motionTimeline.test.ts src/lib/motion/motionVisualQa.test.ts src/lib/motion/motionAssets.test.ts src/lib/motion/motionVisualAssetExpansion.test.ts src/lib/motion/motionCharacterChoreography.test.ts src/lib/motion/motionGoldenVideoFixtures.test.ts src/lib/motion/motionThreeRenderer.test.ts src/lib/motion/motionGltfAssets.test.ts src/lib/motion/motionThreeBehaviors.test.ts src/lib/motion/motionThreeVisualQa.test.ts src/lib/motion/assetResolver.test.ts src/lib/motion/motionAiProduction.test.ts src/services/firebaseRest.test.ts server/r2.test.ts server/r2.integration.test.ts server/gemini.test.ts server/gemini.integration.test.ts server/firestore.test.ts server/firestore.emulator.test.ts server/mediaValidation.test.ts server/svgSanitizer.test.ts server/videoExport.test.ts server/exportJobs.test.ts server/httpExports.test.ts server/exportDurability.test.ts server/motionServerRenderer.test.ts server/motionFidelity.test.ts server/publicRuntimeConfig.test.ts server/billing.test.ts server/billingStore.emulator.test.ts server/rateLimitStore.test.ts server/rateLimitStore.emulator.test.ts src/lib/projectStorage.test.ts src/lib/exportCanvas.test.ts src/lib/gifEncoder.test.ts src/lib/browserVideoExport.test.ts src/lib/exportProjectSettings.test.ts src/lib/exportAssetReferences.test.ts src/services/apiUrl.test.ts src/services/videoExport.test.ts",
+    "start": "tsx server/start.ts",
+    "server:dev": "tsx watch server/index.ts",
+    "test:e2e": "playwright test",
+    "compare:video-fidelity": "node scripts/compare-video-fidelity.mjs",
+    "test:motion-export-parity": "playwright test e2e/motion-export-parity.spec.ts --project=chromium"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1184.0",
+    "@aws-sdk/s3-request-presigner": "^3.1184.0",
+    "@bachs/sdk": "2.0.0",
+    "@ffmpeg/ffmpeg": "^0.12.15",
+    "@ffmpeg/util": "^0.12.2",
+    "@google/genai": "^3.7.0",
+    "@hookform/resolvers": "^5.2.2",
+    "@radix-ui/react-slot": "^1.2.4",
+    "@tailwindcss/vite": "^4.1.14",
+    "@types/compression": "^1.8.1",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-react": "^5.0.4",
+    "@xmldom/xmldom": "^0.9.12",
+    "better-sqlite3": "^12.4.1",
+    "clsx": "^2.1.1",
+    "compression": "^1.8.2",
+    "date-fns": "^4.1.0",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
+    "gifenc": "^1.0.3",
+    "google-auth-library": "^10.5.0",
+    "html2canvas": "^1.4.1",
+    "lucide-react": "^0.546.0",
+    "motion": "^12.23.24",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-hook-form": "^7.71.2",
+    "tailwind-merge": "^3.5.0",
+    "three": "^0.187.0",
+    "uuid": "^13.0.0",
+    "vite": "^6.2.0",
+    "zod": "^4.3.6",
+    "mediabunny": "1.66.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.14.0",
+    "@types/uuid": "^10.0.0",
+    "autoprefixer": "^10.4.21",
+    "tailwindcss": "^4.1.14",
+    "tsx": "^4.23.15",
+    "typescript": "~5.8.2",
+    "vite": "^6.2.0"
+  },
+  "overrides": {
+    "express": {
+      "qs": "6.17.1"
+    },
+    "node-abi": {
+      "semver": "7.8.6"
+    }
+  }
+}
