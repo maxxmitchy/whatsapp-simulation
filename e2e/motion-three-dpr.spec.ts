@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('Three.js product rendering preserves logical dimensions at DPR 1, 1.5 and 2', async ({ browser }) => {
+test('Three.js product rendering keeps project and layer dimensions stable at DPR 1, 1.5 and 2', async ({ browser }) => {
   for (const deviceScaleFactor of [1, 1.5, 2]) {
     const context = await browser.newContext({
       viewport: { width: 1280, height: 720 },
@@ -46,6 +46,10 @@ test('Three.js product rendering preserves logical dimensions at DPR 1, 1.5 and 
             devicePixelRatio: window.devicePixelRatio,
             canvasWidth: canvas.width,
             canvasHeight: canvas.height,
+            expectedRenderTarget: {
+              width: Math.round(project.scenes[0].layers[0].width),
+              height: Math.round(project.scenes[0].layers[0].height),
+            },
             diagnostics: diagnostics.map((entry: { pixelRatio: number; renderTarget: { width: number; height: number } }) => ({
               pixelRatio: entry.pixelRatio,
               renderTarget: entry.renderTarget,
@@ -58,9 +62,13 @@ test('Three.js product rendering preserves logical dimensions at DPR 1, 1.5 and 
       expect(result.devicePixelRatio).toBe(deviceScaleFactor);
       expect(result.canvasWidth).toBe(1280);
       expect(result.canvasHeight).toBe(720);
+      // The 2D project canvas retains full composition dimensions. Three.js
+      // renders the product layer at that layer's own logical dimensions, not
+      // at the whole-project size; DPR must not scale either surface.
+      expect(result.expectedRenderTarget).toEqual({ width: 794, height: 677 });
       for (const diagnostic of result.diagnostics) {
         expect(diagnostic.pixelRatio).toBe(1);
-        expect(diagnostic.renderTarget).toEqual({ width: 1280, height: 720 });
+        expect(diagnostic.renderTarget).toEqual(result.expectedRenderTarget);
       }
     } finally {
       await context.close();

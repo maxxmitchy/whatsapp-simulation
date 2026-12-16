@@ -405,12 +405,14 @@ export function drawParametricCharacter(
   const propSize = width * 0.2;
   let propAnchorX = cx + torsoW * choreography.propX;
   let propAnchorY = torsoTop + torsoH * choreography.propY;
+  let inspectHandAnchor: { x: number; y: number } | null = null;
   if (cfg.pose === 'inspect' && cfg.prop === 'magnifier') {
     // The magnifier's handle ends at (+0.5s, +0.42s). Place that grip point
     // directly under the analyst's animated right hand, not at a torso-relative
     // decorative offset. This keeps the prop attached through reach and recovery.
     const handX = cx + torsoW * 0.46 - Math.sin(rightArmAngle) * armLen;
     const handY = torsoTop + torsoH * 0.18 + Math.cos(rightArmAngle) * armLen;
+    inspectHandAnchor = { x: handX, y: handY };
     const anchor = resolveInspectMagnifierAnchor({
       handX,
       handY,
@@ -425,6 +427,21 @@ export function drawParametricCharacter(
   ctx.rotate(choreography.propRotation);
   if (choreography.propVisible !== false) drawCharacterProp(ctx, cfg.prop, 0, 0, propSize, accent);
   ctx.restore();
+
+  // The prop is rendered after the arm so its handle can meet the grip exactly.
+  // Repaint the hand on top of the handle to make the grasp read clearly rather
+  // than allowing the magnifier stroke to obscure the hand at the contact point.
+  if (inspectHandAnchor) {
+    ctx.save();
+    ctx.fillStyle = skin;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = strokeW;
+    ctx.beginPath();
+    ctx.arc(inspectHandAnchor.x, inspectHandAnchor.y, armW * 0.52, 0, Math.PI * 2);
+    ctx.fill();
+    if (!isSilhouette) ctx.stroke();
+    ctx.restore();
+  }
   ctx.restore();
 
   if (cfg.badgeLabel) {
