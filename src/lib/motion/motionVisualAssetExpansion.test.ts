@@ -396,7 +396,7 @@ test('renderer capability matrix declares native browser and Chromium export pat
     assert.deepEqual(asset.rendererCapabilities, {
       browserCanvas: 'unsupported',
       browserThree: 'native',
-      browserWebglFallback: asset.id === 'terrain-map' || asset.id === 'globe' ? 'approximation' : 'unavailable',
+      browserWebglFallback: asset.id === 'terrain-map' || asset.id === 'globe' || asset.id === 'product-headphones-over-ear' ? 'approximation' : 'unavailable',
       browserWebmExport: 'native',
       chromiumExport: 'native',
       svgFallback: 'unsupported',
@@ -755,4 +755,27 @@ test('3D terrain renderer honors the selected map region for land, route, and ma
   assert.match(textureSource, /bounds\.minLon/);
   assert.doesNotMatch(textureSource, /drawPoly\('CN'|drawPoly\('TW'|REGION_BOUNDS\['taiwan-strait'\]/);
   assert.doesNotMatch(terrainSource, /mapToWorld\(121\.1, 24\.3/);
+});
+
+
+test('over-ear headphones retain a deterministic Canvas 2D fallback in portrait and landscape', async () => {
+  const { drawOverEarHeadphonesFallback } = await import('./motionNativePrimitives');
+  for (const [width, height] of [[180, 320], [320, 180]] as const) {
+    const calls: string[] = [];
+    const ctx = new Proxy({}, {
+      get(_target, property) {
+        if (property === 'createLinearGradient') return () => ({ addColorStop: () => undefined });
+        if (property === 'createRadialGradient') return () => ({ addColorStop: () => undefined });
+        return (..._args: unknown[]) => { calls.push(String(property)); };
+      },
+      set(_target, property) {
+        calls.push(String(property));
+        return true;
+      },
+    }) as CanvasRenderingContext2D;
+    assert.doesNotThrow(() => drawOverEarHeadphonesFallback(ctx, width, height));
+    assert.ok(calls.includes('bezierCurveTo'));
+    assert.ok(calls.includes('roundRect'));
+    assert.ok(calls.includes('fill'));
+  }
 });

@@ -5,6 +5,7 @@ import {
   drawCutawayVisualisation,
   drawEnvironmentLayer,
   drawGaugeVisualisation,
+  drawOverEarHeadphonesFallback,
   drawLightCone,
   drawParametricCharacter,
   drawSceneTextureOverlay,
@@ -1123,7 +1124,8 @@ function drawLayerContent(
       if (webglCanvas) {
         ctx.drawImage(webglCanvas, 0, 0, w, h);
       } else {
-        const outcome = layer.kind === 'map-3d' ? 'approximation' : 'unavailable';
+        const isHeadphonesFallback = layer.kind === 'object-3d' && layer.threeConfig?.primitive === 'product-headphones-over-ear';
+        const outcome = layer.kind === 'map-3d' || isHeadphonesFallback ? 'approximation' : 'unavailable';
         if (
           options.onRendererFallback &&
           !options.reportedRendererFallbackLayerIds?.has(layer.id)
@@ -1143,8 +1145,11 @@ function drawLayerContent(
           // Preserve useful geography context, but label the result as a 2D approximation.
           draw2DMapLayer(ctx, evalLayer, w, h);
           drawRendererFallbackNotice(ctx, w, h, '2D MAP PREVIEW', undefined, true);
+        } else if (isHeadphonesFallback) {
+          drawOverEarHeadphonesFallback(ctx, w, h, layer.color || '#38bdf8', layer.threeConfig?.accentColor || '#f59e0b');
+          drawRendererFallbackNotice(ctx, w, h, '2D HEADPHONES PREVIEW', 'Simplified fallback · WebGL unavailable', true);
         } else {
-          // Never substitute an unrelated wafer-chip illustration for an arbitrary 3D asset.
+          // Never substitute an unrelated illustration for an arbitrary 3D asset.
           drawRendererFallbackNotice(
             ctx,
             w,

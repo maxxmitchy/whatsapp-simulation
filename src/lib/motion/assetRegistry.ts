@@ -326,7 +326,7 @@ export const MOTION_3D_ASSET_REGISTRY: readonly MotionAssetDescriptor[] = THREE_
   rendererCapabilities: {
     browserCanvas: 'unsupported',
     browserThree: 'native',
-    browserWebglFallback: item.id === 'terrain-map' || item.id === 'globe' ? 'approximation' : 'unavailable',
+    browserWebglFallback: item.id === 'terrain-map' || item.id === 'globe' || item.id === 'product-headphones-over-ear' ? 'approximation' : 'unavailable',
     browserWebmExport: 'native',
     chromiumExport: 'native',
     svgFallback: 'unsupported',

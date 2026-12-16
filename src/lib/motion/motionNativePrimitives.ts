@@ -1637,3 +1637,71 @@ export function drawTimelineRibbon(
 
   ctx.restore();
 }
+
+
+/** Deterministic Canvas 2D silhouette for the over-ear headphones when WebGL is unavailable. */
+export function drawOverEarHeadphonesFallback(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  primaryColor = '#38bdf8',
+  accentColor = '#f59e0b',
+): void {
+  const scale = Math.min(width / 420, height / 320) * 0.82;
+  const cx = width / 2;
+  const cy = height * 0.49;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Headband shell and padded underside.
+  ctx.beginPath();
+  ctx.moveTo(-112, 42);
+  ctx.bezierCurveTo(-126, -160, 126, -160, 112, 42);
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 31;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-112, 38);
+  ctx.bezierCurveTo(-118, -134, 118, -134, 112, 38);
+  ctx.strokeStyle = primaryColor;
+  ctx.lineWidth = 19;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-86, -66);
+  ctx.quadraticCurveTo(0, -124, 86, -66);
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.lineWidth = 8;
+  ctx.stroke();
+
+  for (const side of [-1, 1]) {
+    const x = side * 112;
+    ctx.fillStyle = accentColor;
+    ctx.fillRect(x - 13, 15, 26, 48);
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.roundRect(x - 42, 43, 84, 118, 28);
+    ctx.fill();
+    ctx.fillStyle = primaryColor;
+    ctx.beginPath();
+    ctx.roundRect(x - 34, 49, 68, 106, 24);
+    ctx.fill();
+    ctx.fillStyle = '#111827';
+    ctx.beginPath();
+    ctx.roundRect(x - 24, 59, 48, 86, 20);
+    ctx.fill();
+    ctx.strokeStyle = accentColor;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.roundRect(x - 38, 47, 76, 110, 25);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.beginPath();
+    ctx.ellipse(x - side * 8, 81, 7, 25, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
