@@ -622,9 +622,10 @@ test('WebGL fallback runtime behavior matches the canonical capability matrix', 
 
   assert.equal(getMotionAssetById('terrain-map')?.rendererCapabilities.browserWebglFallback, 'approximation');
   assert.equal(getMotionAssetById('globe')?.rendererCapabilities.browserWebglFallback, 'approximation');
+  assert.equal(getMotionAssetById('product-headphones-over-ear')?.rendererCapabilities.browserWebglFallback, 'approximation');
   assert.ok(
     MOTION_3D_ASSET_REGISTRY
-      .filter(asset => asset.id !== 'terrain-map' && asset.id !== 'globe')
+      .filter(asset => !['terrain-map', 'globe', 'product-headphones-over-ear'].includes(asset.id))
       .every(asset => asset.rendererCapabilities.browserWebglFallback === 'unavailable'),
   );
 });

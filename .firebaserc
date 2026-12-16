@@ -1,8 +1,0 @@
-{
-  "projects": {
-    "production": "conv-studio-prod-26",
-    "default": "conv-studio-prod-26"
-  },
-  "targets": {},
-  "etags": {}
-}

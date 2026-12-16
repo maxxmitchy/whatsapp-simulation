@@ -380,7 +380,7 @@ test('over-ear headphones are a dedicated procedural product asset but remain ga
   assert.equal(asset.rendererCapabilities.browserThree, 'native');
   assert.equal(asset.rendererCapabilities.browserWebmExport, 'native');
   assert.equal(asset.rendererCapabilities.chromiumExport, 'native');
-  assert.equal(asset.rendererCapabilities.browserWebglFallback, 'unavailable');
+  assert.equal(asset.rendererCapabilities.browserWebglFallback, 'approximation');
   assert.equal(asset.aiSelectable, false);
   assert.equal(resolveMotionThreePrimitiveId('product-headphones-over-ear'), 'product-headphones-over-ear');
 
