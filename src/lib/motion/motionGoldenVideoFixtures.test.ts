@@ -6,7 +6,7 @@ import { evaluateMotionProjectAtTime } from './motionTimeline';
 import { analyzeMotionProjectVisualQa } from './motionVisualQa';
 
 test('portrait and landscape golden fixtures contain two synchronized characters with deterministic ownership transfer', () => {
-  for (const fixture of MOTION_GOLDEN_VIDEO_FIXTURES.filter(item => item.action !== 'group-collaboration')) {
+  for (const fixture of MOTION_GOLDEN_VIDEO_FIXTURES.filter(item => item.action === 'hand-over' || item.action === 'collaborate')) {
     assert.equal(fixture.width / fixture.height, fixture.aspectRatio === '16:9' ? 16 / 9 : 9 / 16);
     const project = createMotionGoldenVideoProject(fixture);
     const characterLayers = project.scenes[0].layers.filter(layer => layer.kind === 'character');
@@ -137,5 +137,26 @@ test('three-person collaboration golden fixtures preserve distinct staging, iden
     assert.deepEqual(first, second, `group collaboration diverged at ${frameTimeMs}ms`);
     assert.equal(first.activeScene.layers.filter(layer => layer.layer.kind === 'character').length, 3);
   }
+  }
+});
+
+
+test('headphone product turntable fixtures configure the registered 3D asset in portrait and landscape', () => {
+  const fixtures = MOTION_GOLDEN_VIDEO_FIXTURES.filter(item => item.action === 'product-turntable');
+  assert.deepEqual(fixtures.map(fixture => fixture.aspectRatio).sort(), ['16:9', '9:16']);
+  for (const fixture of fixtures) {
+    const project = createMotionGoldenVideoProject(fixture);
+    const [layer] = project.scenes[0].layers;
+    assert.equal(layer.kind, 'object-3d');
+    assert.equal(layer.threeConfig?.primitive, 'product-headphones-over-ear');
+    assert.equal(layer.threeConfig?.lightingPreset, 'studio');
+    assert.equal(layer.threeConfig?.animationBehaviors?.length, 3);
+    assert.equal(layer.startMs, 0);
+    assert.equal(layer.endMs, fixture.durationMs);
+    assert.equal(fixture.width / fixture.height, fixture.aspectRatio === '16:9' ? 16 / 9 : 9 / 16);
+    assert.ok(layer.x - layer.width / 2 >= 0, `${fixture.id} must keep the product inside the horizontal frame`);
+    assert.ok(layer.x + layer.width / 2 <= fixture.width, `${fixture.id} must keep the product inside the horizontal frame`);
+    assert.ok(layer.y - layer.height / 2 >= 0, `${fixture.id} must keep the product inside the vertical frame`);
+    assert.ok(layer.y + layer.height / 2 <= fixture.height, `${fixture.id} must keep the product inside the vertical frame`);
   }
 });

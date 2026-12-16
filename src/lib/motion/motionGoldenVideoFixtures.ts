@@ -10,7 +10,7 @@ export interface MotionGoldenVideoFixture {
   fps: 30;
   durationMs: 7200;
   sampleTimeMs: readonly [number, number, number, number];
-  action: 'hand-over' | 'collaborate' | 'group-collaboration';
+  action: 'hand-over' | 'collaborate' | 'group-collaboration' | 'product-turntable';
 }
 
 export const MOTION_GOLDEN_VIDEO_FIXTURES: readonly MotionGoldenVideoFixture[] = [
@@ -18,6 +18,8 @@ export const MOTION_GOLDEN_VIDEO_FIXTURES: readonly MotionGoldenVideoFixture[] =
   { id: 'character-interactions-portrait', title: 'Character interactions · Portrait', aspectRatio: '9:16', width: 720, height: 1280, fps: 30, durationMs: 7200, sampleTimeMs: [0, 900, 2700, 5100], action: 'collaborate' },
   { id: 'three-person-collaboration-landscape', title: 'Three-person collaboration · Landscape', aspectRatio: '16:9', width: 1280, height: 720, fps: 30, durationMs: 7200, sampleTimeMs: [0, 900, 2700, 5100], action: 'group-collaboration' },
   { id: 'three-person-collaboration-portrait', title: 'Three-person collaboration · Portrait', aspectRatio: '9:16', width: 720, height: 1280, fps: 30, durationMs: 7200, sampleTimeMs: [0, 900, 2700, 5100], action: 'group-collaboration' },
+  { id: 'headphones-product-landscape', title: 'Over-ear headphones product turntable · Landscape', aspectRatio: '16:9', width: 1280, height: 720, fps: 30, durationMs: 7200, sampleTimeMs: [0, 900, 2700, 5100], action: 'product-turntable' },
+  { id: 'headphones-product-portrait', title: 'Over-ear headphones product turntable · Portrait', aspectRatio: '9:16', width: 720, height: 1280, fps: 30, durationMs: 7200, sampleTimeMs: [0, 900, 2700, 5100], action: 'product-turntable' },
 ] as const;
 
 /** Builds the exact paired-character project consumed by preview, WebM and server MP4 renderers. */
@@ -29,6 +31,36 @@ export function createMotionGoldenVideoProject(fixture: MotionGoldenVideoFixture
   project.aspectRatio = fixture.aspectRatio;
   project.fps = fixture.fps;
   project.scenes[0].durationMs = fixture.durationMs;
+  if (fixture.action === 'product-turntable') {
+    const layer = structuredClone(project.scenes[0].layers[0]);
+    layer.id = 'golden-headphones-product';
+    layer.name = 'Over-ear studio headphones';
+    layer.kind = 'object-3d';
+    layer.x = fixture.width * 0.5;
+    layer.y = fixture.height * 0.49;
+    layer.width = fixture.width * (fixture.aspectRatio === '9:16' ? 0.76 : 0.5);
+    layer.height = fixture.height * (fixture.aspectRatio === '9:16' ? 0.62 : 0.78);
+    layer.startMs = 0;
+    layer.endMs = fixture.durationMs;
+    layer.visible = true;
+    layer.zIndex = 2;
+    layer.threeConfig = {
+      primitive: 'product-headphones-over-ear',
+      lightingPreset: 'studio',
+      metalness: 0.82,
+      roughness: 0.24,
+      accentColor: '#f59e0b',
+      label: 'STUDIO AUDIO',
+      animationSeed: 8437,
+      animationBehaviors: [
+        { type: 'entrance', durationMs: 850, fromScale: 0.84 },
+        { type: 'rotate', axis: 'y', speed: 0.32, phase: 0 },
+        { type: 'float', axis: 'y', amplitude: 0.035, speed: 0.8, phase: 0.4 },
+      ],
+    };
+    project.scenes[0].layers = [layer];
+    return project;
+  }
   if (fixture.action === 'group-collaboration') {
     const participants = [
       { id: 'facilitator', name: 'Facilitator', x: 0.18, pose: 'present' as const, expression: 'confident' as const, facing: 'right' as const, prop: 'clipboard' as const, color: '#2563eb', hairStyle: 'curly' as const },
