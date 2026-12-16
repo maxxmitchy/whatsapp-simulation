@@ -1,3 +1,4 @@
+import { createMotionCanvasTexture } from './motionThreeTextures';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -334,11 +335,7 @@ function createGlobeAlbedoTexture(
 }
 
 function createWaferDieTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
+  return createMotionCanvasTexture(512, 512, ctx => {
     const grad = ctx.createLinearGradient(0, 0, 512, 512);
     grad.addColorStop(0, '#1e293b');
     grad.addColorStop(0.45, '#0f3d6e');
@@ -360,17 +357,11 @@ function createWaferDieTexture(): THREE.CanvasTexture {
       ctx.lineTo(512, y);
       ctx.stroke();
     }
-    // Gold contact micro-pads inside each die
     ctx.fillStyle = 'rgba(250, 204, 21, 0.42)';
     for (let x = 6; x < 512; x += 32) {
-      for (let y = 6; y < 512; y += 32) {
-        ctx.fillRect(x, y, 20, 20);
-      }
+      for (let y = 6; y < 512; y += 32) ctx.fillRect(x, y, 20, 20);
     }
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  });
 }
 
 export function resolveMotionThreePrimitiveId(primitive: string | undefined): MotionThreePrimitive {
