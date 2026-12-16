@@ -211,6 +211,8 @@ test('Three.js frame timing diagnostics report average and p95 from finite sampl
 });
 
 test('Motion project schema accepts bounded 3D behavior and post-processing settings', () => {
+    turntable: { axis: 'z', speed: 1.2, easing: 'ease-in-out', durationMs: 4000, pauseAtMs: 1500, pauseDurationMs: 500, holdAtEnd: true },
+    camera: { orbitEnabled: true, orbitSpeed: 0.4, radius: 6, elevation: 1.8, targetYOffset: 0.2, framingPreset: 'portrait' },
   const project = createBlankMotionProject('three-config-schema');
   const layer = project.scenes[0].layers[0];
   layer.kind = 'object-3d';
@@ -417,4 +419,12 @@ test('over-ear headphones are a dedicated procedural product asset but remain ga
   layer.kind = 'object-3d';
   layer.threeConfig = { primitive: 'product-headphones-over-ear' };
   assert.equal(MotionProjectSchema.safeParse(project).success, true);
+});
+
+test('camera framing remains stable across repeated evaluations using a fixed camera baseline',()=>{
+  const base:[number,number,number]=[0,2,6], target:[number,number,number]=[0,0,0];
+  const first=resolveMotionThreeCameraPose({framingPreset:'wide'},500,16/9,base,target,36);
+  const second=resolveMotionThreeCameraPose({framingPreset:'wide'},1500,16/9,base,target,36);
+  assert.deepEqual(second.position,first.position);
+  assert.equal(second.fov,first.fov);
 });

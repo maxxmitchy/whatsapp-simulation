@@ -271,3 +271,5 @@ This is an important QA lesson: deterministic choreography-unit tests alone do n
 - Exposed turntable and camera controls in the 3D layer inspector alongside existing lighting and post-processing settings.
 - Added pure evaluator regression tests for rotation axes, easing, pause/resume, end hold, camera orbit and framing; persisted settings are bounded by the project schema.
 - Acceptance remains subject to full CI and inspection of a fresh preview/WebM/MP4 parity artifact in portrait and landscape.
+
+- Camera framing uses a stable baseline camera transform rather than the previous rendered frame, preventing repeated portrait/wide framing from compounding zoom on every preview frame. Aspect-adaptive headphone and GLTF baselines are refreshed from their authored renderer framing.

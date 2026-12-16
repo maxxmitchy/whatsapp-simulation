@@ -2449,8 +2449,15 @@ export class MotionThreeRenderer {
     const cameraConfig = evalLayer.layer.kind === 'object-3d' ? evalLayer.layer.threeConfig?.camera : undefined;
     const target: [number,number,number] = (bundle.camera.userData.motionTarget as [number,number,number] | undefined)
       ?? [0, evalLayer.layer.kind === 'object-3d' && evalLayer.layer.threeConfig?.primitive === 'product-headphones-over-ear' ? 0.92 : 0, 0];
+    const isAspectAdaptiveCamera = evalLayer.layer.kind === 'object-3d' && (
+      evalLayer.layer.threeConfig?.primitive === 'product-headphones-over-ear' || Boolean(evalLayer.layer.threeConfig?.gltfAsset)
+    );
+    const currentCameraPosition: [number,number,number] = [bundle.camera.position.x,bundle.camera.position.y,bundle.camera.position.z];
+    const storedBasePosition = bundle.camera.userData.motionBasePosition as [number,number,number] | undefined;
+    const basePosition = isAspectAdaptiveCamera || !storedBasePosition ? currentCameraPosition : storedBasePosition;
+    bundle.camera.userData.motionBasePosition = basePosition;
     const cameraPose = resolveMotionThreeCameraPose(cameraConfig, evalLayer.localTimeMs, w/h,
-      [bundle.camera.position.x,bundle.camera.position.y,bundle.camera.position.z], target, bundle.camera.fov);
+      basePosition, target, bundle.camera.fov);
     bundle.camera.position.set(...cameraPose.position);
     bundle.camera.lookAt(...cameraPose.target);
     bundle.camera.fov=cameraPose.fov;
