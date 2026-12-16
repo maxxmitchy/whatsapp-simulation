@@ -2194,3 +2194,8 @@ The latest `main` head at this checkpoint is `b5571ee2734ec721fdb90ae0fa5b3baf4f
 The preceding run [49694707699](https://github.com/maxxmitchy/whatsapp-simulation/actions/runs/49694707699) was cancelled after being superseded; it is not a passing verification run.
 
 **Phase status: Phase 4 remains OPEN.** The next engineering gate is to restore a reproducible clean install, verify the three-person fixture on the resulting current-main CI run, and then continue the DPR/fallback/product-system audit. No new Gemini prompt is required until this audit identifies a specific creative decision or research question that Gemini can answer better than the engineering workstream.
+
+
+### Dependency-manifest reconciliation follow-up — 16 December 2026
+
+The CI install failure was traced to a concrete manifest mismatch: the latest package lock already no longer contains `@types/compression`, `compression`, or `mediabunny`, while `package.json` still declared all three. Repository code search found no direct source references to these packages. The manifest has now been aligned with the lockfile by removing those stale direct dependency declarations. This is a targeted reconciliation of the dependency-removal change, not a renderer change. The next CI run must confirm `npm ci` succeeds; only then can typecheck/build and the blocking Motion parity gate provide fresh evidence.
