@@ -102,9 +102,10 @@ test('portrait and landscape golden fixtures cover identical CFR interaction bea
 });
 
 
-test('three-person collaboration golden fixture preserves distinct staging, identities, actions and props', () => {
-  const fixture = MOTION_GOLDEN_VIDEO_FIXTURES.find(item => item.action === 'group-collaboration');
-  assert.ok(fixture, 'A three-person collaboration fixture must be registered for export parity');
+test('three-person collaboration golden fixtures preserve distinct staging, identities, actions and props in portrait and landscape', () => {
+  const fixtures = MOTION_GOLDEN_VIDEO_FIXTURES.filter(item => item.action === 'group-collaboration');
+  assert.deepEqual(fixtures.map(fixture => fixture.aspectRatio).sort(), ['16:9', '9:16']);
+  for (const fixture of fixtures) {
   const project = createMotionGoldenVideoProject(fixture);
   const actors = project.scenes[0].layers.filter(layer => layer.kind === 'character');
   assert.equal(actors.length, 3);
@@ -135,5 +136,6 @@ test('three-person collaboration golden fixture preserves distinct staging, iden
     const second = evaluateMotionProjectAtTime(project, frameTimeMs);
     assert.deepEqual(first, second, `group collaboration diverged at ${frameTimeMs}ms`);
     assert.equal(first.activeScene.layers.filter(layer => layer.layer.kind === 'character').length, 3);
+  }
   }
 });
