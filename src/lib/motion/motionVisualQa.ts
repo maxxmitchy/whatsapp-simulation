@@ -692,6 +692,9 @@ export function analyzeMotionProjectVisualQa(
         const canonicalMatches = character.name === canonical.name && character.style === canonical.style &&
           character.primaryColor.toLowerCase() === canonical.primaryColor.toLowerCase() &&
           character.secondaryColor.toLowerCase() === canonical.secondaryColor.toLowerCase() &&
+          (character.skinColor ?? '').toLowerCase() === (canonical.skinColor ?? '').toLowerCase() &&
+          (character.hairColor ?? '').toLowerCase() === (canonical.hairColor ?? '').toLowerCase() &&
+          (character.accentColor ?? '').toLowerCase() === (canonical.accentColor ?? '').toLowerCase() &&
           (character.hairStyle ?? '') === (canonical.hairStyle ?? '') &&
           (character.bodyType ?? '') === (canonical.bodyType ?? '') &&
           (character.wardrobe ?? '') === (canonical.wardrobe ?? '') &&
@@ -709,6 +712,7 @@ export function analyzeMotionProjectVisualQa(
         secondaryColor: character.secondaryColor.toLowerCase(),
         skinColor: character.skinColor?.toLowerCase() ?? '',
         hairColor: character.hairColor?.toLowerCase() ?? '',
+        accentColor: character.accentColor?.toLowerCase() ?? '',
         hairStyle: character.hairStyle ?? '',
         bodyType: character.bodyType ?? '',
         wardrobe: character.wardrobe ?? '',

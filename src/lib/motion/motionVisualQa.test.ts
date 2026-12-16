@@ -687,6 +687,23 @@ test('canonical character profiles are enforced while acting remains editable', 
   assert.equal(repaired.identitySeed, profile.config.identitySeed);
   assert.equal(repaired.pose, 'point');
   assert.equal(repaired.expression, 'curious');
+
+  for (const [trait, alteredConfig] of [
+    ['skin colour', { ...canonical, skinColor: '#f0c8a0' }],
+    ['hair colour', { ...canonical, hairColor: '#f0c8a0' }],
+    ['accent colour', { ...canonical, accentColor: '#f0c8a0' }],
+  ] as const) {
+    project.scenes[0].layers[0] = {
+      ...project.scenes[0].layers[0],
+      characterConfig: alteredConfig,
+    };
+    const altered = analyzeMotionProjectVisualQa(project);
+    assert.equal(
+      altered.issues.some(issue => issue.code === 'CHARACTER_IDENTITY_DRIFT'),
+      true,
+      `Expected canonical ${trait} drift to be detected`,
+    );
+  }
 });
 
 test('character continuity QA spans separate scenes while allowing pose, expression, and facing changes', () => {
