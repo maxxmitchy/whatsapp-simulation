@@ -211,8 +211,6 @@ test('Three.js frame timing diagnostics report average and p95 from finite sampl
 });
 
 test('Motion project schema accepts bounded 3D behavior and post-processing settings', () => {
-    turntable: { axis: 'z', speed: 1.2, easing: 'ease-in-out', durationMs: 4000, pauseAtMs: 1500, pauseDurationMs: 500, holdAtEnd: true },
-    camera: { orbitEnabled: true, orbitSpeed: 0.4, radius: 6, elevation: 1.8, targetYOffset: 0.2, framingPreset: 'portrait' },
   const project = createBlankMotionProject('three-config-schema');
   const layer = project.scenes[0].layers[0];
   layer.kind = 'object-3d';
