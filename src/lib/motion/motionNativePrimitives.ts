@@ -391,10 +391,22 @@ export function drawParametricCharacter(
     ctx.stroke();
   }
 
+  const propSize = width * 0.2;
+  let propAnchorX = cx + torsoW * choreography.propX;
+  let propAnchorY = torsoTop + torsoH * choreography.propY;
+  if (cfg.pose === 'inspect' && cfg.prop === 'magnifier') {
+    // The magnifier's handle ends at (+0.5s, +0.42s). Place that grip point
+    // directly under the analyst's animated right hand, not at a torso-relative
+    // decorative offset. This keeps the prop attached through reach and recovery.
+    const handX = cx + torsoW * 0.46 - Math.sin(rightArmAngle) * armLen;
+    const handY = torsoTop + torsoH * 0.18 + Math.cos(rightArmAngle) * armLen;
+    propAnchorX = handX - propSize * 0.5;
+    propAnchorY = handY - propSize * 0.42;
+  }
   ctx.save();
-  ctx.translate(cx + torsoW * choreography.propX, torsoTop + torsoH * choreography.propY);
+  ctx.translate(propAnchorX, propAnchorY);
   ctx.rotate(choreography.propRotation);
-  if (choreography.propVisible !== false) drawCharacterProp(ctx, cfg.prop, 0, 0, width * 0.2, accent);
+  if (choreography.propVisible !== false) drawCharacterProp(ctx, cfg.prop, 0, 0, propSize, accent);
   ctx.restore();
   ctx.restore();
 

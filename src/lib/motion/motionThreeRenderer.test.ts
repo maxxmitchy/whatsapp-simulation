@@ -426,3 +426,20 @@ test('camera framing remains stable across repeated evaluations using a fixed ca
   assert.deepEqual(second.position,first.position);
   assert.equal(second.fov,first.fov);
 });
+
+
+test('headphone turntable framing avoids the duplicated vertical camera target offset', () => {
+  const base: [number, number, number] = [0, 2.2, 6.2];
+  const target: [number, number, number] = [0, 0.92, 0];
+  const pose = resolveMotionThreeCameraPose({
+    orbitEnabled: true,
+    orbitSpeed: 0.08,
+    radius: 6.2,
+    elevation: 2.2,
+    targetYOffset: 0,
+    framingPreset: 'landscape',
+  }, 5100, 16 / 9, base, target, 40);
+  assert.equal(pose.target[1], 0.92, 'headphone target must use the renderer base target only once');
+  assert.ok(Math.hypot(pose.position[0] - pose.target[0], pose.position[2] - pose.target[2]) > 5.8,
+    'landscape framing must retain enough camera distance for the full rotating cups');
+});

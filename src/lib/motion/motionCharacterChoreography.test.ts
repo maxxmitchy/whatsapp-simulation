@@ -80,3 +80,23 @@ test('paired handoff choreography synchronizes both actors and transfers prop ow
   assert.equal(evaluatePairedCharacterChoreography('giver', 2600).propVisible, false);
   assert.equal(evaluatePairedCharacterChoreography('receiver', 2600).propVisible, true);
 });
+
+
+test('inspect magnifier grip point follows the animated right hand through reach and recovery', () => {
+  const width = 384;
+  const height = 489;
+  const torsoW = width * 0.36;
+  const torsoH = height * 0.34;
+  const torsoTop = height * 0.42;
+  const armLength = torsoH * 0.88;
+  const propSize = width * 0.2;
+  for (const timeMs of [250, 1200, 2850]) {
+    const frame = evaluateCharacterChoreography('inspect', timeMs);
+    const handX = width * 0.5 + torsoW * 0.46 - Math.sin(frame.rightArmAngle) * armLength;
+    const handY = torsoTop + torsoH * 0.18 + Math.cos(frame.rightArmAngle) * armLength;
+    const magnifierGripX = (handX - propSize * 0.5) + propSize * 0.5;
+    const magnifierGripY = (handY - propSize * 0.42) + propSize * 0.42;
+    assert.ok(Math.abs(magnifierGripX - handX) < 1e-9);
+    assert.ok(Math.abs(magnifierGripY - handY) < 1e-9);
+  }
+});

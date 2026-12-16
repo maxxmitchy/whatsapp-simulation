@@ -65,9 +65,10 @@ export function createMotionGoldenVideoProject(fixture: MotionGoldenVideoFixture
       camera: {
         orbitEnabled: true,
         orbitSpeed: 0.08,
-        radius: fixture.aspectRatio === '9:16' ? 6.2 : 5.8,
+        radius: 6.2,
         elevation: 2.2,
-        targetYOffset: 0.92,
+        // The renderer's base target is already y=0.92; do not apply the offset twice.
+        targetYOffset: 0,
         framingPreset: fixture.aspectRatio === '9:16' ? 'portrait' : 'landscape',
       },
       animationBehaviors: [
