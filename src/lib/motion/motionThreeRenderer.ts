@@ -1792,6 +1792,29 @@ export class MotionThreeRenderer {
         emissive: accentColor,
         emissiveIntensity: 0.12,
       }));
+      const earcupBadgeTexture = createMotionCanvasTexture(256, 256, ctx => {
+        const background = ctx.createLinearGradient(0, 0, 256, 256);
+        background.addColorStop(0, '#0f172a');
+        background.addColorStop(1, '#1e293b');
+        ctx.fillStyle = background;
+        ctx.fillRect(0, 0, 256, 256);
+        ctx.strokeStyle = cfg.accentColor || '#f59e0b';
+        ctx.lineWidth = 8;
+        ctx.strokeRect(12, 12, 232, 232);
+        ctx.fillStyle = cfg.accentColor || '#f59e0b';
+        ctx.beginPath();
+        ctx.arc(128, 82, 30, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f8fafc';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '700 28px sans-serif';
+        ctx.fillText('STUDIO', 128, 158);
+        ctx.font = '600 13px sans-serif';
+        ctx.fillStyle = 'rgba(248,250,252,0.72)';
+        ctx.fillText('AUDIO', 128, 190);
+      }, { anisotropy: 8 });
+      disposables.push(() => earcupBadgeTexture.dispose());
       const headbandCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(-1.12, 0.42, 0),
         new THREE.Vector3(-1.06, 1.05, 0),
@@ -1860,7 +1883,7 @@ export class MotionThreeRenderer {
         const badge = new THREE.Mesh(
           track(new THREE.CircleGeometry(0.19, 32)),
           track(createMotionStandardMaterial({
-            color: 0x0f172a,
+            map: earcupBadgeTexture,
             metalness: 0.72,
             roughness: 0.24,
           })),
