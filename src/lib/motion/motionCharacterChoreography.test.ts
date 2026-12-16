@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { evaluateCharacterChoreography, evaluatePairedCharacterChoreography } from './motionCharacterChoreography';
 import { MOTION_CHARACTER_PROFILES, applyCharacterProfile, resolveMotionCharacterProfile } from './motionCharacterProfiles';
+import { resolveCharacterArmAngles } from './motionNativePrimitives';
 
 test('carry, hand-over and collaboration choreography is deterministic and changes through its timed beats', () => {
   for (const pose of ['carry', 'hand-over', 'collaborate'] as const) {
@@ -24,6 +25,26 @@ test('inspect choreography gives the analyst a visible timed focal gesture', () 
   assert.ok(inspection.emphasis > 0.5, 'the inspection beat is visually emphasized');
   assert.equal(evaluateCharacterChoreography('idle', 850).rightArmAngle < 0, true,
     'supporting idle participants retain a relaxed arm pose');
+});
+
+test('native character renderer consumes timed inspect arm choreography', () => {
+  const approachFrame = evaluateCharacterChoreography('inspect', 250);
+  const inspectionFrame = evaluateCharacterChoreography('inspect', 1200);
+  const recoveryFrame = evaluateCharacterChoreography('inspect', 2850);
+
+  const approach = resolveCharacterArmAngles('inspect', approachFrame);
+  const inspection = resolveCharacterArmAngles('inspect', inspectionFrame);
+  const recovery = resolveCharacterArmAngles('inspect', recoveryFrame);
+
+  assert.equal(approach.rightArmAngle, approachFrame.rightArmAngle);
+  assert.equal(inspection.rightArmAngle, inspectionFrame.rightArmAngle);
+  assert.equal(recovery.rightArmAngle, recoveryFrame.rightArmAngle);
+  assert.notEqual(approach.rightArmAngle, inspection.rightArmAngle,
+    'the rendered arm must move into the inspection reach');
+  assert.notEqual(inspection.rightArmAngle, recovery.rightArmAngle,
+    'the rendered arm must recover after inspection');
+  assert.equal(inspection.leftArmAngle, inspectionFrame.leftArmAngle,
+    'the non-acting arm follows the choreography frame without being hard-coded');
 });
 
 test('canonical character profiles preserve stable identity while allowing acting changes', () => {

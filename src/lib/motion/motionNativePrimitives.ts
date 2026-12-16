@@ -1,4 +1,6 @@
 import { evaluateCharacterChoreography, evaluatePairedCharacterChoreography } from './motionCharacterChoreography';
+import type { CharacterChoreographyFrame } from './motionCharacterChoreography';
+import type { MotionCharacterPose } from './motionTypes';
 import type {
   MotionCaliperConfig,
   MotionCharacterConfig,
@@ -37,6 +39,36 @@ export function sanitizeSvgMarkup(rawMarkup: string): string {
     svg = svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
   }
   return svg.slice(0, 60_000);
+}
+
+/**
+ * Resolve the rig's arm angles from the evaluated pose and choreography frame.
+ * Keep this mapping pure so tests can verify the renderer consumes timed actions.
+ */
+export function resolveCharacterArmAngles(
+  pose: MotionCharacterPose,
+  choreography: CharacterChoreographyFrame,
+  walkSwing = 0,
+): { leftArmAngle: number; rightArmAngle: number } {
+  const leftArmAngle =
+    pose === 'carry' || pose === 'hand-over' || pose === 'collaborate'
+      ? choreography.leftArmAngle
+      : pose === 'alert' || pose === 'celebrate'
+        ? -2.2
+        : pose === 'worry'
+          ? -1.1
+          : 0.22 + walkSwing * (pose === 'run' ? 0.42 : 0.2);
+  const rightArmAngle =
+    pose === 'point' || pose === 'present'
+      ? -1.25
+      : pose === 'inspect' || pose === 'carry' || pose === 'hand-over' || pose === 'collaborate'
+        ? choreography.rightArmAngle
+        : pose === 'alert' || pose === 'celebrate'
+          ? 2.2
+          : pose === 'worry'
+            ? -1.1
+            : -0.22 - walkSwing * (pose === 'run' ? 0.42 : 0.2);
+  return { leftArmAngle, rightArmAngle };
 }
 
 /**
@@ -300,17 +332,11 @@ export function drawParametricCharacter(
   const choreography = isPairedInteraction
     ? evaluatePairedCharacterChoreography(cfg.interactionRole!, localTimeMs, { width, height })
     : evaluateCharacterChoreography(cfg.pose, localTimeMs);
-  const leftArmAngle = cfg.pose === 'carry' || cfg.pose === 'hand-over' || cfg.pose === 'collaborate' ? choreography.leftArmAngle : cfg.pose === 'alert' || cfg.pose === 'celebrate' ? -2.2 : cfg.pose === 'worry' ? -1.1 : 0.22 + walkSwing * (cfg.pose === 'run' ? 0.42 : 0.2);
-  const rightArmAngle =
-    cfg.pose === 'point' || cfg.pose === 'present'
-      ? -1.25 + Math.sin(sec * 3) * 0.08
-      : cfg.pose === 'inspect'
-        ? choreography.rightArmAngle
-        : cfg.pose === 'alert' || cfg.pose === 'celebrate'
-          ? 2.2
-          : cfg.pose === 'carry' || cfg.pose === 'hand-over' || cfg.pose === 'collaborate' ? choreography.rightArmAngle
-          : cfg.pose === 'worry' ? -1.1
-          : -0.22 - walkSwing * (cfg.pose === 'run' ? 0.42 : 0.2);
+  const resolvedArmAngles = resolveCharacterArmAngles(cfg.pose, choreography, walkSwing);
+  const leftArmAngle = resolvedArmAngles.leftArmAngle;
+  const rightArmAngle = cfg.pose === 'point' || cfg.pose === 'present'
+    ? resolvedArmAngles.rightArmAngle + Math.sin(sec * 3) * 0.08
+    : resolvedArmAngles.rightArmAngle;
 
   for (const [side, angle] of [[-1, leftArmAngle], [1, rightArmAngle]] as const) {
     ctx.save();
