@@ -219,6 +219,22 @@ test('group staging QA flags distinct characters stacked in identical blocking b
   ];
   const varied = analyzeMotionProjectVisualQa(project);
   assert.equal(varied.issues.some(item => item.code === 'CHARACTER_GROUP_STAGING'), false);
+  assert.equal(
+    varied.issues.some(item => item.code === 'FOCAL_COLLISION'),
+    true,
+    'different poses must not hide a real overlap between distinct characters',
+  );
+
+  project.scenes[0].layers = [
+    actor('actor-a', 'person-a', 240),
+    actor('actor-b', 'person-b', 520, 'point'),
+  ];
+  const separatedVaried = analyzeMotionProjectVisualQa(project);
+  assert.equal(
+    separatedVaried.issues.some(item => item.code === 'FOCAL_COLLISION'),
+    false,
+    'separated characters may use different poses without producing a collision warning',
+  );
 });
 
 test('paired character interaction QA requires one giver and receiver, shared timing, a shared prop, and inward staging', () => {
