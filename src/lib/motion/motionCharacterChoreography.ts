@@ -60,6 +60,24 @@ export function evaluateCharacterChoreography(pose: MotionCharacterPose, localTi
     const step = Math.sin(t * 5.4) * 0.07;
     return { leftArmAngle: 0.72 + step - lift * 0.18, rightArmAngle: 0.88 - step - lift * 0.2, propX: 0.82, propY: 0.34 - lift * 0.14, propRotation: Math.sin(t * 2.7) * 0.035, emphasis: lift };
   }
+  if (pose === 'inspect') {
+    // A focused analyst repeatedly leans into the work: reach, inspect the prop,
+    // then recover. This is intentionally a single-arm focal gesture so group
+    // scenes can keep supporting participants visually quiet.
+    const reach = smooth(phase / 0.2);
+    const hold = smooth((phase - 0.24) / 0.12);
+    const recover = smooth((phase - 0.68) / 0.2);
+    const gesture = reach * (1 - recover);
+    const tap = Math.sin(t * 7.2) * hold * (1 - recover);
+    return {
+      leftArmAngle: 0.22 + idle,
+      rightArmAngle: lerp(0.62, -0.58, gesture) + recover * 0.58,
+      propX: 0.85 + gesture * 0.16,
+      propY: 0.38 - gesture * 0.075 + tap * 0.018,
+      propRotation: tap * 0.12,
+      emphasis: gesture,
+    };
+  }
   if (pose === 'hand-over') {
     const reach = smooth(phase / 0.32);
     const release = smooth((phase - 0.52) / 0.2);
