@@ -2102,3 +2102,20 @@ For each family, return:
 - Imported GLTF infrastructure must not be represented as a populated production library without actual catalogued models and browser/export test evidence.
 - Scene archetypes, transitions, styles, creative blocks, and post-effects are composition tools, not substitute assets.
 - Phase 4 remains open. The CI run `49584444986` failed three project visual-QA tests because the stricter caption-safe-area check reports existing curated 16:9 and 9:16 story captions/text entering the reserved lower margin (plus a few quantitative-graphic documentation warnings). TypeScript and production build passed; the project schema/server-render test step failed, so later workflow jobs were skipped. Fix these production story/layout regressions without weakening the safe-area evaluator or rewriting user-authored story content, then rerun the consolidated workflow.
+
+
+## Phase 4 verification checkpoint — 16 December 2026
+
+**Verified on main commit `853efa1d9d0cc682822951acae747a26b6cdaa65` (CI run [49682173735](https://github.com/maxxmitchy/whatsapp-simulation/actions/runs/49682173735)):**
+
+- Dependency audit and clean-audit enforcement passed.
+- TypeScript validation and production build passed.
+- Project schema and server-render tests passed.
+- Production application and Chromium renderer containers built and passed non-root startup/health checks.
+- Firestore emulator tests passed.
+- Blocking Motion export parity passed for browser preview, browser WebM, and server MP4; parity evidence upload completed.
+- General browser end-to-end tests were still running at the time of this checkpoint. They remain non-blocking for Motion Studio progression under the project owner's explicit instruction; any actionable failure should still be reviewed and fixed.
+
+The interaction contract was also tightened: paired giver/receiver layers must have distinct `characterId` values. A regression test verifies that two layers representing the same identity cannot pass as a two-person handoff.
+
+**Phase 4 remains open.** The successful export-parity gate does not by itself close the phase. Remaining work includes visual review of representative paired/group staging, identity continuity across scenes, any renderer-specific differences exposed by golden frames, and a final consolidated acceptance record after the remaining visual QA is complete.
