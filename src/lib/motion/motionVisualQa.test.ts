@@ -264,6 +264,14 @@ test('paired character interaction QA requires one giver and receiver, shared ti
   );
   receiver.characterConfig.interactionRole = 'receiver';
 
+  receiver.characterConfig.characterId = giver.characterConfig.characterId;
+  assert.equal(
+    analyzeMotionProjectVisualQa(project).issues.some(issue => issue.code === 'CHARACTER_INTERACTION_INVALID'),
+    true,
+    'a handoff between two layers of the same character identity must be reported',
+  );
+  receiver.characterConfig.characterId = 'receiver';
+
   receiver.characterConfig.prop = 'phone';
   assert.equal(
     analyzeMotionProjectVisualQa(project).issues.some(issue => issue.code === 'CHARACTER_INTERACTION_INVALID'),

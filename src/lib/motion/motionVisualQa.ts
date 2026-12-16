@@ -784,6 +784,9 @@ export function analyzeMotionProjectVisualQa(
         if (roles.filter(role => role === 'giver').length !== 1 || roles.filter(role => role === 'receiver').length !== 1) {
           reasons.push('expected exactly one giver and one receiver');
         }
+        if (firstConfig.characterId === secondConfig.characterId) {
+          reasons.push('participants must represent two distinct character identities');
+        }
         if ((first.startMs ?? 0) !== (second.startMs ?? 0) || (first.endMs ?? scene.durationMs) !== (second.endMs ?? scene.durationMs)) {
           reasons.push('participants must share the same active interval');
         }
