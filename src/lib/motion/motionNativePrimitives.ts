@@ -71,6 +71,17 @@ export function resolveCharacterArmAngles(
   return { leftArmAngle, rightArmAngle };
 }
 
+export function resolveInspectMagnifierAnchor(input: {
+  handX: number;
+  handY: number;
+  size: number;
+  rotation: number;
+}): { x: number; y: number } {
+  const gripX = Math.cos(input.rotation) * input.size * 0.5 - Math.sin(input.rotation) * input.size * 0.42;
+  const gripY = Math.sin(input.rotation) * input.size * 0.5 + Math.cos(input.rotation) * input.size * 0.42;
+  return { x: input.handX - gripX, y: input.handY - gripY };
+}
+
 /**
  * Reusable parametric 2D Character Rig renderer supporting 4 distinct visual styles,
  * 6 poses, 5 expressions, props, and deterministic breathing/blinking cycles.
@@ -400,8 +411,14 @@ export function drawParametricCharacter(
     // decorative offset. This keeps the prop attached through reach and recovery.
     const handX = cx + torsoW * 0.46 - Math.sin(rightArmAngle) * armLen;
     const handY = torsoTop + torsoH * 0.18 + Math.cos(rightArmAngle) * armLen;
-    propAnchorX = handX - propSize * 0.5;
-    propAnchorY = handY - propSize * 0.42;
+    const anchor = resolveInspectMagnifierAnchor({
+      handX,
+      handY,
+      size: propSize,
+      rotation: choreography.propRotation,
+    });
+    propAnchorX = anchor.x;
+    propAnchorY = anchor.y;
   }
   ctx.save();
   ctx.translate(propAnchorX, propAnchorY);

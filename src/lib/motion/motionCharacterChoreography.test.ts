@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { evaluateCharacterChoreography, evaluatePairedCharacterChoreography } from './motionCharacterChoreography';
 import { MOTION_CHARACTER_PROFILES, applyCharacterProfile, resolveMotionCharacterProfile } from './motionCharacterProfiles';
-import { resolveCharacterArmAngles } from './motionNativePrimitives';
+import { resolveCharacterArmAngles, resolveInspectMagnifierAnchor } from './motionNativePrimitives';
 
 test('carry, hand-over and collaboration choreography is deterministic and changes through its timed beats', () => {
   for (const pose of ['carry', 'hand-over', 'collaborate'] as const) {
@@ -82,21 +82,20 @@ test('paired handoff choreography synchronizes both actors and transfers prop ow
 });
 
 
-test('inspect magnifier grip point follows the animated right hand through reach and recovery', () => {
-  const width = 384;
-  const height = 489;
-  const torsoW = width * 0.36;
-  const torsoH = height * 0.34;
-  const torsoTop = height * 0.42;
-  const armLength = torsoH * 0.88;
-  const propSize = width * 0.2;
+test('inspect magnifier grip point follows the animated hand, including prop rotation', () => {
   for (const timeMs of [250, 1200, 2850]) {
     const frame = evaluateCharacterChoreography('inspect', timeMs);
-    const handX = width * 0.5 + torsoW * 0.46 - Math.sin(frame.rightArmAngle) * armLength;
-    const handY = torsoTop + torsoH * 0.18 + Math.cos(frame.rightArmAngle) * armLength;
-    const magnifierGripX = (handX - propSize * 0.5) + propSize * 0.5;
-    const magnifierGripY = (handY - propSize * 0.42) + propSize * 0.42;
-    assert.ok(Math.abs(magnifierGripX - handX) < 1e-9);
-    assert.ok(Math.abs(magnifierGripY - handY) < 1e-9);
+    const hand = { x: 140 + Math.sin(-frame.rightArmAngle) * 145, y: 210 + Math.cos(frame.rightArmAngle) * 145 };
+    const size = 76;
+    const anchor = resolveInspectMagnifierAnchor({
+      handX: hand.x,
+      handY: hand.y,
+      size,
+      rotation: frame.propRotation,
+    });
+    const gripX = anchor.x + Math.cos(frame.propRotation) * size * 0.5 - Math.sin(frame.propRotation) * size * 0.42;
+    const gripY = anchor.y + Math.sin(frame.propRotation) * size * 0.5 + Math.cos(frame.propRotation) * size * 0.42;
+    assert.ok(Math.abs(gripX - hand.x) < 1e-9);
+    assert.ok(Math.abs(gripY - hand.y) < 1e-9);
   }
 });
