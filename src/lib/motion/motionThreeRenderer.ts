@@ -2424,6 +2424,16 @@ export class MotionThreeRenderer {
     const renderStartedAt = performance.now();
     const bundle = this.getOrCreateBundle(evalLayer.layer);
     bundle.camera.aspect = w / h;
+    if (evalLayer.layer.kind === 'object-3d' && evalLayer.layer.threeConfig?.primitive === 'product-headphones-over-ear') {
+      // The headband crown sits well above the earcups. Recenter on the model's
+      // geometric midpoint and widen the vertical field of view, especially in
+      // portrait where the changing yaw otherwise pushes the crown out of frame.
+      const portrait = w / h < 1;
+      bundle.camera.position.set(0, 2.2, portrait ? 6.2 : 5.8);
+      bundle.camera.lookAt(0, 0.92, 0);
+      bundle.camera.fov = portrait ? 50 : 40;
+      bundle.camera.updateProjectionMatrix();
+    }
     if (evalLayer.layer.kind === 'object-3d' && evalLayer.layer.threeConfig?.gltfAsset) {
       const aspect = w / h;
       const distance = 5.4 * Math.max(1, 0.9 / aspect);
