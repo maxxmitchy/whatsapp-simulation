@@ -162,3 +162,24 @@ test('headphone product turntable fixtures configure the registered 3D asset in 
     assert.ok(layer.y + layer.height / 2 <= fixture.height, `${fixture.id} must keep the product inside the vertical frame`);
   }
 });
+
+
+test('product turntable golden fixtures exercise the authored turntable and camera controls in both aspect ratios', () => {
+  const products = MOTION_GOLDEN_VIDEO_FIXTURES.filter(fixture => fixture.action === 'product-turntable');
+  assert.deepEqual(products.map(fixture => fixture.aspectRatio).sort(), ['16:9', '9:16']);
+  for (const fixture of products) {
+    const project = createMotionGoldenVideoProject(fixture);
+    const layer = project.scenes[0].layers.find(item => item.kind === 'object-3d')!;
+    assert.deepEqual(layer.threeConfig?.turntable, {
+      axis: 'y', speed: 0.32, easing: 'ease-in-out', durationMs: fixture.durationMs, holdAtEnd: true,
+    });
+    assert.equal(layer.threeConfig?.camera?.orbitEnabled, true);
+    assert.equal(layer.threeConfig?.camera?.framingPreset, fixture.aspectRatio === '9:16' ? 'portrait' : 'landscape');
+    const frames = fixture.sampleTimeMs.map(time => {
+      const frame = evaluateMotionProjectAtTime(project, getGoldenVideoFrameTime(fixture, time));
+      return frame.activeScene.layers.find(item => item.layer.id === layer.id)!.localTimeMs;
+    });
+    assert.deepEqual(frames, fixture.sampleTimeMs.map(time => getGoldenVideoFrameTime(fixture, time)));
+    assert.ok(frames[0] < frames[1] && frames[1] < frames[2] && frames[2] < frames[3]);
+  }
+});

@@ -55,9 +55,23 @@ export function createMotionGoldenVideoProject(fixture: MotionGoldenVideoFixture
       accentColor: '#f59e0b',
       label: 'STUDIO AUDIO',
       animationSeed: 8437,
+      turntable: {
+        axis: 'y',
+        speed: 0.32,
+        easing: 'ease-in-out',
+        durationMs: fixture.durationMs,
+        holdAtEnd: true,
+      },
+      camera: {
+        orbitEnabled: true,
+        orbitSpeed: 0.08,
+        radius: fixture.aspectRatio === '9:16' ? 6.2 : 5.8,
+        elevation: 2.2,
+        targetYOffset: 0.92,
+        framingPreset: fixture.aspectRatio === '9:16' ? 'portrait' : 'landscape',
+      },
       animationBehaviors: [
         { type: 'entrance', durationMs: 850, fromScale: 0.84 },
-        { type: 'rotate', axis: 'y', speed: 0.32, phase: 0 },
         { type: 'float', axis: 'y', amplitude: 0.035, speed: 0.8, phase: 0.4 },
       ],
     };
