@@ -1,3 +1,4 @@
+import { normalizeMotionCanvasTextureDimensions } from './motionThreeTextures';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -359,4 +360,12 @@ test('shared Three.js render-target estimates include colour and optional depth 
   assert.equal(estimateMotionThreeRenderTargetGpuBytes(128, 64, 8), 128 * 64 * 8);
   assert.equal(estimateMotionThreeRenderTargetGpuBytes(128, 64, 8, true), 128 * 64 * 12);
   assert.equal(estimateMotionThreeRenderTargetGpuBytes(Number.NaN, 64), 0);
+});
+
+
+test('procedural CanvasTexture dimensions are rounded, bounded and deterministic', () => {
+  assert.deepEqual(normalizeMotionCanvasTextureDimensions(1024, 512), { width: 1024, height: 512 });
+  assert.deepEqual(normalizeMotionCanvasTextureDimensions(511.6, 255.4), { width: 512, height: 255 });
+  assert.deepEqual(normalizeMotionCanvasTextureDimensions(0, -1), { width: 16, height: 16 });
+  assert.deepEqual(normalizeMotionCanvasTextureDimensions(9000, Number.NaN), { width: 4096, height: 512 });
 });
