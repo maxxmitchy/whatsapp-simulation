@@ -371,7 +371,7 @@ test('cloud sanitization retains every supported responsive showcase variant', (
 test('motion 3D registry covers the complete typed primitive inventory', () => {
   const expected: MotionThreePrimitive[] = [
     'terrain-map', 'globe', 'silicon-wafer', 'prism', 'orbital-node', 'product-phone',
-    'product-box', 'data-towers', 'cube-cluster', 'camera-lens', 'medical-molecule',
+    'product-headphones-over-ear', 'product-box', 'data-towers', 'cube-cluster', 'camera-lens', 'medical-molecule',
     'orbital-satellite', 'architectural-monument', 'industrial-turbine',
   ];
   assert.deepEqual(MOTION_3D_ASSET_REGISTRY.map(asset => asset.id).sort(), expected.sort());
