@@ -21,11 +21,15 @@ export function evaluateMotionThreeTurntable(config: MotionThreeTurntableConfig 
   const pauseDuration=Math.max(0,c.pauseDurationMs??0);
   const active= c.paused ? 0 : pauseAt!==undefined && elapsed>pauseAt
     ? pauseAt+Math.max(0,elapsed-pauseAt-Math.min(pauseDuration,elapsed-pauseAt)) : elapsed;
-  const duration=c.durationMs && c.holdAtEnd ? Math.max(1,c.durationMs) : Number.POSITIVE_INFINITY;
-  const activeMs=Math.min(active,duration);
-  const angle=Number.isFinite(duration)
-    ? duration/1000*ease(activeMs/duration,c.easing??'linear')*clamp(c.speed,-20,20)
-    : activeMs/1000*clamp(c.speed,-20,20);
+  const speed=clamp(c.speed,-20,20);
+  const duration=c.durationMs ? Math.max(1,c.durationMs) : Number.POSITIVE_INFINITY;
+  let angleSeconds=active/1000;
+  if(Number.isFinite(duration)){
+    const durationSeconds=duration/1000;
+    if(active<=duration) angleSeconds=durationSeconds*ease(active/duration,c.easing??'linear');
+    else angleSeconds=c.holdAtEnd ? durationSeconds : durationSeconds+(active-duration)/1000;
+  }
+  const angle=angleSeconds*speed;
   const result:[number,number,number]=[0,0,0]; result[axisIndex(c.axis)]=angle; return result;
 }
 function framingScale(p: MotionThreeFramingPreset|undefined, aspect:number):number {

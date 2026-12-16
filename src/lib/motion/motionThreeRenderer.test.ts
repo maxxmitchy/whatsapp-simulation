@@ -217,6 +217,8 @@ test('Motion project schema accepts bounded 3D behavior and post-processing sett
   layer.threeConfig = {
     primitive: 'product-box',
     lightingPreset: 'scientific-clinical',
+    turntable: { axis: 'z', speed: 1.2, easing: 'ease-in-out', durationMs: 4000, pauseAtMs: 1500, pauseDurationMs: 500, holdAtEnd: true },
+    camera: { orbitEnabled: true, orbitSpeed: 0.4, radius: 6, elevation: 1.8, targetYOffset: 0.2, framingPreset: 'portrait' },
     postProcessing: { bloom: { enabled: true, strength: 1.2, radius: 0.4, threshold: 0.8 } },
     animationBehaviors: [
       { type: 'orbit', axis: 'y', radius: 1, speed: 0.5, phase: 0 },
@@ -319,6 +321,9 @@ test('3D bundle identity changes when the GLTF asset version or selected animati
     gltfAnimationName: 'Idle',
   };
   const first = computeThreeBundleKey(layer);
+  layer.threeConfig.turntable = { axis: 'x', speed: 1.4 };
+  assert.notEqual(computeThreeBundleKey(layer), first, 'turntable settings must invalidate the cached scene bundle');
+  layer.threeConfig.turntable = undefined;
   layer.threeConfig.gltfAsset.version = '1.1.0';
   assert.notEqual(computeThreeBundleKey(layer), first);
   layer.threeConfig.gltfAsset.version = '1.0.0';

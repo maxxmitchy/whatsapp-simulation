@@ -2447,7 +2447,7 @@ export class MotionThreeRenderer {
       bundle.camera.lookAt(targetX, targetY, targetZ);
     }
     const cameraConfig = evalLayer.layer.kind === 'object-3d' ? evalLayer.layer.threeConfig?.camera : undefined;
-    const target = (bundle.camera.userData.motionTarget as [number,number,number] | undefined)
+    const target: [number,number,number] = (bundle.camera.userData.motionTarget as [number,number,number] | undefined)
       ?? [0, evalLayer.layer.kind === 'object-3d' && evalLayer.layer.threeConfig?.primitive === 'product-headphones-over-ear' ? 0.92 : 0, 0];
     const cameraPose = resolveMotionThreeCameraPose(cameraConfig, evalLayer.localTimeMs, w/h,
       [bundle.camera.position.x,bundle.camera.position.y,bundle.camera.position.z], target, bundle.camera.fov);

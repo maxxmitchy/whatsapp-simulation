@@ -2436,7 +2436,7 @@ export default function MotionStudio({
                     {(() => {
                       const turntable = selectedLayer.threeConfig?.turntable ?? { axis:'y' as const, speed:selectedLayer.threeConfig?.spinSpeed ?? 0.7, easing:'linear' as const, durationMs:6000, pauseAtMs:0, pauseDurationMs:0 };
                       const camera = selectedLayer.threeConfig?.camera ?? {};
-                      const updateThree = (patch: NonNullable<MotionLayer['threeConfig']>) => updateSelectedLayer(l => ({...l,threeConfig:{...(l.threeConfig ?? {primitive:'silicon-wafer' as MotionThreePrimitive}),...patch}}));
+                      const updateThree = (patch: Partial<NonNullable<MotionLayer['threeConfig']>>) => updateSelectedLayer(l => ({...l,threeConfig:{...(l.threeConfig ?? {primitive:'silicon-wafer' as MotionThreePrimitive}),...patch}}));
                       return <>
                         <div className="motion-field-grid">
                           <div className="motion-field"><label>Rotation Axis</label><select value={turntable.axis} onChange={e=>updateThree({turntable:{...turntable,axis:e.target.value as 'x'|'y'|'z'}})}><option value="x">X · Pitch</option><option value="y">Y · Yaw</option><option value="z">Z · Roll</option></select></div>
