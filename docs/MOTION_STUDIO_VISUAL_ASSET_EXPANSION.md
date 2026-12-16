@@ -2119,3 +2119,17 @@ For each family, return:
 The interaction contract was also tightened: paired giver/receiver layers must have distinct `characterId` values. A regression test verifies that two layers representing the same identity cannot pass as a two-person handoff.
 
 **Phase 4 remains open.** The successful export-parity gate does not by itself close the phase. Remaining work includes visual review of representative paired/group staging, identity continuity across scenes, any renderer-specific differences exposed by golden frames, and a final consolidated acceptance record after the remaining visual QA is complete.
+
+
+### Portrait golden-frame review — 16 December 2026
+
+The portrait staging adjustment in commit `37741ac6cb50f2b02e657acce56bd68527eec9be` has now passed the blocking preview/WebM/server-MP4 parity workflow (run [49684319139](https://github.com/maxxmitchy/whatsapp-simulation/actions/runs/49684319139)).
+
+- Fresh portrait server MP4 frames were visually inspected at the fixture's sampled interaction beats. Both participants remain fully inside the 720×1280 frame, are larger than in the previous fixture, and the parcel handoff reads at mobile scale.
+- The fixture now asserts both horizontal and vertical character bounds and asserts that portrait character proportions exceed landscape proportions.
+- Portrait export: 720×1280, 30 fps, 7.2 seconds; WebM VP9 and server MP4 H.264, both `yuv420p`.
+- Portrait WebM/MP4 comparison: 108 frames at 15 fps, overall SSIM 0.967185, fifth-percentile frame SSIM 0.958359, worst frame SSIM 0.953166; no frames below 0.90.
+- Preview-to-server-MP4 SSIM at the four golden timestamps ranged from 0.972842 to 0.974426.
+- Landscape remains stable: overall WebM/MP4 SSIM 0.957832, fifth percentile 0.948291, worst frame 0.946383.
+
+This closes the specific portrait fixture scale/clipping concern for the current golden interaction scene. It does not establish that every portrait project composition is optimal; broader authoring/layout guidance remains a separate product-quality concern. Phase 4 remains open pending the remaining staging/continuity review and final acceptance.
