@@ -110,7 +110,9 @@ test('three-person collaboration golden fixtures preserve distinct staging, iden
   const actors = project.scenes[0].layers.filter(layer => layer.kind === 'character');
   assert.equal(actors.length, 3);
   assert.deepEqual(actors.map(layer => layer.characterConfig?.characterId), ['golden-facilitator', 'golden-analyst', 'golden-contributor']);
-  assert.deepEqual(actors.map(layer => layer.characterConfig?.pose), ['present', 'inspect', 'point']);
+  assert.deepEqual(actors.map(layer => layer.characterConfig?.pose), ['idle', 'inspect', 'idle']);
+  assert.equal(actors.filter(layer => layer.characterConfig?.pose !== 'idle').length, 1,
+    'the analyst owns the single focal gesture; supporting participants keep their arms clear');
   assert.deepEqual(actors.map(layer => layer.characterConfig?.prop), ['clipboard', 'magnifier', 'phone']);
   assert.equal(new Set(actors.map(layer => layer.x)).size, 3);
   assert.equal(new Set(actors.map(layer => layer.characterConfig?.identitySeed)).size, 3);
