@@ -254,3 +254,11 @@ The latest source head is `02b48d534d02a830fb94de74dc40553538242e9b`. CI run `49
 2. Inspect the three-person choreography at the same timestamps; require a distinct analyst action progression and no supporting-arm crossings.
 3. Re-run numerical parity and all CI gates on the same commit.
 4. Only after visual acceptance, proceed with the reusable turntable controls and authoring workflow (camera/orbit, lighting, rotation axis/speed, easing, pause/hold, and framing presets).
+
+### Phase 4 — renderer-level choreography correction (2026-12-16)
+
+Review of the successful run `49729008892` parity artifact confirmed that the headphone-specific framing now keeps the product within the safe frame at all non-zero sampled turntable frames in both portrait and landscape. The 0ms sample is intentionally at the beginning of the authored 850ms entrance animation; the object is revealed during the entrance rather than being statically visible at frame zero.
+
+The same artifact exposed a renderer integration defect missed by the pure choreography test: `drawParametricCharacter` computed the new `inspect` choreography, but the right-arm renderer still replaced its animated angle with a hard-coded `-0.85` pose. The prop therefore moved while the analyst's arm remained static. Fixed on main in commit `6fea611762199c807e49c20ad47312a878919a16` by routing the inspect arm through `choreography.rightArmAngle` like the other timed actions.
+
+This is an important QA lesson: deterministic choreography-unit tests alone do not prove that the renderer consumes the choreography. The next parity artifact must visibly show the analyst's arm moving through reach, inspection and recovery in both aspect ratios, and verify that the hand remains visually aligned with the magnifier. Do not mark this item accepted until rendered frames confirm it.
