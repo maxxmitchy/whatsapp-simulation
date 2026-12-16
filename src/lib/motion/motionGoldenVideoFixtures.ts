@@ -66,9 +66,9 @@ export function createMotionGoldenVideoProject(fixture: MotionGoldenVideoFixture
   }
   if (fixture.action === 'group-collaboration') {
     const participants = [
-      { id: 'facilitator', name: 'Facilitator', x: 0.18, pose: 'present' as const, expression: 'confident' as const, facing: 'right' as const, prop: 'clipboard' as const, color: '#2563eb', hairStyle: 'curly' as const },
+      { id: 'facilitator', name: 'Facilitator', x: 0.18, pose: 'idle' as const, expression: 'confident' as const, facing: 'right' as const, prop: 'clipboard' as const, color: '#2563eb', hairStyle: 'curly' as const },
       { id: 'analyst', name: 'Analyst', x: 0.5, pose: 'inspect' as const, expression: 'focused' as const, facing: 'left' as const, prop: 'magnifier' as const, color: '#0f766e', hairStyle: 'short' as const },
-      { id: 'contributor', name: 'Contributor', x: 0.82, pose: 'point' as const, expression: 'curious' as const, facing: 'left' as const, prop: 'phone' as const, color: '#b45309', hairStyle: 'long' as const },
+      { id: 'contributor', name: 'Contributor', x: 0.82, pose: 'idle' as const, expression: 'curious' as const, facing: 'left' as const, prop: 'phone' as const, color: '#b45309', hairStyle: 'long' as const },
     ];
     project.scenes[0].layers = participants.map((participant, index) => {
       const layer = structuredClone(project.scenes[0].layers[0]);
