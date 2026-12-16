@@ -229,3 +229,28 @@ This is a targeted timeline-integrity correction, not yet completion of Phase 3.
 - Rendered 9:16 and 16:9 samples confirm the intended progression.
 
 CI runs have been repeatedly cancelled by subsequent pushes while the latest queued run has not yet started. These are not pass/fail evidence; the outstanding full validation remains on the cleanup list.
+
+## Phase 4 — native Three.js visual acceptance follow-up (2026-12-16)
+
+The successful CI run `49725415328` on `91ce48b` established preview → WebM → server MP4 numerical parity and completed all configured CI jobs, including browser E2E. The uploaded `motion-export-parity-evidence` artifact was then inspected as rendered frames rather than relying on SSIM alone.
+
+### Visual findings from the artifact
+
+- Headphones: the headband crown still approaches/clips the upper frame boundary in landscape and portrait samples after the earlier fixture viewport expansion. This is a camera-framing defect, not an encoder-parity defect.
+- Three-person collaboration: the facilitator and contributor correctly remain in quiet idle poses, but the analyst's `inspect` pose had no dedicated choreography branch. It therefore fell through to the generic idle motion, making the collaboration sequence read as almost static despite the clean arm-clearance staging.
+- The parity reports remain strong (all sampled preview-to-MP4 SSIM values above 0.96 for these fixtures), but SSIM cannot certify subject-safe framing or meaningful acting.
+
+### Corrective implementation pushed to main
+
+- Added a deterministic, single-arm `inspect` action with reach, hold/tap and recovery beats. This keeps the analyst as the focal actor while preserving relaxed supporting participants.
+- Added a unit test that samples the approach, focal inspection and recovery phases, and verifies the focal emphasis and supporting idle pose.
+- Added headphones-specific camera framing in the Three.js render path: portrait and landscape use separate camera distances/FOVs, and the target is recentered toward the headband's geometric midpoint.
+
+The latest source head is `02b48d534d02a830fb94de74dc40553538242e9b`. CI run `49728962251` was queued for that exact SHA when this note was written. These changes are not visually accepted until the new parity artifact is inspected and the top safe-area is verified in every sampled frame. The collaboration fixture must also show a clearly legible reach/inspect/recover progression in both aspect ratios.
+
+### Remaining Phase 4 acceptance
+
+1. Inspect the new headphone preview, WebM and MP4 frames at 0, 900, 2700 and 5100 ms in both aspect ratios; require visible top clearance throughout the turntable rotation.
+2. Inspect the three-person choreography at the same timestamps; require a distinct analyst action progression and no supporting-arm crossings.
+3. Re-run numerical parity and all CI gates on the same commit.
+4. Only after visual acceptance, proceed with the reusable turntable controls and authoring workflow (camera/orbit, lighting, rotation axis/speed, easing, pause/hold, and framing presets).
