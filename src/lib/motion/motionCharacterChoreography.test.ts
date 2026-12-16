@@ -15,8 +15,8 @@ test('carry, hand-over and collaboration choreography is deterministic and chang
 });
 
 test('inspect choreography gives the analyst a visible timed focal gesture', () => {
-  const approach = evaluateCharacterChoreography('inspect', 850);
-  const inspection = evaluateCharacterChoreography('inspect', 1650);
+  const approach = evaluateCharacterChoreography('inspect', 250);
+  const inspection = evaluateCharacterChoreography('inspect', 1200);
   const recovery = evaluateCharacterChoreography('inspect', 2850);
   assert.notDeepEqual(approach, inspection);
   assert.notDeepEqual(inspection, recovery);
