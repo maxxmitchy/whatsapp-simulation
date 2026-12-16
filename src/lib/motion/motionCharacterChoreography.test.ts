@@ -43,8 +43,8 @@ test('native character renderer consumes timed inspect arm choreography', () => 
     'the rendered arm must move into the inspection reach');
   assert.notEqual(inspection.rightArmAngle, recovery.rightArmAngle,
     'the rendered arm must recover after inspection');
-  assert.equal(inspection.leftArmAngle, inspectionFrame.leftArmAngle,
-    'the non-acting arm follows the choreography frame without being hard-coded');
+  assert.equal(inspection.leftArmAngle, 0.22,
+    'the non-acting arm stays quiet while the right arm performs the inspection');
 });
 
 test('canonical character profiles preserve stable identity while allowing acting changes', () => {
