@@ -14,6 +14,18 @@ test('carry, hand-over and collaboration choreography is deterministic and chang
   assert.notEqual(evaluateCharacterChoreography('hand-over', 400).propX, evaluateCharacterChoreography('hand-over', 2200).propX);
 });
 
+test('inspect choreography gives the analyst a visible timed focal gesture', () => {
+  const approach = evaluateCharacterChoreography('inspect', 850);
+  const inspection = evaluateCharacterChoreography('inspect', 1650);
+  const recovery = evaluateCharacterChoreography('inspect', 2850);
+  assert.notDeepEqual(approach, inspection);
+  assert.notDeepEqual(inspection, recovery);
+  assert.ok(inspection.rightArmAngle < approach.rightArmAngle, 'the analyst reaches toward the work');
+  assert.ok(inspection.emphasis > 0.5, 'the inspection beat is visually emphasized');
+  assert.equal(evaluateCharacterChoreography('idle', 850).rightArmAngle < 0, true,
+    'supporting idle participants retain a relaxed arm pose');
+});
+
 test('canonical character profiles preserve stable identity while allowing acting changes', () => {
   assert.equal(MOTION_CHARACTER_PROFILES.length, 5);
   for (const profile of MOTION_CHARACTER_PROFILES) {
