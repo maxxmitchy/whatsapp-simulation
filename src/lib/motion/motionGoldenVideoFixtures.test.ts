@@ -3,9 +3,10 @@ import test from 'node:test';
 import { evaluatePairedCharacterChoreography } from './motionCharacterChoreography';
 import { createMotionGoldenVideoProject, MOTION_GOLDEN_VIDEO_FIXTURES, getGoldenVideoFrameTime } from './motionGoldenVideoFixtures';
 import { evaluateMotionProjectAtTime } from './motionTimeline';
+import { analyzeMotionProjectVisualQa } from './motionVisualQa';
 
 test('portrait and landscape golden fixtures contain two synchronized characters with deterministic ownership transfer', () => {
-  for (const fixture of MOTION_GOLDEN_VIDEO_FIXTURES) {
+  for (const fixture of MOTION_GOLDEN_VIDEO_FIXTURES.filter(item => item.action !== 'group-collaboration')) {
     assert.equal(fixture.width / fixture.height, fixture.aspectRatio === '16:9' ? 16 / 9 : 9 / 16);
     const project = createMotionGoldenVideoProject(fixture);
     const characterLayers = project.scenes[0].layers.filter(layer => layer.kind === 'character');
@@ -97,5 +98,42 @@ test('portrait and landscape golden fixtures cover identical CFR interaction bea
     assert.equal(samples[0].receiver.propVisible, false);
     assert.equal(samples[2].giver.propVisible, false);
     assert.equal(samples[2].receiver.propVisible, true);
+  }
+});
+
+
+test('three-person collaboration golden fixture preserves distinct staging, identities, actions and props', () => {
+  const fixture = MOTION_GOLDEN_VIDEO_FIXTURES.find(item => item.action === 'group-collaboration');
+  assert.ok(fixture, 'A three-person collaboration fixture must be registered for export parity');
+  const project = createMotionGoldenVideoProject(fixture);
+  const actors = project.scenes[0].layers.filter(layer => layer.kind === 'character');
+  assert.equal(actors.length, 3);
+  assert.deepEqual(actors.map(layer => layer.characterConfig?.characterId), ['golden-facilitator', 'golden-analyst', 'golden-contributor']);
+  assert.deepEqual(actors.map(layer => layer.characterConfig?.pose), ['present', 'inspect', 'point']);
+  assert.deepEqual(actors.map(layer => layer.characterConfig?.prop), ['clipboard', 'magnifier', 'phone']);
+  assert.equal(new Set(actors.map(layer => layer.x)).size, 3);
+  assert.equal(new Set(actors.map(layer => layer.characterConfig?.identitySeed)).size, 3);
+
+  for (const layer of actors) {
+    const left = layer.x - layer.width * layer.anchorX;
+    const right = layer.x + layer.width * (1 - layer.anchorX);
+    const top = layer.y - layer.height * layer.anchorY;
+    const bottom = layer.y + layer.height * (1 - layer.anchorY);
+    assert.ok(left >= 0 && right <= fixture.width, `${layer.name} must remain horizontally inside the frame`);
+    assert.ok(top >= 0 && bottom <= fixture.height, `${layer.name} must remain vertically inside the frame`);
+    assert.equal(layer.startMs, actors[0].startMs);
+    assert.equal(layer.endMs, actors[0].endMs);
+  }
+
+  const report = analyzeMotionProjectVisualQa(project);
+  assert.equal(report.issues.some(issue => issue.code === 'CHARACTER_GROUP_STAGING' || issue.code === 'FOCAL_COLLISION'), false,
+    'the three participants must have distinct, non-colliding group blocking');
+
+  for (const requestedTimeMs of fixture.sampleTimeMs) {
+    const frameTimeMs = getGoldenVideoFrameTime(fixture, requestedTimeMs);
+    const first = evaluateMotionProjectAtTime(project, frameTimeMs);
+    const second = evaluateMotionProjectAtTime(project, frameTimeMs);
+    assert.deepEqual(first, second, `group collaboration diverged at ${frameTimeMs}ms`);
+    assert.equal(first.activeScene.layers.filter(layer => layer.layer.kind === 'character').length, 3);
   }
 });
