@@ -2236,3 +2236,29 @@ The clean install is now confirmed on CI, but the audit gate correctly blocked t
 3. Add a product-asset golden fixture and compare preview, browser WebM and server MP4 before enabling AI selection.
 4. Continue the reusable studio presentation system and remaining Wave 1 product assets only after the first asset's rendering contract is stable.
 5. Resume Phase 4's latest three-person portrait/landscape export parity and inspect the actual evidence frames.
+
+
+### Latest export evidence and visual review — 16 December 2026
+
+**Verified on `56bac74321e6eaf6a53fc8f7119014255e2f307a` (CI run [49723438338](https://github.com/maxxmitchy/whatsapp-simulation/actions/runs/49723438338)):**
+
+- The blocking Motion preview/WebM/server-MP4 parity step passed after the test preview was changed to use the native Three.js renderer for 3D fixtures. The original 0.90 acceptance threshold was retained.
+- Headphones landscape (1280×720): WebM/MP4 overall SSIM 0.952212; fifth percentile 0.928924; worst frame 0.927499. Preview/WebM SSIM at sampled beats: 0.982980–0.984739; preview/MP4: 0.975862–0.976594.
+- Headphones portrait (720×1280): WebM/MP4 overall SSIM 0.960618; fifth percentile 0.932222; worst frame 0.930343. Preview/WebM: 0.983942–0.985578; preview/MP4: 0.978522–0.978840.
+- Both exports are 30 fps, 7.2 seconds, VP9 WebM and H.264 MP4 at the requested dimensions, with 108 frames compared at 15 fps and no frames below 0.90.
+- Three-person collaboration parity also passed: landscape overall SSIM 0.958738 and portrait 0.966718; all sampled preview-to-export comparisons exceeded 0.968.
+
+**Visual review found defects that SSIM does not measure:**
+
+- The headphone headband crown is clipped by the layer render viewport in several landscape and portrait MP4 sample frames. This is a composition/viewport defect, not an encoder mismatch.
+- The three-person portrait group is technically inside the frame and passes the automated non-collision layout report, but the visible arm gestures cross through the centre and the composition reads as static rather than a clearly staged collaboration sequence. It is not accepted as visually complete.
+
+**Corrective work started on `main`:**
+
+- Commit `0f7a123` expands the headphone layer's render viewport in both orientations (landscape 62% width / 94% height; portrait 82% width / 82% height) to provide additional crown clearance during rotation.
+- A fresh CI run for this framing correction is required. The actual rendered frames must be inspected again; this sizing change is not yet accepted as a verified visual fix.
+- The next group-staging pass must address gesture intersections and meaningful temporal beats, not merely keep each character's layer rectangle within the frame.
+
+The browser end-to-end job in run 49723438338 was still completing its diagnostics upload at review time; it remains non-blocking for Motion Studio progression under the owner's instruction. The blocking Motion export parity step itself passed.
+
+**Phase status: Phase 4 remains OPEN.** The product asset has passed its first technical preview/WebM/MP4 parity gate, but headphone framing and three-person visual choreography remain unresolved visual acceptance items. The reusable studio turntable rig and additional Wave 1 assets must follow only after the first product asset's framing and presentation are accepted.
