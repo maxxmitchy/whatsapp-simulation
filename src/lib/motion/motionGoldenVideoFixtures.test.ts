@@ -152,7 +152,20 @@ test('headphone product turntable fixtures configure the registered 3D asset in 
     assert.equal(layer.kind, 'object-3d');
     assert.equal(layer.threeConfig?.primitive, 'product-headphones-over-ear');
     assert.equal(layer.threeConfig?.lightingPreset, 'studio');
-    assert.equal(layer.threeConfig?.animationBehaviors?.length, 3);
+    assert.deepEqual(
+      layer.threeConfig?.animationBehaviors?.map(behavior => behavior.type),
+      ['entrance', 'float'],
+      'the entrance and float beats remain authored as generic behaviours; rotation is owned by the dedicated turntable contract',
+    );
+    assert.deepEqual(layer.threeConfig?.turntable, {
+      axis: 'y',
+      speed: 0.32,
+      easing: 'ease-in-out',
+      durationMs: fixture.durationMs,
+      holdAtEnd: true,
+    });
+    assert.equal(layer.threeConfig?.camera?.orbitEnabled, true);
+    assert.equal(layer.threeConfig?.camera?.framingPreset, fixture.aspectRatio === '9:16' ? 'portrait' : 'landscape');
     assert.equal(layer.startMs, 0);
     assert.equal(layer.endMs, fixture.durationMs);
     assert.equal(fixture.width / fixture.height, fixture.aspectRatio === '16:9' ? 16 / 9 : 9 / 16);
