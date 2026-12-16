@@ -64,6 +64,9 @@
   "overrides": {
     "express": {
       "qs": "6.17.1"
+    },
+    "node-abi": {
+      "semver": "7.8.6"
     }
   }
 }

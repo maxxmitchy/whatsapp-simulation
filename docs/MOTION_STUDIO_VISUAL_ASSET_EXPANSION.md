@@ -2199,3 +2199,8 @@ The preceding run [49694707699](https://github.com/maxxmitchy/whatsapp-simulatio
 ### Dependency-manifest reconciliation follow-up — 16 December 2026
 
 The CI install failure was traced to a concrete manifest mismatch: the latest package lock already no longer contains `@types/compression`, `compression`, or `mediabunny`, while `package.json` still declared all three. Repository code search found no direct source references to these packages. The manifest has now been aligned with the lockfile by removing those stale direct dependency declarations. This is a targeted reconciliation of the dependency-removal change, not a renderer change. The next CI run must confirm `npm ci` succeeds; only then can typecheck/build and the blocking Motion parity gate provide fresh evidence.
+
+
+### Security-gate remediation — semver transitive dependency — 16 December 2026
+
+The clean install is now confirmed on CI, but the audit gate correctly blocked the build on `node-abi/node_modules/semver@7.7.4` (moderate ReDoS advisory affecting semver through 7.8.5). The remediation pins the `node-abi` transitive semver dependency to the patched `7.8.6` through a scoped npm override and updates the corresponding lockfile package record/integrity. This avoids weakening the audit or applying a broad dependency refresh. The subsequent CI run must confirm the lockfile is accepted by `npm ci`, `npm audit` is clean, and the full pipeline reaches Motion parity.
