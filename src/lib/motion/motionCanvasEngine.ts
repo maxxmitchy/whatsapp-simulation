@@ -1136,9 +1136,11 @@ function drawLayerContent(
             layerId: layer.id,
             layerKind: layer.kind,
             outcome,
-            message: outcome === 'approximation'
+            message: layer.kind === 'map-3d'
               ? 'WebGL is unavailable; the 3D map is being shown as a labelled 2D approximation.'
-              : 'WebGL is unavailable; this 3D object cannot be rendered on this device.',
+              : isHeadphonesFallback
+                ? 'WebGL is unavailable; the headphones are being shown with a simplified 2D fallback.'
+                : 'WebGL is unavailable; this 3D object cannot be rendered on this device.',
           });
         }
         if (layer.kind === 'map-3d') {
