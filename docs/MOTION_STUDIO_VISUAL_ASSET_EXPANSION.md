@@ -2204,3 +2204,10 @@ The CI install failure was traced to a concrete manifest mismatch: the latest pa
 ### Security-gate remediation — semver transitive dependency — 16 December 2026
 
 The clean install is now confirmed on CI, but the audit gate correctly blocked the build on `node-abi/node_modules/semver@7.7.4` (moderate ReDoS advisory affecting semver through 7.8.5). The remediation pins the `node-abi` transitive semver dependency to the patched `7.8.6` through a scoped npm override and updates the corresponding lockfile package record/integrity. This avoids weakening the audit or applying a broad dependency refresh. The subsequent CI run must confirm the lockfile is accepted by `npm ci`, `npm audit` is clean, and the full pipeline reaches Motion parity.
+
+### CI dependency correction — 16 December 2026
+
+- The first dependency cleanup removed `compression`, `@types/compression`, and `mediabunny` even though production code still imports them (server compression middleware and the Motion/iMessage WebCodecs exporters). The next clean CI install correctly exposed the mistake at TypeScript.
+- Restored those three direct dependencies and their lockfile graph from the last known-good manifest/lockfile state. Retained the scoped `node-abi → semver 7.8.6` override and lock entry to keep the transitive ReDoS fix.
+- This is a dependency graph correction, not a source-code workaround. CI must now confirm clean install, audit, typecheck, build, and the blocking Motion preview/WebM/server-MP4 parity suite.
+- Phase 4 remains open until the three-person collaboration fixture has fresh parity evidence and the staging/identity gates pass.
