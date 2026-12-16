@@ -2133,3 +2133,64 @@ The portrait staging adjustment in commit `37741ac6cb50f2b02e657acce56bd68527eec
 - Landscape remains stable: overall WebM/MP4 SSIM 0.957832, fifth percentile 0.948291, worst frame 0.946383.
 
 This closes the specific portrait fixture scale/clipping concern for the current golden interaction scene. It does not establish that every portrait project composition is optimal; broader authoring/layout guidance remains a separate product-quality concern. Phase 4 remains open pending the remaining staging/continuity review and final acceptance.
+
+
+## Gemini visual-asset specification review and engineering checkpoint — 16 December 2026
+
+### Creative handoff received
+
+Gemini delivered the six-family visual asset specification as a read-only creative handoff. It proposes 54 concepts across product/consumer objects, everyday/home/kitchen/food, interior/exterior environments, science/medicine/engineering, wildlife/ecology, and fiction/mystery/fantasy. All proposal IDs remain **PROPOSED / UNREGISTERED**. No concept in the handoff is automatically accepted into the production registry.
+
+The proposed first wave focuses on a small product showcase rather than implementing all 54 concepts at once:
+- studio turntable rig;
+- over-ear headphones;
+- skincare dropper set;
+- packaged carton/pouch;
+- smartwatch wearable;
+- espresso machine;
+- medical autoinjector pack.
+
+The proposed showcase beats are a headphone product launch, a packaging/personal-care lineup, and a smartwatch-to-medical-instruction sequence. These are candidate acceptance scenes, not yet implemented assets.
+
+### Repository verification and corrections
+
+The first source audit on current `main` confirms the following:
+- The canonical registry already separates asset domain, render strategy, renderer capability, AI selectability, version and lifecycle status. Extend this registry; do not create a parallel asset catalogue.
+- The registry contains 52 procedural 2D entries and 14 3D entries. Only seven 3D primitives are exposed through the AI primitive enum.
+- The 14 3D entries have explicit browser-WebGL fallback metadata. The two map/globe entries declare approximation; the remaining 12 declare unavailable. This is a real production gap, not merely a documentation issue.
+- The Three.js renderer already contains reusable CanvasTexture generation for terrain, phone screens, solar panels, globes and wafer surfaces. Dynamic Canvas texture support therefore exists in limited asset-specific implementations; the next task is to extract/test a reusable deterministic texture/material contract, not to invent CanvasTexture support from scratch.
+- The renderer explicitly sets its export drawing-buffer pixel ratio to the project render ratio (1:1), with comments explaining that device DPR belongs to the editor presentation layer. Its render target is resized to project dimensions. This is a sound export invariant, but does not yet prove correct editor behavior at DPR 1, 1.5 and 2. Add browser tests that exercise those DPR values and verify stable logical dimensions, backing-buffer dimensions, no repeated resize loop, and preview/export output consistency.
+- The GLTF manifest already requires source and license metadata, units, pivot, memory budget and a fallback primitive, with optional immutable source revision, retrieval timestamp, author, expected bounds and animation names. A manifest fallback primitive is not by itself proof of a visually appropriate per-asset fallback; each accepted GLTF needs an explicit deterministic fallback review and visual fixture.
+- Existing animal illustrations are mapped to the broad `nature` category even though the taxonomy has an `animals` category. Do not rewrite historical category mappings in bulk. Prefer backward-compatible dual tags/aliases and resolver tests if taxonomy cleanup is accepted.
+
+### Creative specification issues to resolve before implementation
+
+1. Gemini's executive summary says five categories but enumerates six. The six detailed family briefs are the intended scope.
+2. The renderer-path allocation and hybrid counts need a per-concept reconciliation before estimating implementation totals. The total of 54 concepts is the stable planning count; renderer totals are not yet a reliable additive breakdown.
+3. The 54 proposals must not be dumped as a flat AI enum. AI exposure should be semantic, grouped and gated by tested capability.
+4. Native Three.js performance budgets (triangle and draw-call targets) are useful proposed constraints, but need representative profiling on the actual renderer and target devices before becoming hard acceptance thresholds.
+5. No third-party GLB is approved by the creative handoff alone. Source, exact binary revision, licence, attribution, trademark/IP review, bounds, memory and deterministic fallback must be checked per model.
+
+### Engineering execution order
+
+**Workstream A — close the existing Phase 4 group-staging evidence**
+- Verify the latest three-person collaboration fixture through the blocking preview/WebM/server-MP4 parity job.
+- Inspect the actual portrait and landscape golden frames for visibility, readable collaboration, distinct participants/props, identity continuity and overlap.
+- Record numerical parity and visual observations only from the latest successful artifact.
+- Keep Phase 4 open until paired/group staging, recurring identity continuity and final acceptance are evidenced.
+
+**Workstream B — prepare the first product-asset system**
+1. Audit the current Three.js renderer's primitive dispatch, materials, texture lifecycle, disposal/cache behavior, dimensions, camera framing and WebGL-unavailable path.
+2. Add actual DPR 1 / 1.5 / 2 browser coverage and check that DPR does not alter logical project dimensions or trigger repeated buffer resizing.
+3. Define a reusable product-asset descriptor and deterministic scene-builder contract that can express geometry, material, texture, animation beats, studio staging and fallback.
+4. Prove the contract with one representative procedural/native Three.js asset and one deterministic 2D/2.5D fallback before adding the full Wave 1 set.
+5. Integrate each accepted asset through registry, schema/director, validation, compiler, preview, WebM, server MP4, visual atlas and diagnostics. Expose AI-selectability only after all required paths pass.
+6. Use the three Gemini showcase scenes as candidate golden fixtures after the underlying reusable system is proven.
+
+### CI blocker observed on 16 December 2026
+
+The latest `main` head at this checkpoint is `b5571ee2734ec721fdb90ae0fa5b3baf4f5afe22` (`chore: remove unused dependencies`). Its CI run [49695978461](https://github.com/maxxmitchy/whatsapp-simulation/actions/runs/49695978461) failed immediately in `npm ci`, before typecheck, build, or Motion parity could run. npm reports that `package.json` requires `@types/compression@1.8.1`, `compression@1.8.2`, `mediabunny@1.66.7` and transitive packages that are missing from `package-lock.json`. This is a package-manifest/lockfile synchronization blocker, not a Motion renderer or three-person fixture failure. Do not mark the latest commit green until the dependency state is reconciled and the full workflow is rerun.
+
+The preceding run [49694707699](https://github.com/maxxmitchy/whatsapp-simulation/actions/runs/49694707699) was cancelled after being superseded; it is not a passing verification run.
+
+**Phase status: Phase 4 remains OPEN.** The next engineering gate is to restore a reproducible clean install, verify the three-person fixture on the resulting current-main CI run, and then continue the DPR/fallback/product-system audit. No new Gemini prompt is required until this audit identifies a specific creative decision or research question that Gemini can answer better than the engineering workstream.
