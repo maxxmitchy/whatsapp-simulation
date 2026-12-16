@@ -235,6 +235,28 @@ test('group staging QA flags distinct characters stacked in identical blocking b
     false,
     'separated characters may use different poses without producing a collision warning',
   );
+
+  project.scenes[0].layers = [
+    actor('actor-a', 'person-a', 180, 'idle'),
+    actor('actor-b', 'person-b', 400, 'point'),
+    actor('actor-c', 'person-c', 620, 'idle'),
+  ];
+  const threePersonConversation = analyzeMotionProjectVisualQa(project);
+  assert.equal(
+    threePersonConversation.issues.some(item => item.code === 'CHARACTER_GROUP_STAGING'),
+    false,
+    'three distinct conversation participants should not be flagged as identical stacked blocking',
+  );
+  assert.equal(
+    threePersonConversation.issues.some(item => item.code === 'FOCAL_COLLISION'),
+    false,
+    'three participants with clear spacing should not produce focal collisions',
+  );
+  assert.deepEqual(
+    project.scenes[0].layers.map(layer => layer.characterConfig?.characterId),
+    ['person-a', 'person-b', 'person-c'],
+    'the group fixture must preserve three distinct character identities',
+  );
 });
 
 test('paired character interaction QA requires one giver and receiver, shared timing, a shared prop, and inward staging', () => {
