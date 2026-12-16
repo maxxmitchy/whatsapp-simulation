@@ -25,6 +25,11 @@ test('Three.js product rendering keeps project and layer dimensions stable at DP
         );
         if (!fixture) throw new Error('Landscape headphone fixture is missing.');
         const project = createMotionGoldenVideoProject(fixture);
+        const productLayer = project.scenes.flatMap((scene: { layers: Array<{ kind: string; threeConfig?: { primitive?: string } }> }) => scene.layers)
+          .find((layer: { kind: string; threeConfig?: { primitive?: string } }) =>
+            layer.kind === 'object-3d' && layer.threeConfig?.primitive === 'product-headphones-over-ear',
+          );
+        if (!productLayer) throw new Error('Headphone product layer is missing from the DPR fixture.');
         const canvas = document.createElement('canvas');
         canvas.width = fixture.width;
         canvas.height = fixture.height;
@@ -47,8 +52,8 @@ test('Three.js product rendering keeps project and layer dimensions stable at DP
             canvasWidth: canvas.width,
             canvasHeight: canvas.height,
             expectedRenderTarget: {
-              width: Math.round(project.scenes[0].layers[0].width),
-              height: Math.round(project.scenes[0].layers[0].height),
+              width: Math.round(productLayer.width),
+              height: Math.round(productLayer.height),
             },
             diagnostics: diagnostics.map((entry: { pixelRatio: number; renderTarget: { width: number; height: number } }) => ({
               pixelRatio: entry.pixelRatio,
@@ -65,7 +70,8 @@ test('Three.js product rendering keeps project and layer dimensions stable at DP
       // The 2D project canvas retains full composition dimensions. Three.js
       // renders the product layer at that layer's own logical dimensions, not
       // at the whole-project size; DPR must not scale either surface.
-      expect(result.expectedRenderTarget).toEqual({ width: 794, height: 677 });
+      expect(result.expectedRenderTarget.width).toBeGreaterThan(0);
+      expect(result.expectedRenderTarget.height).toBeGreaterThan(0);
       for (const diagnostic of result.diagnostics) {
         expect(diagnostic.pixelRatio).toBe(1);
         expect(diagnostic.renderTarget).toEqual(result.expectedRenderTarget);

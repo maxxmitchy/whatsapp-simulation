@@ -428,18 +428,40 @@ export function drawParametricCharacter(
   if (choreography.propVisible !== false) drawCharacterProp(ctx, cfg.prop, 0, 0, propSize, accent);
   ctx.restore();
 
-  // The prop is rendered after the arm so its handle can meet the grip exactly.
-  // Repaint the hand on top of the handle to make the grasp read clearly rather
-  // than allowing the magnifier stroke to obscure the hand at the contact point.
+  // The prop is rendered after the arm so its handle meets the palm. Draw a
+  // deliberate grasp over the handle: a palm pad, curled finger creases and a
+  // crossing thumb. A generic circular hand made the tool look attached to the
+  // forearm even when the handle endpoint was mathematically correct.
   if (inspectHandAnchor) {
     ctx.save();
+    const gripAngle = choreography.propRotation + Math.atan2(0.30, 0.28);
+    ctx.translate(inspectHandAnchor.x, inspectHandAnchor.y);
+    ctx.rotate(gripAngle);
     ctx.fillStyle = skin;
     ctx.strokeStyle = outline;
-    ctx.lineWidth = strokeW;
+    ctx.lineWidth = Math.max(1.5, armW * 0.075);
     ctx.beginPath();
-    ctx.arc(inspectHandAnchor.x, inspectHandAnchor.y, armW * 0.52, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, armW * 0.58, armW * 0.48, 0, 0, Math.PI * 2);
     ctx.fill();
     if (!isSilhouette) ctx.stroke();
+
+    if (!isSilhouette) {
+      // Three short curved creases make the fingers visibly curl around the grip.
+      ctx.lineCap = 'round';
+      ctx.lineWidth = Math.max(1.35, armW * 0.065);
+      for (const offset of [-0.22, 0, 0.22]) {
+        ctx.beginPath();
+        ctx.moveTo(armW * 0.08, offset * armW);
+        ctx.quadraticCurveTo(armW * 0.34, offset * armW - armW * 0.035, armW * 0.42, offset * armW + armW * 0.015);
+        ctx.stroke();
+      }
+      // Thumb crosses the handle at the palm instead of leaving a bare endpoint.
+      ctx.lineWidth = Math.max(2, armW * 0.13);
+      ctx.beginPath();
+      ctx.moveTo(-armW * 0.3, -armW * 0.16);
+      ctx.quadraticCurveTo(-armW * 0.02, -armW * 0.42, armW * 0.22, -armW * 0.2);
+      ctx.stroke();
+    }
     ctx.restore();
   }
   ctx.restore();
