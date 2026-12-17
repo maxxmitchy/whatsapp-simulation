@@ -71,6 +71,16 @@ export function resolveCharacterArmAngles(
   return { leftArmAngle, rightArmAngle };
 }
 
+export function resolveInspectMagnifierRotation(
+  choreographyRotation: number,
+  facing: MotionCharacterConfig['facing'],
+): number {
+  // The magnifier lens must sit beyond the gripping hand, away from the torso.
+  // Character facing is mirrored by the outer canvas transform, so the local
+  // orientation is mirrored too.
+  return choreographyRotation + (facing === 'left' ? Math.PI / 2 : -Math.PI / 2);
+}
+
 export function resolveInspectMagnifierAnchor(input: {
   handX: number;
   handY: number;
@@ -406,7 +416,9 @@ export function drawParametricCharacter(
   let propAnchorX = cx + torsoW * choreography.propX;
   let propAnchorY = torsoTop + torsoH * choreography.propY;
   let inspectHandAnchor: { x: number; y: number } | null = null;
+  let propRotation = choreography.propRotation;
   if (cfg.pose === 'inspect' && cfg.prop === 'magnifier') {
+    propRotation = resolveInspectMagnifierRotation(choreography.propRotation, cfg.facing);
     // The magnifier's handle ends at (+0.5s, +0.42s). Place that grip point
     // directly under the analyst's animated right hand, not at a torso-relative
     // decorative offset. This keeps the prop attached through reach and recovery.
@@ -417,14 +429,14 @@ export function drawParametricCharacter(
       handX,
       handY,
       size: propSize,
-      rotation: choreography.propRotation,
+      rotation: propRotation,
     });
     propAnchorX = anchor.x;
     propAnchorY = anchor.y;
   }
   ctx.save();
   ctx.translate(propAnchorX, propAnchorY);
-  ctx.rotate(choreography.propRotation);
+  ctx.rotate(propRotation);
   if (choreography.propVisible !== false) drawCharacterProp(ctx, cfg.prop, 0, 0, propSize, accent);
   ctx.restore();
 
@@ -434,7 +446,7 @@ export function drawParametricCharacter(
   // forearm even when the handle endpoint was mathematically correct.
   if (inspectHandAnchor) {
     ctx.save();
-    const gripAngle = choreography.propRotation + Math.atan2(0.30, 0.28);
+    const gripAngle = propRotation + Math.atan2(0.30, 0.28);
     ctx.translate(inspectHandAnchor.x, inspectHandAnchor.y);
     ctx.rotate(gripAngle);
     ctx.fillStyle = skin;

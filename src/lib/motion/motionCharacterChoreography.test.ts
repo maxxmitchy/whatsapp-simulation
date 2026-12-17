@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { evaluateCharacterChoreography, evaluatePairedCharacterChoreography } from './motionCharacterChoreography';
 import { MOTION_CHARACTER_PROFILES, applyCharacterProfile, resolveMotionCharacterProfile } from './motionCharacterProfiles';
-import { resolveCharacterArmAngles, resolveInspectMagnifierAnchor } from './motionNativePrimitives';
+import { resolveCharacterArmAngles, resolveInspectMagnifierAnchor, resolveInspectMagnifierRotation } from './motionNativePrimitives';
 
 test('carry, hand-over and collaboration choreography is deterministic and changes through its timed beats', () => {
   for (const pose of ['carry', 'hand-over', 'collaborate'] as const) {
@@ -97,5 +97,21 @@ test('inspect magnifier grip point follows the animated hand, including prop rot
     const gripY = anchor.y + Math.sin(frame.propRotation) * size * 0.5 + Math.cos(frame.propRotation) * size * 0.42;
     assert.ok(Math.abs(gripX - hand.x) < 1e-9);
     assert.ok(Math.abs(gripY - hand.y) < 1e-9);
+  }
+});
+
+
+test('inspect magnifier lens is placed outside the gripping hand, away from the torso', () => {
+  for (const facing of ['left', 'right'] as const) {
+    const rotation = resolveInspectMagnifierRotation(0, facing);
+    // Lens centre relative to the handle endpoint in local prop coordinates.
+    const localLensX = Math.cos(rotation) * -0.5 - Math.sin(rotation) * -0.54;
+    const localLensY = Math.sin(rotation) * -0.5 + Math.cos(rotation) * -0.54;
+    // The character renderer mirrors the whole rig for left-facing characters.
+    const screenLensX = facing === 'left' ? -localLensX : localLensX;
+    assert.ok(facing === 'left' ? screenLensX < 0 : screenLensX > 0,
+      'the lens must extend away from the torso, not lie along the forearm');
+    assert.ok(Math.abs(screenLensX) > 0.5, 'the lens must be visibly separated from the palm');
+    assert.ok(Math.abs(localLensY) > 0.5, 'the handle must have a clear diagonal direction');
   }
 });
