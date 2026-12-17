@@ -78,7 +78,8 @@ export function resolveInspectMagnifierRotation(
   // The magnifier lens must sit beyond the gripping hand, away from the torso.
   // Character facing is mirrored by the outer canvas transform, so the local
   // orientation is mirrored too.
-  return choreographyRotation + (facing === 'left' ? Math.PI / 2 : -Math.PI / 2);
+  void facing;
+  return choreographyRotation + Math.PI / 2;
 }
 
 export function resolveInspectMagnifierAnchor(input: {
