@@ -18,15 +18,18 @@ export function evaluatePairedCharacterChoreography(
   localTimeMs: number,
   dimensions: { width: number; height: number } = { width: 384, height: 489 },
 ): CharacterChoreographyFrame {
-  const phase = (Math.max(0, localTimeMs) % 4000) / 4000;
+  const safeTimeMs = Number.isFinite(localTimeMs) ? Math.max(0, localTimeMs) : 0;
+  const safeWidth = Number.isFinite(dimensions.width) ? Math.min(8192, Math.max(1, dimensions.width)) : 384;
+  const safeHeight = Number.isFinite(dimensions.height) ? Math.min(8192, Math.max(1, dimensions.height)) : 489;
+  const phase = (safeTimeMs % 4000) / 4000;
   const reach = smooth(phase / 0.28);
   const transfer = smooth((phase - 0.43) / 0.16);
   const recover = smooth((phase - 0.68) / 0.24);
   // Match the hand endpoint to the parcel anchor in the character's local coordinate space.
   // Paired rigs shorten the forearm on tall portrait canvases so it still reaches inward,
   // rather than pointing down past the prop. The receiver is mirrored by the renderer.
-  const torsoW = dimensions.width * 0.36;
-  const torsoH = dimensions.height * 0.34;
+  const torsoW = safeWidth * 0.36;
+  const torsoH = safeHeight * 0.34;
   const armLength = Math.min(torsoH * 0.88, torsoW * 1.5);
   const propX = 1.48;
   const horizontalReach = torsoW * (propX - 0.46);
@@ -52,7 +55,8 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** Deterministic action beats sampled from the layer-local timeline. */
 export function evaluateCharacterChoreography(pose: MotionCharacterPose, localTimeMs: number): CharacterChoreographyFrame {
-  const t = Math.max(0, localTimeMs) / 1000;
+  const safeTimeMs = Number.isFinite(localTimeMs) ? Math.max(0, localTimeMs) : 0;
+  const t = safeTimeMs / 1000;
   const phase = (t % 3.6) / 3.6;
   const idle = 0.025 * Math.sin(t * 2.4);
   if (pose === 'carry') {

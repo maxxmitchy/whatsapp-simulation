@@ -206,3 +206,18 @@ test('paired handoff arm reach lands on the shared parcel anchor in both charact
   assert.equal(giverAtTransfer.propVisible, false);
   assert.equal(receiverAtTransfer.propVisible, true);
 });
+
+test('character choreography sanitizes invalid timeline times and dimensions', () => {
+  for (const time of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -1000]) {
+    assert.deepEqual(evaluateCharacterChoreography('inspect', time), evaluateCharacterChoreography('inspect', 0));
+    assert.deepEqual(evaluatePairedCharacterChoreography('giver', time), evaluatePairedCharacterChoreography('giver', 0));
+  }
+  const baseline = evaluatePairedCharacterChoreography('receiver', 1200);
+  const invalidDimensions = evaluatePairedCharacterChoreography('receiver', 1200, {
+    width: Number.NaN,
+    height: Number.POSITIVE_INFINITY,
+  });
+  assert.deepEqual(invalidDimensions, baseline);
+  const extremeDimensions = evaluatePairedCharacterChoreography('giver', 1200, { width: 1e12, height: 1e12 });
+  assert.ok(Object.values(extremeDimensions).filter(value => typeof value === 'number').every(Number.isFinite));
+});
