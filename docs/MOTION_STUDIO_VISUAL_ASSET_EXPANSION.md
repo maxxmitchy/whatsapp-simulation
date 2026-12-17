@@ -2322,3 +2322,12 @@ Start by reading this document, especially the latest dated continuation checkpo
 - The magnifier regression test threshold correction is included in the code history at `792fe34302c23a9eb48d71220d36dc0dcf896782`; its prior run was cancelled by a subsequent documentation commit before completing the workflow. The 428-test result in run 50040404647 confirms the suite, including the corrected assertion, passed.
 - **Next gate:** wait for CI on the Java 25 workflow change. Confirm emulator tests, blocking Motion export parity, browser DPR checks and E2E diagnostics. Then inspect fresh landscape/portrait frames for the magnifier and headphones. Do not treat the old run's cancelled/failed status as a passing full workflow.
 - Phase 4 remains **OPEN** pending fresh export inspection, staging/identity continuity review and the remaining acceptance gates.
+
+
+## Execution checkpoint — 17 December 2026 (magnifier readability follow-up)
+
+- **CI:** Workflow run [#50052790562](https://github.com/maxxmitchy/whatsapp-simulation/actions/runs/50052790562) completed successfully for commit `6097581f00dc14af1f37bb4a703c0f251f0bd89f`. All workflow stages passed, including dependency audit, typecheck/build, schema and server-render tests, container health, Firebase emulator tests, blocking preview/WebM/server-MP4 parity, and browser end-to-end tests.
+- **Code change:** `src/lib/motion/motionNativePrimitives.ts` increased magnifier lens/handle stroke weights and added an inner rim while retaining the existing grip-point transform.
+- **Fresh artifact review:** inspected landscape and portrait three-person MP4 frames at 900 ms and 2700 ms, plus the portrait headphone product frame at 900 ms. Headphone crown is intact in the sampled portrait frame. The magnifier lens is visibly separated from the palm and the hand remains attached to the animated arm, but the narrow handle still does not read clearly between lens and hand at export scale; this is a remaining visual defect, not an acceptance pass.
+- **Phase status:** Phase 4 remains OPEN. Do not begin/accept Phase 5 Native 3D on the strength of CI alone. Continue with a focused magnifier grip/handle composition correction and rerun the export evidence; then inspect the full landscape/portrait timestamp set, headphone rotation frames, DPR coverage, identity continuity, and export parity evidence.
+- **Latest known main code commit:** `6097581f00dc14af1f37bb4a703c0f251f0bd89f` (the roadmap update itself follows this code commit).
