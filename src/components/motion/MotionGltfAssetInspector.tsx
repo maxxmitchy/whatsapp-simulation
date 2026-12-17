@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { MotionLayer, MotionThreePrimitive } from '../../lib/motion/motionTypes';
 import {
+  getMotionGltfResourceFingerprint,
   resolveMotionGltfSourceUrl,
   validateMotionGltfManifestEntry,
   type MotionGltfManifestEntry,
@@ -111,12 +112,11 @@ export function MotionGltfAssetInspector({
         setValidationError(issues.join(' '));
         return;
       }
+      // Keep the cache key/version aligned with the exact immutable resource
+      // fingerprint. Provenance or reviewer changes must advance the version,
+      // while display-only attribution and fallback changes must not.
       const requiresReload = !existing ||
-        source.trim() !== existing.source ||
-        units !== existing.units ||
-        unitScale !== existing.unitScale ||
-        pivotX !== existing.pivot[0] || pivotY !== existing.pivot[1] || pivotZ !== existing.pivot[2] ||
-        Math.round(memoryBudgetMiB * 1024 * 1024) !== existing.memoryBudgetBytes;
+        getMotionGltfResourceFingerprint(manifest) !== getMotionGltfResourceFingerprint(existing);
       const nextManifest = {
         ...manifest,
         version: existing && requiresReload ? incrementPatchVersion(existing.version) : manifest.version,
