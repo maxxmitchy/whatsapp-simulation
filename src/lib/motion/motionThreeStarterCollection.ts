@@ -36,6 +36,11 @@ export function getAvailableMotionThreeStarterAssets(): Array<MotionThreeStarter
   });
 }
 
+/** AI intake may select only assets explicitly cleared by the canonical registry. */
+export function getAiSelectableMotionThreeStarterAssets(): Array<MotionThreeStarterAsset & { descriptor: MotionAssetDescriptor }> {
+  return getAvailableMotionThreeStarterAssets().filter(item => item.descriptor.aiSelectable);
+}
+
 export function getMotionThreeStarterAsset(id: string): MotionThreeStarterAsset | undefined {
   return MOTION_THREE_STARTER_COLLECTION.find(asset => asset.id === id);
 }
