@@ -420,3 +420,11 @@ test('GLTF manifest rejects non-string provenance fields without throwing', () =
   assert.ok(issues.some(issue => issue.includes('retrieval time')));
   assert.ok(issues.some(issue => issue.includes('Review timestamp')));
 });
+
+
+test('GLTF manifest rejects malformed attribution requirement flags', () => {
+  const malformed = validEntry() as unknown as Record<string, any>;
+  malformed.license.attributionRequired = 'yes';
+  const issues = validateMotionGltfManifestEntry(malformed as MotionGltfManifestEntry);
+  assert.ok(issues.some(issue => issue.includes('attribution requirement')));
+});

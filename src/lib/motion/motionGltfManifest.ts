@@ -126,6 +126,7 @@ export function validateMotionGltfManifestEntry(entry: MotionGltfManifestEntry):
   if (typeof entry.title === 'string' && (!entry.title.trim() || entry.title.length > 120)) issues.push('Asset title must contain 1–120 characters.');
   if (typeof entry.source === 'string' && (!entry.source.trim() || entry.source.length > 2048)) issues.push('Asset source URL must contain 1–2048 characters.');
   if (typeof entry.license.name !== 'string' || !entry.license.name.trim() || entry.license.name.length > 120) issues.push('License name must contain 1–120 characters.');
+  if (typeof entry.license.attributionRequired !== 'boolean') issues.push('License attribution requirement must be a boolean.');
   if (entry.license.attributionRequired && (typeof entry.license.attributionText !== 'string' || !entry.license.attributionText.trim())) {
     issues.push('Required license attribution text is missing.');
   }
