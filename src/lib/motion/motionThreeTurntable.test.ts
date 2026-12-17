@@ -33,3 +33,26 @@ test('camera framing presets produce deterministic distance and field-of-view ch
   assert.equal(portrait.position[2], 11.8);
   assert.equal(portrait.fov, 47);
 });
+
+test('turntable sanitizes malformed authored timing values without producing NaN', () => {
+  const config = {
+    axis: 'y' as const, speed: Number.NaN, easing: 'linear' as const,
+    startOffsetMs: Number.NaN, pauseAtMs: Number.NaN, pauseDurationMs: Number.NaN,
+    durationMs: Number.NaN,
+  };
+  const result = evaluateMotionThreeTurntable(config, 1500);
+  assert.ok(result.every(Number.isFinite));
+  assert.deepEqual(result, [0, 1.05, 0]);
+});
+
+test('camera pose sanitizes malformed base vectors and field of view', () => {
+  const pose = resolveMotionThreeCameraPose(
+    { orbitEnabled: true, orbitSpeed: 1, radius: 10 },
+    500, 1, [Number.NaN, 0, Number.POSITIVE_INFINITY],
+    [Number.NaN, 0, Number.NEGATIVE_INFINITY], Number.NaN,
+  );
+  assert.ok(pose.position.every(Number.isFinite));
+  assert.ok(pose.target.every(Number.isFinite));
+  assert.equal(pose.fov, 42);
+  assert.deepEqual(pose.target, [0, 0, 0]);
+});
