@@ -36,6 +36,9 @@ export function MotionGltfAssetInspector({
   const [sourceRevision, setSourceRevision] = useState(existing?.license.sourceRevision ?? '');
   const [retrievedAt, setRetrievedAt] = useState(existing?.license.retrievedAt ?? '');
   const [author, setAuthor] = useState(existing?.license.author ?? '');
+  const [reviewStatus, setReviewStatus] = useState<MotionGltfManifestEntry['reviewStatus']>(existing?.reviewStatus ?? 'pending');
+  const [reviewedBy, setReviewedBy] = useState(existing?.reviewedBy ?? '');
+  const [reviewedAt, setReviewedAt] = useState(existing?.reviewedAt ?? '');
   const [units, setUnits] = useState<MotionGltfManifestEntry['units']>(existing?.units ?? 'm');
   const [unitScale, setUnitScale] = useState(existing?.unitScale ?? 1);
   const [pivotX, setPivotX] = useState(existing?.pivot[0] ?? 0);
@@ -57,6 +60,9 @@ export function MotionGltfAssetInspector({
     setSourceRevision(existing?.license.sourceRevision ?? '');
     setRetrievedAt(existing?.license.retrievedAt ?? '');
     setAuthor(existing?.license.author ?? '');
+    setReviewStatus(existing?.reviewStatus ?? 'pending');
+    setReviewedBy(existing?.reviewedBy ?? '');
+    setReviewedAt(existing?.reviewedAt ?? '');
     setUnits(existing?.units ?? 'm');
     setUnitScale(existing?.unitScale ?? 1);
     setPivotX(existing?.pivot[0] ?? 0);
@@ -90,7 +96,10 @@ export function MotionGltfAssetInspector({
     memoryBudgetBytes: Math.round(memoryBudgetMiB * 1024 * 1024),
     fallbackPrimitive,
     ...(existing?.animationNames ? { animationNames: existing.animationNames } : {}),
-  }), [existing, layer.id, layer.name, source, licenseName, attributionRequired, attributionText, spdxId, sourceUrl, sourceRevision, retrievedAt, author, units, unitScale, memoryBudgetMiB, fallbackPrimitive, pivotX, pivotY, pivotZ]);
+    reviewStatus,
+    ...(reviewedBy.trim() ? { reviewedBy: reviewedBy.trim() } : {}),
+    ...(reviewedAt.trim() ? { reviewedAt: new Date(reviewedAt).toISOString() } : {}),
+  }), [existing, layer.id, layer.name, source, licenseName, attributionRequired, attributionText, spdxId, sourceUrl, sourceRevision, retrievedAt, author, units, unitScale, memoryBudgetMiB, fallbackPrimitive, pivotX, pivotY, pivotZ, reviewStatus, reviewedBy, reviewedAt]);
 
   const issues = useMemo(() => validateMotionGltfManifestEntry(manifest), [manifest]);
   const canApply = issues.length === 0 && Boolean(source.trim());
@@ -185,7 +194,25 @@ export function MotionGltfAssetInspector({
           />
         </div>
       )}
+      <div className="motion-field">
+        <label htmlFor={`gltf-review-status-${layer.id}`}>Asset Review Status</label>
+        <select id={`gltf-review-status-${layer.id}`} value={reviewStatus} onChange={event => setReviewStatus(event.target.value as MotionGltfManifestEntry['reviewStatus'])}>
+          <option value="pending">Pending review</option>
+          <option value="approved">Approved</option>
+          <option value="rejected">Rejected</option>
+        </select>
+      </div>
       {reviewStatus === 'approved' && <>
+        <div className="motion-field-grid">
+          <div className="motion-field">
+            <label htmlFor={`gltf-reviewed-by-${layer.id}`}>Reviewed By</label>
+            <input id={`gltf-reviewed-by-${layer.id}`} value={reviewedBy} onChange={event => setReviewedBy(event.target.value)} placeholder="Reviewer identity" />
+          </div>
+          <div className="motion-field">
+            <label htmlFor={`gltf-reviewed-at-${layer.id}`}>Reviewed At (UTC)</label>
+            <input id={`gltf-reviewed-at-${layer.id}`} type="datetime-local" value={reviewedAt ? reviewedAt.slice(0,16) : ''} onChange={event => setReviewedAt(event.target.value ? new Date(event.target.value).toISOString() : '')} />
+          </div>
+        </div>
         <div className="motion-field-grid">
           <div className="motion-field">
             <label htmlFor={`gltf-spdx-${layer.id}`}>SPDX Identifier</label>
