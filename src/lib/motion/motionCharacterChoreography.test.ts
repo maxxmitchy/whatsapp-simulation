@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { evaluateCharacterChoreography, evaluatePairedCharacterChoreography } from './motionCharacterChoreography';
 import { MOTION_CHARACTER_PROFILES, applyCharacterProfile, resolveMotionCharacterProfile } from './motionCharacterProfiles';
-import { resolveCharacterArmAngles, resolveHeldPropAnchor, resolveInspectMagnifierAnchor, resolveInspectMagnifierRotation } from './motionNativePrimitives';
+import { drawPairedPropWithGrip, resolveCharacterArmAngles, resolveHeldPropAnchor, resolveInspectMagnifierAnchor, resolveInspectMagnifierRotation } from './motionNativePrimitives';
 
 test('carry, hand-over and collaboration choreography is deterministic and changes through its timed beats', () => {
   for (const pose of ['carry', 'hand-over', 'collaborate'] as const) {
@@ -140,3 +140,41 @@ test('clipboard and phone grip anchors stay attached to the animated hand throug
     }
   }
 });
+
+test('paired prop renderer draws the prop before the foreground ownership grip', () => {
+  const calls: string[] = [];
+  const ctx = new Proxy({}, {
+    get(_target, property) {
+      if (property === 'save' || property === 'restore' || property === 'translate' || property === 'rotate'
+        || property === 'beginPath' || property === 'ellipse' || property === 'fill' || property === 'stroke'
+        || property === 'moveTo' || property === 'quadraticCurveTo') {
+        return (..._args: unknown[]) => { calls.push(String(property)); };
+      }
+      return undefined;
+    },
+    set(_target, property) {
+      calls.push(`set:${String(property)}`);
+      return true;
+    },
+  }) as unknown as CanvasRenderingContext2D;
+
+  drawPairedPropWithGrip(ctx, () => calls.push('prop'), {
+    propSize: 96,
+    armWidth: 18,
+    skin: '#f4c7a1',
+    outline: '#1e293b',
+    isSilhouette: false,
+    anchorX: 240,
+    anchorY: 180,
+    rotation: 0.12,
+  });
+
+  const propIndex = calls.indexOf('prop');
+  const palmIndex = calls.indexOf('ellipse');
+  const thumbIndex = calls.lastIndexOf('quadraticCurveTo');
+  assert.ok(propIndex >= 0, 'the parcel must be drawn');
+  assert.ok(palmIndex > propIndex, 'the palm must be drawn over the parcel');
+  assert.ok(thumbIndex > palmIndex, 'the thumb must finish the foreground grip');
+  assert.equal(calls.at(-1), 'restore', 'the grip transform must be restored');
+});
+
