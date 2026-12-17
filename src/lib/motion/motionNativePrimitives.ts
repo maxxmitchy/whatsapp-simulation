@@ -588,11 +588,27 @@ function drawCharacterProp(
     ctx.fillStyle = accent;
     ctx.fillRect(size * 0.3, -size * 0.2, size * 0.18, size * 0.4);
   } else if (prop === 'magnifier') {
+    // Keep the lens and handle visually legible at character-scale exports.
+    // The handle terminates at (+0.5s, +0.42s), the exact point aligned to
+    // the analyst's palm by resolveInspectMagnifierAnchor.
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     ctx.strokeStyle = accent;
-    ctx.lineWidth = 3;
+    ctx.lineWidth = Math.max(4, size * 0.085);
     ctx.beginPath();
-    ctx.arc(0, -size * 0.12, size * 0.32, 0, Math.PI * 2);
+    ctx.arc(0, -size * 0.12, size * 0.34, 0, Math.PI * 2);
     ctx.stroke();
+
+    // A subtle inner rim gives the lens a glass-like read without introducing
+    // a fill that could obscure the character or the inspection subject.
+    ctx.lineWidth = Math.max(1.5, size * 0.025);
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.5)';
+    ctx.beginPath();
+    ctx.arc(0, -size * 0.12, size * 0.285, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = Math.max(4, size * 0.09);
     ctx.beginPath();
     ctx.moveTo(size * 0.22, size * 0.12);
     ctx.lineTo(size * 0.5, size * 0.42);
