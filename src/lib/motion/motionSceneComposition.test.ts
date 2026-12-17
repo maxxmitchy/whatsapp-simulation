@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createBlankMotionProject } from './motionTemplates';
+import {
+  applyMotionSceneComposition,
+  listMotionSceneCompositions,
+  MOTION_SCENE_COMPOSITIONS,
+} from './motionSceneComposition';
+import {
+  getAvailableMotionThreeStarterAssets,
+  getMotionThreeStarterAsset,
+  MOTION_THREE_STARTER_COLLECTION,
+} from './motionThreeStarterCollection';
+
+test('scene composition registry exposes all documented composition families', () => {
+  assert.deepEqual(Object.keys(MOTION_SCENE_COMPOSITIONS).sort(), [
+    'cinematic-night',
+    'documentary-archive',
+    'scientific-clinical',
+    'studio-product',
+  ]);
+  assert.equal(listMotionSceneCompositions().length, 4);
+});
+
+test('applying a composition is immutable and preserves unrelated scene state', () => {
+  const scene = createBlankMotionProject('composition-test').scenes[0];
+  scene.camera.zoom = 1.23;
+  scene.camera.tracks = [{ id: 'camera-track', property: 'camZoom', keyframes: [] }];
+  scene.notes = 'Keep this scene note.';
+  const originalBackground = { ...scene.background };
+  const composed = applyMotionSceneComposition(scene, 'studio-product');
+
+  assert.notEqual(composed, scene);
+  assert.deepEqual(scene.background, originalBackground);
+  assert.equal(composed.background.kind, 'studio-backdrop');
+  assert.equal(composed.camera.zoom, 1.04, 'preset camera values should override the scene values they define');
+  assert.deepEqual(composed.camera.tracks, scene.camera.tracks);
+  assert.equal(composed.notes, scene.notes);
+  assert.equal(composed.id, scene.id);
+});
+
+test('composition presets retain scene camera properties they do not explicitly define', () => {
+  const scene = createBlankMotionProject('composition-camera-merge').scenes[0];
+  scene.camera.targetX = 3.5;
+  scene.camera.targetY = 1.25;
+  const composed = applyMotionSceneComposition(scene, 'documentary-archive');
+  assert.equal(composed.camera.targetX, 3.5);
+  assert.equal(composed.camera.targetY, 1.25);
+  assert.equal(composed.camera.posZ, 8.2);
+});
+
+test('starter collection references only registered production-available 3D assets', () => {
+  const available = getAvailableMotionThreeStarterAssets();
+  assert.ok(available.length > 0);
+  for (const item of available) {
+    assert.equal(item.descriptor.domain, '3d');
+    assert.equal(item.descriptor.status, 'available');
+  }
+  assert.equal(getMotionThreeStarterAsset('product-headphones-over-ear')?.recommendedLighting, 'soft-product');
+  assert.equal(getMotionThreeStarterAsset('not-a-registered-asset'), undefined);
+  assert.equal(MOTION_THREE_STARTER_COLLECTION.length, 12);
+});
