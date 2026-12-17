@@ -17,6 +17,7 @@ import { sanitizeSvgMarkup } from '../src/lib/motion/motionNativePrimitives';
 import { compileStoryboardToMotionProject, validateAndNormalizeMotionProject } from '../src/lib/motion/motionProductionCompiler';
 import { MOTION_STYLE_LIBRARY, resolveMotionStyleSpec } from '../src/lib/motion/motionStyles';
 import { MotionThreeAnimationBehaviorSchema, type MotionProject, type MotionScene } from '../src/lib/motion/motionTypes';
+import { MOTION_2D_ASSET_REGISTRY, MOTION_3D_ASSET_REGISTRY } from '../src/lib/motion/assetRegistry';
 
 /**
  * Configurable server-side Gemini reasoning model for Motion Studio creative direction.
@@ -91,7 +92,7 @@ function buildStoryboardSystemInstruction(): string {
     '1. Reject presentation decks: NEVER generate a sequence of static centered text cards or bullet-point slides.',
     '2. Beat-Driven Visual Progression: Every scene MUST be choreographed into 3 to 5 timed visual `beats` (each ~1.8s–4.0s). Something visually meaningful MUST change on every beat — camera push-in/reframe, new subject/prop entering, diagram advancing, character changing pose/expression, map route tracing, evidence pinning, or close-up detail reveal. Never leave a frame visually stagnant for >4.5 seconds unless you include an explicit `holdJustification` for dramatic weight.',
     '3. Three-Level Pacing & Retention Arc: Design an unforgettable Opening Hook (first 3 seconds), escalating curiosity/conflict through the middle scenes, a clear visual payoff, and a memorable closing takeaway. The final scene MUST resolve the central question with a visible completed state, a final metric/value that reaches its true target, and a concise takeaway; never end on an unfinished dashboard, zeroed counter, or another setup shot. Match cadence to `pacingProfile` (fast-explainer = snappy 1.5–2.5s visual shifts; cinematic-documentary / historical-reconstruction = deliberate camera drifts with layered reveals every 2.5–4.0s; investigative = dossier/evidence/map escalations).',
-    '4. Authentic Geography & Domain Visuals: Whenever a story involves a real region, country, trade route, migration, or event, specify `mapRegion` (africa, west-africa, europe, americas, middle-east, south-asia, pacific-corridor, north-america-pnw, world) with accurate `mapHighlights`, `mapPins`, and `mapRoutes` (real lon/lat). Use `use3DVisual` (globe-3d, medical-molecule, orbital-satellite, architectural-monument, industrial-turbine, silicon-wafer, data-towers, product-phone) when 3D structure clarifies the story.',
+    `4. Authentic Geography & Domain Visuals: Whenever a story involves a real region, country, trade route, migration, or event, specify \`mapRegion\` (africa, west-africa, europe, americas, middle-east, south-asia, pacific-corridor, north-america-pnw, world) with accurate \`mapHighlights\`, \`mapPins\`, and \`mapRoutes\` (real lon/lat). Use \`use3DVisual\` (${[...VALID_3D_VISUALS].filter(id => id !== 'none' && id !== 'globe-3d').join(', ')}) when 3D structure clarifies the story.`
     '5. Compositional Variety, Visual Depth & Restrained Text: Never repeat the same archetype or `titlePlacement` on consecutive scenes. Deliberately rotate the supported `shotType` values (wide, medium, close-up, insert, overhead, split) across adjacent beats; do not use a camera move as a substitute for a new composition. Use establishing wides for geography/context, medium shots for interactions, close-ups for emotion/decisive details, inserts for evidence/objects, overheads for maps/documents, and split frames only for meaningful comparisons. Vary subject scale, screen position, negative space, foreground/midground/background and camera action. Prioritize layered visuals (3D objects, cutaways, maps, gauges, evidence boards, illustrations, timeline ribbons) over text walls. Keep `title` punchy (2–5 words), `onScreenText` ultra-short (2–4 words or omitted on secondary beats), and `captionText` concise (10–18 words), letting imagery carry the story while `narration` delivers the spoken script.',
     '6. REAL STORY SCENES & ZERO REPEATED SUBTITLES (NON-NEGOTIABLE): A scene is a new narrative beat, not another subtitle, shot, camera angle, or visual beat from the previous scene. Every scene must advance the story with new information, a new event, a new location/time, a new causal step, a new character decision, or a meaningful consequence. Do not split one sentence into multiple scenes. Do not restate the hook, repeat the same fact, or paraphrase an earlier scene. Inside every scene, each beat `captionChunk` MUST be the next distinct sequential clause of `narration` — NEVER repeat, loop, or duplicate phrases across beats!',
     '7. Scene-count compliance: Return EXACTLY the requested number of scenes stated in TARGET PRODUCTION PARAMETERS. Do not return fewer scenes and do not merge several requested scenes into one. Each scene is a separate editable Motion Studio scene; beats are only internal shot changes inside that scene.',
@@ -125,19 +126,22 @@ const VALID_ENVIRONMENTS = new Set([
   'industrial-grid', 'mountain-valley', 'night-storm', 'studio-cyclorama',
   'historical-town', 'microscopic-field', 'orbital-space',
 ]);
-const VALID_ILLUSTRATIONS = new Set([
-  'jet-727', 'control-tower', 'briefcase', 'cash-stack', 'parachute', 'storm-cloud',
-  'wafer-chip', 'cargo-ship', 'radar-beacon', 'pushpin', 'masking-tape', 'newspaper-clip',
-  'document-dossier', 'medical-capsule', 'microscope', 'parliament-dome', 'radio-tower',
-  'archive-photo', 'vessel-silhouette', 'satellite-orbit', 'gavel-scales', 'neural-network',
-]);
+export const VALID_ILLUSTRATIONS = new Set(
+  MOTION_2D_ASSET_REGISTRY
+    .filter(asset => asset.aiSelectable && asset.status === 'available')
+    .map(asset => asset.id),
+);
 const VALID_MAP_REGIONS = new Set([
   'pacific-corridor', 'north-america-pnw', 'world', 'africa', 'west-africa',
   'europe', 'americas', 'middle-east', 'south-asia',
 ]);
-const VALID_3D_VISUALS = new Set([
-  'silicon-wafer', 'data-towers', 'product-phone', 'medical-molecule',
-  'orbital-satellite', 'architectural-monument', 'industrial-turbine', 'globe-3d', 'none',
+export const VALID_3D_VISUALS = new Set([
+  ...MOTION_3D_ASSET_REGISTRY
+    .filter(asset => asset.aiSelectable && asset.status === 'available')
+    .map(asset => asset.id),
+  // Preserve the legacy schema alias for existing generated/cached storyboards.
+  'globe-3d',
+  'none',
 ]);
 const VALID_BEAT_PURPOSES = new Set(['establish', 'escalate', 'reveal', 'action', 'detail', 'contrast', 'payoff', 'transition']);
 const VALID_SHOT_TYPES = new Set(['wide', 'medium', 'close-up', 'insert', 'overhead', 'split']);
@@ -945,7 +949,7 @@ export async function generateMotionStoryboardWithGemini(
     `- scenes[] where EACH scene has:`,
     `  - id, title (2-6 punchy words), kicker, durationMs, archetype (EXACTLY ONE OF: hero-hook | character-explainer | cutaway-cross-section | comparison-split | process-flow | data-telemetry | map-corridor | cinematic-finale), narration, captionText (10-18 words), visualDirection, animationDirection`,
     `  - cameraMove (camera-push-in|camera-pan|camera-pull-out|camera-orbit), transition (none|fade|wipe-left|slide-up|zoom-cut|page-turn|flash-flare|iris-wipe|whip-pan|grid-zoom|match-dissolve)`,
-    `  - environmentPreset? (archival-desk|city-skyline|coastal-horizon|clinical-lab|chamber-hall|industrial-grid|mountain-valley|night-storm|studio-cyclorama|historical-town|microscopic-field|orbital-space), timeOfDay? (day|dusk|night|archival|clinical), illustrationPreset? (jet-727|control-tower|briefcase|cash-stack|parachute|storm-cloud|wafer-chip|cargo-ship|radar-beacon|pushpin|masking-tape|newspaper-clip|document-dossier|medical-capsule|microscope|parliament-dome|radio-tower|archive-photo|vessel-silhouette|satellite-orbit|gavel-scales|neural-network), use3DVisual? (globe-3d|medical-molecule|orbital-satellite|architectural-monument|industrial-turbine|silicon-wafer|data-towers|product-phone|none)`,
+    `  - environmentPreset? (archival-desk|city-skyline|coastal-horizon|clinical-lab|chamber-hall|industrial-grid|mountain-valley|night-storm|studio-cyclorama|historical-town|microscopic-field|orbital-space), timeOfDay? (day|dusk|night|archival|clinical), illustrationPreset? (${[...VALID_ILLUSTRATIONS].join('|')}), use3DVisual? (${[...VALID_3D_VISUALS].join('|')})`,
     `  - mapRegion? (world|africa|west-africa|europe|americas|middle-east|south-asia|pacific-corridor|north-america-pnw), mapHighlights?: [{ code: "US", label: "United States", fill?: "#..." }], mapPins?: [{ lon, lat, label, sublabel? }], mapRoutes?: [{ fromLon, fromLat, toLon, toLat, label?, color? }]`,
     `  - cutawayStrata?: [{ label, sublabel?, color: "#...", ratio: 0.25, pattern?: "solid"|"rock"|"water"|"circuit"|"grid"|"organic" }], fluidLevel? (0.0 to 1.0), caliperMeasurement?, caliperLabel?`,
     `  - evidenceCards?: [{ title, subtitle, illustrationPreset? }], comparisonCards?: [{ title, detail, badge?, color? }], chartData?: [{ label, value: number, color? }], checklistItems?: [{ text, status: "done"|"fail"|"pending" }], timelineEvents?: [{ date, label, highlight? }], metricLabel?, metricFrom?, metricTo?, metricUnit?, stampText?, useLightCone? (none|flashlight|vertical-shaft|radial-glow), titlePlacement? (editorial-top|lower-third-accent|integrated-left|kinetic-center|minimal-whisper)`,

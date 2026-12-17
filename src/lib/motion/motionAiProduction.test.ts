@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createDefaultShadow, MotionProjectSchema, type MotionProject } from './motionTypes';
 import { MOTION_STYLE_LIBRARY, resolveMotionStyleSpec } from './motionStyles';
 import { sanitizeSvgMarkup } from './motionNativePrimitives';
+import { MOTION_2D_ASSET_REGISTRY, MOTION_3D_ASSET_REGISTRY } from './assetRegistry';
 import {
   applyEasing,
   computeAudioTrackGainWithDucking,
@@ -39,9 +40,35 @@ import {
   generateMotionStoryboardWithGemini,
   normalizeStoryboardPayload,
   reviseMotionProjectWithGemini,
+  VALID_ILLUSTRATIONS,
+  VALID_3D_VISUALS,
 } from '../../../server/motionAiDirector';
 import { buildMotionFfmpegAudioArgs } from '../../../server/motionAudioGraph';
 import { resolveChromiumExecutablePath } from '../../../server/motionChromiumRenderer';
+
+
+test('AI director asset allowlists stay synchronized with the canonical registry', () => {
+  const expectedIllustrations = MOTION_2D_ASSET_REGISTRY
+    .filter(asset => asset.aiSelectable && asset.status === 'available')
+    .map(asset => asset.id)
+    .sort();
+  const actualIllustrations = [...VALID_ILLUSTRATIONS].sort();
+
+  assert.deepEqual(actualIllustrations, expectedIllustrations);
+  assert.equal(actualIllustrations.length, 52);
+
+  const expectedThreeDimensional = MOTION_3D_ASSET_REGISTRY
+    .filter(asset => asset.aiSelectable && asset.status === 'available')
+    .map(asset => asset.id)
+    .sort();
+  const actualThreeDimensional = [...VALID_3D_VISUALS]
+    .filter(id => id !== 'none' && id !== 'globe-3d')
+    .sort();
+
+  assert.deepEqual(actualThreeDimensional, expectedThreeDimensional);
+  assert.equal(VALID_3D_VISUALS.has('globe-3d'), true, 'legacy globe alias remains accepted');
+  assert.equal(VALID_3D_VISUALS.has('none'), true, 'explicit no-3D sentinel remains accepted');
+});
 
 test('AI visual beats accept bounded, timeline-offset 3D animation behaviors', () => {
   const beat = MotionAiVisualBeatSchema.parse({
