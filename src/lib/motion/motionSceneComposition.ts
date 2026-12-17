@@ -1,4 +1,4 @@
-import type { MotionCameraState, MotionScene, MotionSceneEffects } from './motionTypes';
+import type { MotionCameraState, MotionScene, MotionSceneEffects, MotionThreeLightingPreset } from './motionTypes';
 
 export type MotionSceneCompositionId =
   | 'studio-product'
@@ -13,6 +13,7 @@ export interface MotionSceneCompositionPreset {
   background: MotionScene['background'];
   effects: MotionSceneEffects;
   camera: Partial<MotionCameraState>;
+  lightingPreset: MotionThreeLightingPreset;
 }
 
 const CAMERA_DEFAULTS = {
@@ -29,6 +30,7 @@ export const MOTION_SCENE_COMPOSITIONS: Readonly<Record<MotionSceneCompositionId
     background: { kind: 'studio-backdrop', color: '#e8edf2', secondaryColor: '#b8c5d2', grain: 0.04 },
     effects: { colorGrade: 'editorial', vignette: 0.12, textureOverlay: 'none' },
     camera: { zoom: 1.04, posX: 0, posY: 3.4, posZ: 6.8, fov: 38 },
+    lightingPreset: 'soft-product',
   },
   'documentary-archive': {
     id: 'documentary-archive',
@@ -37,6 +39,7 @@ export const MOTION_SCENE_COMPOSITIONS: Readonly<Record<MotionSceneCompositionId
     background: { kind: 'paper', color: '#e9e1d2', secondaryColor: '#cfc2ad', grain: 0.34 },
     effects: { colorGrade: 'archival', vignette: 0.22, textureOverlay: 'film-dust' },
     camera: { zoom: 1, posX: 0, posY: 4.2, posZ: 8.2, fov: 42 },
+    lightingPreset: 'editorial-warm',
   },
   'scientific-clinical': {
     id: 'scientific-clinical',
@@ -45,6 +48,7 @@ export const MOTION_SCENE_COMPOSITIONS: Readonly<Record<MotionSceneCompositionId
     background: { kind: 'clean-white', color: '#f7fafc', secondaryColor: '#dbeafe', grain: 0 },
     effects: { colorGrade: 'none', vignette: 0.04, textureOverlay: 'none' },
     camera: { zoom: 1.02, posX: 0, posY: 3.8, posZ: 7.2, fov: 40 },
+    lightingPreset: 'scientific-clinical',
   },
   'cinematic-night': {
     id: 'cinematic-night',
@@ -53,6 +57,7 @@ export const MOTION_SCENE_COMPOSITIONS: Readonly<Record<MotionSceneCompositionId
     background: { kind: 'noir-stage', color: '#080f1d', secondaryColor: '#172b45', grain: 0.08 },
     effects: { colorGrade: 'cinematic', vignette: 0.48, letterbox: true, textureOverlay: 'none' },
     camera: { zoom: 1.06, posX: 0, posY: 4.8, posZ: 9.4, fov: 36 },
+    lightingPreset: 'dramatic-noir',
   },
 };
 
@@ -66,6 +71,9 @@ export function applyMotionSceneComposition(
     background: { ...preset.background },
     effects: { ...preset.effects },
     camera: { ...CAMERA_DEFAULTS, ...scene.camera, ...preset.camera, tracks: [...scene.camera.tracks] },
+    layers: scene.layers.map(layer => layer.threeConfig
+      ? { ...layer, threeConfig: { ...layer.threeConfig, lightingPreset: preset.lightingPreset } }
+      : layer),
   };
 }
 
