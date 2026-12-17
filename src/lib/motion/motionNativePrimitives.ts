@@ -171,7 +171,7 @@ export function drawPairedPropWithGrip(
   ctx.restore();
 }
 
-function drawParametricCharacter(
+export function drawParametricCharacter(
   ctx: CanvasRenderingContext2D,
   cfg: MotionCharacterConfig,
   width: number,
