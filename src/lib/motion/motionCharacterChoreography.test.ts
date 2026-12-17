@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { evaluateCharacterChoreography, evaluatePairedCharacterChoreography } from './motionCharacterChoreography';
 import { MOTION_CHARACTER_PROFILES, applyCharacterProfile, resolveMotionCharacterProfile } from './motionCharacterProfiles';
-import { resolveCharacterArmAngles, resolveInspectMagnifierAnchor, resolveInspectMagnifierRotation } from './motionNativePrimitives';
+import { resolveCharacterArmAngles, resolveHeldPropAnchor, resolveInspectMagnifierAnchor, resolveInspectMagnifierRotation } from './motionNativePrimitives';
 
 test('carry, hand-over and collaboration choreography is deterministic and changes through its timed beats', () => {
   for (const pose of ['carry', 'hand-over', 'collaborate'] as const) {
@@ -113,5 +113,30 @@ test('inspect magnifier lens is placed outside the gripping hand, away from the 
       'the lens must extend away from the torso, not lie along the forearm');
     assert.ok(Math.abs(screenLensX) > 0.5, 'the lens must be visibly separated from the palm');
     assert.ok(Math.abs(localLensY) >= 0.45, 'the handle must have a clear diagonal direction');
+  }
+});
+
+
+test('clipboard and phone grip anchors stay attached to the animated hand through prop rotation', () => {
+  for (const prop of ['clipboard', 'phone'] as const) {
+    for (const rotation of [-0.24, 0, 0.31]) {
+      const hand = { x: 238, y: 412 };
+      const size = 68;
+      const resolved = resolveHeldPropAnchor({
+        prop,
+        handX: hand.x,
+        handY: hand.y,
+        size,
+        rotation,
+      });
+      const screenGripX = resolved.anchor.x
+        + Math.cos(rotation) * resolved.gripOffset.x
+        - Math.sin(rotation) * resolved.gripOffset.y;
+      const screenGripY = resolved.anchor.y
+        + Math.sin(rotation) * resolved.gripOffset.x
+        + Math.cos(rotation) * resolved.gripOffset.y;
+      assert.ok(Math.abs(screenGripX - hand.x) < 1e-9, `${prop} grip must meet the hand horizontally`);
+      assert.ok(Math.abs(screenGripY - hand.y) < 1e-9, `${prop} grip must meet the hand vertically`);
+    }
   }
 });
