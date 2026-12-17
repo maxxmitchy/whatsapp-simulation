@@ -115,7 +115,63 @@ export function resolveInspectMagnifierAnchor(input: {
  * Reusable parametric 2D Character Rig renderer supporting 4 distinct visual styles,
  * 6 poses, 5 expressions, props, and deterministic breathing/blinking cycles.
  */
-export function drawParametricCharacter(
+export export interface PairedPropGripOptions {
+  propSize: number;
+  armWidth: number;
+  skin: string;
+  outline: string;
+  isSilhouette: boolean;
+  anchorX: number;
+  anchorY: number;
+  rotation: number;
+}
+
+/**
+ * Draws a paired-interaction prop and its ownership hand as one ordered
+ * operation. Keeping the grip in this function makes the foreground layering
+ * contract directly testable instead of relying only on choreography metadata.
+ */
+export function drawPairedPropWithGrip(
+  ctx: CanvasRenderingContext2D,
+  drawProp: () => void,
+  options: PairedPropGripOptions,
+): void {
+  const { propSize, armWidth, skin, outline, isSilhouette, anchorX, anchorY, rotation } = options;
+  ctx.save();
+  ctx.translate(anchorX, anchorY);
+  ctx.rotate(rotation);
+  drawProp();
+
+  // The local negative edge maps to the receiver's inward hand after the
+  // character's outer facing transform is applied.
+  const gripX = -propSize * 0.29;
+  ctx.fillStyle = skin;
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = Math.max(1.5, armWidth * 0.075);
+  ctx.beginPath();
+  ctx.ellipse(gripX, 0, armWidth * 0.43, armWidth * 0.52, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (!isSilhouette) ctx.stroke();
+  if (!isSilhouette) {
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(1.35, armWidth * 0.065);
+    for (const offset of [-0.2, 0, 0.2]) {
+      ctx.beginPath();
+      ctx.moveTo(gripX - armWidth * 0.12, offset * armWidth);
+      ctx.quadraticCurveTo(gripX + armWidth * 0.12, offset * armWidth - armWidth * 0.04, gripX + armWidth * 0.22, offset * armWidth + armWidth * 0.015);
+      ctx.stroke();
+    }
+    // Thumb crosses the parcel edge, making the ownership contact legible.
+    ctx.lineWidth = Math.max(2, armWidth * 0.13);
+    ctx.beginPath();
+    ctx.moveTo(gripX - armWidth * 0.12, -armWidth * 0.28);
+    ctx.quadraticCurveTo(gripX + armWidth * 0.2, -armWidth * 0.46, gripX + armWidth * 0.34, -armWidth * 0.18);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawParametricCharacter(
   ctx: CanvasRenderingContext2D,
   cfg: MotionCharacterConfig,
   width: number,
@@ -470,11 +526,24 @@ export function drawParametricCharacter(
     propAnchorX = anchor.x;
     propAnchorY = anchor.y;
   }
-  ctx.save();
-  ctx.translate(propAnchorX, propAnchorY);
-  ctx.rotate(propRotation);
-  if (choreography.propVisible !== false) drawCharacterProp(ctx, cfg.prop, 0, 0, propSize, accent);
-  ctx.restore();
+  if (isPairedInteraction && choreography.propVisible !== false) {
+    drawPairedPropWithGrip(ctx, () => drawCharacterProp(ctx, cfg.prop, 0, 0, propSize, accent), {
+      propSize,
+      armWidth: armW,
+      skin,
+      outline,
+      isSilhouette,
+      anchorX: propAnchorX,
+      anchorY: propAnchorY,
+      rotation: propRotation,
+    });
+  } else {
+    ctx.save();
+    ctx.translate(propAnchorX, propAnchorY);
+    ctx.rotate(propRotation);
+    if (choreography.propVisible !== false) drawCharacterProp(ctx, cfg.prop, 0, 0, propSize, accent);
+    ctx.restore();
+  }
 
   // The prop is rendered after the arm so its handle meets the palm. Draw a
   // deliberate grasp over the handle: a palm pad, curled finger creases and a
@@ -505,41 +574,6 @@ export function drawParametricCharacter(
       ctx.beginPath();
       ctx.moveTo(-armW * 0.3, -armW * 0.16);
       ctx.quadraticCurveTo(-armW * 0.02, -armW * 0.42, armW * 0.22, -armW * 0.2);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  if (isPairedInteraction && choreography.propVisible !== false) {
-    // Keep the parcel's ownership hand visible above the prop. The prop is
-    // centred on the reaching palm; without this foreground grip, the parcel
-    // hides the hand and reads as a floating box between two forearms.
-    ctx.save();
-    ctx.translate(propAnchorX, propAnchorY);
-    ctx.rotate(propRotation);
-    const gripSide = -1; // outer canvas mirroring puts the receiver's hand on the opposite screen edge.
-    const gripX = gripSide * propSize * 0.29;
-    ctx.fillStyle = skin;
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = Math.max(1.5, armW * 0.075);
-    ctx.beginPath();
-    ctx.ellipse(gripX, 0, armW * 0.43, armW * 0.52, 0, 0, Math.PI * 2);
-    ctx.fill();
-    if (!isSilhouette) ctx.stroke();
-    if (!isSilhouette) {
-      ctx.lineCap = 'round';
-      ctx.lineWidth = Math.max(1.35, armW * 0.065);
-      for (const offset of [-0.2, 0, 0.2]) {
-        ctx.beginPath();
-        ctx.moveTo(gripX - armW * 0.12, offset * armW);
-        ctx.quadraticCurveTo(gripX + armW * 0.12, offset * armW - armW * 0.04, gripX + armW * 0.22, offset * armW + armW * 0.015);
-        ctx.stroke();
-      }
-      // Thumb crosses the parcel edge, making the handoff contact legible.
-      ctx.lineWidth = Math.max(2, armW * 0.13);
-      ctx.beginPath();
-      ctx.moveTo(gripX - armW * 0.12, -armW * 0.28);
-      ctx.quadraticCurveTo(gripX + armW * 0.2, -armW * 0.46, gripX + armW * 0.34, -armW * 0.18);
       ctx.stroke();
     }
     ctx.restore();
