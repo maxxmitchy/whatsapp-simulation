@@ -82,6 +82,24 @@ export function resolveInspectMagnifierRotation(
   return choreographyRotation + Math.PI / 2;
 }
 
+export function resolveHeldPropAnchor(input: {
+  prop: 'clipboard' | 'phone';
+  handX: number;
+  handY: number;
+  size: number;
+  rotation: number;
+}): { anchor: { x: number; y: number }; gripOffset: { x: number; y: number } } {
+  const gripOffset = input.prop === 'clipboard'
+    ? { x: input.size * 0.3, y: input.size * 0.32 }
+    : { x: 0, y: input.size * 0.42 };
+  const gripX = Math.cos(input.rotation) * gripOffset.x - Math.sin(input.rotation) * gripOffset.y;
+  const gripY = Math.sin(input.rotation) * gripOffset.x + Math.cos(input.rotation) * gripOffset.y;
+  return {
+    anchor: { x: input.handX - gripX, y: input.handY - gripY },
+    gripOffset,
+  };
+}
+
 export function resolveInspectMagnifierAnchor(input: {
   handX: number;
   handY: number;
@@ -424,14 +442,16 @@ export function drawParametricCharacter(
     // callouts. Align their grip point to the animated right-hand endpoint.
     const handX = cx + torsoW * 0.46 - Math.sin(rightArmAngle) * armLen;
     const handY = torsoTop + torsoH * 0.18 + Math.cos(rightArmAngle) * armLen;
-    const gripOffset = cfg.prop === 'clipboard'
-      ? { x: propSize * 0.3, y: propSize * 0.32 }
-      : { x: 0, y: propSize * 0.42 };
-    const gripX = Math.cos(propRotation) * gripOffset.x - Math.sin(propRotation) * gripOffset.y;
-    const gripY = Math.sin(propRotation) * gripOffset.x + Math.cos(propRotation) * gripOffset.y;
-    propAnchorX = handX - gripX;
-    propAnchorY = handY - gripY;
-    heldPropGripAnchor = gripOffset;
+    const heldAnchor = resolveHeldPropAnchor({
+      prop: cfg.prop,
+      handX,
+      handY,
+      size: propSize,
+      rotation: propRotation,
+    });
+    propAnchorX = heldAnchor.anchor.x;
+    propAnchorY = heldAnchor.anchor.y;
+    heldPropGripAnchor = heldAnchor.gripOffset;
   }
   if (cfg.pose === 'inspect' && cfg.prop === 'magnifier') {
     propRotation = resolveInspectMagnifierRotation(choreography.propRotation, cfg.facing);
