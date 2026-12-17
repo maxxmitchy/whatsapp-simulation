@@ -8,6 +8,8 @@ import {
   MOTION_SCENE_COMPOSITIONS,
 } from './motionSceneComposition';
 import {
+  applyMotionThreeStarterRecommendations,
+  getAvailableMotionThreeStarterAsset,
   getAvailableMotionThreeStarterAssets,
   getAiSelectableMotionThreeStarterAssets,
   getMotionThreeStarterAsset,
@@ -94,14 +96,34 @@ test('starter collection references only registered production-available 3D asse
 });
 
 
-test('available curated starters expose valid lighting and camera framing recommendations', async () => {
-  const { getAvailableMotionThreeStarterAsset } = await import('./motionThreeStarterCollection');
+test('curated starter recommendations apply lighting and framing while preserving authored camera controls', () => {
   const available = getAvailableMotionThreeStarterAssets();
   assert.ok(available.length > 0);
   for (const asset of available) {
     const resolved = getAvailableMotionThreeStarterAsset(asset.id);
     assert.equal(resolved?.recommendedLighting, asset.recommendedLighting);
     assert.equal(resolved?.recommendedFraming, asset.recommendedFraming);
+    const config = applyMotionThreeStarterRecommendations({
+      primitive: 'product-box',
+      roughness: 0.37,
+      camera: { orbitEnabled: true, orbitSpeed: 0.8, radius: 7.5, targetYOffset: 0.4 },
+    }, asset.id);
+    assert.equal(config.primitive, asset.id);
+    assert.equal(config.lightingPreset, asset.recommendedLighting);
+    assert.equal(config.camera?.framingPreset, asset.recommendedFraming);
+    assert.equal(config.camera?.orbitEnabled, true);
+    assert.equal(config.camera?.orbitSpeed, 0.8);
+    assert.equal(config.camera?.radius, 7.5);
+    assert.equal(config.camera?.targetYOffset, 0.4);
+    assert.equal(config.roughness, 0.37);
   }
   assert.equal(getAvailableMotionThreeStarterAsset('not-a-registered-asset'), undefined);
+  const legacy = applyMotionThreeStarterRecommendations({
+    primitive: 'data-towers',
+    lightingPreset: 'studio',
+    camera: { framingPreset: 'wide', radius: 9 },
+  }, 'data-towers');
+  assert.equal(legacy.lightingPreset, 'studio');
+  assert.equal(legacy.camera?.framingPreset, 'wide');
+  assert.equal(legacy.camera?.radius, 9);
 });
