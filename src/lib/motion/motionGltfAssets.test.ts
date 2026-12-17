@@ -376,3 +376,30 @@ test('GLTF inspector timestamp helpers preserve local wall time and handle malfo
   assert.equal(formatMotionGltfTimestampForInput('not-a-date'), '');
   assert.equal(parseMotionGltfTimestampFromInput('not-a-date'), 'not-a-date');
 });
+
+test('GLTF manifest validation reports malformed imported JSON instead of throwing', () => {
+  const malformed = validEntry() as unknown as Record<string, unknown>;
+  malformed.title = null;
+  malformed.source = 42;
+  malformed.pivot = [0, Number.NaN];
+  malformed.animationNames = [null, 'walk'];
+  malformed.expectedBounds = { min: [0], max: null };
+  const issues = validateMotionGltfManifestEntry(malformed as unknown as MotionGltfManifestEntry);
+  assert.ok(issues.some(issue => issue.includes('Asset title')));
+  assert.ok(issues.some(issue => issue.includes('Asset source URL')));
+  assert.ok(issues.some(issue => issue.includes('Pivot coordinates')));
+  assert.ok(issues.some(issue => issue.includes('Animation names')));
+  assert.ok(issues.some(issue => issue.includes('Expected model bounds')));
+});
+
+test('GLTF manifest validation handles absent and malformed license metadata', () => {
+  const missing = validEntry() as unknown as Record<string, unknown>;
+  missing.license = null;
+  assert.ok(validateMotionGltfManifestEntry(missing as unknown as MotionGltfManifestEntry)
+    .some(issue => issue.includes('License metadata')));
+  const malformed = validEntry() as unknown as Record<string, unknown>;
+  malformed.license = { name: 12, attributionRequired: true, attributionText: 42 };
+  const issues = validateMotionGltfManifestEntry(malformed as unknown as MotionGltfManifestEntry);
+  assert.ok(issues.some(issue => issue.includes('License name')));
+  assert.ok(issues.some(issue => issue.includes('attribution text')));
+});

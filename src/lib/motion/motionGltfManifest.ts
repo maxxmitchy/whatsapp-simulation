@@ -105,15 +105,31 @@ export function getMotionGltfResourceFingerprint(entry: MotionGltfManifestEntry)
 
 export function validateMotionGltfManifestEntry(entry: MotionGltfManifestEntry): string[] {
   const issues: string[] = [];
+  if (!entry || typeof entry !== 'object') return ['Manifest entry must be an object.'];
+  if (typeof entry.title !== 'string') issues.push('Asset title must contain 1–120 characters.');
+  if (typeof entry.source !== 'string') issues.push('Asset source URL must contain 1–2048 characters.');
+  if (!entry.license || typeof entry.license !== 'object') {
+    issues.push('License metadata must be an object.');
+    return issues;
+  }
+  if (!Array.isArray(entry.pivot) || entry.pivot.length !== 3) {
+    issues.push('Pivot coordinates must contain exactly three finite numbers.');
+  }
+  if (entry.expectedBounds && (!Array.isArray(entry.expectedBounds.min) || !Array.isArray(entry.expectedBounds.max) || entry.expectedBounds.min.length !== 3 || entry.expectedBounds.max.length !== 3)) {
+    issues.push('Expected model bounds must contain three min and max coordinates.');
+  }
+  if (entry.animationNames !== undefined && (!Array.isArray(entry.animationNames) || entry.animationNames.some(name => typeof name !== 'string'))) {
+    issues.push('Animation names must be an array of strings.');
+  }
   if (!/^[a-z0-9][a-z0-9._-]{1,79}$/.test(entry.id)) issues.push('Asset ID must be a stable lowercase identifier.');
   if (!SEMVER_PATTERN.test(entry.version)) issues.push('Asset version must use MAJOR.MINOR.PATCH.');
-  if (!entry.title.trim() || entry.title.length > 120) issues.push('Asset title must contain 1–120 characters.');
-  if (!entry.source.trim() || entry.source.length > 2048) issues.push('Asset source URL must contain 1–2048 characters.');
-  if (!entry.license.name.trim() || entry.license.name.length > 120) issues.push('License name must contain 1–120 characters.');
-  if (entry.license.attributionRequired && !entry.license.attributionText?.trim()) {
+  if (typeof entry.title === 'string' && (!entry.title.trim() || entry.title.length > 120)) issues.push('Asset title must contain 1–120 characters.');
+  if (typeof entry.source === 'string' && (!entry.source.trim() || entry.source.length > 2048)) issues.push('Asset source URL must contain 1–2048 characters.');
+  if (typeof entry.license.name !== 'string' || !entry.license.name.trim() || entry.license.name.length > 120) issues.push('License name must contain 1–120 characters.');
+  if (entry.license.attributionRequired && (typeof entry.license.attributionText !== 'string' || !entry.license.attributionText.trim())) {
     issues.push('Required license attribution text is missing.');
   }
-  if (entry.license.attributionText && entry.license.attributionText.length > 500) {
+  if (typeof entry.license.attributionText === 'string' && entry.license.attributionText.length > 500) {
     issues.push('License attribution text cannot exceed 500 characters.');
   }
   if (entry.license.spdxId && !/^[A-Za-z0-9.+-]{2,80}$/.test(entry.license.spdxId)) {
@@ -131,19 +147,19 @@ export function validateMotionGltfManifestEntry(entry: MotionGltfManifestEntry):
   if (entry.license.retrievedAt && !isValidIsoUtcTimestamp(entry.license.retrievedAt)) {
     issues.push('Model provenance retrieval time must be an ISO-8601 UTC timestamp.');
   }
-  if (entry.license.author && (!entry.license.author.trim() || entry.license.author.length > 160)) {
+  if (entry.license.author !== undefined && (typeof entry.license.author !== 'string' || !entry.license.author.trim() || entry.license.author.length > 160)) {
     issues.push('Model author/rights holder must contain 1–160 characters.');
   }
   if (!['m', 'cm', 'mm'].includes(entry.units)) issues.push('Model units must be m, cm or mm.');
   if (!Number.isFinite(entry.unitScale) || entry.unitScale <= 0 || entry.unitScale > 1000) {
     issues.push('Unit scale must be greater than 0 and no greater than 1000.');
   }
-  if (!entry.pivot.every(Number.isFinite)) issues.push('Pivot coordinates must be finite numbers.');
+  if (Array.isArray(entry.pivot) && entry.pivot.length === 3 && !entry.pivot.every(Number.isFinite)) issues.push('Pivot coordinates must be finite numbers.');
   if (!['pending', 'approved', 'rejected'].includes(entry.reviewStatus)) {
     issues.push('Asset review status must be pending, approved or rejected.');
   }
   if (entry.reviewStatus === 'approved') {
-    if (!entry.reviewedBy?.trim() || entry.reviewedBy.length > 120) {
+    if (typeof entry.reviewedBy !== 'string' || !entry.reviewedBy.trim() || entry.reviewedBy.length > 120) {
       issues.push('Approved assets must identify the reviewer (1–120 characters).');
     }
     if (!entry.reviewedAt || !isValidIsoUtcTimestamp(entry.reviewedAt)) {
@@ -155,13 +171,13 @@ export function validateMotionGltfManifestEntry(entry: MotionGltfManifestEntry):
     if (!entry.license.retrievedAt) issues.push('Approved assets must record the binary retrieval timestamp.');
     if (!entry.license.author) issues.push('Approved assets must identify the creator or rights holder.');
   }
-  if (entry.reviewedBy && (!entry.reviewedBy.trim() || entry.reviewedBy.length > 120)) {
+  if (entry.reviewedBy !== undefined && (typeof entry.reviewedBy !== 'string' || !entry.reviewedBy.trim() || entry.reviewedBy.length > 120)) {
     issues.push('Reviewer name must contain 1–120 characters.');
   }
   if (entry.reviewedAt && !isValidIsoUtcTimestamp(entry.reviewedAt)) {
     issues.push('Review timestamp must be a valid ISO-8601 UTC timestamp.');
   }
-  if (entry.animationNames && (entry.animationNames.length > 32 || entry.animationNames.some(name => !name.trim() || name.length > 120))) {
+  if (Array.isArray(entry.animationNames) && (entry.animationNames.length > 32 || entry.animationNames.some(name => typeof name !== 'string' || !name.trim() || name.length > 120))) {
     issues.push('Animation names must contain 1–120 characters, with no more than 32 clips.');
   }
   if (!Number.isInteger(entry.memoryBudgetBytes) ||
@@ -169,7 +185,7 @@ export function validateMotionGltfManifestEntry(entry: MotionGltfManifestEntry):
       entry.memoryBudgetBytes > MAX_MODEL_BUDGET_BYTES) {
     issues.push('Memory budget must be between 1 MiB and 256 MiB.');
   }
-  if (entry.expectedBounds) {
+  if (entry.expectedBounds && Array.isArray(entry.expectedBounds.min) && Array.isArray(entry.expectedBounds.max) && entry.expectedBounds.min.length === 3 && entry.expectedBounds.max.length === 3) {
     for (let axis = 0; axis < 3; axis += 1) {
       if (!Number.isFinite(entry.expectedBounds.min[axis]) ||
           !Number.isFinite(entry.expectedBounds.max[axis]) ||

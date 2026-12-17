@@ -2379,3 +2379,10 @@ Start by reading this document, especially the latest dated continuation checkpo
 - **Phase 5 composition/lighting integration:** `39272da` makes each scene composition apply a matching native Three.js lighting rig to 3D layers: Studio Product → soft-product, Documentary Archive → editorial-warm, Scientific Clinical → scientific-clinical, and Cinematic Night → dramatic-noir. Existing 3D material/configuration fields are preserved; non-3D layers are untouched; scene updates remain immutable.
 - **Regression coverage:** `6165dab` adds coverage for all four mappings, preservation of unrelated 3D configuration, non-3D layer identity, and source-scene immutability. This new batch is committed to `main`; its CI run has not yet completed and is not claimed as verified.
 - **Phase status:** Phase 4 remains OPEN. Phases 5 and 6 remain IN PROGRESS and continue in parallel; neither is blocked on Phase 4. Next work should extend scene-level production controls and curated/imported asset intake while continuing the outstanding Phase 4 visual acceptance checks.
+
+## Execution checkpoint — 17 December 2026 (parallel runtime hardening)
+
+- **CI #2629 passed:** run [50153327609](https://github.com/maxxmitchy/whatsapp-simulation/actions/runs/50153327609) completed successfully on `9bd4dc3`.
+- **Phase 5 / camera determinism:** commit `88c788a` normalizes malformed turntable timing values and non-finite camera base vectors/FOV before pose evaluation; focused regression tests cover both paths. Its consolidated CI run is #2630 and is still running at this checkpoint.
+- **Phase 6 / intake validation:** manifest validation is being hardened to treat imported JSON as untrusted input. Malformed title/source/license structures, pivots, animation-name arrays and expected bounds now produce validation issues rather than throwing during validation; regression cases cover malformed payloads.
+- **Phase status:** Phase 4 remains OPEN pending visual acceptance. Phases 5 and 6 remain IN PROGRESS and continue concurrently; no phase is being gated on another.
