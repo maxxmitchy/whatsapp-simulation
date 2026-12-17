@@ -15,6 +15,8 @@ import {
   computeSafeExportDimensionsClient,
   MotionAiStoryboardSchema,
   MotionAiVisualBeatSchema,
+  MotionIllustrationPresetEnum,
+  MotionThreePrimitiveEnum,
   type MotionAiBrief,
   type MotionAiScenePlan,
   type MotionAiStoryboard,
@@ -55,7 +57,8 @@ test('AI director asset allowlists stay synchronized with the canonical registry
   const actualIllustrations = [...VALID_ILLUSTRATIONS].sort();
 
   assert.deepEqual(actualIllustrations, expectedIllustrations);
-  assert.equal(actualIllustrations.length, 52);
+  assert.ok(actualIllustrations.length >= 52, 'the expanded illustration catalogue remains AI-selectable');
+  assert.deepEqual([...MotionIllustrationPresetEnum.options].sort(), expectedIllustrations);
 
   const expectedThreeDimensional = MOTION_3D_ASSET_REGISTRY
     .filter(asset => asset.aiSelectable && asset.status === 'available')
@@ -66,6 +69,7 @@ test('AI director asset allowlists stay synchronized with the canonical registry
     .sort();
 
   assert.deepEqual(actualThreeDimensional, expectedThreeDimensional);
+  assert.deepEqual([...MotionThreePrimitiveEnum.options].sort(), expectedThreeDimensional);
   assert.equal(VALID_3D_VISUALS.has('globe-3d'), true, 'legacy globe alias remains accepted');
   assert.equal(VALID_3D_VISUALS.has('none'), true, 'explicit no-3D sentinel remains accepted');
 });
