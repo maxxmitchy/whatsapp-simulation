@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { formatMotionGltfTimestampForInput, parseMotionGltfTimestampFromInput } from './motionGltfManifest';
 import * as THREE from 'three';
 import {
   disposeMotionGltfScene,
@@ -361,4 +362,17 @@ test('GLTF cache rejects different manifests that reuse the same stable asset ID
   );
   lease.release();
   cache.dispose();
+});
+
+test('GLTF inspector timestamp helpers preserve local wall time and handle malformed legacy values safely', () => {
+  const utc = '2026-12-15T12:34:00.000Z';
+  const formatted = formatMotionGltfTimestampForInput(utc);
+  assert.equal(formatted, (() => {
+    const date = new Date(utc);
+    const pad = (part: number) => String(part).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  })());
+  assert.equal(parseMotionGltfTimestampFromInput(formatted), new Date(formatted).toISOString());
+  assert.equal(formatMotionGltfTimestampForInput('not-a-date'), '');
+  assert.equal(parseMotionGltfTimestampFromInput('not-a-date'), 'not-a-date');
 });
