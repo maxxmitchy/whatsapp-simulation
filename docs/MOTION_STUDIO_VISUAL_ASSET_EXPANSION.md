@@ -2312,3 +2312,13 @@ Start by reading this document, especially the latest dated continuation checkpo
 - Corrected the assertion to accept `abs(localLensY) >= 0.45`, retaining the separate outward-horizontal and palm-separation checks. Code/test commit: `792fe34302c23a9eb48d71220d36dc0dcf896782`.
 - The prior run [50039123606](https://github.com/maxxmitchy/whatsapp-simulation/actions/runs/50039123606) is **FAILED** on this test assertion; it is not a passing verification of the magnifier correction. The earlier run [50038188713](https://github.com/maxxmitchy/whatsapp-simulation/actions/runs/50038188713) was cancelled when newer commits superseded it.
 - **Next gate:** verify the latest-main CI run after `792fe343` completes. If green, inspect fresh landscape/portrait exported frames before accepting the hand/lens correction. Phase 4 remains OPEN.
+
+
+### Firebase emulator CI runtime compatibility fix — 17 December 2026
+
+- Rechecked CI run [50040404647](https://github.com/maxxmitchy/whatsapp-simulation/actions/runs/50040404647). The full Node test stage completed with **428 tests, 0 failures**. The workflow then failed when starting Firebase emulators because the installed Firebase CLI now requires Java 25 or newer; CI was provisioning Temurin Java 21.
+- This is a CI environment compatibility failure, not a failing application test or Motion export parity result. The blocking Motion parity stage had not yet run.
+- Updated `.github/workflows/ci.yml` to provision Temurin Java 25 for Firebase emulator stages. Commit: `afff30d9480dc3e2225f56791de5cf057ac76790`.
+- The magnifier regression test threshold correction is included in the code history at `792fe34302c23a9eb48d71220d36dc0dcf896782`; its prior run was cancelled by a subsequent documentation commit before completing the workflow. The 428-test result in run 50040404647 confirms the suite, including the corrected assertion, passed.
+- **Next gate:** wait for CI on the Java 25 workflow change. Confirm emulator tests, blocking Motion export parity, browser DPR checks and E2E diagnostics. Then inspect fresh landscape/portrait frames for the magnifier and headphones. Do not treat the old run's cancelled/failed status as a passing full workflow.
+- Phase 4 remains **OPEN** pending fresh export inspection, staging/identity continuity review and the remaining acceptance gates.
