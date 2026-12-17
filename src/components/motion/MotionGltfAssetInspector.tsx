@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { MotionLayer, MotionThreePrimitive } from '../../lib/motion/motionTypes';
 import {
+  formatMotionGltfTimestampForInput,
   getMotionGltfResourceFingerprint,
+  parseMotionGltfTimestampFromInput,
   resolveMotionGltfSourceUrl,
   validateMotionGltfManifestEntry,
   type MotionGltfManifestEntry,
@@ -87,7 +89,7 @@ export function MotionGltfAssetInspector({
       ...(spdxId.trim() ? { spdxId: spdxId.trim() } : {}),
       ...(sourceUrl.trim() ? { sourceUrl: sourceUrl.trim() } : {}),
       ...(sourceRevision.trim() ? { sourceRevision: sourceRevision.trim() } : {}),
-      ...(retrievedAt.trim() ? { retrievedAt: new Date(retrievedAt).toISOString() } : {}),
+      ...(retrievedAt.trim() ? { retrievedAt: parseMotionGltfTimestampFromInput(retrievedAt) } : {}),
       ...(author.trim() ? { author: author.trim() } : {}),
     },
     units,
@@ -99,7 +101,7 @@ export function MotionGltfAssetInspector({
     ...(existing?.animationNames ? { animationNames: existing.animationNames } : {}),
     reviewStatus,
     ...(reviewedBy.trim() ? { reviewedBy: reviewedBy.trim() } : {}),
-    ...(reviewedAt.trim() ? { reviewedAt: new Date(reviewedAt).toISOString() } : {}),
+    ...(reviewedAt.trim() ? { reviewedAt: parseMotionGltfTimestampFromInput(reviewedAt) } : {}),
   }), [existing, layer.id, layer.name, source, licenseName, attributionRequired, attributionText, spdxId, sourceUrl, sourceRevision, retrievedAt, author, units, unitScale, memoryBudgetMiB, fallbackPrimitive, pivotX, pivotY, pivotZ, reviewStatus, reviewedBy, reviewedAt]);
 
   const issues = useMemo(() => validateMotionGltfManifestEntry(manifest), [manifest]);
@@ -212,8 +214,8 @@ export function MotionGltfAssetInspector({
             <input id={`gltf-reviewed-by-${layer.id}`} value={reviewedBy} onChange={event => setReviewedBy(event.target.value)} placeholder="Reviewer identity" />
           </div>
           <div className="motion-field">
-            <label htmlFor={`gltf-reviewed-at-${layer.id}`}>Reviewed At (UTC)</label>
-            <input id={`gltf-reviewed-at-${layer.id}`} type="datetime-local" value={reviewedAt ? reviewedAt.slice(0,16) : ''} onChange={event => setReviewedAt(event.target.value ? new Date(event.target.value).toISOString() : '')} />
+            <label htmlFor={`gltf-reviewed-at-${layer.id}`}>Reviewed At (local time; stored as UTC)</label>
+            <input id={`gltf-reviewed-at-${layer.id}`} type="datetime-local" value={formatMotionGltfTimestampForInput(reviewedAt)} onChange={event => setReviewedAt(parseMotionGltfTimestampFromInput(event.target.value))} />
           </div>
         </div>
         <div className="motion-field-grid">
@@ -236,8 +238,8 @@ export function MotionGltfAssetInspector({
             <input id={`gltf-revision-${layer.id}`} value={sourceRevision} onChange={event => setSourceRevision(event.target.value)} placeholder="Git commit SHA" />
           </div>
           <div className="motion-field">
-            <label htmlFor={`gltf-retrieved-${layer.id}`}>Binary Retrieved At (UTC)</label>
-            <input id={`gltf-retrieved-${layer.id}`} type="datetime-local" value={retrievedAt ? retrievedAt.slice(0,16) : ''} onChange={event => setRetrievedAt(event.target.value ? new Date(event.target.value).toISOString() : '')} />
+            <label htmlFor={`gltf-retrieved-${layer.id}`}>Binary Retrieved At (local time; stored as UTC)</label>
+            <input id={`gltf-retrieved-${layer.id}`} type="datetime-local" value={formatMotionGltfTimestampForInput(retrievedAt)} onChange={event => setRetrievedAt(parseMotionGltfTimestampFromInput(event.target.value))} />
           </div>
         </div>
       </>}
