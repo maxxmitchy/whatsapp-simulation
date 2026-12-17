@@ -135,7 +135,11 @@ test('reusable Three.js lighting registry contains all documented scene families
     'editorial-warm',
     'night-radar',
     'scientific-clinical',
+    'soft-product',
     'studio',
+    'sunset-nature',
+    'underwater-caustics',
+    'industrial-hard',
   ]);
   for (const preset of Object.values(MOTION_THREE_LIGHTING_PRESETS)) {
     assert.ok(preset.keyIntensity > 0);

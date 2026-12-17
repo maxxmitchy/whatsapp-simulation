@@ -520,6 +520,22 @@ export const MOTION_THREE_LIGHTING_PRESETS: Record<MotionThreeLightingPresetId, 
     keyColor: 0xffffff, keyIntensity: 2.0, fillColor: 0xffffff, groundColor: 0x64748b,
     fillIntensity: 0.95, rimColor: 0x67e8f9, rimIntensity: 0.65, keyPosition: [5, 8, 7], rimPosition: [-6, 3, -5],
   },
+  'soft-product': {
+    keyColor: 0xfff7ed, keyIntensity: 1.65, fillColor: 0xe2e8f0, groundColor: 0x334155,
+    fillIntensity: 1.15, rimColor: 0xfbbf24, rimIntensity: 0.48, keyPosition: [4, 7, 8], rimPosition: [-5, 3, -4],
+  },
+  'underwater-caustics': {
+    keyColor: 0x67e8f9, keyIntensity: 1.55, fillColor: 0x0e7490, groundColor: 0x082f49,
+    fillIntensity: 0.72, rimColor: 0x2dd4bf, rimIntensity: 1.25, keyPosition: [-3, 8, 2], rimPosition: [6, 2, -5],
+  },
+  'sunset-nature': {
+    keyColor: 0xffb86b, keyIntensity: 2.05, fillColor: 0xfde68a, groundColor: 0x36513c,
+    fillIntensity: 0.62, rimColor: 0xfb7185, rimIntensity: 0.88, keyPosition: [-6, 5, 4], rimPosition: [5, 4, -6],
+  },
+  'industrial-hard': {
+    keyColor: 0xe2e8f0, keyIntensity: 2.8, fillColor: 0x64748b, groundColor: 0x111827,
+    fillIntensity: 0.28, rimColor: 0xf97316, rimIntensity: 1.35, keyPosition: [7, 9, 1], rimPosition: [-7, 2, -3],
+  },
 };
 
 export interface MotionThreeBloomSettings {

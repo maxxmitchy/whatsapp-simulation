@@ -177,7 +177,11 @@ export type MotionThreeLightingPreset =
   | 'dramatic-noir'
   | 'cool-tech'
   | 'architectural-daylight'
-  | 'scientific-clinical';
+  | 'scientific-clinical'
+  | 'soft-product'
+  | 'underwater-caustics'
+  | 'sunset-nature'
+  | 'industrial-hard';
 
 export type MotionShapeType =
   | 'rect'
