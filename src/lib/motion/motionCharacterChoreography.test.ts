@@ -93,8 +93,8 @@ test('inspect magnifier grip point follows the animated hand, including prop rot
       size,
       rotation: frame.propRotation,
     });
-    const gripX = anchor.x + Math.cos(frame.propRotation) * size * 0.5 - Math.sin(frame.propRotation) * size * 0.42;
-    const gripY = anchor.y + Math.sin(frame.propRotation) * size * 0.5 + Math.cos(frame.propRotation) * size * 0.42;
+    const gripX = anchor.x + Math.cos(frame.propRotation) * size * 0.68 - Math.sin(frame.propRotation) * size * 0.56;
+    const gripY = anchor.y + Math.sin(frame.propRotation) * size * 0.68 + Math.cos(frame.propRotation) * size * 0.56;
     assert.ok(Math.abs(gripX - hand.x) < 1e-9);
     assert.ok(Math.abs(gripY - hand.y) < 1e-9);
   }
@@ -105,8 +105,8 @@ test('inspect magnifier lens is placed outside the gripping hand, away from the 
   for (const facing of ['left', 'right'] as const) {
     const rotation = resolveInspectMagnifierRotation(0, facing);
     // Lens centre relative to the handle endpoint in local prop coordinates.
-    const localLensX = Math.cos(rotation) * -0.5 - Math.sin(rotation) * -0.54;
-    const localLensY = Math.sin(rotation) * -0.5 + Math.cos(rotation) * -0.54;
+    const localLensX = Math.cos(rotation) * -0.68 - Math.sin(rotation) * -0.68;
+    const localLensY = Math.sin(rotation) * -0.68 + Math.cos(rotation) * -0.68;
     // The character renderer mirrors the whole rig for left-facing characters.
     const screenLensX = facing === 'left' ? -localLensX : localLensX;
     assert.ok(facing === 'left' ? screenLensX < 0 : screenLensX > 0,
