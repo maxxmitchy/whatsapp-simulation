@@ -319,7 +319,7 @@ test('GLTF cache permits layer-specific attribution and fallback metadata for th
   const layerVariant = {
     ...entry,
     title: 'Alternate display title',
-    license: { name: 'Commercial license', attributionRequired: false },
+    license: { ...entry.license, name: 'Commercial license', attributionRequired: false },
     fallbackPrimitive: 'product-phone' as const,
   };
   const second = await cache.acquire(layerVariant, { appOrigin: 'https://app.example.com' });
