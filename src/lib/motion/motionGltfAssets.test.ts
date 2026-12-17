@@ -83,6 +83,21 @@ test('GLTF manifests require reviewer identity and timestamp before approval', (
   assert.ok(validateMotionGltfManifestEntry(unreviewed).some(issue => issue.includes('review timestamp')));
 });
 
+test('approved GLTF assets require complete SPDX and immutable source provenance', () => {
+  const incomplete = validEntry();
+  delete incomplete.license.spdxId;
+  delete incomplete.license.sourceUrl;
+  delete incomplete.license.sourceRevision;
+  delete incomplete.license.retrievedAt;
+  delete incomplete.license.author;
+  const issues = validateMotionGltfManifestEntry(incomplete);
+  assert.ok(issues.some(issue => issue.includes('SPDX identifier')));
+  assert.ok(issues.some(issue => issue.includes('original model source URL')));
+  assert.ok(issues.some(issue => issue.includes('immutable source revision')));
+  assert.ok(issues.some(issue => issue.includes('binary retrieval timestamp')));
+  assert.ok(issues.some(issue => issue.includes('creator or rights holder')));
+});
+
 test('GLTF provenance rejects impossible UTC calendar dates', () => {
   const invalid = validEntry();
   invalid.license.retrievedAt = '2026-02-30T00:00:00Z';

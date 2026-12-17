@@ -31,6 +31,11 @@ export function MotionGltfAssetInspector({
   const [licenseName, setLicenseName] = useState(existing?.license.name ?? '');
   const [attributionRequired, setAttributionRequired] = useState(existing?.license.attributionRequired ?? true);
   const [attributionText, setAttributionText] = useState(existing?.license.attributionText ?? '');
+  const [spdxId, setSpdxId] = useState(existing?.license.spdxId ?? '');
+  const [sourceUrl, setSourceUrl] = useState(existing?.license.sourceUrl ?? '');
+  const [sourceRevision, setSourceRevision] = useState(existing?.license.sourceRevision ?? '');
+  const [retrievedAt, setRetrievedAt] = useState(existing?.license.retrievedAt ?? '');
+  const [author, setAuthor] = useState(existing?.license.author ?? '');
   const [units, setUnits] = useState<MotionGltfManifestEntry['units']>(existing?.units ?? 'm');
   const [unitScale, setUnitScale] = useState(existing?.unitScale ?? 1);
   const [pivotX, setPivotX] = useState(existing?.pivot[0] ?? 0);
@@ -47,6 +52,11 @@ export function MotionGltfAssetInspector({
     setLicenseName(existing?.license.name ?? '');
     setAttributionRequired(existing?.license.attributionRequired ?? true);
     setAttributionText(existing?.license.attributionText ?? '');
+    setSpdxId(existing?.license.spdxId ?? '');
+    setSourceUrl(existing?.license.sourceUrl ?? '');
+    setSourceRevision(existing?.license.sourceRevision ?? '');
+    setRetrievedAt(existing?.license.retrievedAt ?? '');
+    setAuthor(existing?.license.author ?? '');
     setUnits(existing?.units ?? 'm');
     setUnitScale(existing?.unitScale ?? 1);
     setPivotX(existing?.pivot[0] ?? 0);
@@ -55,7 +65,7 @@ export function MotionGltfAssetInspector({
     setMemoryBudgetMiB((existing?.memoryBudgetBytes ?? 64 * 1024 * 1024) / (1024 * 1024));
     setFallbackPrimitive(existing?.fallbackPrimitive ?? layer.threeConfig?.primitive ?? 'silicon-wafer');
     setValidationError('');
-  }, [layer.id, existing?.id, existing?.version, existing?.source, existing?.license.name, existing?.license.attributionRequired, existing?.license.attributionText, existing?.units, existing?.unitScale, existing?.pivot[0], existing?.pivot[1], existing?.pivot[2], existing?.memoryBudgetBytes, existing?.fallbackPrimitive, existing?.reviewStatus, existing?.reviewedBy, existing?.reviewedAt, layer.threeConfig?.primitive]);
+  }, [layer.id, existing?.id, existing?.version, existing?.source, existing?.license.name, existing?.license.attributionRequired, existing?.license.attributionText, existing?.license.spdxId, existing?.license.sourceUrl, existing?.license.sourceRevision, existing?.license.retrievedAt, existing?.license.author, existing?.units, existing?.unitScale, existing?.pivot[0], existing?.pivot[1], existing?.pivot[2], existing?.memoryBudgetBytes, existing?.fallbackPrimitive, existing?.reviewStatus, existing?.reviewedBy, existing?.reviewedAt, layer.threeConfig?.primitive]);
 
   const manifest = useMemo<MotionGltfManifestEntry>(() => ({
     id: existing?.id ?? `model-${layer.id.toLowerCase().replace(/[^a-z0-9._-]/g, '-').slice(0, 64)}`,
@@ -67,6 +77,11 @@ export function MotionGltfAssetInspector({
       ...(existing?.license.url ? { url: existing.license.url } : {}),
       attributionRequired,
       ...(attributionText.trim() ? { attributionText: attributionText.trim() } : {}),
+      ...(spdxId.trim() ? { spdxId: spdxId.trim() } : {}),
+      ...(sourceUrl.trim() ? { sourceUrl: sourceUrl.trim() } : {}),
+      ...(sourceRevision.trim() ? { sourceRevision: sourceRevision.trim() } : {}),
+      ...(retrievedAt.trim() ? { retrievedAt: new Date(retrievedAt).toISOString() } : {}),
+      ...(author.trim() ? { author: author.trim() } : {}),
     },
     units,
     unitScale,
@@ -75,7 +90,7 @@ export function MotionGltfAssetInspector({
     memoryBudgetBytes: Math.round(memoryBudgetMiB * 1024 * 1024),
     fallbackPrimitive,
     ...(existing?.animationNames ? { animationNames: existing.animationNames } : {}),
-  }), [existing, layer.id, layer.name, source, licenseName, attributionRequired, attributionText, units, unitScale, memoryBudgetMiB, fallbackPrimitive, pivotX, pivotY, pivotZ]);
+  }), [existing, layer.id, layer.name, source, licenseName, attributionRequired, attributionText, spdxId, sourceUrl, sourceRevision, retrievedAt, author, units, unitScale, memoryBudgetMiB, fallbackPrimitive, pivotX, pivotY, pivotZ]);
 
   const issues = useMemo(() => validateMotionGltfManifestEntry(manifest), [manifest]);
   const canApply = issues.length === 0 && Boolean(source.trim());
@@ -170,6 +185,32 @@ export function MotionGltfAssetInspector({
           />
         </div>
       )}
+      {reviewStatus === 'approved' && <>
+        <div className="motion-field-grid">
+          <div className="motion-field">
+            <label htmlFor={`gltf-spdx-${layer.id}`}>SPDX Identifier</label>
+            <input id={`gltf-spdx-${layer.id}`} value={spdxId} onChange={event => setSpdxId(event.target.value)} placeholder="CC-BY-4.0" />
+          </div>
+          <div className="motion-field">
+            <label htmlFor={`gltf-author-${layer.id}`}>Creator / Rights Holder</label>
+            <input id={`gltf-author-${layer.id}`} value={author} onChange={event => setAuthor(event.target.value)} placeholder="Creator or rights holder" />
+          </div>
+        </div>
+        <div className="motion-field">
+          <label htmlFor={`gltf-source-page-${layer.id}`}>Original Model Page URL</label>
+          <input id={`gltf-source-page-${layer.id}`} type="url" value={sourceUrl} onChange={event => setSourceUrl(event.target.value)} placeholder="https://model-source.example/model" />
+        </div>
+        <div className="motion-field-grid">
+          <div className="motion-field">
+            <label htmlFor={`gltf-revision-${layer.id}`}>Immutable Source Revision</label>
+            <input id={`gltf-revision-${layer.id}`} value={sourceRevision} onChange={event => setSourceRevision(event.target.value)} placeholder="Git commit SHA" />
+          </div>
+          <div className="motion-field">
+            <label htmlFor={`gltf-retrieved-${layer.id}`}>Binary Retrieved At (UTC)</label>
+            <input id={`gltf-retrieved-${layer.id}`} type="datetime-local" value={retrievedAt ? retrievedAt.slice(0,16) : ''} onChange={event => setRetrievedAt(event.target.value ? new Date(event.target.value).toISOString() : '')} />
+          </div>
+        </div>
+      </>}
       <div className="motion-field-grid">
         <div className="motion-field">
           <label>Source Units</label>

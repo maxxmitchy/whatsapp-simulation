@@ -120,6 +120,11 @@ export function validateMotionGltfManifestEntry(entry: MotionGltfManifestEntry):
     if (!entry.reviewedAt || !isValidIsoUtcTimestamp(entry.reviewedAt)) {
       issues.push('Approved assets must include a valid ISO-8601 UTC review timestamp.');
     }
+    if (!entry.license.spdxId) issues.push('Approved assets must declare the SPDX identifier for the exact model payload.');
+    if (!entry.license.sourceUrl) issues.push('Approved assets must record the original model source URL.');
+    if (!entry.license.sourceRevision) issues.push('Approved assets must record an immutable source revision.');
+    if (!entry.license.retrievedAt) issues.push('Approved assets must record the binary retrieval timestamp.');
+    if (!entry.license.author) issues.push('Approved assets must identify the creator or rights holder.');
   }
   if (entry.reviewedBy && (!entry.reviewedBy.trim() || entry.reviewedBy.length > 120)) {
     issues.push('Reviewer name must contain 1–120 characters.');
