@@ -146,6 +146,9 @@ export function MotionGltfAssetInspector({
     setSource('');
     setLicenseName('');
     setAttributionText('');
+    setReviewStatus('pending');
+    setReviewedBy('');
+    setReviewedAt('');
     setValidationError('');
   };
 
