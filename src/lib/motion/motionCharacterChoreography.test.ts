@@ -178,3 +178,31 @@ test('paired prop renderer draws the prop before the foreground ownership grip',
   assert.equal(calls.at(-1), 'restore', 'the grip transform must be restored');
 });
 
+
+
+test('paired handoff arm reach lands on the shared parcel anchor in both character rigs', () => {
+  const dimensions = { width: 384, height: 489 };
+  const torsoWidth = dimensions.width * 0.36;
+  const torsoHeight = dimensions.height * 0.34;
+  const armLength = Math.min(torsoHeight * 0.88, torsoWidth * 1.5);
+  const expectedHorizontal = torsoWidth * (1.48 - 0.46);
+  const expectedVertical = Math.sqrt(armLength ** 2 - expectedHorizontal ** 2);
+  const expectedAngle = -Math.atan2(expectedHorizontal, expectedVertical);
+  const expectedPropY = (expectedVertical + torsoHeight * 0.18) / torsoHeight;
+
+  for (const role of ['giver', 'receiver'] as const) {
+    const frame = evaluatePairedCharacterChoreography(role, 1120, dimensions);
+    const reach = Math.max(0, Math.min(1, ((1120 / 4000) / 0.28)));
+    const smoothReach = reach * reach * (3 - 2 * reach);
+    const restAngle = role === 'giver' ? 0.62 : 0.56;
+    const expectedArmAngle = restAngle + (expectedAngle - restAngle) * smoothReach;
+    assert.ok(Math.abs(frame.rightArmAngle - expectedArmAngle) < 1e-9);
+    assert.ok(Math.abs(frame.propX - 1.48) < 1e-9);
+    assert.ok(Math.abs(frame.propY - expectedPropY + Math.sin(Math.PI * (1120 / 4000)) * 0.012) < 1e-9);
+  }
+
+  const giverAtTransfer = evaluatePairedCharacterChoreography('giver', 2600, dimensions);
+  const receiverAtTransfer = evaluatePairedCharacterChoreography('receiver', 2600, dimensions);
+  assert.equal(giverAtTransfer.propVisible, false);
+  assert.equal(receiverAtTransfer.propVisible, true);
+});
