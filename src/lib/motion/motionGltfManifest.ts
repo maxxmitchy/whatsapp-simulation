@@ -132,19 +132,19 @@ export function validateMotionGltfManifestEntry(entry: MotionGltfManifestEntry):
   if (typeof entry.license.attributionText === 'string' && entry.license.attributionText.length > 500) {
     issues.push('License attribution text cannot exceed 500 characters.');
   }
-  if (entry.license.spdxId && !/^[A-Za-z0-9.+-]{2,80}$/.test(entry.license.spdxId)) {
+  if (entry.license.spdxId !== undefined && (typeof entry.license.spdxId !== 'string' || !/^[A-Za-z0-9.+-]{2,80}$/.test(entry.license.spdxId))) {
     issues.push('License SPDX identifier is malformed.');
   }
-  if (entry.license.url && (!isValidHttpsUrl(entry.license.url))) {
+  if (entry.license.url !== undefined && (typeof entry.license.url !== 'string' || !isValidHttpsUrl(entry.license.url))) {
     issues.push('License URL must be a valid HTTPS URL.');
   }
-  if (entry.license.sourceUrl && !isValidHttpsUrl(entry.license.sourceUrl)) {
+  if (entry.license.sourceUrl !== undefined && (typeof entry.license.sourceUrl !== 'string' || !isValidHttpsUrl(entry.license.sourceUrl))) {
     issues.push('Model provenance source URL must be a valid HTTPS URL.');
   }
-  if (entry.license.sourceRevision && !/^[A-Fa-f0-9]{7,64}$/.test(entry.license.sourceRevision)) {
+  if (entry.license.sourceRevision !== undefined && (typeof entry.license.sourceRevision !== 'string' || !/^[A-Fa-f0-9]{7,64}$/.test(entry.license.sourceRevision))) {
     issues.push('Model provenance revision must be an immutable hexadecimal commit identifier.');
   }
-  if (entry.license.retrievedAt && !isValidIsoUtcTimestamp(entry.license.retrievedAt)) {
+  if (entry.license.retrievedAt !== undefined && (typeof entry.license.retrievedAt !== 'string' || !isValidIsoUtcTimestamp(entry.license.retrievedAt))) {
     issues.push('Model provenance retrieval time must be an ISO-8601 UTC timestamp.');
   }
   if (entry.license.author !== undefined && (typeof entry.license.author !== 'string' || !entry.license.author.trim() || entry.license.author.length > 160)) {
@@ -162,19 +162,19 @@ export function validateMotionGltfManifestEntry(entry: MotionGltfManifestEntry):
     if (typeof entry.reviewedBy !== 'string' || !entry.reviewedBy.trim() || entry.reviewedBy.length > 120) {
       issues.push('Approved assets must identify the reviewer (1–120 characters).');
     }
-    if (!entry.reviewedAt || !isValidIsoUtcTimestamp(entry.reviewedAt)) {
+    if (typeof entry.reviewedAt !== 'string' || !isValidIsoUtcTimestamp(entry.reviewedAt)) {
       issues.push('Approved assets must include a valid ISO-8601 UTC review timestamp.');
     }
-    if (!entry.license.spdxId) issues.push('Approved assets must declare the SPDX identifier for the exact model payload.');
-    if (!entry.license.sourceUrl) issues.push('Approved assets must record the original model source URL.');
-    if (!entry.license.sourceRevision) issues.push('Approved assets must record an immutable source revision.');
-    if (!entry.license.retrievedAt) issues.push('Approved assets must record the binary retrieval timestamp.');
-    if (!entry.license.author) issues.push('Approved assets must identify the creator or rights holder.');
+    if (typeof entry.license.spdxId !== 'string' || !entry.license.spdxId) issues.push('Approved assets must declare the SPDX identifier for the exact model payload.');
+    if (typeof entry.license.sourceUrl !== 'string' || !entry.license.sourceUrl) issues.push('Approved assets must record the original model source URL.');
+    if (typeof entry.license.sourceRevision !== 'string' || !entry.license.sourceRevision) issues.push('Approved assets must record an immutable source revision.');
+    if (typeof entry.license.retrievedAt !== 'string' || !entry.license.retrievedAt) issues.push('Approved assets must record the binary retrieval timestamp.');
+    if (typeof entry.license.author !== 'string' || !entry.license.author) issues.push('Approved assets must identify the creator or rights holder.');
   }
   if (entry.reviewedBy !== undefined && (typeof entry.reviewedBy !== 'string' || !entry.reviewedBy.trim() || entry.reviewedBy.length > 120)) {
     issues.push('Reviewer name must contain 1–120 characters.');
   }
-  if (entry.reviewedAt && !isValidIsoUtcTimestamp(entry.reviewedAt)) {
+  if (entry.reviewedAt !== undefined && (typeof entry.reviewedAt !== 'string' || !isValidIsoUtcTimestamp(entry.reviewedAt))) {
     issues.push('Review timestamp must be a valid ISO-8601 UTC timestamp.');
   }
   if (Array.isArray(entry.animationNames) && (entry.animationNames.length > 32 || entry.animationNames.some(name => typeof name !== 'string' || !name.trim() || name.length > 120))) {

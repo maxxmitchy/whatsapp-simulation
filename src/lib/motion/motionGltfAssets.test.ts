@@ -403,3 +403,20 @@ test('GLTF manifest validation handles absent and malformed license metadata', (
   assert.ok(issues.some(issue => issue.includes('License name')));
   assert.ok(issues.some(issue => issue.includes('attribution text')));
 });
+
+test('GLTF manifest rejects non-string provenance fields without throwing', () => {
+  const malformed = validEntry() as unknown as Record<string, any>;
+  malformed.license.spdxId = 123;
+  malformed.license.url = false;
+  malformed.license.sourceUrl = {};
+  malformed.license.sourceRevision = 123;
+  malformed.license.retrievedAt = 1700000000;
+  malformed.reviewedAt = 1700000000;
+  const issues = validateMotionGltfManifestEntry(malformed as MotionGltfManifestEntry);
+  assert.ok(issues.some(issue => issue.includes('SPDX')));
+  assert.ok(issues.some(issue => issue.includes('License URL')));
+  assert.ok(issues.some(issue => issue.includes('source URL')));
+  assert.ok(issues.some(issue => issue.includes('revision')));
+  assert.ok(issues.some(issue => issue.includes('retrieval time')));
+  assert.ok(issues.some(issue => issue.includes('Review timestamp')));
+});
