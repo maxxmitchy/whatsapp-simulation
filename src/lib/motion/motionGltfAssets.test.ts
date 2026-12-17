@@ -428,3 +428,22 @@ test('GLTF manifest rejects malformed attribution requirement flags', () => {
   const issues = validateMotionGltfManifestEntry(malformed as MotionGltfManifestEntry);
   assert.ok(issues.some(issue => issue.includes('attribution requirement')));
 });
+
+
+test('GLTF cache validates approved manifests before computing resource fingerprints', async () => {
+  let loadCount = 0;
+  const cache = new MotionGltfAssetCache(1024 * 1024, async entry => {
+    loadCount += 1;
+    return { assetId: entry.id, version: entry.version, scene: new THREE.Group(), animations: [],
+      animationNames: [], bounds: new THREE.Box3(), estimatedMemoryBytes: 128 };
+  });
+  const malformed = validEntry() as unknown as Record<string, any>;
+  malformed.license = null;
+  await assert.rejects(
+    cache.acquire(malformed as MotionGltfManifestEntry, { appOrigin: 'https://app.example.com' }),
+    /Invalid 3D asset manifest: License metadata must be an object/,
+  );
+  assert.equal(loadCount, 0, 'invalid imported metadata must never reach the loader');
+  assert.equal(cache.getStats().entryCount, 0, 'invalid metadata must not poison the cache');
+  cache.dispose();
+});

@@ -276,6 +276,10 @@ export class MotionGltfAssetCache {
     if (entry.reviewStatus !== 'approved') {
       throw new Error(`3D asset "${entry.id}" is not approved for use (review status: ${entry.reviewStatus}).`);
     }
+    const manifestIssues = validateMotionGltfManifestEntry(entry);
+    if (manifestIssues.length) {
+      throw new Error(`Invalid 3D asset manifest: ${manifestIssues.join(' ')}`);
+    }
     const key = this.makeKey(entry);
     const resourceFingerprint = getMotionGltfResourceFingerprint(entry);
     let cached = this.entries.get(key);
