@@ -86,6 +86,8 @@ import { recordMotionProjectToWebm, type MotionExportProgress } from '../../lib/
 import { collectMotionObjectKeys } from '../../lib/motion/motionAssets';
 import MotionCharacterCatalog from './MotionCharacterCatalog';
 import { applyCharacterProfile } from '../../lib/motion/motionCharacterProfiles';
+import { MOTION_SCENE_COMPOSITIONS, applyMotionSceneComposition, type MotionSceneCompositionId } from '../../lib/motion/motionSceneComposition';
+import { getAvailableMotionThreeStarterAssets } from '../../lib/motion/motionThreeStarterCollection';
 import type { ExportVideoBitrateMbps } from '../../lib/exportCanvas';
 import { getR2DownloadUrl, isAbortError, uploadMediaToR2WithMeta } from '../../services/r2Service';
 import type { FirebaseSession } from '../../services/firebaseRest';
@@ -3030,13 +3032,14 @@ export default function MotionStudio({
                             }))
                           }
                         >
-                          <option value="silicon-wafer">Silicon Wafer</option>
-                          <option value="product-phone">Smartphone Device</option>
-                          <option value="product-box">Product Package Box</option>
+                          {getAvailableMotionThreeStarterAssets().map(asset => (
+                            <option key={asset.id} value={asset.id}>{asset.title}</option>
+                          ))}
+                          {![...getAvailableMotionThreeStarterAssets()].some(asset => asset.id === selectedLayer.threeConfig.primitive) && (
+                            <option value={selectedLayer.threeConfig.primitive}>{selectedLayer.threeConfig.primitive} · Existing project asset</option>
+                          )}
                           <option value="data-towers">3D Data Towers</option>
                           <option value="cube-cluster">Geometric Cube Cluster</option>
-                          <option value="camera-lens">Cinema Camera Lens</option>
-                          <option value="prism">Crystal Prism</option>
                           <option value="orbital-node">Orbital Node</option>
                         </select>
                       </div>
@@ -3363,6 +3366,25 @@ export default function MotionStudio({
                 <div className="motion-field">
                   <label>Scene Name</label>
                   <input value={activeScene.name} onChange={e => updateActiveScene(s => ({ ...s, name: e.target.value }))} />
+                </div>
+                <div className="motion-field">
+                  <label>Scene Composition</label>
+                  <select
+                    defaultValue=""
+                    onChange={e => {
+                      const compositionId = e.target.value as MotionSceneCompositionId;
+                      if (compositionId in MOTION_SCENE_COMPOSITIONS) {
+                        updateActiveScene(scene => applyMotionSceneComposition(scene, compositionId));
+                      }
+                      e.currentTarget.value = "";
+                    }}
+                  >
+                    <option value="">Apply a composition preset…</option>
+                    {Object.values(MOTION_SCENE_COMPOSITIONS).map(preset => (
+                      <option key={preset.id} value={preset.id}>{preset.label}</option>
+                    ))}
+                  </select>
+                  <small className="motion-hint">Applies a coordinated background, colour grade and camera framing. You can refine each setting afterwards.</small>
                 </div>
                 <div className="motion-field-grid">
                   <div className="motion-field">
