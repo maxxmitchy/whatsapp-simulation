@@ -2,14 +2,14 @@ import {
   MOTION_ASSET_REGISTRY,
   type MotionAssetDescriptor,
 } from './assetRegistry';
-import type { MotionThreePrimitive } from './motionTypes';
+import type { MotionThreeLightingPreset, MotionThreePrimitive } from './motionTypes';
 
 export interface MotionThreeStarterAsset {
   id: MotionThreePrimitive;
   title: string;
   description: string;
   collection: 'product' | 'science' | 'geography' | 'architecture' | 'industry' | 'abstract';
-  recommendedLighting: string;
+  recommendedLighting: MotionThreeLightingPreset;
   recommendedFraming: 'auto' | 'portrait' | 'landscape' | 'close-up' | 'wide';
 }
 
@@ -43,4 +43,10 @@ export function getAiSelectableMotionThreeStarterAssets(): Array<MotionThreeStar
 
 export function getMotionThreeStarterAsset(id: string): MotionThreeStarterAsset | undefined {
   return MOTION_THREE_STARTER_COLLECTION.find(asset => asset.id === id);
+}
+
+
+/** Resolve only renderer-available starter assets before applying editor recommendations. */
+export function getAvailableMotionThreeStarterAsset(id: string): MotionThreeStarterAsset | undefined {
+  return getAvailableMotionThreeStarterAssets().find(asset => asset.id === id);
 }
