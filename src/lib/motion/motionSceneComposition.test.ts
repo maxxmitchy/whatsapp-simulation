@@ -92,3 +92,16 @@ test('starter collection references only registered production-available 3D asse
   assert.equal(getAiSelectableMotionThreeStarterAssets().some(item => item.id === 'product-headphones-over-ear'), false);
   assert.equal(MOTION_THREE_STARTER_COLLECTION.length, 12);
 });
+
+
+test('available curated starters expose valid lighting and camera framing recommendations', async () => {
+  const { getAvailableMotionThreeStarterAsset } = await import('./motionThreeStarterCollection');
+  const available = getAvailableMotionThreeStarterAssets();
+  assert.ok(available.length > 0);
+  for (const asset of available) {
+    const resolved = getAvailableMotionThreeStarterAsset(asset.id);
+    assert.equal(resolved?.recommendedLighting, asset.recommendedLighting);
+    assert.equal(resolved?.recommendedFraming, asset.recommendedFraming);
+  }
+  assert.equal(getAvailableMotionThreeStarterAsset('not-a-registered-asset'), undefined);
+});
