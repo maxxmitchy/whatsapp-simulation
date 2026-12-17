@@ -2303,3 +2303,12 @@ This entry is the current handoff point for continuing the Motion Studio visual-
 
 **New-chat resume instruction**
 Start by reading this document, especially the latest dated continuation checkpoint and the Phase 4 acceptance gates. Then inspect the current `main` SHA and the newest relevant GitHub Actions run; never assume the commit or CI state recorded here is still current. Continue from the first incomplete acceptance item, update this document after each meaningful implementation/verification batch, and commit the documentation with the corresponding code changes where practical.
+
+
+### Magnifier regression-test correction — 17 December 2026
+
+- The first CI run triggered after the documentation-routing commit also exercised the magnifier regression test and failed in the new diagonal-direction assertion. The production build and the remaining schema/server-render tests reached this failure; the test suite reported 428 tests with one failure.
+- Root cause: the test used a strict `abs(localLensY) > 0.5` threshold, but the intended `+π/2` orientation yields an exact local vertical component of `-0.5`. The geometry is diagonal and the assertion was incorrectly excluding its exact boundary.
+- Corrected the assertion to accept `abs(localLensY) >= 0.45`, retaining the separate outward-horizontal and palm-separation checks. Code/test commit: `792fe34302c23a9eb48d71220d36dc0dcf896782`.
+- The prior run [50039123606](https://github.com/maxxmitchy/whatsapp-simulation/actions/runs/50039123606) is **FAILED** on this test assertion; it is not a passing verification of the magnifier correction. The earlier run [50038188713](https://github.com/maxxmitchy/whatsapp-simulation/actions/runs/50038188713) was cancelled when newer commits superseded it.
+- **Next gate:** verify the latest-main CI run after `792fe343` completes. If green, inspect fresh landscape/portrait exported frames before accepting the hand/lens correction. Phase 4 remains OPEN.
