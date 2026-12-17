@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createBlankMotionProject } from './motionTemplates';
+import type { MotionLayer } from './motionTypes';
 import {
   applyMotionSceneComposition,
   listMotionSceneCompositions,
@@ -38,6 +39,34 @@ test('applying a composition is immutable and preserves unrelated scene state', 
   assert.deepEqual(composed.camera.tracks, scene.camera.tracks);
   assert.equal(composed.notes, scene.notes);
   assert.equal(composed.id, scene.id);
+});
+
+test('scene compositions apply genre-matched lighting to 3D layers only', () => {
+  const scene = createBlankMotionProject('composition-lighting').scenes[0];
+  const threeLayer = {
+    id: 'three-layer',
+    kind: 'object-3d',
+    threeConfig: { primitive: 'product-box', roughness: 0.4, lightingPreset: 'studio' },
+  } as unknown as MotionLayer;
+  const twoDLayer = { id: 'two-d-layer', kind: 'text' } as unknown as MotionLayer;
+  scene.layers = [threeLayer, twoDLayer];
+
+  const cases = [
+    ['studio-product', 'soft-product'],
+    ['documentary-archive', 'editorial-warm'],
+    ['scientific-clinical', 'scientific-clinical'],
+    ['cinematic-night', 'dramatic-noir'],
+  ] as const;
+
+  for (const [compositionId, expectedLighting] of cases) {
+    const composed = applyMotionSceneComposition(scene, compositionId);
+    assert.equal(composed.layers[0].threeConfig?.lightingPreset, expectedLighting);
+    assert.equal(composed.layers[0].threeConfig?.roughness, 0.4);
+    assert.notEqual(composed.layers[0], threeLayer, '3D layers are immutably updated');
+    assert.equal(composed.layers[1], twoDLayer, 'non-3D layers are preserved without cloning');
+  }
+
+  assert.equal(threeLayer.threeConfig?.lightingPreset, 'studio', 'source scene is not mutated');
 });
 
 test('composition presets retain scene camera properties they do not explicitly define', () => {
