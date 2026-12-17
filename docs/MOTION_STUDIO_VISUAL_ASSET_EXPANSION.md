@@ -2262,3 +2262,44 @@ The clean install is now confirmed on CI, but the audit gate correctly blocked t
 The browser end-to-end job in run 49723438338 was still completing its diagnostics upload at review time; it remains non-blocking for Motion Studio progression under the owner's instruction. The blocking Motion export parity step itself passed.
 
 **Phase status: Phase 4 remains OPEN.** The product asset has passed its first technical preview/WebM/MP4 parity gate, but headphone framing and three-person visual choreography remain unresolved visual acceptance items. The reusable studio turntable rig and additional Wave 1 assets must follow only after the first product asset's framing and presentation are accepted.
+
+
+### Continuation checkpoint — 17 December 2026
+
+This entry is the current handoff point for continuing the Motion Studio visual-asset expansion work across chat sessions. Treat the repository and CI evidence as the source of truth; update this section as work progresses rather than relying on chat history.
+
+**Repository state**
+- Repository: `maxxmitchy/whatsapp-simulation`
+- Branch: `main`
+- Latest known commit at this checkpoint: `d365e00e368100b1e7663637fb2f90b014bd110b` — `fix(motion): keep magnifier lens outside hand grip`.
+- This checkpoint is documentation of the state observed on 17 December 2026; always re-read the current branch head before making further changes.
+
+**Latest active CI run**
+- Run [50038188713](https://github.com/maxxmitchy/whatsapp-simulation/actions/runs/50038188713) was still `in_progress` at the time this checkpoint was written.
+- The workflow had reached `Project schema and server-render tests` in the `Typecheck and production build` job. No failed steps had been reported at that observation point.
+- This is not a passing CI result. Recheck the run and all jobs before treating the commit as validated. If it fails, inspect the failing step and fix the underlying issue before proceeding.
+
+**Three-person magnifier / hand-grip correction**
+- Earlier fresh exports from run [49914572989](https://github.com/maxxmitchy/whatsapp-simulation/actions/runs/49914572989) passed CI but visual inspection showed the orange magnifier lens overlapping the analyst's forearm; the small hand did not clearly read as gripping the handle. This was recorded as a real visual defect despite passing numerical parity.
+- Commit `d365e00e368100b1e7663637fb2f90b014bd110b` changes the inspect-pose magnifier orientation so the lens extends outward beyond the gripping hand, accounting for the outer character mirror transform. It also repaints palm/finger details over the prop and adds a geometry regression test for both left- and right-facing characters.
+- The test checks that the lens extends away from the torso and is visibly separated from the palm. This is a geometric guard, not proof of visual acceptance.
+- Once run 50038188713 completes successfully, download its fresh `motion-export-parity-evidence` artifact and inspect the actual three-person landscape and portrait MP4 frames (especially the 900 ms interaction frame). Confirm the lens is outside the forearm, the handle visibly meets the hand, the hand reads as gripping it, and the full collaboration staging remains clear. Also inspect fresh headphone landscape/portrait frames for crown clipping and framing.
+- Do not accept the correction from the unit test alone. If the visual still fails, revise the geometry/pose and repeat the full CI + artifact review.
+
+**Immediate continuation sequence**
+1. Poll run 50038188713 to a terminal state; inspect every job and failed/retried step.
+2. If successful, download and inspect fresh motion parity frames for the three-person landscape/portrait and headphones landscape/portrait fixtures. Record only metrics and observations present in that run's artifacts.
+3. If the lens/hand still reads incorrectly, correct it and rerun CI. Do not mark Phase 4 complete.
+4. Recheck the Phase 4 acceptance requirements already listed in this roadmap: representative paired/group staging; identity continuity across scenes (including canonical profile identity, not only recurring-ID drift); actual browser WebM and server MP4 golden-frame comparison at matching CFR timestamps; and preview/WebM/server-MP4 agreement.
+5. Verify the DPR 1, 1.5 and 2 browser coverage and the reusable product-asset/WebGL fallback contract. Confirm the actual headphones native Three.js and deterministic 2D fallback presentation in both orientations.
+6. Write a consolidated Phase 4 acceptance record only after all gates are evidenced by current-main CI and fresh visual inspection. Keep Phase 4 OPEN until then.
+7. Only after Phase 4 exit criteria pass, formally proceed with the 13-phase roadmap's Phase 5 Native 3D expansion. Do not confuse this phase numbering with the separate Engineering Roadmap or Production Quality Reset tracks.
+
+**Known distinction / caution**
+- A green CI run proves the automated gates in that run passed; it does not prove that composition, hand/prop contact, visual hierarchy or framing are aesthetically acceptable. Fresh rendered evidence must be inspected.
+- Earlier browser diagnostics contained transient retried failures (including an SSL handshake/server-render 500 and a Firebase emulator timeout) even though run 49914572989 ultimately passed. Note whether such retries recur; distinguish a recovered flaky retry from a terminal job failure.
+- Keep Gemini creative proposals read-only and UNREGISTERED until engineering reviews and accepts them through the existing canonical registry/schema/renderer pipeline.
+- The controlling plan remains this 13-phase document, `docs/MOTION_STUDIO_VISUAL_ASSET_EXPANSION.md`. Do not use phase numbers from `docs/ENGINEERING_ROADMAP.md` or `docs/MOTION_STUDIO_PRODUCTION_QUALITY_RESET.md` as substitutes.
+
+**New-chat resume instruction**
+Start by reading this document, especially the latest dated continuation checkpoint and the Phase 4 acceptance gates. Then inspect the current `main` SHA and the newest relevant GitHub Actions run; never assume the commit or CI state recorded here is still current. Continue from the first incomplete acceptance item, update this document after each meaningful implementation/verification batch, and commit the documentation with the corresponding code changes where practical.
