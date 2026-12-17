@@ -110,7 +110,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
       - name: Backend Firestore emulator tests
         env:
           PLAYWRIGHT_FIREBASE_EMULATOR: 'true'
