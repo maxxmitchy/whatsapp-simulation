@@ -56,3 +56,18 @@ test('camera pose sanitizes malformed base vectors and field of view', () => {
   assert.equal(pose.fov, 42);
   assert.deepEqual(pose.target, [0, 0, 0]);
 });
+
+
+test('camera pose bounds extreme but finite authored coordinates before calculating radius', () => {
+  const pose = resolveMotionThreeCameraPose(
+    { orbitEnabled: false, radius: 12, targetYOffset: 20 },
+    0, 1,
+    [Number.MAX_VALUE, -Number.MAX_VALUE, Number.MAX_VALUE],
+    [-Number.MAX_VALUE, Number.MAX_VALUE, -Number.MAX_VALUE],
+    42,
+  );
+  assert.ok(pose.position.every(Number.isFinite));
+  assert.ok(pose.target.every(Number.isFinite));
+  assert.ok(pose.position.every(value => Math.abs(value) <= 20_000));
+  assert.ok(pose.target.every(value => Math.abs(value) <= 10_020));
+});

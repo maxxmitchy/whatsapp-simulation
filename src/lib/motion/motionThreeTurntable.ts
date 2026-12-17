@@ -8,7 +8,7 @@ const axisIndex = (axis: 'x' | 'y' | 'z') => axis === 'x' ? 0 : axis === 'y' ? 1
 const finiteOr = (value: number | undefined, fallback: number) =>
   value !== undefined && Number.isFinite(value) ? value : fallback;
 const safeVector = (value: [number, number, number], fallback: [number, number, number]): [number, number, number] =>
-  value.map((coordinate, index) => finiteOr(coordinate, fallback[index])) as [number, number, number];
+  value.map((coordinate, index) => clamp(finiteOr(coordinate, fallback[index]), -10_000, 10_000)) as [number, number, number];
 function ease(t: number, mode: NonNullable<MotionThreeTurntableConfig['easing']>): number {
   const p=clamp(t,0,1);
   if(mode==='ease-in') return p*p;
