@@ -8,6 +8,7 @@ import {
 } from './motionSceneComposition';
 import {
   getAvailableMotionThreeStarterAssets,
+  getAiSelectableMotionThreeStarterAssets,
   getMotionThreeStarterAsset,
   MOTION_THREE_STARTER_COLLECTION,
 } from './motionThreeStarterCollection';
@@ -58,5 +59,7 @@ test('starter collection references only registered production-available 3D asse
   }
   assert.equal(getMotionThreeStarterAsset('product-headphones-over-ear')?.recommendedLighting, 'soft-product');
   assert.equal(getMotionThreeStarterAsset('not-a-registered-asset'), undefined);
+  assert.ok(getAiSelectableMotionThreeStarterAssets().every(item => item.descriptor.aiSelectable));
+  assert.equal(getAiSelectableMotionThreeStarterAssets().some(item => item.id === 'product-headphones-over-ear'), false);
   assert.equal(MOTION_THREE_STARTER_COLLECTION.length, 12);
 });
