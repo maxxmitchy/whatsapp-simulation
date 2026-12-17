@@ -65,7 +65,7 @@ export function applyMotionSceneComposition(
     ...scene,
     background: { ...preset.background },
     effects: { ...preset.effects },
-    camera: { ...scene.camera, ...CAMERA_DEFAULTS, ...preset.camera, tracks: [...scene.camera.tracks] },
+    camera: { ...CAMERA_DEFAULTS, ...scene.camera, ...preset.camera, tracks: [...scene.camera.tracks] },
   };
 }
 
