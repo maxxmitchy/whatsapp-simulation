@@ -2483,6 +2483,10 @@ export default function MotionStudio({
                         <option value="cool-tech">Cool Tech</option>
                         <option value="architectural-daylight">Architectural Daylight</option>
                         <option value="scientific-clinical">Scientific Clinical</option>
+                        <option value="soft-product">Soft Product</option>
+                        <option value="underwater-caustics">Underwater Caustics</option>
+                        <option value="sunset-nature">Sunset Nature</option>
+                        <option value="industrial-hard">Industrial Hard</option>
                       </select>
                     </div>
                     <div className="motion-field">
@@ -3061,6 +3065,12 @@ export default function MotionStudio({
                           <option value="night-radar">Night Radar</option>
                           <option value="dramatic-noir">Dramatic Noir</option>
                           <option value="cool-tech">Cool Tech Rim</option>
+                          <option value="architectural-daylight">Architectural Daylight</option>
+                          <option value="scientific-clinical">Scientific Clinical</option>
+                          <option value="soft-product">Soft Product</option>
+                          <option value="underwater-caustics">Underwater Caustics</option>
+                          <option value="sunset-nature">Sunset Nature</option>
+                          <option value="industrial-hard">Industrial Hard</option>
                         </select>
                       </div>
                       <div className="motion-field">
