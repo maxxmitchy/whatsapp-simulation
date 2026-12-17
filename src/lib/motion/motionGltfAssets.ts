@@ -165,6 +165,9 @@ export async function loadMotionGltfAsset(
   options: { appOrigin: string },
 ): Promise<MotionGltfLoadResult> {
   const issues = validateMotionGltfManifestEntry(entry);
+  if (entry.reviewStatus !== 'approved') {
+    throw new Error(`3D asset "${entry.id}" is not approved for use (review status: ${entry.reviewStatus}).`);
+  }
   if (issues.length) throw new Error(`Invalid 3D asset manifest: ${issues.join(' ')}`);
   const sourceUrl = resolveMotionGltfSourceUrl(entry.source, options.appOrigin);
   const manager = new THREE.LoadingManager();
@@ -270,6 +273,9 @@ export class MotionGltfAssetCache {
     options: { appOrigin: string },
   ): Promise<MotionGltfAssetCacheLease> {
     if (this.disposed) throw new Error('3D asset cache has been disposed.');
+    if (entry.reviewStatus !== 'approved') {
+      throw new Error(`3D asset "${entry.id}" is not approved for use (review status: ${entry.reviewStatus}).`);
+    }
     const key = this.makeKey(entry);
     const resourceFingerprint = getMotionGltfResourceFingerprint(entry);
     let cached = this.entries.get(key);

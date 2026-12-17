@@ -37,6 +37,9 @@ const validEntry = (): MotionGltfManifestEntry => ({
   expectedBounds: { min: [-1, -1, -1], max: [1, 1, 1] },
   memoryBudgetBytes: 32 * 1024 * 1024,
   fallbackPrimitive: 'architectural-monument',
+  reviewStatus: 'approved',
+  reviewedBy: 'Test Reviewer',
+  reviewedAt: '2026-12-15T00:00:00Z',
 });
 
 test('GLTF manifest validation requires stable identity, semver, provenance and bounded resource metadata', () => {
@@ -64,6 +67,20 @@ test('GLTF provenance metadata validates exact license, immutable source revisio
   assert.ok(issues.some(issue => issue.includes('revision')));
   assert.ok(issues.some(issue => issue.includes('UTC timestamp')));
   assert.ok(issues.some(issue => issue.includes('author/rights holder')));
+});
+
+test('GLTF manifests require reviewer identity and timestamp before approval', () => {
+  const pending = validEntry();
+  pending.reviewStatus = 'pending';
+  delete pending.reviewedBy;
+  delete pending.reviewedAt;
+  assert.deepEqual(validateMotionGltfManifestEntry(pending), []);
+
+  const unreviewed = validEntry();
+  delete unreviewed.reviewedBy;
+  delete unreviewed.reviewedAt;
+  assert.ok(validateMotionGltfManifestEntry(unreviewed).some(issue => issue.includes('reviewer')));
+  assert.ok(validateMotionGltfManifestEntry(unreviewed).some(issue => issue.includes('review timestamp')));
 });
 
 test('GLTF provenance rejects impossible UTC calendar dates', () => {
@@ -138,6 +155,23 @@ test('GLTF source units convert to metres before applying manifest scale', () =>
   assert.equal(getMotionGltfEffectiveUnitScale({ units: 'm', unitScale: 1 }), 1);
   assert.equal(getMotionGltfEffectiveUnitScale({ units: 'cm', unitScale: 1 }), 0.01);
   assert.equal(getMotionGltfEffectiveUnitScale({ units: 'mm', unitScale: 2 }), 0.002);
+});
+
+test('GLTF cache refuses pending or rejected assets before invoking the loader', async () => {
+  let loadCount = 0;
+  const cache = new MotionGltfAssetCache(1024 * 1024, async entry => {
+    loadCount += 1;
+    return { assetId: entry.id, version: entry.version, scene: new THREE.Group(), animations: [],
+      animationNames: [], bounds: new THREE.Box3(), estimatedMemoryBytes: 128 };
+  });
+  const pending = validEntry();
+  pending.reviewStatus = 'pending';
+  await assert.rejects(cache.acquire(pending, { appOrigin: 'https://app.example.com' }), /not approved for use/);
+  const rejected = validEntry();
+  rejected.reviewStatus = 'rejected';
+  await assert.rejects(cache.acquire(rejected, { appOrigin: 'https://app.example.com' }), /not approved for use/);
+  assert.equal(loadCount, 0);
+  cache.dispose();
 });
 
 test('GLTF cache initializes with its default capacity and rejects capacities below 1 MiB', () => {

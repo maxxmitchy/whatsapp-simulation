@@ -33,6 +33,10 @@ export interface MotionGltfManifestEntry {
   memoryBudgetBytes: number;
   fallbackPrimitive: MotionThreePrimitive;
   animationNames?: string[];
+  /** Imported media stays unavailable to renderers until a human review approves it. */
+  reviewStatus: 'pending' | 'approved' | 'rejected';
+  reviewedBy?: string;
+  reviewedAt?: string;
 }
 
 
@@ -106,6 +110,23 @@ export function validateMotionGltfManifestEntry(entry: MotionGltfManifestEntry):
     issues.push('Unit scale must be greater than 0 and no greater than 1000.');
   }
   if (!entry.pivot.every(Number.isFinite)) issues.push('Pivot coordinates must be finite numbers.');
+  if (!['pending', 'approved', 'rejected'].includes(entry.reviewStatus)) {
+    issues.push('Asset review status must be pending, approved or rejected.');
+  }
+  if (entry.reviewStatus === 'approved') {
+    if (!entry.reviewedBy?.trim() || entry.reviewedBy.length > 120) {
+      issues.push('Approved assets must identify the reviewer (1–120 characters).');
+    }
+    if (!entry.reviewedAt || !isValidIsoUtcTimestamp(entry.reviewedAt)) {
+      issues.push('Approved assets must include a valid ISO-8601 UTC review timestamp.');
+    }
+  }
+  if (entry.reviewedBy && (!entry.reviewedBy.trim() || entry.reviewedBy.length > 120)) {
+    issues.push('Reviewer name must contain 1–120 characters.');
+  }
+  if (entry.reviewedAt && !isValidIsoUtcTimestamp(entry.reviewedAt)) {
+    issues.push('Review timestamp must be a valid ISO-8601 UTC timestamp.');
+  }
   if (entry.animationNames && (entry.animationNames.length > 32 || entry.animationNames.some(name => !name.trim() || name.length > 120))) {
     issues.push('Animation names must contain 1–120 characters, with no more than 32 clips.');
   }
