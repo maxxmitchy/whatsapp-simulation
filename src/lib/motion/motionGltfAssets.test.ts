@@ -346,6 +346,19 @@ test('GLTF cache rejects different manifests that reuse the same stable asset ID
     cache.acquire({ ...entry, source: 'https://cdn.example.com/models/other.glb' }, { appOrigin: 'https://app.example.com' }),
     /identity conflict/,
   );
+  await assert.rejects(
+    cache.acquire({
+      ...entry,
+      license: { ...entry.license, sourceRevision: 'b1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0' },
+    }, { appOrigin: 'https://app.example.com' }),
+    /identity conflict/,
+    'the same version cannot silently change the immutable source revision',
+  );
+  await assert.rejects(
+    cache.acquire({ ...entry, reviewedBy: 'Different Reviewer' }, { appOrigin: 'https://app.example.com' }),
+    /identity conflict/,
+    'review provenance is immutable for a published asset version',
+  );
   lease.release();
   cache.dispose();
 });
