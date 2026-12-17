@@ -87,7 +87,7 @@ import { collectMotionObjectKeys } from '../../lib/motion/motionAssets';
 import MotionCharacterCatalog from './MotionCharacterCatalog';
 import { applyCharacterProfile } from '../../lib/motion/motionCharacterProfiles';
 import { MOTION_SCENE_COMPOSITIONS, applyMotionSceneComposition, type MotionSceneCompositionId } from '../../lib/motion/motionSceneComposition';
-import { getAvailableMotionThreeStarterAssets } from '../../lib/motion/motionThreeStarterCollection';
+import { getAvailableMotionThreeStarterAsset, getAvailableMotionThreeStarterAssets } from '../../lib/motion/motionThreeStarterCollection';
 import type { ExportVideoBitrateMbps } from '../../lib/exportCanvas';
 import { getR2DownloadUrl, isAbortError, uploadMediaToR2WithMeta } from '../../services/r2Service';
 import type { FirebaseSession } from '../../services/firebaseRest';
@@ -3027,14 +3027,26 @@ export default function MotionStudio({
                         <label>3D Model</label>
                         <select
                           value={selectedLayer.threeConfig.primitive}
-                          onChange={e =>
+                          onChange={e => {
+                            const primitive = e.target.value as MotionThreePrimitive;
+                            const starter = getAvailableMotionThreeStarterAsset(primitive);
                             updateSelectedLayer(l => ({
                               ...l,
                               threeConfig: l.threeConfig
-                                ? { ...l.threeConfig, primitive: e.target.value as MotionThreePrimitive }
+                                ? {
+                                    ...l.threeConfig,
+                                    primitive,
+                                    ...(starter ? {
+                                      lightingPreset: starter.recommendedLighting,
+                                      camera: {
+                                        ...l.threeConfig.camera,
+                                        framingPreset: starter.recommendedFraming,
+                                      },
+                                    } : {}),
+                                  }
                                 : l.threeConfig,
-                            }))
-                          }
+                            }));
+                          }}
                         >
                           {getAvailableMotionThreeStarterAssets().map(asset => (
                             <option key={asset.id} value={asset.id}>{asset.title}</option>
