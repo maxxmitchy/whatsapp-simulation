@@ -88,8 +88,8 @@ export function resolveInspectMagnifierAnchor(input: {
   size: number;
   rotation: number;
 }): { x: number; y: number } {
-  const gripX = Math.cos(input.rotation) * input.size * 0.5 - Math.sin(input.rotation) * input.size * 0.42;
-  const gripY = Math.sin(input.rotation) * input.size * 0.5 + Math.cos(input.rotation) * input.size * 0.42;
+  const gripX = Math.cos(input.rotation) * input.size * 0.68 - Math.sin(input.rotation) * input.size * 0.56;
+  const gripY = Math.sin(input.rotation) * input.size * 0.68 + Math.cos(input.rotation) * input.size * 0.56;
   return { x: input.handX - gripX, y: input.handY - gripY };
 }
 
@@ -413,14 +413,14 @@ export function drawParametricCharacter(
     ctx.stroke();
   }
 
-  const propSize = width * 0.2;
+  const propSize = width * 0.24;
   let propAnchorX = cx + torsoW * choreography.propX;
   let propAnchorY = torsoTop + torsoH * choreography.propY;
   let inspectHandAnchor: { x: number; y: number } | null = null;
   let propRotation = choreography.propRotation;
   if (cfg.pose === 'inspect' && cfg.prop === 'magnifier') {
     propRotation = resolveInspectMagnifierRotation(choreography.propRotation, cfg.facing);
-    // The magnifier's handle ends at (+0.5s, +0.42s). Place that grip point
+    // The magnifier's handle ends at (+0.68s, +0.56s). Place that grip point
     // directly under the analyst's animated right hand, not at a torso-relative
     // decorative offset. This keeps the prop attached through reach and recovery.
     const handX = cx + torsoW * 0.46 - Math.sin(rightArmAngle) * armLen;
@@ -589,7 +589,7 @@ function drawCharacterProp(
     ctx.fillRect(size * 0.3, -size * 0.2, size * 0.18, size * 0.4);
   } else if (prop === 'magnifier') {
     // Keep the lens and handle visually legible at character-scale exports.
-    // The handle terminates at (+0.5s, +0.42s), the exact point aligned to
+    // The handle terminates at (+0.68s, +0.56s), the exact point aligned to
     // the analyst's palm by resolveInspectMagnifierAnchor.
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -607,11 +607,28 @@ function drawCharacterProp(
     ctx.arc(0, -size * 0.12, size * 0.285, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = Math.max(4, size * 0.09);
+    // Outline the full stem in dark ink first so it remains distinct from the
+    // analyst's forearm at small export sizes, then lay the warm metal core over it.
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = Math.max(7, size * 0.17);
     ctx.beginPath();
-    ctx.moveTo(size * 0.22, size * 0.12);
-    ctx.lineTo(size * 0.5, size * 0.42);
+    ctx.moveTo(size * 0.18, size * 0.08);
+    ctx.lineTo(size * 0.68, size * 0.56);
+    ctx.stroke();
+
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = Math.max(4, size * 0.095);
+    ctx.beginPath();
+    ctx.moveTo(size * 0.18, size * 0.08);
+    ctx.lineTo(size * 0.68, size * 0.56);
+    ctx.stroke();
+
+    // A short ferrule makes the transition into the palm read as a tool grip.
+    ctx.strokeStyle = '#fef3c7';
+    ctx.lineWidth = Math.max(5, size * 0.12);
+    ctx.beginPath();
+    ctx.moveTo(size * 0.57, size * 0.455);
+    ctx.lineTo(size * 0.72, size * 0.595);
     ctx.stroke();
   } else if (prop === 'parcel') {
     ctx.fillStyle = '#d97706';
