@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { evaluateMotionThreeTurntable, resolveMotionThreeCameraPose } from './motionThreeTurntable';
+
+test('turntable transforms are deterministic and respect authored pauses', () => {
+  const config = { axis: 'y' as const, speed: 1, easing: 'linear' as const, pauseAtMs: 1000, pauseDurationMs: 500 };
+  assert.deepEqual(evaluateMotionThreeTurntable(config, 1000), [0, 1, 0]);
+  assert.deepEqual(evaluateMotionThreeTurntable(config, 1250), [0, 1, 0]);
+  assert.deepEqual(evaluateMotionThreeTurntable(config, 2000), [0, 1.5, 0]);
+  assert.deepEqual(evaluateMotionThreeTurntable(config, 2000), evaluateMotionThreeTurntable(config, 2000));
+});
+
+test('orbit camera remains finite when timeline time is invalid', () => {
+  const config = { orbitEnabled: true, orbitSpeed: 1, radius: 10, elevation: 2 };
+  for (const time of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -1000]) {
+    const pose = resolveMotionThreeCameraPose(config, time, 1, [0, 0, 10], [0, 0, 0], 42);
+    assert.ok(pose.position.every(Number.isFinite));
+    assert.ok(pose.target.every(Number.isFinite));
+    assert.deepEqual(pose.position, [0, 2, 10]);
+  }
+});
+
+test('camera framing presets produce deterministic distance and field-of-view changes', () => {
+  const base: [number, number, number] = [0, 0, 10];
+  const target: [number, number, number] = [0, 0, 0];
+  const close = resolveMotionThreeCameraPose({ framingPreset: 'close-up' }, 0, 1, base, target, 42);
+  const wide = resolveMotionThreeCameraPose({ framingPreset: 'wide' }, 0, 1, base, target, 42);
+  const portrait = resolveMotionThreeCameraPose({ framingPreset: 'portrait' }, 0, 0.5, base, target, 42);
+  assert.equal(close.position[2], 7.8);
+  assert.equal(close.fov, 39);
+  assert.equal(wide.position[2], 13.5);
+  assert.equal(wide.fov, 47);
+  assert.equal(portrait.position[2], 11.8);
+  assert.equal(portrait.fov, 47);
+});

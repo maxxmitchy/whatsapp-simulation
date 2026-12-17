@@ -37,6 +37,7 @@ function framingScale(p: MotionThreeFramingPreset|undefined, aspect:number):numb
 }
 /** Camera pose is also evaluated from project time, keeping preview and exports aligned. */
 export function resolveMotionThreeCameraPose(config:MotionThreeCameraConfig|undefined,timeMs:number,aspect:number,basePosition:[number,number,number],baseTarget:[number,number,number],baseFov:number):MotionThreeCameraPose {
+  const timelineTime=Math.max(0,Number.isFinite(timeMs)?timeMs:0);
   const a=Number.isFinite(aspect)&&aspect>0?aspect:1;
   const target:[number,number,number]=[baseTarget[0],baseTarget[1]+clamp(config?.targetYOffset??0,-20,20),baseTarget[2]];
   const delta:[number,number,number]=[basePosition[0]-baseTarget[0],basePosition[1]-baseTarget[1],basePosition[2]-baseTarget[2]];
@@ -44,7 +45,7 @@ export function resolveMotionThreeCameraPose(config:MotionThreeCameraConfig|unde
   const radius=clamp(config?.radius??baseRadius,0.5,100)*framingScale(config?.framingPreset,a);
   let position:[number,number,number];
   if(config?.orbitEnabled){
-    const angle=Math.max(0,timeMs)/1000*clamp(config.orbitSpeed??0.35,-20,20);
+    const angle=timelineTime/1000*clamp(config.orbitSpeed??0.35,-20,20);
     position=[target[0]+Math.sin(angle)*radius,target[1]+clamp(config.elevation??delta[1],-50,50),target[2]+Math.cos(angle)*radius];
   } else {
     const scale=radius/baseRadius;
