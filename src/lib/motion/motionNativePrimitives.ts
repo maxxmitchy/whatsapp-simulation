@@ -445,6 +445,41 @@ export function drawParametricCharacter(
   // deliberate grasp over the handle: a palm pad, curled finger creases and a
   // crossing thumb. A generic circular hand made the tool look attached to the
   // forearm even when the handle endpoint was mathematically correct.
+  if (isPairedInteraction && choreography.propVisible !== false) {
+    // Keep the parcel's ownership hand visible above the prop. The prop is
+    // centred on the reaching palm; without this foreground grip, the parcel
+    // hides the hand and reads as a floating box between two forearms.
+    ctx.save();
+    ctx.translate(propAnchorX, propAnchorY);
+    ctx.rotate(propRotation);
+    const gripSide = -1; // outer canvas mirroring puts the receiver's hand on the opposite screen edge.
+    const gripX = gripSide * propSize * 0.29;
+    ctx.fillStyle = skin;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = Math.max(1.5, armW * 0.075);
+    ctx.beginPath();
+    ctx.ellipse(gripX, 0, armW * 0.43, armW * 0.52, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (!isSilhouette) ctx.stroke();
+    if (!isSilhouette) {
+      ctx.lineCap = 'round';
+      ctx.lineWidth = Math.max(1.35, armW * 0.065);
+      for (const offset of [-0.2, 0, 0.2]) {
+        ctx.beginPath();
+        ctx.moveTo(gripX - armW * 0.12, offset * armW);
+        ctx.quadraticCurveTo(gripX + armW * 0.12, offset * armW - armW * 0.04, gripX + armW * 0.22, offset * armW + armW * 0.015);
+        ctx.stroke();
+      }
+      // Thumb crosses the parcel edge, making the handoff contact legible.
+      ctx.lineWidth = Math.max(2, armW * 0.13);
+      ctx.beginPath();
+      ctx.moveTo(gripX - armW * 0.12, -armW * 0.28);
+      ctx.quadraticCurveTo(gripX + armW * 0.2, -armW * 0.46, gripX + armW * 0.34, -armW * 0.18);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   if (inspectHandAnchor) {
     ctx.save();
     const gripAngle = propRotation + Math.atan2(0.30, 0.28);
