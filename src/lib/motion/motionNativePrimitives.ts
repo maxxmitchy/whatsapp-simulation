@@ -417,7 +417,22 @@ export function drawParametricCharacter(
   let propAnchorX = cx + torsoW * choreography.propX;
   let propAnchorY = torsoTop + torsoH * choreography.propY;
   let inspectHandAnchor: { x: number; y: number } | null = null;
+  let heldPropGripAnchor: { x: number; y: number } | null = null;
   let propRotation = choreography.propRotation;
+  if (cfg.prop === 'clipboard' || cfg.prop === 'phone') {
+    // Clipboard and phone props are hand-held objects, not decorative
+    // callouts. Align their grip point to the animated right-hand endpoint.
+    const handX = cx + torsoW * 0.46 - Math.sin(rightArmAngle) * armLen;
+    const handY = torsoTop + torsoH * 0.18 + Math.cos(rightArmAngle) * armLen;
+    const gripOffset = cfg.prop === 'clipboard'
+      ? { x: propSize * 0.3, y: propSize * 0.32 }
+      : { x: 0, y: propSize * 0.42 };
+    const gripX = Math.cos(propRotation) * gripOffset.x - Math.sin(propRotation) * gripOffset.y;
+    const gripY = Math.sin(propRotation) * gripOffset.x + Math.cos(propRotation) * gripOffset.y;
+    propAnchorX = handX - gripX;
+    propAnchorY = handY - gripY;
+    heldPropGripAnchor = gripOffset;
+  }
   if (cfg.pose === 'inspect' && cfg.prop === 'magnifier') {
     propRotation = resolveInspectMagnifierRotation(choreography.propRotation, cfg.facing);
     // The magnifier's handle ends at (+0.68s, +0.56s). Place that grip point
@@ -445,6 +460,36 @@ export function drawParametricCharacter(
   // deliberate grasp over the handle: a palm pad, curled finger creases and a
   // crossing thumb. A generic circular hand made the tool look attached to the
   // forearm even when the handle endpoint was mathematically correct.
+  if (heldPropGripAnchor) {
+    ctx.save();
+    ctx.translate(propAnchorX, propAnchorY);
+    ctx.rotate(propRotation);
+    ctx.translate(heldPropGripAnchor.x, heldPropGripAnchor.y);
+    ctx.fillStyle = skin;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = Math.max(1.5, armW * 0.075);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, armW * 0.5, armW * 0.48, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (!isSilhouette) ctx.stroke();
+    if (!isSilhouette) {
+      ctx.lineCap = 'round';
+      ctx.lineWidth = Math.max(1.35, armW * 0.065);
+      for (const offset of [-0.2, 0, 0.2]) {
+        ctx.beginPath();
+        ctx.moveTo(armW * 0.04, offset * armW);
+        ctx.quadraticCurveTo(armW * 0.28, offset * armW - armW * 0.035, armW * 0.38, offset * armW + armW * 0.015);
+        ctx.stroke();
+      }
+      ctx.lineWidth = Math.max(2, armW * 0.13);
+      ctx.beginPath();
+      ctx.moveTo(-armW * 0.3, -armW * 0.16);
+      ctx.quadraticCurveTo(-armW * 0.02, -armW * 0.42, armW * 0.22, -armW * 0.2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   if (isPairedInteraction && choreography.propVisible !== false) {
     // Keep the parcel's ownership hand visible above the prop. The prop is
     // centred on the reaching palm; without this foreground grip, the parcel
