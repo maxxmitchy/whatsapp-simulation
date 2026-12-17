@@ -2362,3 +2362,13 @@ Start by reading this document, especially the latest dated continuation checkpo
 - Phase 5 lighting expansion: `fd19330d8c6299aa60e803cfcaafe18ce23ed7c2` adds soft-product, underwater-caustics, sunset-nature and industrial-hard lighting rigs with registry coverage tests.
 - Verification: CI run `50087755282` on pre-batch main `a49a507` completed successfully. The later code commits have not yet received a successful consolidated CI result. Do not claim the new changes are tested until the current-main workflow completes.
 - Phase status: Phase 4 remains OPEN; Phase 5 and Phase 6 are IN PROGRESS. This batch advances Phase 5 lighting variety and Phase 6 approval/provenance governance; it does not satisfy the curated starter model, full environment/composition, generated-media, or visual acceptance deliverables.
+
+## Execution checkpoint — 17 December 2026 (editor integration and governance hardening)
+
+- **CI #2606 passed:** run [50108031469](https://github.com/maxxmitchy/whatsapp-simulation/actions/runs/50108031469) on `c002b3a`. TypeScript validation, production build, schema/server-render tests, container checks, Firestore emulator tests, Motion preview/WebM/server-MP4 parity and browser E2E all passed.
+- **Phase 5 editor integration:** commit `499a852a2747f8e4a81785329913360b3561ee1b` wires the four reusable scene-composition presets into the Scene & Camera Inspector and exposes the curated 3D starter collection in the model selector.
+- **Lighting coverage:** commit `06dcf369f9d5f8de6b1c5199dd24bcccc349bdfd` exposes the complete lighting-rig catalog in both 3D inspector surfaces, including soft product, underwater, sunset and industrial rigs.
+- **Phase 6 identity hardening:** commit `8743aacc3c44f6112486572ca4f13f605dd3d312` includes license/provenance and review metadata in the immutable GLTF resource fingerprint. Commit `c9bf32acbf2ea7665415ead87fd0ae0defd93490` adds cache-conflict tests for changed source revision and reviewer identity under a reused asset version.
+- **Verification:** the editor and fingerprint changes are committed to `main`. CI #2607 was superseded during the next push; CI #2608 was also superseded before its TypeScript/build stage. The consolidated latest-main run is #2609, run ID `50116270543`, queued at this checkpoint. No pass is claimed for these latest changes until that run completes.
+- **Phase status:** Phase 4 remains OPEN. Phase 5 and Phase 6 remain IN PROGRESS; editor integration and governance hardening do not close their visual acceptance, curated model intake, or generated-media requirements.
+
