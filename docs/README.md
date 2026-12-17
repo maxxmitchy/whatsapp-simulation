@@ -47,3 +47,68 @@ The authoritative Gemini/ChatGPT duty split for Motion Studio is in [MOTION_STUD
 4. Do not infer completion from old CI references; verify current main, the latest relevant workflow and its artifacts.
 5. Keep dated history when it explains decisions or evidence. Correct stale current-status summaries, but do not erase useful audit history.
 6. When a new workstream-specific plan is created, link it here and state whether it supersedes or supplements an existing source of truth.
+
+
+## Start-work routing — read this before choosing a document
+
+Use the following routing table as the mandatory decision rule. Select **one primary roadmap** for the requested workstream. Supporting documents may supply contracts or evidence, but must not silently become a second roadmap.
+
+| User request / work area | Primary document to open first | Supporting documents (only when relevant) | Do not use as the primary plan |
+|---|---|---|---|
+| Motion Studio visual assets, genre coverage, choreography, characters, product assets, Gemini handoffs, Native 3D expansion | [MOTION_STUDIO_VISUAL_ASSET_EXPANSION.md](MOTION_STUDIO_VISUAL_ASSET_EXPANSION.md) | [MOTION_STUDIO_REFERENCE_AND_CAPABILITY_AUDIT.md](MOTION_STUDIO_REFERENCE_AND_CAPABILITY_AUDIT.md), [MOTION_STUDIO_BIAFRA_VIDEO_AUDIT.md](MOTION_STUDIO_BIAFRA_VIDEO_AUDIT.md), [MOTION_STUDIO_20_TEMPLATE_PRODUCTION_SYSTEM.md](MOTION_STUDIO_20_TEMPLATE_PRODUCTION_SYSTEM.md), relevant renderer contracts | Production Quality Reset, Technical Audit, Engineering Roadmap |
+| Motion Studio silent-video defects: frame cadence, timestamp integrity, composition QA, timeline/export correctness, quality recovery | [MOTION_STUDIO_PRODUCTION_QUALITY_RESET.md](MOTION_STUDIO_PRODUCTION_QUALITY_RESET.md) **only for that focused recovery track** | [browser-scene-render-contract.md](browser-scene-render-contract.md), [cloud-run-exports.md](cloud-run-exports.md), [MOTION_STUDIO_BIAFRA_VIDEO_AUDIT.md](MOTION_STUDIO_BIAFRA_VIDEO_AUDIT.md) | Do not transfer its local phase numbers to the 13-phase visual roadmap |
+| Whole Conversation Studio product sequencing, workspace, accounts, security, billing, asset lifecycle, platform-wide launch | [ENGINEERING_ROADMAP.md](ENGINEERING_ROADMAP.md) | [PRODUCT_BLUEPRINT.md](PRODUCT_BLUEPRINT.md), [INFRASTRUCTURE_ARCHITECTURE.md](INFRASTRUCTURE_ARCHITECTURE.md), [TECHNICAL_AUDIT.md](TECHNICAL_AUDIT.md) | Motion Studio-specific roadmaps |
+| Google Search / Chrome simulation studio | [GOOGLE_SEARCH_SIMULATION_PLAN.md](GOOGLE_SEARCH_SIMULATION_PLAN.md) | [PRODUCT_BLUEPRINT.md](PRODUCT_BLUEPRINT.md), [TECHNICAL_AUDIT.md](TECHNICAL_AUDIT.md) | Motion Studio roadmaps |
+| Renderer/export implementation contract or deployment | No new roadmap: open the relevant contract below, then return to the active workstream roadmap | [browser-scene-render-contract.md](browser-scene-render-contract.md), [cloud-run-exports.md](cloud-run-exports.md), [render-deployment.md](render-deployment.md), [DEPLOYMENT.md](DEPLOYMENT.md) | Do not treat a technical contract as a product roadmap |
+| Firebase emulator setup/testing | [LOCAL_EMULATOR_TESTING.md](LOCAL_EMULATOR_TESTING.md) | [INFRASTRUCTURE_ARCHITECTURE.md](INFRASTRUCTURE_ARCHITECTURE.md) | All product roadmaps unless the task changes product scope |
+| Billing / TransactPay | [billing-setup.md](billing-setup.md) | [ENGINEERING_ROADMAP.md](ENGINEERING_ROADMAP.md), [INFRASTRUCTURE_ARCHITECTURE.md](INFRASTRUCTURE_ARCHITECTURE.md) | Motion Studio visual plan |
+| R2 CORS configuration | [R2_CORS_POLICY.json](R2_CORS_POLICY.json) is the machine-readable policy | [INFRASTRUCTURE_ARCHITECTURE.md](INFRASTRUCTURE_ARCHITECTURE.md) | Markdown audit documents |
+
+### Precedence when documents disagree
+
+1. **Current code and current CI/artifact evidence** determine what is implemented and verified.
+2. The **single primary roadmap selected above** determines scope, sequencing, phase status and next work.
+3. A focused implementation contract determines the technical behavior within its stated scope.
+4. Audits, research, benchmark reports and dated logs provide evidence or requirements; they do not override the primary roadmap unless that roadmap explicitly accepts the change.
+5. Chat history is not a source of truth when the repository has a newer checkpoint.
+
+If two primary roadmaps appear to claim the same task, stop and resolve the scope in this index before implementation. Do not guess based on whichever document has the newest timestamp.
+
+## Complete Markdown document inventory
+
+This inventory is intentionally explicit so similarly named documents are not mistaken for competing plans.
+
+### Active execution roadmaps — only choose one per task
+- [ENGINEERING_ROADMAP.md](ENGINEERING_ROADMAP.md) — whole-product Conversation Studio roadmap.
+- [MOTION_STUDIO_VISUAL_ASSET_EXPANSION.md](MOTION_STUDIO_VISUAL_ASSET_EXPANSION.md) — authoritative 13-phase Motion Studio visual-asset roadmap; current active plan for the visual asset expansion work.
+- [MOTION_STUDIO_PRODUCTION_QUALITY_RESET.md](MOTION_STUDIO_PRODUCTION_QUALITY_RESET.md) — separate, narrowly scoped silent-video technical recovery track; phase numbering is local.
+- [GOOGLE_SEARCH_SIMULATION_PLAN.md](GOOGLE_SEARCH_SIMULATION_PLAN.md) — separate Google Search / Chrome simulation plan.
+
+### Supporting audits, benchmarks and design references — not competing roadmaps
+- [TECHNICAL_AUDIT.md](TECHNICAL_AUDIT.md) — broad technical audit and dated evidence log; cross-check the relevant active roadmap.
+- [MOTION_STUDIO_REFERENCE_AND_CAPABILITY_AUDIT.md](MOTION_STUDIO_REFERENCE_AND_CAPABILITY_AUDIT.md) — Motion Studio source/reference and renderer-capability findings.
+- [MOTION_STUDIO_BIAFRA_VIDEO_AUDIT.md](MOTION_STUDIO_BIAFRA_VIDEO_AUDIT.md) — real-output documentary benchmark and derived quality requirements.
+- [MOTION_STUDIO_20_TEMPLATE_PRODUCTION_SYSTEM.md](MOTION_STUDIO_20_TEMPLATE_PRODUCTION_SYSTEM.md) — template-production design reference, not the asset-expansion phase plan.
+- [PRODUCT_BLUEPRINT.md](PRODUCT_BLUEPRINT.md) — product definition and intended behavior; not an execution status tracker.
+
+### Technical contracts, operations and setup — consult for the specific implementation detail
+- [INFRASTRUCTURE_ARCHITECTURE.md](INFRASTRUCTURE_ARCHITECTURE.md) — infrastructure topology, trust boundaries and hosting decisions.
+- [browser-scene-render-contract.md](browser-scene-render-contract.md) — browser scene-rendering contract.
+- [cloud-run-exports.md](cloud-run-exports.md) — Cloud Run export behavior and requirements.
+- [render-deployment.md](render-deployment.md) — renderer deployment details.
+- [DEPLOYMENT.md](DEPLOYMENT.md) — application deployment procedure.
+- [LOCAL_EMULATOR_TESTING.md](LOCAL_EMULATOR_TESTING.md) — local Firebase emulator setup and test workflow.
+- [billing-setup.md](billing-setup.md) — billing and TransactPay setup/security details.
+- [R2_CORS_POLICY.json](R2_CORS_POLICY.json) — machine-readable R2 CORS policy (listed for completeness; not Markdown).
+
+## Required pre-implementation checklist
+
+Before editing code:
+1. Identify the user's requested workstream and choose its one primary roadmap from the routing table.
+2. Read that roadmap's latest dated checkpoint, current phase/workstream status, open blockers and acceptance criteria.
+3. Inspect the current `main` head, relevant source files, latest relevant CI run and artifacts. Treat old checkpoint SHAs and CI links as historical until revalidated.
+4. Open supporting documents only when the task touches their exact scope. Do not read every document by default.
+5. If the requested work crosses roadmaps, state the boundary and update this index/roadmaps before implementation so ownership is explicit.
+6. After meaningful work, update the selected primary roadmap with the commit, tests, CI/artifact evidence, decisions and next incomplete action. Update this index only when document ownership or routing changes.
+
+**Current active work context (17 December 2026):** the ongoing Motion Studio visual asset expansion work belongs to `MOTION_STUDIO_VISUAL_ASSET_EXPANSION.md`. Its Phase 4 remains open pending current-main CI and fresh visual artifact inspection. The Production Quality Reset and whole-product Engineering Roadmap are separate tracks; do not switch to either unless the user changes the requested workstream.
