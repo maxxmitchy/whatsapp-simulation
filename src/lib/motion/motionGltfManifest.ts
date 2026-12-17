@@ -71,6 +71,13 @@ export function getMotionGltfResourceFingerprint(entry: MotionGltfManifestEntry)
     expectedBounds: entry.expectedBounds ?? null,
     memoryBudgetBytes: entry.memoryBudgetBytes,
     animationNames: entry.animationNames ?? [],
+    // License and review provenance are part of the immutable identity of an
+    // approved binary. Reusing an asset version with altered rights metadata
+    // must fail closed just like changing its source or normalization.
+    license: entry.license,
+    reviewStatus: entry.reviewStatus,
+    reviewedBy: entry.reviewedBy ?? null,
+    reviewedAt: entry.reviewedAt ?? null,
   });
 }
 
