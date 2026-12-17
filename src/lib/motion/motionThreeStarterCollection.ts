@@ -2,7 +2,7 @@ import {
   MOTION_ASSET_REGISTRY,
   type MotionAssetDescriptor,
 } from './assetRegistry';
-import type { MotionThreeLightingPreset, MotionThreePrimitive } from './motionTypes';
+import type { MotionLayer, MotionThreeLightingPreset, MotionThreePrimitive } from './motionTypes';
 
 export interface MotionThreeStarterAsset {
   id: MotionThreePrimitive;
@@ -49,4 +49,23 @@ export function getMotionThreeStarterAsset(id: string): MotionThreeStarterAsset 
 /** Resolve only renderer-available starter assets before applying editor recommendations. */
 export function getAvailableMotionThreeStarterAsset(id: string): MotionThreeStarterAsset | undefined {
   return getAvailableMotionThreeStarterAssets().find(asset => asset.id === id);
+}
+
+
+/** Apply curated starter defaults without discarding unrelated or user-authored 3D settings. */
+export function applyMotionThreeStarterRecommendations(
+  config: NonNullable<MotionLayer['threeConfig']>,
+  primitive: MotionThreePrimitive,
+): NonNullable<MotionLayer['threeConfig']> {
+  const starter = getAvailableMotionThreeStarterAsset(primitive);
+  if (!starter) return { ...config, primitive };
+  return {
+    ...config,
+    primitive,
+    lightingPreset: starter.recommendedLighting,
+    camera: {
+      ...config.camera,
+      framingPreset: starter.recommendedFraming,
+    },
+  };
 }
