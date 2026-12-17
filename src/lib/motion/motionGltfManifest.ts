@@ -54,6 +54,22 @@ function isValidHttpsUrl(value: string): boolean {
   }
 }
 
+/** Format an ISO timestamp as a local datetime-local input value without truncating UTC as if it were local time. */
+export function formatMotionGltfTimestampForInput(value?: string): string {
+  if (!value) return '';
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return '';
+  const pad = (part: number) => String(part).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** Convert a local datetime-local value to UTC; preserve malformed legacy data for validator diagnostics. */
+export function parseMotionGltfTimestampFromInput(value: string): string {
+  if (!value) return '';
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : value;
+}
+
 function isValidIsoUtcTimestamp(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(value)) return false;
   const parsed = new Date(value);
