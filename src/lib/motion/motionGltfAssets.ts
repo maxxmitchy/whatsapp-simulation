@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { validateMotionAssetCommercialRights } from './motionAssetAttribution';
 import type { AnimationClip, Group, Object3D } from 'three';
 
 import type { MotionGltfManifestEntry, MotionGltfUnit } from './motionGltfManifest';
@@ -170,6 +171,8 @@ export async function loadMotionGltfAsset(
     throw new Error(`3D asset "${entry.id}" is not approved for use (review status: ${entry.reviewStatus}).`);
   }
   if (issues.length) throw new Error(`Invalid 3D asset manifest: ${issues.join(' ')}`);
+  const rightsIssues = validateMotionAssetCommercialRights(entry);
+  if (rightsIssues.length) throw new Error(`3D asset rights review failed: ${rightsIssues.join(' ')}`);
   const sourceUrl = resolveMotionGltfSourceUrl(entry.source, options.appOrigin);
   const manager = new THREE.LoadingManager();
   const dependencyBase = new URL('.', sourceUrl).href;
@@ -282,6 +285,8 @@ export class MotionGltfAssetCache {
     if (manifestIssues.length) {
       throw new Error(`Invalid 3D asset manifest: ${manifestIssues.join(' ')}`);
     }
+    const rightsIssues = validateMotionAssetCommercialRights(entry);
+    if (rightsIssues.length) throw new Error(`3D asset rights review failed: ${rightsIssues.join(' ')}`);
     const key = this.makeKey(entry);
     const resourceFingerprint = getMotionGltfResourceFingerprint(entry);
     let cached = this.entries.get(key);

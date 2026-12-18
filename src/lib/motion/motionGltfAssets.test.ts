@@ -173,6 +173,16 @@ test('GLTF source units convert to metres before applying manifest scale', () =>
   assert.equal(getMotionGltfEffectiveUnitScale({ units: 'mm', unitScale: 2 }), 0.002);
 });
 
+test('GLTF cache blocks approved assets with non-commercial, no-derivatives or share-alike terms', async () => {
+  const cache = new MotionGltfAssetCache(16 * 1024 * 1024);
+  for (const spdxId of ['CC-BY-NC-4.0', 'CC-BY-ND-4.0', 'CC-BY-SA-4.0']) {
+    const entry = validEntry();
+    entry.license.spdxId = spdxId;
+    await assert.rejects(cache.acquire(entry, { appOrigin: 'https://app.example.com' }), /rights review failed/);
+  }
+  cache.dispose();
+});
+
 test('GLTF cache refuses pending or rejected assets before invoking the loader', async () => {
   let loadCount = 0;
   const cache = new MotionGltfAssetCache(1024 * 1024, async entry => {
