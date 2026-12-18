@@ -6,6 +6,7 @@ import {
   drawEnvironmentLayer,
   drawGaugeVisualisation,
   drawOverEarHeadphonesFallback,
+  drawMotionThreePrimitiveFallback,
   drawLightCone,
   drawParametricCharacter,
   drawSceneTextureOverlay,
@@ -1140,8 +1141,13 @@ function drawLayerContent(
           }
         }
       } else {
-        const isHeadphonesFallback = layer.kind === 'object-3d' && layer.threeConfig?.primitive === 'product-headphones-over-ear';
-        const outcome = layer.kind === 'map-3d' || isHeadphonesFallback ? 'approximation' : 'unavailable';
+        const primitiveId = layer.kind === 'object-3d' ? layer.threeConfig?.primitive : undefined;
+        const isHeadphonesFallback = primitiveId === 'product-headphones-over-ear';
+        const hasPrimitiveFallback = typeof primitiveId === 'string' && [
+          'silicon-wafer', 'data-towers', 'product-phone', 'medical-molecule',
+          'orbital-satellite', 'architectural-monument', 'industrial-turbine',
+        ].includes(primitiveId);
+        const outcome = layer.kind === 'map-3d' || isHeadphonesFallback || hasPrimitiveFallback ? 'approximation' : 'unavailable';
         if (
           options.onRendererFallback &&
           !options.reportedRendererFallbackLayerIds?.has(layer.id)
@@ -1154,8 +1160,8 @@ function drawLayerContent(
             outcome,
             message: layer.kind === 'map-3d'
               ? 'WebGL is unavailable; the 3D map is being shown as a labelled 2D approximation.'
-              : isHeadphonesFallback
-                ? 'WebGL is unavailable; the headphones are being shown with a simplified 2D fallback.'
+              : isHeadphonesFallback || hasPrimitiveFallback
+                ? 'WebGL is unavailable; this 3D asset is being shown with a labelled 2D approximation.'
                 : 'WebGL is unavailable; this 3D object cannot be rendered on this device.',
           });
         }
@@ -1166,6 +1172,10 @@ function drawLayerContent(
         } else if (isHeadphonesFallback) {
           drawOverEarHeadphonesFallback(ctx, w, h, layer.color || '#38bdf8', layer.threeConfig?.accentColor || '#f59e0b');
           drawRendererFallbackNotice(ctx, w, h, '2D HEADPHONES PREVIEW', 'Simplified fallback · WebGL unavailable', true);
+        } else if (primitiveId && drawMotionThreePrimitiveFallback(
+          ctx, w, h, primitiveId, layer.color || '#38bdf8', layer.threeConfig?.accentColor || '#f59e0b',
+        )) {
+          drawRendererFallbackNotice(ctx, w, h, '2D 3D-ASSET APPROXIMATION', primitiveId, true);
         } else {
           // Never substitute an unrelated illustration for an arbitrary 3D asset.
           drawRendererFallbackNotice(

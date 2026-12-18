@@ -77,7 +77,7 @@ export function evaluateCharacterChoreography(pose: MotionCharacterPose, localTi
       leftArmAngle: 0.22 + idle,
       rightArmAngle: lerp(0.62, -0.58, gesture) + recover * 0.58,
       propX: 0.85 + gesture * 0.16,
-      propY: 0.38 - gesture * 0.075 + tap * 0.018,
+      propY: 0.38 - gesture * 0.075 + tap * 0.018 + recover * 0.06,
       propRotation: tap * 0.12,
       emphasis: gesture,
     };

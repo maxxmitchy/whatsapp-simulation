@@ -1979,3 +1979,128 @@ export function drawOverEarHeadphonesFallback(
 
   ctx.restore();
 }
+
+
+/**
+ * Draw a deterministic, explicitly labelled 2D approximation for supported
+ * procedural 3D assets when WebGL is unavailable. These are visual stand-ins,
+ * never presented as native 3D renders.
+ */
+export function drawMotionThreePrimitiveFallback(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  primitive: string,
+  primaryColor = '#38bdf8',
+  accentColor = '#f59e0b',
+): boolean {
+  const supported = new Set([
+    'silicon-wafer', 'data-towers', 'product-phone', 'medical-molecule',
+    'orbital-satellite', 'architectural-monument', 'industrial-turbine',
+  ]);
+  if (!supported.has(primitive) || width <= 0 || height <= 0) return false;
+
+  const scale = Math.min(width / 420, height / 320) * 0.82;
+  ctx.save();
+  ctx.translate(width / 2, height / 2);
+  ctx.scale(scale, scale);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  const stroke = (color: string, lineWidth: number) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineWidth;
+  };
+  const fill = (color: string) => { ctx.fillStyle = color; };
+
+  switch (primitive) {
+    case 'product-phone': {
+      fill('#0f172a'); ctx.beginPath(); ctx.roundRect(-82, -145, 164, 290, 28); ctx.fill();
+      stroke(accentColor, 5); ctx.stroke();
+      fill('#071426'); ctx.beginPath(); ctx.roundRect(-70, -128, 140, 256, 20); ctx.fill();
+      const gradient = ctx.createLinearGradient(-60, -100, 60, 100);
+      gradient.addColorStop(0, primaryColor); gradient.addColorStop(1, '#0f172a');
+      fill(gradient); ctx.beginPath(); ctx.roundRect(-60, -92, 120, 184, 12); ctx.fill();
+      fill('rgba(255,255,255,0.82)'); ctx.beginPath(); ctx.roundRect(-36, 105, 72, 5, 3); ctx.fill();
+      break;
+    }
+    case 'silicon-wafer': {
+      fill('#0b2944'); ctx.beginPath(); ctx.ellipse(0, 0, 148, 112, -0.12, 0, Math.PI * 2); ctx.fill();
+      stroke(primaryColor, 5); ctx.stroke();
+      ctx.save(); ctx.beginPath(); ctx.ellipse(0, 0, 134, 99, -0.12, 0, Math.PI * 2); ctx.clip();
+      for (let x = -128; x <= 128; x += 32) for (let y = -96; y <= 96; y += 32) {
+        fill((Math.round((x + y) / 32) % 2) ? '#164e63' : '#1e3a8a');
+        ctx.fillRect(x, y, 26, 26);
+        stroke('rgba(125,211,252,0.7)', 1.5); ctx.strokeRect(x, y, 26, 26);
+      }
+      ctx.restore();
+      stroke(accentColor, 4); ctx.beginPath(); ctx.ellipse(0, 0, 148, 112, -0.12, 0, Math.PI * 2); ctx.stroke();
+      break;
+    }
+    case 'data-towers': {
+      const heights = [92, 150, 112, 196, 138];
+      heights.forEach((h, i) => {
+        const x = (i - 2) * 58;
+        fill('#0f172a'); ctx.beginPath(); ctx.roundRect(x - 18, 94 - h, 36, h, 8); ctx.fill();
+        fill(i % 2 ? primaryColor : accentColor); ctx.fillRect(x - 11, 86 - h, 22, h - 16);
+        for (let y = 108 - h; y < 72; y += 24) {
+          fill('rgba(255,255,255,0.72)'); ctx.fillRect(x - 7, y, 14, 4);
+        }
+      });
+      stroke('rgba(148,163,184,0.8)', 5); ctx.beginPath(); ctx.moveTo(-170, 96); ctx.lineTo(170, 96); ctx.stroke();
+      break;
+    }
+    case 'medical-molecule': {
+      const nodes: Array<[number, number]> = [[0,-105],[-92,-40],[92,-40],[-64,76],[64,76],[0,125]];
+      stroke('#94a3b8', 15);
+      [[0,1],[0,2],[1,3],[2,4],[3,5],[4,5],[1,2],[3,4]].forEach(([a,b]) => {
+        ctx.beginPath(); ctx.moveTo(nodes[a][0], nodes[a][1]); ctx.lineTo(nodes[b][0], nodes[b][1]); ctx.stroke();
+      });
+      nodes.forEach(([x,y],i) => {
+        fill(i===0||i===5?accentColor:primaryColor); ctx.beginPath(); ctx.arc(x,y,i===0||i===5?25:20,0,Math.PI*2); ctx.fill();
+        stroke('#f8fafc', 4); ctx.stroke();
+      });
+      break;
+    }
+    case 'orbital-satellite': {
+      fill('#64748b'); ctx.beginPath(); ctx.roundRect(-38,-48,76,96,12); ctx.fill();
+      stroke('#e2e8f0', 4); ctx.stroke();
+      for (const side of [-1,1]) {
+        fill('#123a68'); ctx.fillRect(side*42-(side<0?100:0),-42,100,84);
+        stroke(primaryColor, 4); ctx.strokeRect(side*42-(side<0?100:0),-42,100,84);
+        for(let i=1;i<4;i++){ctx.beginPath();ctx.moveTo(side*42-(side<0?100:0)+i*25,-42);ctx.lineTo(side*42-(side<0?100:0)+i*25,42);ctx.stroke();}
+      }
+      stroke(accentColor, 8); ctx.beginPath(); ctx.moveTo(0,-50); ctx.lineTo(0,-112); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0,-116,10,0,Math.PI*2); ctx.fillStyle=accentColor; ctx.fill();
+      break;
+    }
+    case 'architectural-monument': {
+      fill('#cbd5e1'); ctx.beginPath(); ctx.moveTo(-152,-72); ctx.lineTo(0,-148); ctx.lineTo(152,-72); ctx.closePath(); ctx.fill();
+      stroke('#475569', 7); ctx.stroke();
+      fill('#e2e8f0'); ctx.fillRect(-140,-64,280,18);
+      for(let x=-112;x<=112;x+=56){
+        fill('#cbd5e1'); ctx.fillRect(x-15,-45,30,164);
+        stroke('#64748b',5); ctx.strokeRect(x-15,-45,30,164);
+        fill('#94a3b8'); ctx.fillRect(x-21,-49,42,9); ctx.fillRect(x-21,112,42,10);
+      }
+      fill('#94a3b8'); ctx.fillRect(-158,124,316,18);
+      break;
+    }
+    case 'industrial-turbine': {
+      fill('#334155'); ctx.beginPath(); ctx.arc(0,0,32,0,Math.PI*2); ctx.fill();
+      for(let i=0;i<8;i++){
+        ctx.save(); ctx.rotate(i*Math.PI/4);
+        fill(i%2?primaryColor:accentColor);
+        ctx.beginPath(); ctx.moveTo(0,-30); ctx.quadraticCurveTo(18,-86,12,-145);
+        ctx.quadraticCurveTo(48,-82,22,-20); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+      fill('#0f172a'); ctx.beginPath(); ctx.arc(0,0,26,0,Math.PI*2); ctx.fill();
+      stroke('#e2e8f0',5); ctx.stroke();
+      break;
+    }
+  }
+
+  ctx.restore();
+  return true;
+}

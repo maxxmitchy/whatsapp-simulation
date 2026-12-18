@@ -21,6 +21,8 @@ test('inspect choreography gives the analyst a visible timed focal gesture', () 
   const recovery = evaluateCharacterChoreography('inspect', 2850);
   assert.notDeepEqual(approach, inspection);
   assert.notDeepEqual(inspection, recovery);
+  assert.ok(recovery.propY > inspection.propY + 0.05,
+    'the magnifier rises into a clear recovery position instead of hanging low beside the torso');
   assert.ok(inspection.rightArmAngle < approach.rightArmAngle, 'the analyst reaches toward the work');
   assert.ok(inspection.emphasis > 0.5, 'the inspection beat is visually emphasized');
   assert.equal(evaluateCharacterChoreography('idle', 850).rightArmAngle < 0, true,
