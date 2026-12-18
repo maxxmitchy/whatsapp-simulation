@@ -418,6 +418,9 @@ function infer3DVisual(
   contextText: string,
   sceneIdx: number,
 ): MotionThreePrimitive | 'globe-3d' | null {
+  // Explicit modality wins over keyword heuristics: never decorate scientific,
+  // data-led, photographic, illustrative or typographic scenes with an unrelated 3D primitive.
+  if (plan.visualModality && ['photography', 'video-footage', 'scientific-visualization', 'illustration', 'data-visualization', 'typography'].includes(plan.visualModality)) return null;
   if (plan.use3DVisual === 'none') return null;
   if (plan.use3DVisual) return plan.use3DVisual;
   const t = contextText.toLowerCase();
