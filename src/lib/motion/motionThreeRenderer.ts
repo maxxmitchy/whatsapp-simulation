@@ -635,7 +635,8 @@ const MOTION_THREE_COLOR_GRADE_SHADER = {
 };
 
 export const MOTION_THREE_HDRI_SLUG_BY_LIGHTING_PRESET: Partial<Record<MotionThreeLightingPresetId, string>> = {
-  studio: 'studio_small_09',
+  // The procedural RoomEnvironment is the production-safe default studio rig.
+  // External HDRIs remain opt-in until their human review is approved.
   'soft-product': 'studio_small_09',
   'scientific-clinical': 'studio_small_08',
   'cool-tech': 'studio_small_08',
