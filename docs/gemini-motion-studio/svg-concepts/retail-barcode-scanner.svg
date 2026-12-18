@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" role="img" aria-label="Optical barcode scanner concept">
+  <g id="layer-shadow">
+    <ellipse cx="120" cy="144" rx="86" ry="8" fill="#0f172a" fill-opacity="0.16"/>
+  </g>
+  <g id="layer-barcode-label">
+    <rect x="148" y="34" width="68" height="92" rx="8" fill="#f8fafc" stroke="#334155" stroke-width="3"/>
+    <g fill="#0f172a">
+      <rect x="160" y="48" width="5" height="64"/>
+      <rect x="169" y="48" width="2.5" height="64"/>
+      <rect x="175" y="48" width="6" height="64"/>
+      <rect x="185" y="48" width="3" height="64"/>
+      <rect x="192" y="48" width="7" height="64"/>
+      <rect x="202" y="48" width="3" height="64"/>
+    </g>
+  </g>
+  <g id="layer-scanner-body">
+    <path d="M26 52 C26 42, 34 36, 46 36 L98 44 C106 46, 110 54, 108 62 L100 78 C98 84, 90 86, 82 84 L62 80 L76 134 C78 140, 72 144, 64 144 L50 144 C44 144, 40 140, 38 134 L26 68 Z" fill="#1e293b" stroke="#0f172a" stroke-width="3"/>
+    <rect x="44" y="44" width="38" height="10" rx="5" fill="#38bdf8"/>
+    <circle cx="92" cy="58" r="4" fill="#10b981"/>
+  </g>
+  <g id="layer-anim-laser">
+    <polygon points="106,62 154,48 154,112 106,74" fill="#ef4444" fill-opacity="0.18"/>
+    <line x1="106" y1="68" x2="210" y2="80" stroke="#ef4444" stroke-width="3" stroke-linecap="round"/>
+  </g>
+</svg>

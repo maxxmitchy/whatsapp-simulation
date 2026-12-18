@@ -1,200 +1,218 @@
-# Phase 3 — Balanced 2D Visual Asset Design Specification
+# Phase 3 — Balanced 2D Visual Asset Design Specification (Implementation-Ready)
 
-**Baseline Inventory Verified on `main` (17 Dec 2026):** 52 procedural 2D presets in `MOTION_2D_ASSET_REGISTRY` (`src/lib/motion/assetRegistry.ts`), plus 15 registered 3D primitives (including newly implemented `product-headphones-over-ear`).  
-**Status Tagging Policy:** Every new asset ID proposed in this document is explicitly marked **`PROPOSED / UNREGISTERED`**. Zero existing IDs are duplicated, renamed, or replaced.
+**Repository:** `maxxmitchy/whatsapp-simulation` (`main`)  
+**Controlling Roadmap:** `docs/MOTION_STUDIO_VISUAL_ASSET_EXPANSION.md`  
+**Verified Live Baseline (17 Dec 2026):**
+- **52** procedural 2D illustration presets implemented in `src/lib/motion/motionCutoutLibrary.ts` (`ILLUSTRATION_CATALOG`, lines `4–117`) and registered in `MOTION_2D_ASSET_REGISTRY` (`src/lib/motion/assetRegistry.ts:99–152, 299–318`), all `aiSelectable: true`, `status: 'available'`, `renderStrategy: 'canvas-procedural'`.
+- **15** registered 3D primitives in `MOTION_3D_ASSET_REGISTRY` (`src/lib/motion/assetRegistry.ts:264–287, 320–339`), of which **7** are `aiSelectable: true`.
+- **AI Director Sync Status (Verified Live):** `server/motionAiDirector.ts:129–145` and `server/motionAiDirector.ts:952` NOW derive `VALID_ILLUSTRATIONS` (all 52 2D presets) and `VALID_3D_VISUALS` (all 7 AI-selectable 3D primitives plus `'globe-3d'` and `'none'`) dynamically from `MOTION_2D_ASSET_REGISTRY` and `MOTION_3D_ASSET_REGISTRY`, verified by automated test in `src/lib/motion/motionAiProduction.test.ts:52–75`.
+
+**Strict Lifecycle & Taxonomy Rules:**
+1. Every new asset ID proposed in this document is explicitly marked **`PROPOSED / UNREGISTERED`** and carries one explicit lifecycle state: `Concept created` or `Source created` (when accompanied by a validated SVG source concept in `docs/gemini-motion-studio/svg-concepts/`). None are registered, AI-selectable, or visually accepted in production yet.
+2. Every asset's primary `category` uses **EXACTLY ONE** of the 19 canonical values in `MOTION_ASSET_TAXONOMY` (`src/lib/motion/assetRegistry.ts:17–36, 77–97`):
+   `people | characters | animals | vehicles | architecture | nature | science | medicine | technology | everyday-objects | historical | products | geography | civic | editorial | business-finance | weather | communications | abstract`.
+3. Zero existing IDs are duplicated, renamed, or replaced.
 
 ---
 
-## 1. Strategic Creative Objective
+## 1. Verified Baseline 2D Inventory Audit (Direct From `assetRegistry.ts` & `motionCutoutLibrary.ts`)
 
-The current 52 procedural 2D presets skew heavily toward documentary/investigative tropes (22 original presets: `jet-727`, `briefcase`, `cash-stack`, `radar-beacon`, `document-dossier`, `newspaper-clip`, `parliament-dome`, etc.) while leaving everyday human life, clinical healthcare, pharmacy/retail, kitchen/food preparation, classroom/education, renewable energy, ecology, agriculture, and non-Western cultural storytelling severely underserved.
+| Canonical Category (`MOTION_ASSET_TAXONOMY`) | Verified Registered 2D Count | Exact Live IDs (`src/lib/motion/assetRegistry.ts:99–152`) | Coverage Gap Assessment |
+| :--- | :---: | :--- | :--- |
+| `people` | 8 | `person-presenter`, `person-worker`, `person-student`, `person-doctor`, `person-farmer`, `person-journalist`, `person-nurse`, `person-child` | Missing pharmacist (Careflux), elder/community storyteller, chef/hospitality, athlete/fitness. |
+| `characters` | 0 | *(Covered via dedicated character rig `MotionCharacterLayer` in Phase 4, not 2D cutout registry)* | Keep rig ownership in Phase 4; do not duplicate rig characters as static cutouts. |
+| `animals` | 0 | *(All 6 existing `animal-*` presets currently map to `nature` in `assetRegistry.ts:128–130, 147–149`)* | Empty canonical category; needs backward-compatible secondary tagging (`P3-002`) + marine/pollinator species. |
+| `vehicles` | 6 | `jet-727`, `parachute`, `cargo-ship`, `vessel-silhouette`, `vehicle-car`, `vehicle-train` | Missing city transit bus, traffic convoy wave (Story 11), bicycle/commuter mobility, agricultural tractor. |
+| `architecture` | 3 | `control-tower`, `architecture-house`, `architecture-factory` | Missing hospital/clinic facade, classroom/school, urban storm-drain cutaway (Story 16), community market stall. |
+| `nature` | 9 | `animal-bird`, `animal-elephant`, `animal-fish`, `animal-dog`, `animal-lion`, `animal-butterfly`, `nature-tree`, `nature-mountain`, `nature-wave` | Missing coral reef ecosystem, germinating seedling/agriculture, solar/sunlight sky icon, botanical flower. |
+| `science` | 3 | `microscope`, `satellite-orbit`, `science-dna` | Missing wing airfoil aerodynamics (Story 15), neural/brain face-memory pathway (Story 14), lab glassware/experiment kit. |
+| `medicine` | 1 | `medical-capsule` | Severely under-populated (1 asset). Missing blister pack, pharmacy dispensary shelf, kidney nephron cross-section, clinical vitals monitor. |
+| `technology` | 3 | `wafer-chip`, `neural-network`, `technology-server` | Missing QR matrix (Story 13), solar array (Story 19), utility grid battery (Story 19), power pylon (Story 12), GPS triangulation arc (Story 10). |
+| `everyday-objects` | 4 | `food-apple`, `food-bowl`, `everyday-book`, `everyday-lamp` | Missing cooking pot, produce basket, anaerobic compost digester (Story 20), wall power socket (Story 12), study desk, reading sofa, coffee cup/mug, wall clock. |
+| `historical` | 2 | `document-dossier`, `archive-photo` | Missing vintage 1960s broadcast radio (Biafran benchmark), neutral humanitarian relief crate, cultural heritage talking drum. |
+| `products` | 0 | *(Zero 2D product assets; 4 exist in 3D: `product-phone`, `product-headphones-over-ear`, `product-box`, `camera-lens`)* | Empty 2D category. Missing barcode scanner (Story 18), smartwatch/wearable, kitchen kettle/appliance. |
+| `geography` | 0 | *(Covered via `map-2d`/`map-3d` layers + 3D `terrain-map`, `globe`)* | Missing 2D compass/topographic contour marker for editorial map callouts. |
+| `civic` | 2 | `parliament-dome`, `gavel-scales` | Missing classroom chalkboard diagram, timed quiz dial (Story 07), peer-reviewed question card bank (Stories 06/08). |
+| `editorial` | 4 | `pushpin`, `masking-tape`, `newspaper-clip`, `editorial-megaphone` | Missing clean spotlight callout bracket, verified check badge / seal, camera film clapper / media tool. |
+| `business-finance` | 4 | `briefcase`, `cash-stack`, `business-storefront`, `business-shopping-bag` | Missing retail price-tag comparison pair (Story 01), clean financial ledger / receipt bar, warehouse parcel pallet. |
+| `weather` | 1 | `storm-cloud` | Severely under-populated (1 asset). Missing clear sun/radiance disc, raincloud downpour / wind vane. |
+| `communications` | 2 | `radar-beacon`, `radio-tower` | Missing phishing message lure (Story 17), encryption shield (Stories 09/17), routed data packet envelope (Story 09). |
+| `abstract` | 0 | *(4 exist in 3D: `prism`, `orbital-node`, `data-towers`, `cube-cluster`)* | Missing clean 2D cycle-loop flow node and acoustic waveform ribbon for non-literal explainers. |
+| **TOTAL** | **52** | **All 52 verified in `assetRegistry.ts:99–152`** | **5 canonical 2D categories have `0` presets (`animals`, `products`, `geography`, `abstract`, `characters`).** |
 
-**Two-Step Phase 3 Unlock Strategy:**
-1. **Step 3A — Immediate Zero-Art Unlock (P0 Engineering Fix):** Sync `server/motionAiDirector.ts` `VALID_ILLUSTRATIONS` dynamically with `MOTION_2D_ASSET_REGISTRY` so the **30 already-built Phase 3 presets** (`person-presenter` through `everyday-clock`) immediately become selectable by Gemini.
-2. **Step 3B — Balanced Multi-Genre 2D Expansion (42 New Proposed Procedural Assets across 14 Domains):** Expand the procedural Canvas/SVG 2D catalog from **52 → 94 presets**, directly covering all 20 existing curated stories in `motionStoryCatalog.ts` and all 18 Phase 9 genres without duplicating any existing 2D or 3D primitive.
+> **Verification Note (Zero Ghost IDs):** Earlier draft documentation erroneously cited 8 IDs as existing (`everyday-mug`, `everyday-clock`, `food-bread`, `food-coffee`, `vehicle-bike`, `nature-sun`, `nature-flower`, `business-chart`). None of those 8 exist in `src/lib/motion/assetRegistry.ts` or `src/lib/motion/motionCutoutLibrary.ts`. Where useful, those subjects are cleanly incorporated below as **`PROPOSED / UNREGISTERED`** entries with canonical categories.
 
 ---
 
 ## 2. Shared Procedural 2D Visual Language & Engineering Standards
 
-All proposed procedural 2D assets execute inside `src/lib/motion/motionCanvasEngine.ts` (and `motionAssets.ts`) and must adhere to one unified visual grammar so scenes composed of multiple assets feel designed by one studio:
+All new procedural 2D presets must be implemented in **`src/lib/motion/motionCutoutLibrary.ts`** (invoked by `src/lib/motion/motionCanvasEngine.ts`) and registered in **`src/lib/motion/assetRegistry.ts`** (`MOTION_2D_ASSET_REGISTRY`, `MotionAssetDescriptor`), `src/lib/motion/motionTypes.ts` (`MotionIllustrationPreset`), and `src/lib/motion/motionAiTypes.ts` (`MotionIllustrationPresetEnum`). Because `server/motionAiDirector.ts:129–133, 952` dynamically reads `MOTION_2D_ASSET_REGISTRY`, any newly registered asset with `aiSelectable: true` and `status: 'available'` automatically becomes AI-selectable once its Zod enum and Canvas draw routine land.
 
-- **Silhouette-First Design:** Recognizable at `120×120 px` thumbnail scale and legible at `720p` and `9:16` mobile portrait.
-- **Line & Form Discipline:** Dual-tone base fill + 1 directional shadow facet (light from top-left `315°`, matching Three.js key light azimuth) + 1 crisp rim highlight + optional subtle `1.5–2.5 px` editorial contour scaled inversely to zoom so strokes never bloat on punch-in.
-- **Style-Adaptive Tokens:** Never hardcode dark-only or neon-only fills; read active style palette (`primary`, `secondary`, `accent`, `ink`, `surface`) from `MotionStyleProfile` so the same asset renders crisply in `minimal-object-studio` (clean white), `flat-storybook-geometric` (warm matte), `cinematic-illustrated-realism` (rich depth), and `paper-cutout-documentary` (tactile border).
-- **Floor Contact Anchor:** Every grounded asset defines a normalized `baselineY` (`0.88` default) so characters, furniture, vehicles, and props sit cleanly on environment ground planes with a soft contact ellipse.
-- **Deterministic Secondary Motion Hook:** Every asset exposes a deterministic `progress` (`0..1`) and `timeMs` sub-motion (e.g., steam rising, wheel spin, heartbeat trace, leaf sway, scanner beam sweep) synced identically across Browser Preview, Browser WebM, and Server Chromium MP4.
-- **Performance Budget:** `<= 65` Canvas path commands per draw call, `< 0.35 ms` CPU draw time per frame at `1920×1080`, zero external network fetches, zero per-frame offscreen canvas allocations.
-
----
-
-## 3. Master Multi-Domain 2D Asset Catalog (42 `PROPOSED / UNREGISTERED` Assets)
-
-Every proposed asset below has been verified against all 52 existing 2D IDs and all 15 existing 3D IDs to guarantee **zero duplicates**.
-
-### Domain 1 — People, Community & Daily Roles (Complementing 8 existing `person-*` presets)
-*Existing 2D:* `person-presenter`, `person-worker`, `person-student`, `person-doctor`, `person-farmer`, `person-journalist`, `person-nurse`, `person-child`.
-
-| Proposed ID (`PROPOSED / UNREGISTERED`) | Category / Tags | Visual Silhouette & Proportions | Interactive / Secondary Motion | States & Variants | Best Genres / Curated Stories |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **`person-pharmacist`** | `people` / `healthcare, pharmacy, retail` | Waist-up or full-figure clinician in collared white dispensary coat holding blister pack & verification label; crisp badge silhouette; 1:6.5 head-to-body ratio. | Subtle head nod + hand-lift verification check (`progress 0..1`). | `verifying`, `counseling`, `dispensing`; skin/hair palette tokens from style/seed. | Healthcare, Careflux (`story-02`, `story-04`, `story-05`) |
-| **`person-elder`** | `people` / `family, history, community` | Dignified older adult figure (glasses, shawl/traditional wrapper or cardigan, optional walking cane); warm grounded posture. | Gentle breathing sway + subtle gesture emphasis. | `seated-storyteller`, `standing-community`, `patient`. | Historical documentary, Human interest, Community |
-| **`person-chef`** | `people` / `food, kitchen, hospitality` | Apron + neckerchief silhouette holding wooden spoon/pan; expressive upper-body action arc. | Stirring wrist orbit + rising aroma curl sync. | `cooking`, `plating`, `tasting`. | Culinary, Lifestyle, Circular economy (`story-20`) |
-
-### Domain 2 — Healthcare, Pharmacy & Human Anatomy (Directly supporting Careflux & Medical Explainers)
-*Existing 2D:* `medical-capsule`, `microscope`, `science-dna`. *Existing 3D:* `medical-molecule`.
-
-| Proposed ID (`PROPOSED / UNREGISTERED`) | Category / Tags | Visual Silhouette & Proportions | Interactive / Secondary Motion | States & Variants | Best Genres / Curated Stories |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **`health-blister-pack`** | `science` / `pharmacy, medicine, price` | Rounded rectangular metallic foil pack with 2×4 translucent pill domes and printed batch strip (`3:2` aspect). | Highlight glint sweep across foil; individual pill pop emphasis. | `intact`, `price-tagged`, `verified-batch`. | Healthcare (`story-01`, `story-03`) |
-| **`health-pharmacy-shelf`** | `science` / `pharmacy, inventory, operations` | 3-tier illuminated dispensary rack with color-coded medicine boxes, expiry index tabs, and counter ledge (`4:3`). | Scanning highlight band across stock rows. | `fully-stocked`, `low-stock-alert`, `audit-check`. | Operations (`story-03`, `story-04`) |
-| **`health-kidney-nephron`** | `science` / `anatomy, biology, medical` | Clean scientific cross-section of renal cortex, medulla pyramids, renal artery (crimson), vein (cobalt), and ureter outflow; zero cartoon gore. | Pulsatile arterial flow dots + filtrate droplet cascade. | `macro-kidney`, `nephron-zoom`, `filtration-active`. | Science/Medicine (Kidney Bio-Filter explainer) |
-| **`health-brain-synapse`** | `science` / `neuroscience, memory, face` | Translucent lateral brain profile with highlighted fusiform face-recognition pathway & luminous synaptic nodes. | Traveling neural impulse pulses along curved axons. | `encoding`, `recall-match`, `resting`. | Brain science (`story-14-how-brain-remembers-a-face`) |
-| **`health-vitals-monitor`** | `science` / `clinic, diagnostics, heart` | Beveled bedside clinical monitor with clean single-lead ECG waveform and clear status LEDs (never invents fake numbers unless bound to `dataProvenance`). | Real-time deterministic ECG P-QRS-T sweep. | `steady-sinus`, `alert-amber`, `calm-blue`. | Medical documentary, Clinical explainer |
-
-### Domain 3 — Everyday Products, Retail & Consumer Objects (Complementing 3D phone & headphones)
-*Existing 2D:* `everyday-book`, `everyday-lamp`, `everyday-mug`, `everyday-clock`, `business-storefront`, `business-shopping-bag`, `business-chart`. *Existing 3D:* `product-phone`, `product-headphones-over-ear`, `product-box`, `camera-lens`.
-
-| Proposed ID (`PROPOSED / UNREGISTERED`) | Category / Tags | Visual Silhouette & Proportions | Interactive / Secondary Motion | States & Variants | Best Genres / Curated Stories |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **`retail-barcode-scanner`** | `business` / `retail, checkout, laser` | Ergonomic angled handheld optical scanner emitting a crisp horizontal ruby scan line onto a vertical barcode label. | Sweeping scan beam + confirmation green LED pulse. | `scanning`, `matched`, `error-beep`. | Retail tech (`story-18-what-happens-barcode-scanned`) |
-| **`tech-qr-matrix`** | `technology` / `qr, digital, security` | High-contrast 7×7 modular finder-pattern matrix with 3 iconic corner positioning squares and quiet-zone margin. | Module-by-module decoding highlight + alignment crosshair. | `raw-matrix`, `decoded-url`, `tampered-warning`. | Digital literacy (`story-13-what-is-inside-a-qr-code`) |
-| **`retail-price-tag-pair`** | `business` / `consumer, price, comparison` | Two suspended die-cut price tags connected by a subtle comparison bar showing clear silhouette contrast without cluttered copy. | Pendulum micro-sway (`±3°`) + focus scale lift on active tag. | `equal`, `disparity-high`, `transparent-verified`. | Consumer finance (`story-01`) |
-| **`product-smartwatch`** | `technology` / `wearable, fitness, everyday` | Rounded squircle anodized case with soft fluoroelastomer strap and clean activity ring face (`3:4`). | Ring progress sweep + wrist-raise specular glint. | `fitness-rings`, `notification-ping`, `sleep-mode`. | Product launch, Wellness, Lifestyle |
-
-### Domain 4 — Kitchen, Cooking & Food Systems (Complementing `food-apple`, `food-bowl`, `food-bread`, `food-coffee`)
-*Existing 2D:* `food-apple`, `food-bowl`, `food-bread`, `food-coffee`.
-
-| Proposed ID (`PROPOSED / UNREGISTERED`) | Category / Tags | Visual Silhouette & Proportions | Interactive / Secondary Motion | States & Variants | Best Genres / Curated Stories |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **`food-cooking-pot`** | `food` / `kitchen, meal, home` | Heavy enameled cast-iron Dutch oven / simmering pot with dual handles, slightly ajar lid, and layered translucent steam ribbons. | Rhythmic lid micro-rattle + upward curling steam paths. | `simmering`, `open-serve`, `ingredients-added`. | Culinary, Everyday life, Cultural food |
-| **`food-produce-basket`** | `food` / `market, harvest, nutrition` | Woven market basket overflowing with recognizable leaf greens, tomatoes, root tubers, and citrus halves (`4:3`). | Subtle freshness glint + gentle bob on carry. | `fresh-harvest`, `market-display`, `organic-compost`. | Food systems, Agriculture, Circular economy (`story-20`) |
-| **`food-compost-digester`** | `food` / `energy, sustainability, circular` | Sealed cylindrical anaerobic bio-digester tank with organic feedstock chute on left and clean biogas pipeline on right. | Organic breakdown bubbles + rising golden gas arrow flow. | `intake`, `fermenting`, `biogas-output`. | Circular economy (`story-20-yesterdays-food-tomorrows-energy`) |
-
-### Domain 5 — Home, Furniture & Personal Routines
-| Proposed ID (`PROPOSED / UNREGISTERED`) | Category / Tags | Visual Silhouette & Proportions | Interactive / Secondary Motion | States & Variants | Best Genres / Curated Stories |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **`home-wall-socket`** | `everyday` / `electricity, home, energy` | Clean architectural wall outlet faceplate with plugged-in molded cord and subtle glowing current indicator. | Traveling power-flow pulse along cord into home appliance. | `powered`, `unplugged`, `surge-protected`. | Infrastructure (`story-12-how-electricity-reaches-socket`) |
-| **`home-study-desk`** | `everyday` / `education, work, interior` | Mid-century wooden desk silhouette with open laptop, stacked notebooks, and warm task lamp (`16:9` horizontal anchor). | Soft screen glow pulse + turning page accent. | `daytime-study`, `late-night-focus`, `tidy-creator`. | Education, Lifestyle, Creator workflow |
-| **`home-sofa-reading`** | `everyday` / `living-room, family, calm` | Warm upholstered two-seat sofa with throw cushion and side floor lamp silhouette. | Gentle warm lamp halo breathing. | `warm-evening`, `bright-morning`. | Human interest, Family, Lifestyle |
-
-### Domain 6 — Education, Classrooms & Civic Knowledge (Supporting Quizare & Explainers)
-| Proposed ID (`PROPOSED / UNREGISTERED`) | Category / Tags | Visual Silhouette & Proportions | Interactive / Secondary Motion | States & Variants | Best Genres / Curated Stories |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **`edu-chalkboard-diagram`** | `education` / `classroom, teaching, math` | Timber-framed slate chalkboard with subtle chalk-dust tray and clean geometric chalk strokes. | Chalk stroke progressive reveal (`stroke-dashoffset` style). | `geometry`, `science-notes`, `blank-canvas`. | Educational explainer, Quizare (`story-06`, `story-08`) |
-| **`edu-quiz-timer-ring`** | `education` / `quiz, fairplay, countdown` | Crisp circular broadcast countdown dial with segmented arc and decisive tick notches (bound to real scene clock). | Smooth clockwise sweep + final 3-second amber pulse. | `calm-open`, `final-countdown`, `locked-answer`. | Quizare (`story-07-question-clock-decision`) |
-| **`edu-question-card-stack`** | `education` / `review, curation, bank` | Layered index cards with clean verification checkmarks fanning cleanly from a curated bank box. | Top card lift-and-slot filing animation. | `drafting`, `peer-reviewed`, `bank-approved`. | Quizare (`story-06`, `story-08`) |
-
-### Domain 7 — Transport, Aviation & Traffic Science (Complementing `jet-727`, `vehicle-car`, `vehicle-train`, `vehicle-bike`, `cargo-ship`)
-| Proposed ID (`PROPOSED / UNREGISTERED`) | Category / Tags | Visual Silhouette & Proportions | Interactive / Secondary Motion | States & Variants | Best Genres / Curated Stories |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **`aero-wing-airfoil`** | `transport` / `aviation, physics, lift` | Cross-section cambered aircraft wing airfoil with upper fast-flow cyan streamlines and lower high-pressure amber streamlines + lift vector. | Continuous laminar streamline particles curving over wing camber. | `cruise-lift`, `high-angle-attack`, `flaps-extended`. | Aerospace (`story-15-why-airplane-doesnt-fall`) |
-| **`traffic-car-convoy`** | `transport` / `traffic, city, wave` | Top-down or 3/4 ribbon of 6 stylized cars showing red brake-light compression wave propagating backward without any crash. | Deterministic phantom-jam accordion wave traveling rearwards. | `free-flow`, `brake-ripple`, `phantom-jam`. | Traffic science (`story-11-traffic-without-accident`) |
-| **`transport-bus-transit`** | `transport` / `commute, city, public` | Modern low-floor city transit bus in crisp side/3/4 elevation with illuminated route header and tinted passenger windows. | Rotating wheel hubs + subtle road-line parallax. | `day-commute`, `electric-green`, `night-lit`. | Urban documentary, Everyday life |
-
-### Domain 8 — Energy, Infrastructure & Urban Hydrology (Supporting Stories 12, 16, 19)
-*Existing 2D:* `architecture-factory`. *Existing 3D:* `industrial-turbine`.
-
-| Proposed ID (`PROPOSED / UNREGISTERED`) | Category / Tags | Visual Silhouette & Proportions | Interactive / Secondary Motion | States & Variants | Best Genres / Curated Stories |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **`energy-solar-array`** | `energy` / `solar, clean-energy, grid` | Tilted photovoltaic panel row with fine metallic busbars, sun-angle light rays, and inverter box (`16:10`). | Warm light shimmer sliding across solar cells + DC energy pulse. | `peak-noon`, `dusk-handoff`, `rooftop-cluster`. | Clean energy (`story-19-can-sunshine-power-city-after-dark`) |
-| **`energy-grid-battery`** | `energy` / `storage, battery, night-power` | Utility-scale modular lithium-iron-phosphate battery containers with clean charge-level illumination bars. | Smooth charge fill during day / steady discharge pulse at night. | `charging`, `discharging-night`, `grid-balanced`. | Clean energy (`story-19`) |
-| **`energy-power-pylon`** | `energy` / `electricity, grid, transmission` | High-voltage steel lattice transmission tower with ceramic insulator strings and catenary power cables. | Subtle luminous current beads gliding along high-voltage lines. | `daylight`, `dusk-silhouette`, `substation-link`. | Infrastructure (`story-12-how-electricity-reaches-socket`) |
-| **`urban-storm-drain`** | `infrastructure` / `water, rain, city` | Architectural street-curb cutaway showing iron storm grate, catch basin, underground concrete culvert, and clean water outflow. | Animated rainfall entering grate and flowing through subsurface pipe. | `light-rain`, `heavy-runoff`, `retention-basin`. | Water & cities (`story-16-where-does-rain-go`) |
-
-### Domain 9 — Digital Networks, Cybersecurity & Communications (Supporting Stories 9, 10, 17)
-*Existing 2D:* `wafer-chip`, `radio-tower`, `satellite-orbit`, `neural-network`, `technology-server`. *Existing 3D:* `silicon-wafer`, `data-towers`, `orbital-satellite`.
-
-| Proposed ID (`PROPOSED / UNREGISTERED`) | Category / Tags | Visual Silhouette & Proportions | Interactive / Secondary Motion | States & Variants | Best Genres / Curated Stories |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **`cyber-phishing-hook`** | `technology` / `security, scam, message` | Stylized chat bubble disguised as an official alert with a subtle translucent metallic lure/hook emerging behind a fake login link. | Gentle ominous bob + red domain-mismatch highlight reveal. | `disguised-lure`, `exposed-fake`, `blocked-shield`. | Cybersecurity (`story-17-fake-message-steals-password`) |
-| **`cyber-encryption-shield`** | `technology` / `privacy, lock, packet` | Faceted translucent security padlock wrapping a glowing data packet envelope in clean geometric armor. | Shackle click-lock + protective pulse ring. | `locked-safe`, `verifying`, `breach-alert`. | Cybersecurity (`story-09`, `story-17`) |
-| **`net-packet-envelope`** | `technology` / `internet, messaging, routing` | Crisp geometric data packet with header band, payload blocks, and directional fiber-optic light trail. | Rapid smooth travel along routing splines + hop flash. | `sending`, `in-transit`, `delivered-check`. | Tech explainer (`story-09-what-happens-when-you-press-send`) |
-| **`gps-triangulation-arc`** | `technology` / `gps, location, signal` | Three converging translucent timing arcs intersecting cleanly over a ground phone beacon pin. | Expanding time-of-flight concentric ripples locking onto center point. | `acquiring`, `3-sat-lock`, `precision-pin`. | GPS science (`story-10-how-phone-knows-where-you-are`) |
-
-### Domain 10 — Wildlife, Ecology & Natural Ecosystems (Expanding beyond 6 existing animals)
-*Existing 2D:* `animal-bird`, `animal-elephant`, `animal-fish`, `animal-dog`, `animal-lion`, `animal-butterfly`, `nature-tree`, `nature-mountain`, `nature-wave`, `nature-sun`, `nature-flower`.
-
-| Proposed ID (`PROPOSED / UNREGISTERED`) | Category / Tags | Visual Silhouette & Proportions | Interactive / Secondary Motion | States & Variants | Best Genres / Curated Stories |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **`animal-sea-turtle`** | `animals` / `ocean, marine, wildlife` | Graceful overhead/3/4 marine turtle with patterned hexagonal carapace and sweeping hydrofoil flippers. | Slow fluid flipper glide cycle (`2.8s` period) + bubble trail. | `gliding`, `ascending`, `reef-hover`. | Wildlife, Ocean ecology, Children's educational |
-| **`animal-honeybee`** | `animals` / `pollinator, nature, agriculture` | Distinct banded thorax/abdomen, translucent veined wings, and pollen-dusted hind legs; clean vector precision. | High-frequency translucent wing blur + figure-eight hover path. | `pollinating`, `in-flight`, `hive-return`. | Ecology, Food systems, Children's science |
-| **`nature-coral-reef`** | `nature` / `ocean, ecosystem, climate` | Layered branching staghorn & brain-coral cluster with gentle sea fans on sandy seabed contour. | Slow underwater current sway + subtle caustic light flecks. | `vibrant-healthy`, `bleached-warning`, `recovering`. | Environmental documentary, Wildlife |
-| **`nature-seedling-sprout`** | `nature` / `growth, farming, climate` | Dark soil cross-section with branching root filaments below and twin sunlit emerald leaves unfurling above. | Organic upward stem unfurl (`progress 0..1`). | `germinating`, `young-sprout`, `rooted-sapling`. | Agriculture, Growth, Sustainability |
-
-### Domain 11 — Agriculture, Rural Life & Community Enterprise
-| Proposed ID (`PROPOSED / UNREGISTERED`) | Category / Tags | Visual Silhouette & Proportions | Interactive / Secondary Motion | States & Variants | Best Genres / Curated Stories |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **`agri-tractor-field`** | `agriculture` / `farming, rural, food` | Iconic large-rear-wheel farm tractor in clean 3/4 profile with subtle furrow lines beneath tires. | Rotating lug wheels + light exhaust puff. | `plowing`, `harvest-haul`, `parked-dawn`. | Agriculture, Economic documentary |
-| **`community-market-stall`** | `community` / `commerce, africa, retail` | Striped fabric awning over timber counter displaying woven baskets, produce crates, and warm hanging lantern. | Gentle awning breeze ripple + lantern warmth flicker. | `morning-bustle`, `golden-hour`, `closed-dusk`. | Human interest, Cultural/African stories, Local commerce |
-
-### Domain 12 — Historical, Cultural & Civic Artifacts (Replacing Generic Conspiracy Tropes)
-*Existing 2D:* `parliament-dome`, `gavel-scales`, `archive-photo`, `newspaper-clip`, `document-dossier`.
-
-| Proposed ID (`PROPOSED / UNREGISTERED`) | Category / Tags | Visual Silhouette & Proportions | Interactive / Secondary Motion | States & Variants | Best Genres / Curated Stories |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **`history-vintage-radio`** | `history` / `broadcast, 1960s, news` | Mid-century wooden tabletop transistor/tube radio with woven speaker grille and warm amber illuminated tuning dial. | Dial needle subtle tune + gentle concentric acoustic waves. | `broadcasting`, `static-search`, `quiet`. | Historical documentary (e.g., Biafran War radio broadcasts) |
-| **`history-relief-crate`** | `history` / `humanitarian, aid, logistics` | Stenciled timber humanitarian aid crate with reinforced corner straps and clean cross-aid stencil (no copyrighted red-cross trademark misuse; use neutral humanitarian emblem). | Gentle lift/settle or parachute-drop landing dust puff. | `airdrop`, `stacked-depot`, `opened-distribution`. | Historical documentary, Humanitarian stories |
-| **`culture-talking-drum`** | `culture` / `music, heritage, west-africa` | Hourglass tension drum with laced leather cords and curved striker mallet; respectful, accurate silhouette. | Subtle acoustic ripple rings radiating from drumhead. | `ceremonial`, `story-accent`. | Cultural storytelling, Historical heritage |
-
-### Domain 13 — Sports, Movement & Wellness
-| Proposed ID (`PROPOSED / UNREGISTERED`) | Category / Tags | Visual Silhouette & Proportions | Interactive / Secondary Motion | States & Variants | Best Genres / Curated Stories |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **`sport-runner-stride`** | `sports` / `fitness, athletics, energy` | Dynamic mid-stride sprinter/distance runner silhouette with clean forward lean and kinetic ground-impulse arcs. | Smooth 2-beat stride cadence + motion speed lines. | `sprint`, `marathon-pace`, `finish-tape`. | Sports, Health/Wellness, Motivational |
-| **`sport-football-pitch`** | `sports` / `soccer, stadium, teamwork` | Clean 2.5D angled tactical half-pitch with crisp chalk markings, goal net silhouette, and tactical pass arc. | Animated curved pass trajectory + ball spin. | `tactical-chalk`, `night-floodlit`, `clean-editorial`. | Sports analysis, Youth & community stories |
+1. **Silhouette-First Design:** Immediately recognizable at `120×120 px` thumbnail scale and legible across `16:9` (`1280×720` / `1920×1080`) and `9:16` (`720×1280` / `1080×1920`).
+2. **Shading & Line Discipline:** Base fill + 1 directional shadow facet (key light from top-left `315°`, matching Three.js studio lighting) + 1 crisp highlight accent + optional `cutoutBorder` sticker outline (`#faf8f5` + soft drop shadow via existing `applyStickerOutline` in `motionCutoutLibrary.ts:144–158`).
+3. **Style-Adaptive Color Palette Behavior:** Every draw function reads `options.accentColor` and `options.secondaryColor` (injected from the active `MotionStyleProfile` across all 11 canonical styles). Never hardcode dark-only fills that vanish on `cinematic-illustrated-realism` / `atmospheric-documentary` or pure-white outlines that vanish on `minimal-object-studio` / `flat-storybook-geometric`.
+4. **Floor Contact Anchor (`baselineY`):** Grounded subjects align their contact base to `y = height * 0.88` (default) with an optional grounded shadow ellipse so assets seat believably onto Phase 7 environment stage baselines.
+5. **Deterministic Secondary Motion:** All animation derives solely from `options.timeMs` (and optional beat progress `0..1`) via pure deterministic math (`Math.sin`, modular phase)—**zero `Math.random()`**, zero external network requests, zero per-frame offscreen canvas allocations.
+6. **Target Performance Budget (Unmeasured Design Estimate — Requires Benchmark on Integration):** Target `<= 65` Canvas 2D path operations per preset and target `< 0.35 ms` draw time at `1920×1080` across Browser Canvas Preview, Browser WebM, and Server Chromium MP4. *(Not yet measured in runtime benchmarks.)*
 
 ---
 
-## 4. Inline SVG Concept Wireframes (Key Silhouette Standards)
+## 3. Master Multi-Domain 2D Asset Catalog (48 `PROPOSED / UNREGISTERED` Assets Across All 19 Subject Areas)
 
-These wireframes illustrate exact silhouette clarity, layered shading hierarchy, and floor grounding standards for engineering implementation in `motionAssets.ts`:
+All 48 proposed assets below have been checked against all 52 existing 2D IDs and all 15 existing 3D IDs to ensure **zero duplicates**. Every asset uses strictly one of the 19 canonical `MotionAssetCategory` values.
 
-### Concept A — `health-blister-pack` (Healthcare / Careflux)
-```svg
-<svg viewBox="0 0 180 120" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Medicine blister pack concept">
-  <rect x="16" y="16" width="148" height="88" rx="14" fill="#E2E8F0" stroke="#334155" stroke-width="3"/>
-  <rect x="24" y="24" width="132" height="72" rx="8" fill="#F8FAFC"/>
-  <g fill="#0EA5E9" stroke="#0369A1" stroke-width="2">
-    <rect x="36" y="34" width="22" height="14" rx="7"/>
-    <rect x="78" y="34" width="22" height="14" rx="7"/>
-    <rect x="120" y="34" width="22" height="14" rx="7"/>
-    <rect x="36" y="68" width="22" height="14" rx="7"/>
-    <rect x="78" y="68" width="22" height="14" rx="7"/>
-    <rect x="120" y="68" width="22" height="14" rx="7"/>
-  </g>
-  <line x1="30" y1="58" x2="150" y2="58" stroke="#CBD5E1" stroke-width="2" stroke-dasharray="4 4"/>
-</svg>
-```
-
-### Concept B — `aero-wing-airfoil` (Aerospace / Science)
-```svg
-<svg viewBox="0 0 220 120" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Aircraft wing airfoil lift concept">
-  <path d="M24 68 C55 24, 145 28, 198 62 C152 72, 68 82, 24 68 Z" fill="#CBD5E1" stroke="#1E293B" stroke-width="3"/>
-  <path d="M12 48 C65 10, 145 14, 208 46" fill="none" stroke="#38BDF8" stroke-width="3" stroke-linecap="round"/>
-  <path d="M12 84 C75 94, 145 88, 208 78" fill="none" stroke="#F59E0B" stroke-width="3" stroke-linecap="round"/>
-  <line x1="104" y1="48" x2="104" y2="14" stroke="#10B981" stroke-width="4" stroke-linecap="round"/>
-  <polygon points="104,8 96,20 112,20" fill="#10B981"/>
-</svg>
-```
-
-### Concept C — `history-vintage-radio` (Historical Documentary)
-```svg
-<svg viewBox="0 0 180 120" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Mid-century vintage radio concept">
-  <ellipse cx="90" cy="108" rx="68" ry="6" fill="rgba(15,23,42,0.18)"/>
-  <rect x="24" y="28" width="132" height="76" rx="10" fill="#78350F" stroke="#451A03" stroke-width="3"/>
-  <rect x="36" y="40" width="66" height="52" rx="4" fill="#D97706"/>
-  <rect x="110" y="40" width="34" height="24" rx="3" fill="#FEF3C7" stroke="#92400E" stroke-width="2"/>
-  <line x1="126" y1="42" x2="126" y2="62" stroke="#DC2626" stroke-width="2"/>
-  <circle cx="118" cy="80" r="7" fill="#451A03"/>
-  <circle cx="138" cy="80" r="7" fill="#451A03"/>
-</svg>
-```
+### Shared Specification Contract Fields (Applied to Every Row Below)
+- **Renderer Compatibility:** `browserCanvas: 'native'`, `browserThree: 'unsupported'`, `browserWebglFallback: 'not-applicable'`, `browserWebmExport: 'native'`, `chromiumExport: 'native'`, `svgFallback: 'unsupported'` (matching `MOTION_2D_ASSET_REGISTRY` in `assetRegistry.ts:305–312`).
+- **Safe Scaling Behavior:** Preserves intrinsic aspect ratio (`1:1`, `3:2`, `4:3`, `16:10`, or `3:4`); hero subjects occupy `34%–62%` of canvas width in `9:16` and `24%–44%` in `16:9`; supporting props `14%–26%`; zero embedded text `< 14 px` equivalent at `1080p`.
+- **Dependencies:** Additive registration in `motionTypes.ts`, `motionAiTypes.ts`, `assetRegistry.ts`, and `motionCutoutLibrary.ts` (`drawIllustrationPreset`).
+- **Color Palette Behavior:** Maps `accentColor` to primary focal/signal surfaces, `secondaryColor` to body/chassis/paper fills, and high-contrast structural slate/ink (`#1e293b` / `#334155`) adjusted for light vs dark styles.
+- **Visual Acceptance Criteria (Universal + Per-Asset):** Contact-sheet PNG inspection at `1280×720` (`16:9`) and `1080×1920` (`9:16`) over both `minimal-object-studio` (light) and `cinematic-illustrated-realism` (dark) backgrounds confirming silhouette clarity, clean proportions, non-clipped strokes, and deterministic animation frame delta.
 
 ---
 
-## 5. Responsive 16:9 & 9:16 Framing & QA Rules for All 2D Assets
+### Family A — People, Community, Sports & Daily Roles (Subject Areas 1, 16)
+*Existing 2D (`people`):* `person-presenter`, `person-worker`, `person-student`, `person-doctor`, `person-farmer`, `person-journalist`, `person-nurse`, `person-child`.
 
-1. **Aspect-Safe Bounding Box:** Assets must declare intrinsic aspect ratio (`1:1`, `4:3`, `16:10`, or `3:4`) and never distort non-uniformly across `16:9` and `9:16`.
-2. **Minimum Legible Scale:** In `1080×1920` (9:16), hero 2D illustrations must occupy `34%–62%` of canvas width; supporting props `14%–26%`.
-3. **No Embedded Unreadable Micro-Text:** Procedural 2D illustrations must never paint text smaller than `14 px` equivalent at `1080p`; use clean symbolic bars/ticks instead of illegible fake paragraphs.
-4. **Cross-Renderer Determinism:** All procedural motion must derive purely from `(timeMs, durationMs, identitySeed)`—zero `Math.random()` inside draw loops—guaranteeing SSIM parity across Preview, WebM, and Server Chromium MP4.
+| Proposed ID (`PROPOSED / UNREGISTERED`) | Name | Canonical Category | Subcategory / Tags / Genres | Silhouette, Visual Hierarchy & Anchor | States / Variants & Role | Animation Hook (`timeMs`) | Lifecycle Status |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **`person-pharmacist`** | Clinical Pharmacist | `people` | Healthcare role • `pharmacist, pharmacy, clinical, verification` • Medical, Documentary, Careflux (`story-02/04/05`) | Waist-up clinician in collared white coat holding blister pack & label check; ID badge on lapel; 1:6.5 proportions; `baselineY: 0.90`, `3:4`. | `verifying`, `counseling`, `dispensing` • Hero or supporting human role. | Subtle head nod + hand-lift verification check (`2.4s` cycle). | `Concept created — engineering integration pending` |
+| **`person-elder`** | Community Elder | `people` | Human interest • `elder, family, history, community, storyteller` • History, Biography, Documentary | Grounded older figure with spectacles, woven shawl/cardigan, warm posture; optional cane silhouette; `baselineY: 0.92`, `3:4`. | `seated-storyteller`, `standing-community`, `patient` • Hero or companion. | Gentle breathing sway + calm gesture arc (`3.2s` cycle). | `Concept created — engineering integration pending` |
+| **`person-chef`** | Culinary Chef | `people` | Food & hospitality • `chef, cook, kitchen, meal` • Lifestyle, Food, Circular economy (`story-20`) | Apron + neckerchief silhouette holding wooden spoon/pan; clear shoulder-arm read; `baselineY: 0.90`, `3:4`. | `cooking`, `plating`, `tasting` • Hero or supporting actor. | Rhythmic stirring wrist orbit (`1.6s` cycle). | `Concept created — engineering integration pending` |
+| **`sport-runner-stride`** | Distance Runner Stride | `people` | Sports & fitness • `runner, athletics, fitness, movement, wellness` • Sports, Wellness, Motivational | Dynamic mid-stride runner silhouette with forward lean and kinetic ground-impulse arcs; `baselineY: 0.88`, `4:3`. | `sprint`, `marathon-pace`, `finish-tape` • Hero kinetic focal. | Smooth 2-beat stride cadence + kinetic trail (`0.9s` cycle). | `Concept created — engineering integration pending` |
+
+---
+
+### Family B — Healthcare, Pharmacy, Clinical & Human Anatomy (Subject Area 3)
+*Existing 2D (`medicine` / `science`):* `medical-capsule`, `microscope`, `science-dna`. *Existing 3D:* `medical-molecule`.
+
+| Proposed ID (`PROPOSED / UNREGISTERED`) | Name | Canonical Category | Subcategory / Tags / Genres | Silhouette, Visual Hierarchy & Anchor | States / Variants & Role | Animation Hook (`timeMs`) | Lifecycle Status |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **`health-blister-pack`** | Medicine Blister Pack | `medicine` | Pharmacy packaging • `pharmacy, blister-pack, medicine, price, batch` • Medical, Consumer (`story-01/03`) | Rounded metallic foil pack with 2×4 pill domes, perforation seam, and clean batch band; `baselineY: 0.86`, `3:2`. | `intact`, `price-tagged`, `verified-batch` • Hero object or comparison pair. | Diagonal specular foil glint sweep + subtle dome highlight (`2.8s`). | **`Source created`** (`svg-concepts/health-blister-pack.svg`) — engineering integration pending |
+| **`health-pharmacy-shelf`** | Dispensary Stock Shelf | `medicine` | Pharmacy operations • `pharmacy, inventory, stock, dispensary` • Medical, Business (`story-03/04`) | 3-tier illuminated pharmacy rack with color-coded medicine cartons, shelf rails, and counter lip; `baselineY: 0.90`, `4:3`. | `fully-stocked`, `low-stock-alert`, `audit-check` • Midground prop or hero explainer. | Horizontal inventory scan beam sweeping shelf tiers (`3.0s`). | `Concept created — engineering integration pending` |
+| **`health-kidney-nephron`** | Renal Cross-Section | `medicine` | Human anatomy • `kidney, nephron, anatomy, filtration, biology` • Medical, Science, Education | Clean anatomical kidney cross-section showing cortex, medulla pyramids, crimson renal artery, cobalt vein, ureter; zero cartoon gore; `baselineY: 0.88`, `3:2`. | `macro-kidney`, `nephron-zoom`, `filtration-active` • Hero scientific cutaway. | Pulsatile arterial flow dots + filtrate droplet cascade (`2.2s`). | **`Source created`** (`svg-concepts/health-kidney-nephron.svg`) — engineering integration pending |
+| **`health-vitals-monitor`** | Clinical Vitals Monitor | `medicine` | Clinical diagnostics • `clinic, monitor, ecg, diagnostics, hospital` • Medical, Documentary | Beveled bedside monitor with single-lead ECG P-QRS-T trace and calm status LEDs (never invents unverified numerals); `baselineY: 0.88`, `4:3`. | `steady-sinus`, `alert-amber`, `calm-blue` • Supporting clinical prop or hero detail. | Deterministic ECG waveform trace sweep (`1.8s` cycle). | `Concept created — engineering integration pending` |
+| **`health-brain-synapse`** | Face-Memory Neural Pathway | `science` | Neuroscience • `brain, synapse, memory, cognition, face` • Science, Medical (`story-14`) | Translucent lateral brain profile with highlighted fusiform recognition pathway and 7 luminous synaptic nodes; `baselineY: 0.88`, `3:2`. | `encoding`, `recall-match`, `resting` • Hero explanatory diagram. | Traveling synaptic impulse rings along curved axon paths (`2.0s`). | **`Source created`** (`svg-concepts/health-brain-synapse.svg`) — engineering integration pending |
+| **`science-lab-flask-set`** | Laboratory Flask Assembly | `science` | Experimental lab • `chemistry, flask, beaker, experiment, research` • Science, Education | Borosilicate Erlenmeyer flask + graduated cylinder pair with meniscus fluid line and subtle condensation rim; `baselineY: 0.90`, `4:3`. | `mixing`, `titration`, `heating` • Supporting lab prop or hero science visual. | Rising micro-bubbles + gentle meniscus oscillation (`2.4s`). | `Concept created — engineering integration pending` |
+
+---
+
+### Family C — Consumer Products, Retail, Business & Finance (Subject Areas 5, 7)
+*Existing 2D (`business-finance` / `products`):* `briefcase`, `cash-stack`, `business-storefront`, `business-shopping-bag` (`products` has 0 2D presets). *Existing 3D:* `product-phone`, `product-headphones-over-ear`, `product-box`, `camera-lens`.
+
+| Proposed ID (`PROPOSED / UNREGISTERED`) | Name | Canonical Category | Subcategory / Tags / Genres | Silhouette, Visual Hierarchy & Anchor | States / Variants & Role | Animation Hook (`timeMs`) | Lifecycle Status |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **`retail-barcode-scanner`** | Optical Barcode Scanner | `products` | Retail hardware • `barcode, scanner, checkout, laser, retail` • Technology, Business (`story-18`) | Ergonomic angled handheld optical scanner emitting crisp ruby scan beam onto vertical barcode strip; `baselineY: 0.88`, `3:2`. | `scanning`, `matched`, `error-beep` • Hero mechanism explainer. | Sweeping laser scan band + green confirmation LED pulse (`1.6s`). | **`Source created`** (`svg-concepts/retail-barcode-scanner.svg`) — engineering integration pending |
+| **`product-smartwatch`** | Anodized Smartwatch | `products` | Consumer wearables • `smartwatch, wearable, fitness, device` • Product marketing, Lifestyle, Tech | Rounded squircle anodized bezel, fluoroelastomer strap, clean concentric activity arcs; `baselineY: 0.88`, `3:4`. | `fitness-rings`, `notification-ping`, `sleep-mode` • Hero product or lifestyle prop. | Concentric activity ring fill + bevel specular glint (`2.6s`). | `Concept created — engineering integration pending` |
+| **`product-electric-kettle`** | Countertop Electric Kettle | `products` | Home appliances • `kettle, appliance, kitchen, consumer-product` • Lifestyle, Product, Everyday | Brushed metal/matte kettle silhouette on circular power base with water-level window and spout; `baselineY: 0.90`, `1:1`. | `heating`, `boiling-steam`, `standby` • Domestic prop or energy explainer. | Subtle LED boil glow + rising steam curls (`2.0s`). | `Concept created — engineering integration pending` |
+| **`retail-price-tag-pair`** | Dual Price Comparison Tags | `business-finance` | Consumer pricing • `price, comparison, retail, transparency` • Business, Finance (`story-01`) | Two suspended die-cut price tags linked by balance bar illustrating disparity without unreadable micro-text; `baselineY: 0.84`, `3:2`. | `equal`, `disparity-high`, `transparent-verified` • Hero comparison visual. | Gentle pendulum micro-sway (`±3°`) + focus lift (`2.8s`). | `Concept created — engineering integration pending` |
+| **`business-ledger-sheet`** | Financial Ledger & Bar Card | `business-finance` | Corporate & finance • `finance, ledger, accounting, audit, budget` • Finance, Business, News | Clean editorial financial folio with crisp ascending/descending bar columns (no invented numbers unless bound to `dataProvenance`); `baselineY: 0.88`, `4:3`. | `growth`, `audit-flag`, `balanced` • Supporting finance prop or editorial card. | Sequential column reveal (`progress 0..1`). | `Concept created — engineering integration pending` |
+| **`business-parcel-pallet`** | Logistics Cargo Pallet | `business-finance` | Supply chain • `warehouse, pallet, logistics, shipping, inventory` • Business, Documentary | Timber Euro-pallet stacked with strapped corrugated cartons and barcode manifest tag; `baselineY: 0.90`, `4:3`. | `packed`, `in-transit`, `verified-batch` • Warehouse set dressing or logistics hero. | Subtle forklift elevation cue + tag highlight (`3.0s`). | `Concept created — engineering integration pending` |
+
+---
+
+### Family D — Everyday Objects, Kitchen, Cooking & Home Routines (Subject Areas 1, 2)
+*Existing 2D (`everyday-objects`):* `food-apple`, `food-bowl`, `everyday-book`, `everyday-lamp`. *(Note: `food-bread`, `food-coffee`, `everyday-mug`, `everyday-clock` do NOT exist yet; included honestly below where high-value.)*
+
+| Proposed ID (`PROPOSED / UNREGISTERED`) | Name | Canonical Category | Subcategory / Tags / Genres | Silhouette, Visual Hierarchy & Anchor | States / Variants & Role | Animation Hook (`timeMs`) | Lifecycle Status |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **`food-cooking-pot`** | Simmering Dutch Oven Pot | `everyday-objects` | Kitchen & cooking • `kitchen, pot, cooking, meal, home` • Lifestyle, Food, Culinary | Heavy enameled cast-iron pot with dual loop handles, slightly tilted lid, and translucent steam ribbons; `baselineY: 0.88`, `4:3`. | `simmering`, `open-serve`, `ingredients-added` • Hero kitchen prop. | Gentle lid micro-rattle + upward curling steam paths (`2.2s`). | `Concept created — engineering integration pending` |
+| **`food-produce-basket`** | Woven Harvest Basket | `everyday-objects` | Food & nutrition • `produce, basket, market, vegetables, harvest` • Food, Agriculture (`story-20`) | Woven market basket brimming with leafy greens, tomatoes, root tubers, and citrus halves; `baselineY: 0.88`, `4:3`. | `fresh-harvest`, `market-display`, `organic-compost` • Hero or market prop. | Freshness highlight glint + subtle bob (`2.6s`). | `Concept created — engineering integration pending` |
+| **`food-compost-digester`** | Anaerobic Bio-Digester | `everyday-objects` | Circular food-to-energy • `compost, biogas, circular-economy, sustainability` • Science, Sustainability (`story-20`) | Sealed cylindrical anaerobic tank with left organic feedstock hopper and right golden biogas valve pipe; `baselineY: 0.90`, `3:2`. | `intake`, `fermenting`, `biogas-output` • Hero circular-economy cutaway. | Fermentation bubble rise + biogas pulse arrows (`2.4s`). | `Concept created — engineering integration pending` |
+| **`food-warm-mug`** | Ceramic Coffee / Tea Mug | `everyday-objects` | Daily routine • `mug, coffee, tea, breakfast, routine` • Lifestyle, Human interest, Explainer | Matte stoneware mug with rounded D-handle on small coaster with delicate rising steam; `baselineY: 0.88`, `1:1`. | `hot-steam`, `calm-desk`, `morning-light` • Desk/tabletop supporting prop. | Dual sinusoidal steam wisps rising smoothly (`2.5s`). | `Concept created — engineering integration pending` |
+| **`home-wall-socket`** | Architectural Power Outlet | `everyday-objects` | Home electricity • `socket, outlet, electricity, plug, home` • Infrastructure, Explainer (`story-12`) | Clean wall faceplate with grounded socket, inserted molded plug, and illuminated current line along cord; `baselineY: 0.86`, `4:3`. | `powered`, `unplugged`, `surge-protected` • Hero endpoint for power-grid story. | Traveling luminous energy pulses along cord (`1.4s`). | `Concept created — engineering integration pending` |
+| **`home-study-desk`** | Mid-Century Study Desk | `everyday-objects` | Home workspace • `desk, laptop, study, interior, work` • Education, Lifestyle, Creator | Timber desk elevation with open laptop silhouette, stacked notebooks, and warm task lamp; `baselineY: 0.92`, `16:10`. | `daytime-study`, `late-night-focus`, `tidy-creator` • Foreground/midground interior anchor. | Soft screen luminance pulse + page-corner flutter (`3.0s`). | `Concept created — engineering integration pending` |
+| **`home-sofa-reading`** | Upholstered Reading Sofa | `everyday-objects` | Living room • `sofa, living-room, home, family, comfort` • Human interest, Lifestyle, Family | Warm two-seat fabric sofa with angled accent pillow and adjacent floor-lamp glow; `baselineY: 0.92`, `16:10`. | `warm-evening`, `bright-morning` • Domestic scene anchor. | Warm floor-lamp halo breathing (`3.6s`). | `Concept created — engineering integration pending` |
+| **`home-wall-clock`** | Minimal Editorial Wall Clock | `everyday-objects` | Time & routines • `clock, time, schedule, deadline, routine` • Education, Business, Lifestyle | Circular bezel wall clock with crisp 12-hour ticks and moving minute/second hands bound to `timeMs`; `baselineY: 0.85`, `1:1`. | `calm-day`, `fast-timelapse`, `deadline-accent` • Time-passage prop. | Continuous deterministic sweep of clock hands (`timeMs`). | `Concept created — engineering integration pending` |
+
+---
+
+### Family E — Education, Civic & Legal Institutions (Subject Areas 6, 15)
+*Existing 2D (`civic`):* `parliament-dome`, `gavel-scales`.
+
+| Proposed ID (`PROPOSED / UNREGISTERED`) | Name | Canonical Category | Subcategory / Tags / Genres | Silhouette, Visual Hierarchy & Anchor | States / Variants & Role | Animation Hook (`timeMs`) | Lifecycle Status |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **`edu-quiz-timer-ring`** | Broadcast Quiz Countdown Dial | `civic` | Timed assessment • `quiz, timer, fairplay, countdown, education` • Education, Quizare (`story-07`) | Circular broadcast countdown bezel with 10-second radial ticks and luminous sweeping progress arc; `baselineY: 0.86`, `1:1`. | `calm-open`, `final-countdown`, `locked-answer` • Hero game/quiz HUD graphic. | Deterministic clockwise arc sweep + final 3s amber pulse (`10s` or scene duration). | **`Source created`** (`svg-concepts/edu-quiz-timer-ring.svg`) — engineering integration pending |
+| **`edu-chalkboard-diagram`** | Classroom Slate Chalkboard | `civic` | Classroom teaching • `chalkboard, classroom, teaching, math, school` • Education, Quizare (`story-06/08`) | Timber-framed dark slate chalkboard with chalk tray and clean geometric chalk strokes; `baselineY: 0.88`, `16:10`. | `geometry`, `science-notes`, `blank-canvas` • Midground classroom anchor. | Progressive chalk-stroke reveal (`progress 0..1`). | `Concept created — engineering integration pending` |
+| **`edu-question-card-stack`** | Curated Question Bank Stack | `civic` | Editorial review • `cards, review, curation, bank, verification` • Education, Quizare (`story-06/08`) | Layered index cards with clean verification checkmarks fanning from an archive box; `baselineY: 0.88`, `4:3`. | `drafting`, `peer-reviewed`, `bank-approved` • Hero governance/workflow visual. | Top card lift-and-slot filing cycle (`2.4s`). | `Concept created — engineering integration pending` |
+
+---
+
+### Family F — Vehicles, Aviation, Traffic & Agriculture Transport (Subject Areas 9, 11)
+*Existing 2D (`vehicles`):* `jet-727`, `parachute`, `cargo-ship`, `vessel-silhouette`, `vehicle-car`, `vehicle-train`.
+
+| Proposed ID (`PROPOSED / UNREGISTERED`) | Name | Canonical Category | Subcategory / Tags / Genres | Silhouette, Visual Hierarchy & Anchor | States / Variants & Role | Animation Hook (`timeMs`) | Lifecycle Status |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **`aero-wing-airfoil`** | Cambered Aircraft Wing Airfoil | `science` | Aviation physics • `airfoil, aviation, lift, aerodynamics, wing` • Science, Aerospace (`story-15`) | Cambered wing cross-section with upper fast cyan streamlines, lower amber high-pressure flow, and upward green lift vector; `baselineY: 0.85`, `3:2`. | `cruise-lift`, `high-angle-attack`, `flaps-extended` • Hero physics diagram. | Continuous laminar streamline dashes + lift-vector pulse (`1.8s`). | **`Source created`** (`svg-concepts/aero-wing-airfoil.svg`) — engineering integration pending |
+| **`traffic-car-convoy`** | Phantom-Jam Car Convoy | `vehicles` | Urban traffic physics • `traffic, cars, brake-wave, highway, commute` • Urban science, Explainer (`story-11`) | 3/4 highway ribbon of 5 stylized vehicles showing a crimson brake-light compression ripple propagating backward with zero crash; `baselineY: 0.86`, `3:2`. | `free-flow`, `brake-ripple`, `phantom-jam` • Hero traffic-wave explainer. | Deterministic backward-propagating brake-light compression wave (`2.6s`). | **`Source created`** (`svg-concepts/traffic-car-convoy.svg`) — engineering integration pending |
+| **`transport-bus-transit`** | Low-Floor City Transit Bus | `vehicles` | Public transport • `bus, transit, city, commuter, mobility` • Documentary, Travel, Urban | Clean side/3-quarter modern transit bus with illuminated route strip and tinted passenger bays; `baselineY: 0.90`, `16:10`. | `day-commute`, `electric-green`, `night-lit` • Midground vehicle or mobility hero. | Rotating wheel hubs + subtle suspension micro-bounce (`1.2s`). | `Concept created — engineering integration pending` |
+| **`vehicle-commuter-bike`** | Urban Commuter Bicycle | `vehicles` | Micromobility • `bicycle, cycling, commute, eco-transport` • Lifestyle, Sustainability, Urban | Clean diamond-frame commuter bicycle with spoke rims, rear rack, and warm headlamp; `baselineY: 0.90`, `3:2`. | `commuting`, `parked`, `cargo-bike` • Everyday prop or urban mobility hero. | Deterministic wheel spoke rotation (`1.4s`). | `Concept created — engineering integration pending` |
+| **`agri-tractor-field`** | Agricultural Farm Tractor | `vehicles` | Rural agriculture • `tractor, farming, agriculture, harvest, rural` • Agriculture, Economy, Documentary | Iconic large-rear-wheel farm tractor in crisp 3/4 profile with subtle soil furrow beneath lugs; `baselineY: 0.90`, `4:3`. | `plowing`, `harvest-haul`, `parked-dawn` • Hero rural machinery visual. | Rotating lug wheels + gentle exhaust puff (`1.8s`). | `Concept created — engineering integration pending` |
+
+---
+
+### Family G — Renewable Energy, Power Grid, Urban Infrastructure & Architecture (Subject Areas 8, 12)
+*Existing 2D (`architecture` / `technology`):* `control-tower`, `architecture-house`, `architecture-factory`, `wafer-chip`, `neural-network`, `technology-server`. *Existing 3D:* `industrial-turbine`.
+
+| Proposed ID (`PROPOSED / UNREGISTERED`) | Name | Canonical Category | Subcategory / Tags / Genres | Silhouette, Visual Hierarchy & Anchor | States / Variants & Role | Animation Hook (`timeMs`) | Lifecycle Status |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **`energy-solar-array`** | Photovoltaic Solar Array | `technology` | Clean energy • `solar, photovoltaic, renewable, clean-energy, grid` • Energy, Science (`story-19`) | Tilted photovoltaic panel row with crisp metallic gridlines, angled sun shafts, and inverter box; `baselineY: 0.90`, `3:2`. | `peak-noon`, `dusk-handoff`, `rooftop-cluster` • Hero clean-energy visual. | Sliding solar glint across panels + golden DC energy pulses (`2.4s`). | **`Source created`** (`svg-concepts/energy-solar-array.svg`) — engineering integration pending |
+| **`energy-grid-battery`** | Utility Grid Battery Bank | `technology` | Energy storage • `battery, storage, night-power, grid, lfp` • Energy, Tech (`story-19`) | Modular utility-scale battery enclosures with vertical luminous charge-state bars and inverter conduit; `baselineY: 0.90`, `4:3`. | `charging`, `discharging-night`, `grid-balanced` • Companion/hero to solar array. | Smooth segmented charge fill / steady evening discharge pulse (`2.8s`). | `Concept created — engineering integration pending` |
+| **`energy-power-pylon`** | High-Voltage Transmission Pylon | `architecture` | Power transmission • `pylon, grid, electricity, transmission, utility` • Infrastructure (`story-12`) | Steel lattice transmission tower with ceramic insulator strings and catenary high-voltage conductors; `baselineY: 0.92`, `3:4`. | `daylight`, `dusk-silhouette`, `substation-link` • Hero grid infrastructure. | Luminous current beads gliding along power conductors (`1.6s`). | `Concept created — engineering integration pending` |
+| **`urban-storm-drain`** | Street Storm-Drain Cutaway | `architecture` | Urban hydrology • `drain, rain, culvert, city-water, hydrology` • Infrastructure, Nature (`story-16`) | Street-curb cross-section showing iron storm grate, catch basin, subsurface culvert pipe, and clean water flow; `baselineY: 0.92`, `3:2`. | `light-rain`, `heavy-runoff`, `retention-basin` • Hero urban cutaway. | Animated rainfall entering grate + subsurface current streaks (`1.8s`). | **`Source created`** (`svg-concepts/urban-storm-drain.svg`) — engineering integration pending |
+| **`community-market-stall`** | Open-Air Market Stall | `architecture` | Local commerce • `market, stall, awning, commerce, community` • Documentary, Cultural, Lifestyle | Striped fabric awning over timber counter holding woven baskets, produce crates, and hanging lantern; `baselineY: 0.92`, `4:3`. | `morning-bustle`, `golden-hour`, `closed-dusk` • Environmental prop or cultural hero. | Subtle awning breeze ripple + lantern warmth flicker (`2.8s`). | `Concept created — engineering integration pending` |
+| **`sport-football-pitch`** | Tactical Football Half-Pitch | `architecture` | Sports venue • `football, soccer, pitch, stadium, tactics` • Sports, Youth, Analysis | Clean 2.5D angled tactical half-pitch with crisp chalk arcs, goal-net silhouette, and curved pass trajectory; `baselineY: 0.90`, `3:2`. | `tactical-chalk`, `night-floodlit`, `clean-editorial` • Hero tactical sports diagram. | Animated curved pass arc + ball roll (`2.2s`). | `Concept created — engineering integration pending` |
+
+---
+
+### Family H — Telecommunications, Digital Literacy & Cybersecurity (Subject Area 13)
+*Existing 2D (`communications` / `technology`):* `radar-beacon`, `radio-tower`, `wafer-chip`, `neural-network`, `technology-server`. *Existing 3D:* `silicon-wafer`, `data-towers`, `orbital-satellite`.
+
+| Proposed ID (`PROPOSED / UNREGISTERED`) | Name | Canonical Category | Subcategory / Tags / Genres | Silhouette, Visual Hierarchy & Anchor | States / Variants & Role | Animation Hook (`timeMs`) | Lifecycle Status |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **`tech-qr-matrix`** | Modular QR Code Matrix | `technology` | Digital encoding • `qr, matrix, encoding, barcode, mobile` • Technology, Education (`story-13`) | High-contrast 7×7 modular pattern with 3 iconic finder squares, alignment square, and quiet zone; `baselineY: 0.88`, `1:1`. | `raw-matrix`, `decoded-url`, `tampered-warning` • Hero encoding explainer. | Sequential finder-square lock + horizontal decode scan bar (`2.2s`). | **`Source created`** (`svg-concepts/tech-qr-matrix.svg`) — engineering integration pending |
+| **`cyber-phishing-hook`** | Phishing Message Lure | `communications` | Digital safety • `phishing, scam, cybersecurity, message, fraud` • Cybersecurity, News (`story-17`) | Stylized chat alert bubble concealing a sleek metallic hook behind a mismatched fake-link bar; `baselineY: 0.86`, `3:2`. | `disguised-lure`, `exposed-fake`, `blocked-shield` • Hero threat explainer. | Gentle ominous bob + crimson domain-mismatch highlight pulse (`2.4s`). | **`Source created`** (`svg-concepts/cyber-phishing-hook.svg`) — engineering integration pending |
+| **`cyber-encryption-shield`** | Encrypted Packet Shield | `communications` | Privacy & security • `encryption, padlock, privacy, security, tls` • Technology, Cybersecurity (`story-09/17`) | Faceted geometric shield padlock encasing a luminous message envelope; `baselineY: 0.88`, `1:1`. | `locked-safe`, `verifying`, `breach-alert` • Hero trust/security badge. | Shackle click-lock + outward protective pulse ring (`2.0s`). | `Concept created — engineering integration pending` |
+| **`net-packet-envelope`** | Routed Network Data Packet | `communications` | Internet routing • `packet, internet, messaging, fiber, routing` • Technology (`story-09`) | Crisp geometric data packet with colored header stripe, segmented payload blocks, and optical tail; `baselineY: 0.85`, `3:2`. | `sending`, `in-transit`, `delivered-check` • Hero messaging flow object. | Directional spline glide + router hop flash (`1.5s`). | `Concept created — engineering integration pending` |
+| **`gps-triangulation-arc`** | Satellite Triangulation Arcs | `communications` | Positioning science • `gps, triangulation, satellites, location` • Science, Tech (`story-10`) | Three intersecting translucent timing arcs converging cleanly onto a ground beacon pin; `baselineY: 0.88`, `4:3`. | `acquiring`, `3-sat-lock`, `precision-pin` • Hero positioning diagram. | Concentric time-of-flight ripples locking onto center pin (`2.4s`). | `Concept created — engineering integration pending` |
+
+---
+
+### Family I — Wildlife, Nature, Weather, Historical, Editorial & Abstract Aids (Subject Areas 10, 14, 17, 18, 19)
+*Existing 2D:* 6 `animal-*` (in `nature`), `nature-tree`, `nature-mountain`, `nature-wave`, `storm-cloud`, `document-dossier`, `archive-photo`, `pushpin`, `masking-tape`, `newspaper-clip`, `editorial-megaphone`.
+
+| Proposed ID (`PROPOSED / UNREGISTERED`) | Name | Canonical Category | Subcategory / Tags / Genres | Silhouette, Visual Hierarchy & Anchor | States / Variants & Role | Animation Hook (`timeMs`) | Lifecycle Status |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **`animal-sea-turtle`** | Gliding Green Sea Turtle | `animals` | Marine wildlife • `turtle, ocean, marine, wildlife, conservation` • Wildlife, Nature, Education | Overhead/3-quarter marine turtle with patterned hexagonal carapace and sweeping hydrofoil flippers; `baselineY: 0.85`, `4:3`. | `gliding`, `ascending`, `reef-hover` • Hero marine wildlife subject. | Smooth flipper stroke cycle + rising bubble dots (`2.8s`). | `Concept created — engineering integration pending` |
+| **`animal-honeybee`** | Pollinating Honeybee | `animals` | Pollinator ecology • `bee, pollinator, insect, ecology, farming` • Nature, Agriculture, Science | Banded amber/slate thorax & abdomen, translucent veined wings, pollen-dusted hind legs; `baselineY: 0.82`, `4:3`. | `pollinating`, `in-flight`, `hive-return` • Hero or ecological prop. | High-frequency wing flutter + gentle figure-eight hover (`1.6s`). | `Concept created — engineering integration pending` |
+| **`nature-coral-reef`** | Living Coral Reef Cluster | `nature` | Ocean ecology • `coral, reef, marine, climate, ocean` • Wildlife, Environment, Documentary | Layered branching staghorn & brain-coral cluster with gentle sea fans on seabed contour; `baselineY: 0.92`, `3:2`. | `vibrant-healthy`, `bleached-warning`, `recovering` • Midground marine set dressing. | Slow underwater current sway + subtle caustic flecks (`3.2s`). | `Concept created — engineering integration pending` |
+| **`nature-seedling-sprout`** | Soil & Germinating Seedling | `nature` | Ecology & farming • `seedling, sprout, roots, soil, growth` • Agriculture, Sustainability, Explainer | Dark soil strata cross-section with branching root filaments below and twin sunlit emerald leaves above; `baselineY: 0.90`, `1:1`. | `germinating`, `young-sprout`, `rooted-sapling` • Growth metaphor / science hero. | Organic stem unfurl (`progress 0..1`) + leaf sway (`2.6s`). | `Concept created — engineering integration pending` |
+| **`weather-sun-radiance`** | Clear Sun & Solar Rays | `weather` | Weather & solar • `sun, daylight, solar, weather, morning` • Nature, Clean Energy (`story-19`), Lifestyle | Warm solar disc with balanced radial light rays and soft atmospheric halo; `baselineY: 0.82`, `1:1`. | `morning-warm`, `peak-noon`, `golden-dusk` • Sky prop or clean-energy cue. | Slow ray rotation + gentle warmth breathing (`6.0s`). | `Concept created — engineering integration pending` |
+| **`history-vintage-radio`** | Mid-Century Broadcast Radio | `historical` | Historical broadcast • `radio, 1960s, broadcast, news, archive` • History, Documentary (Biafran benchmark) | Timber tabletop tube/transistor radio with woven speaker grille, warm amber illuminated dial, and twin rotary knobs; `baselineY: 0.90`, `3:2`. | `broadcasting`, `static-search`, `quiet` • Hero historical storytelling artifact. | Subtle tuning needle drift + concentric acoustic wave arcs (`2.4s`). | **`Source created`** (`svg-concepts/history-vintage-radio.svg`) — engineering integration pending |
+| **`history-relief-crate`** | Humanitarian Relief Crate | `historical` | Humanitarian logistics • `aid, crate, humanitarian, relief, history` • History, Documentary, Social impact | Stenciled timber cargo crate with reinforced corner straps and neutral geometric aid emblem (zero trademarked red-cross misuse); `baselineY: 0.90`, `4:3`. | `airdrop`, `stacked-depot`, `opened-distribution` • Documentary / logistics prop. | Gentle settle bounce + landing dust arc (`2.2s`). | `Concept created — engineering integration pending` |
+| **`culture-talking-drum`** | West African Talking Drum | `historical` | Cultural heritage • `drum, heritage, music, west-africa, culture` • Culture, History, Biography | Hourglass tension drum with laced leather tension cords and curved wooden striker; respectful, accurate proportions; `baselineY: 0.88`, `1:1`. | `ceremonial`, `story-accent` • Cultural hero or chapter motif. | Subtle concentric sound rings radiating from drumhead (`1.8s`). | `Concept created — engineering integration pending` |
+| **`editorial-media-clapper`** | Production Slate & Mic | `editorial` | Creative media tools • `clapperboard, film, studio, production, podcast` • Entertainment, Instructional, Creator | Clean matte production slate paired with compact studio condenser mic silhouette; `baselineY: 0.90`, `4:3`. | `action-clap`, `recording-live`, `editorial-cut` • Media/creator explainer prop. | Hinged clap-stick snap (`progress 0..1`) + subtle REC dot pulse (`2.0s`). | `Concept created — engineering integration pending` |
+| **`geo-compass-rose`** | Editorial Cartography Compass | `geography` | Cartography aid • `compass, navigation, travel, map, bearings` • Travel, History, Documentary | Precision 8-point editorial compass rose with clean cardinal needle and subtle degree ring; `baselineY: 0.86`, `1:1`. | `north-lock`, `seeking-bearing`, `archival-brass` • Map overlay companion. | Gentle damped magnetic needle settle (`2.8s`). | `Concept created — engineering integration pending` |
+| **`abstract-cycle-loop`** | Circular Process Loop Node | `abstract` | Non-literal systems • `cycle, loop, circular, feedback, workflow` • Science, Business, Abstract (`story-20`) | Three balanced curved directional ribbons forming a closed triangular/circular flow loop with soft depth facets; `baselineY: 0.86`, `1:1`. | `clockwise-flow`, `equilibrium`, `stage-highlight` • Hero process / circular-economy graphic. | Smooth rotational phase pulse cycling across the 3 segments (`3.0s`). | `Concept created — engineering integration pending` |
+
+---
+
+## 4. Reusable SVG Source Concept Library (`docs/gemini-motion-studio/svg-concepts/`)
+
+To eliminate engineering guesswork on proportions, silhouettes, and animation hooks, **12 high-impact Tier 1 assets** have complete, standalone, verified SVG concept source files in `docs/gemini-motion-studio/svg-concepts/` (indexed in `docs/gemini-motion-studio/svg-concepts/README.md`):
+1. `health-blister-pack.svg`
+2. `health-kidney-nephron.svg`
+3. `health-brain-synapse.svg`
+4. `retail-barcode-scanner.svg`
+5. `tech-qr-matrix.svg`
+6. `edu-quiz-timer-ring.svg`
+7. `aero-wing-airfoil.svg`
+8. `traffic-car-convoy.svg`
+9. `energy-solar-array.svg`
+10. `urban-storm-drain.svg`
+11. `cyber-phishing-hook.svg`
+12. `history-vintage-radio.svg`
+
+Every SVG concept file:
+- Uses explicit `viewBox="0 0 240 160"` (or `"0 0 180 180"` for `1:1` assets) and clean `<g id="layer-*">` hierarchy (shadow/baseline, silhouette, shading facets, accent details, animation-hook elements).
+- Contains **zero** `<script>`, **zero** `<foreignObject>`, **zero** inline event handlers, and **zero** external URLs/fonts (`http://`/`https://`), passing the same security invariants enforced by `sanitizeSvgMarkup` (`src/lib/motion/motionAiProduction.test.ts:208–226`).
+- Is original first-party creative concept artwork (`Lifecycle Status: Source created — engineering integration pending`).

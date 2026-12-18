@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" role="img" aria-label="Renal kidney cross-section concept">
+  <g id="layer-shadow">
+    <ellipse cx="122" cy="144" rx="74" ry="8" fill="#0f172a" fill-opacity="0.16"/>
+  </g>
+  <g id="layer-silhouette">
+    <path d="M116 20 C72 18, 44 48, 44 82 C44 118, 74 142, 118 140 C142 139, 154 124, 152 108 C150 96, 138 92, 138 80 C138 68, 152 64, 154 50 C156 32, 140 21, 116 20 Z" fill="#b45309" stroke="#451a03" stroke-width="3.5"/>
+    <path d="M114 30 C78 29, 56 54, 56 82 C56 110, 80 130, 116 129 C134 128, 141 116, 138 104 C135 94, 126 89, 126 80 C126 70, 137 64, 140 52 C142 39, 131 31, 114 30 Z" fill="#f59e0b" fill-opacity="0.35"/>
+  </g>
+  <g id="layer-medulla" fill="#7c2d12" opacity="0.72">
+    <path d="M84 42 L106 58 L92 68 Z"/>
+    <path d="M68 68 L96 74 L92 90 L68 92 Z"/>
+    <path d="M84 116 L106 100 L94 92 Z"/>
+  </g>
+  <g id="layer-vessels" fill="none" stroke-linecap="round">
+    <path d="M196 58 C166 58, 152 68, 130 74" stroke="#dc2626" stroke-width="7"/>
+    <path d="M196 82 C168 82, 152 84, 130 84" stroke="#2563eb" stroke-width="7"/>
+    <path d="M132 94 C150 100, 162 118, 166 144" stroke="#eab308" stroke-width="6"/>
+  </g>
+  <g id="layer-anim-flow">
+    <circle cx="176" cy="59" r="3" fill="#fecaca"/>
+    <circle cx="152" cy="68" r="3" fill="#fecaca"/>
+    <circle cx="174" cy="82" r="3" fill="#bfdbfe"/>
+    <circle cx="156" cy="116" r="3.5" fill="#fef08a"/>
+  </g>
+</svg>

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" role="img" aria-label="Brain face-recognition neural pathway concept">
+  <g id="layer-shadow">
+    <ellipse cx="120" cy="144" rx="78" ry="8" fill="#0f172a" fill-opacity="0.16"/>
+  </g>
+  <g id="layer-silhouette">
+    <path d="M72 116 C48 112, 38 92, 42 70 C46 44, 68 26, 102 24 C138 22, 174 34, 188 58 C200 78, 194 106, 170 116 C158 122, 146 120, 138 128 C132 134, 122 138, 114 134 C106 130, 108 118, 96 116 Z" fill="#1e293b" stroke="#38bdf8" stroke-width="3"/>
+    <path d="M68 62 C82 50, 102 52, 112 64 M118 46 C136 42, 156 50, 166 64 M70 92 C88 86, 104 94, 120 88" fill="none" stroke="#475569" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+  <g id="layer-pathway" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round">
+    <path d="M68 82 Q98 54 128 66 T174 84"/>
+    <path d="M84 100 Q116 92 146 72"/>
+    <path d="M104 48 Q126 70 156 96"/>
+  </g>
+  <g id="layer-anim-pulses">
+    <circle cx="68" cy="82" r="6" fill="#0ea5e9" stroke="#e0f2fe" stroke-width="2"/>
+    <circle cx="104" cy="48" r="5" fill="#38bdf8" stroke="#e0f2fe" stroke-width="2"/>
+    <circle cx="128" cy="66" r="7" fill="#f59e0b" stroke="#fef3c7" stroke-width="2"/>
+    <circle cx="156" cy="96" r="5.5" fill="#38bdf8" stroke="#e0f2fe" stroke-width="2"/>
+    <circle cx="174" cy="84" r="6" fill="#10b981" stroke="#d1fae5" stroke-width="2"/>
+    <circle cx="128" cy="66" r="13" fill="none" stroke="#f59e0b" stroke-width="1.5" stroke-opacity="0.55"/>
+  </g>
+</svg>

@@ -1,113 +1,135 @@
 # Phase 3 — Prioritized Engineering Handoff Backlog (2D Asset Expansion)
 
-**Target Codebase Files:** `src/lib/motion/assetRegistry.ts`, `src/lib/motion/motionAssets.ts`, `src/lib/motion/motionCanvasEngine.ts`, `src/lib/motion/motionAiTypes.ts`, `server/motionAiDirector.ts`  
-**Overlap Check:** Strictly scoped to Phase 3 procedural 2D assets and AI registry sync. Zero overlap with Engineering Phases 4 (character rigs), 5 (Three.js 3D), or 6 (GLB/GLTF).
+**Target Codebase Files:** `src/lib/motion/assetRegistry.ts`, `src/lib/motion/motionCutoutLibrary.ts`, `src/lib/motion/motionCanvasEngine.ts`, `src/lib/motion/motionTypes.ts`, `src/lib/motion/motionAiTypes.ts`, `server/motionAiDirector.ts`  
+**Phase Boundary Check:** Strictly scoped to Phase 3 procedural 2D assets and canonical taxonomy metadata. Zero overlap with Engineering Phases 4 (character rigs), 5 (Three.js 3D primitives), or 6 (curated GLB/GLTF pipeline).
 
 ---
 
-## Priority 0 — Immediate Unlock of 30 Already-Implemented Phase 3 Assets (Day 1)
+## Completed Prerequisite — Verified Live on `main` (17 Dec 2026)
 
-### Hand-Off Item `P3-001`: Sync `server/motionAiDirector.ts` Allowlists Dynamically from `assetRegistry.ts`
-- **Problem:** 30 of the 52 existing procedural 2D illustrations (`person-presenter` through `everyday-clock`) are registered as `aiSelectable: true` in `assetRegistry.ts`, yet silently dropped by `VALID_ILLUSTRATIONS` (22 hardcoded IDs) in `server/motionAiDirector.ts:128-133`.
-- **Existing Capability:** `MOTION_2D_ASSET_REGISTRY` already serves as canonical metadata source in `src/lib/motion/assetRegistry.ts`.
-- **Exact Limitation:** Duplicate hardcoded `Set` in `server/motionAiDirector.ts` drifted out of sync and also omits newly added/promoted 3D primitives in `VALID_3D_VISUALS`.
-- **Proposed Improvement:** Export helper `getAiSelectableIllustrationIds()` and `getAiSelectableThreePrimitiveIds()` from `src/lib/motion/assetRegistry.ts`; consume them in `server/motionAiDirector.ts` for both Gemini prompt injection (grouped by category) and output normalization.
-- **Relevant Files:** `src/lib/motion/assetRegistry.ts`, `server/motionAiDirector.ts`, `server/motionFidelity.test.ts`.
-- **Implementation Approach:** Import directly (shared TS module), preserve `'globe-3d' -> 'globe'` backward-compatible alias at normalization boundary, add unit test verifying zero allowlist drift.
+### `P3-001` (`COMPLETED IN SOURCE`): Dynamic AI Director Synchronization With Canonical Registries
+- **Live Verification:** Confirmed implemented in `server/motionAiDirector.ts:129–145` (`VALID_ILLUSTRATIONS` and `VALID_3D_VISUALS` dynamically filtered from `MOTION_2D_ASSET_REGISTRY` and `MOTION_3D_ASSET_REGISTRY` where `aiSelectable && status === 'available'`), `server/motionAiDirector.ts:952` (dynamic prompt enum injection), and locked by regression test `AI director asset allowlists stay synchronized with the canonical registry` in `src/lib/motion/motionAiProduction.test.ts:52–75`.
+- **Backward Compatibility Preserved (CRITICAL):** `VALID_3D_VISUALS` preserves `'globe-3d'` and `'none'` verbatim (`server/motionAiDirector.ts:143–144`), matching `MotionAiScenePlanSchema.use3DVisual` (`src/lib/motion/motionAiTypes.ts:258`) and `motionProductionCompiler.ts:420–425, 3506` (`wantsHeroGlobe` → `map-3d` layer). **Do NOT normalize `'globe-3d'` to `'globe'`.**
+- **Impact:** All **52** existing procedural 2D presets (`jet-727` through `technology-server`) are now immediately available to Gemini storyboards.
+
+---
+
+## Priority 1 — Taxonomy Hygiene (Backward-Compatible)
+
+### Handoff Item `P3-002`: Backward-Compatible `animals` Category Coverage Without Breaking Legacy `nature` Lookups
+- **Problem Statement:** All 6 existing `animal-*` presets (`animal-bird`, `animal-elephant`, `animal-fish`, `animal-dog`, `animal-lion`, `animal-butterfly`) map to `category: 'nature'` in `ILLUSTRATION_CATEGORY_MAP` (`src/lib/motion/assetRegistry.ts:128–130, 147–149`), leaving canonical category `'animals'` with `0` entries.
+- **Current Capability:** `MOTION_ASSET_TAXONOMY` (`src/lib/motion/assetRegistry.ts:77–97`) declares `'animals'` as a canonical category, and `MotionAssetDescriptor` (`assetRegistry.ts:57–71`) holds `category: MotionAssetCategory`, `tags`, and `genres`.
+- **Exact Limitation:** Filtering the registry by `category === 'animals'` returns `[]` even though 6 wildlife presets already exist.
+- **Proposed Improvement:** Add optional `secondaryCategories?: readonly MotionAssetCategory[]` on `MotionAssetDescriptor` (or register new Tier 2 wildlife assets directly under `category: 'animals'`) and tag the 6 existing `animal-*` presets with `secondaryCategories: ['animals']` so existing tests expecting `category === 'nature'` remain green while category-based discovery finds wildlife under `'animals'`.
+- **Affected Files:** `src/lib/motion/assetRegistry.ts`, `src/lib/motion/assetResolver.ts`, `src/lib/motion/assetResolver.test.ts`.
+- **Implementation Approach:** Strictly additive optional field on `MotionAssetDescriptor`; update `inspectMotionAssetRegistry` / category query helpers to match `category === target || secondaryCategories?.includes(target)`.
 - **Dependencies:** None.
-- **Backward Compatibility:** 100% additive; all 22 legacy IDs remain valid.
-- **Performance Implications:** Negligible (static `Set` built once at module load).
-- **Security / Licensing:** Pure first-party TypeScript code; no external assets.
-- **Regression Tests Required:** Add test in `server/motionFidelity.test.ts` validating that every `aiSelectable: true` entry in `MOTION_2D_ASSET_REGISTRY` survives `normalizeStoryboard`.
-- **Visual Acceptance Criteria:** Running Careflux `story-01` and Circular Economy `story-20` prompts produces scenes using `person-doctor`, `food-bowl`, `business-storefront`, etc., rather than falling back to `document-dossier`.
-- **Priority:** **P0** | **Estimated Complexity:** **Small (S)**.
-
-### Hand-Off Item `P3-002`: Backward-Compatible `animals` Category Tagging
-- **Problem:** `assetRegistry.ts` maps all 6 existing `animal-*` presets to `category: 'nature'`, leaving `'animals'` empty (`0` entries).
-- **Proposed Improvement:** Add optional `secondaryCategories?: MotionAssetCategory[]` (or resolver category alias) on `MotionAssetRegistryEntry`, tagging all 6 `animal-*` presets with `secondaryCategories: ['animals']` without breaking existing `category === 'nature'` tests.
-- **Relevant Files:** `src/lib/motion/assetRegistry.ts`, `src/lib/motion/assetResolver.ts`, `src/lib/motion/assetResolver.test.ts`.
+- **Backward Compatibility:** 100% additive; zero changes to existing `category` values on the 52 presets.
+- **Performance Implications:** Negligible (static descriptor metadata).
+- **Security / Licensing:** Pure first-party TypeScript metadata.
+- **Regression Tests Required:** Unit test verifying `animal-lion` matches both `'nature'` (legacy primary) and `'animals'` (secondary) without triggering `unknown-category` in `inspectMotionAssetRegistry`.
+- **Visual Acceptance Criteria:** Not applicable (metadata-only; no pixel change).
 - **Priority:** **P1** | **Estimated Complexity:** **Small (S)**.
 
 ---
 
-## Tier 1 — High-Impact 7-Day Milestone Batch (16 Proposed 2D Assets — Unlocks All 20 Curated Stories + Biafran Benchmark)
+## Tier 1 — High-Impact Core Story Batch (16 `PROPOSED / UNREGISTERED` 2D Assets)
 
-All IDs below are **`PROPOSED / UNREGISTERED`** until engineering implements their procedural Canvas draw routines and registers them in `MOTION_2D_ASSET_REGISTRY`.
+Twelve of these 16 assets already have standalone validated SVG source concept files in `docs/gemini-motion-studio/svg-concepts/` (`Lifecycle Status: Source created — engineering integration pending`). The remaining 4 have full design specs in `PHASE_03_2D_ASSET_DESIGN.md` (`Lifecycle Status: Concept created — engineering integration pending`).
 
-| Backlog ID | Asset ID (`PROPOSED / UNREGISTERED`) | Unblocks Curated Stories / Genres | Priority | Complexity |
-| :--- | :--- | :--- | :---: | :---: |
-| `P3-101` | `person-pharmacist` | Careflux `story-02`, `story-04`, `story-05` | P1 | S |
-| `P3-102` | `health-blister-pack` | Careflux `story-01`, `story-03` | P1 | S |
-| `P3-103` | `health-pharmacy-shelf` | Careflux `story-03`, `story-04` | P1 | M |
-| `P3-104` | `health-kidney-nephron` | Medical explainer (Kidney Bio-Filter benchmark) | P1 | M |
-| `P3-105` | `health-brain-synapse` | Brain science (`story-14`) | P1 | M |
-| `P3-106` | `retail-barcode-scanner` | Retail tech (`story-18`) | P1 | S |
-| `P3-107` | `tech-qr-matrix` | Digital literacy (`story-13`) | P1 | S |
-| `P3-108` | `edu-quiz-timer-ring` | Quizare (`story-07`) | P1 | S |
-| `P3-109` | `aero-wing-airfoil` | Aerospace (`story-15`) | P1 | M |
-| `P3-110` | `traffic-car-convoy` | Traffic science (`story-11`) | P1 | M |
-| `P3-111` | `energy-solar-array` | Clean energy (`story-19`) | P1 | S |
-| `P3-112` | `energy-grid-battery` | Clean energy (`story-19`) | P1 | S |
-| `P3-113` | `energy-power-pylon` | Infrastructure (`story-12`) | P1 | S |
-| `P3-114` | `urban-storm-drain` | Water & cities (`story-16`) | P1 | M |
-| `P3-115` | `cyber-phishing-hook` | Cybersecurity (`story-17`) | P1 | S |
-| `P3-116` | `history-vintage-radio` | Historical documentary (Biafran War benchmark) | P1 | S |
+| Backlog ID | Asset ID (`PROPOSED / UNREGISTERED`) | Canonical Category (`MOTION_ASSET_TAXONOMY`) | SVG Concept Source | Unblocks Curated Stories / Genres | Priority | Complexity |
+| :--- | :--- | :--- | :--- | :--- | :---: | :---: |
+| `P3-101` | `person-pharmacist` | `people` | Spec only (`PHASE_03_2D_ASSET_DESIGN.md`) | Careflux `story-02`, `story-04`, `story-05` | P1 | S |
+| `P3-102` | `health-blister-pack` | `medicine` | `svg-concepts/health-blister-pack.svg` | Careflux `story-01`, `story-03` | P1 | S |
+| `P3-103` | `health-pharmacy-shelf` | `medicine` | Spec only (`PHASE_03_2D_ASSET_DESIGN.md`) | Careflux `story-03`, `story-04` | P1 | M |
+| `P3-104` | `health-kidney-nephron` | `medicine` | `svg-concepts/health-kidney-nephron.svg` | Medical explainer (Kidney Bio-Filter) | P1 | M |
+| `P3-105` | `health-brain-synapse` | `science` | `svg-concepts/health-brain-synapse.svg` | Brain science (`story-14`) | P1 | M |
+| `P3-106` | `retail-barcode-scanner` | `products` | `svg-concepts/retail-barcode-scanner.svg` | Retail tech (`story-18`) + populates 2D `products` | P1 | S |
+| `P3-107` | `tech-qr-matrix` | `technology` | `svg-concepts/tech-qr-matrix.svg` | Digital literacy (`story-13`) | P1 | S |
+| `P3-108` | `edu-quiz-timer-ring` | `civic` | `svg-concepts/edu-quiz-timer-ring.svg` | Quizare (`story-07`) | P1 | S |
+| `P3-109` | `aero-wing-airfoil` | `science` | `svg-concepts/aero-wing-airfoil.svg` | Aerospace (`story-15`) | P1 | M |
+| `P3-110` | `traffic-car-convoy` | `vehicles` | `svg-concepts/traffic-car-convoy.svg` | Traffic science (`story-11`) | P1 | M |
+| `P3-111` | `energy-solar-array` | `technology` | `svg-concepts/energy-solar-array.svg` | Clean energy (`story-19`) | P1 | S |
+| `P3-112` | `energy-grid-battery` | `technology` | Spec only (`PHASE_03_2D_ASSET_DESIGN.md`) | Clean energy (`story-19`) | P1 | S |
+| `P3-113` | `energy-power-pylon` | `architecture` | Spec only (`PHASE_03_2D_ASSET_DESIGN.md`) | Infrastructure (`story-12`) | P1 | S |
+| `P3-114` | `urban-storm-drain` | `architecture` | `svg-concepts/urban-storm-drain.svg` | Water & cities (`story-16`) | P1 | M |
+| `P3-115` | `cyber-phishing-hook` | `communications` | `svg-concepts/cyber-phishing-hook.svg` | Cybersecurity (`story-17`) | P1 | S |
+| `P3-116` | `history-vintage-radio` | `historical` | `svg-concepts/history-vintage-radio.svg` | Historical documentary (Biafran benchmark) | P1 | S |
 
-### Shared Engineering Handoff Contract for Tier 1 (`P3-101`–`P3-116`)
-- **Relevant Files:** `src/lib/motion/motionTypes.ts` (`MotionIllustrationPreset`), `src/lib/motion/motionAiTypes.ts` (`MotionIllustrationPresetEnum`), `src/lib/motion/assetRegistry.ts`, `src/lib/motion/motionAssets.ts`, `src/lib/motion/motionVisualAssetExpansion.test.ts`.
-- **Implementation Approach:** Add procedural draw functions using style-adaptive color tokens, deterministic `(timeMs, durationMs)` sub-motion, and normalized `baselineY` floor anchor.
-- **Dependencies:** `P3-001` (dynamic AI Director sync so newly registered IDs immediately flow to Gemini).
-- **Backward Compatibility:** Strictly additive union extension; zero mutation of existing 52 draw functions.
-- **Performance Budget:** `< 0.35 ms` draw time per asset at 1080p; zero `Math.random()` calls; zero external network assets.
-- **Security / Licensing:** 100% original procedural Canvas geometry (first-party IP, zero third-party license risk; neutral humanitarian emblems only).
-- **Regression Tests Required:** Add deterministic snapshot/non-blank pixel rendering assertion per new preset in `motionVisualAssetExpansion.test.ts` + registry completeness test.
-- **Visual Acceptance Criteria:** Render contact sheet PNG at `16:9` (1280×720) and `9:16` (1080×1920) against both light (`minimal-object-studio`) and dark (`cinematic-illustrated-realism`) backgrounds; human review confirms silhouette legibility, clean proportions, and zero clipped strokes.
-
----
-
-## Tier 2 — Broad Multi-Genre Expansion Batch (16 Proposed 2D Assets — Days 4–6 or Immediate Post-Sprint)
-
-| Backlog ID | Asset ID (`PROPOSED / UNREGISTERED`) | Domain / Value Unlocked | Priority | Complexity |
-| :--- | :--- | :--- | :---: | :---: |
-| `P3-201` | `person-elder` | Historical, family & community stories | P2 | S |
-| `P3-202` | `person-chef` | Culinary & food stories | P2 | S |
-| `P3-203` | `health-vitals-monitor` | Clinical & hospital stories | P2 | S |
-| `P3-204` | `retail-price-tag-pair` | Consumer pricing (`story-01`) | P2 | S |
-| `P3-205` | `food-cooking-pot` | Kitchen & everyday cooking | P2 | S |
-| `P3-206` | `food-produce-basket` | Market, nutrition & harvest | P2 | S |
-| `P3-207` | `food-compost-digester` | Circular economy (`story-20`) | P2 | M |
-| `P3-208` | `home-wall-socket` | Home electricity (`story-12`) | P2 | S |
-| `P3-209` | `edu-chalkboard-diagram` | Classroom & Quizare (`story-06`, `story-08`) | P2 | S |
-| `P3-210` | `edu-question-card-stack` | Quizare (`story-06`, `story-08`) | P2 | S |
-| `P3-211` | `cyber-encryption-shield` | Cybersecurity (`story-09`, `story-17`) | P2 | S |
-| `P3-212` | `net-packet-envelope` | Messaging networks (`story-09`) | P2 | S |
-| `P3-213` | `gps-triangulation-arc` | GPS science (`story-10`) | P2 | S |
-| `P3-214` | `history-relief-crate` | Humanitarian & historical stories | P2 | S |
-| `P3-215` | `community-market-stall` | Everyday African/global street commerce | P2 | M |
-| `P3-216` | `animal-sea-turtle` | Marine wildlife & conservation | P2 | M |
+### Complete Engineering Handoff Contract for Tier 1 (`P3-101`–`P3-116`)
+- **Problem Statement:** Curated stories `01–08` and `11–19` plus the Biafran historical benchmark currently lack domain-authentic 2D focal subjects, forcing reuse of unrelated legacy icons (`document-dossier`, `wafer-chip`, `medical-capsule`).
+- **Current Capability:** `src/lib/motion/motionCutoutLibrary.ts` draws 52 procedural Canvas 2D illustrations with `applyStickerOutline` and deterministic `options.timeMs`; `server/motionAiDirector.ts` dynamically ingests every `aiSelectable && status === 'available'` entry from `MOTION_2D_ASSET_REGISTRY`.
+- **Exact Limitation:** None of `P3-101`–`P3-116` exist yet in `IllustrationPresetId`, `ILLUSTRATION_CATALOG`, `drawIllustrationPreset`, `MotionIllustrationPreset`, `MotionIllustrationPresetEnum`, or `assetRegistry.ts`.
+- **Proposed Improvement:** Port the 12 SVG concept geometries (plus the 4 spec-defined silhouettes) into deterministic Canvas 2D draw cases inside `drawIllustrationPreset` (`src/lib/motion/motionCutoutLibrary.ts`), register their `MotionAssetDescriptor` entries with strictly canonical `MotionAssetCategory` values in `src/lib/motion/assetRegistry.ts`, and extend `MotionIllustrationPreset` (`motionTypes.ts`) and `MotionIllustrationPresetEnum` (`motionAiTypes.ts`).
+- **Affected Files:** `src/lib/motion/motionCutoutLibrary.ts`, `src/lib/motion/assetRegistry.ts`, `src/lib/motion/motionTypes.ts`, `src/lib/motion/motionAiTypes.ts`, `src/lib/motion/motionAiProduction.test.ts` (allowlist sync test auto-verifies synchronization).
+- **Implementation Approach:** Add one `case` per preset inside `drawIllustrationPreset` (`motionCutoutLibrary.ts`), using `options.accentColor`, `options.secondaryColor`, `options.cutoutBorder`, and deterministic `options.timeMs` animations; keep `baselineY = 0.88–0.92` for grounded objects.
+- **Dependencies:** `P3-001` (already completed in live code).
+- **Backward Compatibility:** 100% additive union extension; zero mutation of the 52 existing draw cases.
+- **Performance Budget (Target Design Estimate — Unmeasured):** Target `<= 65` Canvas path commands and `< 0.35 ms` draw time per preset at `1920×1080`; zero `Math.random()`; zero external network fetches.
+- **Security / Licensing:** 100% original first-party procedural Canvas geometry derived from our first-party SVG concept files (`docs/gemini-motion-studio/svg-concepts/`); zero third-party copyright or trademarked medical emblem misuse.
+- **Regression Tests Required:**
+  1. Existing `AI director asset allowlists stay synchronized with the canonical registry` test (`motionAiProduction.test.ts:52–75`) must remain green with the expanded count (`52 + N`).
+  2. Non-blank deterministic pixel render test per new preset across `timeMs = 0` and `timeMs = 1200` confirming animation progression and zero thrown errors.
+  3. `inspectMotionAssetRegistry()` must report zero `unknown-category` or `missing-renderer` diagnostics.
+- **Visual Acceptance Criteria:** Render contact-sheet PNGs at `1280×720` (`16:9`) and `1080×1920` (`9:16`) over both `minimal-object-studio` (light) and `cinematic-illustrated-realism` (dark) backgrounds; human review confirms silhouette recognition at `120×120` thumbnail scale, readable proportions, non-clipped borders, and clean contrast.
 
 ---
 
-## Tier 3 — Extended Ecosystem & Lifestyle Polish (10 Proposed 2D Assets — Post-7-Day Backlog)
+## Tier 2 — Broad Multi-Genre Expansion Batch (16 `PROPOSED / UNREGISTERED` 2D Assets)
 
-| Backlog ID | Asset ID (`PROPOSED / UNREGISTERED`) | Domain | Priority | Complexity |
-| :--- | :--- | :--- | :---: | :---: |
-| `P3-301` | `product-smartwatch` | Consumer tech / wellness | P3 | S |
-| `P3-302` | `home-study-desk` | Education / creator life | P3 | M |
-| `P3-303` | `home-sofa-reading` | Home & family | P3 | S |
-| `P3-304` | `transport-bus-transit` | Urban mobility | P3 | M |
-| `P3-305` | `animal-honeybee` | Ecology / agriculture | P3 | S |
-| `P3-306` | `nature-coral-reef` | Ocean ecology / climate | P3 | M |
-| `P3-307` | `nature-seedling-sprout` | Sustainability / growth | P3 | S |
-| `P3-308` | `agri-tractor-field` | Rural agriculture | P3 | M |
-| `P3-309` | `culture-talking-drum` | Heritage & music | P3 | S |
-| `P3-310` | `sport-runner-stride` | Sports & fitness | P3 | S |
-| `P3-311` | `sport-football-pitch` | Sports analysis | P3 | M |
+| Backlog ID | Asset ID (`PROPOSED / UNREGISTERED`) | Canonical Category | Domain / Value Unlocked | Priority | Complexity |
+| :--- | :--- | :--- | :--- | :---: | :---: |
+| `P3-201` | `person-elder` | `people` | Historical, family & community stories | P2 | S |
+| `P3-202` | `person-chef` | `people` | Culinary & food stories (`story-20`) | P2 | S |
+| `P3-203` | `health-vitals-monitor` | `medicine` | Clinical & hospital stories | P2 | S |
+| `P3-204` | `retail-price-tag-pair` | `business-finance` | Consumer pricing (`story-01`) | P2 | S |
+| `P3-205` | `food-cooking-pot` | `everyday-objects` | Kitchen & everyday cooking | P2 | S |
+| `P3-206` | `food-produce-basket` | `everyday-objects` | Market, nutrition & harvest (`story-20`) | P2 | S |
+| `P3-207` | `food-compost-digester` | `everyday-objects` | Circular economy (`story-20`) | P2 | M |
+| `P3-208` | `home-wall-socket` | `everyday-objects` | Home electricity (`story-12`) | P2 | S |
+| `P3-209` | `edu-chalkboard-diagram` | `civic` | Classroom & Quizare (`story-06`, `story-08`) | P2 | S |
+| `P3-210` | `edu-question-card-stack` | `civic` | Quizare (`story-06`, `story-08`) | P2 | S |
+| `P3-211` | `cyber-encryption-shield` | `communications` | Cybersecurity (`story-09`, `story-17`) | P2 | S |
+| `P3-212` | `net-packet-envelope` | `communications` | Messaging networks (`story-09`) | P2 | S |
+| `P3-213` | `gps-triangulation-arc` | `communications` | GPS science (`story-10`) | P2 | S |
+| `P3-214` | `history-relief-crate` | `historical` | Humanitarian & historical stories | P2 | S |
+| `P3-215` | `community-market-stall` | `architecture` | Everyday African & global street commerce | P2 | M |
+| `P3-216` | `animal-sea-turtle` | `animals` | Marine wildlife + populates canonical `animals` | P2 | M |
+
+---
+
+## Tier 3 — Extended Multi-Domain & Everyday Polish Batch (16 `PROPOSED / UNREGISTERED` 2D Assets)
+
+| Backlog ID | Asset ID (`PROPOSED / UNREGISTERED`) | Canonical Category | Domain / Value Unlocked | Priority | Complexity |
+| :--- | :--- | :--- | :--- | :---: | :---: |
+| `P3-301` | `product-smartwatch` | `products` | Consumer tech / wellness | P3 | S |
+| `P3-302` | `product-electric-kettle` | `products` | Home appliances / everyday energy | P3 | S |
+| `P3-303` | `science-lab-flask-set` | `science` | Experimental chemistry / education | P3 | S |
+| `P3-304` | `business-ledger-sheet` | `business-finance` | Corporate finance / audit explainers | P3 | S |
+| `P3-305` | `business-parcel-pallet` | `business-finance` | Supply chain / warehouse stories | P3 | S |
+| `P3-306` | `food-warm-mug` | `everyday-objects` | Daily routines / tabletop life | P3 | S |
+| `P3-307` | `home-study-desk` | `everyday-objects` | Education / creator workspace | P3 | M |
+| `P3-308` | `home-sofa-reading` | `everyday-objects` | Home & family interiors | P3 | S |
+| `P3-309` | `home-wall-clock` | `everyday-objects` | Time-passage & routines | P3 | S |
+| `P3-310` | `transport-bus-transit` | `vehicles` | Urban public mobility | P3 | M |
+| `P3-311` | `vehicle-commuter-bike` | `vehicles` | Urban micromobility / sustainability | P3 | S |
+| `P3-312` | `agri-tractor-field` | `vehicles` | Rural agriculture & food supply | P3 | M |
+| `P3-313` | `animal-honeybee` | `animals` | Pollinator ecology / agriculture | P3 | S |
+| `P3-314` | `nature-coral-reef` | `nature` | Ocean ecology / climate | P3 | M |
+| `P3-315` | `nature-seedling-sprout` | `nature` | Sustainability & growth | P3 | S |
+| `P3-316` | `weather-sun-radiance` | `weather` | Weather & solar energy (`story-19`) | P3 | S |
+| `P3-317` | `culture-talking-drum` | `historical` | West African cultural heritage | P3 | S |
+| `P3-318` | `sport-runner-stride` | `people` | Sports & fitness | P3 | S |
+| `P3-319` | `sport-football-pitch` | `architecture` | Sports tactical analysis | P3 | M |
+| `P3-320` | `editorial-media-clapper` | `editorial` | Creative media & production | P3 | S |
+| `P3-321` | `geo-compass-rose` | `geography` | Cartography & travel (`geography` 2D) | P3 | S |
+| `P3-322` | `abstract-cycle-loop` | `abstract` | Systems & circular-economy (`abstract` 2D) | P3 | S |
 
 ---
 
 ## Verification Gate Before Promoting Any New 2D Asset to `aiSelectable: true`
-1. Registered in `MOTION_2D_ASSET_REGISTRY` with accurate `category`, `tags`, `aspectRatio`, and `status: 'available'`.
-2. Renders cleanly with zero errors across Browser Canvas Preview, WebM export, and Server Chromium MP4.
-3. Passes light-background and dark-background visual contrast check (no invisible dark ink on dark scenes).
-4. Zero `Math.random()` nondeterminism; deterministic frame parity confirmed.
+1. Registered in `MOTION_2D_ASSET_REGISTRY` (`src/lib/motion/assetRegistry.ts`) with one of the 19 canonical `MotionAssetCategory` values, descriptive `tags`, `genres`, and `status: 'available'`.
+2. Synchronized in `MotionIllustrationPreset` (`motionTypes.ts`), `MotionIllustrationPresetEnum` (`motionAiTypes.ts`), and `ILLUSTRATION_CATALOG` / `drawIllustrationPreset` (`motionCutoutLibrary.ts`).
+3. Passes `motionAiProduction.test.ts` allowlist sync assertion and `inspectMotionAssetRegistry` zero-diagnostic check.
+4. Renders deterministically (zero `Math.random()`, zero external URLs) across Browser Canvas Preview, Browser WebM export, and Server Chromium MP4 export.
+5. Passes human visual inspection on light (`minimal-object-studio`) and dark (`cinematic-illustrated-realism`) contact-sheet PNGs at both `16:9` and `9:16`.

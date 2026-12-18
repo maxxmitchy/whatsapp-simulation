@@ -374,7 +374,7 @@
 - **Acceptance criteria:** Sleek, restrained enterprise-tech aesthetic; zero flicker artifacts.
 
 ### 27. `rec-env-kitchen-steam-warmth` (Culinary Steam & Hearth Glow)
-- **When to use:** `env-home-kitchen`, `food-cooking-pot`, `food-coffee`, culinary/lifestyle stories.
+- **When to use:** `env-home-kitchen` `[PROPOSED]`, `food-cooking-pot` `[PROPOSED]`, `food-warm-mug` `[PROPOSED]`, `food-bowl` `[VERIFIED]`, culinary/lifestyle stories.
 - **When NOT to use:** Cold clinical or outdoor storm scenes.
 - **Duration:** Continuous `3,600 ms` loop.
 - **Direction:** 3 soft translucent Bezier steam ribbons rising gently (`18 px/s`) and dissolving cleanly `110 px` above pot/mug.
@@ -515,3 +515,62 @@
 - **Interaction requirements:** Explicit `holdJustification: "Final visual resolution and closing narration breath"` prevents QA stagnation false-positives.
 - **Common defects:** Cutting abruptly to black mid-motion or crowding final frame with too many badges.
 - **Acceptance criteria:** Leaves an unmistakable sense of cinematic finish across `16:9` and `9:16`.
+
+---
+
+## Category E — Additional C1 & C3 Recipes (Completing All 13 Human & 13 Camera Behaviors)
+
+### 37. `rec-human-run-urgency` (Purposeful Kinetic Sprint / Hurry)
+- **When to use:** Sports (`sport-runner-stride` `[PROPOSED]`), emergency/delivery urgency, weather dash, or playful chase beats.
+- **When NOT to use:** Calm clinical consultations, corporate boardrooms, or solemn memorial scenes.
+- **Duration:** `1,600–2,400 ms`.
+- **Direction:** Lateral traversal (`x: 10% → 78%`) with `12°` forward torso lean and grounded footfalls along `stageBaselineY`.
+- **Easing:** Fast `ease-out` burst (`300 ms`) into steady rhythmic `linear` stride (`1,400 ms`), crisp `ease-out` halt (`300 ms`).
+- **Lighting changes:** Optional subtle rim highlight shift (`+6%` intensity) as subject passes through sunlit gap.
+- **Technical notes:** Maps to `characterPose: 'run'` (`motionCharacterChoreography.ts`) with horizontal camera tracking at `0.55×` midground parallax.
+- **Reduced-motion alternative:** Hold clean dynamic mid-stride pose (`scale: 1.0 → 1.03` subtle settle) with zero rapid background parallax.
+- **Acceptance criteria:** Zero foot-sliding; silhouette stays cleanly inside safe margins across `16:9` and `9:16`.
+
+### 38. `rec-human-turn-listen` (Attentive Head/Body Turn Toward New Speaker or Reveal)
+- **When to use:** Dialogue reversals, pharmacist listening to patient (`story-05`), student turning toward chalkboard (`story-06`), reacting to a breaking alert (`story-17`).
+- **When NOT to use:** Rapid `< 1.2s` montage flashes.
+- **Duration:** `1,400–2,200 ms` (turn `420 ms` + attentive listening hold `1,000–1,600 ms`).
+- **Direction:** Facing inversion with head leading torso by `80 ms`, settling into `expression: 'focused'` or `'curious'`.
+- **Easing:** Smooth `ease-in-out` orientation pivot.
+- **Lighting changes:** Subtle key-side fill rebalance (`±5%`) so face never turns into muddy shadow.
+- **Technical notes:** Evaluates via deterministic facing transition + `pose: 'idle'` / `'sit'` + explicit `holdJustification` during listening beat.
+- **Reduced-motion alternative:** Clean `300 ms` crossfade from facing-left pose to facing-right pose.
+- **Acceptance criteria:** Natural eye-line alignment toward the new focal subject; zero abrupt 1-frame flip pop.
+
+### 39. `rec-cam-over-the-shoulder` (Intimate OTS Dialogue or Screen-Inspection Shot)
+- **When to use:** Patient consulting pharmacist across counter (`env-pharmacy-dispensary`), user reading phishing message on `product-phone` (`story-17`), analyst reviewing boardroom display (`env-corporate-boardroom`).
+- **When NOT to use:** Broad geographic overviews or symmetrical centered turntables.
+- **Duration:** `2,400–3,800 ms`.
+- **Direction:** Foreground shoulder/head silhouette anchored in outer `18%` `fore` plane (`opacity: 0.85`, soft `3 px` blur) framing clear focal subject/screen in opposite two-thirds (`x: 36%–86%`).
+- **Easing:** Gentle `settle` or slow `1.00 → 1.05` `push-in` toward focal screen/speaker.
+- **Lighting changes:** Slight foreground rim separation (`+10%`) so shoulder silhouette separates cleanly from midground subject.
+- **Technical notes:** Uses `depthPlane: 'fore'` (`1.18×` parallax) for shoulder anchor and `focalAnchor` locked on the active speaker/device.
+- **Reduced-motion alternative:** Locked static OTS frame (`zoom: 1.0`, zero parallax drift).
+- **Acceptance criteria:** Foreground shoulder never crosses captions, faces, or device copy in either `16:9` or `9:16`.
+
+### 40. `rec-cam-diagram-framing` (Editorial Locked Stage for Scientific & System Diagrams)
+- **When to use:** `aero-wing-airfoil` `[PROPOSED]` (`story-15`), `health-kidney-nephron` `[PROPOSED]`, `health-brain-synapse` `[PROPOSED]` (`story-14`), `tech-qr-matrix` `[PROPOSED]` (`story-13`), `cutaway-cross-section` scenes.
+- **When NOT to use:** High-drama narrative character chases.
+- **Duration:** `3,000–5,000 ms` (clean `400 ms` entry settle + steady diagram stage + progressive annotation reveals).
+- **Direction:** Locked zero-drift camera (`settle`) centered squarely on the diagram bounding box (`x: 50%`, `y: 44%` in `9:16`; `x: 42%` or `50%` in `16:9`).
+- **Easing:** Crisp `ease-out` arrival (`400 ms`), then rock-solid zero-jitter hold while internal streamlines/strata animate deterministically.
+- **Lighting changes:** Uniform high-legibility clinical/editorial illumination (`scientific-clinical` or `studio`, zero harsh vignette over outer labels).
+- **Technical notes:** Pairs with `shotType: 'overhead'` or `'wide'`, `cameraAction: 'settle'`, and progressive `revealProgress` callouts.
+- **Reduced-motion alternative:** Static diagram frame with sequential `300 ms` opacity fade-in of annotation labels (streamlines rendered as crisp static directional dashed arrows).
+- **Acceptance criteria:** Every diagram label reads effortlessly at `720p` on a 6-inch screen; zero `TEXT_FOCAL_COLLISION`.
+
+---
+
+## Global Reduced-Motion & Lighting Specification Matrix (Applied Across All 40 Recipes)
+
+Every recipe (`1–40`) obeys these deterministic compilation rules when `reducedMotion: true` is active or when lighting transitions occur:
+1. **Camera Motion Cap (`reducedMotion: true`):** Replace all pans (`pan-left`/`pan-right`), tilts (`reframe-up`/`reframe-down`), whip-pans, and zoom dives (`zoom-cut`) with `300–400 ms` `crossfade` / `fade` transitions and locked `settle` framing (`scale delta <= 0.02`).
+2. **3D & Turntable Cap (`reducedMotion: true`):** Set `turntableConfig.paused = true`, `cameraConfig.orbitEnabled = false`, and suppress `pulse`/`orbit`/`float` behaviors, presenting the clean signature 3/4 angle or static exploded still.
+3. **Environmental & Particle Cap (`reducedMotion: true`):** Pause drifting particles (`rain`, `sparks`, `data-nodes`, `water-caustics`) to a calm static frame at `t = 50%` with opacity capped at `<= 0.20`; preserve photosensitive ceiling (`<= 2 Hz` luminance change even in standard motion mode).
+4. **Lighting Continuity Rule:** Within a single environment, lighting changes only on motivated narrative beats (e.g., `story-19` day → dusk → night battery handoff, `story-17` normal → amber/crimson breach highlight, or `rec-cam-establish-slow-push` gentle `±8%` key emphasis)—never arbitrary flashing.
+

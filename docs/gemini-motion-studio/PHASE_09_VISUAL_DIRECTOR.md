@@ -1,89 +1,94 @@
 # Phase 9 — Gemini Visual Director Architecture & Whole-Story Direction
 
-**Existing Implementation Inspected:** `server/motionAiDirector.ts` (1,621 lines), `src/lib/motion/motionAiTypes.ts`, `src/lib/motion/motionProductionCompiler.ts`, `src/lib/motion/assetRegistry.ts`.  
-**Mission:** Evolve Motion Studio's existing Gemini director from a scene-by-scene card/icon generator into a **story-first film production intelligence**—preserving user scripts, narration, timing, audio sync, and the existing hybrid renderer architecture.
+**Repository:** `maxxmitchy/whatsapp-simulation` (`main`)  
+**Verified Live Source Inspected (17 Dec 2026):** `server/motionAiDirector.ts` (1,625 lines), `src/lib/motion/motionAiTypes.ts` (442 lines), `src/lib/motion/motionProductionCompiler.ts`, `src/lib/motion/assetRegistry.ts`, `src/lib/motion/assetResolver.ts`, `src/lib/motion/motionAiProduction.test.ts`.  
+**Mission:** Evolve Motion Studio's existing Gemini director into a **story-first, genre-aware film-production intelligence**—extending existing `creativeVision` and `productionBible` contracts while strictly preserving user scripts, narration, timing, audio sync, fail-closed asset resolution, and `'globe-3d'` / `'none'` compatibility.
 
 ---
 
-## 1. Root Cause of Current Director Limitations (Verified in Live Code)
+## 1. Verified Live Director State & Remaining Creative Gaps
 
-1. **Allowlist Chokepoint (`DEF-001` & `DEF-004`):** `server/motionAiDirector.ts` lines 128–141 hardcode only 22 of 52 2D illustrations and 8 3D primitives (using `'globe-3d'` instead of `'globe'`). Even when Gemini chooses a great Phase 3 asset (`person-doctor`, `food-bowl`, `animal-lion`), server normalization silently throws it away.
-2. **Missing Whole-Story Pre-Direction Pass:** Gemini currently jumps straight to emitting scenes without first committing to a story-level visual bible (genre tone, cast continuity, hero props, palette progression, shot-scale cadence, and data-evidence rules).
-3. **Unchecked Quantitative Fabrication (`DEF-003`):** Without explicit `dataProvenance` validation, Gemini defaults to `data-telemetry` dials and generic cutaway layers (`"Surface / Mid-Zone / Deep Zone / Peak"`) when it runs out of visual ideas—destroying documentary trust as seen in the Biafran War benchmark.
-4. **Template Archetype Collapsing (`DEF-008`):** Without Phase 10 visual diversity feedback, Gemini repeatedly recycles `hero-hook → map-corridor → data-telemetry → cutaway-cross-section → cinematic-finale` across unrelated topics.
+### Already Verified Implemented on `main`
+1. **Dynamic Canonical Asset Allowlists (`server/motionAiDirector.ts:129–145, 952` + `motionAiProduction.test.ts:52–75`):** `VALID_ILLUSTRATIONS` (all 52 available 2D presets) and `VALID_3D_VISUALS` (all 7 AI-selectable 3D primitives plus `'globe-3d'` and `'none'`) are now dynamically derived from `MOTION_2D_ASSET_REGISTRY` and `MOTION_3D_ASSET_REGISTRY`, and injected dynamically into the Gemini prompt at line `952`.
+2. **Existing Story-Level Fields (`src/lib/motion/motionAiTypes.ts:294–330`):** `MotionAiStoryboardSchema` already includes `creativeVision` (`narrativeConcept`, `targetAudience`, `visualApproach`, `pacingProfile`, `retentionArc`, `typographyDirection`, `soundscapeDirection`) and `productionBible` (`palette`, `lighting`, `cameraMotif`, `soundDesign`, `characters[]`).
+3. **Bounded Beat 3D Behaviors (`server/motionAiDirector.ts:956` + `motionAiProduction.test.ts:77–96`):** `MotionAiVisualBeatSchema.threeAnimationBehaviors` (`orbit`, `float`, `rotate`, `pulse`, `path-follow`, `entrance`, `exit`, `explode`, optional `startOffsetMs`) is already implemented and prompted.
+
+### Remaining Production Gaps Addressed by Phase 9
+1. **No Genre Grammar or Grounded-Data Ledger Inside `creativeVision` / `productionBible`:** While `creativeVision` and `productionBible` exist, they do not yet declare a canonical `genre` (24 genres), `requiresHumanCast`, `verifiedNumbers[]`, `heroObjects[]`, `recurringEnvironments[]`, or `antiClichéGuardrail`.
+2. **Unchecked Quantitative Fabrication (`DEF-003`):** Without `verifiedNumbers[]` and per-scene `dataProvenance`, Gemini can still emit `data-telemetry` dials, invented percentages, or generic `"Surface / Mid-Zone / Deep Zone"` cutaways when narrating human/historical stories.
+3. **Cross-Scene Template Collapsing (`DEF-008`):** Without Phase 10 diversity diagnostics, consecutive scenes and unrelated topics can fall back onto repetitive `hero-hook → map-corridor → data-telemetry → cutaway-cross-section → cinematic-finale` patterns.
+4. **Live Scene-Count Schema Mismatch (Flagged for Engineering Alignment):** `server/motionAiDirector.ts:932` computes `sceneTarget = Math.max(5, Math.min(24, Math.round(brief.durationSec / 12)))` (e.g., `15` scenes for `180 s`), whereas `MotionAiStoryboardSchema` (`src/lib/motion/motionAiTypes.ts:331`) enforces `scenes.min(5).max(10)`. Engineering must align these bounds before supporting 120–180s long-form briefs.
 
 ---
 
-## 2. Five-Stage Film-Team Direction Pipeline (Single or Dual-Pass Inside Existing Endpoint)
+## 2. Five-Stage Film-Team Direction Pipeline (Extending Existing Single Endpoint)
 
-Rather than building a slow multi-agent server orchestration that times out requests, execute a structured **Two-Phase Reasoning Protocol** inside `server/motionAiDirector.ts` (either single structured JSON output with `storyTreatment` emitted *before* `scenes[]` so autoregressive decoding conditions every scene on the bible, OR optional fast pre-pass for > 90s documentaries):
+Rather than introducing a slow multi-agent server loop, Phase 9 enriches the existing structured JSON output in `server/motionAiDirector.ts` so Gemini emits extended `creativeVision` and `productionBible` fields **before** `scenes[]`, conditioning every downstream scene on the committed story world:
 
-### Stage 1 — Screenwriter & Story Analyst (`storyTreatment`)
-Before choosing a single asset or camera angle, Gemini analyzes the entire prompt/script and locks:
-- **Primary Genre & Sub-Genre:** Selected from the 18 canonical Phase 9 genres (`PHASE_09_GENRE_PROMPTS.md`).
-- **Emotional & Narrative Arc:** Act 1 (Hook / Context), Act 2 (Mechanism / Conflict / Escalation), Act 3 (Resolution / Human Impact / Payoff).
-- **Human Presence Verdict (`requiresHumanCast: boolean`):** Automatically `true` whenever the story involves citizens, patients, workers, shoppers, students, historical communities, families, or creators. Prevents `HUMAN_STORY_WITHOUT_PEOPLE`.
-- **Grounded Numeric Ledger (`verifiedNumbers[]`):** Extracts *only* explicit numbers, dates, or percentages actually present in the user's prompt or `sourceAccuracyNote`. **If `verifiedNumbers` is empty, numeric gauges, percentages, and quantitative bar charts are strictly prohibited.**
+### Stage 1 — Screenwriter & Story Analyst (Extending `creativeVision`)
+- Selects **1 primary genre** from the 24 canonical genres in `PHASE_09_GENRE_PROMPTS.md` (`genre`), plus `emotionalTone`.
+- Sets **`requiresHumanCast: boolean`** (`true` whenever the narrative centers on patients, citizens, workers, shoppers, students, families, historical communities, or creators—preventing `HUMAN_STORY_WITHOUT_PEOPLE`).
+- Builds **`verifiedNumbers[]`**: extracts *only* explicit numbers, dates, or percentages actually present in the user brief or `sourceAccuracyNote`. **If `verifiedNumbers` is empty, invented gauges, percentages, and quantitative bar charts are strictly prohibited.**
+- Sets an explicit **`antiClichéGuardrail`** string naming the visual cliché to reject for this specific story.
 
-### Stage 2 — Production Designer (`worldBible` & `entityContinuityLedger`)
-- Selects **1 primary style profile** (from the 11 verified `motionStyles.ts` IDs) + optional lighting/composition pairing (`motionSceneComposition.ts` + 11 verified lighting rigs).
-- Defines **2–4 coherent recurring worlds** (never jumping randomly among 8 unrelated backgrounds in a 60-second video; contiguous beats in the same room/city share environment and time-of-day unless the script explicitly changes setting or time!).
-- Locks **Named Entity Continuity:**
-  - Every recurring character gets a persistent `characterId`, `identitySeed`, `wardrobe`, `hairStyle`, `primaryColor`, `secondaryColor`, and canonical profile alignment.
-  - Every recurring hero object (e.g., the blue blister pack in `story-01`, the red headphones, the vintage radio) gets a persistent `objectId`, asset preset ID, and consistent accent color across scenes.
+### Stage 2 — Production Designer (Extending `productionBible`)
+- Locks `palette`, `lighting`, `cameraMotif`, `soundDesign`, and `characters[]` (already present in `motionAiTypes.ts:324–330`), adding **`recurringEnvironments[]`** (`1–4` coherent worlds so a 60s video never jumps randomly across 8 unrelated backdrops) and **`heroObjects[]`** (persistent `objectId`, canonical `assetId`, fallback 2D ID, and consistent color across scenes).
 
 ### Stage 3 — Cinematographer & Animation Director (`scenes[]` + `beats[]`)
-- Assigns each scene a distinct **renderer modality mix** suited to the story beat:
-  - **Character-led 2D/2.5D** for human emotion, dialogue, pharmacy/market exchanges, civic stories.
-  - **Procedural 2D Illustration + Cutaway** for biological, mechanical, culinary, traffic, and hydrological mechanisms.
-  - **Native Three.js 3D** for flagship hero products (`product-phone`, `product-headphones-over-ear` once promoted), spatial tech (`silicon-wafer`, `orbital-satellite`, `medical-molecule`, `industrial-turbine`), and globes.
-  - **Geographic Map Corridor** ONLY when distance, route, or regional borders directly explain the narration.
-- Enforces **Shot-Scale Rhythm** (`wide → medium → close-up/insert → split → wide pull-out`) and assigns concrete motion recipes (`PHASE_08_MOTION_RECIPES.md`) + `focalAnchor` + `holdJustification` where stillness serves the story.
-- Selects **Motivated Transitions** from the 12 verified `MotionTransitionType` values (never random `wipe-left` spam).
+- Chooses the right **renderer modality** per beat (`character-2d`, `illustration-2d`, `cutaway-2d`, `native-3d`, `hybrid-2d-3d`, `map-corridor`, `curated-gltf`) based on subject truth—never forcing 3D `data-towers` or `silicon-wafer` into food, wildlife, or historical human stories.
+- Enforces **Shot-Scale Rhythm** (`wide → medium → close-up/insert → split → wide pull-out`) and assigns deterministic Phase 8 recipes (`rec-*` / `tt-*`), optional `focalAnchor`, and explicit `holdJustification` on stillness beats.
+- Preserves **`use3DVisual`** values strictly within `VALID_3D_VISUALS` (AI-selectable 3D primitives union `'globe-3d'` and `'none'`).
 
-### Stage 4 — Script Supervisor & Diversity Gate (Deterministic Post-Generation Validation)
-Executed synchronously in TypeScript inside `server/motionAiDirector.ts` right after Gemini returns JSON:
-1. **Dynamic Registry Validation:** Validate every `illustrationPreset`, `threePrimitive`, `environmentPreset`, `characterPose`, `lightingPreset`, and `transition` directly against `assetRegistry.ts` (`aiSelectable === true && status === 'available'`). Zero hardcoded 22-item drift!
-2. **Quantitative Provenance Audit:** Strip or convert any `data-telemetry` / `gauge` / numeric `chart` whose values do not appear in `storyTreatment.verifiedNumbers` and are not explicitly marked `metricType: 'qualitative-conceptual'`. Replace with a domain-matched visual illustration or character beat.
-3. **Human Presence Audit:** If `storyTreatment.requiresHumanCast === true` and `< 25%` of scenes contain a character layer or `person-*` visual, trigger deterministic repair (or single fast correction pass) to ground human scenes.
-4. **Phase 10 Diversity Penalty Check:** Compute the 14-dimension visual fingerprint across consecutive scenes and optional recent session history (`PHASE_10_SCORING_PROPOSAL.md`). If consecutive repetition exceeds threshold, deterministically vary shot scale, camera action, lighting/time-of-day, or secondary visual modality without hurting narrative relevance.
+### Stage 4 — Script Supervisor & Diversity Gate (Deterministic TypeScript Validation in `server/motionAiDirector.ts`)
+Executed synchronously after JSON parsing, **strictly respecting the Phase 2 fail-closed contract of `src/lib/motion/assetResolver.ts:22–58`** (runtime renderers never perform silent asset substitution):
+1. **Canonical Allowlist Enforcement (Already Live):** Continue validating `illustrationPreset` against `VALID_ILLUSTRATIONS` and `use3DVisual` against `VALID_3D_VISUALS` (preserving `'globe-3d'` and `'none'` verbatim). If a future AI-director planning helper proposes an unregistered ID during generation, map it *explicitly at planning normalization time* with a logged diagnostic—never silently inside `assetResolver.ts`.
+2. **Quantitative Provenance Audit (`PROPOSED`):** If a scene emits `archetype: 'data-telemetry'`, `metricTo`, or numeric `chartData` without a matching `dataProvenance.sourceQuote` grounded in `creativeVision.verifiedNumbers` (or user prompt digits) and is not explicitly marked `'qualitative-conceptual'`, demote the scene to `'character-explainer'`, `'process-flow'`, or illustration-led staging.
+3. **Human Presence Audit (`PROPOSED`):** If `creativeVision.requiresHumanCast === true` and `< 25%` of scenes include characters or `person-*` assets, trigger a deterministic repair pass adding grounded human staging.
+4. **Phase 10 Diversity Feedback (`PROPOSED`):** Score consecutive scenes across the 16 Phase 10 dimensions; if consecutive framing/modality repetition exceeds the proposed threshold, vary shot scale, camera action, or secondary modality without distorting narrative meaning.
 
 ### Stage 5 — Compiler Safety & Responsive Adaptation (`motionProductionCompiler.ts`)
-- Enforces mutually exclusive `9:16` / `16:9` vertical slot bands (`PHASE_07_SET_DRESSING.md`).
-- Automatically stacks `comparison-split` vertically and flips `timeline-ribbon` to `'vertical'` on `9:16` and `4:5`.
-- Preserves existing user scripts, narration text, timing, audio cues, and subtitle synchronization verbatim whenever `sourceStoryId` or user-supplied script text is provided.
+- Enforces mutually exclusive `9:16` / `16:9` safe columns (`PHASE_07_SET_DRESSING.md`).
+- Stacks `comparison-split` vertically and flips `timeline-ribbon` to `'vertical'` on `9:16` and `4:5`.
+- Preserves user/catalog narration text, timing, and audio cues verbatim whenever `sourceStoryId` or user-supplied script lines are present.
 
 ---
 
-## 3. Hard Creative Guardrails Embedded in System Prompt
+## 3. Actionable Prompt Specification (Workstream D5 — Ready to Wire Into `buildStoryboardSystemInstruction`)
 
-Every Gemini Visual Director system prompt must enforce these 10 non-negotiable directives:
-1. **Preserve the User's Story Verbatim:** Never alter the user's factual claim, narration meaning, tone, or requested pacing.
-2. **Never Invent Numbers, Percentages, or Fake Telemetry:** If the prompt provides no percentages or measurements, DO NOT generate gauges, percentage counters, or depth-zone labels.
-3. **Show People in Human Stories:** Historical conflicts, healthcare journeys, retail experiences, classrooms, and community stories MUST cast grounded human characters with consistent identities.
-4. **Match Renderer to Subject Truth:** Do not force 3D `data-towers` or `silicon-wafer` into culinary, wildlife, or historical stories just to "look 3D." Use 2D/2.5D worlds and characters when they tell the story more authentically.
-5. **Respect Cultural & Historical Dignity:** Use warm, grounded historical and cultural environments (`env-civic-plaza`, `env-archival-broadcast-room`, `env-market-street`) rather than espionage/conspiracy clichés (`radar-beacon`, `cash-stack`, neon dark-atlas) unless the story is actually espionage or finance.
-6. **One Focal Subject + Max One Short Caption Per Beat:** Never cram 4 cards, 2 badges, a gauge, and a paragraph onto one frame.
-7. **Earn Every Transition and Camera Move:** Vary shot scale (`wide`, `medium`, `close-up`, `insert`, `overhead`, `split`) intentionally; use `settle` holds on emotional or informational peaks.
-8. **Respect `9:16` Reels / TikTok Mobile Chrome:** Keep critical faces, text, and hero props strictly inside `y: 13%–79%`, `x: 8%–86%`.
-9. **Graceful 2D Fallback Pairing:** Whenever selecting a 3D primitive, also populate `visualFallbackIntent` (`fallbackIllustrationPreset` + framing note) so non-WebGL or low-power devices degrade seamlessly.
-10. **Strict Registry Honesty:** Select ONLY from the dynamically injected list of verified `aiSelectable: true` IDs provided in the runtime prompt payload—never invent nonexistent preset IDs.
+Append the following modular creative-director directives cleanly into `buildStoryboardSystemInstruction()` (`server/motionAiDirector.ts`) without removing any existing domain guardrails (Careflux/Wellivox/QUIZARE rules at lines `103–107` remain mandatory and unchanged):
+
+```text
+CREATIVE DIRECTION & GENRE INTELLIGENCE RULES:
+11. Commit to Genre & Visual Bible First: Populate creativeVision (including genre, emotionalTone, requiresHumanCast, verifiedNumbers, antiClichéGuardrail) and productionBible (including recurringEnvironments and heroObjects) BEFORE designing scenes[]. Every scene must honor the committed cast identities, palette, lighting, and world continuity.
+12. Zero Fabricated Numbers or Telemetry: Extract ONLY real figures/dates stated in the user brief or sourceAccuracyNote into creativeVision.verifiedNumbers. If verifiedNumbers is empty, DO NOT emit percentage gauges, numeric bar charts, telemetry dials, or generic "Surface / Mid-Zone / Deep Zone" cutaway labels.
+13. Match Visual Modality to Story Truth: Use grounded human characters for human, medical, retail, classroom, civic, and historical stories; procedural 2D illustrations/cutaways for biological, mechanical, culinary, traffic, and hydrological explainers; native 3D primitives ONLY when a registered 3D object genuinely elevates the beat; map-corridor ONLY when geography/routes explain the narration.
+14. Preserve Legacy & Fail-Closed Contracts: Select illustrationPreset ONLY from the provided live VALID_ILLUSTRATIONS list and use3DVisual ONLY from VALID_3D_VISUALS (preserving 'globe-3d' for hero 3D globes and 'none' when no 3D visual is needed). Never invent unregistered asset IDs.
+15. Genre Anti-Cliché & Shot-Scale Rhythm: Never repeat the same (shotType, cameraAction) pair across >2 consecutive beats without an explicit holdJustification. Maintain deliberate stillness (settle) on emotional turns and closing takeaways. Keep 9:16 faces, titles, and captions strictly inside y:13%-79%, x:8%-86%.
+16. Active Genre Module Injection: [Inject the single matched genre block (3-4 lines: Visual Language, Style/Lighting, Pacing/Camera, Anti-Cliché Rule) selected from PHASE_09_GENRE_PROMPTS.md based on prompt classification.]
+```
 
 ---
 
-## 4. Engineering Handoff Specification (Phase 9)
+## 4. Complete Engineering Handoff Contract (Phase 9)
 
-- **Problem:** `server/motionAiDirector.ts` uses stale hardcoded allowlists (22/52 2D assets, 8/15 3D assets), lacks a whole-story `storyTreatment` world bible, allows ungrounded quantitative gauges, and does not feed Phase 10 diversity diagnostics back into scene normalization.
-- **Existing Capability:** Zod schemas in `src/lib/motion/motionAiTypes.ts`, Gemini JSON director in `server/motionAiDirector.ts`, deterministic compiler in `src/lib/motion/motionProductionCompiler.ts`, and QA rules in `src/lib/motion/motionVisualQa.ts`.
-- **Relevant Files:** `server/motionAiDirector.ts`, `src/lib/motion/motionAiTypes.ts`, `src/lib/motion/assetRegistry.ts`, `src/lib/motion/motionProductionCompiler.ts`, `server/motionFidelity.test.ts`.
-- **Implementation Approach:**
-  1. Replace hardcoded `VALID_ILLUSTRATIONS` and `VALID_3D_VISUALS` with dynamic exports from `assetRegistry.ts` (preserving `'globe-3d' -> 'globe'` alias).
-  2. Add backward-compatible optional fields from `PHASE_09_SCENE_PLAN_SCHEMA_PROPOSAL.md` (`storyTreatment`, `dataProvenance`, `visualFallbackIntent`, `recipeId`, `focalAnchor`, `entityIds`) with safe defaults.
-  3. Inject categorized verified asset IDs and genre-specific creative prompt modules (`PHASE_09_GENRE_PROMPTS.md`) selected by detected genre.
-  4. Add deterministic post-parse guard stripping ungrounded numeric gauges (`DEF-003`) and enforcing human presence when `requiresHumanCast === true` (`DEF-007`).
-- **Dependencies:** `P3-001` (dynamic registry export); optional Phase 10 scorer integration.
-- **Backward Compatibility:** 100% additive; legacy storyboards without `storyTreatment` or `dataProvenance` continue compiling identically.
-- **Performance Implications:** `+400–700` prompt tokens for dynamic categorized asset catalog and genre guidance (`< 150 ms` latency delta); deterministic TypeScript guard `< 2 ms`.
-- **Security / Licensing:** Never expose server API keys to browser; sanitize all prompt strings before interpolation; reject arbitrary external URLs in storyboard JSON.
-- **Regression Tests Required:** Unit tests in `server/motionFidelity.test.ts` verifying: (a) all 52 `aiSelectable` 2D assets survive normalization, (b) ungrounded numeric gauge in Biafran War fixture is stripped/converted, (c) human story triggers character casting, (d) legacy storyboard JSON compiles without errors.
-- **Priority:** **P0/P1** | **Estimated Complexity:** **Medium (M)**.
+- **Problem Statement:** Although `VALID_ILLUSTRATIONS` and `VALID_3D_VISUALS` are now dynamically synchronized (`server/motionAiDirector.ts:129–145, 952`), the director still lacks structured genre grammar injection, a verified-number provenance gate against hallucinated gauges (`DEF-003`), cross-scene object/environment continuity fields, and alignment between `sceneTarget` (`max 24`, line `932`) and `MotionAiStoryboardSchema.scenes` (`max 10`, `motionAiTypes.ts:331`).
+- **Current Capability:** Live dynamic registry allowlists (`VALID_ILLUSTRATIONS`, `VALID_3D_VISUALS`), existing `creativeVision` and `productionBible` schemas, bounded beat `threeAnimationBehaviors`, and fail-closed `assetResolver.ts`.
+- **Exact Limitation:** No `genre` / `verifiedNumbers` / `dataProvenance` / `heroObjects` / `recurringEnvironments` fields; no deterministic post-parse quantitative-fabrication guard; `sceneTarget` vs `scenes.max(10)` mismatch for briefs `> 120s`.
+- **Proposed Improvement:**
+  1. Add strictly optional additive fields to existing `MotionAiCreativeVisionSchema`, `productionBible`, `MotionAiScenePlanSchema`, and `MotionAiVisualBeatSchema` per `PHASE_09_SCENE_PLAN_SCHEMA_PROPOSAL.md` (keeping `'globe-3d'` and `'none'` untouched!).
+  2. Inject the active matched genre module (1 of 24 from `PHASE_09_GENRE_PROMPTS.md`) plus Rules `11–16` into `buildStoryboardSystemInstruction()`.
+  3. Add deterministic post-parse `dataProvenance` audit and `requiresHumanCast` audit inside `normalizeStoryboardPayload()`.
+  4. Align `MotionAiStoryboardSchema.scenes.max(...)` with `sceneTarget` in `server/motionAiDirector.ts:932` (either raising schema max to `24` or clamping `sceneTarget` to `10` consistently).
+- **Affected Files:** `server/motionAiDirector.ts`, `src/lib/motion/motionAiTypes.ts`, `src/lib/motion/motionProductionCompiler.ts`, `src/lib/motion/motionAiProduction.test.ts`, `server/motionFidelity.test.ts`.
+- **Dependencies:** Independent of Engineering Phases 4–6; leverages existing dynamic registry sync (`P3-001` already landed) and optionally integrates Phase 10 diversity scoring.
+- **Backward Compatibility:** 100% additive; legacy storyboards without new optional fields compile identically; `'globe-3d'` and `'none'` remain untouched.
+- **Performance Implications (Unmeasured Estimate):** Adding ~250–450 prompt tokens for the active genre module and extended bible instructions (estimated `< 150 ms` LLM latency delta, unmeasured); deterministic TypeScript post-parse validation `< 2 ms` target estimate.
+- **Security / Licensing:** Sanitize all prompt inputs; keep API keys strictly server-side; retain `sanitizeSvgMarkup` (`motionAiProduction.test.ts:208–226`); reject arbitrary external asset URLs.
+- **Regression Tests Required:**
+  1. Keep `AI director asset allowlists stay synchronized with the canonical registry` (`motionAiProduction.test.ts:52–75`) green.
+  2. Verify ungrounded numeric gauge/percentage in a historical narrative fixture is stripped/converted when `verifiedNumbers` is empty.
+  3. Verify `requiresHumanCast: true` stories contain grounded human presence.
+  4. Verify `'globe-3d'` and `'none'` round-trip cleanly through `normalizeStoryboardPayload` and `compileStoryboardToMotionProject`.
+  5. Verify scene-count ceiling alignment for `180 s` briefs.
+- **Visual Acceptance Criteria:** Blind review across 6 distinct genres confirms zero generic dark-atlas template collapsing, zero fabricated numbers, consistent cast/prop identity across scenes, and respectful genre-authentic lighting.
+- **Priority:** **P1** | **Estimated Complexity:** **Medium (M)**.

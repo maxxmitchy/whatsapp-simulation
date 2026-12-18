@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" role="img" aria-label="Medicine blister pack concept">
+  <g id="layer-shadow">
+    <ellipse cx="120" cy="142" rx="88" ry="8" fill="#0f172a" fill-opacity="0.16"/>
+  </g>
+  <g id="layer-silhouette">
+    <rect x="24" y="24" width="192" height="110" rx="16" fill="#e2e8f0" stroke="#334155" stroke-width="3.5"/>
+    <rect x="34" y="34" width="172" height="90" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+    <line x1="34" y1="79" x2="206" y2="79" stroke="#94a3b8" stroke-width="2" stroke-dasharray="5 5"/>
+  </g>
+  <g id="layer-capsules">
+    <g fill="#0284c7" stroke="#0369a1" stroke-width="2">
+      <rect x="48" y="45" width="30" height="20" rx="10"/>
+      <rect x="88" y="45" width="30" height="20" rx="10"/>
+      <rect x="128" y="45" width="30" height="20" rx="10"/>
+      <rect x="168" y="45" width="26" height="20" rx="10"/>
+      <rect x="48" y="92" width="30" height="20" rx="10"/>
+      <rect x="88" y="92" width="30" height="20" rx="10"/>
+      <rect x="128" y="92" width="30" height="20" rx="10"/>
+      <rect x="168" y="92" width="26" height="20" rx="10"/>
+    </g>
+    <g fill="#e0f2fe">
+      <rect x="53" y="49" width="12" height="5" rx="2.5"/>
+      <rect x="93" y="49" width="12" height="5" rx="2.5"/>
+      <rect x="133" y="49" width="12" height="5" rx="2.5"/>
+      <rect x="172" y="49" width="10" height="5" rx="2.5"/>
+      <rect x="53" y="96" width="12" height="5" rx="2.5"/>
+      <rect x="93" y="96" width="12" height="5" rx="2.5"/>
+      <rect x="133" y="96" width="12" height="5" rx="2.5"/>
+      <rect x="172" y="96" width="10" height="5" rx="2.5"/>
+    </g>
+  </g>
+  <g id="layer-anim-glint" opacity="0.45">
+    <polygon points="74,26 98,26 62,132 38,132" fill="#ffffff"/>
+  </g>
+</svg>

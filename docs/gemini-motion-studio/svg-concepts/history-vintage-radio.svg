@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" role="img" aria-label="Mid-century vintage broadcast radio concept">
+  <g id="layer-shadow">
+    <ellipse cx="120" cy="144" rx="84" ry="8" fill="#0f172a" fill-opacity="0.18"/>
+  </g>
+  <g id="layer-anim-waves" fill="none" stroke="#f59e0b" stroke-width="3" stroke-linecap="round">
+    <path d="M176 26 A18 18 0 0 1 196 42"/>
+    <path d="M182 16 A30 30 0 0 1 212 42" opacity="0.65"/>
+  </g>
+  <g id="layer-cabinet">
+    <line x1="164" y1="42" x2="188" y2="18" stroke="#475569" stroke-width="3.5" stroke-linecap="round"/>
+    <rect x="34" y="42" width="172" height="96" rx="14" fill="#78350f" stroke="#451a03" stroke-width="3.5"/>
+    <rect x="48" y="56" width="84" height="68" rx="6" fill="#d97706" stroke="#92400e" stroke-width="2"/>
+    <g stroke="#78350f" stroke-width="2.2">
+      <line x1="56" y1="68" x2="124" y2="68"/>
+      <line x1="56" y1="80" x2="124" y2="80"/>
+      <line x1="56" y1="92" x2="124" y2="92"/>
+      <line x1="56" y1="104" x2="124" y2="104"/>
+      <line x1="56" y1="114" x2="124" y2="114"/>
+    </g>
+    <rect x="142" y="56" width="50" height="32" rx="4" fill="#fef3c7" stroke="#92400e" stroke-width="2"/>
+    <line x1="165" y1="58" x2="165" y2="86" stroke="#dc2626" stroke-width="2.5"/>
+    <circle cx="154" cy="108" r="10" fill="#451a03" stroke="#d97706" stroke-width="2"/>
+    <circle cx="182" cy="108" r="10" fill="#451a03" stroke="#d97706" stroke-width="2"/>
+  </g>
+</svg>
