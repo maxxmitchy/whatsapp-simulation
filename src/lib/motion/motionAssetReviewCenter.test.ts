@@ -135,6 +135,46 @@ test('Human production review validation enforces checklist completion, genuine 
 });
 
 
+test('Human production review proposal is bound to the exact asset ID and version', () => {
+  const { items } = buildMotionAssetReviewCatalog();
+  const glomerulus = items.find(i => i.id === 'nih3d-kidney-glomerulus-ftu')!;
+  const result = validateHumanProductionReviewProposal(glomerulus, {
+    assetId: 'a-different-asset',
+    assetVersion: '99.0.0',
+    decision: 'approved',
+    reviewer: 'Dr. Elena Vance',
+    timestamp: '2026-12-18T18:00:00.000Z',
+    note: 'Verified the asset and completed the required review checklist.',
+    checkedRequirements: [...glomerulus.approvalRequirements],
+  });
+
+  assert.equal(result.valid, false);
+  assert.ok(result.blockingIssues.some(issue => /asset ID does not match/i.test(issue)));
+  assert.ok(result.blockingIssues.some(issue => /asset version does not match/i.test(issue)));
+});
+
+test('Malformed human production review submissions fail closed without throwing', () => {
+  const { items } = buildMotionAssetReviewCatalog();
+  const glomerulus = items.find(i => i.id === 'nih3d-kidney-glomerulus-ftu')!;
+  const malformed = validateHumanProductionReviewProposal(glomerulus, {
+    assetId: glomerulus.id,
+    assetVersion: glomerulus.version,
+    decision: 'unknown',
+    reviewer: null,
+    timestamp: null,
+    note: null,
+    checkedRequirements: null,
+  } as never);
+
+  assert.equal(malformed.valid, false);
+  assert.ok(malformed.blockingIssues.some(issue => /review decision/i.test(issue)));
+  assert.ok(malformed.blockingIssues.some(issue => /reviewer identity/i.test(issue)));
+  assert.ok(malformed.blockingIssues.some(issue => /real calendar date/i.test(issue)));
+  assert.ok(malformed.blockingIssues.some(issue => /checklist must be supplied/i.test(issue)));
+  assert.doesNotThrow(() => validateHumanProductionReviewProposal(glomerulus, null as never));
+});
+
+
 test('Human production review rejects impossible calendar timestamps', () => {
   const { items } = buildMotionAssetReviewCatalog();
   const glomerulus = items.find(i => i.id === 'nih3d-kidney-glomerulus-ftu')!;
