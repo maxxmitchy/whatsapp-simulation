@@ -40,7 +40,7 @@ for (const entry of entries) {
   if (createHash('sha256').update(bytes).digest('hex') !== entry.sha256) throw new Error(`${entry.slug} SHA-256 integrity check failed.`);
   if (bytes.subarray(0, 10).toString('ascii') !== '#?RADIANCE') throw new Error(`${entry.slug} is not a valid Radiance HDR.`);
   const header = bytes.subarray(0, Math.min(bytes.length, 8192)).toString('ascii');
-  const resolution = header.match(/(?:^|\\n)([+-])([XY])\\s+(\\d+)\\s+([+-])([XY])\\s+(\\d+)(?:\\r?\\n)/);
+  const resolution = header.match(/(?:^|\n)([+-])([XY])\s+(\d+)\s+([+-])([XY])\s+(\d+)(?:\r?\n)/);
   if (!resolution || resolution[2] === resolution[5]) throw new Error(`${entry.slug} has no valid XY resolution header.`);
   const first = Number(resolution[3]);
   const second = Number(resolution[6]);

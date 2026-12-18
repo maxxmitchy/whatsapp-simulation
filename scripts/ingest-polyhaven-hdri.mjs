@@ -54,7 +54,7 @@ for (const slug of slugs) {
   await writeFile(target, bytes);
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const header = bytes.subarray(0, Math.min(bytes.length, 8192)).toString('ascii');
-  const resolution = header.match(/(?:^|\\n)([+-])([XY])\\s+(\\d+)\\s+([+-])([XY])\\s+(\\d+)(?:\\r?\\n)/);
+  const resolution = header.match(/(?:^|\n)([+-])([XY])\s+(\d+)\s+([+-])([XY])\s+(\d+)(?:\r?\n)/);
   if (!resolution || resolution[2] === resolution[5]) throw new Error(`Radiance HDR header has no valid XY resolution for ${slug}.`);
   const firstAxis = Number(resolution[3]);
   const secondAxis = Number(resolution[6]);
