@@ -1,6 +1,7 @@
 import { createMotionCanvasTexture } from './motionThreeTextures';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -16,2493 +17,191 @@ import { MotionGltfAssetCache, type MotionGltfAssetCacheLease, type MotionGltfLo
 import { getMotionGltfResourceFingerprint } from './motionGltfManifest';
 import type { MotionLayer, MotionThreeLightingPreset, MotionThreePrimitive } from './motionTypes';
 
-interface CachedSceneBundle {
-  key: string;
-  scene: THREE.Scene;
-  camera: THREE.PerspectiveCamera;
-  disposables: Array<() => void>;
-  update: (evalLayer: EvaluatedLayer, cam: EvaluatedCamera) => void;
-  estimatedGpuBytes?: number;
-}
-
-function isSoftwareRenderer(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
-  try {
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    if (!ext) return false;
-    const renderer = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) ?? '');
-    return /SwiftShader|llvmpipe|Software/i.test(renderer);
-  } catch {
-    return false;
-  }
-}
-
-function createTerrainAlbedoTexture(
-  bounds: (typeof REGION_BOUNDS)[keyof typeof REGION_BOUNDS],
-  regionPolygons: ReturnType<typeof getRegionPolygons>,
-): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    // Deep ocean bathymetry gradient
-    const ocean = ctx.createLinearGradient(0, 0, 1024, 512);
-    ocean.addColorStop(0, '#0c2336');
-    ocean.addColorStop(0.45, '#123854');
-    ocean.addColorStop(0.7, '#0d2b44');
-    ocean.addColorStop(1, '#081b2c');
-    ctx.fillStyle = ocean;
-    ctx.fillRect(0, 0, 1024, 512);
-
-    // Subtle bathymetry contour grid
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
-    ctx.lineWidth = 1;
-    for (let x = 0; x <= 1024; x += 64) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, 512);
-      ctx.stroke();
-    }
-    for (let y = 0; y <= 512; y += 64) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(1024, y);
-      ctx.stroke();
-    }
-
-    // Paint the same selected-region polygons used by the terrain mesh. Keeping
-    // texture and geometry projections in lockstep prevents Taiwan appearing
-    // as a texture overlay when another region is selected.
-    const toTexturePoint = ([lon, lat]: [number, number]): [number, number] => [
-      ((lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * 1024,
-      (1 - (lat - bounds.minLat) / (bounds.maxLat - bounds.minLat)) * 512,
-    ];
-
-    regionPolygons.forEach((polygon, polygonIndex) => {
-      const fill = polygonIndex % 3 === 0 ? '#315443' : polygonIndex % 3 === 1 ? '#294b40' : '#365b48';
-      for (const ring of polygon.rings) {
-        ctx.beginPath();
-        ring.forEach((coordinate, index) => {
-          const [px, py] = toTexturePoint(coordinate);
-          if (index === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        });
-        ctx.closePath();
-        ctx.fillStyle = fill;
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(134, 190, 153, 0.72)';
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
-
-        ctx.save();
-        ctx.clip();
-        const [cx, cy] = toTexturePoint(polygon.centroid);
-        const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, 120);
-        grad.addColorStop(0, 'rgba(177, 205, 135, 0.34)');
-        grad.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, 1024, 512);
-        ctx.restore();
-      }
-    });
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
-}
-function createPhoneScreenTexture(primaryHex: string, accentHex: string): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 1024;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    // Deep OLED dark glass backdrop
-    const bg = ctx.createLinearGradient(0, 0, 512, 1024);
-    bg.addColorStop(0, '#040b18');
-    bg.addColorStop(0.5, '#0b1830');
-    bg.addColorStop(1, '#061124');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, 512, 1024);
-
-    // Subtle top ambient glow
-    const glow = ctx.createRadialGradient(256, 220, 20, 256, 220, 320);
-    glow.addColorStop(0, `${primaryHex}44`);
-    glow.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, 512, 620);
-
-    // Status bar
-    ctx.fillStyle = 'rgba(248, 250, 252, 0.86)';
-    ctx.font = '700 24px "Plus Jakarta Sans", system-ui, sans-serif';
-    ctx.fillText('9:41', 42, 68);
-    for (let i = 0; i < 4; i += 1) {
-      ctx.fillStyle = i < 3 ? '#f8fafc' : 'rgba(248,250,252,0.35)';
-      ctx.fillRect(374 + i * 12, 62 - i * 4, 7, 10 + i * 4);
-    }
-    ctx.strokeStyle = 'rgba(248,250,252,0.75)';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(432, 50, 38, 20);
-    ctx.fillStyle = accentHex;
-    ctx.fillRect(436, 54, 26, 12);
-
-    // Header pill (verified channel)
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-    ctx.beginPath();
-    ctx.roundRect(38, 128, 436, 86, 24);
-    ctx.fill();
-    ctx.strokeStyle = `${primaryHex}88`;
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-
-    ctx.fillStyle = primaryHex;
-    ctx.beginPath();
-    ctx.arc(88, 171, 24, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(130, 152, 196, 16);
-    ctx.fillStyle = accentHex;
-    ctx.fillRect(130, 178, 126, 11);
-
-    // Incoming message bubble
-    ctx.fillStyle = 'rgba(30, 41, 59, 0.92)';
-    ctx.beginPath();
-    ctx.roundRect(38, 256, 332, 128, 24);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(226, 232, 240, 0.88)';
-    ctx.fillRect(68, 290, 246, 16);
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
-    ctx.fillRect(68, 322, 190, 14);
-    ctx.fillRect(68, 348, 132, 12);
-
-    // Outgoing encrypted bubble
-    ctx.fillStyle = primaryHex;
-    ctx.beginPath();
-    ctx.roundRect(126, 416, 348, 134, 24);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(156, 450, 264, 16);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
-    ctx.fillRect(156, 482, 212, 14);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
-    ctx.fillRect(388, 514, 56, 12);
-
-    // Signal / telemetry card
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
-    ctx.beginPath();
-    ctx.roundRect(38, 588, 436, 214, 26);
-    ctx.fill();
-    ctx.strokeStyle = `${accentHex}77`;
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-
-    // Waveform bars inside telemetry card
-    const barHeights = [34, 62, 48, 94, 116, 76, 104, 66, 88, 52, 74, 40];
-    barHeights.forEach((bh, i) => {
-      const bx = 66 + i * 32;
-      const by = 758 - bh;
-      ctx.fillStyle = i % 3 === 0 ? accentHex : primaryHex;
-      ctx.beginPath();
-      ctx.roundRect(bx, by, 18, bh, 9);
-      ctx.fill();
-    });
-
-    // Bottom glowing action button
-    ctx.fillStyle = accentHex;
-    ctx.beginPath();
-    ctx.roundRect(56, 846, 400, 74, 37);
-    ctx.fill();
-    ctx.fillStyle = '#040b18';
-    ctx.fillRect(166, 875, 180, 16);
-
-    // Home indicator bar
-    ctx.fillStyle = 'rgba(248, 250, 252, 0.72)';
-    ctx.beginPath();
-    ctx.roundRect(174, 964, 164, 10, 5);
-    ctx.fill();
-
-    // Diagonal glass specular reflection
-    const sheen = ctx.createLinearGradient(0, 0, 420, 480);
-    sheen.addColorStop(0, 'rgba(255,255,255,0.16)');
-    sheen.addColorStop(0.45, 'rgba(255,255,255,0.04)');
-    sheen.addColorStop(0.5, 'rgba(255,255,255,0)');
-    ctx.fillStyle = sheen;
-    ctx.fillRect(0, 0, 512, 1024);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
-}
-
-function createSolarPanelTexture(primaryHex: string): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.fillStyle = '#0a1f44';
-    ctx.fillRect(0, 0, 512, 256);
-    const cols = 8;
-    const rows = 4;
-    const cw = 512 / cols;
-    const rh = 256 / rows;
-    for (let r = 0; r < rows; r += 1) {
-      for (let c = 0; c < cols; c += 1) {
-        ctx.fillStyle = (r + c) % 2 === 0 ? '#0f2d63' : '#133776';
-        ctx.fillRect(c * cw + 3, r * rh + 3, cw - 6, rh - 6);
-        ctx.strokeStyle = `${primaryHex}66`;
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(c * cw + 3, r * rh + 3, cw - 6, rh - 6);
-      }
-    }
-    // Gold collector busbars
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(0, 125, 512, 6);
-    ctx.fillRect(253, 0, 6, 256);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
-}
-
-function createGlobeAlbedoTexture(
-  highlightCountries: Array<string | { code: string; fillColor?: string }> = [],
-): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-  const hlMap = new Map<string, string>();
-  for (const entry of highlightCountries) {
-    if (typeof entry === 'string') {
-      hlMap.set(entry.toUpperCase(), '#ef4444');
-    } else if (entry && typeof entry.code === 'string') {
-      hlMap.set(entry.code.toUpperCase(), entry.fillColor || '#ef4444');
-    }
-  }
-  if (ctx) {
-    const ocean = ctx.createLinearGradient(0, 0, 0, 512);
-    ocean.addColorStop(0, '#091b30');
-    ocean.addColorStop(0.5, '#0c2744');
-    ocean.addColorStop(1, '#08182b');
-    ctx.fillStyle = ocean;
-    ctx.fillRect(0, 0, 1024, 512);
-
-    // Latitude / longitude lines
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
-    ctx.lineWidth = 1;
-    for (let i = 1; i < 12; i += 1) {
-      ctx.beginPath();
-      ctx.moveTo((i / 12) * 1024, 0);
-      ctx.lineTo((i / 12) * 1024, 512);
-      ctx.stroke();
-    }
-    for (let j = 1; j < 6; j += 1) {
-      ctx.beginPath();
-      ctx.moveTo(0, (j / 6) * 512);
-      ctx.lineTo(1024, (j / 6) * 512);
-      ctx.stroke();
-    }
-
-    const landCodes = ['NA', 'SA', 'EU', 'AF', 'AS', 'AU', 'JP', 'TW', 'PH', 'KR', 'NG', 'GH', 'ZA', 'KE', 'EG', 'GB', 'FR', 'DE', 'IT', 'IN', 'US', 'BR'];
-    for (const code of landCodes) {
-      const poly = GEO_POLYGONS[code];
-      if (!poly) continue;
-      const hlColor = hlMap.get(code);
-      for (const ring of poly.rings) {
-        ctx.beginPath();
-        ring.forEach(([lon, lat], idx) => {
-          const x = ((lon + 180) / 360) * 1024;
-          const y = ((90 - lat) / 180) * 512;
-          if (idx === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        });
-        ctx.closePath();
-        ctx.fillStyle = hlColor ?? '#244766';
-        ctx.fill();
-        ctx.strokeStyle = hlColor ? '#fde047' : '#56ccf2';
-        ctx.lineWidth = hlColor ? 2.4 : 1.3;
-        ctx.stroke();
-      }
-    }
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
-}
-
-function createWaferDieTexture(): THREE.CanvasTexture {
-  return createMotionCanvasTexture(512, 512, ctx => {
-    const grad = ctx.createLinearGradient(0, 0, 512, 512);
-    grad.addColorStop(0, '#1e293b');
-    grad.addColorStop(0.45, '#0f3d6e');
-    grad.addColorStop(0.75, '#0c4a6e');
-    grad.addColorStop(1, '#1e293b');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 512, 512);
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
-    ctx.lineWidth = 2;
-    for (let x = 0; x <= 512; x += 32) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, 512);
-      ctx.stroke();
-    }
-    for (let y = 0; y <= 512; y += 32) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(512, y);
-      ctx.stroke();
-    }
-    ctx.fillStyle = 'rgba(250, 204, 21, 0.42)';
-    for (let x = 6; x < 512; x += 32) {
-      for (let y = 6; y < 512; y += 32) ctx.fillRect(x, y, 20, 20);
-    }
-  });
-}
-
-export function resolveMotionThreePrimitiveId(primitive: string | undefined): MotionThreePrimitive {
-  const requested = primitive ?? MOTION_LEGACY_ASSET_DEFAULTS.object3d;
-  const asset = getMotionAssetById(requested);
-  return asset?.domain === '3d' ? requested as MotionThreePrimitive : MOTION_LEGACY_ASSET_DEFAULTS.object3d;
-}
-
-export function computeThreeBundleKey(layer: MotionLayer): string {
-  const mode =
-    layer.kind === 'map-3d'
-      ? layer.mapConfig?.style === 'globe-3d'
-        ? 'globe'
-        : 'terrain'
-      : `obj:${layer.threeConfig?.primitive ?? 'silicon-wafer'}`;
-  const cfgPart =
-    layer.kind === 'map-3d'
-      ? JSON.stringify({
-          style: layer.mapConfig?.style ?? 'terrain-3d',
-          region: layer.mapConfig?.region ?? 'taiwan-strait',
-          centerLon: layer.mapConfig?.centerLon ?? null,
-          centerLat: layer.mapConfig?.centerLat ?? null,
-          highlights: layer.mapConfig?.highlightCountries ?? [],
-          routes: layer.mapConfig?.routes ?? [],
-          pins: layer.mapConfig?.pins?.slice(0, 2) ?? [],
-        })
-      : JSON.stringify({
-          color: layer.color || '#38bdf8',
-          primitive: layer.threeConfig?.primitive ?? MOTION_LEGACY_ASSET_DEFAULTS.object3d,
-          lightingPreset: layer.threeConfig?.lightingPreset ?? 'studio',
-          accentColor: layer.threeConfig?.accentColor ?? '#f97316',
-          emissiveColor: layer.threeConfig?.emissiveColor ?? null,
-          emissiveIntensity: layer.threeConfig?.emissiveIntensity ?? null,
-          metalness: layer.threeConfig?.metalness ?? null,
-          roughness: layer.threeConfig?.roughness ?? null,
-          wireframe: Boolean(layer.threeConfig?.wireframe),
-          spinSpeed: layer.threeConfig?.spinSpeed ?? 0.7,
-          turntable: layer.threeConfig?.turntable ?? null,
-          animationBehaviors: layer.threeConfig?.animationBehaviors ?? [],
-          animationSeed: layer.threeConfig?.animationSeed ?? 0,
-          postProcessing: layer.threeConfig?.postProcessing ?? null,
-          gltfAsset: layer.threeConfig?.gltfAsset ? { id: layer.threeConfig.gltfAsset.id, version: layer.threeConfig.gltfAsset.version } : null,
-          gltfAnimationName: layer.threeConfig?.gltfAnimationName ?? null,
-        });
-  return `${mode}:${layer.id}:${cfgPart}`;
-}
-
-/**
- * Deterministic Three.js 3D renderer for Motion Studio.
- * Renders 3D relief terrain maps, 3D orbital globes with glowing route splines,
- * and PBR composite 3D objects into an offscreen WebGL canvas that is composited
- * seamlessly into both live preview and deterministic MP4 export.
- */
-export type MotionThreeQualityProfileId = 'performance' | 'balanced' | 'high' | 'production';
-
-export interface MotionThreeRendererCapabilities {
-  softwareRenderer: boolean;
-  maxTextureSize: number;
-  maxRenderbufferSize: number;
-  maxSamples: number;
-}
-
-export interface MotionThreeQualityProfile {
-  id: MotionThreeQualityProfileId;
-  terrainSegments: number;
-  sphereWidthSegments: number;
-  sphereHeightSegments: number;
-  environmentMap: boolean;
-}
-
-const MOTION_THREE_QUALITY_PROFILES: Record<MotionThreeQualityProfileId, MotionThreeQualityProfile> = {
-  performance: { id: 'performance', terrainSegments: 32, sphereWidthSegments: 24, sphereHeightSegments: 16, environmentMap: false },
-  balanced: { id: 'balanced', terrainSegments: 48, sphereWidthSegments: 32, sphereHeightSegments: 24, environmentMap: true },
-  high: { id: 'high', terrainSegments: 72, sphereWidthSegments: 48, sphereHeightSegments: 32, environmentMap: true },
-  production: { id: 'production', terrainSegments: 96, sphereWidthSegments: 64, sphereHeightSegments: 48, environmentMap: true },
-};
-
-const MOTION_THREE_QUALITY_ORDER: MotionThreeQualityProfileId[] = ['performance', 'balanced', 'high', 'production'];
-
-export function getAdaptiveMotionThreeQualityProfile(
-  current: MotionThreeQualityProfileId,
-  averageFrameMs: number,
-  sustainedFrames: number,
-): MotionThreeQualityProfileId {
-  if (!Number.isFinite(averageFrameMs) || sustainedFrames < 1) return current;
-  const index = MOTION_THREE_QUALITY_ORDER.indexOf(current);
-  if (averageFrameMs > 24 && sustainedFrames >= 30) {
-    return MOTION_THREE_QUALITY_ORDER[Math.max(0, index - 1)];
-  }
-  if (averageFrameMs < 12 && sustainedFrames >= 120) {
-    return MOTION_THREE_QUALITY_ORDER[Math.min(MOTION_THREE_QUALITY_ORDER.length - 2, index + 1)];
-  }
-  return current;
-}
-
-export function resolveMotionThreeQualityProfile(
-  requested: MotionThreeQualityProfileId | 'auto',
-  capabilities: MotionThreeRendererCapabilities,
-): MotionThreeQualityProfile {
-  const selected = requested === 'auto'
-    ? capabilities.softwareRenderer ||
-      capabilities.maxTextureSize < 4096 ||
-      capabilities.maxRenderbufferSize < 4096 ||
-      capabilities.maxSamples < 2
-      ? 'performance'
-      : capabilities.maxTextureSize >= 8192 &&
-        capabilities.maxRenderbufferSize >= 8192 &&
-        capabilities.maxSamples >= 4
-        ? 'high'
-        : 'balanced'
-    : requested;
-  return { ...MOTION_THREE_QUALITY_PROFILES[selected] };
-}
-
-export type MotionThreeLightingPresetId = MotionThreeLightingPreset;
-
-export interface MotionThreeLightingRig {
-  keyColor: number;
-  keyIntensity: number;
-  fillColor: number;
-  groundColor: number;
-  fillIntensity: number;
-  rimColor: number;
-  rimIntensity: number;
-  keyPosition: [number, number, number];
-  rimPosition: [number, number, number];
-}
-
-export const MOTION_THREE_LIGHTING_PRESETS: Record<MotionThreeLightingPresetId, MotionThreeLightingRig> = {
-  studio: {
-    keyColor: 0xffffff, keyIntensity: 2.2, fillColor: 0xdbeafe, groundColor: 0x1e293b,
-    fillIntensity: 0.85, rimColor: 0x38bdf8, rimIntensity: 0.95, keyPosition: [6, 9, 6], rimPosition: [-7, 4, -6],
-  },
-  'editorial-warm': {
-    keyColor: 0xfff0d6, keyIntensity: 2.2, fillColor: 0xdbeafe, groundColor: 0x1e293b,
-    fillIntensity: 0.85, rimColor: 0xf97316, rimIntensity: 0.95, keyPosition: [6, 9, 6], rimPosition: [-7, 4, -6],
-  },
-  'night-radar': {
-    keyColor: 0xbbe8ff, keyIntensity: 2.2, fillColor: 0x38bdf8, groundColor: 0x1e293b,
-    fillIntensity: 0.85, rimColor: 0x38bdf8, rimIntensity: 0.95, keyPosition: [6, 9, 6], rimPosition: [-7, 4, -6],
-  },
-  'dramatic-noir': {
-    keyColor: 0xf8fafc, keyIntensity: 2.8, fillColor: 0xdbeafe, groundColor: 0x090d16,
-    fillIntensity: 0.35, rimColor: 0xe11d48, rimIntensity: 1.4, keyPosition: [8, 9, 6], rimPosition: [-7, 4, -6],
-  },
-  'cool-tech': {
-    keyColor: 0xe0f2fe, keyIntensity: 2.2, fillColor: 0x38bdf8, groundColor: 0x1e293b,
-    fillIntensity: 0.85, rimColor: 0x38bdf8, rimIntensity: 0.95, keyPosition: [6, 9, 6], rimPosition: [-7, 4, -6],
-  },
-  'architectural-daylight': {
-    keyColor: 0xfff4dc, keyIntensity: 2.4, fillColor: 0xe0f2fe, groundColor: 0x475569,
-    fillIntensity: 0.72, rimColor: 0x93c5fd, rimIntensity: 0.7, keyPosition: [7, 10, 5], rimPosition: [-6, 5, -5],
-  },
-  'scientific-clinical': {
-    keyColor: 0xffffff, keyIntensity: 2.0, fillColor: 0xffffff, groundColor: 0x64748b,
-    fillIntensity: 0.95, rimColor: 0x67e8f9, rimIntensity: 0.65, keyPosition: [5, 8, 7], rimPosition: [-6, 3, -5],
-  },
-  'soft-product': {
-    keyColor: 0xfff7ed, keyIntensity: 1.65, fillColor: 0xe2e8f0, groundColor: 0x334155,
-    fillIntensity: 1.15, rimColor: 0xfbbf24, rimIntensity: 0.48, keyPosition: [4, 7, 8], rimPosition: [-5, 3, -4],
-  },
-  'underwater-caustics': {
-    keyColor: 0x67e8f9, keyIntensity: 1.55, fillColor: 0x0e7490, groundColor: 0x082f49,
-    fillIntensity: 0.72, rimColor: 0x2dd4bf, rimIntensity: 1.25, keyPosition: [-3, 8, 2], rimPosition: [6, 2, -5],
-  },
-  'sunset-nature': {
-    keyColor: 0xffb86b, keyIntensity: 2.05, fillColor: 0xfde68a, groundColor: 0x36513c,
-    fillIntensity: 0.62, rimColor: 0xfb7185, rimIntensity: 0.88, keyPosition: [-6, 5, 4], rimPosition: [5, 4, -6],
-  },
-  'industrial-hard': {
-    keyColor: 0xe2e8f0, keyIntensity: 2.8, fillColor: 0x64748b, groundColor: 0x111827,
-    fillIntensity: 0.28, rimColor: 0xf97316, rimIntensity: 1.35, keyPosition: [7, 9, 1], rimPosition: [-7, 2, -3],
-  },
-};
-
-export interface MotionThreeBloomSettings {
-  strength: number;
-  radius: number;
-  threshold: number;
-}
-
-export function resolveMotionThreeBloomSettings(layer: MotionLayer): MotionThreeBloomSettings | null {
-  const bloom = layer.kind === 'object-3d' ? layer.threeConfig?.postProcessing?.bloom : undefined;
-  if (!bloom?.enabled) return null;
-  const clamp = (value: number | undefined, fallback: number, min: number, max: number) =>
-    Math.min(max, Math.max(min, Number.isFinite(value) ? value as number : fallback));
-  const settings = {
-    strength: clamp(bloom.strength, 0.45, 0, 2),
-    radius: clamp(bloom.radius, 0.35, 0, 1),
-    threshold: clamp(bloom.threshold, 0.82, 0, 1),
-  };
-  return settings.strength > 0 ? settings : null;
-}
-
-export interface MotionThreePostProcessingSettings {
-  bloom: MotionThreeBloomSettings | null;
-  contrast: number;
-  saturation: number;
-  warmth: number;
-  vignette: number;
-  enabled: boolean;
-}
-
-export function resolveMotionThreePostProcessingSettings(layer: MotionLayer): MotionThreePostProcessingSettings {
-  const colorGrade = layer.kind === 'object-3d' ? layer.threeConfig?.postProcessing?.colorGrade : undefined;
-  const finiteClamp = (value: number | undefined, fallback: number, min: number, max: number) =>
-    Math.min(max, Math.max(min, Number.isFinite(value) ? value as number : fallback));
-  const bloom = resolveMotionThreeBloomSettings(layer);
-  const contrast = finiteClamp(colorGrade?.contrast, 1, 0.5, 1.5);
-  const saturation = finiteClamp(colorGrade?.saturation, 1, 0, 2);
-  const warmth = finiteClamp(colorGrade?.warmth, 0, -1, 1);
-  const vignette = finiteClamp(colorGrade?.vignette, 0, 0, 1);
-  return {
-    bloom,
-    contrast,
-    saturation,
-    warmth,
-    vignette,
-    enabled: Boolean(bloom) || contrast !== 1 || saturation !== 1 || warmth !== 0 || vignette > 0,
-  };
-}
-
-const MOTION_THREE_COLOR_GRADE_SHADER = {
-  uniforms: {
-    tDiffuse: { value: null },
-    contrast: { value: 1 },
-    saturation: { value: 1 },
-    warmth: { value: 0 },
-    vignette: { value: 0 },
-  },
-  vertexShader: `
-    varying vec2 vUv;
-    void main() {
-      vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-  `,
-  fragmentShader: `
-    uniform sampler2D tDiffuse;
-    uniform float contrast;
-    uniform float saturation;
-    uniform float warmth;
-    uniform float vignette;
-    varying vec2 vUv;
-    void main() {
-      vec4 source = texture2D(tDiffuse, vUv);
-      vec3 colour = source.rgb;
-      float luminance = dot(colour, vec3(0.2126, 0.7152, 0.0722));
-      colour = mix(vec3(luminance), colour, saturation);
-      colour = (colour - 0.5) * contrast + 0.5;
-      colour.r += warmth * 0.055;
-      colour.b -= warmth * 0.055;
-      float radial = distance(vUv, vec2(0.5));
-      float vignetteMask = 1.0 - smoothstep(0.22, 0.76, radial);
-      colour *= 1.0 - vignette * (1.0 - vignetteMask);
-      gl_FragColor = vec4(clamp(colour, 0.0, 1.0), source.a);
-    }
-  `,
-};
-
-export function createMotionStandardMaterial(
-  options: THREE.MeshStandardMaterialParameters = {},
-): THREE.MeshStandardMaterial {
-  const clampUnit = (value: number, fallback: number) =>
-    Math.min(1, Math.max(0, Number.isFinite(value) ? value : fallback));
-  const emissiveIntensity = options.emissiveIntensity;
-  const envMapIntensity = options.envMapIntensity;
-  return new THREE.MeshStandardMaterial({
-    ...options,
-    roughness: clampUnit(options.roughness ?? 0.5, 0.5),
-    metalness: clampUnit(options.metalness ?? 0, 0),
-    envMapIntensity: Number.isFinite(envMapIntensity) ? Math.max(0, envMapIntensity as number) : 1,
-    ...(emissiveIntensity !== undefined
-      ? { emissiveIntensity: Number.isFinite(emissiveIntensity) ? Math.max(0, Math.min(8, emissiveIntensity)) : 1 }
-      : {}),
-  });
-}
-
-export function estimateMotionThreeSceneGpuBytes(scene: THREE.Scene): number {
-  const geometries = new Set<THREE.BufferGeometry>();
-  const materials = new Set<THREE.Material>();
-  const textures = new Set<THREE.Texture>();
-  const buffers = new Set<ArrayBufferLike>();
-  let bytes = 0;
-  const addBufferBytes = (array: ArrayBufferView | undefined) => {
-    if (!array || buffers.has(array.buffer)) return;
-    buffers.add(array.buffer);
-    bytes += array.buffer.byteLength;
-  };
-  scene.traverse(object => {
-    const mesh = object as THREE.Mesh;
-    if (!mesh.isMesh) return;
-    if (mesh.geometry && !geometries.has(mesh.geometry)) {
-      geometries.add(mesh.geometry);
-      for (const attribute of Object.values(mesh.geometry.attributes)) {
-        const item = attribute as THREE.BufferAttribute & { data?: THREE.InterleavedBuffer };
-        addBufferBytes(item.array ?? item.data?.array);
-      }
-      if (mesh.geometry.index) addBufferBytes(mesh.geometry.index.array);
-    }
-    const list = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
-    for (const material of list) {
-      if (materials.has(material)) continue;
-      materials.add(material);
-      for (const value of Object.values(material)) {
-        if (value && typeof value === 'object' && (value as THREE.Texture).isTexture) {
-          const texture = value as THREE.Texture;
-          if (textures.has(texture)) continue;
-          textures.add(texture);
-          const image = texture.image as { width?: number; height?: number; data?: ArrayBufferView } | undefined;
-          if (image?.data && ArrayBuffer.isView(image.data)) {
-            bytes += texture.generateMipmaps ? Math.ceil(image.data.byteLength * 4 / 3) : image.data.byteLength;
-          }
-          else if (image?.width && image?.height) {
-            const textureBytes = image.width * image.height * 4;
-            bytes += texture.generateMipmaps ? Math.ceil(textureBytes * 4 / 3) : textureBytes;
-          }
-        }
-      }
-    }
-  });
-  return bytes;
-}
-
-export interface MotionThreeFrameTimingSummary {
-  sampleCount: number;
-  averageMs: number;
-  p95Ms: number;
-}
-
-export function summarizeMotionThreeFrameTimings(samples: readonly number[]): MotionThreeFrameTimingSummary {
-  const valid = samples.filter(value => Number.isFinite(value) && value >= 0).sort((a, b) => a - b);
-  if (!valid.length) return { sampleCount: 0, averageMs: 0, p95Ms: 0 };
-  const averageMs = valid.reduce((sum, value) => sum + value, 0) / valid.length;
-  const p95Index = Math.min(valid.length - 1, Math.ceil(valid.length * 0.95) - 1);
-  return { sampleCount: valid.length, averageMs, p95Ms: valid[p95Index] };
-}
-
-export interface MotionThreeRendererDiagnostics {
-  available: boolean;
-  qualityProfile: MotionThreeQualityProfileId;
-  pixelRatio: number;
-  renderTarget: { width: number; height: number };
-  cachedBundles: number;
-  estimatedBundleGpuBytes: number;
-  bundleGpuBudgetBytes: number;
-  frameTiming: MotionThreeFrameTimingSummary;
-  sharedGpuBytes: number;
-  pmremGpuBytes: number;
-  postProcessingGpuBytes: number;
-  gltfCache: { entryCount: number; usedBytes: number; maxBytes: number; leasedEntries: number; loadErrors: number };
-  renderer: {
-    drawCalls: number;
-    triangles: number;
-    points: number;
-    geometries: number;
-    textures: number;
-    maxTextureSize: number;
-    maxRenderbufferSize: number;
-  } | null;
-}
-
-export function estimateMotionThreeRenderTargetGpuBytes(
-  width: number,
-  height: number,
-  bytesPerPixel = 8,
-  includeDepthBuffer = false,
-): number {
-  if (![width, height, bytesPerPixel].every(Number.isFinite) || width <= 0 || height <= 0 || bytesPerPixel <= 0) return 0;
-  const pixelCount = Math.ceil(width) * Math.ceil(height);
-  return Math.ceil(pixelCount * (bytesPerPixel + (includeDepthBuffer ? 4 : 0)));
-}
-
-export const MOTION_THREE_RENDER_PIXEL_RATIO = 1;
-
-export function normalizeMotionThreeRenderTargetSize(width: number, height: number): { width: number; height: number } {
-  const normalize = (value: number) => Math.min(8192, Math.max(64, Number.isFinite(value) ? Math.round(value) : 64));
-  return { width: normalize(width), height: normalize(height) };
-}
-
-export class MotionThreeRenderer {
-  private canvas: HTMLCanvasElement;
-  private renderer: THREE.WebGLRenderer | null = null;
-  private pmremEnv: THREE.Texture | null = null;
-  private bundles = new Map<string, CachedSceneBundle>();
-  private bundleMemoryBytes = 0;
-  private readonly maxBundleMemoryBytes = 256 * 1024 * 1024;
-  private readonly gltfAssetCache = new MotionGltfAssetCache(256 * 1024 * 1024);
-  private readonly gltfLeases = new Map<string, MotionGltfAssetCacheLease>();
-  private readonly gltfLayerIdsByKey = new Map<string, Set<string>>();
-  private gltfPrepareGeneration = 0;
-  private readonly gltfLoadErrors = new Map<string, string>();
-  private qualityProfile: MotionThreeQualityProfile = MOTION_THREE_QUALITY_PROFILES.balanced;
-  private readonly requestedQualityProfile: MotionThreeQualityProfileId | 'auto';
-  private frameDurationsMs: number[] = [];
-  private bloomComposer: EffectComposer | null = null;
-  private bloomRenderPass: RenderPass | null = null;
-  private bloomPass: UnrealBloomPass | null = null;
-  private colorGradePass: ShaderPass | null = null;
-  private bloomOutputPass: OutputPass | null = null;
-  private bloomComposerSize: { width: number; height: number } | null = null;
-  private slowFrameStreak = 0;
-  private fastFrameStreak = 0;
-  private available = true;
-  private handleContextLost: (event: Event) => void;
-  private handleContextRestored: () => void;
-
-  constructor(options: { qualityProfile?: MotionThreeQualityProfileId | 'auto' } = {}) {
-    this.requestedQualityProfile = options.qualityProfile ?? 'auto';
-    this.canvas = document.createElement('canvas');
-    this.canvas.width = 640;
-    this.canvas.height = 360;
-
-    this.handleContextLost = (event: Event) => {
-      event.preventDefault();
-      this.available = false;
-      this.disposeBundlesAndEnv();
-    };
-
-    this.handleContextRestored = () => {
-      if (!this.renderer) return;
-      this.rebuildEnvironment();
-      this.available = true;
-    };
-
-    try {
-      const renderer = new THREE.WebGLRenderer({
-        canvas: this.canvas,
-        antialias: true,
-        alpha: true,
-        preserveDrawingBuffer: true,
-        powerPreference: 'high-performance',
-      });
-      renderer.outputColorSpace = THREE.SRGBColorSpace;
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.08;
-      const gl = renderer.getContext();
-      const softwareRenderer = isSoftwareRenderer(gl);
-      this.qualityProfile = resolveMotionThreeQualityProfile(this.requestedQualityProfile, {
-        softwareRenderer,
-        maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE),
-        maxRenderbufferSize: gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),
-        maxSamples: 'MAX_SAMPLES' in gl
-          ? gl.getParameter((gl as WebGL2RenderingContext).MAX_SAMPLES) ?? 0
-          : 0,
-      });
-      // This renderer feeds deterministic project-resolution frames into the 2D compositor.
-      // Device pixel ratio belongs to the editor's CSS presentation layer, not this export canvas.
-      // Keeping the drawing buffer at 1:1 also prevents setSize() from being re-triggered every frame
-      // when canvas.width/height are compared with logical project dimensions.
-      renderer.setPixelRatio(MOTION_THREE_RENDER_PIXEL_RATIO);
-
-      this.renderer = renderer;
-      this.rebuildEnvironment();
-
-      this.canvas.addEventListener('webglcontextlost', this.handleContextLost);
-      this.canvas.addEventListener('webglcontextrestored', this.handleContextRestored);
-    } catch {
-      this.available = false;
-      this.renderer = null;
-    }
-  }
-
-  private rebuildEnvironment(): void {
-    if (!this.renderer) return;
-    if (!this.qualityProfile.environmentMap) {
-      if (this.pmremEnv) this.pmremEnv.dispose();
-      this.pmremEnv = null;
-      return;
-    }
-    if (this.pmremEnv) {
-      this.pmremEnv.dispose();
-      this.pmremEnv = null;
-    }
-
-    let pmrem: THREE.PMREMGenerator | null = null;
-    let roomEnv: RoomEnvironment | null = null;
-    try {
-      pmrem = new THREE.PMREMGenerator(this.renderer);
-      roomEnv = new RoomEnvironment();
-      this.pmremEnv = pmrem.fromScene(roomEnv, 0.04).texture;
-    } catch {
-      this.pmremEnv = null;
-    } finally {
-      // Both helpers own GPU resources even when PMREM generation fails midway.
-      try {
-        roomEnv?.dispose();
-      } catch {
-        // Context loss can make cleanup fail; continue releasing the generator.
-      }
-      try {
-        pmrem?.dispose();
-      } catch {
-        // Ignore individual GPU cleanup errors after context loss.
-      }
-    }
-  }
-
-  private disposeBundle(bundle: CachedSceneBundle): void {
-    for (const fn of bundle.disposables) {
-      try {
-        fn();
-      } catch {
-        // Ignore individual GPU cleanup errors after context loss
-      }
-    }
-    this.bundleMemoryBytes = Math.max(0, this.bundleMemoryBytes - (bundle.estimatedGpuBytes ?? 0));
-    bundle.estimatedGpuBytes = 0;
-    bundle.scene.clear();
-  }
-
-  private disposeBloomPipeline(): void {
-    this.bloomPass?.dispose();
-    this.colorGradePass?.dispose();
-    this.bloomOutputPass?.dispose();
-    this.bloomComposer?.dispose();
-    this.bloomComposer = null;
-    this.bloomRenderPass = null;
-    this.bloomPass = null;
-    this.colorGradePass = null;
-    this.bloomOutputPass = null;
-    this.bloomComposerSize = null;
-  }
-
-  private renderWithPostProcessing(
-    scene: THREE.Scene,
-    camera: THREE.PerspectiveCamera,
-    width: number,
-    height: number,
-    settings: MotionThreePostProcessingSettings,
-  ): void {
-    if (!this.renderer) return;
-    if (!this.bloomComposer || !this.bloomRenderPass || !this.colorGradePass || !this.bloomOutputPass) {
-      this.bloomComposer = new EffectComposer(this.renderer);
-      this.bloomRenderPass = new RenderPass(scene, camera);
-      this.colorGradePass = new ShaderPass(MOTION_THREE_COLOR_GRADE_SHADER);
-      this.bloomOutputPass = new OutputPass();
-      this.bloomComposer.addPass(this.bloomRenderPass);
-      this.bloomComposer.addPass(this.colorGradePass);
-      this.bloomComposer.addPass(this.bloomOutputPass);
-      this.bloomComposerSize = { width, height };
-    } else {
-      this.bloomRenderPass.scene = scene;
-      this.bloomRenderPass.camera = camera;
-      if (this.bloomComposerSize?.width !== width || this.bloomComposerSize?.height !== height) {
-        this.bloomComposer.setSize(width, height);
-        this.bloomComposerSize = { width, height };
-      }
-    }
-
-    if (settings.bloom && !this.bloomPass) {
-      this.bloomPass = new UnrealBloomPass(
-        new THREE.Vector2(width, height),
-        settings.bloom.strength,
-        settings.bloom.radius,
-        settings.bloom.threshold,
-      );
-      this.bloomComposer.insertPass(this.bloomPass, 1);
-    } else if (!settings.bloom && this.bloomPass) {
-      this.bloomComposer.removePass(this.bloomPass);
-      this.bloomPass.dispose();
-      this.bloomPass = null;
-    }
-    if (this.bloomPass && settings.bloom) {
-      this.bloomPass.strength = settings.bloom.strength;
-      this.bloomPass.radius = settings.bloom.radius;
-      this.bloomPass.threshold = settings.bloom.threshold;
-    }
-    if (this.colorGradePass) {
-      this.colorGradePass.uniforms.contrast.value = settings.contrast;
-      this.colorGradePass.uniforms.saturation.value = settings.saturation;
-      this.colorGradePass.uniforms.warmth.value = settings.warmth;
-      this.colorGradePass.uniforms.vignette.value = settings.vignette;
-    }
-    this.bloomComposer.render();
-  }
-
-  private disposeBundlesAndEnv(): void {
-    this.disposeBloomPipeline();
-    for (const bundle of this.bundles.values()) {
-      this.disposeBundle(bundle);
-    }
-    this.bundles.clear();
-    if (this.pmremEnv) {
-      this.pmremEnv.dispose();
-      this.pmremEnv = null;
-    }
-  }
-
-  private invalidateLayerBundle(layerId: string): void {
-    const token = `:${layerId}:`;
-    for (const [key, bundle] of this.bundles.entries()) {
-      if (!key.includes(token)) continue;
-      this.disposeBundle(bundle);
-      this.bundles.delete(key);
-    }
-  }
-
-  async prepareGltfAssets(layers: readonly MotionLayer[], appOrigin = window.location.origin): Promise<{ loaded: number; errors: string[] }> {
-    const requested = new Map<string, { entry: NonNullable<NonNullable<MotionLayer['threeConfig']>['gltfAsset']>; layerIds: string[] }>();
-    const manifestConflicts = new Map<string, string>();
-    for (const layer of layers) {
-      const entry = layer.visible && layer.kind === 'object-3d' ? layer.threeConfig?.gltfAsset : undefined;
-      if (!entry) continue;
-      const key = `${entry.id}@${entry.version}`;
-      const existing = requested.get(key);
-      if (existing && getMotionGltfResourceFingerprint(existing.entry) !== getMotionGltfResourceFingerprint(entry)) {
-        manifestConflicts.set(key, `Conflicting manifests use the same 3D asset identity ${key}; increment the version for changed source or normalization settings.`);
-        requested.delete(key);
-        continue;
-      }
-      if (manifestConflicts.has(key)) continue;
-      if (existing) existing.layerIds.push(layer.id);
-      else requested.set(key, { entry, layerIds: [layer.id] });
-    }
-
-    const requestedKeys = new Set(requested.keys());
-    const generation = ++this.gltfPrepareGeneration;
-    const errors: string[] = [...manifestConflicts.values()];
-    for (const [key, message] of manifestConflicts) this.gltfLoadErrors.set(key, message);
-    let loaded = 0;
-    for (const [key, item] of requested) {
-      if (generation !== this.gltfPrepareGeneration) break;
-      const nextLayerIds = new Set(item.layerIds);
-      for (const previousLayerId of this.gltfLayerIdsByKey.get(key) ?? []) {
-        if (!nextLayerIds.has(previousLayerId)) this.invalidateLayerBundle(previousLayerId);
-      }
-      this.gltfLayerIdsByKey.set(key, nextLayerIds);
-      if (this.gltfLoadErrors.get(key)?.startsWith('Conflicting manifests use the same 3D asset identity')) {
-        this.gltfLoadErrors.delete(key);
-      }
-      if (this.gltfLeases.has(key) || this.gltfLoadErrors.has(key)) continue;
-      try {
-        const lease = await this.gltfAssetCache.acquire(item.entry, { appOrigin });
-        if (generation !== this.gltfPrepareGeneration || !requestedKeys.has(key)) {
-          lease.release();
-          continue;
-        }
-        if (!this.gltfLeases.has(key)) {
-          this.gltfLeases.set(key, lease);
-          loaded += 1;
-          for (const layerId of this.gltfLayerIdsByKey.get(key) ?? []) this.invalidateLayerBundle(layerId);
-        }
-        this.gltfLoadErrors.delete(key);
-      } catch (error) {
-        if (generation !== this.gltfPrepareGeneration) continue;
-        const message = error instanceof Error ? error.message : 'Unknown GLTF loading error.';
-        this.gltfLoadErrors.set(key, message);
-        errors.push(`${item.entry.id}: ${message}`);
-      }
-    }
-
-    for (const [key, lease] of this.gltfLeases.entries()) {
-      if (generation !== this.gltfPrepareGeneration || requestedKeys.has(key)) continue;
-      for (const layerId of this.gltfLayerIdsByKey.get(key) ?? []) this.invalidateLayerBundle(layerId);
-      lease.release();
-      this.gltfLeases.delete(key);
-      this.gltfLayerIdsByKey.delete(key);
-    }
-    for (const key of this.gltfLoadErrors.keys()) {
-      if (generation === this.gltfPrepareGeneration && !requestedKeys.has(key) && !manifestConflicts.has(key)) this.gltfLoadErrors.delete(key);
-    }
-    for (const key of this.gltfLayerIdsByKey.keys()) {
-      if (generation === this.gltfPrepareGeneration && !requestedKeys.has(key)) this.gltfLayerIdsByKey.delete(key);
-    }
-    return { loaded, errors };
-  }
-
-  retryGltfAsset(assetId: string, version: string): void {
-    const key = `${assetId}@${version}`;
-    this.gltfLoadErrors.delete(key);
-  }
-
-  getGltfAnimationNames(assetId: string, version: string): string[] {
-    return this.gltfLeases.get(`${assetId}@${version}`)?.asset.animationNames ?? [];
-  }
-
-  getGltfLoadErrors(): string[] {
-    return [...this.gltfLoadErrors.entries()].map(([key, message]) => `${key}: ${message}`);
-  }
-
-  isAvailable(): boolean {
-    return this.available && Boolean(this.renderer);
-  }
-
-  getQualityProfile(): MotionThreeQualityProfile {
-    return { ...this.qualityProfile };
-  }
-
-  private estimateSharedGpuResources(): { sharedGpuBytes: number; pmremGpuBytes: number; postProcessingGpuBytes: number } {
-    const pmremImage = this.pmremEnv?.image as { width?: number; height?: number } | undefined;
-    const pmremGpuBytes = pmremImage?.width && pmremImage?.height
-      ? estimateMotionThreeRenderTargetGpuBytes(pmremImage.width, pmremImage.height, 8)
-      : 0;
-    const targets = new Set<THREE.WebGLRenderTarget>();
-    if (this.bloomComposer) {
-      targets.add(this.bloomComposer.readBuffer);
-      targets.add(this.bloomComposer.writeBuffer);
-    }
-    const bloomTargets = this.bloomPass as (UnrealBloomPass & {
-      renderTargetsHorizontal?: THREE.WebGLRenderTarget[];
-      renderTargetsVertical?: THREE.WebGLRenderTarget[];
-    }) | null;
-    bloomTargets?.renderTargetsHorizontal?.forEach(target => targets.add(target));
-    bloomTargets?.renderTargetsVertical?.forEach(target => targets.add(target));
-    let postProcessingGpuBytes = 0;
-    for (const target of targets) {
-      const bytesPerPixel = target.texture.type === THREE.FloatType ? 16
-        : target.texture.type === THREE.HalfFloatType ? 8
-        : 4;
-      postProcessingGpuBytes += estimateMotionThreeRenderTargetGpuBytes(
-        target.width,
-        target.height,
-        bytesPerPixel,
-        target.depthBuffer,
-      );
-    }
-    return {
-      sharedGpuBytes: pmremGpuBytes + postProcessingGpuBytes,
-      pmremGpuBytes,
-      postProcessingGpuBytes,
-    };
-  }
-
-  getDiagnostics(): MotionThreeRendererDiagnostics {
-    const frameTiming = summarizeMotionThreeFrameTimings(this.frameDurationsMs);
-    const sharedGpu = this.estimateSharedGpuResources();
-    if (!this.renderer) {
-      return {
-        available: false,
-        qualityProfile: this.qualityProfile.id,
-        pixelRatio: MOTION_THREE_RENDER_PIXEL_RATIO,
-        renderTarget: { width: this.canvas.width, height: this.canvas.height },
-        cachedBundles: this.bundles.size,
-        estimatedBundleGpuBytes: this.bundleMemoryBytes,
-        bundleGpuBudgetBytes: this.maxBundleMemoryBytes,
-        frameTiming,
-        ...sharedGpu,
-        gltfCache: { ...this.gltfAssetCache.getStats(), loadErrors: this.gltfLoadErrors.size },
-        renderer: null,
-      };
-    }
-    const drawingBuffer = this.renderer.getDrawingBufferSize(new THREE.Vector2());
-    const gl = this.renderer.getContext();
-    return {
-      available: this.isAvailable(),
-      qualityProfile: this.qualityProfile.id,
-      pixelRatio: this.renderer.getPixelRatio(),
-      renderTarget: { width: drawingBuffer.x, height: drawingBuffer.y },
-      cachedBundles: this.bundles.size,
-      estimatedBundleGpuBytes: this.bundleMemoryBytes,
-      bundleGpuBudgetBytes: this.maxBundleMemoryBytes,
-      frameTiming,
-      ...sharedGpu,
-      gltfCache: { ...this.gltfAssetCache.getStats(), loadErrors: this.gltfLoadErrors.size },
-      renderer: {
-        drawCalls: this.renderer.info.render.calls,
-        triangles: this.renderer.info.render.triangles,
-        points: this.renderer.info.render.points,
-        geometries: this.renderer.info.memory.geometries,
-        textures: this.renderer.info.memory.textures,
-        maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE),
-        maxRenderbufferSize: gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),
-      },
-    };
-  }
-
-  private adaptQualityToMeasuredPerformance(frameDurationMs: number): void {
-    if (!Number.isFinite(frameDurationMs)) return;
-    this.frameDurationsMs.push(frameDurationMs);
-    if (this.frameDurationsMs.length > 30) this.frameDurationsMs.shift();
-    if (this.requestedQualityProfile !== 'auto' || this.frameDurationsMs.length < 30) return;
-
-    const averageFrameMs = this.frameDurationsMs.reduce((sum, duration) => sum + duration, 0) / this.frameDurationsMs.length;
-    this.slowFrameStreak = averageFrameMs > 24 ? this.slowFrameStreak + 1 : 0;
-    this.fastFrameStreak = averageFrameMs < 12 ? this.fastFrameStreak + 1 : 0;
-    const nextId = getAdaptiveMotionThreeQualityProfile(
-      this.qualityProfile.id,
-      averageFrameMs,
-      this.slowFrameStreak || this.fastFrameStreak,
-    );
-    if (nextId === this.qualityProfile.id) return;
-
-    this.qualityProfile = { ...MOTION_THREE_QUALITY_PROFILES[nextId] };
-    this.slowFrameStreak = 0;
-    this.fastFrameStreak = 0;
-    this.frameDurationsMs = [];
-    this.disposeBundlesAndEnv();
-    this.rebuildEnvironment();
-  }
-
-  private createLighting(scene: THREE.Scene, preset: MotionThreeLightingPresetId = 'studio'): void {
-    if (this.pmremEnv) scene.environment = this.pmremEnv;
-    const rig = MOTION_THREE_LIGHTING_PRESETS[preset] ?? MOTION_THREE_LIGHTING_PRESETS.studio;
-    const keyLight = new THREE.DirectionalLight(rig.keyColor, rig.keyIntensity);
-    keyLight.position.set(...rig.keyPosition);
-    scene.add(keyLight);
-
-    const fill = new THREE.HemisphereLight(rig.fillColor, rig.groundColor, rig.fillIntensity);
-    scene.add(fill);
-
-    const rim = new THREE.DirectionalLight(rig.rimColor, rig.rimIntensity);
-    rim.position.set(...rig.rimPosition);
-    scene.add(rim);
-  }
-
-  private buildTerrainBundle(layer: MotionLayer): CachedSceneBundle {
-    const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x07131e, 0.032);
-    this.createLighting(scene, 'night-radar');
-
-    const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 100);
-    const disposables: Array<() => void> = [];
-
-    const segs = this.qualityProfile.terrainSegments;
-    const planeGeo = new THREE.PlaneGeometry(11.5, 6.2, segs, Math.round(segs * 0.55));
-    planeGeo.rotateX(-Math.PI / 2);
-
-    // Project the selected region rather than silently rendering Taiwan for every map.
-    const region = layer.mapConfig?.region ?? 'taiwan-strait';
-    const bounds = REGION_BOUNDS[region];
-    const regionPolygons = getRegionPolygons(region);
-    const pos = planeGeo.attributes.position;
-    const isInsideRing = (lon: number, lat: number, ring: Array<[number, number]>): boolean => {
-      let inside = false;
-      for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
-        const [xi, yi] = ring[i];
-        const [xj, yj] = ring[j];
-        const crosses = (yi > lat) !== (yj > lat);
-        if (crosses && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
-      }
-      return inside;
-    };
-
-    for (let i = 0; i < pos.count; i += 1) {
-      const x = pos.getX(i);
-      const z = pos.getZ(i);
-      const lon = bounds.minLon + ((x + 5.75) / 11.5) * (bounds.maxLon - bounds.minLon);
-      const lat = bounds.maxLat - ((z + 3.1) / 6.2) * (bounds.maxLat - bounds.minLat);
-      const isLand = regionPolygons.some(polygon =>
-        polygon.rings.some(ring => isInsideRing(lon, lat, ring)),
-      );
-
-      if (!isLand) {
-        pos.setY(i, 0);
-        continue;
-      }
-
-      const nx = (lon - bounds.minLon) / (bounds.maxLon - bounds.minLon);
-      const ny = (lat - bounds.minLat) / (bounds.maxLat - bounds.minLat);
-      let elev: number;
-      if (region === 'taiwan-strait') {
-        // Preserve the original Taiwan Strait relief profile for existing projects.
-        const twDist = Math.hypot((lon - 121.05) * 1.45, (lat - 23.75) * 0.62);
-        elev = twDist < 1.15
-          ? Math.pow(Math.max(0, 1 - twDist / 1.15), 1.6) * 0.72
-            + Math.sin(lon * 11 + lat * 9) * 0.04
-          : 0.035;
-        if (lon < 119.2 && lat > 22.8) {
-          const coastal = Math.min(1, (119.2 - lon) / 2.2);
-          elev += coastal * (0.28 + 0.14 * Math.sin(lon * 2.7) * Math.cos(lat * 2.9));
-        }
-      } else {
-        // Deterministic stylized relief follows the selected region's land polygons.
-        const ridgeA = Math.exp(-Math.pow((nx - (0.28 + 0.12 * Math.sin(ny * Math.PI * 3))) / 0.13, 2)) * 0.52;
-        const ridgeB = Math.exp(-Math.pow((nx - (0.72 + 0.08 * Math.sin(ny * Math.PI * 4))) / 0.1, 2)) * 0.34;
-        const rolling = (Math.sin(nx * Math.PI * 8 + ny * 5) * Math.cos(ny * Math.PI * 7)) * 0.045;
-        elev = Math.max(0.035, ridgeA + ridgeB + rolling);
-      }
-      pos.setY(i, Math.max(0, elev));
-    }
-    planeGeo.computeVertexNormals();
-
-    const albedo = createTerrainAlbedoTexture(bounds, regionPolygons);
-    const terrainMat = createMotionStandardMaterial({
-      map: albedo,
-      roughness: 0.62,
-      metalness: 0.15,
-    });
-    const terrainMesh = new THREE.Mesh(planeGeo, terrainMat);
-    scene.add(terrainMesh);
-    disposables.push(() => {
-      planeGeo.dispose();
-      terrainMat.dispose();
-      albedo.dispose();
-    });
-
-    // Glowing 3D Strait Route Beam & Animated Beacon
-    const mapToWorld = (lon: number, lat: number, yOffset = 0.18) => {
-      const wx = ((lon - bounds.minLon) / (bounds.maxLon - bounds.minLon)) * 11.5 - 5.75;
-      const wz = (1 - (lat - bounds.minLat) / (bounds.maxLat - bounds.minLat)) * 6.2 - 3.1;
-      return new THREE.Vector3(wx, yOffset, wz);
-    };
-
-    const route = layer.mapConfig?.routes?.[0] ?? (
-      region === 'taiwan-strait'
-        ? {
-            fromLon: 118.4,
-            fromLat: 24.5,
-            toLon: 120.7,
-            toLat: 24.1,
-            color: '#f97316',
-          }
-        : {
-            fromLon: bounds.minLon + (bounds.maxLon - bounds.minLon) * 0.36,
-            fromLat: bounds.minLat + (bounds.maxLat - bounds.minLat) * 0.48,
-            toLon: bounds.minLon + (bounds.maxLon - bounds.minLon) * 0.64,
-            toLat: bounds.minLat + (bounds.maxLat - bounds.minLat) * 0.52,
-            color: '#f97316',
-          }
-    );
-    const p0 = mapToWorld(route.fromLon, route.fromLat, 0.28);
-    const p2 = mapToWorld(route.toLon, route.toLat, 0.32);
-    const p1 = p0.clone().lerp(p2, 0.5).add(new THREE.Vector3(0, 0.85, 0));
-    const curve = new THREE.QuadraticBezierCurve3(p0, p1, p2);
-    const tubeGeo = new THREE.TubeGeometry(curve, 64, 0.055, 10, false);
-    const tubeMat = createMotionStandardMaterial({
-      color: new THREE.Color(route.color || '#f97316'),
-      emissive: new THREE.Color(route.color || '#f97316'),
-      emissiveIntensity: 1.4,
-      roughness: 0.25,
-    });
-    const tubeMesh = new THREE.Mesh(tubeGeo, tubeMat);
-    scene.add(tubeMesh);
-
-    const headGeo = new THREE.SphereGeometry(0.14, 16, 16);
-    const headMat = createMotionStandardMaterial({
-      color: 0xffffff,
-      emissive: new THREE.Color(route.color || '#f97316'),
-      emissiveIntensity: 2.2,
-    });
-    const headMesh = new THREE.Mesh(headGeo, headMat);
-    scene.add(headMesh);
-
-    // Pulse the route origin so the marker remains meaningful in every selected region.
-    const ringGeo = new THREE.RingGeometry(0.18, 0.24, 36);
-    ringGeo.rotateX(-Math.PI / 2);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xef4444,
-      transparent: true,
-      opacity: 0.85,
-      side: THREE.DoubleSide,
-    });
-    const radarRing = new THREE.Mesh(ringGeo, ringMat);
-    const routeOrigin = mapToWorld(route.fromLon, route.fromLat, 0.42);
-    radarRing.position.copy(routeOrigin);
-    scene.add(radarRing);
-
-    disposables.push(() => {
-      tubeGeo.dispose();
-      tubeMat.dispose();
-      headGeo.dispose();
-      headMat.dispose();
-      ringGeo.dispose();
-      ringMat.dispose();
-    });
-
-    const totalIndices = tubeGeo.index ? tubeGeo.index.count : 0;
-
-    return {
-      key: `terrain:${layer.id}`,
-      scene,
-      camera,
-      disposables,
-      update: (evalLayer, cam) => {
-        camera.position.set(cam.posX, cam.posY, cam.posZ);
-        camera.lookAt(cam.targetX, cam.targetY, cam.targetZ);
-        camera.fov = cam.fov;
-        camera.updateProjectionMatrix();
-
-        const prog = Math.max(0.02, Math.min(1, evalLayer.pathProgress));
-        if (totalIndices > 0) {
-          tubeGeo.setDrawRange(0, Math.floor(totalIndices * prog));
-        }
-        const pt = curve.getPoint(prog);
-        headMesh.position.copy(pt);
-
-        const pulseT = (evalLayer.localTimeMs % 1500) / 1500;
-        const ringScale = 0.6 + pulseT * 4.2;
-        radarRing.scale.set(ringScale, ringScale, ringScale);
-        ringMat.opacity = (1 - pulseT) * 0.9;
-      },
-    };
-  }
-
-  private buildGlobeBundle(layer: MotionLayer): CachedSceneBundle {
-    const scene = new THREE.Scene();
-    this.createLighting(scene, 'night-radar');
-
-    const camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 100);
-    const disposables: Array<() => void> = [];
-
-    const globeGroup = new THREE.Group();
-    scene.add(globeGroup);
-
-    const radius = 2.25;
-    const sphereGeo = new THREE.SphereGeometry(radius, this.qualityProfile.sphereWidthSegments, this.qualityProfile.sphereHeightSegments);
-    const globeTex = createGlobeAlbedoTexture(layer.mapConfig?.highlightCountries ?? []);
-    const sphereMat = createMotionStandardMaterial({
-      map: globeTex,
-      roughness: 0.55,
-      metalness: 0.18,
-    });
-    const globeMesh = new THREE.Mesh(sphereGeo, sphereMat);
-    globeGroup.add(globeMesh);
-
-    // Atmospheric rim glow shell
-    const haloGeo = new THREE.SphereGeometry(radius * 1.045, 32, 24);
-    const haloMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.14,
-      side: THREE.BackSide,
-    });
-    globeGroup.add(new THREE.Mesh(haloGeo, haloMat));
-
-    disposables.push(() => {
-      sphereGeo.dispose();
-      sphereMat.dispose();
-      globeTex.dispose();
-      haloGeo.dispose();
-      haloMat.dispose();
-    });
-
-    // Pacific Corridor glowing 3D arcs
-    const routes = layer.mapConfig?.routes?.length
-      ? layer.mapConfig.routes
-      : [
-          { id: 'r1', fromLon: 121.0, fromLat: 23.7, toLon: 139.7, toLat: 35.7, color: '#38bdf8' },
-          { id: 'r2', fromLon: 121.0, fromLat: 23.7, toLon: -122.1, toLat: 37.4, color: '#f97316' },
-        ];
-
-    const arcItems: Array<{
-      geo: THREE.TubeGeometry;
-      totalCount: number;
-      curve: THREE.QuadraticBezierCurve3;
-      beacon: THREE.Mesh;
-    }> = [];
-
-    for (const r of routes) {
-      const start = new THREE.Vector3(...lonLatToSphereCoords(r.fromLon, r.fromLat, radius * 1.01));
-      const end = new THREE.Vector3(...lonLatToSphereCoords(r.toLon, r.toLat, radius * 1.01));
-      const mid = start.clone().add(end).multiplyScalar(0.5).normalize().multiplyScalar(radius * 1.38);
-      const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
-      const arcGeo = new THREE.TubeGeometry(curve, 52, 0.028, 8, false);
-      const arcMat = createMotionStandardMaterial({
-        color: new THREE.Color(r.color || '#38bdf8'),
-        emissive: new THREE.Color(r.color || '#38bdf8'),
-        emissiveIntensity: 1.5,
-      });
-      const arcMesh = new THREE.Mesh(arcGeo, arcMat);
-      globeGroup.add(arcMesh);
-
-      const bGeo = new THREE.SphereGeometry(0.065, 12, 12);
-      const bMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-      const beacon = new THREE.Mesh(bGeo, bMat);
-      globeGroup.add(beacon);
-
-      arcItems.push({
-        geo: arcGeo,
-        totalCount: arcGeo.index ? arcGeo.index.count : 0,
-        curve,
-        beacon,
-      });
-      disposables.push(() => {
-        arcGeo.dispose();
-        arcMat.dispose();
-        bGeo.dispose();
-        bMat.dispose();
-      });
-    }
-
-    // Exact yaw formula bringing target longitude to +Z camera face: yaw = -((lon + 90) * PI / 180)
-    const regionCenterLon: Record<string, number> = {
-      'taiwan-strait': 121,
-      'pacific-corridor': 142,
-      africa: 16,
-      'west-africa': 2,
-      europe: 10,
-      americas: -74,
-      'middle-east': 46,
-      'south-asia': 78,
-      world: 12,
-    };
-    const regionCenterLat: Record<string, number> = {
-      'taiwan-strait': 23,
-      'pacific-corridor': 24,
-      africa: 4,
-      'west-africa': 8,
-      europe: 46,
-      americas: 18,
-      'middle-east': 26,
-      'south-asia': 20,
-      world: 18,
-    };
-    const rKey = layer.mapConfig?.region ?? 'pacific-corridor';
-    const focusLon =
-      typeof layer.mapConfig?.centerLon === 'number'
-        ? layer.mapConfig.centerLon
-        : layer.mapConfig?.pins?.[0]?.lon ?? regionCenterLon[rKey] ?? 12;
-    const focusLat =
-      typeof layer.mapConfig?.centerLat === 'number'
-        ? layer.mapConfig.centerLat
-        : layer.mapConfig?.pins?.[0]?.lat ?? regionCenterLat[rKey] ?? 18;
-    const baseYaw = -((focusLon + 142) * Math.PI) / 180;
-    const focusTilt = Math.max(-0.52, Math.min(0.62, (focusLat * Math.PI) / 180));
-
-    return {
-      key: `globe:${layer.id}`,
-      scene,
-      camera,
-      disposables,
-      update: (evalLayer, cam) => {
-        camera.position.set(cam.posX, cam.posY, cam.posZ);
-        camera.lookAt(0, 0, 0);
-        camera.fov = cam.fov;
-        camera.updateProjectionMatrix();
-
-        globeGroup.rotation.y = baseYaw + (evalLayer.localTimeMs / 1000) * 0.14;
-        globeGroup.rotation.x = focusTilt;
-
-        const prog = Math.max(0.02, Math.min(1, evalLayer.pathProgress));
-        for (const item of arcItems) {
-          if (item.totalCount > 0) {
-            item.geo.setDrawRange(0, Math.floor(item.totalCount * prog));
-          }
-          item.beacon.position.copy(item.curve.getPoint(prog));
-        }
-      },
-    };
-  }
-
-  private buildGltfObjectBundle(layer: MotionLayer, asset: MotionGltfLoadResult): CachedSceneBundle {
-    const scene = new THREE.Scene();
-    const cfg = { ...(layer.threeConfig ?? {}), primitive: layer.threeConfig?.primitive ?? 'silicon-wafer' };
-    this.createLighting(scene, cfg.lightingPreset ?? 'studio');
-    const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
-
-    const root = new THREE.Group();
-    scene.add(root);
-    const model = cloneSkeleton(asset.scene);
-    const bounds = new THREE.Box3().setFromObject(model);
-    const center = bounds.getCenter(new THREE.Vector3());
-    const size = bounds.getSize(new THREE.Vector3());
-    const maxDimension = Math.max(size.x, size.y, size.z, 0.001);
-    const fitScale = 2.8 / maxDimension;
-    const modelContainer = new THREE.Group();
-    modelContainer.scale.setScalar(fitScale);
-    const cameraTarget = center.clone().multiplyScalar(fitScale);
-    camera.userData.motionTarget = cameraTarget.toArray();
-    camera.position.set(cameraTarget.x, cameraTarget.y + 1.8, cameraTarget.z + 5.4);
-    camera.lookAt(cameraTarget);
-
-    const clonedMaterials = new Map<THREE.Material, THREE.Material>();
-    const modelMaterials: THREE.Material[] = [];
-    model.traverse(object => {
-      const mesh = object as THREE.Mesh;
-      if (!mesh.isMesh) return;
-      const cloneMaterial = (material: THREE.Material) => {
-        let clone = clonedMaterials.get(material);
-        if (!clone) {
-          clone = material.clone();
-          if (clone instanceof THREE.MeshStandardMaterial) {
-            if (cfg.metalness !== undefined) clone.metalness = Math.min(1, Math.max(0, Number.isFinite(cfg.metalness) ? cfg.metalness : clone.metalness));
-            if (cfg.roughness !== undefined) clone.roughness = Math.min(1, Math.max(0, Number.isFinite(cfg.roughness) ? cfg.roughness : clone.roughness));
-            if (cfg.emissiveColor) clone.emissive.set(cfg.emissiveColor);
-            if (cfg.emissiveIntensity !== undefined) {
-              clone.emissiveIntensity = Math.min(8, Math.max(0, Number.isFinite(cfg.emissiveIntensity) ? cfg.emissiveIntensity : clone.emissiveIntensity));
-            }
-          }
-          clonedMaterials.set(material, clone);
-          modelMaterials.push(clone);
-        }
-        return clone;
-      };
-      mesh.material = Array.isArray(mesh.material)
-        ? mesh.material.map(cloneMaterial)
-        : cloneMaterial(mesh.material);
-    });
-    modelContainer.add(model);
-    root.add(modelContainer);
-
-    const mixer = asset.animations.length ? new THREE.AnimationMixer(model) : null;
-    const selectedClip = asset.animations.find(clip => clip.name === cfg.gltfAnimationName) ?? asset.animations[0];
-    if (mixer && selectedClip) mixer.clipAction(selectedClip).play();
-
-    const childBases = model.children.map((child, index) => {
-      const initialPosition = child.position.clone();
-      const direction = initialPosition.lengthSq() > 1e-6
-        ? initialPosition.clone().normalize()
-        : new THREE.Vector3(Math.cos(index * 2.399), 0.35, Math.sin(index * 2.399)).normalize();
-      return { child, direction };
-    });
-    let lastExplosionDistance = 0;
-    const baseMaterialStates = new Map<THREE.Material, { opacity: number; transparent: boolean }>();
-    for (const material of modelMaterials) {
-      const opacityMaterial = material as THREE.Material & { opacity?: number; transparent?: boolean };
-      if (typeof opacityMaterial.opacity === 'number') {
-        baseMaterialStates.set(material, { opacity: opacityMaterial.opacity, transparent: Boolean(opacityMaterial.transparent) });
-      }
-    }
-    const clonedSkeletons = new Set<THREE.Skeleton>();
-    model.traverse(object => {
-      const skinnedMesh = object as THREE.SkinnedMesh;
-      if (skinnedMesh.isSkinnedMesh) clonedSkeletons.add(skinnedMesh.skeleton);
-    });
-    const spinSpeed = cfg.spinSpeed ?? 0.7;
-
-    return {
-      key: `gltf:${layer.id}:${asset.assetId}@${asset.version}`,
-      scene,
-      camera,
-      disposables: [
-        () => {
-          mixer?.stopAllAction();
-          if (mixer) mixer.uncacheRoot(model);
-        },
-        ...modelMaterials.map(material => () => material.dispose()),
-        ...[...clonedSkeletons].map(skeleton => () => skeleton.dispose()),
-      ],
-      update: evalLayer => {
-        const seconds = evalLayer.localTimeMs / 1000;
-        for (const item of childBases) item.child.position.addScaledVector(item.direction, -lastExplosionDistance);
-        mixer?.setTime(seconds);
-        const behavior = evaluateMotionThreeBehaviors(cfg.animationBehaviors ?? [], evalLayer.localTimeMs, cfg.animationSeed ?? 0);
-        root.position.set(...behavior.position);
-        root.rotation.set(
-          behavior.rotation[0] + evaluateMotionThreeTurntable(cfg.turntable, evalLayer.localTimeMs, spinSpeed)[0],
-          behavior.rotation[1] + evaluateMotionThreeTurntable(cfg.turntable, evalLayer.localTimeMs, spinSpeed)[1],
-          behavior.rotation[2] + evaluateMotionThreeTurntable(cfg.turntable, evalLayer.localTimeMs, spinSpeed)[2] + (cfg.turntable ? 0 : Math.sin(seconds * 1.1) * 0.12),
-        );
-        root.scale.setScalar(behavior.scale);
-        for (const item of childBases) {
-          item.child.position.addScaledVector(item.direction, behavior.explosionDistance);
-        }
-        lastExplosionDistance = behavior.explosionDistance;
-        for (const [material, base] of baseMaterialStates) {
-          const opacityMaterial = material as THREE.Material & { opacity?: number; transparent?: boolean };
-          if (typeof opacityMaterial.opacity !== 'number') continue;
-          const nextOpacity = base.opacity * behavior.opacity;
-          const nextTransparent = base.transparent || nextOpacity < 0.999;
-          if (opacityMaterial.opacity !== nextOpacity) opacityMaterial.opacity = nextOpacity;
-          if (opacityMaterial.transparent !== nextTransparent) {
-            opacityMaterial.transparent = nextTransparent;
-            opacityMaterial.needsUpdate = true;
-          }
-        }
-      },
-    };
-  }
-
-  private buildObjectBundle(layer: MotionLayer): CachedSceneBundle {
-    const scene = new THREE.Scene();
-    const cfg = {
-      ...(layer.threeConfig ?? {}),
-      primitive: layer.threeConfig?.primitive ?? 'silicon-wafer',
-    };
-    if (cfg.gltfAsset) {
-      const gltfKey = `${cfg.gltfAsset.id}@${cfg.gltfAsset.version}`;
-      const lease = this.gltfLeases.get(gltfKey);
-      if (lease) return this.buildGltfObjectBundle(layer, lease.asset);
-      const fallbackConfig = { ...cfg };
-      delete fallbackConfig.gltfAsset;
-      return this.buildObjectBundle({
-        ...layer,
-        threeConfig: { ...fallbackConfig, primitive: cfg.gltfAsset.fallbackPrimitive },
-      });
-    }
-    cfg.primitive = resolveMotionThreePrimitiveId(cfg.primitive);
-    const asset = getMotionAssetById(cfg.primitive);
-    if (!asset || asset.domain !== '3d') {
-      throw new Error('MOTION_ASSET_UNRESOLVED: No valid procedural 3D fallback is registered.');
-    }
-    this.createLighting(scene, cfg.lightingPreset ?? 'studio');
-    const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
-    camera.position.set(0, 2.2, 5.4);
-    camera.lookAt(0, 0, 0);
-
-    const disposables: Array<() => void> = [];
-    const root = new THREE.Group();
-    scene.add(root);
-
-    const primaryColor = new THREE.Color(layer.color || '#38bdf8');
-    const accentColor = new THREE.Color(cfg.accentColor || '#f97316');
-    const track = <T extends THREE.BufferGeometry | THREE.Material | THREE.Texture>(resource: T): T => {
-      disposables.push(() => resource.dispose());
-      return resource;
-    };
-
-    if (cfg.primitive === 'silicon-wafer') {
-      const waferTex = createWaferDieTexture();
-      disposables.push(() => waferTex.dispose());
-      const disc = new THREE.Mesh(
-        track(new THREE.CylinderGeometry(1.65, 1.65, 0.14, 48)),
-        track(createMotionStandardMaterial({
-          map: waferTex,
-          metalness: cfg.metalness ?? 0.85,
-          roughness: cfg.roughness ?? 0.22,
-          emissive: new THREE.Color(cfg.emissiveColor ?? '#0284c7'),
-          emissiveIntensity: cfg.emissiveIntensity ?? 0.28,
-        })),
-      );
-      disc.rotation.x = Math.PI * 0.36;
-      root.add(disc);
-
-      const ring = new THREE.Mesh(
-        track(new THREE.TorusGeometry(1.78, 0.045, 16, 64)),
-        track(createMotionStandardMaterial({
-          color: 0xfacc15,
-          metalness: 0.9,
-          roughness: 0.2,
-          emissive: 0xf59e0b,
-          emissiveIntensity: 0.35,
-        })),
-      );
-      ring.rotation.x = Math.PI * 0.36 - Math.PI / 2;
-      root.add(ring);
-    } else if (cfg.primitive === 'product-phone') {
-      // Composite smartphone hardware showcase (chassis + OLED screen + camera bump + lenses + side buttons)
-      const chassisMat = track(createMotionStandardMaterial({
-        color: 0x1e293b,
-        metalness: cfg.metalness ?? 0.88,
-        roughness: cfg.roughness ?? 0.24,
-      }));
-      const body = new THREE.Mesh(track(new THREE.BoxGeometry(1.38, 2.72, 0.18)), chassisMat);
-      root.add(body);
-
-      const bezel = new THREE.Mesh(
-        track(new THREE.BoxGeometry(1.42, 2.76, 0.12)),
-        track(createMotionStandardMaterial({ color: 0x64748b, metalness: 0.92, roughness: 0.18 })),
-      );
-      root.add(bezel);
-
-      // Procedural OLED UI display with glass sheen and emissive glow
-      const screenTex = track(
-        createPhoneScreenTexture(
-          `#${primaryColor.getHexString()}`,
-          `#${accentColor.getHexString()}`,
-        ),
-      );
-      const screen = new THREE.Mesh(
-        track(new THREE.PlaneGeometry(1.24, 2.52)),
-        track(createMotionStandardMaterial({
-          map: screenTex,
-          emissive: new THREE.Color(0xffffff),
-          emissiveMap: screenTex,
-          emissiveIntensity: 0.78,
-          roughness: 0.1,
-          metalness: 0.12,
-        })),
-      );
-      screen.position.z = 0.096;
-      root.add(screen);
-
-      // Dynamic island & metallic side buttons
-      const island = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.36, 0.08, 0.014)),
-        track(createMotionStandardMaterial({ color: 0x020617, roughness: 0.35 })),
-      );
-      island.position.set(0, 1.09, 0.104);
-      root.add(island);
-
-      const btnMat = track(createMotionStandardMaterial({ color: 0x94a3b8, metalness: 0.94, roughness: 0.18 }));
-      const powerBtn = new THREE.Mesh(track(new THREE.BoxGeometry(0.03, 0.32, 0.06)), btnMat);
-      powerBtn.position.set(0.72, 0.42, 0);
-      root.add(powerBtn);
-      const volUp = new THREE.Mesh(track(new THREE.BoxGeometry(0.03, 0.22, 0.06)), btnMat);
-      volUp.position.set(-0.72, 0.56, 0);
-      root.add(volUp);
-      const volDown = new THREE.Mesh(track(new THREE.BoxGeometry(0.03, 0.22, 0.06)), btnMat);
-      volDown.position.set(-0.72, 0.24, 0);
-      root.add(volDown);
-
-      // Holographic orbital signal ring & pulsing data nodes around device
-      const orbitRing = new THREE.Mesh(
-        track(new THREE.TorusGeometry(1.62, 0.028, 14, 72)),
-        track(createMotionStandardMaterial({
-          color: accentColor,
-          emissive: accentColor,
-          emissiveIntensity: 1.25,
-          metalness: 0.6,
-          roughness: 0.2,
-          transparent: true,
-          opacity: 0.85,
-        })),
-      );
-      orbitRing.rotation.x = Math.PI * 0.42;
-      orbitRing.rotation.y = 0.28;
-      root.add(orbitRing);
-
-      const nodeGeo = track(new THREE.SphereGeometry(0.085, 16, 16));
-      const nodeMat = track(createMotionStandardMaterial({
-        color: 0xffffff,
-        emissive: primaryColor,
-        emissiveIntensity: 1.8,
-        roughness: 0.15,
-      }));
-      for (let i = 0; i < 3; i += 1) {
-        const a = (i / 3) * Math.PI * 2 + 0.4;
-        const node = new THREE.Mesh(nodeGeo, nodeMat);
-        node.position.set(Math.cos(a) * 1.62, Math.sin(a) * 0.44, Math.sin(a) * 1.54);
-        root.add(node);
-      }
-
-      // Rear camera island with dual optics
-      const camBump = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.56, 0.56, 0.06)),
-        chassisMat,
-      );
-      camBump.position.set(-0.3, 0.85, -0.11);
-      root.add(camBump);
-
-      const lensGeo = track(new THREE.CylinderGeometry(0.11, 0.11, 0.05, 24));
-      lensGeo.rotateX(Math.PI / 2);
-      const lensMat = track(createMotionStandardMaterial({
-        color: 0x0f172a,
-        metalness: 0.95,
-        roughness: 0.08,
-        emissive: accentColor,
-        emissiveIntensity: 0.35,
-      }));
-      const lens1 = new THREE.Mesh(lensGeo, lensMat);
-      lens1.position.set(-0.42, 0.98, -0.14);
-      root.add(lens1);
-      const lens2 = new THREE.Mesh(lensGeo, lensMat);
-      lens2.position.set(-0.18, 0.74, -0.14);
-      root.add(lens2);
-    } else if (cfg.primitive === 'product-headphones-over-ear') {
-      // Closed-back over-ear headphones: padded cups, articulated yokes and a continuous headband.
-      // All geometry is procedural and deterministic; no external model or texture is required.
-      const shellMaterial = track(createMotionStandardMaterial({
-        color: primaryColor,
-        metalness: cfg.metalness ?? 0.58,
-        roughness: cfg.roughness ?? 0.3,
-      }));
-      const cushionMaterial = track(createMotionStandardMaterial({
-        color: 0x111827,
-        roughness: 0.88,
-        metalness: 0.02,
-      }));
-      const trimMaterial = track(createMotionStandardMaterial({
-        color: accentColor,
-        metalness: 0.82,
-        roughness: 0.2,
-        emissive: accentColor,
-        emissiveIntensity: 0.12,
-      }));
-      const earcupBadgeTexture = createMotionCanvasTexture(256, 256, ctx => {
-        const background = ctx.createLinearGradient(0, 0, 256, 256);
-        background.addColorStop(0, '#0f172a');
-        background.addColorStop(1, '#1e293b');
-        ctx.fillStyle = background;
-        ctx.fillRect(0, 0, 256, 256);
-        ctx.strokeStyle = cfg.accentColor || '#f59e0b';
-        ctx.lineWidth = 8;
-        ctx.strokeRect(12, 12, 232, 232);
-        ctx.fillStyle = cfg.accentColor || '#f59e0b';
-        ctx.beginPath();
-        ctx.arc(128, 82, 30, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#f8fafc';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.font = '700 28px sans-serif';
-        ctx.fillText('STUDIO', 128, 158);
-        ctx.font = '600 13px sans-serif';
-        ctx.fillStyle = 'rgba(248,250,252,0.72)';
-        ctx.fillText('AUDIO', 128, 190);
-      }, { anisotropy: 8 });
-      disposables.push(() => earcupBadgeTexture.dispose());
-      const headbandCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-1.12, 0.42, 0),
-        new THREE.Vector3(-1.06, 1.05, 0),
-        new THREE.Vector3(-0.72, 1.68, 0),
-        new THREE.Vector3(0, 1.92, 0),
-        new THREE.Vector3(0.72, 1.68, 0),
-        new THREE.Vector3(1.06, 1.05, 0),
-        new THREE.Vector3(1.12, 0.42, 0),
-      ]);
-      root.add(new THREE.Mesh(
-        track(new THREE.TubeGeometry(headbandCurve, 72, 0.115, 16, false)),
-        shellMaterial,
-      ));
-      const innerBandCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-0.91, 0.72, -0.015),
-        new THREE.Vector3(-0.78, 1.28, -0.015),
-        new THREE.Vector3(0, 1.68, -0.015),
-        new THREE.Vector3(0.78, 1.28, -0.015),
-        new THREE.Vector3(0.91, 0.72, -0.015),
-      ]);
-      root.add(new THREE.Mesh(
-        track(new THREE.TubeGeometry(innerBandCurve, 56, 0.075, 12, false)),
-        cushionMaterial,
-      ));
-
-      for (const side of [-1, 1]) {
-        const hinge = new THREE.Mesh(
-          track(new THREE.BoxGeometry(0.16, 0.48, 0.2)),
-          trimMaterial,
-        );
-        hinge.position.set(side * 1.08, 0.43, 0);
-        root.add(hinge);
-
-        const yoke = new THREE.Mesh(
-          track(new THREE.TorusGeometry(0.39, 0.055, 12, 40, Math.PI * 1.55)),
-          shellMaterial,
-        );
-        yoke.position.set(side * 1.18, 0.02, 0);
-        yoke.rotation.z = side < 0 ? Math.PI * 0.22 : Math.PI * 0.78;
-        root.add(yoke);
-
-        const cup = new THREE.Mesh(
-          track(new THREE.CylinderGeometry(0.43, 0.43, 0.34, 40, 1)),
-          shellMaterial,
-        );
-        cup.rotation.z = Math.PI / 2;
-        cup.position.set(side * 1.22, 0.02, 0);
-        root.add(cup);
-
-        const cushion = new THREE.Mesh(
-          track(new THREE.TorusGeometry(0.345, 0.105, 16, 48)),
-          cushionMaterial,
-        );
-        cushion.rotation.y = Math.PI / 2;
-        cushion.position.set(side * 1.405, 0.02, 0);
-        root.add(cushion);
-
-        const outerAccent = new THREE.Mesh(
-          track(new THREE.TorusGeometry(0.37, 0.025, 10, 48)),
-          trimMaterial,
-        );
-        outerAccent.rotation.y = Math.PI / 2;
-        outerAccent.position.set(side * 1.405, 0.02, 0);
-        root.add(outerAccent);
-
-        const badge = new THREE.Mesh(
-          track(new THREE.CircleGeometry(0.19, 32)),
-          track(createMotionStandardMaterial({
-            map: earcupBadgeTexture,
-            metalness: 0.72,
-            roughness: 0.24,
-          })),
-        );
-        badge.rotation.y = side < 0 ? -Math.PI / 2 : Math.PI / 2;
-        badge.position.set(side * 1.43, 0.02, 0);
-        root.add(badge);
-
-        const centerMark = new THREE.Mesh(
-          track(new THREE.CircleGeometry(0.055, 24)),
-          trimMaterial,
-        );
-        centerMark.rotation.y = side < 0 ? -Math.PI / 2 : Math.PI / 2;
-        centerMark.position.set(side * 1.445, 0.02, 0);
-        root.add(centerMark);
-      }
-    } else if (cfg.primitive === 'product-box') {
-      // Composite product packaging box on studio pedestal with metallic ribbon trim
-      const basePedestal = new THREE.Mesh(
-        track(new THREE.CylinderGeometry(1.9, 2.05, 0.2, 48)),
-        track(createMotionStandardMaterial({ color: 0x0f172a, metalness: 0.6, roughness: 0.38 })),
-      );
-      basePedestal.position.y = -1.25;
-      root.add(basePedestal);
-
-      const boxBody = new THREE.Mesh(
-        track(new THREE.BoxGeometry(1.85, 2.05, 1.25)),
-        track(createMotionStandardMaterial({
-          color: primaryColor,
-          metalness: cfg.metalness ?? 0.35,
-          roughness: cfg.roughness ?? 0.32,
-        })),
-      );
-      boxBody.position.y = -0.12;
-      root.add(boxBody);
-
-      const lid = new THREE.Mesh(
-        track(new THREE.BoxGeometry(1.92, 0.38, 1.32)),
-        track(createMotionStandardMaterial({ color: 0x1e293b, metalness: 0.55, roughness: 0.28 })),
-      );
-      lid.position.y = 0.85;
-      root.add(lid);
-
-      const badge = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.95, 0.42, 0.04)),
-        track(createMotionStandardMaterial({
-          color: accentColor,
-          emissive: accentColor,
-          emissiveIntensity: 0.35,
-          metalness: 0.75,
-          roughness: 0.2,
-        })),
-      );
-      badge.position.set(0, 0.05, 0.64);
-      root.add(badge);
-    } else if (cfg.primitive === 'data-towers') {
-      // Multi-part 3D infographic bar sculpture on grid plinth
-      const plinth = new THREE.Mesh(
-        track(new THREE.BoxGeometry(3.5, 0.18, 2.1)),
-        track(createMotionStandardMaterial({ color: 0x0f172a, metalness: 0.62, roughness: 0.35 })),
-      );
-      plinth.position.y = -1.15;
-      root.add(plinth);
-
-      // Illuminated telemetry grid frame on plinth
-      const plinthRim = new THREE.Mesh(
-        track(new THREE.BoxGeometry(3.56, 0.04, 2.16)),
-        track(createMotionStandardMaterial({
-          color: accentColor,
-          emissive: accentColor,
-          emissiveIntensity: 0.95,
-          roughness: 0.2,
-        })),
-      );
-      plinthRim.position.y = -1.07;
-      root.add(plinthRim);
-
-      const heights = [0.85, 1.35, 1.9, 2.45, 1.65];
-      const colors = [0x38bdf8, 0x0ea5e9, 0x6366f1, 0xf97316, 0x22c55e];
-      heights.forEach((h, idx) => {
-        const bar = new THREE.Mesh(
-          track(new THREE.BoxGeometry(0.42, h, 0.42)),
-          track(createMotionStandardMaterial({
-            color: colors[idx],
-            emissive: colors[idx],
-            emissiveIntensity: 0.32,
-            metalness: 0.55,
-            roughness: 0.18,
-          })),
-        );
-        bar.position.set(-1.2 + idx * 0.6, -1.06 + h / 2, 0);
-        root.add(bar);
-
-        const cap = new THREE.Mesh(
-          track(new THREE.BoxGeometry(0.48, 0.07, 0.48)),
-          track(createMotionStandardMaterial({ color: 0xf8fafc, emissive: colors[idx], emissiveIntensity: 0.85 })),
-        );
-        cap.position.set(-1.2 + idx * 0.6, -1.06 + h + 0.035, 0);
-        root.add(cap);
-      });
-    } else if (cfg.primitive === 'cube-cluster') {
-      // Architectural modular cube cluster with glowing core
-      const matA = track(createMotionStandardMaterial({
-        color: primaryColor,
-        metalness: cfg.metalness ?? 0.65,
-        roughness: cfg.roughness ?? 0.25,
-      }));
-      const matB = track(createMotionStandardMaterial({
-        color: 0x1e293b,
-        metalness: 0.78,
-        roughness: 0.22,
-      }));
-      const matGlow = track(createMotionStandardMaterial({
-        color: accentColor,
-        emissive: accentColor,
-        emissiveIntensity: 0.9,
-        roughness: 0.2,
-      }));
-      const offsets: Array<[number, number, number, number, number]> = [
-        [0, 0, 0, 1.05, 2],
-        [-0.95, 0.4, 0.35, 0.68, 0],
-        [0.95, -0.35, -0.3, 0.72, 0],
-        [0.35, 0.95, -0.4, 0.62, 1],
-        [-0.45, -0.9, 0.45, 0.65, 1],
-        [0.5, 0.25, 0.85, 0.52, 0],
-      ];
-      for (const [x, y, z, s, kind] of offsets) {
-        const mesh = new THREE.Mesh(
-          track(new THREE.BoxGeometry(s, s, s)),
-          kind === 2 ? matGlow : kind === 1 ? matB : matA,
-        );
-        mesh.position.set(x, y, z);
-        root.add(mesh);
-      }
-    } else if (cfg.primitive === 'camera-lens') {
-      // Cinema prime lens composite (barrel + focus ring + red accent stripe + coated glass front element)
-      const barrelMat = track(createMotionStandardMaterial({ color: 0x18181b, metalness: 0.72, roughness: 0.32 }));
-      const gripMat = track(createMotionStandardMaterial({ color: 0x27272a, metalness: 0.45, roughness: 0.65 }));
-      const barrel = new THREE.Mesh(track(new THREE.CylinderGeometry(1.18, 1.04, 1.9, 40)), barrelMat);
-      barrel.rotation.x = Math.PI / 2;
-      root.add(barrel);
-
-      const focusRing = new THREE.Mesh(track(new THREE.CylinderGeometry(1.24, 1.24, 0.56, 40)), gripMat);
-      focusRing.rotation.x = Math.PI / 2;
-      focusRing.position.z = 0.2;
-      root.add(focusRing);
-
-      const accentRing = new THREE.Mesh(
-        track(new THREE.TorusGeometry(1.2, 0.04, 14, 48)),
-        track(createMotionStandardMaterial({
-          color: accentColor,
-          emissive: accentColor,
-          emissiveIntensity: 0.65,
-          metalness: 0.8,
-          roughness: 0.2,
-        })),
-      );
-      accentRing.position.z = 0.72;
-      root.add(accentRing);
-
-      const glass = new THREE.Mesh(
-        track(new THREE.SphereGeometry(0.95, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.35)),
-        track(createMotionStandardMaterial({
-          color: primaryColor,
-          emissive: primaryColor,
-          emissiveIntensity: 0.35,
-          metalness: 0.92,
-          roughness: 0.06,
-        })),
-      );
-      glass.rotation.x = Math.PI / 2;
-      glass.position.z = 0.45;
-      root.add(glass);
-    } else if (cfg.primitive === 'medical-molecule') {
-      // Composite molecular structure (central receptor core + bonded atoms + glowing orbital ring)
-      const atomMatA = track(createMotionStandardMaterial({
-        color: primaryColor,
-        emissive: primaryColor,
-        emissiveIntensity: 0.28,
-        metalness: 0.25,
-        roughness: 0.2,
-      }));
-      const atomMatB = track(createMotionStandardMaterial({
-        color: accentColor,
-        emissive: accentColor,
-        emissiveIntensity: 0.35,
-        metalness: 0.3,
-        roughness: 0.22,
-      }));
-      const bondMat = track(createMotionStandardMaterial({
-        color: 0xe2e8f0,
-        metalness: 0.65,
-        roughness: 0.25,
-      }));
-      const core = new THREE.Mesh(track(new THREE.SphereGeometry(0.62, 28, 22)), atomMatA);
-      root.add(core);
-
-      const offsets: Array<[number, number, number, number]> = [
-        [1.35, 0.55, 0.2, 0.38],
-        [-1.3, 0.65, -0.35, 0.36],
-        [0.45, -1.25, 0.55, 0.34],
-        [-0.55, -1.1, -0.75, 0.32],
-        [0.15, 1.38, -0.45, 0.34],
-      ];
-      const sphereGeo = track(new THREE.SphereGeometry(1, 22, 18));
-      offsets.forEach(([ox, oy, oz, rad], idx) => {
-        const atom = new THREE.Mesh(sphereGeo, idx % 2 === 0 ? atomMatB : atomMatA);
-        atom.scale.setScalar(rad);
-        atom.position.set(ox, oy, oz);
-        root.add(atom);
-
-        const dir = new THREE.Vector3(ox, oy, oz);
-        const len = dir.length();
-        const bond = new THREE.Mesh(track(new THREE.CylinderGeometry(0.08, 0.08, len, 12)), bondMat);
-        bond.position.copy(dir.clone().multiplyScalar(0.5));
-        bond.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
-        root.add(bond);
-      });
-
-      // Twin glowing orbital electron rings for scientific studio depth
-      const ringMat = track(createMotionStandardMaterial({
-        color: accentColor,
-        emissive: accentColor,
-        emissiveIntensity: 1.0,
-        metalness: 0.5,
-        roughness: 0.2,
-      }));
-      const orbitA = new THREE.Mesh(track(new THREE.TorusGeometry(1.72, 0.025, 12, 64)), ringMat);
-      orbitA.rotation.set(Math.PI * 0.34, 0.4, 0);
-      root.add(orbitA);
-      const orbitB = new THREE.Mesh(track(new THREE.TorusGeometry(1.52, 0.022, 12, 64)), ringMat);
-      orbitB.rotation.set(-Math.PI * 0.28, -0.5, 0.3);
-      root.add(orbitB);
-    } else if (cfg.primitive === 'orbital-satellite') {
-      // Composite orbital satellite (gold foil bus + photovoltaic solar grid + parabolic dish + signal beam)
-      const busMat = track(createMotionStandardMaterial({ color: 0xf59e0b, metalness: 0.88, roughness: 0.22 }));
-      const solarTex = track(createSolarPanelTexture(`#${primaryColor.getHexString()}`));
-      const panelMat = track(createMotionStandardMaterial({
-        map: solarTex,
-        emissive: primaryColor,
-        emissiveMap: solarTex,
-        emissiveIntensity: 0.35,
-        metalness: 0.68,
-        roughness: 0.18,
-      }));
-      const frameMat = track(createMotionStandardMaterial({ color: 0xcbd5e1, metalness: 0.9, roughness: 0.2 }));
-
-      root.add(new THREE.Mesh(track(new THREE.BoxGeometry(0.95, 1.15, 0.95)), busMat));
-      const wingGeo = track(new THREE.BoxGeometry(1.75, 0.06, 0.78));
-      const wingL = new THREE.Mesh(wingGeo, panelMat);
-      wingL.position.set(-1.48, 0, 0);
-      root.add(wingL);
-      const wingR = new THREE.Mesh(wingGeo, panelMat);
-      wingR.position.set(1.48, 0, 0);
-      root.add(wingR);
-      const boom = new THREE.Mesh(track(new THREE.CylinderGeometry(0.05, 0.05, 3.7, 12)), frameMat);
-      boom.rotation.z = Math.PI / 2;
-      root.add(boom);
-
-      const dish = new THREE.Mesh(
-        track(new THREE.SphereGeometry(0.58, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.42)),
-        frameMat,
-      );
-      dish.position.set(0, 0.78, 0);
-      dish.rotation.x = Math.PI;
-      root.add(dish);
-
-      // Glowing telemetry transmission ring below satellite
-      const signalRing = new THREE.Mesh(
-        track(new THREE.TorusGeometry(0.72, 0.025, 12, 48)),
-        track(createMotionStandardMaterial({
-          color: accentColor,
-          emissive: accentColor,
-          emissiveIntensity: 1.5,
-          roughness: 0.2,
-        })),
-      );
-      signalRing.rotation.x = Math.PI / 2;
-      signalRing.position.set(0, -1.02, 0);
-      root.add(signalRing);
-    } else if (cfg.primitive === 'architectural-monument') {
-      // Stepped civic pedestal + classical columns + dome crown
-      const stoneMat = track(createMotionStandardMaterial({ color: 0xe2e8f0, metalness: 0.18, roughness: 0.55 }));
-      const accentMat = track(createMotionStandardMaterial({
-        color: accentColor,
-        metalness: 0.75,
-        roughness: 0.22,
-        emissive: accentColor,
-        emissiveIntensity: 0.18,
-      }));
-      const base = new THREE.Mesh(track(new THREE.BoxGeometry(3.1, 0.34, 2.2)), stoneMat);
-      base.position.y = -1.15;
-      root.add(base);
-      const colGeo = track(new THREE.CylinderGeometry(0.11, 0.13, 1.55, 16));
-      for (let i = 0; i < 6; i += 1) {
-        const col = new THREE.Mesh(colGeo, stoneMat);
-        col.position.set(-1.15 + i * 0.46, -0.2, 0.72);
-        root.add(col);
-      }
-      const hall = new THREE.Mesh(track(new THREE.BoxGeometry(2.5, 1.35, 1.2)), stoneMat);
-      hall.position.set(0, -0.25, -0.15);
-      root.add(hall);
-      const dome = new THREE.Mesh(track(new THREE.SphereGeometry(0.88, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.55)), accentMat);
-      dome.position.set(0, 0.42, -0.05);
-      root.add(dome);
-    } else if (cfg.primitive === 'industrial-turbine') {
-      // Composite cutaway jet/hydro turbine nacelle with pitched metallic rotor blades and nose cone
-      const turbineGroup = new THREE.Group();
-      turbineGroup.rotation.x = 0.24;
-      turbineGroup.rotation.y = 0.45;
-      root.add(turbineGroup);
-
-      const casingMat = track(createMotionStandardMaterial({ color: 0x1e293b, metalness: 0.88, roughness: 0.26, side: THREE.DoubleSide }));
-      const bladeMat = track(createMotionStandardMaterial({ color: 0xe2e8f0, metalness: 0.78, roughness: 0.2 }));
-      const glowMat = track(createMotionStandardMaterial({
-        color: accentColor,
-        emissive: accentColor,
-        emissiveIntensity: 0.55,
-        metalness: 0.65,
-        roughness: 0.22,
-      }));
-
-      // Cutaway cylindrical housing shroud (open-ended, 260-degree cutaway arc)
-      const shroud = new THREE.Mesh(
-        track(new THREE.CylinderGeometry(1.48, 1.32, 1.55, 36, 1, true, 0, Math.PI * 1.48)),
-        casingMat,
-      );
-      shroud.rotation.x = Math.PI / 2;
-      turbineGroup.add(shroud);
-
-      // Front glowing intake ring + rear exhaust ring
-      const frontRing = new THREE.Mesh(track(new THREE.TorusGeometry(1.46, 0.08, 16, 48)), glowMat);
-      frontRing.position.z = 0.76;
-      turbineGroup.add(frontRing);
-      const rearRing = new THREE.Mesh(track(new THREE.TorusGeometry(1.3, 0.07, 14, 48)), casingMat);
-      rearRing.position.z = -0.76;
-      turbineGroup.add(rearRing);
-
-      // Central shaft & aerodynamic spinner cone
-      const shaft = new THREE.Mesh(track(new THREE.CylinderGeometry(0.32, 0.36, 1.65, 24)), casingMat);
-      shaft.rotation.x = Math.PI / 2;
-      turbineGroup.add(shaft);
-      const cone = new THREE.Mesh(track(new THREE.ConeGeometry(0.34, 0.72, 24)), glowMat);
-      cone.rotation.x = Math.PI / 2;
-      cone.position.z = 1.12;
-      turbineGroup.add(cone);
-
-      // 10 pitched airfoil rotor blades
-      const bladeGeo = track(new THREE.BoxGeometry(0.18, 1.05, 0.055));
-      for (let i = 0; i < 10; i += 1) {
-        const angle = (i / 10) * Math.PI * 2;
-        const blade = new THREE.Mesh(bladeGeo, bladeMat);
-        blade.position.set(Math.cos(angle) * 0.74, Math.sin(angle) * 0.74, 0.22);
-        blade.rotation.z = angle + Math.PI / 2;
-        blade.rotation.x = 0.42;
-        turbineGroup.add(blade);
-      }
-    } else if (cfg.primitive === 'prism') {
-      // A true triangular prism rather than the generic orbital-core approximation.
-      const prismGeo = track(new THREE.CylinderGeometry(1.12, 1.12, 2.2, 3, 1, false));
-      prismGeo.rotateY(Math.PI / 6);
-      prismGeo.rotateZ(0.12);
-      const prismMat = track(createMotionStandardMaterial({
-        color: primaryColor,
-        metalness: cfg.metalness ?? 0.48,
-        roughness: cfg.roughness ?? 0.24,
-        emissive: new THREE.Color(cfg.emissiveColor ?? '#0c4a6e'),
-        emissiveIntensity: cfg.emissiveIntensity ?? 0.22,
-      }));
-      root.add(new THREE.Mesh(prismGeo, prismMat));
-
-      const edgeGeo = track(new THREE.EdgesGeometry(prismGeo, 15));
-      const edgeMat = track(new THREE.LineBasicMaterial({
-        color: accentColor,
-        transparent: true,
-        opacity: 0.92,
-      }));
-      root.add(new THREE.LineSegments(edgeGeo, edgeMat));
-    } else {
-      // Orbital node retains the shared icosahedral core and orbit treatment.
-      const coreGeo = track(new THREE.IcosahedronGeometry(1.25, cfg.primitive === 'orbital-node' ? 1 : 0));
-      const coreMat = track(createMotionStandardMaterial({
-        color: primaryColor,
-        metalness: cfg.metalness ?? 0.65,
-        roughness: cfg.roughness ?? 0.25,
-        wireframe: Boolean(cfg.wireframe),
-      }));
-      root.add(new THREE.Mesh(coreGeo, coreMat));
-
-      const orbitGeo = track(new THREE.TorusGeometry(1.8, 0.04, 12, 56));
-      const orbitMat = track(createMotionStandardMaterial({
-        color: 0xf8fafc,
-        emissive: primaryColor,
-        emissiveIntensity: 0.8,
-      }));
-      const orbit = new THREE.Mesh(orbitGeo, orbitMat);
-      orbit.rotation.x = Math.PI * 0.4;
-      root.add(orbit);
-    }
-
-    const spinSpeed = cfg.spinSpeed ?? 0.7;
-    const explodedChildren = root.children.map((child, index) => {
-      const basePosition = child.position.clone();
-      const direction = basePosition.lengthSq() > 1e-6
-        ? basePosition.clone().normalize()
-        : new THREE.Vector3(Math.cos(index * 2.399), 0.35, Math.sin(index * 2.399)).normalize();
-      return { child, basePosition, direction };
-    });
-    const baseMaterialStates = new Map<THREE.Material, { opacity: number; transparent: boolean }>();
-    root.traverse(object => {
-      const mesh = object as THREE.Mesh;
-      if (!mesh.isMesh) return;
-      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      for (const material of materials) {
-        const opacityMaterial = material as THREE.Material & { opacity?: number; transparent?: boolean };
-        if (typeof opacityMaterial.opacity === 'number' && !baseMaterialStates.has(material)) {
-          baseMaterialStates.set(material, {
-            opacity: opacityMaterial.opacity,
-            transparent: Boolean(opacityMaterial.transparent),
-          });
-        }
-      }
-    });
-
-    return {
-      key: `obj:${layer.id}:${cfg.primitive}`,
-      scene,
-      camera,
-      disposables,
-      update: evalLayer => {
-        const sec = evalLayer.localTimeMs / 1000;
-        const behavior = evaluateMotionThreeBehaviors(
-          cfg.animationBehaviors ?? [],
-          evalLayer.localTimeMs,
-          cfg.animationSeed ?? 0,
-        );
-        root.position.set(...behavior.position);
-        root.rotation.set(
-          behavior.rotation[0] + evaluateMotionThreeTurntable(cfg.turntable, evalLayer.localTimeMs, spinSpeed)[0],
-          behavior.rotation[1] + evaluateMotionThreeTurntable(cfg.turntable, evalLayer.localTimeMs, spinSpeed)[1],
-          behavior.rotation[2] + evaluateMotionThreeTurntable(cfg.turntable, evalLayer.localTimeMs, spinSpeed)[2] + (cfg.turntable ? 0 : Math.sin(sec * 1.1) * 0.12),
-        );
-        root.scale.setScalar(behavior.scale);
-        for (const item of explodedChildren) {
-          item.child.position.copy(item.basePosition).addScaledVector(item.direction, behavior.explosionDistance);
-        }
-        for (const [material, base] of baseMaterialStates) {
-          const opacityMaterial = material as THREE.Material & { opacity?: number; transparent?: boolean };
-          if (typeof opacityMaterial.opacity !== 'number') continue;
-          const nextOpacity = base.opacity * behavior.opacity;
-          const nextTransparent = base.transparent || nextOpacity < 0.999;
-          if (opacityMaterial.opacity !== nextOpacity) {
-            opacityMaterial.opacity = nextOpacity;
-          }
-          if (opacityMaterial.transparent !== nextTransparent) {
-            opacityMaterial.transparent = nextTransparent;
-            opacityMaterial.needsUpdate = true;
-          }
-        }
-      },
-    };
-  }
-
-  private getOrCreateBundle(layer: MotionLayer): CachedSceneBundle {
-    const key = computeThreeBundleKey(layer);
-    const existing = this.bundles.get(key);
-    if (existing) {
-      this.bundles.delete(key);
-      this.bundles.set(key, existing);
-      return existing;
-    }
-
-    // Clean stale bundles for same layer id whenever its mode or visual config changed
-    const layerIdToken = `:${layer.id}:`;
-    for (const [k, b] of this.bundles.entries()) {
-      if (k.includes(layerIdToken)) {
-        this.disposeBundle(b);
-        this.bundles.delete(k);
-      }
-    }
-
-    // Keep both count and estimated GPU memory bounded. Map insertion order is the LRU order.
-
-    if (
-      layer.kind === 'map-3d' &&
-      layer.mapConfig?.style !== undefined &&
-      !['editorial-flat', 'dark-radar', 'satellite-relief', 'globe-3d'].includes(layer.mapConfig.style)
-    ) {
-      throw new Error(`MOTION_ASSET_UNRESOLVED: Unknown 3D map style "${String(layer.mapConfig.style)}".`);
-    }
-    const mapAssetId = layer.kind === 'map-3d'
-      ? layer.mapConfig?.style === undefined
-        ? MOTION_LEGACY_ASSET_DEFAULTS.map3d
-        : layer.mapConfig.style === 'globe-3d'
-          ? 'globe'
-          : 'terrain-map'
-      : undefined;
-    const mode =
-      layer.kind === 'map-3d'
-        ? mapAssetId === 'globe' ? 'globe' : 'terrain'
-        : 'object';
-    const bundle =
-      mode === 'terrain'
-        ? this.buildTerrainBundle(layer)
-        : mode === 'globe'
-          ? this.buildGlobeBundle(layer)
-          : this.buildObjectBundle(layer);
-    bundle.key = key;
-    bundle.estimatedGpuBytes = estimateMotionThreeSceneGpuBytes(bundle.scene);
-    while (
-      this.bundles.size >= 24 ||
-      (this.bundleMemoryBytes + bundle.estimatedGpuBytes > this.maxBundleMemoryBytes && this.bundles.size > 0)
-    ) {
-      const oldestKey = this.bundles.keys().next().value;
-      if (!oldestKey) break;
-      const oldest = this.bundles.get(oldestKey);
-      if (oldest) this.disposeBundle(oldest);
-      this.bundles.delete(oldestKey);
-    }
-    this.bundles.set(key, bundle);
-    this.bundleMemoryBytes += bundle.estimatedGpuBytes;
-    return bundle;
-  }
-
-  renderLayerToCanvas(
-    evalLayer: EvaluatedLayer,
-    cameraState: EvaluatedCamera,
-    targetWidth: number,
-    targetHeight: number,
-  ): HTMLCanvasElement | null {
-    if (!this.renderer || !this.available) return null;
-    const { width: w, height: h } = normalizeMotionThreeRenderTargetSize(targetWidth, targetHeight);
-
-    if (this.canvas.width !== w || this.canvas.height !== h) {
-      this.renderer.setSize(w, h, false);
-    }
-
-    const renderStartedAt = performance.now();
-    const bundle = this.getOrCreateBundle(evalLayer.layer);
-    bundle.camera.aspect = w / h;
-    if (evalLayer.layer.kind === 'object-3d' && evalLayer.layer.threeConfig?.primitive === 'product-headphones-over-ear') {
-      // The headband crown sits well above the earcups. Recenter on the model's
-      // geometric midpoint and widen the vertical field of view, especially in
-      // portrait where the changing yaw otherwise pushes the crown out of frame.
-      const portrait = w / h < 1;
-      bundle.camera.position.set(0, 2.2, portrait ? 6.2 : 5.8);
-      bundle.camera.lookAt(0, 0.92, 0);
-      bundle.camera.fov = portrait ? 50 : 40;
-      bundle.camera.updateProjectionMatrix();
-    }
-    if (evalLayer.layer.kind === 'object-3d' && evalLayer.layer.threeConfig?.gltfAsset) {
-      const aspect = w / h;
-      const distance = 5.4 * Math.max(1, 0.9 / aspect);
-      const target = bundle.camera.userData.motionTarget as [number, number, number] | undefined;
-      const targetX = target?.[0] ?? 0;
-      const targetY = target?.[1] ?? 0;
-      const targetZ = target?.[2] ?? 0;
-      bundle.camera.position.set(targetX, targetY + distance * 0.333, targetZ + distance);
-      bundle.camera.lookAt(targetX, targetY, targetZ);
-    }
-    const cameraConfig = evalLayer.layer.kind === 'object-3d' ? evalLayer.layer.threeConfig?.camera : undefined;
-    const target: [number,number,number] = (bundle.camera.userData.motionTarget as [number,number,number] | undefined)
-      ?? [0, evalLayer.layer.kind === 'object-3d' && evalLayer.layer.threeConfig?.primitive === 'product-headphones-over-ear' ? 0.92 : 0, 0];
-    const isAspectAdaptiveCamera = evalLayer.layer.kind === 'object-3d' && (
-      evalLayer.layer.threeConfig?.primitive === 'product-headphones-over-ear' || Boolean(evalLayer.layer.threeConfig?.gltfAsset)
-    );
-    const currentCameraPosition: [number,number,number] = [bundle.camera.position.x,bundle.camera.position.y,bundle.camera.position.z];
-    const storedBasePosition = bundle.camera.userData.motionBasePosition as [number,number,number] | undefined;
-    const basePosition = isAspectAdaptiveCamera || !storedBasePosition ? currentCameraPosition : storedBasePosition;
-    bundle.camera.userData.motionBasePosition = basePosition;
-    const cameraPose = resolveMotionThreeCameraPose(cameraConfig, evalLayer.localTimeMs, w/h,
-      basePosition, target, bundle.camera.fov);
-    bundle.camera.position.set(...cameraPose.position);
-    bundle.camera.lookAt(...cameraPose.target);
-    bundle.camera.fov=cameraPose.fov;
-    bundle.camera.updateProjectionMatrix();
-    bundle.update(evalLayer, cameraState);
-    const postProcessingSettings = resolveMotionThreePostProcessingSettings(evalLayer.layer);
-    if (postProcessingSettings.enabled) {
-      this.renderWithPostProcessing(bundle.scene, bundle.camera, w, h, postProcessingSettings);
-    } else {
-      this.renderer.render(bundle.scene, bundle.camera);
-    }
-    this.adaptQualityToMeasuredPerformance(performance.now() - renderStartedAt);
-    return this.canvas;
-  }
-
-  dispose(): void {
-    this.gltfPrepareGeneration += 1;
-    this.canvas.removeEventListener('webglcontextlost', this.handleContextLost);
-    this.canvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
-    this.disposeBundlesAndEnv();
-    for (const lease of this.gltfLeases.values()) lease.release();
-    this.gltfLeases.clear();
-    this.gltfLayerIdsByKey.clear();
-    this.gltfAssetCache.dispose();
-    this.gltfLoadErrors.clear();
-    if (this.renderer) {
-      this.renderer.dispose();
-      this.renderer = null;
-    }
-    this.available = false;
-  }
-}
+interface CachedSceneBundle ÕÈZ®Ëkºwµçkz»§Â+a…æþ
+Þ§ûZŠWè­û¥–‹­¦ëHÛÛœÝÛYHH™]È‘QK“Y\Ú
+˜XÚÊ™]È‘QK”Ü\™QÙ[ÛY]žJŽŽNX]”H
+ˆ‹X]”H
+ˆMJJKXØÙ[X]
+NÂˆÛYKœÜÚ][Û‹œÙ]
+‹LŒJNÂˆ›ÛÝ˜Y
+ÛYJNÂˆH[ÙHYˆ
+Ù™Ëœš[Z]]™HOOH	Ú[™\ÝšX[]\˜š[™IÊHÂˆËÈÛÛ\ÜÚ]HÝ]]Ø^H™]ÚY›È\˜š[™H˜XÙ[HÚ]]ÚYY][XÈ›ÝÜˆ›Y\È[™›ÜÙHÛÛ™BˆÛÛœÝ\˜š[™QÜ›Ý\H™]È‘QK‘Ü›Ý\
+
+NÂˆ\˜š[™QÜ›Ý\œ›Ý][Û‹žHŒÂˆ\˜š[™QÜ›Ý\œ›Ý][Û‹žHHNÂˆ›ÛÝ˜Y
+\˜š[™QÜ›Ý\
+NÂ‚ˆÛÛœÝØ\Ú[™ÓX]H˜XÚÊÜ™X]S[Ý[Û”Ý[™\™X]\šX[
+ÈÛÛÜŽˆYLŽLØ‹Y][™\ÜÎˆŽ›ÝYÚ™\ÜÎˆŒ‹ÚYNˆ‘QK‘ÝX›TÚYHJJNÂˆÛÛœÝ›YSX]H˜XÚÊÜ™X]S[Ý[Û”Ý[™\™X]\šX[
+ÈÛÛÜŽˆL™NŒY][™\ÜÎˆÎ›ÝYÚ™\ÜÎˆŒˆJJNÂˆÛÛœÝÛÝÓX]H˜XÚÊÜ™X]S[Ý[Û”Ý[™\™X]\šX[
+ÂˆÛÛÜŽˆXØÙ[ÛÛÜ‹ˆ[Z\ÜÚ]™NˆXØÙ[ÛÛÜ‹ˆ[Z\ÜÚ]™R[[œÚ]NˆMKˆY][™\ÜÎˆKˆ›ÝYÚ™\ÜÎˆŒŒ‹ˆJJNÂ‚ˆËÈÝ]]Ø^HÞ[[™šXØ[Ý\Ú[™ÈÚ›ÝY
+Ü[‹Y[™YŒYYÜ™YHÝ]]Ø^H\˜ÊBˆÛÛœÝÚ›ÝYH™]È‘QK“Y\Ú
+ˆ˜XÚÊ™]È‘QKÞ[[™\‘Ù[ÛY]žJKKŒÌ‹KMKÍ‹KYKX]”H
+ˆK
+JKˆØ\Ú[™ÓX]ˆ
+NÂˆÚ›ÝYœ›Ý][Û‹žHX]”HÈŽÂˆ\˜š[™QÜ›Ý\˜Y
+Ú›ÝY
+NÂ‚ˆËÈœ›ÛÛÝÚ[™È[ZÙHš[™È
+È™X\ˆ^]\Ýš[™ÂˆÛÛœÝœ›Ûš[™ÈH™]È‘QK“Y\Ú
+˜XÚÊ™]È‘QK•Ü\ÑÙ[ÛY]žJK‹ŒM‹
+JKÛÝÓX]
+NÂˆœ›Ûš[™ËœÜÚ][Û‹žˆHÍŽÂˆ\˜š[™QÜ›Ý\˜Y
+œ›Ûš[™ÊNÂˆÛÛœÝ™X\”š[™ÈH™]È‘QK“Y\Ú
+˜XÚÊ™]È‘QK•Ü\ÑÙ[ÛY]žJKŒËŒËM
+JKØ\Ú[™ÓX]
+NÂˆ™X\”š[™ËœÜÚ][Û‹žˆHLÍŽÂˆ\˜š[™QÜ›Ý\˜Y
+™X\”š[™ÊNÂ‚ˆËÈÙ[˜[ÚY	ˆY\›Ù[˜[ZXÈÜ[›™\ˆÛÛ™BˆÛÛœÝÚYH™]È‘QK“Y\Ú
+˜XÚÊ™]È‘QKÞ[[™\‘Ù[ÛY]žJŒÌ‹ŒÍ‹KK
+JKØ\Ú[™ÓX]
+NÂˆÚYœ›Ý][Û‹žHX]”HÈŽÂˆ\˜š[™QÜ›Ý\˜Y
+ÚY
+NÂˆÛÛœÝÛÛ™HH™]È‘QK“Y\Ú
+˜XÚÊ™]È‘QKÛÛ™QÙ[ÛY]žJŒÍÌ‹
+JKÛÝÓX]
+NÂˆÛÛ™Kœ›Ý][Û‹žHX]”HÈŽÂˆÛÛ™KœÜÚ][Û‹žˆHKŒLŽÂˆ\˜š[™QÜ›Ý\˜Y
+ÛÛ™JNÂ‚ˆËÈL]ÚYZ\™›Ú[›ÝÜˆ›Y\ÂˆÛÛœÝ›YQÙ[ÈH˜XÚÊ™]È‘QK›ÞÙ[ÛY]žJŒNKŒKŒMJJNÂˆ›Üˆ
+]HHÈHLÈH
+ÏHJHÂˆÛÛœÝ[™ÛHH
+HÈL
+H
+ˆX]”H
+ˆŽÂˆÛÛœÝ›YHH™]È‘QK“Y\Ú
+›YQÙ[Ë›YSX]
+NÂˆ›YKœÜÚ][Û‹œÙ]
+X]˜ÛÜÊ[™ÛJH
+ˆÍX]œÚ[Š[™ÛJH
+ˆÍŒŒŠNÂˆ›YKœ›Ý][Û‹žˆH[™ÛH
+ÈX]”HÈŽÂˆ›YKœ›Ý][Û‹žHŽÂˆ\˜š[™QÜ›Ý\˜Y
+›YJNÂˆBˆH[ÙHYˆ
+Ù™Ëœš[Z]]™HOOH	Üš\ÛIÊHÂˆËÈHYHšX[™Ý[\ˆš\ÛH˜]\ˆ[ˆHÙ[™\šXÈÜ˜š][XÛÜ™H\›Þ[X][Û‹‚ˆÛÛœÝš\ÛQÙ[ÈH˜XÚÊ™]È‘QKÞ[[™\‘Ù[ÛY]žJKŒL‹KŒL‹‹Œ‹ËK˜[ÙJJNÂˆš\ÛQÙ[Ëœ›Ý]VJX]”HÈŠNÂˆš\ÛQÙ[Ëœ›Ý]VŠŒLŠNÂˆÛÛœÝš\ÛSX]H˜XÚÊÜ™X]S[Ý[Û”Ý[™\™X]\šX[
+ÂˆÛÛÜŽˆš[X\žPÛÛÜ‹ˆY][™\ÜÎˆÙ™Ë›Y][™\ÜÈÏÈˆ›ÝYÚ™\ÜÎˆÙ™Ëœ›ÝYÚ™\ÜÈÏÈŒˆ[Z\ÜÚ]™Nˆ™]È‘QKÛÛÜŠÙ™Ë™[Z\ÜÚ]™PÛÛÜˆÏÈ	ÈÌÍM™IÊKˆ[Z\ÜÚ]™R[[œÚ]NˆÙ™Ë™[Z\ÜÚ]™R[[œÚ]HÏÈŒŒ‹ˆJJNÂˆ›ÛÝ˜Y
+™]È‘QK“Y\Ú
+š\ÛQÙ[Ëš\ÛSX]
+JNÂ‚ˆÛÛœÝYÙQÙ[ÈH˜XÚÊ™]È‘QK‘YÙ\ÑÙ[ÛY]žJš\ÛQÙ[ËMJJNÂˆÛÛœÝYÙSX]H˜XÚÊ™]È‘QK“[™P˜\ÚXÓX]\šX[
+ÂˆÛÛÜŽˆXØÙ[ÛÛÜ‹ˆ˜[œÜ\™[ˆYKˆÜXÚ]NˆŽL‹ˆJJNÂˆ›ÛÝ˜Y
+™]È‘QK“[™TÙYÛY[ÊYÙQÙ[ËYÙSX]
+JNÂˆH[ÙHÂˆËÈÜ˜š][›ÙH™]Z[œÈHÚ\™YXÛÜØZY˜[ÛÜ™H[™Ü˜š]™X]Y[‚ˆÛÛœÝÛÜ™QÙ[ÈH˜XÚÊ™]È‘QK’XÛÜØZY›Û‘Ù[ÛY]žJKŒKÙ™Ëœš[Z]]™HOOH	ÛÜ˜š][[›ÙIÈÈHˆ
+JNÂˆÛÛœÝÛÜ™SX]H˜XÚÊÜ™X]S[Ý[Û”Ý[™\™X]\šX[
+ÂˆÛÛÜŽˆš[X\žPÛÛÜ‹ˆY][™\ÜÎˆÙ™Ë›Y][™\ÜÈÏÈKˆ›ÝYÚ™\ÜÎˆÙ™Ëœ›ÝYÚ™\ÜÈÏÈŒKˆÚ\™Yœ˜[YNˆ›ÛÛX[ŠÙ™ËÚ\™Yœ˜[YJKˆJJNÂˆ›ÛÝ˜Y
+™]È‘QK“Y\Ú
+ÛÜ™QÙ[ËÛÜ™SX]
+JNÂ‚ˆÛÛœÝÜ˜š]Ù[ÈH˜XÚÊ™]È‘QK•Ü\ÑÙ[ÛY]žJKŽŒL‹MŠJNÂˆÛÛœÝÜ˜š]X]H˜XÚÊÜ™X]S[Ý[Û”Ý[™\™X]\šX[
+ÂˆÛÛÜŽˆŽ˜Y˜Ëˆ[Z\ÜÚ]™Nˆš[X\žPÛÛÜ‹ˆ[Z\ÜÚ]™R[[œÚ]NˆŽˆJJNÂˆÛÛœÝÜ˜š]H™]È‘QK“Y\Ú
+Ü˜š]Ù[ËÜ˜š]X]
+NÂˆÜ˜š]œ›Ý][Û‹žHX]”H
+ˆÂˆ›ÛÝ˜Y
+Ü˜š]
+NÂˆB‚ˆÛÛœÝÜ[”ÜYYHÙ™ËœÜ[”ÜYYÏÈÎÂˆÛÛœÝ^ÙYÚ[™[ˆH›ÛÝ˜Ú[™[‹›X\
+
+Ú[[™^
+HOˆÂˆÛÛœÝ˜\ÙTÜÚ][ÛˆHÚ[œÜÚ][Û‹˜ÛÛ™J
+NÂˆÛÛœÝ\™XÝ[ÛˆH˜\ÙTÜÚ][Û‹›[™ÝÜJ
+HˆYKM‚ˆÈ˜\ÙTÜÚ][Û‹˜ÛÛ™J
+K››Ü›X[^™J
+Bˆˆ™]È‘QK•™XÝÜŒÊX]˜ÛÜÊ[™^
+ˆ‹ŒÎNJKŒÍKX]œÚ[Š[™^
+ˆ‹ŒÎNJJK››Ü›X[^™J
+NÂˆ™]\›ˆÈÚ[˜\ÙTÜÚ][Û‹\™XÝ[ÛˆNÂˆJNÂˆÛÛœÝ˜\ÙSX]\šX[Ý]\ÈH™]ÈX\‘QK“X]\šX[ÈÜXÚ]Nˆ[X™\ŽÈ˜[œÜ\™[ˆ›ÛÛX[ˆOŠ
+NÂˆ›ÛÝ˜]™\œÙJØš™XÝOˆÂˆÛÛœÝY\ÚHØš™XÝ\È‘QK“Y\ÚÂˆYˆ
+[Y\Úš\ÓY\Ú
+H™]\›ŽÂˆÛÛœÝX]\šX[ÈH\œ˜^Kš\Ð\œ˜^JY\Ú›X]\šX[
+HÈY\Ú›X]\šX[ˆÛY\Ú›X]\šX[NÂˆ›Üˆ
+ÛÛœÝX]\šX[ÙˆX]\šX[ÊHÂˆÛÛœÝÜXÚ]SX]\šX[HX]\šX[\È‘QK“X]\šX[	ˆÈÜXÚ]OÎˆ[X™\ŽÈ˜[œÜ\™[Îˆ›ÛÛX[ˆNÂˆYˆ
+\[ÙˆÜXÚ]SX]\šX[›ÜXÚ]HOOH	Û[X™\‰È	‰ˆX˜\ÙSX]\šX[Ý]\Ëš\ÊX]\šX[
+JHÂˆ˜\ÙSX]\šX[Ý]\ËœÙ]
+X]\šX[ÂˆÜXÚ]NˆÜXÚ]SX]\šX[›ÜXÚ]Kˆ˜[œÜ\™[ˆ›ÛÛX[ŠÜXÚ]SX]\šX[˜[œÜ\™[
+KˆJNÂˆBˆBˆJNÂ‚ˆ™]\›ˆÂˆÙ^NˆØšŽ‰Û^Y\‹šYN‰ØÙ™Ëœš[Z]]™_XˆØÙ[™KˆØ[Y\˜Kˆ\ÜÜØX›\Ëˆ\]Nˆ]˜[^Y\ˆOˆÂˆÛÛœÝÙXÈH]˜[^Y\‹›ØØ[[YS\ÈÈLÂˆÛÛœÝ™Z]š[ÜˆH]˜[X]S[Ý[Û•™YP™Z]š[ÜœÊˆÙ™Ë˜[š[X][Û™Z]š[ÜœÈÏÈ×Kˆ]˜[^Y\‹›ØØ[[YS\ËˆÙ™Ë˜[š[X][Û”ÙYYÏÈˆ
+NÂˆ›ÛÝœÜÚ][Û‹œÙ]
+‹‹˜™Z]š[Ü‹œÜÚ][ÛŠNÂˆ›ÛÝœ›Ý][Û‹œÙ]
+ˆ™Z]š[Ü‹œ›Ý][Û–ÌH
+È]˜[X]S[Ý[Û•™YU\›X›JÙ™Ë\›X›K]˜[^Y\‹›ØØ[[YS\ËÜ[”ÜYY
+VÌKˆ™Z]š[Ü‹œ›Ý][Û–ÌWH
+È]˜[X]S[Ý[Û•™YU\›X›JÙ™Ë\›X›K]˜[^Y\‹›ØØ[[YS\ËÜ[”ÜYY
+VÌWKˆ™Z]š[Ü‹œ›Ý][Û–Ì—H
+È]˜[X]S[Ý[Û•™YU\›X›JÙ™Ë\›X›K]˜[^Y\‹›ØØ[[YS\ËÜ[”ÜYY
+VÌ—H
+È
+Ù™Ë\›X›HÈˆX]œÚ[ŠÙXÈ
+ˆKŒJH
+ˆŒLŠKˆ
+NÂˆ›ÛÝœØØ[KœÙ]ØØ[\Š™Z]š[Ü‹œØØ[JNÂˆ›Üˆ
+ÛÛœÝ][HÙˆ^ÙYÚ[™[ŠHÂˆ][K˜Ú[œÜÚ][Û‹˜ÛÜJ][K˜˜\ÙTÜÚ][ÛŠK˜YØØ[Y™XÝÜŠ][K™\™XÝ[Û‹™Z]š[Ü‹™^ÜÚ[Û‘\Ý[˜ÙJNÂˆBˆ›Üˆ
+ÛÛœÝÛX]\šX[˜\ÙWHÙˆ˜\ÙSX]\šX[Ý]\ÊHÂˆÛÛœÝÜXÚ]SX]\šX[HX]\šX[\È‘QK“X]\šX[	ˆÈÜXÚ]OÎˆ[X™\ŽÈ˜[œÜ\™[Îˆ›ÛÛX[ˆNÂˆYˆ
+\[ÙˆÜXÚ]SX]\šX[›ÜXÚ]HOOH	Û[X™\‰ÊHÛÛ[YNÂˆÛÛœÝ™^ÜXÚ]HH˜\ÙK›ÜXÚ]H
+ˆ™Z]š[Ü‹›ÜXÚ]NÂˆÛÛœÝ™^˜[œÜ\™[H˜\ÙK˜[œÜ\™[™^ÜXÚ]HŽNNNÂˆYˆ
+ÜXÚ]SX]\šX[›ÜXÚ]HOOH™^ÜXÚ]JHÂˆÜXÚ]SX]\šX[›ÜXÚ]HH™^ÜXÚ]NÂˆBˆYˆ
+ÜXÚ]SX]\šX[˜[œÜ\™[OOH™^˜[œÜ\™[
+HÂˆÜXÚ]SX]\šX[˜[œÜ\™[H™^˜[œÜ\™[ÂˆÜXÚ]SX]\šX[›™YYÕ\]HHYNÂˆBˆBˆKˆNÂˆB‚ˆš]˜]HÙ]ÜÜ™X]P[™J^Y\Žˆ[Ý[Û“^Y\ŠNˆØXÚYØÙ[™P[™HÂˆÛÛœÝÙ^HHÛÛ\]U™YP[™RÙ^J^Y\ŠNÂˆÛÛœÝ^\Ý[™ÈH\Ë˜[™\Ë™Ù]
+Ù^JNÂˆYˆ
+^\Ý[™ÊHÂˆ\Ë˜[™\Ë™[]JÙ^JNÂˆ\Ë˜[™\ËœÙ]
+Ù^K^\Ý[™ÊNÂˆ™]\›ˆ^\Ý[™ÎÂˆB‚ˆËÈÛX[ˆÝ[H[™\È›ÜˆØ[YH^Y\ˆYÚ[™]™\ˆ]È[ÙHÜˆš\ÝX[ÛÛ™šYÈÚ[™ÙYˆÛÛœÝ^Y\’YÚÙ[ˆH‰Û^Y\‹šYN˜Âˆ›Üˆ
+ÛÛœÝÚË—HÙˆ\Ë˜[™\Ë™[šY\Ê
+JHÂˆYˆ
+Ëš[˜ÛY\Ê^Y\’YÚÙ[ŠJHÂˆ\Ë™\ÜÜÙP[™JŠNÂˆ\Ë˜[™\Ë™[]JÊNÂˆBˆB‚ˆËÈÙY\›ÝÛÝ[[™\Ý[X]YÔHY[[ÜžH›Ý[™YˆX\[œÙ\[ÛˆÜ™\ˆ\ÈH•HÜ™\‹‚‚ˆYˆ
+ˆ^Y\‹šÚ[™OOH	ÛX\LÙ	È	‰‚ˆ^Y\‹›X\ÛÛ™šYÏËœÝ[HOOH[™Yš[™Y	‰‚ˆVÉÙY]ÜšX[Y›]	Ë	Ù\šË\˜Y\‰Ë	ÜØ][]K\™[YY‰Ë	ÙÛØ™KLÙ	×Kš[˜ÛY\Ê^Y\‹›X\ÛÛ™šYËœÝ[JBˆ
+HÂˆ›ÝÈ™]È\œ›ÜŠSÕSÓ—ÐTÔÑUÕS”‘TÓÓ‘Qˆ[šÛ›ÝÛˆÑX\Ý[H‰ÔÝš[™Ê^Y\‹›X\ÛÛ™šYËœÝ[J_H‹˜
+NÂˆBˆÛÛœÝX\\ÜÙ]YH^Y\‹šÚ[™OOH	ÛX\LÙ	ÂˆÈ^Y\‹›X\ÛÛ™šYÏËœÝ[HOOH[™Yš[™YˆÈSÕSÓ—ÓQÐPÖWÐTÔÑUÑQUSË›X\Ùˆˆ^Y\‹›X\ÛÛ™šYËœÝ[HOOH	ÙÛØ™KLÙ	ÂˆÈ	ÙÛØ™IÂˆˆ	Ý\œ˜Z[‹[X\	Âˆˆ[™Yš[™YÂˆÛÛœÝ[ÙHBˆ^Y\‹šÚ[™OOH	ÛX\LÙ	ÂˆÈX\\ÜÙ]YOOH	ÙÛØ™IÈÈ	ÙÛØ™IÈˆ	Ý\œ˜Z[‰Âˆˆ	ÛØš™XÝ	ÎÂˆÛÛœÝ[™HBˆ[ÙHOOH	Ý\œ˜Z[‰ÂˆÈ\Ë˜Z[\œ˜Z[[™J^Y\ŠBˆˆ[ÙHOOH	ÙÛØ™IÂˆÈ\Ë˜Z[ÛØ™P[™J^Y\ŠBˆˆ\Ë˜Z[Øš™XÝ[™J^Y\ŠNÂˆ[™KšÙ^HHÙ^NÂˆ[™K™\Ý[X]YÜPž]\ÈH\Ý[X]S[Ý[Û•™YTØÙ[™QÜPž]\Ê[™KœØÙ[™JNÂˆÚ[H
+ˆ\Ë˜[™\ËœÚ^™HHˆ
+\Ë˜[™SY[[ÜžPž]\È
+È[™K™\Ý[X]YÜPž]\Èˆ\Ë›X^[™SY[[ÜžPž]\È	‰ˆ\Ë˜[™\ËœÚ^™Hˆ
+Bˆ
+HÂˆÛÛœÝÛ\ÝÙ^HH\Ë˜[™\ËšÙ^\Ê
+K›™^
+
+K˜[YNÂˆYˆ
+[Û\ÝÙ^JHœ™XZÎÂˆÛÛœÝÛ\ÝH\Ë˜[™\Ë™Ù]
+Û\ÝÙ^JNÂˆYˆ
+Û\Ý
+H\Ë™\ÜÜÙP[™JÛ\Ý
+NÂˆ\Ë˜[™\Ë™[]JÛ\ÝÙ^JNÂˆBˆ\Ë˜[™\ËœÙ]
+Ù^K[™JNÂˆ\Ë˜[™SY[[ÜžPž]\È
+ÏH[™K™\Ý[X]YÜPž]\ÎÂˆ™]\›ˆ[™NÂˆB‚ˆ™[™\“^Y\•ÐØ[˜\Êˆ]˜[^Y\Žˆ]˜[X]Y^Y\‹ˆØ[Y\˜TÝ]Nˆ]˜[X]YØ[Y\˜Kˆ\™Ù]ÚYˆ[X™\‹ˆ\™Ù]ZYÚˆ[X™\‹ˆ
+NˆSØ[˜\Ñ[[Y[[ÂˆYˆ
+]\Ëœ™[™\™\ˆ]\Ë˜]˜Z[X›JH™]\›ˆ[ÂˆÛÛœÝÈÚYˆËZYÚˆHH›Ü›X[^™S[Ý[Û•™YT™[™\•\™Ù]Ú^™J\™Ù]ÚY\™Ù]ZYÚ
+NÂ‚ˆYˆ
+\Ë˜Ø[˜\ËÚYOOHÈ\Ë˜Ø[˜\ËšZYÚOOH
+HÂˆ\Ëœ™[™\™\‹œÙ]Ú^™JË˜[ÙJNÂˆB‚ˆÛÛœÝ™[™\”Ý\Y]H\™›Ü›X[˜ÙK››ÝÊ
+NÂˆÛÛœÝ[™HH\Ë™Ù]ÜÜ™X]P[™J]˜[^Y\‹›^Y\ŠNÂˆ[™K˜Ø[Y\˜K˜\ÜXÝHÈÈÂˆYˆ
+]˜[^Y\‹›^Y\‹šÚ[™OOH	ÛØš™XÝLÙ	È	‰ˆ]˜[^Y\‹›^Y\‹™YPÛÛ™šYÏËœš[Z]]™HOOH	Ü›ÙXÝZXYÛ™\Ë[Ý™\‹YX\‰ÊHÂˆËÈHXY˜[™Ü›ÝÛˆÚ]ÈÙ[X›Ý™HHX\˜Ý\Ëˆ™XÙ[\ˆÛˆH[Ù[	ÜÂˆËÈÙ[ÛY]šXÈZYÚ[[™ÚY[ˆH™\XØ[šY[ÙˆšY]Ë\ÜXÚX[H[‚ˆËÈÜ˜Z]Ú\™HHÚ[™Ú[™ÈX]ÈÝ\Ú\ÙH\Ú\ÈHÜ›ÝÛˆÝ]Ùˆœ˜[YK‚ˆÛÛœÝÜ˜Z]HÈÈNÂˆ[™K˜Ø[Y\˜KœÜÚ][Û‹œÙ]
+‹Œ‹Ü˜Z]È‹ŒˆˆKŽ
+NÂˆ[™K˜Ø[Y\˜K›ÛÚÐ]
+ŽL‹
+NÂˆ[™K˜Ø[Y\˜K™›ÝˆHÜ˜Z]ÈLˆÂˆ[™K˜Ø[Y\˜K\]T›Ú™XÝ[Û“X]š^
+
+NÂˆBˆYˆ
+]˜[^Y\‹›^Y\‹šÚ[™OOH	ÛØš™XÝLÙ	È	‰ˆ]˜[^Y\‹›^Y\‹™YPÛÛ™šYÏË™Û\ÜÙ]
+HÂˆÛÛœÝ\ÜXÝHÈÈÂˆÛÛœÝ\Ý[˜ÙHHK
+ˆX]›X^
+KŽHÈ\ÜXÝ
+NÂˆÛÛœÝ\™Ù]H[™K˜Ø[Y\˜K\Ù\‘]K›[Ý[Û•\™Ù]\ÈÛ[X™\‹[X™\‹[X™\—H[™Yš[™YÂˆÛÛœÝ\™Ù]H\™Ù]Ë–ÌHÏÈÂˆÛÛœÝ\™Ù]HH\™Ù]Ë–ÌWHÏÈÂˆÛÛœÝ\™Ù]ˆH\™Ù]Ë–Ì—HÏÈÂˆ[™K˜Ø[Y\˜KœÜÚ][Û‹œÙ]
+\™Ù]\™Ù]H
+È\Ý[˜ÙH
+ˆŒÌÌË\™Ù]ˆ
+È\Ý[˜ÙJNÂˆ[™K˜Ø[Y\˜K›ÛÚÐ]
+\™Ù]\™Ù]K\™Ù]ŠNÂˆBˆÛÛœÝØ[Y\˜PÛÛ™šYÈH]˜[^Y\‹›^Y\‹šÚ[™OOH	ÛØš™XÝLÙ	ÈÈ]˜[^Y\‹›^Y\‹™YPÛÛ™šYÏË˜Ø[Y\˜Hˆ[™Yš[™YÂˆÛÛœÝ\™Ù]ˆÛ[X™\‹[X™\‹[X™\—HH
+[™K˜Ø[Y\˜K\Ù\‘]K›[Ý[Û•\™Ù]\ÈÛ[X™\‹[X™\‹[X™\—H[™Yš[™Y
+BˆÏÈÌ]˜[^Y\‹›^Y\‹šÚ[™OOH	ÛØš™XÝLÙ	È	‰ˆ]˜[^Y\‹›^Y\‹™YPÛÛ™šYÏËœš[Z]]™HOOH	Ü›ÙXÝZXYÛ™\Ë[Ý™\‹YX\‰ÈÈŽLˆˆNÂˆÛÛœÝ\Ð\ÜXÝY\]™PØ[Y\˜HH]˜[^Y\‹›^Y\‹šÚ[™OOH	ÛØš™XÝLÙ	È	‰ˆ
+ˆ]˜[^Y\‹›^Y\‹™YPÛÛ™šYÏËœš[Z]]™HOOH	Ü›ÙXÝZXYÛ™\Ë[Ý™\‹YX\‰È›ÛÛX[Š]˜[^Y\‹›^Y\‹™YPÛÛ™šYÏË™Û\ÜÙ]
+Bˆ
+NÂˆÛÛœÝÝ\œ™[Ø[Y\˜TÜÚ][ÛŽˆÛ[X™\‹[X™\‹[X™\—HHØ[™K˜Ø[Y\˜KœÜÚ][Û‹ž[™K˜Ø[Y\˜KœÜÚ][Û‹žK[™K˜Ø[Y\˜KœÜÚ][Û‹ž—NÂˆÛÛœÝÝÜ™Y˜\ÙTÜÚ][ÛˆH[™K˜Ø[Y\˜K\Ù\‘]K›[Ý[Û˜\ÙTÜÚ][Ûˆ\ÈÛ[X™\‹[X™\‹[X™\—H[™Yš[™YÂˆÛÛœÝ˜\ÙTÜÚ][ÛˆH\Ð\ÜXÝY\]™PØ[Y\˜H\ÝÜ™Y˜\ÙTÜÚ][ÛˆÈÝ\œ™[Ø[Y\˜TÜÚ][ÛˆˆÝÜ™Y˜\ÙTÜÚ][ÛŽÂˆ[™K˜Ø[Y\˜K\Ù\‘]K›[Ý[Û˜\ÙTÜÚ][ÛˆH˜\ÙTÜÚ][ÛŽÂˆÛÛœÝØ[Y\˜TÜÙHH™\ÛÛ™S[Ý[Û•™YPØ[Y\˜TÜÙJØ[Y\˜PÛÛ™šYË]˜[^Y\‹›ØØ[[YS\ËËÚˆ˜\ÙTÜÚ][Û‹\™Ù][™K˜Ø[Y\˜K™›ÝŠNÂˆ[™K˜Ø[Y\˜KœÜÚ][Û‹œÙ]
+‹‹˜Ø[Y\˜TÜÙKœÜÚ][ÛŠNÂˆ[™K˜Ø[Y\˜K›ÛÚÐ]
+‹‹˜Ø[Y\˜TÜÙK\™Ù]
+NÂˆ[™K˜Ø[Y\˜K™›ÝXØ[Y\˜TÜÙK™›ÝŽÂˆ[™K˜Ø[Y\˜K\]T›Ú™XÝ[Û“X]š^
+
+NÂˆ[™K\]J]˜[^Y\‹Ø[Y\˜TÝ]JNÂˆÛÛœÝÜÝ›ØÙ\ÜÚ[™ÔÙ][™ÜÈH™\ÛÛ™S[Ý[Û•™YTÜÝ›ØÙ\ÜÚ[™ÔÙ][™ÜÊ]˜[^Y\‹›^Y\ŠNÂˆYˆ
+ÜÝ›ØÙ\ÜÚ[™ÔÙ][™ÜË™[˜X›Y
+HÂˆ\Ëœ™[™\•Ú]ÜÝ›ØÙ\ÜÚ[™Ê[™KœØÙ[™K[™K˜Ø[Y\˜KËÜÝ›ØÙ\ÜÚ[™ÔÙ][™ÜÊNÂˆH[ÙHÂˆ\Ëœ™[™\™\‹œ™[™\Š[™KœØÙ[™K[™K˜Ø[Y\˜JNÂˆBˆ\Ë˜Y\]X[]UÓYX\Ý\™Y\™›Ü›X[˜ÙJ\™›Ü›X[˜ÙK››ÝÊ
+HH™[™\”Ý\Y]
+NÂˆ™]\›ˆ\Ë˜Ø[˜\ÎÂˆB‚ˆ\ÜÜÙJ
+Nˆ›ÚYÂˆ\Ë™Û”™\\™QÙ[™\˜][Ûˆ
+ÏHNÂˆ\Ë˜Ø[˜\Ëœ™[[Ý™Q]™[\Ý[™\Š	ÝÙX™ÛÛÛ^ÜÝ	Ë\Ëš[™PÛÛ^ÜÝ
+NÂˆ\Ë˜Ø[˜\Ëœ™[[Ý™Q]™[\Ý[™\Š	ÝÙX™ÛÛÛ^™\ÝÜ™Y	Ë\Ëš[™PÛÛ^™\ÝÜ™Y
+NÂˆ\Ë™\ÜÜÙP[™\Ð[™[Š
+NÂˆ›Üˆ
+ÛÛœÝX\ÙHÙˆ\Ë™Û“X\Ù\Ë˜[Y\Ê
+JHX\ÙKœ™[X\ÙJ
+NÂˆ\Ë™Û“X\Ù\Ë˜ÛX\Š
+NÂˆ\Ë™Û“^Y\’YÐžRÙ^K˜ÛX\Š
+NÂˆ\Ë™Û\ÜÙ]ØXÚK™\ÜÜÙJ
+NÂˆ\Ë™Û“ØY\œ›ÜœË˜ÛX\Š
+NÂˆYˆ
+\Ëœ™[™\™\ŠHÂˆ\Ëœ™[™\™\‹™\ÜÜÙJ
+NÂˆ\Ëœ™[™\™\ˆH[ÂˆBˆ\Ë˜]˜Z[X›HH˜[ÙNÂˆBŸB
