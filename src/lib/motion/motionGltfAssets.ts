@@ -186,6 +186,9 @@ export function assertMotionGltfManifestUsable(
   entry: MotionGltfManifestEntry,
   options: Pick<MotionGltfLoadOptions, 'localReviewPreview' | 'runtimeOverride'> = {},
 ): 'approved' | 'local-review-preview' {
+  if (!entry || typeof entry !== 'object') {
+    throw new Error('Invalid 3D asset manifest: Manifest entry must be an object.');
+  }
   const isApproved = entry.reviewStatus === 'approved';
   const isLocalReviewPreview =
     entry.reviewStatus === 'pending' &&

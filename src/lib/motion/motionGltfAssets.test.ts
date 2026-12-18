@@ -3,6 +3,7 @@ import test from 'node:test';
 import { formatMotionGltfTimestampForInput, parseMotionGltfTimestampFromInput } from './motionGltfManifest';
 import * as THREE from 'three';
 import {
+  assertMotionGltfManifestUsable,
   disposeMotionGltfScene,
   createMotionGltfNormalizedRoot,
   estimateMotionGltfMemoryBytes,
@@ -464,4 +465,15 @@ test('GLTF cache validates approved manifests before computing resource fingerpr
   assert.equal(loadCount, 0, 'invalid imported metadata must never reach the loader');
   assert.equal(cache.getStats().entryCount, 0, 'invalid metadata must not poison the cache');
   cache.dispose();
+});
+
+test('GLTF manifest gate fails closed with a descriptive error for null and primitive payloads', () => {
+  assert.throws(
+    () => assertMotionGltfManifestUsable(null as never),
+    /Invalid 3D asset manifest: Manifest entry must be an object/ ,
+  );
+  assert.throws(
+    () => assertMotionGltfManifestUsable('approved' as never),
+    /Invalid 3D asset manifest: Manifest entry must be an object/ ,
+  );
 });
