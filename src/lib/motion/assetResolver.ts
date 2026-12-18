@@ -104,7 +104,7 @@ export function inspectMotionAssetRegistry(
         message: `Asset domain "${String(asset.domain)}" is not supported.`,
       });
     }
-    if (!['canvas-procedural', 'three-dedicated', 'three-generic'].includes(asset.renderStrategy)) {
+    if (!['canvas-procedural', 'three-dedicated', 'three-generic', 'three-gltf'].includes(asset.renderStrategy)) {
       diagnostics.push({
         code: 'invalid-render-strategy',
         assetId: asset.id,

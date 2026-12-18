@@ -35,7 +35,7 @@ export type MotionAssetCategory =
   | 'communications'
   | 'abstract';
 
-export type MotionAssetRenderStrategy = 'canvas-procedural' | 'three-dedicated' | 'three-generic';
+export type MotionAssetRenderStrategy = 'canvas-procedural' | 'three-dedicated' | 'three-generic' | 'three-gltf';
 export type MotionAssetLifecycleStatus = 'available' | 'experimental' | 'deprecated';
 export type MotionAssetRendererSupport = 'native' | 'approximation' | 'unavailable' | 'unsupported' | 'not-applicable';
 
@@ -315,9 +315,10 @@ export const MOTION_2D_ASSET_REGISTRY: readonly MotionAssetDescriptor[] = ILLUST
   aiSelectable: true,
   version: '1.0.0',
   status: 'available',
-}));
+  } satisfies MotionAssetDescriptor)),
 
-export const MOTION_3D_ASSET_REGISTRY: readonly MotionAssetDescriptor[] = THREE_PRIMITIVE_METADATA.map(item => ({
+export const MOTION_3D_ASSET_REGISTRY: readonly MotionAssetDescriptor[] = [
+  ...THREE_PRIMITIVE_METADATA.map(item => ({
   id: item.id,
   name: item.name,
   domain: '3d',
@@ -336,7 +337,28 @@ export const MOTION_3D_ASSET_REGISTRY: readonly MotionAssetDescriptor[] = THREE_
   aiSelectable: AI_SUPPORTED_THREE_PRIMITIVES.has(item.id),
   version: '1.0.0',
   status: 'available',
-}));
+  } satisfies MotionAssetDescriptor)),
+  {
+    id: 'nih3d-kidney-glomerulus-ftu',
+    name: 'Kidney Glomerulus Functional Tissue Unit (NIH 3D)',
+    domain: '3d',
+    category: 'medicine',
+    renderStrategy: 'three-gltf',
+    rendererCapabilities: {
+      browserCanvas: 'unsupported',
+      browserThree: 'native',
+      browserWebglFallback: 'unavailable',
+      browserWebmExport: 'native',
+      chromiumExport: 'native',
+      svgFallback: 'unsupported',
+    },
+    tags: ['kidney', 'glomerulus', 'podocyte', 'capillary-tuft', 'arteriole', 'anatomy', 'scientific-model'],
+    genres: ['medical', 'science', 'education', 'documentary'],
+    aiSelectable: false,
+    version: '2.0.0',
+    status: 'experimental',
+  } satisfies MotionAssetDescriptor,
+];
 
 export const MOTION_ASSET_REGISTRY: readonly MotionAssetDescriptor[] = [
   ...MOTION_2D_ASSET_REGISTRY,

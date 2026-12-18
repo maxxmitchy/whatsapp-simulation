@@ -126,7 +126,10 @@ test('registry diagnostics reject invalid render domains and strategies', () => 
 test('canonical assets carry semantic versions and an explicit lifecycle status', () => {
   assert.ok(MOTION_ASSET_REGISTRY.every(asset => /^\d+\.\d+\.\d+$/.test(asset.version)));
   assert.ok(MOTION_ASSET_REGISTRY.every(asset => ['available', 'experimental', 'deprecated'].includes(asset.status)));
-  assert.ok(MOTION_ASSET_REGISTRY.every(asset => asset.status === 'available'));
+  assert.ok(MOTION_ASSET_REGISTRY.filter(asset => asset.id !== 'nih3d-kidney-glomerulus-ftu').every(asset => asset.status === 'available'));
+  const importedGlomerulus = MOTION_ASSET_REGISTRY.find(asset => asset.id === 'nih3d-kidney-glomerulus-ftu');
+  assert.equal(importedGlomerulus?.status, 'experimental');
+  assert.equal(importedGlomerulus?.aiSelectable, false);
 });
 
 test('registry diagnostics accept valid SemVer prerelease/build metadata', () => {

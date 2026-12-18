@@ -374,8 +374,8 @@ test('motion 3D registry covers the complete typed primitive inventory', () => {
     'product-headphones-over-ear', 'product-box', 'data-towers', 'cube-cluster', 'camera-lens', 'medical-molecule',
     'orbital-satellite', 'architectural-monument', 'industrial-turbine',
   ];
-  assert.deepEqual(MOTION_3D_ASSET_REGISTRY.map(asset => asset.id).sort(), expected.sort());
-  assert.equal(new Set(MOTION_3D_ASSET_REGISTRY.map(asset => asset.id)).size, expected.length);
+  assert.deepEqual(MOTION_3D_ASSET_REGISTRY.filter(asset => asset.renderStrategy !== 'three-gltf').map(asset => asset.id).sort(), expected.sort());
+  assert.equal(new Set(MOTION_3D_ASSET_REGISTRY.map(asset => asset.id)).size, expected.length + 1);
   assert.ok(MOTION_3D_ASSET_REGISTRY.every(asset => asset.domain === '3d'));
 });
 
