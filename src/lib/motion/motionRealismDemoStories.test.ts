@@ -44,6 +44,21 @@ import {
 } from './motionThreeRenderer';
 import { MotionProjectSchema } from './motionTypes';
 
+test('QR literacy story never assigns semiconductor visuals to QR-code scenes', () => {
+  const source = readFileSync(resolve('src/lib/motion/motionStoryCatalog.ts'), 'utf8');
+  const start = source.indexOf("'story-13-what-is-inside-a-qr-code': {");
+  assert.notEqual(start, -1, 'QR story creative direction must exist');
+  const end = source.indexOf("'story-14-how-brain-remembers-a-face': {", start);
+  assert.notEqual(end, -1, 'QR story creative direction must have a bounded section');
+  const qrDirection = source.slice(start, end);
+  assert.doesNotMatch(qrDirection, /silicon-wafer|wafer-chip/,
+    'QR story must not reuse the unrelated silicon-die visual');
+  assert.match(qrDirection, /s1: \{[^\n]*illustrationPreset: 'radar-beacon'/,
+    'QR opening should use a scanner-oriented visual');
+  assert.match(qrDirection, /s7: \{[^\n]*illustrationPreset: 'document-dossier'/,
+    'QR finale should use a document/link-oriented visual');
+});
+
 test('kidney glomerulus realism storyboard compiles as scientific visualization, respects pending review, and never substitutes generic 3D primitives', () => {
   assert.equal(KIDNEY_GLOMERULUS_REALISM_STORY.scenes.length, 6);
   assert.ok(KIDNEY_GLOMERULUS_REALISM_STORY.scenes.every(scene => scene.visualModality === 'scientific-visualization'));
