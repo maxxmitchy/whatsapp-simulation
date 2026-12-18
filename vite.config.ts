@@ -10,7 +10,9 @@ export default defineConfig({
     include: ['react', 'react-dom', 'react-dom/client', 'lucide-react', 'zod', 'clsx', 'tailwind-merge'],
   },
   server: {
-    allowedHosts: true,
+    // Set VITE_ALLOWED_HOSTS to a comma-separated list of trusted preview hostnames.
+    // Leave unset locally so Vite's built-in host-header protection remains enabled.
+    allowedHosts: (process.env.VITE_ALLOWED_HOSTS ?? '').split(',').map(host => host.trim()).filter(Boolean),
     hmr: process.env.DISABLE_HMR !== 'true' && !process.env.K_SERVICE,
     proxy: { '/api': { target: 'http://localhost:8080', changeOrigin: true } },
   },
