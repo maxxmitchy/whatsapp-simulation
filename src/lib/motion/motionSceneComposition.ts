@@ -77,6 +77,17 @@ export function applyMotionSceneComposition(
   };
 }
 
+/** Apply the named visual composition to every scene while preserving layer identity and camera tracks. */
+export function applyMotionCompositionToProject(
+  project: import('./motionTypes').MotionProject,
+  compositionId: MotionSceneCompositionId,
+): import('./motionTypes').MotionProject {
+  return {
+    ...project,
+    scenes: project.scenes.map(scene => applyMotionSceneComposition(scene, compositionId)),
+  };
+}
+
 export function listMotionSceneCompositions(): MotionSceneCompositionPreset[] {
   return Object.values(MOTION_SCENE_COMPOSITIONS).map(preset => ({
     ...preset,
