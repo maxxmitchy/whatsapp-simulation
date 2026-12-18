@@ -162,12 +162,20 @@ test('Three.js renderer restores an imported GLTF model after a real WebGL conte
     license: {
       name: 'Project-owned synthetic test fixture',
       attributionRequired: false,
+      spdxId: 'LicenseRef-Project-Owned-Test',
+      sourceUrl: 'https://example.test/motion-headless-fixture.gltf',
+      sourceRevision: '0123456789abcdef0123456789abcdef01234567',
+      retrievedAt: '2026-12-18T00:00:00Z',
+      author: 'Conversation Studio synthetic test fixture',
     },
     units: 'm',
     unitScale: 1,
     pivot: [0, 0, 0],
     memoryBudgetBytes: 1024 * 1024,
     fallbackPrimitive: 'product-box',
+    reviewStatus: 'approved',
+    reviewedBy: 'Automated test fixture approval',
+    reviewedAt: '2026-12-18T00:00:00Z',
   });
 
   test.skip(!result.supported, result.unsupportedReason ?? 'This browser/runtime does not expose WebGL context recovery.');
