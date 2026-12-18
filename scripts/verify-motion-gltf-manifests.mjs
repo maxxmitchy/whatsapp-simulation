@@ -42,6 +42,15 @@ for (const slug of await readdir(root)) {
   if (issues.length) throw new Error(`${slug} has an invalid Motion GLTF manifest: ${issues.join(' ')}`);
   if (entry.reviewStatus !== 'pending') throw new Error(`${slug} must remain pending until a human reviewer records approval.`);
 
+  const provenance = entry.license;
+  if (typeof provenance.spdxId !== 'string' || !provenance.spdxId.trim()) throw new Error(`${slug} is missing its exact SPDX license identifier.`);
+  if (typeof provenance.sourceUrl !== 'string' || !/^https:\/\//i.test(provenance.sourceUrl)) throw new Error(`${slug} is missing its original HTTPS source URL.`);
+  if (typeof provenance.sourceRevision !== 'string' || !/^[a-f0-9]{7,64}$/i.test(provenance.sourceRevision)) throw new Error(`${slug} is missing its immutable source content revision.`);
+  if (typeof provenance.author !== 'string' || !provenance.author.trim()) throw new Error(`${slug} is missing its creator or rights-holder record.`);
+  if (typeof provenance.retrievedAt !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$/.test(provenance.retrievedAt) || !Number.isFinite(Date.parse(provenance.retrievedAt))) {
+    throw new Error(`${slug} is missing a valid UTC binary retrieval timestamp.`);
+  }
+
   if (Array.isArray(entry.files) && entry.files.length > 0) {
     for (const file of entry.files) {
       await verifyPayloadFile(directory, file.path, file);
