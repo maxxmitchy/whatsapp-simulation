@@ -71,3 +71,20 @@ test('camera pose bounds extreme but finite authored coordinates before calculat
   assert.ok(pose.position.every(value => Math.abs(value) <= 20_000));
   assert.ok(pose.target.every(value => Math.abs(value) <= 10_020));
 });
+
+test('turntable completes repeatable 360-degree product-review coverage at authored frame angles', () => {
+  const config = { axis: 'y' as const, speed: Math.PI / 4, easing: 'linear' as const };
+  const expectedDegrees = [0, 45, 90, 180, 270, 360];
+  const sampleTimes = [0, 1000, 2000, 4000, 6000, 8000];
+  for (let index = 0; index < sampleTimes.length; index += 1) {
+    const first = evaluateMotionThreeTurntable(config, sampleTimes[index]);
+    const repeated = evaluateMotionThreeTurntable(config, sampleTimes[index]);
+    assert.ok(Math.abs(first[1] * 180 / Math.PI - expectedDegrees[index]) < 1e-9);
+    assert.deepEqual(first, repeated, 'the same authored time must produce the same turntable frame');
+    assert.equal(first[0], 0);
+    assert.equal(first[2], 0);
+  }
+
+  const held = evaluateMotionThreeTurntable({ ...config, durationMs: 8000, holdAtEnd: true }, 12000);
+  assert.ok(Math.abs(held[1] - Math.PI * 2) < 1e-9, 'hold-at-end preserves the final full-turn orientation');
+});
