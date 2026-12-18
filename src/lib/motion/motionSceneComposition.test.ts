@@ -127,3 +127,16 @@ test('curated starter recommendations apply lighting and framing while preservin
   assert.equal(legacy.camera?.framingPreset, 'wide');
   assert.equal(legacy.camera?.radius, 9);
 });
+
+test('project composition applies a selected scene family consistently and preserves project identity', async () => {
+  const { applyMotionCompositionToProject } = await import('./motionSceneComposition');
+  const project = createBlankMotionProject('composition-project');
+  const originalScenes = project.scenes;
+  const composed = applyMotionCompositionToProject(project, 'scientific-clinical');
+  assert.notEqual(composed, project);
+  assert.equal(composed.id, project.id);
+  assert.notEqual(composed.scenes, originalScenes);
+  assert.ok(composed.scenes.every(scene => scene.background.kind === 'clean-white'));
+  assert.ok(composed.scenes.every(scene => scene.camera.fov === 40));
+  assert.ok(project.scenes.every(scene => scene.background.kind !== 'clean-white' || scene === composed.scenes[0]));
+});
