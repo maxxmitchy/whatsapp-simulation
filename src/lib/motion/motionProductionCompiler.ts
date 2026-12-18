@@ -399,8 +399,14 @@ function inferEnvironmentPreset(
 }
 
 function inferIllustrationPreset(plan: MotionAiScenePlan, contextText: string): MotionIllustrationPreset {
-  if (plan.illustrationPreset) return plan.illustrationPreset;
   const t = contextText.toLowerCase();
+  // QR codes and barcodes are optical/data patterns, never semiconductor dies.
+  // Apply this domain guard before authored or inferred generic chip keywords so
+  // narration such as "modules" or "code" cannot leak a wafer illustration in.
+  if (/\bqr\b|\bqr[- ]code\b|\bbarcode\b|finder pattern|data modules/.test(t)) {
+    return 'radar-beacon';
+  }
+  if (plan.illustrationPreset) return plan.illustrationPreset;
   if (/pharmac|medic|capsule|tablet|dose|mrna|drug|prescription/.test(t)) return 'medical-capsule';
   if (/lab|microscop|cell|immune|diagnos|test|sample/.test(t)) return 'microscope';
   if (/brain|face|neural|memory|pattern|network|packet|encrypt/.test(t)) return 'neural-network';
