@@ -2,6 +2,8 @@ import { normalizeMotionCanvasTextureDimensions } from './motionThreeTextures';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import { drawMotionThreePrimitiveFallback } from './motionNativePrimitives';
+import { MOTION_3D_ASSET_REGISTRY } from './assetRegistry';
 import { createBlankMotionProject } from './motionTemplates';
 import { MotionProjectSchema } from './motionTypes';
 import { getMotionAssetById } from './assetRegistry';
@@ -478,3 +480,30 @@ test('headphone PBR material profiles preserve distinct physical roughness and m
   assert.ok(metal.metalness > polymer.metalness && polymer.roughness < leather.roughness && leather.roughness < fabric.roughness, 'four headphone materials must maintain distinct PBR response ordering');
 });
 
+
+test('all AI-selectable procedural 3D assets declare and draw a deterministic 2D WebGL approximation', () => {
+  const supported = [
+    'silicon-wafer', 'data-towers', 'product-phone', 'medical-molecule',
+    'orbital-satellite', 'architectural-monument', 'industrial-turbine',
+  ];
+  const calls: string[] = [];
+  const gradient = { addColorStop: (..._args: unknown[]) => { calls.push('gradient-stop'); } };
+  const ctx = new Proxy({}, {
+    get(_target, property) {
+      if (property === 'createLinearGradient' || property === 'createRadialGradient') return () => gradient;
+      if (typeof property === 'string') return (..._args: unknown[]) => { calls.push(property); };
+      return undefined;
+    },
+    set(_target, property) { calls.push('set:' + String(property)); return true; },
+  }) as unknown as CanvasRenderingContext2D;
+
+  for (const primitive of supported) {
+    const descriptor = MOTION_3D_ASSET_REGISTRY.find(asset => asset.id === primitive);
+    assert.equal(descriptor?.aiSelectable, true, primitive + ' remains AI-selectable');
+    assert.equal(descriptor?.rendererCapabilities.browserWebglFallback, 'approximation');
+    assert.equal(drawMotionThreePrimitiveFallback(ctx, 420, 320, primitive), true);
+  }
+  assert.equal(drawMotionThreePrimitiveFallback(ctx, 420, 320, 'nih3d-kidney-glomerulus-ftu'), false);
+  assert.equal(drawMotionThreePrimitiveFallback(ctx, 0, 320, 'product-phone'), false);
+  assert.ok(calls.length > 0, 'the fallback must issue actual Canvas drawing operations');
+});
