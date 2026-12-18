@@ -2011,7 +2011,7 @@ export function drawMotionThreePrimitiveFallback(
     ctx.strokeStyle = color;
     ctx.lineWidth = lineWidth;
   };
-  const fill = (color: string) => { ctx.fillStyle = color; };
+  const fill = (color: string | CanvasGradient | CanvasPattern) => { ctx.fillStyle = color; };
 
   switch (primitive) {
     case 'product-phone': {
