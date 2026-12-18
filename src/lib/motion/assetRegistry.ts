@@ -315,7 +315,7 @@ export const MOTION_2D_ASSET_REGISTRY: readonly MotionAssetDescriptor[] = ILLUST
   aiSelectable: true,
   version: '1.0.0',
   status: 'available',
-  } satisfies MotionAssetDescriptor)),
+}));
 
 export const MOTION_3D_ASSET_REGISTRY: readonly MotionAssetDescriptor[] = [
   ...THREE_PRIMITIVE_METADATA.map(item => ({
