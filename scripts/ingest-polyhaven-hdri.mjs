@@ -14,9 +14,23 @@ await mkdir(root, { recursive: true });
 const records = [];
 for (const slug of slugs) {
   if (!/^[a-z0-9_]+$/.test(slug)) throw new Error(`Invalid Poly Haven asset slug: ${slug}`);
-  const response = await fetch(`https://api.polyhaven.com/files/${slug}`);
-  if (!response.ok) throw new Error(`Poly Haven metadata request failed for ${slug}: ${response.status}`);
+  const apiHeaders = {
+    'User-Agent': 'WhatsAppSimulationMotionStudio/1.0 (https://github.com/maxxmitchy/whatsapp-simulation; HDRI ingestion)',
+  };
+  const [response, infoResponse] = await Promise.all([
+    fetch(`https://api.polyhaven.com/files/${slug}`, { headers: apiHeaders }),
+    fetch(`https://api.polyhaven.com/info/${slug}`, { headers: apiHeaders }),
+  ]);
+  if (!response.ok) throw new Error(`Poly Haven file metadata request failed for ${slug}: ${response.status}`);
+  if (!infoResponse.ok) throw new Error(`Poly Haven provenance request failed for ${slug}: ${infoResponse.status}`);
   const files = await response.json();
+  const info = await infoResponse.json();
+  const authors = info.authors && typeof info.authors === 'object' ? Object.keys(info.authors).filter(Boolean) : [];
+  if (!/^[a-f0-9]{7,64}$/i.test(info.files_hash ?? '')) throw new Error(`Poly Haven did not provide an immutable content revision for ${slug}.`);
+  if (authors.length === 0) throw new Error(`Poly Haven did not provide creator metadata for ${slug}.`);
+  const sourceRevision = info.files_hash;
+  const author = authors.join(', ');
+  const retrievedAt = new Date().toISOString();
   const hdrCandidates = [];
   const walk = (node, trail = []) => {
     if (!node || typeof node !== 'object') return;
@@ -39,13 +53,45 @@ for (const slug of slugs) {
   const target = path.join(root, filename);
   await writeFile(target, bytes);
   const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const header = bytes.subarray(0, Math.min(bytes.length, 8192)).toString('ascii');
+  const resolution = header.match(/(?:^|\\n)([+-])([XY])\\s+(\\d+)\\s+([+-])([XY])\\s+(\\d+)(?:\\r?\\n)/);
+  if (!resolution || resolution[2] === resolution[5]) throw new Error(`Radiance HDR header has no valid XY resolution for ${slug}.`);
+  const firstAxis = Number(resolution[3]);
+  const secondAxis = Number(resolution[6]);
+  const dimensions = {
+    width: resolution[2] === 'X' ? firstAxis : secondAxis,
+    height: resolution[2] === 'Y' ? firstAxis : secondAxis,
+  };
+  if (!Number.isSafeInteger(dimensions.width) || !Number.isSafeInteger(dimensions.height) || dimensions.width < 16 || dimensions.height < 8) {
+    throw new Error(`Radiance HDR dimensions are invalid for ${slug}.`);
+  }
+  const sourceUrl = `https://polyhaven.com/a/${slug}`;
   records.push({
-    id: `polyhaven-${slug.replaceAll('_', '-')}-hdri`, version: '1.0.0', title: slug.replaceAll('_', ' '),
+    id: `polyhaven-${slug.replaceAll('_', '-')}-hdri`,
+    slug,
+    version: '1.0.0',
+    title: typeof info.name === 'string' && info.name.trim() ? info.name : slug.replaceAll('_', ' '),
     source: `/assets/motion/hdri/${filename}`,
-    sourceUrl: `https://polyhaven.com/a/${slug}`, license: 'CC0-1.0',
-    retrievedAt: new Date().toISOString(), sha256, bytes: bytes.length,
-    sourceFilePath: selected.trail.join('/'), reviewStatus: 'pending',
-    note: 'Pending human verification of exact creator attribution, source revision, image dimensions, renderer appearance and production approval.',
+    sourceUrl,
+    sourceRevision,
+    retrievedAt,
+    sha256,
+    bytes: bytes.length,
+    dimensions,
+    sourceFilePath: selected.trail.join('/'),
+    author,
+    license: {
+      spdxId: 'CC0-1.0',
+      name: 'Creative Commons Zero v1.0 Universal',
+      url: 'https://creativecommons.org/publicdomain/zero/1.0/',
+      attributionRequired: false,
+      sourceUrl,
+      sourceRevision,
+      retrievedAt,
+      author,
+    },
+    reviewStatus: 'pending',
+    note: 'Pending human visual and runtime review. Creator, immutable source revision, Radiance dimensions and binary SHA-256 were verified at ingestion.',
   });
   console.log(`${slug}: ${bytes.length} bytes sha256=${sha256}`);
 }
