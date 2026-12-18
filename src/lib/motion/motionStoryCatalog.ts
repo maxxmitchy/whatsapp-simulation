@@ -3440,13 +3440,13 @@ const CURATED_STORY_CREATIVE_DIRECTION: Record<string, CuratedStoryDirectionSpec
     defaultEnvironment: 'studio-cyclorama',
     defaultTimeOfDay: 'day',
     scenes: {
-      s1: { environmentPreset: 'studio-cyclorama', timeOfDay: 'day', illustrationPreset: 'wafer-chip', use3DVisual: 'silicon-wafer' },
-      s2: { environmentPreset: 'industrial-grid', timeOfDay: 'day', illustrationPreset: 'wafer-chip' },
+      s1: { environmentPreset: 'studio-cyclorama', timeOfDay: 'day', illustrationPreset: 'radar-beacon' },
+      s2: { environmentPreset: 'studio-cyclorama', timeOfDay: 'day', illustrationPreset: 'document-dossier' },
       s3: { environmentPreset: 'studio-cyclorama', timeOfDay: 'day', illustrationPreset: 'radar-beacon', use3DVisual: 'product-phone' },
       s4: { environmentPreset: 'studio-cyclorama', timeOfDay: 'day', illustrationPreset: 'document-dossier' },
       s5: { environmentPreset: 'night-storm', timeOfDay: 'night', illustrationPreset: 'radar-beacon' },
       s6: { environmentPreset: 'clinical-lab', timeOfDay: 'clinical', illustrationPreset: 'document-dossier' },
-      s7: { environmentPreset: 'studio-cyclorama', timeOfDay: 'day', illustrationPreset: 'wafer-chip' },
+      s7: { environmentPreset: 'studio-cyclorama', timeOfDay: 'day', illustrationPreset: 'document-dossier' },
     },
   },
   'story-14-how-brain-remembers-a-face': {
