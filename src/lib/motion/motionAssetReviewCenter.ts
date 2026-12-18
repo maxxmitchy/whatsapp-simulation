@@ -979,7 +979,8 @@ export function validateHumanProductionReviewProposal(
   const normalizedTimestamp = Number.isNaN(parsedTimestamp.getTime())
     ? ''
     : parsedTimestamp.toISOString().replace(/\.000Z$/, 'Z');
-  if (!timestampPattern.test(proposal.timestamp) || normalizedTimestamp !== proposal.timestamp) {
+  const comparableTimestamp = proposal.timestamp.replace(/\.000Z$/, 'Z');
+  if (!timestampPattern.test(proposal.timestamp) || normalizedTimestamp !== comparableTimestamp) {
     blockingIssues.push('Review timestamp must be a real calendar date in ISO-8601 UTC format.');
   }
 
