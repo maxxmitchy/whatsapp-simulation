@@ -43,6 +43,7 @@ import {
   MOTION_HEADPHONE_MATERIAL_PROFILES,
 } from './motionThreeRenderer';
 import { MotionProjectSchema } from './motionTypes';
+import { buildCuratedStoryStoryboard } from './motionStoryCatalog';
 
 test('QR literacy story never assigns semiconductor visuals to QR-code scenes', () => {
   const source = readFileSync(resolve('src/lib/motion/motionStoryCatalog.ts'), 'utf8');
@@ -57,6 +58,27 @@ test('QR literacy story never assigns semiconductor visuals to QR-code scenes', 
     'QR opening should use a scanner-oriented visual');
   assert.match(qrDirection, /s7: \{[^\n]*illustrationPreset: 'document-dossier'/,
     'QR finale should use a document/link-oriented visual');
+});
+
+test('compiled QR story contains no silicon-wafer or semiconductor illustration layers', () => {
+  const storyboard = buildCuratedStoryStoryboard('story-13-what-is-inside-a-qr-code', undefined, '16:9');
+  const compiled = compileStoryboardToMotionProject(storyboard, {
+    projectId: 'qr-code-visual-regression',
+  });
+  const layers = compiled.project.scenes.flatMap(scene => scene.layers);
+  assert.ok(layers.length > 0, 'QR story must compile into editable visual layers');
+  assert.ok(
+    layers.every(layer => layer.threeConfig?.primitive !== 'silicon-wafer'),
+    'QR story must never compile a silicon-wafer 3D layer',
+  );
+  assert.ok(
+    layers.every(layer => layer.illustrationConfig?.preset !== 'wafer-chip'),
+    'QR story must never compile a semiconductor wafer-chip illustration',
+  );
+  assert.ok(
+    compiled.project.scenes.some(scene => scene.layers.some(layer => layer.threeConfig?.primitive === 'product-phone')),
+    'QR perspective-decoding scene should retain its phone/scanner 3D visual',
+  );
 });
 
 test('kidney glomerulus realism storyboard compiles as scientific visualization, respects pending review, and never substitutes generic 3D primitives', () => {
