@@ -133,3 +133,21 @@ test('Human production review validation enforces checklist completion, genuine 
   assert.equal(badReject.valid, false);
   assert.ok(badReject.blockingIssues.some(i => /rationale/i.test(i)));
 });
+
+
+test('Human production review rejects impossible calendar timestamps', () => {
+  const { items } = buildMotionAssetReviewCatalog();
+  const glomerulus = items.find(i => i.id === 'nih3d-kidney-glomerulus-ftu')!;
+  const result = validateHumanProductionReviewProposal(glomerulus, {
+    assetId: glomerulus.id,
+    assetVersion: glomerulus.version,
+    decision: 'approved',
+    reviewer: 'Dr. Elena Vance',
+    timestamp: '2026-02-31T18:00:00.000Z',
+    note: 'Verified the asset and completed the required review checklist.',
+    checkedRequirements: [...glomerulus.approvalRequirements],
+  });
+
+  assert.equal(result.valid, false);
+  assert.ok(result.blockingIssues.some(issue => /real calendar date/i.test(issue)));
+});
