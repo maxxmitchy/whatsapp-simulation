@@ -83,6 +83,7 @@ import {
   type MotionTransitionType,
 } from '../../lib/motion/motionTypes';
 import { recordMotionProjectToWebm, type MotionExportProgress } from '../../lib/motion/motionVideoExporter';
+import { collectMotionProjectAssetCredits, formatMotionAssetCredits, type MotionAssetCredit } from '../../lib/motion/motionAssetAttribution';
 import { collectMotionObjectKeys } from '../../lib/motion/motionAssets';
 import MotionCharacterCatalog from './MotionCharacterCatalog';
 import { applyCharacterProfile } from '../../lib/motion/motionCharacterProfiles';
@@ -402,6 +403,7 @@ export default function MotionStudio({
   const [webmExportBusy, setWebmExportBusy] = useState(false);
   const [webmExportProgress, setWebmExportProgress] = useState<MotionExportProgress | null>(null);
   const [webmExportNotice, setWebmExportNotice] = useState<{ type: 'error' | 'warning'; text: string } | null>(null);
+  const [exportAssetCredits, setExportAssetCredits] = useState<MotionAssetCredit[]>([]);
   const [kfProperty, setKfProperty] = useState<MotionTrackProperty>('x');
   const [kfEasing, setKfEasing] = useState<MotionEasingType>('ease-out');
   const [aiModalOpen, setAiModalOpen] = useState(Boolean(initialOpenAi));
@@ -1540,6 +1542,7 @@ export default function MotionStudio({
   };
 
   const handleExportMp4Click = async () => {
+    setExportAssetCredits(collectMotionProjectAssetCredits(project));
     if (!session) {
       onRequireSignIn('Sign in to convert and save validated MP4 exports to your private export library.');
       return;
@@ -1561,6 +1564,7 @@ export default function MotionStudio({
     setIsPlaying(false);
     setWebmExportBusy(true);
     setWebmExportNotice(null);
+    setExportAssetCredits([]);
     const controller = new AbortController();
     webmExportAbortRef.current = controller;
     try {
@@ -1571,6 +1575,7 @@ export default function MotionStudio({
         resolvedAssetUrls: resolvedAssetUrlsRef.current,
         signal: controller.signal,
         onProgress: setWebmExportProgress,
+        onAttributionCredits: setExportAssetCredits,
       });
       const url = URL.createObjectURL(result.blob);
       const a = document.createElement('a');
@@ -2289,10 +2294,18 @@ export default function MotionStudio({
                 type="button"
                 className="motion-icon-btn"
                 aria-label="Dismiss export notice"
-                onClick={() => setWebmExportNotice(null)}
+                onClick={() => { setWebmExportNotice(null); setExportAssetCredits([]); }}
               >
                 <X size={14} />
               </button>
+            </div>
+          )}
+          {exportAssetCredits.length > 0 && (
+            <div className="motion-export-credits" role="status" aria-label="Export asset attribution">
+              <strong>Asset attribution</strong>
+              <ul>
+                {formatMotionAssetCredits(exportAssetCredits).map((credit, index) => <li key={`${index}-${credit}`}>{credit}</li>)}
+              </ul>
             </div>
           )}
           <div className="motion-canvas-shell">

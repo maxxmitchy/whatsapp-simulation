@@ -426,6 +426,21 @@
   color: #fef3c7;
 }
 
+.motion-export-credits {
+  position: relative;
+  z-index: 20;
+  margin: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.28));
+  border-radius: 10px;
+  background: var(--surface-raised, rgba(15, 23, 42, 0.94));
+  color: var(--text-primary, #e2e8f0);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.motion-export-credits ul { margin: 6px 0 0; padding-left: 16px; }
+.motion-export-credits li { overflow-wrap: anywhere; margin: 2px 0; }
+
 .motion-export-notice--error {
   background: rgba(127, 29, 29, 0.92);
   border: 1px solid rgba(248, 113, 113, 0.6);
