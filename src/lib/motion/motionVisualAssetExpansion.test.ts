@@ -396,7 +396,7 @@ test('renderer capability matrix declares native browser and Chromium export pat
     assert.deepEqual(asset.rendererCapabilities, {
       browserCanvas: 'unsupported',
       browserThree: 'native',
-      browserWebglFallback: asset.id === 'terrain-map' || asset.id === 'globe' || asset.id === 'product-headphones-over-ear' ? 'approximation' : 'unavailable',
+      browserWebglFallback: asset.id === 'terrain-map' || asset.id === 'globe' || asset.id === 'product-headphones-over-ear' || ['silicon-wafer', 'data-towers', 'product-phone', 'medical-molecule', 'orbital-satellite', 'architectural-monument', 'industrial-turbine'].includes(asset.id) ? 'approximation' : 'unavailable',
       browserWebmExport: 'native',
       chromiumExport: 'native',
       svgFallback: 'unsupported',
@@ -623,10 +623,20 @@ test('WebGL fallback runtime behavior matches the canonical capability matrix', 
   assert.equal(getMotionAssetById('terrain-map')?.rendererCapabilities.browserWebglFallback, 'approximation');
   assert.equal(getMotionAssetById('globe')?.rendererCapabilities.browserWebglFallback, 'approximation');
   assert.equal(getMotionAssetById('product-headphones-over-ear')?.rendererCapabilities.browserWebglFallback, 'approximation');
+  const approximatedProceduralIds = [
+    'silicon-wafer', 'data-towers', 'product-phone', 'medical-molecule',
+    'orbital-satellite', 'architectural-monument', 'industrial-turbine',
+  ];
   assert.ok(
     MOTION_3D_ASSET_REGISTRY
-      .filter(asset => !['terrain-map', 'globe', 'product-headphones-over-ear'].includes(asset.id))
+      .filter(asset => approximatedProceduralIds.includes(asset.id))
+      .every(asset => asset.rendererCapabilities.browserWebglFallback === 'approximation'),
+  );
+  assert.ok(
+    MOTION_3D_ASSET_REGISTRY
+      .filter(asset => !['terrain-map', 'globe', 'product-headphones-over-ear', ...approximatedProceduralIds].includes(asset.id))
       .every(asset => asset.rendererCapabilities.browserWebglFallback === 'unavailable'),
+    'unimplemented imported or experimental models must not claim a fallback',
   );
 });
 
