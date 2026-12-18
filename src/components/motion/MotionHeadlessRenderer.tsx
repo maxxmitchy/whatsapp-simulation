@@ -202,10 +202,12 @@ export function mountMotionHeadlessRenderer(container: HTMLElement): void {
     );
     if (needsThree) {
       threeRenderer = new MotionThreeRenderer({ qualityProfile: 'production' });
-      const gltfLayers = project.scenes.flatMap(scene =>
-        scene.layers.filter(layer => layer.visible && layer.kind === 'object-3d' && layer.threeConfig?.gltfAsset),
+      const threeLayers = project.scenes.flatMap(scene =>
+        scene.layers.filter(layer => layer.visible && (layer.kind === 'map-3d' || layer.kind === 'object-3d')),
       );
-      if (gltfLayers.length > 0) await threeRenderer.prepareGltfAssets(gltfLayers);
+      await threeRenderer.prepareEnvironmentAssets(threeLayers, window.location.origin);
+      const gltfLayers = threeLayers.filter(layer => layer.kind === 'object-3d' && layer.threeConfig?.gltfAsset);
+      if (gltfLayers.length > 0) await threeRenderer.prepareGltfAssets(gltfLayers, window.location.origin);
     }
 
     if (document.fonts?.ready) {

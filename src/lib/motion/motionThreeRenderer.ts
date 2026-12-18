@@ -522,8 +522,8 @@ export const MOTION_THREE_LIGHTING_PRESETS: Record<MotionThreeLightingPresetId, 
     fillIntensity: 0.95, rimColor: 0x67e8f9, rimIntensity: 0.65, keyPosition: [5, 8, 7], rimPosition: [-6, 3, -5],
   },
   'soft-product': {
-    keyColor: 0xfff7ed, keyIntensity: 1.65, fillColor: 0xe2e8f0, groundColor: 0x334155,
-    fillIntensity: 1.15, rimColor: 0xfbbf24, rimIntensity: 0.48, keyPosition: [4, 7, 8], rimPosition: [-5, 3, -4],
+    keyColor: 0xfff8f0, keyIntensity: 1.75, fillColor: 0xe2e8f0, groundColor: 0x263142,
+    fillIntensity: 1.05, rimColor: 0xf5d08a, rimIntensity: 0.72, keyPosition: [4.5, 7.5, 7.5], rimPosition: [-5.5, 4, -5],
   },
   'underwater-caustics': {
     keyColor: 0x67e8f9, keyIntensity: 1.55, fillColor: 0x0e7490, groundColor: 0x082f49,
@@ -623,6 +623,73 @@ const MOTION_THREE_COLOR_GRADE_SHADER = {
     }
   `,
 };
+
+export const MOTION_THREE_HDRI_SLUG_BY_LIGHTING_PRESET: Partial<Record<MotionThreeLightingPresetId, string>> = {
+  studio: 'studio_small_09',
+  'soft-product': 'studio_small_09',
+  'scientific-clinical': 'studio_small_08',
+  'cool-tech': 'studio_small_08',
+  'industrial-hard': 'industrial_workshop_foundry',
+  'architectural-daylight': 'kloppenheim_06',
+  'sunset-nature': 'kloppenheim_06',
+  'editorial-warm': 'photo_studio_loft_hall',
+};
+
+export function getMotionThreeHdriSlugForLightingPreset(
+  preset: MotionThreeLightingPresetId | undefined,
+): string | null {
+  if (!preset) return MOTION_THREE_HDRI_SLUG_BY_LIGHTING_PRESET.studio ?? null;
+  return MOTION_THREE_HDRI_SLUG_BY_LIGHTING_PRESET[preset] ?? null;
+}
+
+export function resolveMotionThreeHdriUrl(slug: string, appOrigin?: string): string {
+  const path = `/assets/motion/hdri/${slug}.hdr`;
+  if (!appOrigin) return path;
+  try {
+    return new URL(path, appOrigin).toString();
+  } catch {
+    return path;
+  }
+}
+
+export interface MotionProductMaterialSpec {
+  id: 'anodized-metal' | 'pebbled-leather' | 'woven-fabric' | 'matte-polymer';
+  label: string;
+  metalness: number;
+  roughness: number;
+  parts: string[];
+}
+
+export const MOTION_HEADPHONE_MATERIAL_PROFILES: readonly MotionProductMaterialSpec[] = [
+  {
+    id: 'anodized-metal',
+    label: 'Anodized Brushed Metal',
+    metalness: 0.88,
+    roughness: 0.24,
+    parts: ['yoke', 'hinge', 'slider-rail', 'outer-accent-ring', 'center-medallion'],
+  },
+  {
+    id: 'pebbled-leather',
+    label: 'Pebbled Stitched Leather',
+    metalness: 0.03,
+    roughness: 0.74,
+    parts: ['headband-outer-wrap', 'headband-inner-pad', 'earcup-cushions'],
+  },
+  {
+    id: 'woven-fabric',
+    label: 'Woven Acoustic Fabric',
+    metalness: 0.0,
+    roughness: 0.9,
+    parts: ['inner-driver-baffle', 'acoustic-mesh-grille'],
+  },
+  {
+    id: 'matte-polymer',
+    label: 'Satin Acoustic Polymer',
+    metalness: 0.22,
+    roughness: 0.44,
+    parts: ['closed-back-shell', 'hinge-collar', 'acoustic-vent-rim'],
+  },
+];
 
 export function createMotionStandardMaterial(
   options: THREE.MeshStandardMaterialParameters = {},
@@ -1052,6 +1119,72 @@ export class MotionThreeRenderer {
     return [...this.gltfLoadErrors.entries()].map(([key, message]) => `${key}: ${message}`);
   }
 
+  getGltfLoadErrorForLayer(layer: MotionLayer): string | null {
+    const entry = layer.kind === 'object-3d' ? layer.threeConfig?.gltfAsset : undefined;
+    if (!entry) return null;
+    const key = `${entry.id}@${entry.version}`;
+    if (this.gltfLeases.has(key)) return null;
+    return this.gltfLoadErrors.get(key) ?? (entry.reviewStatus !== 'approved'
+      ? `3D asset "${entry.id}" is not approved for use (review status: ${entry.reviewStatus}).`
+      : null);
+  }
+
+  isGltfAssetLoaded(assetId: string, version: string): boolean {
+    return this.gltfLeases.has(`${assetId}@${version}`);
+  }
+
+  getLoadedHdriSlugs(): string[] {
+    return [...this.hdriEnvironments.keys()];
+  }
+
+  /**
+   * Deterministically preloads and bakes PMREM HDRI environments for all visible 3D layers
+   * before preview or offline export renders frame 0, ensuring pixel-level parity across
+   * interactive preview, browser WebM, and server MP4 pipelines.
+   */
+  async prepareEnvironmentAssets(
+    layers: readonly MotionLayer[],
+    appOrigin = typeof window !== 'undefined' ? window.location.origin : '',
+  ): Promise<{ loaded: number; presets: string[]; slugs: string[]; errors: string[] }> {
+    if (!this.renderer || !this.qualityProfile.environmentMap) {
+      return { loaded: 0, presets: [], slugs: [], errors: [] };
+    }
+    const presetSlugs = new Map<string, MotionThreeLightingPresetId>();
+    for (const layer of layers) {
+      if (!layer.visible || (layer.kind !== 'object-3d' && layer.kind !== 'map-3d')) continue;
+      const preset: MotionThreeLightingPresetId =
+        layer.kind === 'map-3d' ? 'night-radar' : (layer.threeConfig?.lightingPreset ?? 'studio');
+      const slug = getMotionThreeHdriSlugForLightingPreset(preset);
+      if (slug && !presetSlugs.has(slug)) {
+        presetSlugs.set(slug, preset);
+      }
+    }
+    const errors: string[] = [];
+    const loadedSlugs: string[] = [];
+    const presets: string[] = [];
+    let newlyLoaded = 0;
+
+    for (const [slug, preset] of presetSlugs.entries()) {
+      presets.push(preset);
+      const alreadyLoaded = this.hdriEnvironments.has(slug);
+      const env = await this.loadHdriEnvironmentBySlug(slug, appOrigin);
+      if (env) {
+        loadedSlugs.push(slug);
+        if (!alreadyLoaded) newlyLoaded += 1;
+        for (const bundle of this.bundles.values()) {
+          const bundlePreset = bundle.scene.userData.motionLightingPreset as MotionThreeLightingPresetId | undefined;
+          if (getMotionThreeHdriSlugForLightingPreset(bundlePreset) === slug) {
+            bundle.scene.environment = env;
+          }
+        }
+      } else {
+        errors.push(`HDRI environment "${slug}" could not be loaded; falling back to procedural studio PMREM.`);
+      }
+    }
+
+    return { loaded: newlyLoaded, presets, slugs: loadedSlugs, errors };
+  }
+
   isAvailable(): boolean {
     return this.available && Boolean(this.renderer);
   }
@@ -1061,10 +1194,16 @@ export class MotionThreeRenderer {
   }
 
   private estimateSharedGpuResources(): { sharedGpuBytes: number; pmremGpuBytes: number; postProcessingGpuBytes: number } {
-    const pmremImage = this.pmremEnv?.image as { width?: number; height?: number } | undefined;
-    const pmremGpuBytes = pmremImage?.width && pmremImage?.height
-      ? estimateMotionThreeRenderTargetGpuBytes(pmremImage.width, pmremImage.height, 8)
-      : 0;
+    const estimateEnvBytes = (texture: THREE.Texture | null | undefined): number => {
+      const image = texture?.image as { width?: number; height?: number } | undefined;
+      return image?.width && image?.height
+        ? estimateMotionThreeRenderTargetGpuBytes(image.width, image.height, 8)
+        : 0;
+    };
+    let pmremGpuBytes = estimateEnvBytes(this.pmremEnv);
+    for (const hdriTex of this.hdriEnvironments.values()) {
+      pmremGpuBytes += estimateEnvBytes(hdriTex);
+    }
     const targets = new Set<THREE.WebGLRenderTarget>();
     if (this.bloomComposer) {
       targets.add(this.bloomComposer.readBuffer);
@@ -1162,54 +1301,65 @@ export class MotionThreeRenderer {
     this.rebuildEnvironment();
   }
 
+  private async loadHdriEnvironmentBySlug(
+    slug: string,
+    appOrigin = typeof window !== 'undefined' ? window.location.origin : '',
+  ): Promise<THREE.Texture | null> {
+    if (!this.renderer || !this.qualityProfile.environmentMap) return null;
+    const generation = this.environmentGeneration;
+    const cached = this.hdriEnvironments.get(slug);
+    if (cached) return cached;
+    let loading = this.hdriLoads.get(slug);
+    if (!loading) {
+      const url = resolveMotionThreeHdriUrl(slug, appOrigin);
+      loading = (async () => {
+        let source: THREE.DataTexture | null = null;
+        let generator: THREE.PMREMGenerator | null = null;
+        try {
+          source = await new RGBELoader().loadAsync(url);
+          source.mapping = THREE.EquirectangularReflectionMapping;
+          if (!this.renderer || generation !== this.environmentGeneration) return null;
+          generator = new THREE.PMREMGenerator(this.renderer);
+          generator.compileEquirectangularShader();
+          const baked = generator.fromEquirectangular(source).texture;
+          if (generation !== this.environmentGeneration || !this.renderer) {
+            baked.dispose();
+            return null;
+          }
+          this.hdriEnvironments.set(slug, baked);
+          return baked;
+        } catch {
+          this.hdriLoads.delete(slug);
+          return null;
+        } finally {
+          source?.dispose();
+          generator?.dispose();
+        }
+      })();
+      this.hdriLoads.set(slug, loading);
+    }
+    return loading;
+  }
+
   private async applyHdriEnvironment(scene: THREE.Scene, preset: MotionThreeLightingPresetId): Promise<void> {
     if (!this.renderer || !this.qualityProfile.environmentMap) return;
-    const slugByPreset: Partial<Record<MotionThreeLightingPresetId, string>> = {
-      studio: 'studio_small_09', 'soft-product': 'studio_small_09',
-      'scientific-clinical': 'studio_small_08', 'cool-tech': 'studio_small_08',
-      'industrial-hard': 'industrial_workshop_foundry',
-      'architectural-daylight': 'kloppenheim_06', 'sunset-nature': 'kloppenheim_06',
-      'editorial-warm': 'photo_studio_loft_hall',
-    };
-    const slug = slugByPreset[preset];
+    const slug = getMotionThreeHdriSlugForLightingPreset(preset);
     if (!slug) return;
     const generation = this.environmentGeneration;
-    let environment = this.hdriEnvironments.get(slug) ?? null;
-    if (!environment) {
-      let loading = this.hdriLoads.get(slug);
-      if (!loading) {
-        loading = (async () => {
-          let source: THREE.DataTexture | null = null;
-          let generator: THREE.PMREMGenerator | null = null;
-          try {
-            source = await new RGBELoader().loadAsync(`/assets/motion/hdri/${slug}.hdr`);
-            source.mapping = THREE.EquirectangularReflectionMapping;
-            generator = new THREE.PMREMGenerator(this.renderer!);
-            generator.compileEquirectangularShader();
-            const baked = generator.fromEquirectangular(source).texture;
-            if (generation !== this.environmentGeneration || !this.renderer) {
-              baked.dispose();
-              return null;
-            }
-            this.hdriEnvironments.set(slug, baked);
-            return baked;
-          } catch {
-            return null;
-          } finally {
-            source?.dispose();
-            generator?.dispose();
-          }
-        })();
-        this.hdriLoads.set(slug, loading);
-      }
-      environment = await loading;
-    }
+    const environment = await this.loadHdriEnvironmentBySlug(slug);
     if (environment && this.renderer && generation === this.environmentGeneration) scene.environment = environment;
   }
 
   private createLighting(scene: THREE.Scene, preset: MotionThreeLightingPresetId = 'studio'): void {
-    if (this.pmremEnv) scene.environment = this.pmremEnv;
-    void this.applyHdriEnvironment(scene, preset);
+    scene.userData.motionLightingPreset = preset;
+    const slug = getMotionThreeHdriSlugForLightingPreset(preset);
+    const preloadedHdri = slug ? this.hdriEnvironments.get(slug) : undefined;
+    if (preloadedHdri) {
+      scene.environment = preloadedHdri;
+    } else {
+      if (this.pmremEnv) scene.environment = this.pmremEnv;
+      void this.applyHdriEnvironment(scene, preset);
+    }
     const rig = MOTION_THREE_LIGHTING_PRESETS[preset] ?? MOTION_THREE_LIGHTING_PRESETS.studio;
     const keyLight = new THREE.DirectionalLight(rig.keyColor, rig.keyIntensity);
     keyLight.position.set(...rig.keyPosition);
@@ -1565,9 +1715,10 @@ export class MotionThreeRenderer {
     const fitScale = 2.8 / maxDimension;
     const modelContainer = new THREE.Group();
     modelContainer.scale.setScalar(fitScale);
-    const cameraTarget = center.clone().multiplyScalar(fitScale);
-    camera.userData.motionTarget = cameraTarget.toArray();
-    camera.position.set(cameraTarget.x, cameraTarget.y + 1.8, cameraTarget.z + 5.4);
+    modelContainer.position.set(-center.x * fitScale, -center.y * fitScale, -center.z * fitScale);
+    const cameraTarget = new THREE.Vector3(0, 0, 0);
+    camera.userData.motionTarget = [0, 0, 0];
+    camera.position.set(0, 0.85, 5.1);
     camera.lookAt(cameraTarget);
 
     const clonedMaterials = new Map<THREE.Material, THREE.Material>();
@@ -1855,133 +2006,491 @@ export class MotionThreeRenderer {
       lens2.position.set(-0.18, 0.74, -0.14);
       root.add(lens2);
     } else if (cfg.primitive === 'product-headphones-over-ear') {
-      // Closed-back over-ear headphones: padded cups, articulated yokes and a continuous headband.
-      // All geometry is procedural and deterministic; no external model or texture is required.
-      const shellMaterial = track(createMotionStandardMaterial({
-        color: primaryColor,
-        metalness: cfg.metalness ?? 0.58,
-        roughness: cfg.roughness ?? 0.3,
-      }));
-      const cushionMaterial = track(createMotionStandardMaterial({
-        color: 0x111827,
-        roughness: 0.88,
-        metalness: 0.02,
-      }));
-      const trimMaterial = track(createMotionStandardMaterial({
-        color: accentColor,
-        metalness: 0.82,
-        roughness: 0.2,
-        emissive: accentColor,
-        emissiveIntensity: 0.12,
-      }));
-      const earcupBadgeTexture = createMotionCanvasTexture(256, 256, ctx => {
-        const background = ctx.createLinearGradient(0, 0, 256, 256);
-        background.addColorStop(0, '#0f172a');
-        background.addColorStop(1, '#1e293b');
-        ctx.fillStyle = background;
+      // Closed-back over-ear studio headphones with four distinct physical material responses:
+      // anodized brushed metal (yokes, hinges, trim, sliders), pebbled stitched leather
+      // (headband wrap & plush earcup cushions), woven acoustic driver fabric (inner earcup baffle),
+      // and satin matte acoustic polymer (closed-back earcup shells) with grounded contact shadow
+      // and studio reflection surface. All textures are deterministic and tracked for full disposal.
+      const wrapRepeat = (tex: THREE.CanvasTexture, rx: number, ry: number): THREE.CanvasTexture => {
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(rx, ry);
+        return tex;
+      };
+
+      // 1. Brushed metal micro-grain bump + roughness map (linear data space)
+      const brushedMetalBump = track(wrapRepeat(createMotionCanvasTexture(256, 256, ctx => {
+        ctx.fillStyle = '#808080';
         ctx.fillRect(0, 0, 256, 256);
-        ctx.strokeStyle = cfg.accentColor || '#f59e0b';
-        ctx.lineWidth = 8;
-        ctx.strokeRect(12, 12, 232, 232);
-        ctx.fillStyle = cfg.accentColor || '#f59e0b';
+        let seed = 4109;
+        for (let y = 0; y < 256; y += 1) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          const v = 112 + ((seed >>> 24) % 34);
+          ctx.fillStyle = `rgb(${v},${v},${v})`;
+          ctx.fillRect(0, y, 256, 1);
+        }
+      }, { colorSpace: THREE.NoColorSpace, anisotropy: 4 }), 2, 2));
+
+      const brushedMetalRoughness = track(wrapRepeat(createMotionCanvasTexture(256, 256, ctx => {
+        ctx.fillStyle = '#3d3d3d';
+        ctx.fillRect(0, 0, 256, 256);
+        let seed = 9187;
+        for (let y = 0; y < 256; y += 2) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          const v = 50 + ((seed >>> 24) % 36);
+          ctx.fillStyle = `rgb(${v},${v},${v})`;
+          ctx.fillRect(0, y, 256, 2);
+        }
+      }, { colorSpace: THREE.NoColorSpace, anisotropy: 4 }), 2, 2));
+
+      // 2. Pebbled stitched leather albedo + bump + roughness maps
+      const leatherAlbedo = track(wrapRepeat(createMotionCanvasTexture(256, 256, ctx => {
+        ctx.fillStyle = '#17191f';
+        ctx.fillRect(0, 0, 256, 256);
+        let seed = 7723;
+        for (let i = 0; i < 1600; i += 1) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          const x = (seed >>> 16) % 256;
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          const y = (seed >>> 16) % 256;
+          const r = 1.6 + ((seed >>> 24) % 3) * 0.7;
+          const shade = 20 + ((seed >>> 20) % 14);
+          ctx.fillStyle = `rgb(${shade},${shade + 2},${shade + 5})`;
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Subtle twin leather saddle-stitch seams
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([6, 5]);
         ctx.beginPath();
-        ctx.arc(128, 82, 30, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(0, 32);
+        ctx.lineTo(256, 32);
+        ctx.moveTo(0, 224);
+        ctx.lineTo(256, 224);
+        ctx.stroke();
+      }, { colorSpace: THREE.SRGBColorSpace, anisotropy: 4 }), 3, 2));
+
+      const leatherBump = track(wrapRepeat(createMotionCanvasTexture(256, 256, ctx => {
+        ctx.fillStyle = '#6c6c6c';
+        ctx.fillRect(0, 0, 256, 256);
+        let seed = 7723;
+        for (let i = 0; i < 1800; i += 1) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          const x = (seed >>> 16) % 256;
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          const y = (seed >>> 16) % 256;
+          const r = 1.8 + ((seed >>> 24) % 3) * 0.75;
+          const shade = 128 + ((seed >>> 20) % 48);
+          ctx.fillStyle = `rgb(${shade},${shade},${shade})`;
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }, { colorSpace: THREE.NoColorSpace, anisotropy: 4 }), 3, 2));
+
+      // 3. Woven acoustic fabric grille albedo + bump
+      const fabricAlbedo = track(wrapRepeat(createMotionCanvasTexture(256, 256, ctx => {
+        ctx.fillStyle = '#14171f';
+        ctx.fillRect(0, 0, 256, 256);
+        const step = 8;
+        for (let y = 0; y < 256; y += step) {
+          for (let x = 0; x < 256; x += step) {
+            const even = ((x / step) + (y / step)) % 2 === 0;
+            ctx.fillStyle = even ? '#262b36' : '#1b1f29';
+            ctx.fillRect(x + 1, y + 1, step - 2, step - 2);
+            ctx.fillStyle = '#0d1017';
+            ctx.fillRect(x + 3, y + 3, 2, 2);
+          }
+        }
+      }, { colorSpace: THREE.SRGBColorSpace, anisotropy: 4 }), 5, 5));
+
+      const fabricBump = track(wrapRepeat(createMotionCanvasTexture(256, 256, ctx => {
+        ctx.fillStyle = '#404040';
+        ctx.fillRect(0, 0, 256, 256);
+        const step = 8;
+        for (let y = 0; y < 256; y += step) {
+          for (let x = 0; x < 256; x += step) {
+            ctx.fillStyle = '#c8c8c8';
+            ctx.fillRect(x + 1, y + 1, step - 2, step - 2);
+            ctx.fillStyle = '#202020';
+            ctx.fillRect(x + 3, y + 3, 2, 2);
+          }
+        }
+      }, { colorSpace: THREE.NoColorSpace, anisotropy: 4 }), 5, 5));
+
+      // 4. Matte acoustic polymer micro-bead roughness map
+      const polymerRoughness = track(wrapRepeat(createMotionCanvasTexture(256, 256, ctx => {
+        ctx.fillStyle = '#707070';
+        ctx.fillRect(0, 0, 256, 256);
+        let seed = 3137;
+        for (let i = 0; i < 2200; i += 1) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          const x = (seed >>> 16) % 256;
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          const y = (seed >>> 16) % 256;
+          const v = 96 + ((seed >>> 24) % 44);
+          ctx.fillStyle = `rgb(${v},${v},${v})`;
+          ctx.fillRect(x, y, 2, 2);
+        }
+      }, { colorSpace: THREE.NoColorSpace, anisotropy: 4 }), 3, 3));
+
+      // Material 1: Satin acoustic polymer shell (dielectric housing with subtle micro-bead sheen)
+      const polymerShellMaterial = track(new THREE.MeshPhysicalMaterial({
+        color: primaryColor,
+        metalness: cfg.metalness !== undefined ? Math.min(1, Math.max(0, cfg.metalness)) : 0.22,
+        roughness: cfg.roughness !== undefined ? Math.min(1, Math.max(0, cfg.roughness)) : 0.44,
+        roughnessMap: polymerRoughness,
+        clearcoat: 0.14,
+        clearcoatRoughness: 0.36,
+        envMapIntensity: 1.05,
+      }));
+
+      // Material 2: Anodized brushed aluminum/metal (yokes, articulated hinges, slider rails)
+      const brushedMetalMaterial = track(new THREE.MeshPhysicalMaterial({
+        color: primaryColor.clone().lerp(new THREE.Color(0xdbe4ef), 0.58),
+        metalness: 0.88,
+        roughness: 0.24,
+        bumpMap: brushedMetalBump,
+        bumpScale: 0.008,
+        roughnessMap: brushedMetalRoughness,
+        clearcoat: 0.18,
+        clearcoatRoughness: 0.22,
+        envMapIntensity: 1.48,
+      }));
+
+      // Material 2b: Warm metallic champagne/gold chamfer accent trim
+      const trimMetalMaterial = track(new THREE.MeshPhysicalMaterial({
+        color: accentColor,
+        metalness: 0.9,
+        roughness: 0.2,
+        bumpMap: brushedMetalBump,
+        bumpScale: 0.005,
+        clearcoat: 0.22,
+        clearcoatRoughness: 0.18,
+        emissive: accentColor,
+        emissiveIntensity: 0.06,
+        envMapIntensity: 1.55,
+      }));
+
+      // Material 3: Pebbled stitched leather (outer headband wrap, inner pad, plush earcup cushions)
+      const leatherMaterial = track(new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        map: leatherAlbedo,
+        bumpMap: leatherBump,
+        bumpScale: 0.02,
+        roughness: 0.74,
+        metalness: 0.03,
+        sheen: 0.35,
+        sheenRoughness: 0.62,
+        sheenColor: new THREE.Color(0x475569),
+        envMapIntensity: 0.65,
+      }));
+
+      // Material 4: Woven acoustic driver fabric (inner earcup acoustic baffle mesh)
+      const acousticFabricMaterial = track(new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        map: fabricAlbedo,
+        bumpMap: fabricBump,
+        bumpScale: 0.016,
+        roughness: 0.9,
+        metalness: 0.0,
+        sheen: 0.22,
+        sheenRoughness: 0.78,
+        sheenColor: new THREE.Color(0x64748b),
+        envMapIntensity: 0.38,
+      }));
+
+      // Precision machined earcup medallion texture (brushed concentric rings + crisp studio audio mark)
+      const earcupBadgeTexture = track(createMotionCanvasTexture(512, 512, ctx => {
+        const cx = 256;
+        const cy = 256;
+        const bg = ctx.createRadialGradient(cx - 48, cy - 48, 16, cx, cy, 256);
+        bg.addColorStop(0, '#2a3444');
+        bg.addColorStop(0.55, '#131924');
+        bg.addColorStop(1, '#090d14');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, 512, 512);
+        // Micro-machined concentric aluminum turning grooves
+        for (let r = 36; r < 248; r += 4) {
+          ctx.strokeStyle = r % 8 === 0 ? 'rgba(255,255,255,0.065)' : 'rgba(0,0,0,0.12)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        // Chamfered metallic outer ring
+        ctx.strokeStyle = cfg.accentColor || '#d4a359';
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 224, 0, Math.PI * 2);
+        ctx.stroke();
+        // Inner fine precision ring
+        ctx.strokeStyle = 'rgba(248,250,252,0.22)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 186, 0, Math.PI * 2);
+        ctx.stroke();
+        // Minimalist acoustic wave emblem
+        ctx.strokeStyle = cfg.accentColor || '#d4a359';
+        ctx.lineWidth = 7;
+        ctx.lineCap = 'round';
+        for (const [dx, hh] of [[-46, 26], [-23, 52], [0, 74], [23, 52], [46, 26]] as const) {
+          ctx.beginPath();
+          ctx.moveTo(cx + dx, cy - 28 - hh * 0.5);
+          ctx.lineTo(cx + dx, cy - 28 + hh * 0.5);
+          ctx.stroke();
+        }
         ctx.fillStyle = '#f8fafc';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = '700 28px sans-serif';
-        ctx.fillText('STUDIO', 128, 158);
-        ctx.font = '600 13px sans-serif';
-        ctx.fillStyle = 'rgba(248,250,252,0.72)';
-        ctx.fillText('AUDIO', 128, 190);
-      }, { anisotropy: 8 });
-      disposables.push(() => earcupBadgeTexture.dispose());
+        ctx.font = '700 32px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText('AURELIA', cx, cy + 78);
+        ctx.font = '600 18px "IBM Plex Mono", monospace';
+        ctx.fillStyle = 'rgba(226,232,240,0.72)';
+        ctx.fillText('REFERENCE STUDIO', cx, cy + 118);
+      }, { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }));
+
+      // Continuous stitched leather outer headband arch
       const headbandCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-1.12, 0.42, 0),
-        new THREE.Vector3(-1.06, 1.05, 0),
+        new THREE.Vector3(-1.12, 0.44, 0),
+        new THREE.Vector3(-1.06, 1.06, 0),
         new THREE.Vector3(-0.72, 1.68, 0),
         new THREE.Vector3(0, 1.92, 0),
         new THREE.Vector3(0.72, 1.68, 0),
-        new THREE.Vector3(1.06, 1.05, 0),
-        new THREE.Vector3(1.12, 0.42, 0),
+        new THREE.Vector3(1.06, 1.06, 0),
+        new THREE.Vector3(1.12, 0.44, 0),
       ]);
-      root.add(new THREE.Mesh(
-        track(new THREE.TubeGeometry(headbandCurve, 72, 0.115, 16, false)),
-        shellMaterial,
-      ));
+      const headbandOuter = new THREE.Mesh(
+        track(new THREE.TubeGeometry(headbandCurve, 80, 0.118, 20, false)),
+        leatherMaterial,
+      );
+      headbandOuter.name = 'headband-outer-wrap';
+      root.add(headbandOuter);
+
+      // Subtle brushed metallic spine accent along the top of the headband arch
+      const headbandSpineCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-1.07, 1.04, 0),
+        new THREE.Vector3(-0.74, 1.72, 0),
+        new THREE.Vector3(0, 1.98, 0),
+        new THREE.Vector3(0.74, 1.72, 0),
+        new THREE.Vector3(1.07, 1.04, 0),
+      ]);
+      const headbandSpine = new THREE.Mesh(
+        track(new THREE.TubeGeometry(headbandSpineCurve, 56, 0.024, 12, false)),
+        brushedMetalMaterial,
+      );
+      headbandSpine.name = 'headband-metal-spine';
+      root.add(headbandSpine);
+
+      // Breathable inner headband cushion pad nested flush against the underside of the leather arch
       const innerBandCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-0.91, 0.72, -0.015),
-        new THREE.Vector3(-0.78, 1.28, -0.015),
-        new THREE.Vector3(0, 1.68, -0.015),
-        new THREE.Vector3(0.78, 1.28, -0.015),
-        new THREE.Vector3(0.91, 0.72, -0.015),
+        new THREE.Vector3(-0.98, 0.96, 0),
+        new THREE.Vector3(-0.68, 1.54, 0),
+        new THREE.Vector3(0, 1.79, 0),
+        new THREE.Vector3(0.68, 1.54, 0),
+        new THREE.Vector3(0.98, 0.96, 0),
       ]);
-      root.add(new THREE.Mesh(
-        track(new THREE.TubeGeometry(innerBandCurve, 56, 0.075, 12, false)),
-        cushionMaterial,
-      ));
+      const innerBandPad = new THREE.Mesh(
+        track(new THREE.TubeGeometry(innerBandCurve, 64, 0.068, 16, false)),
+        acousticFabricMaterial,
+      );
+      innerBandPad.name = 'headband-inner-pad';
+      root.add(innerBandPad);
 
       for (const side of [-1, 1]) {
-        const hinge = new THREE.Mesh(
-          track(new THREE.BoxGeometry(0.16, 0.48, 0.2)),
-          trimMaterial,
+        // Polymer adjustment collar joining leather headband to brushed slider rail
+        const collar = new THREE.Mesh(
+          track(new THREE.CylinderGeometry(0.112, 0.122, 0.16, 24)),
+          polymerShellMaterial,
         );
-        hinge.position.set(side * 1.08, 0.43, 0);
+        collar.position.set(side * 1.12, 0.56, 0);
+        collar.rotation.z = side * 0.06;
+        collar.name = `hinge-collar-${side < 0 ? 'left' : 'right'}`;
+        root.add(collar);
+
+        // Articulated brushed metal adjustment slider & stem connecting collar to yoke apex
+        const hinge = new THREE.Mesh(
+          track(new THREE.BoxGeometry(0.11, 0.24, 0.14)),
+          brushedMetalMaterial,
+        );
+        hinge.position.set(side * 1.2, 0.48, 0);
+        hinge.rotation.z = -side * 0.24;
+        hinge.name = `hinge-${side < 0 ? 'left' : 'right'}`;
         root.add(hinge);
 
-        const yoke = new THREE.Mesh(
-          track(new THREE.TorusGeometry(0.39, 0.055, 12, 40, Math.PI * 1.55)),
-          shellMaterial,
+        // Chamfered gold accent pin on articulated hinge
+        const hingePin = new THREE.Mesh(
+          track(new THREE.CylinderGeometry(0.036, 0.036, 0.18, 20)),
+          trimMetalMaterial,
         );
-        yoke.position.set(side * 1.18, 0.02, 0);
-        yoke.rotation.z = side < 0 ? Math.PI * 0.22 : Math.PI * 0.78;
+        hingePin.rotation.x = Math.PI / 2;
+        hingePin.position.set(side * 1.24, 0.44, 0);
+        root.add(hingePin);
+
+        // Brushed anodized aluminum yoke fork in the YZ plane cradling the earcup from above
+        const yoke = new THREE.Mesh(
+          track(new THREE.TorusGeometry(0.47, 0.042, 16, 48, Math.PI)),
+          brushedMetalMaterial,
+        );
+        yoke.position.set(side * 1.24, 0.02, 0);
+        yoke.rotation.y = Math.PI / 2;
+        yoke.name = `yoke-${side < 0 ? 'left' : 'right'}`;
         root.add(yoke);
 
+        // Machined front/rear gimbal pivot bosses connecting yoke tips cleanly into the earcup shell
+        for (const zSide of [-1, 1]) {
+          const pivotBoss = new THREE.Mesh(
+            track(new THREE.CylinderGeometry(0.052, 0.052, 0.08, 18)),
+            trimMetalMaterial,
+          );
+          pivotBoss.rotation.x = Math.PI / 2;
+          pivotBoss.position.set(side * 1.24, 0.02, zSide * 0.45);
+          root.add(pivotBoss);
+        }
+
+        // Closed-back satin polymer acoustic earcup shell
         const cup = new THREE.Mesh(
-          track(new THREE.CylinderGeometry(0.43, 0.43, 0.34, 40, 1)),
-          shellMaterial,
+          track(new THREE.CylinderGeometry(0.415, 0.445, 0.34, 48, 1)),
+          polymerShellMaterial,
         );
         cup.rotation.z = Math.PI / 2;
         cup.position.set(side * 1.22, 0.02, 0);
+        cup.name = `closed-back-shell-${side < 0 ? 'left' : 'right'}`;
         root.add(cup);
 
-        const cushion = new THREE.Mesh(
-          track(new THREE.TorusGeometry(0.345, 0.105, 16, 48)),
-          cushionMaterial,
+        // Inner woven acoustic driver fabric baffle (visible from interior 360° turntable angles)
+        const innerDriverBaffle = new THREE.Mesh(
+          track(new THREE.CircleGeometry(0.32, 40)),
+          acousticFabricMaterial,
         );
-        cushion.rotation.y = Math.PI / 2;
-        cushion.position.set(side * 1.405, 0.02, 0);
-        root.add(cushion);
+        innerDriverBaffle.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
+        innerDriverBaffle.position.set(side * 1.035, 0.02, 0);
+        innerDriverBaffle.name = `inner-driver-baffle-${side < 0 ? 'left' : 'right'}`;
+        root.add(innerDriverBaffle);
 
+        // Inner earpad cushion (pebbled leather facing inward toward the listener)
+        const innerCushion = new THREE.Mesh(
+          track(new THREE.TorusGeometry(0.345, 0.108, 20, 56)),
+          leatherMaterial,
+        );
+        innerCushion.rotation.y = Math.PI / 2;
+        innerCushion.position.set(side * 1.02, 0.02, 0);
+        innerCushion.name = `earcup-cushion-${side < 0 ? 'left' : 'right'}`;
+        root.add(innerCushion);
+
+        // Outer beveled metal accent bezel ring framing the earcup faceplate
         const outerAccent = new THREE.Mesh(
-          track(new THREE.TorusGeometry(0.37, 0.025, 10, 48)),
-          trimMaterial,
+          track(new THREE.TorusGeometry(0.385, 0.024, 14, 56)),
+          trimMetalMaterial,
         );
         outerAccent.rotation.y = Math.PI / 2;
-        outerAccent.position.set(side * 1.405, 0.02, 0);
+        outerAccent.position.set(side * 1.395, 0.02, 0);
+        outerAccent.name = `outer-accent-ring-${side < 0 ? 'left' : 'right'}`;
         root.add(outerAccent);
 
+        // Outer recessed acoustic mesh vent halo around medallion
+        const outerMeshRing = new THREE.Mesh(
+          track(new THREE.RingGeometry(0.22, 0.365, 48)),
+          acousticFabricMaterial,
+        );
+        outerMeshRing.rotation.y = side < 0 ? -Math.PI / 2 : Math.PI / 2;
+        outerMeshRing.position.set(side * 1.398, 0.02, 0);
+        root.add(outerMeshRing);
+
+        // Precision machined earcup medallion faceplate
         const badge = new THREE.Mesh(
-          track(new THREE.CircleGeometry(0.19, 32)),
-          track(createMotionStandardMaterial({
+          track(new THREE.CircleGeometry(0.225, 44)),
+          track(new THREE.MeshPhysicalMaterial({
             map: earcupBadgeTexture,
-            metalness: 0.72,
-            roughness: 0.24,
+            metalness: 0.78,
+            roughness: 0.22,
+            clearcoat: 0.3,
+            clearcoatRoughness: 0.16,
+            envMapIntensity: 1.4,
           })),
         );
         badge.rotation.y = side < 0 ? -Math.PI / 2 : Math.PI / 2;
-        badge.position.set(side * 1.43, 0.02, 0);
+        badge.position.set(side * 1.406, 0.02, 0);
+        badge.name = `center-medallion-${side < 0 ? 'left' : 'right'}`;
         root.add(badge);
 
-        const centerMark = new THREE.Mesh(
-          track(new THREE.CircleGeometry(0.055, 24)),
-          trimMaterial,
+        // Raised brushed metal acoustic center cap
+        const centerCap = new THREE.Mesh(
+          track(new THREE.TorusGeometry(0.225, 0.012, 12, 48)),
+          brushedMetalMaterial,
         );
-        centerMark.rotation.y = side < 0 ? -Math.PI / 2 : Math.PI / 2;
-        centerMark.position.set(side * 1.445, 0.02, 0);
-        root.add(centerMark);
+        centerCap.rotation.y = Math.PI / 2;
+        centerCap.position.set(side * 1.408, 0.02, 0);
+        root.add(centerCap);
       }
+
+      // Grounded studio contact shadows (rotating cleanly beneath the left & right earcups)
+      const contactShadowTexture = track(createMotionCanvasTexture(256, 256, ctx => {
+        const g = ctx.createRadialGradient(128, 128, 8, 128, 128, 122);
+        g.addColorStop(0, 'rgba(2, 5, 14, 0.78)');
+        g.addColorStop(0.42, 'rgba(2, 5, 14, 0.42)');
+        g.addColorStop(0.76, 'rgba(2, 5, 14, 0.1)');
+        g.addColorStop(1, 'rgba(2, 5, 14, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 256, 256);
+      }, { colorSpace: THREE.SRGBColorSpace, anisotropy: 2 }));
+
+      const contactShadowMat = track(new THREE.MeshBasicMaterial({
+        map: contactShadowTexture,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+      }));
+      const shadowGroup = new THREE.Group();
+      shadowGroup.name = 'grounded-contact-shadows';
+      shadowGroup.userData.excludeFromExplode = true;
+      for (const side of [-1, 1]) {
+        const cupShadow = new THREE.Mesh(
+          track(new THREE.PlaneGeometry(1.12, 1.08)),
+          contactShadowMat,
+        );
+        cupShadow.rotation.x = -Math.PI / 2;
+        cupShadow.position.set(side * 1.2, -0.46, 0);
+        shadowGroup.add(cupShadow);
+      }
+      root.add(shadowGroup);
+
+      // Stationary studio reflection surface with true grayscale alphaMap (Three.js reads green channel)
+      const floorAlphaTexture = track(createMotionCanvasTexture(256, 256, ctx => {
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, 256, 256);
+        const g = ctx.createRadialGradient(128, 128, 10, 128, 128, 124);
+        g.addColorStop(0, '#ffffff');
+        g.addColorStop(0.42, '#9a9a9a');
+        g.addColorStop(0.72, '#242424');
+        g.addColorStop(0.92, '#000000');
+        g.addColorStop(1, '#000000');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 256, 256);
+      }, { colorSpace: THREE.NoColorSpace, anisotropy: 2 }));
+
+      const studioFloor = new THREE.Mesh(
+        track(new THREE.CircleGeometry(2.45, 64)),
+        track(new THREE.MeshPhysicalMaterial({
+          color: 0x0b1220,
+          metalness: 0.32,
+          roughness: 0.18,
+          clearcoat: 0.9,
+          clearcoatRoughness: 0.14,
+          alphaMap: floorAlphaTexture,
+          transparent: true,
+          opacity: 0.46,
+          depthWrite: false,
+          envMapIntensity: 1.1,
+        })),
+      );
+      studioFloor.rotation.x = -Math.PI / 2;
+      studioFloor.position.set(0, -0.48, 0);
+      studioFloor.name = 'studio-reflection-surface';
+      scene.add(studioFloor);
     } else if (cfg.primitive === 'product-box') {
       // Composite product packaging box on studio pedestal with metallic ribbon trim
       const basePedestal = new THREE.Mesh(
@@ -2367,13 +2876,15 @@ export class MotionThreeRenderer {
     }
 
     const spinSpeed = cfg.spinSpeed ?? 0.7;
-    const explodedChildren = root.children.map((child, index) => {
-      const basePosition = child.position.clone();
-      const direction = basePosition.lengthSq() > 1e-6
-        ? basePosition.clone().normalize()
-        : new THREE.Vector3(Math.cos(index * 2.399), 0.35, Math.sin(index * 2.399)).normalize();
-      return { child, basePosition, direction };
-    });
+    const explodedChildren = root.children
+      .filter(child => !child.userData.excludeFromExplode)
+      .map((child, index) => {
+        const basePosition = child.position.clone();
+        const direction = basePosition.lengthSq() > 1e-6
+          ? basePosition.clone().normalize()
+          : new THREE.Vector3(Math.cos(index * 2.399), 0.35, Math.sin(index * 2.399)).normalize();
+        return { child, basePosition, direction };
+      });
     const baseMaterialStates = new Map<THREE.Material, { opacity: number; transparent: boolean }>();
     root.traverse(object => {
       const mesh = object as THREE.Mesh;

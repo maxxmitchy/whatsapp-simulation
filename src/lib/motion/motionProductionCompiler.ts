@@ -32,6 +32,10 @@ import {
   type MotionAiVisualBeat,
   type MotionPacingProfile,
 } from './motionAiTypes';
+import {
+  createKidneyGlomerulusRealismProject,
+  createPremiumHeadphoneRealismProject,
+} from './motionRealismDemoStories';
 
 let kfCounter = 0;
 function uid(prefix: string, idx: number): string {
@@ -3930,6 +3934,37 @@ export function compileStoryboardToMotionProject(
     styleIntensity?: number;
   } = {},
 ): { project: MotionProject; warnings: string[] } {
+  if (storyboard.sourceStoryId === 'kidney-glomerulus-realism-v1') {
+    const aspectRatio = storyboard.aspectRatio === '9:16' || storyboard.height > storyboard.width ? '9:16' : '16:9';
+    const rawDemo = createKidneyGlomerulusRealismProject({
+      projectId: options.projectId,
+      aspectRatio,
+      width: storyboard.width,
+      height: storyboard.height,
+      fps: storyboard.fps,
+    });
+    const validated = validateAndNormalizeMotionProject(rawDemo);
+    return {
+      project: validated.project,
+      warnings: [
+        ...validated.warnings,
+        'NIH 3D glomerulus asset (nih3d-kidney-glomerulus-ftu@2.0.0) has reviewStatus "pending" and fallbackPolicy "none"; 3D mesh rendering stays gated until approved.',
+      ],
+    };
+  }
+
+  if (storyboard.sourceStoryId === 'premium-headphone-realism-v1') {
+    const aspectRatio = storyboard.aspectRatio === '9:16' || storyboard.height > storyboard.width ? '9:16' : '16:9';
+    const rawDemo = createPremiumHeadphoneRealismProject({
+      projectId: options.projectId,
+      aspectRatio,
+      width: storyboard.width,
+      height: storyboard.height,
+      fps: storyboard.fps,
+    });
+    return validateAndNormalizeMotionProject(rawDemo);
+  }
+
   const now = new Date().toISOString();
   const style = resolveMotionStyleSpec({
     primaryStyleId: storyboard.primaryStyleId,

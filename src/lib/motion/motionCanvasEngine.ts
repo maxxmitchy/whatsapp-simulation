@@ -1123,6 +1123,22 @@ function drawLayerContent(
         : null;
       if (webglCanvas) {
         ctx.drawImage(webglCanvas, 0, 0, w, h);
+        const gltfAsset = layer.kind === 'object-3d' ? layer.threeConfig?.gltfAsset : undefined;
+        if (gltfAsset?.fallbackPolicy === 'none' && options.threeRenderer) {
+          const gltfError = options.threeRenderer.getGltfLoadErrorForLayer(layer);
+          if (gltfError) {
+            drawRendererFallbackNotice(
+              ctx,
+              w,
+              h,
+              gltfAsset.reviewStatus === 'pending'
+                ? 'ASSET PENDING REVIEW · FALLBACK DISABLED'
+                : '3D MODEL UNAVAILABLE · NO PRIMITIVE SUBSTITUTE',
+              `${gltfAsset.id}@${gltfAsset.version} (${gltfAsset.reviewStatus ?? 'pending'})`,
+              false,
+            );
+          }
+        }
       } else {
         const isHeadphonesFallback = layer.kind === 'object-3d' && layer.threeConfig?.primitive === 'product-headphones-over-ear';
         const outcome = layer.kind === 'map-3d' || isHeadphonesFallback ? 'approximation' : 'unavailable';

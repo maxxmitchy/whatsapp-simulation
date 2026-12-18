@@ -18,6 +18,10 @@ import {
   createPaperCutoutDocumentaryTemplate,
 } from '../../lib/motion/motionTemplates';
 import { createPressSendExplainerTemplate } from '../../lib/motion/motionStoryTemplates';
+import {
+  createKidneyGlomerulusRealismProject,
+  createPremiumHeadphoneRealismProject,
+} from '../../lib/motion/motionRealismDemoStories';
 
 const ASSET_PREVIEW_IDS: MotionIllustrationPreset[] = [
   'person-doctor', 'person-farmer', 'person-student', 'person-nurse',
@@ -156,6 +160,22 @@ interface StarterItem {
 }
 
 const STARTER_ITEMS: StarterItem[] = [
+  {
+    id: 'realism-premium-headphones',
+    title: 'Aurelia One — Premium Headphones Ad',
+    subtitle: 'Five-scene soft-product HDRI commercial with 4 PBR materials, 360° studio turntable, macro close-ups, and 16:9 / 9:16 variants.',
+    badge: 'REALISM DEMO · SOFT-PRODUCT HDRI',
+    durationLabel: '25s',
+    build: id => createPremiumHeadphoneRealismProject({ projectId: id, aspectRatio: '16:9' }),
+  },
+  {
+    id: 'realism-kidney-glomerulus',
+    title: 'Kidney Glomerulus — Scientific Visualization',
+    subtitle: 'Six-scene NIH 3D glomerulus demonstration (pending asset review gate preserved) with separate filtration-barrier, podocyte, and selective-filtration schematics.',
+    badge: 'REALISM DEMO · NIH 3D PENDING REVIEW',
+    durationLabel: '31s',
+    build: id => createKidneyGlomerulusRealismProject({ projectId: id, aspectRatio: '16:9' }),
+  },
   {
     id: 'starter-2d-assets',
     title: 'Balanced 2D Asset Showcase',

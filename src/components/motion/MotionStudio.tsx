@@ -504,15 +504,25 @@ export default function MotionStudio({
   useEffect(() => {
     const renderer = threeRef.current;
     if (!renderer) return;
-    const gltfLayers = project.scenes.flatMap(scene =>
-      scene.layers.filter(layer => layer.visible && layer.kind === 'object-3d' && layer.threeConfig?.gltfAsset),
+    const threeLayers = project.scenes.flatMap(scene =>
+      scene.layers.filter(layer => layer.visible && (layer.kind === 'map-3d' || layer.kind === 'object-3d')),
     );
+    const gltfLayers = threeLayers.filter(layer => layer.kind === 'object-3d' && layer.threeConfig?.gltfAsset);
     let cancelled = false;
-    void renderer.prepareGltfAssets(gltfLayers).then(result => {
+    void Promise.all([
+      renderer.prepareEnvironmentAssets(threeLayers),
+      renderer.prepareGltfAssets(gltfLayers),
+    ]).then(([envResult, gltfResult]) => {
       if (!cancelled) {
-        if (result.loaded > 0) setMediaRevision(revision => revision + 1);
-        if (result.errors.length > 0) {
-          setWebmExportNotice({ type: 'warning', text: `Some 3D models are using their procedural fallback: ${result.errors.join(' · ')}` });
+        if (envResult.loaded > 0 || gltfResult.loaded > 0) setMediaRevision(revision => revision + 1);
+        if (gltfResult.errors.length > 0) {
+          const hasNoFallback = gltfLayers.some(layer => layer.threeConfig?.gltfAsset?.fallbackPolicy === 'none');
+          setWebmExportNotice({
+            type: 'warning',
+            text: hasNoFallback
+              ? `Imported 3D asset awaiting review approval (visual fallback disabled): ${gltfResult.errors.join(' · ')}`
+              : `Some 3D models are using their procedural fallback: ${gltfResult.errors.join(' · ')}`,
+          });
         }
       }
     });

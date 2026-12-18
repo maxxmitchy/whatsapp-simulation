@@ -1,0 +1,47 @@
+{
+  "id": "nih3d-kidney-glomerulus-ftu",
+  "version": "2.0.0",
+  "title": "Kidney, Glomerulus Functional Tissue Unit (FTU), 3D",
+  "source": "/assets/motion/models/nih3d-glomerulus/glomerulus-nih3d.glb",
+  "sourceUrl": "https://3d.nih.gov/entries/3DPX-023604?version=2",
+  "sourceRevision": "bdfd36602bc072ef54bc3c9822a5eb834bd9a2f8",
+  "creator": "Heidi Schlehlein",
+  "organization": "Human Reference Atlas (HRA)",
+  "license": {
+    "name": "Creative Commons Attribution 4.0 International",
+    "spdxId": "CC-BY-4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "attributionRequired": true,
+    "attributionText": "Heidi Schlehlein / Human Reference Atlas. Kidney, Glomerulus Functional Tissue Unit (FTU), 3D. NIH 3D entry 3DPX-023604, version 2. Licensed under CC BY 4.0. https://3d.nih.gov/entries/3DPX-023604?version=2",
+    "sourceUrl": "https://3d.nih.gov/entries/3DPX-023604?version=2",
+    "sourceRevision": "bdfd36602bc072ef54bc3c9822a5eb834bd9a2f8",
+    "retrievedAt": "2026-12-18T16:53:19.187Z",
+    "author": "Heidi Schlehlein"
+  },
+  "units": "m",
+  "unitScale": 1,
+  "pivot": [
+    0,
+    0,
+    0
+  ],
+  "memoryBudgetBytes": 201326592,
+  "fallbackPrimitive": "medical-molecule",
+  "fallbackPolicy": "none",
+  "reviewStatus": "pending",
+  "retrievedAt": "2026-12-18T16:53:19.187Z",
+  "bytes": 19120700,
+  "sha256": "e25bd36dea3db29fa0341971b4c2ed1da88f82fa7d036709b9e16604196430ae",
+  "upstreamFileId": "1416215",
+  "sourceLicenseVerified": true,
+  "scientificReview": "pending",
+  "runtimeReview": "pending",
+  "visualReview": "pending",
+  "approvalRequirements": [
+    "review anatomy and all labelled structures against source",
+    "measure decoded GPU memory on target devices",
+    "review close-up and wide renders",
+    "verify CC BY 4.0 attribution in rendered export",
+    "record reviewer identity and date before approval"
+  ]
+}

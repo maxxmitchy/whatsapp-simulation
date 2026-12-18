@@ -19,6 +19,10 @@ import {
   summarizeMotionThreeFrameTimings,
   computeThreeBundleKey,
   resolveMotionThreePrimitiveId,
+  MOTION_THREE_HDRI_SLUG_BY_LIGHTING_PRESET,
+  getMotionThreeHdriSlugForLightingPreset,
+  resolveMotionThreeHdriUrl,
+  MOTION_HEADPHONE_MATERIAL_PROFILES,
 } from './motionThreeRenderer';
 import { evaluateMotionThreeTurntable, resolveMotionThreeCameraPose } from './motionThreeTurntable';
 
@@ -449,3 +453,28 @@ test('headphone turntable framing avoids the duplicated vertical camera target o
   assert.ok(Math.hypot(pose.position[0] - pose.target[0], pose.position[2] - pose.target[2]) > 5.8,
     'landscape framing must retain enough camera distance for the full rotating cups');
 });
+
+test('HDRI preset resolution maps soft-product and scientific-clinical deterministically to verified studio HDRIs', () => {
+  assert.equal(MOTION_THREE_HDRI_SLUG_BY_LIGHTING_PRESET['soft-product'], 'studio_small_09');
+  assert.equal(MOTION_THREE_HDRI_SLUG_BY_LIGHTING_PRESET['scientific-clinical'], 'studio_small_08');
+  assert.equal(getMotionThreeHdriSlugForLightingPreset('soft-product'), 'studio_small_09');
+  assert.equal(getMotionThreeHdriSlugForLightingPreset('scientific-clinical'), 'studio_small_08');
+  assert.equal(getMotionThreeHdriSlugForLightingPreset('unknown-preset' as never), null);
+  assert.equal(resolveMotionThreeHdriUrl('studio_small_09'), '/assets/motion/hdri/studio_small_09.hdr');
+  assert.equal(resolveMotionThreeHdriUrl('studio_small_09', 'http://127.0.0.1:3000'), 'http://127.0.0.1:3000/assets/motion/hdri/studio_small_09.hdr');
+});
+
+test('headphone PBR material profiles preserve distinct physical roughness and metalness separation across metal, leather, fabric, and polymer', () => {
+  const byId = new Map(MOTION_HEADPHONE_MATERIAL_PROFILES.map(profile => [profile.id, profile]));
+  const metal = byId.get('anodized-metal');
+  const leather = byId.get('pebbled-leather');
+  const fabric = byId.get('woven-fabric');
+  const polymer = byId.get('matte-polymer');
+  assert.ok(metal && leather && fabric && polymer);
+  assert.ok(metal.metalness >= 0.8 && metal.roughness <= 0.35, 'anodized metal must be high-metalness specular');
+  assert.ok(leather.metalness <= 0.1 && leather.roughness >= 0.45 && leather.roughness <= 0.8, 'pebbled leather must sit in satin-sheen range');
+  assert.ok(fabric.metalness <= 0.05 && fabric.roughness >= 0.85, 'woven acoustic fabric must remain matte diffuse');
+  assert.ok(polymer.metalness <= 0.3 && polymer.roughness >= 0.35 && polymer.roughness <= 0.55, 'acoustic polymer must sit in satin-matte dielectric range');
+  assert.ok(metal.metalness > polymer.metalness && polymer.roughness < leather.roughness && leather.roughness < fabric.roughness, 'four headphone materials must maintain distinct PBR response ordering');
+});
+

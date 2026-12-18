@@ -495,16 +495,36 @@ export async function recordMotionProjectToWebm(
   const ownsThree = !options.threeRenderer && needsThree;
   const threeRenderer = options.threeRenderer ?? (ownsThree ? new MotionThreeRenderer({ qualityProfile: 'production' }) : null);
 
+  const workingImageCache = new Map(options.imageCache ?? []);
+  for (const scene of project.scenes) {
+    for (const layer of scene.layers) {
+      if (!layer.visible || layer.kind !== 'svg' || !layer.svgConfig?.svgMarkup) continue;
+      if (workingImageCache.has(layer.id)) continue;
+      const svgUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(layer.svgConfig.svgMarkup)}`;
+      await new Promise<void>(resolve => {
+        const img = new Image();
+        img.onload = () => {
+          workingImageCache.set(layer.id, img);
+          resolve();
+        };
+        img.onerror = () => resolve();
+        img.src = svgUrl;
+      });
+    }
+  }
+
   let outputStarted = false;
   try {
     assertMotionWebmRendererAvailability(needsThree, Boolean(threeRenderer?.isAvailable()));
     if (threeRenderer) {
-      const gltfLayers = project.scenes.flatMap(scene =>
-        scene.layers.filter(layer => layer.visible && layer.kind === 'object-3d' && layer.threeConfig?.gltfAsset),
+      const threeLayers = project.scenes.flatMap(scene =>
+        scene.layers.filter(layer => layer.visible && (layer.kind === 'map-3d' || layer.kind === 'object-3d')),
       );
+      await threeRenderer.prepareEnvironmentAssets(threeLayers);
+      const gltfLayers = threeLayers.filter(layer => layer.kind === 'object-3d' && layer.threeConfig?.gltfAsset);
       const gltfPreparation = await threeRenderer.prepareGltfAssets(gltfLayers);
       const gltfWarnings = [...new Set([...gltfPreparation.errors, ...threeRenderer.getGltfLoadErrors()])];
-      warnings.push(...gltfWarnings.map(message => `3D model fallback: ${message}`));
+      warnings.push(...gltfWarnings.map(message => `3D model notice: ${message}`));
     }
     await output.start();
     outputStarted = true;
@@ -538,7 +558,7 @@ export async function recordMotionProjectToWebm(
 
       renderMotionFrameToCanvas(ctx, project, frameTimeMs, {
         threeRenderer,
-        imageCache: options.imageCache,
+        imageCache: workingImageCache,
         videoCache: options.videoCache,
         showSelectionOverlay: false,
       });

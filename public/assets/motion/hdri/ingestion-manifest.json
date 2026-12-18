@@ -5,14 +5,24 @@
     "title": "studio small 09",
     "source": "/assets/motion/hdri/studio_small_09.hdr",
     "sourceUrl": "https://polyhaven.com/a/studio_small_09",
-    "license": "CC0-1.0",
-    "author": "Poly Haven contributor (verify exact author on asset page)",
-    "retrievedAt": "2026-12-18T01:22:34.376Z",
+    "license": {
+      "spdxId": "CC0-1.0",
+      "name": "Creative Commons Zero v1.0 Universal",
+      "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attributionRequired": false,
+      "sourceUrl": "https://polyhaven.com/a/studio_small_09",
+      "sourceRevision": "ffa1de6f4c30e34f97f33af13411c4b4a08543d1",
+      "retrievedAt": "2026-12-18T16:53:15.140Z",
+      "author": "Sergej Majboroda"
+    },
+    "retrievedAt": "2026-12-18T16:53:15.140Z",
     "sha256": "e7cfda5f4e98e623db12b8bfd0184e048488e4855d9c83e2751fb44a32e80c45",
     "bytes": 1615248,
     "sourceFilePath": "hdri/1k/hdr",
     "reviewStatus": "pending",
-    "note": "Pending human verification of exact creator attribution, source revision, image dimensions, renderer appearance and production approval."
+    "note": "Pending human verification of exact creator attribution, source revision, image dimensions, renderer appearance and production approval.",
+    "author": "Sergej Majboroda",
+    "sourceRevision": "ffa1de6f4c30e34f97f33af13411c4b4a08543d1"
   },
   {
     "id": "polyhaven-studio-small-08-hdri",
@@ -20,14 +30,24 @@
     "title": "studio small 08",
     "source": "/assets/motion/hdri/studio_small_08.hdr",
     "sourceUrl": "https://polyhaven.com/a/studio_small_08",
-    "license": "CC0-1.0",
-    "author": "Poly Haven contributor (verify exact author on asset page)",
-    "retrievedAt": "2026-12-18T01:22:34.457Z",
+    "license": {
+      "spdxId": "CC0-1.0",
+      "name": "Creative Commons Zero v1.0 Universal",
+      "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attributionRequired": false,
+      "sourceUrl": "https://polyhaven.com/a/studio_small_08",
+      "sourceRevision": "fd97af68d48d8fe35ca4556b5a7a28938906d37a",
+      "retrievedAt": "2026-12-18T16:53:15.252Z",
+      "author": "Sergej Majboroda"
+    },
+    "retrievedAt": "2026-12-18T16:53:15.252Z",
     "sha256": "f6a989f89432eb4eee3191364a9c1ceed195c4ec3544173a3c04fd96cb91d0ba",
     "bytes": 1508872,
     "sourceFilePath": "hdri/1k/hdr",
     "reviewStatus": "pending",
-    "note": "Pending human verification of exact creator attribution, source revision, image dimensions, renderer appearance and production approval."
+    "note": "Pending human verification of exact creator attribution, source revision, image dimensions, renderer appearance and production approval.",
+    "author": "Sergej Majboroda",
+    "sourceRevision": "fd97af68d48d8fe35ca4556b5a7a28938906d37a"
   },
   {
     "id": "polyhaven-industrial-workshop-foundry-hdri",
@@ -35,14 +55,24 @@
     "title": "industrial workshop foundry",
     "source": "/assets/motion/hdri/industrial_workshop_foundry.hdr",
     "sourceUrl": "https://polyhaven.com/a/industrial_workshop_foundry",
-    "license": "CC0-1.0",
-    "author": "Poly Haven contributor (verify exact author on asset page)",
-    "retrievedAt": "2026-12-18T01:22:34.563Z",
+    "license": {
+      "spdxId": "CC0-1.0",
+      "name": "Creative Commons Zero v1.0 Universal",
+      "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attributionRequired": false,
+      "sourceUrl": "https://polyhaven.com/a/industrial_workshop_foundry",
+      "sourceRevision": "3353c78f743e53a70c8228eab121a0f52f27a9dd",
+      "retrievedAt": "2026-12-18T16:53:15.357Z",
+      "author": "Dimitrios Savva, Jarod Guest"
+    },
+    "retrievedAt": "2026-12-18T16:53:15.357Z",
     "sha256": "3ee689931f2b1a661e1c8d101539cdd82a8546655813c1fdcd26ab6f248aa54f",
     "bytes": 1701301,
     "sourceFilePath": "hdri/1k/hdr",
     "reviewStatus": "pending",
-    "note": "Pending human verification of exact creator attribution, source revision, image dimensions, renderer appearance and production approval."
+    "note": "Pending human verification of exact creator attribution, source revision, image dimensions, renderer appearance and production approval.",
+    "author": "Dimitrios Savva, Jarod Guest",
+    "sourceRevision": "3353c78f743e53a70c8228eab121a0f52f27a9dd"
   },
   {
     "id": "polyhaven-kloppenheim-06-hdri",
@@ -50,14 +80,24 @@
     "title": "kloppenheim 06",
     "source": "/assets/motion/hdri/kloppenheim_06.hdr",
     "sourceUrl": "https://polyhaven.com/a/kloppenheim_06",
-    "license": "CC0-1.0",
-    "author": "Poly Haven contributor (verify exact author on asset page)",
-    "retrievedAt": "2026-12-18T01:22:34.631Z",
+    "license": {
+      "spdxId": "CC0-1.0",
+      "name": "Creative Commons Zero v1.0 Universal",
+      "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attributionRequired": false,
+      "sourceUrl": "https://polyhaven.com/a/kloppenheim_06",
+      "sourceRevision": "307e1217f0f084c4aaa15d975e992d57404a6a32",
+      "retrievedAt": "2026-12-18T16:53:15.446Z",
+      "author": "Greg Zaal"
+    },
+    "retrievedAt": "2026-12-18T16:53:15.446Z",
     "sha256": "e3f27189b1e8fdeeaa7aa1f4dc4aad54a4c4294870dc89ad23479d563e3a0f70",
     "bytes": 1485234,
     "sourceFilePath": "hdri/1k/hdr",
     "reviewStatus": "pending",
-    "note": "Pending human verification of exact creator attribution, source revision, image dimensions, renderer appearance and production approval."
+    "note": "Pending human verification of exact creator attribution, source revision, image dimensions, renderer appearance and production approval.",
+    "author": "Greg Zaal",
+    "sourceRevision": "307e1217f0f084c4aaa15d975e992d57404a6a32"
   },
   {
     "id": "polyhaven-photo-studio-loft-hall-hdri",
@@ -65,13 +105,23 @@
     "title": "photo studio loft hall",
     "source": "/assets/motion/hdri/photo_studio_loft_hall.hdr",
     "sourceUrl": "https://polyhaven.com/a/photo_studio_loft_hall",
-    "license": "CC0-1.0",
-    "author": "Poly Haven contributor (verify exact author on asset page)",
-    "retrievedAt": "2026-12-18T01:22:34.842Z",
+    "license": {
+      "spdxId": "CC0-1.0",
+      "name": "Creative Commons Zero v1.0 Universal",
+      "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attributionRequired": false,
+      "sourceUrl": "https://polyhaven.com/a/photo_studio_loft_hall",
+      "sourceRevision": "ccf741c0d7d4f7a771458176b5a29d18ada63d48",
+      "retrievedAt": "2026-12-18T16:53:15.538Z",
+      "author": "Sergej Majboroda"
+    },
+    "retrievedAt": "2026-12-18T16:53:15.538Z",
     "sha256": "2243ac7b3418e0f4ade3a39ebf29856e6c581134ce8e557d9e6464ff15459513",
     "bytes": 1640243,
     "sourceFilePath": "hdri/1k/hdr",
     "reviewStatus": "pending",
-    "note": "Pending human verification of exact creator attribution, source revision, image dimensions, renderer appearance and production approval."
+    "note": "Pending human verification of exact creator attribution, source revision, image dimensions, renderer appearance and production approval.",
+    "author": "Sergej Majboroda",
+    "sourceRevision": "ccf741c0d7d4f7a771458176b5a29d18ada63d48"
   }
 ]
