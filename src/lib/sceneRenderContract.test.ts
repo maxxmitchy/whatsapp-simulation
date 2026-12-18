@@ -7,6 +7,7 @@ import {
   resolveSceneCaptureViewport,
   resolveSceneDimensions,
   truncateTextToWidth,
+  waitForSceneRenderReadiness,
   type ExportSourceSnapshot,
 } from './sceneRenderContract';
 
@@ -359,4 +360,46 @@ test('normalizeExportCloneDOM preserves padded pill boxHeight for svgTextMirrors
   assert.equal(pill.style.getPropertyValue('height'), '22px');
   assert.equal(pill.style.getPropertyValue('min-height'), '22px');
   assert.equal(pill.children[0]?.textContent, '18 new');
+});
+
+
+test('waitForSceneRenderReadiness caches successful image decode per source and retries changed sources', async () => {
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  let decodeCount = 0;
+  let source = 'https://assets.example.test/scene-image.webp';
+  const image = {
+    get currentSrc() { return source; },
+    complete: true,
+    decode: async () => { decodeCount += 1; },
+    getAttribute: (name: string) => name === 'src' ? source : null,
+  } as unknown as HTMLImageElement;
+  const fonts = { ready: Promise.resolve() } as unknown as FontFaceSet;
+  const root = {
+    querySelectorAll: (selector: string) => selector === 'img' ? [image] : [],
+  } as unknown as HTMLElement;
+
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { requestAnimationFrame: (callback: FrameRequestCallback) => callback(0) },
+  });
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { fonts },
+  });
+
+  try {
+    await waitForSceneRenderReadiness(root);
+    await waitForSceneRenderReadiness(root);
+    assert.equal(decodeCount, 1);
+
+    source = 'https://assets.example.test/updated-image.webp';
+    await waitForSceneRenderReadiness(root);
+    assert.equal(decodeCount, 2);
+  } finally {
+    if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+    if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument);
+    else Reflect.deleteProperty(globalThis, 'document');
+  }
 });
