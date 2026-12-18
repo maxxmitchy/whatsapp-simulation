@@ -8,6 +8,7 @@ import {
 } from './motionProductionCompiler';
 import {
   createKidneyGlomerulusGltfManifest,
+  createMotionGltfAssetReviewProject,
   createKidneyGlomerulusRealismProject,
   createPremiumHeadphoneRealismProject,
   KIDNEY_GLOMERULUS_REALISM_STORY,
@@ -340,5 +341,22 @@ test('premium headphone realism brief and 5-scene commercial project use dedicat
     const macroLayer = macroScene.layers.find(layer => layer.kind === 'object-3d');
     assert.equal(macroLayer?.threeConfig?.camera?.framingPreset, 'close-up');
     assert.ok((macroLayer?.threeConfig?.camera?.radius ?? 99) <= 4.5, `${label} macro camera radius must be close-up`);
+  }
+});
+
+test('generic imported GLTF review project previews the exact pending asset in both aspect ratios', () => {
+  const manifest = createKidneyGlomerulusGltfManifest();
+  for (const aspectRatio of ['16:9', '9:16'] as const) {
+    const project = createMotionGltfAssetReviewProject(manifest, { aspectRatio });
+    assert.equal(MotionProjectSchema.safeParse(project).success, true);
+    assert.equal(project.scenes.length, 1);
+    assert.equal(project.scenes[0].layers.length, 1);
+    const model = project.scenes[0].layers[0];
+    assert.equal(model.kind, 'object-3d');
+    assert.equal(model.threeConfig?.gltfAsset?.id, manifest.id);
+    assert.equal(model.threeConfig?.gltfAsset?.version, manifest.version);
+    assert.equal(model.threeConfig?.gltfAsset?.reviewStatus, 'pending');
+    assert.equal(model.threeConfig?.gltfAsset?.fallbackPolicy, 'none');
+    assert.equal(project.aspectRatio, aspectRatio);
   }
 });

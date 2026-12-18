@@ -5,6 +5,7 @@ import {
   type GlomerulusSchematicLayout,
 } from './motionGlomerulusSchematics';
 import type { MotionGltfManifestEntry } from './motionGltfManifest';
+import { createBlankMotionProject } from './motionTemplates';
 import {
   MOTION_HEADPHONE_MATERIAL_PROFILES,
   getMotionThreeHdriSlugForLightingPreset,
@@ -228,6 +229,53 @@ export interface RealismDemoProjectOptions {
   width?: number;
   height?: number;
   fps?: MotionFps;
+}
+
+
+/**
+ * Minimal, isolated project for inspecting one pending imported GLTF asset.
+ * The caller must pass a genuine non-production local-review capability token
+ * that allowlists this exact manifest ID before the renderer can load it.
+ */
+export function createMotionGltfAssetReviewProject(
+  manifest: MotionGltfManifestEntry,
+  options: RealismDemoProjectOptions = {},
+): MotionProject {
+  const aspectRatio = options.aspectRatio ?? '16:9';
+  const defaults = aspectRatio === '9:16' ? { width: 720, height: 1280 } : { width: 1280, height: 720 };
+  const width = options.width ?? defaults.width;
+  const height = options.height ?? defaults.height;
+  const project = createBlankMotionProject(options.projectId ?? `asset-review-${manifest.id}`);
+  project.title = `Asset review: ${manifest.title}`;
+  project.aspectRatio = aspectRatio;
+  project.width = width;
+  project.height = height;
+  project.fps = options.fps ?? 30;
+
+  const scene = project.scenes[0];
+  scene.name = `Review · ${manifest.title}`;
+  scene.durationMs = 6000;
+  scene.layers = [makeLayer({
+    id: `${manifest.id}-review-model`,
+    name: manifest.title,
+    kind: 'object-3d',
+    x: width / 2,
+    y: height / 2,
+    width: Math.round(Math.min(width * 0.76, height * 0.76)),
+    height: Math.round(Math.min(width * 0.76, height * 0.76)),
+    zIndex: 1,
+    startMs: 0,
+    endMs: 6000,
+    threeConfig: {
+      primitive: manifest.fallbackPrimitive,
+      lightingPreset: 'studio',
+      gltfAsset: manifest,
+      label: manifest.title,
+    },
+  })];
+
+  MotionProjectSchema.parse(project);
+  return project;
 }
 
 function makeLayer(partial: Partial<MotionLayer> & Pick<MotionLayer, 'id' | 'name' | 'kind'>): MotionLayer {
