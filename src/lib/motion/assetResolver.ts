@@ -192,11 +192,12 @@ export function inspectMotionAssetRegistry(
     }
 
     if (!MOTION_ASSET_TAXONOMY.includes(asset.category)) {
-      diagnostics.push({
-        code: 'unknown-category',
-        assetId: asset.id,
-        message: `Asset category "${asset.category}" is not in the canonical taxonomy.`,
-      });
+      diagnostics.push({ code: 'unknown-category', assetId: asset.id, message: `Asset category "${asset.category}" is not in the canonical taxonomy.` });
+    }
+    for (const category of asset.secondaryCategories ?? []) {
+      if (!MOTION_ASSET_TAXONOMY.includes(category)) {
+        diagnostics.push({ code: 'unknown-category', assetId: asset.id, message: `Secondary asset category "${category}" is not in the canonical taxonomy.` });
+      }
     }
   }
 

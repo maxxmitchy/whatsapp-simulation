@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MOTION_ASSET_REGISTRY, getMotionAssetById } from './assetRegistry';
+import { MOTION_ASSET_REGISTRY, getMotionAssetById, getMotionAssetsByCategory } from './assetRegistry';
 import { inspectMotionAssetRegistry, resolveMotionAsset } from './assetResolver';
 import type { MotionAssetDescriptor } from './assetRegistry';
 
@@ -154,4 +154,20 @@ test('registry diagnostics reject unsupported runtime lifecycle status values', 
   const malformed = { ...valid, status: 'planned' as MotionAssetDescriptor['status'] };
   const diagnostics = inspectMotionAssetRegistry([malformed]);
   assert.deepEqual(diagnostics.map(item => item.code), ['invalid-status']);
+});
+
+test('animal category search includes all animal assets without changing primary taxonomy', () => {
+  const animals = getMotionAssetsByCategory('animals');
+  assert.equal(animals.length, 6);
+  assert.deepEqual(animals.map(asset => asset.id).sort(), ['animal-bird', 'animal-butterfly', 'animal-dog', 'animal-elephant', 'animal-fish', 'animal-lion']);
+  assert.ok(animals.every(asset => asset.category === 'nature'));
+  assert.ok(animals.every(asset => asset.secondaryCategories?.includes('animals')));
+});
+
+test('registry diagnostics reject unknown secondary taxonomy memberships', () => {
+  const valid = MOTION_ASSET_REGISTRY.find(asset => asset.id === 'animal-bird');
+  assert.ok(valid);
+  const malformed = { ...valid, secondaryCategories: ['imaginary-category'] as never };
+  const diagnostics = inspectMotionAssetRegistry([malformed]);
+  assert.ok(diagnostics.some(item => item.code === 'unknown-category' && item.message.includes('Secondary')));
 });

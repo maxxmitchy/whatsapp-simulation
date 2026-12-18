@@ -59,6 +59,8 @@ export interface MotionAssetDescriptor {
   name: string;
   domain: MotionAssetDomain;
   category: MotionAssetCategory;
+  /** Additional searchable taxonomy memberships; primary category remains stable for saved projects. */
+  secondaryCategories?: readonly MotionAssetCategory[];
   renderStrategy: MotionAssetRenderStrategy;
   rendererCapabilities: MotionAssetRendererCapabilities;
   tags: readonly string[];
@@ -301,6 +303,7 @@ export const MOTION_2D_ASSET_REGISTRY: readonly MotionAssetDescriptor[] = ILLUST
   name: item.name,
   domain: '2d',
   category: ILLUSTRATION_CATEGORY_MAP[item.id],
+  ...(item.id.startsWith('animal-') ? { secondaryCategories: ['animals'] as const } : {}),
   renderStrategy: 'canvas-procedural',
   rendererCapabilities: {
     browserCanvas: 'native',
@@ -367,4 +370,9 @@ export const MOTION_ASSET_REGISTRY: readonly MotionAssetDescriptor[] = [
 
 export function getMotionAssetById(id: string): MotionAssetDescriptor | undefined {
   return MOTION_ASSET_REGISTRY.find(asset => asset.id === id);
+}
+
+/** Search a taxonomy category without changing an asset's stable primary category. */
+export function getMotionAssetsByCategory(category: MotionAssetCategory): readonly MotionAssetDescriptor[] {
+  return MOTION_ASSET_REGISTRY.filter(asset => asset.category === category || asset.secondaryCategories?.includes(category));
 }
