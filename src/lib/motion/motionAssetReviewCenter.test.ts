@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  buildMotionAssetReviewCatalog,
+  filterMotionReviewCenterAssets,
+  formatAssetBytes,
+  validateHumanProductionReviewProposal,
+  type MotionDiscoveryCategory,
+} from './motionAssetReviewCenter';
+import { NIH3D_GLOMERULUS_MANIFEST_PENDING } from './motionRealismDemoStories';
+import { MOTION_HDRI_INGESTION_MANIFEST } from './motionHdriManifest';
+
+test('Asset Review and Discovery Center reuses canonical registries, covers all 6 categories, and deduplicates shared asset IDs', () => {
+  const result = buildMotionAssetReviewCatalog();
+  assert.equal(result.conflicts.length, 0, 'Canonical registries should have zero conflicting source paths');
+  assert.ok(result.duplicatesMerged >= 1, 'NIH 3D glomerulus in both assetRegistry.ts and ingested manifests must be deduplicated, not listed twice');
+
+  // Verify zero duplicate canonical keys
+  const keys = result.items.map(item => item.canonicalKey);
+  assert.equal(new Set(keys).size, keys.length, 'Catalog must contain unique canonical id@version keys');
+
+  // Verify every required discovery category is populated
+  const requiredCategories: MotionDiscoveryCategory[] = [
+    'products',
+    'scientific-medical',
+    'industrial',
+    'environments',
+    'hdris',
+    'materials-textures',
+  ];
+  for (const category of requiredCategories) {
+    const matches = filterMotionReviewCenterAssets(result.items, { category });
+    assert.ok(matches.length > 0, `Category "${category}" must contain real assets`);
+  }
+
+  // Verify NIH 3D glomerulus and all 5 Poly Haven HDRIs remain strictly pending and not production-eligible
+  const glomerulus = result.items.find(i => i.id === 'nih3d-kidney-glomerulus-ftu');
+  assert.ok(glomerulus);
+  assert.equal(glomerulus.reviewStatus, 'pending');
+  assert.equal(glomerulus.productionEligible, false);
+  assert.equal(glomerulus.reviewedBy, undefined);
+  assert.equal(glomerulus.provenance.licenseSpdxId, 'CC-BY-4.0');
+  assert.equal(glomerulus.provenance.creator, 'Heidi Schlehlein');
+  assert.equal(glomerulus.metrics.fileSizeBytes, 19_120_700);
+  assert.ok(glomerulus.metrics.estimatedGpuMemoryBytes > 0);
+  assert.ok(glomerulus.approvalRequirements.length >= 4);
+
+  const hdris = filterMotionReviewCenterAssets(result.items, { category: 'hdris' });
+  assert.equal(hdris.length, MOTION_HDRI_INGESTION_MANIFEST.length);
+  for (const hdri of hdris) {
+    assert.equal(hdri.reviewStatus, 'pending', `${hdri.id} must remain pending`);
+    assert.equal(hdri.productionEligible, false);
+    assert.ok(hdri.metrics.fileSizeBytes > 1_000_000);
+    assert.ok(hdri.provenance.sourceRevision && hdri.provenance.sourceRevision.length >= 8);
+  }
+});
+
+test('Asset Review and Discovery Center search and filter narrows accurately across categories, status, origin, and query text', () => {
+  const { items } = buildMotionAssetReviewCatalog();
+
+  const pendingExternal = filterMotionReviewCenterAssets(items, {
+    reviewStatus: 'pending',
+    origin: 'ingested-external',
+  });
+  // 3 ingested 3D models (NIH glomerulus, Camera_01, industrial_microscope) + 5 ingested HDRIs = 8 pending external assets
+  assert.equal(pendingExternal.length, 8);
+
+  const cameraSearch = filterMotionReviewCenterAssets(items, {
+    category: 'products',
+    query: 'Rajil',
+  });
+  assert.equal(cameraSearch.length, 1);
+  assert.equal(cameraSearch[0].id, 'polyhaven-camera-01');
+
+  const leatherSearch = filterMotionReviewCenterAssets(items, {
+    category: 'materials-textures',
+    query: 'leather',
+  });
+  assert.ok(leatherSearch.length >= 1);
+  assert.equal(formatAssetBytes(19_120_700), '18.2 MB');
+  assert.equal(formatAssetBytes(0), 'Procedural');
+});
+
+test('Human production review validation enforces checklist completion, genuine reviewer identity, and never mutates manifests', () => {
+  const { items } = buildMotionAssetReviewCatalog();
+  const glomerulus = items.find(i => i.id === 'nih3d-kidney-glomerulus-ftu')!;
+  const beforeSnapshot = JSON.stringify(NIH3D_GLOMERULUS_MANIFEST_PENDING);
+
+  // Incomplete checklist and automated reviewer identity must fail closed
+  const invalidProposal = validateHumanProductionReviewProposal(glomerulus, {
+    assetId: glomerulus.id,
+    assetVersion: glomerulus.version,
+    decision: 'approved',
+    reviewer: 'harness',
+    timestamp: '2026-12-18T18:00:00.000Z',
+    note: 'Looks good',
+    checkedRequirements: glomerulus.approvalRequirements.slice(0, 1),
+  });
+  assert.equal(invalidProposal.valid, false);
+  assert.ok(invalidProposal.blockingIssues.some(i => /genuine human reviewer/i.test(i)));
+  assert.ok(invalidProposal.blockingIssues.some(i => /approval requirements must be verified/i.test(i)));
+
+  // Complete human proposal validates and outputs an exportable manifest patch WITHOUT mutating runtime state
+  const validProposal = validateHumanProductionReviewProposal(glomerulus, {
+    assetId: glomerulus.id,
+    assetVersion: glomerulus.version,
+    decision: 'approved',
+    reviewer: 'Dr. Elena Vance',
+    timestamp: '2026-12-18T18:00:00.000Z',
+    note: 'Verified capillary tuft anatomy, GPU footprint, and CC BY 4.0 credit line.',
+    checkedRequirements: [...glomerulus.approvalRequirements],
+  });
+  assert.equal(validProposal.valid, true);
+  assert.deepEqual(validProposal.blockingIssues, []);
+  assert.equal(validProposal.manifestPatch?.reviewStatus, 'approved');
+  assert.equal(validProposal.manifestPatch?.reviewedBy, 'Dr. Elena Vance');
+
+  // Verify the live manifest was NEVER mutated
+  assert.equal(JSON.stringify(NIH3D_GLOMERULUS_MANIFEST_PENDING), beforeSnapshot);
+  assert.equal(glomerulus.reviewStatus, 'pending');
+  assert.equal(glomerulus.productionEligible, false);
+
+  // Rejection requires a meaningful rationale
+  const badReject = validateHumanProductionReviewProposal(glomerulus, {
+    assetId: glomerulus.id,
+    assetVersion: glomerulus.version,
+    decision: 'rejected',
+    reviewer: 'Dr. Elena Vance',
+    timestamp: '2026-12-18T18:00:00.000Z',
+    note: 'no',
+    checkedRequirements: [],
+  });
+  assert.equal(badReject.valid, false);
+  assert.ok(badReject.blockingIssues.some(i => /rationale/i.test(i)));
+});

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import test from 'node:test';
 import {
   compileStoryboardToMotionProject,
@@ -17,7 +19,21 @@ import { analyzeMotionProjectVisualQa } from './motionVisualQa';
 import {
   collectMotionProjectAssetCredits,
   validateMotionAssetCommercialRights,
+  validateMotionAssetLicenseProvenance,
 } from './motionAssetAttribution';
+import { assertMotionGltfManifestUsable, MotionGltfAssetCache } from './motionGltfAssets';
+import {
+  assertMotionHdriManifestUsable,
+  findMotionHdriManifestBySlug,
+  MOTION_HDRI_INGESTION_MANIFEST,
+  validateMotionHdriManifestEntry,
+} from './motionHdriManifest';
+import {
+  createMotionLocalReviewPreviewSession,
+  isMotionLocalReviewPreviewAvailable,
+  isValidMotionLocalReviewPreviewSession,
+  type MotionLocalReviewPreviewSession,
+} from './motionReviewPreview';
 import { sanitizeSvgMarkup } from './motionNativePrimitives';
 import { evaluateMotionThreeTurntable } from './motionThreeTurntable';
 import {
@@ -103,40 +119,148 @@ test('kidney glomerulus demo strictly separates NIH 3D gross geometry from expla
   }
 });
 
-test('kidney glomerulus local review-preview approval stays strictly in-memory without mutating the pending baseline manifest', () => {
-  assert.equal(NIH3D_GLOMERULUS_MANIFEST_PENDING.reviewStatus, 'pending');
-  assert.equal(NIH3D_GLOMERULUS_MANIFEST_PENDING.fallbackPolicy, 'none');
+test('production paths strictly reject pending or rejected GLTF and HDRI assets and cannot be bypassed by forged tokens or caller strings', async () => {
+  const pendingManifest = createKidneyGlomerulusGltfManifest();
+  assert.equal(pendingManifest.reviewStatus, 'pending');
+  assert.equal(pendingManifest.reviewedBy, undefined);
+  assert.equal(pendingManifest.reviewedAt, undefined);
+  assert.equal(pendingManifest.fallbackPolicy, 'none');
 
-  // Invalid review approval metadata fails closed by throwing an explicit validation error
+  // Production GLTF path rejects pending & rejected manifests
   assert.throws(
-    () =>
-      createKidneyGlomerulusGltfManifest({
-        reviewedBy: '',
-        reviewedAt: '2026-12-18T16:20:00.000Z',
-        scope: 'local-review-preview-only',
-      }),
-    /Invalid review-session GLTF approval metadata/i,
+    () => assertMotionGltfManifestUsable(pendingManifest),
+    /not approved for use \(review status: pending\)/i,
+  );
+  const rejectedGltf = { ...pendingManifest, reviewStatus: 'rejected' as const };
+  assert.throws(
+    () => assertMotionGltfManifestUsable(rejectedGltf),
+    /not approved for use \(review status: rejected\)/i,
   );
 
-  // Valid in-memory review-preview override enables rendering in QA harness & surfaces valid CC BY 4.0 rights
-  const reviewProject = createKidneyGlomerulusRealismProject({
-    aspectRatio: '16:9',
-    reviewSessionApproval: {
-      reviewedBy: 'Scientific QA Reviewer',
-      reviewedAt: '2026-12-18T16:20:00.000Z',
-      scope: 'local-review-preview-only',
-    },
-  });
-  assert.equal(NIH3D_GLOMERULUS_MANIFEST_PENDING.reviewStatus, 'pending', 'Baseline pending manifest must NEVER be mutated');
-  const first3d = reviewProject.scenes[0].layers.find(layer => layer.kind === 'object-3d');
-  assert.equal(first3d?.threeConfig?.gltfAsset?.reviewStatus, 'approved');
-  assert.equal(first3d?.threeConfig?.gltfAsset?.fallbackPolicy, 'none');
-  assert.deepEqual(validateMotionAssetCommercialRights(first3d!.threeConfig!.gltfAsset!), []);
+  // Forged plain JSON session objects or cloned objects CANNOT bypass the gate
+  const forgedSession = {
+    kind: 'motion-local-review-preview-session',
+    purpose: 'Forged bypass attempt',
+    createdAt: new Date().toISOString(),
+    allowPendingGltfIds: [pendingManifest.id],
+    allowPendingHdriSlugs: ['studio_small_09', 'studio_small_08'],
+  } as unknown as MotionLocalReviewPreviewSession;
 
-  const credits = collectMotionProjectAssetCredits(reviewProject);
-  assert.equal(credits.length, 1);
-  assert.match(credits[0].creditLine, /Heidi Schlehlein/);
-  assert.match(credits[0].creditLine, /CC BY 4\.0/);
+  assert.equal(isValidMotionLocalReviewPreviewSession(forgedSession), false);
+  assert.throws(
+    () => assertMotionGltfManifestUsable(pendingManifest, { localReviewPreview: forgedSession }),
+    /not approved for use/i,
+  );
+
+  // Production builds unconditionally lock out local review preview
+  assert.equal(isMotionLocalReviewPreviewAvailable({ isProdBuild: true }), false);
+  assert.equal(isMotionLocalReviewPreviewAvailable({ nodeEnv: 'production' }), false);
+  assert.throws(
+    () =>
+      createMotionLocalReviewPreviewSession(
+        {
+          purpose: 'Attempted preview in production build',
+          allowPendingGltfIds: [pendingManifest.id],
+        },
+        { isProdBuild: true },
+      ),
+    /unavailable in production builds/i,
+  );
+
+  // Even a genuine dev/test session is rejected when evaluated under production runtime
+  const devSession = createMotionLocalReviewPreviewSession({
+    purpose: 'QA inspection of pending NIH glomerulus and studio HDRIs',
+    allowPendingGltfIds: [pendingManifest.id],
+    allowPendingHdriSlugs: ['studio_small_08', 'studio_small_09'],
+  });
+  assert.equal(isValidMotionLocalReviewPreviewSession(devSession), true);
+  assert.equal(isValidMotionLocalReviewPreviewSession(devSession, { isProdBuild: true }), false);
+  assert.equal(isValidMotionLocalReviewPreviewSession({ ...devSession }), false, 'cloned session must not pass WeakSet check');
+
+  assert.throws(
+    () => assertMotionGltfManifestUsable(pendingManifest, { localReviewPreview: devSession, runtimeOverride: { isProdBuild: true } }),
+    /not approved for use/i,
+  );
+  // Even with a valid non-production session, REJECTED assets remain blocked
+  assert.throws(
+    () => assertMotionGltfManifestUsable(rejectedGltf, { localReviewPreview: devSession }),
+    /not approved for use \(review status: rejected\)/i,
+  );
+
+  // Non-allowlisted pending asset remains blocked even with a valid session
+  const otherPendingGltf = { ...pendingManifest, id: 'polyhaven-camera-01' };
+  assert.throws(
+    () => assertMotionGltfManifestUsable(otherPendingGltf, { localReviewPreview: devSession }),
+    /not approved for use/i,
+  );
+
+  // Local review preview authorizes the allowlisted pending GLTF WITHOUT mutating the manifest
+  const snapshotBefore = JSON.stringify(pendingManifest);
+  assert.equal(assertMotionGltfManifestUsable(pendingManifest, { localReviewPreview: devSession }), 'local-review-preview');
+  assert.equal(JSON.stringify(pendingManifest), snapshotBefore, 'Local review preview must NEVER mutate manifest');
+  assert.equal(pendingManifest.reviewStatus, 'pending');
+  assert.equal(pendingManifest.reviewedBy, undefined);
+  assert.equal(pendingManifest.reviewedAt, undefined);
+  assert.equal(NIH3D_GLOMERULUS_MANIFEST_PENDING.reviewStatus, 'pending');
+  assert.deepEqual(validateMotionAssetCommercialRights(pendingManifest), [
+    `Asset ${pendingManifest.id} is not approved.`,
+  ]);
+  assert.deepEqual(validateMotionAssetLicenseProvenance(pendingManifest), []);
+
+  // MotionGltfAssetCache enforces production gate when no session is supplied
+  const cache = new MotionGltfAssetCache(64 * 1024 * 1024, async () => {
+    throw new Error('Loader must not be called for unapproved asset');
+  });
+  await assert.rejects(
+    () => cache.acquire(pendingManifest, { appOrigin: 'http://127.0.0.1:4173' }),
+    /not approved for use/i,
+  );
+  cache.dispose();
+
+  // Production HDRI enforcement: all ingested HDRIs remain pending and are blocked without local review preview
+  const diskHdriManifest = JSON.parse(
+    readFileSync(resolve('public/assets/motion/hdri/ingestion-manifest.json'), 'utf8'),
+  ) as Array<{ id: string; sha256: string; bytes: number; reviewStatus: string; source: string }>;
+  assert.equal(MOTION_HDRI_INGESTION_MANIFEST.length, diskHdriManifest.length);
+  for (const diskEntry of diskHdriManifest) {
+    assert.equal(diskEntry.reviewStatus, 'pending', `${diskEntry.id} must remain pending on disk`);
+    const mirrored = MOTION_HDRI_INGESTION_MANIFEST.find(e => e.id === diskEntry.id);
+    assert.ok(mirrored, `Canonical HDRI registry must mirror ${diskEntry.id}`);
+    assert.equal(mirrored.sha256, diskEntry.sha256);
+    assert.equal(mirrored.bytes, diskEntry.bytes);
+    assert.equal(mirrored.reviewStatus, 'pending');
+    assert.deepEqual(validateMotionHdriManifestEntry(mirrored), []);
+  }
+
+  const studio09 = findMotionHdriManifestBySlug('studio_small_09');
+  assert.ok(studio09);
+  assert.throws(
+    () => assertMotionHdriManifestUsable(studio09, 'studio_small_09'),
+    /not approved for production use \(review status: pending\)/i,
+  );
+  assert.throws(
+    () => assertMotionHdriManifestUsable(studio09, 'studio_small_09', { localReviewPreview: forgedSession }),
+    /not approved for production use/i,
+  );
+  assert.throws(
+    () => assertMotionHdriManifestUsable(studio09, 'studio_small_09', { localReviewPreview: devSession, runtimeOverride: { isProdBuild: true } }),
+    /not approved for production use/i,
+  );
+  assert.throws(
+    () => assertMotionHdriManifestUsable({ ...studio09, reviewStatus: 'rejected' }, 'studio_small_09', { localReviewPreview: devSession }),
+    /rejected and cannot be loaded/i,
+  );
+  const hdriSnapshotBefore = JSON.stringify(studio09);
+  const hdriDecision = assertMotionHdriManifestUsable(studio09, 'studio_small_09', { localReviewPreview: devSession });
+  assert.equal(hdriDecision.mode, 'local-review-preview');
+  assert.equal(JSON.stringify(studio09), hdriSnapshotBefore, 'HDRI local review preview must never mutate manifest');
+
+  // Pending assets are never credited as rendered production content until human-approved
+  const kidneyProject = createKidneyGlomerulusRealismProject({ aspectRatio: '16:9' });
+  const credits = collectMotionProjectAssetCredits(kidneyProject);
+  assert.equal(credits.length, 0);
+  assert.match(pendingManifest.license.attributionText ?? '', /Heidi Schlehlein/);
+  assert.match(pendingManifest.license.attributionText ?? '', /CC BY 4\.0/);
 });
 
 test('kidney glomerulus storyboard recompiles cleanly to 9:16 portrait format', () => {

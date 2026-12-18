@@ -164,6 +164,19 @@ jobs:
           path: test-results/motion-export-parity/
           if-no-files-found: ignore
           retention-days: 7
+      - name: Blocking Motion realism demos rendering matrix (16:9 & 9:16, Browser + WebM + Server MP4)
+        env:
+          REQUIRE_WEBGL: 'true'
+          NODE_ENV: test
+        run: npm run test:motion-realism-demos
+      - name: Upload Motion realism demos rendered evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: motion-realism-demos-evidence
+          path: test-results/realism-demos/
+          if-no-files-found: error
+          retention-days: 7
       - name: Browser end-to-end tests with Firebase emulators
         continue-on-error: true
         env:

@@ -1870,3 +1870,314 @@
 .motion-character-profile-list button.selected { border-color: var(--motion-accent, #818cf8); background: rgba(99,102,241,.1); }
 .motion-character-profile-list button span { font-size: 11px; font-weight: 600; }
 .motion-character-preview .motion-btn { margin-top: 5px; justify-self: start; font-size: 10px; }
+
+/* Asset Review & Discovery Center */
+.ms-review-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(2, 6, 16, 0.78);
+  backdrop-filter: blur(4px);
+}
+
+.ms-review-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 1340px;
+  height: 88vh;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid #1e293b;
+  background: #0b111b;
+  color: #f1f5f9;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+.ms-review-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid #1e293b;
+}
+
+.ms-review-header-title { min-width: 0; }
+.ms-review-title-row { display: flex; align-items: center; gap: 10px; }
+.ms-review-title-row h2 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -0.01em; color: #f8fafc; }
+.ms-review-icon-sky { color: #38bdf8; flex-shrink: 0; }
+.ms-review-subtitle { margin: 3px 0 0; font-size: 12px; color: #94a3b8; font-variant-numeric: tabular-nums; }
+
+.ms-review-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  border: 1px solid #334155;
+  background: #0f172a;
+  color: #cbd5e1;
+  cursor: pointer;
+}
+.ms-review-close-btn:hover { border-color: #64748b; color: #ffffff; }
+
+.ms-review-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 20px;
+  border-bottom: 1px solid #1e293b;
+  background: #0e1522;
+}
+
+.ms-review-filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ms-review-search-wrap { position: relative; flex: 1; min-width: 240px; }
+.ms-review-search-icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: #64748b; pointer-events: none; }
+
+.ms-review-search-input,
+.ms-review-select,
+.ms-review-input {
+  border-radius: 6px;
+  border: 1px solid #334155;
+  background: #060a12;
+  color: #f1f5f9;
+  font-size: 12px;
+  padding: 7px 10px;
+}
+.ms-review-search-input { width: 100%; padding-left: 32px; }
+.ms-review-input { width: 100%; font-family: inherit; }
+.ms-review-search-input:focus,
+.ms-review-select:focus,
+.ms-review-input:focus { outline: none; border-color: #38bdf8; }
+
+.ms-review-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.ms-review-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.ms-review-tab:hover { background: rgba(30, 41, 59, 0.7); color: #f8fafc; }
+.ms-review-tab.active {
+  background: rgba(14, 165, 233, 0.16);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #e0f2fe;
+}
+.ms-review-tab-count { font-family: "IBM Plex Mono", monospace; font-size: 11px; opacity: 0.72; font-variant-numeric: tabular-nums; }
+
+.ms-review-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 430px;
+  min-height: 0;
+  flex: 1;
+}
+
+@media (max-width: 980px) {
+  .ms-review-body { grid-template-columns: 1fr; }
+}
+
+.ms-review-grid-pane { overflow-y: auto; padding: 16px; }
+.ms-review-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+
+.ms-review-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  border: 1px dashed #1e293b;
+  border-radius: 10px;
+  padding: 32px;
+  text-align: center;
+  color: #94a3b8;
+}
+
+.ms-review-card {
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid #1e293b;
+  background: rgba(15, 23, 42, 0.6);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ms-review-card:hover { border-color: #334155; background: rgba(15, 23, 42, 0.9); }
+.ms-review-card.selected { border-color: #38bdf8; background: rgba(15, 23, 42, 0.98); box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.3); }
+
+.ms-review-thumb {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 6px;
+  border: 1px solid rgba(51, 65, 85, 0.7);
+  background: #060a12;
+}
+.ms-review-thumb.compact { height: 94px; }
+.ms-review-thumb.large { height: 142px; }
+.ms-review-thumb-canvas { max-width: 100%; max-height: 100%; object-fit: contain; }
+.ms-review-material-sphere { width: 88px; height: 88px; border-radius: 50%; border: 1px solid rgba(148, 163, 184, 0.25); box-shadow: 0 12px 24px rgba(0, 0, 0, 0.5); }
+.ms-review-material-sphere.compact { width: 62px; height: 62px; }
+.ms-review-hdri-horizon { position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: rgba(226, 232, 240, 0.22); }
+.ms-review-hdri-orb { position: absolute; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.28); }
+.ms-review-env-ridge { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; opacity: 0.38; }
+.ms-review-iso-wire { width: 112px; height: 78px; }
+.ms-review-thumb-tag {
+  position: absolute;
+  bottom: 6px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+  color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+}
+.ms-review-thumb-tag.left { left: 8px; }
+.ms-review-thumb-tag.right { right: 8px; color: #94a3b8; }
+
+.ms-review-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-top: 9px; }
+.ms-review-card-title { font-size: 12px; font-weight: 650; color: #f8fafc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-review-card-meta { margin: 4px 0 0; font-family: "IBM Plex Mono", monospace; font-size: 11px; color: #94a3b8; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-review-card-author { margin: 2px 0 0; font-size: 11px; color: #64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ms-review-status { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; flex-shrink: 0; }
+.ms-review-status.pending { color: #fcd34d; }
+.ms-review-status.approved { color: #6ee7b7; }
+.ms-review-status.rejected { color: #fda4af; }
+.ms-review-dot { width: 6px; height: 6px; border-radius: 50%; }
+.ms-review-dot.pending { background: #fbbf24; }
+.ms-review-dot.approved { background: #34d399; }
+.ms-review-dot.rejected { background: #f43f5e; }
+
+.ms-review-inspector {
+  overflow-y: auto;
+  border-left: 1px solid #1e293b;
+  background: #0d1420;
+  padding: 16px;
+}
+.ms-review-inspector-stack { display: flex; flex-direction: column; gap: 14px; }
+.ms-review-inspector-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.ms-review-inspector-head h3 { margin: 0; font-size: 14px; font-weight: 650; color: #f8fafc; }
+.ms-review-mono { font-family: "IBM Plex Mono", monospace; font-variant-numeric: tabular-nums; }
+.ms-review-mono-muted { margin: 3px 0 0; font-family: "IBM Plex Mono", monospace; font-size: 11px; color: #94a3b8; }
+.ms-review-summary { margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: #cbd5e1; }
+
+.ms-review-panel {
+  border-radius: 8px;
+  border: 1px solid #1e293b;
+  background: rgba(6, 10, 18, 0.72);
+  padding: 12px;
+}
+.ms-review-panel.local-preview { border-color: rgba(245, 158, 11, 0.35); background: rgba(69, 26, 3, 0.22); }
+.ms-review-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #94a3b8;
+}
+.ms-review-panel-title.warn { color: #fcd34d; }
+
+.ms-review-kv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 0; font-size: 12px; }
+.ms-review-kv-grid .span-2 { grid-column: span 2; }
+.ms-review-kv-grid dt { font-size: 11px; color: #64748b; }
+.ms-review-kv-grid dd { margin: 2px 0 0; color: #e2e8f0; }
+.ms-review-ok { color: #6ee7b7 !important; }
+.ms-review-warn { color: #fcd34d !important; }
+
+.ms-review-kv-list { display: flex; flex-direction: column; gap: 6px; margin: 0; font-size: 12px; }
+.ms-review-kv-list > div { display: flex; justify-content: space-between; gap: 10px; }
+.ms-review-kv-list dt { color: #64748b; flex-shrink: 0; }
+.ms-review-kv-list dd { margin: 0; text-align: right; color: #e2e8f0; overflow: hidden; text-overflow: ellipsis; }
+.ms-review-link { display: inline-flex; align-items: center; gap: 4px; color: #38bdf8; text-decoration: none; }
+.ms-review-link:hover { text-decoration: underline; }
+
+.ms-review-credit-box { margin-top: 10px; }
+.ms-review-credit-box span { font-size: 11px; color: #64748b; }
+.ms-review-credit-box p { margin: 4px 0 0; padding: 8px; border-radius: 6px; border: 1px solid #1e293b; background: #0f172a; font-size: 11px; line-height: 1.45; color: #cbd5e1; }
+
+.ms-review-note { margin: 0; font-size: 11px; line-height: 1.45; color: #cbd5e1; }
+.ms-review-preview-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 7px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(251, 191, 36, 0.5);
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ms-review-preview-btn:hover { background: rgba(245, 158, 11, 0.24); }
+
+.ms-review-pass-line { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 11px; color: #6ee7b7; }
+.ms-review-error-list { margin: 0; padding: 8px; list-style: none; border-radius: 6px; border: 1px solid rgba(244, 63, 94, 0.4); background: rgba(136, 19, 55, 0.25); font-size: 11px; color: #fecdd3; }
+.ms-review-error-list li { display: flex; align-items: flex-start; gap: 6px; }
+
+.ms-review-checklist { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.ms-review-check-item { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border-radius: 6px; border: 1px solid #1e293b; background: rgba(15, 23, 42, 0.65); font-size: 11px; color: #e2e8f0; cursor: pointer; }
+.ms-review-check-item input { margin-top: 2px; accent-color: #38bdf8; }
+
+.ms-review-proposal-form { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #1e293b; }
+.ms-review-decision-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ms-review-decision-btn { padding: 6px 10px; border-radius: 6px; border: 1px solid #1e293b; background: #0f172a; color: #94a3b8; font-size: 12px; font-weight: 600; cursor: pointer; }
+.ms-review-decision-btn.approve.active { border-color: rgba(52, 211, 153, 0.6); background: rgba(16, 185, 129, 0.16); color: #a7f3d0; }
+.ms-review-decision-btn.reject.active { border-color: rgba(244, 63, 94, 0.6); background: rgba(244, 63, 94, 0.16); color: #fecdd3; }
+
+.ms-review-blocking-list { margin: 0; padding: 0; list-style: none; font-size: 11px; color: #fcd34d; display: flex; flex-direction: column; gap: 3px; }
+.ms-review-submit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: none;
+  background: #38bdf8;
+  color: #020617;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ms-review-submit-btn:hover:not(:disabled) { background: #7dd3fc; }
+.ms-review-submit-btn:disabled { background: #1e293b; color: #64748b; cursor: not-allowed; }
+
+.ms-review-patch-box { border-radius: 6px; border: 1px solid rgba(52, 211, 153, 0.4); background: #020617; padding: 8px; }
+.ms-review-patch-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: #6ee7b7; margin-bottom: 6px; }
+.ms-review-patch-head > div { display: flex; gap: 6px; }
+.ms-review-mini-btn { display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; border-radius: 4px; border: 1px solid #334155; background: #0f172a; color: #e2e8f0; font-size: 11px; cursor: pointer; }
+.ms-review-patch-pre { margin: 0; max-height: 140px; overflow: auto; font-family: "IBM Plex Mono", monospace; font-size: 10px; color: #cbd5e1; }
+
+.ms-review-history-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.ms-review-history-list li { border-left: 2px solid #334155; padding-left: 10px; font-size: 11px; }
+.ms-review-history-top { display: flex; justify-content: space-between; gap: 8px; }
+.ms-review-history-top strong { color: #e2e8f0; font-weight: 600; }
+.ms-review-history-top span { font-family: "IBM Plex Mono", monospace; font-size: 10px; color: #64748b; font-variant-numeric: tabular-nums; }
+.ms-review-history-scope { margin: 2px 0 0; font-family: "IBM Plex Mono", monospace; font-size: 10px; text-transform: uppercase; color: #94a3b8; }
+.ms-review-history-note { margin: 2px 0 0; color: #cbd5e1; line-height: 1.4; }
+

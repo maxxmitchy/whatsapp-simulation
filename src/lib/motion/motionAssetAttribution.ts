@@ -46,9 +46,10 @@ export function formatMotionAssetCredits(credits: readonly MotionAssetCredit[]):
   return credits.map(credit => `${credit.attributionRequired ? 'Required attribution' : 'Courtesy credit'}: ${credit.creditLine}`);
 }
 
-/** Fail closed when an approved asset has an incomplete rights record. */
-export function validateMotionAssetCommercialRights(entry: MotionGltfManifestEntry): string[] {
-  if (entry.reviewStatus !== 'approved') return [`Asset ${entry.id} is not approved.`];
+export type MotionLicenseProvenanceSubject = Pick<MotionGltfManifestEntry, 'id' | 'license'>;
+
+/** Validate SPDX, provenance, attribution, and commercial restrictions (independent of review status). */
+export function validateMotionAssetLicenseProvenance(entry: MotionLicenseProvenanceSubject): string[] {
   const issues: string[] = [];
   if (!entry.license.spdxId) issues.push(`Asset ${entry.id} has no SPDX license identifier.`);
   if (!entry.license.sourceUrl) issues.push(`Asset ${entry.id} has no source URL.`);
@@ -63,6 +64,12 @@ export function validateMotionAssetCommercialRights(entry: MotionGltfManifestEnt
   if (/(^|-)ND(-|$)/i.test(spdx)) issues.push(`Asset ${entry.id} has a no-derivatives license and is blocked from transformed exports.`);
   if (/(^|-)SA(-|$)/i.test(spdx)) issues.push(`Asset ${entry.id} has a share-alike license and requires legal review before inclusion in proprietary exports.`);
   return issues;
+}
+
+/** Fail closed when an approved asset has an incomplete rights record or is not approved. */
+export function validateMotionAssetCommercialRights(entry: Pick<MotionGltfManifestEntry, 'id' | 'reviewStatus' | 'license'>): string[] {
+  if (entry.reviewStatus !== 'approved') return [`Asset ${entry.id} is not approved.`];
+  return validateMotionAssetLicenseProvenance(entry);
 }
 
 /** Collect only the GLTF assets referenced by a project; pending/rejected assets are never credited as rendered content. */

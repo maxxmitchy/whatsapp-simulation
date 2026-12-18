@@ -1,12 +1,16 @@
 import { renderMotionFrameToCanvas } from './motionCanvasEngine';
-import { MotionThreeRenderer } from './motionThreeRenderer';
+import {
+  MotionThreeRenderer,
+  type MotionThreeEnvironmentPreparationResult,
+} from './motionThreeRenderer';
 import {
   computeVideoLayerTimeSec,
   evaluateMotionProjectAtTime,
   getProjectDurationMs,
 } from './motionTimeline';
-import type { MotionAudioTrack, MotionProject } from './motionTypes';
+import type { MotionAudioTrack, MotionLayer, MotionProject } from './motionTypes';
 import { collectMotionProjectAssetCredits, type MotionAssetCredit } from './motionAssetAttribution';
+import type { MotionLocalReviewPreviewSession } from './motionReviewPreview';
 import type { ExportVideoBitrateMbps } from '../exportCanvas';
 
 export interface MotionExportProgress {
@@ -25,9 +29,256 @@ export interface MotionWebmExportOptions {
   videoCache?: Map<string, HTMLVideoElement>;
   resolvedAssetUrls?: Record<string, string>;
   threeRenderer?: MotionThreeRenderer | null;
+  /**
+   * Optional non-production local review-preview token forwarded when creating an owned
+   * Three.js renderer. Always ignored/rejected in production builds.
+   */
+  localReviewPreview?: MotionLocalReviewPreviewSession | null;
+  /** When true, any HDRI review rejection or load failure aborts export instead of falling back to procedural PMREM. */
+  strictHdri?: boolean;
+  /** Upper bound (ms) for decoding each inline SVG layer before warning and continuing. Defaults to 10_000 ms. */
+  svgDecodeTimeoutMs?: number;
   signal?: AbortSignal;
   onProgress?: (progress: MotionExportProgress) => void;
   onAttributionCredits?: (credits: MotionAssetCredit[]) => void;
+}
+
+export interface MotionWebmExportResult {
+  blob: Blob;
+  durationSec: number;
+  totalFrames: number;
+  mimeType: string;
+  hasAudio: boolean;
+  warnings: string[];
+  hdriLoadedSlugs: string[];
+  hdriFallbackUsed: boolean;
+  hdriWarnings: string[];
+}
+
+export interface MotionExportThreePreparer {
+  isAvailable(): boolean;
+  prepareEnvironmentAssets(
+    layers: readonly MotionLayer[],
+    appOrigin?: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<MotionThreeEnvironmentPreparationResult>;
+  prepareGltfAssets(
+    layers: readonly MotionLayer[],
+    appOrigin?: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<{ loaded: number; errors: string[] }>;
+  getGltfLoadErrors(): string[];
+  dispose(): void;
+}
+
+export interface MotionExportPreparationResult {
+  workingImageCache: Map<string, HTMLImageElement>;
+  warnings: string[];
+  hdriLoadedSlugs: string[];
+  hdriFallbackUsed: boolean;
+  hdriWarnings: string[];
+}
+
+const DEFAULT_SVG_DECODE_TIMEOUT_MS = 10_000;
+
+export function decodeInlineSvgWithBounds(
+  svgMarkup: string,
+  layerName: string,
+  options: { timeoutMs?: number; signal?: AbortSignal } = {},
+): Promise<HTMLImageElement> {
+  const timeoutMs = Number.isFinite(options.timeoutMs) && (options.timeoutMs ?? 0) > 0
+    ? Math.min(30_000, Math.floor(options.timeoutMs!))
+    : DEFAULT_SVG_DECODE_TIMEOUT_MS;
+
+  if (options.signal?.aborted) {
+    const abortErr = new Error('Motion export aborted.');
+    abortErr.name = 'AbortError';
+    return Promise.reject(abortErr);
+  }
+
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    let settled = false;
+
+    const cleanup = () => {
+      globalThis.clearTimeout(timer);
+      img.onload = null;
+      img.onerror = null;
+      options.signal?.removeEventListener('abort', onAbort);
+    };
+
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      img.src = '';
+      const abortErr = new Error('Motion export aborted.');
+      abortErr.name = 'AbortError';
+      reject(abortErr);
+    };
+
+    const timer = globalThis.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      img.src = '';
+      reject(new Error(`Timed out decoding inline SVG layer "${layerName}" after ${timeoutMs}ms.`));
+    }, timeoutMs);
+
+    options.signal?.addEventListener('abort', onAbort, { once: true });
+
+    img.onload = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(img);
+    };
+
+    img.onerror = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error(`Failed to decode inline SVG layer "${layerName}".`));
+    };
+
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`;
+  });
+}
+
+/**
+ * Prepares inline SVG layers, HDRI environments, and GLTF assets inside a protected,
+ * abort-aware lifecycle. Surfaces every HDRI review rejection or load failure honestly
+ * (never silently claiming HDRI success when procedural PMREM fallback was used) and
+ * ensures callers can dispose owned WebGL renderers cleanly on any failure or abort.
+ */
+export async function prepareMotionExportResources(
+  project: MotionProject,
+  options: {
+    threeRenderer: MotionExportThreePreparer | null;
+    needsThree: boolean;
+    imageCache?: Map<string, HTMLImageElement>;
+    strictHdri?: boolean;
+    svgDecodeTimeoutMs?: number;
+    appOrigin?: string;
+    signal?: AbortSignal;
+    decodeSvgImage?: (
+      svgMarkup: string,
+      layerName: string,
+      decodeOptions: { timeoutMs?: number; signal?: AbortSignal },
+    ) => Promise<HTMLImageElement>;
+  },
+): Promise<MotionExportPreparationResult> {
+  const warnings: string[] = [];
+  const hdriWarnings: string[] = [];
+  let hdriLoadedSlugs: string[] = [];
+  let hdriFallbackUsed = false;
+
+  const checkAbort = () => {
+    if (options.signal?.aborted) {
+      const abortErr = new Error('Motion export aborted.');
+      abortErr.name = 'AbortError';
+      throw abortErr;
+    }
+  };
+
+  checkAbort();
+
+  const workingImageCache = new Map(options.imageCache ?? []);
+  const decodeSvg = options.decodeSvgImage ?? decodeInlineSvgWithBounds;
+
+  for (const scene of project.scenes) {
+    for (const layer of scene.layers) {
+      if (!layer.visible || layer.kind !== 'svg' || !layer.svgConfig?.svgMarkup) continue;
+      if (workingImageCache.has(layer.id)) continue;
+      checkAbort();
+      try {
+        const decoded = await decodeSvg(layer.svgConfig.svgMarkup, layer.name, {
+          timeoutMs: options.svgDecodeTimeoutMs,
+          signal: options.signal,
+        });
+        checkAbort();
+        workingImageCache.set(layer.id, decoded);
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') throw err;
+        const message = err instanceof Error ? err.message : `Failed to decode SVG layer "${layer.name}".`;
+        warnings.push(`SVG layer notice: ${message}`);
+      }
+    }
+  }
+
+  checkAbort();
+  const { needsThree, threeRenderer } = options;
+  assertMotionWebmRendererAvailability(needsThree, Boolean(threeRenderer?.isAvailable()));
+
+  if (threeRenderer) {
+    const threeLayers = project.scenes.flatMap(scene =>
+      scene.layers.filter(layer => layer.visible && (layer.kind === 'map-3d' || layer.kind === 'object-3d')),
+    );
+    const appOrigin = options.appOrigin ?? (typeof window !== 'undefined' ? window.location.origin : '');
+
+    const envPrep = await threeRenderer.prepareEnvironmentAssets(threeLayers, appOrigin, {
+      signal: options.signal,
+    });
+    checkAbort();
+
+    hdriLoadedSlugs = [...envPrep.slugs];
+    hdriFallbackUsed = envPrep.fallbackUsed || envPrep.fallbackSlugs.length > 0;
+
+    if (envPrep.errors.length > 0) {
+      for (const message of envPrep.errors) {
+        hdriWarnings.push(message);
+        warnings.push(`HDRI environment notice: ${message}`);
+      }
+    } else if (hdriFallbackUsed) {
+      const fallbackMsg = `HDRI environment fallback used (${envPrep.fallbackSlugs.join(', ')}); rendered with procedural studio PMREM.`;
+      hdriWarnings.push(fallbackMsg);
+      warnings.push(`HDRI environment notice: ${fallbackMsg}`);
+    }
+
+    if (options.strictHdri && (envPrep.errors.length > 0 || hdriFallbackUsed)) {
+      throw new Error(`Strict HDRI export failed: ${hdriWarnings.join(' ')}`);
+    }
+
+    const gltfLayers = threeLayers.filter(layer => layer.kind === 'object-3d' && layer.threeConfig?.gltfAsset);
+    const gltfPreparation = await options.threeRenderer.prepareGltfAssets(gltfLayers, appOrigin, {
+      signal: options.signal,
+    });
+    checkAbort();
+
+    const gltfWarnings = [...new Set([...gltfPreparation.errors, ...options.threeRenderer.getGltfLoadErrors()])];
+    warnings.push(...gltfWarnings.map(message => `3D model notice: ${message}`));
+  }
+
+  return {
+    workingImageCache,
+    warnings,
+    hdriLoadedSlugs,
+    hdriFallbackUsed,
+    hdriWarnings,
+  };
+}
+
+/**
+ * Runs an export callback with an optional owned Three.js renderer, guaranteeing
+ * disposal whenever preparation or execution fails or is aborted.
+ */
+export async function withManagedMotionExportThreeRenderer<T>(
+  options: {
+    needsThree: boolean;
+    providedRenderer?: MotionExportThreePreparer | null;
+    createRenderer: () => MotionExportThreePreparer;
+  },
+  run: (renderer: MotionExportThreePreparer | null) => Promise<T>,
+): Promise<T> {
+  const ownsThree = !options.providedRenderer && options.needsThree;
+  const renderer = options.providedRenderer ?? (ownsThree ? options.createRenderer() : null);
+  try {
+    return await run(renderer);
+  } finally {
+    if (ownsThree) {
+      renderer?.dispose();
+    }
+  }
 }
 
 export interface OfflineAudioTrackPlan {
@@ -354,14 +605,7 @@ async function renderOfflineMixedAudioBuffer(
 export async function recordMotionProjectToWebm(
   project: MotionProject,
   options: MotionWebmExportOptions,
-): Promise<{
-  blob: Blob;
-  durationSec: number;
-  totalFrames: number;
-  mimeType: string;
-  hasAudio: boolean;
-  warnings: string[];
-}> {
+): Promise<MotionWebmExportResult> {
   if (typeof VideoEncoder === 'undefined') {
     throw new Error('This browser does not support WebCodecs video encoding. Use the server MP4 export instead.');
   }
@@ -489,43 +733,31 @@ export async function recordMotionProjectToWebm(
   }
   assertMotionWebmAudioTrackIntegrity(expectedTrackCount, Boolean(audioSource));
 
-  // Allocate the WebGL renderer only after audio preflight succeeds, so a rejected
-  // audio export cannot leak an otherwise-unused GPU context.
+  // Allocate the WebGL renderer only after audio preflight succeeds, and run ALL
+  // preparation (SVG preloading, HDRI environment loading, GLTF asset loading) inside
+  // the protected try/finally lifecycle so any failure or abort always disposes it.
   const needsThree = projectNeedsThree(project);
   const ownsThree = !options.threeRenderer && needsThree;
-  const threeRenderer = options.threeRenderer ?? (ownsThree ? new MotionThreeRenderer({ qualityProfile: 'production' }) : null);
-
-  const workingImageCache = new Map(options.imageCache ?? []);
-  for (const scene of project.scenes) {
-    for (const layer of scene.layers) {
-      if (!layer.visible || layer.kind !== 'svg' || !layer.svgConfig?.svgMarkup) continue;
-      if (workingImageCache.has(layer.id)) continue;
-      const svgUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(layer.svgConfig.svgMarkup)}`;
-      await new Promise<void>(resolve => {
-        const img = new Image();
-        img.onload = () => {
-          workingImageCache.set(layer.id, img);
-          resolve();
-        };
-        img.onerror = () => resolve();
-        img.src = svgUrl;
-      });
-    }
-  }
+  const threeRenderer = options.threeRenderer ?? (ownsThree
+    ? new MotionThreeRenderer({
+        qualityProfile: 'production',
+        localReviewPreview: options.localReviewPreview,
+      })
+    : null);
 
   let outputStarted = false;
   try {
-    assertMotionWebmRendererAvailability(needsThree, Boolean(threeRenderer?.isAvailable()));
-    if (threeRenderer) {
-      const threeLayers = project.scenes.flatMap(scene =>
-        scene.layers.filter(layer => layer.visible && (layer.kind === 'map-3d' || layer.kind === 'object-3d')),
-      );
-      await threeRenderer.prepareEnvironmentAssets(threeLayers);
-      const gltfLayers = threeLayers.filter(layer => layer.kind === 'object-3d' && layer.threeConfig?.gltfAsset);
-      const gltfPreparation = await threeRenderer.prepareGltfAssets(gltfLayers);
-      const gltfWarnings = [...new Set([...gltfPreparation.errors, ...threeRenderer.getGltfLoadErrors()])];
-      warnings.push(...gltfWarnings.map(message => `3D model notice: ${message}`));
-    }
+    const prepared = await prepareMotionExportResources(project, {
+      threeRenderer,
+      needsThree,
+      imageCache: options.imageCache,
+      strictHdri: options.strictHdri,
+      svgDecodeTimeoutMs: options.svgDecodeTimeoutMs,
+      signal: options.signal,
+    });
+    warnings.push(...prepared.warnings);
+    const { workingImageCache, hdriLoadedSlugs, hdriFallbackUsed, hdriWarnings } = prepared;
+
     await output.start();
     outputStarted = true;
 
@@ -641,6 +873,9 @@ export async function recordMotionProjectToWebm(
       mimeType,
       hasAudio: Boolean(audioSource && mixedAudioBuffer),
       warnings,
+      hdriLoadedSlugs,
+      hdriFallbackUsed,
+      hdriWarnings,
     };
   } catch (error) {
     if (outputStarted && output.state !== 'finalized' && output.state !== 'canceled') {

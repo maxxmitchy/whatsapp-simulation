@@ -11,7 +11,7 @@
     "attributionRequired": false,
     "sourceUrl": "https://polyhaven.com/a/industrial_microscope",
     "sourceRevision": "dd681bbd040ed4564ded02e6f4b6521d1080d005",
-    "retrievedAt": "2026-12-18T16:53:17.326Z",
+    "retrievedAt": "2026-12-18T18:26:02.423Z",
     "author": "Lukas Walzer"
   },
   "units": "m",
@@ -61,7 +61,7 @@
     }
   ],
   "reviewStatus": "pending",
-  "retrievedAt": "2026-12-18T16:53:17.326Z",
+  "retrievedAt": "2026-12-18T18:26:02.423Z",
   "approvalRequirements": [
     "verify asset-specific license and creator",
     "inspect model hierarchy, bounds, pivot and triangle count",

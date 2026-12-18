@@ -1,11 +1,31 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { validateMotionAssetCommercialRights } from './motionAssetAttribution';
+import {
+  validateMotionAssetCommercialRights,
+  validateMotionAssetLicenseProvenance,
+} from './motionAssetAttribution';
 import type { AnimationClip, Group, Object3D } from 'three';
 
 import type { MotionGltfManifestEntry, MotionGltfUnit } from './motionGltfManifest';
 import { getMotionGltfResourceFingerprint, resolveMotionGltfSourceUrl, validateMotionGltfManifestEntry } from './motionGltfManifest';
+import {
+  canLocalReviewPreviewPendingGltf,
+  type MotionLocalReviewPreviewRuntimeCheck,
+  type MotionLocalReviewPreviewSession,
+} from './motionReviewPreview';
+
+export interface MotionGltfLoadOptions {
+  appOrigin: string;
+  /**
+   * Non-production capability token permitting visual inspection of an explicitly
+   * allowlisted `pending` GLTF asset without mutating its manifest or fabricating approval.
+   * Always ignored/rejected in production builds and for `rejected` assets.
+   */
+  localReviewPreview?: MotionLocalReviewPreviewSession | null;
+  /** Test-only runtime environment override (cannot override Vite production builds). */
+  runtimeOverride?: MotionLocalReviewPreviewRuntimeCheck;
+}
 
 export interface MotionGltfLoadResult {
   assetId: string;
@@ -162,17 +182,32 @@ export function disposeMotionGltfScene(root: Object3D): void {
   root.clear();
 }
 
-export async function loadMotionGltfAsset(
+export function assertMotionGltfManifestUsable(
   entry: MotionGltfManifestEntry,
-  options: { appOrigin: string },
-): Promise<MotionGltfLoadResult> {
-  const issues = validateMotionGltfManifestEntry(entry);
-  if (entry.reviewStatus !== 'approved') {
+  options: Pick<MotionGltfLoadOptions, 'localReviewPreview' | 'runtimeOverride'> = {},
+): 'approved' | 'local-review-preview' {
+  const isApproved = entry.reviewStatus === 'approved';
+  const isLocalReviewPreview =
+    entry.reviewStatus === 'pending' &&
+    canLocalReviewPreviewPendingGltf(options.localReviewPreview, entry, options.runtimeOverride);
+
+  if (!isApproved && !isLocalReviewPreview) {
     throw new Error(`3D asset "${entry.id}" is not approved for use (review status: ${entry.reviewStatus}).`);
   }
+  const issues = validateMotionGltfManifestEntry(entry);
   if (issues.length) throw new Error(`Invalid 3D asset manifest: ${issues.join(' ')}`);
-  const rightsIssues = validateMotionAssetCommercialRights(entry);
+  const rightsIssues = isApproved
+    ? validateMotionAssetCommercialRights(entry)
+    : validateMotionAssetLicenseProvenance(entry);
   if (rightsIssues.length) throw new Error(`3D asset rights review failed: ${rightsIssues.join(' ')}`);
+  return isApproved ? 'approved' : 'local-review-preview';
+}
+
+export async function loadMotionGltfAsset(
+  entry: MotionGltfManifestEntry,
+  options: MotionGltfLoadOptions,
+): Promise<MotionGltfLoadResult> {
+  assertMotionGltfManifestUsable(entry, options);
   const sourceUrl = resolveMotionGltfSourceUrl(entry.source, options.appOrigin);
   const manager = new THREE.LoadingManager();
   const dependencyBase = new URL('.', sourceUrl).href;
@@ -235,7 +270,7 @@ interface MotionGltfAssetCacheEntry {
 
 export type MotionGltfAssetLoader = (
   entry: MotionGltfManifestEntry,
-  options: { appOrigin: string },
+  options: MotionGltfLoadOptions,
 ) => Promise<MotionGltfLoadResult>;
 
 export class MotionGltfAssetCache {
@@ -253,8 +288,10 @@ export class MotionGltfAssetCache {
     }
   }
 
-  private makeKey(entry: MotionGltfManifestEntry): string {
-    return `${entry.id}@${entry.version}`;
+  private makeKey(entry: MotionGltfManifestEntry, mode: 'approved' | 'local-review-preview' = 'approved'): string {
+    return mode === 'local-review-preview'
+      ? `${entry.id}@${entry.version}:local-review-preview`
+      : `${entry.id}@${entry.version}`;
   }
 
   private evictFor(incomingBytes: number, protectedKey: string): boolean {
@@ -275,19 +312,11 @@ export class MotionGltfAssetCache {
 
   async acquire(
     entry: MotionGltfManifestEntry,
-    options: { appOrigin: string },
+    options: MotionGltfLoadOptions,
   ): Promise<MotionGltfAssetCacheLease> {
     if (this.disposed) throw new Error('3D asset cache has been disposed.');
-    if (entry.reviewStatus !== 'approved') {
-      throw new Error(`3D asset "${entry.id}" is not approved for use (review status: ${entry.reviewStatus}).`);
-    }
-    const manifestIssues = validateMotionGltfManifestEntry(entry);
-    if (manifestIssues.length) {
-      throw new Error(`Invalid 3D asset manifest: ${manifestIssues.join(' ')}`);
-    }
-    const rightsIssues = validateMotionAssetCommercialRights(entry);
-    if (rightsIssues.length) throw new Error(`3D asset rights review failed: ${rightsIssues.join(' ')}`);
-    const key = this.makeKey(entry);
+    const mode = assertMotionGltfManifestUsable(entry, options);
+    const key = this.makeKey(entry, mode);
     const resourceFingerprint = getMotionGltfResourceFingerprint(entry);
     let cached = this.entries.get(key);
     if (cached && cached.resourceFingerprint !== resourceFingerprint) {

@@ -15,6 +15,16 @@ import { evaluateMotionThreeBehaviors } from './motionThreeBehaviors';
 import { evaluateMotionThreeTurntable, resolveMotionThreeCameraPose } from './motionThreeTurntable';
 import { MotionGltfAssetCache, type MotionGltfAssetCacheLease, type MotionGltfLoadResult } from './motionGltfAssets';
 import { getMotionGltfResourceFingerprint } from './motionGltfManifest';
+import {
+  assertMotionHdriManifestUsable,
+  findMotionHdriManifestBySlug,
+  MOTION_HDRI_INGESTION_MANIFEST,
+  type MotionHdriManifestEntry,
+} from './motionHdriManifest';
+import {
+  isValidMotionLocalReviewPreviewSession,
+  type MotionLocalReviewPreviewSession,
+} from './motionReviewPreview';
 import type { MotionLayer, MotionThreeLightingPreset, MotionThreePrimitive } from './motionTypes';
 
 interface CachedSceneBundle {
@@ -811,12 +821,43 @@ export function normalizeMotionThreeRenderTargetSize(width: number, height: numb
   return { width: normalize(width), height: normalize(height) };
 }
 
+export interface MotionThreeEnvironmentPreparationResult {
+  loaded: number;
+  presets: string[];
+  slugs: string[];
+  rejectedSlugs: string[];
+  fallbackSlugs: string[];
+  fallbackUsed: boolean;
+  errors: string[];
+}
+
+export interface MotionThreeRendererOptions {
+  qualityProfile?: MotionThreeQualityProfileId | 'auto';
+  /**
+   * Non-production capability token permitting visual inspection of allowlisted
+   * `pending` GLTF models and HDRIs without mutating any manifest.
+   * Ignored in production builds and whenever invalid/forged.
+   */
+  localReviewPreview?: MotionLocalReviewPreviewSession | null;
+  /** Optional HDRI manifest registry override (defaults to canonical ingestion manifest). */
+  hdriManifestEntries?: readonly MotionHdriManifestEntry[];
+}
+
+function createAbortError(message = 'Operation aborted.'): Error {
+  const err = new Error(message);
+  err.name = 'AbortError';
+  return err;
+}
+
 export class MotionThreeRenderer {
   private canvas: HTMLCanvasElement;
   private renderer: THREE.WebGLRenderer | null = null;
   private pmremEnv: THREE.Texture | null = null;
   private readonly hdriEnvironments = new Map<string, THREE.Texture>();
   private readonly hdriLoads = new Map<string, Promise<THREE.Texture | null>>();
+  private readonly hdriLoadErrors = new Map<string, string>();
+  private readonly hdriManifestEntries: readonly MotionHdriManifestEntry[];
+  private readonly localReviewPreview: MotionLocalReviewPreviewSession | null;
   private environmentGeneration = 0;
   private bundles = new Map<string, CachedSceneBundle>();
   private bundleMemoryBytes = 0;
@@ -841,8 +882,12 @@ export class MotionThreeRenderer {
   private handleContextLost: (event: Event) => void;
   private handleContextRestored: () => void;
 
-  constructor(options: { qualityProfile?: MotionThreeQualityProfileId | 'auto' } = {}) {
+  constructor(options: MotionThreeRendererOptions = {}) {
     this.requestedQualityProfile = options.qualityProfile ?? 'auto';
+    this.localReviewPreview = isValidMotionLocalReviewPreviewSession(options.localReviewPreview)
+      ? options.localReviewPreview
+      : null;
+    this.hdriManifestEntries = options.hdriManifestEntries ?? MOTION_HDRI_INGESTION_MANIFEST;
     this.canvas = document.createElement('canvas');
     this.canvas.width = 640;
     this.canvas.height = 360;
@@ -1025,6 +1070,7 @@ export class MotionThreeRenderer {
     for (const environment of this.hdriEnvironments.values()) environment.dispose();
     this.hdriEnvironments.clear();
     this.hdriLoads.clear();
+    this.hdriLoadErrors.clear();
   }
 
   private invalidateLayerBundle(layerId: string): void {
@@ -1036,7 +1082,12 @@ export class MotionThreeRenderer {
     }
   }
 
-  async prepareGltfAssets(layers: readonly MotionLayer[], appOrigin = window.location.origin): Promise<{ loaded: number; errors: string[] }> {
+  async prepareGltfAssets(
+    layers: readonly MotionLayer[],
+    appOrigin = typeof window !== 'undefined' ? window.location.origin : '',
+    options: { signal?: AbortSignal } = {},
+  ): Promise<{ loaded: number; errors: string[] }> {
+    if (options.signal?.aborted) throw createAbortError('GLTF asset preparation aborted.');
     const requested = new Map<string, { entry: NonNullable<NonNullable<MotionLayer['threeConfig']>['gltfAsset']>; layerIds: string[] }>();
     const manifestConflicts = new Map<string, string>();
     for (const layer of layers) {
@@ -1060,6 +1111,7 @@ export class MotionThreeRenderer {
     for (const [key, message] of manifestConflicts) this.gltfLoadErrors.set(key, message);
     let loaded = 0;
     for (const [key, item] of requested) {
+      if (options.signal?.aborted) throw createAbortError('GLTF asset preparation aborted.');
       if (generation !== this.gltfPrepareGeneration) break;
       const nextLayerIds = new Set(item.layerIds);
       for (const previousLayerId of this.gltfLayerIdsByKey.get(key) ?? []) {
@@ -1071,7 +1123,14 @@ export class MotionThreeRenderer {
       }
       if (this.gltfLeases.has(key) || this.gltfLoadErrors.has(key)) continue;
       try {
-        const lease = await this.gltfAssetCache.acquire(item.entry, { appOrigin });
+        const lease = await this.gltfAssetCache.acquire(item.entry, {
+          appOrigin,
+          localReviewPreview: this.localReviewPreview,
+        });
+        if (options.signal?.aborted) {
+          lease.release();
+          throw createAbortError('GLTF asset preparation aborted.');
+        }
         if (generation !== this.gltfPrepareGeneration || !requestedKeys.has(key)) {
           lease.release();
           continue;
@@ -1083,6 +1142,7 @@ export class MotionThreeRenderer {
         }
         this.gltfLoadErrors.delete(key);
       } catch (error) {
+        if (error instanceof Error && error.name === 'AbortError') throw error;
         if (generation !== this.gltfPrepareGeneration) continue;
         const message = error instanceof Error ? error.message : 'Unknown GLTF loading error.';
         this.gltfLoadErrors.set(key, message);
@@ -1137,17 +1197,31 @@ export class MotionThreeRenderer {
     return [...this.hdriEnvironments.keys()];
   }
 
+  getHdriLoadErrors(): string[] {
+    return [...this.hdriLoadErrors.entries()].map(([slug, message]) => `${slug}: ${message}`);
+  }
+
   /**
    * Deterministically preloads and bakes PMREM HDRI environments for all visible 3D layers
-   * before preview or offline export renders frame 0, ensuring pixel-level parity across
-   * interactive preview, browser WebM, and server MP4 pipelines.
+   * before preview or offline export renders frame 0, enforcing HDRI review status and
+   * reporting any review rejection or load failure honestly instead of silently claiming success.
    */
   async prepareEnvironmentAssets(
     layers: readonly MotionLayer[],
     appOrigin = typeof window !== 'undefined' ? window.location.origin : '',
-  ): Promise<{ loaded: number; presets: string[]; slugs: string[]; errors: string[] }> {
+    options: { signal?: AbortSignal } = {},
+  ): Promise<MotionThreeEnvironmentPreparationResult> {
+    if (options.signal?.aborted) throw createAbortError('HDRI environment preparation aborted.');
     if (!this.renderer || !this.qualityProfile.environmentMap) {
-      return { loaded: 0, presets: [], slugs: [], errors: [] };
+      return {
+        loaded: 0,
+        presets: [],
+        slugs: [],
+        rejectedSlugs: [],
+        fallbackSlugs: [],
+        fallbackUsed: false,
+        errors: [],
+      };
     }
     const presetSlugs = new Map<string, MotionThreeLightingPresetId>();
     for (const layer of layers) {
@@ -1161,14 +1235,33 @@ export class MotionThreeRenderer {
     }
     const errors: string[] = [];
     const loadedSlugs: string[] = [];
+    const rejectedSlugs: string[] = [];
+    const fallbackSlugs: string[] = [];
     const presets: string[] = [];
     let newlyLoaded = 0;
 
     for (const [slug, preset] of presetSlugs.entries()) {
+      if (options.signal?.aborted) throw createAbortError('HDRI environment preparation aborted.');
       presets.push(preset);
       const alreadyLoaded = this.hdriEnvironments.has(slug);
-      const env = await this.loadHdriEnvironmentBySlug(slug, appOrigin);
+      const manifestEntry = findMotionHdriManifestBySlug(slug, this.hdriManifestEntries);
+      try {
+        assertMotionHdriManifestUsable(manifestEntry, slug, {
+          localReviewPreview: this.localReviewPreview,
+        });
+      } catch (gateError) {
+        const reason = gateError instanceof Error ? gateError.message : `HDRI "${slug}" failed review gate.`;
+        this.hdriLoadErrors.set(slug, reason);
+        rejectedSlugs.push(slug);
+        fallbackSlugs.push(slug);
+        errors.push(`${reason} Using procedural studio PMREM fallback.`);
+        continue;
+      }
+
+      const env = await this.loadHdriEnvironmentBySlug(slug, appOrigin, options.signal);
+      if (options.signal?.aborted) throw createAbortError('HDRI environment preparation aborted.');
       if (env) {
+        this.hdriLoadErrors.delete(slug);
         loadedSlugs.push(slug);
         if (!alreadyLoaded) newlyLoaded += 1;
         for (const bundle of this.bundles.values()) {
@@ -1178,11 +1271,21 @@ export class MotionThreeRenderer {
           }
         }
       } else {
-        errors.push(`HDRI environment "${slug}" could not be loaded; falling back to procedural studio PMREM.`);
+        const failureDetail = this.hdriLoadErrors.get(slug) ?? `HDRI environment "${slug}" could not be loaded.`;
+        fallbackSlugs.push(slug);
+        errors.push(`${failureDetail} Using procedural studio PMREM fallback.`);
       }
     }
 
-    return { loaded: newlyLoaded, presets, slugs: loadedSlugs, errors };
+    return {
+      loaded: newlyLoaded,
+      presets,
+      slugs: loadedSlugs,
+      rejectedSlugs,
+      fallbackSlugs,
+      fallbackUsed: fallbackSlugs.length > 0,
+      errors,
+    };
   }
 
   isAvailable(): boolean {
@@ -1304,8 +1407,23 @@ export class MotionThreeRenderer {
   private async loadHdriEnvironmentBySlug(
     slug: string,
     appOrigin = typeof window !== 'undefined' ? window.location.origin : '',
+    signal?: AbortSignal,
   ): Promise<THREE.Texture | null> {
+    if (signal?.aborted) throw createAbortError('HDRI environment load aborted.');
     if (!this.renderer || !this.qualityProfile.environmentMap) return null;
+
+    // Enforce HDRI review status on every load path (both prepareEnvironmentAssets and lazy createLighting).
+    const manifestEntry = findMotionHdriManifestBySlug(slug, this.hdriManifestEntries);
+    try {
+      assertMotionHdriManifestUsable(manifestEntry, slug, {
+        localReviewPreview: this.localReviewPreview,
+      });
+    } catch (gateError) {
+      const reason = gateError instanceof Error ? gateError.message : `HDRI "${slug}" failed review gate.`;
+      this.hdriLoadErrors.set(slug, reason);
+      return null;
+    }
+
     const generation = this.environmentGeneration;
     const cached = this.hdriEnvironments.get(slug);
     if (cached) return cached;
@@ -1327,9 +1445,12 @@ export class MotionThreeRenderer {
             return null;
           }
           this.hdriEnvironments.set(slug, baked);
+          this.hdriLoadErrors.delete(slug);
           return baked;
-        } catch {
+        } catch (err) {
           this.hdriLoads.delete(slug);
+          const detail = err instanceof Error ? err.message : String(err);
+          this.hdriLoadErrors.set(slug, `HDRI environment "${slug}" failed to load (${detail}).`);
           return null;
         } finally {
           source?.dispose();
@@ -1338,7 +1459,26 @@ export class MotionThreeRenderer {
       })();
       this.hdriLoads.set(slug, loading);
     }
-    return loading;
+
+    if (!signal) return loading;
+    return await new Promise<THREE.Texture | null>((resolveLoad, rejectLoad) => {
+      if (signal.aborted) {
+        rejectLoad(createAbortError('HDRI environment load aborted.'));
+        return;
+      }
+      const onAbort = () => rejectLoad(createAbortError('HDRI environment load aborted.'));
+      signal.addEventListener('abort', onAbort, { once: true });
+      loading!.then(
+        texture => {
+          signal.removeEventListener('abort', onAbort);
+          resolveLoad(texture);
+        },
+        err => {
+          signal.removeEventListener('abort', onAbort);
+          rejectLoad(err);
+        },
+      );
+    });
   }
 
   private async applyHdriEnvironment(scene: THREE.Scene, preset: MotionThreeLightingPresetId): Promise<void> {

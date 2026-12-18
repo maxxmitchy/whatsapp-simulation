@@ -4,10 +4,7 @@ import {
   buildFiltratePathSchematicSvg,
   type GlomerulusSchematicLayout,
 } from './motionGlomerulusSchematics';
-import {
-  validateMotionGltfManifestEntry,
-  type MotionGltfManifestEntry,
-} from './motionGltfManifest';
+import type { MotionGltfManifestEntry } from './motionGltfManifest';
 import {
   MOTION_HEADPHONE_MATERIAL_PROFILES,
   getMotionThreeHdriSlugForLightingPreset,
@@ -57,41 +54,19 @@ export const NIH3D_GLOMERULUS_MANIFEST_PENDING: Readonly<MotionGltfManifestEntry
 });
 
 /**
- * Explicit local review-session override used strictly for scientific/visual review harnesses
- * and rendering verification. Does not modify the manifest on disk and never marks the asset
- * production-approved.
+ * Returns a fresh copy of the canonical pending NIH 3D Glomerulus GLTF manifest.
+ *
+ * Security invariant: This helper NEVER accepts caller-supplied reviewer metadata
+ * and NEVER fabricates an `approved` review record. Local QA/review inspection of
+ * this pending asset must use an isolated non-production `MotionLocalReviewPreviewSession`
+ * on the renderer without mutating the manifest.
  */
-export interface KidneyGlomerulusReviewSessionApproval {
-  reviewedBy: string;
-  reviewedAt: string;
-  scope: 'local-review-preview-only';
-}
-
-export function createKidneyGlomerulusGltfManifest(
-  reviewSessionApproval?: KidneyGlomerulusReviewSessionApproval,
-): MotionGltfManifestEntry {
-  const base: MotionGltfManifestEntry = {
+export function createKidneyGlomerulusGltfManifest(): MotionGltfManifestEntry {
+  return {
     ...NIH3D_GLOMERULUS_MANIFEST_PENDING,
     license: { ...NIH3D_GLOMERULUS_MANIFEST_PENDING.license },
     pivot: [...NIH3D_GLOMERULUS_MANIFEST_PENDING.pivot] as [number, number, number],
   };
-  if (!reviewSessionApproval) {
-    return base;
-  }
-  if (reviewSessionApproval.scope !== 'local-review-preview-only') {
-    throw new Error('Review session approval must explicitly declare scope "local-review-preview-only".');
-  }
-  const sessionManifest: MotionGltfManifestEntry = {
-    ...base,
-    reviewStatus: 'approved',
-    reviewedBy: reviewSessionApproval.reviewedBy.trim(),
-    reviewedAt: reviewSessionApproval.reviewedAt.trim(),
-  };
-  const issues = validateMotionGltfManifestEntry(sessionManifest);
-  if (issues.length > 0) {
-    throw new Error(`Invalid review-session GLTF approval metadata: ${issues.join(' ')}`);
-  }
-  return sessionManifest;
 }
 
 /** Draft storyboard for the review-gated NIH glomerulus asset. The model remains pending until scientific review. */
@@ -253,7 +228,6 @@ export interface RealismDemoProjectOptions {
   width?: number;
   height?: number;
   fps?: MotionFps;
-  reviewSessionApproval?: KidneyGlomerulusReviewSessionApproval;
 }
 
 function makeLayer(partial: Partial<MotionLayer> & Pick<MotionLayer, 'id' | 'name' | 'kind'>): MotionLayer {
@@ -1125,16 +1099,15 @@ export function createKidneyGlomerulusRealismProject(
   const width = options.width ?? defaultDims.width;
   const height = options.height ?? defaultDims.height;
   const fps: MotionFps = options.fps ?? 30;
-  const isReviewPreview = Boolean(options.reviewSessionApproval);
-  const manifest = createKidneyGlomerulusGltfManifest(options.reviewSessionApproval);
+  const manifest = createKidneyGlomerulusGltfManifest();
 
-  const scenes = buildKidneyGlomerulusScenesForDimensions(width, height, manifest, isReviewPreview);
+  const scenes = buildKidneyGlomerulusScenesForDimensions(width, height, manifest, false);
   const landscapeScenes = aspectRatio === '16:9'
     ? scenes
-    : buildKidneyGlomerulusScenesForDimensions(1280, 720, manifest, isReviewPreview);
+    : buildKidneyGlomerulusScenesForDimensions(1280, 720, manifest, false);
   const portraitScenes = aspectRatio === '9:16'
     ? scenes
-    : buildKidneyGlomerulusScenesForDimensions(720, 1280, manifest, isReviewPreview);
+    : buildKidneyGlomerulusScenesForDimensions(720, 1280, manifest, false);
 
   const now = '2026-12-18T16:17:39.617Z';
   const project: MotionProject = {
@@ -1158,9 +1131,7 @@ export function createKidneyGlomerulusRealismProject(
       primaryStyleId: KIDNEY_GLOMERULUS_REALISM_STORY.primaryStyleId,
       language: 'en',
       narrationScript: KIDNEY_GLOMERULUS_REALISM_STORY.scenes.map(s => s.narration).join(' '),
-      sourceAccuracyNote: isReviewPreview
-        ? `${KIDNEY_GLOMERULUS_REALISM_STORY.sourceAccuracyNote} [LOCAL REVIEW PREVIEW SESSION ONLY — on-disk manifest remains reviewStatus: pending.]`
-        : KIDNEY_GLOMERULUS_REALISM_STORY.sourceAccuracyNote,
+      sourceAccuracyNote: KIDNEY_GLOMERULUS_REALISM_STORY.sourceAccuracyNote,
       productionBible: {
         palette: KIDNEY_GLOMERULUS_REALISM_STORY.productionBible.palette,
         lighting: KIDNEY_GLOMERULUS_REALISM_STORY.productionBible.lighting,
@@ -1912,7 +1883,7 @@ function buildPremiumHeadphoneScenesForDimensions(width: number, height: number)
  * 4-material PBR response, full 360-degree turntable, macro material study, and grounded reflections.
  */
 export function createPremiumHeadphoneRealismProject(
-  options: Omit<RealismDemoProjectOptions, 'reviewSessionApproval'> = {},
+  options: RealismDemoProjectOptions = {},
 ): MotionProject {
   const aspectRatio: '16:9' | '9:16' = options.aspectRatio ?? '16:9';
   const defaultDims = aspectRatio === '9:16' ? { width: 720, height: 1280 } : { width: 1280, height: 720 };

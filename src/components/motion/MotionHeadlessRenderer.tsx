@@ -1,5 +1,13 @@
 import { renderMotionFrameToCanvas } from '../../lib/motion/motionCanvasEngine';
-import { MotionThreeRenderer } from '../../lib/motion/motionThreeRenderer';
+import {
+  createMotionLocalReviewPreviewSession,
+  type MotionLocalReviewPreviewConfig,
+  type MotionLocalReviewPreviewSession,
+} from '../../lib/motion/motionReviewPreview';
+import {
+  MotionThreeRenderer,
+  type MotionThreeRendererDiagnostics,
+} from '../../lib/motion/motionThreeRenderer';
 import {
   computeVideoLayerTimeSec,
   evaluateMotionProjectAtTime,
@@ -14,6 +22,11 @@ interface MotionRenderLoadResult {
   imagesLoaded: number;
   videosLoaded: number;
   gltfWarnings: string[];
+  hdriWarnings: string[];
+  loadedHdriSlugs: string[];
+  hdriFallbackUsed: boolean;
+  mode: 'production' | 'local-review-preview';
+  diagnostics: MotionThreeRendererDiagnostics | null;
 }
 
 declare global {
@@ -23,7 +36,18 @@ declare global {
       project: MotionProject,
       mediaUrlMap: Record<string, string>,
     ) => Promise<MotionRenderLoadResult>;
+    /**
+     * Non-production QA hook (undefined in compiled production builds).
+     * Allows controlled visual inspection of allowlisted `pending` GLTF/HDRI assets
+     * without mutating any manifest or creating an approval record.
+     */
+    __MOTION_RENDER_LOAD_LOCAL_REVIEW_PREVIEW__?: (
+      project: MotionProject,
+      mediaUrlMap: Record<string, string>,
+      previewConfig: MotionLocalReviewPreviewConfig,
+    ) => Promise<MotionRenderLoadResult>;
     __MOTION_RENDER_FRAME__?: (timeMs: number, format?: 'jpeg' | 'png') => Promise<string>;
+    __MOTION_RENDER_DIAGNOSTICS__?: () => MotionThreeRendererDiagnostics | null;
     __MOTION_RENDER_DISPOSE__?: () => void;
   }
 }
@@ -187,8 +211,13 @@ export function mountMotionHeadlessRenderer(container: HTMLElement): void {
   };
 
   window.__MOTION_RENDER_DISPOSE__ = disposeResources;
+  window.__MOTION_RENDER_DIAGNOSTICS__ = () => threeRenderer?.getDiagnostics() ?? null;
 
-  window.__MOTION_RENDER_LOAD__ = async (project, mediaUrlMap) => {
+  const loadProjectInternal = async (
+    project: MotionProject,
+    mediaUrlMap: Record<string, string>,
+    localReviewPreview: MotionLocalReviewPreviewSession | null,
+  ): Promise<MotionRenderLoadResult> => {
     disposeResources();
     activeProject = project;
 
@@ -197,15 +226,25 @@ export function mountMotionHeadlessRenderer(container: HTMLElement): void {
     canvas.width = width;
     canvas.height = height;
 
+    let hdriWarnings: string[] = [];
+    let loadedHdriSlugs: string[] = [];
+    let hdriFallbackUsed = false;
+
     const needsThree = project.scenes.some(scene =>
       scene.layers.some(layer => layer.visible && (layer.kind === 'map-3d' || layer.kind === 'object-3d')),
     );
     if (needsThree) {
-      threeRenderer = new MotionThreeRenderer({ qualityProfile: 'production' });
+      threeRenderer = new MotionThreeRenderer({
+        qualityProfile: 'production',
+        localReviewPreview,
+      });
       const threeLayers = project.scenes.flatMap(scene =>
         scene.layers.filter(layer => layer.visible && (layer.kind === 'map-3d' || layer.kind === 'object-3d')),
       );
-      await threeRenderer.prepareEnvironmentAssets(threeLayers, window.location.origin);
+      const envPrep = await threeRenderer.prepareEnvironmentAssets(threeLayers, window.location.origin);
+      hdriWarnings = [...envPrep.errors];
+      loadedHdriSlugs = [...envPrep.slugs];
+      hdriFallbackUsed = envPrep.fallbackUsed;
       const gltfLayers = threeLayers.filter(layer => layer.kind === 'object-3d' && layer.threeConfig?.gltfAsset);
       if (gltfLayers.length > 0) await threeRenderer.prepareGltfAssets(gltfLayers, window.location.origin);
     }
@@ -282,8 +321,23 @@ export function mountMotionHeadlessRenderer(container: HTMLElement): void {
       imagesLoaded,
       videosLoaded,
       gltfWarnings: threeRenderer?.getGltfLoadErrors() ?? [],
+      hdriWarnings,
+      loadedHdriSlugs,
+      hdriFallbackUsed,
+      mode: localReviewPreview ? 'local-review-preview' : 'production',
+      diagnostics: threeRenderer?.getDiagnostics() ?? null,
     };
   };
+
+  window.__MOTION_RENDER_LOAD__ = (project, mediaUrlMap) =>
+    loadProjectInternal(project, mediaUrlMap, null);
+
+  if (!import.meta.env.PROD) {
+    window.__MOTION_RENDER_LOAD_LOCAL_REVIEW_PREVIEW__ = (project, mediaUrlMap, previewConfig) => {
+      const session = createMotionLocalReviewPreviewSession(previewConfig);
+      return loadProjectInternal(project, mediaUrlMap, session);
+    };
+  }
 
   window.__MOTION_RENDER_FRAME__ = async (timeMs: number, format: 'jpeg' | 'png' = 'png') => {
     if (!activeProject) throw new Error('Motion project not loaded in headless renderer.');

@@ -1,0 +1,312 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-18T18:26:04.459Z",
+  "entries": [
+    {
+      "id": "nih3d-kidney-glomerulus-ftu",
+      "title": "Kidney, Glomerulus Functional Tissue Unit (FTU), 3D",
+      "kind": "model",
+      "sourceUrl": "https://3d.nih.gov/entries/3DPX-023604?version=2",
+      "sourceRevision": "bdfd36602bc072ef54bc3c9822a5eb834bd9a2f8",
+      "creators": [
+        "Heidi Schlehlein"
+      ],
+      "license": {
+        "name": "Creative Commons Attribution 4.0 International",
+        "spdxId": "CC-BY-4.0",
+        "url": "https://creativecommons.org/licenses/by/4.0/",
+        "attributionRequired": true,
+        "attributionText": "Heidi Schlehlein / Human Reference Atlas. Kidney, Glomerulus Functional Tissue Unit (FTU), 3D. NIH 3D entry 3DPX-023604, version 2. Licensed under CC BY 4.0. https://3d.nih.gov/entries/3DPX-023604?version=2",
+        "sourceUrl": "https://3d.nih.gov/entries/3DPX-023604?version=2",
+        "sourceRevision": "bdfd36602bc072ef54bc3c9822a5eb834bd9a2f8",
+        "retrievedAt": "2026-12-18T18:26:03.650Z",
+        "author": "Heidi Schlehlein"
+      },
+      "files": [
+        {
+          "path": "glomerulus-nih3d.glb",
+          "bytes": 19120700,
+          "sha256": "e25bd36dea3db29fa0341971b4c2ed1da88f82fa7d036709b9e16604196430ae"
+        }
+      ],
+      "reviewStatus": "pending",
+      "creditLine": "Heidi Schlehlein / Human Reference Atlas. Kidney, Glomerulus Functional Tissue Unit (FTU), 3D. NIH 3D entry 3DPX-023604, version 2. Licensed under CC BY 4.0. https://3d.nih.gov/entries/3DPX-023604?version=2"
+    },
+    {
+      "id": "polyhaven-camera-01",
+      "title": "Camera 01",
+      "kind": "model",
+      "sourceUrl": "https://polyhaven.com/a/Camera_01",
+      "sourceRevision": "6db4d73f8b708eb87597df841c1f6e9beea70778",
+      "creators": [
+        "Rajil Jose Macatangay"
+      ],
+      "license": {
+        "spdxId": "CC0-1.0",
+        "name": "Creative Commons Zero v1.0 Universal",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false
+      },
+      "files": [
+        {
+          "path": "Camera_01.gltf",
+          "bytes": 9887,
+          "sha256": "4d220d18f82449efac51ad3acae7fe2b736972c0cca8103be9f6f39b776483ba",
+          "verified": true
+        },
+        {
+          "path": "textures/Camera_01_body_nor_gl_2k.jpg",
+          "bytes": 910229,
+          "md5": "a300bdb428b458fcb8ac2429480471b2",
+          "sha256": "be9ccc8a41060d515b196cdf6cba2a6caac4f818dd5e45a44d824d5b79954e10",
+          "verified": true
+        },
+        {
+          "path": "textures/Camera_01_lens_body_diff_2k.jpg",
+          "bytes": 320526,
+          "md5": "8a128619b8a366edc2e91b5a22aeb467",
+          "sha256": "f6ceac4d482dc1dd117a1502c4cf4d1546f24d29e06b04df51cce856be3d5e53",
+          "verified": true
+        },
+        {
+          "path": "Camera_01.bin",
+          "bytes": 845028,
+          "md5": "055c3af4c5dca45bfa4a3d9348563b88",
+          "sha256": "d3d2c78458a4823bc9821c2ba3994c95d15b044c7a1444ba089b163f74c3fcf2",
+          "verified": true
+        },
+        {
+          "path": "textures/Camera_01_lens_body_nor_gl_2k.jpg",
+          "bytes": 490882,
+          "md5": "4d0e6d8f417a13e9634f44e934d13afa",
+          "sha256": "27dec8a2bc83cfb7c191d5947af4b9eb521396bd8e58ff4fdc3671562525afec",
+          "verified": true
+        },
+        {
+          "path": "textures/Camera_01_strap_nor_gl_2k.jpg",
+          "bytes": 808423,
+          "md5": "dfbfe1d51f18d5f4d6818ca57c115923",
+          "sha256": "ceaf3ad4703db227e8036d9d7eec6b6ed64dcf60d28cb9d167ffba23c83c1495",
+          "verified": true
+        },
+        {
+          "path": "textures/Camera_01_strap_arm_2k.jpg",
+          "bytes": 570823,
+          "md5": "5441002e173b80d7b274d110b5487105",
+          "sha256": "35d1642705d1b5133deef8622790366d6a6f7fb503bcb2d5443ebfe1b023dece",
+          "verified": true
+        },
+        {
+          "path": "textures/Camera_01_lens_body_arm_2k.jpg",
+          "bytes": 538324,
+          "md5": "660249c87d7975c9006166e9f5f4e72d",
+          "sha256": "9a1df61eee9800037cd56dde898f85db5300c334cf4818536caa1b626ef28bce",
+          "verified": true
+        },
+        {
+          "path": "textures/Camera_01_strap_diff_2k.jpg",
+          "bytes": 412207,
+          "md5": "9da39ed302432f3c367f358b97b91a57",
+          "sha256": "e17f8a521c30fec4561c08cac93b3986a83609c6ec692a5a421e287566aa53e1",
+          "verified": true
+        },
+        {
+          "path": "textures/Camera_01_body_diff_2k.jpg",
+          "bytes": 535199,
+          "md5": "9edf888ad82d345fcf4b46aee6b87d3e",
+          "sha256": "09c74009499752fd16f7b8d1ae0eda01887caaecaf967cd70ee9eb0e208cbeba",
+          "verified": true
+        },
+        {
+          "path": "textures/Camera_01_body_arm_2k.jpg",
+          "bytes": 746442,
+          "md5": "729233983d776c167dee79ffad8aa898",
+          "sha256": "8bc0bf066da00a3710490109016256935f428cce472d53c9f4068ee0d7b83170",
+          "verified": true
+        }
+      ],
+      "reviewStatus": "pending",
+      "creditLine": "Rajil Jose Macatangay / Poly Haven — Camera 01 (CC0 1.0; attribution appreciated, not required). https://polyhaven.com/a/Camera_01"
+    },
+    {
+      "id": "polyhaven-industrial-microscope",
+      "title": "Industrial Microscope",
+      "kind": "model",
+      "sourceUrl": "https://polyhaven.com/a/industrial_microscope",
+      "sourceRevision": "dd681bbd040ed4564ded02e6f4b6521d1080d005",
+      "creators": [
+        "Lukas Walzer"
+      ],
+      "license": {
+        "spdxId": "CC0-1.0",
+        "name": "Creative Commons Zero v1.0 Universal",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false
+      },
+      "files": [
+        {
+          "path": "industrial_microscope.gltf",
+          "bytes": 4271,
+          "sha256": "5828b5d5ed8c1f143e4816009023931873cc809d48d196671a466f8d771d94a8",
+          "verified": true
+        },
+        {
+          "path": "textures/industrial_microscope_nor_gl_2k.jpg",
+          "bytes": 1834135,
+          "md5": "449a0e50705d1c3e35e7eaeeefadf168",
+          "sha256": "8939c7c6b3aebe4efa4f6e7adf82c5bfa0b96f172f511372838362703d975ee7",
+          "verified": true
+        },
+        {
+          "path": "textures/industrial_microscope_diff_2k.jpg",
+          "bytes": 1642950,
+          "md5": "fa2a17151eee78684020e53f39af1573",
+          "sha256": "e361db41331117e87b7663e54bc60a20bcdee32575a7f2cea2e2a7abfa610aa4",
+          "verified": true
+        },
+        {
+          "path": "textures/industrial_microscope_arm_2k.jpg",
+          "bytes": 2672170,
+          "md5": "f897aae19687e1d0684193f1322d44ff",
+          "sha256": "c75af1f6b7fbfc6715376f0b3dffcd599dc386a7f4f9597de7a63925389151dc",
+          "verified": true
+        },
+        {
+          "path": "industrial_microscope.bin",
+          "bytes": 602404,
+          "md5": "be2a9782f02eabcc9a02f67dd7c6fd33",
+          "sha256": "a99e95a04673b96f7d6eb8cd68e204a76abde77c7dad3bcaea79e55219aeea40",
+          "verified": true
+        }
+      ],
+      "reviewStatus": "pending",
+      "creditLine": "Lukas Walzer / Poly Haven — Industrial Microscope (CC0 1.0; attribution appreciated, not required). https://polyhaven.com/a/industrial_microscope"
+    },
+    {
+      "id": "polyhaven-industrial-workshop-foundry-hdri",
+      "title": "Industrial Workshop Foundry",
+      "kind": "hdri",
+      "sourceUrl": "https://polyhaven.com/a/industrial_workshop_foundry",
+      "sourceRevision": "3353c78f743e53a70c8228eab121a0f52f27a9dd",
+      "creators": [
+        "Dimitrios Savva",
+        "Jarod Guest"
+      ],
+      "license": {
+        "spdxId": "CC0-1.0",
+        "name": "Creative Commons Zero v1.0 Universal",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false
+      },
+      "files": [
+        {
+          "path": "industrial_workshop_foundry.hdr",
+          "bytes": 1701301,
+          "sha256": "3ee689931f2b1a661e1c8d101539cdd82a8546655813c1fdcd26ab6f248aa54f"
+        }
+      ],
+      "reviewStatus": "pending",
+      "creditLine": "Dimitrios Savva, Jarod Guest / Poly Haven — Industrial Workshop Foundry (CC0 1.0; attribution appreciated, not required). https://polyhaven.com/a/industrial_workshop_foundry"
+    },
+    {
+      "id": "polyhaven-kloppenheim-06-hdri",
+      "title": "Kloppenheim 06",
+      "kind": "hdri",
+      "sourceUrl": "https://polyhaven.com/a/kloppenheim_06",
+      "sourceRevision": "307e1217f0f084c4aaa15d975e992d57404a6a32",
+      "creators": [
+        "Greg Zaal"
+      ],
+      "license": {
+        "spdxId": "CC0-1.0",
+        "name": "Creative Commons Zero v1.0 Universal",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false
+      },
+      "files": [
+        {
+          "path": "kloppenheim_06.hdr",
+          "bytes": 1485234,
+          "sha256": "e3f27189b1e8fdeeaa7aa1f4dc4aad54a4c4294870dc89ad23479d563e3a0f70"
+        }
+      ],
+      "reviewStatus": "pending",
+      "creditLine": "Greg Zaal / Poly Haven — Kloppenheim 06 (CC0 1.0; attribution appreciated, not required). https://polyhaven.com/a/kloppenheim_06"
+    },
+    {
+      "id": "polyhaven-photo-studio-loft-hall-hdri",
+      "title": "Photo Studio Loft Hall",
+      "kind": "hdri",
+      "sourceUrl": "https://polyhaven.com/a/photo_studio_loft_hall",
+      "sourceRevision": "ccf741c0d7d4f7a771458176b5a29d18ada63d48",
+      "creators": [
+        "Sergej Majboroda"
+      ],
+      "license": {
+        "spdxId": "CC0-1.0",
+        "name": "Creative Commons Zero v1.0 Universal",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false
+      },
+      "files": [
+        {
+          "path": "photo_studio_loft_hall.hdr",
+          "bytes": 1640243,
+          "sha256": "2243ac7b3418e0f4ade3a39ebf29856e6c581134ce8e557d9e6464ff15459513"
+        }
+      ],
+      "reviewStatus": "pending",
+      "creditLine": "Sergej Majboroda / Poly Haven — Photo Studio Loft Hall (CC0 1.0; attribution appreciated, not required). https://polyhaven.com/a/photo_studio_loft_hall"
+    },
+    {
+      "id": "polyhaven-studio-small-08-hdri",
+      "title": "Studio Small 08",
+      "kind": "hdri",
+      "sourceUrl": "https://polyhaven.com/a/studio_small_08",
+      "sourceRevision": "fd97af68d48d8fe35ca4556b5a7a28938906d37a",
+      "creators": [
+        "Sergej Majboroda"
+      ],
+      "license": {
+        "spdxId": "CC0-1.0",
+        "name": "Creative Commons Zero v1.0 Universal",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false
+      },
+      "files": [
+        {
+          "path": "studio_small_08.hdr",
+          "bytes": 1508872,
+          "sha256": "f6a989f89432eb4eee3191364a9c1ceed195c4ec3544173a3c04fd96cb91d0ba"
+        }
+      ],
+      "reviewStatus": "pending",
+      "creditLine": "Sergej Majboroda / Poly Haven — Studio Small 08 (CC0 1.0; attribution appreciated, not required). https://polyhaven.com/a/studio_small_08"
+    },
+    {
+      "id": "polyhaven-studio-small-09-hdri",
+      "title": "Studio Small 09",
+      "kind": "hdri",
+      "sourceUrl": "https://polyhaven.com/a/studio_small_09",
+      "sourceRevision": "ffa1de6f4c30e34f97f33af13411c4b4a08543d1",
+      "creators": [
+        "Sergej Majboroda"
+      ],
+      "license": {
+        "spdxId": "CC0-1.0",
+        "name": "Creative Commons Zero v1.0 Universal",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false
+      },
+      "files": [
+        {
+          "path": "studio_small_09.hdr",
+          "bytes": 1615248,
+          "sha256": "e7cfda5f4e98e623db12b8bfd0184e048488e4855d9c83e2751fb44a32e80c45"
+        }
+      ],
+      "reviewStatus": "pending",
+      "creditLine": "Sergej Majboroda / Poly Haven — Studio Small 09 (CC0 1.0; attribution appreciated, not required). https://polyhaven.com/a/studio_small_09"
+    }
+  ]
+}

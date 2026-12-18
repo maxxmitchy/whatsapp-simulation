@@ -89,12 +89,21 @@ function extForMime(mimeType: string): string {
 }
 
 function decodeDataUrl(dataUrl: string): { mimeType: string; buffer: Buffer } | null {
-  const match = dataUrl.match(/^data:([^;,]+)(;base64)?,(.*)$/is);
-  if (!match) return null;
-  const mimeType = match[1].trim().toLowerCase();
-  const isBase64 = Boolean(match[2]);
-  const payload = match[3];
-  const buffer = isBase64 ? Buffer.from(payload, 'base64') : Buffer.from(decodeURIComponent(payload), 'utf8');
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx < 5 || !dataUrl.slice(0, 5).toLowerCase().startsWith('data:')) return null;
+  const header = dataUrl.slice(5, commaIdx);
+  const payload = dataUrl.slice(commaIdx + 1);
+  const parts = header.split(';').map(part => part.trim()).filter(Boolean);
+  if (parts.length === 0) return null;
+  const mimeType = parts[0].toLowerCase();
+  if (!/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(mimeType)) return null;
+  const isBase64 = parts.slice(1).some(part => part.toLowerCase() === 'base64');
+  let buffer: Buffer;
+  try {
+    buffer = isBase64 ? Buffer.from(payload, 'base64') : Buffer.from(decodeURIComponent(payload), 'utf8');
+  } catch {
+    return null;
+  }
   if (buffer.length === 0 || buffer.length > MAX_ASSET_BYTES) return null;
   return { mimeType, buffer };
 }

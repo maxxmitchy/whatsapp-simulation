@@ -18,6 +18,7 @@ import {
   Plus,
   Redo2,
   RotateCcw,
+  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Square,
@@ -31,7 +32,7 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import { renderMotionFrameToCanvas } from '../../lib/motion/motionCanvasEngine';
 import {
   MOTION_CREATIVE_BLOCKS,
@@ -99,6 +100,8 @@ import MotionTemplateLibraryModal from './MotionTemplateLibraryModal';
 import { MotionGltfAssetInspector } from './MotionGltfAssetInspector';
 import MotionAiReviseDrawer from './MotionAiReviseDrawer';
 import './motionStudio.css';
+
+const MotionAssetReviewCenterModal = lazy(() => import('./MotionAssetReviewCenterModal'));
 
 function createDefaultMotionThreeBehavior(type: MotionThreeAnimationBehavior['type']): MotionThreeAnimationBehavior {
   switch (type) {
@@ -409,6 +412,7 @@ export default function MotionStudio({
   const [aiModalOpen, setAiModalOpen] = useState(Boolean(initialOpenAi));
   const [aiInitialBrief, setAiInitialBrief] = useState<Partial<MotionAiBrief> | null>(null);
   const [templateLibraryOpen, setTemplateLibraryOpen] = useState(false);
+  const [assetReviewOpen, setAssetReviewOpen] = useState(false);
   const [reviseDrawerOpen, setReviseDrawerOpen] = useState(false);
 
   // Undo / Redo history stacks
@@ -515,13 +519,22 @@ export default function MotionStudio({
     ]).then(([envResult, gltfResult]) => {
       if (!cancelled) {
         if (envResult.loaded > 0 || gltfResult.loaded > 0) setMediaRevision(revision => revision + 1);
+        const noticeParts: string[] = [];
         if (gltfResult.errors.length > 0) {
           const hasNoFallback = gltfLayers.some(layer => layer.threeConfig?.gltfAsset?.fallbackPolicy === 'none');
-          setWebmExportNotice({
-            type: 'warning',
-            text: hasNoFallback
+          noticeParts.push(
+            hasNoFallback
               ? `Imported 3D asset awaiting review approval (visual fallback disabled): ${gltfResult.errors.join(' · ')}`
               : `Some 3D models are using their procedural fallback: ${gltfResult.errors.join(' · ')}`,
+          );
+        }
+        if (envResult.errors.length > 0) {
+          noticeParts.push(`HDRI lighting notice: ${envResult.errors.join(' · ')}`);
+        }
+        if (noticeParts.length > 0) {
+          setWebmExportNotice({
+            type: 'warning',
+            text: noticeParts.join(' | '),
           });
         }
       }
@@ -904,7 +917,7 @@ export default function MotionStudio({
   // Global keyboard shortcuts: Undo (Ctrl/Cmd+Z), Redo (Ctrl/Cmd+Shift+Z / Ctrl+Y), Delete selected layer, Space play/pause
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (aiModalOpen || templateLibraryOpen) return;
+      if (aiModalOpen || templateLibraryOpen || assetReviewOpen) return;
       const target = e.target as HTMLElement | null;
       const isEditable =
         target &&
@@ -957,7 +970,7 @@ export default function MotionStudio({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [aiModalOpen, templateLibraryOpen, handleUndo, handleRedo, selectedLayerId, activeScene, commitChange]);
+  }, [aiModalOpen, templateLibraryOpen, assetReviewOpen, handleUndo, handleRedo, selectedLayerId, activeScene, commitChange]);
 
   const updateActiveScene = (updater: (scene: MotionScene) => MotionScene) => {
     commitChange(prev => ({
@@ -1692,6 +1705,14 @@ export default function MotionStudio({
             onClick={() => setTemplateLibraryOpen(true)}
           >
             <BookOpen size={13} /> Stories (20+)
+          </button>
+          <button
+            type="button"
+            className={`motion-btn ${assetReviewOpen ? 'primary' : ''}`}
+            data-testid="motion-asset-review-center-btn"
+            onClick={() => setAssetReviewOpen(true)}
+          >
+            <ShieldCheck size={13} /> Asset Review
           </button>
           <button
             type="button"
@@ -3766,6 +3787,16 @@ export default function MotionStudio({
           setAiModalOpen(true);
         }}
       />
+
+      {assetReviewOpen && (
+        <Suspense fallback={null}>
+          <MotionAssetReviewCenterModal
+            open={assetReviewOpen}
+            onClose={() => setAssetReviewOpen(false)}
+            onLoadDemoProject={handleApplyMotionProject}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

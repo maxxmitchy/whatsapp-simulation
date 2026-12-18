@@ -6,6 +6,7 @@ import { writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
 import { getProjectDurationMs } from '../src/lib/motion/motionTimeline';
+import type { MotionLocalReviewPreviewConfig } from '../src/lib/motion/motionReviewPreview';
 import type { MotionProject } from '../src/lib/motion/motionTypes';
 import { buildMotionFfmpegAudioArgs, resolveMotionMediaBundle, type ResolvedMediaFile } from './motionAudioGraph';
 import { MAX_SERVER_RENDER_TIMEOUT_MS, MotionExportValidationError } from './motionLimits';
@@ -30,6 +31,17 @@ export function assertChromiumRendererWebglAvailable(webglAvailable: boolean): v
   }
 }
 
+export interface ChromiumMotionLoadDiagnostics {
+  width: number;
+  height: number;
+  webglAvailable: boolean;
+  gltfWarnings: string[];
+  hdriWarnings?: string[];
+  loadedHdriSlugs?: string[];
+  hdriFallbackUsed?: boolean;
+  mode?: 'production' | 'local-review-preview';
+}
+
 export interface ChromiumMotionRenderOptions {
   project: MotionProject;
   userId: string;
@@ -40,8 +52,20 @@ export interface ChromiumMotionRenderOptions {
   isCancelled: () => boolean;
   onSpawnChild?: (child: ChildProcess | null) => void;
   onProgress?: (progress: ChromiumMotionRenderProgress) => void;
+  /** Optional callback receiving the headless renderer load diagnostics (WebGL, GLTF, HDRI). */
+  onLoadResult?: (result: ChromiumMotionLoadDiagnostics) => void;
   /** Optional explicit dist directory override for serving the built SPA locally */
   distDir?: string;
+  /**
+   * Non-production QA-only origin URL (e.g. local Vite dev server) used for controlled
+   * local review-preview rendering tests. Rejected with 403 when NODE_ENV === 'production'.
+   */
+  devRenderOriginUrl?: string;
+  /**
+   * Non-production QA-only local review preview scope for pending assets.
+   * Rejected with 403 when NODE_ENV === 'production' and unavailable in compiled production builds.
+   */
+  localReviewPreview?: MotionLocalReviewPreviewConfig;
 }
 
 const STATIC_MIME: Record<string, string> = {
@@ -58,6 +82,9 @@ const STATIC_MIME: Record<string, string> = {
   '.woff2': 'font/woff2',
   '.woff': 'font/woff',
   '.ttf': 'font/ttf',
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
+  '.hdr': 'application/octet-stream',
 };
 
 const CHROMIUM_FALLBACK_PATHS = [
@@ -83,7 +110,7 @@ async function loadPlaywrightChromium(): Promise<typeof import('@playwright/test
 export async function resolveChromiumExecutablePath(): Promise<string | null> {
   if (process.env.DISABLE_CHROMIUM_RENDERER === 'true') return null;
 
-  const envPath = process.env.CHROMIUM_EXECUTABLE_PATH?.trim();
+  const envPath = process.env.CHROMIUM_EXECUTABLE_PATH?.trim() || process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?.trim();
   if (envPath && existsSync(envPath)) return envPath;
 
   const chromium = await loadPlaywrightChromium();
@@ -313,7 +340,15 @@ async function renderViaRemoteChromiumWorker(options: ChromiumMotionRenderOption
  * alongside the unified FFmpeg audio mixing graph (audioTracks + unmuted video-layer audio).
  */
 export async function renderMotionProjectWithChromium(options: ChromiumMotionRenderOptions): Promise<void> {
-  if (isRemoteChromiumWorkerConfigured() && !options.distDir) {
+  if (process.env.NODE_ENV === 'production' && (options.localReviewPreview || options.devRenderOriginUrl)) {
+    throw new MotionExportValidationError(
+      'LOCAL_REVIEW_PREVIEW_BLOCKED_IN_PRODUCTION',
+      'Local review preview and custom dev render origins are forbidden in production server exports.',
+      403,
+    );
+  }
+
+  if (isRemoteChromiumWorkerConfigured() && !options.distDir && !options.devRenderOriginUrl) {
     await renderViaRemoteChromiumWorker(options);
     return;
   }
@@ -328,11 +363,12 @@ export async function renderMotionProjectWithChromium(options: ChromiumMotionRen
     );
   }
 
-  const { project, userId, tempDir, outputPath, bitrateMbps, r2Configured, isCancelled, onSpawnChild, onProgress } = options;
+  const { project, userId, tempDir, outputPath, bitrateMbps, r2Configured, isCancelled, onSpawnChild, onProgress, onLoadResult } = options;
   const distDir = options.distDir ?? resolve(process.cwd(), 'dist');
   const hasLocalDist = existsSync(join(distDir, 'index.html'));
+  const devRenderOriginUrl = options.devRenderOriginUrl?.trim();
   const externalAppUrl = process.env.APP_PUBLIC_URL?.trim();
-  if (!hasLocalDist && !externalAppUrl) {
+  if (!devRenderOriginUrl && !hasLocalDist && !externalAppUrl) {
     throw new MotionExportValidationError(
       'MOTION_FRONTEND_BUILD_MISSING',
       'Built Motion Studio bundle (dist/index.html) is unavailable for Chromium rendering.',
@@ -395,21 +431,30 @@ export async function renderMotionProjectWithChromium(options: ChromiumMotionRen
     const pageErrors: string[] = [];
     page.on('pageerror', err => pageErrors.push(err.message));
 
-    const renderPageUrl = hasLocalDist
-      ? `${bridge.origin}/?view=motion-render`
-      : `${externalAppUrl!.replace(/\/+$/, '')}/?view=motion-render`;
+    const renderPageUrl = devRenderOriginUrl
+      ? `${devRenderOriginUrl.replace(/\/+$/, '')}/?view=motion-render`
+      : hasLocalDist
+        ? `${bridge.origin}/?view=motion-render`
+        : `${externalAppUrl!.replace(/\/+$/, '')}/?view=motion-render`;
 
     await page.goto(renderPageUrl, { waitUntil: 'domcontentloaded', timeout: 45_000 });
     await page.waitForFunction(() => window.__MOTION_RENDER_READY__ === true, null, { timeout: 30_000 });
 
     const loadResult = await page.evaluate(
-      async ({ proj, urls }) => {
+      async ({ proj, urls, reviewConfig }) => {
+        if (reviewConfig) {
+          if (!window.__MOTION_RENDER_LOAD_LOCAL_REVIEW_PREVIEW__) {
+            throw new Error('Local review preview hook is unavailable in production builds.');
+          }
+          return await window.__MOTION_RENDER_LOAD_LOCAL_REVIEW_PREVIEW__(proj, urls, reviewConfig);
+        }
         if (!window.__MOTION_RENDER_LOAD__) throw new Error('Headless Motion renderer loader unavailable.');
         return await window.__MOTION_RENDER_LOAD__(proj, urls);
       },
-      { proj: project, urls: mediaUrlMap },
+      { proj: project, urls: mediaUrlMap, reviewConfig: options.localReviewPreview ?? null },
     );
 
+    onLoadResult?.(loadResult);
     assertChromiumRendererWebglAvailable(loadResult.webglAvailable);
 
     if (isCancelled()) throw new Error('EXPORT_CANCELLED');
