@@ -1,4 +1,5 @@
 import type { MotionGltfManifestEntry } from './motionGltfManifest';
+import type { MotionProject } from './motionTypes';
 
 export interface MotionAssetCredit {
   assetId: string;
@@ -62,4 +63,16 @@ export function validateMotionAssetCommercialRights(entry: MotionGltfManifestEnt
   if (/(^|-)ND(-|$)/i.test(spdx)) issues.push(`Asset ${entry.id} has a no-derivatives license and is blocked from transformed exports.`);
   if (/(^|-)SA(-|$)/i.test(spdx)) issues.push(`Asset ${entry.id} has a share-alike license and requires legal review before inclusion in proprietary exports.`);
   return issues;
+}
+
+/** Collect only the GLTF assets referenced by a project; pending/rejected assets are never credited as rendered content. */
+export function collectMotionProjectAssetCredits(project: MotionProject): MotionAssetCredit[] {
+  const entries: MotionGltfManifestEntry[] = [];
+  for (const scene of project.scenes) {
+    for (const layer of scene.layers) {
+      const asset = layer.threeConfig?.gltfAsset;
+      if (asset) entries.push(asset);
+    }
+  }
+  return buildMotionAssetCredits(entries);
 }

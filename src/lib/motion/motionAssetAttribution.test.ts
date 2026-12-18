@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildMotionAssetCredits, formatMotionAssetCredits, validateMotionAssetCommercialRights } from './motionAssetAttribution';
+import { buildMotionAssetCredits, collectMotionProjectAssetCredits, formatMotionAssetCredits, validateMotionAssetCommercialRights } from './motionAssetAttribution';
+import { createBlankMotionProject } from './motionTemplates';
 import type { MotionGltfManifestEntry } from './motionGltfManifest';
 
 const entry = (overrides: Partial<MotionGltfManifestEntry> = {}): MotionGltfManifestEntry => ({
@@ -38,4 +39,16 @@ test('commercial rights gate refuses incomplete creator and immutable-source pro
   const issues = validateMotionAssetCommercialRights(asset);
   assert.ok(issues.some(issue => issue.includes('creator')));
   assert.ok(issues.some(issue => issue.includes('immutable source revision')));
+});
+
+test('project export credits include only approved GLTF assets actually referenced by project layers', () => {
+  const project = createBlankMotionProject('attribution-project');
+  const layer = project.scenes[0].layers[0];
+  layer.kind = 'object-3d';
+  layer.threeConfig = { primitive: 'medical-molecule', gltfAsset: entry({ license: { ...entry().license, name: 'CC-BY-4.0', spdxId: 'CC-BY-4.0', attributionRequired: true, attributionText: 'Creator — Glomerulus, CC BY 4.0' } }) };
+  const credits = collectMotionProjectAssetCredits(project);
+  assert.equal(credits.length, 1);
+  assert.equal(credits[0].attributionRequired, true);
+  layer.threeConfig.gltfAsset = entry({ reviewStatus: 'pending' });
+  assert.deepEqual(collectMotionProjectAssetCredits(project), []);
 });

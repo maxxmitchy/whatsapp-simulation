@@ -28,6 +28,7 @@ for (const slug of await readdir(path.join(root, 'models'))) {
   if (!(await stat(directory)).isDirectory()) continue;
   const manifestPath = path.join(directory, 'ingestion-manifest.json');
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  if (!manifest.sourceUrl?.startsWith('https://polyhaven.com/a/')) continue;
   const infoResponse = await fetch(`https://api.polyhaven.com/info/${slug}`);
   if (!infoResponse.ok) throw new Error(`Poly Haven metadata failed for ${slug}: ${infoResponse.status}`);
   const info = await infoResponse.json();
@@ -62,6 +63,19 @@ for (const manifest of hdriRecords) {
   manifest.license = polyHavenLicense;
   entries.push({ id: manifest.id, title: info.name ?? manifest.title, kind: 'hdri', sourceUrl, sourceRevision: info.files_hash, creators, license: polyHavenLicense, files: [{ path: path.basename(filePath), bytes: actualBytes, sha256: actualHash }], reviewStatus: 'pending', creditLine: `${creators.join(', ')} / Poly Haven — ${info.name ?? manifest.title} (CC0 1.0; attribution appreciated, not required). ${sourceUrl}` });
 }
+const nihDirectory = path.join(root, 'models', 'nih3d-glomerulus');
+try {
+  const nihManifest = JSON.parse(await readFile(path.join(nihDirectory, 'ingestion-manifest.json'), 'utf8'));
+  const nihFile = path.join(nihDirectory, path.basename(nihManifest.source));
+  const actualBytes = (await stat(nihFile)).size;
+  const actualHash = await sha256(nihFile);
+  if (actualBytes !== nihManifest.bytes || actualHash !== nihManifest.sha256) throw new Error('NIH glomerulus binary integrity mismatch.');
+  if (nihManifest.license?.spdxId !== 'CC-BY-4.0' || !nihManifest.license?.attributionText || !nihManifest.creator) throw new Error('NIH glomerulus rights metadata is incomplete.');
+  entries.push({ id: nihManifest.id, title: nihManifest.title, kind: 'model', sourceUrl: nihManifest.sourceUrl, sourceRevision: nihManifest.sourceRevision, creators: [nihManifest.creator], license: nihManifest.license, files: [{ path: path.basename(nihFile), bytes: actualBytes, sha256: actualHash }], reviewStatus: 'pending', creditLine: nihManifest.license.attributionText });
+} catch (error) {
+  if (error?.code !== 'ENOENT') throw error;
+}
+
 entries.sort((a, b) => a.id.localeCompare(b.id));
 await writeFile(hdriManifestPath, `${JSON.stringify(hdriRecords, null, 2)}\n`);
 await writeFile(output, `${JSON.stringify({ schemaVersion: 1, generatedAt: new Date().toISOString(), entries }, null, 2)}\n`);

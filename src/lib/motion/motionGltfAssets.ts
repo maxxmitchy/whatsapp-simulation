@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { AnimationClip, Group, Object3D } from 'three';
 
 import type { MotionGltfManifestEntry, MotionGltfUnit } from './motionGltfManifest';
@@ -177,6 +178,7 @@ export async function loadMotionGltfAsset(
     return resolveMotionGltfSourceUrl(url, dependencyBase);
   });
   const loader = new GLTFLoader(manager);
+  loader.setMeshoptDecoder(MeshoptDecoder);
   const gltf = await loader.loadAsync(sourceUrl);
   // Keep unit/pivot normalization on a wrapper so animation tracks targeting the
   // authored GLTF scene root cannot overwrite the manifest transform.

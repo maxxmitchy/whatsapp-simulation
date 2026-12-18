@@ -6,6 +6,7 @@ import {
   getProjectDurationMs,
 } from './motionTimeline';
 import type { MotionAudioTrack, MotionProject } from './motionTypes';
+import { collectMotionProjectAssetCredits, type MotionAssetCredit } from './motionAssetAttribution';
 import type { ExportVideoBitrateMbps } from '../exportCanvas';
 
 export interface MotionExportProgress {
@@ -26,6 +27,7 @@ export interface MotionWebmExportOptions {
   threeRenderer?: MotionThreeRenderer | null;
   signal?: AbortSignal;
   onProgress?: (progress: MotionExportProgress) => void;
+  onAttributionCredits?: (credits: MotionAssetCredit[]) => void;
 }
 
 export interface OfflineAudioTrackPlan {
@@ -382,6 +384,8 @@ export async function recordMotionProjectToWebm(
     getFirstEncodableAudioCodec,
     getFirstEncodableVideoCodec,
   } = await import('mediabunny');
+
+  options.onAttributionCredits?.(collectMotionProjectAssetCredits(project));
 
   const startedAt = performance.now();
   const totalDurationMs = Math.max(500, getProjectDurationMs(project));
