@@ -26,7 +26,11 @@ import {
   type MotionDiscoveryCategory,
   type MotionReviewCenterAsset,
 } from '../../lib/motion/motionAssetReviewCenter';
-import {\n  createMotionLocalReviewPreviewSession,\n  isMotionLocalReviewPreviewAvailable,\n  type MotionLocalReviewPreviewSession,\n} from '../../lib/motion/motionReviewPreview';
+import {
+  createMotionLocalReviewPreviewSession,
+  isMotionLocalReviewPreviewAvailable,
+  type MotionLocalReviewPreviewSession,
+} from '../../lib/motion/motionReviewPreview';
 import {
   createKidneyGlomerulusRealismProject,
   createPremiumHeadphoneRealismProject,
