@@ -974,8 +974,13 @@ export function validateHumanProductionReviewProposal(
     blockingIssues.push('Production approval requires a genuine human reviewer identity, not an automated harness.');
   }
 
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(proposal.timestamp)) {
-    blockingIssues.push('Review timestamp must be a valid ISO-8601 UTC timestamp.');
+  const timestampPattern = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$/;
+  const parsedTimestamp = new Date(proposal.timestamp);
+  const normalizedTimestamp = Number.isNaN(parsedTimestamp.getTime())
+    ? ''
+    : parsedTimestamp.toISOString().replace(/\\.000Z$/, 'Z');
+  if (!timestampPattern.test(proposal.timestamp) || normalizedTimestamp !== proposal.timestamp) {
+    blockingIssues.push('Review timestamp must be a real calendar date in ISO-8601 UTC format.');
   }
 
   if (proposal.decision === 'approved') {
