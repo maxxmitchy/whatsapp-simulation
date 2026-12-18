@@ -10,20 +10,21 @@
 ## 1. Executive Summary
 
 Independent line-by-line verification of the 19 documentation files in `docs/gemini-motion-studio/` against the current codebase found:
-- **Verified Accurate Claims:** Core high-level counts (`52` 2D illustrations, `15` 3D primitives including `product-headphones-over-ear`, `7/15` AI-selectable 3D primitives, `12/15` 3D primitives with `browserWebglFallback: 'unavailable'`, `12` environment presets, `11` style profiles, `11` 3D lighting rigs, `4` scene compositions, `12` curated 3D starter assets, `24` Visual QA diagnostic codes, `20` curated stories, `6` golden parity fixtures, `0` populated curated GLB binaries, and the `22`-vs-`52` `VALID_ILLUSTRATIONS` hardcoding drift in `server/motionAiDirector.ts`).
+- **Verified Accurate Claims:** Core high-level counts (`52` 2D illustrations, `15` 3D primitives including `product-headphones-over-ear`, `7/15` AI-selectable 3D primitives, `12/15` 3D primitives with `browserWebglFallback: 'unavailable'`, `12` environment presets, `11` style profiles, `11` 3D lighting rigs, `4` scene compositions, `12` curated 3D starter assets, `24` Visual QA diagnostic codes, `20` curated stories, `6` golden parity fixtures, and `0` populated curated GLB binaries). **Correction:** The `22`-vs-`52` allowlist drift was already fixed in commit `6be5ee0` before this verification commit: `VALID_ILLUSTRATIONS` is now derived from `MOTION_2D_ASSET_REGISTRY`, `VALID_3D_VISUALS` is derived from `MOTION_3D_ASSET_REGISTRY` while retaining `'globe-3d'` and `'none'`, and the Gemini prompt enum is generated from those same sets.
 - **16 Demonstrable Source-Code Inaccuracies & Dangerous Recommendations Found:** Including **8 nonexistent 2D asset IDs cited as existing/verified**, a **breaking `'globe-3d' -> 'globe'` normalization recommendation**, a **missed second hardcoded 22-illustration allowlist inside the Gemini prompt (`server/motionAiDirector.ts:948`)**, **wrong file paths (`motionAssets.ts` vs `motionCutoutLibrary.ts`)**, **invalid non-canonical `MotionAssetCategory` strings**, **false description of `motionThreeVisualQa.ts`**, **false claim that all 24 `motionVisualQa.ts` codes are warning-only**, **false claim that `assetResolver.ts` performs tag-similarity fallback (contradicting Phase 2 fail-closed rules)**, **misstated `MOTION_STYLE_COMPATIBILITY_ALIASES` mapping (`dark-noir-suspense -> atmospheric-documentary`, not `anime-noir-typography`)**, **misstated `motionGltfManifest.ts` field names and numeric limits**, and **a 4-scene example storyboard violating `MotionAiStoryboardSchema.scenes.min(5)`**.
 
 ---
 
 ## 2. Special Check: `VALID_ILLUSTRATIONS` & `VALID_3D_VISUALS` Against Registries, Schemas & Backward Compatibility
 
-### 2.1 `VALID_ILLUSTRATIONS` — Confirmed Static Drift in TWO Locations
+### 2.1 `VALID_ILLUSTRATIONS` — Drift Resolved Before This Audit Commit
+
 - **Source Files & Symbols:**
-  - `src/lib/motion/assetRegistry.ts:99-152` (`ILLUSTRATION_CATEGORY_MAP`) and `299-318` (`MOTION_2D_ASSET_REGISTRY`): **52** presets, all `aiSelectable: true`, `status: 'available'`, sourced from `ILLUSTRATION_CATALOG` in `src/lib/motion/motionCutoutLibrary.ts`.
-  - `src/lib/motion/motionAiTypes.ts:115-168` (`MotionIllustrationPresetEnum`): Contains all **52** preset IDs.
-  - `server/motionAiDirector.ts:128-133` (`VALID_ILLUSTRATIONS`): **NOT dynamic.** Still hardcoded to only the **22** original presets (`jet-727` through `neural-network`), enforced at lines `429` (`normalizeEvidenceCards`) and `772` (`normalizeStoryboard`).
-  - `server/motionAiDirector.ts:948` (`buildStoryboardUserPrompt`): **ALSO hardcoded to the exact same 22 presets** in the prompt string sent to Gemini (`illustrationPreset? (jet-727|...|neural-network)`).
-- **Audit Finding:** The docs correctly caught the `22`-vs-`52` drift at lines `128-133`, `429`, and `772`, **but missed line `948`** (where Gemini is instructed which `illustrationPreset` values exist). Fixing only `VALID_ILLUSTRATIONS` without dynamically generating line `948` leaves Gemini unaware of the other 30 presets.
+  - `src/lib/motion/assetRegistry.ts`: `MOTION_2D_ASSET_REGISTRY` contains 52 available, AI-selectable illustration descriptors.
+  - `server/motionAiDirector.ts`: `VALID_ILLUSTRATIONS` is dynamically derived by filtering `MOTION_2D_ASSET_REGISTRY` for `aiSelectable && status === 'available'`.
+  - The Gemini prompt's `illustrationPreset` enum is generated from `[...VALID_ILLUSTRATIONS].join('|')`; it is not a second hardcoded list.
+- **Audit Correction:** The static 22-ID allowlist was present in the earlier source revision, but it was corrected in commit `6be5ee0` before this verification report was committed. The report's previous claim that both allowlists remained hardcoded was stale and is withdrawn.
+- **Required regression coverage:** Keep a test asserting all currently eligible registry IDs survive normalization and that prompt/schema allowlists remain synchronized when the registry changes.
 
 ### 2.2 `VALID_3D_VISUALS`, `'globe-3d'` Legacy Alias, and `'none'` — Critical Backward-Compatibility Risk in Docs
 - **Source Files & Symbols:**
