@@ -50,6 +50,7 @@ import { createPressSendExplainerTemplate } from '../../lib/motion/motionStoryTe
 import { buildCuratedStoryStoryboard, getCuratedStoryById } from '../../lib/motion/motionStoryCatalog';
 import { compileStoryboardToMotionProject } from '../../lib/motion/motionProductionCompiler';
 import type { MotionThreeRenderer } from '../../lib/motion/motionThreeRenderer';
+import type { MotionLocalReviewPreviewSession } from '../../lib/motion/motionReviewPreview';
 import {
   applyCameraPresetToScene,
   applyMotionPresetToLayer,
@@ -430,6 +431,7 @@ export default function MotionStudio({
   const [assetSyncStatus, setAssetSyncStatus] = useState<Record<string, 'uploading' | 'synced' | 'local-only' | 'loading' | 'error'>>({});
   const [assetUploadError, setAssetUploadError] = useState<string | null>(null);
   const [mediaRevision, setMediaRevision] = useState(0);
+  const [localReviewPreviewSession, setLocalReviewPreviewSession] = useState<MotionLocalReviewPreviewSession | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const threeRef = useRef<MotionThreeRenderer | null>(null);
@@ -486,24 +488,28 @@ export default function MotionStudio({
     [project.scenes],
   );
 
-  // Lazy-load and instantiate Three.js WebGL renderer only when the project uses 3D layers
+  // Recreate the renderer when the scoped local-review capability changes.
+  // This keeps ordinary editing fail-closed while allowing the explicit QA preview
+  // session to load only its allowlisted pending GLTF/HDRI assets.
   useEffect(() => {
-    if (!projectUses3D) {
-      threeRef.current?.dispose();
-      threeRef.current = null;
-      return;
-    }
-    if (threeRef.current) return;
+    threeRef.current?.dispose();
+    threeRef.current = null;
+    if (!projectUses3D) return;
+
     let cancelled = false;
     void import('../../lib/motion/motionThreeRenderer').then(({ MotionThreeRenderer }) => {
-      if (cancelled || threeRef.current) return;
-      threeRef.current = new MotionThreeRenderer();
+      if (cancelled) return;
+      threeRef.current = new MotionThreeRenderer({
+        localReviewPreview: localReviewPreviewSession,
+      });
       setMediaRevision(r => r + 1);
     });
     return () => {
       cancelled = true;
+      threeRef.current?.dispose();
+      threeRef.current = null;
     };
-  }, [projectUses3D]);
+  }, [projectUses3D, localReviewPreviewSession]);
 
   useEffect(() => {
     const renderer = threeRef.current;
@@ -1552,12 +1558,16 @@ export default function MotionStudio({
     setSelectedLayerId(next.scenes[0]?.layers[0]?.id ?? null);
   };
 
-  const handleApplyMotionProject = (nextProject: MotionProject) => {
+  const handleApplyMotionProject = (
+    nextProject: MotionProject,
+    reviewSession: MotionLocalReviewPreviewSession | null = null,
+  ) => {
     const preserved: MotionProject = {
       ...nextProject,
       id: project.id,
       updatedAt: new Date().toISOString(),
     };
+    setLocalReviewPreviewSession(reviewSession);
     setIsPlaying(false);
     commitChange(() => preserved);
     setCurrentTimeMs(0);
