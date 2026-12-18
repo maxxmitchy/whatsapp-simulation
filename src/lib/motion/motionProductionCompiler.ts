@@ -2005,7 +2005,7 @@ function buildSceneLayers(
   const styleLightBg = isLightBackground(style.palette.bgPrimary);
 
   const contextText = `${storyboard.title} ${storyboard.hook} ${plan.title} ${plan.visualDirection} ${plan.narration}`;
-  const isQrOrBarcodeScene = /\\bqr\\b|\\bqr[- ]code\\b|\\bbarcode\\b|finder pattern|data modules/i.test(contextText);
+  const isQrOrBarcodeScene = /\bqr\b|\bqr[- ]code\b|\bbarcode\b|finder pattern|data modules/i.test(contextText);
   const envPreset = inferEnvironmentPreset(plan, style, contextText);
   const illPreset = inferIllustrationPreset(plan, contextText);
   const threeVisual = infer3DVisual(plan, contextText, sceneIdx);
