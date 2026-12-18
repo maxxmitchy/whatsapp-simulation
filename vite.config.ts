@@ -10,6 +10,7 @@ export default defineConfig({
     include: ['react', 'react-dom', 'react-dom/client', 'lucide-react', 'zod', 'clsx', 'tailwind-merge'],
   },
   server: {
+    allowedHosts: true,
     hmr: process.env.DISABLE_HMR !== 'true' && !process.env.K_SERVICE,
     proxy: { '/api': { target: 'http://localhost:8080', changeOrigin: true } },
   },
