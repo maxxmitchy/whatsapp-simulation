@@ -169,6 +169,11 @@ jobs:
           REQUIRE_WEBGL: 'true'
           NODE_ENV: test
         run: npm run test:motion-realism-demos
+      - name: Blocking Three.js DPR rendering checks (1, 1.5, 2)
+        env:
+          REQUIRE_WEBGL: 'true'
+          NODE_ENV: test
+        run: npm run test:motion-dpr
       - name: Upload Motion realism demos rendered evidence
         if: always()
         uses: actions/upload-artifact@v4
