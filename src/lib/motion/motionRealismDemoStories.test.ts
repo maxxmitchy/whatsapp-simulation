@@ -155,6 +155,18 @@ test('production paths strictly reject pending or rejected GLTF and HDRI assets 
   // Production builds unconditionally lock out local review preview
   assert.equal(isMotionLocalReviewPreviewAvailable({ isProdBuild: true }), false);
   assert.equal(isMotionLocalReviewPreviewAvailable({ nodeEnv: 'production' }), false);
+  const originalNodeEnv = process.env.NODE_ENV;
+  try {
+    process.env.NODE_ENV = 'production';
+    assert.equal(
+      isMotionLocalReviewPreviewAvailable({ nodeEnv: 'test' }),
+      false,
+      'a test override must never weaken the actual production process environment',
+    );
+  } finally {
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = originalNodeEnv;
+  }
   assert.throws(
     () =>
       createMotionLocalReviewPreviewSession(
