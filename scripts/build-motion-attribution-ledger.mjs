@@ -39,7 +39,7 @@ for (const slug of await readdir(path.join(root, 'models'))) {
   entries.push({ id: manifest.id, title: info.name ?? manifest.title, kind: 'model', sourceUrl, sourceRevision: info.files_hash, creators, license: polyHavenLicense, files, reviewStatus: 'pending', creditLine: `${creators.join(', ')} / Poly Haven — ${info.name ?? manifest.title} (CC0 1.0; attribution appreciated, not required). ${sourceUrl}` });
   manifest.creator = creators;
   manifest.sourceRevision = info.files_hash;
-  manifest.license = { ...polyHavenLicense, sourceUrl };
+  manifest.license = { ...polyHavenLicense, sourceUrl, sourceRevision: info.files_hash, retrievedAt: manifest.retrievedAt, author: creators.join(', ') };
   manifest.files = files;
   await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 }
@@ -60,7 +60,7 @@ for (const manifest of hdriRecords) {
   const sourceUrl = `https://polyhaven.com/a/${slug}`;
   manifest.author = creators.join(', ');
   manifest.sourceRevision = info.files_hash;
-  manifest.license = polyHavenLicense;
+  manifest.license = { ...polyHavenLicense, sourceUrl, sourceRevision: info.files_hash, retrievedAt: manifest.retrievedAt, author: creators.join(', ') };
   entries.push({ id: manifest.id, title: info.name ?? manifest.title, kind: 'hdri', sourceUrl, sourceRevision: info.files_hash, creators, license: polyHavenLicense, files: [{ path: path.basename(filePath), bytes: actualBytes, sha256: actualHash }], reviewStatus: 'pending', creditLine: `${creators.join(', ')} / Poly Haven — ${info.name ?? manifest.title} (CC0 1.0; attribution appreciated, not required). ${sourceUrl}` });
 }
 const nihDirectory = path.join(root, 'models', 'nih3d-glomerulus');

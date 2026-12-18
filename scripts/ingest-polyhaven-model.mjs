@@ -48,7 +48,9 @@ for (const [relativePath, file] of Object.entries(variant.include)) {
 const record = {
   id: `polyhaven-${slug.toLowerCase().replaceAll('_', '-')}`, version: '1.0.0', title: slug,
   source: `/assets/motion/models/${slug}/${slug}.gltf`, sourceUrl: `https://polyhaven.com/a/${slug}`,
-  license: { spdxId: 'CC0-1.0', url: 'https://creativecommons.org/publicdomain/zero/1.0/', attributionRequired: false },
+  license: { name: 'CC0-1.0', spdxId: 'CC0-1.0', url: 'https://creativecommons.org/publicdomain/zero/1.0/', attributionRequired: false },
+  units: 'm', unitScale: 1, pivot: [0, 0, 0], memoryBudgetBytes: 128 * 1024 * 1024,
+  fallbackPrimitive: slug.toLowerCase().includes('microscope') ? 'medical-molecule' : 'camera-lens',
   resolution, files: records, reviewStatus: 'pending',
   retrievedAt: new Date().toISOString(),
   approvalRequirements: ['verify asset-specific license and creator', 'inspect model hierarchy, bounds, pivot and triangle count', 'measure decoded texture and GPU memory', 'render close-up and wide visual QA', 'review commercial suitability'],
