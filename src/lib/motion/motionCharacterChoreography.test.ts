@@ -18,9 +18,14 @@ test('carry, hand-over and collaboration choreography is deterministic and chang
 test('inspect choreography gives the analyst a visible timed focal gesture', () => {
   const approach = evaluateCharacterChoreography('inspect', 250);
   const inspection = evaluateCharacterChoreography('inspect', 1200);
+  const recoveryAt2700 = evaluateCharacterChoreography('inspect', 2700);
   const recovery = evaluateCharacterChoreography('inspect', 2850);
   assert.notDeepEqual(approach, inspection);
   assert.notDeepEqual(inspection, recovery);
+  assert.ok(recoveryAt2700.propY > inspection.propY + 0.06,
+    'the magnifier clears the torso by at least 6% of torso height at the documented 2700ms portrait defect');
+  assert.ok(recoveryAt2700.rightArmAngle > 0.4 && recoveryAt2700.rightArmAngle < 0.8,
+    'the arm returns to its natural rest angle without overshooting behind the character');
   assert.ok(recovery.propY > inspection.propY + 0.05,
     'the magnifier rises into a clear recovery position instead of hanging low beside the torso');
   assert.ok(inspection.rightArmAngle < approach.rightArmAngle, 'the analyst reaches toward the work');

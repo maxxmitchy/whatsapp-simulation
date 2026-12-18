@@ -2393,3 +2393,9 @@ Start by reading this document, especially the latest dated continuation checkpo
 - **Phase 5 implementation:** Added deterministic Canvas 2D approximations for all seven AI-selectable procedural 3D primitives: silicon wafer, data towers, product phone, medical molecule, orbital satellite, architectural monument, and industrial turbine. The canonical asset registry now declares these assets as having an approximation fallback, and the Canvas renderer emits an explicit fallback diagnostic/label rather than an unavailable placeholder.
 - **Phase 6 governance:** Existing external GLTF/HDRI assets remain pending human review. No asset was silently approved; the strict reviewer, provenance, integrity and production-eligibility gates remain in force. Final approval requires a real human visual/license review.
 - **Verification:** The implementation is committed on `main`; automated tests and full CI have not yet been run for this batch. The current CI workflow must be checked against the final consolidated commit. Visual review of the recovery frame, fallback assets at portrait/landscape sizes, and imported model approval remains outstanding.
+
+## Phase 4 recovery correction — 18 December 2026
+
+- Re-timed the inspect recovery to begin at 60% of the choreography cycle and complete over the following 18%, so the documented 2700 ms portrait frame is already in a clear recovery pose.
+- Removed an additive arm-angle recovery term that caused the arm to overshoot beyond its natural rest angle. The arm now returns through the same interpolation used for the reach.
+- Added direct regression checks at 2700 ms for at least 6% torso-height prop clearance and a natural resting arm angle. CI and rendered-frame evidence are still required for acceptance.

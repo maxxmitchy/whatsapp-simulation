@@ -70,12 +70,12 @@ export function evaluateCharacterChoreography(pose: MotionCharacterPose, localTi
     // scenes can keep supporting participants visually quiet.
     const reach = smooth(phase / 0.2);
     const hold = smooth((phase - 0.24) / 0.12);
-    const recover = smooth((phase - 0.68) / 0.2);
+    const recover = smooth((phase - 0.6) / 0.18);
     const gesture = reach * (1 - recover);
     const tap = Math.sin(t * 7.2) * hold * (1 - recover);
     return {
       leftArmAngle: 0.22 + idle,
-      rightArmAngle: lerp(0.62, -0.58, gesture) + recover * 0.58,
+      rightArmAngle: lerp(0.62, -0.58, gesture),
       propX: 0.85 + gesture * 0.16,
       propY: 0.38 - gesture * 0.075 + tap * 0.018 + recover * 0.06,
       propRotation: tap * 0.12,
