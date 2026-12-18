@@ -207,6 +207,7 @@ export const MotionAiScenePlanSchema = z.object({
   narration: z.string().min(4).max(1200),
   captionText: z.string().min(2).max(240),
   visualDirection: z.string().min(4).max(800),
+  visualModality: z.enum(['photography', 'video-footage', 'realistic-3d', 'scientific-visualization', 'illustration', 'data-visualization', 'typography', 'procedural']).optional(),
   animationDirection: z.string().max(300).optional(),
   cameraMove: z.enum(['camera-push-in', 'camera-pan', 'camera-pull-out', 'camera-orbit']).default('camera-push-in'),
   transition: z.enum([

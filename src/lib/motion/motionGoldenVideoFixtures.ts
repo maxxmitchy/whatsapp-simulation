@@ -49,7 +49,7 @@ export function createMotionGoldenVideoProject(fixture: MotionGoldenVideoFixture
     layer.zIndex = 2;
     layer.threeConfig = {
       primitive: 'product-headphones-over-ear',
-      lightingPreset: 'studio',
+      lightingPreset: 'soft-product',
       metalness: 0.82,
       roughness: 0.24,
       accentColor: '#f59e0b',

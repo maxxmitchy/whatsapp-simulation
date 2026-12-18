@@ -38,8 +38,9 @@ const gltfResponse = await fetch(gltfUrl);
 if (!gltfResponse.ok) throw new Error(`glTF JSON download failed: ${gltfResponse.status}`);
 const gltfText = await gltfResponse.text();
 const gltf = JSON.parse(gltfText);
-await writeFile(path.join(directory, `${slug}.gltf`), `${JSON.stringify(gltf, null, 2)}\n`);
-records.push({ path: `${slug}.gltf`, bytes: Buffer.byteLength(gltfText), sha256: createHash('sha256').update(gltfText).digest('hex') });
+const normalizedGltf = `${JSON.stringify(gltf, null, 2)}\n`;
+await writeFile(path.join(directory, `${slug}.gltf`), normalizedGltf);
+records.push({ path: `${slug}.gltf`, bytes: Buffer.byteLength(normalizedGltf), sha256: createHash('sha256').update(normalizedGltf).digest('hex') });
 for (const [relativePath, file] of Object.entries(variant.include)) {
   if (!file || typeof file.url !== 'string') throw new Error(`Invalid include entry: ${relativePath}`);
   await download(relativePath, file.url, file.md5);

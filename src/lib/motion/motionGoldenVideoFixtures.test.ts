@@ -151,7 +151,7 @@ test('headphone product turntable fixtures configure the registered 3D asset in 
     const [layer] = project.scenes[0].layers;
     assert.equal(layer.kind, 'object-3d');
     assert.equal(layer.threeConfig?.primitive, 'product-headphones-over-ear');
-    assert.equal(layer.threeConfig?.lightingPreset, 'studio');
+    assert.equal(layer.threeConfig?.lightingPreset, 'soft-product');
     assert.deepEqual(
       layer.threeConfig?.animationBehaviors?.map(behavior => behavior.type),
       ['entrance', 'float'],

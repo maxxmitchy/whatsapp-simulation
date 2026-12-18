@@ -3972,8 +3972,10 @@ export function compileStoryboardToMotionProject(
     };
 
     const useDiagramCanvas =
-      style.id === 'cinematic-illustrated-realism' &&
-      (plan.archetype === 'comparison-split' || plan.archetype === 'data-telemetry');
+      plan.visualModality === 'data-visualization' ||
+      (plan.visualModality === 'scientific-visualization' && plan.archetype === 'cutaway-cross-section') ||
+      (style.id === 'cinematic-illustrated-realism' &&
+        (plan.archetype === 'comparison-split' || plan.archetype === 'data-telemetry'));
     const useEditorialEvidenceBoard =
       (plan.archetype === 'comparison-split' || plan.archetype === 'character-explainer') &&
       Boolean(plan.evidenceCards?.length);

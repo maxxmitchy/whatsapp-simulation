@@ -148,6 +148,7 @@ const VALID_SHOT_TYPES = new Set(['wide', 'medium', 'close-up', 'insert', 'overh
 const VALID_CAM_ACTIONS = new Set(['push-in', 'pull-out', 'pan-left', 'pan-right', 'reframe-up', 'reframe-down', 'punch-in', 'settle']);
 const VALID_SFX = new Set(['whoosh', 'stamp-thud', 'typewriter', 'radar-ping', 'paper-flip', 'bass-hit', 'chime', 'ambient-swell']);
 const VALID_TITLE_PLACEMENTS = new Set(['editorial-top', 'lower-third-accent', 'integrated-left', 'kinetic-center', 'minimal-whisper']);
+const VALID_VISUAL_MODALITIES = new Set(['photography', 'video-footage', 'realistic-3d', 'scientific-visualization', 'illustration', 'data-visualization', 'typography', 'procedural']);
 
 const COUNTRY_NAME_TO_ISO: Record<string, string> = {
   'united states': 'US', 'usa': 'US', 'us': 'US', 'america': 'US',
@@ -737,6 +738,7 @@ export function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: 
           s.transition,
           idx === 0 ? 'none' : style.transitions[idx % style.transitions.length] || 'fade',
         ),
+        visualModality: typeof s.visualModality === 'string' && VALID_VISUAL_MODALITIES.has(s.visualModality) ? s.visualModality as MotionAiScenePlan['visualModality'] : undefined,
         requiredAssets: Array.isArray(s.requiredAssets)
           ? s.requiredAssets.filter((x): x is string => typeof x === 'string').slice(0, 6).map(x => x.slice(0, 76))
           : [],
@@ -949,6 +951,7 @@ export async function generateMotionStoryboardWithGemini(
     `- scenes[] where EACH scene has:`,
     `  - id, title (2-6 punchy words), kicker, durationMs, archetype (EXACTLY ONE OF: hero-hook | character-explainer | cutaway-cross-section | comparison-split | process-flow | data-telemetry | map-corridor | cinematic-finale), narration, captionText (10-18 words), visualDirection, animationDirection`,
     `  - cameraMove (camera-push-in|camera-pan|camera-pull-out|camera-orbit), transition (none|fade|wipe-left|slide-up|zoom-cut|page-turn|flash-flare|iris-wipe|whip-pan|grid-zoom|match-dissolve)`,
+    `  - visualModality? (photography|video-footage|realistic-3d|scientific-visualization|illustration|data-visualization|typography|procedural). Choose the modality that best serves the actual scene; never label a generic primitive as realistic 3D or use data graphics without evidence.`,
     `  - environmentPreset? (archival-desk|city-skyline|coastal-horizon|clinical-lab|chamber-hall|industrial-grid|mountain-valley|night-storm|studio-cyclorama|historical-town|microscopic-field|orbital-space), timeOfDay? (day|dusk|night|archival|clinical), illustrationPreset? (${[...VALID_ILLUSTRATIONS].join('|')}), use3DVisual? (${[...VALID_3D_VISUALS].join('|')})`,
     `  - mapRegion? (world|africa|west-africa|europe|americas|middle-east|south-asia|pacific-corridor|north-america-pnw), mapHighlights?: [{ code: "US", label: "United States", fill?: "#..." }], mapPins?: [{ lon, lat, label, sublabel? }], mapRoutes?: [{ fromLon, fromLat, toLon, toLat, label?, color? }]`,
     `  - cutawayStrata?: [{ label, sublabel?, color: "#...", ratio: 0.25, pattern?: "solid"|"rock"|"water"|"circuit"|"grid"|"organic" }], fluidLevel? (0.0 to 1.0), caliperMeasurement?, caliperLabel?`,
