@@ -990,12 +990,12 @@ export function validateHumanProductionReviewProposal(
   }
 
   const timestamp = typeof input.timestamp === 'string' ? input.timestamp : '';
-  const timestampPattern = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$/;
+  const timestampPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
   const parsedTimestamp = new Date(timestamp);
   const normalizedTimestamp = Number.isNaN(parsedTimestamp.getTime())
     ? ''
-    : parsedTimestamp.toISOString().replace(/\\.000Z$/, 'Z');
-  const comparableTimestamp = timestamp.replace(/\\.000Z$/, 'Z');
+    : parsedTimestamp.toISOString().replace(/\.000Z$/, 'Z');
+  const comparableTimestamp = timestamp.replace(/\.000Z$/, 'Z');
   if (!timestampPattern.test(timestamp) || normalizedTimestamp !== comparableTimestamp) {
     blockingIssues.push('Review timestamp must be a real calendar date in ISO-8601 UTC format.');
   }
