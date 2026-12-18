@@ -16,7 +16,7 @@ export interface MotionGltfManifestEntry {
     spdxId?: string;
     /** Original model page or immutable upstream source record. */
     sourceUrl?: string;
-    /** Immutable upstream commit/tag used for this exact binary. */
+    /** Immutable upstream commit, tag, or content hash used for this exact binary. */
     sourceRevision?: string;
     /** ISO-8601 retrieval timestamp for the approved binary. */
     retrievedAt?: string;

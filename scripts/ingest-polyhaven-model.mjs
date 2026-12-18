@@ -10,9 +10,25 @@ if (!slug || !/^[A-Za-z0-9_]+$/.test(slug) || !['1k', '2k'].includes(resolution)
   console.error('Usage: node scripts/ingest-polyhaven-model.mjs Camera_01 [1k|2k]');
   process.exit(2);
 }
-const metadataResponse = await fetch(`https://api.polyhaven.com/files/${slug}`);
-if (!metadataResponse.ok) throw new Error(`Poly Haven metadata request failed: ${metadataResponse.status}`);
+const apiHeaders = {
+  'User-Agent': 'WhatsAppSimulationMotionStudio/1.0 (https://github.com/maxxmitchy/whatsapp-simulation; curated asset ingestion)',
+};
+const [metadataResponse, infoResponse] = await Promise.all([
+  fetch(`https://api.polyhaven.com/files/${slug}`, { headers: apiHeaders }),
+  fetch(`https://api.polyhaven.com/info/${slug}`, { headers: apiHeaders }),
+]);
+if (!metadataResponse.ok) throw new Error(`Poly Haven file metadata request failed: ${metadataResponse.status}`);
+if (!infoResponse.ok) throw new Error(`Poly Haven asset provenance request failed: ${infoResponse.status}`);
 const metadata = await metadataResponse.json();
+const info = await infoResponse.json();
+const authors = info.authors && typeof info.authors === 'object' ? Object.keys(info.authors).filter(Boolean) : [];
+if (!/^[a-f0-9]{7,64}$/i.test(info.files_hash ?? '')) {
+  throw new Error(`Poly Haven did not provide an immutable content revision for ${slug}; refusing ingestion.`);
+}
+if (authors.length === 0) throw new Error(`Poly Haven did not provide creator metadata for ${slug}; refusing ingestion.`);
+const sourceRevision = info.files_hash;
+const creator = authors.join(', ');
+const retrievedAt = new Date().toISOString();
 const variant = metadata.gltf?.[resolution]?.gltf;
 if (!variant || typeof variant.url !== 'string' || !variant.include || typeof variant.include !== 'object') {
   throw new Error(`No ${resolution} glTF package found for ${slug}; no files were written.`);
@@ -45,15 +61,22 @@ for (const [relativePath, file] of Object.entries(variant.include)) {
   if (!file || typeof file.url !== 'string') throw new Error(`Invalid include entry: ${relativePath}`);
   await download(relativePath, file.url, file.md5);
 }
+const sourceUrl = `https://polyhaven.com/a/${slug}`;
 const record = {
-  id: `polyhaven-${slug.toLowerCase().replaceAll('_', '-')}`, version: '1.0.0', title: slug,
-  source: `/assets/motion/models/${slug}/${slug}.gltf`, sourceUrl: `https://polyhaven.com/a/${slug}`,
-  license: { name: 'CC0-1.0', spdxId: 'CC0-1.0', url: 'https://creativecommons.org/publicdomain/zero/1.0/', attributionRequired: false },
+  id: `polyhaven-${slug.toLowerCase().replaceAll('_', '-')}`, version: '1.0.0',
+  title: typeof info.name === 'string' && info.name.trim() ? info.name : slug,
+  description: typeof info.description === 'string' ? info.description : '',
+  source: `/assets/motion/models/${slug}/${slug}.gltf`, sourceUrl,
+  sourceRevision, creator, organization: 'Poly Haven',
+  license: {
+    name: 'Creative Commons Zero v1.0 Universal', spdxId: 'CC0-1.0',
+    url: 'https://creativecommons.org/publicdomain/zero/1.0/', attributionRequired: false,
+    sourceUrl, sourceRevision, retrievedAt, author: creator,
+  },
   units: 'm', unitScale: 1, pivot: [0, 0, 0], memoryBudgetBytes: 128 * 1024 * 1024,
   fallbackPrimitive: slug.toLowerCase().includes('microscope') ? 'medical-molecule' : 'camera-lens',
-  resolution, files: records, reviewStatus: 'pending',
-  retrievedAt: new Date().toISOString(),
-  approvalRequirements: ['verify asset-specific license and creator', 'inspect model hierarchy, bounds, pivot and triangle count', 'measure decoded texture and GPU memory', 'render close-up and wide visual QA', 'review commercial suitability'],
+  resolution, files: records, reviewStatus: 'pending', retrievedAt,
+  approvalRequirements: ['verify asset-specific CC0-1.0 license and creator record', 'inspect model hierarchy, bounds, pivot and triangle count', 'measure decoded texture and GPU memory', 'render close-up and wide visual QA', 'review commercial suitability'],
 };
 await writeFile(path.join(directory, 'ingestion-manifest.json'), `${JSON.stringify(record, null, 2)}\n`);
 console.log(`Ingested ${slug} (${resolution}) with ${records.length} verified files; status=pending.`);
