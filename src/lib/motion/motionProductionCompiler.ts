@@ -3928,6 +3928,20 @@ function buildSceneLayers(
     );
   }
 
+  // Enforce the domain-specific visual constraint at the final layer boundary.
+  // Several archetype branches create illustrationConfig directly from other presets,
+  // bypassing evidence-card overrides and the initial inference guard.
+  if (isQrOrBarcodeScene) {
+    for (const layer of layers) {
+      if (layer.illustrationConfig) {
+        layer.illustrationConfig = {
+          ...layer.illustrationConfig,
+          preset: 'radar-beacon',
+        };
+      }
+    }
+  }
+
   return layers;
 }
 
