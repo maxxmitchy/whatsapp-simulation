@@ -35,6 +35,7 @@ import {
   createKidneyGlomerulusRealismProject,
   createPremiumHeadphoneRealismProject,
   createMotionGltfAssetReviewProject,
+  createMotionHdriAssetReviewProject,
 } from '../../lib/motion/motionRealismDemoStories';
 import type { MotionProject } from '../../lib/motion/motionTypes';
 
@@ -293,6 +294,16 @@ export default function MotionAssetReviewCenterModal({
           allowPendingGltfIds: [asset.id],
         });
         onLoadDemoProject(createMotionGltfAssetReviewProject(asset.gltfManifest, { aspectRatio: '16:9' }), reviewSession);
+        onClose();
+      } else if (asset.hdriManifest) {
+        const reviewSession = createMotionLocalReviewPreviewSession({
+          purpose: `Local visual QA of HDRI ${asset.hdriManifest.slug}@${asset.hdriManifest.version}.`,
+          allowPendingHdriSlugs: [asset.hdriManifest.slug],
+        });
+        onLoadDemoProject(
+          createMotionHdriAssetReviewProject(asset.hdriManifest.slug, asset.title, { aspectRatio: '16:9' }),
+          reviewSession,
+        );
         onClose();
       }
     }

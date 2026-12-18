@@ -9,6 +9,7 @@ import {
 import {
   createKidneyGlomerulusGltfManifest,
   createMotionGltfAssetReviewProject,
+  createMotionHdriAssetReviewProject,
   createKidneyGlomerulusRealismProject,
   createPremiumHeadphoneRealismProject,
   KIDNEY_GLOMERULUS_REALISM_STORY,
@@ -359,4 +360,23 @@ test('generic imported GLTF review project previews the exact pending asset in b
     assert.equal(model.threeConfig?.gltfAsset?.fallbackPolicy, 'none');
     assert.equal(project.aspectRatio, aspectRatio);
   }
+});
+
+test('generic HDRI review projects exercise each curated pending environment with its mapped lighting preset', () => {
+  const cases = [
+    ['industrial_workshop_foundry', 'Industrial Workshop Foundry', 'industrial-hard'],
+    ['kloppenheim_06', 'Kloppenheim 06', 'architectural-daylight'],
+    ['photo_studio_loft_hall', 'Photo Studio Loft Hall', 'editorial-warm'],
+  ] as const;
+  for (const [slug, title, expectedPreset] of cases) {
+    const project = createMotionHdriAssetReviewProject(slug, title, { aspectRatio: '9:16' });
+    assert.equal(MotionProjectSchema.safeParse(project).success, true);
+    assert.equal(project.aspectRatio, '9:16');
+    assert.equal(project.scenes.length, 1);
+    const model = project.scenes[0].layers[0];
+    assert.equal(model.kind, 'object-3d');
+    assert.equal(model.threeConfig?.lightingPreset, expectedPreset);
+    assert.equal(model.threeConfig?.turntable?.speed, 0.45);
+  }
+  assert.throws(() => createMotionHdriAssetReviewProject('unknown_hdri', 'Unknown HDRI'), /No approved HDRI review lighting mapping/);
 });

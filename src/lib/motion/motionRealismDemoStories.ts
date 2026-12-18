@@ -19,6 +19,7 @@ import {
   type MotionLayer,
   type MotionProject,
   type MotionScene,
+  type MotionThreeLightingPreset,
 } from './motionTypes';
 
 /**
@@ -237,6 +238,62 @@ export interface RealismDemoProjectOptions {
  * The caller must pass a genuine non-production local-review capability token
  * that allowlists this exact manifest ID before the renderer can load it.
  */
+const MOTION_HDRI_REVIEW_PRESETS: Readonly<Record<string, MotionThreeLightingPreset>> = {
+  studio_small_09: 'studio',
+  studio_small_08: 'scientific-clinical',
+  industrial_workshop_foundry: 'industrial-hard',
+  kloppenheim_06: 'architectural-daylight',
+  photo_studio_loft_hall: 'editorial-warm',
+};
+
+/** Build an isolated primitive scene that lets QA inspect one pending HDRI's actual reflections. */
+export function createMotionHdriAssetReviewProject(
+  slug: string,
+  title: string,
+  options: RealismDemoProjectOptions = {},
+): MotionProject {
+  const lightingPreset = MOTION_HDRI_REVIEW_PRESETS[slug];
+  if (!lightingPreset) throw new Error(`No approved HDRI review lighting mapping exists for "${slug}".`);
+  const aspectRatio = options.aspectRatio ?? '16:9';
+  const defaults = aspectRatio === '9:16' ? { width: 720, height: 1280 } : { width: 1280, height: 720 };
+  const width = options.width ?? defaults.width;
+  const height = options.height ?? defaults.height;
+  const project = createBlankMotionProject(options.projectId ?? `hdri-review-${slug}`);
+  project.title = `HDRI review: ${title}`;
+  project.aspectRatio = aspectRatio;
+  project.width = width;
+  project.height = height;
+  project.fps = options.fps ?? 30;
+
+  const scene = project.scenes[0];
+  scene.name = `HDRI review · ${title}`;
+  scene.durationMs = 6000;
+  scene.layers = [makeLayer({
+    id: `hdri-review-${slug}`,
+    name: title,
+    kind: 'object-3d',
+    x: width / 2,
+    y: height / 2,
+    width: Math.round(Math.min(width * 0.76, height * 0.76)),
+    height: Math.round(Math.min(width * 0.76, height * 0.76)),
+    zIndex: 1,
+    startMs: 0,
+    endMs: 6000,
+    threeConfig: {
+      primitive: slug === 'industrial_workshop_foundry' ? 'industrial-turbine'
+        : slug === 'kloppenheim_06' ? 'architectural-monument'
+          : slug === 'photo_studio_loft_hall' ? 'product-headphones-over-ear'
+            : 'product-phone',
+      lightingPreset,
+      label: title,
+      turntable: { axis: 'y', speed: 0.45, easing: 'linear' },
+    },
+  })];
+
+  MotionProjectSchema.parse(project);
+  return project;
+}
+
 export function createMotionGltfAssetReviewProject(
   manifest: MotionGltfManifestEntry,
   options: RealismDemoProjectOptions = {},
