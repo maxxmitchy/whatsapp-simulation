@@ -10,7 +10,7 @@ import {
 import type { MotionLocalReviewPreviewConfig } from '../src/lib/motion/motionReviewPreview';
 import type { MotionProject } from '../src/lib/motion/motionTypes';
 
-const EVIDENCE_DIR = path.resolve(process.cwd(), 'test-results/realism-demos');
+const EVIDENCE_DIR = path.resolve(process.cwd(), process.env.MOTION_REALISM_EVIDENCE_DIR || 'motion-realism-evidence');
 const STRICT_SSIM_THRESHOLD = 0.9;
 
 function saveBase64Png(base64OrDataUrl: string, filename: string): string {

@@ -168,19 +168,22 @@ jobs:
         env:
           REQUIRE_WEBGL: 'true'
           NODE_ENV: test
+          MOTION_REALISM_EVIDENCE_DIR: motion-realism-evidence
         run: npm run test:motion-realism-demos
       - name: Blocking Three.js DPR rendering checks (1, 1.5, 2)
         env:
           REQUIRE_WEBGL: 'true'
           NODE_ENV: test
         run: npm run test:motion-dpr
+      - name: Verify Motion realism demos evidence was generated
+        run: test -s motion-realism-evidence/evidence-summary.json
       - name: Upload Motion realism demos rendered evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: motion-realism-demos-evidence
-          path: test-results/realism-demos/
-          if-no-files-found: error
+          path: motion-realism-evidence/
+          if-no-files-found: warn
           retention-days: 7
       - name: Browser end-to-end tests with Firebase emulators
         continue-on-error: true
