@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MOTION_ASSET_REGISTRY, getMotionAssetById, getMotionAssetsByCategory } from './assetRegistry';
+import { MOTION_ASSET_REGISTRY, MOTION_3D_ASSET_REGISTRY, getMotionAssetById, getMotionAssetsByCategory } from './assetRegistry';
 import { inspectMotionAssetRegistry, resolveMotionAsset } from './assetResolver';
 import type { MotionAssetDescriptor } from './assetRegistry';
 
@@ -170,4 +170,12 @@ test('registry diagnostics reject unknown secondary taxonomy memberships', () =>
   const malformed = { ...valid, secondaryCategories: ['imaginary-category'] as never };
   const diagnostics = inspectMotionAssetRegistry([malformed]);
   assert.ok(diagnostics.some(item => item.code === 'unknown-category' && item.message.includes('Secondary')));
+});
+
+test('every AI-selectable native 3D asset has a deterministic WebGL-unavailable approximation', () => {
+  const selectable = MOTION_3D_ASSET_REGISTRY.filter(asset => asset.aiSelectable);
+  assert.ok(selectable.length > 0);
+  for (const asset of selectable) {
+    assert.equal(asset.rendererCapabilities.browserWebglFallback, 'approximation', `${asset.id} must have a Canvas fallback before AI selection`);
+  }
 });
