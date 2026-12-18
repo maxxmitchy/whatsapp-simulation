@@ -32,6 +32,8 @@ export interface MotionGltfManifestEntry {
   };
   memoryBudgetBytes: number;
   fallbackPrimitive: MotionThreePrimitive;
+  /** Use no visual stand-in when a primitive would misrepresent the imported asset. */
+  fallbackPolicy?: 'declared-primitive' | 'none';
   animationNames?: string[];
   /** Imported media stays unavailable to renderers until a human review approves it. */
   reviewStatus: 'pending' | 'approved' | 'rejected';
@@ -118,6 +120,7 @@ export function validateMotionGltfManifestEntry(entry: MotionGltfManifestEntry):
   if (entry.expectedBounds && (!Array.isArray(entry.expectedBounds.min) || !Array.isArray(entry.expectedBounds.max) || entry.expectedBounds.min.length !== 3 || entry.expectedBounds.max.length !== 3)) {
     issues.push('Expected model bounds must contain three min and max coordinates.');
   }
+  if (entry.fallbackPolicy !== undefined && !['declared-primitive', 'none'].includes(entry.fallbackPolicy)) issues.push('Fallback policy must be declared-primitive or none.');
   if (entry.animationNames !== undefined && (!Array.isArray(entry.animationNames) || entry.animationNames.some(name => typeof name !== 'string'))) {
     issues.push('Animation names must be an array of strings.');
   }

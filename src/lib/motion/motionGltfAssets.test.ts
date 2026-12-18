@@ -402,6 +402,14 @@ test('GLTF manifest validation reports malformed imported JSON instead of throwi
   assert.ok(issues.some(issue => issue.includes('Expected model bounds')));
 });
 
+test('GLTF manifest fallback policy can explicitly forbid misleading procedural substitutes', () => {
+  const entry = validEntry();
+  entry.fallbackPolicy = 'none';
+  assert.deepEqual(validateMotionGltfManifestEntry(entry), []);
+  entry.fallbackPolicy = 'invented-fallback' as MotionGltfManifestEntry['fallbackPolicy'];
+  assert.ok(validateMotionGltfManifestEntry(entry).some(issue => issue.includes('Fallback policy')));
+});
+
 test('GLTF manifest validation handles absent and malformed license metadata', () => {
   const missing = validEntry() as unknown as Record<string, unknown>;
   missing.license = null;

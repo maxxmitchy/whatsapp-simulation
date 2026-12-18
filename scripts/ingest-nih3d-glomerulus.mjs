@@ -66,7 +66,7 @@ const record = {
     sourceUrl: pageUrl, sourceRevision, retrievedAt: new Date().toISOString(), author: creator,
   },
   units: 'm', unitScale: 1, pivot: [0, 0, 0], memoryBudgetBytes: 192 * 1024 * 1024,
-  fallbackPrimitive: 'medical-molecule', reviewStatus: 'pending',
+  fallbackPrimitive: 'medical-molecule', fallbackPolicy: 'none', reviewStatus: 'pending',
   retrievedAt: new Date().toISOString(), bytes: bytes.length, sha256,
   upstreamFileId: fileId, sourceLicenseVerified: true,
   scientificReview: 'pending', runtimeReview: 'pending', visualReview: 'pending',

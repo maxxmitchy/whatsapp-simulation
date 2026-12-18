@@ -1678,6 +1678,16 @@ export class MotionThreeRenderer {
       const gltfKey = `${cfg.gltfAsset.id}@${cfg.gltfAsset.version}`;
       const lease = this.gltfLeases.get(gltfKey);
       if (lease) return this.buildGltfObjectBundle(layer, lease.asset);
+      if (cfg.gltfAsset.fallbackPolicy === 'none') {
+        this.gltfLoadErrors.set(gltfKey, 'Imported asset is unavailable; visual fallback is intentionally disabled to avoid misrepresenting the subject.');
+        return {
+          key: `gltf-pending:${layer.id}:${gltfKey}`,
+          scene,
+          camera: new THREE.PerspectiveCamera(36, 1, 0.1, 100),
+          disposables: [],
+          update: () => undefined,
+        };
+      }
       const fallbackConfig = { ...cfg };
       delete fallbackConfig.gltfAsset;
       return this.buildObjectBundle({
