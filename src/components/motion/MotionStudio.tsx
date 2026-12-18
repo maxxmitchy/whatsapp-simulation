@@ -542,6 +542,18 @@ export default function MotionStudio({
             type: 'warning',
             text: noticeParts.join(' | '),
           });
+        } else {
+          // Asset-gate notices belong to the project currently being inspected.
+          // Clear an old HDRI/GLTF warning after switching to a project whose
+          // visible 3D assets prepared cleanly; preserve unrelated export errors.
+          setWebmExportNotice(current =>
+            current?.type === 'warning' &&
+            (current.text.includes('HDRI lighting notice:') ||
+              current.text.includes('Imported 3D asset awaiting review approval') ||
+              current.text.includes('Some 3D models are using their procedural fallback'))
+              ? null
+              : current,
+          );
         }
       }
     });
