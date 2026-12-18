@@ -41,7 +41,8 @@ async function startDevServer() {
   const vite = await createViteServer({
     server: {
       middlewareMode: true,
-      allowedHosts: true,
+      // Hosted preview domains must be explicitly trusted; never disable Vite's host check.
+      allowedHosts: (process.env.VITE_ALLOWED_HOSTS ?? '').split(',').map(host => host.trim()).filter(Boolean),
       hmr: hmrDisabled ? false : true,
       ...(hmrDisabled ? { ws: false } : {}),
     },
