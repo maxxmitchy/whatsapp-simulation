@@ -961,12 +961,27 @@ export function validateHumanProductionReviewProposal(
   proposal: MotionHumanReviewProposal,
 ): MotionApprovalValidationResult {
   const blockingIssues: string[] = [];
+  const input = proposal && typeof proposal === 'object'
+    ? proposal as Partial<MotionHumanReviewProposal>
+    : {};
 
   if (asset.origin !== 'ingested-external') {
     blockingIssues.push('Built-in procedural assets are governed by repository tests rather than external manifest review.');
   }
 
-  const reviewer = proposal.reviewer.trim();
+  if (input.assetId !== asset.id) {
+    blockingIssues.push('Review proposal asset ID does not match the selected asset.');
+  }
+  if (input.assetVersion !== asset.version) {
+    blockingIssues.push('Review proposal asset version does not match the selected asset version.');
+  }
+
+  const decision = input.decision;
+  if (decision !== 'approved' && decision !== 'rejected') {
+    blockingIssues.push('Review decision must be approved or rejected.');
+  }
+
+  const reviewer = typeof input.reviewer === 'string' ? input.reviewer.trim() : '';
   if (reviewer.length < 2 || reviewer.length > 120) {
     blockingIssues.push('Reviewer identity must be 2–120 characters (use your full name or engineering handle).');
   }
@@ -974,21 +989,30 @@ export function validateHumanProductionReviewProposal(
     blockingIssues.push('Production approval requires a genuine human reviewer identity, not an automated harness.');
   }
 
-  const timestampPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
-  const parsedTimestamp = new Date(proposal.timestamp);
+  const timestamp = typeof input.timestamp === 'string' ? input.timestamp : '';
+  const timestampPattern = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$/;
+  const parsedTimestamp = new Date(timestamp);
   const normalizedTimestamp = Number.isNaN(parsedTimestamp.getTime())
     ? ''
-    : parsedTimestamp.toISOString().replace(/\.000Z$/, 'Z');
-  const comparableTimestamp = proposal.timestamp.replace(/\.000Z$/, 'Z');
-  if (!timestampPattern.test(proposal.timestamp) || normalizedTimestamp !== comparableTimestamp) {
+    : parsedTimestamp.toISOString().replace(/\\.000Z$/, 'Z');
+  const comparableTimestamp = timestamp.replace(/\\.000Z$/, 'Z');
+  if (!timestampPattern.test(timestamp) || normalizedTimestamp !== comparableTimestamp) {
     blockingIssues.push('Review timestamp must be a real calendar date in ISO-8601 UTC format.');
   }
 
-  if (proposal.decision === 'approved') {
+  const note = typeof input.note === 'string' ? input.note.trim() : '';
+  if (!Array.isArray(input.checkedRequirements)) {
+    blockingIssues.push('Review checklist must be supplied as a list of verified requirements.');
+  }
+  const checkedRequirements = Array.isArray(input.checkedRequirements)
+    ? input.checkedRequirements.filter((item): item is string => typeof item === 'string')
+    : [];
+
+  if (decision === 'approved') {
     if (asset.validationIssues.length > 0) {
       blockingIssues.push(...asset.validationIssues);
     }
-    const checked = new Set(proposal.checkedRequirements);
+    const checked = new Set(checkedRequirements);
     const missingReqs = asset.approvalRequirements.filter(req => !checked.has(req));
     if (missingReqs.length > 0) {
       blockingIssues.push(
@@ -1000,7 +1024,7 @@ export function validateHumanProductionReviewProposal(
         ...asset.gltfManifest,
         reviewStatus: 'approved' as const,
         reviewedBy: reviewer,
-        reviewedAt: proposal.timestamp,
+        reviewedAt: timestamp,
       };
       blockingIssues.push(...validateMotionGltfManifestEntry(simulated));
       blockingIssues.push(...validateMotionAssetCommercialRights(simulated));
@@ -1010,7 +1034,7 @@ export function validateHumanProductionReviewProposal(
         ...asset.hdriManifest,
         reviewStatus: 'approved' as const,
         reviewedBy: reviewer,
-        reviewedAt: proposal.timestamp,
+        reviewedAt: timestamp,
       };
       blockingIssues.push(...validateMotionHdriManifestEntry(simulated));
       blockingIssues.push(
@@ -1021,10 +1045,8 @@ export function validateHumanProductionReviewProposal(
         }),
       );
     }
-  } else {
-    if (proposal.note.trim().length < 8) {
-      blockingIssues.push('Rejection decisions require a concise rationale (at least 8 characters).');
-    }
+  } else if (decision === 'rejected' && note.length < 8) {
+    blockingIssues.push('Rejection decisions require a concise rationale (at least 8 characters).');
   }
 
   const dedupedIssues = [...new Set(blockingIssues)];
@@ -1041,11 +1063,11 @@ export function validateHumanProductionReviewProposal(
       sourcePath: asset.provenance.sourcePath,
       sourceRevision: asset.provenance.sourceRevision,
       sha256: asset.provenance.sha256,
-      reviewStatus: proposal.decision,
+      reviewStatus: decision,
       reviewedBy: reviewer,
-      reviewedAt: proposal.timestamp,
-      reviewNote: proposal.note.trim(),
-      verifiedRequirements: [...proposal.checkedRequirements],
+      reviewedAt: timestamp,
+      reviewNote: note,
+      verifiedRequirements: [...checkedRequirements],
       note: 'Apply this signed review patch to the repository ingestion manifest and verify via CI before production release.',
     },
   };
