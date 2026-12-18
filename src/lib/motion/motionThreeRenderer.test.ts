@@ -457,8 +457,11 @@ test('headphone turntable framing avoids the duplicated vertical camera target o
 });
 
 test('HDRI preset resolution maps soft-product and scientific-clinical deterministically to verified studio HDRIs', () => {
+  assert.equal(MOTION_THREE_HDRI_SLUG_BY_LIGHTING_PRESET.studio, undefined,
+    'default studio lighting must use the procedural RoomEnvironment while external HDRIs await human approval');
   assert.equal(MOTION_THREE_HDRI_SLUG_BY_LIGHTING_PRESET['soft-product'], 'studio_small_09');
   assert.equal(MOTION_THREE_HDRI_SLUG_BY_LIGHTING_PRESET['scientific-clinical'], 'studio_small_08');
+  assert.equal(getMotionThreeHdriSlugForLightingPreset('studio'), null);
   assert.equal(getMotionThreeHdriSlugForLightingPreset('soft-product'), 'studio_small_09');
   assert.equal(getMotionThreeHdriSlugForLightingPreset('scientific-clinical'), 'studio_small_08');
   assert.equal(getMotionThreeHdriSlugForLightingPreset('unknown-preset' as never), null);
