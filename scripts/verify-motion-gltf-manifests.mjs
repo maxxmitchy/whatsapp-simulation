@@ -47,7 +47,7 @@ for (const slug of await readdir(root)) {
   if (typeof provenance.sourceUrl !== 'string' || !/^https:\/\//i.test(provenance.sourceUrl)) throw new Error(`${slug} is missing its original HTTPS source URL.`);
   if (typeof provenance.sourceRevision !== 'string' || !/^[a-f0-9]{7,64}$/i.test(provenance.sourceRevision)) throw new Error(`${slug} is missing its immutable source content revision.`);
   if (typeof provenance.author !== 'string' || !provenance.author.trim()) throw new Error(`${slug} is missing its creator or rights-holder record.`);
-  if (typeof provenance.retrievedAt !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$/.test(provenance.retrievedAt) || !Number.isFinite(Date.parse(provenance.retrievedAt))) {
+  if (typeof provenance.retrievedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(provenance.retrievedAt) || !Number.isFinite(Date.parse(provenance.retrievedAt))) {
     throw new Error(`${slug} is missing a valid UTC binary retrieval timestamp.`);
   }
 
