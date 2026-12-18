@@ -26,7 +26,7 @@ import {
   type MotionDiscoveryCategory,
   type MotionReviewCenterAsset,
 } from '../../lib/motion/motionAssetReviewCenter';
-import { isMotionLocalReviewPreviewAvailable } from '../../lib/motion/motionReviewPreview';
+import {\n  createMotionLocalReviewPreviewSession,\n  isMotionLocalReviewPreviewAvailable,\n  type MotionLocalReviewPreviewSession,\n} from '../../lib/motion/motionReviewPreview';
 import {
   createKidneyGlomerulusRealismProject,
   createPremiumHeadphoneRealismProject,
@@ -36,7 +36,7 @@ import type { MotionProject } from '../../lib/motion/motionTypes';
 interface MotionAssetReviewCenterModalProps {
   open: boolean;
   onClose: () => void;
-  onLoadDemoProject?: (project: MotionProject) => void;
+  onLoadDemoProject?: (project: MotionProject, reviewSession?: MotionLocalReviewPreviewSession | null) => void;
 }
 
 const CATEGORY_TABS: Array<{ id: MotionDiscoveryCategory | 'all'; label: string }> = [
@@ -268,10 +268,19 @@ export default function MotionAssetReviewCenterModal({
 
     if (onLoadDemoProject) {
       if (asset.id === 'nih3d-kidney-glomerulus-ftu' || asset.hdriManifest?.slug === 'studio_small_08') {
-        onLoadDemoProject(createKidneyGlomerulusRealismProject({ aspectRatio: '16:9' }));
+        const reviewSession = createMotionLocalReviewPreviewSession({
+          purpose: 'Local visual QA of the NIH kidney glomerulus and studio_small_08 HDRI.',
+          allowPendingGltfIds: ['nih3d-kidney-glomerulus-ftu'],
+          allowPendingHdriSlugs: ['studio_small_08'],
+        });
+        onLoadDemoProject(createKidneyGlomerulusRealismProject({ aspectRatio: '16:9' }), reviewSession);
         onClose();
       } else if (asset.id === 'product-headphones-over-ear' || asset.hdriManifest?.slug === 'studio_small_09') {
-        onLoadDemoProject(createPremiumHeadphoneRealismProject({ aspectRatio: '16:9' }));
+        const reviewSession = createMotionLocalReviewPreviewSession({
+          purpose: 'Local visual QA of the premium headphones and studio_small_09 HDRI.',
+          allowPendingHdriSlugs: ['studio_small_09'],
+        });
+        onLoadDemoProject(createPremiumHeadphoneRealismProject({ aspectRatio: '16:9' }), reviewSession);
         onClose();
       }
     }
