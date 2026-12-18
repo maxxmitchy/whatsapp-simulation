@@ -2399,3 +2399,13 @@ Start by reading this document, especially the latest dated continuation checkpo
 - Re-timed the inspect recovery to begin at 60% of the choreography cycle and complete over the following 18%, so the documented 2700 ms portrait frame is already in a clear recovery pose.
 - Removed an additive arm-angle recovery term that caused the arm to overshoot beyond its natural rest angle. The arm now returns through the same interpolation used for the reach.
 - Added direct regression checks at 2700 ms for at least 6% torso-height prop clearance and a natural resting arm angle. CI and rendered-frame evidence are still required for acceptance.
+
+
+## Execution checkpoint — 19 December 2026 (parallel Phases 5–6 continuation)
+
+- **CI policy for this workstream:** Continue implementation without waiting for the Firebase-backed Playwright browser E2E stage. Keep the stage observable and report its status honestly; do not disable or weaken the automated browser tests. Blocking typecheck, schema/server-render, emulator, Motion export parity, realism rendering and DPR gates remain useful implementation evidence.
+- **Phase 6 taxonomy correction:** Commit `d805f4e` adds secondary taxonomy memberships to the canonical asset descriptor and exposes category-based lookup. The six existing animal illustrations are now discoverable through the `animals` category while retaining their original `nature` primary category and stable IDs. Registry validation rejects unknown secondary categories.
+- **Regression coverage:** Added tests for all six animal category results, preservation of primary taxonomy, and rejection of invalid secondary memberships. These tests are part of the existing `assetResolver.test.ts` suite.
+- **Verification:** CI run #2719 was queued for `d805f4e` at this checkpoint. No test pass is claimed until its relevant steps complete. Earlier run #2718 passed the QR compiled-story test and the rendering/export gates but remained stuck at Firebase-backed browser E2E; that stage is not being used as a gate for continuing implementation.
+- **Phase status:** Phase 4 remains OPEN for visual acceptance. Phases 5 and 6 remain IN PROGRESS. External GLTF/HDRI assets remain pending human review; no approval status is being inferred from successful ingestion or CI.
+- **Next engineering focus:** Continue Phase 5 reusable native-3D/product asset quality and Phase 6 governed media intake. Preserve the fail-closed approval gate and do not promote unreviewed imported assets to AI-selectable.
