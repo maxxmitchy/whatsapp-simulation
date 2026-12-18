@@ -406,7 +406,10 @@ function inferIllustrationPreset(plan: MotionAiScenePlan, contextText: string): 
   if (/brain|face|neural|memory|pattern|network|packet|encrypt/.test(t)) return 'neural-network';
   if (/gps|satellit|orbit|signal|space/.test(t)) return 'satellite-orbit';
   if (/ship|subsea|cable|cargo|ocean|maritime|port|vessel/.test(t)) return 'vessel-silhouette';
-  if (/chip|silicon|wafer|semiconductor|qr|barcode|circuit/.test(t)) return 'wafer-chip';
+  // QR/barcode scenes are optical scanning and document/data patterns,
+  // not semiconductor dies. Keep that distinction ahead of chip heuristics.
+  if (/qr|barcode|finder pattern|data modules|scan(?:ner|ning)?/.test(t)) return 'radar-beacon';
+  if (/chip|silicon|wafer|semiconductor|circuit/.test(t)) return 'wafer-chip';
   if (/plane|aircraft|flight|jet|wing|aerodynam|runway/.test(t)) return 'jet-727';
   if (/tower|airport|radar|beacon|broadcast|radio|wifi/.test(t)) return 'radio-tower';
   if (/parliament|capitol|congress|govern|civic|state|ministry/.test(t)) return 'parliament-dome';
