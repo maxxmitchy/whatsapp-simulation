@@ -66,8 +66,10 @@ export function isMotionLocalReviewPreviewAvailable(
   if (runtimeOverride?.isProdBuild === true) {
     return false;
   }
-  const effectiveNodeEnv = runtimeOverride?.nodeEnv ?? getProcessNodeEnv();
-  if (effectiveNodeEnv === 'production') {
+  // A test override may simulate production, but it must never mask the actual
+  // process environment. This matters for Node/server runtimes where import.meta.env
+  // is not statically replaced by Vite.
+  if (getProcessNodeEnv() === 'production' || runtimeOverride?.nodeEnv === 'production') {
     return false;
   }
   return true;
