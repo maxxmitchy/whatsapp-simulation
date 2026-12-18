@@ -2005,6 +2005,7 @@ function buildSceneLayers(
   const styleLightBg = isLightBackground(style.palette.bgPrimary);
 
   const contextText = `${storyboard.title} ${storyboard.hook} ${plan.title} ${plan.visualDirection} ${plan.narration}`;
+  const isQrOrBarcodeScene = /\\bqr\\b|\\bqr[- ]code\\b|\\bbarcode\\b|finder pattern|data modules/i.test(contextText);
   const envPreset = inferEnvironmentPreset(plan, style, contextText);
   const illPreset = inferIllustrationPreset(plan, contextText);
   const threeVisual = infer3DVisual(plan, contextText, sceneIdx);
@@ -2893,7 +2894,7 @@ function buildSceneLayers(
                   pinColor: idx === evCount - 1 ? style.palette.danger : style.palette.accent,
                   tapeAngle: idx % 2 === 0 ? 12 : -14,
                   showRedCircle: idx === evCount - 1,
-                  illustrationPreset: ev.illustrationPreset || illPreset,
+                  illustrationPreset: isQrOrBarcodeScene ? 'radar-beacon' : ev.illustrationPreset || illPreset,
                 },
               }),
               'pop',
@@ -3078,7 +3079,7 @@ function buildSceneLayers(
                   pinColor: idx === evCount - 1 ? style.palette.danger : style.palette.accent,
                   tapeAngle: idx % 2 === 0 ? 12 : -14,
                   showRedCircle: idx === evCount - 1,
-                  illustrationPreset: ev.illustrationPreset || illPreset,
+                  illustrationPreset: isQrOrBarcodeScene ? 'radar-beacon' : ev.illustrationPreset || illPreset,
                 },
               }),
               'pop',
