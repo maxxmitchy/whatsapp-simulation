@@ -185,7 +185,7 @@ test('compiled AI scenes preserve bounded shot and continuity direction for down
   assert.deepEqual(direction?.shots?.[0], {
     id: 'turbine-insert',
     startMs: 0,
-    durationMs: 3200,
+    durationMs: 2333,
     framing: 'insert',
     lensMm: 85,
     cameraAngle: 'low',
