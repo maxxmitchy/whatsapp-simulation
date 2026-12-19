@@ -43,6 +43,7 @@ export interface ProductionRunRecord {
   history: CheckpointAuditEntry[];
 }
 
+/** In-memory checkpoint store retained strictly for unit tests and local development. */
 export class ProductionCheckpointStore {
   private readonly runs = new Map<string, ProductionRunRecord>();
 
@@ -246,7 +247,7 @@ export class ProductionCheckpointStore {
 }
 
 
-/** Firestore-backed checkpoint repository for Cloud Run; the Map implementation above is test-only. */
+/** Firestore-backed checkpoint repository for deployed workers; Firestore remains authoritative. */
 export class FirestoreProductionCheckpointStore {
   private readonly collection = 'serverProductionCheckpoints';
   async getRun(runId: string): Promise<ProductionRunRecord | null> {
@@ -312,4 +313,27 @@ export class FirestoreProductionCheckpointStore {
     }
     throw new Error('CHECKPOINT_CONCURRENT_MODIFICATION');
   }
+}
+
+
+/**
+ * Selects durable checkpoint persistence for deployed runtimes.
+ * The in-memory class remains available for deterministic unit tests, but is never
+ * selected implicitly by production code.
+ */
+export function createProductionCheckpointStore():
+  | ProductionCheckpointStore
+  | FirestoreProductionCheckpointStore {
+  const explicit = process.env.PRODUCTION_CHECKPOINT_BACKEND?.trim().toLowerCase();
+  if (explicit === 'memory') {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('IN_MEMORY_PRODUCTION_CHECKPOINTS_FORBIDDEN');
+    }
+    return new ProductionCheckpointStore();
+  }
+  if (explicit === 'firestore' || process.env.NODE_ENV === 'production') {
+    return new FirestoreProductionCheckpointStore();
+  }
+  if (process.env.NODE_ENV === 'test') return new ProductionCheckpointStore();
+  throw new Error('FIRESTORE_PRODUCTION_CHECKPOINT_REQUIRED');
 }
