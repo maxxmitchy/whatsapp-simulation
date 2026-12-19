@@ -350,7 +350,12 @@ export async function resolveMotionMediaBundle(params: {
     audioTrackInputs.push({ track, filePath: file.filePath });
   };
 
-  for (const track of project.audioTracks) await resolveTrack(track, track.name);
+  const tracksWithTimelineClips = new Set((project.audioClips ?? []).map(clip => clip.trackId).filter((id): id is string => Boolean(id)));
+  for (const track of project.audioTracks) {
+    // Once a legacy source track has explicit clip instances, its timeline range is
+    // no longer implicitly mixed as a second, duplicate playback instance.
+    if (!tracksWithTimelineClips.has(track.id)) await resolveTrack(track, track.name);
+  }
 
   // Clips are non-destructive timeline instances. A clip can reuse a track's source
   // or address an asset directly, without duplicating the underlying media file.
@@ -379,7 +384,7 @@ export async function resolveMotionMediaBundle(params: {
       durationMs: clip.durationMs,
       trimStartMs: clip.trimStartMs ?? sourceTrack?.trimStartMs,
       trimEndMs: clip.trimEndMs ?? sourceTrack?.trimEndMs,
-      volume: (sourceTrack?.volume ?? 1) * Math.pow(10, (clip.gainDb ?? 0) / 20),
+      volume: (sourceTrack?.volume ?? 1) * Math.pow(10, (clip.gainDb ?? sourceTrack?.gainDb ?? 0) / 20),
       gainDb: clip.gainDb ?? sourceTrack?.gainDb,
       pan: clip.pan ?? sourceTrack?.pan,
       playbackRate: clip.playbackRate ?? sourceTrack?.playbackRate,
@@ -396,6 +401,7 @@ export async function resolveMotionMediaBundle(params: {
   for (const input of audioTrackInputs) {
     if (input.track.id.startsWith('clip:')) continue;
     const bus = input.track.busId ? busById.get(input.track.busId) : undefined;
+    if (input.track.gainDb) input.track.volume *= Math.pow(10, input.track.gainDb / 20);
     if (bus?.gainDb) input.track.volume *= Math.pow(10, bus.gainDb / 20);
     input.track.volume *= masterGain;
   }
