@@ -382,7 +382,7 @@ export class ProductionCheckpointStore {
 
 /** Firestore-backed checkpoint repository for deployed workers; Firestore remains authoritative. */
 export class FirestoreProductionCheckpointStore {
-  private readonly collection = 'serverProductionCheckpoints';
+  private readonly collection = '/serverProductionCheckpoints';
   private readonly inlineIrLimitBytes = 600 * 1024;
 
   private async hydrateRun(stored: ProductionRunRecord): Promise<ProductionRunRecord> {
