@@ -18,13 +18,13 @@ Severity scale:
 | **DEF-002** | **P0** | Biafran War benchmark WebM has 0 audio tracks; browser embedded-video audio unsupported in WebM | Export / Audio | Engineering | **Partially Mitigated (`2b58d613` fails closed)** |
 | **DEF-003** | **P1** | Fabricated / unexplained quantitative graphics (`31% → 94%`, generic depth zones) allowed in non-numeric stories | AI Director / Compiler / QA | Joint (Design + Eng) | **Open (Warning-only QA)** |
 | **DEF-004** | **P1** | `VALID_3D_VISUALS` drift (`globe-3d` vs `globe`) & 8/15 3D primitives unavailable to AI Director | AI Director / 3D Registry | Engineering | **Open (Verified in code)** |
-| **DEF-005** | **P1** | 12 of 15 3D primitives lack deterministic 2D WebGL fallback (`browserWebglFallback: 'unavailable'`) | 3D Renderer / Fallback | Engineering (Phase 5) | **Open** |
+| **DEF-005** | **P1** | Deterministic 2D WebGL fallback coverage for AI-selectable procedural 3D assets | 3D Renderer / Fallback | Engineering (Phase 5) | **Implementation present; CI/render verification pending** |
 | **DEF-006** | **P1** | Text, overlay badges, and central focal layers collide in 9:16 portrait & dense 16:9 scenes | Compiler / Layout / QA | Joint (Design + Eng) | **Open (Warning-only QA)** |
 | **DEF-007** | **P1** | Human-centered & historical stories rendered with abstract icons instead of grounded people | AI Director / Casting | Joint (Design + Eng) | **Open** |
 | **DEF-008** | **P1** | Repetitive visual grammar & zero cross-scene / cross-video diversity memory | AI Director / Diversity | Joint (Design + Eng) | **Open** |
 | **DEF-009** | **P1** | 12 existing environments are flat single-plane backdrops with no prop planes or floor grounding | Environments / Canvas | Joint (Design + Eng) | **Open** |
-| **DEF-010** | **P1** | Zero populated curated GLB/GLTF binaries in controlled storage | Curated 3D (Phase 6) | Engineering (Phase 6) | **Open** |
-| **DEF-011** | **P1** | `animals` registry category has 0 direct entries (all 6 animals mapped under `nature`) | Registry Taxonomy | Engineering | **Open (Verified in code)** |
+| **DEF-010** | **P1** | Curated GLB/GLTF starter inventory and integrity verification | Curated 3D (Phase 6) | Engineering (Phase 6) | **Two model packages present; integrity/visual review pending** |
+| **DEF-011** | **P1** | `animals` registry category has 0 direct entries (all 6 animals mapped under `nature`) | Registry Taxonomy | Engineering | **Resolved via backward-compatible secondary categories; regression tests present** |
 | **DEF-012** | **P1** | Mediabunny WebCodecs VP9 cadence fix requires fresh `ffprobe` validation across all export presets | Browser WebM Export | Engineering | **Verification Pending** |
 | **DEF-013** | **P2** | `motionStoryCatalog.ts` uses 3 legacy `recommendedStyleId` strings not matching canonical `motionStyles.ts` IDs | Story Catalog / Styles | Engineering | **Open (Verified in code)** |
 | **DEF-014** | **P2** | `three-person-collaboration` portrait `2700ms` recovery places magnifier low beside body | Character Choreography (Phase 4) | Engineering (Phase 4) | **Open** |
@@ -178,3 +178,15 @@ Severity scale:
 - **Evidence:** Visual review of `motionCanvasEngine.ts` character drawing routine.
 - **Recommended Fix:** Render a subtle radial-gradient contact ellipse (`rgba(0,0,0,0.18)` blurred, width = `0.62 * characterWidth`) beneath feet whenever `pose !== 'idle-bust'` and environment defines a floor plane.
 - **Estimated Complexity:** Small (S).
+
+
+## Reconciliation — 19 December 2026
+
+The detailed entries above originated from an earlier baseline and must be read alongside this current-tree verification:
+
+- **DEF-005:** The seven AI-selectable procedural 3D assets (silicon wafer, data towers, product phone, medical molecule, orbital satellite, architectural monument, industrial turbine) each declare `browserWebglFallback: 'approximation'`. `drawMotionThreePrimitiveFallback` implements all seven and `motionThreeRenderer.test.ts` asserts each draws. This resolves the earlier “12 of 15” implementation gap for the AI-selectable set. It does not claim pixel-level equivalence to native 3D or visual sign-off for headphones.
+- **DEF-010:** The repository tree contains populated `Camera_01` and `industrial_microscope` packages, including GLTF, BIN and texture files plus ingestion manifests. The NIH3D glomerulus directory currently contains its manifest but no model binary. External packages remain pending human review; presence in source control is not production approval. Binary hash/integrity verification and visual/resource review remain acceptance work.
+- **DEF-011:** Six animal illustrations have `secondaryCategories: ['animals']` while preserving `nature` as their stable primary category. The category lookup and tests are present; the old “zero animals” statement is stale.
+- **Headphones:** A deterministic Canvas fallback function exists and the registry declares approximation support, but the asset remains `aiSelectable: false`. Full rotation and native-versus-fallback visual review across 16:9 and 9:16 is still required before promotion.
+
+This reconciliation is based on the current `main` source tree at commit `6f40a5a`; automated CI for that commit is still running. Do not infer human asset approval or visual acceptance from code presence alone.

@@ -2,7 +2,7 @@ import { normalizeMotionCanvasTextureDimensions } from './motionThreeTextures';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { drawMotionThreePrimitiveFallback } from './motionNativePrimitives';
+import { drawMotionThreePrimitiveFallback, drawOverEarHeadphonesFallback } from './motionNativePrimitives';
 import { MOTION_3D_ASSET_REGISTRY } from './assetRegistry';
 import { createBlankMotionProject } from './motionTemplates';
 import { MotionProjectSchema } from './motionTypes';
@@ -508,5 +508,9 @@ test('all AI-selectable procedural 3D assets declare and draw a deterministic 2D
   }
   assert.equal(drawMotionThreePrimitiveFallback(ctx, 420, 320, 'nih3d-kidney-glomerulus-ftu'), false);
   assert.equal(drawMotionThreePrimitiveFallback(ctx, 0, 320, 'product-phone'), false);
-  assert.ok(calls.length > 0, 'the fallback must issue actual Canvas drawing operations');
+  const headphones = getMotionAssetById('product-headphones-over-ear');
+  assert.equal(headphones?.rendererCapabilities.browserWebglFallback, 'approximation');
+  assert.equal(headphones?.aiSelectable, false, 'headphones stay gated until full rotation and orientation review');
+  drawOverEarHeadphonesFallback(ctx, 420, 320);
+  assert.ok(calls.length > 0, 'procedural 3D approximations and the headphone fallback must issue actual Canvas drawing operations');
 });
