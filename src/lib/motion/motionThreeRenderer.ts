@@ -70,6 +70,40 @@ export function resolveMotionThreeContactShadowState(
   };
 }
 
+/**
+ * Resolves either a perspective or orthographic Three.js camera from the evaluated
+ * timeline camera state, keeping projection bounds aspect-ratio accurate and allocation-free.
+ */
+export function resolveMotionThreeActiveCamera(
+  perspectiveCam: THREE.PerspectiveCamera,
+  cameraState: EvaluatedCamera,
+  width: number,
+  height: number,
+  reusableOrthoCam?: THREE.OrthographicCamera,
+): THREE.PerspectiveCamera | THREE.OrthographicCamera {
+  if (cameraState.projection !== 'orthographic') {
+    return perspectiveCam;
+  }
+  const aspect = Math.max(0.1, width / Math.max(1, height));
+  const zoom = Math.max(0.2, Math.min(6, Number.isFinite(cameraState.zoom) ? cameraState.zoom : 1));
+  const rawScale = Number.isFinite(cameraState.orthoScale) ? cameraState.orthoScale : 5;
+  const halfHeight = Math.max(0.25, Math.min(100, rawScale)) / zoom;
+  const halfWidth = halfHeight * aspect;
+  const ortho = reusableOrthoCam ?? new THREE.OrthographicCamera(-halfWidth, halfWidth, halfHeight, -halfHeight, 0.05, 250);
+  ortho.left = -halfWidth;
+  ortho.right = halfWidth;
+  ortho.top = halfHeight;
+  ortho.bottom = -halfHeight;
+  ortho.near = 0.05;
+  ortho.far = 250;
+  ortho.position.copy(perspectiveCam.position);
+  ortho.quaternion.copy(perspectiveCam.quaternion);
+  ortho.up.copy(perspectiveCam.up);
+  ortho.updateProjectionMatrix();
+  ortho.updateMatrixWorld(true);
+  return ortho;
+}
+
 function createMotionContactShadow(
   scene: THREE.Scene,
   disposables: Array<() => void>,
@@ -929,6 +963,7 @@ export class MotionThreeRenderer {
   private readonly gltfLoadErrors = new Map<string, string>();
   private qualityProfile: MotionThreeQualityProfile = MOTION_THREE_QUALITY_PROFILES.balanced;
   private readonly requestedQualityProfile: MotionThreeQualityProfileId | 'auto';
+  private readonly reusableOrthoCamera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.05, 250);
   private frameDurationsMs: number[] = [];
   private bloomComposer: EffectComposer | null = null;
   private bloomRenderPass: RenderPass | null = null;
@@ -1065,7 +1100,7 @@ export class MotionThreeRenderer {
 
   private renderWithPostProcessing(
     scene: THREE.Scene,
-    camera: THREE.PerspectiveCamera,
+    camera: THREE.Camera,
     width: number,
     height: number,
     settings: MotionThreePostProcessingSettings,
@@ -3275,11 +3310,18 @@ export class MotionThreeRenderer {
     bundle.camera.fov=cameraPose.fov;
     bundle.camera.updateProjectionMatrix();
     bundle.update(evalLayer, cameraState);
+    const activeCamera = resolveMotionThreeActiveCamera(
+      bundle.camera,
+      cameraState,
+      w,
+      h,
+      this.reusableOrthoCamera,
+    );
     const postProcessingSettings = resolveMotionThreePostProcessingSettings(evalLayer.layer);
     if (postProcessingSettings.enabled) {
-      this.renderWithPostProcessing(bundle.scene, bundle.camera, w, h, postProcessingSettings);
+      this.renderWithPostProcessing(bundle.scene, activeCamera, w, h, postProcessingSettings);
     } else {
-      this.renderer.render(bundle.scene, bundle.camera);
+      this.renderer.render(bundle.scene, activeCamera);
     }
     this.adaptQualityToMeasuredPerformance(performance.now() - renderStartedAt);
     return this.canvas;

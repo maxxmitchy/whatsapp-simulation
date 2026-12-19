@@ -42,6 +42,56 @@ export interface ChromiumMotionLoadDiagnostics {
   mode?: 'production' | 'local-review-preview';
 }
 
+export interface ChromiumMotionRenderMetrics {
+  gpuBackend: 'hardware-gpu' | 'swiftshader-software';
+  gpuDetectionReason: string;
+  browserStartupMs: number;
+  appInitMs: number;
+  assetLoadMs: number;
+  scenePrepMs: number;
+  frameProductionMs: number;
+  audioPrepMs: number;
+  encodingAndMuxingMs: number;
+  totalExportMs: number;
+  totalFrames: number;
+  measuredRenderFps: number;
+}
+
+export function resolveChromiumGpuLaunchConfig(env: NodeJS.ProcessEnv = process.env): {
+  gpuBackend: 'hardware-gpu' | 'swiftshader-software';
+  reason: string;
+  args: string[];
+} {
+  const requested = (env.CHROMIUM_GPU_BACKEND ?? 'auto').trim().toLowerCase();
+  const hasDrmDevice = existsSync('/dev/dri/renderD128') || existsSync('/dev/nvidia0');
+  const useHardware =
+    requested === 'hardware' ||
+    (requested === 'auto' && hasDrmDevice && env.DISABLE_HARDWARE_GPU !== 'true');
+
+  const commonArgs = [
+    '--no-sandbox',
+    '--disable-setuid-sandbox',
+    '--disable-dev-shm-usage',
+    '--enable-webgl',
+    '--ignore-gpu-blocklist',
+    '--autoplay-policy=no-user-gesture-required',
+  ];
+
+  if (useHardware) {
+    return {
+      gpuBackend: 'hardware-gpu',
+      reason: requested === 'hardware' ? 'Explicit CHROMIUM_GPU_BACKEND=hardware' : 'Detected local GPU render device (/dev/dri or /dev/nvidia0)',
+      args: [...commonArgs, '--use-gl=angle', '--use-angle=vulkan', '--enable-features=Vulkan'],
+    };
+  }
+
+  return {
+    gpuBackend: 'swiftshader-software',
+    reason: requested === 'swiftshader' ? 'Explicit CHROMIUM_GPU_BACKEND=swiftshader' : 'No local GPU render device detected; deterministic SwiftShader WebGL fallback active',
+    args: [...commonArgs, '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  };
+}
+
 export interface ChromiumMotionRenderOptions {
   project: MotionProject;
   userId: string;
@@ -54,6 +104,8 @@ export interface ChromiumMotionRenderOptions {
   onProgress?: (progress: ChromiumMotionRenderProgress) => void;
   /** Optional callback receiving the headless renderer load diagnostics (WebGL, GLTF, HDRI). */
   onLoadResult?: (result: ChromiumMotionLoadDiagnostics) => void;
+  /** Optional callback receiving separate per-stage export performance timings. */
+  onMetrics?: (metrics: ChromiumMotionRenderMetrics) => void;
   /** Optional explicit dist directory override for serving the built SPA locally */
   distDir?: string;
   /**
@@ -383,6 +435,8 @@ export async function renderMotionProjectWithChromium(options: ChromiumMotionRen
   const totalDurationSec = totalDurationMs / 1000;
   const totalFrames = Math.max(2, Math.ceil(totalDurationSec * fps));
 
+  const exportStartMs = Date.now();
+  const assetLoadStartMs = Date.now();
   // 1. Strictly resolve & download all R2/inline images, videos, and audio before launching Chromium
   const mediaBundle = await resolveMotionMediaBundle({
     project,
@@ -390,6 +444,7 @@ export async function renderMotionProjectWithChromium(options: ChromiumMotionRen
     tempDir,
     r2Configured,
   });
+  const assetLoadMs = Date.now() - assetLoadStartMs;
 
   if (isCancelled()) throw new Error('EXPORT_CANCELLED');
 
@@ -403,25 +458,39 @@ export async function renderMotionProjectWithChromium(options: ChromiumMotionRen
 
   let browser: import('@playwright/test').Browser | undefined;
   let ffmpegChild: ChildProcess | undefined;
-  const startedAtMs = Date.now();
+  const gpuConfig = resolveChromiumGpuLaunchConfig();
+  let browserStartupMs = 0;
+  let appInitMs = 0;
+  let scenePrepMs = 0;
+  let audioPrepMs = 0;
+  let frameProductionMs = 0;
+  let encodingAndMuxingMs = 0;
 
   try {
-    browser = await chromium.launch({
-      executablePath,
-      headless: true,
-      args: [
-        '--no-sandbox',
-        '--disable-setuid-sandbox',
-        '--disable-dev-shm-usage',
-        '--use-gl=angle',
-        '--use-angle=swiftshader',
-        '--enable-webgl',
-        '--enable-unsafe-swiftshader',
-        '--ignore-gpu-blocklist',
-        '--autoplay-policy=no-user-gesture-required',
-      ],
-    });
+    const browserLaunchStartMs = Date.now();
+    try {
+      browser = await chromium.launch({
+        executablePath,
+        headless: true,
+        args: gpuConfig.args,
+      });
+    } catch (launchError) {
+      if (gpuConfig.gpuBackend === 'hardware-gpu') {
+        const fallbackConfig = resolveChromiumGpuLaunchConfig({ ...process.env, CHROMIUM_GPU_BACKEND: 'swiftshader' });
+        gpuConfig.gpuBackend = fallbackConfig.gpuBackend;
+        gpuConfig.reason = `Hardware GPU launch failed (${launchError instanceof Error ? launchError.message : 'unknown'}); fell back to SwiftShader`;
+        browser = await chromium.launch({
+          executablePath,
+          headless: true,
+          args: fallbackConfig.args,
+        });
+      } else {
+        throw launchError;
+      }
+    }
+    browserStartupMs = Date.now() - browserLaunchStartMs;
 
+    const appInitStartMs = Date.now();
     const context = await browser.newContext({
       viewport: { width, height },
       deviceScaleFactor: 1,
@@ -439,7 +508,9 @@ export async function renderMotionProjectWithChromium(options: ChromiumMotionRen
 
     await page.goto(renderPageUrl, { waitUntil: 'domcontentloaded', timeout: 45_000 });
     await page.waitForFunction(() => window.__MOTION_RENDER_READY__ === true, null, { timeout: 30_000 });
+    appInitMs = Date.now() - appInitStartMs;
 
+    const scenePrepStartMs = Date.now();
     const loadResult = await page.evaluate(
       async ({ proj, urls, reviewConfig }) => {
         if (reviewConfig) {
@@ -453,6 +524,7 @@ export async function renderMotionProjectWithChromium(options: ChromiumMotionRen
       },
       { proj: project, urls: mediaUrlMap, reviewConfig: options.localReviewPreview ?? null },
     );
+    scenePrepMs = Date.now() - scenePrepStartMs;
 
     onLoadResult?.(loadResult);
     assertChromiumRendererWebglAvailable(loadResult.webglAvailable);
@@ -460,6 +532,7 @@ export async function renderMotionProjectWithChromium(options: ChromiumMotionRen
     if (isCancelled()) throw new Error('EXPORT_CANCELLED');
 
     // 2. Spawn streaming FFmpeg encoder accepting raw PNG frames via stdin + mixed audio graph
+    const audioPrepStartMs = Date.now();
     const ffmpeg = process.env.FFMPEG_PATH ?? 'ffmpeg';
     const safeBitrateMbps = Number.isFinite(bitrateMbps) && bitrateMbps > 0 ? bitrateMbps : 6;
     const maxRate = `${Math.round(safeBitrateMbps * 1.25)}M`;
@@ -469,6 +542,8 @@ export async function renderMotionProjectWithChromium(options: ChromiumMotionRen
       audioTrackInputs: mediaBundle.audioTrackInputs,
       videoAudioInputs: mediaBundle.videoAudioInputs,
     });
+    audioPrepMs = Date.now() - audioPrepStartMs;
+    const startedAtMs = Date.now();
 
     const renderFrameBuffer = async (frameIndex: number): Promise<Buffer> => {
       const timeMs = Math.min(totalDurationMs, (frameIndex / fps) * 1000);
@@ -566,7 +641,9 @@ export async function renderMotionProjectWithChromium(options: ChromiumMotionRen
         break;
       }
 
+      const frameStartMs = Date.now();
       const frameBuf = frameIndex === 0 ? firstFrameBuf : await renderFrameBuffer(frameIndex);
+      frameProductionMs += Date.now() - frameStartMs;
 
       if (!child.stdin.write(frameBuf)) {
         await once(child.stdin, 'drain');
@@ -599,8 +676,29 @@ export async function renderMotionProjectWithChromium(options: ChromiumMotionRen
       etaSeconds: 1,
     });
 
+    const encodeFinalizeStartMs = Date.now();
     child.stdin.end();
     await ffmpegExitPromise;
+    encodingAndMuxingMs = Date.now() - encodeFinalizeStartMs;
+
+    const totalExportMs = Date.now() - exportStartMs;
+    const measuredRenderFps = frameProductionMs > 0
+      ? Number(((totalFrames / frameProductionMs) * 1000).toFixed(2))
+      : 0;
+    options.onMetrics?.({
+      gpuBackend: gpuConfig.gpuBackend,
+      gpuDetectionReason: gpuConfig.reason,
+      browserStartupMs,
+      appInitMs,
+      assetLoadMs,
+      scenePrepMs,
+      frameProductionMs,
+      audioPrepMs,
+      encodingAndMuxingMs,
+      totalExportMs,
+      totalFrames,
+      measuredRenderFps,
+    });
 
     if (pageErrors.length > 0) {
       // Log non-fatal page errors only if render succeeded; fatal ones already threw from evaluate()

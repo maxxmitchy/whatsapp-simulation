@@ -36,7 +36,8 @@ export type MotionTrackProperty =
   | 'camTargetX'
   | 'camTargetY'
   | 'camTargetZ'
-  | 'camFov';
+  | 'camFov'
+  | 'camOrthoScale';
 
 export type MotionPresetId =
   | 'fade'
@@ -702,6 +703,8 @@ export interface MotionCameraState {
   targetY: number;
   targetZ: number;
   fov: number;
+  projection?: 'perspective' | 'orthographic';
+  orthoScale?: number;
   tracks: AnimationTrack[];
 }
 
@@ -753,6 +756,13 @@ export interface MotionAsset {
   createdAt: string;
 }
 
+export interface MotionAudioDuckingConfig {
+  enabled: boolean;
+  targetGain?: number;
+  attackMs?: number;
+  releaseMs?: number;
+}
+
 export interface MotionAudioTrack {
   id: string;
   name: string;
@@ -764,11 +774,15 @@ export interface MotionAudioTrack {
   trimStartMs?: number;
   trimEndMs?: number;
   volume: number;
+  pan?: number; // -1 (left) .. 0 (center) .. +1 (right)
+  playbackRate?: number; // 0.25 .. 4.0
   fadeInMs?: number;
   fadeOutMs?: number;
   muted: boolean;
   loop?: boolean;
-  role?: 'music' | 'voiceover' | 'sfx';
+  role?: 'music' | 'voiceover' | 'sfx' | 'ambience';
+  bus?: 'master' | 'voiceover' | 'music' | 'sfx' | 'ambience';
+  ducking?: MotionAudioDuckingConfig;
 }
 
 export interface MotionProjectAiMeta {
@@ -877,7 +891,7 @@ const AnimationTrackSchema = z.object({
     'x', 'y', 'width', 'height', 'scaleX', 'scaleY', 'rotation', 'opacity',
     'blur', 'pathProgress', 'revealProgress', 'color', 'visible',
     'camX', 'camY', 'camZoom', 'camPosX', 'camPosY', 'camPosZ',
-    'camTargetX', 'camTargetY', 'camTargetZ', 'camFov',
+    'camTargetX', 'camTargetY', 'camTargetZ', 'camFov', 'camOrthoScale',
   ]),
   keyframes: z.array(KeyframeSchema).max(120),
 });
@@ -1091,7 +1105,9 @@ const MotionCameraSchema = z.object({
   targetY: z.number(),
   targetZ: z.number(),
   fov: z.number().min(15).max(120),
-  tracks: z.array(AnimationTrackSchema).max(20),
+  projection: z.enum(['perspective', 'orthographic']).optional(),
+  orthoScale: z.number().min(0.5).max(100).optional(),
+  tracks: z.array(AnimationTrackSchema).max(24),
 });
 
 export const MotionSceneEffectsSchema = z.object({
@@ -1158,11 +1174,20 @@ export const MotionAudioTrackSchema = z.object({
   trimStartMs: z.number().min(0).optional(),
   trimEndMs: z.number().min(0).optional(),
   volume: z.number().min(0).max(1.5),
+  pan: z.number().min(-1).max(1).optional(),
+  playbackRate: z.number().min(0.25).max(4.0).optional(),
   fadeInMs: z.number().min(0).max(30_000).optional(),
   fadeOutMs: z.number().min(0).max(30_000).optional(),
   muted: z.boolean(),
   loop: z.boolean().optional(),
-  role: z.enum(['music', 'voiceover', 'sfx']).optional(),
+  role: z.enum(['music', 'voiceover', 'sfx', 'ambience']).optional(),
+  bus: z.enum(['master', 'voiceover', 'music', 'sfx', 'ambience']).optional(),
+  ducking: z.object({
+    enabled: z.boolean(),
+    targetGain: z.number().min(0.05).max(1).optional(),
+    attackMs: z.number().min(10).max(2000).optional(),
+    releaseMs: z.number().min(10).max(4000).optional(),
+  }).optional(),
 });
 
 export const MotionProjectAiMetaSchema = z.object({
@@ -1206,7 +1231,7 @@ export const MotionProjectSchema = z.object({
   fps: z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(60)]),
   scenes: z.array(MotionSceneSchema).min(1).max(40),
   assets: z.array(MotionAssetSchema).max(100),
-  audioTracks: z.array(MotionAudioTrackSchema).max(16),
+  audioTracks: z.array(MotionAudioTrackSchema).max(48),
   templateId: z.string().min(1).max(80).optional(),
   thumbnailDataUrl: z.string().max(120_000).optional(),
   aiMeta: MotionProjectAiMetaSchema,

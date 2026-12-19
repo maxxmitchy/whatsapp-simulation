@@ -1,3 +1,4 @@
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { GoogleAuth } from 'google-auth-library';
 import type {
   ExportJobRecord,
@@ -67,10 +68,37 @@ async function fsRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (text ? JSON.parse(text) : null) as T;
 }
 
-function encodeJsonRecord(record: Record<string, unknown>) {
-  const fields: Record<string, unknown> = {
-    payloadJson: { stringValue: JSON.stringify(record) },
-  };
+const FIRESTORE_COMPRESS_THRESHOLD_BYTES = 96 * 1024;
+const FIRESTORE_SAFE_DOC_MAX_BYTES = 950 * 1024;
+
+export function encodeFirestoreSafeRecord(record: Record<string, unknown>): {
+  fields: Record<string, unknown>;
+  encoding: 'json' | 'gzip+base64';
+  encodedBytes: number;
+} {
+  const json = JSON.stringify(record);
+  const rawBytes = Buffer.byteLength(json, 'utf8');
+  const fields: Record<string, unknown> = {};
+  let encoding: 'json' | 'gzip+base64' = 'json';
+  let encodedBytes = rawBytes;
+
+  if (rawBytes > FIRESTORE_COMPRESS_THRESHOLD_BYTES) {
+    const compressedBase64 = gzipSync(Buffer.from(json, 'utf8'), { level: 6 }).toString('base64');
+    const compressedBytes = Buffer.byteLength(compressedBase64, 'utf8');
+    if (compressedBytes > FIRESTORE_SAFE_DOC_MAX_BYTES) {
+      throw new Error(
+        `FIRESTORE_DOCUMENT_TOO_LARGE: compressed payload (${compressedBytes} bytes) exceeds safe Firestore limit (${FIRESTORE_SAFE_DOC_MAX_BYTES} bytes).`,
+      );
+    }
+    fields.payloadEncoding = { stringValue: 'gzip+base64' };
+    fields.payloadGzipBase64 = { stringValue: compressedBase64 };
+    encoding = 'gzip+base64';
+    encodedBytes = compressedBytes;
+  } else {
+    fields.payloadEncoding = { stringValue: 'json' };
+    fields.payloadJson = { stringValue: json };
+  }
+
   for (const key of ['userId', 'status', 'idempotencyKey', 'workerId', 'leaseExpiresAt', 'updatedAt', 'startedAt', 'createdAt', 'expiresAt', 'cancelRequestedAt']) {
     const val = record[key];
     if (typeof val === 'string') {
@@ -79,10 +107,26 @@ function encodeJsonRecord(record: Record<string, unknown>) {
       fields[key] = { nullValue: null };
     }
   }
+  return { fields, encoding, encodedBytes };
+}
+
+function encodeJsonRecord(record: Record<string, unknown>) {
+  const { fields } = encodeFirestoreSafeRecord(record);
   return { fields };
 }
 
-function decodeJsonRecord<T>(doc: FirestoreDoc | null): T | null {
+export function decodeFirestoreSafeRecord<T>(doc: FirestoreDoc | null): T | null {
+  const encoding = doc?.fields?.payloadEncoding?.stringValue;
+  if (encoding === 'gzip+base64') {
+    const b64 = doc?.fields?.payloadGzipBase64?.stringValue;
+    if (!b64) return null;
+    try {
+      const json = gunzipSync(Buffer.from(b64, 'base64')).toString('utf8');
+      return JSON.parse(json) as T;
+    } catch {
+      return null;
+    }
+  }
   const raw = doc?.fields?.payloadJson?.stringValue;
   if (!raw) return null;
   try {
@@ -90,6 +134,10 @@ function decodeJsonRecord<T>(doc: FirestoreDoc | null): T | null {
   } catch {
     return null;
   }
+}
+
+function decodeJsonRecord<T>(doc: FirestoreDoc | null): T | null {
+  return decodeFirestoreSafeRecord<T>(doc);
 }
 
 export function shouldUseFirestoreExportStore(): boolean {

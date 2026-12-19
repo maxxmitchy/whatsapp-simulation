@@ -370,10 +370,50 @@ export function buildAtempoFilters(playbackRate: number): string[] {
   return filters;
 }
 
+export function buildStereoPanFilter(pan = 0): string | null {
+  const clamped = Math.max(-1, Math.min(1, Number.isFinite(pan) ? pan : 0));
+  if (Math.abs(clamped) < 0.01) return null;
+  const angle = ((clamped + 1) * Math.PI) / 4;
+  const leftGain = Math.cos(angle);
+  const rightGain = Math.sin(angle);
+  return `pan=stereo|c0=${leftGain.toFixed(4)}*c0|c1=${rightGain.toFixed(4)}*c1`;
+}
+
+export function buildVoiceoverDuckingFilter(
+  track: MotionAudioTrack,
+  allAudioInputs: ResolvedAudioTrackInput[],
+  defaultDuckMultiplier = 0.35,
+): string | null {
+  if (track.ducking?.enabled === false) return null;
+  const shouldDuck =
+    track.ducking?.enabled === true ||
+    track.role === 'music' ||
+    track.bus === 'music' ||
+    track.role === 'ambience' ||
+    track.bus === 'ambience';
+  if (!shouldDuck) return null;
+
+  const voiceWindows = allAudioInputs
+    .map(item => item.track)
+    .filter(other => other.id !== track.id && !other.muted && other.volume > 0 && (other.role === 'voiceover' || other.bus === 'voiceover'))
+    .map(other => ({
+      startSec: Math.max(0, other.startMs / 1000),
+      endSec: Math.max(0, (other.startMs + other.durationMs) / 1000),
+    }))
+    .filter(w => w.endSec > w.startSec);
+
+  if (voiceWindows.length === 0) return null;
+  const targetGain = Math.max(0.05, Math.min(1, track.ducking?.targetGain ?? defaultDuckMultiplier));
+  const condition = voiceWindows
+    .map(w => `between(t,${w.startSec.toFixed(3)},${w.endSec.toFixed(3)})`)
+    .join('+');
+  return `volume='if(gt(${condition},0),${targetGain.toFixed(3)},1.000)':eval=frame`;
+}
+
 /**
  * Builds complete FFmpeg input flags and `-filter_complex` audio mixing graph combining:
  * - Base silent stereo clock (`[1:a]`, `anullsrc`) so output always has valid AAC audio matching total duration.
- * - All unmuted `project.audioTracks` (supporting `startMs`, `durationMs`, `trimStartMs`, `trimEndMs`, `loop`, `volume`, `fadeInMs`, `fadeOutMs`).
+ * - All unmuted `project.audioTracks` (supporting `startMs`, `durationMs`, `trimStartMs`, `trimEndMs`, `playbackRate`, `loop`, `volume`, `pan`, `fadeInMs`, `fadeOutMs`, and automatic voiceover ducking).
  * - All unmuted `video` layers that have embedded audio (supporting `sceneStartMs + layer.startMs`, `trimStartMs`, `trimEndMs`, `playbackRate`, `loop`, `volume`).
  */
 export function buildMotionFfmpegAudioArgs(params: {
@@ -408,6 +448,8 @@ export function buildMotionFfmpegAudioArgs(params: {
     const trimStartSec = Math.max(0, (track.trimStartMs ?? 0) / 1000);
     const trimEndSec = track.trimEndMs && track.trimEndMs > (track.trimStartMs ?? 0) ? track.trimEndMs / 1000 : null;
     const trackDurSec = Math.max(0.1, track.durationMs / 1000);
+    const playbackRate = Math.max(0.25, Math.min(4.0, track.playbackRate ?? 1));
+    const sourceDurNeeded = trackDurSec * playbackRate;
     const delayMs = Math.max(0, Math.round(track.startMs));
     const vol = Math.max(0, Math.min(1.5, track.volume));
     const fadeInSec = Math.max(0, Math.min(trackDurSec * 0.5, (track.fadeInMs ?? 0) / 1000));
@@ -426,18 +468,28 @@ export function buildMotionFfmpegAudioArgs(params: {
       chain.push(`atrim=start=${trimStartSec.toFixed(3)}:end=${trimEndSec.toFixed(3)}`);
       chain.push('asetpts=PTS-STARTPTS');
       chain.push(`aloop=loop=-1:size=${segSamples}`);
-      chain.push(`atrim=duration=${trackDurSec.toFixed(3)}`);
+      chain.push(`atrim=duration=${sourceDurNeeded.toFixed(3)}`);
     } else if (trimEndSec && !shouldLoop) {
-      const effectiveDur = Math.min(trackDurSec, Math.max(0.05, trimEndSec - trimStartSec));
+      const effectiveDur = Math.min(sourceDurNeeded, Math.max(0.05, trimEndSec - trimStartSec));
       chain.push(`atrim=start=${trimStartSec.toFixed(3)}:duration=${effectiveDur.toFixed(3)}`);
     } else {
-      chain.push(`atrim=start=${trimStartSec.toFixed(3)}:duration=${trackDurSec.toFixed(3)}`);
+      chain.push(`atrim=start=${trimStartSec.toFixed(3)}:duration=${sourceDurNeeded.toFixed(3)}`);
     }
     chain.push('asetpts=PTS-STARTPTS');
+    const tempoFilters = buildAtempoFilters(playbackRate);
+    if (tempoFilters.length > 0) {
+      chain.push(...tempoFilters);
+      chain.push(`atrim=duration=${trackDurSec.toFixed(3)}`);
+      chain.push('asetpts=PTS-STARTPTS');
+    }
     chain.push(`volume=${vol.toFixed(3)}`);
+    const panFilter = buildStereoPanFilter(track.pan);
+    if (panFilter) chain.push(panFilter);
     if (fadeInSec > 0.02) chain.push(`afade=t=in:st=0:d=${fadeInSec.toFixed(3)}`);
     if (fadeOutSec > 0.02) chain.push(`afade=t=out:st=${Math.max(0, trackDurSec - fadeOutSec).toFixed(3)}:d=${fadeOutSec.toFixed(3)}`);
     if (delayMs > 0) chain.push(`adelay=${delayMs}|${delayMs}`);
+    const duckingFilter = buildVoiceoverDuckingFilter(track, audioTrackInputs);
+    if (duckingFilter) chain.push(duckingFilter);
 
     const label = `[at${i}]`;
     filterChains.push(`[${inputIdx}:a]${chain.join(',')}${label}`);

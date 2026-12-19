@@ -32,6 +32,8 @@ export interface EvaluatedCamera {
   targetY: number;
   targetZ: number;
   fov: number;
+  projection: 'perspective' | 'orthographic';
+  orthoScale: number;
 }
 
 export interface EvaluatedParticle {
@@ -402,6 +404,8 @@ export function evaluateCameraAtTime(camera: MotionCameraState, localTimeMs: num
     targetY: evaluateNumericTrack(camera.tracks, 'camTargetY', localTimeMs, camera.targetY),
     targetZ: evaluateNumericTrack(camera.tracks, 'camTargetZ', localTimeMs, camera.targetZ),
     fov: clamp(evaluateNumericTrack(camera.tracks, 'camFov', localTimeMs, camera.fov), 18, 100),
+    projection: camera.projection === 'orthographic' ? 'orthographic' : 'perspective',
+    orthoScale: clamp(evaluateNumericTrack(camera.tracks, 'camOrthoScale', localTimeMs, camera.orthoScale ?? 5), 0.5, 100),
   };
 }
 
@@ -893,16 +897,44 @@ export function computeAudioTrackGainWithDucking(
   duckMultiplier = 0.35,
 ): number {
   const baseGain = computeAudioTrackGainAtTime(track, globalTimeMs);
-  if (baseGain <= 0 || track.role !== 'music') return baseGain;
-  const voiceActive = allTracks.some(
-    other =>
-      other.id !== track.id &&
-      other.role === 'voiceover' &&
-      !other.muted &&
-      globalTimeMs >= other.startMs &&
-      globalTimeMs <= other.startMs + other.durationMs,
+  if (baseGain <= 0) return 0;
+
+  const duckingExplicitlyDisabled = track.ducking?.enabled === false;
+  const shouldDuck = !duckingExplicitlyDisabled && (
+    track.ducking?.enabled === true ||
+    track.role === 'music' ||
+    track.bus === 'music' ||
+    track.role === 'ambience' ||
+    track.bus === 'ambience'
   );
-  return voiceActive ? baseGain * Math.max(0.1, Math.min(1, duckMultiplier)) : baseGain;
+  if (!shouldDuck) return baseGain;
+
+  const targetGain = clamp(track.ducking?.targetGain ?? duckMultiplier, 0.05, 1);
+  const attackMs = Math.max(0, track.ducking?.attackMs ?? 0);
+  const releaseMs = Math.max(0, track.ducking?.releaseMs ?? 0);
+
+  let maxDuckAmount = 0;
+  for (const other of allTracks) {
+    if (other.id === track.id || other.muted || other.volume <= 0) continue;
+    if (other.role !== 'voiceover' && other.bus !== 'voiceover') continue;
+    const voStart = other.startMs;
+    const voEnd = other.startMs + other.durationMs;
+
+    if (globalTimeMs >= voStart && globalTimeMs <= voEnd) {
+      if (attackMs > 0 && globalTimeMs < voStart + attackMs) {
+        const t = clamp((globalTimeMs - voStart) / attackMs, 0, 1);
+        maxDuckAmount = Math.max(maxDuckAmount, 0.5 - 0.5 * Math.cos(Math.PI * t));
+      } else {
+        maxDuckAmount = 1;
+      }
+    } else if (releaseMs > 0 && globalTimeMs > voEnd && globalTimeMs <= voEnd + releaseMs) {
+      const t = clamp((globalTimeMs - voEnd) / releaseMs, 0, 1);
+      maxDuckAmount = Math.max(maxDuckAmount, 0.5 + 0.5 * Math.cos(Math.PI * t));
+    }
+  }
+
+  const effectiveMultiplier = 1 - (1 - targetGain) * maxDuckAmount;
+  return baseGain * effectiveMultiplier;
 }
 
 /**

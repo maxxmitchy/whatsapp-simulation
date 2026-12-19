@@ -1,0 +1,412 @@
+import { randomUUID } from 'node:crypto';
+import type { ProductionIr } from '../../src/lib/motion/engine/productionIr';
+import {
+  decodeFirestoreSafeRecord,
+  encodeFirestoreSafeRecord,
+} from '../exportFirestoreStore';
+
+export type DistributedTaskStatus =
+  | 'queued'
+  | 'leased'
+  | 'completed'
+  | 'failed'
+  | 'cancelled';
+
+export interface SceneWorkerTask {
+  taskId: string;
+  parentJobId: string;
+  userId: string;
+  projectId: string;
+  sceneId: string;
+  sceneIndex: number;
+  status: DistributedTaskStatus;
+  workerId: string | null;
+  leaseExpiresAtMs: number | null;
+  attempt: number;
+  maxAttempts: number;
+  progressPercent: number;
+  outputArtifactUri?: string;
+  outputSha256?: string;
+  errorMessage?: string;
+  version: number;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface DistributedParentJob {
+  jobId: string;
+  userId: string;
+  projectId: string;
+  idempotencyKey: string;
+  status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+  sceneIds: string[];
+  taskIds: string[];
+  cancelRequestedAtMs: number | null;
+  createdAtMs: number;
+  updatedAtMs: number;
+  reconciledOutputUris?: string[];
+  version: number;
+}
+
+export interface CasBackingStore {
+  getParentJob(jobId: string): Promise<DistributedParentJob | null>;
+  findParentByIdempotencyKey(userId: string, idempotencyKey: string): Promise<DistributedParentJob | null>;
+  saveParentJob(job: DistributedParentJob, expectedVersion: number | null): Promise<boolean>;
+  getTask(taskId: string): Promise<SceneWorkerTask | null>;
+  listTasksByParent(parentJobId: string): Promise<SceneWorkerTask[]>;
+  listAllTasks(): Promise<SceneWorkerTask[]>;
+  saveTask(task: SceneWorkerTask, expectedVersion: number | null): Promise<boolean>;
+}
+
+/**
+ * In-memory Compare-And-Swap store that enforces Firestore-equivalent optimistic locking
+ * and validates every record through `encodeFirestoreSafeRecord` / `decodeFirestoreSafeRecord`
+ * so Firestore document-size & encoding constraints are verified on every write.
+ */
+export class FirestoreCompatibleCasStore implements CasBackingStore {
+  private readonly parentDocs = new Map<string, { version: number; fields: Record<string, unknown> }>();
+  private readonly taskDocs = new Map<string, { version: number; fields: Record<string, unknown> }>();
+
+  async getParentJob(jobId: string): Promise<DistributedParentJob | null> {
+    const entry = this.parentDocs.get(jobId);
+    if (!entry) return null;
+    return decodeFirestoreSafeRecord<DistributedParentJob>({
+      name: `distributed_jobs/${jobId}`,
+      fields: entry.fields as never,
+    });
+  }
+
+  async findParentByIdempotencyKey(userId: string, idempotencyKey: string): Promise<DistributedParentJob | null> {
+    for (const jobId of this.parentDocs.keys()) {
+      const job = await this.getParentJob(jobId);
+      if (job && job.userId === userId && job.idempotencyKey === idempotencyKey) {
+        return job;
+      }
+    }
+    return null;
+  }
+
+  async saveParentJob(job: DistributedParentJob, expectedVersion: number | null): Promise<boolean> {
+    const existing = this.parentDocs.get(job.jobId);
+    if (expectedVersion === null) {
+      if (existing) return false;
+    } else if (!existing || existing.version !== expectedVersion) {
+      return false;
+    }
+    const next: DistributedParentJob = { ...job, version: (expectedVersion ?? 0) + 1 };
+    const encoded = encodeFirestoreSafeRecord(next as unknown as Record<string, unknown>);
+    this.parentDocs.set(job.jobId, { version: next.version, fields: encoded.fields });
+    return true;
+  }
+
+  async getTask(taskId: string): Promise<SceneWorkerTask | null> {
+    const entry = this.taskDocs.get(taskId);
+    if (!entry) return null;
+    return decodeFirestoreSafeRecord<SceneWorkerTask>({
+      name: `distributed_tasks/${taskId}`,
+      fields: entry.fields as never,
+    });
+  }
+
+  async listTasksByParent(parentJobId: string): Promise<SceneWorkerTask[]> {
+    const out: SceneWorkerTask[] = [];
+    for (const id of this.taskDocs.keys()) {
+      const task = await this.getTask(id);
+      if (task && task.parentJobId === parentJobId) out.push(task);
+    }
+    return out.sort((a, b) => a.sceneIndex - b.sceneIndex);
+  }
+
+  async listAllTasks(): Promise<SceneWorkerTask[]> {
+    const out: SceneWorkerTask[] = [];
+    for (const id of this.taskDocs.keys()) {
+      const task = await this.getTask(id);
+      if (task) out.push(task);
+    }
+    return out.sort((a, b) => a.createdAtMs - b.createdAtMs || a.sceneIndex - b.sceneIndex);
+  }
+
+  async saveTask(task: SceneWorkerTask, expectedVersion: number | null): Promise<boolean> {
+    const existing = this.taskDocs.get(task.taskId);
+    if (expectedVersion === null) {
+      if (existing) return false;
+    } else if (!existing || existing.version !== expectedVersion) {
+      return false;
+    }
+    const next: SceneWorkerTask = { ...task, version: (expectedVersion ?? 0) + 1 };
+    const encoded = encodeFirestoreSafeRecord(next as unknown as Record<string, unknown>);
+    this.taskDocs.set(task.taskId, { version: next.version, fields: encoded.fields });
+    return true;
+  }
+}
+
+export interface ReconciledJobProgress {
+  jobId: string;
+  status: DistributedParentJob['status'];
+  totalScenes: number;
+  completedScenes: number;
+  failedScenes: number;
+  cancelledScenes: number;
+  overallProgressPercent: number;
+  orderedOutputUris: string[];
+}
+
+/**
+ * Distributed scene-partitioning job coordinator built on Firestore-authority CAS leases:
+ * - Idempotent parent submission
+ * - Scene-level partitioning into parallel worker tasks
+ * - Atomic worker claiming (only 1 worker can win a task lease under concurrency)
+ * - Lease expiry & stale worker recovery
+ * - Cancellation propagation across parent + all scene tasks
+ * - Ordered deterministic output reconciliation
+ */
+export class DistributedProductionCoordinator {
+  constructor(
+    private readonly store: CasBackingStore = new FirestoreCompatibleCasStore(),
+    private readonly clock: () => number = () => Date.now(),
+  ) {}
+
+  async submitProductionJob(params: {
+    userId: string;
+    ir: ProductionIr;
+    idempotencyKey: string;
+    maxAttemptsPerScene?: number;
+  }): Promise<{ job: DistributedParentJob; tasks: SceneWorkerTask[]; deduplicated: boolean }> {
+    const existing = await this.store.findParentByIdempotencyKey(params.userId, params.idempotencyKey);
+    if (existing) {
+      const existingTasks = await this.store.listTasksByParent(existing.jobId);
+      return { job: existing, tasks: existingTasks, deduplicated: true };
+    }
+
+    const now = this.clock();
+    const jobId = `djob-${randomUUID().slice(0, 12)}`;
+    const maxAttempts = Math.max(1, Math.min(5, params.maxAttemptsPerScene ?? 3));
+    const tasks: SceneWorkerTask[] = [];
+    const taskIds: string[] = [];
+
+    for (let i = 0; i < params.ir.scenes.length; i += 1) {
+      const scene = params.ir.scenes[i];
+      const taskId = `${jobId}-sc-${i}-${scene.id}`;
+      taskIds.push(taskId);
+      const task: SceneWorkerTask = {
+        taskId,
+        parentJobId: jobId,
+        userId: params.userId,
+        projectId: params.ir.projectId,
+        sceneId: scene.id,
+        sceneIndex: i,
+        status: 'queued',
+        workerId: null,
+        leaseExpiresAtMs: null,
+        attempt: 0,
+        maxAttempts,
+        progressPercent: 0,
+        version: 0,
+        createdAtMs: now,
+        updatedAtMs: now,
+      };
+      await this.store.saveTask(task, null);
+      tasks.push((await this.store.getTask(taskId))!);
+    }
+
+    const parent: DistributedParentJob = {
+      jobId,
+      userId: params.userId,
+      projectId: params.ir.projectId,
+      idempotencyKey: params.idempotencyKey,
+      status: 'queued',
+      sceneIds: params.ir.scenes.map(s => s.id),
+      taskIds,
+      cancelRequestedAtMs: null,
+      createdAtMs: now,
+      updatedAtMs: now,
+      version: 0,
+    };
+    await this.store.saveParentJob(parent, null);
+
+    return {
+      job: (await this.store.getParentJob(jobId))!,
+      tasks,
+      deduplicated: false,
+    };
+  }
+
+  /**
+   * Atomically claims the next claimable task (queued OR stale expired lease) for `workerId`.
+   * Optimistic CAS version check ensures at most one worker wins even under concurrent calls.
+   */
+  async claimNextTask(workerId: string, leaseDurationMs = 30_000): Promise<SceneWorkerTask | null> {
+    const now = this.clock();
+    const allTasks = await this.store.listAllTasks();
+
+    for (const candidate of allTasks) {
+      const isQueued = candidate.status === 'queued';
+      const isStaleLease =
+        candidate.status === 'leased' &&
+        candidate.leaseExpiresAtMs !== null &&
+        candidate.leaseExpiresAtMs <= now;
+
+      if (!isQueued && !isStaleLease) continue;
+
+      // Respect parent cancellation before claiming
+      const parent = await this.store.getParentJob(candidate.parentJobId);
+      if (!parent || parent.status === 'cancelled' || parent.cancelRequestedAtMs !== null) {
+        await this.store.saveTask(
+          { ...candidate, status: 'cancelled', workerId: null, leaseExpiresAtMs: null, updatedAtMs: now },
+          candidate.version,
+        );
+        continue;
+      }
+
+      if (candidate.attempt >= candidate.maxAttempts) {
+        await this.store.saveTask(
+          {
+            ...candidate,
+            status: 'failed',
+            workerId: null,
+            leaseExpiresAtMs: null,
+            errorMessage: `Exceeded maxAttempts (${candidate.maxAttempts}) after stale worker lease expirations.`,
+            updatedAtMs: now,
+          },
+          candidate.version,
+        );
+        continue;
+      }
+
+      const claimed: SceneWorkerTask = {
+        ...candidate,
+        status: 'leased',
+        workerId,
+        leaseExpiresAtMs: now + Math.max(1000, leaseDurationMs),
+        attempt: candidate.attempt + 1,
+        updatedAtMs: now,
+      };
+      const won = await this.store.saveTask(claimed, candidate.version);
+      if (won) {
+        if (parent.status === 'queued') {
+          await this.store.saveParentJob({ ...parent, status: 'running', updatedAtMs: now }, parent.version);
+        }
+        return await this.store.getTask(candidate.taskId);
+      }
+    }
+
+    return null;
+  }
+
+  async renewTaskLease(taskId: string, workerId: string, leaseDurationMs = 30_000, progressPercent?: number): Promise<boolean> {
+    const task = await this.store.getTask(taskId);
+    if (!task || task.status !== 'leased' || task.workerId !== workerId) return false;
+    const now = this.clock();
+    const parent = await this.store.getParentJob(task.parentJobId);
+    if (!parent || parent.status === 'cancelled' || parent.cancelRequestedAtMs !== null) {
+      return false;
+    }
+    return await this.store.saveTask(
+      {
+        ...task,
+        leaseExpiresAtMs: now + Math.max(1000, leaseDurationMs),
+        progressPercent: typeof progressPercent === 'number' ? Math.max(0, Math.min(99, progressPercent)) : task.progressPercent,
+        updatedAtMs: now,
+      },
+      task.version,
+    );
+  }
+
+  async completeTask(
+    taskId: string,
+    workerId: string,
+    output: { artifactUri: string; sha256: string },
+  ): Promise<boolean> {
+    const task = await this.store.getTask(taskId);
+    if (!task || task.status !== 'leased' || task.workerId !== workerId) return false;
+    const now = this.clock();
+    const ok = await this.store.saveTask(
+      {
+        ...task,
+        status: 'completed',
+        progressPercent: 100,
+        leaseExpiresAtMs: null,
+        outputArtifactUri: output.artifactUri,
+        outputSha256: output.sha256,
+        updatedAtMs: now,
+      },
+      task.version,
+    );
+    if (ok) {
+      await this.reconcileParentJob(task.parentJobId);
+    }
+    return ok;
+  }
+
+  async cancelParentJob(jobId: string): Promise<DistributedParentJob | null> {
+    const parent = await this.store.getParentJob(jobId);
+    if (!parent) return null;
+    const now = this.clock();
+    await this.store.saveParentJob(
+      { ...parent, status: 'cancelled', cancelRequestedAtMs: now, updatedAtMs: now },
+      parent.version,
+    );
+    const tasks = await this.store.listTasksByParent(jobId);
+    for (const task of tasks) {
+      if (task.status === 'queued' || task.status === 'leased') {
+        await this.store.saveTask(
+          { ...task, status: 'cancelled', workerId: null, leaseExpiresAtMs: null, updatedAtMs: now },
+          task.version,
+        );
+      }
+    }
+    return await this.store.getParentJob(jobId);
+  }
+
+  async reconcileParentJob(jobId: string): Promise<ReconciledJobProgress> {
+    const parent = await this.store.getParentJob(jobId);
+    if (!parent) throw new Error(`PARENT_JOB_NOT_FOUND: ${jobId}`);
+    const tasks = await this.store.listTasksByParent(jobId);
+
+    const completed = tasks.filter(t => t.status === 'completed');
+    const failed = tasks.filter(t => t.status === 'failed');
+    const cancelled = tasks.filter(t => t.status === 'cancelled');
+    const total = Math.max(1, tasks.length);
+    const overallProgressPercent = Math.round(
+      tasks.reduce((sum, t) => sum + t.progressPercent, 0) / total,
+    );
+
+    const orderedOutputUris = tasks
+      .filter(t => t.status === 'completed' && Boolean(t.outputArtifactUri))
+      .map(t => t.outputArtifactUri!);
+
+    let nextStatus = parent.status;
+    if (parent.cancelRequestedAtMs !== null || cancelled.length > 0) {
+      nextStatus = 'cancelled';
+    } else if (failed.length > 0) {
+      nextStatus = 'failed';
+    } else if (completed.length === tasks.length && tasks.length > 0) {
+      nextStatus = 'completed';
+    } else if (tasks.some(t => t.status === 'leased' || t.status === 'completed')) {
+      nextStatus = 'running';
+    }
+
+    if (nextStatus !== parent.status || nextStatus === 'completed') {
+      await this.store.saveParentJob(
+        {
+          ...parent,
+          status: nextStatus,
+          reconciledOutputUris: nextStatus === 'completed' ? orderedOutputUris : parent.reconciledOutputUris,
+          updatedAtMs: this.clock(),
+        },
+        parent.version,
+      );
+    }
+
+    return {
+      jobId,
+      status: nextStatus,
+      totalScenes: tasks.length,
+      completedScenes: completed.length,
+      failedScenes: failed.length,
+      cancelledScenes: cancelled.length,
+      overallProgressPercent,
+      orderedOutputUris,
+    };
+  }
+}
