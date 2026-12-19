@@ -201,7 +201,11 @@ export async function fsGetServerRecord<T>(collectionPath: string, docId: string
   return value && doc?.updateTime ? { value, updateTime: doc.updateTime } : null;
 }
 
-/** Firestore updateTime compare-and-swap; expectedUpdateTime=null means create-only. */
+/** Firestore compare-and-swap using the Write precondition in a commit request.
+ * Keeping the precondition in the Write body avoids REST PATCH query parsing
+ * differences in the Firestore emulator and production API.
+ * expectedUpdateTime=null means create-only.
+ */
 export async function fsSaveServerRecordCAS(
   collectionPath: string,
   docId: string,
@@ -210,15 +214,25 @@ export async function fsSaveServerRecordCAS(
 ): Promise<boolean> {
   const encoded = encodeJsonRecord(record);
   const docPath = `${collectionPath}/${encodeURIComponent(docId)}`;
-  const precondition = expectedUpdateTime
-    ? `?currentDocument.updateTime=${encodeURIComponent(expectedUpdateTime)}`
-    : '?currentDocument.exists=false';
+  const documentName = `projects/${encodeURIComponent(getProjectId())}/databases/(default)/documents${docPath}`;
+  const currentDocument = expectedUpdateTime
+    ? { updateTime: expectedUpdateTime }
+    : { exists: false };
   try {
-    await fsRequest(`${docPath}${precondition}`, { method: 'PATCH', body: JSON.stringify(encoded) });
+    await fsRequest(':commit', {
+      method: 'POST',
+      body: JSON.stringify({
+        writes: [{
+          update: { name: documentName, fields: encoded.fields },
+          currentDocument,
+        }],
+      }),
+    });
     return true;
   } catch (error) {
     const status = (error as { status?: number }).status;
-    if (status === 409 || status === 412) return false;
+    const code = (error as { code?: string }).code;
+    if (status === 409 || status === 412 || code === 'FAILED_PRECONDITION' || code === 'ABORTED') return false;
     throw error;
   }
 }
