@@ -216,7 +216,7 @@ export function ensureSceneBeats(
     'stamp-thud',
   ];
 
-  if (plan.beats && plan.beats.length >= 2) {
+  if (plan.beats && plan.beats.length >= 1) {
     const sorted = [...plan.beats].sort((a, b) => a.startOffsetMs - b.startOffsetMs);
     const densified: MotionAiVisualBeat[] = [];
     for (let i = 0; i < sorted.length; i += 1) {
