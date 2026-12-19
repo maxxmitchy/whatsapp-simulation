@@ -288,6 +288,21 @@ export async function downloadR2ObjectToFile(
   }
 }
 
+export async function readR2Object(key: string, maxBytes = 100 * 1024 * 1024): Promise<{ body: Buffer; contentType: string }> {
+  const settings = config();
+  const client = createClient(settings);
+  try {
+    const result = await client.send(new GetObjectCommand({ Bucket: settings.bucket, Key: key }));
+    if (!result.Body) throw new Error('R2_OBJECT_EMPTY');
+    if (typeof result.ContentLength === 'number' && result.ContentLength > maxBytes) throw new Error('R2_OBJECT_TOO_LARGE');
+    const bytes = await result.Body.transformToByteArray();
+    if (bytes.byteLength > maxBytes) throw new Error('R2_OBJECT_TOO_LARGE');
+    return { body: Buffer.from(bytes), contentType: result.ContentType ?? 'application/octet-stream' };
+  } finally {
+    client.destroy();
+  }
+}
+
 export async function inspectR2Object(key: string): Promise<Response> {
   const settings = config();
   const client = createClient(settings);
