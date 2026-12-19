@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { gunzipSync } from 'node:zlib';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import type { MotionAiBrief, MotionAiJobSnapshot } from '../src/lib/motion/motionAiTypes';
@@ -46,6 +47,9 @@ test('Firestore Motion AI jobs persist, enforce ownership, and atomically lease 
     const job = { userId: 'owner-1', brief, snapshot, workerId: 'worker-a', leaseExpiresAt: null, heartbeatAt: now, retryCount: 0, maxRetries: 3, checkpointSceneIndex: 0, sceneRetryCounts: {}, cancelRequestedAt: null };
     await store.createDurableMotionAiJob(job);
     assert.ok(docs.has(`/serverMotionAiJobs/${id}`));
+    const storedPayload = docs.get(`/serverMotionAiJobs/${id}`)!.fields.payload.stringValue!;
+    assert.equal(docs.get(`/serverMotionAiJobs/${id}`)!.fields.payloadEncoding.stringValue, 'gzip-base64');
+    assert.equal(JSON.parse(gunzipSync(Buffer.from(storedPayload, 'base64')).toString('utf8')).snapshot.id, id);
     assert.equal(await store.getDurableMotionAiJob('intruder', id), null);
     assert.equal((await store.getDurableMotionAiJob('owner-1', id))?.snapshot.status, 'queued');
 

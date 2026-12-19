@@ -1,4 +1,5 @@
 import { GoogleAuth } from 'google-auth-library';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import type { MotionAiBrief, MotionAiJobSnapshot } from '../src/lib/motion/motionAiTypes';
 
 type StoredMotionAiJob = {
@@ -22,8 +23,23 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 const serverPath = (id: string) => `/serverMotionAiJobs/${encodeURIComponent(id)}`;
 const userPath = (uid: string, id: string) => `/users/${encodeURIComponent(uid)}/motionAiJobs/${encodeURIComponent(id)}`;
-function encode(job: StoredMotionAiJob) { return { fields: { payload: { stringValue: JSON.stringify(job) }, userId: { stringValue: job.userId }, status: { stringValue: job.snapshot.status }, updatedAt: { stringValue: job.snapshot.updatedAt }, leaseExpiresAt: { stringValue: job.leaseExpiresAt || '' } } }; }
-function decode(doc: FirestoreDoc | null): { job: StoredMotionAiJob; updateTime?: string } | null { const raw = doc?.fields?.payload?.stringValue; if (!raw) return null; try { return { job: JSON.parse(raw) as StoredMotionAiJob, updateTime: doc?.updateTime }; } catch { return null; } }
+function encode(job: StoredMotionAiJob) {
+  // Job snapshots can contain the storyboard and compiled SVG/project payloads twice.
+  // Compress before storing so Firestore's 1 MiB document ceiling does not truncate
+  // a valid production checkpoint midway through a multi-scene generation.
+  const compressed = gzipSync(Buffer.from(JSON.stringify(job)), { level: 6 }).toString('base64');
+  if (Buffer.byteLength(compressed, 'utf8') > 900_000) throw new Error('MOTION_AI_JOB_CHECKPOINT_TOO_LARGE');
+  return { fields: { payload: { stringValue: compressed }, payloadEncoding: { stringValue: 'gzip-base64' }, userId: { stringValue: job.userId }, status: { stringValue: job.snapshot.status }, updatedAt: { stringValue: job.snapshot.updatedAt }, leaseExpiresAt: { stringValue: job.leaseExpiresAt || '' } } };
+}
+function decode(doc: FirestoreDoc | null): { job: StoredMotionAiJob; updateTime?: string } | null {
+  const raw = doc?.fields?.payload?.stringValue; if (!raw) return null;
+  try {
+    const json = doc?.fields?.payloadEncoding?.stringValue === 'gzip-base64'
+      ? gunzipSync(Buffer.from(raw, 'base64')).toString('utf8')
+      : raw; // Read legacy uncompressed jobs while they age out naturally.
+    return { job: JSON.parse(json) as StoredMotionAiJob, updateTime: doc?.updateTime };
+  } catch { return null; }
+}
 async function get(path: string) { try { return decode(await request<FirestoreDoc>(path)); } catch (e) { if ((e as {status?:number}).status === 404) return null; throw e; } }
 async function write(path: string, job: StoredMotionAiJob, updateTime?: string) { const query = updateTime ? `?currentDocument.updateTime=${encodeURIComponent(updateTime)}` : '?'; return request<FirestoreDoc>(path + query, { method: 'PATCH', body: JSON.stringify(encode(job)) }); }
 export async function createDurableMotionAiJob(job: StoredMotionAiJob): Promise<void> {
