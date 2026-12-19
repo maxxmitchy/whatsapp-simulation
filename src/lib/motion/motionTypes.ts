@@ -795,6 +795,18 @@ export interface MotionAudioClip {
   syncOffsetMs?: number;
 }
 
+export type MotionTtsProvider = 'none' | 'openai' | 'google' | 'elevenlabs' | 'custom';
+
+export interface MotionTtsConfig {
+  provider: MotionTtsProvider;
+  model?: string;
+  voiceId?: string;
+  language?: string;
+  outputFormat?: 'mp3' | 'wav' | 'aac' | 'opus';
+  speakingRate?: number;
+  instructions?: string;
+}
+
 export interface MotionAudioBus {
   id: string;
   name: string;
@@ -868,7 +880,7 @@ export interface MotionAudioTrack {
   fadeOutMs?: number;
   muted: boolean;
   loop?: boolean;
-  role?: 'music' | 'voiceover' | 'sfx';
+  role?: 'music' | 'voiceover' | 'sfx' | 'ambience';
   busId?: string;
   gainDb?: number;
   pan?: number;
@@ -955,6 +967,7 @@ export interface MotionProject {
   templateId?: string;
   thumbnailDataUrl?: string;
   aiMeta?: MotionProjectAiMeta;
+  ttsConfig?: MotionTtsConfig;
   aspectVariants?: Partial<Record<Exclude<MotionAspectRatio, 'custom'>, MotionAspectVariant>>;
 }
 
@@ -1351,7 +1364,7 @@ export const MotionAudioTrackSchema = z.object({
   fadeOutMs: z.number().min(0).max(30_000).optional(),
   muted: z.boolean(),
   loop: z.boolean().optional(),
-  role: z.enum(['music', 'voiceover', 'sfx']).optional(),
+  role: z.enum(['music', 'voiceover', 'sfx', 'ambience']).optional(),
   busId: z.string().max(80).optional(),
   gainDb: z.number().min(-60).max(12).optional(),
   pan: z.number().min(-1).max(1).optional(),
@@ -1410,6 +1423,16 @@ export const MotionAudioClipSchema = z.object({
   syncOffsetMs: z.number().optional(),
 });
 
+export const MotionTtsConfigSchema = z.object({
+  provider: z.enum(['none', 'openai', 'google', 'elevenlabs', 'custom']),
+  model: z.string().max(120).optional(),
+  voiceId: z.string().max(120).optional(),
+  language: z.string().max(40).optional(),
+  outputFormat: z.enum(['mp3', 'wav', 'aac', 'opus']).optional(),
+  speakingRate: z.number().min(0.5).max(2).optional(),
+  instructions: z.string().max(1000).optional(),
+});
+
 export const MotionAudioBusSchema = z.object({
   id: z.string().min(1).max(80),
   name: z.string().min(1).max(100),
@@ -1449,6 +1472,7 @@ export const MotionProjectSchema = z.object({
   templateId: z.string().min(1).max(80).optional(),
   thumbnailDataUrl: z.string().max(120_000).optional(),
   aiMeta: MotionProjectAiMetaSchema,
+  ttsConfig: MotionTtsConfigSchema.optional(),
   aspectVariants: z.object({
     '9:16': MotionAspectVariantSchema.optional(),
     '16:9': MotionAspectVariantSchema.optional(),
