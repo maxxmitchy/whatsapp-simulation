@@ -103,6 +103,7 @@ test('compiled AI scenes preserve bounded shot and continuity direction for down
     locationId: 'workshop-east',
     continuesLocationFromPrev: true,
     heroObjectId: 'turbine-main',
+    characterId: 'engineer',
     lightingPreset: 'industrial-hard',
     compositionLayout: 'rule-of-thirds-left',
     particleSignature: 'sparks',
@@ -147,7 +148,10 @@ test('compiled AI scenes preserve bounded shot and continuity direction for down
       lighting: 'Industrial key light',
       cameraMotif: 'Measured push-ins',
       soundDesign: 'Subtle mechanical ambience',
-      characters: [],
+      characters: [{
+        id: 'engineer', name: 'Engineer', role: 'Technician', style: 'minimal-editorial',
+        primaryColor: '#334155', secondaryColor: '#94a3b8', identitySeed: 42, wardrobe: 'workwear',
+      }],
     },
     scenes: [
       scenePlan,
@@ -220,6 +224,13 @@ test('compiled AI scenes preserve bounded shot and continuity direction for down
   assert.ok(
     compiledLayers.some(layer => layer.kind === 'object-3d' && layer.threeConfig?.lightingPreset === 'industrial-hard'),
     'The AI lighting preset must reach the generated 3D object configuration',
+  );
+  const continuityObject = compiledLayers.find(layer => layer.kind === 'object-3d' && layer.groupId === 'turbine-main');
+  assert.ok(continuityObject, 'The hero object must receive a stable continuity group identity');
+  assert.equal(continuityObject?.visible, true);
+  assert.ok(
+    compiledLayers.some(layer => layer.kind === 'character' && layer.characterConfig?.characterId === 'engineer' && layer.characterConfig?.identitySeed === 42),
+    'Character continuity must update the actual generated character rig',
   );
   const cameraTracks = compiled.project.scenes[0].camera.tracks;
   const lensTrack = cameraTracks.find(track => track.property === 'camFov');
