@@ -4033,6 +4033,47 @@ function buildSceneLayers(
     }
   }
 
+  // Apply authored continuity to concrete render layers, not just QA metadata.
+  for (const state of plan.continuity?.characterStates ?? []) {
+    for (const layer of layers) {
+      if (layer.kind !== 'character' || layer.characterConfig?.characterId !== state.characterId) continue;
+      layer.characterConfig = {
+        ...layer.characterConfig,
+        ...(state.pose ? { pose: state.pose } : {}),
+        ...(state.expression ? { expression: state.expression } : {}),
+        ...(state.wardrobe ? { wardrobe: state.wardrobe } : {}),
+        ...(state.identitySeed !== undefined ? { identitySeed: state.identitySeed } : {}),
+        ...(state.facing ? { facing: state.facing } : {}),
+      };
+      if (state.position) {
+        layer.x = Math.max(W * 0.08, Math.min(W * 0.92, W * (0.5 + state.position[0] * 0.25)));
+        layer.y = Math.max(H * 0.08, Math.min(H * 0.92, H * (0.5 + state.position[1] * 0.25)));
+        layer.parallaxDepth = Math.max(0.2, Math.min(2.5, 1 + state.position[2] * 0.25));
+      }
+    }
+  }
+  for (const state of plan.continuity?.objectStates ?? []) {
+    for (const layer of layers) {
+      if (layer.kind !== 'object-3d' || (layer.groupId !== state.objectId && layer.id !== state.objectId)) continue;
+      if (state.position) {
+        layer.x = Math.max(W * 0.08, Math.min(W * 0.92, W * (0.5 + state.position[0] * 0.25)));
+        layer.y = Math.max(H * 0.08, Math.min(H * 0.92, H * (0.5 + state.position[1] * 0.25)));
+        layer.parallaxDepth = Math.max(0.2, Math.min(2.5, 1 + state.position[2] * 0.25));
+      }
+      if (state.rotation) layer.rotation = state.rotation[2];
+      if (state.scale) {
+        layer.scaleX = Math.max(0.1, Math.min(4, state.scale[0]));
+        layer.scaleY = Math.max(0.1, Math.min(4, state.scale[1]));
+      }
+      if (state.visibility) layer.visible = state.visibility === 'visible';
+    }
+  }
+  if (plan.heroObjectId) {
+    for (const layer of layers) {
+      if (layer.kind === 'object-3d' && !layer.groupId) layer.groupId = plan.heroObjectId;
+    }
+  }
+
   return layers;
 }
 
