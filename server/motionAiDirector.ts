@@ -687,6 +687,11 @@ export function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: 
                   ? trimWordSafe(beat.visualEvent, 250)
                   : `Visual progression beat ${bIdx + 1}`,
               subjectFocus: typeof beat.subjectFocus === 'string' ? trimWordSafe(beat.subjectFocus, 110) : undefined,
+              lensMm: typeof beat.lensMm === 'number' && Number.isFinite(beat.lensMm) ? Math.max(8, Math.min(400, beat.lensMm)) : undefined,
+              cameraAngle: ['eye-level', 'low', 'high', 'overhead', 'dutch'].includes(String(beat.cameraAngle)) ? beat.cameraAngle as MotionAiScenePlan['beats'] extends Array<infer B> ? B extends { cameraAngle?: infer A } ? A : never : never : undefined,
+              cameraHeight: ['ground', 'waist', 'eye', 'elevated', 'aerial'].includes(String(beat.cameraHeight)) ? beat.cameraHeight as 'ground' | 'waist' | 'eye' | 'elevated' | 'aerial' : undefined,
+              movementSpeed: ['slow', 'moderate', 'fast'].includes(String(beat.movementSpeed)) ? beat.movementSpeed as 'slow' | 'moderate' | 'fast' : undefined,
+              focusTarget: typeof beat.focusTarget === 'string' ? trimWordSafe(beat.focusTarget, 118) : undefined,
               onScreenText: typeof beat.onScreenText === 'string' && beat.onScreenText.trim() ? trimWordSafe(beat.onScreenText, 68) : undefined,
               captionChunk: typeof beat.captionChunk === 'string' && beat.captionChunk.trim() ? trimWordSafe(beat.captionChunk, 106) : undefined,
               characterPose: mapCharacterPose(beat.characterPose),
@@ -797,6 +802,7 @@ export function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: 
           typeof s.titlePlacement === 'string' && VALID_TITLE_PLACEMENTS.has(s.titlePlacement)
             ? (s.titlePlacement as MotionAiScenePlan['titlePlacement'])
             : undefined,
+        locationId: typeof s.locationId === 'string' ? trimWordSafe(s.locationId, 78) : undefined,
         lightingPreset: typeof s.lightingPreset === 'string' ? s.lightingPreset.slice(0, 80) : undefined,
         compositionLayout: typeof s.compositionLayout === 'string' ? s.compositionLayout.slice(0, 80) : undefined,
         particleSignature: typeof s.particleSignature === 'string' ? s.particleSignature.slice(0, 80) : undefined,
