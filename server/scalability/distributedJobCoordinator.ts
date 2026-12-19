@@ -312,11 +312,22 @@ export class DistributedProductionCoordinator {
           { ...candidate, status: 'cancelled', workerId: null, leaseExpiresAtMs: null, updatedAtMs: now },
           candidate.version,
         );
+        if (parent) await this.reconcileParentJob(parent.jobId);
+        continue;
+      }
+      if (parent.status === 'failed' || parent.status === 'completed') {
+        const terminalStatus = parent.status === 'failed' ? 'failed' : 'cancelled';
+        await this.store.saveTask(
+          { ...candidate, status: terminalStatus, workerId: null, leaseExpiresAtMs: null,
+            errorMessage: parent.status === 'failed' ? 'Parent production job has failed.' : 'Parent production job is already complete.',
+            updatedAtMs: now },
+          candidate.version,
+        );
         continue;
       }
 
       if (candidate.attempt >= candidate.maxAttempts) {
-        await this.store.saveTask(
+        const failed = await this.store.saveTask(
           {
             ...candidate,
             status: 'failed',
@@ -327,6 +338,7 @@ export class DistributedProductionCoordinator {
           },
           candidate.version,
         );
+        if (failed) await this.reconcileParentJob(candidate.parentJobId);
         continue;
       }
 
@@ -387,6 +399,14 @@ export class DistributedProductionCoordinator {
     const task = await this.store.getTask(taskId);
     if (!task || task.status !== 'leased' || task.workerId !== workerId) return false;
     const now = this.clock();
+    if (!output.artifactUri.trim() || !/^[a-f0-9]{64}$/i.test(output.sha256)) {
+      throw new Error('PRODUCTION_ARTIFACT_INTEGRITY_INVALID');
+    }
+    const parent = await this.store.getParentJob(task.parentJobId);
+    if (!parent || parent.status === 'cancelled' || parent.status === 'failed' ||
+        parent.cancelRequestedAtMs !== null || (task.leaseExpiresAtMs !== null && task.leaseExpiresAtMs <= now)) {
+      return false;
+    }
     const ok = await this.store.saveTask(
       {
         ...task,
@@ -409,6 +429,9 @@ export class DistributedProductionCoordinator {
     const parent = await this.store.getParentJob(jobId);
     if (!parent) return null;
     const now = this.clock();
+    if (parent.status === 'completed' || parent.status === 'failed') {
+      return parent;
+    }
     await this.store.saveParentJob(
       { ...parent, status: 'cancelled', cancelRequestedAtMs: now, updatedAtMs: now },
       parent.version,
@@ -443,7 +466,9 @@ export class DistributedProductionCoordinator {
       .map(t => t.outputArtifactUri!);
 
     let nextStatus = parent.status;
-    if (parent.cancelRequestedAtMs !== null || cancelled.length > 0) {
+    if (parent.status === 'completed' || parent.status === 'failed' || parent.status === 'cancelled') {
+      nextStatus = parent.status;
+    } else if (parent.cancelRequestedAtMs !== null || cancelled.length > 0) {
       nextStatus = 'cancelled';
     } else if (failed.length > 0) {
       nextStatus = 'failed';
