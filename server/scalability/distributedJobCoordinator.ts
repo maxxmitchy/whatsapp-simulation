@@ -340,6 +340,16 @@ export class DistributedProductionCoordinator {
       };
       const won = await this.store.saveTask(claimed, candidate.version);
       if (won) {
+        // A queued parent remains claimable until every scene task is durably
+        // materialized. This prevents workers racing with a partially-created job.
+        const materialized = await this.store.listTasksByParent(parent.jobId);
+        if (materialized.length !== parent.taskIds.length) {
+          await this.store.saveTask({
+            ...claimed, status: 'queued', workerId: null, leaseExpiresAtMs: null,
+            attempt: Math.max(0, claimed.attempt - 1), updatedAtMs: this.clock(),
+          }, claimed.version);
+          continue;
+        }
         if (parent.status === 'queued') {
           await this.store.saveParentJob({ ...parent, status: 'running', updatedAtMs: now }, parent.version);
         }
