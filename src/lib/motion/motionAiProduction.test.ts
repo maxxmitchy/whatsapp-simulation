@@ -93,7 +93,7 @@ test('compiled AI scenes preserve bounded shot and continuity direction for down
     id: 'continuity-contract',
     title: 'Persistent Workshop',
     durationMs: 7000,
-    archetype: 'character-explainer',
+    archetype: 'hero-hook',
     narration: 'The engineer returns to the same workshop and inspects the turbine.',
     captionText: 'Inspecting the turbine',
     visualDirection: 'Keep the workshop identity and turbine placement consistent.',
@@ -105,7 +105,8 @@ test('compiled AI scenes preserve bounded shot and continuity direction for down
     heroObjectId: 'turbine-main',
     lightingPreset: 'industrial-hard',
     compositionLayout: 'rule-of-thirds-left',
-    particleSignature: 'fine-metal-dust',
+    particleSignature: 'sparks',
+    use3DVisual: 'industrial-turbine',
     beats: [{
       id: 'turbine-insert',
       startOffsetMs: 0,
@@ -174,7 +175,7 @@ test('compiled AI scenes preserve bounded shot and continuity direction for down
   assert.equal(direction?.continuesLocationFromPrev, true);
   assert.equal(direction?.heroObjectId, 'turbine-main');
   assert.equal(direction?.lightingPreset, 'industrial-hard');
-  assert.equal(direction?.compositionLayout, 'rule-of-thirds-left');
+  assert.equal(direction?.compositionLayout, 'lower-third-accent');
   assert.equal(direction?.particleSignature, 'fine-metal-dust');
   assert.deepEqual(direction?.shots?.[0], {
     id: 'turbine-insert',
@@ -188,6 +189,15 @@ test('compiled AI scenes preserve bounded shot and continuity direction for down
     movementSpeed: 'slow',
     focusTarget: 'turbine control housing',
   });
+  const compiledLayers = compiled.project.scenes[0].layers;
+  assert.ok(
+    compiledLayers.some(layer => layer.kind === 'particles' && layer.particlesConfig?.style === 'sparks'),
+    'The AI particle signature must select the actual generated particle layer',
+  );
+  assert.ok(
+    compiledLayers.some(layer => layer.kind === 'object-3d' && layer.threeConfig?.lightingPreset === 'industrial-hard'),
+    'The AI lighting preset must reach the generated 3D object configuration',
+  );
   assert.ok(MotionProjectSchema.safeParse(compiled.project).success);
 });
 
