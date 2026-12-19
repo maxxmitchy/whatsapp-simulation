@@ -1,5 +1,6 @@
 import { computeIrSnapshotHash } from './boundedAutoCorrector';
 import type { ProductionIr } from '../../src/lib/motion/engine/productionIr';
+import { fsGetServerRecord, fsSaveServerRecordCAS } from '../exportFirestoreStore';
 
 export type ProductionPipelineStage =
   | 'brief-compiled'
@@ -42,6 +43,7 @@ export interface ProductionRunRecord {
   history: CheckpointAuditEntry[];
 }
 
+/** In-memory checkpoint store retained strictly for unit tests and local development. */
 export class ProductionCheckpointStore {
   private readonly runs = new Map<string, ProductionRunRecord>();
 
@@ -242,4 +244,96 @@ export class ProductionCheckpointStore {
     this.appendHistory(live, actor, 'forked-from-approved', `Forked from approved run "${approvedRunId}" (${source.revisionHash})`);
     return this.getRun(created.runId)!;
   }
+}
+
+
+/** Firestore-backed checkpoint repository for deployed workers; Firestore remains authoritative. */
+export class FirestoreProductionCheckpointStore {
+  private readonly collection = 'serverProductionCheckpoints';
+  async getRun(runId: string): Promise<ProductionRunRecord | null> {
+    return (await fsGetServerRecord<ProductionRunRecord>(this.collection, runId))?.value ?? null;
+  }
+  async createRun(runId: string, ir: ProductionIr, actor = 'system'): Promise<ProductionRunRecord> {
+    const now = new Date().toISOString();
+    const clonedIr = JSON.parse(JSON.stringify(ir)) as ProductionIr;
+    const revisionHash = computeIrSnapshotHash(clonedIr);
+    const sceneCheckpoints: Record<string, SceneCheckpoint> = {};
+    for (const scene of clonedIr.scenes) sceneCheckpoints[scene.id] = { sceneId: scene.id, status: 'pending', updatedAt: now };
+    const run: ProductionRunRecord = {
+      runId, projectId: clonedIr.projectId, stage: 'brief-compiled', cancelled: false,
+      revisionHash, approved: false, ir: clonedIr, sceneCheckpoints,
+      history: [{ seq: 1, timestamp: now, actor, event: 'run-created', stage: 'brief-compiled', revisionHash, notes: `Initialized with ${clonedIr.scenes.length} scene(s).` }],
+    };
+    if (!await fsSaveServerRecordCAS(this.collection, runId, run as unknown as Record<string, unknown>, null)) throw new Error(`RUN_ALREADY_EXISTS: ${runId}`);
+    return run;
+  }
+  async saveStageCheckpoint(runId: string, stage: Exclude<ProductionPipelineStage, 'approved' | 'cancelled'>, updatedIr: ProductionIr, actor = 'pipeline', notes?: string): Promise<ProductionRunRecord> {
+    return this.mutate(runId, run => {
+      if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
+      if (run.cancelled) throw new Error('RUN_CANCELLED');
+      run.ir = JSON.parse(JSON.stringify(updatedIr)) as ProductionIr;
+      run.revisionHash = computeIrSnapshotHash(run.ir);
+      run.stage = stage;
+      return this.audit(run, actor, `checkpoint:${stage}`, notes);
+    });
+  }
+  async markSceneCompleted(runId: string, sceneId: string, artifactHash: string, actor = 'worker'): Promise<ProductionRunRecord> {
+    return this.mutate(runId, run => {
+      if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
+      if (!run.sceneCheckpoints[sceneId]) throw new Error(`SCENE_NOT_FOUND: ${sceneId}`);
+      run.sceneCheckpoints[sceneId] = { sceneId, status: 'completed', artifactHash, updatedAt: new Date().toISOString() };
+      return this.audit(run, actor, `scene-completed:${sceneId}`);
+    });
+  }
+  async cancelRun(runId: string, actor = 'user', reason = 'User requested cancellation'): Promise<ProductionRunRecord> {
+    return this.mutate(runId, run => {
+      if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
+      run.cancelled = true; run.stage = 'cancelled';
+      return this.audit(run, actor, 'run-cancelled', reason);
+    });
+  }
+  async approveRun(runId: string, reviewerId: string, notes?: string): Promise<ProductionRunRecord> {
+    return this.mutate(runId, run => {
+      if (run.cancelled) throw new Error('RUN_CANCELLED');
+      if (Object.values(run.sceneCheckpoints).some(scene => scene.status !== 'completed')) throw new Error('SCENES_NOT_COMPLETE');
+      run.approved = true; run.stage = 'approved'; run.approvedBy = reviewerId; run.approvedAt = new Date().toISOString();
+      return this.audit(run, reviewerId, 'run-approved', notes);
+    });
+  }
+  private audit(run: ProductionRunRecord, actor: string, event: string, notes?: string): ProductionRunRecord {
+    run.history.push({ seq: run.history.length + 1, timestamp: new Date().toISOString(), actor, event, stage: run.stage, revisionHash: run.revisionHash, notes });
+    return run;
+  }
+  private async mutate(runId: string, update: (run: ProductionRunRecord) => ProductionRunRecord): Promise<ProductionRunRecord> {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const current = await fsGetServerRecord<ProductionRunRecord>(this.collection, runId);
+      if (!current) throw new Error(`RUN_NOT_FOUND: ${runId}`);
+      const next = update(JSON.parse(JSON.stringify(current.value)) as ProductionRunRecord);
+      if (await fsSaveServerRecordCAS(this.collection, runId, next as unknown as Record<string, unknown>, current.updateTime)) return next;
+    }
+    throw new Error('CHECKPOINT_CONCURRENT_MODIFICATION');
+  }
+}
+
+
+/**
+ * Selects durable checkpoint persistence for deployed runtimes.
+ * The in-memory class remains available for deterministic unit tests, but is never
+ * selected implicitly by production code.
+ */
+export function createProductionCheckpointStore():
+  | ProductionCheckpointStore
+  | FirestoreProductionCheckpointStore {
+  const explicit = process.env.PRODUCTION_CHECKPOINT_BACKEND?.trim().toLowerCase();
+  if (explicit === 'memory') {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('IN_MEMORY_PRODUCTION_CHECKPOINTS_FORBIDDEN');
+    }
+    return new ProductionCheckpointStore();
+  }
+  if (explicit === 'firestore' || process.env.NODE_ENV === 'production') {
+    return new FirestoreProductionCheckpointStore();
+  }
+  if (process.env.NODE_ENV === 'test') return new ProductionCheckpointStore();
+  throw new Error('FIRESTORE_PRODUCTION_CHECKPOINT_REQUIRED');
 }

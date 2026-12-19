@@ -1465,6 +1465,51 @@ export function drawEnvironmentLayer(
 
   // Mid plane: preset architecture, set geometry and contextual surfaces.
   if (drawsSet) switch (cfg.preset) {
+    case 'isometric-world': {
+      // Deterministic 2.5D city blocks: diamond ground plane, extruded building faces,
+      // roof planes and lit windows share the same painter path in preview and export.
+      const tile = Math.max(28, Math.min(width, height) * 0.075);
+      const centerX = width * 0.5;
+      const groundY = height * (cfg.stageBaselineY ?? 0.82);
+      ctx.fillStyle = cfg.groundColor || '#172b3a';
+      ctx.beginPath();
+      ctx.moveTo(centerX, groundY - tile * 1.25);
+      ctx.lineTo(width * 0.98, groundY);
+      ctx.lineTo(centerX, height * 1.02);
+      ctx.lineTo(width * 0.02, groundY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(148, 197, 214, 0.2)';
+      ctx.lineWidth = 1;
+      for (let row = -5; row <= 5; row += 1) {
+        const y = groundY + row * tile * 0.34;
+        ctx.beginPath(); ctx.moveTo(width * 0.05, y); ctx.lineTo(width * 0.95, y); ctx.stroke();
+      }
+      const blocks = Math.max(5, Math.round(width / 170));
+      for (let index = 0; index < blocks; index += 1) {
+        const x = width * (0.12 + ((index * 37) % 76) / 100);
+        const y = height * (0.2 + ((index * 19) % 37) / 100);
+        const bw = tile * (0.65 + (index % 3) * 0.2);
+        const bh = height * (0.12 + ((index * 11) % 20) / 100);
+        const dx = bw * 0.72;
+        ctx.fillStyle = index % 2 ? '#31536a' : '#3b6176';
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dx, y - dx * 0.5); ctx.lineTo(x + dx, y + bh - dx * 0.5); ctx.lineTo(x, y + bh); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = index % 2 ? '#1e3a50' : '#27485e';
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - dx, y - dx * 0.5); ctx.lineTo(x - dx, y + bh - dx * 0.5); ctx.lineTo(x, y + bh); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#6f91a2';
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dx, y - dx * 0.5); ctx.lineTo(x, y - dx); ctx.lineTo(x - dx, y - dx * 0.5); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = accent;
+        for (let windowIndex = 0; windowIndex < 3; windowIndex += 1) {
+          const wx = x - dx * 0.68;
+          const wy = y + bh * (0.24 + windowIndex * 0.22);
+          ctx.globalAlpha = 0.5 + 0.12 * Math.sin(sec * 1.8 + index + windowIndex);
+          ctx.fillRect(wx, wy, Math.max(3, dx * 0.12), Math.max(4, bh * 0.07));
+        }
+        ctx.globalAlpha = 1;
+      }
+      break;
+    }
+
     case 'archival-desk': {
       // Warm corkboard/linen texture + subtle architectural rules + desk surface
       ctx.strokeStyle = 'rgba(120, 95, 65, 0.14)';

@@ -121,3 +121,17 @@ test('3D path-follow and entrance behaviors apply their own offsets relative to 
   assert.equal(beforeEntrance.opacity, 0);
   assert.equal(afterEntrance.opacity, 1);
 });
+
+
+test('mechanical hinge, slider and gear rigs evaluate deterministically', () => {
+  const rigs = [
+    { type: 'hinge' as const, axis: 'x' as const, amplitude: 0.5, speed: Math.PI / 2, phase: 0 },
+    { type: 'slider' as const, axis: 'y' as const, distance: 2, speed: Math.PI / 2, phase: 0 },
+    { type: 'gear' as const, axis: 'z' as const, speed: 2, ratio: -0.5, phase: 0 },
+  ];
+  const result = evaluateMotionThreeBehaviors(rigs, 1000);
+  assert.ok(Math.abs(result.rotation[0] - 0.5) < 1e-9);
+  assert.ok(Math.abs(result.position[1] - 2) < 1e-9);
+  assert.ok(Math.abs(result.rotation[2] + 1) < 1e-9);
+  assert.deepEqual(result, evaluateMotionThreeBehaviors(rigs, 1000));
+});

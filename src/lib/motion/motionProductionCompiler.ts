@@ -1,4 +1,5 @@
 import { sanitizeSvgMarkup } from './motionNativePrimitives';
+import { getMotionAssetById } from './assetRegistry';
 import { resolveMotionStyleSpec, type MotionStyleSpec } from './motionStyles';
 import { applyMotionPresetToLayer, evaluateLayerAtTime } from './motionTimeline';
 import {
@@ -20,9 +21,11 @@ import {
   type MotionParticleStyle,
   type MotionProject,
   type MotionScene,
+  type MotionSceneContinuity,
   type MotionSceneSoundCue,
   type MotionThreeAnimationBehavior,
   type MotionThreePrimitive,
+  type MotionThreeLightingPreset,
   type MotionTrackProperty,
 } from './motionTypes';
 import {
@@ -36,6 +39,29 @@ import {
   createKidneyGlomerulusRealismProject,
   createPremiumHeadphoneRealismProject,
 } from './motionRealismDemoStories';
+
+const MOTION_THREE_LIGHTING_PRESETS = new Set<MotionThreeLightingPreset>([
+  'studio', 'editorial-warm', 'night-radar', 'dramatic-noir', 'cool-tech',
+  'architectural-daylight', 'scientific-clinical', 'soft-product',
+  'underwater-caustics', 'sunset-nature', 'industrial-hard',
+]);
+
+function resolveProductionLightingPreset(value: string | undefined): MotionThreeLightingPreset | undefined {
+  return value && MOTION_THREE_LIGHTING_PRESETS.has(value as MotionThreeLightingPreset)
+    ? value as MotionThreeLightingPreset
+    : undefined;
+}
+
+const MOTION_PARTICLE_STYLES = new Set<MotionParticleStyle>([
+  'rain', 'cash-bills', 'dust', 'data-nodes', 'parachutes', 'snow', 'dust-motes',
+  'bubbles', 'sparks', 'water-caustics', 'sonar-rings', 'smoke-plume', 'film-dust',
+]);
+
+function resolveProductionParticleStyle(value: string | undefined): MotionParticleStyle | undefined {
+  return value && MOTION_PARTICLE_STYLES.has(value as MotionParticleStyle)
+    ? value as MotionParticleStyle
+    : undefined;
+}
 
 let kfCounter = 0;
 function uid(prefix: string, idx: number): string {
@@ -192,7 +218,7 @@ export function ensureSceneBeats(
     'stamp-thud',
   ];
 
-  if (plan.beats && plan.beats.length >= 2) {
+  if (plan.beats && plan.beats.length >= 1) {
     const sorted = [...plan.beats].sort((a, b) => a.startOffsetMs - b.startOffsetMs);
     const densified: MotionAiVisualBeat[] = [];
     for (let i = 0; i < sorted.length; i += 1) {
@@ -297,12 +323,18 @@ function buildBeatCameraTracks(
   const yTrack: AnimationTrack = { id: uid(`s${sceneIdx}-cam-y`, 3), property: 'camY', keyframes: [] };
   const posXTrack: AnimationTrack = { id: uid(`s${sceneIdx}-cam-px`, 4), property: 'camPosX', keyframes: [] };
   const posZTrack: AnimationTrack = { id: uid(`s${sceneIdx}-cam-pz`, 5), property: 'camPosZ', keyframes: [] };
+  const hasLensDirection = beats.some(beat => beat.lensMm !== undefined);
+  const hasHeightDirection = beats.some(beat => beat.cameraHeight !== undefined || beat.cameraAngle !== undefined);
+  const fovTrack: AnimationTrack = { id: uid(`s${sceneIdx}-cam-fov`, 6), property: 'camFov', keyframes: [] };
+  const posYTrack: AnimationTrack = { id: uid(`s${sceneIdx}-cam-py`, 7), property: 'camPosY', keyframes: [] };
 
   let curZoom = sceneIdx % 2 === 0 ? 1.0 : 1.04;
   let curX = 0;
   let curY = 0;
   let curPosX = 0;
   let curPosZ = 8;
+  let curPosY = 4.5;
+  let curFov = 42;
 
   beats.forEach((beat, idx) => {
     const t = beat.startOffsetMs;
@@ -357,11 +389,26 @@ function buildBeatCameraTracks(
       curX = Math.max(-maxPanX, Math.min(maxPanX, curX + (sceneIdx % 2 === 0 ? 8 : -8)));
     }
 
+    if (beat.cameraHeight || beat.cameraAngle) {
+      const heightByDirection: Record<string, number> = {
+        ground: 2.8, low: 3.2, waist: 3.8, eye: 4.5, 'eye-level': 4.5,
+        elevated: 5.8, high: 6.2, aerial: 7.2, overhead: 8,
+      };
+      const heightKey = beat.cameraHeight || beat.cameraAngle;
+      if (heightKey && heightByDirection[heightKey] !== undefined) curPosY = heightByDirection[heightKey];
+    }
+    if (beat.lensMm !== undefined) {
+      const radians = 2 * Math.atan(36 / (2 * beat.lensMm));
+      curFov = Math.max(15, Math.min(120, radians * (180 / Math.PI)));
+    }
+
     zoomTrack.keyframes.push({ id: uid(`kf-z-${sceneIdx}`, idx), timeMs: t, value: Number(curZoom.toFixed(3)), easing });
     xTrack.keyframes.push({ id: uid(`kf-x-${sceneIdx}`, idx), timeMs: t, value: Math.round(curX), easing });
     yTrack.keyframes.push({ id: uid(`kf-y-${sceneIdx}`, idx), timeMs: t, value: Math.round(curY), easing });
     posXTrack.keyframes.push({ id: uid(`kf-px-${sceneIdx}`, idx), timeMs: t, value: Number(curPosX.toFixed(2)), easing });
     posZTrack.keyframes.push({ id: uid(`kf-pz-${sceneIdx}`, idx), timeMs: t, value: Number(curPosZ.toFixed(2)), easing });
+    if (hasHeightDirection) posYTrack.keyframes.push({ id: uid(`kf-py-${sceneIdx}`, idx), timeMs: t, value: Number(curPosY.toFixed(2)), easing });
+    if (hasLensDirection) fovTrack.keyframes.push({ id: uid(`kf-fov-${sceneIdx}`, idx), timeMs: t, value: Number(curFov.toFixed(2)), easing });
   });
 
   // Smooth closing landing keyframe
@@ -371,8 +418,10 @@ function buildBeatCameraTracks(
   yTrack.keyframes.push({ id: uid(`kf-y-${sceneIdx}`, endIdx), timeMs: durationMs, value: Math.round(curY * 0.65), easing: 'ease-out' });
   posXTrack.keyframes.push({ id: uid(`kf-px-${sceneIdx}`, endIdx), timeMs: durationMs, value: Number((curPosX * 0.7).toFixed(2)), easing: 'ease-out' });
   posZTrack.keyframes.push({ id: uid(`kf-pz-${sceneIdx}`, endIdx), timeMs: durationMs, value: Number(Math.max(5.8, curPosZ - 0.35).toFixed(2)), easing: 'ease-out' });
+  if (hasHeightDirection) posYTrack.keyframes.push({ id: uid(`kf-py-${sceneIdx}`, endIdx), timeMs: durationMs, value: Number(curPosY.toFixed(2)), easing: 'ease-out' });
+  if (hasLensDirection) fovTrack.keyframes.push({ id: uid(`kf-fov-${sceneIdx}`, endIdx), timeMs: durationMs, value: Number(curFov.toFixed(2)), easing: 'ease-out' });
 
-  return [zoomTrack, xTrack, yTrack, posXTrack, posZTrack];
+  return [zoomTrack, xTrack, yTrack, posXTrack, posZTrack, ...(hasHeightDirection ? [posYTrack] : []), ...(hasLensDirection ? [fovTrack] : [])];
 }
 
 function inferEnvironmentPreset(
@@ -654,7 +703,13 @@ function wordSafeClip(input: string, maxLen: number): string {
 
 type TitlePlacementMode = 'editorial-top' | 'lower-third-accent' | 'integrated-left' | 'kinetic-center' | 'minimal-whisper';
 
-function resolveTitlePlacement(plan: MotionAiScenePlan, sceneIdx: number, totalScenes: number, isVertical: boolean): TitlePlacementMode {
+function resolveTitlePlacement(
+  requestedPlacement: MotionAiScenePlan['titlePlacement'] | undefined,
+  plan: MotionAiScenePlan,
+  sceneIdx: number,
+  totalScenes: number,
+  isVertical: boolean,
+): TitlePlacementMode {
   // Prevent archetype-specific collisions regardless of requested titlePlacement
   if (
     plan.archetype === 'data-telemetry' ||
@@ -665,10 +720,10 @@ function resolveTitlePlacement(plan: MotionAiScenePlan, sceneIdx: number, totalS
   ) {
     return 'editorial-top';
   }
-  if (plan.titlePlacement) {
-    if (isVertical && plan.titlePlacement === 'lower-third-accent') return 'editorial-top';
-    if (plan.titlePlacement === 'integrated-left' && isVertical) return 'editorial-top';
-    return plan.titlePlacement;
+  if (requestedPlacement) {
+    if (isVertical && requestedPlacement === 'lower-third-accent') return 'editorial-top';
+    if (requestedPlacement === 'integrated-left' && isVertical) return 'editorial-top';
+    return requestedPlacement;
   }
   if (sceneIdx === 0) return 'kinetic-center';
   if (sceneIdx === totalScenes - 1) return 'editorial-top';
@@ -2015,9 +2070,30 @@ function buildSceneLayers(
   const contextText = `${storyboard.title} ${storyboard.hook} ${plan.title} ${plan.visualDirection} ${plan.narration}`;
   const isQrOrBarcodeScene = /\bqr\b|\bqr[- ]code\b|\bbarcode\b|finder pattern|data modules/i.test(contextText);
   const envPreset = inferEnvironmentPreset(plan, style, contextText);
-  const illPreset = inferIllustrationPreset(plan, contextText);
-  const threeVisual = infer3DVisual(plan, contextText, sceneIdx);
-  const titlePlacement = resolveTitlePlacement(plan, sceneIdx, totalScenes, isVertical);
+  const requestedAssetIds = beats.flatMap(beat => (beat.assetInstructions ?? []).filter(item => item.required).map(item => item.assetId));
+  const requestedAssets = requestedAssetIds.map(getMotionAssetById);
+  const unresolvedRequiredAsset = requestedAssetIds.find((id, index) => {
+    const asset = requestedAssets[index];
+    return !asset || asset.status !== 'available' || !asset.aiSelectable;
+  });
+  if (unresolvedRequiredAsset) {
+    throw new Error(`MOTION_ASSET_UNRESOLVED: Required AI-directed asset "${unresolvedRequiredAsset}" is not available for production rendering.`);
+  }
+  const explicitIllustration = requestedAssets.find(asset => asset?.domain === '2d')?.id as MotionIllustrationPreset | undefined;
+  const explicitThreeAsset = requestedAssets.find(asset => asset?.domain === '3d')?.id as MotionThreePrimitive | undefined;
+  const illPreset = explicitIllustration || inferIllustrationPreset(plan, contextText);
+  const threeVisual = explicitThreeAsset || infer3DVisual(plan, contextText, sceneIdx);
+  const titlePlacement = resolveTitlePlacement(
+    plan.titlePlacement || (['editorial-top', 'lower-third-accent', 'integrated-left', 'kinetic-center', 'minimal-whisper'].includes(plan.compositionLayout || '')
+      ? plan.compositionLayout as NonNullable<MotionAiScenePlan['titlePlacement']>
+      : undefined),
+    plan,
+    sceneIdx,
+    totalScenes,
+    isVertical,
+  );
+  const productionLightingPreset = resolveProductionLightingPreset(plan.lightingPreset);
+  const productionParticleStyle = resolveProductionParticleStyle(plan.particleSignature);
 
   const skipEnvironment =
     plan.archetype === 'map-corridor' ||
@@ -2114,11 +2190,12 @@ function buildSceneLayers(
   }
 
   // 2. Subtle Atmospheric Particles on Mid/Far Depth Plane
-  if (style.particleStyle) {
+  if (productionParticleStyle || style.particleStyle) {
+    const resolvedParticleStyle = productionParticleStyle || style.particleStyle!;
     layers.push(
       makeBaseLayer({
         id: uid(`s${sceneIdx}-particles`, 2),
-        name: `Atmosphere · ${style.particleStyle}`,
+        name: `Atmosphere · ${resolvedParticleStyle}`,
         kind: 'particles',
         x: W / 2,
         y: H / 2,
@@ -2129,11 +2206,11 @@ function buildSceneLayers(
         endMs: dur,
         parallaxDepth: 0.46,
         particlesConfig: {
-          style: style.particleStyle,
-          count: style.particleStyle === 'sonar-rings' ? 5 : 22,
+          style: resolvedParticleStyle,
+          count: resolvedParticleStyle === 'sonar-rings' ? 5 : 22,
           speed: style.pacing === 'brisk' ? 1.15 : 0.72,
           seed: 101 + sceneIdx * 37,
-          color: style.particleStyle === 'bubbles' ? '#e0f2fe' : style.palette.accent,
+          color: resolvedParticleStyle === 'bubbles' ? '#e0f2fe' : style.palette.accent,
           secondaryColor: style.palette.accentSecondary,
         },
       }),
@@ -2675,6 +2752,7 @@ function buildSceneLayers(
               parallaxDepth: 1.12,
               threeConfig: {
                 primitive: threeVisual,
+                ...(productionLightingPreset ? { lightingPreset: productionLightingPreset } : {}),
                 accentColor: style.palette.accentSecondary,
                 spinSpeed: 0.75,
                 metalness: 0.68,
@@ -2905,7 +2983,7 @@ function buildSceneLayers(
                   pinColor: idx === evCount - 1 ? style.palette.danger : style.palette.accent,
                   tapeAngle: idx % 2 === 0 ? 12 : -14,
                   showRedCircle: idx === evCount - 1,
-                  illustrationPreset: isQrOrBarcodeScene ? 'radar-beacon' : ev.illustrationPreset || illPreset,
+                  illustrationPreset: isQrOrBarcodeScene ? 'radar-beacon' : ev.illustrationPreset || explicitIllustration || illPreset,
                 },
               }),
               'pop',
@@ -3289,6 +3367,7 @@ function buildSceneLayers(
               parallaxDepth: 1.05,
               threeConfig: {
                 primitive: threeVisual,
+                ...(productionLightingPreset ? { lightingPreset: productionLightingPreset } : {}),
                 accentColor: style.palette.accentSecondary,
                 spinSpeed: 0.8,
                 metalness: 0.65,
@@ -3651,6 +3730,7 @@ function buildSceneLayers(
               parallaxDepth: 1.06,
               threeConfig: {
                 primitive: threeVisual,
+                ...(productionLightingPreset ? { lightingPreset: productionLightingPreset } : {}),
                 accentColor: style.palette.accentSecondary,
                 spinSpeed: 0.7,
                 metalness: 0.7,
@@ -3953,6 +4033,47 @@ function buildSceneLayers(
     }
   }
 
+  // Apply authored continuity to concrete render layers, not just QA metadata.
+  for (const state of plan.continuity?.characterStates ?? []) {
+    for (const layer of layers) {
+      if (layer.kind !== 'character' || layer.characterConfig?.characterId !== state.characterId) continue;
+      layer.characterConfig = {
+        ...layer.characterConfig,
+        ...(state.pose ? { pose: state.pose } : {}),
+        ...(state.expression ? { expression: state.expression } : {}),
+        ...(state.wardrobe ? { wardrobe: state.wardrobe } : {}),
+        ...(state.identitySeed !== undefined ? { identitySeed: state.identitySeed } : {}),
+        ...(state.facing ? { facing: state.facing } : {}),
+      };
+      if (state.position) {
+        layer.x = Math.max(W * 0.08, Math.min(W * 0.92, W * (0.5 + state.position[0] * 0.25)));
+        layer.y = Math.max(H * 0.08, Math.min(H * 0.92, H * (0.5 + state.position[1] * 0.25)));
+        layer.parallaxDepth = Math.max(0.2, Math.min(2.5, 1 + state.position[2] * 0.25));
+      }
+    }
+  }
+  if (plan.heroObjectId) {
+    for (const layer of layers) {
+      if (layer.kind === 'object-3d' && !layer.groupId) layer.groupId = plan.heroObjectId;
+    }
+  }
+  for (const state of plan.continuity?.objectStates ?? []) {
+    for (const layer of layers) {
+      if (layer.kind !== 'object-3d' || (layer.groupId !== state.objectId && layer.id !== state.objectId)) continue;
+      if (state.position) {
+        layer.x = Math.max(W * 0.08, Math.min(W * 0.92, W * (0.5 + state.position[0] * 0.25)));
+        layer.y = Math.max(H * 0.08, Math.min(H * 0.92, H * (0.5 + state.position[1] * 0.25)));
+        layer.parallaxDepth = Math.max(0.2, Math.min(2.5, 1 + state.position[2] * 0.25));
+      }
+      if (state.rotation) layer.rotation = state.rotation[2];
+      if (state.scale) {
+        layer.scaleX = Math.max(0.1, Math.min(4, state.scale[0]));
+        layer.scaleY = Math.max(0.1, Math.min(4, state.scale[1]));
+      }
+      if (state.visibility) layer.visible = state.visibility === 'visible';
+    }
+  }
+
   return layers;
 }
 
@@ -4014,7 +4135,47 @@ export function compileStoryboardToMotionProject(
   const isVertical = H > W;
   const pacingProfile = storyboard.pacingProfile || storyboard.creativeVision?.pacingProfile || 'auto';
 
-  const scenes: MotionScene[] = storyboard.scenes.map((plan, idx) => {
+  // Resolve explicit same-location continuity before scene construction. Only inherit
+  // world identity and environmental direction when the storyboard explicitly requests
+  // a continuation; a new location must remain free to establish a different world.
+  const resolvedScenePlans: MotionAiScenePlan[] = storyboard.scenes.map((plan, idx, plans) => {
+    if (!plan.continuesLocationFromPrev || idx === 0) return plan as MotionAiScenePlan & { continuity?: MotionSceneContinuity };
+    const previous = plans[idx - 1];
+    return {
+      ...plan,
+      locationId: plan.locationId || previous.locationId,
+      environmentPreset: plan.environmentPreset || previous.environmentPreset || inferEnvironmentPreset(
+        previous,
+        style,
+        `${storyboard.title} ${storyboard.hook} ${previous.title} ${previous.visualDirection} ${previous.narration}`,
+      ),
+      timeOfDay: plan.timeOfDay || previous.timeOfDay,
+      lightingPreset: plan.lightingPreset || previous.lightingPreset,
+      particleSignature: plan.particleSignature || previous.particleSignature,
+      heroObjectId: plan.heroObjectId || previous.heroObjectId,
+      worldState: plan.worldState || previous.worldState,
+      continuity: plan.continuity?.preserveFromPreviousScene
+        ? ({
+            ...previous.continuity,
+            ...plan.continuity,
+            characterStates: [
+              ...(previous.continuity?.characterStates ?? []).filter(oldState =>
+                !(plan.continuity?.characterStates ?? []).some(nextState => nextState.characterId === oldState.characterId)),
+              ...(plan.continuity.characterStates ?? []),
+            ],
+            objectStates: [
+              ...(previous.continuity?.objectStates ?? []).filter(oldState =>
+                !(plan.continuity?.objectStates ?? []).some(nextState => nextState.objectId === oldState.objectId)),
+              ...(plan.continuity.objectStates ?? []),
+            ],
+            worldStateId: plan.continuity.worldStateId || previous.continuity?.worldStateId,
+            preserveFromPreviousScene: true,
+          } as MotionSceneContinuity)
+        : plan.continuity as MotionSceneContinuity | undefined,
+    };
+  });
+
+  const scenes: MotionScene[] = resolvedScenePlans.map((plan, idx) => {
     const rawTransition =
       idx === 0
         ? 'none'
@@ -4168,9 +4329,55 @@ export function compileStoryboardToMotionProject(
       },
       transition: rawTransition,
       transitionDurationMs: idx === 0 ? 0 : style.pacing === 'brisk' ? 400 : 620,
-      camera,
+      camera: {
+        ...camera,
+        ...(beats.find(beat => beat.cameraProjection)?.cameraProjection
+          ? {
+              projection: {
+                type: beats.find(beat => beat.cameraProjection)!.cameraProjection!,
+                ...(beats.find(beat => beat.orthographicScale)?.orthographicScale !== undefined
+                  ? { orthographicScale: beats.find(beat => beat.orthographicScale)!.orthographicScale }
+                  : {}),
+              },
+            }
+          : {}),
+      },
       layers,
       soundCues,
+      productionDirection: {
+        ...(plan.locationId ? { locationId: plan.locationId } : {}),
+        ...(typeof plan.continuesLocationFromPrev === 'boolean' ? { continuesLocationFromPrev: plan.continuesLocationFromPrev } : {}),
+        ...(plan.heroObjectId ? { heroObjectId: plan.heroObjectId } : {}),
+        ...(plan.lightingPreset ? { lightingPreset: plan.lightingPreset } : {}),
+        ...(plan.compositionLayout ? { compositionLayout: plan.compositionLayout } : {}),
+        ...(plan.particleSignature ? { particleSignature: plan.particleSignature } : {}),
+        ...(plan.continuity ? { continuity: plan.continuity as unknown as MotionSceneContinuity } : {}),
+        ...(plan.worldState ? { worldState: plan.worldState } : {}),
+        shots: beats.map((beat, beatIndex) => ({
+          id: beat.id || `scene-${idx + 1}-shot-${beatIndex + 1}`,
+          startMs: beat.startOffsetMs,
+          durationMs: beat.durationMs,
+          framing: beat.shotType,
+          ...(beat.lensMm !== undefined ? { lensMm: beat.lensMm } : {}),
+          ...(beat.cameraAngle ? { cameraAngle: beat.cameraAngle } : {}),
+          ...(beat.cameraHeight ? { cameraHeight: beat.cameraHeight } : {}),
+          movement: ({
+            'push-in': 'push-in',
+            'pull-out': 'pull-out',
+            'pan-left': 'pan-left',
+            'pan-right': 'pan-right',
+            'reframe-up': 'tilt-up',
+            'reframe-down': 'tilt-down',
+            'punch-in': 'push-in',
+            settle: 'static',
+          } as const)[beat.cameraAction],
+          ...(beat.movementSpeed ? { movementSpeed: beat.movementSpeed } : {}),
+          ...(beat.focusTarget || beat.subjectFocus ? { focusTarget: (beat.focusTarget || beat.subjectFocus)!.slice(0, 120) } : {}),
+          ...(beat.cameraProjection ? { projection: beat.cameraProjection } : {}),
+          ...(beat.orthographicScale !== undefined ? { orthographicScale: beat.orthographicScale } : {}),
+          ...(beat.assetInstructions?.length ? { assetInstructions: beat.assetInstructions } : {}),
+        })),
+      },
       notes: `Narration: ${plan.narration}\nVisual Direction: ${plan.visualDirection}\nVisual Beats:\n${beatNotes}`.slice(0, 2400),
     };
   });
@@ -4178,6 +4385,22 @@ export function compileStoryboardToMotionProject(
   const fullScript = storyboard.scenes
     .map((s, i) => `[Scene ${i + 1}: ${s.title}]\n${s.narration}`)
     .join('\n\n');
+
+  // Preserve narration as provider-neutral, scene-aligned timeline data. This is a
+  // synthesis brief, not a fabricated audio asset or an implicit TTS provider choice.
+  let narrationCursorMs = 0;
+  const narrationSegments = storyboard.scenes.map((sourceScene, sceneIdx) => {
+    const compiledScene = scenes[sceneIdx];
+    const segment = {
+      sceneId: compiledScene.id,
+      startMs: narrationCursorMs,
+      durationMs: compiledScene.durationMs,
+      text: sourceScene.narration.trim(),
+      language: storyboard.language,
+    };
+    narrationCursorMs += compiledScene.durationMs;
+    return segment;
+  });
 
   const rawProject: MotionProject = {
     id: options.projectId || `motion-ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -4193,6 +4416,12 @@ export function compileStoryboardToMotionProject(
     scenes,
     assets: [],
     audioTracks: [],
+    worldStates: Array.from(new Map(
+      scenes.flatMap(scene => {
+        const worldState = scene.productionDirection?.worldState;
+        return worldState ? [[worldState.id, worldState] as const] : [];
+      }),
+    ).values()),
     templateId: storyboard.sourceStoryId ? `story-${storyboard.sourceStoryId}` : 'ai-generated',
     aiMeta: {
       prompt: options.prompt,
@@ -4203,6 +4432,7 @@ export function compileStoryboardToMotionProject(
       styleName: storyboard.resolvedStyleName || style.name,
       language: storyboard.language,
       narrationScript: fullScript.slice(0, 24_000),
+      narrationSegments,
       sourceStoryId: storyboard.sourceStoryId,
       sourceAccuracyNote: storyboard.sourceAccuracyNote,
       modelUsed: options.modelUsed || 'native-compiler',

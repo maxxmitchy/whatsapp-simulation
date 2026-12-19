@@ -4013,22 +4013,28 @@ test('keeps Chrome video-export scenes at native phone scale and centres avatar 
     expect(glyph.x).toBeLessThan(0.8);
     expect(glyph.y).toBeLessThan(0.8);
   }
+  // Check both the CSS line box and the actual rendered glyph bounds.
   const modeActionAlignment = await renderedNewTab.evaluate(element => {
     return Array.from(element.querySelectorAll('.chrome-mode-pills > button')).map(button => {
       const icon = button.querySelector('.chrome-mode-action-icon') as HTMLElement | null;
       const label = button.querySelector('.chrome-mode-action-label') as HTMLElement | null;
       if (!icon || !label) throw new Error('A New Tab mode icon or label is missing.');
       const iconRect = icon.getBoundingClientRect();
-      const labelRect = label.getBoundingClientRect();
+      const labelBoxRect = label.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const labelTextRect = range.getBoundingClientRect();
       return {
         iconCenterY: iconRect.top + iconRect.height / 2,
-        labelBoxCenterY: labelRect.top + labelRect.height / 2,
+        labelBoxCenterY: labelBoxRect.top + labelBoxRect.height / 2,
+        labelTextCenterY: labelTextRect.top + labelTextRect.height / 2,
       };
     });
   });
   expect(modeActionAlignment).toHaveLength(2);
   for (const item of modeActionAlignment) {
     expect(Math.abs(item.iconCenterY - item.labelBoxCenterY)).toBeLessThan(0.5);
+    expect(Math.abs(item.iconCenterY - item.labelTextCenterY)).toBeLessThan(1.5);
   }
 });
 

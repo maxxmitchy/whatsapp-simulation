@@ -29,7 +29,7 @@ import {
   reviseMotionProjectWithGemini,
 } from './motionAiDirector';
 import { isWebmPayload, MAX_WEBM_EXPORT_BYTES, normalizeMp4Bitrate, transcodeWebmToMp4 } from './videoExport';
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import {
   cancelExportJob,
   createBackgroundExportJobFromFile,
@@ -60,6 +60,13 @@ import { consumeBillingCredit, createBillingOrder, getBillingEntitlement, getBil
 import compression from 'compression';
 import { createPublicRuntimeConfig } from './publicRuntimeConfig';
 import { registerImessagePrankRoutes } from './imessagePrankRoutes';
+import { TtsOrchestrator } from './tts/ttsOrchestrator';
+import { TtsProviderError } from './tts/ttsTypes';
+import { GenerativeModelRouter } from './generative/modelRouter';
+import { GenerativeProviderError } from './generative/generativeTypes';
+import { persistCreativeMedia } from './creativeMediaStore';
+import { ProductionIrSchema } from '../src/lib/motion/engine/productionIr';
+import { DistributedProductionCoordinator } from './scalability/distributedJobCoordinator';
 
 type AuthenticatedRequest = Request & { userId?: string; email?: string };
 type FirebaseCerts = { keys: Record<string, string>; expiresAt: number };
@@ -356,6 +363,150 @@ function formatMotionAiError(error: unknown): { status: number; code: string; me
 
 // Registered BEFORE the global 32kb JSON parser so Motion AI requests containing
 // reference images, storyboards, or MotionProject JSON succeed within a 4 MB cap.
+const ttsOrchestrator = new TtsOrchestrator();
+const generativeModelRouter = new GenerativeModelRouter();
+const distributedProductionCoordinator = new DistributedProductionCoordinator();
+const ttsSynthesisSchema = z.object({
+  text: z.string().trim().min(1).max(5000),
+  provider: z.enum(['gemini', 'openai', 'google-cloud', 'elevenlabs']).optional(),
+  model: z.string().trim().min(1).max(120).optional(),
+  voice: z.string().trim().min(1).max(120).optional(),
+  languageCode: z.string().trim().min(2).max(35).optional(),
+  speakingRate: z.number().min(0.5).max(2).optional(),
+  stylePrompt: z.string().trim().max(1000).optional(),
+});
+const generativeMediaSchema = z.object({
+  modality: z.enum(['image', 'video', 'image-to-video']),
+  prompt: z.string().trim().min(10).max(6000),
+  negativePrompt: z.string().trim().max(2000).optional(),
+  aspectRatio: z.enum(['16:9', '9:16', '1:1', '4:5', '4:3', '3:4']).optional(),
+  resolution: z.enum(['720p', '1080p']).optional(),
+  durationSec: z.number().int().min(1).max(60).optional(),
+  qualityTier: z.enum(['draft', 'balanced', 'high', 'master']).default('balanced'),
+  motionInstruction: z.string().trim().max(2000).optional(),
+  referenceImages: z.array(z.object({
+    role: z.enum(['character', 'style', 'start-frame', 'end-frame']),
+    mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+    base64Data: z.string().min(16).max(12_000_000),
+  })).max(4).optional(),
+  preferredProvider: z.enum(['gemini-image', 'gemini-video', 'openai-image', 'runway-video']).optional(),
+  modelOverride: z.string().trim().min(1).max(120).optional(),
+});
+
+const productionJobSchema = z.object({
+  ir: z.unknown(),
+  idempotencyKey: z.string().trim().min(8).max(120),
+  maxAttemptsPerScene: z.number().int().min(1).max(5).optional(),
+});
+
+app.post('/api/creative/production/jobs', requireFirebaseUser, express.json({ limit: '4mb', strict: true }), async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  const parsed = productionJobSchema.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: 'INVALID_PRODUCTION_JOB', message: parsed.error.issues[0]?.message ?? 'Invalid production job.' }); return; }
+  const ir = ProductionIrSchema.safeParse(parsed.data.ir);
+  if (!ir.success) { res.status(400).json({ error: 'INVALID_PRODUCTION_IR', message: ir.error.issues[0]?.message ?? 'Production IR failed validation.' }); return; }
+  try {
+    const allowed = await consumeRateLimit(req.userId!, 'generation', 20, 60 * 60_000);
+    if (!allowed) { res.status(429).json({ error: 'PRODUCTION_RATE_LIMITED', message: 'Too many production jobs recently.' }); return; }
+    const result = await distributedProductionCoordinator.submitProductionJob({
+      userId: req.userId!, ir: ir.data, idempotencyKey: parsed.data.idempotencyKey,
+      maxAttemptsPerScene: parsed.data.maxAttemptsPerScene,
+    });
+    res.status(202).json(result);
+  } catch (error) {
+    const err = error as Error & { code?: string };
+    res.status(503).json({ error: err.code ?? 'PRODUCTION_QUEUE_UNAVAILABLE', message: err.message });
+  }
+});
+
+app.get('/api/creative/production/jobs/:jobId', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try {
+    const job = await distributedProductionCoordinator.getAuthorizedParentJob(String(req.params.jobId), req.userId!);
+    if (!job) { res.status(404).json({ error: 'PRODUCTION_JOB_NOT_FOUND' }); return; }
+    const progress = await distributedProductionCoordinator.reconcileParentJob(job.jobId);
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({ job, progress });
+  } catch (error) {
+    const err = error as Error;
+    res.status(/NOT_FOUND/.test(err.message) ? 404 : 503).json({ error: 'PRODUCTION_JOB_LOOKUP_FAILED', message: err.message });
+  }
+});
+
+app.post('/api/creative/production/jobs/:jobId/cancel', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try {
+    const existing = await distributedProductionCoordinator.getAuthorizedParentJob(String(req.params.jobId), req.userId!);
+    if (!existing) { res.status(404).json({ error: 'PRODUCTION_JOB_NOT_FOUND' }); return; }
+    const job = await distributedProductionCoordinator.cancelParentJob(existing.jobId);
+    res.status(200).json({ job });
+  } catch (error) {
+    const err = error as Error;
+    res.status(503).json({ error: 'PRODUCTION_JOB_CANCEL_FAILED', message: err.message });
+  }
+});
+
+app.get('/api/creative/providers', requireFirebaseUser, (_req: AuthenticatedRequest, res: Response): void => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(200).json({
+    primaryProvider: 'gemini',
+    tts: ttsOrchestrator.listProviders().map(p => ({ provider: p.provider, displayName: p.displayName, configured: p.configured, models: p.models, defaultModel: p.defaultModel })),
+    generative: generativeModelRouter.listProviders().map(p => ({ provider: p.provider, displayName: p.displayName, configured: p.configured, supportedModalities: p.supportedModalities, models: p.models, defaultModel: p.defaultModel })),
+  });
+});
+
+app.post('/api/creative/tts/synthesize', requireFirebaseUser, express.json({ limit: '32kb', strict: true }), async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  const parsed = ttsSynthesisSchema.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: 'INVALID_TTS_REQUEST', message: parsed.error.issues[0]?.message ?? 'Invalid speech request.' }); return; }
+  try {
+    if (parsed.data.provider) ttsOrchestrator.enableProvider(parsed.data.provider);
+    const output = await ttsOrchestrator.synthesize(parsed.data, { normalizeWithFfmpeg: true });
+    const stored = await persistCreativeMedia({
+      userId: req.userId!, buffer: output.normalizedBuffer, mimeType: output.normalizedMimeType,
+      sha256: createHash('sha256').update(output.normalizedBuffer).digest('hex'),
+      provider: output.provider, model: output.model, modality: 'audio',
+    });
+    res.status(200).json({
+      provider: output.provider, model: output.model, voice: output.voice, languageCode: output.languageCode,
+      durationMs: output.durationMs, sampleRateHz: output.sampleRateHz, channels: output.channels,
+      normalizedMimeType: output.normalizedMimeType, media: stored.media, downloadUrl: stored.downloadUrl,
+      wordTimings: output.wordTimings, visemeCues: output.visemeCues,
+    });
+  } catch (error) {
+    const err = error as Error & { code?: string };
+    const unavailable = err instanceof TtsProviderError && err.code === 'TTS_PROVIDER_UNAVAILABLE';
+    res.status(unavailable ? 503 : 502).json({ error: err.code ?? 'TTS_SYNTHESIS_FAILED', message: err.message });
+  }
+});
+
+app.post('/api/creative/media/generate', requireFirebaseUser, express.json({ limit: '16mb', strict: true }), async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  const parsed = generativeMediaSchema.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: 'INVALID_GENERATIVE_REQUEST', message: parsed.error.issues[0]?.message ?? 'Invalid media generation request.' }); return; }
+  try {
+    if (parsed.data.preferredProvider) generativeModelRouter.enableProvider(parsed.data.preferredProvider);
+    const result = await generativeModelRouter.generateWithFailover(parsed.data);
+    const stored = await persistCreativeMedia({
+      userId: req.userId!, buffer: result.result.buffer, mimeType: result.result.mimeType,
+      sha256: result.result.provenance.sha256, provider: result.result.provenance.provider,
+      model: result.result.provenance.model,
+      modality: result.result.modality === 'image' ? 'image' : 'video',
+    });
+    res.status(200).json({
+      provider: result.result.provenance.provider,
+      model: result.result.provenance.model,
+      modality: result.result.modality,
+      mimeType: result.result.mimeType,
+      sha256: result.result.provenance.sha256,
+      byteLength: result.result.provenance.byteLength,
+      latencyMs: result.result.provenance.latencyMs,
+      attemptedProviders: result.attemptedProviders,
+      media: stored.media,
+      downloadUrl: stored.downloadUrl,
+    });
+  } catch (error) {
+    const err = error as Error & { code?: string };
+    const unavailable = err instanceof GenerativeProviderError && err.code === 'GENERATIVE_PROVIDER_UNAVAILABLE';
+    res.status(unavailable ? 503 : 502).json({ error: err.code ?? 'GENERATIVE_MEDIA_FAILED', message: err.message });
+  }
+});
+
 app.get('/api/ai/motion/capabilities', (_req: Request, res: Response): void => {
   res.setHeader('Cache-Control', 'no-store');
   res.status(200).json(getMotionAiCapabilities());
@@ -440,7 +591,7 @@ app.post(
       // Graceful fallback in local dev when Firestore rate limit store is unavailable.
     }
 
-    const job = motionAiJobManager.createJob(
+    const job = await motionAiJobManager.createJob(
       userId,
       parsed.data.brief,
       parsed.data.storyboard,
@@ -450,19 +601,19 @@ app.post(
   },
 );
 
-app.get('/api/ai/motion/jobs/:jobId', requireFirebaseUser, (req: AuthenticatedRequest, res: Response): void => {
+app.get('/api/ai/motion/jobs/:jobId', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const userId = req.userId;
   if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
-  const job = motionAiJobManager.getJob(userId, String(req.params.jobId ?? ''));
+  const job = await motionAiJobManager.getJob(userId, String(req.params.jobId ?? ''));
   if (!job) { res.status(404).json({ error: 'JOB_NOT_FOUND', message: 'Motion AI job not found.' }); return; }
   res.setHeader('Cache-Control', 'no-store');
   res.status(200).json({ job });
 });
 
-app.post('/api/ai/motion/jobs/:jobId/cancel', requireFirebaseUser, (req: AuthenticatedRequest, res: Response): void => {
+app.post('/api/ai/motion/jobs/:jobId/cancel', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const userId = req.userId;
   if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
-  const job = motionAiJobManager.cancelJob(userId, String(req.params.jobId ?? ''));
+  const job = await motionAiJobManager.cancelJob(userId, String(req.params.jobId ?? ''));
   if (!job) { res.status(404).json({ error: 'JOB_NOT_FOUND', message: 'Motion AI job not found.' }); return; }
   res.status(200).json({ job });
 });

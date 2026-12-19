@@ -81,7 +81,8 @@ export function resolveMotionThreeActiveCamera(
   height: number,
   reusableOrthoCam?: THREE.OrthographicCamera,
 ): THREE.PerspectiveCamera | THREE.OrthographicCamera {
-  if (cameraState.projection !== 'orthographic') {
+  const projectionConfig = cameraState.projectionConfig;
+  if (cameraState.projection !== 'orthographic' && projectionConfig?.type !== 'orthographic') {
     return perspectiveCam;
   }
   const aspect = Math.max(0.1, width / Math.max(1, height));
@@ -94,8 +95,8 @@ export function resolveMotionThreeActiveCamera(
   ortho.right = halfWidth;
   ortho.top = halfHeight;
   ortho.bottom = -halfHeight;
-  ortho.near = 0.05;
-  ortho.far = 250;
+  ortho.near = Math.max(0.001, projectionConfig?.near ?? 0.05);
+  ortho.far = Math.max(ortho.near + 0.001, projectionConfig?.far ?? 250);
   ortho.position.copy(perspectiveCam.position);
   ortho.quaternion.copy(perspectiveCam.quaternion);
   ortho.up.copy(perspectiveCam.up);

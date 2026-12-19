@@ -13,6 +13,7 @@ import {
 } from './motionTimeline';
 import {
   computeSafeExportDimensionsClient,
+  MotionAiBriefSchema,
   MotionAiStoryboardSchema,
   MotionAiVisualBeatSchema,
   MotionIllustrationPresetEnum,
@@ -45,7 +46,7 @@ import {
   VALID_ILLUSTRATIONS,
   VALID_3D_VISUALS,
 } from '../../../server/motionAiDirector';
-import { buildMotionFfmpegAudioArgs } from '../../../server/motionAudioGraph';
+import { buildMotionFfmpegAudioArgs, resolveMotionMediaBundle } from '../../../server/motionAudioGraph';
 import { resolveChromiumExecutablePath } from '../../../server/motionChromiumRenderer';
 
 
@@ -72,6 +73,189 @@ test('AI director asset allowlists stay synchronized with the canonical registry
   assert.deepEqual([...MotionThreePrimitiveEnum.options].sort(), expectedThreeDimensional);
   assert.equal(VALID_3D_VISUALS.has('globe-3d'), true, 'legacy globe alias remains accepted');
   assert.equal(VALID_3D_VISUALS.has('none'), true, 'explicit no-3D sentinel remains accepted');
+});
+
+test('legacy MotionProjects remain valid without additive production-direction metadata', () => {
+  const legacyProject = buildCuratedStoryProject('story-01-same-medicine-different-prices');
+  for (const scene of legacyProject.scenes) {
+    delete scene.productionDirection;
+  }
+  const parsed = MotionProjectSchema.safeParse(legacyProject);
+  assert.ok(parsed.success, `Legacy project must remain schema-compatible: ${!parsed.success ? parsed.error.message : ''}`);
+  assert.equal(parsed.data?.scenes.length, legacyProject.scenes.length);
+  assert.equal(parsed.data?.scenes[0].productionDirection, undefined);
+  assert.equal(parsed.data?.title, legacyProject.title);
+  assert.equal(parsed.data?.schemaVersion, 1);
+});
+
+test('compiled AI scenes preserve bounded shot and continuity direction for downstream renderer and QA', () => {
+  const scenePlan: MotionAiScenePlan = {
+    id: 'continuity-contract',
+    title: 'Persistent Workshop',
+    durationMs: 7000,
+    archetype: 'hero-hook',
+    narration: 'The engineer returns to the same workshop and inspects the turbine.',
+    captionText: 'Inspecting the turbine',
+    visualDirection: 'Keep the workshop identity and turbine placement consistent.',
+    cameraMove: 'camera-push-in',
+    transition: 'fade',
+    requiredAssets: [],
+    locationId: 'workshop-east',
+    continuesLocationFromPrev: true,
+    heroObjectId: 'turbine-main',
+    characterId: 'engineer',
+    lightingPreset: 'industrial-hard',
+    compositionLayout: 'rule-of-thirds-left',
+    particleSignature: 'sparks',
+    use3DVisual: 'industrial-turbine',
+    beats: [{
+      id: 'turbine-insert',
+      startOffsetMs: 0,
+      durationMs: 3200,
+      purpose: 'detail',
+      shotType: 'insert',
+      cameraAction: 'push-in',
+      visualEvent: 'The camera moves toward the turbine control housing.',
+      lensMm: 85,
+      cameraAngle: 'low',
+      cameraHeight: 'waist',
+      movementSpeed: 'slow',
+      focusTarget: 'turbine control housing',
+      cameraProjection: 'orthographic',
+      orthographicScale: 18,
+      assetInstructions: [{ assetId: 'industrial-turbine', purpose: 'hero mechanical subject', required: true }],
+    }],
+    worldState: { id: 'workshop-day', locationId: 'workshop-east', environmentPreset: 'industrial-grid', timeOfDay: 'day', persistentDetails: ['steel workbench', 'overhead gantry'] },
+    continuity: {
+      preserveFromPreviousScene: true,
+      characterStates: [{ characterId: 'engineer', pose: 'inspect', expression: 'focused', position: [0, 0, 0] }],
+      objectStates: [{ objectId: 'turbine-main', assetId: 'industrial-turbine', position: [1, 0, 0], visibility: 'visible' }],
+      worldStateId: 'workshop-day',
+    },
+  };
+  const storyboard: MotionAiStoryboard = {
+    title: 'Workshop Continuity',
+    hook: 'A turbine needs careful inspection.',
+    resolvedStyleName: 'Technical 3D Cutaway',
+    primaryStyleId: 'technical-3d-cutaway',
+    aspectRatio: '16:9',
+    width: 1280,
+    height: 720,
+    fps: 30,
+    language: 'English',
+    productionBible: {
+      palette: ['#0f172a', '#38bdf8', '#f59e0b', '#f8fafc'],
+      lighting: 'Industrial key light',
+      cameraMotif: 'Measured push-ins',
+      soundDesign: 'Subtle mechanical ambience',
+      characters: [{
+        id: 'engineer', name: 'Engineer', role: 'Technician', style: 'minimal-editorial',
+        primaryColor: '#334155', secondaryColor: '#94a3b8', identitySeed: 42, wardrobe: 'workwear',
+      }],
+    },
+    scenes: [
+      scenePlan,
+      { ...scenePlan, id: 's2', locationId: 'workshop-east' },
+      { ...scenePlan, id: 's3' },
+      { ...scenePlan, id: 's4' },
+      { ...scenePlan, id: 's5', archetype: 'cinematic-finale' },
+    ],
+    usageEstimate: {
+      model: 'test',
+      estimatedCalls: 1,
+      estimatedTokens: 100,
+      costNotice: 'test',
+      exportBudgetRatio: 0.2,
+    },
+  };
+
+  const brief = MotionAiBriefSchema.parse({
+    prompt: 'Show an engineer inspecting a turbine in a persistent workshop.',
+    primaryStyleId: 'technical-3d-cutaway',
+    durationSec: 35,
+    aspectRatio: '16:9',
+    fps: 30,
+    language: 'English',
+    narrationTone: 'technical',
+  });
+  const normalizedStoryboard = normalizeStoryboardPayload(
+    storyboard as unknown as Record<string, unknown>,
+    brief,
+    'test-model',
+  );
+  const compiled = compileStoryboardToMotionProject(normalizedStoryboard);
+  const direction = compiled.project.scenes[0].productionDirection;
+  assert.equal(direction?.locationId, 'workshop-east');
+  assert.equal(direction?.continuesLocationFromPrev, true);
+  assert.equal(direction?.heroObjectId, 'turbine-main');
+  assert.equal(direction?.lightingPreset, 'industrial-hard');
+  assert.equal(direction?.compositionLayout, 'rule-of-thirds-left', 'The production contract preserves the authored composition layout independently of title placement presets');
+  assert.equal(direction?.particleSignature, 'sparks', 'The first scene preserves its authored particle signature');
+  const compiledProjection = compiled.project.scenes[0].camera.projection;
+  assert.equal(typeof compiledProjection === 'object' ? compiledProjection.type : compiledProjection, 'orthographic', 'The selected camera projection must reach the compiled camera');
+  assert.equal(typeof compiledProjection === 'object' ? compiledProjection.orthographicScale : compiled.project.scenes[0].camera.orthoScale, 18);
+  assert.equal(direction?.worldState?.id, 'workshop-day');
+  assert.equal(compiled.project.worldStates?.[0]?.id, 'workshop-day', 'Compiled projects expose deduplicated world-state definitions');
+  assert.equal(direction?.continuity?.characterStates?.[0]?.characterId, 'engineer');
+  assert.equal(direction?.shots?.[0]?.assetInstructions?.[0]?.assetId, 'industrial-turbine');
+  const continuedDirection = compiled.project.scenes[1].productionDirection;
+  assert.equal(continuedDirection?.locationId, 'workshop-east', 'A continuing scene must inherit the previous location identity');
+  assert.equal(continuedDirection?.heroObjectId, 'turbine-main', 'A continuing scene must retain the hero-object identity');
+  assert.equal(continuedDirection?.lightingPreset, 'industrial-hard', 'A continuing scene must inherit lighting when it is not overridden');
+  assert.equal(continuedDirection?.particleSignature, 'sparks', 'A continuing scene must inherit its environmental particle signature');
+  assert.equal(continuedDirection?.worldState?.id, 'workshop-day', 'A continuing scene must retain its world-state identity');
+  assert.equal(continuedDirection?.continuity?.characterStates?.[0]?.characterId, 'engineer', 'A continuing scene must retain character identity and state');
+  assert.equal(continuedDirection?.continuity?.objectStates?.[0]?.objectId, 'turbine-main', 'A continuing scene must retain object identity and state');
+  assert.deepEqual(direction?.shots?.[0], {
+    id: 'turbine-insert',
+    startMs: 0,
+    durationMs: 2333,
+    framing: 'insert',
+    lensMm: 85,
+    cameraAngle: 'low',
+    cameraHeight: 'waist',
+    movement: 'push-in',
+    movementSpeed: 'slow',
+    focusTarget: 'turbine control housing',
+    projection: 'orthographic',
+    orthographicScale: 18,
+    assetInstructions: [{ assetId: 'industrial-turbine', purpose: 'hero mechanical subject', required: true }],
+  });
+  const compiledLayers = compiled.project.scenes[0].layers;
+  assert.ok(
+    compiledLayers.some(layer => layer.kind === 'particles' && layer.particlesConfig?.style === 'sparks'),
+    'The AI particle signature must select the actual generated particle layer',
+  );
+  assert.ok(
+    compiledLayers.some(layer => layer.kind === 'object-3d' && layer.threeConfig?.lightingPreset === 'industrial-hard'),
+    'The AI lighting preset must reach the generated 3D object configuration',
+  );
+  const continuityObject = compiledLayers.find(layer => layer.kind === 'object-3d' && layer.groupId === 'turbine-main');
+  assert.ok(continuityObject, 'The hero object must receive a stable continuity group identity');
+  assert.equal(continuityObject?.visible, true);
+  assert.ok(
+    compiledLayers.some(layer => layer.kind === 'character' && layer.characterConfig?.characterId === 'engineer' && layer.characterConfig?.identitySeed === 42),
+    'Character continuity must update the actual generated character rig',
+  );
+  const cameraTracks = compiled.project.scenes[0].camera.tracks;
+  const lensTrack = cameraTracks.find(track => track.property === 'camFov');
+  const heightTrack = cameraTracks.find(track => track.property === 'camPosY');
+  assert.ok(lensTrack, 'AI lens focal length must compile into a real camera FOV track');
+  assert.ok(heightTrack, 'AI camera height must compile into a real camera position track');
+  assert.ok(
+    Number(lensTrack.keyframes[0].value) < 30,
+    'An 85mm lens must produce a narrower field of view than the default camera',
+  );
+  assert.equal(Number(heightTrack.keyframes[0].value), 3.8, 'Waist-height direction must position the camera at the waist-level preset');
+  const narrationSegments = compiled.project.aiMeta?.narrationSegments ?? [];
+  assert.equal(narrationSegments.length, compiled.project.scenes.length, 'Every compiled scene must have one provider-neutral narration segment');
+  assert.equal(narrationSegments[0].sceneId, compiled.project.scenes[0].id);
+  assert.equal(narrationSegments[0].startMs, 0);
+  assert.equal(narrationSegments[0].text, scenePlan.narration);
+  assert.equal(narrationSegments[0].language, 'English');
+  assert.equal(narrationSegments[1].startMs, compiled.project.scenes[0].durationMs, 'Narration segments must align to cumulative project time');
+  assert.ok(!compiled.project.audioTracks.some(track => track.role === 'voiceover'), 'A narration brief must not masquerade as a generated audio asset');
+  assert.ok(MotionProjectSchema.safeParse(compiled.project).success);
 });
 
 test('AI visual beats accept bounded, timeline-offset 3D animation behaviors', () => {
@@ -2050,3 +2234,150 @@ test('Maximum supported 10-scene cinematic storyboards compile cleanly', () => {
 
 
 
+
+
+test('production contracts accept additive continuity, orthographic camera, audio clips and world states', () => {
+  const project = buildCuratedStoryProject('story-01-same-medicine-different-prices');
+  project.scenes[0].camera.projection = { type: 'orthographic', orthographicScale: 18, near: 0.1, far: 500 };
+  project.scenes[0].productionDirection = {
+    locationId: 'pharmacy',
+    continuity: {
+      preserveFromPreviousScene: true,
+      characterStates: [{ characterId: 'presenter', pose: 'present', expression: 'focused', position: [0, 0, 0] }],
+      objectStates: [{ objectId: 'medicine-pack', assetId: 'asset-pack', visibility: 'visible', position: [1, 0, 0] }],
+      worldStateId: 'pharmacy-day',
+    },
+    worldState: { id: 'pharmacy-day', locationId: 'pharmacy', timeOfDay: 'day', persistentDetails: ['counter', 'shelf'] },
+    shots: [{
+      id: 'shot-1', startMs: 0, durationMs: 2000, framing: 'medium',
+      projection: 'orthographic', orthographicScale: 18,
+      assetInstructions: [{ assetId: 'asset-pack', purpose: 'hero prop', required: true }],
+    }],
+  };
+  project.audioBuses = [{ id: 'music', name: 'Music', role: 'music', gainDb: -6 }];
+  project.ttsConfig = { provider: 'elevenlabs', model: 'multilingual-v2', voiceId: 'narrator-en', language: 'en', outputFormat: 'mp3', speakingRate: 1.05 };
+  project.audioClips = [{
+    id: 'clip-1', startMs: 1000, durationMs: 5000, busId: 'music',
+    gainDb: -3, pan: 0, playbackRate: 1, syncSceneId: project.scenes[0].id,
+  }];
+  project.worldStates = [{ id: 'pharmacy-day', locationId: 'pharmacy', timeOfDay: 'day' }];
+
+  const parsed = MotionProjectSchema.safeParse(project);
+  assert.equal(parsed.success, true, parsed.success ? '' : parsed.error.message);
+  if (parsed.success) {
+    const parsedProjection = parsed.data.scenes[0].camera.projection;
+    assert.equal(typeof parsedProjection === 'object' ? parsedProjection.type : parsedProjection, 'orthographic');
+    assert.equal(parsed.data.audioClips?.[0].busId, 'music');
+    assert.equal(parsed.data.worldStates?.[0].id, 'pharmacy-day');
+  }
+});
+
+test('AI visual beat contract accepts actionable asset and projection instructions', () => {
+  const beat = MotionAiVisualBeatSchema.parse({
+    id: 'hero-shot', startOffsetMs: 0, durationMs: 2400, purpose: 'establish',
+    visualEvent: 'Establish the hero product on the counter',
+    cameraProjection: 'orthographic', orthographicScale: 20,
+    continuityCharacterIds: ['presenter'], continuityObjectIds: ['medicine-pack'],
+    assetInstructions: [{ assetId: 'medicine-pack', purpose: 'foreground hero object' }],
+  });
+  assert.equal(beat.cameraProjection, 'orthographic');
+  assert.equal(beat.assetInstructions?.[0].assetId, 'medicine-pack');
+});
+
+
+test('FFmpeg audio graph applies clip timing, speed, pan and music ducking around voiceover', () => {
+  const built = buildMotionFfmpegAudioArgs({
+    totalDurationSec: 12,
+    audioTrackInputs: [
+      {
+        filePath: '/tmp/music.wav',
+        track: {
+          id: 'music-bed', name: 'Music', role: 'music',
+          startMs: 0, durationMs: 12000, volume: 0.7, muted: false,
+          duckingDb: -12, pan: -0.25, playbackRate: 1.25,
+        },
+      },
+      {
+        filePath: '/tmp/voice.wav',
+        track: {
+          id: 'voice', name: 'Voice', role: 'voiceover',
+          startMs: 3000, durationMs: 4000, volume: 1, muted: false,
+        },
+      },
+    ],
+    videoAudioInputs: [],
+  });
+  const filterGraph = built.filterAndMapArgs[built.filterAndMapArgs.indexOf('-filter_complex') + 1];
+  assert.match(filterGraph, /volume='if\(gt\(/);
+  assert.match(filterGraph, /between\(t\+0\.000\\,3\.000\\,7\.000\)/);
+  assert.match(filterGraph, /pan=stereo\|c0=0\.8315\*c0\|c1=0\.5556\*c1/); // Preserve main's equal-power pan law.
+  assert.match(filterGraph, /atempo=1\.250/);
+  assert.match(filterGraph, /adelay=3000\|3000/);
+});
+
+test('project audio clip and bus contracts preserve scene synchronization and gain controls', () => {
+  const project = buildCuratedStoryProject('story-01-same-medicine-different-prices');
+  project.audioBuses = [
+    { id: 'master', name: 'Master', role: 'master', gainDb: -1 },
+    { id: 'music', name: 'Music', role: 'music', gainDb: -6 },
+  ];
+  project.audioClips = [{
+    id: 'music-intro', assetId: 'music-asset', startMs: 0, durationMs: 6000,
+    busId: 'music', gainDb: -3, pan: 0.2, playbackRate: 0.9,
+    syncSceneId: project.scenes[1].id, syncOffsetMs: 250,
+  }];
+  project.ttsConfig = { provider: 'elevenlabs', model: 'multilingual-v2', voiceId: 'narrator-en', language: 'en', outputFormat: 'mp3', speakingRate: 1.05 };
+  const parsed = MotionProjectSchema.safeParse(project);
+  assert.equal(parsed.success, true, parsed.success ? '' : parsed.error.message);
+  if (parsed.success) {
+    assert.equal(parsed.data.audioClips?.[0].syncSceneId, project.scenes[1].id);
+    assert.equal(parsed.data.audioBuses?.find(bus => bus.id === 'music')?.gainDb, -6);
+    assert.equal(parsed.data.ttsConfig?.provider, 'elevenlabs');
+    assert.equal(parsed.data.ttsConfig?.voiceId, 'narrator-en');
+  }
+});
+
+
+test('audio clip resolver uses scene sync offsets, clip gain, bus gain and source-track reuse', async () => {
+  const project = buildCuratedStoryProject('story-01-same-medicine-different-prices');
+  const wav = Buffer.alloc(44);
+  wav.write('RIFF', 0); wav.writeUInt32LE(36, 4); wav.write('WAVE', 8);
+  wav.write('fmt ', 12); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(2, 22); wav.writeUInt32LE(48000, 24);
+  wav.writeUInt32LE(192000, 28); wav.writeUInt16LE(4, 32); wav.writeUInt16LE(16, 34);
+  wav.write('data', 36); wav.writeUInt32LE(0, 40);
+  project.assets = [{
+    id: 'audio-asset', name: 'Music bed', kind: 'audio', mimeType: 'audio/wav',
+    size: wav.length, dataUrl: `data:audio/wav;base64,${wav.toString('base64')}`,
+    createdAt: new Date().toISOString(),
+  }];
+  project.audioTracks = [{
+    id: 'music-track', name: 'Music bed', assetId: 'audio-asset', startMs: 0,
+    durationMs: 12000, volume: 0.8, muted: false, role: 'music', busId: 'music',
+  }];
+  project.audioBuses = [
+    { id: 'master', name: 'Master', role: 'master', gainDb: -3 },
+    { id: 'music', name: 'Music', role: 'music', gainDb: -6 },
+  ];
+  project.audioClips = [{
+    id: 'scene-two-music', trackId: 'music-track', startMs: 0, durationMs: 3000,
+    gainDb: -3, pan: -0.2, playbackRate: 1.5,
+    syncSceneId: project.scenes[1].id, syncOffsetMs: 250,
+  }];
+  const tempDir = `/tmp/motion-audio-${process.pid}-${Date.now()}`;
+  try {
+    const bundle = await resolveMotionMediaBundle({
+      project, userId: 'test-user', tempDir, r2Configured: false,
+    });
+    assert.equal(bundle.audioTrackInputs.length, 1, 'A clipped source track must not also play as a duplicate legacy track');
+    const resolved = bundle.audioTrackInputs[0].track;
+    const expectedStart = project.scenes[0].durationMs + 250;
+    assert.equal(resolved.startMs, expectedStart);
+    assert.equal(resolved.durationMs, 3000);
+    assert.equal(resolved.playbackRate, 1.5);
+    assert.equal(resolved.pan, -0.2);
+    assert.ok(Math.abs(resolved.volume - (0.8 * Math.pow(10, -12 / 20))) < 0.0001);
+  } finally {
+    await fs.promises.rm(tempDir, { recursive: true, force: true });
+  }
+});

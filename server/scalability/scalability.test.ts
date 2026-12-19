@@ -55,7 +55,7 @@ test('Distributed coordinator enforces idempotency, atomic multi-worker claims, 
     const task = claimed[i];
     const ok = await coordinator.completeTask(task.taskId, task.workerId!, {
       artifactUri: `r2://renders/${task.sceneIndex}-${task.sceneId}.mp4`,
-      sha256: `sha-${task.sceneIndex}`,
+      sha256: 'a'.repeat(64),
     });
     assert.equal(ok, true);
   }
@@ -71,14 +71,14 @@ test('Distributed coordinator enforces idempotency, atomic multi-worker claims, 
   // Old crashed worker can NO LONGER complete task 0
   const staleComplete = await coordinator.completeTask(claimed[0].taskId, claimed[0].workerId!, {
     artifactUri: 'r2://renders/stale.mp4',
-    sha256: 'stale',
+    sha256: 'c'.repeat(64),
   });
   assert.equal(staleComplete, false);
 
   // Recovery worker completes task 0 -> parent reconciles STRICTLY in sceneIndex order [0..N-1]
   const recoveredComplete = await coordinator.completeTask(reclaimed.taskId, 'worker-recovery', {
     artifactUri: `r2://renders/${reclaimed.sceneIndex}-${reclaimed.sceneId}.mp4`,
-    sha256: `sha-${reclaimed.sceneIndex}`,
+    sha256: 'b'.repeat(64),
   });
   assert.equal(recoveredComplete, true);
 
@@ -210,4 +210,47 @@ test('Adaptive quality selector records transparent fallback reasons, bounds Web
   assert.ok(bench.opsPerSecond > 0);
   assert.ok(bench.rssMemoryMb > 0);
   assert.ok((bench.cacheHitRate ?? 0) >= 0.7);
+});
+
+
+test('Distributed coordinator rejects stale/expired completions, invalid artifact hashes, and terminal-parent child claims', async () => {
+  let nowMs = 1_700_000_000_000;
+  const coordinator = new DistributedProductionCoordinator(new FirestoreCompatibleCasStore(), () => nowMs);
+  const ir = motionProjectToProductionIr(createMotionProjectByPreset('geo'));
+
+  const submitted = await coordinator.submitProductionJob({
+    userId: 'terminal-test-user',
+    ir,
+    idempotencyKey: 'terminal-job-1',
+    maxAttemptsPerScene: 1,
+  });
+
+  const claimed = await coordinator.claimNextTask('worker-terminal', 1_000);
+  assert.ok(claimed);
+  await assert.rejects(
+    coordinator.completeTask(claimed.taskId, 'worker-terminal', {
+      artifactUri: 'r2://renders/invalid.mp4',
+      sha256: 'not-a-sha256',
+    }),
+    /PRODUCTION_ARTIFACT_INTEGRITY_INVALID/,
+  );
+
+  // Lease expiry is terminal for the current attempt: the old owner cannot publish
+  // an artifact after a recovery worker should have been allowed to take over.
+  nowMs += 1_001;
+  const expiredCompletion = await coordinator.completeTask(claimed.taskId, 'worker-terminal', {
+    artifactUri: 'r2://renders/expired.mp4',
+    sha256: 'a'.repeat(64),
+  });
+  assert.equal(expiredCompletion, false);
+
+  // Exhaust the only attempt and ensure the parent job is reconciled as failed.
+  const terminal = await coordinator.claimNextTask('worker-terminal-2', 1_000);
+  assert.equal(terminal, null);
+  const parentAfterExhaustion = await coordinator.reconcileParentJob(submitted.job.jobId);
+  assert.equal(parentAfterExhaustion.status, 'failed');
+  assert.ok(parentAfterExhaustion.failedScenes >= 1);
+
+  // No further queued child can be claimed under a terminal parent.
+  assert.equal(await coordinator.claimNextTask('worker-terminal-3', 1_000), null);
 });

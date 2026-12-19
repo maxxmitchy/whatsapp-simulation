@@ -145,12 +145,9 @@ export class TtsOrchestrator {
   private readonly adapters = new Map<TtsProviderId, TtsAdapter>();
 
   constructor(adapters?: TtsAdapter[]) {
-    const initial = adapters ?? [
-      new GeminiTtsAdapter(),
-      new OpenAiTtsAdapter(),
-      new GoogleCloudTtsAdapter(),
-      new ElevenLabsTtsAdapter(),
-    ];
+    // Gemini is the only default provider. Optional providers are registered explicitly
+    // when an administrator enables that integration; their secrets are never prerequisites.
+    const initial = adapters ?? [new GeminiTtsAdapter()];
     for (const adapter of initial) {
       this.adapters.set(adapter.id, adapter);
     }
@@ -158,6 +155,16 @@ export class TtsOrchestrator {
 
   registerAdapter(adapter: TtsAdapter): void {
     this.adapters.set(adapter.id, adapter);
+  }
+
+  /** Explicit user/provider selection lazily registers one optional integration. */
+  enableProvider(provider: TtsProviderId): void {
+    if (this.adapters.has(provider)) return;
+    const adapter: TtsAdapter | null = provider === 'openai' ? new OpenAiTtsAdapter()
+      : provider === 'google-cloud' ? new GoogleCloudTtsAdapter()
+        : provider === 'elevenlabs' ? new ElevenLabsTtsAdapter()
+          : provider === 'gemini' ? new GeminiTtsAdapter() : null;
+    if (adapter) this.registerAdapter(adapter);
   }
 
   listProviders(): Array<TtsProviderCapabilities & { configured: boolean }> {
@@ -194,7 +201,7 @@ export class TtsOrchestrator {
     throw new TtsProviderError({
       code: 'TTS_PROVIDER_UNAVAILABLE',
       provider: 'gemini',
-      message: 'No TTS provider is configured. Set GEMINI_API_KEY, OPENAI_API_KEY, GOOGLE_TTS_API_KEY, or ELEVENLABS_API_KEY.',
+      message: 'Gemini TTS is unavailable. Configure GEMINI_API_KEY to enable the default speech provider.',
     });
   }
 

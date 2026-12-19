@@ -19,6 +19,7 @@ import { MOTION_STYLE_LIBRARY, resolveMotionStyleSpec } from '../src/lib/motion/
 import { MotionThreeAnimationBehaviorSchema, type MotionProject, type MotionScene } from '../src/lib/motion/motionTypes';
 import { MOTION_2D_ASSET_REGISTRY, MOTION_3D_ASSET_REGISTRY } from '../src/lib/motion/assetRegistry';
 import { scoreMotionStoryboardDiversity, varyRepeatedCameraMoves } from '../src/lib/motion/motionDiversityScorer';
+import { claimDurableMotionAiJob, createDurableMotionAiJob, getDurableMotionAiJob, updateDurableMotionAiJob, type StoredMotionAiJob } from './motionAiJobStore';
 
 /**
  * Configurable server-side Gemini reasoning model for Motion Studio creative direction.
@@ -76,9 +77,16 @@ function hashBrief(brief: MotionAiBrief): string {
         fps: brief.fps,
         language: brief.language,
         narrationTone: brief.narrationTone,
+        styleIntensity: brief.styleIntensity,
         sourceStoryId: brief.sourceStoryId,
+        sourceAccuracyNote: brief.sourceAccuracyNote,
         referenceNotes: brief.referenceNotes,
-        hasRefImg: Boolean(brief.referenceImageDataUrl),
+        // Distinguish different uploaded references without retaining their raw contents in the cache key.
+        referenceImageDigest: brief.referenceImageDataUrl
+          ? crypto.createHash('sha256').update(brief.referenceImageDataUrl).digest('hex')
+          : null,
+        visualVariationSeed: brief.visualVariationSeed,
+        recentVisualFingerprints: brief.recentVisualFingerprints,
       }),
     )
     .digest('hex');
@@ -687,6 +695,18 @@ export function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: 
                   ? trimWordSafe(beat.visualEvent, 250)
                   : `Visual progression beat ${bIdx + 1}`,
               subjectFocus: typeof beat.subjectFocus === 'string' ? trimWordSafe(beat.subjectFocus, 110) : undefined,
+              lensMm: typeof beat.lensMm === 'number' && Number.isFinite(beat.lensMm) ? Math.max(8, Math.min(400, beat.lensMm)) : undefined,
+              cameraAngle: ['eye-level', 'low', 'high', 'overhead', 'dutch'].includes(String(beat.cameraAngle))
+                ? beat.cameraAngle as 'eye-level' | 'low' | 'high' | 'overhead' | 'dutch'
+                : undefined,
+              cameraHeight: ['ground', 'waist', 'eye', 'elevated', 'aerial'].includes(String(beat.cameraHeight)) ? beat.cameraHeight as 'ground' | 'waist' | 'eye' | 'elevated' | 'aerial' : undefined,
+              movementSpeed: ['slow', 'moderate', 'fast'].includes(String(beat.movementSpeed)) ? beat.movementSpeed as 'slow' | 'moderate' | 'fast' : undefined,
+              focusTarget: typeof beat.focusTarget === 'string' ? trimWordSafe(beat.focusTarget, 118) : undefined,
+              cameraProjection: beat.cameraProjection === 'orthographic' || beat.cameraProjection === 'perspective' ? beat.cameraProjection as 'orthographic' | 'perspective' : undefined,
+              orthographicScale: typeof beat.orthographicScale === 'number' && Number.isFinite(beat.orthographicScale) && beat.orthographicScale > 0 ? Math.min(100_000, beat.orthographicScale) : undefined,
+              continuityCharacterIds: Array.isArray(beat.continuityCharacterIds) ? beat.continuityCharacterIds.filter((v): v is string => typeof v === 'string').slice(0, 12).map(v => v.slice(0, 80)) : undefined,
+              continuityObjectIds: Array.isArray(beat.continuityObjectIds) ? beat.continuityObjectIds.filter((v): v is string => typeof v === 'string').slice(0, 24).map(v => v.slice(0, 80)) : undefined,
+              assetInstructions: Array.isArray(beat.assetInstructions) ? beat.assetInstructions.slice(0, 8).flatMap((v: any) => v && typeof v.assetId === 'string' ? [{ assetId: v.assetId.slice(0, 80), purpose: typeof v.purpose === 'string' ? v.purpose.slice(0, 180) : '', required: v.required !== false }] : []) : undefined,
               onScreenText: typeof beat.onScreenText === 'string' && beat.onScreenText.trim() ? trimWordSafe(beat.onScreenText, 68) : undefined,
               captionChunk: typeof beat.captionChunk === 'string' && beat.captionChunk.trim() ? trimWordSafe(beat.captionChunk, 106) : undefined,
               characterPose: mapCharacterPose(beat.characterPose),
@@ -797,11 +817,24 @@ export function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: 
           typeof s.titlePlacement === 'string' && VALID_TITLE_PLACEMENTS.has(s.titlePlacement)
             ? (s.titlePlacement as MotionAiScenePlan['titlePlacement'])
             : undefined,
+        locationId: typeof s.locationId === 'string' ? trimWordSafe(s.locationId, 78) : undefined,
         lightingPreset: typeof s.lightingPreset === 'string' ? s.lightingPreset.slice(0, 80) : undefined,
         compositionLayout: typeof s.compositionLayout === 'string' ? s.compositionLayout.slice(0, 80) : undefined,
         particleSignature: typeof s.particleSignature === 'string' ? s.particleSignature.slice(0, 80) : undefined,
         continuesLocationFromPrev: s.continuesLocationFromPrev === true,
         heroObjectId: typeof s.heroObjectId === 'string' ? s.heroObjectId.slice(0, 80) : undefined,
+        worldState: s.worldState && typeof s.worldState === 'object' && typeof (s.worldState as any).id === 'string'
+          ? {
+              id: (s.worldState as any).id.slice(0, 80),
+              ...(typeof (s.worldState as any).locationId === 'string' ? { locationId: (s.worldState as any).locationId.slice(0, 80) } : {}),
+              ...(VALID_ENVIRONMENTS.has((s.worldState as any).environmentPreset) ? { environmentPreset: (s.worldState as any).environmentPreset } : {}),
+              ...(['day','dusk','night','archival','clinical'].includes((s.worldState as any).timeOfDay) ? { timeOfDay: (s.worldState as any).timeOfDay } : {}),
+              ...(typeof (s.worldState as any).weather === 'string' ? { weather: (s.worldState as any).weather.slice(0, 80) } : {}),
+              ...(typeof (s.worldState as any).atmosphere === 'string' ? { atmosphere: (s.worldState as any).atmosphere.slice(0, 160) } : {}),
+              ...(Array.isArray((s.worldState as any).persistentDetails) ? { persistentDetails: (s.worldState as any).persistentDetails.filter((v: unknown): v is string => typeof v === 'string').slice(0, 24).map((v: string) => v.slice(0, 160)) } : {}),
+            }
+          : undefined,
+        continuity: s.continuity && typeof s.continuity === 'object' ? s.continuity : undefined,
       };
     },
   );
@@ -934,8 +967,16 @@ export async function generateMotionStoryboardWithGemini(
 ): Promise<{ storyboard: MotionAiStoryboard; cached: boolean }> {
   const brief = MotionAiBriefSchema.parse(briefInput);
   const cacheKey = hashBrief(brief);
+  const now = Date.now();
+  // Expire stale entries on every lookup so an idle process cannot retain dead storyboards indefinitely.
+  for (const [key, entry] of STORYBOARD_CACHE) {
+    if (now - entry.createdAt >= STORYBOARD_CACHE_TTL_MS) STORYBOARD_CACHE.delete(key);
+  }
   const existing = STORYBOARD_CACHE.get(cacheKey);
-  if (!options.bypassCache && existing && Date.now() - existing.createdAt < STORYBOARD_CACHE_TTL_MS) {
+  if (!options.bypassCache && existing) {
+    // Refresh insertion order to make the bounded cache LRU rather than FIFO.
+    STORYBOARD_CACHE.delete(cacheKey);
+    STORYBOARD_CACHE.set(cacheKey, existing);
     return { storyboard: existing.storyboard, cached: true };
   }
 
@@ -975,7 +1016,7 @@ export async function generateMotionStoryboardWithGemini(
     `  - environmentPreset? (archival-desk|city-skyline|coastal-horizon|clinical-lab|chamber-hall|industrial-grid|mountain-valley|night-storm|studio-cyclorama|historical-town|microscopic-field|orbital-space|home-interior|office-interior|classroom|hospital-room|factory-floor|rural-landscape|underwater-depth|abstract-field), timeOfDay? (day|dusk|night|archival|clinical), illustrationPreset? (${[...VALID_ILLUSTRATIONS].join('|')}), use3DVisual? (${[...VALID_3D_VISUALS].join('|')})`,
     `  - mapRegion? (world|africa|west-africa|europe|americas|middle-east|south-asia|pacific-corridor|north-america-pnw), mapHighlights?: [{ code: "US", label: "United States", fill?: "#..." }], mapPins?: [{ lon, lat, label, sublabel? }], mapRoutes?: [{ fromLon, fromLat, toLon, toLat, label?, color? }]`,
     `  - cutawayStrata?: [{ label, sublabel?, color: "#...", ratio: 0.25, pattern?: "solid"|"rock"|"water"|"circuit"|"grid"|"organic" }], fluidLevel? (0.0 to 1.0), caliperMeasurement?, caliperLabel?`,
-    `  - evidenceCards?: [{ title, subtitle, illustrationPreset? }], comparisonCards?: [{ title, detail, badge?, color? }], chartData?: [{ label, value: number, color? }], checklistItems?: [{ text, status: "done"|"fail"|"pending" }], timelineEvents?: [{ date, label, highlight? }], metricLabel?, metricFrom?, metricTo?, metricUnit?, stampText?, useLightCone? (none|flashlight|vertical-shaft|radial-glow), titlePlacement? (editorial-top|lower-third-accent|integrated-left|kinetic-center|minimal-whisper), lightingPreset?, compositionLayout?, particleSignature?, continuesLocationFromPrev?, heroObjectId?`, 
+    `  - evidenceCards?: [{ title, subtitle, illustrationPreset? }], comparisonCards?: [{ title, detail, badge?, color? }], chartData?: [{ label, value: number, color? }], checklistItems?: [{ text, status: "done"|"fail"|"pending" }], timelineEvents?: [{ date, label, highlight? }], metricLabel?, metricFrom?, metricTo?, metricUnit?, stampText?, useLightCone? (none|flashlight|vertical-shaft|radial-glow), titlePlacement? (editorial-top|lower-third-accent|integrated-left|kinetic-center|minimal-whisper), lightingPreset?, compositionLayout?, particleSignature?, continuesLocationFromPrev?, heroObjectId?, worldState?: { id, locationId?, environmentPreset?, timeOfDay?, weather?, atmosphere?, persistentDetails? }, continuity?: { characterStates?, objectStates?, worldStateId?, preserveFromPreviousScene? }`, 
     `  - beats[] (3 to 5 timed visual beats per scene with id, startOffsetMs, durationMs, purpose: establish|escalate|reveal|action|detail|contrast|payoff|transition, shotType: wide|medium|close-up|insert|overhead|split, cameraAction: push-in|pull-out|pan-left|pan-right|reframe-up|reframe-down|punch-in|settle, visualEvent, subjectFocus, onScreenText?, captionChunk?, characterPose?: idle|walk|run|sit|point|present|inspect|alert|carry|collaborate|react|celebrate|worry|relieved|determined|hand-over|interact, characterExpression?: neutral|curious|happy|concerned|surprised|focused|confused|confident|sad|relieved|determined, sfxCue?: whoosh|stamp-thud|typewriter|radar-ping|paper-flip|bass-hit|chime|ambient-swell, holdJustification?, threeAnimationBehaviors?: [{ type: orbit|float|rotate|pulse|path-follow|entrance|exit|explode, bounded type-specific parameters, optional startOffsetMs relative to this beat }]). Use 3D behaviors only when the scene has a meaningful 3D focal object; prefer one or two subtle behaviors over stacking effects.`,
   ]
     .filter(Boolean)
@@ -1044,10 +1085,12 @@ export async function generateMotionStoryboardWithGemini(
   }
 
   const storyboard = normalizeStoryboardPayload(parsedJson, brief, model);
+  STORYBOARD_CACHE.delete(cacheKey);
   STORYBOARD_CACHE.set(cacheKey, { storyboard, createdAt: Date.now() });
-  if (STORYBOARD_CACHE.size > 60) {
-    const oldest = STORYBOARD_CACHE.keys().next().value;
-    if (oldest) STORYBOARD_CACHE.delete(oldest);
+  while (STORYBOARD_CACHE.size > 60) {
+    const leastRecentlyUsed = STORYBOARD_CACHE.keys().next().value;
+    if (!leastRecentlyUsed) break;
+    STORYBOARD_CACHE.delete(leastRecentlyUsed);
   }
 
   return { storyboard, cached: false };
@@ -1450,17 +1493,28 @@ interface InternalAiJob {
   snapshot: MotionAiJobSnapshot;
   brief: MotionAiBrief;
   cancelled: boolean;
+  workerId: string;
+  leaseExpiresAt: string | null;
+  heartbeatAt: string;
+  retryCount: number;
+  maxRetries: number;
+  checkpointSceneIndex: number;
+  sceneRetryCounts: Record<string, number>;
+  cancelRequestedAt: string | null;
 }
 
 class MotionAiJobManager {
   private jobs = new Map<string, InternalAiJob>();
+  private readonly workerId = `${process.env.HOSTNAME || 'motion-ai'}-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
+  private toStored(item: InternalAiJob): StoredMotionAiJob { return { userId: item.userId, brief: item.brief, snapshot: item.snapshot, workerId: item.workerId, leaseExpiresAt: item.leaseExpiresAt, heartbeatAt: item.heartbeatAt, retryCount: item.retryCount, maxRetries: item.maxRetries, checkpointSceneIndex: item.checkpointSceneIndex, sceneRetryCounts: item.sceneRetryCounts, cancelRequestedAt: item.cancelRequestedAt }; }
+  private async persist(item: InternalAiJob): Promise<void> { item.heartbeatAt = new Date().toISOString(); await updateDurableMotionAiJob(this.toStored(item)); }
 
-  createJob(
+  async createJob(
     userId: string,
     brief: MotionAiBrief,
     preapprovedStoryboard?: MotionAiStoryboard,
     options: { enrichSvgWithGemini?: boolean; client?: GeminiClientLike; model?: string } = {},
-  ): MotionAiJobSnapshot {
+  ): Promise<MotionAiJobSnapshot> {
     const id = `aijob-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
     const now = new Date().toISOString();
     const snapshot: MotionAiJobSnapshot = {
@@ -1476,37 +1530,69 @@ class MotionAiJobManager {
       createdAt: now,
       updatedAt: now,
     };
-    const internal: InternalAiJob = { userId, snapshot, brief, cancelled: false };
+    const internal: InternalAiJob = { userId, snapshot, brief, cancelled: false, workerId: this.workerId, leaseExpiresAt: null, heartbeatAt: now, retryCount: 0, maxRetries: 3, checkpointSceneIndex: 0, sceneRetryCounts: {}, cancelRequestedAt: null };
+    await createDurableMotionAiJob(this.toStored(internal));
+    const claimed = await claimDurableMotionAiJob(userId, id, this.workerId, 90_000);
+    if (!claimed) throw new Error('MOTION_AI_JOB_CLAIM_FAILED');
+    internal.leaseExpiresAt = claimed.leaseExpiresAt;
     this.jobs.set(id, internal);
     this.pruneOldJobs();
-
     void this.runJob(internal, options);
     return { ...snapshot };
   }
 
-  getJob(userId: string, jobId: string): MotionAiJobSnapshot | null {
-    const item = this.jobs.get(jobId);
-    if (!item || item.userId !== userId) return null;
-    return { ...item.snapshot };
+  async getJob(userId: string, jobId: string): Promise<MotionAiJobSnapshot | null> {
+    const durable = await getDurableMotionAiJob(userId, jobId);
+    if (!durable) return null;
+    const local = this.jobs.get(jobId);
+    if (local?.userId === userId) {
+      local.snapshot = { ...durable.snapshot };
+      local.cancelRequestedAt = durable.cancelRequestedAt;
+      local.cancelled = Boolean(durable.cancelRequestedAt) || durable.snapshot.status === 'cancelled';
+      local.leaseExpiresAt = durable.leaseExpiresAt;
+    }
+    if (!['completed', 'failed', 'cancelled'].includes(durable.snapshot.status) && (!durable.leaseExpiresAt || Date.parse(durable.leaseExpiresAt) <= Date.now()) && durable.retryCount >= durable.maxRetries) {
+      const exhausted = await this.loadLocalJob(userId, jobId);
+      if (exhausted) { exhausted.snapshot.status = 'failed'; exhausted.snapshot.stepLabel = 'Production worker retries exhausted'; exhausted.snapshot.error = 'WORKER_STALLED: production could not resume after the configured retry limit.'; exhausted.snapshot.updatedAt = new Date().toISOString(); await this.persist(exhausted); return { ...exhausted.snapshot }; }
+    }
+    if (!['completed', 'failed', 'cancelled'].includes(durable.snapshot.status) && (!durable.leaseExpiresAt || Date.parse(durable.leaseExpiresAt) <= Date.now()) && durable.retryCount < durable.maxRetries) {
+      const resumed = await this.loadLocalJob(userId, jobId);
+      if (resumed) {
+        const lease = await claimDurableMotionAiJob(userId, jobId, this.workerId, 90_000);
+        if (lease) { resumed.workerId = this.workerId; resumed.leaseExpiresAt = lease.leaseExpiresAt; resumed.retryCount += 1; void this.runJob(resumed, {}); }
+      }
+    }
+    return { ...durable.snapshot };
   }
 
-  cancelJob(userId: string, jobId: string): MotionAiJobSnapshot | null {
-    const item = this.jobs.get(jobId);
+  async cancelJob(userId: string, jobId: string): Promise<MotionAiJobSnapshot | null> {
+    const item = this.jobs.get(jobId) ?? await this.loadLocalJob(userId, jobId);
     if (!item || item.userId !== userId) return null;
     item.cancelled = true;
+    item.cancelRequestedAt = new Date().toISOString();
     if (!['completed', 'failed', 'cancelled'].includes(item.snapshot.status)) {
       item.snapshot.status = 'cancelled';
       item.snapshot.stepLabel = 'Cancelled by user';
       item.snapshot.updatedAt = new Date().toISOString();
     }
+    await this.persist(item);
     return { ...item.snapshot };
   }
 
+  private async loadLocalJob(userId: string, jobId: string): Promise<InternalAiJob | null> {
+    const stored = await getDurableMotionAiJob(userId, jobId); if (!stored) return null;
+    const item: InternalAiJob = { ...stored, sceneRetryCounts: stored.sceneRetryCounts ?? {}, cancelled: Boolean(stored.cancelRequestedAt) }; this.jobs.set(jobId, item); return item;
+  }
+
   async retryScene(userId: string, jobId: string, sceneIndex: number): Promise<MotionAiJobSnapshot | null> {
-    const item = this.jobs.get(jobId);
+    const item = this.jobs.get(jobId) ?? await this.loadLocalJob(userId, jobId);
     if (!item || item.userId !== userId || !item.snapshot.storyboard) return null;
     const sb = item.snapshot.storyboard;
     if (sceneIndex < 0 || sceneIndex >= sb.scenes.length) return null;
+    const retryKey = String(sceneIndex);
+    const retryCount = item.sceneRetryCounts[retryKey] ?? 0;
+    if (retryCount >= 2) { item.snapshot.warnings.push(`Scene ${sceneIndex + 1} reached its two-attempt correction limit.`); await this.persist(item); return { ...item.snapshot }; }
+    item.sceneRetryCounts[retryKey] = retryCount + 1;
 
     try {
       const client = createGeminiClient();
@@ -1525,9 +1611,11 @@ class MotionAiJobManager {
       item.snapshot.progress = 100;
       item.snapshot.stepLabel = `Retried scene ${sceneIndex + 1} successfully`;
       item.snapshot.updatedAt = new Date().toISOString();
+      await this.persist(item);
     } catch (err) {
       item.snapshot.warnings.push(`Retry for scene ${sceneIndex + 1} fell back to native vector composition.`);
       item.snapshot.updatedAt = new Date().toISOString();
+      await this.persist(item);
       console.warn('Motion AI retryScene error:', err instanceof Error ? err.message : err);
     }
     return { ...item.snapshot };
@@ -1537,17 +1625,24 @@ class MotionAiJobManager {
     item: InternalAiJob,
     options: { enrichSvgWithGemini?: boolean; client?: GeminiClientLike; model?: string },
   ): Promise<void> {
+    let heartbeat: NodeJS.Timeout | null = null;
     const touch = (patch: Partial<MotionAiJobSnapshot>) => {
       item.snapshot = { ...item.snapshot, ...patch, updatedAt: new Date().toISOString() };
+
     };
 
     try {
+      const lease = await claimDurableMotionAiJob(item.userId, item.snapshot.id, this.workerId, 90_000);
+      if (!lease) return;
+      item.leaseExpiresAt = lease.leaseExpiresAt;
+      heartbeat = setInterval(() => { item.leaseExpiresAt = new Date(Date.now() + 90_000).toISOString(); void this.persist(item).catch(error => console.error('Motion AI heartbeat failed:', error)); }, 25_000);
       const model = options.model ?? getMotionAiModel();
       const client = options.client ?? createGeminiClient();
       let storyboard = item.snapshot.storyboard;
 
       if (!storyboard) {
         touch({ status: 'planning', progress: 15, stepLabel: 'Gemini Creative Director is drafting storyboard & production bible…' });
+        await this.persist(item);
         const planned = await generateMotionStoryboardWithGemini(item.brief, { client, model });
         if (item.cancelled) return;
         storyboard = planned.storyboard;
@@ -1557,6 +1652,8 @@ class MotionAiJobManager {
           progress: 38,
           stepLabel: `Storyboard ready (${storyboard.scenes.length} scenes). Generating native visuals…`,
         });
+        await this.persist(item);
+        if (item.cancelled) return;
       }
 
       touch({
@@ -1565,14 +1662,15 @@ class MotionAiJobManager {
         progress: 45,
         stepLabel: 'Generating bespoke procedural SVG diagrams & native scene direction…',
       });
+      await this.persist(item);
 
       const enrichSvgs = options.enrichSvgWithGemini !== false;
       const clonedScenes = storyboard.scenes.map(s => ({ ...s }));
-      const failedIndices: number[] = [];
+      const failedIndices: number[] = [...item.snapshot.failedSceneIndices];
 
       // Bounded concurrency (2 scenes at a time) with graceful fallback & cancellation check
       const concurrency = 2;
-      for (let i = 0; i < clonedScenes.length; i += concurrency) {
+      for (let i = Math.min(item.checkpointSceneIndex, clonedScenes.length); i < clonedScenes.length; i += concurrency) {
         if (item.cancelled) return;
         const batch = clonedScenes.slice(i, i + concurrency);
         await Promise.all(
@@ -1588,12 +1686,16 @@ class MotionAiJobManager {
           }),
         );
         const done = Math.min(clonedScenes.length, i + batch.length);
+        item.checkpointSceneIndex = done;
         touch({
+          storyboard: { ...storyboard, scenes: clonedScenes.map(scene => ({ ...scene })) },
           completedScenes: done,
           failedSceneIndices: failedIndices,
           progress: 45 + Math.round((done / Math.max(1, clonedScenes.length)) * 35),
           stepLabel: `Prepared scene ${done} of ${clonedScenes.length}…`,
         });
+        await this.persist(item);
+        if (item.cancelled) return;
       }
 
       if (item.cancelled) return;
@@ -1604,6 +1706,7 @@ class MotionAiJobManager {
         progress: 86,
         stepLabel: 'Compiling native Motion Studio scenes, keyframes, parallax & camera tracks…',
       });
+      await this.persist(item);
 
       const compiled = compileStoryboardToMotionProject(enrichedStoryboard, {
         prompt: item.brief.prompt,
@@ -1624,6 +1727,7 @@ class MotionAiJobManager {
             : []),
         ],
       });
+      await this.persist(item);
     } catch (error) {
       if (item.cancelled) return;
       touch({
@@ -1631,6 +1735,9 @@ class MotionAiJobManager {
         stepLabel: 'AI production failed',
         error: error instanceof Error ? error.message : 'Unable to complete AI production.',
       });
+    } finally {
+      if (heartbeat) clearInterval(heartbeat);
+      await this.persist(item).catch(error => console.error('Motion AI final checkpoint persistence failed:', error));
     }
   }
 

@@ -34,6 +34,7 @@ export interface EvaluatedCamera {
   fov: number;
   projection: 'perspective' | 'orthographic';
   orthoScale: number;
+  projectionConfig?: import('./motionTypes').MotionCameraProjection;
 }
 
 export interface EvaluatedParticle {
@@ -404,8 +405,14 @@ export function evaluateCameraAtTime(camera: MotionCameraState, localTimeMs: num
     targetY: evaluateNumericTrack(camera.tracks, 'camTargetY', localTimeMs, camera.targetY),
     targetZ: evaluateNumericTrack(camera.tracks, 'camTargetZ', localTimeMs, camera.targetZ),
     fov: clamp(evaluateNumericTrack(camera.tracks, 'camFov', localTimeMs, camera.fov), 18, 100),
-    projection: camera.projection === 'orthographic' ? 'orthographic' : 'perspective',
-    orthoScale: clamp(evaluateNumericTrack(camera.tracks, 'camOrthoScale', localTimeMs, camera.orthoScale ?? 5), 0.5, 100),
+    projection: typeof camera.projection === 'object'
+      ? camera.projection.type
+      : camera.projection === 'orthographic' ? 'orthographic' : 'perspective',
+    orthoScale: clamp(evaluateNumericTrack(
+      camera.tracks, 'camOrthoScale', localTimeMs,
+      camera.orthoScale ?? (typeof camera.projection === 'object' ? camera.projection.orthographicScale : undefined) ?? 5,
+    ), 0.5, 100),
+    ...(typeof camera.projection === 'object' ? { projectionConfig: camera.projection } : {}),
   };
 }
 
@@ -873,7 +880,8 @@ export function computeAudioTrackGainAtTime(
   if (fadeOut > 0 && localMs > track.durationMs - fadeOut) {
     env = Math.min(env, Math.max(0, (track.durationMs - localMs) / fadeOut));
   }
-  return Math.max(0, Math.min(1.5, track.volume * env));
+  const gain = track.volume * Math.pow(10, Math.max(-60, Math.min(12, track.gainDb ?? 0)) / 20);
+  return Math.max(0, Math.min(1.5, gain * env));
 }
 
 /**
@@ -901,6 +909,7 @@ export function computeAudioTrackGainWithDucking(
 
   const duckingExplicitlyDisabled = track.ducking?.enabled === false;
   const shouldDuck = !duckingExplicitlyDisabled && (
+    track.duckingDb !== undefined ||
     track.ducking?.enabled === true ||
     track.role === 'music' ||
     track.bus === 'music' ||
@@ -909,7 +918,13 @@ export function computeAudioTrackGainWithDucking(
   );
   if (!shouldDuck) return baseGain;
 
-  const targetGain = clamp(track.ducking?.targetGain ?? duckMultiplier, 0.05, 1);
+  const targetGain = clamp(
+    track.duckingDb !== undefined
+      ? Math.pow(10, Math.max(-36, Math.min(0, track.duckingDb)) / 20)
+      : track.ducking?.targetGain ?? duckMultiplier,
+    0.05,
+    1,
+  );
   const attackMs = Math.max(0, track.ducking?.attackMs ?? 0);
   const releaseMs = Math.max(0, track.ducking?.releaseMs ?? 0);
 

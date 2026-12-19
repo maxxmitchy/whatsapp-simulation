@@ -1,8 +1,12 @@
-import { randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import type { ProductionIr } from '../../src/lib/motion/engine/productionIr';
 import {
   decodeFirestoreSafeRecord,
   encodeFirestoreSafeRecord,
+  fsGetServerRecord,
+  fsListServerRecords,
+  fsSaveServerRecordCAS,
+  shouldUseFirestoreExportStore,
 } from '../exportFirestoreStore';
 
 export type DistributedTaskStatus =
@@ -140,6 +144,39 @@ export class FirestoreCompatibleCasStore implements CasBackingStore {
   }
 }
 
+/** Production Firestore CAS store. Parent/task documents are server-only collections. */
+export class FirestoreCasStore implements CasBackingStore {
+  private readonly parents = 'serverProductionJobs';
+  private readonly tasks = 'serverProductionTasks';
+
+  async getParentJob(jobId: string): Promise<DistributedParentJob | null> {
+    return (await fsGetServerRecord<DistributedParentJob>(this.parents, jobId))?.value ?? null;
+  }
+  async findParentByIdempotencyKey(userId: string, idempotencyKey: string): Promise<DistributedParentJob | null> {
+    const rows = await fsListServerRecords<DistributedParentJob>(this.parents, 1000);
+    return rows.find(row => row.userId === userId && row.idempotencyKey === idempotencyKey) ?? null;
+  }
+  async saveParentJob(job: DistributedParentJob, expectedVersion: number | null): Promise<boolean> {
+    const existing = await fsGetServerRecord<DistributedParentJob>(this.parents, job.jobId);
+    if (expectedVersion === null ? Boolean(existing) : !existing || existing.value.version !== expectedVersion) return false;
+    return fsSaveServerRecordCAS(this.parents, job.jobId, { ...job, version: (expectedVersion ?? 0) + 1 }, existing?.updateTime ?? null);
+  }
+  async getTask(taskId: string): Promise<SceneWorkerTask | null> {
+    return (await fsGetServerRecord<SceneWorkerTask>(this.tasks, taskId))?.value ?? null;
+  }
+  async listTasksByParent(parentJobId: string): Promise<SceneWorkerTask[]> {
+    return (await fsListServerRecords<SceneWorkerTask>(this.tasks, 1000)).filter(task => task.parentJobId === parentJobId).sort((a,b) => a.sceneIndex-b.sceneIndex);
+  }
+  async listAllTasks(): Promise<SceneWorkerTask[]> {
+    return (await fsListServerRecords<SceneWorkerTask>(this.tasks, 1000)).sort((a,b) => a.createdAtMs-b.createdAtMs || a.sceneIndex-b.sceneIndex);
+  }
+  async saveTask(task: SceneWorkerTask, expectedVersion: number | null): Promise<boolean> {
+    const existing = await fsGetServerRecord<SceneWorkerTask>(this.tasks, task.taskId);
+    if (expectedVersion === null ? Boolean(existing) : !existing || existing.value.version !== expectedVersion) return false;
+    return fsSaveServerRecordCAS(this.tasks, task.taskId, { ...task, version: (expectedVersion ?? 0) + 1 }, existing?.updateTime ?? null);
+  }
+}
+
 export interface ReconciledJobProgress {
   jobId: string;
   status: DistributedParentJob['status'];
@@ -149,6 +186,21 @@ export interface ReconciledJobProgress {
   cancelledScenes: number;
   overallProgressPercent: number;
   orderedOutputUris: string[];
+}
+
+/**
+ * Select durable Firestore state by default in deployed environments. The in-memory
+ * implementation is deliberately restricted to tests and explicit local development;
+ * a production process must never acknowledge a job that would disappear on restart.
+ */
+export function createDefaultCasStore(): CasBackingStore {
+  if (shouldUseFirestoreExportStore()) return new FirestoreCasStore();
+  if (process.env.NODE_ENV === 'production' || process.env.PRODUCTION_COORDINATOR_BACKEND === 'firestore') {
+    throw new Error('FIRESTORE_PRODUCTION_COORDINATOR_REQUIRED');
+  }
+  // Local/test runtimes may use the deterministic in-memory CAS adapter.
+  // Production always requires Firestore regardless of the memory override.
+  return new FirestoreCompatibleCasStore();
 }
 
 /**
@@ -162,9 +214,14 @@ export interface ReconciledJobProgress {
  */
 export class DistributedProductionCoordinator {
   constructor(
-    private readonly store: CasBackingStore = new FirestoreCompatibleCasStore(),
+    private readonly store: CasBackingStore = createDefaultCasStore(),
     private readonly clock: () => number = () => Date.now(),
   ) {}
+
+  async getAuthorizedParentJob(jobId: string, userId: string): Promise<DistributedParentJob | null> {
+    const job = await this.store.getParentJob(jobId);
+    return job && job.userId === userId ? job : null;
+  }
 
   async submitProductionJob(params: {
     userId: string;
@@ -172,63 +229,65 @@ export class DistributedProductionCoordinator {
     idempotencyKey: string;
     maxAttemptsPerScene?: number;
   }): Promise<{ job: DistributedParentJob; tasks: SceneWorkerTask[]; deduplicated: boolean }> {
-    const existing = await this.store.findParentByIdempotencyKey(params.userId, params.idempotencyKey);
+    if (!params.userId.trim() || !params.idempotencyKey.trim()) throw new Error('PRODUCTION_JOB_IDENTITY_REQUIRED');
+    if (params.ir.scenes.length === 0 || params.ir.scenes.length > 25) throw new Error('PRODUCTION_SCENE_COUNT_INVALID');
+
+    const jobId = `djob-${createHash('sha256').update(`${params.userId}:${params.idempotencyKey}`).digest('hex').slice(0, 24)}`;
+    // A deterministic parent document is created first, so concurrent retries cannot
+    // publish competing task sets. The idempotency lookup is an optimization only;
+    // the create-only parent CAS is the authoritative deduplication gate.
+    const existing = await this.store.getParentJob(jobId);
     if (existing) {
-      const existingTasks = await this.store.listTasksByParent(existing.jobId);
-      return { job: existing, tasks: existingTasks, deduplicated: true };
+      if (existing.userId !== params.userId || existing.idempotencyKey !== params.idempotencyKey) {
+        throw new Error('PRODUCTION_JOB_IDEMPOTENCY_CONFLICT');
+      }
+      return { job: existing, tasks: await this.store.listTasksByParent(jobId), deduplicated: true };
     }
 
     const now = this.clock();
-    const jobId = `djob-${randomUUID().slice(0, 12)}`;
     const maxAttempts = Math.max(1, Math.min(5, params.maxAttemptsPerScene ?? 3));
-    const tasks: SceneWorkerTask[] = [];
-    const taskIds: string[] = [];
+    const taskIds = params.ir.scenes.map((scene, index) => `${jobId}-sc-${index}-${scene.id}`);
+    const parent: DistributedParentJob = {
+      jobId, userId: params.userId, projectId: params.ir.projectId,
+      idempotencyKey: params.idempotencyKey, status: 'queued',
+      sceneIds: params.ir.scenes.map(scene => scene.id), taskIds,
+      cancelRequestedAtMs: null, createdAtMs: now, updatedAtMs: now, version: 0,
+    };
 
-    for (let i = 0; i < params.ir.scenes.length; i += 1) {
-      const scene = params.ir.scenes[i];
-      const taskId = `${jobId}-sc-${i}-${scene.id}`;
-      taskIds.push(taskId);
-      const task: SceneWorkerTask = {
-        taskId,
-        parentJobId: jobId,
-        userId: params.userId,
-        projectId: params.ir.projectId,
-        sceneId: scene.id,
-        sceneIndex: i,
-        status: 'queued',
-        workerId: null,
-        leaseExpiresAtMs: null,
-        attempt: 0,
-        maxAttempts,
-        progressPercent: 0,
-        version: 0,
-        createdAtMs: now,
-        updatedAtMs: now,
-      };
-      await this.store.saveTask(task, null);
-      tasks.push((await this.store.getTask(taskId))!);
+    const parentSaved = await this.store.saveParentJob(parent, null);
+    if (!parentSaved) {
+      const winner = await this.store.getParentJob(jobId);
+      if (!winner || winner.userId !== params.userId || winner.idempotencyKey !== params.idempotencyKey) {
+        throw new Error('PRODUCTION_JOB_IDEMPOTENCY_CONFLICT');
+      }
+      return { job: winner, tasks: await this.store.listTasksByParent(jobId), deduplicated: true };
     }
 
-    const parent: DistributedParentJob = {
-      jobId,
-      userId: params.userId,
-      projectId: params.ir.projectId,
-      idempotencyKey: params.idempotencyKey,
-      status: 'queued',
-      sceneIds: params.ir.scenes.map(s => s.id),
-      taskIds,
-      cancelRequestedAtMs: null,
-      createdAtMs: now,
-      updatedAtMs: now,
-      version: 0,
-    };
-    await this.store.saveParentJob(parent, null);
-
-    return {
-      job: (await this.store.getParentJob(jobId))!,
-      tasks,
-      deduplicated: false,
-    };
+    const tasks: SceneWorkerTask[] = [];
+    try {
+      for (let i = 0; i < params.ir.scenes.length; i += 1) {
+        const scene = params.ir.scenes[i];
+        const task: SceneWorkerTask = {
+          taskId: taskIds[i], parentJobId: jobId, userId: params.userId,
+          projectId: params.ir.projectId, sceneId: scene.id, sceneIndex: i,
+          status: 'queued', workerId: null, leaseExpiresAtMs: null,
+          attempt: 0, maxAttempts, progressPercent: 0, version: 0,
+          createdAtMs: now, updatedAtMs: now,
+        };
+        const saved = await this.store.saveTask(task, null);
+        if (!saved) throw new Error('PRODUCTION_TASK_CREATE_CONFLICT');
+        const persisted = await this.store.getTask(task.taskId);
+        if (!persisted) throw new Error('PRODUCTION_TASK_PERSIST_FAILED');
+        tasks.push(persisted);
+      }
+      return { job: (await this.store.getParentJob(jobId))!, tasks, deduplicated: false };
+    } catch (error) {
+      const failedParent = await this.store.getParentJob(jobId);
+      if (failedParent) await this.store.saveParentJob({
+        ...failedParent, status: 'failed', updatedAtMs: this.clock(),
+      }, failedParent.version);
+      throw error;
+    }
   }
 
   /**
@@ -255,11 +314,22 @@ export class DistributedProductionCoordinator {
           { ...candidate, status: 'cancelled', workerId: null, leaseExpiresAtMs: null, updatedAtMs: now },
           candidate.version,
         );
+        if (parent) await this.reconcileParentJob(parent.jobId);
+        continue;
+      }
+      if (parent.status === 'failed' || parent.status === 'completed') {
+        const terminalStatus = parent.status === 'failed' ? 'failed' : 'cancelled';
+        await this.store.saveTask(
+          { ...candidate, status: terminalStatus, workerId: null, leaseExpiresAtMs: null,
+            errorMessage: parent.status === 'failed' ? 'Parent production job has failed.' : 'Parent production job is already complete.',
+            updatedAtMs: now },
+          candidate.version,
+        );
         continue;
       }
 
       if (candidate.attempt >= candidate.maxAttempts) {
-        await this.store.saveTask(
+        const failed = await this.store.saveTask(
           {
             ...candidate,
             status: 'failed',
@@ -270,6 +340,7 @@ export class DistributedProductionCoordinator {
           },
           candidate.version,
         );
+        if (failed) await this.reconcileParentJob(candidate.parentJobId);
         continue;
       }
 
@@ -283,6 +354,16 @@ export class DistributedProductionCoordinator {
       };
       const won = await this.store.saveTask(claimed, candidate.version);
       if (won) {
+        // A queued parent remains claimable until every scene task is durably
+        // materialized. This prevents workers racing with a partially-created job.
+        const materialized = await this.store.listTasksByParent(parent.jobId);
+        if (materialized.length !== parent.taskIds.length) {
+          await this.store.saveTask({
+            ...claimed, status: 'queued', workerId: null, leaseExpiresAtMs: null,
+            attempt: Math.max(0, claimed.attempt - 1), updatedAtMs: this.clock(),
+          }, claimed.version);
+          continue;
+        }
         if (parent.status === 'queued') {
           await this.store.saveParentJob({ ...parent, status: 'running', updatedAtMs: now }, parent.version);
         }
@@ -320,6 +401,14 @@ export class DistributedProductionCoordinator {
     const task = await this.store.getTask(taskId);
     if (!task || task.status !== 'leased' || task.workerId !== workerId) return false;
     const now = this.clock();
+    if (!output.artifactUri.trim() || !/^[a-f0-9]{64}$/i.test(output.sha256)) {
+      throw new Error('PRODUCTION_ARTIFACT_INTEGRITY_INVALID');
+    }
+    const parent = await this.store.getParentJob(task.parentJobId);
+    if (!parent || parent.status === 'cancelled' || parent.status === 'failed' ||
+        parent.cancelRequestedAtMs !== null || (task.leaseExpiresAtMs !== null && task.leaseExpiresAtMs <= now)) {
+      return false;
+    }
     const ok = await this.store.saveTask(
       {
         ...task,
@@ -342,6 +431,9 @@ export class DistributedProductionCoordinator {
     const parent = await this.store.getParentJob(jobId);
     if (!parent) return null;
     const now = this.clock();
+    if (parent.status === 'completed' || parent.status === 'failed') {
+      return parent;
+    }
     await this.store.saveParentJob(
       { ...parent, status: 'cancelled', cancelRequestedAtMs: now, updatedAtMs: now },
       parent.version,
@@ -376,7 +468,9 @@ export class DistributedProductionCoordinator {
       .map(t => t.outputArtifactUri!);
 
     let nextStatus = parent.status;
-    if (parent.cancelRequestedAtMs !== null || cancelled.length > 0) {
+    if (parent.status === 'completed' || parent.status === 'failed' || parent.status === 'cancelled') {
+      nextStatus = parent.status;
+    } else if (parent.cancelRequestedAtMs !== null || cancelled.length > 0) {
       nextStatus = 'cancelled';
     } else if (failed.length > 0) {
       nextStatus = 'failed';

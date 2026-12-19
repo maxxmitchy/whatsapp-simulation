@@ -388,3 +388,11 @@ test('True orthographic camera projection and Chromium GPU launch backend resolu
   assert.ok(Array.isArray(gpuConfig.args) && gpuConfig.args.length > 0);
   assert.ok(gpuConfig.reason.length > 0);
 });
+
+
+test('TTS defaults to Gemini only; secondary provider adapters are registered only after explicit selection', () => {
+  const orchestrator = new TtsOrchestrator();
+  assert.deepEqual(orchestrator.listProviders().map(provider => provider.provider), ['gemini']);
+  orchestrator.enableProvider('elevenlabs');
+  assert.deepEqual(orchestrator.listProviders().map(provider => provider.provider).sort(), ['elevenlabs', 'gemini']);
+});
