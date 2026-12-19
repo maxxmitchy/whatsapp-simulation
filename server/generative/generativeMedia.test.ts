@@ -224,3 +224,11 @@ test('GenerativeModelRouter routes dynamically by capabilities, rate-limit coold
   const nextRoute = router.route({ modality: 'image', prompt: 'Next frame' });
   assert.equal(nextRoute.selectedProvider, 'gemini-image');
 });
+
+
+test('Generative router defaults to Gemini only and registers optional providers on explicit activation', () => {
+  const router = new GenerativeModelRouter();
+  assert.deepEqual(router.listProviders().map(provider => provider.provider).sort(), ['gemini-image', 'gemini-video']);
+  router.enableProvider('runway-video');
+  assert.deepEqual(router.listProviders().map(provider => provider.provider).sort(), ['gemini-image', 'gemini-video', 'runway-video']);
+});
