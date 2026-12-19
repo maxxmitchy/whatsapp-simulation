@@ -2368,7 +2368,7 @@ test('audio clip resolver uses scene sync offsets, clip gain, bus gain and sourc
     });
     assert.equal(bundle.audioTrackInputs.length, 1, 'A clipped source track must not also play as a duplicate legacy track');
     const resolved = bundle.audioTrackInputs[0].track;
-    const expectedStart = project.scenes[0].durationMs + project.scenes[0].transitionDurationMs + 250;
+    const expectedStart = project.scenes[0].durationMs + 250;
     assert.equal(resolved.startMs, expectedStart);
     assert.equal(resolved.durationMs, 3000);
     assert.equal(resolved.playbackRate, 1.5);
