@@ -25,7 +25,7 @@ import {
   isValidMotionLocalReviewPreviewSession,
   type MotionLocalReviewPreviewSession,
 } from './motionReviewPreview';
-import type { MotionLayer, MotionThreeLightingPreset, MotionThreePrimitive } from './motionTypes';
+import type { MotionCameraProjection, MotionLayer, MotionThreeLightingPreset, MotionThreePrimitive } from './motionTypes';
 
 interface CachedSceneBundle {
   key: string;
@@ -3275,6 +3275,22 @@ export class MotionThreeRenderer {
     bundle.camera.fov=cameraPose.fov;
     bundle.camera.updateProjectionMatrix();
     bundle.update(evalLayer, cameraState);
+    if (cameraState.projection?.type === 'orthographic') {
+      const projection: MotionCameraProjection = cameraState.projection;
+      const verticalSpan = Math.max(0.1, Math.min(100_000, projection.orthographicScale ?? 5));
+      const horizontalSpan = verticalSpan * (w / h);
+      const near = Math.max(0.001, projection.near ?? 0.1);
+      const far = Math.max(near + 0.001, projection.far ?? 100);
+      bundle.camera.projectionMatrix.makeOrthographic(
+        -horizontalSpan / 2,
+        horizontalSpan / 2,
+        verticalSpan / 2,
+        -verticalSpan / 2,
+        near,
+        far,
+      );
+      bundle.camera.projectionMatrixInverse.copy(bundle.camera.projectionMatrix).invert();
+    }
     const postProcessingSettings = resolveMotionThreePostProcessingSettings(evalLayer.layer);
     if (postProcessingSettings.enabled) {
       this.renderWithPostProcessing(bundle.scene, bundle.camera, w, h, postProcessingSettings);
