@@ -701,7 +701,7 @@ export function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: 
               cameraHeight: ['ground', 'waist', 'eye', 'elevated', 'aerial'].includes(String(beat.cameraHeight)) ? beat.cameraHeight as 'ground' | 'waist' | 'eye' | 'elevated' | 'aerial' : undefined,
               movementSpeed: ['slow', 'moderate', 'fast'].includes(String(beat.movementSpeed)) ? beat.movementSpeed as 'slow' | 'moderate' | 'fast' : undefined,
               focusTarget: typeof beat.focusTarget === 'string' ? trimWordSafe(beat.focusTarget, 118) : undefined,
-              cameraProjection: beat.cameraProjection === 'orthographic' || beat.cameraProjection === 'perspective' ? beat.cameraProjection : undefined,
+              cameraProjection: beat.cameraProjection === 'orthographic' || beat.cameraProjection === 'perspective' ? beat.cameraProjection as 'orthographic' | 'perspective' : undefined,
               orthographicScale: typeof beat.orthographicScale === 'number' && Number.isFinite(beat.orthographicScale) && beat.orthographicScale > 0 ? Math.min(100_000, beat.orthographicScale) : undefined,
               continuityCharacterIds: Array.isArray(beat.continuityCharacterIds) ? beat.continuityCharacterIds.filter((v): v is string => typeof v === 'string').slice(0, 12).map(v => v.slice(0, 80)) : undefined,
               continuityObjectIds: Array.isArray(beat.continuityObjectIds) ? beat.continuityObjectIds.filter((v): v is string => typeof v === 'string').slice(0, 24).map(v => v.slice(0, 80)) : undefined,
