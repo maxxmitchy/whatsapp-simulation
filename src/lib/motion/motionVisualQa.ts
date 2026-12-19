@@ -11,7 +11,6 @@ export interface MotionVisualQaIssue {
     | 'LOW_SCENE_VARIETY'
     | 'WALL_OF_TEXT'
     | 'SAFE_AREA_VIOLATION'
-    | 'PLATFORM_SAFE_AREA_VIOLATION'
     | 'NARROW_WIDESCREEN_LAYOUT'
     | 'MISSING_BEAT_PROGRESSION'
     | 'FOCAL_COLLISION'
@@ -45,167 +44,1288 @@ export interface MotionSceneVisualQaReport {
   durationMs: number;
   maxStaticGapMs: number;
   stagnantIntervalMs?: [number, number];
-  stagnÕÈZ®Ëkºwµçkz»§Â+a…æş
-Ş§ûZŠWè­û¥–‹­¦ëH^Y\’YÎˆÚ][K›^Y\‹šYKˆY\ÜØYÙNˆ]X[]]]™HÜ˜\XÈ‰Ú][K›^Y\‹›˜[Y_Hˆ[ˆ‰ÜØÙ[™K›˜[Y_Hˆ\È›İY\]X][H^Z[™Yˆ	Ú][Kœ™X\ÛÛŸKˆYH™XÚ\ÙHX™[[š]Ø˜\Ú\Ë[™Hš\ÚX›HÛİ\˜ÙHÜˆY]ÙÛÙŞH›İNÈÈ›İ™\Ù[[\İ˜]]™H˜[Y\È\È\İÜšXØ[˜Xİ˜ˆJNÂˆB‚ˆËÈKˆØ[[Ù‹]^ØY™KX\™XH	ˆ™\ÛÛ][Û‹\ØØ[Y\ÙÜ˜\H™XYXš[]HÚXÚÜÂˆÛÛœİ™Y”ØØ[HHX]›Z[Š›Ú™XİÚY›Ú™XİšZYÚ
-HÈLÂˆ›Üˆ
-ÛÛœİ^Y\ˆÙˆØÙ[™K›^Y\œÊHÂˆYˆ
-^Y\‹šÚ[™OOH	İ^	È	‰ˆ^Y\‹^ÛÛ™šYÊHÂˆÛÛœİÛÛ[H^Y\‹^ÛÛ™šYË˜ÛÛ[š[J
-NÂˆÛÛœİÛÛ[[ˆHÛÛ[›[™İÂˆÛÛœİİÙ\“˜[YHH^Y\‹›˜[YKÓİÙ\Ø\ÙJ
-NÂˆÛÛœİ›ÛÚ^™HH^Y\‹^ÛÛ™šYË™›ÛÚ^™NÂˆYˆ
-ÛÛ[[ˆˆMJHÂˆ\ÜİY\Ëœ\Ú
-ÂˆÙ]™\š]Nˆ	İØ\›š[™ÉËˆÛÙNˆ	ÕĞSÓÑ—ÕV	ËˆØÙ[™RYˆØÙ[™KšYˆØÙ[™R[™^ˆ^Y\’YÎˆÛ^Y\‹šYKˆY\ÜØYÙNˆ^^Y\ˆ‰Û^Y\‹›˜[Y_Hˆ[ˆ‰ÜØÙ[™K›˜[Y_Hˆ\È	ØÛÛ[[ŸHÚ\˜Xİ\œÎÈÜ]XÜ›ÜÜÈÚÜ\ˆ™X]Ú[šÜË˜ˆJNÂˆB‚ˆËÈ™\ÛÛ][Û‹\ØØ[YÛÛY›ÜX›HZ[š[][H›ÛÚ^™\È
-™Y™\™[˜ÙHLÚÜYÙJBˆÛÛœİ\ÔİX]HHİÙ\“˜[YKš[˜ÛY\Ê	ÜİX]IÊHİÙ\“˜[YKš[˜ÛY\Ê	ØØ\[Û‰ÊNÂˆÛÛœİ\Õ]HHİÙ\“˜[YKš[˜ÛY\Ê	ÜØÙ[™H]IÊHİÙ\“˜[YKš[˜ÛY\Ê	ÛXZ[ˆ]IÊNÂˆÛÛœİ\Ñ›Ûİ›İHHİÙ\“˜[YKš[˜ÛY\Ê	ÜÛİ\˜ÙH›İIÊHİÙ\“˜[YKš[˜ÛY\Ê	ØXØİ\˜XŞH›İIÊNÂˆÛÛœİ\ÒYÜ‘^YXœ›İÈHİÙ\“˜[YKš[˜ÛY\Ê	Ù][[™IÊHİÙ\“˜[YKš[˜ÛY\Ê	Ù^YXœ›İÉÊHİÙ\“˜[YKš[˜ÛY\Ê	Ø™X]™XYİ]	ÊNÂˆÛÛœİZ[”™Y”H\Õ]BˆÈÍ‚ˆˆ\ÔİX]BˆÈˆˆ\Ñ›Ûİ›İBˆÈNˆˆ\ÒYÜ‘^YXœ›İÂˆÈNBˆˆŒÂˆÛÛœİZ[”ØØ[YHX]›X^
-L‹X]œ›İ[™
-Z[”™Y”
-ˆ™Y”ØØ[JJNÂˆYˆ
-›ÛÚ^™HZ[”ØØ[Y
-HÂˆ\ÜİY\Ëœ\Ú
-ÂˆÙ]™\š]Nˆ	İØ\›š[™ÉËˆÛÙNˆ	ÔÓPSÑ“Ó•ÔÒV‘IËˆØÙ[™RYˆØÙ[™KšYˆØÙ[™R[™^ˆ^Y\’YÎˆÛ^Y\‹šYKˆY\ÜØYÙNˆ^^Y\ˆ‰Û^Y\‹›˜[Y_Hˆ[ˆ‰ÜØÙ[™K›˜[Y_Hˆ\Ù\È	Ù›ÛÚ^™_\›Û
-™[İÈ™XYX›HZ[š[][H	ÛZ[”ØØ[Y\]	Ü›Ú™XİÚY^	Ü›Ú™XİšZYÚJK˜ˆJNÂˆB‚ˆËÈ\İ[X]Y^Ü˜\İ™\™›İÈYØZ[œİÛÛZ[™\ˆZYÚˆÛÛœİ\İ[™\ÈH\İ[X]UÜ˜\Y[™PÛİ[
-ÛÛ[›ÛÚ^™K^Y\‹ÚY
-NÂˆÛÛœİ\İZYÚH\İ[™\È
-ˆ›ÛÚ^™H
-ˆ
-^Y\‹^ÛÛ™šYË›[™RZYÚKŒ
-NÂˆYˆ
-\İZYÚˆ^Y\‹šZYÚ
-ˆKŒÎ	‰ˆ^Y\‹šZYÚˆ
-HÂˆ\ÜİY\Ëœ\Ú
-ÂˆÙ]™\š]Nˆ	İØ\›š[™ÉËˆÛÙNˆ	ÕVÓÕ‘T‘“Õ×ÑTÕSPUIËˆØÙ[™RYˆØÙ[™KšYˆØÙ[™R[™^ˆ^Y\’YÎˆÛ^Y\‹šYKˆY\ÜØYÙNˆ^^Y\ˆ‰Û^Y\‹›˜[Y_Hˆ[ˆ‰ÜØÙ[™K›˜[Y_Hˆ
-‰Ù\İ[™\ßH[™\Ë‰ÓX]œ›İ[™
-\İZYÚ
-_\
-HZÙ[Hİ™\™›İÜÈ]È	ÓX]œ›İ[™
-^Y\‹šZYÚ
-_\ÛÛZ[™\‹˜ˆJNÂˆB‚ˆËÈ›Ü™YÜ›İ[™œÈY™™Xİ]™H˜XÚÙÜ›İ[™ÛÛ˜\İÚXÚÈ
-ÚÚ\İ›ÚÙY^İ™\ˆ\šÈØÙ[™\ÈÚ\™Hİ›ÚÙHİX\˜[Y\ÈYÚXš[]JBˆÛÛœİ™Ô™ØˆH\œÙPÛÛÜ”™ØŠ^Y\‹˜ÛÛÜŠNÂˆÛÛœİ™Ô™ØˆH™\ÛÛ™QY™™Xİ]™P˜XÚÙ›ÜÛÛÜŠ^Y\‹ØÙ[™JNÂˆÛÛœİ\Ôİ›Û™Ôİ›ÚÙHH›ÛÛX[Š^Y\‹^ÛÛ™šYËœİ›ÚÙPÛÛÜˆ	‰ˆ
-^Y\‹^ÛÛ™šYËœİ›ÚÙUÚYÏÈ
-HHŠNÂˆYˆ
-™Ô™Øˆ	‰ˆ™Ô™Øˆ	‰ˆZ\Ôİ›Û™Ôİ›ÚÙJHÂˆÛÛœİÜˆHÛÛ˜\İ˜][Ô™ØŠ™Ô™Ø‹™Ô™ØŠNÂˆÛÛœİZ[ÛÛ˜\İH›ÛÚ^™HHX]œ›İ[™
-
-ˆ™Y”ØØ[JHÈËŒˆËÂˆYˆ
-ÜˆZ[ÛÛ˜\İ
-HÂˆ\ÜİY\Ëœ\Ú
-ÂˆÙ]™\š]Nˆ	İØ\›š[™ÉËˆÛÙNˆ	ÓÕ×ĞÓÓ•TÕÕV	ËˆØÙ[™RYˆØÙ[™KšYˆØÙ[™R[™^ˆ^Y\’YÎˆÛ^Y\‹šYKˆY\ÜØYÙNˆ^^Y\ˆ‰Û^Y\‹›˜[Y_Hˆ[ˆ‰ÜØÙ[™K›˜[Y_Hˆ\ÈİÈÛÛ˜\İ
-	ØÜ‹Ñš^Y
-J_NŒK\™Ù]H	ÛZ[ÛÛ˜\İÑš^Y
-J_NŒJK˜ˆJNÂˆBˆB‚ˆËÈ™XY[™È\˜][ÛˆÚXÚÈ›Üˆ][K]ÛÜ™Ø\[ÛœËØØ[İ]ÂˆÛÛœİXİ]™Q\“\ÈHX]›X^
-X]›Z[Š\‹^Y\‹™[™\ÊHHX]›X^
-^Y\‹œİ\\ÊJNÂˆÛÛœİÛÜ™Ûİ[HÛÛ[œÜ]
-×ÊËÊK™š[\Š›ÛÛX[ŠK›[™İÂˆYˆ
-ÛÜ™Ûİ[H	‰ˆXİ]™Q\“\Èˆ
-HÂˆÛÛœİZ[”™XY\ÈHX]›Z[ŠŒX]›X^
-ÌÛÜ™Ûİ[
-ˆMJJNÂˆYˆ
-Xİ]™Q\“\ÈZ[”™XY\ÊHÂˆ\ÜİY\Ëœ\Ú
-ÂˆÙ]™\š]Nˆ	İØ\›š[™ÉËˆÛÙNˆ	ÔÒÔ•ÕVÑTUSÓ‰ËˆØÙ[™RYˆØÙ[™KšYˆØÙ[™R[™^ˆ^Y\’YÎˆÛ^Y\‹šYKˆY\ÜØYÙNˆ^^Y\ˆ‰Û^Y\‹›˜[Y_Hˆ[ˆ‰ÜØÙ[™K›˜[Y_HˆÚİÜÈ	İÛÜ™Ûİ[HÛÜ™È›ÜˆÛ›H	ÊXİ]™Q\“\ÈÈL
-KÑš^Y
-Š_\Ë˜ˆJNÂˆBˆB‚ˆËÈ\ÙHHØ[YH]˜[X]Y[˜ÚÜ‹X]Ø\™H[™›İ][Û‹X]Ø\™H›İ[™È\ÂˆËÈÛÛ\Ú[ÛˆPNÈ˜]ÈŞH0¬HÚYÌˆ\È[˜ÛÜœ™Xİ›Üˆ›Û‹XÙ[™H[˜ÚÜœË‚ˆÛÛœİ^Ø[\U[Y\ÈH™]ÈÙ][X™\ŠÌ\—JNÂˆËÈØ[\H™]ÙY[ˆÙ^Yœ˜[Y\È\ÈÙ[ˆ[™X\‹ÙX\ÙY[İ[ÛˆØ[ˆÜ›ÜÜÈHØY™BˆËÈ›İ[™\HÚ]İ]XÚ[™ÈHÙ^Yœ˜[YH]HÚ[Ùˆš[Û][Û‹‚ˆ›Üˆ
-]Ø[\S\ÈHLÈØ[\S\È\ÈØ[\S\È
-ÏHL
-H^Ø[\U[Y\Ë˜Y
-Ø[\S\ÊNÂˆ›Üˆ
-ÛÛœİ˜XÚÈÙˆ^Y\‹˜XÚÜÊHÂˆYˆ
-VÉŞ	Ë	ŞIË	İÚY	Ë	ÚZYÚ	Ë	ÜØØ[V	Ë	ÜØØ[VIË	Ü›İ][Û‰Ë	ÛÜXÚ]IË	İš\ÚX›I×Kš[˜ÛY\Ê˜XÚËœ›Ü\JJHÛÛ[YNÂˆ›Üˆ
-ÛÛœİÙ^Yœ˜[YHÙˆ˜XÚËšÙ^Yœ˜[Y\ÊHÂˆYˆ
-Ù^Yœ˜[YK[YS\ÈH	‰ˆÙ^Yœ˜[YK[YS\ÈH\ŠH^Ø[\U[Y\Ë˜Y
-Ù^Yœ˜[YK[YS\ÊNÂˆBˆBˆ]š[Û]\ÔØY™P\™XHH˜[ÙNÂˆÛÛœİ\ĞØ\[ÛˆHÜİX]_Ø\[ÛŸ˜[œØÜš\Ø\˜[ÚÙKÚK\İ
-	Û^Y\‹šYH	Û^Y\‹›˜[Y_X
-NÂˆÛÛœİ\Ô]›Ü›PÚ›ÛYHHÜÛİ\˜ÙH›İ_XØİ\˜XŞH›İ_]šX][ÛˆÜ™Y]ØÈ_Ø]\›X\šßœ˜[™X\šËÚK\İ
-	Û^Y\‹šYH	Û^Y\‹›˜[Y_X
-NÂˆÛÛœİ\ÑY]ÜšX[^YXœ›İÈHÙ][[™_^YXœ›İßÚXÚÙ\‹ÚK\İ
-	Û^Y\‹šYH	Û^Y\‹›˜[Y_X
-NÂˆÛÛœİ\Õ™\XØ[šY[ÈH›Ú™XİšZYÚˆ›Ú™XİÚYÂˆËÈÙY\Ù[™\šXÈšY]ÜÜØY™]HÛÛ\]X›HÚ]^\İ[™È^ÜËˆÛØÚX[ˆËÈ]›Ü›HÚ›ÛYH\ÈHİšXİ\‹Ù\\˜][H™\ÜY^Û\Ú[Ûˆ™YÚ[Û‹‚ˆÛÛœİÜš^›Û[[œÙ]H›Ú™XİÚY
-ˆŒÍNÂˆÛÛœİÜ[œÙ]H›Ú™XİšZYÚ
-ˆŒÎÂˆÛÛœİ›İÛR[œÙ]H›Ú™XİšZYÚ
-ˆ
-\ĞØ\[ÛˆÈŒHˆŒÊNÂˆ]š[Û]\Ô]›Ü›TØY™P\™XHH˜[ÙNÂˆ›Üˆ
-ÛÛœİØ[\U[YS\ÈÙˆ^Ø[\U[Y\ÊHÂˆÛÛœİ]˜[X]YH]˜[X]TØÙ[™P][YJ˜\ÙTØÙ[™KØÙ[™R[™^Ø[\U[YS\ÊK›^Y\œË™š[™
-][HOˆ][K›^Y\‹šYOOH^Y\‹šY
-NÂˆYˆ
-Y]˜[X]YËš\ÚX›H]˜[X]Y›ÜXÚ]HŒ
-HÛÛ[YNÂˆÛÛœİ›İ[™ÈH›İ]Y›İ[™Ê^Y\‹]˜[X]Y
-NÂˆÛÛœİYYÙHH›İ[™ËH›İ[™ËÈÈÂˆÛÛœİšYÚYÙHH›İ[™Ë
-È›İ[™ËÈÈÂˆÛÛœİÜYÙHH›İ[™ËHH›İ[™ËšÈÂˆÛÛœİ›İÛQYÙHH›İ[™ËH
-È›İ[™ËšÈÂˆYˆ
-ˆYYÙHÜš^›Û[[œÙ]ˆšYÚYÙHˆ›Ú™XİÚYHÜš^›Û[[œÙ]ˆÜYÙHÜ[œÙ]ˆ›İÛQYÙHˆ›Ú™XİšZYÚH›İÛR[œÙ]ˆ
-HÂˆš[Û]\ÔØY™P\™XHHYNÂˆBˆYˆ
-\Õ™\XØ[šY[ÊHÂˆÛÛœİ]›Ü›P›İÛR[œÙ]H\Ô]›Ü›PÚ›ÛYHÈ›Ú™XİšZYÚ
-ˆŒHˆ\ÑY]ÜšX[^YXœ›İÈÈ›Ú™XİšZYÚ
-ˆŒMˆ›Ú™XİšZYÚ
-ˆŒMÂˆÛÛœİ]›Ü›UÜ[œÙ]H›Ú™XİšZYÚ
-ˆ
-\Ô]›Ü›PÚ›ÛYHÈˆ\ÑY]ÜšX[^YXœ›İÈÈŒHˆŒLÊNÂˆÛÛœİ]›Ü›RÜš^›Û[[œÙ]H›Ú™XİÚY
-ˆ
-\Ô]›Ü›PÚ›ÛYH\ÑY]ÜšX[^YXœ›İÈÈŒˆŒ
-NÂˆYˆ
-ˆYYÙH]›Ü›RÜš^›Û[[œÙ]ˆšYÚYÙHˆ›Ú™XİÚYH]›Ü›RÜš^›Û[[œÙ]ˆÜYÙH]›Ü›UÜ[œÙ]ˆ›İÛQYÙHˆ›Ú™XİšZYÚH]›Ü›P›İÛR[œÙ]ˆ
-HÂˆš[Û]\Ô]›Ü›TØY™P\™XHHYNÂˆBˆBˆBˆYˆ
-š[Û]\ÔØY™P\™XJHÂˆ\ÜİY\Ëœ\Ú
-ÂˆÙ]™\š]Nˆ	İØ\›š[™ÉËˆÛÙNˆ	ÔĞQ‘WĞT‘PWÕ’SÓUSÓ‰ËˆØÙ[™RYˆØÙ[™KšYˆØÙ[™R[™^ˆ^Y\’YÎˆÛ^Y\‹šYKˆY\ÜØYÙNˆ\ĞØ\[Û‚ˆÈØ\[Ûˆ^Y\ˆ‰Û^Y\‹›˜[Y_Hˆ[ˆ‰ÜØÙ[™K›˜[Y_Hˆ[\œÈH™\Ù\™YØ\[Û‹\ØY™HX\™Ú[ˆÜˆÜ›ÜÜÙ\ÈHšY]ÜÜYÙH\š[™È]ÈXİ]™H[\˜[˜ˆˆ^^Y\ˆ‰Û^Y\‹›˜[Y_Hˆ[ˆ‰ÜØÙ[™K›˜[Y_Hˆ[\œÈH^\ØY™HX\™Ú[ˆÜˆÜ›ÜÜÙ\ÈHšY]ÜÜYÙH\š[™È]ÈXİ]™H[\˜[˜ˆJNÂˆBˆYˆ
-š[Û]\Ô]›Ü›TØY™P\™XJHÂˆ\ÜİY\Ëœ\Ú
-ÂˆÙ]™\š]Nˆ	İØ\›š[™ÉËˆÛÙNˆ	ÔU“Ô“WÔĞQ‘WĞT‘PWÕ’SÓUSÓ‰ËˆØÙ[™RYˆØÙ[™KšYˆØÙ[™R[™^ˆ^Y\’YÎˆÛ^Y\‹šYKˆY\ÜØYÙNˆ^^Y\ˆ‰Û^Y\‹›˜[Y_Hˆ[ˆ‰ÜØÙ[™K›˜[Y_Hˆ[\œÈHÛÛœÙ\˜]]™H™\XØ[\]›Ü›HØY™H™YÚ[Ûˆ
-	x $ÎL‰KHLÉx $Î‰JKˆ™\ÜÚ][Ûˆ›Üˆ™Y[ËÕZÕÚÈİ™\›^\È[™Ø\[ÛœË˜ˆJNÂˆBˆBˆB‚ˆËÈKˆÚY\ØÜ™Y[ˆÜš^›Û[][^˜][ÛˆÚXÚÈ
-MHÚİ[‰İÛÚÈZÙHHÙ[\™YNŒMˆİš\
-BˆYˆ
-\ÕÚYJHÂˆÛÛœİÚYQœ˜[YHH]˜[X]TØÙ[™P][YJ˜\ÙTØÙ[™KØÙ[™R[™^X]œ›İ[™
-\ˆÈŠJNÂˆÛÛœİ›ØØ[^Y\œÈHÚYQœ˜[YK›^Y\œË™š[\Šˆ]ˆO‚ˆ]‹š\ÚX›H	‰‚ˆ]‹›ÜXÚ]HHŒ	‰‚ˆQPÓÔUU‘WÒÒS‘Ëš\Ê]‹›^Y\‹šÚ[™
-H	‰‚ˆ]‹›^Y\‹šÚ[™OOH	Ù[š\›Û›Y[	È	‰‚ˆZ\ÔİX]SÜÚ›ÛYS^Y\Š]‹›^Y\‹›Ú™XİšZYÚ
-Kˆ
-NÂˆYˆ
-›ØØ[^Y\œË›[™İHŠHÂˆÛÛœİ›ØØ[›İ[™ÈH›ØØ[^Y\œË›X\
-]ˆOˆ›İ]Y›İ[™Ê]‹›^Y\‹]ŠJNÂˆÛÛœİZ[“YHX]›Z[Š‹‹™›ØØ[›İ[™Ë›X\
-›İ[™ÈOˆ›İ[™ËH›İ[™ËÈÈŠJNÂˆÛÛœİX^šYÚHX]›X^
-‹‹™›ØØ[›İ[™Ë›X\
-›İ[™ÈOˆ›İ[™Ë
-È›İ[™ËÈÈŠJNÂˆÛÛœİÜš^›Û[Ü[”˜][ÈH
-X^šYÚHZ[“Y
-HÈ›Ú™XİÚYÂˆYˆ
-Üš^›Û[Ü[”˜][ÈJHÂˆ\ÜİY\Ëœ\Ú
-ÂˆÙ]™\š]Nˆ	İØ\›š[™ÉËˆÛÙNˆ	ÓT”“Õ×ÕÒQTĞÔ‘QS—ÓVSÕU	ËˆØÙ[™RYˆØÙ[™KšYˆØÙ[™R[™^ˆY\ÜØYÙNˆMHØÙ[™H‰ÜØÙ[™K›˜[Y_HˆÛ›H\Ù\È	ÓX]œ›İ[™
-Üš^›Û[Ü[”˜][È
-ˆL
-_IHÙˆÜš^›Û[œ˜[YHÚY˜ˆJNÂˆBˆBˆB‚ˆËÈ‹ˆÛÛœÙXİ]]™HÛÛ\ÜÚ][Û˜[[Û›İÛHÚXÚËˆÛÛ\\™H›ØØ[İXš™Xİ˜[Z[Y\ËˆËÈÛØ\œÙHXÙ[Y[[™™[]]™HØØ[K›İ\İH^Y\‹ZÚ[™[™[ÜK‚ˆÛÛœİ^[İ]ÚYÈHÛZ[˜[Ú[™ËœÛXÙJ
-KœÛÜ
+  stagnantFocalLayers?: string[];
+  visualBeatCount: number;
+  dominantKinds: string[];
+  hasEnvironmentOrWorld: boolean;
+  hasCameraMotion: boolean;
+  passed: boolean;
+}
 
-Kš›Ú[Š	ÊÉÊH	İ^[Û›IÎÂˆYˆ
-ØÙ[™R[™^ˆ	‰ˆ^[İ]ÚYÈOOH	İ^[Û›IÈ	‰ˆ™]“^[İ]ÚYÛ˜]\™HOOH	İ^[Û›IÊHÂˆ\ÜİY\Ëœ\Ú
-ÂˆÙ]™\š]Nˆ	İØ\›š[™ÉËˆÛÙNˆ	ÓÕ×ÔĞÑS‘WÕT’QUIËˆØÙ[™RYˆØÙ[™KšYˆØÙ[™R[™^ˆY\ÜØYÙNˆÛÛœÙXİ]]™H^[Û›HØÙ[™\È]XİY]‰ÜØÙ[™K›˜[Y_H‹˜ˆJNÂˆBˆÛÛœİš\İX[Ü˜[[X\”ÚYÈHØÙ[™Uš\İX[Ü˜[[X\”ÚYÛ˜]\™J˜\ÙTØÙ[™KØÙ[™R[™^›Ú™Xİ
-NÂˆYˆ
-ØÙ[™R[™^ˆ	‰ˆš\İX[Ü˜[[X\”ÚYÈ	‰ˆš\İX[Ü˜[[X\”ÚYÈOOH™]•š\İX[Ü˜[[X\”ÚYÛ˜]\™JHÂˆ\ÜİY\Ëœ\Ú
-ÂˆÙ]™\š]Nˆ	İØ\›š[™ÉËˆÛÙNˆ	Ô‘TUUU‘WÕ’TÕPSÑÔSSPT‰ËˆØÙ[™RYˆØÙ[™KšYˆØÙ[™R[™^ˆY\ÜØYÙNˆØÙ[™H‰ÜØÙ[™K›˜[Y_Hˆ™\X]ÈH™]š[İ\ÈØÙ[™IÜÈ›ØØ[İXš™Xİ˜[Z[Y\ËXÙ[Y[[™ØØ[KˆÚ[™ÙHHÚİ\Kš\İX[İXš™Xİ[š\›Û›Y[ÜˆÛÛ\ÜÚ][ÛˆÚ[H™\Ù\š[™ÈH]]Ü™Y˜\œ˜]]™K˜ˆJNÂˆBˆ™]“^[İ]ÚYÛ˜]\™HH^[İ]ÚYÎÂˆ™]•š\İX[Ü˜[[X\”ÚYÛ˜]\™HHš\İX[Ü˜[[X\”ÚYÎÂ‚ˆØÙ[™T™\ÜËœ\Ú
-ÂˆØÙ[™RYˆØÙ[™KšYˆØÙ[™S˜[YNˆØÙ[™K›˜[YKˆ\˜][Û“\Îˆ\‹ˆX^İ]XÑØ\\ËˆİYÛ˜[[\˜[\ÎˆİYÛ˜[[\˜[ˆİYÛ˜[›ØØ[^Y\œÎˆİYÛ˜[›ØØ[^Y\œË›[™İÈİYÛ˜[›ØØ[^Y\œÈˆ[™Yš[™Yˆš\İX[™X]Ûİ[ˆÛZ[˜[Ú[™Ëˆ\Ñ[š\›Û›Y[Ü•ÛÜ›ˆ\ĞØ[Y\˜S[İ[Û‹ˆ\ÜÙYˆØÙ[™T\ÜÙYˆJNÂˆJNÂ‚ˆÛÛœİ\œ›ÜÛİ[H\ÜİY\Ë™š[\ŠHOˆKœÙ]™\š]HOOH	Ù\œ›Ü‰ÊK›[™İÂˆÛÛœİØ\›š[™ĞÛİ[H\ÜİY\Ë™š[\ŠHOˆKœÙ]™\š]HOOH	İØ\›š[™ÉÊK›[™İÂˆÛÛœİ]™Ğ™X]ÈH›Ú™XİœØÙ[™\Ë›[™İÈ[X™\Š
-İ[™X]ÈÈ›Ú™XİœØÙ[™\Ë›[™İ
-KÑš^Y
-JJHˆÂˆÛÛœİØÛÜ™HHX]›X^
-X]›Z[ŠLLH\œ›ÜÛİ[
-ˆŒˆHØ\›š[™ĞÛİ[
-ˆŠJNÂˆÛÛœİ\ÜÙYH\œ›ÜÛİ[OOH	‰ˆØÛÜ™HHÍNÂ‚ˆÛÛœİİ[[X\HH\ÜÙYˆÈÚ[™[XHPH\ÜÙY
-	ÜØÛÜ™_KÌL
-H0­È]™È	Ø]™Ğ™X]ßHš\İX[™X]ËÜØÙ[™H0­ÈX^İ]XÈØ\	Ê›Ú™XİX^Ø\ÈL
-KÑš^Y
-J_\Ë˜ˆˆÚ[™[XHPH›YÙÙY	Ù\œ›ÜÛİ[H›ØÚÚ[™È\ÜİYJÊH[™	İØ\›š[™ĞÛİ[HØ\›š[™ÊÊH0­ÈØÛÜ™H	ÜØÛÜ™_KÌL˜Â‚ˆ™]\›ˆÂˆ\ÜÙYˆØÛÜ™Kˆİ[[X\Kˆ\ÜXİ˜][Îˆ›Ú™Xİ˜\ÜXİ˜][ËˆX^İ]XÑØ\\Îˆ›Ú™XİX^Ø\ˆ]™\˜YÙP™X]Ô\”ØÙ[™Nˆ]™Ğ™X]ËˆØÙ[™T™\ÜËˆ\ÜİY\ËˆNÂŸB‚‹ÊŠ‚ˆ
-ˆÛÛ\]\È™X[^[Y™™\™[˜ÙH˜][È
-‹ŒJH™]ÙY[ˆÛÈ\]X[[[™İ‘ĞHY™™\œË‚ˆ
-ˆ\ÙY\š[™È™X[XY\ÜÈÚ›ÛZ][H™[™\™YYœ˜[YHš\İX[PHÚXÚÜË‚ˆ
-‹Â™^Ü[˜İ[ÛˆÛÛ\]T^[Y™™\‘[J™Ø˜PNˆZ[\œ˜^K™Ø˜PˆZ[\œ˜^KÚ[›™[™\ÚÛHM
-Nˆ[X™\ˆÂˆÛÛœİ[ˆHX]›Z[Š™Ø˜PK›[™İ™Ø˜P‹›[™İ
-NÂˆYˆ
-[ˆ
-H™]\›ˆÂˆÛÛœİ^[Ûİ[HX]™›ÛÜŠ[ˆÈ
-NÂˆ]Ú[™ÙYHÂˆ›Üˆ
-]HHÈH^[Ûİ[
-ˆÈH
-ÏH
-HÂˆÛÛœİˆHX]˜XœÊ™Ø˜PVÚWHH™Ø˜P–ÚWJNÂˆÛÛœİÈHX]˜XœÊ™Ø˜PVÚH
-ÈWHH™Ø˜P–ÚH
-ÈWJNÂˆÛÛœİˆHX]˜XœÊ™Ø˜PVÚH
-È—HH™Ø˜P–ÚH
-È—JNÂˆYˆ
-ˆ
-ÈÈ
-ÈˆˆÚ[›™[™\ÚÛ
-ˆŠHÂˆÚ[™ÙY
-ÏHNÂˆBˆBˆ™]\›ˆÚ[™ÙYÈX]›X^
-K^[Ûİ[
-NÂŸB
+export interface MotionProjectVisualQaReport {
+  passed: boolean;
+  score: number; // 0..100
+  summary: string;
+  aspectRatio: string;
+  maxStaticGapMs: number;
+  averageBeatsPerScene: number;
+  sceneReports: MotionSceneVisualQaReport[];
+  issues: MotionVisualQaIssue[];
+}
+
+const DECORATIVE_KINDS = new Set<MotionLayer['kind']>(['particles', 'light-cone']);
+
+interface FocalLayerSnapshot {
+  x: number;
+  y: number;
+  scaleX: number;
+  opacity: number;
+  pathProgress: number;
+  revealProgress: number;
+  rotation: number;
+}
+
+interface FrameVisualSignature {
+  activeIds: string;
+  focalState: Map<string, FocalLayerSnapshot>;
+}
+
+/**
+ * Excludes bottom subtitles/captions and non-focal chrome so swapping captions on a
+ * completely frozen visual stage cannot falsely pass Visual Retention QA.
+ */
+function isSubtitleOrChromeLayer(layer: MotionLayer, projectHeight: number): boolean {
+  const lowerId = layer.id.toLowerCase();
+  const lowerName = layer.name.toLowerCase();
+  if (lowerId.includes('-sub-') || lowerId.endsWith('-sub') || lowerId.includes('caption')) return true;
+  if (lowerName.includes('subtitle') || lowerName.includes('caption') || lowerName.includes('watermark') || lowerName.includes('accuracy note')) {
+    return true;
+  }
+  if (layer.kind === 'text' && layer.y > projectHeight * 0.8 && (layer.textConfig?.fontSize ?? 24) <= 28) {
+    return true;
+  }
+  return false;
+}
+
+type MotionOverlayRole = 'headline' | 'lower-third' | 'caption' | 'timeline' | 'watermark' | 'hud' | 'generic';
+
+function getMotionOverlayRole(layer: MotionLayer): MotionOverlayRole | null {
+  const identity = `${layer.id} ${layer.name}`.toLowerCase();
+  if (/watermark|logo-bug|brand-mark/.test(identity)) return 'watermark';
+  if (/subtitle|caption|transcript|karaoke/.test(identity)) return 'caption';
+  if (/lower[-_ ]?third|speaker[-_ ]?id|name[-_ ]?plate/.test(identity)) return 'lower-third';
+  if (/headline|title|chapter[-_ ]?heading|scene[-_ ]?title/.test(identity)) return 'headline';
+  if (/timeline|ticker|status[-_ ]?bar|progress[-_ ]?hud/.test(identity) || layer.kind === 'timeline-ribbon') return 'timeline';
+  if (/hud|dashboard|status[-_ ]?panel|info[-_ ]?panel/.test(identity)) return 'hud';
+  if (layer.kind === 'text') return 'generic';
+  return null;
+}
+
+const OVERLAY_ROLE_PRIORITY: Record<MotionOverlayRole, number> = {
+  headline: 6,
+  'lower-third': 5,
+  caption: 4,
+  timeline: 3,
+  hud: 2,
+  generic: 1,
+  watermark: 0,
+};
+
+function hasDistinctTrackValues(layer: MotionLayer, property: string): boolean {
+  const track = layer.tracks.find(t => t.property === property && t.keyframes.length >= 2);
+  if (!track) return false;
+  const first = track.keyframes[0].value;
+  if (typeof first !== 'number') return false;
+  return track.keyframes.some(k => typeof k.value === 'number' && Math.abs(k.value - first) > 1e-4);
+}
+
+function layerHasSubstantivePathAnimation(layer: MotionLayer): boolean {
+  if (hasDistinctTrackValues(layer, 'pathProgress')) return true;
+  if (layer.kind === 'map-2d') {
+    return (layer.mapConfig?.routes?.length ?? 0) > 0;
+  }
+  if (layer.kind === 'map-3d') {
+    return (layer.mapConfig?.routes?.length ?? 0) > 0 || (layer.mapConfig?.pins?.length ?? 0) > 0;
+  }
+  if (layer.kind === 'path') {
+    return (layer.pathConfig?.points?.length ?? 0) >= 2;
+  }
+  if (layer.kind === 'illustration') {
+    return (layer.illustrationConfig?.motionPath?.length ?? 0) >= 2;
+  }
+  return false;
+}
+
+function layerHasSubstantiveRevealAnimation(layer: MotionLayer, localTimeMs: number): boolean {
+  if (hasDistinctTrackValues(layer, 'revealProgress')) return true;
+  if (layer.kind === 'counter') {
+    const from = layer.counterConfig?.from ?? 0;
+    const to = layer.counterConfig?.to ?? 0;
+    return Math.abs(to - from) > 1e-4;
+  }
+  // Native animated diagrams/charts only count synthetic reveal progression during their initial draw-in window,
+  // NOT indefinitely across a 12s stagnant hold if no explicit revealProgress track is authored.
+  if (
+    layer.kind === 'chart' ||
+    layer.kind === 'timeline-ribbon' ||
+    layer.kind === 'gauge' ||
+    layer.kind === 'cutaway' ||
+    layer.kind === 'caliper'
+  ) {
+    return localTimeMs <= 3400;
+  }
+  // NOTE: evidence-card does NOT animate revealProgress; text karaoke on subtitles is excluded upstream.
+  return false;
+}
+
+/**
+ * Strips idle secondaryMotion oscillation (float/breathe/sway) from scene layers so
+ * gently bobbing static boxes cannot trick QA into seeing real visual progression.
+ */
+function stripSecondaryMotion(scene: MotionScene): MotionScene {
+  return {
+    ...scene,
+    layers: scene.layers.map(layer =>
+      layer.secondaryMotion ? { ...layer, secondaryMotion: undefined } : layer,
+    ),
+  };
+}
+
+function captureSignature(
+  baseScene: MotionScene,
+  sceneIndex: number,
+  timeMs: number,
+  projectHeight: number,
+): FrameVisualSignature {
+  const frame = evaluateSceneAtTime(baseScene, sceneIndex, timeMs);
+  const activeIds: string[] = [];
+  const focalState = new Map<string, FocalLayerSnapshot>();
+
+  for (const ev of frame.layers) {
+    if (!ev.visible || ev.opacity < 0.08) continue;
+    if (DECORATIVE_KINDS.has(ev.layer.kind)) continue;
+    if (ev.layer.kind === 'environment') continue;
+    if (isSubtitleOrChromeLayer(ev.layer, projectHeight)) continue;
+
+    activeIds.push(ev.layer.id);
+    focalState.set(ev.layer.id, {
+      x: ev.x,
+      y: ev.y,
+      scaleX: ev.scaleX,
+      opacity: ev.opacity,
+      pathProgress: layerHasSubstantivePathAnimation(ev.layer) ? ev.pathProgress : 0,
+      revealProgress: layerHasSubstantiveRevealAnimation(ev.layer, ev.localTimeMs) ? ev.revealProgress : 0,
+      rotation: ev.rotation,
+    });
+  }
+
+  return {
+    activeIds: activeIds.sort().join('|'),
+    focalState,
+  };
+}
+
+/**
+ * Determines whether two sampled frames represent a genuine on-screen visual progression.
+ * Deliberately ignores:
+ * - Camera-only Ken Burns drift (zoom/pan on a frozen stage)
+ * - Decorative particles and light cones
+ * - Subtitle/caption swaps or karaoke highlights
+ * - Idle secondaryMotion oscillation (float/breathe/sway)
+ * - Unanimated static layers (e.g. static evidence cards or maps with zero routes)
+ */
+function hasMeaningfulVisualChange(prev: FrameVisualSignature, next: FrameVisualSignature): boolean {
+  // 1. Structural change: a real focal visual element entered, exited, or transitioned
+  if (prev.activeIds !== next.activeIds) return true;
+
+  // 2. Meaningful keyframed animation progress on focal elements
+  for (const [id, curr] of next.focalState.entries()) {
+    const before = prev.focalState.get(id);
+    if (!before) return true;
+    if (
+      Math.abs(curr.pathProgress - before.pathProgress) >= 0.08 ||
+      Math.abs(curr.revealProgress - before.revealProgress) >= 0.08 ||
+      Math.abs(curr.opacity - before.opacity) >= 0.26 ||
+      Math.abs(curr.scaleX - before.scaleX) >= 0.1 ||
+      Math.abs(curr.rotation - before.rotation) >= 12 ||
+      Math.hypot(curr.x - before.x, curr.y - before.y) >= 34
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function computeBoxIntersectionRatio(
+  a: { x: number; y: number; w: number; h: number },
+  b: { x: number; y: number; w: number; h: number },
+): number {
+  const ax1 = a.x - a.w / 2;
+  const ay1 = a.y - a.h / 2;
+  const ax2 = a.x + a.w / 2;
+  const ay2 = a.y + a.h / 2;
+  const bx1 = b.x - b.w / 2;
+  const by1 = b.y - b.h / 2;
+  const bx2 = b.x + b.w / 2;
+  const by2 = b.y + b.h / 2;
+
+  const ix = Math.max(0, Math.min(ax2, bx2) - Math.max(ax1, bx1));
+  const iy = Math.max(0, Math.min(ay2, by2) - Math.max(ay1, by1));
+  const interArea = ix * iy;
+  if (interArea <= 0) return 0;
+  const minArea = Math.min(Math.max(1, a.w * a.h), Math.max(1, b.w * b.h));
+  return interArea / minArea;
+}
+
+function sceneVisualGrammarSignature(scene: MotionScene, sceneIndex: number, project: MotionProject): string {
+  const frame = evaluateSceneAtTime(scene, sceneIndex, Math.round(scene.durationMs / 2));
+  const focal = frame.layers
+    .filter(ev =>
+      ev.visible &&
+      ev.opacity >= 0.2 &&
+      !DECORATIVE_KINDS.has(ev.layer.kind) &&
+      ev.layer.kind !== 'environment' &&
+      ev.layer.kind !== 'text' &&
+      ev.layer.kind !== 'shape' &&
+      !isSubtitleOrChromeLayer(ev.layer, project.height),
+    )
+    .sort((a, b) => (b.width * b.height) - (a.width * a.height))
+    .slice(0, 5);
+
+  if (focal.length < 2) return '';
+  const environmentTokens = scene.layers
+    .filter(layer => layer.visible && layer.kind === 'environment' && layer.environmentConfig)
+    .map(layer => `environment:${layer.environmentConfig?.preset}`);
+  const focalTokens = focal.map(ev => {
+    const bounds = rotatedBounds(ev.layer, ev);
+    const xBand = Math.max(0, Math.min(3, Math.floor((bounds.x / project.width) * 4)));
+    const yBand = Math.max(0, Math.min(3, Math.floor((bounds.y / project.height) * 4)));
+    const areaRatio = (bounds.w * bounds.h) / (project.width * project.height);
+    const sizeBand = areaRatio >= 0.2 ? 'large' : areaRatio >= 0.06 ? 'medium' : 'small';
+    const layer = ev.layer;
+    const semantic =
+      layer.kind === 'illustration'
+        ? `illustration:${layer.illustrationConfig?.preset ?? 'generic'}`
+        : layer.kind === 'character'
+          ? `character:${layer.characterConfig?.style ?? 'generic'}`
+          : layer.kind === 'environment'
+            ? `environment:${layer.environmentConfig?.preset ?? 'generic'}`
+            : layer.kind === 'map-2d' || layer.kind === 'map-3d'
+              ? `map:${layer.mapConfig?.style ?? 'generic'}`
+              : layer.kind === 'object-3d'
+                ? `object3d:${layer.threeConfig?.primitive ?? 'generic'}`
+                : layer.kind === 'chart'
+                  ? `chart:${layer.chartConfig?.chartType ?? 'generic'}`
+                  : layer.kind;
+    return `${semantic}@${xBand}${yBand}:${sizeBand}`;
+  });
+  return [...focalTokens, ...environmentTokens].sort().join('|');
+}
+
+function mapLegibilityIssues(scene: MotionScene): Array<{ layer: MotionLayer; reason: string }> {
+  const issues: Array<{ layer: MotionLayer; reason: string }> = [];
+  for (const layer of scene.layers) {
+    if (!layer.visible || (layer.kind !== 'map-2d' && layer.kind !== 'map-3d') || !layer.mapConfig) continue;
+    const cfg = layer.mapConfig;
+    const mapWidth = layer.width * Math.abs(layer.scaleX);
+    const mapHeight = layer.height * Math.abs(layer.scaleY);
+    const pinCount = cfg.pins.length;
+    const routeCount = cfg.routes.length;
+    const countryLabelCount = cfg.highlightCountries.filter(item => item.label?.trim()).length;
+    const hasLongPinLabel = cfg.pins.some(pin => pin.label.trim().length > 24 || (pin.sublabel?.trim().length ?? 0) > 30);
+    const denseLabels = pinCount >= 4 || countryLabelCount >= 4;
+    const denseRoutes = routeCount >= 3;
+    const reasons: string[] = [];
+    if ((denseLabels || denseRoutes) && (mapWidth < 480 || mapHeight < 300)) {
+      reasons.push(`map canvas is only ${Math.round(mapWidth)}Ã—${Math.round(mapHeight)}px for ${pinCount} pins, ${countryLabelCount} country labels and ${routeCount} routes`);
+    }
+    if (hasLongPinLabel && mapWidth < 640) {
+      reasons.push('long pin labels are likely to be compressed or truncated in the available map width');
+    }
+    if (pinCount >= 8) {
+      reasons.push('eight or more pin badges create a high risk of internal label overlap');
+    }
+    if (reasons.length > 0) issues.push({ layer, reason: reasons.join('; ') });
+  }
+  return issues;
+}
+
+function sceneHasQuantitativeSourceNote(scene: MotionScene): boolean {
+  return scene.layers.some(layer => {
+    if (!layer.visible || layer.kind !== 'text' || !layer.textConfig) return false;
+    const text = [layer.name, layer.textConfig.content].join(' ');
+    return /\b(source|sources|data source|based on|estimate|estimated|illustrative|methodology|reference)\b/i.test(text);
+  });
+}
+
+function quantitativeGraphicIssues(scene: MotionScene): Array<{ layer: MotionLayer; reason: string }> {
+  const hasSourceNote = sceneHasQuantitativeSourceNote(scene);
+  const issues: Array<{ layer: MotionLayer; reason: string }> = [];
+  for (const layer of scene.layers) {
+    if (!layer.visible) continue;
+    const reasons: string[] = [];
+    if (layer.kind === 'chart' && layer.chartConfig) {
+      if (!layer.chartConfig.title?.trim() && !layer.chartConfig.subtitle?.trim()) reasons.push('no clear metric title');
+      if (!layer.chartConfig.unit?.trim()) reasons.push('no unit or measurement basis');
+      if (layer.chartConfig.data.length === 0) reasons.push('no underlying data points');
+    } else if (layer.kind === 'counter' && layer.counterConfig) {
+      if (!layer.counterConfig.subtitle?.trim()) reasons.push('no metric label');
+      if (!layer.counterConfig.prefix?.trim() && !layer.counterConfig.suffix?.trim()) reasons.push('no unit or measurement basis');
+    } else if (
+      layer.kind === 'gauge' &&
+      layer.gaugeConfig &&
+      ['dial', 'depth-ruler', 'resource-bar'].includes(layer.gaugeConfig.variant)
+    ) {
+      if (!layer.gaugeConfig.label.trim()) reasons.push('no metric label');
+      if (!layer.gaugeConfig.unit?.trim()) reasons.push('no unit or measurement basis');
+    }
+    if (reasons.length > 0) {
+      issues.push({ layer, reason: reasons.join(', ') });
+    } else if (!hasSourceNote && (
+      layer.kind === 'chart' || layer.kind === 'counter' ||
+      (layer.kind === 'gauge' && layer.gaugeConfig && ['dial', 'depth-ruler', 'resource-bar'].includes(layer.gaugeConfig.variant))
+    )) {
+      issues.push({ layer, reason: 'no visible source, estimate, or methodology note in the scene' });
+    }
+  }
+  return issues;
+}
+
+const COLLISION_EXEMPT_KINDS = new Set<MotionLayer['kind']>([
+  'particles',
+  'light-cone',
+  'environment',
+]);
+
+function isFullFrameBackdrop(
+  layer: MotionLayer,
+  evaluated: { width: number; height: number; scaleX: number; scaleY: number },
+  project: MotionProject,
+): boolean {
+  const normalizedName = layer.name.toLowerCase();
+  const explicitlyBackdrop = /background|backdrop|canvas fill|stage base/.test(normalizedName);
+  const coversFrame =
+    evaluated.width * Math.abs(evaluated.scaleX) >= project.width * 0.88 &&
+    evaluated.height * Math.abs(evaluated.scaleY) >= project.height * 0.72;
+  return explicitlyBackdrop || (coversFrame && (layer.kind === 'shape' || layer.kind === 'svg'));
+}
+
+function rotatedBounds(layer: MotionLayer, evaluated: {
+  x: number; y: number; width: number; height: number;
+  scaleX: number; scaleY: number; rotation: number;
+}): { x: number; y: number; w: number; h: number } {
+  const width = Math.max(1, evaluated.width * Math.abs(evaluated.scaleX));
+  const height = Math.max(1, evaluated.height * Math.abs(evaluated.scaleY));
+  const radians = (evaluated.rotation * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+
+  // Match the canvas transform: translate, rotate, scale, then offset by anchor.
+  // Keep the signed scale for the centre offset so flipped layers stay aligned.
+  const localCenterX = (0.5 - layer.anchorX) * evaluated.width * evaluated.scaleX;
+  const localCenterY = (0.5 - layer.anchorY) * evaluated.height * evaluated.scaleY;
+  const centerX = evaluated.x + localCenterX * cos - localCenterY * sin;
+  const centerY = evaluated.y + localCenterX * sin + localCenterY * cos;
+  const absCos = Math.abs(cos);
+  const absSin = Math.abs(sin);
+
+  return {
+    x: centerX,
+    y: centerY,
+    w: width * absCos + height * absSin,
+    h: width * absSin + height * absCos,
+  };
+}
+
+function parseColorRgb(raw: string | undefined): { r: number; g: number; b: number; a: number } | null {
+  if (!raw) return null;
+  const s = raw.trim().toLowerCase();
+  if (s === 'transparent' || s === 'none') return { r: 0, g: 0, b: 0, a: 0 };
+  const hexMatch = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(s);
+  if (hexMatch) {
+    const h = hexMatch[1];
+    if (h.length === 3) {
+      return {
+        r: parseInt(h[0] + h[0], 16),
+        g: parseInt(h[1] + h[1], 16),
+        b: parseInt(h[2] + h[2], 16),
+        a: 1,
+      };
+    }
+    return {
+      r: parseInt(h.slice(0, 2), 16),
+      g: parseInt(h.slice(2, 4), 16),
+      b: parseInt(h.slice(4, 6), 16),
+      a: 1,
+    };
+  }
+  const rgbaMatch = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/.exec(s);
+  if (rgbaMatch) {
+    return {
+      r: Math.max(0, Math.min(255, Number(rgbaMatch[1]))),
+      g: Math.max(0, Math.min(255, Number(rgbaMatch[2]))),
+      b: Math.max(0, Math.min(255, Number(rgbaMatch[3]))),
+      a: rgbaMatch[4] === undefined ? 1 : Math.max(0, Math.min(1, Number(rgbaMatch[4]))),
+    };
+  }
+  return null;
+}
+
+function relativeLuminance(rgb: { r: number; g: number; b: number }): number {
+  const chan = [rgb.r, rgb.g, rgb.b].map(v => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * chan[0] + 0.7152 * chan[1] + 0.0722 * chan[2];
+}
+
+function contrastRatioRgb(
+  fg: { r: number; g: number; b: number },
+  bg: { r: number; g: number; b: number },
+): number {
+  const l1 = relativeLuminance(fg);
+  const l2 = relativeLuminance(bg);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+function blendOver(
+  fg: { r: number; g: number; b: number; a: number },
+  bg: { r: number; g: number; b: number },
+): { r: number; g: number; b: number } {
+  const a = fg.a;
+  return {
+    r: fg.r * a + bg.r * (1 - a),
+    g: fg.g * a + bg.g * (1 - a),
+    b: fg.b * a + bg.b * (1 - a),
+  };
+}
+
+function resolveEffectiveBackdropColor(
+  layer: MotionLayer,
+  scene: MotionScene,
+): { r: number; g: number; b: number } | null {
+  const bgSpec = scene.background;
+  let sceneBg =
+    parseColorRgb(bgSpec?.color) ??
+    { r: 11, g: 18, b: 32, a: 1 };
+  const envLayer = scene.layers.find(l => l.visible && l.kind === 'environment' && l.environmentConfig);
+  if (envLayer?.environmentConfig) {
+    const envColor = parseColorRgb(envLayer.environmentConfig.skyColor || envLayer.environmentConfig.groundColor);
+    if (envColor && envColor.a >= 0.8) {
+      sceneBg = envColor;
+    }
+  }
+  const ownBg = parseColorRgb(layer.backgroundColor);
+  if (ownBg && ownBg.a >= 0.45) {
+    return blendOver(ownBg, sceneBg);
+  }
+  // Check if this text layer sits inside a containing background card
+  let bestCardBg: { r: number; g: number; b: number } | null = null;
+  let bestZ = -Infinity;
+  const textBox = { x: layer.x, y: layer.y, w: layer.width, h: layer.height };
+  for (const candidate of scene.layers) {
+    if (candidate.id === layer.id || !candidate.visible || candidate.zIndex >= layer.zIndex) continue;
+    if (candidate.kind !== 'shape') continue;
+    if (candidate.endMs <= layer.startMs || candidate.startMs >= layer.endMs) continue;
+    const cBg = parseColorRgb(candidate.backgroundColor);
+    if (!cBg || cBg.a < 0.45) continue;
+    const ratio = computeBoxIntersectionRatio(textBox, {
+      x: candidate.x,
+      y: candidate.y,
+      w: candidate.width,
+      h: candidate.height,
+    });
+    if (ratio >= 0.85 && candidate.zIndex > bestZ) {
+      bestZ = candidate.zIndex;
+      bestCardBg = blendOver(cBg, sceneBg);
+    }
+  }
+  if (bestCardBg) return bestCardBg;
+  if (ownBg && ownBg.a > 0) return blendOver(ownBg, sceneBg);
+  return sceneBg;
+}
+
+function estimateWrappedLineCount(content: string, fontSize: number, boxWidth: number): number {
+  const usableW = Math.max(40, boxWidth - 20);
+  const avgCharW = Math.max(5, fontSize * 0.56);
+  const charsPerLine = Math.max(4, Math.floor(usableW / avgCharW));
+  let lines = 0;
+  for (const rawPara of content.split(/\n/)) {
+    const words = rawPara.trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) {
+      lines += 1;
+      continue;
+    }
+    let currentLen = 0;
+    let paraLines = 1;
+    for (const word of words) {
+      if (currentLen === 0) {
+        currentLen = word.length;
+      } else if (currentLen + 1 + word.length <= charsPerLine) {
+        currentLen += 1 + word.length;
+      } else {
+        paraLines += 1;
+        currentLen = word.length;
+      }
+    }
+    lines += paraLines;
+  }
+  return Math.max(1, lines);
+}
+
+/**
+ * Programmatic Visual Stagnation & Production Craft QA Analyzer.
+ * Samples every scene at 500ms intervals to detect static slideshow stalls (>4.5s without genuine
+ * focal visual progression), focal bounding-box collisions, text walls, safe-area violations,
+ * consecutive layout monotony, and widescreen horizontal collapse.
+ */
+export function analyzeMotionProjectVisualQa(
+  project: MotionProject,
+  options: { maxAllowedStaticGapMs?: number; sampleStepMs?: number } = {},
+): MotionProjectVisualQaReport {
+  const maxAllowedStaticGapMs = options.maxAllowedStaticGapMs ?? 4500;
+  const sampleStepMs = options.sampleStepMs ?? 500;
+  const issues: MotionVisualQaIssue[] = [];
+  const sceneReports: MotionSceneVisualQaReport[] = [];
+  const isWide = project.width > project.height;
+
+  let projectMaxGap = 0;
+  let totalBeats = 0;
+  let prevLayoutSignature = '';
+  let prevVisualGrammarSignature = '';
+
+  // Retired style metadata must not block replay of compiled scenes, but it must be visible
+  // so future AI revisions can request an explicit alias or migration instead of guessing.
+  for (const [field, styleId] of [
+    ['primaryStyleId', project.aiMeta?.primaryStyleId],
+    ['secondaryStyleId', project.aiMeta?.secondaryStyleId],
+  ] as const) {
+    if (styleId !== undefined && !MOTION_STYLE_LIBRARY.some(style => style.id === styleId)) {
+      issues.push({
+        severity: 'warning',
+        code: 'STYLE_METADATA_UNRESOLVED',
+        message: `Project retains unrecognized ${field} "${styleId}". Existing compiled scenes remain renderable; style-based regeneration requires an explicit compatibility alias or migration.`,
+      });
+    }
+  }
+
+  // Validate registry-backed references and report explicit compatibility defaults
+  // used by older schema-v1 projects that did not persist a preset/primitive ID.
+  const reportLegacyAssetDefault = (
+    sceneId: string,
+    sceneIndex: number,
+    layerId: string,
+    layerName: string,
+    assetId: string,
+    domain: '2d' | '3d',
+  ) => {
+    issues.push({
+      severity: 'warning',
+      code: 'LEGACY_ASSET_DEFAULT_APPLIED',
+      sceneId,
+      sceneIndex,
+      layerIds: [layerId],
+      message: `Layer "${layerName}" has no explicit ${domain.toUpperCase()} asset reference; compatibility default "${assetId}" is being used. Save an explicit asset ID to remove this warning.`,
+    });
+  };
+
+  for (const [sceneIndex, scene] of project.scenes.entries()) {
+    for (const layer of scene.layers) {
+      if (!layer.visible) continue;
+      let requestedId: string | undefined;
+      let expectedDomain: '2d' | '3d' | undefined;
+      if (layer.kind === 'illustration' || layer.kind === 'icon') {
+        requestedId = layer.illustrationConfig?.preset;
+        expectedDomain = '2d';
+        if (requestedId === undefined) {
+          requestedId = MOTION_LEGACY_ASSET_DEFAULTS[layer.kind];
+          reportLegacyAssetDefault(scene.id, sceneIndex, layer.id, layer.name, requestedId, '2d');
+        }
+      } else if (layer.kind === 'evidence-card') {
+        requestedId = layer.evidenceConfig?.illustrationPreset;
+        expectedDomain = '2d';
+      } else if (layer.kind === 'object-3d') {
+        requestedId = layer.threeConfig?.primitive;
+        expectedDomain = '3d';
+        if (requestedId === undefined) {
+          requestedId = MOTION_LEGACY_ASSET_DEFAULTS.object3d;
+          reportLegacyAssetDefault(scene.id, sceneIndex, layer.id, layer.name, requestedId, '3d');
+        }
+      } else if (layer.kind === 'map-3d') {
+        const mapStyle = layer.mapConfig?.style;
+        if (
+          mapStyle !== undefined &&
+          !['editorial-flat', 'dark-radar', 'satellite-relief', 'globe-3d'].includes(mapStyle)
+        ) {
+          issues.push({
+            severity: 'error',
+            code: 'ASSET_RESOLUTION_FAILURE',
+            sceneId: scene.id,
+            sceneIndex,
+            layerIds: [layer.id],
+            message: `Layer "${layer.name}" references unknown 3D map style "${String(mapStyle)}".`,
+          });
+          continue;
+        }
+        requestedId = mapStyle === 'globe-3d' ? 'globe' : MOTION_LEGACY_ASSET_DEFAULTS.map3d;
+        expectedDomain = '3d';
+        if (mapStyle === undefined) {
+          reportLegacyAssetDefault(scene.id, sceneIndex, layer.id, layer.name, requestedId, '3d');
+        }
+      }
+      if (requestedId === undefined || !expectedDomain) continue;
+      const asset = getMotionAssetById(requestedId);
+      if (!asset || asset.domain !== expectedDomain) {
+        issues.push({
+          severity: 'error',
+          code: 'ASSET_RESOLUTION_FAILURE',
+          sceneId: scene.id,
+          sceneIndex,
+          layerIds: [layer.id],
+          message: `Layer "${layer.name}" references unknown or incompatible ${expectedDomain.toUpperCase()} asset "${requestedId}". Select a registered ${expectedDomain.toUpperCase()} asset; renderer substitutions are not permitted.`,
+        });
+      }
+    }
+  }
+
+  // A recurring character ID represents one visual identity across the project.
+  // Pose, expression, facing and scene staging may evolve; core design attributes should not.
+  const characterIdentity = new Map<string, { signature: string; layerIds: string[]; name: string }>();
+  for (const scene of project.scenes) {
+    for (const layer of scene.layers) {
+      const character = layer.kind === 'character' ? layer.characterConfig : undefined;
+      if (!character?.characterId) continue;
+      const canonicalProfile = resolveMotionCharacterProfile(character.characterId);
+      if (canonicalProfile) {
+        const canonical = canonicalProfile.config;
+        const canonicalMatches = character.name === canonical.name && character.style === canonical.style &&
+          character.primaryColor.toLowerCase() === canonical.primaryColor.toLowerCase() &&
+          character.secondaryColor.toLowerCase() === canonical.secondaryColor.toLowerCase() &&
+          (character.skinColor ?? '').toLowerCase() === (canonical.skinColor ?? '').toLowerCase() &&
+          (character.hairColor ?? '').toLowerCase() === (canonical.hairColor ?? '').toLowerCase() &&
+          (character.accentColor ?? '').toLowerCase() === (canonical.accentColor ?? '').toLowerCase() &&
+          (character.hairStyle ?? '') === (canonical.hairStyle ?? '') &&
+          (character.bodyType ?? '') === (canonical.bodyType ?? '') &&
+          (character.wardrobe ?? '') === (canonical.wardrobe ?? '') &&
+          (character.identitySeed ?? 0) === (canonical.identitySeed ?? 0);
+        if (!canonicalMatches) {
+          const existing = characterIdentity.get(character.characterId);
+          characterIdentity.set(character.characterId, { signature: '__drift__', layerIds: [...(existing?.layerIds ?? []), layer.id], name: character.name ?? character.characterId });
+          continue;
+        }
+      }
+      const signature = JSON.stringify({
+        name: character.name ?? '',
+        style: character.style,
+        primaryColor: character.primaryColor.toLowerCase(),
+        secondaryColor: character.secondaryColor.toLowerCase(),
+        skinColor: character.skinColor?.toLowerCase() ?? '',
+        hairColor: character.hairColor?.toLowerCase() ?? '',
+        accentColor: character.accentColor?.toLowerCase() ?? '',
+        hairStyle: character.hairStyle ?? '',
+        bodyType: character.bodyType ?? '',
+        wardrobe: character.wardrobe ?? '',
+        identitySeed: character.identitySeed ?? null,
+      });
+      const existing = characterIdentity.get(character.characterId);
+      if (!existing) {
+        characterIdentity.set(character.characterId, {
+          signature,
+          layerIds: [layer.id],
+          name: character.name || character.characterId,
+        });
+      } else {
+        existing.layerIds.push(layer.id);
+        if (existing.signature !== signature) {
+          existing.signature = '__drift__';
+        }
+      }
+    }
+  }
+  for (const [characterId, identity] of characterIdentity) {
+    if (identity.signature === '__drift__') {
+      issues.push({
+        severity: 'warning',
+        code: 'CHARACTER_IDENTITY_DRIFT',
+        layerIds: identity.layerIds,
+        message: `Recurring character "${identity.name}" (${characterId}) changes core visual identity across layers. Keep style, defining colours, hair, body type, wardrobe and identity seed consistent; vary pose, expression, facing and staging instead.`,
+      });
+    }
+  }
+
+  project.scenes.forEach((scene, sceneIndex) => {
+    const characterLayers = scene.layers.filter(
+      layer => layer.kind === 'character' && layer.characterConfig?.characterId,
+    );
+    const interactionGroups = new Map<string, MotionLayer[]>();
+    const malformedInteractionLayers: string[] = [];
+    for (const layer of characterLayers) {
+      const config = layer.characterConfig!;
+      const groupId = config.interactionGroupId?.trim();
+      if (!groupId && !config.interactionRole) continue;
+      if (!groupId || !config.interactionRole) {
+        malformedInteractionLayers.push(layer.id);
+        continue;
+      }
+      const members = interactionGroups.get(groupId) ?? [];
+      members.push(layer);
+      interactionGroups.set(groupId, members);
+    }
+    if (malformedInteractionLayers.length > 0) {
+      issues.push({
+        severity: 'warning',
+        code: 'CHARACTER_INTERACTION_INVALID',
+        sceneId: scene.id,
+        sceneIndex,
+        layerIds: malformedInteractionLayers,
+        message: 'Character interaction metadata must provide both a non-empty interaction group ID and an interaction role.',
+      });
+    }
+    for (const [groupId, members] of interactionGroups) {
+      const reasons: string[] = [];
+      if (members.length !== 2) {
+        reasons.push(`expected exactly two participants, found ${members.length}`);
+      } else {
+        const [first, second] = members;
+        const firstConfig = first.characterConfig!;
+        const secondConfig = second.characterConfig!;
+        const roles = [firstConfig.interactionRole, secondConfig.interactionRole];
+        if (roles.filter(role => role === 'giver').length !== 1 || roles.filter(role => role === 'receiver').length !== 1) {
+          reasons.push('expected exactly one giver and one receiver');
+        }
+        if (firstConfig.characterId === secondConfig.characterId) {
+          reasons.push('participants must represent two distinct character identities');
+        }
+        if ((first.startMs ?? 0) !== (second.startMs ?? 0) || (first.endMs ?? scene.durationMs) !== (second.endMs ?? scene.durationMs)) {
+          reasons.push('participants must share the same active interval');
+        }
+        if (!firstConfig.prop || firstConfig.prop === 'none' || firstConfig.prop !== secondConfig.prop) {
+          reasons.push('participants must reference the same non-empty prop');
+        }
+        const left = first.x <= second.x ? first : second;
+        const right = left === first ? second : first;
+        if (left.x === right.x || left.characterConfig?.facing !== 'right' || right.characterConfig?.facing !== 'left') {
+          reasons.push('participants must be staged on opposite sides and face one another');
+        }
+      }
+      if (reasons.length > 0) {
+        issues.push({
+          severity: 'warning',
+          code: 'CHARACTER_INTERACTION_INVALID',
+          sceneId: scene.id,
+          sceneIndex,
+          layerIds: members.map(layer => layer.id),
+          message: `Character interaction "${groupId}" is incomplete: ${reasons.join('; ')}.`,
+        });
+      }
+    }
+    const groupStagingPairs: string[] = [];
+    for (let i = 0; i < characterLayers.length; i += 1) {
+      const a = characterLayers[i];
+      const aConfig = a.characterConfig!;
+      for (let j = i + 1; j < characterLayers.length; j += 1) {
+        const b = characterLayers[j];
+        const bConfig = b.characterConfig!;
+        if (aConfig.characterId === bConfig.characterId) continue;
+
+        const overlapStart = Math.max(a.startMs ?? 0, b.startMs ?? 0);
+        const overlapEnd = Math.min(a.endMs ?? scene.durationMs, b.endMs ?? scene.durationMs);
+        if (overlapEnd - overlapStart < 1000) continue;
+
+        const centerDistance = Math.hypot(a.x - b.x, a.y - b.y);
+        const stagingThreshold = Math.max(28, Math.min(a.width, a.height, b.width, b.height) * 0.12);
+        const sameActing =
+          aConfig.pose === bConfig.pose &&
+          aConfig.expression === bConfig.expression &&
+          aConfig.facing === bConfig.facing;
+        if (centerDistance <= stagingThreshold && sameActing) {
+          groupStagingPairs.push(a.id, b.id);
+        }
+      }
+    }
+    if (groupStagingPairs.length > 0) {
+      issues.push({
+        severity: 'warning',
+        code: 'CHARACTER_GROUP_STAGING',
+        sceneId: scene.id,
+        sceneIndex,
+        layerIds: [...new Set(groupStagingPairs)],
+        message: 'Distinct characters occupy nearly the same position and share the same pose/facing for at least one second. Review group blocking so participants have clear, intentional positions and varied actions.',
+      });
+    }
+    const dur = Math.max(500, scene.durationMs);
+    const baseScene = stripSecondaryMotion(scene);
+    let lastMeaningfulChangeMs = 0;
+    let maxStaticGapMs = 0;
+    let stagnantStartMs = 0;
+    let stagnantEndMs = 0;
+    let stagnantFocalLayers: string[] = [];
+    let visualBeatCount = 1; // opening beat at t=0
+    let prevSig = captureSignature(baseScene, sceneIndex, 0, project.height);
+
+    for (let t = sampleStepMs; t <= dur; t += sampleStepMs) {
+      const sampleT = Math.min(dur, t);
+      const sig = captureSignature(baseScene, sceneIndex, sampleT, project.height);
+      if (hasMeaningfulVisualChange(prevSig, sig)) {
+        const gap = sampleT - lastMeaningfulChangeMs;
+        if (gap > maxStaticGapMs) {
+          maxStaticGapMs = gap;
+          stagnantStartMs = lastMeaningfulChangeMs;
+          stagnantEndMs = sampleT;
+          stagnantFocalLayers = Array.from(prevSig.focalState.keys());
+        }
+        if (sampleT - lastMeaningfulChangeMs >= 900) {
+          visualBeatCount += 1;
+        }
+        lastMeaningfulChangeMs = sampleT;
+        prevSig = sig;
+      } else {
+        const gap = sampleT - lastMeaningfulChangeMs;
+        if (gap > maxStaticGapMs) {
+          maxStaticGapMs = gap;
+          stagnantStartMs = lastMeaningfulChangeMs;
+          stagnantEndMs = sampleT;
+          stagnantFocalLayers = Array.from(sig.focalState.keys());
+        }
+      }
+    }
+
+    if (maxStaticGapMs > projectMaxGap) projectMaxGap = maxStaticGapMs;
+    totalBeats += visualBeatCount;
+
+    const dominantKinds = Array.from(
+      new Set(
+        scene.layers
+          .filter(l => !DECORATIVE_KINDS.has(l.kind) && l.kind !== 'text' && l.kind !== 'shape')
+          .map(l => l.kind),
+      ),
+    );
+    const hasEnvironmentOrWorld = scene.layers.some(
+      l => l.kind === 'environment' || l.kind === 'map-2d' || l.kind === 'map-3d' || l.kind === 'object-3d',
+    );
+    const hasCameraMotion = scene.camera.tracks.some(tr => tr.keyframes.length >= 2);
+
+    // 1. Stagnation check
+    let scenePassed = true;
+    const stagnantInterval: [number, number] | undefined =
+      maxStaticGapMs > 0 ? [stagnantStartMs, stagnantEndMs] : undefined;
+    if (dur >= 5500 && maxStaticGapMs > maxAllowedStaticGapMs) {
+      scenePassed = false;
+      const focalNames = stagnantFocalLayers
+        .map(id => scene.layers.find(l => l.id === id)?.name || id)
+        .slice(0, 4);
+      issues.push({
+        severity: 'error',
+        code: 'VISUAL_STAGNATION',
+        sceneId: scene.id,
+        sceneIndex,
+        intervalMs: stagnantInterval,
+        layerIds: stagnantFocalLayers,
+        message: `Scene "${scene.name}" stays visually stagnant for ${(maxStaticGapMs / 1000).toFixed(1)}s [${stagnantStartMs}ms..${stagnantEndMs}ms] (limit ${(maxAllowedStaticGapMs / 1000).toFixed(1)}s)${focalNames.length ? ` Â· active focal layers: ${focalNames.join(', ')}` : ''}.`,
+      });
+    }
+
+    // 2. Beat progression check for scenes >= 6s
+    if (dur >= 6000 && visualBeatCount < 2) {
+      scenePassed = false;
+      issues.push({
+        severity: 'error',
+        code: 'MISSING_BEAT_PROGRESSION',
+        sceneId: scene.id,
+        sceneIndex,
+        message: `Scene "${scene.name}" (${(dur / 1000).toFixed(1)}s) lacks multi-beat visual progression.`,
+      });
+    }
+
+    // 3. Focal overlap / collision check. Use dense timeline samples plus authored keyframes.
+    const reportedPairs = new Set<string>();
+    // A 10% scene sampling interval misses short collisions in fast transitions.
+    // Sample at 100ms intervals and at authored geometry/visibility keyframes so
+    // collision checks align with the moments where the layout actually changes.
+    const collisionSampleTimes = new Set<number>([0, dur]);
+    for (let sampleMs = 100; sampleMs < dur; sampleMs += 100) {
+      collisionSampleTimes.add(sampleMs);
+    }
+    for (const layer of scene.layers) {
+      for (const track of layer.tracks) {
+        if (!['x', 'y', 'width', 'height', 'scaleX', 'scaleY', 'rotation', 'opacity', 'visible'].includes(track.property)) continue;
+        for (const keyframe of track.keyframes) {
+          if (keyframe.timeMs >= 0 && keyframe.timeMs <= dur) {
+            collisionSampleTimes.add(keyframe.timeMs);
+          }
+        }
+      }
+    }
+    const reportedOverlayPairs = new Set<string>();
+    for (const sampleTimeMs of Array.from(collisionSampleTimes).sort((a, b) => a - b)) {
+      const evalFrame = evaluateSceneAtTime(baseScene, sceneIndex, sampleTimeMs);
+      const collidable = evalFrame.layers.filter(ev => {
+        if (!ev.visible || ev.opacity < 0.25) return false;
+        if (COLLISION_EXEMPT_KINDS.has(ev.layer.kind)) return false;
+        // Path primitives draw in absolute composition coordinates rather than
+        // through the layer's anchored rectangular transform; their layer box is
+        // not a valid collision proxy.
+        if (ev.layer.kind === 'path') return false;
+        if (isFullFrameBackdrop(ev.layer, ev, project)) return false;
+        return true;
+      });
+      for (let i = 0; i < collidable.length; i += 1) {
+        for (let j = i + 1; j < collidable.length; j += 1) {
+          const a = collidable[i];
+          const b = collidable[j];
+          // Pose variants of one character intentionally overlap during cross-fades.
+          // They represent a single semantic subject, not two competing focal objects.
+          const sameCharacter =
+            a.layer.kind === 'character' &&
+            b.layer.kind === 'character' &&
+            Boolean(a.layer.characterConfig?.characterId) &&
+            a.layer.characterConfig?.characterId === b.layer.characterConfig?.characterId;
+          if (sameCharacter) continue;
+          const pairKey = [a.layer.id, b.layer.id].sort().join('::');
+          if (reportedPairs.has(pairKey)) continue;
+          const aBounds = rotatedBounds(a.layer, a);
+          const bBounds = rotatedBounds(b.layer, b);
+          const ratio = computeBoxIntersectionRatio(aBounds, bBounds);
+          const aOverlayRole = getMotionOverlayRole(a.layer);
+          const bOverlayRole = getMotionOverlayRole(b.layer);
+          if (aOverlayRole && bOverlayRole && ratio >= 0.08) {
+            const aPriority = OVERLAY_ROLE_PRIORITY[aOverlayRole];
+            const bPriority = OVERLAY_ROLE_PRIORITY[bOverlayRole];
+            if (aPriority !== bPriority) {
+              const overlayPairKey = [a.layer.id, b.layer.id].sort().join('::');
+              if (!reportedOverlayPairs.has(overlayPairKey)) {
+                reportedOverlayPairs.add(overlayPairKey);
+                const lower = aPriority < bPriority ? a : b;
+                const higher = aPriority < bPriority ? b : a;
+                issues.push({
+                  severity: 'warning',
+                  code: 'OVERLAY_PRIORITY_CONFLICT',
+                  sceneId: scene.id,
+                  sceneIndex,
+                  layerIds: [higher.layer.id, lower.layer.id],
+                  message: `${higher.layer.name} (${aPriority < bPriority ? bOverlayRole : aOverlayRole}) overlaps ${lower.layer.name} (${aPriority < bPriority ? aOverlayRole : bOverlayRole}) in "${scene.name}". Preserve the higher-priority information and reposition, shorten, or suppress the lower-priority overlay during this interval.`,
+                });
+              }
+            }
+          }
+          // Fully contained layers are commonly intentional (text on cards, icons on badges).
+          const aContainsB = ratio >= 0.98 && aBounds.w * aBounds.h > bBounds.w * bBounds.h;
+          const bContainsA = ratio >= 0.98 && bBounds.w * bBounds.h > aBounds.w * aBounds.h;
+          if (ratio >= 0.34 && !aContainsB && !bContainsA) {
+            reportedPairs.add(pairKey);
+            const aIsText = a.layer.kind === 'text';
+            const bIsText = b.layer.kind === 'text';
+            const collisionCode = aIsText && bIsText
+              ? 'TEXT_COLLISION'
+              : aIsText || bIsText
+                ? 'TEXT_FOCAL_COLLISION'
+                : 'FOCAL_COLLISION';
+            issues.push({
+              severity: 'warning',
+              code: collisionCode,
+              sceneId: scene.id,
+              sceneIndex,
+              message: `Layers "${a.layer.name}" and "${b.layer.name}" overlap by ${Math.round(ratio * 100)}% in "${scene.name}" (sampled at ${sampleTimeMs}ms).`,
+            });
+          }
+        }
+      }
+    }
+
+    // 3b. Map labels are rendered inside the map layer, so ordinary layer-box collision QA cannot see internal density.
+    for (const item of mapLegibilityIssues(scene)) {
+      issues.push({
+        severity: 'warning',
+        code: 'MAP_LEGIBILITY_RISK',
+        sceneId: scene.id,
+        sceneIndex,
+        layerIds: [item.layer.id],
+        message: `Map "${item.layer.name}" in "${scene.name}" has a readability risk: ${item.reason}. Enlarge the map, reduce simultaneous labels/routes, or reveal geographic information progressively.`,
+      });
+    }
+
+    // Human-centred story beats should not be reduced to documents, dashboards or abstract symbols alone.
+    const humanStoryCue = /\b(human cost|civilian|refugee|displacement|diplomac\w*|family|community|people|population|survivor|worker|patient|student|soldier|leader|negotiat\w*|evacuat\w*|famine|hunger)\b/i;
+    const humanStoryText = `${scene.name} ${scene.notes ?? ''}`;
+    if (humanStoryCue.test(humanStoryText)) {
+      const hasHumanRepresentation = scene.layers.some(layer => {
+        if (!layer.visible) return false;
+        if (layer.kind === 'character') return true;
+        const descriptiveText = [
+          layer.name,
+          layer.mediaConfig?.caption,
+          layer.illustrationConfig?.label,
+          layer.evidenceConfig?.title,
+          layer.evidenceConfig?.subtitle,
+        ].filter(Boolean).join(' ');
+        return (layer.kind === 'image' || layer.kind === 'video' || layer.kind === 'illustration' || layer.kind === 'evidence-card') &&
+          humanStoryCue.test(descriptiveText);
+      });
+      if (!hasHumanRepresentation) {
+        issues.push({
+          severity: 'warning',
+          code: 'HUMAN_STORY_WITHOUT_PEOPLE',
+          sceneId: scene.id,
+          sceneIndex,
+          message: `Scene "${scene.name}" describes a human-centred story beat but has no explicit character or contextually identified human visual. Consider respectful, story-appropriate people or group representation without inventing historical likenesses.`,
+        });
+      }
+    }
+
+    // 4. Quantitative graphics must explain what is measured and where the value comes from.
+    for (const item of quantitativeGraphicIssues(scene)) {
+      issues.push({
+        severity: 'warning',
+        code: 'UNSUPPORTED_QUANTITATIVE_GRAPHIC',
+        sceneId: scene.id,
+        sceneIndex,
+        layerIds: [item.layer.id],
+        message: `Quantitative graphic "${item.layer.name}" in "${scene.name}" is not adequately explained: ${item.reason}. Add a precise label, unit/basis, and a visible source or methodology note; do not present illustrative values as historical fact.`,
+      });
+    }
+
+    // 5. Wall-of-text, safe-area & resolution-scaled typography readability checks
+    const refScale = Math.min(project.width, project.height) / 1080;
+    for (const layer of scene.layers) {
+      if (layer.kind === 'text' && layer.textConfig) {
+        const content = layer.textConfig.content.trim();
+        const contentLen = content.length;
+        const lowerName = layer.name.toLowerCase();
+        const fontSize = layer.textConfig.fontSize;
+        if (contentLen > 165) {
+          issues.push({
+            severity: 'warning',
+            code: 'WALL_OF_TEXT',
+            sceneId: scene.id,
+            sceneIndex,
+            layerIds: [layer.id],
+            message: `Text layer "${layer.name}" in "${scene.name}" has ${contentLen} characters; split across shorter beat chunks.`,
+          });
+        }
+
+        // Resolution-scaled comfortable minimum font sizes (reference 1080px short edge)
+        const isSubtitle = lowerName.includes('subtitle') || lowerName.includes('caption');
+        const isTitle = lowerName.includes('scene title') || lowerName.includes('main title');
+        const isFootnote = lowerName.includes('source note') || lowerName.includes('accuracy note');
+        const isHudOrEyebrow = lowerName.includes('dateline') || lowerName.includes('eyebrow') || lowerName.includes('beat readout');
+        const minRefPx = isTitle
+          ? 36
+          : isSubtitle
+            ? 28
+            : isFootnote
+              ? 18
+              : isHudOrEyebrow
+                ? 19
+                : 22;
+        const minScaledPx = Math.max(12, Math.round(minRefPx * refScale));
+        if (fontSize < minScaledPx) {
+          issues.push({
+            severity: 'warning',
+            code: 'SMALL_FONT_SIZE',
+            sceneId: scene.id,
+            sceneIndex,
+            layerIds: [layer.id],
+            message: `Text layer "${layer.name}" in "${scene.name}" uses ${fontSize}px font (below readable minimum ${minScaledPx}px at ${project.width}x${project.height}).`,
+          });
+        }
+
+        // Estimated text wrap overflow against container height
+        const estLines = estimateWrappedLineCount(content, fontSize, layer.width);
+        const estHeight = estLines * fontSize * (layer.textConfig.lineHeight || 1.24);
+        if (estHeight > layer.height * 1.38 && layer.height > 0) {
+          issues.push({
+            severity: 'warning',
+            code: 'TEXT_OVERFLOW_ESTIMATE',
+            sceneId: scene.id,
+            sceneIndex,
+            layerIds: [layer.id],
+            message: `Text layer "${layer.name}" in "${scene.name}" (~${estLines} lines, ~${Math.round(estHeight)}px) likely overflows its ${Math.round(layer.height)}px container.`,
+          });
+        }
+
+        // Foreground vs effective background contrast check (skip stroked text over dark scenes where stroke guarantees legibility)
+        const fgRgb = parseColorRgb(layer.color);
+        const bgRgb = resolveEffectiveBackdropColor(layer, scene);
+        const hasStrongStroke = Boolean(layer.textConfig.strokeColor && (layer.textConfig.strokeWidth ?? 0) >= 2);
+        if (fgRgb && bgRgb && !hasStrongStroke) {
+          const cr = contrastRatioRgb(fgRgb, bgRgb);
+          const minContrast = fontSize >= Math.round(28 * refScale) ? 3.0 : 3.8;
+          if (cr < minContrast) {
+            issues.push({
+              severity: 'warning',
+              code: 'LOW_CONTRAST_TEXT',
+              sceneId: scene.id,
+              sceneIndex,
+              layerIds: [layer.id],
+              message: `Text layer "${layer.name}" in "${scene.name}" has low contrast (${cr.toFixed(1)}:1, target >= ${minContrast.toFixed(1)}:1).`,
+            });
+          }
+        }
+
+        // Reading duration check for multi-word captions/callouts
+        const activeDurMs = Math.max(0, Math.min(dur, layer.endMs) - Math.max(0, layer.startMs));
+        const wordCount = content.split(/\s+/).filter(Boolean).length;
+        if (wordCount >= 4 && activeDurMs > 0) {
+          const minReadMs = Math.min(2600, Math.max(700, wordCount * 165));
+          if (activeDurMs < minReadMs) {
+            issues.push({
+              severity: 'warning',
+              code: 'SHORT_TEXT_DURATION',
+              sceneId: scene.id,
+              sceneIndex,
+              layerIds: [layer.id],
+              message: `Text layer "${layer.name}" in "${scene.name}" shows ${wordCount} words for only ${(activeDurMs / 1000).toFixed(2)}s.`,
+            });
+          }
+        }
+
+        // Use the same evaluated, anchor-aware and rotation-aware bounds as
+        // collision QA; raw x/y Â± width/2 is incorrect for non-centre anchors.
+        const textSampleTimes = new Set<number>([0, dur]);
+        // Sample between keyframes as well: linear/eased motion can cross a safe
+        // boundary without placing a keyframe at the point of violation.
+        for (let sampleMs = 100; sampleMs < dur; sampleMs += 100) textSampleTimes.add(sampleMs);
+        for (const track of layer.tracks) {
+          if (!['x', 'y', 'width', 'height', 'scaleX', 'scaleY', 'rotation', 'opacity', 'visible'].includes(track.property)) continue;
+          for (const keyframe of track.keyframes) {
+            if (keyframe.timeMs >= 0 && keyframe.timeMs <= dur) textSampleTimes.add(keyframe.timeMs);
+          }
+        }
+        let violatesSafeArea = false;
+        const isCaption = /subtitle|caption|transcript|karaoke/i.test(`${layer.id} ${layer.name}`);
+        const horizontalInset = project.width * 0.035;
+        const topInset = project.height * 0.03;
+        const bottomInset = project.height * (isCaption ? 0.09 : 0.03);
+        for (const sampleTimeMs of textSampleTimes) {
+          const evaluated = evaluateSceneAtTime(baseScene, sceneIndex, sampleTimeMs).layers.find(item => item.layer.id === layer.id);
+          if (!evaluated?.visible || evaluated.opacity < 0.08) continue;
+          const bounds = rotatedBounds(layer, evaluated);
+          const leftEdge = bounds.x - bounds.w / 2;
+          const rightEdge = bounds.x + bounds.w / 2;
+          const topEdge = bounds.y - bounds.h / 2;
+          const bottomEdge = bounds.y + bounds.h / 2;
+          if (
+            leftEdge < horizontalInset ||
+            rightEdge > project.width - horizontalInset ||
+            topEdge < topInset ||
+            bottomEdge > project.height - bottomInset
+          ) {
+            violatesSafeArea = true;
+            break;
+          }
+        }
+        if (violatesSafeArea) {
+          issues.push({
+            severity: 'warning',
+            code: 'SAFE_AREA_VIOLATION',
+            sceneId: scene.id,
+            sceneIndex,
+            layerIds: [layer.id],
+            message: isCaption
+              ? `Caption layer "${layer.name}" in "${scene.name}" enters the reserved caption-safe margin or crosses the viewport edge during its active interval.`
+              : `Text layer "${layer.name}" in "${scene.name}" enters the text-safe margin or crosses the viewport edge during its active interval.`,
+          });
+        }
+      }
+    }
+
+    // 5. Widescreen horizontal utilization check (16:9 shouldn't look like a centered 9:16 strip)
+    if (isWide) {
+      const wideFrame = evaluateSceneAtTime(baseScene, sceneIndex, Math.round(dur / 2));
+      const focalLayers = wideFrame.layers.filter(
+        ev =>
+          ev.visible &&
+          ev.opacity >= 0.08 &&
+          !DECORATIVE_KINDS.has(ev.layer.kind) &&
+          ev.layer.kind !== 'environment' &&
+          !isSubtitleOrChromeLayer(ev.layer, project.height),
+      );
+      if (focalLayers.length >= 2) {
+        const focalBounds = focalLayers.map(ev => rotatedBounds(ev.layer, ev));
+        const minLeft = Math.min(...focalBounds.map(bounds => bounds.x - bounds.w / 2));
+        const maxRight = Math.max(...focalBounds.map(bounds => bounds.x + bounds.w / 2));
+        const horizontalSpanRatio = (maxRight - minLeft) / project.width;
+        if (horizontalSpanRatio < 0.45) {
+          issues.push({
+            severity: 'warning',
+            code: 'NARROW_WIDESCREEN_LAYOUT',
+            sceneId: scene.id,
+            sceneIndex,
+            message: `16:9 scene "${scene.name}" only uses ${Math.round(horizontalSpanRatio * 100)}% of horizontal frame width.`,
+          });
+        }
+      }
+    }
+
+    // 6. Consecutive compositional monotony check. Compare focal subject families,
+    // coarse placement and relative scale, not just the layer-kind inventory.
+    const layoutSig = dominantKinds.slice().sort().join('+') || 'text-only';
+    if (sceneIndex > 0 && layoutSig === 'text-only' && prevLayoutSignature === 'text-only') {
+      issues.push({
+        severity: 'warning',
+        code: 'LOW_SCENE_VARIETY',
+        sceneId: scene.id,
+        sceneIndex,
+        message: `Consecutive text-only scenes detected at "${scene.name}".`,
+      });
+    }
+    const visualGrammarSig = sceneVisualGrammarSignature(baseScene, sceneIndex, project);
+    if (sceneIndex > 0 && visualGrammarSig && visualGrammarSig === prevVisualGrammarSignature) {
+      issues.push({
+        severity: 'warning',
+        code: 'REPETITIVE_VISUAL_GRAMMAR',
+        sceneId: scene.id,
+        sceneIndex,
+        message: `Scene "${scene.name}" repeats the previous scene's focal subject families, placement and scale. Change the shot type, visual subject, environment or composition while preserving the authored narrative.`,
+      });
+    }
+    prevLayoutSignature = layoutSig;
+    prevVisualGrammarSignature = visualGrammarSig;
+
+    sceneReports.push({
+      sceneId: scene.id,
+      sceneName: scene.name,
+      durationMs: dur,
+      maxStaticGapMs,
+      stagnantIntervalMs: stagnantInterval,
+      stagnantFocalLayers: stagnantFocalLayers.length ? stagnantFocalLayers : undefined,
+      visualBeatCount,
+      dominantKinds,
+      hasEnvironmentOrWorld,
+      hasCameraMotion,
+      passed: scenePassed,
+    });
+  });
+
+  const errorCount = issues.filter(i => i.severity === 'error').length;
+  const warningCount = issues.filter(i => i.severity === 'warning').length;
+  const avgBeats = project.scenes.length ? Number((totalBeats / project.scenes.length).toFixed(1)) : 0;
+  const score = Math.max(0, Math.min(100, 100 - errorCount * 22 - warningCount * 6));
+  const passed = errorCount === 0 && score >= 75;
+
+  const summary = passed
+    ? `Cinema QA passed (${score}/100) Â· avg ${avgBeats} visual beats/scene Â· max static gap ${(projectMaxGap / 1000).toFixed(1)}s.`
+    : `Cinema QA flagged ${errorCount} blocking issue(s) and ${warningCount} warning(s) Â· score ${score}/100.`;
+
+  return {
+    passed,
+    score,
+    summary,
+    aspectRatio: project.aspectRatio,
+    maxStaticGapMs: projectMaxGap,
+    averageBeatsPerScene: avgBeats,
+    sceneReports,
+    issues,
+  };
+}
+
+/**
+ * Computes real pixel difference ratio (0..1) between two equal-length RGBA buffers.
+ * Used during real headless Chromium rendered-frame visual QA checks.
+ */
+export function computePixelBufferDelta(rgbaA: Uint8Array, rgbaB: Uint8Array, channelThreshold = 14): number {
+  const len = Math.min(rgbaA.length, rgbaB.length);
+  if (len < 4) return 0;
+  const pixelCount = Math.floor(len / 4);
+  let changed = 0;
+  for (let i = 0; i < pixelCount * 4; i += 4) {
+    const dr = Math.abs(rgbaA[i] - rgbaB[i]);
+    const dg = Math.abs(rgbaA[i + 1] - rgbaB[i + 1]);
+    const db = Math.abs(rgbaA[i + 2] - rgbaB[i + 2]);
+    if (dr + dg + db > channelThreshold * 2) {
+      changed += 1;
+    }
+  }
+  return changed / Math.max(1, pixelCount);
+}

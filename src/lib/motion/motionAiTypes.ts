@@ -24,511 +24,419 @@ export type MotionSceneArchetype =
   | 'map-corridor'
   | 'cinematic-finale';
 
-export const MOTION_AI_MAX_STORYBOARD_SCENES = 24;
+export const MotionPacingProfileSchema = z.enum([
+  'auto',
+  'fast-explainer',
+  'cinematic-documentary',
+  'historical-reconstruction',
+  'investigative',
+  'educational-visual',
+  'dramatic-political',
+]);
 
-export const MotionAiVisualFingerprintSchema = z.object({
-  styleId: z.string().max(80),
+export type MotionPacingProfile = z.infer<typeof MotionPacingProfileSchema>;
+
+export const MotionAiBriefSchema = z.object({
+  prompt: z.string().trim().min(10).max(4000),
+  primaryStyleId: z.string().max(80).default('technical-3d-cutaway'),
+  secondaryStyleId: z.string().max(80).optional(),
+  blendWeight: z.number().min(0).max(0.5).optional(),
+  customStylePrompt: z.string().max(1000).optional(),
+  styleIntensity: z.number().min(0.5).max(1.5).optional(),
+  pacingProfile: MotionPacingProfileSchema.optional(),
+  durationSec: z.number().int().min(15).max(180).default(60),
+  aspectRatio: z.enum(['9:16', '16:9', '1:1', '4:5', '21:9']).default('9:16'),
+  fps: z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(60)]).default(30),
+  language: z.string().trim().min(2).max(40).default('English'),
+  narrationTone: z.enum(['documentary', 'friendly', 'technical', 'dramatic', 'editorial']).default('documentary'),
+  skipStoryboardReview: z.boolean().optional(),
+  sourceStoryId: z.string().max(80).optional(),
+  sourceAccuracyNote: z.string().max(1000).optional(),
+  referenceNotes: z.string().max(1000).optional(),
+  referenceImageDataUrl: z.string().max(1_500_000).optional(),
+});
+
+export type MotionAiBrief = z.infer<typeof MotionAiBriefSchema>;
+
+export const MotionAiCharacterSheetSchema = z.object({
+  id: z.string().min(1).max(40),
+  name: z.string().min(1).max(60),
+  role: z.string().min(1).max(80),
+  style: z.enum(['playful-cartoon', 'minimal-editorial', 'documentary-silhouette', 'presenter-avatar']),
+  primaryColor: z.string().max(32),
+  secondaryColor: z.string().max(32),
+  accentColor: z.string().max(32).optional(),
+  hairStyle: z.enum(['short', 'curly', 'long', 'headwrap', 'bald']).optional(),
+  bodyType: z.enum(['slim', 'average', 'broad']).optional(),
+  wardrobe: z.enum(['casual', 'professional', 'workwear', 'lab-coat', 'uniform', 'traditional']).optional(),
+  identitySeed: z.number().int().min(0).max(2_147_483_647).optional(),
+  prop: z.enum(['none', 'clipboard', 'flashlight', 'phone', 'magnifier', 'parcel', 'stethoscope']).optional(),
+});
+
+export const MotionAiVisualBeatSchema = z.object({
+  id: z.string().min(1).max(40),
+  startOffsetMs: z.number().int().min(0).max(60_000),
+  durationMs: z.number().int().min(800).max(18_000),
+  purpose: z.enum(['establish', 'escalate', 'reveal', 'action', 'detail', 'contrast', 'payoff', 'transition']),
+  shotType: z.enum(['wide', 'medium', 'close-up', 'insert', 'overhead', 'split']).default('medium'),
+  cameraAction: z
+    .enum(['push-in', 'pull-out', 'pan-left', 'pan-right', 'reframe-up', 'reframe-down', 'punch-in', 'settle'])
+    .default('push-in'),
+  visualEvent: z.string().min(2).max(260),
+  subjectFocus: z.string().max(120).optional(),
+  onScreenText: z.string().max(72).optional(),
+  captionChunk: z.string().max(110).optional(),
+  characterPose: z.enum(['idle', 'walk', 'point', 'present', 'inspect', 'alert', 'sit', 'run', 'carry', 'collaborate', 'react', 'celebrate', 'worry', 'relieved', 'determined', 'hand-over', 'interact']).optional(),
+  characterExpression: z.enum(['neutral', 'curious', 'happy', 'concerned', 'surprised', 'focused', 'confused', 'confident', 'sad', 'relieved', 'determined']).optional(),
+  sfxCue: z
+    .enum(['whoosh', 'stamp-thud', 'typewriter', 'radar-ping', 'paper-flip', 'bass-hit', 'chime', 'ambient-swell'])
+    .optional(),
+  holdJustification: z.string().max(180).optional(),
+  threeAnimationBehaviors: z.array(MotionThreeAnimationBehaviorSchema).max(8).optional(),
+});
+
+export type MotionAiVisualBeat = z.infer<typeof MotionAiVisualBeatSchema>;
+
+const MotionEnvironmentPresetEnum = z.enum([
+  'archival-desk',
+  'city-skyline',
+  'coastal-horizon',
+  'clinical-lab',
+  'chamber-hall',
+  'industrial-grid',
+  'mountain-valley',
+  'night-storm',
+  'studio-cyclorama',
+  'historical-town',
+  'microscopic-field',
+  'orbital-space',
+]);
+
+export const MotionIllustrationPresetEnum = z.enum([
+  'jet-727',
+  'control-tower',
+  'briefcase',
+  'cash-stack',
+  'parachute',
+  'storm-cloud',
+  'wafer-chip',
+  'cargo-ship',
+  'radar-beacon',
+  'pushpin',
+  'masking-tape',
+  'newspaper-clip',
+  'document-dossier',
+  'medical-capsule',
+  'microscope',
+  'parliament-dome',
+  'radio-tower',
+  'archive-photo',
+  'vessel-silhouette',
+  'satellite-orbit',
+  'gavel-scales',
+  'neural-network',
+  'person-presenter',
+  'person-worker',
+  'person-student',
+  'person-doctor',
+  'person-farmer',
+  'person-journalist',
+  'animal-bird',
+  'animal-elephant',
+  'animal-fish',
+  'vehicle-car',
+  'vehicle-train',
+  'architecture-house',
+  'architecture-factory',
+  'nature-tree',
+  'nature-mountain',
+  'nature-wave',
+  'food-apple',
+  'food-bowl',
+  'everyday-book',
+  'everyday-lamp',
+  'editorial-megaphone',
+  'business-storefront',
+  'business-shopping-bag',
+  'person-nurse',
+  'person-child',
+  'animal-dog',
+  'animal-lion',
+  'animal-butterfly',
+  'science-dna',
+  'technology-server',
+]);
+
+const MotionMapRegionEnum = z.enum([
+  'pacific-corridor',
+  'north-america-pnw',
+  'world',
+  'africa',
+  'west-africa',
+  'europe',
+  'americas',
+  'middle-east',
+  'south-asia',
+]);
+
+export const MotionThreePrimitiveEnum = z.enum([
+  'silicon-wafer',
+  'data-towers',
+  'product-phone',
+  'medical-molecule',
+  'orbital-satellite',
+  'architectural-monument',
+  'industrial-turbine',
+]);
+
+export const MotionAiScenePlanSchema = z.object({
+  id: z.string().min(1).max(40),
+  title: z.string().min(1).max(90),
+  kicker: z.string().max(60).optional(),
+  durationMs: z.number().int().min(3000).max(35_000),
+  archetype: z.enum([
+    'hero-hook',
+    'character-explainer',
+    'cutaway-cross-section',
+    'comparison-split',
+    'process-flow',
+    'data-telemetry',
+    'map-corridor',
+    'cinematic-finale',
+  ]),
+  narration: z.string().min(4).max(1200),
+  captionText: z.string().min(2).max(240),
+  visualDirection: z.string().min(4).max(800),
+  visualModality: z.enum(['photography', 'video-footage', 'realistic-3d', 'scientific-visualization', 'illustration', 'data-visualization', 'typography', 'procedural']).optional(),
+  animationDirection: z.string().max(300).optional(),
+  cameraMove: z.enum(['camera-push-in', 'camera-pan', 'camera-pull-out', 'camera-orbit']).default('camera-push-in'),
+  transition: z.enum([
+    'none', 'fade', 'wipe-left', 'slide-up', 'zoom-cut', 'page-turn',
+    'flash-flare', 'iris-wipe', 'whip-pan', 'grid-zoom', 'match-dissolve', 'crossfade',
+  ]).default('fade'),
+  requiredAssets: z.array(z.string().max(80)).max(8).default([]),
+  characterId: z.string().max(40).optional(),
+  characterPose: z.enum(['idle', 'walk', 'point', 'present', 'inspect', 'alert', 'sit', 'run', 'carry', 'collaborate', 'react', 'celebrate', 'worry', 'relieved', 'determined', 'hand-over', 'interact']).optional(),
+  characterExpression: z.enum(['neutral', 'curious', 'happy', 'concerned', 'surprised', 'focused', 'confused', 'confident', 'sad', 'relieved', 'determined']).optional(),
+  cutawayStrata: z.array(z.object({
+    label: z.string().max(60),
+    sublabel: z.string().max(80).optional(),
+    color: z.string().max(32),
+    ratio: z.number().min(0.08).max(0.7),
+    pattern: z.enum(['solid', 'rock', 'water', 'circuit', 'grid', 'organic']).optional(),
+  })).max(6).optional(),
+  fluidLevel: z.number().min(0).max(1).optional(),
+  metricLabel: z.string().max(60).optional(),
+  metricFrom: z.number().optional(),
+  metricTo: z.number().optional(),
+  metricUnit: z.string().max(24).optional(),
+  caliperMeasurement: z.string().max(32).optional(),
+  caliperLabel: z.string().max(48).optional(),
+  comparisonCards: z.array(z.object({
+    title: z.string().max(50),
+    detail: z.string().max(90),
+    badge: z.string().max(30).optional(),
+    color: z.string().max(32).optional(),
+  })).max(4).optional(),
+  chartData: z.array(z.object({
+    label: z.string().max(40),
+    value: z.number(),
+    color: z.string().max(32).optional(),
+  })).max(6).optional(),
+  checklistItems: z.array(z.object({
+    text: z.string().max(64),
+    status: z.enum(['done', 'fail', 'pending']),
+  })).max(5).optional(),
+  stampText: z.string().max(36).optional(),
+  useLightCone: z.enum(['none', 'flashlight', 'vertical-shaft', 'radial-glow']).optional(),
+  customSvgMarkup: z.string().max(60_000).optional(),
+
+  // Cinematic & Beat-Driven Direction Extensions (strictly optional / backward compatible)
+  beats: z.array(MotionAiVisualBeatSchema).max(8).optional(),
+  environmentPreset: MotionEnvironmentPresetEnum.optional(),
+  timeOfDay: z.enum(['day', 'dusk', 'night', 'archival', 'clinical']).optional(),
+  illustrationPreset: MotionIllustrationPresetEnum.optional(),
+  use3DVisual: z.union([MotionThreePrimitiveEnum, z.literal('globe-3d'), z.literal('none')]).optional(),
+  mapRegion: MotionMapRegionEnum.optional(),
+  mapHighlights: z.array(z.object({
+    code: z.string().max(8),
+    label: z.string().max(32),
+    fill: z.string().max(32).optional(),
+  })).max(6).optional(),
+  mapRoutes: z.array(z.object({
+    fromLon: z.number().min(-180).max(180),
+    fromLat: z.number().min(-90).max(90),
+    toLon: z.number().min(-180).max(180),
+    toLat: z.number().min(-90).max(90),
+    label: z.string().max(40).optional(),
+    color: z.string().max(32).optional(),
+  })).max(4).optional(),
+  mapPins: z.array(z.object({
+    lon: z.number().min(-180).max(180),
+    lat: z.number().min(-90).max(90),
+    label: z.string().max(36),
+    sublabel: z.string().max(40).optional(),
+  })).max(6).optional(),
+  timelineEvents: z.array(z.object({
+    date: z.string().max(24),
+    label: z.string().max(48),
+    highlight: z.boolean().optional(),
+  })).max(6).optional(),
+  evidenceCards: z.array(z.object({
+    title: z.string().max(40),
+    subtitle: z.string().max(72),
+    illustrationPreset: MotionIllustrationPresetEnum.optional(),
+  })).max(3).optional(),
+  titlePlacement: z.enum(['editorial-top', 'lower-third-accent', 'integrated-left', 'kinetic-center', 'minimal-whisper']).optional(),
+});
+
+export type MotionAiScenePlan = z.infer<typeof MotionAiScenePlanSchema>;
+
+export const MotionAiCreativeVisionSchema = z.object({
+  narrativeConcept: z.string().max(320),
+  targetAudience: z.string().max(160).optional(),
+  visualApproach: z.string().max(320),
+  pacingProfile: MotionPacingProfileSchema.default('auto'),
+  retentionArc: z.string().max(280).optional(),
+  typographyDirection: z.string().max(200).optional(),
+  soundscapeDirection: z.string().max(220).optional(),
+});
+
+export type MotionAiCreativeVision = z.infer<typeof MotionAiCreativeVisionSchema>;
+
+export const MotionAiStoryboardSchema = z.object({
+  title: z.string().min(2).max(110),
+  hook: z.string().min(4).max(240),
+  logline: z.string().max(400).optional(),
+  resolvedStyleName: z.string().max(140),
+  primaryStyleId: z.string().max(80),
+  secondaryStyleId: z.string().max(80).optional(),
+  blendWeight: z.number().min(0).max(0.5).optional(),
+  customStylePrompt: z.string().max(1000).optional(),
+  pacingProfile: MotionPacingProfileSchema.optional(),
   aspectRatio: z.enum(['9:16', '16:9', '1:1', '4:5', '21:9']),
-  archetypes: z.array(z.string().max(48)).max(MOTION_AI_MAX_STORYBOARD_SCENES),
-  modalities: z.array(z.string().max(48)).max(8),
-  environments: z.array(z.string().max(48)).max(MOTION_AI_MAX_STORYBOARD_SCENES),
-  lightingMoods: z.array(z.string().max(48)).max(MOTION_AI_MAX_STORYBOARD_SCENES),
-  assets: z.array(z.string().max(80)).max(MOTION_AI_MAX_STORYBOARD_SCENES),
-  shotScales: z.array(z.string().max(48)).max(192),
-  cameraActions: z.array(z.string().max(48)).max(192),
-  transitions: z.array(z.string().max(48)).max(MOTION_AI_MAX_STORYBOARD_SCENES),
-  titlePlacements: z.array(z.string().max(48)).max(MOTION_AI_MAX_STORYBOARD_SCENES),
-  characterIds: z.array(z.string().max(40)).max(6),
-  sourcÕÈZ®Ëkºwµçkz»§Â+a…æş
-Ş§ûZŠWè­û¥–‹­¦ë^‹™[[JÉÜÚÜ	Ë	Øİ\›IË	ÛÛ™ÉË	ÚXYÜ˜\	Ë	Ø˜[	×JK›Ü[Û˜[
-
-Kˆ›ÙU\Nˆ‹™[[JÉÜÛ[IË	Ø]™\˜YÙIË	Øœ›ØY	×JK›Ü[Û˜[
-
-KˆØ\™›Ø™Nˆ‹™[[JÉØØ\İX[	Ë	Ü›Ù™\ÜÚ[Û˜[	Ë	İÛÜšİÙX\‰Ë	ÛX‹XÛØ]	Ë	İ[šY›Ü›IË	İ˜Y][Û˜[	×JK›Ü[Û˜[
-
-KˆY[]TÙYYˆ‹›[X™\Š
-Kš[
-
-K›Z[Š
-K›X^
-—ÌM×Í×ÍÊK›Ü[Û˜[
-
-Kˆ›Üˆ‹™[[JÉÛ›Û™IË	ØÛ\›Ø\™	Ë	Ù›\ÚYÚ	Ë	ÜÛ™IË	ÛXYÛšYšY\‰Ë	Ü\˜Ù[	Ë	Üİ]ÜØÛÜI×JK›Ü[Û˜[
-
-KŸJNÂ‚™^ÜÛÛœİ[İ[ÛZUš\İX[™X]ØÚ[XHH‹›Øš™Xİ
-ÂˆYˆ‹œİš[™Ê
-K›Z[ŠJK›X^
-
-Kˆİ\Ù™œÙ]\Îˆ‹›[X™\Š
-Kš[
-
-K›Z[Š
-K›X^
-ŒÌ
-Kˆ\˜][Û“\Îˆ‹›[X™\Š
-Kš[
-
-K›Z[Š
-K›X^
-NÌ
-Kˆ\œÜÙNˆ‹™[[JÉÙ\İX›\Ú	Ë	Ù\ØØ[]IË	Ü™]™X[	Ë	ØXİ[Û‰Ë	Ù]Z[	Ë	ØÛÛ˜\İ	Ë	Ü^[Ù™‰Ë	İ˜[œÚ][Û‰×JKˆÚİ\Nˆ‹™[[JÉİÚYIË	ÛYY][IË	ØÛÜÙK]\	Ë	Ú[œÙ\	Ë	Ûİ™\šXY	Ë	ÜÜ]	×JK™Y˜][
-	ÛYY][IÊKˆØ[Y\˜PXİ[Ûˆ‚ˆ™[[JÉÜ\ÚZ[‰Ë	Ü[[İ]	Ë	Ü[‹[Y	Ë	Ü[‹\šYÚ	Ë	Ü™Yœ˜[YK]\	Ë	Ü™Yœ˜[YKYİÛ‰Ë	Ü[˜ÚZ[‰Ë	ÜÙ]I×JBˆ™Y˜][
-	Ü\ÚZ[‰ÊKˆš\İX[]™[ˆ‹œİš[™Ê
-K›Z[ŠŠK›X^
-Œ
-KˆİXš™Xİ›Øİ\Îˆ‹œİš[™Ê
-K›X^
-LŒ
-K›Ü[Û˜[
-
-KˆÛ”ØÜ™Y[•^ˆ‹œİš[™Ê
-K›X^
-ÌŠK›Ü[Û˜[
-
-KˆØ\[ÛÚ[šÎˆ‹œİš[™Ê
-K›X^
-LL
-K›Ü[Û˜[
-
-KˆÚ\˜Xİ\”ÜÙNˆ‹™[[JÉÚYIË	İØ[ÉË	ÜÚ[	Ë	Ü™\Ù[	Ë	Ú[œÜXİ	Ë	Ø[\	Ë	ÜÚ]	Ë	Ü[‰Ë	ØØ\œIË	ØÛÛX›Ü˜]IË	Ü™XXİ	Ë	ØÙ[Xœ˜]IË	İÛÜœIË	Ü™[Y]™Y	Ë	Ù]\›Z[™Y	Ë	Ú[™[İ™\‰Ë	Ú[\˜Xİ	×JK›Ü[Û˜[
-
-KˆÚ\˜Xİ\‘^™\ÜÚ[Ûˆ‹™[[JÉÛ™]]˜[	Ë	Øİ\š[İ\ÉË	Ú\IË	ØÛÛ˜Ù\›™Y	Ë	Üİ\œš\ÙY	Ë	Ù›Øİ\ÙY	Ë	ØÛÛ™\ÙY	Ë	ØÛÛ™šY[	Ë	ÜØY	Ë	Ü™[Y]™Y	Ë	Ù]\›Z[™Y	×JK›Ü[Û˜[
-
-KˆÙİYNˆ‚ˆ™[[JÉİÚÛÜÚ	Ë	Üİ[\]Y	Ë	İ\]Üš]\‰Ë	Ü˜Y\‹\[™ÉË	Ü\\‹Y›\	Ë	Ø˜\ÜËZ]	Ë	ØÚ[YIË	Ø[XšY[\İÙ[	×JBˆ›Ü[Û˜[
-
-KˆÛ\İYšXØ][Ûˆ‹œİš[™Ê
-K›X^
-N
-K›Ü[Û˜[
-
-Kˆ™YP[š[X][Û™Z]š[ÜœÎˆ‹˜\œ˜^J[İ[Û•™YP[š[X][Û™Z]š[Ü”ØÚ[XJK›X^
-
-K›Ü[Û˜[
-
-KŸJNÂ‚™^Ü\H[İ[ÛZUš\İX[™X]H‹š[™™\\[Ùˆ[İ[ÛZUš\İX[™X]ØÚ[XOÂ‚˜ÛÛœİ[İ[Û‘[š\›Û›Y[™\Ù][[HH‹™[[JÂˆ	Ø\˜Ú]˜[Y\ÚÉËˆ	ØÚ]K\ÚŞ[[™IËˆ	ØÛØ\İ[ZÜš^›Û‰Ëˆ	ØÛ[šXØ[[X‰Ëˆ	ØÚ[X™\‹Z[	Ëˆ	Ú[™\İšX[YÜšY	Ëˆ	Û[İ[Z[‹]˜[^IËˆ	ÛšYÚ\İÜ›IËˆ	ÜİY[ËXŞXÛÜ˜[XIËˆ	Ú\İÜšXØ[]İÛ‰Ëˆ	ÛZXÜ›ÜØÛÜXËYšY[	Ëˆ	ÛÜ˜š][\ÜXÙIË—JNÂ‚™^ÜÛÛœİ[İ[Û’[\İ˜][Û”™\Ù][[HH‹™[[JÂˆ	Ú™]MÌÉËˆ	ØÛÛ›Û]İÙ\‰Ëˆ	ØœšYY˜Ø\ÙIËˆ	ØØ\Ú\İXÚÉËˆ	Ü\˜XÚ]IËˆ	ÜİÜ›KXÛİY	Ëˆ	İØY™\‹XÚ\	Ëˆ	ØØ\™ÛË\Ú\	Ëˆ	Ü˜Y\‹X™XXÛÛ‰Ëˆ	Ü\Ú[‰Ëˆ	ÛX\ÚÚ[™Ë]\IËˆ	Û™]ÜÜ\\‹XÛ\	Ëˆ	ÙØİ[Y[YÜÜÚY\‰Ëˆ	ÛYYXØ[XØ\İ[IËˆ	ÛZXÜ›ÜØÛÜIËˆ	Ü\›X[Y[YÛYIËˆ	Ü˜Y[Ë]İÙ\‰Ëˆ	Ø\˜Ú]™K\İÉËˆ	İ™\ÜÙ[\Ú[İY]IËˆ	ÜØ][]K[Ü˜š]	Ëˆ	ÙØ]™[\ØØ[\ÉËˆ	Û™]\˜[[™]ÛÜšÉËˆ	Ü\œÛÛ‹\™\Ù[\‰Ëˆ	Ü\œÛÛ‹]ÛÜšÙ\‰Ëˆ	Ü\œÛÛ‹\İY[	Ëˆ	Ü\œÛÛ‹YØİÜ‰Ëˆ	Ü\œÛÛ‹Y˜\›Y\‰Ëˆ	Ü\œÛÛ‹Z›İ\›˜[\İ	Ëˆ	Ø[š[X[Xš\™	Ëˆ	Ø[š[X[Y[\[	Ëˆ	Ø[š[X[Yš\Ú	Ëˆ	İ™ZXÛKXØ\‰Ëˆ	İ™ZXÛK]˜Z[‰Ëˆ	Ø\˜Ú]Xİ\™KZİ\ÙIËˆ	Ø\˜Ú]Xİ\™KY˜XİÜIËˆ	Û˜]\™K]™YIËˆ	Û˜]\™K[[İ[Z[‰Ëˆ	Û˜]\™K]Ø]™IËˆ	Ù›ÛÙX\IËˆ	Ù›ÛÙX›İÛ	Ëˆ	Ù]™\Y^KX›ÛÚÉËˆ	Ù]™\Y^K[[\	Ëˆ	ÙY]ÜšX[[YYØ\Û™IËˆ	Ø\Ú[™\ÜË\İÜ™Yœ›Û	Ëˆ	Ø\Ú[™\ÜË\ÚÜ[™ËX˜YÉËˆ	Ü\œÛÛ‹[\œÙIËˆ	Ü\œÛÛ‹XÚ[	Ëˆ	Ø[š[X[YÙÉËˆ	Ø[š[X[[[Û‰Ëˆ	Ø[š[X[X]\™›IËˆ	ÜØÚY[˜ÙKY˜IËˆ	İXÚ›ÛÙŞK\Ù\™\‰Ë—JNÂ‚˜ÛÛœİ[İ[Û“X\™YÚ[Û‘[[HH‹™[[JÂˆ	ÜXÚYšXËXÛÜœšYÜ‰Ëˆ	Û›ÜX[Y\šXØK\ÉËˆ	İÛÜ›	Ëˆ	ØYœšXØIËˆ	İÙ\İXYœšXØIËˆ	Ù]\›ÜIËˆ	Ø[Y\šXØ\ÉËˆ	ÛZYKYX\İ	Ëˆ	ÜÛİ]X\ÚXIË—JNÂ‚™^ÜÛÛœİ[İ[Û•™YTš[Z]]™Q[[HH‹™[[JÂˆ	ÜÚ[XÛÛ‹]ØY™\‰Ëˆ	Ù]K]İÙ\œÉËˆ	Ü›ÙXİ\Û™IËˆ	ÛYYXØ[[[ÛXİ[IËˆ	ÛÜ˜š][\Ø][]IËˆ	Ø\˜Ú]Xİ\˜[[[Û[Y[	Ëˆ	Ú[™\İšX[]\˜š[™IË—JNÂ‚™^ÜÛÛœİ[İ[ÛZTØÙ[™T[”ØÚ[XHH‹›Øš™Xİ
-ÂˆYˆ‹œİš[™Ê
-K›Z[ŠJK›X^
-
-Kˆ]Nˆ‹œİš[™Ê
-K›Z[ŠJK›X^
-L
-KˆÚXÚÙ\ˆ‹œİš[™Ê
-K›X^
-Œ
-K›Ü[Û˜[
-
-Kˆ\˜][Û“\Îˆ‹›[X™\Š
-Kš[
-
-K›Z[ŠÌ
-K›X^
-ÍWÌ
-Kˆ\˜Ú]\Nˆ‹™[[JÂˆ	Ú\›ËZÛÚÉËˆ	ØÚ\˜Xİ\‹Y^Z[™\‰Ëˆ	Øİ]]Ø^KXÜ›ÜÜË\ÙXİ[Û‰Ëˆ	ØÛÛ\\š\ÛÛ‹\Ü]	Ëˆ	Ü›ØÙ\ÜËY›İÉËˆ	Ù]K][[Y]IËˆ	ÛX\XÛÜœšYÜ‰Ëˆ	ØÚ[™[X]XËYš[˜[IËˆJKˆ˜\œ˜][Ûˆ‹œİš[™Ê
-K›Z[Š
-K›X^
-LŒ
-KˆØ\[Û•^ˆ‹œİš[™Ê
-K›Z[ŠŠK›X^
-
-Kˆš\İX[\™Xİ[Ûˆ‹œİš[™Ê
-K›Z[Š
-K›X^
-
-Kˆš\İX[[Ù[]Nˆ‹™[[JÉÜİÙÜ˜\IË	İšY[ËY›ÛİYÙIË	Ü™X[\İXËLÙ	Ë	ÜØÚY[YšXË]š\İX[^˜][Û‰Ë	Ú[\İ˜][Û‰Ë	Ù]K]š\İX[^˜][Û‰Ë	İ\ÙÜ˜\IË	Ü›ØÙY\˜[	×JK›Ü[Û˜[
-
-Kˆ[š[X][Û‘\™Xİ[Ûˆ‹œİš[™Ê
-K›X^
-Ì
-K›Ü[Û˜[
-
-KˆØ[Y\˜S[İ™Nˆ‹™[[JÉØØ[Y\˜K\\ÚZ[‰Ë	ØØ[Y\˜K\[‰Ë	ØØ[Y\˜K\[[İ]	Ë	ØØ[Y\˜K[Ü˜š]	×JK™Y˜][
-	ØØ[Y\˜K\\ÚZ[‰ÊKˆ˜[œÚ][Ûˆ‹™[[JÂˆ	Û›Û™IË	Ù˜YIË	İÚ\K[Y	Ë	ÜÛYK]\	Ë	Ş›ÛÛKXİ]	Ë	ÜYÙK]\›‰Ëˆ	Ù›\ÚY›\™IË	Ú\š\Ë]Ú\IË	İÚ\\[‰Ë	ÙÜšY^›ÛÛIË	ÛX]ÚY\ÜÛÛ™IË	ØÜ›ÜÜÙ˜YIËˆJK™Y˜][
-	Ù˜YIÊKˆ™\]Z\™Y\ÜÙ]Îˆ‹˜\œ˜^J‹œİš[™Ê
-K›X^
-
-JK›X^
-
-K™Y˜][
-×JKˆÚ\˜Xİ\’Yˆ‹œİš[™Ê
-K›X^
-
-K›Ü[Û˜[
-
-KˆÚ\˜Xİ\”ÜÙNˆ‹™[[JÉÚYIË	İØ[ÉË	ÜÚ[	Ë	Ü™\Ù[	Ë	Ú[œÜXİ	Ë	Ø[\	Ë	ÜÚ]	Ë	Ü[‰Ë	ØØ\œIË	ØÛÛX›Ü˜]IË	Ü™XXİ	Ë	ØÙ[Xœ˜]IË	İÛÜœIË	Ü™[Y]™Y	Ë	Ù]\›Z[™Y	Ë	Ú[™[İ™\‰Ë	Ú[\˜Xİ	×JK›Ü[Û˜[
-
-KˆÚ\˜Xİ\‘^™\ÜÚ[Ûˆ‹™[[JÉÛ™]]˜[	Ë	Øİ\š[İ\ÉË	Ú\IË	ØÛÛ˜Ù\›™Y	Ë	Üİ\œš\ÙY	Ë	Ù›Øİ\ÙY	Ë	ØÛÛ™\ÙY	Ë	ØÛÛ™šY[	Ë	ÜØY	Ë	Ü™[Y]™Y	Ë	Ù]\›Z[™Y	×JK›Ü[Û˜[
-
-Kˆİ]]Ø^Tİ˜]Nˆ‹˜\œ˜^J‹›Øš™Xİ
-ÂˆX™[ˆ‹œİš[™Ê
-K›X^
-Œ
-KˆİX›X™[ˆ‹œİš[™Ê
-K›X^
-
-K›Ü[Û˜[
-
-KˆÛÛÜˆ‹œİš[™Ê
-K›X^
-ÌŠKˆ˜][Îˆ‹›[X™\Š
-K›Z[ŠŒ
-K›X^
-ÊKˆ]\›ˆ‹™[[JÉÜÛÛY	Ë	Ü›ØÚÉË	İØ]\‰Ë	ØÚ\˜İZ]	Ë	ÙÜšY	Ë	ÛÜ™Ø[šXÉ×JK›Ü[Û˜[
-
-KˆJJK›X^
-ŠK›Ü[Û˜[
-
-Kˆ›ZY]™[ˆ‹›[X™\Š
-K›Z[Š
-K›X^
-JK›Ü[Û˜[
-
-KˆY]šXÓX™[ˆ‹œİš[™Ê
-K›X^
-Œ
-K›Ü[Û˜[
-
-KˆY]šXÑœ›ÛNˆ‹›[X™\Š
-K›Ü[Û˜[
-
-KˆY]šXÕÎˆ‹›[X™\Š
-K›Ü[Û˜[
-
-KˆY]šXÕ[š]ˆ‹œİš[™Ê
-K›X^
-
-K›Ü[Û˜[
-
-KˆØ[\\“YX\İ\™[Y[ˆ‹œİš[™Ê
-K›X^
-ÌŠK›Ü[Û˜[
-
-KˆØ[\\“X™[ˆ‹œİš[™Ê
-K›X^
-
-K›Ü[Û˜[
-
-KˆÛÛ\\š\ÛÛØ\™Îˆ‹˜\œ˜^J‹›Øš™Xİ
-Âˆ]Nˆ‹œİš[™Ê
-K›X^
-L
-Kˆ]Z[ˆ‹œİš[™Ê
-K›X^
-L
-Kˆ˜YÙNˆ‹œİš[™Ê
-K›X^
-Ì
-K›Ü[Û˜[
-
-KˆÛÛÜˆ‹œİš[™Ê
-K›X^
-ÌŠK›Ü[Û˜[
-
-KˆJJK›X^
-
-K›Ü[Û˜[
-
-KˆÚ\]Nˆ‹˜\œ˜^J‹›Øš™Xİ
-ÂˆX™[ˆ‹œİš[™Ê
-K›X^
-
-Kˆ˜[YNˆ‹›[X™\Š
-KˆÛÛÜˆ‹œİš[™Ê
-K›X^
-ÌŠK›Ü[Û˜[
-
-KˆJJK›X^
-ŠK›Ü[Û˜[
-
-KˆÚXÚÛ\İ][\Îˆ‹˜\œ˜^J‹›Øš™Xİ
-Âˆ^ˆ‹œİš[™Ê
-K›X^
-
-Kˆİ]\Îˆ‹™[[JÉÙÛ™IË	Ù˜Z[	Ë	Ü[™[™É×JKˆJJK›X^
-JK›Ü[Û˜[
-
-Kˆİ[\^ˆ‹œİš[™Ê
-K›X^
-ÍŠK›Ü[Û˜[
-
-Kˆ\ÙSYÚÛÛ™Nˆ‹™[[JÉÛ›Û™IË	Ù›\ÚYÚ	Ë	İ™\XØ[\ÚY	Ë	Ü˜YX[YÛİÉ×JK›Ü[Û˜[
-
-Kˆİ\İÛTİ™ÓX\šİ\ˆ‹œİš[™Ê
-K›X^
-ŒÌ
-K›Ü[Û˜[
-
-K‚ˆËÈÚ[™[X]XÈ	ˆ™X]Qš]™[ˆ\™Xİ[Ûˆ^[œÚ[ÛœÈ
-İšXİHÜ[Û˜[È˜XÚİØ\™ÛÛ\]X›JBˆ™X]Îˆ‹˜\œ˜^J[İ[ÛZUš\İX[™X]ØÚ[XJK›X^
-
-K›Ü[Û˜[
-
-Kˆ[š\›Û›Y[™\Ù]ˆ[İ[Û‘[š\›Û›Y[™\Ù][[K›Ü[Û˜[
-
-Kˆ[YSÙ‘^Nˆ‹™[[JÉÙ^IË	Ù\ÚÉË	ÛšYÚ	Ë	Ø\˜Ú]˜[	Ë	ØÛ[šXØ[	×JK›Ü[Û˜[
-
-Kˆ[\İ˜][Û”™\Ù]ˆ[İ[Û’[\İ˜][Û”™\Ù][[K›Ü[Û˜[
-
-Kˆ\ÙLÑš\İX[ˆ‹[š[ÛŠÓ[İ[Û•™YTš[Z]]™Q[[K‹›]\˜[
-	ÙÛØ™KLÙ	ÊK‹›]\˜[
-	Û›Û™IÊWJK›Ü[Û˜[
-
-KˆX\™YÚ[Ûˆ[İ[Û“X\™YÚ[Û‘[[K›Ü[Û˜[
-
-KˆX\YÚYÚÎˆ‹˜\œ˜^J‹›Øš™Xİ
-ÂˆÛÙNˆ‹œİš[™Ê
-K›X^
-
-KˆX™[ˆ‹œİš[™Ê
-K›X^
-ÌŠKˆš[ˆ‹œİš[™Ê
-K›X^
-ÌŠK›Ü[Û˜[
-
-KˆJJK›X^
-ŠK›Ü[Û˜[
-
-KˆX\›İ]\Îˆ‹˜\œ˜^J‹›Øš™Xİ
-Âˆœ›ÛSÛˆ‹›[X™\Š
-K›Z[ŠLN
-K›X^
-N
-Kˆœ›ÛS]ˆ‹›[X™\Š
-K›Z[ŠNL
-K›X^
-L
-KˆÓÛˆ‹›[X™\Š
-K›Z[ŠLN
-K›X^
-N
-KˆÓ]ˆ‹›[X™\Š
-K›Z[ŠNL
-K›X^
-L
-KˆX™[ˆ‹œİš[™Ê
-K›X^
-
-K›Ü[Û˜[
-
-KˆÛÛÜˆ‹œİš[™Ê
-K›X^
-ÌŠK›Ü[Û˜[
-
-KˆJJK›X^
-
-K›Ü[Û˜[
-
-KˆX\[œÎˆ‹˜\œ˜^J‹›Øš™Xİ
-ÂˆÛˆ‹›[X™\Š
-K›Z[ŠLN
-K›X^
-N
-Kˆ]ˆ‹›[X™\Š
-K›Z[ŠNL
-K›X^
-L
-KˆX™[ˆ‹œİš[™Ê
-K›X^
-ÍŠKˆİX›X™[ˆ‹œİš[™Ê
-K›X^
-
-K›Ü[Û˜[
-
-KˆJJK›X^
-ŠK›Ü[Û˜[
-
-Kˆ[Y[[™Q]™[Îˆ‹˜\œ˜^J‹›Øš™Xİ
-Âˆ]Nˆ‹œİš[™Ê
-K›X^
-
-KˆX™[ˆ‹œİš[™Ê
-K›X^
-
-KˆYÚYÚˆ‹˜›ÛÛX[Š
-K›Ü[Û˜[
-
-KˆJJK›X^
-ŠK›Ü[Û˜[
-
-Kˆ]šY[˜ÙPØ\™Îˆ‹˜\œ˜^J‹›Øš™Xİ
-Âˆ]Nˆ‹œİš[™Ê
-K›X^
-
-KˆİX]Nˆ‹œİš[™Ê
-K›X^
-ÌŠKˆ[\İ˜][Û”™\Ù]ˆ[İ[Û’[\İ˜][Û”™\Ù][[K›Ü[Û˜[
-
-KˆJJK›X^
-ÊK›Ü[Û˜[
-
-Kˆ]TXÙ[Y[ˆ‹™[[JÉÙY]ÜšX[]Ü	Ë	ÛİÙ\‹]\™XXØÙ[	Ë	Ú[YÜ˜]Y[Y	Ë	ÚÚ[™]XËXÙ[\‰Ë	ÛZ[š[X[]Ú\Ü\‰×JK›Ü[Û˜[
-
-KŸJNÂ‚™^Ü\H[İ[ÛZTØÙ[™T[ˆH‹š[™™\\[Ùˆ[İ[ÛZTØÙ[™T[”ØÚ[XOÂ‚™^ÜÛÛœİ[İ[ÛZPÜ™X]]™Uš\Ú[Û”ØÚ[XHH‹›Øš™Xİ
-Âˆ˜\œ˜]]™PÛÛ˜Ù\ˆ‹œİš[™Ê
-K›X^
-ÌŒ
-Kˆ\™Ù]]YY[˜ÙNˆ‹œİš[™Ê
-K›X^
-MŒ
-K›Ü[Û˜[
-
-Kˆš\İX[\›ØXÚˆ‹œİš[™Ê
-K›X^
-ÌŒ
-KˆXÚ[™Ô›Ùš[Nˆ[İ[Û”XÚ[™Ô›Ùš[TØÚ[XK™Y˜][
-	Ø]]ÉÊKˆ™][[Û\˜Îˆ‹œİš[™Ê
-K›X^
-
-K›Ü[Û˜[
-
-Kˆ\ÙÜ˜\Q\™Xİ[Ûˆ‹œİš[™Ê
-K›X^
-Œ
-K›Ü[Û˜[
-
-KˆÛİ[™ØØ\Q\™Xİ[Ûˆ‹œİš[™Ê
-K›X^
-ŒŒ
-K›Ü[Û˜[
-
-KŸJNÂ‚™^Ü\H[İ[ÛZPÜ™X]]™Uš\Ú[ÛˆH‹š[™™\\[Ùˆ[İ[ÛZPÜ™X]]™Uš\Ú[Û”ØÚ[XOÂ‚™^ÜÛÛœİ[İ[ÛZTİÜX›Ø\™ØÚ[XHH‹›Øš™Xİ
-Âˆ]Nˆ‹œİš[™Ê
-K›Z[ŠŠK›X^
-LL
-KˆÛÚÎˆ‹œİš[™Ê
-K›Z[Š
-K›X^
-
-KˆÙÛ[™Nˆ‹œİš[™Ê
-K›X^
-
-K›Ü[Û˜[
-
-Kˆ™\ÛÛ™Yİ[S˜[YNˆ‹œİš[™Ê
-K›X^
-M
-Kˆš[X\Tİ[RYˆ‹œİš[™Ê
-K›X^
-
-KˆÙXÛÛ™\Tİ[RYˆ‹œİš[™Ê
-K›X^
-
-K›Ü[Û˜[
-
-Kˆ›[™ÙZYÚˆ‹›[X™\Š
-K›Z[Š
-K›X^
-JK›Ü[Û˜[
-
-Kˆİ\İÛTİ[T›Û\ˆ‹œİš[™Ê
-K›X^
-L
-K›Ü[Û˜[
-
-KˆXÚ[™Ô›Ùš[Nˆ[İ[Û”XÚ[™Ô›Ùš[TØÚ[XK›Ü[Û˜[
-
-Kˆ\ÜXİ˜][Îˆ‹™[[JÉÎNŒM‰Ë	ÌMIË	ÌNŒIË	ÍIË	ÌŒNI×JKˆÚYˆ‹›[X™\Š
-Kš[
-
-K›Z[ŠÌŒ
-K›X^
-Î
-KˆZYÚˆ‹›[X™\Š
-Kš[
-
-K›Z[ŠÌŒ
-K›X^
-Î
-KˆœÎˆ‹[š[ÛŠŞ‹›]\˜[
-
-K‹›]\˜[
-JK‹›]\˜[
-Ì
-K‹›]\˜[
-Œ
-WJKˆ[™İXYÙNˆ‹œİš[™Ê
-K›X^
-
-KˆÛİ\˜ÙTİÜRYˆ‹œİš[™Ê
-K›X^
-
-K›Ü[Û˜[
-
-KˆÛİ\˜ÙPXØİ\˜XŞS›İNˆ‹œİš[™Ê
-K›X^
-L
-K›Ü[Û˜[
-
-KˆÜ™X]]™Uš\Ú[Ûˆ[İ[ÛZPÜ™X]]™Uš\Ú[Û”ØÚ[XK›Ü[Û˜[
-
-Kˆ›ÙXİ[ÛšX›Nˆ‹›Øš™Xİ
-Âˆ[]Nˆ‹˜\œ˜^J‹œİš[™Ê
-K›X^
-ÌŠJK›Z[ŠŠK›X^
-
-KˆYÚ[™Îˆ‹œİš[™Ê
-K›X^
-
-KˆØ[Y\˜S[İYˆ‹œİš[™Ê
-K›X^
-
-KˆÛİ[™\ÚYÛˆ‹œİš[™Ê
-K›X^
-
-KˆÚ\˜Xİ\œÎˆ‹˜\œ˜^J[İ[ÛZPÚ\˜Xİ\”ÚY]ØÚ[XJK›X^
-ŠKˆJKˆØÙ[™\Îˆ‹˜\œ˜^J[İ[ÛZTØÙ[™T[”ØÚ[XJK›Z[ŠJK›X^
-SÕSÓ—ĞRWÓPVÔÕÔ–P“ĞT‘ÔĞÑS‘TÊKˆ\ØYÙQ\İ[X]Nˆ‹›Øš™Xİ
-Âˆ[Ù[ˆ‹œİš[™Ê
-Kˆ\İ[X]YØ[Îˆ‹›[X™\Š
-Kš[
-
-Kˆ\İ[X]YÚÙ[œÎˆ‹›[X™\Š
-Kš[
-
-KˆÛÜİ›İXÙNˆ‹œİš[™Ê
-Kˆ^ÜYÙ]˜][Îˆ‹›[X™\Š
-Kˆ^ÜYÙ]›İNˆ‹œİš[™Ê
-K›Ü[Û˜[
-
-KˆJKŸJNÂ‚™^Ü\H[İ[ÛZTİÜX›Ø\™H‹š[™™\\[Ùˆ[İ[ÛZTİÜX›Ø\™ØÚ[XOÂ‚™^Ü[\™˜XÙH[İ[ÛZR›Ø”Û˜\ÚİÂˆYˆİš[™ÎÂˆİ]\Îˆ	Ü]Y]YY	È	Ü[›š[™ÉÈ	ÙÙ[™\˜][™Ë\ØÙ[™\ÉÈ	ØÛÛ\[[™ÉÈ	İ˜[Y][™ÉÈ	ØÛÛ\]Y	È	Ù˜Z[Y	È	ØØ[˜Ù[Y	ÎÂˆ›ÙÜ™\ÜÎˆ[X™\ÈËÈ‹ŒLˆİ\X™[ˆİš[™ÎÂˆÛÛ\]YØÙ[™\Îˆ[X™\Âˆİ[ØÙ[™\Îˆ[X™\Âˆ˜Z[YØÙ[™R[™XÙ\Îˆ[X™\–×NÂˆØ\›š[™ÜÎˆİš[™Ö×NÂˆİÜX›Ø\™Îˆ[İ[ÛZTİÜX›Ø\™Âˆ›Ú™XİÎˆ[İ[Û”›Ú™XİÂˆ\œ›ÜÎˆİš[™ÎÂˆÜ™X]Y]ˆİš[™ÎÂˆ\]Y]ˆİš[™ÎÂŸB‚™^ÜÛÛœİ[İ[ÛZT™]š\Ú[Û”™\]Y\İØÚ[XHH‹›Øš™Xİ
-Âˆ›Ú™Xİˆ‹˜[J
-Kˆ[œİXİ[Ûˆ‹œİš[™Ê
-Kš[J
-K›Z[Š
-K›X^
-ML
-KˆØÛÜNˆ‹™[[JÉÜ›Ú™Xİ	Ë	ÜØÙ[™IË	Û^Y\œÉ×JK™Y˜][
-	Ü›Ú™Xİ	ÊKˆXİ]™TØÙ[™RYˆ‹œİš[™Ê
-K›X^
-
-K›Ü[Û˜[
-
-KˆÙ[XİY^Y\’YÎˆ‹˜\œ˜^J‹œİš[™Ê
-K›X^
-
-JK›X^
-Œ
-K›Ü[Û˜[
-
-KŸJNÂ‚™^Ü\H[İ[ÛZT™]š\Ú[Û”™\]Y\İHÂˆ›Ú™Xİˆ[İ[Û”›Ú™XİÂˆ[œİXİ[Ûˆİš[™ÎÂˆØÛÜNˆ	Ü›Ú™Xİ	È	ÜØÙ[™IÈ	Û^Y\œÉÎÂˆXİ]™TØÙ[™RYÎˆİš[™ÎÂˆÙ[XİY^Y\’YÏÎˆİš[™Ö×NÂŸNÂ‚™^Ü[\™˜XÙH[İ[ÛZT™]š\Ú[Û”™\ÜÛœÙHÂˆ›Ú™Xİˆ[İ[Û”›Ú™XİÂˆİ[[X\Nˆİš[™ÎÂˆÚ[™ÙYØÙ[™\Îˆ[X™\Âˆ™\Ù\™Y^Y\œÎˆ[X™\ÂˆØ\›š[™ÜÎˆİš[™Ö×NÂŸB‚™^Ü[\™˜XÙH[İ[ÛZPØ\Xš[]Y\ÈÂˆ]˜Z[X›Nˆ›ÛÛX[Âˆ›İšY\ˆ	ÙÛÛÙÛKYÙ[Z[šIÎÂˆ[›š[™Ó[Ù[ˆİš[™ÎÂˆ^\›˜[šY[Ğ\U\ÙYˆ˜[ÙNÂˆ˜]]™Q[™Ú[™PØ\Xš[]Y\Îˆİš[™Ö×NÂˆİ[PÛİ[ˆ[X™\Âˆİ\˜]YİÜPÛİ[ˆ[X™\Âˆ›İNˆİš[™ÎÂŸB‚˜ÛÛœİPVÔÑT•‘T—ÔVSÈHNLŒ
-ˆL
-ˆÍŒÂ‚™^Ü[˜İ[ÛˆÛÛ\]TØY™Q^Ü[Y[œÚ[ÛœĞÛY[
-Ü[ÛœÎˆÂˆ\˜][Û”ÙXÎˆ[X™\Âˆ\ÜXİ˜][Îˆ^ÛYO[İ[Û\ÜXİ˜][Ë	Øİ\İÛIÏÂˆœÏÎˆ[İ[Û‘œÎÂŸJNˆÂˆÚYˆ[X™\ÂˆZYÚˆ[X™\ÂˆœÎˆ[İ[Û‘œÎÂˆYÙ]\ØYÙT˜][Îˆ[X™\Âˆ›İOÎˆİš[™ÎÂŸHÂˆÛÛœİØY™T^[ÙZ[[™ÈHPVÔÑT•‘T—ÔVSÈ
-ˆNÂˆÛÛœİÙXÈHX]›X^
-KX]›Z[ŠÜ[ÛœË™\˜][Û”ÙXÊJNÂˆ]œÎˆ[İ[Û‘œÈHÜ[ÛœË™œÈÏÈÌÂˆÛÛœİ™\Ù]Îˆ™XÛÜ™^ÛYO[İ[Û\ÜXİ˜][Ë	Øİ\İÛIÏ‹ÈˆÛ[X™\‹[X™\—NÈšˆÛ[X™\‹[X™\—HOˆHÂˆ	ÎNŒM‰ÎˆÈˆÍÌŒLKšˆÌLNLŒHKˆ	ÌMIÎˆÈˆÌLÌŒKšˆÌNLŒLHKˆ	ÌNŒIÎˆÈˆÍÌŒÌŒKšˆÌLLHKˆ	ÍIÎˆÈˆÍÌŒLKšˆÌLLÍLHKˆ	ÌŒNIÎˆÈˆÌLMKšˆÌNLŒŒ—HKˆNÂˆ]İÚYZYÚHH™\Ù]ÖÛÜ[ÛœË˜\ÜXİ˜][×K™šÂˆ]›İNˆİš[™È[™Yš[™YÂˆYˆ
-ÚY
-ˆZYÚ
-ˆX]˜ÙZ[
-ÙXÈ
-ˆœÊHˆØY™T^[ÙZ[[™ÊHÂˆİÚYZYÚHH™\Ù]ÖÛÜ[ÛœË˜\ÜXİ˜][×KšÂˆ›İHH\Ú[™È	İÚYpåÉÚZYÚH	ÙœßYœÈÈXZ[Z[ˆHLMIHT^ÜØY™]HX\™Ú[‹˜ÂˆBˆYˆ
-ÚY
-ˆZYÚ
-ˆX]˜ÙZ[
-ÙXÈ
-ˆœÊHˆØY™T^[ÙZ[[™È	‰ˆœÈˆ
-HÂˆœÈHÂˆ›İHH\Ú[™È	İÚYpåÉÚZYÚHœÈÈİ^HÛÛY›ÜX›HÚ][ˆHÙ\™\ˆT^[YÙ]˜ÂˆBˆÛÛœİ\ØYÙHH
-ÚY
-ˆZYÚ
-ˆX]˜ÙZ[
-ÙXÈ
-ˆœÊJHÈPVÔÑT•‘T—ÔVSÎÂˆ™]\›ˆÈÚYZYÚœËYÙ]\ØYÙT˜][Îˆ[X™\Š\ØYÙKÑš^Y
-ÊJK›İHNÂŸB‚™^Ü\HÂˆ[İ[ÛÚ\˜Xİ\‘^™\ÜÚ[Û‹ˆ[İ[ÛÚ\˜Xİ\”ÜÙKˆ[İ[ÛÚ\˜Xİ\”İ[Kˆ[İ[Û‘[š\›Û›Y[™\Ù]ˆ[İ[Û’[\İ˜][Û”™\Ù]ˆ[İ[Û“X\™YÚ[Û‹ˆ[İ[Û•™YTš[Z]]™Kˆ[İ[Û•˜[œÚ][Û•\KŸNÂ
+  width: z.number().int().min(320).max(3840),
+  height: z.number().int().min(320).max(3840),
+  fps: z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(60)]),
+  language: z.string().max(40),
+  sourceStoryId: z.string().max(80).optional(),
+  sourceAccuracyNote: z.string().max(1000).optional(),
+  creativeVision: MotionAiCreativeVisionSchema.optional(),
+  productionBible: z.object({
+    palette: z.array(z.string().max(32)).min(2).max(8),
+    lighting: z.string().max(240),
+    cameraMotif: z.string().max(240),
+    soundDesign: z.string().max(240),
+    characters: z.array(MotionAiCharacterSheetSchema).max(6),
+  }),
+  scenes: z.array(MotionAiScenePlanSchema).min(5).max(10),
+  usageEstimate: z.object({
+    model: z.string(),
+    estimatedCalls: z.number().int(),
+    estimatedTokens: z.number().int(),
+    costNotice: z.string(),
+    exportBudgetRatio: z.number(),
+    exportBudgetNote: z.string().optional(),
+  }),
+});
+
+export type MotionAiStoryboard = z.infer<typeof MotionAiStoryboardSchema>;
+
+export interface MotionAiJobSnapshot {
+  id: string;
+  status: 'queued' | 'planning' | 'generating-scenes' | 'compiling' | 'validating' | 'completed' | 'failed' | 'cancelled';
+  progress: number; // 0..100
+  stepLabel: string;
+  completedScenes: number;
+  totalScenes: number;
+  failedSceneIndices: number[];
+  warnings: string[];
+  storyboard?: MotionAiStoryboard;
+  project?: MotionProject;
+  error?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const MotionAiRevisionRequestSchema = z.object({
+  project: z.any(),
+  instruction: z.string().trim().min(4).max(1500),
+  scope: z.enum(['project', 'scene', 'layers']).default('project'),
+  activeSceneId: z.string().max(80).optional(),
+  selectedLayerIds: z.array(z.string().max(80)).max(20).optional(),
+});
+
+export type MotionAiRevisionRequest = {
+  project: MotionProject;
+  instruction: string;
+  scope: 'project' | 'scene' | 'layers';
+  activeSceneId?: string;
+  selectedLayerIds?: string[];
+};
+
+export interface MotionAiRevisionResponse {
+  project: MotionProject;
+  summary: string;
+  changedScenes: number;
+  preservedLayers: number;
+  warnings: string[];
+}
+
+export interface MotionAiCapabilities {
+  available: boolean;
+  provider: 'google-gemini';
+  planningModel: string;
+  externalVideoApiUsed: false;
+  nativeEngineCapabilities: string[];
+  styleCount: number;
+  curatedStoryCount: number;
+  note: string;
+}
+
+const MAX_SERVER_PIXELS = 1920 * 1080 * 3600;
+
+export function computeSafeExportDimensionsClient(options: {
+  durationSec: number;
+  aspectRatio: Exclude<MotionAspectRatio, 'custom'>;
+  fps?: MotionFps;
+}): {
+  width: number;
+  height: number;
+  fps: MotionFps;
+  budgetUsageRatio: number;
+  note?: string;
+} {
+  const safePixelCeiling = MAX_SERVER_PIXELS * 0.85;
+  const sec = Math.max(5, Math.min(240, options.durationSec));
+  let fps: MotionFps = options.fps ?? 30;
+  const presets: Record<Exclude<MotionAspectRatio, 'custom'>, { hd: [number, number]; fhd: [number, number] }> = {
+    '9:16': { hd: [720, 1280], fhd: [1080, 1920] },
+    '16:9': { hd: [1280, 720], fhd: [1920, 1080] },
+    '1:1': { hd: [720, 720], fhd: [1080, 1080] },
+    '4:5': { hd: [720, 900], fhd: [1080, 1350] },
+    '21:9': { hd: [1280, 548], fhd: [1920, 822] },
+  };
+  let [width, height] = presets[options.aspectRatio].fhd;
+  let note: string | undefined;
+  if (width * height * Math.ceil(sec * fps) > safePixelCeiling) {
+    [width, height] = presets[options.aspectRatio].hd;
+    note = `Using ${width}Ã—${height} @ ${fps}fps to maintain a >=15% MP4 export safety margin.`;
+  }
+  if (width * height * Math.ceil(sec * fps) > safePixelCeiling && fps > 24) {
+    fps = 24;
+    note = `Using ${width}Ã—${height} @ 24fps to stay comfortably within the server MP4 pixel budget.`;
+  }
+  const usage = (width * height * Math.ceil(sec * fps)) / MAX_SERVER_PIXELS;
+  return { width, height, fps, budgetUsageRatio: Number(usage.toFixed(3)), note };
+}
+
+export type {
+  MotionCharacterExpression,
+  MotionCharacterPose,
+  MotionCharacterStyle,
+  MotionEnvironmentPreset,
+  MotionIllustrationPreset,
+  MotionMapRegion,
+  MotionThreePrimitive,
+  MotionTransitionType,
+};

@@ -32,414 +32,2075 @@ export function sanitizeSvgMarkup(rawMarkup: string): string {
   svg = svg.replace(/<(script|foreignObject|iframe|object|embed|link|meta)[^>]*\/?>/gi, '');
   // Strip inline event handlers (onload, onclick, etc.)
   svg = svg.replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-  // Strip javascriptÕÈZ®Ëkºwµçkz»§Â+a…æş
-Ş§ûZŠWè­û¥–‹­¦ëHİ›[™UÊŞ
-ÈÚY
-ˆŒZYÚ
-ˆJNÂˆİ›[™UÊŞ
-ÈÚY
-ˆŒZYÚ
-ˆJNÂˆİ˜ÛÜÙT]
-
-NÂˆİ™š[
-
-NÂˆBˆİœ™\İÜ™J
-NÂˆB‚ˆËÈˆÜ[Û˜[İXH›Ü™YÜ›İ[™œ˜[Z[™ÈšYÛ™]H˜\œÈÈ\ÛÜ›™\œÂˆYˆ
-Ù™Ë™›Ü™YÜ›İ[™œ˜[Z[™È	‰ˆÉÙ[	Ë	Ù›Ü™I×Kš[˜ÛY\ÊÙ™Ë™\[™HÏÈ	Ù[	ÊJHÂˆÛÛœİYÙQÜ˜YHİ˜Ü™X]T˜YX[Ü˜YY[
-ˆÚY
-ˆKˆZYÚ
-ˆˆX]›Z[ŠÚYZYÚ
-H
-ˆŒÍ‹ˆÚY
-ˆKˆZYÚ
-ˆKˆX]›X^
-ÚYZYÚ
-H
-ˆÌ‹ˆ
-NÂˆYÙQÜ˜Y˜YÛÛÜ”İÜ
-	Ü™Ø˜J
-IÊNÂˆYÙQÜ˜Y˜YÛÛÜ”İÜ
-K	Ü™Ø˜J‹‹ŒËŠIÊNÂˆİ™š[İ[HHYÙQÜ˜YÂˆİ™š[™Xİ
-ÚYZYÚ
-NÂˆB‚ˆİœ™\İÜ™J
-NÂŸB‚‹ÊŠ‚ˆ
-ˆ[š[X]YØİ[Y[\H[Y[[™HšX˜›Ûˆ™[™\™\‹‚ˆ
-ˆ˜]ÜÈ›ÙÜ™\ÜÚ]™HÚ›Û›ÛÙÚXØ[Z[\İÛ™\ÈÚ]ÛİÚ[™È›Ù\Ë]H˜YÙ\Ë[™ÛÛ˜Ú\ÙHX™[Âˆ
-ˆš]™[ˆ]\›Z[š\İXØ[HH™]™X[›ÙÜ™\ÜØ‚ˆ
-‹Â™^Ü[˜İ[Ûˆ˜]Õ[Y[[™TšX˜›ÛŠˆİˆØ[˜\Ô™[™\š[™ĞÛÛ^‘ˆÙ™Îˆ[İ[Û•[Y[[™TšX˜›ÛÛÛ™šYËˆÚYˆ[X™\‹ˆZYÚˆ[X™\‹ˆ™]™X[›ÙÜ™\ÜÎˆ[X™\‹ˆØØ[[YS\Îˆ[X™\‹ŠNˆ›ÚYÂˆÛÛœİ]™[ÈHÙ™Ë™]™[ËœÛXÙJJNÂˆYˆ
-Y]™[Ë›[™İ
-H™]\›ÂˆÛÛœİÜšY[][ÛˆHÙ™Ë›ÜšY[][ÛˆÏÈ
-ÚYHZYÚÈ	ÚÜš^›Û[	Èˆ	İ™\XØ[	ÊNÂˆÛÛœİXØÙ[HÙ™Ë˜XØÙ[ÛÛÜˆ	ÈÙNYL‰ÎÂˆËÈ[Y[[™HšX˜›Ûˆ[Ø^\È™[™\œÈÛˆ\šÈY]ÜšX[Û\ÜÎÈİX\˜[YHœšYÚYÚX›HX™[ÛÛ˜\İˆÛÛœİ^ÛÛÜˆH	ÈÙŒYYIÎÂˆÛÛœİ›ÙÈHX]›X^
-ŒKX]›Z[ŠK™]™X[›ÙÜ™\ÜÊJNÂˆÛÛœİ[ÙHHH
-ÈH
-ˆX]œÚ[Š
-ØØ[[YS\ÈÈL
-H
-ˆ
-NÂ‚ˆİœØ]™J
-NÂˆËÈ˜[œÛXÙ[Y]ÜšX[Û\ÜÈ˜XÚÚ[™Âˆİ™š[İ[HH	Ü™Ø˜JLKMËÌŠIÎÂˆİœİ›ÚÙTİ[HH	Ü™Ø˜JMMŒËNŒÌŠIÎÂˆİ›[™UÚYHKNÂˆİ˜™YÚ[”]
-
-NÂˆİœ›İ[™™Xİ
-ÚYZYÚM
-NÂˆİ™š[
-
-NÂˆİœİ›ÚÙJ
-NÂ‚ˆYˆ
-ÜšY[][ÛˆOOH	ÚÜš^›Û[	ÊHÂˆÛÛœİYHX]›X^
-M‹X]œ›İ[™
-ÚY
-ˆŒLMJJNÂˆÛÛœİ^\ÖHHZYÚ
-ˆÂˆÛÛœİÜ[•ÈHX]›X^
-ŒÚYHY
-ˆŠNÂˆÛÛœİX^›ÙSX™[ÈHX]›X^
-LX]›Z[ŠŒX]™›ÛÜŠÜ[•ÈÈX]›X^
-K]™[Ë›[™İHMJJJJNÂ‚ˆËÈ˜\ÙH˜XÚÂˆİœİ›ÚÙTİ[HH	Ü™Ø˜JMMŒËNŒÌ
-IÎÂˆİ›[™UÚYHÂˆİ›[™PØ\H	Ü›İ[™	ÎÂˆİ˜™YÚ[”]
-
-NÂˆİ›[İ™UÊY^\ÖJNÂˆİ›[™UÊY
-ÈÜ[•Ë^\ÖJNÂˆİœİ›ÚÙJ
-NÂ‚ˆËÈXİ]™H[š[X]YİÙY\˜XÚÂˆİœİ›ÚÙTİ[HHXØÙ[Âˆİ›[™UÚYHÂˆİ˜™YÚ[”]
-
-NÂˆİ›[İ™UÊY^\ÖJNÂˆİ›[™UÊY
-ÈÜ[•È
-ˆ›ÙË^\ÖJNÂˆİœİ›ÚÙJ
-NÂ‚ˆ]™[Ë™›Ü‘XXÚ
-
-]‹Y
-HOˆÂˆÛÛœİœ˜XÈH]™[Ë›[™İOOHHÈHˆYÈ
-]™[Ë›[™İHJNÂˆYˆ
-œ˜XÈˆ›ÙÈ
-ÈŒŠH™]\›ÂˆÛÛœİ›ÙP[HHX]›X^
-ŒMKX]›Z[ŠK
-›ÙÈHœ˜XÈ
-ÈŒM
-HÈŒN
-JNÂˆÛÛœİHY
-Èœ˜XÈ
-ˆÜ[•ÎÂˆİœØ]™J
-NÂˆİ™ÛØ˜[[HH›ÙP[NÂ‚ˆYˆ
-]‹šYÚYÚ
-HÂˆİ˜™YÚ[”]
-
-NÂˆİ˜\˜Ê^\ÖKLÈ
-È[ÙH
-ˆKX]”H
-ˆŠNÂˆİœİ›ÚÙTİ[HHXØÙ[Âˆİ›[™UÚYHÂˆİœİ›ÚÙJ
-NÂˆBˆİ˜™YÚ[”]
-
-NÂˆİ˜\˜Ê^\ÖK]‹šYÚYÚÈˆ‹X]”H
-ˆŠNÂˆİ™š[İ[HH]‹šYÚYÚÈXØÙ[ˆ	ÈÙ˜Y˜ÉÎÂˆİ™š[
-
-NÂˆİœİ›ÚÙTİ[HH	ÈÌŒMÌ˜IÎÂˆİ›[™UÚYHÂˆİœİ›ÚÙJ
-NÂ‚ˆËÈ]H[X›İ™H^\È
-œ›ØYØ\İ\ØØ[Y
-BˆÛÛœİ]Q›ÛHX]›X^
-NKX]›Z[ŠKX]œ›İ[™
-ZYÚ
-ˆŒMJJJNÂˆÛÛœİ]™[›ÛHX]›X^
-ŒX]›Z[ŠËX]œ›İ[™
-ZYÚ
-ˆŒMMJJJNÂˆÛÛœİ]Z[›ÛHX]›X^
-M‹X]›Z[ŠŒX]œ›İ[™
-ZYÚ
-ˆŒLMJJJNÂˆİ™š[İ[HH]‹šYÚYÚÈXØÙ[ˆ	ÈÙL™NŒ	ÎÂˆİ™›ÛH	Ù]Q›Û\’P“H^[Û›È‹[Û›ÜÜXÙXÂˆİ^[YÛˆH	ØÙ[\‰ÎÂˆİ^˜\Ù[[™HH	Ø›İÛIÎÂˆİ™š[^
-]‹™]KœÛXÙJMŠK^\ÖHHNX^›ÙSX™[ÊNÂ‚ˆËÈ]™[X™[™[İÈ^\È
-Û[\YÛÈYÙH›Ù\È™]™\ˆÛ\İ]ÚYHÛ\ÜÈ˜XÚÚ[™ÊBˆİ™š[İ[HH^ÛÛÜÂˆİ™›ÛHÌ	Ù]™[›Û\”\È˜ZØ\HØ[œÈ‹Ş\İ[K]ZKØ[œË\Ù\šY˜Âˆİ^˜\Ù[[™HH	İÜ	ÎÂˆİ™š[^
-]‹›X™[œÛXÙJŠK^\ÖH
-ÈNX^›ÙSX™[ÊNÂ‚ˆYˆ
-]‹™]Z[	‰ˆZYÚHM
-HÂˆİ™š[İ[HH	Ü™Ø˜JŒ‹ŒÌ‹JIÎÂˆİ™›ÛHŒ	Ù]Z[›Û\”\È˜ZØ\HØ[œÈ‹Ş\İ[K]ZKØ[œË\Ù\šY˜Âˆİ™š[^
-]‹™]Z[œÛXÙJ
-K^\ÖH
-ÈŒˆ
-È]™[›ÛX^›ÙSX™[ÊNÂˆBˆİœ™\İÜ™J
-NÂˆJNÂˆH[ÙHÂˆÛÛœİYHHÂˆÛÛœİ^\ÖHÂˆÛÛœİÜ[’HX]›X^
-ZYÚHYH
-ˆŠNÂˆÛÛœİ‘]Q›ÛHX]›X^
-NX]›Z[ŠX]œ›İ[™
-ÚY
-ˆŒÎ
-JJNÂˆÛÛœİ“X™[›ÛHX]›X^
-ŒX]›Z[Š‹X]œ›İ[™
-ÚY
-ˆŒ
-JJNÂ‚ˆİœİ›ÚÙTİ[HH	Ü™Ø˜JMMŒËNŒ
-IÎÂˆİ›[™UÚYHÂˆİ›[™PØ\H	Ü›İ[™	ÎÂˆİ˜™YÚ[”]
-
-NÂˆİ›[İ™UÊ^\ÖYJNÂˆİ›[™UÊ^\ÖYH
-ÈÜ[’
-NÂˆİœİ›ÚÙJ
-NÂ‚ˆİœİ›ÚÙTİ[HHXØÙ[Âˆİ›[™UÚYHÂˆİ˜™YÚ[”]
-
-NÂˆİ›[İ™UÊ^\ÖYJNÂˆİ›[™UÊ^\ÖYH
-ÈÜ[’
-ˆ›ÙÊNÂˆİœİ›ÚÙJ
-NÂ‚ˆ]™[Ë™›Ü‘XXÚ
-
-]‹Y
-HOˆÂˆÛÛœİœ˜XÈH]™[Ë›[™İOOHHÈHˆYÈ
-]™[Ë›[™İHJNÂˆYˆ
-œ˜XÈˆ›ÙÈ
-ÈŒŠH™]\›ÂˆÛÛœİ›ÙP[HHX]›X^
-ŒMKX]›Z[ŠK
-›ÙÈHœ˜XÈ
-ÈŒM
-HÈŒN
-JNÂˆÛÛœİHHYH
-Èœ˜XÈ
-ˆÜ[’ÂˆİœØ]™J
-NÂˆİ™ÛØ˜[[HH›ÙP[NÂ‚ˆİ˜™YÚ[”]
-
-NÂˆİ˜\˜Ê^\ÖK]‹šYÚYÚÈHˆËX]”H
-ˆŠNÂˆİ™š[İ[HH]‹šYÚYÚÈXØÙ[ˆ	ÈÙ˜Y˜ÉÎÂˆİ™š[
-
-NÂ‚ˆİ™š[İ[HHXØÙ[Âˆİ™›ÛH	İ‘]Q›Û\’P“H^[Û›È‹[Û›ÜÜXÙXÂˆİ^[YÛˆH	ÛY	ÎÂˆİ^˜\Ù[[™HH	Ø›İÛIÎÂˆİ™š[^
-]‹™]KœÛXÙJMŠK^\Ö
-ÈHH‹ÚYH^\ÖHÍŠNÂ‚ˆİ™š[İ[HH^ÛÛÜÂˆİ™›ÛHÌ	İ“X™[›Û\”\È˜ZØ\HØ[œÈ‹Ş\İ[K]ZKØ[œË\Ù\šY˜Âˆİ^˜\Ù[[™HH	İÜ	ÎÂˆİ™š[^
-]‹›X™[œÛXÙJÌŠK^\Ö
-ÈH
-ÈËÚYH^\ÖHÍŠNÂˆİœ™\İÜ™J
-NÂˆJNÂˆB‚ˆİœ™\İÜ™J
-NÂŸB‚‚‹ÊŠˆ]\›Z[š\İXÈØ[˜\È‘Ú[İY]H›ÜˆHİ™\‹YX\ˆXYÛ™\ÈÚ[ˆÙX‘Ó\È[˜]˜Z[X›Kˆ
-‹Â™^Ü[˜İ[Ûˆ˜]Óİ™\‘X\’XYÛ™\Ñ˜[˜XÚÊˆİˆØ[˜\Ô™[™\š[™ĞÛÛ^‘ˆÚYˆ[X™\‹ˆZYÚˆ[X™\‹ˆš[X\PÛÛÜˆH	ÈÌÎ™	ËˆXØÙ[ÛÛÜˆH	ÈÙNYL‰ËŠNˆ›ÚYÂˆÛÛœİØØ[HHX]›Z[ŠÚYÈŒZYÚÈÌŒ
-H
-ˆÂˆÛÛœİŞHÚYÈÂˆÛÛœİŞHHZYÚ
-ˆNÂˆİœØ]™J
-NÂˆİ˜[œÛ]JŞŞJNÂˆİœØØ[JØØ[KØØ[JNÂˆİ›[™PØ\H	Ü›İ[™	ÎÂˆİ›[™R›Ú[ˆH	Ü›İ[™	ÎÂ‚ˆËÈXY˜[™Ú[[™YY[™\œÚYK‚ˆİ˜™YÚ[”]
-
-NÂˆİ›[İ™UÊLLL‹ŠNÂˆİ˜™^šY\İ\™UÊLL‹LMŒL‹LMŒLL‹ŠNÂˆİœİ›ÚÙTİ[HH	ÈÌŒMÌ˜IÎÂˆİ›[™UÚYHÌNÂˆİœİ›ÚÙJ
-NÂˆİ˜™YÚ[”]
-
-NÂˆİ›[İ™UÊLLL‹Î
-NÂˆİ˜™^šY\İ\™UÊLLNLLÍLNLLÍLL‹Î
-NÂˆİœİ›ÚÙTİ[HHš[X\PÛÛÜÂˆİ›[™UÚYHNNÂˆİœİ›ÚÙJ
-NÂˆİ˜™YÚ[”]
-
-NÂˆİ›[İ™UÊN‹MŠNÂˆİœ]XY˜]XĞİ\™UÊLL‹MŠNÂˆİœİ›ÚÙTİ[HH	ÈÙL™NŒ	ÎÂˆİ›[™UÚYHÂˆİœİ›ÚÙJ
-NÂ‚ˆ›Üˆ
-ÛÛœİÚYHÙˆËLKWJHÂˆÛÛœİHÚYH
-ˆLLÂˆİ™š[İ[HHXØÙ[ÛÛÜÂˆİ™š[™Xİ
-HLËMK‹
-NÂˆİ™š[İ[HH	ÈÌŒMÌ˜IÎÂˆİ˜™YÚ[”]
-
-NÂˆİœ›İ[™™Xİ
-H‹ËLN
-NÂˆİ™š[
-
-NÂˆİ™š[İ[HHš[X\PÛÛÜÂˆİ˜™YÚ[”]
-
-NÂˆİœ›İ[™™Xİ
-HÍKL‹
-NÂˆİ™š[
-
-NÂˆİ™š[İ[HH	ÈÌLLNÉÎÂˆİ˜™YÚ[”]
-
-NÂˆİœ›İ[™™Xİ
-HNK‹Œ
-NÂˆİ™š[
-
-NÂˆİœİ›ÚÙTİ[HHXØÙ[ÛÛÜÂˆİ›[™UÚYHNÂˆİ˜™YÚ[”]
-
-NÂˆİœ›İ[™™Xİ
-HÎËÍ‹LLJNÂˆİœİ›ÚÙJ
-NÂˆİ™š[İ[HH	Ü™Ø˜JMKMKMKŒN
-IÎÂˆİ˜™YÚ[”]
-
-NÂˆİ™[\ÙJHÚYH
-ˆKËKX]”H
-ˆŠNÂˆİ™š[
-
-NÂˆB‚ˆİœ™\İÜ™J
-NÂŸB‚‚‹ÊŠ‚ˆ
-ˆ˜]ÈH]\›Z[š\İXË^XÚ]HX™[Y‘\›Ş[X][Ûˆ›Üˆİ\ÜYˆ
-ˆ›ØÙY\˜[Ñ\ÜÙ]ÈÚ[ˆÙX‘Ó\È[˜]˜Z[X›Kˆ\ÙH\™Hš\İX[İ[™Z[œËˆ
-ˆ™]™\ˆ™\Ù[Y\È˜]]™HÑ™[™\œË‚ˆ
-‹Â™^Ü[˜İ[Ûˆ˜]Ó[İ[Û•™YTš[Z]]™Q˜[˜XÚÊˆİˆØ[˜\Ô™[™\š[™ĞÛÛ^‘ˆÚYˆ[X™\‹ˆZYÚˆ[X™\‹ˆš[Z]]™Nˆİš[™Ëˆš[X\PÛÛÜˆH	ÈÌÎ™	ËˆXØÙ[ÛÛÜˆH	ÈÙNYL‰ËŠNˆ›ÛÛX[ˆÂˆÛÛœİİ\ÜYH™]ÈÙ]
-Âˆ	ÜÚ[XÛÛ‹]ØY™\‰Ë	Ù]K]İÙ\œÉË	Ü›ÙXİ\Û™IË	ÛYYXØ[[[ÛXİ[IËˆ	ÛÜ˜š][\Ø][]IË	Ø\˜Ú]Xİ\˜[[[Û[Y[	Ë	Ú[™\İšX[]\˜š[™IËˆJNÂˆYˆ
-\İ\ÜYš\Êš[Z]]™JHÚYHZYÚH
-H™]\›ˆ˜[ÙNÂ‚ˆÛÛœİØØ[HHX]›Z[ŠÚYÈŒZYÚÈÌŒ
-H
-ˆÂˆİœØ]™J
-NÂˆİ˜[œÛ]JÚYÈ‹ZYÚÈŠNÂˆİœØØ[JØØ[KØØ[JNÂˆİ›[™PØ\H	Ü›İ[™	ÎÂˆİ›[™R›Ú[ˆH	Ü›İ[™	ÎÂ‚ˆÛÛœİİ›ÚÙHH
-ÛÛÜˆİš[™Ë[™UÚYˆ[X™\ŠHOˆÂˆİœİ›ÚÙTİ[HHÛÛÜÂˆİ›[™UÚYH[™UÚYÂˆNÂˆÛÛœİš[H
-ÛÛÜˆİš[™ÈØ[˜\ÑÜ˜YY[Ø[˜\Ô]\›ŠHOˆÈİ™š[İ[HHÛÛÜÈNÂ‚ˆİÚ]Ú
-š[Z]]™JHÂˆØ\ÙH	Ü›ÙXİ\Û™IÎˆÂˆš[
-	ÈÌŒMÌ˜IÊNÈİ˜™YÚ[”]
-
-NÈİœ›İ[™™Xİ
-N‹LMKML
-NÈİ™š[
-
-NÂˆİ›ÚÙJXØÙ[ÛÛÜ‹JNÈİœİ›ÚÙJ
-NÂˆš[
-	ÈÌÌM‰ÊNÈİ˜™YÚ[”]
-
-NÈİœ›İ[™™Xİ
-MÌLLMM‹Œ
-NÈİ™š[
-
-NÂˆÛÛœİÜ˜YY[Hİ˜Ü™X]S[™X\‘Ü˜YY[
-MŒLLŒL
-NÂˆÜ˜YY[˜YÛÛÜ”İÜ
-š[X\PÛÛÜŠNÈÜ˜YY[˜YÛÛÜ”İÜ
-K	ÈÌŒMÌ˜IÊNÂˆš[
-Ü˜YY[
-NÈİ˜™YÚ[”]
-
-NÈİœ›İ[™™Xİ
-MŒNL‹LŒNLŠNÈİ™š[
-
-NÂˆš[
-	Ü™Ø˜JMKMKMKŠIÊNÈİ˜™YÚ[”]
-
-NÈİœ›İ[™™Xİ
-LÍ‹LKÌ‹KÊNÈİ™š[
-
-NÂˆœ™XZÎÂˆBˆØ\ÙH	ÜÚ[XÛÛ‹]ØY™\‰ÎˆÂˆš[
-	ÈÌŒM	ÊNÈİ˜™YÚ[”]
-
-NÈİ™[\ÙJMLL‹LŒL‹X]”H
-ˆŠNÈİ™š[
-
-NÂˆİ›ÚÙJš[X\PÛÛÜ‹JNÈİœİ›ÚÙJ
-NÂˆİœØ]™J
-NÈİ˜™YÚ[”]
-
-NÈİ™[\ÙJLÍNKLŒL‹X]”H
-ˆŠNÈİ˜Û\
-
-NÂˆ›Üˆ
-]HLLÈHLÈ
-ÏHÌŠH›Üˆ
-]HHNMÈHHMÈH
-ÏHÌŠHÂˆš[
-
-X]œ›İ[™
-
-
-ÈJHÈÌŠH	HŠHÈ	ÈÌMMŒÉÈˆ	ÈÌYLØNIÊNÂˆİ™š[™Xİ
-K‹ŠNÂˆİ›ÚÙJ	Ü™Ø˜JLKŒLKL‹ÊIËKJNÈİœİ›ÚÙT™Xİ
-K‹ŠNÂˆBˆİœ™\İÜ™J
-NÂˆİ›ÚÙJXØÙ[ÛÛÜ‹
-NÈİ˜™YÚ[”]
-
-NÈİ™[\ÙJMLL‹LŒL‹X]”H
-ˆŠNÈİœİ›ÚÙJ
-NÂˆœ™XZÎÂˆBˆØ\ÙH	Ù]K]İÙ\œÉÎˆÂˆÛÛœİZYÚÈHÎL‹MLLL‹NM‹LÎNÂˆZYÚË™›Ü‘XXÚ
-
-JHOˆÂˆÛÛœİH
-HHŠH
-ˆNÂˆš[
-	ÈÌŒMÌ˜IÊNÈİ˜™YÚ[”]
-
-NÈİœ›İ[™™Xİ
-HNMHÍ‹
-NÈİ™š[
-
-NÂˆš[
-H	HˆÈš[X\PÛÛÜˆˆXØÙ[ÛÛÜŠNÈİ™š[™Xİ
-HLKˆHŒ‹HMŠNÂˆ›Üˆ
-]HHLHÈHÌÈH
-ÏH
-HÂˆš[
-	Ü™Ø˜JMKMKMKÌŠIÊNÈİ™š[™Xİ
-HËKM
-NÂˆBˆJNÂˆİ›ÚÙJ	Ü™Ø˜JMMŒËN
-IËJNÈİ˜™YÚ[”]
-
-NÈİ›[İ™UÊLMÌMŠNÈİ›[™UÊMÌMŠNÈİœİ›ÚÙJ
-NÂˆœ™XZÎÂˆBˆØ\ÙH	ÛYYXØ[[[ÛXİ[IÎˆÂˆÛÛœİ›Ù\Îˆ\œ˜^OÛ[X™\‹[X™\—OˆHÖÌLLWKËNL‹MKÎL‹MKËMÍ—KÍÍ—KÌLWWNÂˆİ›ÚÙJ	ÈÎMLØ	ËMJNÂˆÖÌWKÌ—KÌK×KÌ‹KÌËWKÍWKÌK—KÌËWK™›Ü‘XXÚ
-
-ØK—JHOˆÂˆİ˜™YÚ[”]
-
-NÈİ›[İ™UÊ›Ù\ÖØWVÌK›Ù\ÖØWVÌWJNÈİ›[™UÊ›Ù\ÖØ—VÌK›Ù\ÖØ—VÌWJNÈİœİ›ÚÙJ
-NÂˆJNÂˆ›Ù\Ë™›Ü‘XXÚ
-
-ŞWKJHOˆÂˆš[
-OOOLOOOMOØXØÙ[ÛÛÜœš[X\PÛÛÜŠNÈİ˜™YÚ[”]
-
-NÈİ˜\˜ÊKOOOLOOOMOÌNŒŒX]”JŒŠNÈİ™š[
-
-NÂˆİ›ÚÙJ	ÈÙ˜Y˜ÉË
-NÈİœİ›ÚÙJ
-NÂˆJNÂˆœ™XZÎÂˆBˆØ\ÙH	ÛÜ˜š][\Ø][]IÎˆÂˆš[
-	ÈÍÍ‰ÊNÈİ˜™YÚ[”]
-
-NÈİœ›İ[™™Xİ
-LÎMÍ‹M‹LŠNÈİ™š[
-
-NÂˆİ›ÚÙJ	ÈÙL™NŒ	Ë
-NÈİœİ›ÚÙJ
-NÂˆ›Üˆ
-ÛÛœİÚYHÙˆËLKWJHÂˆš[
-	ÈÌLŒØM	ÊNÈİ™š[™Xİ
-ÚYJ‹JÚYOÌLŒ
-KM‹L
-NÂˆİ›ÚÙJš[X\PÛÛÜ‹
-NÈİœİ›ÚÙT™Xİ
-ÚYJ‹JÚYOÌLŒ
-KM‹L
-NÂˆ›ÜŠ]OLNÚOÚJÊÊ^Øİ˜™YÚ[”]
-
-NØİ›[İ™UÊÚYJ‹JÚYOÌLŒ
-JÚJŒKMŠNØİ›[™UÊÚYJ‹JÚYOÌLŒ
-JÚJŒKŠNØİœİ›ÚÙJ
-NßBˆBˆİ›ÚÙJXØÙ[ÛÛÜ‹
-NÈİ˜™YÚ[”]
-
-NÈİ›[İ™UÊML
-NÈİ›[™UÊLLLŠNÈİœİ›ÚÙJ
-NÂˆİ˜™YÚ[”]
-
-NÈİ˜\˜ÊLLM‹LX]”JŒŠNÈİ™š[İ[OXXØÙ[ÛÛÜÈİ™š[
-
-NÂˆœ™XZÎÂˆBˆØ\ÙH	Ø\˜Ú]Xİ\˜[[[Û[Y[	ÎˆÂˆš[
-	ÈØØ™YLIÊNÈİ˜™YÚ[”]
-
-NÈİ›[İ™UÊLML‹MÌŠNÈİ›[™UÊLM
-NÈİ›[™UÊML‹MÌŠNÈİ˜ÛÜÙT]
-
-NÈİ™š[
-
-NÂˆİ›ÚÙJ	ÈÍÍMMIËÊNÈİœİ›ÚÙJ
-NÂˆš[
-	ÈÙL™NŒ	ÊNÈİ™š[™Xİ
-LMMN
-NÂˆ›ÜŠ]KLLLŞLLLŞ
-ÏMMŠ^Âˆš[
-	ÈØØ™YLIÊNÈİ™š[™Xİ
-LMKMKÌM
-NÂˆİ›ÚÙJ	ÈÍÍ‰ËJNÈİœİ›ÚÙT™Xİ
-LMKMKÌM
-NÂˆš[
-	ÈÎMLØ	ÊNÈİ™š[™Xİ
-LŒKMK‹JNÈİ™š[™Xİ
-LŒKLL‹‹L
-NÂˆBˆš[
-	ÈÎMLØ	ÊNÈİ™š[™Xİ
-LMNLÌM‹N
-NÂˆœ™XZÎÂˆBˆØ\ÙH	Ú[™\İšX[]\˜š[™IÎˆÂˆš[
-	ÈÌÌÍMMIÊNÈİ˜™YÚ[”]
-
-NÈİ˜\˜ÊÌ‹X]”JŒŠNÈİ™š[
-
-NÂˆ›ÜŠ]OLÚOÚJÊÊ^ÂˆİœØ]™J
-NÈİœ›İ]JJ“X]”KÍ
-NÂˆš[
-ILÜš[X\PÛÛÜ˜XØÙ[ÛÛÜŠNÂˆİ˜™YÚ[”]
-
-NÈİ›[İ™UÊLÌ
-NÈİœ]XY˜]XĞİ\™UÊNN‹L‹LMJNÂˆİœ]XY˜]XĞİ\™UÊN‹Œ‹LŒ
-NÈİ˜ÛÜÙT]
-
-NÈİ™š[
-
-NÂˆİœ™\İÜ™J
-NÂˆBˆš[
-	ÈÌŒMÌ˜IÊNÈİ˜™YÚ[”]
-
-NÈİ˜\˜Ê‹X]”JŒŠNÈİ™š[
-
-NÂˆİ›ÚÙJ	ÈÙL™NŒ	ËJNÈİœİ›ÚÙJ
-NÂˆœ™XZÎÂˆBˆB‚ˆİœ™\İÜ™J
-NÂˆ™]\›ˆYNÂŸB
+  // Strip javascript: / data:text/html / external http(s) hrefs
+  svg = svg.replace(/\s(?:xlink:)?href\s*=\s*(?:"(?:javascript:|https?:|\/\/|data:text\/html)[^"]*"|'(?:javascript:|https?:|\/\/|data:text\/html)[^']*')/gi, '');
+  // Ensure xmlns is present for standalone Blob/Image rendering
+  if (!/xmlns=/.test(svg)) {
+    svg = svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+  }
+  return svg.slice(0, 60_000);
+}
+
+/**
+ * Resolve the rig's arm angles from the evaluated pose and choreography frame.
+ * Keep this mapping pure so tests can verify the renderer consumes timed actions.
+ */
+export function resolveCharacterArmAngles(
+  pose: MotionCharacterPose,
+  choreography: CharacterChoreographyFrame,
+  walkSwing = 0,
+): { leftArmAngle: number; rightArmAngle: number } {
+  const leftArmAngle =
+    pose === 'carry' || pose === 'hand-over' || pose === 'collaborate'
+      ? choreography.leftArmAngle
+      : pose === 'alert' || pose === 'celebrate'
+        ? -2.2
+        : pose === 'worry'
+          ? -1.1
+          : 0.22 + walkSwing * (pose === 'run' ? 0.42 : 0.2);
+  const rightArmAngle =
+    pose === 'point' || pose === 'present'
+      ? -1.25
+      : pose === 'inspect' || pose === 'carry' || pose === 'hand-over' || pose === 'collaborate'
+        ? choreography.rightArmAngle
+        : pose === 'alert' || pose === 'celebrate'
+          ? 2.2
+          : pose === 'worry'
+            ? -1.1
+            : -0.22 - walkSwing * (pose === 'run' ? 0.42 : 0.2);
+  return { leftArmAngle, rightArmAngle };
+}
+
+export function resolveInspectMagnifierRotation(
+  choreographyRotation: number,
+  facing: MotionCharacterConfig['facing'],
+): number {
+  // The magnifier lens must sit beyond the gripping hand, away from the torso.
+  // Character facing is mirrored by the outer canvas transform, so the local
+  // orientation is mirrored too.
+  void facing;
+  return choreographyRotation + Math.PI / 2;
+}
+
+export function resolveHeldPropAnchor(input: {
+  prop: 'clipboard' | 'phone';
+  handX: number;
+  handY: number;
+  size: number;
+  rotation: number;
+}): { anchor: { x: number; y: number }; gripOffset: { x: number; y: number } } {
+  const gripOffset = input.prop === 'clipboard'
+    ? { x: input.size * 0.3, y: input.size * 0.32 }
+    : { x: 0, y: input.size * 0.42 };
+  const gripX = Math.cos(input.rotation) * gripOffset.x - Math.sin(input.rotation) * gripOffset.y;
+  const gripY = Math.sin(input.rotation) * gripOffset.x + Math.cos(input.rotation) * gripOffset.y;
+  return {
+    anchor: { x: input.handX - gripX, y: input.handY - gripY },
+    gripOffset,
+  };
+}
+
+export function resolveInspectMagnifierAnchor(input: {
+  handX: number;
+  handY: number;
+  size: number;
+  rotation: number;
+}): { x: number; y: number } {
+  const gripX = Math.cos(input.rotation) * input.size * 0.68 - Math.sin(input.rotation) * input.size * 0.56;
+  const gripY = Math.sin(input.rotation) * input.size * 0.68 + Math.cos(input.rotation) * input.size * 0.56;
+  return { x: input.handX - gripX, y: input.handY - gripY };
+}
+
+/**
+ * Reusable parametric 2D Character Rig renderer supporting 4 distinct visual styles,
+ * 6 poses, 5 expressions, props, and deterministic breathing/blinking cycles.
+ */
+export interface PairedPropGripOptions {
+  propSize: number;
+  armWidth: number;
+  skin: string;
+  outline: string;
+  isSilhouette: boolean;
+  anchorX: number;
+  anchorY: number;
+  rotation: number;
+}
+
+/**
+ * Draws a paired-interaction prop and its ownership hand as one ordered
+ * operation. Keeping the grip in this function makes the foreground layering
+ * contract directly testable instead of relying only on choreography metadata.
+ */
+export function drawPairedPropWithGrip(
+  ctx: CanvasRenderingContext2D,
+  drawProp: () => void,
+  options: PairedPropGripOptions,
+): void {
+  const { propSize, armWidth, skin, outline, isSilhouette, anchorX, anchorY, rotation } = options;
+  ctx.save();
+  ctx.translate(anchorX, anchorY);
+  ctx.rotate(rotation);
+  drawProp();
+
+  // The local negative edge maps to the receiver's inward hand after the
+  // character's outer facing transform is applied.
+  const gripX = -propSize * 0.29;
+  ctx.fillStyle = skin;
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = Math.max(1.5, armWidth * 0.075);
+  ctx.beginPath();
+  ctx.ellipse(gripX, 0, armWidth * 0.43, armWidth * 0.52, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (!isSilhouette) ctx.stroke();
+  if (!isSilhouette) {
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(1.35, armWidth * 0.065);
+    for (const offset of [-0.2, 0, 0.2]) {
+      ctx.beginPath();
+      ctx.moveTo(gripX - armWidth * 0.12, offset * armWidth);
+      ctx.quadraticCurveTo(gripX + armWidth * 0.12, offset * armWidth - armWidth * 0.04, gripX + armWidth * 0.22, offset * armWidth + armWidth * 0.015);
+      ctx.stroke();
+    }
+    // Thumb crosses the parcel edge, making the ownership contact legible.
+    ctx.lineWidth = Math.max(2, armWidth * 0.13);
+    ctx.beginPath();
+    ctx.moveTo(gripX - armWidth * 0.12, -armWidth * 0.28);
+    ctx.quadraticCurveTo(gripX + armWidth * 0.2, -armWidth * 0.46, gripX + armWidth * 0.34, -armWidth * 0.18);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function drawParametricCharacter(
+  ctx: CanvasRenderingContext2D,
+  cfg: MotionCharacterConfig,
+  width: number,
+  height: number,
+  localTimeMs: number,
+): void {
+  const sec = localTimeMs / 1000;
+  const cx = width * 0.5;
+  const breathe = Math.sin(sec * 2.6) * (height * 0.012);
+  const isMoving = cfg.pose === 'walk' || cfg.pose === 'run';
+  const walkSwing = isMoving ? Math.sin(sec * (cfg.pose === 'run' ? 10 : 6.5)) : 0;
+  const blinkPhase = sec % 3.8;
+  const isBlinking = blinkPhase > 3.62 && blinkPhase < 3.74;
+  const fallbackIdentitySeed = Array.from(cfg.characterId ?? '').reduce((hash, character) => ((hash * 31) + character.charCodeAt(0)) >>> 0, 0);
+  const identitySeed = Math.abs(Math.trunc(cfg.identitySeed ?? fallbackIdentitySeed));
+  const resolvedBodyType = cfg.bodyType ?? (identitySeed % 3 === 0 ? 'slim' : identitySeed % 3 === 1 ? 'average' : 'broad');
+  const resolvedHairStyle = cfg.hairStyle ?? (identitySeed % 4 === 0 ? 'curly' : identitySeed % 4 === 1 ? 'short' : identitySeed % 4 === 2 ? 'long' : 'headwrap');
+  const skin = cfg.skinColor || (cfg.style === 'documentary-silhouette' ? '#0f172a' : '#f4c7a1');
+  const hair = cfg.hairColor || '#1e293b';
+  const primary = cfg.primaryColor || '#2563eb';
+  const secondary = cfg.secondaryColor || '#1e293b';
+  const accent = cfg.accentColor || '#facc15';
+  const outline = cfg.style === 'playful-cartoon' ? '#0f172a' : cfg.style === 'minimal-editorial' ? '#1e293b' : 'rgba(15, 23, 42, 0.7)';
+  const strokeW = cfg.style === 'playful-cartoon' ? Math.max(3, width * 0.022) : Math.max(2, width * 0.014);
+
+  ctx.save();
+  if (cfg.facing === 'left') {
+    ctx.translate(width, 0);
+    ctx.scale(-1, 1);
+  }
+
+  // Optional presenter circular badge backdrop
+  if (cfg.style === 'presenter-avatar') {
+    const r = Math.min(width, height) * 0.46;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, height * 0.52, r, 0, Math.PI * 2);
+    ctx.fillStyle = secondary;
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = accent;
+    ctx.stroke();
+    ctx.clip();
+
+    // Shoulders & torso bust
+    ctx.fillStyle = primary;
+    ctx.beginPath();
+    ctx.ellipse(cx, height * 0.94 + breathe, r * 0.74, r * 0.52, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Collar V-accent
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.16, height * 0.68 + breathe);
+    ctx.lineTo(cx, height * 0.8 + breathe);
+    ctx.lineTo(cx + r * 0.16, height * 0.68 + breathe);
+    ctx.closePath();
+    ctx.fill();
+
+    // Head
+    const headY = height * 0.44 + breathe * 0.8;
+    const headR = r * 0.36;
+    ctx.fillStyle = skin;
+    ctx.beginPath();
+    ctx.arc(cx, headY, headR, 0, Math.PI * 2);
+    ctx.fill();
+    // Hair cap
+    ctx.fillStyle = hair;
+    ctx.beginPath();
+    ctx.arc(cx, headY - headR * 0.14, headR * 1.04, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.closePath();
+    ctx.fill();
+
+    drawFaceExpression(ctx, cx, headY, headR, cfg.expression, isBlinking, '#0f172a');
+    ctx.restore();
+    ctx.restore();
+
+    if (cfg.badgeLabel) {
+      drawCharacterBadge(ctx, width, height, cfg.badgeLabel, accent);
+    }
+    return;
+  }
+
+  // Minimalist editorial stick/capsule character (inspired by refs ...7295 & ...7296)
+  if (cfg.style === 'minimal-editorial') {
+    const headR = Math.min(width, height) * 0.13;
+    const headY = height * 0.22 + breathe;
+    const neckY = headY + headR + 4;
+    const hipY = height * 0.62 + breathe * 0.5;
+    const footY = height * 0.88;
+
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = primary;
+    ctx.lineWidth = Math.max(4, width * 0.045);
+
+    // Legs
+    ctx.beginPath();
+    ctx.moveTo(cx, hipY);
+    ctx.lineTo(cx - width * (0.14 + walkSwing * 0.07), footY);
+    ctx.moveTo(cx, hipY);
+    ctx.lineTo(cx + width * (0.14 - walkSwing * 0.07), footY);
+    ctx.stroke();
+
+    // Torso jacket/body
+    ctx.fillStyle = secondary;
+    ctx.beginPath();
+    ctx.roundRect(cx - width * 0.13, neckY + 4, width * 0.26, hipY - neckY, width * 0.1);
+    ctx.fill();
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = strokeW;
+    ctx.stroke();
+
+    // Accent scarf / collar highlight
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.roundRect(cx - width * 0.14, neckY, width * 0.28, height * 0.048, 6);
+    ctx.fill();
+
+    // Arms based on pose
+    const armY = neckY + height * 0.08;
+    ctx.strokeStyle = primary;
+    ctx.lineWidth = Math.max(4, width * 0.042);
+    ctx.beginPath();
+    if (cfg.pose === 'point' || cfg.pose === 'present') {
+      ctx.moveTo(cx - width * 0.12, armY);
+      ctx.lineTo(cx - width * 0.26, armY + height * 0.14);
+      ctx.moveTo(cx + width * 0.12, armY);
+      ctx.lineTo(cx + width * 0.34, armY - height * 0.07 + Math.sin(sec * 3) * 5);
+    } else if (cfg.pose === 'alert') {
+      ctx.moveTo(cx - width * 0.12, armY);
+      ctx.lineTo(cx - width * 0.3, armY - height * 0.14);
+      ctx.moveTo(cx + width * 0.12, armY);
+      ctx.lineTo(cx + width * 0.3, armY - height * 0.14);
+    } else {
+      ctx.moveTo(cx - width * 0.12, armY);
+      ctx.lineTo(cx - width * 0.24, armY + height * 0.16 + walkSwing * 10);
+      ctx.moveTo(cx + width * 0.12, armY);
+      ctx.lineTo(cx + width * 0.24, armY + height * 0.16 - walkSwing * 10);
+    }
+    ctx.stroke();
+
+    // Head
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = strokeW * 1.25;
+    ctx.beginPath();
+    ctx.arc(cx, headY, headR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Beanie / cap accent
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(cx, headY - headR * 0.25, headR * 0.96, Math.PI, Math.PI * 2);
+    ctx.closePath();
+    ctx.fill();
+
+    drawFaceExpression(ctx, cx, headY + headR * 0.1, headR * 0.9, cfg.expression, isBlinking, '#0f172a');
+    drawCharacterProp(ctx, cfg.prop, cx + width * 0.32, armY + height * 0.04, width * 0.18, accent);
+    ctx.restore();
+    if (cfg.badgeLabel) drawCharacterBadge(ctx, width, height, cfg.badgeLabel, accent);
+    return;
+  }
+
+  // Playful 2D Cartoon OR Documentary Silhouette full-body character
+  const isSilhouette = cfg.style === 'documentary-silhouette';
+  const headR = Math.min(width, height) * 0.155;
+  const headY = height * 0.24 + breathe;
+  const torsoTop = headY + headR * 0.88;
+  const torsoH = height * 0.34;
+  const bodyWidth = resolvedBodyType === 'slim' ? 0.82 : resolvedBodyType === 'broad' ? 1.2 : 1;
+  const torsoW = width * 0.36 * bodyWidth;
+  const legTop = torsoTop + torsoH - 4;
+  const legH = height * 0.28;
+
+  if (cfg.cutoutBorder) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.32)';
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetY = 5;
+    ctx.fillStyle = '#faf8f5';
+    ctx.beginPath();
+    ctx.roundRect(cx - torsoW * 0.9, headY - headR - 10, torsoW * 1.8, height * 0.78, 28);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Legs: seated characters use a distinct bent-leg silhouette rather than a standing fallback.
+  ctx.fillStyle = isSilhouette ? '#0f172a' : secondary;
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = strokeW;
+  const legW = torsoW * 0.34;
+  if (cfg.pose === 'sit') {
+    for (const dir of [-1, 1]) {
+      ctx.save();
+      ctx.translate(cx + dir * torsoW * 0.18, legTop + legH * 0.08);
+      ctx.beginPath();
+      ctx.roundRect(dir < 0 ? -legW * 0.25 : -legW * 0.75, 0, legW * 1.55, legH * 0.34, legW * 0.4);
+      ctx.fill();
+      if (!isSilhouette) ctx.stroke();
+      ctx.beginPath();
+      ctx.roundRect(dir < 0 ? legW * 0.85 : -legW * 0.25, legH * 0.25, legW * 0.34, legH * 0.68, legW * 0.4);
+      ctx.fill();
+      if (!isSilhouette) ctx.stroke();
+      ctx.restore();
+    }
+  } else for (const dir of [-1, 1]) {
+    ctx.save();
+    ctx.translate(cx + dir * torsoW * 0.22, legTop);
+    ctx.rotate(dir * walkSwing * 0.22);
+    ctx.beginPath();
+    ctx.roundRect(-legW / 2, 0, legW, legH, legW * 0.45);
+    ctx.fill();
+    if (!isSilhouette) ctx.stroke();
+    // Shoe
+    ctx.fillStyle = isSilhouette ? '#0f172a' : accent;
+    ctx.beginPath();
+    ctx.roundRect(-legW * 0.55, legH - 10, legW * 1.45, 14, 7);
+    ctx.fill();
+    if (!isSilhouette) ctx.stroke();
+    ctx.restore();
+  }
+
+  // Torso
+  ctx.fillStyle = isSilhouette ? '#0f172a' : primary;
+  ctx.beginPath();
+  ctx.roundRect(cx - torsoW / 2, torsoTop, torsoW, torsoH, torsoW * 0.32);
+  ctx.fill();
+  if (!isSilhouette) ctx.stroke();
+
+  // Wardrobe details are explicit design tokens, not inferred from a character's role.
+  if (!isSilhouette) {
+    if (cfg.wardrobe === 'lab-coat') {
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath(); ctx.moveTo(cx - torsoW * 0.42, torsoTop + 2); ctx.lineTo(cx - torsoW * 0.12, torsoTop + 8); ctx.lineTo(cx, torsoTop + torsoH * 0.92); ctx.lineTo(cx - torsoW * 0.34, torsoTop + torsoH * 0.88); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(cx + torsoW * 0.42, torsoTop + 2); ctx.lineTo(cx + torsoW * 0.12, torsoTop + 8); ctx.lineTo(cx, torsoTop + torsoH * 0.92); ctx.lineTo(cx + torsoW * 0.34, torsoTop + torsoH * 0.88); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1.5; ctx.stroke();
+    } else if (cfg.wardrobe === 'professional' || cfg.wardrobe === 'uniform' || cfg.wardrobe === 'traditional') {
+      ctx.fillStyle = cfg.wardrobe === 'traditional' ? accent : secondary;
+      ctx.beginPath(); ctx.moveTo(cx - torsoW * 0.16, torsoTop + 2); ctx.lineTo(cx, torsoTop + torsoH * 0.28); ctx.lineTo(cx + torsoW * 0.16, torsoTop + 2); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = accent; ctx.fillRect(cx - torsoW * 0.035, torsoTop + torsoH * 0.28, torsoW * 0.07, torsoH * 0.55);
+    } else if (cfg.wardrobe === 'workwear') {
+      ctx.fillStyle = accent; ctx.fillRect(cx - torsoW * 0.43, torsoTop + torsoH * 0.32, torsoW * 0.86, torsoH * 0.12);
+      ctx.fillStyle = '#f8fafc'; ctx.fillRect(cx - torsoW * 0.32, torsoTop + torsoH * 0.35, torsoW * 0.12, torsoH * 0.06);
+    } else {
+      ctx.fillStyle = accent; ctx.fillRect(cx - torsoW * 0.08, torsoTop + 6, torsoW * 0.16, torsoH - 12);
+    }
+  }
+
+  // Arms
+  const armW = torsoW * 0.26;
+  const isPairedInteraction = Boolean(cfg.interactionGroupId && cfg.interactionRole);
+  const armLen = isPairedInteraction ? Math.min(torsoH * 0.88, torsoW * 1.5) : torsoH * 0.88;
+  const choreography = isPairedInteraction
+    ? evaluatePairedCharacterChoreography(cfg.interactionRole!, localTimeMs, { width, height })
+    : evaluateCharacterChoreography(cfg.pose, localTimeMs);
+  const resolvedArmAngles = resolveCharacterArmAngles(cfg.pose, choreography, walkSwing);
+  const leftArmAngle = resolvedArmAngles.leftArmAngle;
+  const rightArmAngle = cfg.pose === 'point' || cfg.pose === 'present'
+    ? resolvedArmAngles.rightArmAngle + Math.sin(sec * 3) * 0.08
+    : resolvedArmAngles.rightArmAngle;
+
+  for (const [side, angle] of [[-1, leftArmAngle], [1, rightArmAngle]] as const) {
+    ctx.save();
+    ctx.translate(cx + side * (torsoW * 0.46), torsoTop + torsoH * 0.18);
+    ctx.rotate(angle);
+    ctx.fillStyle = isSilhouette ? '#0f172a' : primary;
+    ctx.beginPath();
+    ctx.roundRect(-armW / 2, 0, armW, armLen, armW * 0.45);
+    ctx.fill();
+    if (!isSilhouette) ctx.stroke();
+    // Hand
+    ctx.fillStyle = isSilhouette ? '#1e293b' : skin;
+    ctx.beginPath();
+    ctx.arc(0, armLen, armW * 0.52, 0, Math.PI * 2);
+    ctx.fill();
+    if (!isSilhouette) ctx.stroke();
+    ctx.restore();
+  }
+
+  // Head
+  ctx.fillStyle = isSilhouette ? '#0f172a' : skin;
+  ctx.beginPath();
+  ctx.arc(cx, headY, headR, 0, Math.PI * 2);
+  ctx.fill();
+  if (!isSilhouette) ctx.stroke();
+
+  // Hair / helmet / silhouette rim
+  ctx.fillStyle = isSilhouette ? '#1e293b' : hair;
+  if (resolvedHairStyle === 'bald') {
+    // No hair shape; retain the stable head silhouette.
+  } else if (resolvedHairStyle === 'headwrap') {
+    ctx.beginPath(); ctx.ellipse(cx, headY - headR * 0.35, headR * 1.08, headR * 0.42, 0, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.fillRect(cx - headR * 1.05, headY - headR * 0.28, headR * 2.1, headR * 0.18);
+  } else if (resolvedHairStyle === 'long') {
+    ctx.beginPath(); ctx.arc(cx, headY - headR * 0.16, headR * 1.03, Math.PI * 1.02, Math.PI * 1.98); ctx.lineTo(cx + headR * 0.92, headY + headR * 1.2); ctx.lineTo(cx - headR * 0.92, headY + headR * 1.2); ctx.closePath(); ctx.fill();
+  } else {
+    ctx.beginPath(); ctx.arc(cx, headY - headR * 0.16, headR * 1.03, Math.PI * 1.02, Math.PI * 1.98); ctx.closePath(); ctx.fill();
+    if (resolvedHairStyle === 'curly') {
+      for (let i = -2; i <= 2; i += 1) { ctx.beginPath(); ctx.arc(cx + i * headR * 0.38, headY - headR * 0.78 - (i % 2 === 0 ? 0 : headR * 0.08), headR * 0.34, 0, Math.PI * 2); ctx.fill(); }
+    }
+  }
+  if (!isSilhouette) ctx.stroke();
+
+  if (!isSilhouette) {
+    drawFaceExpression(ctx, cx, headY + headR * 0.08, headR, cfg.expression, isBlinking, '#0f172a');
+  } else {
+    // Subtle glowing rim highlight for documentary silhouette
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(cx, headY, headR + 2, -Math.PI * 0.35, Math.PI * 0.35);
+    ctx.stroke();
+  }
+
+  const propSize = width * 0.24;
+  let propAnchorX = cx + torsoW * choreography.propX;
+  let propAnchorY = torsoTop + torsoH * choreography.propY;
+  let inspectHandAnchor: { x: number; y: number } | null = null;
+  let heldPropGripAnchor: { x: number; y: number } | null = null;
+  let propRotation = choreography.propRotation;
+  if (cfg.prop === 'clipboard' || cfg.prop === 'phone') {
+    // Clipboard and phone props are hand-held objects, not decorative
+    // callouts. Align their grip point to the animated right-hand endpoint.
+    const handX = cx + torsoW * 0.46 - Math.sin(rightArmAngle) * armLen;
+    const handY = torsoTop + torsoH * 0.18 + Math.cos(rightArmAngle) * armLen;
+    const heldAnchor = resolveHeldPropAnchor({
+      prop: cfg.prop,
+      handX,
+      handY,
+      size: propSize,
+      rotation: propRotation,
+    });
+    propAnchorX = heldAnchor.anchor.x;
+    propAnchorY = heldAnchor.anchor.y;
+    heldPropGripAnchor = heldAnchor.gripOffset;
+  }
+  if (cfg.pose === 'inspect' && cfg.prop === 'magnifier') {
+    propRotation = resolveInspectMagnifierRotation(choreography.propRotation, cfg.facing);
+    // The magnifier's handle ends at (+0.68s, +0.56s). Place that grip point
+    // directly under the analyst's animated right hand, not at a torso-relative
+    // decorative offset. This keeps the prop attached through reach and recovery.
+    const handX = cx + torsoW * 0.46 - Math.sin(rightArmAngle) * armLen;
+    const handY = torsoTop + torsoH * 0.18 + Math.cos(rightArmAngle) * armLen;
+    inspectHandAnchor = { x: handX, y: handY };
+    const anchor = resolveInspectMagnifierAnchor({
+      handX,
+      handY,
+      size: propSize,
+      rotation: propRotation,
+    });
+    propAnchorX = anchor.x;
+    propAnchorY = anchor.y;
+  }
+  if (isPairedInteraction && choreography.propVisible !== false) {
+    drawPairedPropWithGrip(ctx, () => drawCharacterProp(ctx, cfg.prop, 0, 0, propSize, accent), {
+      propSize,
+      armWidth: armW,
+      skin,
+      outline,
+      isSilhouette,
+      anchorX: propAnchorX,
+      anchorY: propAnchorY,
+      rotation: propRotation,
+    });
+  } else {
+    ctx.save();
+    ctx.translate(propAnchorX, propAnchorY);
+    ctx.rotate(propRotation);
+    if (choreography.propVisible !== false) drawCharacterProp(ctx, cfg.prop, 0, 0, propSize, accent);
+    ctx.restore();
+  }
+
+  // The prop is rendered after the arm so its handle meets the palm. Draw a
+  // deliberate grasp over the handle: a palm pad, curled finger creases and a
+  // crossing thumb. A generic circular hand made the tool look attached to the
+  // forearm even when the handle endpoint was mathematically correct.
+  if (heldPropGripAnchor) {
+    ctx.save();
+    ctx.translate(propAnchorX, propAnchorY);
+    ctx.rotate(propRotation);
+    ctx.translate(heldPropGripAnchor.x, heldPropGripAnchor.y);
+    ctx.fillStyle = skin;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = Math.max(1.5, armW * 0.075);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, armW * 0.5, armW * 0.48, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (!isSilhouette) ctx.stroke();
+    if (!isSilhouette) {
+      ctx.lineCap = 'round';
+      ctx.lineWidth = Math.max(1.35, armW * 0.065);
+      for (const offset of [-0.2, 0, 0.2]) {
+        ctx.beginPath();
+        ctx.moveTo(armW * 0.04, offset * armW);
+        ctx.quadraticCurveTo(armW * 0.28, offset * armW - armW * 0.035, armW * 0.38, offset * armW + armW * 0.015);
+        ctx.stroke();
+      }
+      ctx.lineWidth = Math.max(2, armW * 0.13);
+      ctx.beginPath();
+      ctx.moveTo(-armW * 0.3, -armW * 0.16);
+      ctx.quadraticCurveTo(-armW * 0.02, -armW * 0.42, armW * 0.22, -armW * 0.2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  if (inspectHandAnchor) {
+    ctx.save();
+    const gripAngle = propRotation + Math.atan2(0.30, 0.28);
+    ctx.translate(inspectHandAnchor.x, inspectHandAnchor.y);
+    ctx.rotate(gripAngle);
+    ctx.fillStyle = skin;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = Math.max(1.5, armW * 0.075);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, armW * 0.58, armW * 0.48, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (!isSilhouette) ctx.stroke();
+
+    if (!isSilhouette) {
+      // Three short curved creases make the fingers visibly curl around the grip.
+      ctx.lineCap = 'round';
+      ctx.lineWidth = Math.max(1.35, armW * 0.065);
+      for (const offset of [-0.22, 0, 0.22]) {
+        ctx.beginPath();
+        ctx.moveTo(armW * 0.08, offset * armW);
+        ctx.quadraticCurveTo(armW * 0.34, offset * armW - armW * 0.035, armW * 0.42, offset * armW + armW * 0.015);
+        ctx.stroke();
+      }
+      // Thumb crosses the handle at the palm instead of leaving a bare endpoint.
+      ctx.lineWidth = Math.max(2, armW * 0.13);
+      ctx.beginPath();
+      ctx.moveTo(-armW * 0.3, -armW * 0.16);
+      ctx.quadraticCurveTo(-armW * 0.02, -armW * 0.42, armW * 0.22, -armW * 0.2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+
+  if (cfg.badgeLabel) {
+    drawCharacterBadge(ctx, width, height, cfg.badgeLabel, accent);
+  }
+}
+
+function drawFaceExpression(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  expression: MotionCharacterConfig['expression'],
+  isBlinking: boolean,
+  inkColor: string,
+): void {
+  ctx.save();
+  ctx.strokeStyle = inkColor;
+  ctx.fillStyle = inkColor;
+  ctx.lineWidth = Math.max(1.8, r * 0.08);
+  ctx.lineCap = 'round';
+
+  const eyeOffsetX = r * 0.32;
+  const eyeY = cy - r * 0.08;
+  const eyeR = Math.max(2, r * (expression === 'focused' || expression === 'determined' ? 0.075 : 0.1));
+
+  for (const dir of [-1, 1]) {
+    const ex = cx + dir * eyeOffsetX;
+    if (isBlinking) {
+      ctx.beginPath();
+      ctx.moveTo(ex - eyeR, eyeY);
+      ctx.lineTo(ex + eyeR, eyeY);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(ex, eyeY, eyeR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Eyebrows
+  const browY = eyeY - r * 0.22;
+  if (expression === 'concerned' || expression === 'sad' || expression === 'confused') {
+    ctx.beginPath();
+    ctx.moveTo(cx - eyeOffsetX - eyeR, browY + 3);
+    ctx.lineTo(cx - eyeOffsetX + eyeR, browY - 2);
+    ctx.moveTo(cx + eyeOffsetX - eyeR, browY - 2);
+    ctx.lineTo(cx + eyeOffsetX + eyeR, browY + 3);
+    ctx.stroke();
+  } else if (expression === 'curious') {
+    ctx.beginPath();
+    ctx.moveTo(cx - eyeOffsetX - eyeR, browY);
+    ctx.lineTo(cx - eyeOffsetX + eyeR, browY);
+    ctx.moveTo(cx + eyeOffsetX - eyeR, browY - 4);
+    ctx.lineTo(cx + eyeOffsetX + eyeR, browY - 1);
+    ctx.stroke();
+  }
+
+  // Mouth
+  const mouthY = cy + r * 0.3;
+  ctx.beginPath();
+  if (expression === 'happy' || expression === 'relieved' || expression === 'confident') {
+    ctx.arc(cx, mouthY - r * 0.08, r * 0.24, 0.15 * Math.PI, 0.85 * Math.PI);
+  } else if (expression === 'concerned' || expression === 'sad') {
+    ctx.arc(cx, mouthY + r * 0.16, r * 0.22, 1.15 * Math.PI, 1.85 * Math.PI);
+  } else if (expression === 'surprised' || expression === 'confused') {
+    ctx.arc(cx, mouthY, r * 0.14, 0, Math.PI * 2);
+  } else {
+    ctx.moveTo(cx - r * 0.2, mouthY);
+    ctx.lineTo(cx + r * 0.2, mouthY);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawCharacterProp(
+  ctx: CanvasRenderingContext2D,
+  prop: MotionCharacterConfig['prop'],
+  x: number,
+  y: number,
+  size: number,
+  accent: string,
+): void {
+  if (!prop || prop === 'none') return;
+  ctx.save();
+  ctx.translate(x, y);
+  if (prop === 'clipboard') {
+    ctx.fillStyle = '#fef3c7';
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-size * 0.4, -size * 0.55, size * 0.8, size * 1.1, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(-size * 0.22, -size * 0.2, size * 0.44, 3);
+    ctx.fillRect(-size * 0.22, 0, size * 0.36, 3);
+    ctx.fillRect(-size * 0.22, size * 0.2, size * 0.4, 3);
+  } else if (prop === 'phone') {
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.roundRect(-size * 0.28, -size * 0.48, size * 0.56, size * 0.96, 6);
+    ctx.fill();
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(-size * 0.2, -size * 0.36, size * 0.4, size * 0.72);
+  } else if (prop === 'flashlight') {
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(-size * 0.3, -size * 0.14, size * 0.65, size * 0.28);
+    ctx.fillStyle = accent;
+    ctx.fillRect(size * 0.3, -size * 0.2, size * 0.18, size * 0.4);
+  } else if (prop === 'magnifier') {
+    // Keep the lens and handle visually legible at character-scale exports.
+    // The handle terminates at (+0.68s, +0.56s), the exact point aligned to
+    // the analyst's palm by resolveInspectMagnifierAnchor.
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = Math.max(4, size * 0.085);
+    ctx.beginPath();
+    ctx.arc(0, -size * 0.12, size * 0.34, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // A subtle inner rim gives the lens a glass-like read without introducing
+    // a fill that could obscure the character or the inspection subject.
+    ctx.lineWidth = Math.max(1.5, size * 0.025);
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.5)';
+    ctx.beginPath();
+    ctx.arc(0, -size * 0.12, size * 0.285, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Outline the full stem in dark ink first so it remains distinct from the
+    // analyst's forearm at small export sizes, then lay the warm metal core over it.
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = Math.max(7, size * 0.17);
+    ctx.beginPath();
+    ctx.moveTo(size * 0.18, size * 0.08);
+    ctx.lineTo(size * 0.68, size * 0.56);
+    ctx.stroke();
+
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = Math.max(4, size * 0.095);
+    ctx.beginPath();
+    ctx.moveTo(size * 0.18, size * 0.08);
+    ctx.lineTo(size * 0.68, size * 0.56);
+    ctx.stroke();
+
+    // A short ferrule makes the transition into the palm read as a tool grip.
+    ctx.strokeStyle = '#fef3c7';
+    ctx.lineWidth = Math.max(5, size * 0.12);
+    ctx.beginPath();
+    ctx.moveTo(size * 0.57, size * 0.455);
+    ctx.lineTo(size * 0.72, size * 0.595);
+    ctx.stroke();
+  } else if (prop === 'parcel') {
+    ctx.fillStyle = '#d97706';
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 2;
+    ctx.fillRect(-size * 0.42, -size * 0.35, size * 0.84, size * 0.7);
+    ctx.strokeRect(-size * 0.42, -size * 0.35, size * 0.84, size * 0.7);
+    ctx.fillStyle = '#fef3c7';
+    ctx.fillRect(-size * 0.08, -size * 0.35, size * 0.16, size * 0.7);
+  } else if (prop === 'stethoscope') {
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, size * 0.34, 0, Math.PI);
+    ctx.stroke();
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(0, size * 0.38, size * 0.14, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawCharacterBadge(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  label: string,
+  accent: string,
+): void {
+  ctx.save();
+  const badgeFont = Math.max(16, Math.min(22, Math.round(width * 0.095)));
+  const bh = Math.max(32, badgeFont + 14);
+  ctx.font = `800 ${badgeFont}px "IBM Plex Mono", monospace`;
+  const textW = ctx.measureText(label.toUpperCase()).width;
+  const bw = Math.min(width * 0.96, Math.max(96, textW + 24));
+  const bx = (width - bw) / 2;
+  const by = height - bh - 4;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+  ctx.beginPath();
+  ctx.roundRect(bx, by, bw, bh, 8);
+  ctx.fill();
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = '#f8fafc';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label.toUpperCase(), width / 2, by + bh / 2, bw - 14);
+  ctx.restore();
+}
+
+/**
+ * Reusable Technical / Scientific Cutaway & Cross-Section Renderer.
+ * Supports layered strata/chambers, animated reveal clip, optional fluid fill, and callouts.
+ */
+export function drawCutawayVisualisation(
+  ctx: CanvasRenderingContext2D,
+  cfg: MotionCutawayConfig,
+  width: number,
+  height: number,
+  revealProgress: number,
+  localTimeMs: number,
+): void {
+  const s = Math.max(1.35, Math.min(2.0, Math.min(width / 540, height / 310) * 1.45));
+  const pad = Math.round(18 * Math.min(1.4, s));
+  const titleFont = Math.max(24, Math.round(18 * s));
+  const subFont = Math.max(17, Math.round(12.5 * s));
+  const headerH = cfg.title ? Math.round(titleFont + (cfg.subtitle ? subFont + 28 : 22)) : 14;
+  const boxX = pad;
+  const boxY = headerH;
+  const boxW = Math.max(40, width - pad * 2);
+  const boxH = Math.max(40, height - headerH - pad);
+
+  ctx.save();
+  // Outer housing frame with subtle bevel highlight
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.5)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  const radius = cfg.frameStyle === 'vessel-hull' ? 28 : cfg.frameStyle === 'device-shell' ? 20 : 14;
+  ctx.roundRect(0, 0, width, height, radius);
+  ctx.fill();
+  ctx.stroke();
+
+  if (cfg.title) {
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = `800 ${titleFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(cfg.title, pad, 14, width - pad * 2);
+    if (cfg.subtitle) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = `700 ${subFont}px "IBM Plex Mono", monospace`;
+      ctx.fillText(cfg.subtitle.toUpperCase(), pad, 18 + titleFont, width - pad * 2);
+    }
+  }
+
+  // Animated cutaway reveal clip
+  ctx.save();
+  ctx.beginPath();
+  if (cfg.revealAxis === 'left-to-right') {
+    ctx.rect(boxX, boxY, boxW * Math.max(0.05, revealProgress), boxH);
+  } else if (cfg.revealAxis === 'top-to-bottom') {
+    ctx.rect(boxX, boxY, boxW, boxH * Math.max(0.05, revealProgress));
+  } else {
+    ctx.roundRect(boxX, boxY, boxW, boxH, 8);
+  }
+  ctx.clip();
+
+  const strata = cfg.strata.length ? cfg.strata : [{ label: 'Core Layer', color: '#334155', ratio: 1 }];
+  const totalRatio = strata.reduce((sum, item) => sum + Math.max(0.05, item.ratio), 0);
+  const horizontal = cfg.orientation !== 'vertical';
+  const stratumLabelFont = Math.max(20, Math.round(15 * s));
+  const stratumSubFont = Math.max(16, Math.round(12 * s));
+
+  let cursor = 0;
+  strata.forEach((stratum, idx) => {
+    const frac = Math.max(0.05, stratum.ratio) / totalRatio;
+    const sx = horizontal ? boxX : boxX + cursor * boxW;
+    const sy = horizontal ? boxY + cursor * boxH : boxY;
+    const sw = horizontal ? boxW : frac * boxW;
+    const sh = horizontal ? frac * boxH : boxH;
+    cursor += frac;
+
+    ctx.fillStyle = stratum.color;
+    ctx.fillRect(sx, sy, sw, sh);
+
+    // Subtle top depth sheen on each stratum
+    const sheen = ctx.createLinearGradient(sx, sy, sx, sy + sh);
+    sheen.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
+    sheen.addColorStop(0.45, 'rgba(255, 255, 255, 0)');
+    sheen.addColorStop(1, 'rgba(2, 6, 23, 0.24)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(sx, sy, sw, sh);
+
+    // Procedural texture per stratum pattern
+    ctx.save();
+    ctx.globalAlpha = 0.22;
+    if (stratum.pattern === 'grid' || stratum.pattern === 'circuit') {
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1.25;
+      for (let gx = sx + 22; gx < sx + sw; gx += 26) {
+        ctx.beginPath();
+        ctx.moveTo(gx, sy);
+        ctx.lineTo(gx, sy + sh);
+        ctx.stroke();
+      }
+      for (let gy = sy + 20; gy < sy + sh; gy += 26) {
+        ctx.beginPath();
+        ctx.moveTo(sx, gy);
+        ctx.lineTo(sx + sw, gy);
+        ctx.stroke();
+      }
+    } else if (stratum.pattern === 'rock') {
+      ctx.fillStyle = '#0f172a';
+      for (let i = 0; i < 18; i += 1) {
+        const rx = sx + ((i * 53) % Math.max(10, Math.floor(sw)));
+        const ry = sy + ((i * 29) % Math.max(8, Math.floor(sh)));
+        ctx.fillRect(rx, ry, 12, 5);
+      }
+    } else if (stratum.pattern === 'water') {
+      ctx.strokeStyle = '#bae6fd';
+      ctx.lineWidth = 2.5;
+      const waveOff = (localTimeMs / 1000) * 32;
+      ctx.beginPath();
+      for (let wx = sx; wx <= sx + sw; wx += 12) {
+        const wy = sy + sh * 0.38 + Math.sin((wx + waveOff) * 0.05) * 5;
+        if (wx === sx) ctx.moveTo(wx, wy);
+        else ctx.lineTo(wx, wy);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Highlight active stratum border
+    if (cfg.highlightIndex === idx) {
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 3.5;
+      ctx.strokeRect(sx + 2, sy + 2, sw - 4, sh - 4);
+    } else {
+      ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+      ctx.lineWidth = 1.25;
+      ctx.strokeRect(sx, sy, sw, sh);
+    }
+
+    // High-contrast stratum label with subtle drop shadow for crisp legibility
+    const maxTextW = Math.max(60, sw * (cfg.callouts?.length ? 0.56 : 0.92) - 20);
+    ctx.save();
+    ctx.shadowColor = 'rgba(2, 6, 23, 0.78)';
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetY = 2;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 ${stratumLabelFont}px "IBM Plex Mono", monospace`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const hasSub = Boolean(stratum.sublabel && sh >= stratumLabelFont + stratumSubFont + 24);
+    const labelY = hasSub ? sy + Math.min(sh * 0.36, stratumLabelFont + 10) : sy + Math.min(sh / 2, stratumLabelFont + 12);
+    ctx.fillText(stratum.label, sx + 16, labelY, maxTextW);
+    if (hasSub && stratum.sublabel) {
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
+      ctx.font = `600 ${stratumSubFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
+      ctx.fillText(stratum.sublabel, sx + 16, labelY + stratumLabelFont * 0.95 + 4, maxTextW);
+    }
+    ctx.restore();
+  });
+
+  // Optional rising/falling fluid level animation (e.g., stormwater tank)
+  if (typeof cfg.fluidLevel === 'number' && cfg.fluidLevel > 0) {
+    const level = Math.max(0, Math.min(1, cfg.fluidLevel * revealProgress));
+    const fh = boxH * level;
+    const fy = boxY + boxH - fh;
+    ctx.fillStyle = cfg.fluidColor || 'rgba(56, 189, 248, 0.44)';
+    ctx.fillRect(boxX, fy, boxW, fh);
+    ctx.strokeStyle = '#bae6fd';
+    ctx.lineWidth = 2.5;
+    const phase = (localTimeMs / 1000) * 3.2;
+    ctx.beginPath();
+    for (let x = boxX; x <= boxX + boxW; x += 10) {
+      const y = fy + Math.sin(x * 0.04 + phase) * 3.5;
+      if (x === boxX) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Precision callout tags (large broadcast-readable pills, word-safe, non-truncating)
+  if (cfg.callouts?.length) {
+    const baseCalloutFont = Math.max(17, Math.round(13.5 * s));
+    const pillH = Math.max(36, baseCalloutFont + 16);
+    for (const c of cfg.callouts) {
+      const cy = boxY + Math.max(0.12, Math.min(0.88, c.yRatio)) * boxH;
+      const isRight = c.side !== 'left';
+      const anchorX = isRight ? boxX + boxW - 14 : boxX + 14;
+      const cleanLabel = c.label.trim();
+      const tagText = c.value ? `${cleanLabel} Â· ${c.value}` : cleanLabel;
+      let fontSize = baseCalloutFont;
+      ctx.font = `700 ${fontSize}px "IBM Plex Mono", monospace`;
+      const maxPillW = boxW * 0.44;
+      let measured = ctx.measureText(tagText).width;
+      if (measured + 28 > maxPillW) {
+        fontSize = Math.max(15, Math.round(baseCalloutFont * 0.86));
+        ctx.font = `700 ${fontSize}px "IBM Plex Mono", monospace`;
+        measured = ctx.measureText(tagText).width;
+      }
+      const pillW = Math.min(maxPillW, Math.max(110, measured + 28));
+      const px = isRight ? anchorX - pillW : anchorX;
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.92)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.82)';
+      ctx.lineWidth = 1.75;
+      ctx.beginPath();
+      ctx.roundRect(px, cy - pillH / 2, pillW, pillH, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(tagText, px + pillW / 2, cy, pillW - 18);
+    }
+  }
+  ctx.restore();
+}
+
+/**
+ * Reusable Technical Telemetry & Documentary Gauge Renderer:
+ * analog pressure/speed dial, depth ruler, depleting resource bar, flip calendar, and checklist.
+ */
+export function drawGaugeVisualisation(
+  ctx: CanvasRenderingContext2D,
+  cfg: MotionGaugeConfig,
+  width: number,
+  height: number,
+  revealProgress: number,
+): void {
+  const min = cfg.min ?? 0;
+  const max = cfg.max ?? 100;
+  const from = cfg.fromValue ?? min;
+  const to = cfg.toValue ?? max * 0.78;
+  const current = from + (to - from) * revealProgress;
+  const norm = Math.max(0, Math.min(1, (current - min) / Math.max(1e-5, max - min)));
+  const accent = cfg.accentColor || '#38bdf8';
+  const danger = cfg.dangerColor || '#ef4444';
+
+  const gs = Math.max(1.3, Math.min(1.9, Math.min(width / 260, height / 170) * 1.3));
+  const labelFont = Math.max(17, Math.round(13 * gs));
+  const valueFont = Math.max(24, Math.round(20 * gs));
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.42)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(0, 0, width, height, 14);
+  ctx.fill();
+  ctx.stroke();
+
+  if (cfg.variant === 'dial') {
+    const cx = width / 2;
+    const cy = height * 0.58;
+    const r = Math.min(width, height) * 0.34;
+    const startA = Math.PI * 0.78;
+    const endA = Math.PI * 2.22;
+    ctx.strokeStyle = cfg.trackColor || 'rgba(148, 163, 184, 0.25)';
+    ctx.lineWidth = Math.max(10, Math.round(r * 0.16));
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, startA, endA);
+    ctx.stroke();
+
+    const activeA = startA + (endA - startA) * norm;
+    ctx.strokeStyle = norm > 0.82 ? danger : accent;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, startA, activeA);
+    ctx.stroke();
+
+    // Needle
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(activeA) * (r * 0.76), cy + Math.sin(activeA) * (r * 0.76));
+    ctx.stroke();
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = `900 ${valueFont}px "IBM Plex Mono", monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${Math.round(current)}${cfg.unit ?? ''}`, cx, cy + r * 0.62, width - 24);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = `800 ${labelFont}px "IBM Plex Mono", monospace`;
+    ctx.fillText(cfg.label.toUpperCase(), cx, Math.max(20, labelFont * 1.05), width - 24);
+  } else if (cfg.variant === 'depth-ruler') {
+    const topY = Math.max(42, labelFont * 2.1);
+    const botY = height - 22;
+    const spanH = Math.max(24, botY - topY);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = `800 ${labelFont}px "IBM Plex Mono", monospace`;
+    ctx.textAlign = 'center';
+    ctx.fillText(cfg.label.toUpperCase(), width / 2, Math.max(20, labelFont * 1.05), width - 20);
+
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.5)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(width * 0.32, topY);
+    ctx.lineTo(width * 0.32, botY);
+    ctx.stroke();
+
+    const tickFont = Math.max(15, Math.round(11.5 * gs));
+    for (let i = 0; i <= 5; i += 1) {
+      const ty = topY + (i / 5) * spanH;
+      const val = Math.round(min + (i / 5) * (max - min));
+      ctx.beginPath();
+      ctx.moveTo(width * 0.22, ty);
+      ctx.lineTo(width * 0.40, ty);
+      ctx.stroke();
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = `700 ${tickFont}px "IBM Plex Mono", monospace`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${val}${cfg.unit ?? 'm'}`, width * 0.46, ty, width * 0.48);
+    }
+
+    const markerY = topY + norm * spanH;
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.moveTo(width * 0.12, markerY - 8);
+    ctx.lineTo(width * 0.30, markerY);
+    ctx.lineTo(width * 0.12, markerY + 8);
+    ctx.closePath();
+    ctx.fill();
+  } else if (cfg.variant === 'resource-bar') {
+    const barLabelFont = Math.max(17, Math.min(24, Math.round(height * 0.24)));
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = `800 ${barLabelFont}px "IBM Plex Mono", monospace`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(cfg.label.toUpperCase(), 18, height * 0.30, width * 0.68);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = norm < 0.25 ? danger : accent;
+    ctx.fillText(`${Math.round(current)}${cfg.unit ?? '%'}`, width - 18, height * 0.30);
+
+    const barX = 18;
+    const barY = height * 0.56;
+    const barW = Math.max(24, width - 36);
+    const barH = Math.max(14, height * 0.26);
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, barW, barH, barH / 2);
+    ctx.fill();
+    ctx.fillStyle = norm < 0.25 ? danger : accent;
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, Math.max(10, barW * norm), barH, barH / 2);
+    ctx.fill();
+  } else if (cfg.variant === 'flip-calendar') {
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.roundRect(0, 0, width, height * 0.32, [14, 14, 0, 0]);
+    ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    ctx.font = `800 ${Math.max(18, labelFont)}px "IBM Plex Mono", monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(cfg.label.toUpperCase(), width / 2, height * 0.16, width - 20);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = `900 ${Math.round(height * 0.42)}px "IBM Plex Mono", monospace`;
+    ctx.fillText(`${Math.round(current)}`, width / 2, height * 0.67);
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.beginPath();
+    ctx.moveTo(10, height * 0.66);
+    ctx.lineTo(width - 10, height * 0.66);
+    ctx.stroke();
+  } else {
+    // Checklist card (âœ— / âœ“) with clear broadcast-readable typography
+    const headFont = Math.max(19, labelFont);
+    const itemFont = Math.max(18, Math.min(24, Math.round(headFont * 0.95)));
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = `800 ${headFont}px "IBM Plex Mono", monospace`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(cfg.label.toUpperCase(), 18, 16, width - 36);
+    const items = cfg.checklistItems ?? [];
+    const visibleCount = Math.max(1, Math.ceil(items.length * Math.max(0.25, revealProgress)));
+    const startY = Math.max(54, headFont + 32);
+    const availH = Math.max(40, height - startY - 16);
+    const rowStep = Math.max(itemFont + 16, Math.min(46, Math.floor(availH / Math.max(1, items.length))));
+    items.slice(0, visibleCount).forEach((item, idx) => {
+      const iy = startY + idx * rowStep + itemFont * 0.45;
+      if (iy > height - 14) return;
+      const badgeColor = item.status === 'done' ? '#10b981' : item.status === 'fail' ? danger : '#64748b';
+      ctx.fillStyle = badgeColor;
+      ctx.beginPath();
+      ctx.arc(28, iy, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 14px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(item.status === 'done' ? 'âœ“' : item.status === 'fail' ? 'âœ•' : 'â€¢', 28, iy + 0.5);
+      ctx.fillStyle = '#f1f5f9';
+      ctx.font = `700 ${itemFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
+      ctx.textAlign = 'left';
+      ctx.fillText(item.text, 48, iy, width - 64);
+    });
+  }
+  ctx.restore();
+}
+
+/**
+ * Reusable Animated Caliper / Dimension Callout Renderer (e.g., "40 CM", "38 CM").
+ */
+export function drawCaliperCallout(
+  ctx: CanvasRenderingContext2D,
+  cfg: MotionCaliperConfig,
+  width: number,
+  height: number,
+  revealProgress: number,
+): void {
+  const prog = Math.max(0.05, Math.min(1, revealProgress));
+  const measFont = Math.max(24, Math.min(36, Math.round(Math.min(width, height) * 0.28)));
+  const subFont = Math.max(16, Math.min(22, Math.round(measFont * 0.65)));
+  ctx.save();
+  ctx.strokeStyle = cfg.color || '#f8fafc';
+  ctx.fillStyle = cfg.color || '#f8fafc';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+
+  if (cfg.orientation === 'horizontal') {
+    const cy = height * 0.56;
+    const span = (width - 20) * prog;
+    const startX = (width - span) / 2;
+    const endX = startX + span;
+    ctx.beginPath();
+    ctx.moveTo(startX, cy);
+    ctx.lineTo(endX, cy);
+    ctx.moveTo(startX, cy - 14);
+    ctx.lineTo(startX, cy + 14);
+    ctx.moveTo(endX, cy - 14);
+    ctx.lineTo(endX, cy + 14);
+    ctx.stroke();
+
+    const ticks = cfg.tickCount ?? 6;
+    ctx.lineWidth = 1.5;
+    for (let i = 1; i < ticks; i += 1) {
+      const tx = startX + (span * i) / ticks;
+      ctx.beginPath();
+      ctx.moveTo(tx, cy - 6);
+      ctx.lineTo(tx, cy + 6);
+      ctx.stroke();
+    }
+
+    ctx.font = `800 ${measFont}px "IBM Plex Mono", monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(cfg.measurement, width / 2, cy - 12, width - 20);
+    if (cfg.label) {
+      ctx.font = `700 ${subFont}px "IBM Plex Mono", monospace`;
+      ctx.textBaseline = 'top';
+      ctx.fillText(cfg.label.toUpperCase(), width / 2, cy + 14, width - 20);
+    }
+  } else {
+    const cx = width * 0.34;
+    const span = (height - 20) * prog;
+    const startY = (height - span) / 2;
+    const endY = startY + span;
+    ctx.beginPath();
+    ctx.moveTo(cx, startY);
+    ctx.lineTo(cx, endY);
+    ctx.moveTo(cx - 14, startY);
+    ctx.lineTo(cx + 14, startY);
+    ctx.moveTo(cx - 14, endY);
+    ctx.lineTo(cx + 14, endY);
+    ctx.stroke();
+
+    ctx.font = `800 ${measFont}px "IBM Plex Mono", monospace`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(cfg.measurement, cx + 18, height / 2 - (cfg.label ? subFont * 0.65 : 0), width - cx - 24);
+    if (cfg.label) {
+      ctx.font = `700 ${subFont}px "IBM Plex Mono", monospace`;
+      ctx.fillText(cfg.label.toUpperCase(), cx + 18, height / 2 + measFont * 0.55, width - cx - 24);
+    }
+  }
+  ctx.restore();
+}
+
+/**
+ * Reusable Volumetric Light Cone, Vertical Rescue Shaft, or Warm Practical Glow.
+ */
+export function drawLightCone(
+  ctx: CanvasRenderingContext2D,
+  cfg: MotionLightConeConfig,
+  width: number,
+  height: number,
+  localTimeMs: number,
+): void {
+  const flicker = cfg.flicker ? 0.9 + 0.1 * Math.sin((localTimeMs / 1000) * 14) : 1;
+  // Clamp intensity so atmospheric volumetric light never obscures foreground legibility
+  const alpha = Math.max(0.05, Math.min(0.28, cfg.intensity * 0.45 * flicker));
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.globalCompositeOperation = 'screen';
+
+  if (cfg.variant === 'radial-glow') {
+    const r = Math.min(width, height) * 0.52;
+    const grad = ctx.createRadialGradient(width / 2, height / 2, 2, width / 2, height / 2, r);
+    grad.addColorStop(0, cfg.color);
+    grad.addColorStop(0.55, 'rgba(56, 189, 248, 0.16)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+  } else if (cfg.variant === 'vertical-shaft') {
+    // Soft feathered overhead volumetric spotlight (no hard trapezoid edges)
+    ctx.save();
+    ctx.translate(width * 0.5, 0);
+    ctx.scale(1, Math.max(1, height / Math.max(1, width * 0.72)));
+    const r = width * 0.52;
+    const grad = ctx.createRadialGradient(0, 0, r * 0.04, 0, r * 0.25, r);
+    grad.addColorStop(0, cfg.color);
+    grad.addColorStop(0.45, cfg.color);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, r * 0.25, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  } else {
+    // Soft directional beam originating from left-center with feathered vertical falloff
+    ctx.save();
+    ctx.translate(0, height * 0.5);
+    ctx.scale(1, Math.max(0.45, height / Math.max(1, width)));
+    const r = width * 0.92;
+    const grad = ctx.createRadialGradient(0, 0, 4, width * 0.22, 0, r);
+    grad.addColorStop(0, cfg.color);
+    grad.addColorStop(0.5, cfg.color);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(width * 0.22, 0, r, -Math.PI * 0.35, Math.PI * 0.35);
+    ctx.lineTo(0, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+/**
+ * Reusable Scene Texture Overlay (halftone, CRT scanlines, risograph, film dust).
+ */
+export function drawSceneTextureOverlay(
+  ctx: CanvasRenderingContext2D,
+  overlay: MotionTextureOverlay | undefined,
+  width: number,
+  height: number,
+  localTimeMs: number,
+): void {
+  if (!overlay || overlay === 'none') return;
+  ctx.save();
+  if (overlay === 'crt-scanlines') {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+    for (let y = 0; y < height; y += 5) {
+      ctx.fillRect(0, y, width, 2);
+    }
+  } else if (overlay === 'halftone') {
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.08)';
+    for (let y = 8; y < height; y += 22) {
+      for (let x = 8; x < width; x += 22) {
+        ctx.beginPath();
+        ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (overlay === 'risograph') {
+    ctx.strokeStyle = 'rgba(120, 95, 65, 0.07)';
+    ctx.lineWidth = 1;
+    for (let y = 12; y < height; y += 16) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
+      ctx.stroke();
+    }
+  } else if (overlay === 'film-dust') {
+    const tick = Math.floor(localTimeMs / 120);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+    for (let i = 0; i < 14; i += 1) {
+      const seed = (tick * 37 + i * 97) % 1000;
+      const fx = ((seed * 13) % 100) / 100 * width;
+      const fy = ((seed * 29) % 100) / 100 * height;
+      if (i % 4 === 0) {
+        ctx.beginPath();
+        ctx.moveTo(fx, fy);
+        ctx.lineTo(fx + 1, fy + 26);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.arc(fx, fy, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  ctx.restore();
+}
+
+/**
+ * Multi-plane procedural Cinematic Environment / Scenery renderer.
+ * Renders grounded visual worlds (archival desk, city skyline, coastal horizon, clinical lab,
+ * parliamentary chamber, mountain valley, night storm, microscopic field, orbital space, etc.)
+ * with atmospheric lighting, silhouettes, volumetric light shafts, and gentle live motion.
+ */
+export function drawEnvironmentLayer(
+  ctx: CanvasRenderingContext2D,
+  cfg: MotionEnvironmentConfig,
+  width: number,
+  height: number,
+  localTimeMs: number,
+): void {
+  const sec = localTimeMs / 1000;
+  const horizonY = height * (cfg.horizonRatio ?? 0.62);
+  const sky = cfg.skyColor || (cfg.timeOfDay === 'day' ? '#bae6fd' : cfg.timeOfDay === 'archival' ? '#e7dcc8' : cfg.timeOfDay === 'clinical' ? '#f1f5f9' : '#0f172a');
+  const mid = cfg.midColor || (cfg.timeOfDay === 'day' ? '#334155' : cfg.timeOfDay === 'archival' ? '#a89a82' : '#1e293b');
+  const ground = cfg.groundColor || (cfg.timeOfDay === 'archival' ? '#c9baa0' : cfg.timeOfDay === 'clinical' ? '#e2e8f0' : '#090d16');
+  const accent = cfg.accentColor || '#f59e0b';
+  const motion = cfg.ambientMotion ?? 0.5;
+  const drift = Math.sin(sec * 0.45) * 14 * motion;
+
+  ctx.save();
+
+  // 1. Atmospheric Sky / Backdrop Gradient
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+  skyGrad.addColorStop(0, sky);
+  skyGrad.addColorStop(Math.min(0.88, Math.max(0.25, cfg.horizonRatio ?? 0.62)), mid);
+  skyGrad.addColorStop(1, ground);
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // Subtle ambient sun / practical ceiling light pool
+  const glowX = width * (0.28 + Math.sin(sec * 0.18) * 0.04 * motion);
+  const glowY = height * 0.24;
+  const sunGlow = ctx.createRadialGradient(glowX, glowY, 10, glowX, glowY, Math.max(width, height) * 0.58);
+  sunGlow.addColorStop(0, cfg.timeOfDay === 'night' ? 'rgba(56, 189, 248, 0.22)' : 'rgba(251, 191, 36, 0.22)');
+  sunGlow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = sunGlow;
+  ctx.fillRect(0, 0, width, height);
+
+  // 2. Preset-Specific Multi-Plane World Architecture
+  switch (cfg.preset) {
+    case 'archival-desk': {
+      // Warm corkboard/linen texture + subtle architectural rules + desk surface
+      ctx.strokeStyle = 'rgba(120, 95, 65, 0.14)';
+      ctx.lineWidth = 1;
+      for (let x = 32; x < width; x += 64) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+        ctx.stroke();
+      }
+      for (let y = 32; y < height; y += 64) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+        ctx.stroke();
+      }
+      // Subtle desk lamp pool from upper-left
+      const lamp = ctx.createRadialGradient(width * 0.18, height * 0.14, 12, width * 0.28, height * 0.32, Math.max(width, height) * 0.65);
+      lamp.addColorStop(0, 'rgba(254, 243, 199, 0.34)');
+      lamp.addColorStop(1, 'rgba(254, 243, 199, 0)');
+      ctx.fillStyle = lamp;
+      ctx.fillRect(0, 0, width, height);
+      // Lower wooden desk plane edge
+      ctx.fillStyle = 'rgba(41, 31, 22, 0.22)';
+      ctx.fillRect(0, height * 0.84, width, height * 0.16);
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.24)';
+      ctx.fillRect(0, height * 0.84, width, 3);
+      break;
+    }
+
+    case 'city-skyline':
+    case 'night-storm': {
+      // Far horizon haze & drifting clouds
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+      for (let i = 0; i < 4; i += 1) {
+        const cx = ((width * (0.15 + i * 0.28) + sec * (8 + i * 3) * motion) % (width + 240)) - 120;
+        const cy = height * (0.18 + (i % 2) * 0.12);
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, width * 0.16, height * 0.05, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Distant skyline silhouettes
+      const farCount = Math.max(10, Math.round(width / 82));
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+      for (let i = 0; i < farCount; i += 1) {
+        const bw = width / farCount + 12;
+        const bx = i * (width / farCount) - 6 + drift * 0.35;
+        const bh = height * (0.16 + ((i * 47) % 19) * 0.011);
+        ctx.fillRect(bx, horizonY - bh, bw, bh + height * 0.12);
+      }
+      // Midground buildings with warm lit window matrices
+      const nearCount = Math.max(8, Math.round(width / 110));
+      for (let i = 0; i < nearCount; i += 1) {
+        const bw = width / nearCount + 16;
+        const bx = i * (width / nearCount) - 8 + drift * 0.7;
+        const bh = height * (0.2 + ((i * 73 + 11) % 23) * 0.012);
+        const by = horizonY + height * 0.04 - bh;
+        ctx.fillStyle = '#0b1220';
+        ctx.fillRect(bx, by, bw, bh + height * 0.35);
+        // Illuminated windows
+        ctx.fillStyle = accent;
+        const cols = Math.max(2, Math.floor(bw / 22));
+        const rows = Math.max(3, Math.floor(bh / 26));
+        for (let r = 0; r < rows; r += 1) {
+          for (let c = 0; c < cols; c += 1) {
+            if (((i * 13 + r * 7 + c * 5) % 5) === 0) {
+              ctx.globalAlpha = 0.48 + 0.18 * Math.sin(sec * 2 + r + c);
+              ctx.fillRect(bx + 8 + c * 18, by + 12 + r * 22, 8, 10);
+            }
+          }
+        }
+        ctx.globalAlpha = 1;
+      }
+      // Street reflection ground plane
+      ctx.fillStyle = ground;
+      ctx.fillRect(0, horizonY + height * 0.1, width, height - horizonY);
+      break;
+    }
+
+    case 'mountain-valley':
+    case 'coastal-horizon': {
+      // 3 layered mountain / coastline ridges with atmospheric depth separation
+      const ridgeColors = ['rgba(30, 41, 59, 0.42)', 'rgba(15, 23, 42, 0.68)', 'rgba(9, 13, 22, 0.88)'];
+      ridgeColors.forEach((col, layerIdx) => {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        const baseY = horizonY + layerIdx * (height * 0.065);
+        ctx.moveTo(-40, height);
+        ctx.lineTo(-40, baseY);
+        const peaks = 7 + layerIdx * 2;
+        for (let p = 0; p <= peaks; p += 1) {
+          const px = (p / peaks) * (width + 80) - 40 + drift * (0.3 + layerIdx * 0.35);
+          const amp = height * (0.14 - layerIdx * 0.028);
+          const py = baseY - Math.abs(Math.sin(p * 1.35 + layerIdx * 2.1)) * amp;
+          ctx.lineTo(px, py);
+        }
+        ctx.lineTo(width + 40, height);
+        ctx.closePath();
+        ctx.fill();
+      });
+      if (cfg.preset === 'coastal-horizon') {
+        // Shimmering ocean plane below horizon
+        const waterY = horizonY + height * 0.08;
+        const waterGrad = ctx.createLinearGradient(0, waterY, 0, height);
+        waterGrad.addColorStop(0, '#0c4a6e');
+        waterGrad.addColorStop(1, '#082f49');
+        ctx.fillStyle = waterGrad;
+        ctx.fillRect(0, waterY, width, height - waterY);
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.22)';
+        ctx.lineWidth = 2;
+        for (let wRow = 0; wRow < 8; wRow += 1) {
+          const wy = waterY + 18 + wRow * ((height - waterY) / 9);
+          const wx = width * (0.12 + ((wRow * 31) % 50) / 100) + Math.sin(sec * 1.4 + wRow) * 18;
+          ctx.beginPath();
+          ctx.moveTo(wx, wy);
+          ctx.lineTo(wx + width * 0.18, wy);
+          ctx.stroke();
+        }
+      }
+      break;
+    }
+
+    case 'clinical-lab': {
+      // Clean architectural glass panels, subtle laboratory grid, instrument bench
+      ctx.strokeStyle = 'rgba(14, 165, 233, 0.14)';
+      ctx.lineWidth = 1.5;
+      for (let x = 0; x < width; x += Math.round(width / 6)) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height * 0.78);
+        ctx.stroke();
+      }
+      // Subtle translucent monitor silhouettes in background
+      ctx.fillStyle = 'rgba(14, 165, 233, 0.08)';
+      ctx.beginPath();
+      ctx.roundRect(width * 0.08, height * 0.16, width * 0.28, height * 0.22, 10);
+      ctx.roundRect(width * 0.64, height * 0.18, width * 0.28, height * 0.22, 10);
+      ctx.fill();
+      // Lab counter plane
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+      ctx.fillRect(0, height * 0.78, width, height * 0.22);
+      ctx.fillStyle = accent;
+      ctx.globalAlpha = 0.5;
+      ctx.fillRect(0, height * 0.78, width, 3);
+      ctx.globalAlpha = 1;
+      break;
+    }
+
+    case 'chamber-hall': {
+      // Classical architectural columns & coffered arch lighting
+      const colCount = width > height ? 6 : 4;
+      for (let i = 0; i < colCount; i += 1) {
+        const cx = ((i + 0.5) / colCount) * width + drift * 0.25;
+        const cw = Math.max(28, width * 0.045);
+        const colGrad = ctx.createLinearGradient(cx - cw / 2, 0, cx + cw / 2, 0);
+        colGrad.addColorStop(0, 'rgba(15, 23, 42, 0.55)');
+        colGrad.addColorStop(0.5, 'rgba(148, 163, 184, 0.18)');
+        colGrad.addColorStop(1, 'rgba(15, 23, 42, 0.65)');
+        ctx.fillStyle = colGrad;
+        ctx.fillRect(cx - cw / 2, height * 0.08, cw, height * 0.76);
+      }
+      // Floor reflection plane
+      ctx.fillStyle = 'rgba(9, 13, 22, 0.65)';
+      ctx.fillRect(0, height * 0.82, width, height * 0.18);
+      break;
+    }
+
+    case 'microscopic-field': {
+      // Organic cellular bokeh spheres drifting gently at multiple depth planes
+      for (let i = 0; i < 14; i += 1) {
+        const cx = ((i * 193) % 100) / 100 * width + Math.sin(sec * 0.6 + i) * 16 * motion;
+        const cy = ((i * 97) % 100) / 100 * height + Math.cos(sec * 0.5 + i * 1.4) * 14 * motion;
+        const r = Math.min(width, height) * (0.04 + (i % 4) * 0.032);
+        const cellGrad = ctx.createRadialGradient(cx - r * 0.2, cy - r * 0.2, r * 0.1, cx, cy, r);
+        cellGrad.addColorStop(0, 'rgba(255, 255, 255, 0.16)');
+        cellGrad.addColorStop(0.7, 'rgba(56, 189, 248, 0.12)');
+        cellGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = cellGrad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      break;
+    }
+
+    case 'orbital-space': {
+      // Starfield + curved luminous planetary limb at bottom
+      ctx.fillStyle = '#ffffff';
+      for (let i = 0; i < 42; i += 1) {
+        const sx = ((i * 173 + 29) % 100) / 100 * width;
+        const sy = ((i * 89 + 17) % 72) / 100 * height;
+        ctx.globalAlpha = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(sec * 2 + i));
+        ctx.fillRect(sx, sy, i % 5 === 0 ? 2.5 : 1.5, i % 5 === 0 ? 2.5 : 1.5);
+      }
+      ctx.globalAlpha = 1;
+      const limbR = Math.max(width, height) * 1.15;
+      const limbGrad = ctx.createRadialGradient(width * 0.5, height + limbR * 0.82, limbR * 0.92, width * 0.5, height + limbR * 0.82, limbR * 1.03);
+      limbGrad.addColorStop(0, '#082f49');
+      limbGrad.addColorStop(0.82, '#0284c7');
+      limbGrad.addColorStop(0.95, 'rgba(56, 189, 248, 0.45)');
+      limbGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = limbGrad;
+      ctx.beginPath();
+      ctx.arc(width * 0.5, height + limbR * 0.82, limbR * 1.03, Math.PI, 0);
+      ctx.fill();
+      break;
+    }
+
+    case 'industrial-grid':
+    case 'historical-town':
+    case 'studio-cyclorama':
+    default: {
+      if (cfg.showGrid !== false && cfg.preset === 'industrial-grid') {
+        // Perspective CAD floor grid
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+        ctx.lineWidth = 1;
+        for (let i = -8; i <= 8; i += 1) {
+          ctx.beginPath();
+          ctx.moveTo(width * 0.5 + i * (width * 0.045), horizonY);
+          ctx.lineTo(width * 0.5 + i * (width * 0.16), height);
+          ctx.stroke();
+        }
+        for (let r = 0; r < 7; r += 1) {
+          const frac = Math.pow(r / 6, 1.6);
+          const gy = horizonY + frac * (height - horizonY);
+          ctx.beginPath();
+          ctx.moveTo(0, gy);
+          ctx.lineTo(width, gy);
+          ctx.stroke();
+        }
+      } else if (cfg.preset === 'historical-town') {
+        // Warm sepia/dusk rooftops & distant spires
+        ctx.fillStyle = 'rgba(28, 25, 23, 0.52)';
+        ctx.beginPath();
+        ctx.moveTo(0, height);
+        const houses = 9;
+        for (let i = 0; i < houses; i += 1) {
+          const x0 = (i / houses) * width + drift * 0.4;
+          const x1 = ((i + 0.5) / houses) * width + drift * 0.4;
+          const x2 = ((i + 1) / houses) * width + drift * 0.4;
+          const topY = horizonY - height * (0.08 + (i % 3) * 0.045);
+          ctx.lineTo(x0, topY + 26);
+          ctx.lineTo(x1, topY);
+          ctx.lineTo(x2, topY + 26);
+        }
+        ctx.lineTo(width, height);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // Studio cyclorama soft floor curve
+        const floorGrad = ctx.createLinearGradient(0, horizonY - 40, 0, height);
+        floorGrad.addColorStop(0, 'rgba(15, 23, 42, 0)');
+        floorGrad.addColorStop(0.35, 'rgba(15, 23, 42, 0.06)');
+        floorGrad.addColorStop(1, 'rgba(15, 23, 42, 0.16)');
+        ctx.fillStyle = floorGrad;
+        ctx.fillRect(0, horizonY - 40, width, height - horizonY + 40);
+      }
+      break;
+    }
+  }
+
+  // 3. Optional Volumetric Light Shafts
+  if (cfg.lightShafts) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    for (let i = 0; i < 3; i += 1) {
+      const sx = width * (0.15 + i * 0.28) + Math.sin(sec * 0.4 + i) * 18 * motion;
+      const shaftGrad = ctx.createLinearGradient(sx, 0, sx + width * 0.14, height * 0.85);
+      shaftGrad.addColorStop(0, 'rgba(255, 255, 255, 0.11)');
+      shaftGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = shaftGrad;
+      ctx.beginPath();
+      ctx.moveTo(sx, 0);
+      ctx.lineTo(sx + width * 0.08, 0);
+      ctx.lineTo(sx + width * 0.24, height * 0.9);
+      ctx.lineTo(sx + width * 0.08, height * 0.9);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // 4. Optional Subtle Foreground Framing Vignette Bars / Depth Corners
+  if (cfg.foregroundFraming) {
+    const edgeGrad = ctx.createRadialGradient(
+      width * 0.5,
+      height * 0.48,
+      Math.min(width, height) * 0.36,
+      width * 0.5,
+      height * 0.5,
+      Math.max(width, height) * 0.72,
+    );
+    edgeGrad.addColorStop(0, 'rgba(0,0,0,0)');
+    edgeGrad.addColorStop(1, 'rgba(2, 6, 23, 0.42)');
+    ctx.fillStyle = edgeGrad;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Animated Documentary Timeline Ribbon renderer.
+ * Draws progressive chronological milestones with glowing nodes, date badges, and concise labels
+ * driven deterministically by `revealProgress`.
+ */
+export function drawTimelineRibbon(
+  ctx: CanvasRenderingContext2D,
+  cfg: MotionTimelineRibbonConfig,
+  width: number,
+  height: number,
+  revealProgress: number,
+  localTimeMs: number,
+): void {
+  const events = cfg.events.slice(0, 5);
+  if (!events.length) return;
+  const orientation = cfg.orientation ?? (width >= height ? 'horizontal' : 'vertical');
+  const accent = cfg.accentColor || '#f59e0b';
+  // Timeline ribbon always renders on dark editorial glass; guarantee bright legible label contrast
+  const textColor = '#f1f5f9';
+  const prog = Math.max(0.05, Math.min(1, revealProgress));
+  const pulse = 0.5 + 0.5 * Math.sin((localTimeMs / 1000) * 4);
+
+  ctx.save();
+  // Translucent editorial glass backing
+  ctx.fillStyle = 'rgba(11, 17, 30, 0.86)';
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(0, 0, width, height, 14);
+  ctx.fill();
+  ctx.stroke();
+
+  if (orientation === 'horizontal') {
+    const padX = Math.max(96, Math.round(width * 0.115));
+    const axisY = height * 0.48;
+    const spanW = Math.max(60, width - padX * 2);
+    const maxNodeLabelW = Math.max(100, Math.min(200, Math.floor(spanW / Math.max(1, events.length - 0.55))));
+
+    // Base track
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.30)';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(padX, axisY);
+    ctx.lineTo(padX + spanW, axisY);
+    ctx.stroke();
+
+    // Active animated sweep track
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(padX, axisY);
+    ctx.lineTo(padX + spanW * prog, axisY);
+    ctx.stroke();
+
+    events.forEach((ev, idx) => {
+      const frac = events.length === 1 ? 0.5 : idx / (events.length - 1);
+      if (frac > prog + 0.06) return;
+      const nodeAlpha = Math.max(0.15, Math.min(1, (prog - frac + 0.14) / 0.18));
+      const nx = padX + frac * spanW;
+      ctx.save();
+      ctx.globalAlpha = nodeAlpha;
+
+      if (ev.highlight) {
+        ctx.beginPath();
+        ctx.arc(nx, axisY, 13 + pulse * 5, 0, Math.PI * 2);
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(nx, axisY, ev.highlight ? 8 : 6, 0, Math.PI * 2);
+      ctx.fillStyle = ev.highlight ? accent : '#f8fafc';
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Date pill above axis (broadcast-scaled)
+      const dateFont = Math.max(19, Math.min(25, Math.round(height * 0.145)));
+      const eventFont = Math.max(20, Math.min(27, Math.round(height * 0.155)));
+      const detailFont = Math.max(16, Math.min(20, Math.round(height * 0.115)));
+      ctx.fillStyle = ev.highlight ? accent : '#e2e8f0';
+      ctx.font = `800 ${dateFont}px "IBM Plex Mono", monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(ev.date.slice(0, 16), nx, axisY - 18, maxNodeLabelW);
+
+      // Event label below axis (clamped so edge nodes never clip outside glass backing)
+      ctx.fillStyle = textColor;
+      ctx.font = `700 ${eventFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
+      ctx.textBaseline = 'top';
+      ctx.fillText(ev.label.slice(0, 26), nx, axisY + 18, maxNodeLabelW);
+
+      if (ev.detail && height >= 140) {
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.9)';
+        ctx.font = `600 ${detailFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
+        ctx.fillText(ev.detail.slice(0, 28), nx, axisY + 22 + eventFont, maxNodeLabelW);
+      }
+      ctx.restore();
+    });
+  } else {
+    const padY = 40;
+    const axisX = 44;
+    const spanH = Math.max(40, height - padY * 2);
+    const vDateFont = Math.max(18, Math.min(24, Math.round(width * 0.038)));
+    const vLabelFont = Math.max(20, Math.min(26, Math.round(width * 0.044)));
+
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(axisX, padY);
+    ctx.lineTo(axisX, padY + spanH);
+    ctx.stroke();
+
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(axisX, padY);
+    ctx.lineTo(axisX, padY + spanH * prog);
+    ctx.stroke();
+
+    events.forEach((ev, idx) => {
+      const frac = events.length === 1 ? 0.5 : idx / (events.length - 1);
+      if (frac > prog + 0.06) return;
+      const nodeAlpha = Math.max(0.15, Math.min(1, (prog - frac + 0.14) / 0.18));
+      const ny = padY + frac * spanH;
+      ctx.save();
+      ctx.globalAlpha = nodeAlpha;
+
+      ctx.beginPath();
+      ctx.arc(axisX, ny, ev.highlight ? 9 : 7, 0, Math.PI * 2);
+      ctx.fillStyle = ev.highlight ? accent : '#f8fafc';
+      ctx.fill();
+
+      ctx.fillStyle = accent;
+      ctx.font = `800 ${vDateFont}px "IBM Plex Mono", monospace`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(ev.date.slice(0, 16), axisX + 24, ny - 2, width - axisX - 36);
+
+      ctx.fillStyle = textColor;
+      ctx.font = `700 ${vLabelFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
+      ctx.textBaseline = 'top';
+      ctx.fillText(ev.label.slice(0, 32), axisX + 24, ny + 3, width - axisX - 36);
+      ctx.restore();
+    });
+  }
+
+  ctx.restore();
+}
+
+
+/** Deterministic Canvas 2D silhouette for the over-ear headphones when WebGL is unavailable. */
+export function drawOverEarHeadphonesFallback(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  primaryColor = '#38bdf8',
+  accentColor = '#f59e0b',
+): void {
+  const scale = Math.min(width / 420, height / 320) * 0.82;
+  const cx = width / 2;
+  const cy = height * 0.49;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Headband shell and padded underside.
+  ctx.beginPath();
+  ctx.moveTo(-112, 42);
+  ctx.bezierCurveTo(-126, -160, 126, -160, 112, 42);
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 31;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-112, 38);
+  ctx.bezierCurveTo(-118, -134, 118, -134, 112, 38);
+  ctx.strokeStyle = primaryColor;
+  ctx.lineWidth = 19;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-86, -66);
+  ctx.quadraticCurveTo(0, -124, 86, -66);
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.lineWidth = 8;
+  ctx.stroke();
+
+  for (const side of [-1, 1]) {
+    const x = side * 112;
+    ctx.fillStyle = accentColor;
+    ctx.fillRect(x - 13, 15, 26, 48);
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.roundRect(x - 42, 43, 84, 118, 28);
+    ctx.fill();
+    ctx.fillStyle = primaryColor;
+    ctx.beginPath();
+    ctx.roundRect(x - 34, 49, 68, 106, 24);
+    ctx.fill();
+    ctx.fillStyle = '#111827';
+    ctx.beginPath();
+    ctx.roundRect(x - 24, 59, 48, 86, 20);
+    ctx.fill();
+    ctx.strokeStyle = accentColor;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.roundRect(x - 38, 47, 76, 110, 25);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.beginPath();
+    ctx.ellipse(x - side * 8, 81, 7, 25, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+
+/**
+ * Draw a deterministic, explicitly labelled 2D approximation for supported
+ * procedural 3D assets when WebGL is unavailable. These are visual stand-ins,
+ * never presented as native 3D renders.
+ */
+export function drawMotionThreePrimitiveFallback(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  primitive: string,
+  primaryColor = '#38bdf8',
+  accentColor = '#f59e0b',
+): boolean {
+  const supported = new Set([
+    'silicon-wafer', 'data-towers', 'product-phone', 'medical-molecule',
+    'orbital-satellite', 'architectural-monument', 'industrial-turbine',
+  ]);
+  if (!supported.has(primitive) || width <= 0 || height <= 0) return false;
+
+  const scale = Math.min(width / 420, height / 320) * 0.82;
+  ctx.save();
+  ctx.translate(width / 2, height / 2);
+  ctx.scale(scale, scale);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  const stroke = (color: string, lineWidth: number) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineWidth;
+  };
+  const fill = (color: string | CanvasGradient | CanvasPattern) => { ctx.fillStyle = color; };
+
+  switch (primitive) {
+    case 'product-phone': {
+      fill('#0f172a'); ctx.beginPath(); ctx.roundRect(-82, -145, 164, 290, 28); ctx.fill();
+      stroke(accentColor, 5); ctx.stroke();
+      fill('#071426'); ctx.beginPath(); ctx.roundRect(-70, -128, 140, 256, 20); ctx.fill();
+      const gradient = ctx.createLinearGradient(-60, -100, 60, 100);
+      gradient.addColorStop(0, primaryColor); gradient.addColorStop(1, '#0f172a');
+      fill(gradient); ctx.beginPath(); ctx.roundRect(-60, -92, 120, 184, 12); ctx.fill();
+      fill('rgba(255,255,255,0.82)'); ctx.beginPath(); ctx.roundRect(-36, 105, 72, 5, 3); ctx.fill();
+      break;
+    }
+    case 'silicon-wafer': {
+      fill('#0b2944'); ctx.beginPath(); ctx.ellipse(0, 0, 148, 112, -0.12, 0, Math.PI * 2); ctx.fill();
+      stroke(primaryColor, 5); ctx.stroke();
+      ctx.save(); ctx.beginPath(); ctx.ellipse(0, 0, 134, 99, -0.12, 0, Math.PI * 2); ctx.clip();
+      for (let x = -128; x <= 128; x += 32) for (let y = -96; y <= 96; y += 32) {
+        fill((Math.round((x + y) / 32) % 2) ? '#164e63' : '#1e3a8a');
+        ctx.fillRect(x, y, 26, 26);
+        stroke('rgba(125,211,252,0.7)', 1.5); ctx.strokeRect(x, y, 26, 26);
+      }
+      ctx.restore();
+      stroke(accentColor, 4); ctx.beginPath(); ctx.ellipse(0, 0, 148, 112, -0.12, 0, Math.PI * 2); ctx.stroke();
+      break;
+    }
+    case 'data-towers': {
+      const heights = [92, 150, 112, 196, 138];
+      heights.forEach((h, i) => {
+        const x = (i - 2) * 58;
+        fill('#0f172a'); ctx.beginPath(); ctx.roundRect(x - 18, 94 - h, 36, h, 8); ctx.fill();
+        fill(i % 2 ? primaryColor : accentColor); ctx.fillRect(x - 11, 86 - h, 22, h - 16);
+        for (let y = 108 - h; y < 72; y += 24) {
+          fill('rgba(255,255,255,0.72)'); ctx.fillRect(x - 7, y, 14, 4);
+        }
+      });
+      stroke('rgba(148,163,184,0.8)', 5); ctx.beginPath(); ctx.moveTo(-170, 96); ctx.lineTo(170, 96); ctx.stroke();
+      break;
+    }
+    case 'medical-molecule': {
+      const nodes: Array<[number, number]> = [[0,-105],[-92,-40],[92,-40],[-64,76],[64,76],[0,125]];
+      stroke('#94a3b8', 15);
+      [[0,1],[0,2],[1,3],[2,4],[3,5],[4,5],[1,2],[3,4]].forEach(([a,b]) => {
+        ctx.beginPath(); ctx.moveTo(nodes[a][0], nodes[a][1]); ctx.lineTo(nodes[b][0], nodes[b][1]); ctx.stroke();
+      });
+      nodes.forEach(([x,y],i) => {
+        fill(i===0||i===5?accentColor:primaryColor); ctx.beginPath(); ctx.arc(x,y,i===0||i===5?25:20,0,Math.PI*2); ctx.fill();
+        stroke('#f8fafc', 4); ctx.stroke();
+      });
+      break;
+    }
+    case 'orbital-satellite': {
+      fill('#64748b'); ctx.beginPath(); ctx.roundRect(-38,-48,76,96,12); ctx.fill();
+      stroke('#e2e8f0', 4); ctx.stroke();
+      for (const side of [-1,1]) {
+        fill('#123a68'); ctx.fillRect(side*42-(side<0?100:0),-42,100,84);
+        stroke(primaryColor, 4); ctx.strokeRect(side*42-(side<0?100:0),-42,100,84);
+        for(let i=1;i<4;i++){ctx.beginPath();ctx.moveTo(side*42-(side<0?100:0)+i*25,-42);ctx.lineTo(side*42-(side<0?100:0)+i*25,42);ctx.stroke();}
+      }
+      stroke(accentColor, 8); ctx.beginPath(); ctx.moveTo(0,-50); ctx.lineTo(0,-112); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0,-116,10,0,Math.PI*2); ctx.fillStyle=accentColor; ctx.fill();
+      break;
+    }
+    case 'architectural-monument': {
+      fill('#cbd5e1'); ctx.beginPath(); ctx.moveTo(-152,-72); ctx.lineTo(0,-148); ctx.lineTo(152,-72); ctx.closePath(); ctx.fill();
+      stroke('#475569', 7); ctx.stroke();
+      fill('#e2e8f0'); ctx.fillRect(-140,-64,280,18);
+      for(let x=-112;x<=112;x+=56){
+        fill('#cbd5e1'); ctx.fillRect(x-15,-45,30,164);
+        stroke('#64748b',5); ctx.strokeRect(x-15,-45,30,164);
+        fill('#94a3b8'); ctx.fillRect(x-21,-49,42,9); ctx.fillRect(x-21,112,42,10);
+      }
+      fill('#94a3b8'); ctx.fillRect(-158,124,316,18);
+      break;
+    }
+    case 'industrial-turbine': {
+      fill('#334155'); ctx.beginPath(); ctx.arc(0,0,32,0,Math.PI*2); ctx.fill();
+      for(let i=0;i<8;i++){
+        ctx.save(); ctx.rotate(i*Math.PI/4);
+        fill(i%2?primaryColor:accentColor);
+        ctx.beginPath(); ctx.moveTo(0,-30); ctx.quadraticCurveTo(18,-86,12,-145);
+        ctx.quadraticCurveTo(48,-82,22,-20); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+      fill('#0f172a'); ctx.beginPath(); ctx.arc(0,0,26,0,Math.PI*2); ctx.fill();
+      stroke('#e2e8f0',5); ctx.stroke();
+      break;
+    }
+  }
+
+  ctx.restore();
+  return true;
+}

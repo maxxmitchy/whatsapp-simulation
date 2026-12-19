@@ -31,10 +31,6 @@ export interface MotionGltfManifestEntry {
     max: [number, number, number];
   };
   memoryBudgetBytes: number;
-  /** Maximum accepted triangle count for this model; capped by the global 30k policy. */
-  maxTriangles?: number;
-  /** Maximum accepted source-file bytes; capped by the global 2 MiB policy. */
-  maxBinaryBytes?: number;
   fallbackPrimitive: MotionThreePrimitive;
   /** Use no visual stand-in when a primitive would misrepresent the imported asset. */
   fallbackPolicy?: 'declared-primitive' | 'none';
@@ -50,8 +46,6 @@ export interface MotionGltfManifestEntry {
 const SEMVER_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const MIN_MODEL_BUDGET_BYTES = 1024 * 1024;
 const MAX_MODEL_BUDGET_BYTES = 256 * 1024 * 1024;
-export const MOTION_GLTF_MAX_TRIANGLES = 30_000;
-export const MOTION_GLTF_MAX_BINARY_BYTES = 2 * 1024 * 1024;
 
 function isValidHttpsUrl(value: string): boolean {
   try {
@@ -94,8 +88,6 @@ export function getMotionGltfResourceFingerprint(entry: MotionGltfManifestEntry)
     pivot: entry.pivot,
     expectedBounds: entry.expectedBounds ?? null,
     memoryBudgetBytes: entry.memoryBudgetBytes,
-    maxTriangles: entry.maxTriangles ?? MOTION_GLTF_MAX_TRIANGLES,
-    maxBinaryBytes: entry.maxBinaryBytes ?? MOTION_GLTF_MAX_BINARY_BYTES,
     animationNames: entry.animationNames ?? [],
     // Only binary-level rights provenance belongs in the resource identity.
     // Display attribution (license name/URL/text) and fallback primitives are
@@ -196,12 +188,6 @@ export function validateMotionGltfManifestEntry(entry: MotionGltfManifestEntry):
       entry.memoryBudgetBytes < MIN_MODEL_BUDGET_BYTES ||
       entry.memoryBudgetBytes > MAX_MODEL_BUDGET_BYTES) {
     issues.push('Memory budget must be between 1 MiB and 256 MiB.');
-  }
-  if (entry.maxTriangles !== undefined && (!Number.isInteger(entry.maxTriangles) || entry.maxTriangles < 1 || entry.maxTriangles > MOTION_GLTF_MAX_TRIANGLES)) {
-    issues.push(`Triangle limit must be an integer between 1 and ${MOTION_GLTF_MAX_TRIANGLES.toLocaleString('en-US')}.`);
-  }
-  if (entry.maxBinaryBytes !== undefined && (!Number.isInteger(entry.maxBinaryBytes) || entry.maxBinaryBytes < 1 || entry.maxBinaryBytes > MOTION_GLTF_MAX_BINARY_BYTES)) {
-    issues.push(`Binary size limit must be an integer between 1 and ${MOTION_GLTF_MAX_BINARY_BYTES.toLocaleString('en-US')} bytes.`);
   }
   if (entry.expectedBounds && Array.isArray(entry.expectedBounds.min) && Array.isArray(entry.expectedBounds.max) && entry.expectedBounds.min.length === 3 && entry.expectedBounds.max.length === 3) {
     for (let axis = 0; axis < 3; axis += 1) {
