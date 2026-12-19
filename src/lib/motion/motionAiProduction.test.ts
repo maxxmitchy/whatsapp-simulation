@@ -213,6 +213,14 @@ test('compiled AI scenes preserve bounded shot and continuity direction for down
     'An 85mm lens must produce a narrower field of view than the default camera',
   );
   assert.equal(Number(heightTrack.keyframes[0].value), 3.8, 'Waist-height direction must position the camera at the waist-level preset');
+  const narrationSegments = compiled.project.aiMeta?.narrationSegments ?? [];
+  assert.equal(narrationSegments.length, compiled.project.scenes.length, 'Every compiled scene must have one provider-neutral narration segment');
+  assert.equal(narrationSegments[0].sceneId, compiled.project.scenes[0].id);
+  assert.equal(narrationSegments[0].startMs, 0);
+  assert.equal(narrationSegments[0].text, scenePlan.narration);
+  assert.equal(narrationSegments[0].language, 'English');
+  assert.equal(narrationSegments[1].startMs, compiled.project.scenes[0].durationMs, 'Narration segments must align to cumulative project time');
+  assert.ok(!compiled.project.audioTracks.some(track => track.role === 'voiceover'), 'A narration brief must not masquerade as a generated audio asset');
   assert.ok(MotionProjectSchema.safeParse(compiled.project).success);
 });
 
