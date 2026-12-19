@@ -1,8 +1,12 @@
-import { randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import type { ProductionIr } from '../../src/lib/motion/engine/productionIr';
 import {
   decodeFirestoreSafeRecord,
   encodeFirestoreSafeRecord,
+  fsGetServerRecord,
+  fsListServerRecords,
+  fsSaveServerRecordCAS,
+  shouldUseFirestoreExportStore,
 } from '../exportFirestoreStore';
 
 export type DistributedTaskStatus =
@@ -140,6 +144,39 @@ export class FirestoreCompatibleCasStore implements CasBackingStore {
   }
 }
 
+/** Production Firestore CAS store. Parent/task documents are server-only collections. */
+export class FirestoreCasStore implements CasBackingStore {
+  private readonly parents = 'serverProductionJobs';
+  private readonly tasks = 'serverProductionTasks';
+
+  async getParentJob(jobId: string): Promise<DistributedParentJob | null> {
+    return (await fsGetServerRecord<DistributedParentJob>(this.parents, jobId))?.value ?? null;
+  }
+  async findParentByIdempotencyKey(userId: string, idempotencyKey: string): Promise<DistributedParentJob | null> {
+    const rows = await fsListServerRecords<DistributedParentJob>(this.parents, 1000);
+    return rows.find(row => row.userId === userId && row.idempotencyKey === idempotencyKey) ?? null;
+  }
+  async saveParentJob(job: DistributedParentJob, expectedVersion: number | null): Promise<boolean> {
+    const existing = await fsGetServerRecord<DistributedParentJob>(this.parents, job.jobId);
+    if (expectedVersion === null ? Boolean(existing) : !existing || existing.value.version !== expectedVersion) return false;
+    return fsSaveServerRecordCAS(this.parents, job.jobId, { ...job, version: (expectedVersion ?? 0) + 1 }, existing?.updateTime ?? null);
+  }
+  async getTask(taskId: string): Promise<SceneWorkerTask | null> {
+    return (await fsGetServerRecord<SceneWorkerTask>(this.tasks, taskId))?.value ?? null;
+  }
+  async listTasksByParent(parentJobId: string): Promise<SceneWorkerTask[]> {
+    return (await fsListServerRecords<SceneWorkerTask>(this.tasks, 1000)).filter(task => task.parentJobId === parentJobId).sort((a,b) => a.sceneIndex-b.sceneIndex);
+  }
+  async listAllTasks(): Promise<SceneWorkerTask[]> {
+    return (await fsListServerRecords<SceneWorkerTask>(this.tasks, 1000)).sort((a,b) => a.createdAtMs-b.createdAtMs || a.sceneIndex-b.sceneIndex);
+  }
+  async saveTask(task: SceneWorkerTask, expectedVersion: number | null): Promise<boolean> {
+    const existing = await fsGetServerRecord<SceneWorkerTask>(this.tasks, task.taskId);
+    if (expectedVersion === null ? Boolean(existing) : !existing || existing.value.version !== expectedVersion) return false;
+    return fsSaveServerRecordCAS(this.tasks, task.taskId, { ...task, version: (expectedVersion ?? 0) + 1 }, existing?.updateTime ?? null);
+  }
+}
+
 export interface ReconciledJobProgress {
   jobId: string;
   status: DistributedParentJob['status'];
@@ -162,9 +199,16 @@ export interface ReconciledJobProgress {
  */
 export class DistributedProductionCoordinator {
   constructor(
-    private readonly store: CasBackingStore = new FirestoreCompatibleCasStore(),
+    private readonly store: CasBackingStore = shouldUseFirestoreExportStore()
+      ? new FirestoreCasStore()
+      : new FirestoreCompatibleCasStore(),
     private readonly clock: () => number = () => Date.now(),
   ) {}
+
+  async getAuthorizedParentJob(jobId: string, userId: string): Promise<DistributedParentJob | null> {
+    const job = await this.store.getParentJob(jobId);
+    return job && job.userId === userId ? job : null;
+  }
 
   async submitProductionJob(params: {
     userId: string;
@@ -179,7 +223,7 @@ export class DistributedProductionCoordinator {
     }
 
     const now = this.clock();
-    const jobId = `djob-${randomUUID().slice(0, 12)}`;
+    const jobId = `djob-${createHash('sha256').update(`${params.userId}:${params.idempotencyKey}`).digest('hex').slice(0, 24)}`;
     const maxAttempts = Math.max(1, Math.min(5, params.maxAttemptsPerScene ?? 3));
     const tasks: SceneWorkerTask[] = [];
     const taskIds: string[] = [];
@@ -222,12 +266,14 @@ export class DistributedProductionCoordinator {
       updatedAtMs: now,
       version: 0,
     };
-    await this.store.saveParentJob(parent, null);
+    const parentSaved = await this.store.saveParentJob(parent, null);
+    const persistedParent = await this.store.getParentJob(jobId);
+    if (!persistedParent) throw new Error('PRODUCTION_PARENT_JOB_PERSIST_FAILED');
 
     return {
-      job: (await this.store.getParentJob(jobId))!,
+      job: persistedParent,
       tasks,
-      deduplicated: false,
+      deduplicated: !parentSaved,
     };
   }
 
