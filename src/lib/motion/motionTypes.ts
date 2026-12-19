@@ -730,6 +730,9 @@ export interface MotionShotDirection {
   movement?: 'static' | 'push-in' | 'pull-out' | 'pan-left' | 'pan-right' | 'tilt-up' | 'tilt-down' | 'orbit' | 'tracking';
   movementSpeed?: 'slow' | 'moderate' | 'fast';
   focusTarget?: string;
+  projection?: 'perspective' | 'orthographic';
+  orthographicScale?: number;
+  assetInstructions?: Array<{ assetId: string; purpose: string; required: boolean }>;
 }
 
 export interface MotionCharacterContinuityState {
@@ -1235,6 +1238,13 @@ const MotionShotDirectionSchema = z.object({
   movement: z.enum(['static', 'push-in', 'pull-out', 'pan-left', 'pan-right', 'tilt-up', 'tilt-down', 'orbit', 'tracking']).optional(),
   movementSpeed: z.enum(['slow', 'moderate', 'fast']).optional(),
   focusTarget: z.string().max(120).optional(),
+  projection: z.enum(['perspective', 'orthographic']).optional(),
+  orthographicScale: z.number().positive().max(100_000).optional(),
+  assetInstructions: z.array(z.object({
+    assetId: z.string().max(80),
+    purpose: z.string().max(180),
+    required: z.boolean().default(true),
+  })).max(8).optional(),
 });
 
 export const MotionSceneProductionDirectionSchema = z.object({
