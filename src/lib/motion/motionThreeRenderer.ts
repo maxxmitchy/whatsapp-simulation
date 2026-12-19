@@ -47,6 +47,65 @@ function isSoftwareRenderer(gl: WebGLRenderingContext | WebGL2RenderingContext):
   }
 }
 
+export interface MotionThreeContactShadowState {
+  scale: number;
+  opacity: number;
+  visible: boolean;
+}
+
+/** Resolve a bounded, deterministic blob-shadow response for animated 3D objects. */
+export function resolveMotionThreeContactShadowState(
+  scale: number,
+  opacity: number,
+  elevation: number,
+): MotionThreeContactShadowState {
+  const finite = (value: number, fallback: number) => Number.isFinite(value) ? value : fallback;
+  const safeScale = Math.max(0.25, Math.min(5, finite(scale, 1)));
+  const safeOpacity = Math.max(0, Math.min(1, finite(opacity, 1)));
+  const safeElevation = Math.max(0, Math.min(20, finite(elevation, 0)));
+  return {
+    scale: Math.max(0.55, Math.min(4, safeScale * (1 + safeElevation * 0.12))),
+    opacity: Math.max(0, Math.min(0.42, 0.42 * safeOpacity / (1 + safeElevation * 0.85))),
+    visible: safeOpacity > 0.02,
+  };
+}
+
+function createMotionContactShadow(
+  scene: THREE.Scene,
+  disposables: Array<() => void>,
+): { mesh: THREE.Mesh; material: THREE.MeshBasicMaterial } {
+  const texture = createMotionCanvasTexture(256, 256, ctx => {
+    const gradient = ctx.createRadialGradient(128, 128, 8, 128, 128, 124);
+    gradient.addColorStop(0, 'rgba(3, 8, 18, 0.58)');
+    gradient.addColorStop(0.42, 'rgba(3, 8, 18, 0.28)');
+    gradient.addColorStop(1, 'rgba(3, 8, 18, 0)');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 256, 256);
+  }, { colorSpace: THREE.SRGBColorSpace, anisotropy: 2 });
+  const material = new THREE.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.42,
+    toneMapped: false,
+    side: THREE.DoubleSide,
+  });
+  const geometry = new THREE.PlaneGeometry(3.4, 2.8);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'motion-three-contact-shadow';
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = -1.58;
+  mesh.renderOrder = 1;
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+  disposables.push(
+    () => geometry.dispose(),
+    () => material.dispose(),
+    () => texture.dispose(),
+  );
+  return { mesh, material };
+}
+
 function createTerrainAlbedoTexture(
   bounds: (typeof REGION_BOUNDS)[keyof typeof REGION_BOUNDS],
   regionPolygons: ReturnType<typeof getRegionPolygons>,
@@ -1842,6 +1901,8 @@ export class MotionThreeRenderer {
 
   private buildGltfObjectBundle(layer: MotionLayer, asset: MotionGltfLoadResult): CachedSceneBundle {
     const scene = new THREE.Scene();
+    const disposables: Array<() => void> = [];
+    const contactShadow = createMotionContactShadow(scene, disposables);
     const cfg = { ...(layer.threeConfig ?? {}), primitive: layer.threeConfig?.primitive ?? 'silicon-wafer' };
     this.createLighting(scene, cfg.lightingPreset ?? 'studio');
     const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
@@ -1922,6 +1983,7 @@ export class MotionThreeRenderer {
       scene,
       camera,
       disposables: [
+        ...disposables,
         () => {
           mixer?.stopAllAction();
           if (mixer) mixer.uncacheRoot(model);
@@ -1941,6 +2003,12 @@ export class MotionThreeRenderer {
           behavior.rotation[2] + evaluateMotionThreeTurntable(cfg.turntable, evalLayer.localTimeMs, spinSpeed)[2] + (cfg.turntable ? 0 : Math.sin(seconds * 1.1) * 0.12),
         );
         root.scale.setScalar(behavior.scale);
+        const shadowState = resolveMotionThreeContactShadowState(behavior.scale, behavior.opacity, root.position.y);
+        contactShadow.mesh.position.x = root.position.x;
+        contactShadow.mesh.position.z = root.position.z;
+        contactShadow.mesh.scale.setScalar(shadowState.scale);
+        contactShadow.material.opacity = shadowState.opacity;
+        contactShadow.mesh.visible = shadowState.visible;
         for (const item of childBases) {
           item.child.position.addScaledVector(item.direction, behavior.explosionDistance);
         }
@@ -2007,6 +2075,10 @@ export class MotionThreeRenderer {
       disposables.push(() => resource.dispose());
       return resource;
     };
+    // Headphones already ship with a purpose-built pair of cup shadows and studio floor.
+    const contactShadow = cfg.primitive === 'product-headphones-over-ear'
+      ? null
+      : createMotionContactShadow(scene, disposables);
 
     if (cfg.primitive === 'silicon-wafer') {
       const waferTex = createWaferDieTexture();
@@ -3061,6 +3133,14 @@ export class MotionThreeRenderer {
           behavior.rotation[2] + evaluateMotionThreeTurntable(cfg.turntable, evalLayer.localTimeMs, spinSpeed)[2] + (cfg.turntable ? 0 : Math.sin(sec * 1.1) * 0.12),
         );
         root.scale.setScalar(behavior.scale);
+        if (contactShadow) {
+          const shadowState = resolveMotionThreeContactShadowState(behavior.scale, behavior.opacity, root.position.y);
+          contactShadow.mesh.position.x = root.position.x;
+          contactShadow.mesh.position.z = root.position.z;
+          contactShadow.mesh.scale.setScalar(shadowState.scale);
+          contactShadow.material.opacity = shadowState.opacity;
+          contactShadow.mesh.visible = shadowState.visible;
+        }
         for (const item of explodedChildren) {
           item.child.position.copy(item.basePosition).addScaledVector(item.direction, behavior.explosionDistance);
         }
