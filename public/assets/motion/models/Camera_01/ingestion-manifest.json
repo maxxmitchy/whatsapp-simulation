@@ -17,7 +17,7 @@
     "attributionRequired": false,
     "sourceUrl": "https://polyhaven.com/a/Camera_01",
     "sourceRevision": "6db4d73f8b708eb87597df841c1f6e9beea70778",
-    "retrievedAt": "2026-12-19T01:06:50.312Z",
+    "retrievedAt": "2026-12-19T15:00:10.641Z",
     "author": "Rajil Jose Macatangay"
   },
   "units": "m",
@@ -109,7 +109,7 @@
     }
   ],
   "reviewStatus": "pending",
-  "retrievedAt": "2026-12-19T01:06:50.312Z",
+  "retrievedAt": "2026-12-19T15:00:10.641Z",
   "approvalRequirements": [
     "verify asset-specific CC0-1.0 license and creator record",
     "inspect model hierarchy, bounds, pivot and triangle count",

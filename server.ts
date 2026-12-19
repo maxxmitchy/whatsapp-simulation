@@ -38,11 +38,20 @@ async function startDevServer() {
   const { app } = await import('./server/index');
   const { port, host } = parseListenOptions(process.argv.slice(2));
   const hmrDisabled = process.env.DISABLE_HMR === 'true' || Boolean(process.env.K_SERVICE);
+  const configuredAllowedHosts = (process.env.VITE_ALLOWED_HOSTS ?? '')
+    .split(',')
+    .map(host => host.trim())
+    .filter(Boolean);
+  const allowedHosts = configuredAllowedHosts.length > 0
+    ? configuredAllowedHosts
+    : process.env.K_SERVICE
+      ? ['.run.app']
+      : [];
   const vite = await createViteServer({
     server: {
       middlewareMode: true,
       // Hosted preview domains must be explicitly trusted; never disable Vite's host check.
-      allowedHosts: (process.env.VITE_ALLOWED_HOSTS ?? '').split(',').map(host => host.trim()).filter(Boolean),
+      allowedHosts,
       hmr: hmrDisabled ? false : true,
       ...(hmrDisabled ? { ws: false } : {}),
     },
