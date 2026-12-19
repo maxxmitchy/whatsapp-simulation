@@ -4296,6 +4296,22 @@ export function compileStoryboardToMotionProject(
     .map((s, i) => `[Scene ${i + 1}: ${s.title}]\n${s.narration}`)
     .join('\n\n');
 
+  // Preserve narration as provider-neutral, scene-aligned timeline data. This is a
+  // synthesis brief, not a fabricated audio asset or an implicit TTS provider choice.
+  let narrationCursorMs = 0;
+  const narrationSegments = storyboard.scenes.map((sourceScene, sceneIdx) => {
+    const compiledScene = scenes[sceneIdx];
+    const segment = {
+      sceneId: compiledScene.id,
+      startMs: narrationCursorMs,
+      durationMs: compiledScene.durationMs,
+      text: sourceScene.narration.trim(),
+      language: storyboard.language,
+    };
+    narrationCursorMs += compiledScene.durationMs;
+    return segment;
+  });
+
   const rawProject: MotionProject = {
     id: options.projectId || `motion-ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     title: storyboard.title.slice(0, 118),
@@ -4320,6 +4336,7 @@ export function compileStoryboardToMotionProject(
       styleName: storyboard.resolvedStyleName || style.name,
       language: storyboard.language,
       narrationScript: fullScript.slice(0, 24_000),
+      narrationSegments,
       sourceStoryId: storyboard.sourceStoryId,
       sourceAccuracyNote: storyboard.sourceAccuracyNote,
       modelUsed: options.modelUsed || 'native-compiler',
