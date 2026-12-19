@@ -76,9 +76,16 @@ function hashBrief(brief: MotionAiBrief): string {
         fps: brief.fps,
         language: brief.language,
         narrationTone: brief.narrationTone,
+        styleIntensity: brief.styleIntensity,
         sourceStoryId: brief.sourceStoryId,
+        sourceAccuracyNote: brief.sourceAccuracyNote,
         referenceNotes: brief.referenceNotes,
-        hasRefImg: Boolean(brief.referenceImageDataUrl),
+        // Distinguish different uploaded references without retaining their raw contents in the cache key.
+        referenceImageDigest: brief.referenceImageDataUrl
+          ? crypto.createHash('sha256').update(brief.referenceImageDataUrl).digest('hex')
+          : null,
+        visualVariationSeed: brief.visualVariationSeed,
+        recentVisualFingerprints: brief.recentVisualFingerprints,
       }),
     )
     .digest('hex');
@@ -942,8 +949,16 @@ export async function generateMotionStoryboardWithGemini(
 ): Promise<{ storyboard: MotionAiStoryboard; cached: boolean }> {
   const brief = MotionAiBriefSchema.parse(briefInput);
   const cacheKey = hashBrief(brief);
+  const now = Date.now();
+  // Expire stale entries on every lookup so an idle process cannot retain dead storyboards indefinitely.
+  for (const [key, entry] of STORYBOARD_CACHE) {
+    if (now - entry.createdAt >= STORYBOARD_CACHE_TTL_MS) STORYBOARD_CACHE.delete(key);
+  }
   const existing = STORYBOARD_CACHE.get(cacheKey);
-  if (!options.bypassCache && existing && Date.now() - existing.createdAt < STORYBOARD_CACHE_TTL_MS) {
+  if (!options.bypassCache && existing) {
+    // Refresh insertion order to make the bounded cache LRU rather than FIFO.
+    STORYBOARD_CACHE.delete(cacheKey);
+    STORYBOARD_CACHE.set(cacheKey, existing);
     return { storyboard: existing.storyboard, cached: true };
   }
 
@@ -1052,10 +1067,12 @@ export async function generateMotionStoryboardWithGemini(
   }
 
   const storyboard = normalizeStoryboardPayload(parsedJson, brief, model);
+  STORYBOARD_CACHE.delete(cacheKey);
   STORYBOARD_CACHE.set(cacheKey, { storyboard, createdAt: Date.now() });
-  if (STORYBOARD_CACHE.size > 60) {
-    const oldest = STORYBOARD_CACHE.keys().next().value;
-    if (oldest) STORYBOARD_CACHE.delete(oldest);
+  while (STORYBOARD_CACHE.size > 60) {
+    const leastRecentlyUsed = STORYBOARD_CACHE.keys().next().value;
+    if (!leastRecentlyUsed) break;
+    STORYBOARD_CACHE.delete(leastRecentlyUsed);
   }
 
   return { storyboard, cached: false };
