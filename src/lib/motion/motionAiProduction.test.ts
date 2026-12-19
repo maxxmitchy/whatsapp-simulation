@@ -177,6 +177,11 @@ test('compiled AI scenes preserve bounded shot and continuity direction for down
   assert.equal(direction?.lightingPreset, 'industrial-hard');
   assert.equal(direction?.compositionLayout, 'lower-third-accent');
   assert.equal(direction?.particleSignature, 'fine-metal-dust');
+  const continuedDirection = compiled.project.scenes[1].productionDirection;
+  assert.equal(continuedDirection?.locationId, 'workshop-east', 'A continuing scene must inherit the previous location identity');
+  assert.equal(continuedDirection?.heroObjectId, 'turbine-main', 'A continuing scene must retain the hero-object identity');
+  assert.equal(continuedDirection?.lightingPreset, 'industrial-hard', 'A continuing scene must inherit lighting when it is not overridden');
+  assert.equal(continuedDirection?.particleSignature, 'sparks', 'A continuing scene must inherit its environmental particle signature');
   assert.deepEqual(direction?.shots?.[0], {
     id: 'turbine-insert',
     startMs: 0,
