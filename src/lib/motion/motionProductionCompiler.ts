@@ -23,6 +23,7 @@ import {
   type MotionSceneSoundCue,
   type MotionThreeAnimationBehavior,
   type MotionThreePrimitive,
+  type MotionThreeLightingPreset,
   type MotionTrackProperty,
 } from './motionTypes';
 import {
@@ -36,6 +37,29 @@ import {
   createKidneyGlomerulusRealismProject,
   createPremiumHeadphoneRealismProject,
 } from './motionRealismDemoStories';
+
+const MOTION_THREE_LIGHTING_PRESETS = new Set<MotionThreeLightingPreset>([
+  'studio', 'editorial-warm', 'night-radar', 'dramatic-noir', 'cool-tech',
+  'architectural-daylight', 'scientific-clinical', 'soft-product',
+  'underwater-caustics', 'sunset-nature', 'industrial-hard',
+]);
+
+function resolveProductionLightingPreset(value: string | undefined): MotionThreeLightingPreset | undefined {
+  return value && MOTION_THREE_LIGHTING_PRESETS.has(value as MotionThreeLightingPreset)
+    ? value as MotionThreeLightingPreset
+    : undefined;
+}
+
+const MOTION_PARTICLE_STYLES = new Set<MotionParticleStyle>([
+  'rain', 'cash-bills', 'dust', 'data-nodes', 'parachutes', 'snow', 'dust-motes',
+  'bubbles', 'sparks', 'water-caustics', 'sonar-rings', 'smoke-plume', 'film-dust',
+]);
+
+function resolveProductionParticleStyle(value: string | undefined): MotionParticleStyle | undefined {
+  return value && MOTION_PARTICLE_STYLES.has(value as MotionParticleStyle)
+    ? value as MotionParticleStyle
+    : undefined;
+}
 
 let kfCounter = 0;
 function uid(prefix: string, idx: number): string {
@@ -654,7 +678,13 @@ function wordSafeClip(input: string, maxLen: number): string {
 
 type TitlePlacementMode = 'editorial-top' | 'lower-third-accent' | 'integrated-left' | 'kinetic-center' | 'minimal-whisper';
 
-function resolveTitlePlacement(plan: MotionAiScenePlan, sceneIdx: number, totalScenes: number, isVertical: boolean): TitlePlacementMode {
+function resolveTitlePlacement(
+  requestedPlacement: MotionAiScenePlan['titlePlacement'] | undefined,
+  plan: MotionAiScenePlan,
+  sceneIdx: number,
+  totalScenes: number,
+  isVertical: boolean,
+): TitlePlacementMode {
   // Prevent archetype-specific collisions regardless of requested titlePlacement
   if (
     plan.archetype === 'data-telemetry' ||
@@ -665,10 +695,10 @@ function resolveTitlePlacement(plan: MotionAiScenePlan, sceneIdx: number, totalS
   ) {
     return 'editorial-top';
   }
-  if (plan.titlePlacement) {
-    if (isVertical && plan.titlePlacement === 'lower-third-accent') return 'editorial-top';
-    if (plan.titlePlacement === 'integrated-left' && isVertical) return 'editorial-top';
-    return plan.titlePlacement;
+  if (requestedPlacement) {
+    if (isVertical && requestedPlacement === 'lower-third-accent') return 'editorial-top';
+    if (requestedPlacement === 'integrated-left' && isVertical) return 'editorial-top';
+    return requestedPlacement;
   }
   if (sceneIdx === 0) return 'kinetic-center';
   if (sceneIdx === totalScenes - 1) return 'editorial-top';
@@ -2017,7 +2047,17 @@ function buildSceneLayers(
   const envPreset = inferEnvironmentPreset(plan, style, contextText);
   const illPreset = inferIllustrationPreset(plan, contextText);
   const threeVisual = infer3DVisual(plan, contextText, sceneIdx);
-  const titlePlacement = resolveTitlePlacement(plan, sceneIdx, totalScenes, isVertical);
+  const titlePlacement = resolveTitlePlacement(
+    plan.titlePlacement || (['editorial-top', 'lower-third-accent', 'integrated-left', 'kinetic-center', 'minimal-whisper'].includes(plan.compositionLayout || '')
+      ? plan.compositionLayout as NonNullable<MotionAiScenePlan['titlePlacement']>
+      : undefined),
+    plan,
+    sceneIdx,
+    totalScenes,
+    isVertical,
+  );
+  const productionLightingPreset = resolveProductionLightingPreset(plan.lightingPreset);
+  const productionParticleStyle = resolveProductionParticleStyle(plan.particleSignature);
 
   const skipEnvironment =
     plan.archetype === 'map-corridor' ||
@@ -2114,11 +2154,12 @@ function buildSceneLayers(
   }
 
   // 2. Subtle Atmospheric Particles on Mid/Far Depth Plane
-  if (style.particleStyle) {
+  if (productionParticleStyle || style.particleStyle) {
+    const resolvedParticleStyle = productionParticleStyle || style.particleStyle!;
     layers.push(
       makeBaseLayer({
         id: uid(`s${sceneIdx}-particles`, 2),
-        name: `Atmosphere · ${style.particleStyle}`,
+        name: `Atmosphere · ${resolvedParticleStyle}`,
         kind: 'particles',
         x: W / 2,
         y: H / 2,
@@ -2129,11 +2170,11 @@ function buildSceneLayers(
         endMs: dur,
         parallaxDepth: 0.46,
         particlesConfig: {
-          style: style.particleStyle,
-          count: style.particleStyle === 'sonar-rings' ? 5 : 22,
+          style: resolvedParticleStyle,
+          count: resolvedParticleStyle === 'sonar-rings' ? 5 : 22,
           speed: style.pacing === 'brisk' ? 1.15 : 0.72,
           seed: 101 + sceneIdx * 37,
-          color: style.particleStyle === 'bubbles' ? '#e0f2fe' : style.palette.accent,
+          color: resolvedParticleStyle === 'bubbles' ? '#e0f2fe' : style.palette.accent,
           secondaryColor: style.palette.accentSecondary,
         },
       }),
@@ -2675,6 +2716,7 @@ function buildSceneLayers(
               parallaxDepth: 1.12,
               threeConfig: {
                 primitive: threeVisual,
+                ...(productionLightingPreset ? { lightingPreset: productionLightingPreset } : {}),
                 accentColor: style.palette.accentSecondary,
                 spinSpeed: 0.75,
                 metalness: 0.68,
@@ -3289,6 +3331,7 @@ function buildSceneLayers(
               parallaxDepth: 1.05,
               threeConfig: {
                 primitive: threeVisual,
+                ...(productionLightingPreset ? { lightingPreset: productionLightingPreset } : {}),
                 accentColor: style.palette.accentSecondary,
                 spinSpeed: 0.8,
                 metalness: 0.65,
@@ -3651,6 +3694,7 @@ function buildSceneLayers(
               parallaxDepth: 1.06,
               threeConfig: {
                 primitive: threeVisual,
+                ...(productionLightingPreset ? { lightingPreset: productionLightingPreset } : {}),
                 accentColor: style.palette.accentSecondary,
                 spinSpeed: 0.7,
                 metalness: 0.7,
