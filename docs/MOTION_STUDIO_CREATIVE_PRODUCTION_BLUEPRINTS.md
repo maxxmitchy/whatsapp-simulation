@@ -1326,10 +1326,10 @@ All `8` external assets tracked in `public/assets/motion/attribution-ledger.json
 ### 5.4 Dependencies & Implementation Order (Execution DAG)
 
 ```text
-[P0-1 Restore motionDiversityScorer.ts]
+[Removed: motionDiversityScorer.ts exists on current main]
           │
           ▼
-[P0-2 Additive Schemas & Timeline (motionTypes, motionAiTypes, motionTimeline)]
+[P0-1 Additive Schemas & Timeline (motionTypes, motionAiTypes, motionTimeline)]
           │
      ┌────┴────────────────────────────┬──────────────────────────────┐
      ▼                                 ▼                              ▼
