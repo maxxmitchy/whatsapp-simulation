@@ -4090,7 +4090,11 @@ export function compileStoryboardToMotionProject(
     return {
       ...plan,
       locationId: plan.locationId || previous.locationId,
-      environmentPreset: plan.environmentPreset || previous.environmentPreset,
+      environmentPreset: plan.environmentPreset || previous.environmentPreset || inferEnvironmentPreset(
+        previous,
+        style,
+        `${storyboard.title} ${storyboard.hook} ${previous.title} ${previous.visualDirection} ${previous.narration}`,
+      ),
       timeOfDay: plan.timeOfDay || previous.timeOfDay,
       lightingPreset: plan.lightingPreset || previous.lightingPreset,
       particleSignature: plan.particleSignature || previous.particleSignature,
