@@ -46,7 +46,7 @@ import {
   VALID_ILLUSTRATIONS,
   VALID_3D_VISUALS,
 } from '../../../server/motionAiDirector';
-import { buildMotionFfmpegAudioArgs } from '../../../server/motionAudioGraph';
+import { buildMotionFfmpegAudioArgs, resolveMotionMediaBundle } from '../../../server/motionAudioGraph';
 import { resolveChromiumExecutablePath } from '../../../server/motionChromiumRenderer';
 
 
@@ -2331,5 +2331,50 @@ test('project audio clip and bus contracts preserve scene synchronization and ga
     assert.equal(parsed.data.audioBuses?.find(bus => bus.id === 'music')?.gainDb, -6);
     assert.equal(parsed.data.ttsConfig?.provider, 'elevenlabs');
     assert.equal(parsed.data.ttsConfig?.voiceId, 'narrator-en');
+  }
+});
+
+
+test('audio clip resolver uses scene sync offsets, clip gain, bus gain and source-track reuse', async () => {
+  const project = buildCuratedStoryProject('story-01-same-medicine-different-prices');
+  const wav = Buffer.alloc(44);
+  wav.write('RIFF', 0); wav.writeUInt32LE(36, 4); wav.write('WAVE', 8);
+  wav.write('fmt ', 12); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(2, 22); wav.writeUInt32LE(48000, 24);
+  wav.writeUInt32LE(192000, 28); wav.writeUInt16LE(4, 32); wav.writeUInt16LE(16, 34);
+  wav.write('data', 36); wav.writeUInt32LE(0, 40);
+  project.assets = [{
+    id: 'audio-asset', name: 'Music bed', kind: 'audio', mimeType: 'audio/wav',
+    size: wav.length, dataUrl: `data:audio/wav;base64,${wav.toString('base64')}`,
+    createdAt: new Date().toISOString(),
+  }];
+  project.audioTracks = [{
+    id: 'music-track', name: 'Music bed', assetId: 'audio-asset', startMs: 0,
+    durationMs: 12000, volume: 0.8, muted: false, role: 'music', busId: 'music',
+  }];
+  project.audioBuses = [
+    { id: 'master', name: 'Master', role: 'master', gainDb: -3 },
+    { id: 'music', name: 'Music', role: 'music', gainDb: -6 },
+  ];
+  project.audioClips = [{
+    id: 'scene-two-music', trackId: 'music-track', startMs: 0, durationMs: 3000,
+    gainDb: -3, pan: -0.2, playbackRate: 1.5,
+    syncSceneId: project.scenes[1].id, syncOffsetMs: 250,
+  }];
+  const tempDir = `/tmp/motion-audio-${process.pid}-${Date.now()}`;
+  try {
+    const bundle = await resolveMotionMediaBundle({
+      project, userId: 'test-user', tempDir, r2Configured: false,
+    });
+    assert.equal(bundle.audioTrackInputs.length, 1, 'A clipped source track must not also play as a duplicate legacy track');
+    const resolved = bundle.audioTrackInputs[0].track;
+    const expectedStart = project.scenes[0].durationMs + project.scenes[0].transitionDurationMs + 250;
+    assert.equal(resolved.startMs, expectedStart);
+    assert.equal(resolved.durationMs, 3000);
+    assert.equal(resolved.playbackRate, 1.5);
+    assert.equal(resolved.pan, -0.2);
+    assert.ok(Math.abs(resolved.volume - (0.8 * Math.pow(10, -12 / 20))) < 0.0001);
+  } finally {
+    await fs.promises.rm(tempDir, { recursive: true, force: true });
   }
 });
