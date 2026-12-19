@@ -4052,6 +4052,11 @@ function buildSceneLayers(
       }
     }
   }
+  if (plan.heroObjectId) {
+    for (const layer of layers) {
+      if (layer.kind === 'object-3d' && !layer.groupId) layer.groupId = plan.heroObjectId;
+    }
+  }
   for (const state of plan.continuity?.objectStates ?? []) {
     for (const layer of layers) {
       if (layer.kind !== 'object-3d' || (layer.groupId !== state.objectId && layer.id !== state.objectId)) continue;
@@ -4066,11 +4071,6 @@ function buildSceneLayers(
         layer.scaleY = Math.max(0.1, Math.min(4, state.scale[1]));
       }
       if (state.visibility) layer.visible = state.visibility === 'visible';
-    }
-  }
-  if (plan.heroObjectId) {
-    for (const layer of layers) {
-      if (layer.kind === 'object-3d' && !layer.groupId) layer.groupId = plan.heroObjectId;
     }
   }
 
