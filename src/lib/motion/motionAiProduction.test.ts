@@ -2247,3 +2247,53 @@ test('AI visual beat contract accepts actionable asset and projection instructio
   assert.equal(beat.cameraProjection, 'orthographic');
   assert.equal(beat.assetInstructions?.[0].assetId, 'medicine-pack');
 });
+
+
+test('FFmpeg audio graph applies clip timing, speed, pan and music ducking around voiceover', () => {
+  const built = buildMotionFfmpegAudioArgs({
+    totalDurationSec: 12,
+    audioTrackInputs: [
+      {
+        filePath: '/tmp/music.wav',
+        track: {
+          id: 'music-bed', name: 'Music', role: 'music',
+          startMs: 0, durationMs: 12000, volume: 0.7, muted: false,
+          duckingDb: -12, pan: -0.25, playbackRate: 1.25,
+        },
+      },
+      {
+        filePath: '/tmp/voice.wav',
+        track: {
+          id: 'voice', name: 'Voice', role: 'voiceover',
+          startMs: 3000, durationMs: 4000, volume: 1, muted: false,
+        },
+      },
+    ],
+    videoAudioInputs: [],
+  });
+  const filterGraph = built.filterAndMapArgs[built.filterAndMapArgs.indexOf('-filter_complex') + 1];
+  assert.match(filterGraph, /volume='if\(gt\(/);
+  assert.match(filterGraph, /between\(t\+0\.000\\,3\.000\\,7\.000\)/);
+  assert.match(filterGraph, /pan=stereo\|c0=c0\*1\.0000\|c1=c1\*0\.7500/);
+  assert.match(filterGraph, /atempo=1\.250/);
+  assert.match(filterGraph, /adelay=3000\|3000/);
+});
+
+test('project audio clip and bus contracts preserve scene synchronization and gain controls', () => {
+  const project = buildCuratedStoryProject('story-01-same-medicine-different-prices');
+  project.audioBuses = [
+    { id: 'master', name: 'Master', role: 'master', gainDb: -1 },
+    { id: 'music', name: 'Music', role: 'music', gainDb: -6 },
+  ];
+  project.audioClips = [{
+    id: 'music-intro', assetId: 'music-asset', startMs: 0, durationMs: 6000,
+    busId: 'music', gainDb: -3, pan: 0.2, playbackRate: 0.9,
+    syncSceneId: project.scenes[1].id, syncOffsetMs: 250,
+  }];
+  const parsed = MotionProjectSchema.safeParse(project);
+  assert.equal(parsed.success, true, parsed.success ? '' : parsed.error.message);
+  if (parsed.success) {
+    assert.equal(parsed.data.audioClips?.[0].syncSceneId, project.scenes[1].id);
+    assert.equal(parsed.data.audioBuses?.find(bus => bus.id === 'music')?.gainDb, -6);
+  }
+});
