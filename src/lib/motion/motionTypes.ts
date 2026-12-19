@@ -703,6 +703,7 @@ export interface MotionCameraState {
   targetZ: number;
   fov: number;
   tracks: AnimationTrack[];
+  projection?: MotionCameraProjection;
 }
 
 export interface MotionSceneEffects {
@@ -731,6 +732,75 @@ export interface MotionShotDirection {
   focusTarget?: string;
 }
 
+export interface MotionCharacterContinuityState {
+  characterId: string;
+  identitySeed?: number;
+  pose?: MotionCharacterPose;
+  expression?: MotionCharacterExpression;
+  wardrobe?: MotionCharacterConfig['wardrobe'];
+  position?: [number, number, number];
+  facing?: 'left' | 'right';
+}
+
+export interface MotionObjectContinuityState {
+  objectId: string;
+  assetId?: string;
+  position?: [number, number, number];
+  rotation?: [number, number, number];
+  scale?: [number, number, number];
+  visibility?: 'visible' | 'hidden' | 'offscreen';
+  condition?: string;
+}
+
+export interface MotionWorldState {
+  id: string;
+  locationId?: string;
+  environmentPreset?: MotionEnvironmentPreset;
+  timeOfDay?: 'day' | 'dusk' | 'night' | 'archival' | 'clinical';
+  weather?: string;
+  atmosphere?: string;
+  persistentDetails?: string[];
+}
+
+export interface MotionSceneContinuity {
+  characterStates?: MotionCharacterContinuityState[];
+  objectStates?: MotionObjectContinuityState[];
+  worldStateId?: string;
+  preserveFromPreviousScene?: boolean;
+}
+
+export interface MotionCameraProjection {
+  type: 'perspective' | 'orthographic';
+  orthographicScale?: number;
+  near?: number;
+  far?: number;
+}
+
+export interface MotionAudioClip {
+  id: string;
+  trackId?: string;
+  assetId?: string;
+  startMs: number;
+  durationMs: number;
+  trimStartMs?: number;
+  trimEndMs?: number;
+  gainDb?: number;
+  pan?: number;
+  playbackRate?: number;
+  busId?: string;
+  syncSceneId?: string;
+  syncOffsetMs?: number;
+}
+
+export interface MotionAudioBus {
+  id: string;
+  name: string;
+  role: 'master' | 'music' | 'voiceover' | 'sfx' | 'ambience';
+  gainDb?: number;
+  muted?: boolean;
+  solo?: boolean;
+}
+
 export interface MotionSceneProductionDirection {
   locationId?: string;
   continuesLocationFromPrev?: boolean;
@@ -739,6 +809,8 @@ export interface MotionSceneProductionDirection {
   compositionLayout?: string;
   particleSignature?: string;
   shots?: MotionShotDirection[];
+  continuity?: MotionSceneContinuity;
+  worldState?: MotionWorldState;
 }
 
 export interface MotionScene {
@@ -794,6 +866,10 @@ export interface MotionAudioTrack {
   muted: boolean;
   loop?: boolean;
   role?: 'music' | 'voiceover' | 'sfx';
+  busId?: string;
+  gainDb?: number;
+  pan?: number;
+  playbackRate?: number;
 }
 
 export interface MotionNarrationSegment {
@@ -869,6 +945,9 @@ export interface MotionProject {
   scenes: MotionScene[];
   assets: MotionAsset[];
   audioTracks: MotionAudioTrack[];
+  audioClips?: MotionAudioClip[];
+  audioBuses?: MotionAudioBus[];
+  worldStates?: MotionWorldState[];
   templateId?: string;
   thumbnailDataUrl?: string;
   aiMeta?: MotionProjectAiMeta;
@@ -1130,6 +1209,12 @@ const MotionCameraSchema = z.object({
   targetZ: z.number(),
   fov: z.number().min(15).max(120),
   tracks: z.array(AnimationTrackSchema).max(20),
+  projection: z.object({
+    type: z.enum(['perspective', 'orthographic']),
+    orthographicScale: z.number().positive().max(100_000).optional(),
+    near: z.number().positive().optional(),
+    far: z.number().positive().optional(),
+  }).optional(),
 });
 
 export const MotionSceneEffectsSchema = z.object({
@@ -1160,6 +1245,37 @@ export const MotionSceneProductionDirectionSchema = z.object({
   compositionLayout: z.string().max(80).optional(),
   particleSignature: z.string().max(80).optional(),
   shots: z.array(MotionShotDirectionSchema).max(24).optional(),
+  continuity: z.object({
+    characterStates: z.array(z.object({
+      characterId: z.string().min(1).max(80),
+      identitySeed: z.number().int().optional(),
+      pose: z.enum(['idle', 'walk', 'point', 'present', 'inspect', 'alert', 'sit', 'run', 'carry', 'collaborate', 'react', 'celebrate', 'worry', 'relieved', 'determined', 'hand-over', 'interact']).optional(),
+      expression: z.enum(['neutral', 'curious', 'happy', 'concerned', 'surprised', 'focused', 'confused', 'confident', 'sad', 'relieved', 'determined']).optional(),
+      wardrobe: z.enum(['casual', 'professional', 'workwear', 'lab-coat', 'uniform', 'traditional']).optional(),
+      position: z.tuple([z.number(), z.number(), z.number()]).optional(),
+      facing: z.enum(['left', 'right']).optional(),
+    })).max(12).optional(),
+    objectStates: z.array(z.object({
+      objectId: z.string().min(1).max(80),
+      assetId: z.string().max(80).optional(),
+      position: z.tuple([z.number(), z.number(), z.number()]).optional(),
+      rotation: z.tuple([z.number(), z.number(), z.number()]).optional(),
+      scale: z.tuple([z.number(), z.number(), z.number()]).optional(),
+      visibility: z.enum(['visible', 'hidden', 'offscreen']).optional(),
+      condition: z.string().max(160).optional(),
+    })).max(24).optional(),
+    worldStateId: z.string().max(80).optional(),
+    preserveFromPreviousScene: z.boolean().optional(),
+  }).optional(),
+  worldState: z.object({
+    id: z.string().min(1).max(80),
+    locationId: z.string().max(80).optional(),
+    environmentPreset: z.enum(['archival-desk','city-skyline','coastal-horizon','clinical-lab','chamber-hall','industrial-grid','mountain-valley','night-storm','studio-cyclorama','historical-town','microscopic-field','orbital-space','home-interior','office-interior','classroom','hospital-room','factory-floor','rural-landscape','underwater-depth','abstract-field']).optional(),
+    timeOfDay: z.enum(['day','dusk','night','archival','clinical']).optional(),
+    weather: z.string().max(80).optional(),
+    atmosphere: z.string().max(160).optional(),
+    persistentDetails: z.array(z.string().max(160)).max(24).optional(),
+  }).optional(),
 });
 
 export const MotionSceneSchema = z.object({
@@ -1225,6 +1341,10 @@ export const MotionAudioTrackSchema = z.object({
   muted: z.boolean(),
   loop: z.boolean().optional(),
   role: z.enum(['music', 'voiceover', 'sfx']).optional(),
+  busId: z.string().max(80).optional(),
+  gainDb: z.number().min(-60).max(12).optional(),
+  pan: z.number().min(-1).max(1).optional(),
+  playbackRate: z.number().min(0.25).max(4).optional(),
 });
 
 export const MotionProjectAiMetaSchema = z.object({
@@ -1262,6 +1382,41 @@ export const MotionAspectVariantSchema = z.object({
   scenes: z.array(MotionSceneSchema).min(1).max(40),
 });
 
+export const MotionAudioClipSchema = z.object({
+  id: z.string().min(1).max(80),
+  trackId: z.string().max(80).optional(),
+  assetId: z.string().max(80).optional(),
+  startMs: z.number().min(0),
+  durationMs: z.number().min(1),
+  trimStartMs: z.number().min(0).optional(),
+  trimEndMs: z.number().min(0).optional(),
+  gainDb: z.number().min(-60).max(12).optional(),
+  pan: z.number().min(-1).max(1).optional(),
+  playbackRate: z.number().min(0.25).max(4).optional(),
+  busId: z.string().max(80).optional(),
+  syncSceneId: z.string().max(80).optional(),
+  syncOffsetMs: z.number().optional(),
+});
+
+export const MotionAudioBusSchema = z.object({
+  id: z.string().min(1).max(80),
+  name: z.string().min(1).max(100),
+  role: z.enum(['master', 'music', 'voiceover', 'sfx', 'ambience']),
+  gainDb: z.number().min(-60).max(12).optional(),
+  muted: z.boolean().optional(),
+  solo: z.boolean().optional(),
+});
+
+export const MotionWorldStateSchema = z.object({
+  id: z.string().min(1).max(80),
+  locationId: z.string().max(80).optional(),
+  environmentPreset: z.enum(['archival-desk','city-skyline','coastal-horizon','clinical-lab','chamber-hall','industrial-grid','mountain-valley','night-storm','studio-cyclorama','historical-town','microscopic-field','orbital-space','home-interior','office-interior','classroom','hospital-room','factory-floor','rural-landscape','underwater-depth','abstract-field']).optional(),
+  timeOfDay: z.enum(['day','dusk','night','archival','clinical']).optional(),
+  weather: z.string().max(80).optional(),
+  atmosphere: z.string().max(160).optional(),
+  persistentDetails: z.array(z.string().max(160)).max(24).optional(),
+});
+
 export const MotionProjectSchema = z.object({
   id: z.string().min(1).max(80),
   title: z.string().trim().min(1).max(120),
@@ -1276,6 +1431,9 @@ export const MotionProjectSchema = z.object({
   scenes: z.array(MotionSceneSchema).min(1).max(40),
   assets: z.array(MotionAssetSchema).max(100),
   audioTracks: z.array(MotionAudioTrackSchema).max(16),
+  audioClips: z.array(MotionAudioClipSchema).max(128).optional(),
+  audioBuses: z.array(MotionAudioBusSchema).max(16).optional(),
+  worldStates: z.array(MotionWorldStateSchema).max(40).optional(),
   templateId: z.string().min(1).max(80).optional(),
   thumbnailDataUrl: z.string().max(120_000).optional(),
   aiMeta: MotionProjectAiMetaSchema,
