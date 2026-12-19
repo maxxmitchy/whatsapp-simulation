@@ -166,12 +166,21 @@ test('Checkpoint store supports partial scene rerenders, cancellation/resumption
 
   // Cancel & resume keeps partial progress intact
   store.cancelRun('run-100', 'user-1', 'Pause for review');
+  assert.throws(() => store.markSceneCompleted('run-100', sceneIds[1], 'late-worker-hash', 'stale-worker'), /RUN_CANCELLED/);
+  assert.throws(() => store.saveSceneQaReport('run-100', sceneIds[1], { reviewedAt: new Date().toISOString(), projectId: ir.projectId, passed: true, score: 100, issues: [] }), /RUN_CANCELLED/);
   const resumed = store.resumeRun('run-100', 'user-1');
   assert.equal(resumed.run.cancelled, false);
   assert.deepEqual(resumed.pendingSceneIds, [sceneIds[1]]);
 
-  // Finish scene 1 and human-approve -> strictly locked against silent overwrite!
+  // Finish scene 1; approval remains blocked until independent final QA and the final artifact exist.
   store.markSceneCompleted('run-100', sceneIds[1], 'hash-s1-v2', 'worker-2');
+  assert.throws(() => store.approveRun('run-100', 'creative-lead', 'Looks great!'), /PRODUCTION_ARTIFACT_NOT_READY_FOR_APPROVAL/);
+  store.saveQaReport('run-100', { reviewedAt: new Date().toISOString(), projectId: ir.projectId, passed: true, score: 100, issues: [] }, 'independent-final-media-qa');
+  store.recordFinalArtifact('run-100', {
+    exportId: 'export-100', objectKey: 'users/test/export-100.mp4', storageBackend: 'r2',
+    sha256: 'a'.repeat(64), fileSize: 4096, durationSec: 12, width: 1920, height: 1080,
+    fps: 30, audioCodec: 'aac', createdAt: new Date().toISOString(),
+  });
   const approved = store.approveRun('run-100', 'creative-lead', 'Looks great!');
   assert.equal(approved.approved, true);
   assert.ok(approved.history.length >= 6);

@@ -1,0 +1,141 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
+import { createMotionProjectByPreset } from '../../src/lib/motion/motionProjectStorage';
+import { motionProjectToProductionIr } from '../../src/lib/motion/engine/productionIr';
+import { ProductionCheckpointStore } from './productionCheckpointStore';
+import { ProductionOrchestrator } from './productionOrchestrator';
+import { DistributedProductionCoordinator, FirestoreCompatibleCasStore } from '../scalability/distributedJobCoordinator';
+import type { QaReviewReport } from './independentQaReviewer';
+
+function passedQa(projectId: string): QaReviewReport {
+  return { reviewedAt: new Date().toISOString(), projectId, passed: true, score: 100, issues: [] };
+}
+
+function createAudioAwareIr() {
+  const project = createMotionProjectByPreset('geo');
+  project.audioTracks = [{
+    id: 'music-main', name: 'Main score', startMs: 0, durationMs: 12_000,
+    volume: 0.62, muted: false, role: 'music', bus: 'music', duckingDb: -12,
+  }];
+  return motionProjectToProductionIr(project);
+}
+
+test('integrated production run persists IR, checkpoints and QA per scene, reconciles every scene, and hands the complete audio-aware MotionProject to export', async () => {
+  const coordinator = new DistributedProductionCoordinator(new FirestoreCompatibleCasStore());
+  const checkpoints = new ProductionCheckpointStore();
+  const submittedProjects: Array<{ scenes: number; audioTracks: number; audioTrackIds: string[] }> = [];
+  let exportStatus: 'queued' | 'completed' = 'queued';
+  let renderCount = 0;
+
+  const orchestrator = new ProductionOrchestrator(coordinator, checkpoints, {
+    r2Configured: () => true,
+    persistIrSnapshot: async input => ({
+      artifactUri: `r2://ir/${input.runId}/${input.revisionHash}.json`,
+      objectKey: `ir/${input.runId}/${input.revisionHash}.json`,
+      sha256: input.revisionHash, byteLength: JSON.stringify(input.ir).length, storageBackend: 'r2',
+    }),
+    renderScene: async input => {
+      renderCount += 1;
+      return { filePath: `/tmp/${input.sceneId}.mp4`, cleanup: async () => undefined };
+    },
+    reviewScene: async (_filePath, ir, sceneId) => passedQa(`${ir.projectId}:${sceneId}`),
+    persistSceneArtifact: async input => ({
+      artifactUri: `r2://scenes/${input.runId}/${input.sceneId}.mp4`,
+      objectKey: `scenes/${input.runId}/${input.sceneId}.mp4`,
+      sha256: createHash('sha256').update(`${input.runId}:${input.sceneId}`).digest('hex'),
+      byteLength: 4096, storageBackend: 'r2',
+    }),
+    submitFinalExport: async input => {
+      submittedProjects.push({
+        scenes: input.project.scenes.length,
+        audioTracks: input.project.audioTracks.length,
+        audioTrackIds: input.project.audioTracks.map(track => track.id),
+      });
+      return { jobId: 'final-export-1' };
+    },
+    getExportJob: async (_userId, jobId) => ({ jobId, status: exportStatus, exportId: exportStatus === 'completed' ? 'export-1' : null }),
+    getExportArtifact: async () => ({
+      record: {
+        exportId: 'export-1', userId: 'user-1', projectId: 'project-1', projectTitle: 'Audio aware production',
+        studio: 'motion', objectKey: 'users/user-1/exports/export-1/video.mp4', thumbnailKey: null,
+        storageBackend: 'r2', localFilePath: null, localThumbPath: null, fileSize: Buffer.byteLength('final-export'),
+        durationSec: 12, width: 1920, height: 1080, fps: 30, codec: 'h264', audioCodec: 'aac',
+        pixelFormat: 'yuv420p', bitrateBps: 12_000_000,
+        checksumSha256: createHash('sha256').update('final-export').digest('hex'),
+        validationStatus: 'passed', validationJson: '{}', createdAt: new Date().toISOString(),
+      }, downloadUrl: 'https://r2.example/final.mp4', thumbnailUrl: null, localFilePath: null,
+    }),
+    downloadFinalArtifact: async (_objectKey, destination) => { await writeFile(destination, 'final-export'); return true; },
+    reviewFinalArtifact: async () => passedQa('project-1'),
+  });
+
+  const ir = createAudioAwareIr();
+  const result = await orchestrator.submitProductionJob({
+    userId: 'user-1', ir, idempotencyKey: 'integrated-production-001', maxAttemptsPerScene: 2,
+  });
+  assert.equal(result.run.stage, 'assets-resolved');
+  assert.equal(result.tasks.length, ir.scenes.length);
+  assert.equal(result.deduplicated, false);
+
+  for (let i = 0; i < ir.scenes.length; i += 1) {
+    assert.equal(await orchestrator.processNextScene(`scene-worker-${i}`), true);
+  }
+  assert.equal(renderCount, ir.scenes.length);
+  await Promise.all([orchestrator.finalizeReadyRuns('finalizer-A'), orchestrator.finalizeReadyRuns('finalizer-B')]);
+
+  assert.equal(submittedProjects.length, 1, 'only one final export may be submitted when multiple workers reconcile the same completed run');
+  assert.equal(submittedProjects[0].scenes, ir.scenes.length, 'final export receives every scene in the original order');
+  assert.equal(submittedProjects[0].audioTracks, 1, 'scene workers may render visual-only clips, but final export receives the full audio timeline');
+  assert.deepEqual(submittedProjects[0].audioTrackIds, ['music-main']);
+
+  const queuedRun = await checkpoints.getRun(result.job.jobId);
+  assert.ok(queuedRun?.exportJobId);
+  assert.equal(Object.values(queuedRun!.sceneCheckpoints).every(scene => scene.status === 'completed' && scene.artifactUri && scene.artifactHash), true);
+  assert.equal(Object.values(queuedRun!.sceneQaReports ?? {}).length, ir.scenes.length);
+  assert.equal(queuedRun?.qaReport?.passed, true);
+
+  exportStatus = 'completed';
+  await orchestrator.finalizeReadyRuns();
+  const finalRun = await checkpoints.getRun(result.job.jobId);
+  assert.equal(finalRun?.stage, 'awaiting-approval');
+  assert.equal(finalRun?.finalArtifact?.exportId, 'export-1');
+  assert.equal(finalRun?.finalArtifact?.storageBackend, 'r2');
+  assert.equal(finalRun?.qaReport?.passed, true);
+
+  const status = await orchestrator.getJobStatus(result.job.jobId, 'user-1');
+  assert.equal(status?.run.finalDownloadUrl, 'https://r2.example/final.mp4');
+  assert.equal(status?.run.stage, 'awaiting-approval');
+});
+
+test('scene worker retries failed independent QA and never marks a failed render complete', async () => {
+  const coordinator = new DistributedProductionCoordinator(new FirestoreCompatibleCasStore());
+  const checkpoints = new ProductionCheckpointStore();
+  let reviewAttempts = 0;
+  const orchestrator = new ProductionOrchestrator(coordinator, checkpoints, {
+    r2Configured: () => true,
+    persistIrSnapshot: async input => ({ artifactUri: 'r2://ir', objectKey: 'ir', sha256: input.revisionHash, byteLength: 10, storageBackend: 'r2' }),
+    renderScene: async input => ({ filePath: `/tmp/${input.sceneId}.mp4`, cleanup: async () => undefined }),
+    reviewScene: async (_path, ir, sceneId) => {
+      reviewAttempts += 1;
+      return reviewAttempts === 1
+        ? { ...passedQa(`${ir.projectId}:${sceneId}`), passed: false, score: 40, issues: [{ id: 'bad', category: 'media-integrity', severity: 'error', sceneId, autoFixable: false, code: 'CORRUPTED_MEDIA_CONTAINER', message: 'bad scene render', recommendedAction: 'retry' }] }
+        : passedQa(`${ir.projectId}:${sceneId}`);
+    },
+    persistSceneArtifact: async input => ({ artifactUri: `r2://${input.sceneId}`, objectKey: input.sceneId, sha256: createHash('sha256').update(input.sceneId).digest('hex'), byteLength: 10, storageBackend: 'r2' }),
+    submitFinalExport: async () => ({ jobId: 'should-not-queue-yet' }),
+  });
+  const ir = createAudioAwareIr();
+  const result = await orchestrator.submitProductionJob({ userId: 'user-2', ir, idempotencyKey: 'retry-production-001', maxAttemptsPerScene: 2 });
+  await orchestrator.processNextScene('retry-worker-1');
+  const afterFailure = await checkpoints.getRun(result.job.jobId);
+  assert.equal(afterFailure?.sceneCheckpoints[ir.scenes[0].id].status, 'pending');
+  assert.equal(afterFailure?.sceneQaReports?.[ir.scenes[0].id]?.passed, false);
+
+  await orchestrator.processNextScene('retry-worker-2');
+  const afterRetry = await checkpoints.getRun(result.job.jobId);
+  assert.equal(afterRetry?.sceneCheckpoints[ir.scenes[0].id].status, 'completed');
+  assert.equal(afterRetry?.sceneQaReports?.[ir.scenes[0].id]?.passed, true);
+  assert.equal(reviewAttempts, 2);
+});

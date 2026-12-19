@@ -374,6 +374,31 @@ export class DistributedProductionCoordinator {
     return null;
   }
 
+  async getTasksForParent(jobId: string): Promise<SceneWorkerTask[]> {
+    return this.store.listTasksByParent(jobId);
+  }
+
+  /** Releases a failed worker lease for bounded retry; only the current lease owner may fail it. */
+  async failTask(taskId: string, workerId: string, errorMessage: string): Promise<boolean> {
+    const task = await this.store.getTask(taskId);
+    if (!task || task.status !== 'leased' || task.workerId !== workerId) return false;
+    const parent = await this.store.getParentJob(task.parentJobId);
+    if (!parent || parent.status === 'cancelled' || parent.cancelRequestedAtMs !== null) return false;
+    const now = this.clock();
+    const terminal = task.attempt >= task.maxAttempts;
+    const saved = await this.store.saveTask({
+      ...task,
+      status: terminal ? 'failed' : 'queued',
+      workerId: null,
+      leaseExpiresAtMs: null,
+      progressPercent: terminal ? task.progressPercent : 0,
+      errorMessage: errorMessage.slice(0, 500),
+      updatedAtMs: now,
+    }, task.version);
+    if (saved && terminal) await this.reconcileParentJob(task.parentJobId);
+    return saved;
+  }
+
   async renewTaskLease(taskId: string, workerId: string, leaseDurationMs = 30_000, progressPercent?: number): Promise<boolean> {
     const task = await this.store.getTask(taskId);
     if (!task || task.status !== 'leased' || task.workerId !== workerId) return false;
@@ -425,6 +450,22 @@ export class DistributedProductionCoordinator {
       await this.reconcileParentJob(task.parentJobId);
     }
     return ok;
+  }
+
+  async markParentFailed(jobId: string, errorMessage: string): Promise<DistributedParentJob | null> {
+    const parent = await this.store.getParentJob(jobId);
+    if (!parent || parent.status === 'cancelled' || parent.cancelRequestedAtMs !== null) return parent;
+    if (parent.status === 'failed') return parent;
+    const now = this.clock();
+    const saved = await this.store.saveParentJob({ ...parent, status: 'failed', updatedAtMs: now }, parent.version);
+    if (!saved) return await this.store.getParentJob(jobId);
+    const tasks = await this.store.listTasksByParent(jobId);
+    for (const task of tasks) {
+      if (task.status === 'queued' || task.status === 'leased') {
+        await this.store.saveTask({ ...task, status: 'failed', workerId: null, leaseExpiresAtMs: null, errorMessage: errorMessage.slice(0, 500), updatedAtMs: now }, task.version);
+      }
+    }
+    return await this.store.getParentJob(jobId);
   }
 
   async cancelParentJob(jobId: string): Promise<DistributedParentJob | null> {

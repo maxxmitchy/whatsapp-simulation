@@ -67,6 +67,7 @@ import { GenerativeProviderError } from './generative/generativeTypes';
 import { persistCreativeMedia } from './creativeMediaStore';
 import { ProductionIrSchema } from '../src/lib/motion/engine/productionIr';
 import { DistributedProductionCoordinator } from './scalability/distributedJobCoordinator';
+import { createProductionOrchestrator, startProductionWorkerLoop, type ProductionOrchestrator } from './autonomous/productionOrchestrator';
 
 type AuthenticatedRequest = Request & { userId?: string; email?: string };
 type FirebaseCerts = { keys: Record<string, string>; expiresAt: number };
@@ -366,6 +367,18 @@ function formatMotionAiError(error: unknown): { status: number; code: string; me
 const ttsOrchestrator = new TtsOrchestrator();
 const generativeModelRouter = new GenerativeModelRouter();
 const distributedProductionCoordinator = new DistributedProductionCoordinator();
+let productionOrchestrator: ProductionOrchestrator | null = null;
+let productionWorkerStarted = false;
+function getProductionOrchestrator(): ProductionOrchestrator | null {
+  if (productionOrchestrator) return productionOrchestrator;
+  try {
+    productionOrchestrator = createProductionOrchestrator(distributedProductionCoordinator);
+    return productionOrchestrator;
+  } catch (error) {
+    if (process.env.NODE_ENV === 'production') throw error;
+    return null;
+  }
+}
 const ttsSynthesisSchema = z.object({
   text: z.string().trim().min(1).max(5000),
   provider: z.enum(['gemini', 'openai', 'google-cloud', 'elevenlabs']).optional(),
@@ -404,42 +417,61 @@ app.post('/api/creative/production/jobs', requireFirebaseUser, express.json({ li
   if (!parsed.success) { res.status(400).json({ error: 'INVALID_PRODUCTION_JOB', message: parsed.error.issues[0]?.message ?? 'Invalid production job.' }); return; }
   const ir = ProductionIrSchema.safeParse(parsed.data.ir);
   if (!ir.success) { res.status(400).json({ error: 'INVALID_PRODUCTION_IR', message: ir.error.issues[0]?.message ?? 'Production IR failed validation.' }); return; }
+  const orchestrator = getProductionOrchestrator();
+  if (!orchestrator) { res.status(503).json({ error: 'PRODUCTION_ORCHESTRATOR_NOT_CONFIGURED', message: 'Configure Firestore checkpoint persistence and Cloudflare R2 before starting a production run.' }); return; }
   try {
     const allowed = await consumeRateLimit(req.userId!, 'generation', 20, 60 * 60_000);
     if (!allowed) { res.status(429).json({ error: 'PRODUCTION_RATE_LIMITED', message: 'Too many production jobs recently.' }); return; }
-    const result = await distributedProductionCoordinator.submitProductionJob({
+    const result = await orchestrator.submitProductionJob({
       userId: req.userId!, ir: ir.data, idempotencyKey: parsed.data.idempotencyKey,
       maxAttemptsPerScene: parsed.data.maxAttemptsPerScene,
     });
     res.status(202).json(result);
   } catch (error) {
     const err = error as Error & { code?: string };
-    res.status(503).json({ error: err.code ?? 'PRODUCTION_QUEUE_UNAVAILABLE', message: err.message });
+    const invalid = /INVALID_PRODUCTION_IR|PRODUCTION_IR_QA_FAILED|PRODUCTION_IDEMPOTENCY_CONTENT_CONFLICT/.test(err.message);
+    res.status(invalid ? 422 : 503).json({ error: err.code ?? 'PRODUCTION_SUBMISSION_FAILED', message: err.message });
   }
 });
 
 app.get('/api/creative/production/jobs/:jobId', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
-    const job = await distributedProductionCoordinator.getAuthorizedParentJob(String(req.params.jobId), req.userId!);
-    if (!job) { res.status(404).json({ error: 'PRODUCTION_JOB_NOT_FOUND' }); return; }
-    const progress = await distributedProductionCoordinator.reconcileParentJob(job.jobId);
+    const orchestrator = getProductionOrchestrator();
+    if (!orchestrator) { res.status(503).json({ error: 'PRODUCTION_ORCHESTRATOR_NOT_CONFIGURED' }); return; }
+    const result = await orchestrator.getJobStatus(String(req.params.jobId), req.userId!);
+    if (!result) { res.status(404).json({ error: 'PRODUCTION_JOB_NOT_FOUND' }); return; }
     res.setHeader('Cache-Control', 'no-store');
-    res.status(200).json({ job, progress });
+    res.status(200).json(result);
   } catch (error) {
     const err = error as Error;
-    res.status(/NOT_FOUND/.test(err.message) ? 404 : 503).json({ error: 'PRODUCTION_JOB_LOOKUP_FAILED', message: err.message });
+    res.status(503).json({ error: 'PRODUCTION_JOB_LOOKUP_FAILED', message: err.message });
   }
 });
 
 app.post('/api/creative/production/jobs/:jobId/cancel', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
-    const existing = await distributedProductionCoordinator.getAuthorizedParentJob(String(req.params.jobId), req.userId!);
-    if (!existing) { res.status(404).json({ error: 'PRODUCTION_JOB_NOT_FOUND' }); return; }
-    const job = await distributedProductionCoordinator.cancelParentJob(existing.jobId);
+    const orchestrator = getProductionOrchestrator();
+    if (!orchestrator) { res.status(503).json({ error: 'PRODUCTION_ORCHESTRATOR_NOT_CONFIGURED' }); return; }
+    const job = await orchestrator.cancelProductionJob(String(req.params.jobId), req.userId!);
+    if (!job) { res.status(404).json({ error: 'PRODUCTION_JOB_NOT_FOUND' }); return; }
     res.status(200).json({ job });
   } catch (error) {
     const err = error as Error;
-    res.status(503).json({ error: 'PRODUCTION_JOB_CANCEL_FAILED', message: err.message });
+    res.status(409).json({ error: 'PRODUCTION_JOB_CANCEL_FAILED', message: err.message });
+  }
+});
+
+app.post('/api/creative/production/jobs/:jobId/approve', requireFirebaseUser, express.json({ limit: '8kb', strict: true }), async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  const notes = typeof req.body?.notes === 'string' ? req.body.notes.trim().slice(0, 1000) : undefined;
+  try {
+    const orchestrator = getProductionOrchestrator();
+    if (!orchestrator) { res.status(503).json({ error: 'PRODUCTION_ORCHESTRATOR_NOT_CONFIGURED' }); return; }
+    const run = await orchestrator.approveProductionJob(String(req.params.jobId), req.userId!, notes);
+    res.status(200).json({ run });
+  } catch (error) {
+    const err = error as Error;
+    const status = err.message === 'PRODUCTION_JOB_NOT_FOUND' ? 404 : 409;
+    res.status(status).json({ error: 'PRODUCTION_APPROVAL_FAILED', message: err.message });
   }
 });
 
@@ -1978,6 +2010,11 @@ export function attachStaticRoutes(): void {
 export function startServer(port = Number(process.env.PORT ?? 8080)) {
   attachStaticRoutes();
   startExportWorkerLoop();
+  const orchestrator = getProductionOrchestrator();
+  if (orchestrator && !productionWorkerStarted) {
+    startProductionWorkerLoop(orchestrator);
+    productionWorkerStarted = true;
+  }
   return app.listen(port, '0.0.0.0', () => {
     console.log(`Conversation Studio API listening on port ${port}`);
   });

@@ -1,6 +1,9 @@
 import { computeIrSnapshotHash } from './boundedAutoCorrector';
-import type { ProductionIr } from '../../src/lib/motion/engine/productionIr';
-import { fsGetServerRecord, fsSaveServerRecordCAS } from '../exportFirestoreStore';
+import { ProductionIrSchema, type ProductionIr } from '../../src/lib/motion/engine/productionIr';
+import type { QaReviewReport } from './independentQaReviewer';
+import { fsGetServerRecord, fsListServerRecords, fsSaveServerRecordCAS } from '../exportFirestoreStore';
+import { inspectR2Object, readR2Object, uploadR2Object } from '../r2';
+import { isR2Configured } from '../exportJobs';
 
 export type ProductionPipelineStage =
   | 'brief-compiled'
@@ -9,6 +12,7 @@ export type ProductionPipelineStage =
   | 'audio-mixed'
   | 'qa-reviewed'
   | 'awaiting-approval'
+  | 'failed'
   | 'approved'
   | 'cancelled';
 
@@ -16,6 +20,7 @@ export interface SceneCheckpoint {
   sceneId: string;
   status: 'pending' | 'completed' | 'invalidated' | 'failed';
   artifactHash?: string;
+  artifactUri?: string;
   updatedAt: string;
 }
 
@@ -29,8 +34,23 @@ export interface CheckpointAuditEntry {
   notes?: string;
 }
 
+export interface ProductionFinalArtifact {
+  exportId: string;
+  objectKey: string;
+  storageBackend: 'r2' | 'local';
+  sha256: string;
+  fileSize: number;
+  durationSec: number;
+  width: number;
+  height: number;
+  fps: number;
+  audioCodec: string | null;
+  createdAt: string;
+}
+
 export interface ProductionRunRecord {
   runId: string;
+  ownerUserId?: string;
   projectId: string;
   stage: ProductionPipelineStage;
   cancelled: boolean;
@@ -39,8 +59,17 @@ export interface ProductionRunRecord {
   approvedBy?: string;
   approvedAt?: string;
   ir: ProductionIr;
+  irObjectKey?: string;
+  irStorageSha256?: string;
   sceneCheckpoints: Record<string, SceneCheckpoint>;
   history: CheckpointAuditEntry[];
+  qaReport?: QaReviewReport;
+  sceneQaReports?: Record<string, QaReviewReport>;
+  exportJobId?: string;
+  exportLeaseOwner?: string;
+  exportLeaseExpiresAtMs?: number;
+  finalArtifact?: ProductionFinalArtifact;
+  errorMessage?: string;
 }
 
 /** In-memory checkpoint store retained strictly for unit tests and local development. */
@@ -72,7 +101,7 @@ export class ProductionCheckpointStore {
     });
   }
 
-  createRun(runId: string, ir: ProductionIr, actor = 'system'): ProductionRunRecord {
+  createRun(runId: string, ir: ProductionIr, actor = 'system', ownerUserId?: string): ProductionRunRecord {
     const now = new Date().toISOString();
     const clonedIr = JSON.parse(JSON.stringify(ir)) as ProductionIr;
     const revisionHash = computeIrSnapshotHash(clonedIr);
@@ -82,6 +111,7 @@ export class ProductionCheckpointStore {
     }
     const record: ProductionRunRecord = {
       runId,
+      ...(ownerUserId ? { ownerUserId } : {}),
       projectId: clonedIr.projectId,
       stage: 'brief-compiled',
       cancelled: false,
@@ -122,14 +152,17 @@ export class ProductionCheckpointStore {
     return this.getRun(runId)!;
   }
 
-  markSceneCompleted(runId: string, sceneId: string, artifactHash: string, actor = 'worker'): ProductionRunRecord {
+  markSceneCompleted(runId: string, sceneId: string, artifactHash: string, actor = 'worker', artifactUri?: string): ProductionRunRecord {
     const run = this.runs.get(runId);
     if (!run) throw new Error(`RUN_NOT_FOUND: ${runId}`);
     this.assertMutable(run, `markSceneCompleted(${sceneId})`);
+    if (run.cancelled) throw new Error('RUN_CANCELLED');
+    if (!run.sceneCheckpoints[sceneId]) throw new Error(`SCENE_NOT_FOUND: ${sceneId}`);
     run.sceneCheckpoints[sceneId] = {
       sceneId,
       status: 'completed',
       artifactHash,
+      ...(artifactUri ? { artifactUri } : {}),
       updatedAt: new Date().toISOString(),
     };
     this.appendHistory(run, actor, `scene-completed:${sceneId}`, `artifactHash=${artifactHash}`);
@@ -164,12 +197,111 @@ export class ProductionCheckpointStore {
       .map(sc => sc.sceneId);
   }
 
+  saveSceneQaReport(runId: string, sceneId: string, report: QaReviewReport, actor = 'scene-qa-worker'): ProductionRunRecord {
+    const run = this.runs.get(runId);
+    if (!run) throw new Error(`RUN_NOT_FOUND: ${runId}`);
+    this.assertMutable(run, 'saveSceneQaReport');
+    if (run.cancelled) throw new Error('RUN_CANCELLED');
+    if (!run.sceneCheckpoints[sceneId]) throw new Error(`SCENE_NOT_FOUND: ${sceneId}`);
+    run.sceneQaReports ??= {};
+    run.sceneQaReports[sceneId] = JSON.parse(JSON.stringify(report)) as QaReviewReport;
+    this.appendHistory(run, actor, `scene-qa-reviewed:${sceneId}`, `passed=${report.passed}; score=${report.score}; issues=${report.issues.length}`);
+    return this.getRun(runId)!;
+  }
+
+  saveQaReport(runId: string, report: QaReviewReport, actor = 'independent-qa'): ProductionRunRecord {
+    const run = this.runs.get(runId);
+    if (!run) throw new Error(`RUN_NOT_FOUND: ${runId}`);
+    this.assertMutable(run, 'saveQaReport');
+    if (run.cancelled) throw new Error('RUN_CANCELLED');
+    run.qaReport = JSON.parse(JSON.stringify(report)) as QaReviewReport;
+    this.appendHistory(run, actor, 'independent-qa-reviewed', `passed=${report.passed}; score=${report.score}; issues=${report.issues.length}`);
+    return this.getRun(runId)!;
+  }
+
+  claimFinalExport(runId: string, workerId: string, leaseDurationMs = 120_000): boolean {
+    const run = this.runs.get(runId);
+    if (!run) throw new Error(`RUN_NOT_FOUND: ${runId}`);
+    this.assertMutable(run, 'claimFinalExport');
+    const now = Date.now();
+    if (run.cancelled || run.stage === 'failed' || run.exportJobId || run.finalArtifact) return false;
+    if (run.exportLeaseOwner && (run.exportLeaseExpiresAtMs ?? 0) > now && run.exportLeaseOwner !== workerId) return false;
+    run.exportLeaseOwner = workerId;
+    run.exportLeaseExpiresAtMs = now + Math.max(15_000, leaseDurationMs);
+    this.appendHistory(run, workerId, 'final-export-lease-claimed', `expiresAtMs=${run.exportLeaseExpiresAtMs}`);
+    return true;
+  }
+
+  renewFinalExportLease(runId: string, workerId: string, leaseDurationMs = 120_000): boolean {
+    const run = this.runs.get(runId);
+    if (!run || run.cancelled || run.stage === 'failed' || run.exportLeaseOwner !== workerId || (run.exportLeaseExpiresAtMs ?? 0) <= Date.now() || run.exportJobId) return false;
+    run.exportLeaseExpiresAtMs = Date.now() + Math.max(15_000, leaseDurationMs);
+    return true;
+  }
+
+  releaseFinalExportLease(runId: string, workerId: string): boolean {
+    const run = this.runs.get(runId);
+    if (!run || run.exportLeaseOwner !== workerId || run.exportJobId) return false;
+    delete run.exportLeaseOwner;
+    delete run.exportLeaseExpiresAtMs;
+    this.appendHistory(run, workerId, 'final-export-lease-released');
+    return true;
+  }
+
+  attachExportJob(runId: string, exportJobId: string, actor = 'production-orchestrator', workerId?: string): ProductionRunRecord {
+    const run = this.runs.get(runId);
+    if (!run) throw new Error(`RUN_NOT_FOUND: ${runId}`);
+    this.assertMutable(run, 'attachExportJob');
+    if (run.cancelled || run.stage === 'failed') throw new Error('RUN_NOT_ACTIVE');
+    if (run.exportJobId && run.exportJobId !== exportJobId) throw new Error('FINAL_EXPORT_JOB_ALREADY_ATTACHED');
+    if (run.exportLeaseOwner && run.exportLeaseOwner !== workerId) throw new Error('FINAL_EXPORT_LEASE_NOT_OWNED');
+    run.exportJobId = exportJobId;
+    delete run.exportLeaseOwner; delete run.exportLeaseExpiresAtMs;
+    run.stage = 'qa-reviewed';
+    this.appendHistory(run, actor, 'final-audio-aware-export-queued', `exportJobId=${exportJobId}`);
+    return this.getRun(runId)!;
+  }
+
+  recordFinalArtifact(runId: string, artifact: ProductionFinalArtifact, actor = 'export-worker'): ProductionRunRecord {
+    const run = this.runs.get(runId);
+    if (!run) throw new Error(`RUN_NOT_FOUND: ${runId}`);
+    this.assertMutable(run, 'recordFinalArtifact');
+    if (run.cancelled || run.stage === 'failed') throw new Error('RUN_NOT_ACTIVE');
+    if (run.finalArtifact) {
+      if (run.finalArtifact.exportId === artifact.exportId && run.finalArtifact.sha256 === artifact.sha256) return this.getRun(runId)!;
+      throw new Error('FINAL_ARTIFACT_ALREADY_RECORDED');
+    }
+    if (!run.qaReport?.passed) throw new Error('FINAL_ARTIFACT_REQUIRES_PASSED_QA');
+    run.finalArtifact = JSON.parse(JSON.stringify(artifact)) as ProductionFinalArtifact;
+    run.stage = 'awaiting-approval';
+    this.appendHistory(run, actor, 'final-r2-artifact-persisted', `exportId=${artifact.exportId}; sha256=${artifact.sha256}`);
+    return this.getRun(runId)!;
+  }
+
+  failRun(runId: string, message: string, actor = 'production-orchestrator'): ProductionRunRecord {
+    const run = this.runs.get(runId);
+    if (!run) throw new Error(`RUN_NOT_FOUND: ${runId}`);
+    if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
+    if (run.cancelled) throw new Error('RUN_CANCELLED');
+    run.stage = 'failed';
+    run.errorMessage = message.slice(0, 500);
+    this.appendHistory(run, actor, 'run-failed', run.errorMessage);
+    return this.getRun(runId)!;
+  }
+
+  listRunsPendingFinalExport(): ProductionRunRecord[] {
+    return [...this.runs.values()]
+      .filter(run => !run.finalArtifact && !run.cancelled && run.stage !== 'failed' && Object.values(run.sceneCheckpoints).length > 0 && Object.values(run.sceneCheckpoints).every(scene => scene.status === 'completed'))
+      .map(run => JSON.parse(JSON.stringify(run)) as ProductionRunRecord);
+  }
+
   cancelRun(runId: string, actor = 'user', reason = 'User requested cancellation'): ProductionRunRecord {
     const run = this.runs.get(runId);
     if (!run) throw new Error(`RUN_NOT_FOUND: ${runId}`);
     this.assertMutable(run, 'cancelRun');
     run.cancelled = true;
     run.stage = 'cancelled';
+    delete run.exportLeaseOwner; delete run.exportLeaseExpiresAtMs;
     this.appendHistory(run, actor, 'run-cancelled', reason);
     return this.getRun(runId)!;
   }
@@ -194,6 +326,7 @@ export class ProductionCheckpointStore {
     const run = this.runs.get(runId);
     if (!run) throw new Error(`RUN_NOT_FOUND: ${runId}`);
     this.assertMutable(run, 'approveRun');
+    if (!run.finalArtifact || run.stage !== 'awaiting-approval' || !run.qaReport?.passed) throw new Error('PRODUCTION_ARTIFACT_NOT_READY_FOR_APPROVAL');
     const now = new Date().toISOString();
     run.approved = true;
     run.approvedBy = reviewerId;
@@ -250,21 +383,53 @@ export class ProductionCheckpointStore {
 /** Firestore-backed checkpoint repository for deployed workers; Firestore remains authoritative. */
 export class FirestoreProductionCheckpointStore {
   private readonly collection = 'serverProductionCheckpoints';
-  async getRun(runId: string): Promise<ProductionRunRecord | null> {
-    return (await fsGetServerRecord<ProductionRunRecord>(this.collection, runId))?.value ?? null;
+  private readonly inlineIrLimitBytes = 600 * 1024;
+
+  private async hydrateRun(stored: ProductionRunRecord): Promise<ProductionRunRecord> {
+    if (stored.ir) return stored;
+    if (!stored.irObjectKey || !stored.irStorageSha256) throw new Error('PRODUCTION_IR_CHECKPOINT_MISSING');
+    const result = await readR2Object(stored.irObjectKey, 25 * 1024 * 1024);
+    const ir = ProductionIrSchema.parse(JSON.parse(result.body.toString('utf8')));
+    const hash = computeIrSnapshotHash(ir);
+    if (hash !== stored.irStorageSha256) throw new Error('PRODUCTION_IR_CHECKPOINT_INTEGRITY_FAILED');
+    return { ...stored, ir };
   }
-  async createRun(runId: string, ir: ProductionIr, actor = 'system'): Promise<ProductionRunRecord> {
+
+  private async storeRun(run: ProductionRunRecord): Promise<Record<string, unknown>> {
+    const bytes = Buffer.from(JSON.stringify(run.ir), 'utf8');
+    if (bytes.length <= this.inlineIrLimitBytes) {
+      const { irObjectKey: _irObjectKey, irStorageSha256: _irStorageSha256, ...inline } = run;
+      return inline as unknown as Record<string, unknown>;
+    }
+    if (!isR2Configured()) throw new Error('PRODUCTION_IR_TOO_LARGE_REQUIRES_R2');
+    const sha256 = computeIrSnapshotHash(run.ir);
+    const owner = (run.ownerUserId ?? 'system').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80) || 'system';
+    const runId = run.runId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80) || 'run';
+    const objectKey = `users/${owner}/production/${runId}/checkpoint-ir/${sha256}.json`;
+    await uploadR2Object(objectKey, bytes, 'application/json');
+    const head = await inspectR2Object(objectKey);
+    if (!head.ok || Number(head.headers.get('content-length') ?? 0) !== bytes.length) throw new Error('PRODUCTION_IR_CHECKPOINT_R2_VERIFICATION_FAILED');
+    const { ir: _ir, ...metadata } = run;
+    return { ...metadata, irObjectKey: objectKey, irStorageSha256: sha256 } as unknown as Record<string, unknown>;
+  }
+
+  async getRun(runId: string): Promise<ProductionRunRecord | null> {
+    const stored = (await fsGetServerRecord<ProductionRunRecord>(this.collection, runId))?.value ?? null;
+    return stored ? await this.hydrateRun(stored) : null;
+  }
+  async createRun(runId: string, ir: ProductionIr, actor = 'system', ownerUserId?: string): Promise<ProductionRunRecord> {
     const now = new Date().toISOString();
     const clonedIr = JSON.parse(JSON.stringify(ir)) as ProductionIr;
     const revisionHash = computeIrSnapshotHash(clonedIr);
     const sceneCheckpoints: Record<string, SceneCheckpoint> = {};
     for (const scene of clonedIr.scenes) sceneCheckpoints[scene.id] = { sceneId: scene.id, status: 'pending', updatedAt: now };
     const run: ProductionRunRecord = {
-      runId, projectId: clonedIr.projectId, stage: 'brief-compiled', cancelled: false,
+      runId, ...(ownerUserId ? { ownerUserId } : {}), projectId: clonedIr.projectId, stage: 'brief-compiled', cancelled: false,
       revisionHash, approved: false, ir: clonedIr, sceneCheckpoints,
       history: [{ seq: 1, timestamp: now, actor, event: 'run-created', stage: 'brief-compiled', revisionHash, notes: `Initialized with ${clonedIr.scenes.length} scene(s).` }],
     };
-    if (!await fsSaveServerRecordCAS(this.collection, runId, run as unknown as Record<string, unknown>, null)) throw new Error(`RUN_ALREADY_EXISTS: ${runId}`);
+    const stored = await this.storeRun(run);
+    if (!await fsSaveServerRecordCAS(this.collection, runId, stored, null)) throw new Error(`RUN_ALREADY_EXISTS: ${runId}`);
     return run;
   }
   async saveStageCheckpoint(runId: string, stage: Exclude<ProductionPipelineStage, 'approved' | 'cancelled'>, updatedIr: ProductionIr, actor = 'pipeline', notes?: string): Promise<ProductionRunRecord> {
@@ -277,26 +442,138 @@ export class FirestoreProductionCheckpointStore {
       return this.audit(run, actor, `checkpoint:${stage}`, notes);
     });
   }
-  async markSceneCompleted(runId: string, sceneId: string, artifactHash: string, actor = 'worker'): Promise<ProductionRunRecord> {
+  async markSceneCompleted(runId: string, sceneId: string, artifactHash: string, actor = 'worker', artifactUri?: string): Promise<ProductionRunRecord> {
     return this.mutate(runId, run => {
       if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
+      if (run.cancelled) throw new Error('RUN_CANCELLED');
       if (!run.sceneCheckpoints[sceneId]) throw new Error(`SCENE_NOT_FOUND: ${sceneId}`);
-      run.sceneCheckpoints[sceneId] = { sceneId, status: 'completed', artifactHash, updatedAt: new Date().toISOString() };
+      run.sceneCheckpoints[sceneId] = { sceneId, status: 'completed', artifactHash, ...(artifactUri ? { artifactUri } : {}), updatedAt: new Date().toISOString() };
       return this.audit(run, actor, `scene-completed:${sceneId}`);
     });
   }
+  async saveSceneQaReport(runId: string, sceneId: string, report: QaReviewReport, actor = 'scene-qa-worker'): Promise<ProductionRunRecord> {
+    return this.mutate(runId, run => {
+      if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
+      if (run.cancelled) throw new Error('RUN_CANCELLED');
+      if (!run.sceneCheckpoints[sceneId]) throw new Error(`SCENE_NOT_FOUND: ${sceneId}`);
+      run.sceneQaReports ??= {};
+      run.sceneQaReports[sceneId] = JSON.parse(JSON.stringify(report)) as QaReviewReport;
+      return this.audit(run, actor, `scene-qa-reviewed:${sceneId}`, `passed=${report.passed}; score=${report.score}; issues=${report.issues.length}`);
+    });
+  }
+  async saveQaReport(runId: string, report: QaReviewReport, actor = 'independent-qa'): Promise<ProductionRunRecord> {
+    return this.mutate(runId, run => {
+      if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
+      if (run.cancelled) throw new Error('RUN_CANCELLED');
+      run.qaReport = JSON.parse(JSON.stringify(report)) as QaReviewReport;
+      return this.audit(run, actor, 'independent-qa-reviewed', `passed=${report.passed}; score=${report.score}; issues=${report.issues.length}`);
+    });
+  }
+  async claimFinalExport(runId: string, workerId: string, leaseDurationMs = 120_000): Promise<boolean> {
+    let claimed = false;
+    await this.mutate(runId, run => {
+      claimed = false; // A failed CAS attempt must not leak a provisional claim into a retry.
+      const now = Date.now();
+      if (run.approved || run.cancelled || run.stage === 'failed' || run.exportJobId || run.finalArtifact) return run;
+      if (run.exportLeaseOwner && (run.exportLeaseExpiresAtMs ?? 0) > now && run.exportLeaseOwner !== workerId) return run;
+      run.exportLeaseOwner = workerId;
+      run.exportLeaseExpiresAtMs = now + Math.max(15_000, leaseDurationMs);
+      claimed = true;
+      return this.audit(run, workerId, 'final-export-lease-claimed', `expiresAtMs=${run.exportLeaseExpiresAtMs}`);
+    });
+    return claimed;
+  }
+  async renewFinalExportLease(runId: string, workerId: string, leaseDurationMs = 120_000): Promise<boolean> {
+    let renewed = false;
+    await this.mutate(runId, run => {
+      renewed = false; // Only the final CAS-winning mutation counts as a successful renewal.
+      const now = Date.now();
+      if (run.exportLeaseOwner !== workerId || (run.exportLeaseExpiresAtMs ?? 0) <= now || run.exportJobId || run.finalArtifact || run.cancelled || run.stage === 'failed') return run;
+      run.exportLeaseExpiresAtMs = now + Math.max(15_000, leaseDurationMs);
+      renewed = true;
+      return run;
+    });
+    return renewed;
+  }
+  async releaseFinalExportLease(runId: string, workerId: string): Promise<boolean> {
+    let released = false;
+    await this.mutate(runId, run => {
+      released = false; // A failed CAS attempt must not report a release that never committed.
+      if (run.exportLeaseOwner !== workerId || run.exportJobId || run.cancelled || run.stage === 'failed') return run;
+      delete run.exportLeaseOwner; delete run.exportLeaseExpiresAtMs;
+      released = true;
+      return this.audit(run, workerId, 'final-export-lease-released');
+    });
+    return released;
+  }
+  async attachExportJob(runId: string, exportJobId: string, actor = 'production-orchestrator', workerId?: string): Promise<ProductionRunRecord> {
+    return this.mutate(runId, run => {
+      if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
+      if (run.cancelled || run.stage === 'failed') throw new Error('RUN_NOT_ACTIVE');
+      if (run.exportJobId && run.exportJobId !== exportJobId) throw new Error('FINAL_EXPORT_JOB_ALREADY_ATTACHED');
+      if (run.exportLeaseOwner && run.exportLeaseOwner !== workerId) throw new Error('FINAL_EXPORT_LEASE_NOT_OWNED');
+      run.exportJobId = exportJobId; delete run.exportLeaseOwner; delete run.exportLeaseExpiresAtMs; run.stage = 'qa-reviewed';
+      return this.audit(run, actor, 'final-audio-aware-export-queued', `exportJobId=${exportJobId}`);
+    });
+  }
+  async recordFinalArtifact(runId: string, artifact: ProductionFinalArtifact, actor = 'export-worker'): Promise<ProductionRunRecord> {
+    return this.mutate(runId, run => {
+      if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
+      if (run.cancelled || run.stage === 'failed') throw new Error('RUN_NOT_ACTIVE');
+      if (run.finalArtifact) {
+        if (run.finalArtifact.exportId === artifact.exportId && run.finalArtifact.sha256 === artifact.sha256) return run;
+        throw new Error('FINAL_ARTIFACT_ALREADY_RECORDED');
+      }
+      if (!run.qaReport?.passed) throw new Error('FINAL_ARTIFACT_REQUIRES_PASSED_QA');
+      run.finalArtifact = JSON.parse(JSON.stringify(artifact)) as ProductionFinalArtifact;
+      run.stage = 'awaiting-approval';
+      return this.audit(run, actor, 'final-r2-artifact-persisted', `exportId=${artifact.exportId}; sha256=${artifact.sha256}`);
+    });
+  }
+  async failRun(runId: string, message: string, actor = 'production-orchestrator'): Promise<ProductionRunRecord> {
+    return this.mutate(runId, run => {
+      if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
+      if (run.cancelled) throw new Error('RUN_CANCELLED');
+      run.stage = 'failed'; run.errorMessage = message.slice(0, 500);
+      return this.audit(run, actor, 'run-failed', run.errorMessage);
+    });
+  }
+  async requestPartialSceneRerender(runId: string, sceneIds: string[], reason: string, actor = 'reviewer'): Promise<string[]> {
+    let invalidated: string[] = [];
+    await this.mutate(runId, run => {
+      if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
+      const now = new Date().toISOString(); invalidated = [];
+      for (const id of sceneIds) if (run.sceneCheckpoints[id]) { run.sceneCheckpoints[id] = { sceneId: id, status: 'invalidated', updatedAt: now }; invalidated.push(id); }
+      run.stage = 'assets-resolved';
+      return this.audit(run, actor, 'partial-rerender-requested', `${reason} (scenes: ${invalidated.join(', ')})`);
+    });
+    return invalidated;
+  }
+  async getScenesPendingRender(runId: string): Promise<string[]> {
+    const run = await this.getRun(runId); if (!run) throw new Error(`RUN_NOT_FOUND: ${runId}`);
+    return Object.values(run.sceneCheckpoints).filter(scene => scene.status !== 'completed').map(scene => scene.sceneId);
+  }
+  async listRunsPendingFinalExport(): Promise<ProductionRunRecord[]> {
+    const stored = await fsListServerRecords<ProductionRunRecord>(this.collection, 1000);
+    const candidates = stored.filter(run => !run.finalArtifact && !run.cancelled && run.stage !== 'failed' && Object.values(run.sceneCheckpoints).length > 0 && Object.values(run.sceneCheckpoints).every(scene => scene.status === 'completed'));
+    return await Promise.all(candidates.map(run => this.hydrateRun(run)));
+  }
+
   async cancelRun(runId: string, actor = 'user', reason = 'User requested cancellation'): Promise<ProductionRunRecord> {
     return this.mutate(runId, run => {
       if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
       run.cancelled = true; run.stage = 'cancelled';
+      delete run.exportLeaseOwner; delete run.exportLeaseExpiresAtMs;
       return this.audit(run, actor, 'run-cancelled', reason);
     });
   }
   async approveRun(runId: string, reviewerId: string, notes?: string): Promise<ProductionRunRecord> {
     return this.mutate(runId, run => {
       if (run.cancelled) throw new Error('RUN_CANCELLED');
+      if (!run.finalArtifact || run.stage !== 'awaiting-approval' || !run.qaReport?.passed) throw new Error('PRODUCTION_ARTIFACT_NOT_READY_FOR_APPROVAL');
       if (Object.values(run.sceneCheckpoints).some(scene => scene.status !== 'completed')) throw new Error('SCENES_NOT_COMPLETE');
       run.approved = true; run.stage = 'approved'; run.approvedBy = reviewerId; run.approvedAt = new Date().toISOString();
+      run.ir.approvalState = { status: 'approved', approvedBy: reviewerId, approvedAt: run.approvedAt, lockedRevisionHash: run.revisionHash };
       return this.audit(run, reviewerId, 'run-approved', notes);
     });
   }
@@ -308,8 +585,10 @@ export class FirestoreProductionCheckpointStore {
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const current = await fsGetServerRecord<ProductionRunRecord>(this.collection, runId);
       if (!current) throw new Error(`RUN_NOT_FOUND: ${runId}`);
-      const next = update(JSON.parse(JSON.stringify(current.value)) as ProductionRunRecord);
-      if (await fsSaveServerRecordCAS(this.collection, runId, next as unknown as Record<string, unknown>, current.updateTime)) return next;
+      const hydrated = await this.hydrateRun(current.value);
+      const next = update(JSON.parse(JSON.stringify(hydrated)) as ProductionRunRecord);
+      const stored = await this.storeRun(next);
+      if (await fsSaveServerRecordCAS(this.collection, runId, stored, current.updateTime)) return next;
     }
     throw new Error('CHECKPOINT_CONCURRENT_MODIFICATION');
   }
