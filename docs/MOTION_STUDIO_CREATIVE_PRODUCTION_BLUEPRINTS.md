@@ -1326,33 +1326,36 @@ All `8` external assets tracked in `public/assets/motion/attribution-ledger.json
 ### 5.4 Dependencies & Implementation Order (Execution DAG)
 
 ```text
-[Removed: motionDiversityScorer.ts exists on current main]
-          │
-          ▼
-[P0-1 Additive Schemas & Timeline (motionTypes, motionAiTypes, motionTimeline)]
-          │
-     ┌────┴────────────────────────────┬──────────────────────────────┐
-     ▼                                 ▼                              ▼
-[P0-2 Compiler Continuity & Shots] [P0-3 Audio/TTS/SFX + FFmpeg] [P1-1 ThreeRenderer Ortho/World/Joints/Callouts]
-     │                                 │                              │
-     └──────────────┬──────────────────┘                              │
-                    ▼                                                 ├──► [P1-3 Family B: Tech 3D Kit]
-     [P0-4 Durable Director + Scene Repair Loop]                      ├──► [P1-4 Family C: Isometric World Kit]
-                    │                                                 │
-                    ├──► [P1-2 Family A: Illustrated Explainer Kit] ──┤
-                    │                                                 │
-                    └─────────────────────────┬───────────────────────┘
-                                              ▼
-                               [P1-5 Extended Visual QA (30 codes)]
-                                              │
-                                              ▼
-                   [P2-1 Contact-Sheet / Proxy + Scene-Hash Render Cache]
-                                              │
-                                              ▼
-                    [P2-2 Golden 3-Style Fixtures & Full Verification Suite]
-                                              │
-                                              ▼
-                       [P2-3 Independent Human Creative & Asset Sign-Off]
+[P0-1 Additive Schemas & Timeline]
+          |
+          +---------------------+----------------------+----------------------+
+          |                     |                      |
+          v                     v                      v
+[P0-2 Compiler Continuity] [P0-3 Audio Timeline] [P0-4 Durable Director Jobs]
+          |                     |                      |
+          +---------------------+----------------------+
+                                |
+                +---------------+----------------+
+                |                                |
+                v                                v
+[P1-1 Shared 3D Renderer Foundations] [P1-2 Illustrated Explainer Kit]
+                |
+          +-----+------------------+
+          |                        |
+          v                        v
+[P1-3 Technical 3D Kit]   [P1-4 Isometric World Kit]
+          |
+          v
+[P1-5 Extended Visual QA]
+          |
+          v
+[P2-1 Proxy / Incremental Export]
+          |
+          v
+[P2-2 Golden Fixtures & Full Verification]
+          |
+          v
+[P2-3 Human Creative / Asset Sign-Off]
 ```
 
 ---
