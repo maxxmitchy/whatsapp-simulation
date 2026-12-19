@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { deleteR2Object, readR2Object, uploadR2Object } from '../r2';
+import { fsGetServerRecord, fsListServerRecords, fsSaveServerRecordCAS } from '../exportFirestoreStore';
 
 export type CacheArtifactDomain =
   | 'asset'
@@ -199,5 +201,61 @@ export class ContentAddressedArtifactCache {
       hitRate: lookups === 0 ? 0 : Number((this.hits / lookups).toFixed(4)),
       bytesSavedByHits: this.bytesSavedByHits,
     };
+  }
+}
+
+
+/** Durable production cache: Firestore owns metadata/expiry; R2 owns binary artifacts. */
+export class FirestoreR2ArtifactCache {
+  private readonly collection = 'serverProductionCache';
+  private readonly maxEntryBytes: number;
+  private readonly defaultTtlMs: number;
+  constructor(options: { maxEntryBytes?: number; defaultTtlMs?: number } = {}) {
+    this.maxEntryBytes = Math.max(1024, options.maxEntryBytes ?? 100 * 1024 * 1024);
+    this.defaultTtlMs = Math.max(1000, options.defaultTtlMs ?? 30 * 60_000);
+  }
+  async set(keyInput: CacheKeyInput, data: Buffer, options: { ttlMs?: number; mimeType?: string } = {}): Promise<CachedEntryMetadata> {
+    const key = buildContentAddressedCacheKey(keyInput);
+    const now = Date.now();
+    const bytes = Buffer.from(data);
+    if (bytes.length > this.maxEntryBytes) throw new Error('CACHE_ENTRY_TOO_LARGE');
+    const blobHash = createHash('sha256').update(bytes).digest('hex');
+    const objectKey = `production-cache/${key.replace(':', '/')}/${blobHash}`;
+    await uploadR2Object(objectKey, bytes, options.mimeType ?? 'application/octet-stream');
+    const meta: CachedEntryMetadata & { objectKey: string; blobHash: string } = {
+      key, userId: keyInput.userId, projectId: keyInput.projectId, domain: keyInput.domain,
+      qualityTier: keyInput.qualityTier, byteLength: bytes.length, createdAtMs: now,
+      expiresAtMs: now + (options.ttlMs ?? this.defaultTtlMs), lastAccessedAtMs: now,
+      mimeType: options.mimeType, objectKey, blobHash,
+    };
+    const existing = await fsGetServerRecord<typeof meta>(this.collection, key);
+    const saved = await fsSaveServerRecordCAS(this.collection, key, meta as unknown as Record<string, unknown>, existing?.updateTime ?? null);
+    if (!saved) throw new Error('CACHE_METADATA_CONFLICT');
+    return meta;
+  }
+  async get(keyInput: CacheKeyInput): Promise<{ meta: CachedEntryMetadata; data: Buffer } | null> {
+    const key = buildContentAddressedCacheKey(keyInput);
+    const stored = await fsGetServerRecord<CachedEntryMetadata & { objectKey: string; blobHash: string }>(this.collection, key);
+    if (!stored) return null;
+    const meta = stored.value;
+    if (meta.userId !== keyInput.userId || meta.projectId !== keyInput.projectId) return null;
+    if (meta.expiresAtMs <= Date.now()) {
+      await deleteR2Object(meta.objectKey).catch(() => undefined);
+      return null;
+    }
+    const object = await readR2Object(meta.objectKey, this.maxEntryBytes);
+    const digest = createHash('sha256').update(object.body).digest('hex');
+    if (digest !== meta.blobHash || object.body.length !== meta.byteLength) throw new Error('CACHE_ARTIFACT_INTEGRITY_FAILED');
+    return { meta, data: object.body };
+  }
+  async invalidateProject(userId: string, projectId: string): Promise<number> {
+    const entries = await fsListServerRecords<CachedEntryMetadata & { objectKey: string }>(this.collection, 1000);
+    const matching = entries.filter(entry => entry.userId === userId && entry.projectId === projectId);
+    await Promise.all(matching.map(async entry => {
+      await deleteR2Object(entry.objectKey);
+      const current = await fsGetServerRecord(this.collection, entry.key);
+      if (current) await fsSaveServerRecordCAS(this.collection, entry.key, { ...entry, expiresAtMs: 0 }, current.updateTime);
+    }));
+    return matching.length;
   }
 }
