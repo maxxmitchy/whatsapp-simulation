@@ -701,6 +701,11 @@ export function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: 
               cameraHeight: ['ground', 'waist', 'eye', 'elevated', 'aerial'].includes(String(beat.cameraHeight)) ? beat.cameraHeight as 'ground' | 'waist' | 'eye' | 'elevated' | 'aerial' : undefined,
               movementSpeed: ['slow', 'moderate', 'fast'].includes(String(beat.movementSpeed)) ? beat.movementSpeed as 'slow' | 'moderate' | 'fast' : undefined,
               focusTarget: typeof beat.focusTarget === 'string' ? trimWordSafe(beat.focusTarget, 118) : undefined,
+              cameraProjection: beat.cameraProjection === 'orthographic' || beat.cameraProjection === 'perspective' ? beat.cameraProjection : undefined,
+              orthographicScale: typeof beat.orthographicScale === 'number' && Number.isFinite(beat.orthographicScale) && beat.orthographicScale > 0 ? Math.min(100_000, beat.orthographicScale) : undefined,
+              continuityCharacterIds: Array.isArray(beat.continuityCharacterIds) ? beat.continuityCharacterIds.filter((v): v is string => typeof v === 'string').slice(0, 12).map(v => v.slice(0, 80)) : undefined,
+              continuityObjectIds: Array.isArray(beat.continuityObjectIds) ? beat.continuityObjectIds.filter((v): v is string => typeof v === 'string').slice(0, 24).map(v => v.slice(0, 80)) : undefined,
+              assetInstructions: Array.isArray(beat.assetInstructions) ? beat.assetInstructions.slice(0, 8).flatMap((v: any) => v && typeof v.assetId === 'string' ? [{ assetId: v.assetId.slice(0, 80), purpose: typeof v.purpose === 'string' ? v.purpose.slice(0, 180) : '', required: v.required !== false }] : []) : undefined,
               onScreenText: typeof beat.onScreenText === 'string' && beat.onScreenText.trim() ? trimWordSafe(beat.onScreenText, 68) : undefined,
               captionChunk: typeof beat.captionChunk === 'string' && beat.captionChunk.trim() ? trimWordSafe(beat.captionChunk, 106) : undefined,
               characterPose: mapCharacterPose(beat.characterPose),
@@ -817,6 +822,18 @@ export function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: 
         particleSignature: typeof s.particleSignature === 'string' ? s.particleSignature.slice(0, 80) : undefined,
         continuesLocationFromPrev: s.continuesLocationFromPrev === true,
         heroObjectId: typeof s.heroObjectId === 'string' ? s.heroObjectId.slice(0, 80) : undefined,
+        worldState: s.worldState && typeof s.worldState === 'object' && typeof (s.worldState as any).id === 'string'
+          ? {
+              id: (s.worldState as any).id.slice(0, 80),
+              ...(typeof (s.worldState as any).locationId === 'string' ? { locationId: (s.worldState as any).locationId.slice(0, 80) } : {}),
+              ...(VALID_ENVIRONMENTS.has((s.worldState as any).environmentPreset) ? { environmentPreset: (s.worldState as any).environmentPreset } : {}),
+              ...(['day','dusk','night','archival','clinical'].includes((s.worldState as any).timeOfDay) ? { timeOfDay: (s.worldState as any).timeOfDay } : {}),
+              ...(typeof (s.worldState as any).weather === 'string' ? { weather: (s.worldState as any).weather.slice(0, 80) } : {}),
+              ...(typeof (s.worldState as any).atmosphere === 'string' ? { atmosphere: (s.worldState as any).atmosphere.slice(0, 160) } : {}),
+              ...(Array.isArray((s.worldState as any).persistentDetails) ? { persistentDetails: (s.worldState as any).persistentDetails.filter((v: unknown): v is string => typeof v === 'string').slice(0, 24).map((v: string) => v.slice(0, 160)) } : {}),
+            }
+          : undefined,
+        continuity: s.continuity && typeof s.continuity === 'object' ? s.continuity : undefined,
       };
     },
   );
