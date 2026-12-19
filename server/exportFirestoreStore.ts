@@ -214,20 +214,30 @@ export async function fsSaveServerRecordCAS(
 ): Promise<boolean> {
   const encoded = encodeJsonRecord(record);
   const docPath = `${collectionPath}/${encodeURIComponent(docId)}`;
-  const documentName = `projects/${encodeURIComponent(getProjectId())}/databases/(default)/documents${docPath}`;
-  const currentDocument = expectedUpdateTime
-    ? { updateTime: expectedUpdateTime }
-    : { exists: false };
   try {
-    await fsRequest(':commit', {
-      method: 'POST',
-      body: JSON.stringify({
-        writes: [{
-          update: { name: documentName, fields: encoded.fields },
-          currentDocument,
-        }],
-      }),
-    });
+    if (expectedUpdateTime) {
+      // The documents.patch REST endpoint natively supports an updateTime
+      // precondition. Use it for existing records: the emulator's :commit
+      // endpoint currently interprets the REST timestamp as version zero,
+      // causing every legitimate update to fail with FAILED_PRECONDITION.
+      const query = new URLSearchParams({ 'currentDocument.updateTime': expectedUpdateTime });
+      await fsRequest(`${docPath}?${query.toString()}`, {
+        method: 'PATCH',
+        body: JSON.stringify(encoded),
+      });
+    } else {
+      // Create-only remains an atomic Commit write with exists=false.
+      const documentName = `projects/${encodeURIComponent(getProjectId())}/databases/(default)/documents${docPath}`;
+      await fsRequest(':commit', {
+        method: 'POST',
+        body: JSON.stringify({
+          writes: [{
+            update: { name: documentName, fields: encoded.fields },
+            currentDocument: { exists: false },
+          }],
+        }),
+      });
+    }
     return true;
   } catch (error) {
     const status = (error as { status?: number }).status;
