@@ -74,6 +74,106 @@ test('AI director asset allowlists stay synchronized with the canonical registry
   assert.equal(VALID_3D_VISUALS.has('none'), true, 'explicit no-3D sentinel remains accepted');
 });
 
+test('legacy MotionProjects remain valid without additive production-direction metadata', () => {
+  const legacyProject = buildCuratedStoryProject('story-01-same-medicine-different-prices');
+  const legacySnapshot = JSON.stringify(legacyProject);
+  for (const scene of legacyProject.scenes) {
+    delete scene.productionDirection;
+  }
+  const parsed = MotionProjectSchema.safeParse(legacyProject);
+  assert.ok(parsed.success, `Legacy project must remain schema-compatible: ${!parsed.success ? parsed.error.message : ''}`);
+  assert.equal(JSON.stringify(parsed.data), legacySnapshot, 'Optional production metadata must not rewrite legacy project data');
+});
+
+test('compiled AI scenes preserve bounded shot and continuity direction for downstream renderer and QA', () => {
+  const scenePlan: MotionAiScenePlan = {
+    id: 'continuity-contract',
+    title: 'Persistent Workshop',
+    durationMs: 7000,
+    archetype: 'character-explainer',
+    narration: 'The engineer returns to the same workshop and inspects the turbine.',
+    captionText: 'Inspecting the turbine',
+    visualDirection: 'Keep the workshop identity and turbine placement consistent.',
+    cameraMove: 'camera-push-in',
+    transition: 'fade',
+    requiredAssets: [],
+    locationId: 'workshop-east',
+    continuesLocationFromPrev: true,
+    heroObjectId: 'turbine-main',
+    lightingPreset: 'industrial-hard',
+    compositionLayout: 'rule-of-thirds-left',
+    particleSignature: 'fine-metal-dust',
+    beats: [{
+      id: 'turbine-insert',
+      startOffsetMs: 0,
+      durationMs: 3200,
+      purpose: 'detail',
+      shotType: 'insert',
+      cameraAction: 'push-in',
+      visualEvent: 'The camera moves toward the turbine control housing.',
+      lensMm: 85,
+      cameraAngle: 'low',
+      cameraHeight: 'waist',
+      movementSpeed: 'slow',
+      focusTarget: 'turbine control housing',
+    }],
+  };
+  const storyboard: MotionAiStoryboard = {
+    title: 'Workshop Continuity',
+    hook: 'A turbine needs careful inspection.',
+    resolvedStyleName: 'Technical 3D Cutaway',
+    primaryStyleId: 'technical-3d-cutaway',
+    aspectRatio: '16:9',
+    width: 1280,
+    height: 720,
+    fps: 30,
+    language: 'English',
+    productionBible: {
+      palette: ['#0f172a', '#38bdf8', '#f59e0b', '#f8fafc'],
+      lighting: 'Industrial key light',
+      cameraMotif: 'Measured push-ins',
+      soundDesign: 'Subtle mechanical ambience',
+      characters: [],
+    },
+    scenes: [
+      scenePlan,
+      { ...scenePlan, id: 's2', locationId: 'workshop-east' },
+      { ...scenePlan, id: 's3' },
+      { ...scenePlan, id: 's4' },
+      { ...scenePlan, id: 's5', archetype: 'cinematic-finale' },
+    ],
+    usageEstimate: {
+      model: 'test',
+      estimatedCalls: 1,
+      estimatedTokens: 100,
+      costNotice: 'test',
+      exportBudgetRatio: 0.2,
+    },
+  };
+
+  const compiled = compileStoryboardToMotionProject(storyboard);
+  const direction = compiled.project.scenes[0].productionDirection;
+  assert.equal(direction?.locationId, 'workshop-east');
+  assert.equal(direction?.continuesLocationFromPrev, true);
+  assert.equal(direction?.heroObjectId, 'turbine-main');
+  assert.equal(direction?.lightingPreset, 'industrial-hard');
+  assert.equal(direction?.compositionLayout, 'rule-of-thirds-left');
+  assert.equal(direction?.particleSignature, 'fine-metal-dust');
+  assert.deepEqual(direction?.shots?.[0], {
+    id: 'turbine-insert',
+    startMs: 0,
+    durationMs: 3200,
+    framing: 'insert',
+    lensMm: 85,
+    cameraAngle: 'low',
+    cameraHeight: 'waist',
+    movement: 'push-in',
+    movementSpeed: 'slow',
+    focusTarget: 'turbine control housing',
+  });
+  assert.ok(MotionProjectSchema.safeParse(compiled.project).success);
+});
+
 test('AI visual beats accept bounded, timeline-offset 3D animation behaviors', () => {
   const beat = MotionAiVisualBeatSchema.parse({
     id: 'hero-model-motion',
