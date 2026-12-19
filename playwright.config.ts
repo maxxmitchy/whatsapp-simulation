@@ -1,5 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const isMotionParityOnlyRun = process.argv.some(argument => argument.includes('motion-export-parity.spec.ts'));
+if (process.env.PLAYWRIGHT_FIREBASE_EMULATOR === 'true' && !isMotionParityOnlyRun) {
+  process.env.R2_S3_ENDPOINT ??= 'https://test-account.r2.cloudflarestorage.com';
+}
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -44,12 +49,14 @@ export default defineConfig({
         // Authenticated asset-reservation E2E tests need a configured signer.
         // These are test-only credentials; upload-url signing is local and does
         // not contact the placeholder S3 endpoint.
-        R2_ACCOUNT_ID: process.env.R2_ACCOUNT_ID || 'test-account',
-        R2_BUCKET_NAME: process.env.R2_BUCKET_NAME || 'studio-private',
-        R2_ACCESS_KEY_ID: process.env.R2_ACCESS_KEY_ID || 'test-access-key',
-        R2_SECRET_ACCESS_KEY: process.env.R2_SECRET_ACCESS_KEY || 'test-secret-key',
-        R2_S3_ENDPOINT: process.env.R2_S3_ENDPOINT || 'https://test-account.r2.cloudflarestorage.com',
-        R2_USER_STORAGE_QUOTA_BYTES: process.env.R2_USER_STORAGE_QUOTA_BYTES || '100',
+        ...(!isMotionParityOnlyRun ? {
+          R2_ACCOUNT_ID: process.env.R2_ACCOUNT_ID || 'test-account',
+          R2_BUCKET_NAME: process.env.R2_BUCKET_NAME || 'studio-private',
+          R2_ACCESS_KEY_ID: process.env.R2_ACCESS_KEY_ID || 'test-access-key',
+          R2_SECRET_ACCESS_KEY: process.env.R2_SECRET_ACCESS_KEY || 'test-secret-key',
+          R2_S3_ENDPOINT: process.env.R2_S3_ENDPOINT || 'https://test-account.r2.cloudflarestorage.com',
+          R2_USER_STORAGE_QUOTA_BYTES: process.env.R2_USER_STORAGE_QUOTA_BYTES || '100',
+        } : {}),
         ASSET_CLEANUP_AUDIENCE: process.env.ASSET_CLEANUP_AUDIENCE || 'https://cleanup.test',
         ASSET_CLEANUP_INVOKER_EMAIL: process.env.ASSET_CLEANUP_INVOKER_EMAIL || 'cleanup@demo-conversation-studio.iam.gserviceaccount.com',
       },
@@ -59,9 +66,8 @@ export default defineConfig({
     {
       command: 'npm run dev -- --host 127.0.0.1 --port 4173 --strictPort',
       url: 'http://127.0.0.1:4173',
-      // This is the Vite-backed server the browser actually calls. It sets
-      // NODE_ENV=development in server.ts, so pass the explicit E2E-only
-      // rate-limit adapter flag to this process as well.
+      // The browser calls this full-stack server directly; preserve test mode
+      // so Firestore's emulator fallback and the in-memory rate limiter stay active.
       env: {
         NODE_ENV: 'test',
         FIRESTORE_EMULATOR_TRANSACTION_FALLBACK: 'true',
@@ -70,12 +76,14 @@ export default defineConfig({
         FIREBASE_WEB_API_KEY: process.env.FIREBASE_WEB_API_KEY || 'demo-api-key',
         FIREBASE_AUTH_EMULATOR_HOST: process.env.FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9099',
         RATE_LIMIT_IN_MEMORY_TEST_ADAPTER: 'true',
-        R2_ACCOUNT_ID: process.env.R2_ACCOUNT_ID || 'test-account',
-        R2_BUCKET_NAME: process.env.R2_BUCKET_NAME || 'studio-private',
-        R2_ACCESS_KEY_ID: process.env.R2_ACCESS_KEY_ID || 'test-access-key',
-        R2_SECRET_ACCESS_KEY: process.env.R2_SECRET_ACCESS_KEY || 'test-secret-key',
-        R2_S3_ENDPOINT: process.env.R2_S3_ENDPOINT || 'https://test-account.r2.cloudflarestorage.com',
-        R2_USER_STORAGE_QUOTA_BYTES: process.env.R2_USER_STORAGE_QUOTA_BYTES || '100',
+        ...(!isMotionParityOnlyRun ? {
+          R2_ACCOUNT_ID: process.env.R2_ACCOUNT_ID || 'test-account',
+          R2_BUCKET_NAME: process.env.R2_BUCKET_NAME || 'studio-private',
+          R2_ACCESS_KEY_ID: process.env.R2_ACCESS_KEY_ID || 'test-access-key',
+          R2_SECRET_ACCESS_KEY: process.env.R2_SECRET_ACCESS_KEY || 'test-secret-key',
+          R2_S3_ENDPOINT: process.env.R2_S3_ENDPOINT || 'https://test-account.r2.cloudflarestorage.com',
+          R2_USER_STORAGE_QUOTA_BYTES: process.env.R2_USER_STORAGE_QUOTA_BYTES || '100',
+        } : {}),
         ASSET_CLEANUP_AUDIENCE: process.env.ASSET_CLEANUP_AUDIENCE || 'https://cleanup.test',
         ASSET_CLEANUP_INVOKER_EMAIL: process.env.ASSET_CLEANUP_INVOKER_EMAIL || 'cleanup@demo-conversation-studio.iam.gserviceaccount.com',
       },
