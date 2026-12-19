@@ -332,6 +332,8 @@ export const MotionAiScenePlanSchema = z.object({
       characterId: z.string().max(80),
       pose: z.enum(['idle','walk','point','present','inspect','alert','sit','run','carry','collaborate','react','celebrate','worry','relieved','determined','hand-over','interact']).optional(),
       expression: z.enum(['neutral','curious','happy','concerned','surprised','focused','confused','confident','sad','relieved','determined']).optional(),
+      wardrobe: z.enum(['casual','professional','workwear','lab-coat','uniform','traditional']).optional(),
+      identitySeed: z.number().int().min(0).max(2_147_483_647).optional(),
       position: z.tuple([z.number(), z.number(), z.number()]).optional(),
       facing: z.enum(['left','right']).optional(),
     })).max(12).optional(),
