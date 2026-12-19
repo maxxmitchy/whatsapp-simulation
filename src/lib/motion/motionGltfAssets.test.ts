@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { formatMotionGltfTimestampForInput, parseMotionGltfTimestampFromInput } from './motionGltfManifest';
+import { formatMotionGltfTimestampForInput, parseMotionGltfTimestampFromInput, resolveMotionGltfInspectorEdit } from './motionGltfManifest';
 import * as THREE from 'three';
 import {
   assertMotionGltfManifestUsable,
@@ -557,4 +557,57 @@ test('GLTF manifest gate fails closed with a descriptive error for null and prim
     () => assertMotionGltfManifestUsable('approved' as never),
     /Invalid 3D asset manifest: Manifest entry must be an object/ ,
   );
+});
+
+
+test('GLTF inspector invalidates approval and advances the version after immutable resource edits', () => {
+  const approved = validEntry();
+  const changed = resolveMotionGltfInspectorEdit(approved, {
+    ...approved,
+    binarySha256: 'b'.repeat(64),
+  });
+
+  assert.equal(changed.error, undefined);
+  assert.equal(changed.requiresReload, true);
+  assert.equal(changed.approvalInvalidated, true);
+  assert.equal(changed.manifest?.version, '1.0.1');
+  assert.equal(changed.manifest?.reviewStatus, 'pending');
+  assert.equal(changed.manifest?.reviewedBy, undefined);
+  assert.equal(changed.manifest?.reviewedAt, undefined);
+});
+
+test('GLTF inspector cannot create production approval outside the human review workflow', () => {
+  const pending = {
+    ...validEntry(),
+    reviewStatus: 'pending' as const,
+    reviewedBy: undefined,
+    reviewedAt: undefined,
+  };
+  const attempted = resolveMotionGltfInspectorEdit(pending, {
+    ...pending,
+    reviewStatus: 'approved',
+    reviewedBy: 'Unverified Reviewer',
+    reviewedAt: '2026-12-19T14:00:00Z',
+  });
+
+  assert.match(attempted.error ?? '', /human asset-review workflow/i);
+  assert.equal(attempted.manifest, undefined);
+  assert.equal(pending.reviewStatus, 'pending');
+});
+
+test('GLTF inspector preserves approval for display-only attribution edits', () => {
+  const approved = validEntry();
+  const changed = resolveMotionGltfInspectorEdit(approved, {
+    ...approved,
+    license: {
+      ...approved.license,
+      attributionText: 'Updated display attribution',
+    },
+  });
+
+  assert.equal(changed.error, undefined);
+  assert.equal(changed.requiresReload, false);
+  assert.equal(changed.approvalInvalidated, false);
+  assert.equal(changed.manifest?.version, approved.version);
+  assert.equal(changed.manifest?.reviewStatus, 'approved');
 });
