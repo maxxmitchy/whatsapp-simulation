@@ -4098,7 +4098,7 @@ export function compileStoryboardToMotionProject(
   // world identity and environmental direction when the storyboard explicitly requests
   // a continuation; a new location must remain free to establish a different world.
   const resolvedScenePlans: MotionAiScenePlan[] = storyboard.scenes.map((plan, idx, plans) => {
-    if (!plan.continuesLocationFromPrev || idx === 0) return plan;
+    if (!plan.continuesLocationFromPrev || idx === 0) return plan as MotionAiScenePlan & { continuity?: MotionSceneContinuity };
     const previous = plans[idx - 1];
     return {
       ...plan,
