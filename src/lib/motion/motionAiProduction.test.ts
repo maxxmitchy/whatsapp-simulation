@@ -194,6 +194,7 @@ test('compiled AI scenes preserve bounded shot and continuity direction for down
   assert.equal(compiled.project.scenes[0].camera.projection?.type, 'orthographic', 'The selected camera projection must reach the compiled camera');
   assert.equal(compiled.project.scenes[0].camera.projection?.orthographicScale, 18);
   assert.equal(direction?.worldState?.id, 'workshop-day');
+  assert.equal(compiled.project.worldStates?.[0]?.id, 'workshop-day', 'Compiled projects expose deduplicated world-state definitions');
   assert.equal(direction?.continuity?.characterStates?.[0]?.characterId, 'engineer');
   assert.equal(direction?.shots?.[0]?.assetInstructions?.[0]?.assetId, 'industrial-turbine');
   const continuedDirection = compiled.project.scenes[1].productionDirection;
