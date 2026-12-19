@@ -123,6 +123,51 @@ export function getMotionGltfResourceFingerprint(entry: MotionGltfManifestEntry)
   });
 }
 
+export interface MotionGltfInspectorEditResult {
+  manifest?: MotionGltfManifestEntry;
+  requiresReload: boolean;
+  approvalInvalidated: boolean;
+  error?: string;
+}
+
+/**
+ * Inspector edits cannot grant production approval. Any change to an already
+ * approved resource fingerprint creates a new version and returns it to pending.
+ */
+export function resolveMotionGltfInspectorEdit(
+  existing: MotionGltfManifestEntry | undefined,
+  proposed: MotionGltfManifestEntry,
+): MotionGltfInspectorEditResult {
+  if (proposed.reviewStatus === 'approved' && existing?.reviewStatus !== 'approved') {
+    return {
+      requiresReload: false,
+      approvalInvalidated: false,
+      error: 'Production approval must be applied through the human asset-review workflow after every asset-specific requirement has been verified.',
+    };
+  }
+
+  const requiresReload = !existing ||
+    getMotionGltfResourceFingerprint(proposed) !== getMotionGltfResourceFingerprint(existing);
+  const approvalInvalidated = Boolean(existing?.reviewStatus === 'approved' && requiresReload);
+  const [major, minor, patch] = (existing?.version ?? proposed.version).split('.').map(Number);
+  const version = existing && requiresReload
+    ? `${major}.${minor}.${patch + 1}`
+    : proposed.version;
+
+  const manifest: MotionGltfManifestEntry = approvalInvalidated
+    ? {
+        ...proposed,
+        version,
+        reviewStatus: 'pending',
+        reviewedBy: undefined,
+        reviewedAt: undefined,
+      }
+    : { ...proposed, version };
+
+  return { manifest, requiresReload, approvalInvalidated };
+}
+
+
 export function validateMotionGltfManifestEntry(entry: MotionGltfManifestEntry): string[] {
   const issues: string[] = [];
   if (!entry || typeof entry !== 'object') return ['Manifest entry must be an object.'];
