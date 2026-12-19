@@ -91,6 +91,15 @@ export const MotionAiVisualBeatSchema = z.object({
   cameraHeight: z.enum(['ground', 'waist', 'eye', 'elevated', 'aerial']).optional(),
   movementSpeed: z.enum(['slow', 'moderate', 'fast']).optional(),
   focusTarget: z.string().max(120).optional(),
+  cameraProjection: z.enum(['perspective', 'orthographic']).optional(),
+  orthographicScale: z.number().positive().max(100_000).optional(),
+  continuityCharacterIds: z.array(z.string().max(80)).max(12).optional(),
+  continuityObjectIds: z.array(z.string().max(80)).max(24).optional(),
+  assetInstructions: z.array(z.object({
+    assetId: z.string().max(80),
+    purpose: z.string().max(180),
+    required: z.boolean().default(true),
+  })).max(8).optional(),
   onScreenText: z.string().max(72).optional(),
   captionChunk: z.string().max(110).optional(),
   characterPose: z.enum(['idle', 'walk', 'point', 'present', 'inspect', 'alert', 'sit', 'run', 'carry', 'collaborate', 'react', 'celebrate', 'worry', 'relieved', 'determined', 'hand-over', 'interact']).optional(),
@@ -309,6 +318,35 @@ export const MotionAiScenePlanSchema = z.object({
   particleSignature: z.string().max(80).optional(),
   continuesLocationFromPrev: z.boolean().optional(),
   heroObjectId: z.string().max(80).optional(),
+  worldState: z.object({
+    id: z.string().min(1).max(80),
+    locationId: z.string().max(80).optional(),
+    environmentPreset: MotionEnvironmentPresetEnum.optional(),
+    timeOfDay: z.enum(['day', 'dusk', 'night', 'archival', 'clinical']).optional(),
+    weather: z.string().max(80).optional(),
+    atmosphere: z.string().max(160).optional(),
+    persistentDetails: z.array(z.string().max(160)).max(24).optional(),
+  }).optional(),
+  continuity: z.object({
+    characterStates: z.array(z.object({
+      characterId: z.string().max(80),
+      pose: z.enum(['idle','walk','point','present','inspect','alert','sit','run','carry','collaborate','react','celebrate','worry','relieved','determined','hand-over','interact']).optional(),
+      expression: z.enum(['neutral','curious','happy','concerned','surprised','focused','confused','confident','sad','relieved','determined']).optional(),
+      position: z.tuple([z.number(), z.number(), z.number()]).optional(),
+      facing: z.enum(['left','right']).optional(),
+    })).max(12).optional(),
+    objectStates: z.array(z.object({
+      objectId: z.string().max(80),
+      assetId: z.string().max(80).optional(),
+      position: z.tuple([z.number(), z.number(), z.number()]).optional(),
+      rotation: z.tuple([z.number(), z.number(), z.number()]).optional(),
+      scale: z.tuple([z.number(), z.number(), z.number()]).optional(),
+      visibility: z.enum(['visible','hidden','offscreen']).optional(),
+      condition: z.string().max(160).optional(),
+    })).max(24).optional(),
+    worldStateId: z.string().max(80).optional(),
+    preserveFromPreviousScene: z.boolean().optional(),
+  }).optional(),
 });
 
 export type MotionAiScenePlan = z.infer<typeof MotionAiScenePlanSchema>;
