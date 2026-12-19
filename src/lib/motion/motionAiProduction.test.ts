@@ -176,7 +176,7 @@ test('compiled AI scenes preserve bounded shot and continuity direction for down
   assert.equal(direction?.heroObjectId, 'turbine-main');
   assert.equal(direction?.lightingPreset, 'industrial-hard');
   assert.equal(direction?.compositionLayout, 'rule-of-thirds-left', 'The production contract preserves the authored composition layout independently of title placement presets');
-  assert.equal(direction?.particleSignature, 'fine-metal-dust');
+  assert.equal(direction?.particleSignature, 'sparks', 'The first scene preserves its authored particle signature');
   const continuedDirection = compiled.project.scenes[1].productionDirection;
   assert.equal(continuedDirection?.locationId, 'workshop-east', 'A continuing scene must inherit the previous location identity');
   assert.equal(continuedDirection?.heroObjectId, 'turbine-main', 'A continuing scene must retain the hero-object identity');
