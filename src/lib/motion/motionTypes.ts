@@ -718,6 +718,29 @@ export interface MotionSceneSoundCue {
   kind: 'riser' | 'impact' | 'whoosh' | 'click' | 'stamp' | 'ambience' | 'ping';
 }
 
+export interface MotionShotDirection {
+  id: string;
+  startMs: number;
+  durationMs: number;
+  framing: 'wide' | 'medium' | 'close-up' | 'insert' | 'overhead' | 'split';
+  lensMm?: number;
+  cameraAngle?: 'eye-level' | 'low' | 'high' | 'overhead' | 'dutch';
+  cameraHeight?: 'ground' | 'waist' | 'eye' | 'elevated' | 'aerial';
+  movement?: 'static' | 'push-in' | 'pull-out' | 'pan-left' | 'pan-right' | 'tilt-up' | 'tilt-down' | 'orbit' | 'tracking';
+  movementSpeed?: 'slow' | 'moderate' | 'fast';
+  focusTarget?: string;
+}
+
+export interface MotionSceneProductionDirection {
+  locationId?: string;
+  continuesLocationFromPrev?: boolean;
+  heroObjectId?: string;
+  lightingPreset?: string;
+  compositionLayout?: string;
+  particleSignature?: string;
+  shots?: MotionShotDirection[];
+}
+
 export interface MotionScene {
   id: string;
   name: string;
@@ -735,6 +758,8 @@ export interface MotionScene {
   layers: MotionLayer[];
   notes?: string;
   soundCues?: MotionSceneSoundCue[];
+  /** Declarative creative direction retained through compilation for renderer/QA consumers. */
+  productionDirection?: MotionSceneProductionDirection;
 }
 
 export interface MotionAsset {
@@ -1101,6 +1126,29 @@ export const MotionSceneEffectsSchema = z.object({
   textureOverlay: z.enum(['none', 'halftone', 'crt-scanlines', 'risograph', 'film-dust']).optional(),
 }).optional();
 
+const MotionShotDirectionSchema = z.object({
+  id: z.string().min(1).max(80),
+  startMs: z.number().int().min(0).max(120_000),
+  durationMs: z.number().int().min(100).max(120_000),
+  framing: z.enum(['wide', 'medium', 'close-up', 'insert', 'overhead', 'split']),
+  lensMm: z.number().min(8).max(400).optional(),
+  cameraAngle: z.enum(['eye-level', 'low', 'high', 'overhead', 'dutch']).optional(),
+  cameraHeight: z.enum(['ground', 'waist', 'eye', 'elevated', 'aerial']).optional(),
+  movement: z.enum(['static', 'push-in', 'pull-out', 'pan-left', 'pan-right', 'tilt-up', 'tilt-down', 'orbit', 'tracking']).optional(),
+  movementSpeed: z.enum(['slow', 'moderate', 'fast']).optional(),
+  focusTarget: z.string().max(120).optional(),
+});
+
+export const MotionSceneProductionDirectionSchema = z.object({
+  locationId: z.string().max(80).optional(),
+  continuesLocationFromPrev: z.boolean().optional(),
+  heroObjectId: z.string().max(80).optional(),
+  lightingPreset: z.string().max(80).optional(),
+  compositionLayout: z.string().max(80).optional(),
+  particleSignature: z.string().max(80).optional(),
+  shots: z.array(MotionShotDirectionSchema).max(24).optional(),
+});
+
 export const MotionSceneSchema = z.object({
   id: z.string().min(1).max(80),
   name: z.string().min(1).max(120),
@@ -1129,6 +1177,7 @@ export const MotionSceneSchema = z.object({
     label: z.string().max(120),
     kind: z.enum(['riser', 'impact', 'whoosh', 'click', 'stamp', 'ambience', 'ping']),
   })).max(24).optional(),
+  productionDirection: MotionSceneProductionDirectionSchema.optional(),
 });
 
 export const MotionAssetSchema = z.object({
