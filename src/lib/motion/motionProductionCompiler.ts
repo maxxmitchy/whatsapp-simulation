@@ -4256,7 +4256,19 @@ export function compileStoryboardToMotionProject(
       },
       transition: rawTransition,
       transitionDurationMs: idx === 0 ? 0 : style.pacing === 'brisk' ? 400 : 620,
-      camera,
+      camera: {
+        ...camera,
+        ...(beats.find(beat => beat.cameraProjection)?.cameraProjection
+          ? {
+              projection: {
+                type: beats.find(beat => beat.cameraProjection)!.cameraProjection!,
+                ...(beats.find(beat => beat.orthographicScale)?.orthographicScale !== undefined
+                  ? { orthographicScale: beats.find(beat => beat.orthographicScale)!.orthographicScale }
+                  : {}),
+              },
+            }
+          : {}),
+      },
       layers,
       soundCues,
       productionDirection: {
@@ -4266,6 +4278,8 @@ export function compileStoryboardToMotionProject(
         ...(plan.lightingPreset ? { lightingPreset: plan.lightingPreset } : {}),
         ...(plan.compositionLayout ? { compositionLayout: plan.compositionLayout } : {}),
         ...(plan.particleSignature ? { particleSignature: plan.particleSignature } : {}),
+        ...(plan.continuity ? { continuity: plan.continuity } : {}),
+        ...(plan.worldState ? { worldState: plan.worldState } : {}),
         shots: beats.map((beat, beatIndex) => ({
           id: beat.id || `scene-${idx + 1}-shot-${beatIndex + 1}`,
           startMs: beat.startOffsetMs,
@@ -4286,6 +4300,9 @@ export function compileStoryboardToMotionProject(
           } as const)[beat.cameraAction],
           ...(beat.movementSpeed ? { movementSpeed: beat.movementSpeed } : {}),
           ...(beat.focusTarget || beat.subjectFocus ? { focusTarget: (beat.focusTarget || beat.subjectFocus)!.slice(0, 120) } : {}),
+          ...(beat.cameraProjection ? { projection: beat.cameraProjection } : {}),
+          ...(beat.orthographicScale !== undefined ? { orthographicScale: beat.orthographicScale } : {}),
+          ...(beat.assetInstructions?.length ? { assetInstructions: beat.assetInstructions } : {}),
         })),
       },
       notes: `Narration: ${plan.narration}\nVisual Direction: ${plan.visualDirection}\nVisual Beats:\n${beatNotes}`.slice(0, 2400),
