@@ -13,6 +13,7 @@ import {
 } from './motionTimeline';
 import {
   computeSafeExportDimensionsClient,
+  MotionAiBriefSchema,
   MotionAiStoryboardSchema,
   MotionAiVisualBeatSchema,
   MotionIllustrationPresetEnum,
@@ -153,7 +154,21 @@ test('compiled AI scenes preserve bounded shot and continuity direction for down
     },
   };
 
-  const compiled = compileStoryboardToMotionProject(storyboard);
+  const brief = MotionAiBriefSchema.parse({
+    prompt: 'Show an engineer inspecting a turbine in a persistent workshop.',
+    primaryStyleId: 'technical-3d-cutaway',
+    durationSec: 35,
+    aspectRatio: '16:9',
+    fps: 30,
+    language: 'English',
+    narrationTone: 'technical',
+  });
+  const normalizedStoryboard = normalizeStoryboardPayload(
+    storyboard as unknown as Record<string, unknown>,
+    brief,
+    'test-model',
+  );
+  const compiled = compileStoryboardToMotionProject(normalizedStoryboard);
   const direction = compiled.project.scenes[0].productionDirection;
   assert.equal(direction?.locationId, 'workshop-east');
   assert.equal(direction?.continuesLocationFromPrev, true);
