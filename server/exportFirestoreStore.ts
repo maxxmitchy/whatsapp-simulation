@@ -177,13 +177,55 @@ async function getDocument(docPath: string): Promise<FirestoreDoc | null> {
 }
 
 async function listCollectionDocs(collectionPath: string, pageSize = 200): Promise<FirestoreDoc[]> {
+  const documents: FirestoreDoc[] = [];
+  let pageToken: string | undefined;
   try {
-    const result = await fsRequest<{ documents?: FirestoreDoc[] }>(`${collectionPath}?pageSize=${pageSize}`);
-    return result.documents ?? [];
+    do {
+      const query = new URLSearchParams({ pageSize: String(Math.max(1, Math.min(1000, pageSize))) });
+      if (pageToken) query.set('pageToken', pageToken);
+      const result = await fsRequest<{ documents?: FirestoreDoc[]; nextPageToken?: string }>(`${collectionPath}?${query.toString()}`);
+      documents.push(...(result.documents ?? []));
+      pageToken = result.nextPageToken;
+    } while (pageToken && documents.length < 10_000);
+    return documents;
   } catch (err) {
     if ((err as { status?: number })?.status === 404) return [];
     throw err;
   }
+}
+
+/** Server-only generic record access for production pipeline metadata. */
+export async function fsGetServerRecord<T>(collectionPath: string, docId: string): Promise<{ value: T; updateTime: string } | null> {
+  const doc = await getDocument(`${collectionPath}/${encodeURIComponent(docId)}`);
+  const value = decodeFirestoreSafeRecord<T>(doc);
+  return value && doc?.updateTime ? { value, updateTime: doc.updateTime } : null;
+}
+
+/** Firestore updateTime compare-and-swap; expectedUpdateTime=null means create-only. */
+export async function fsSaveServerRecordCAS(
+  collectionPath: string,
+  docId: string,
+  record: Record<string, unknown>,
+  expectedUpdateTime: string | null,
+): Promise<boolean> {
+  const encoded = encodeJsonRecord(record);
+  const docPath = `${collectionPath}/${encodeURIComponent(docId)}`;
+  const precondition = expectedUpdateTime
+    ? `?currentDocument.updateTime=${encodeURIComponent(expectedUpdateTime)}`
+    : '?currentDocument.exists=false';
+  try {
+    await fsRequest(`${docPath}${precondition}`, { method: 'PATCH', body: JSON.stringify(encoded) });
+    return true;
+  } catch (error) {
+    const status = (error as { status?: number }).status;
+    if (status === 409 || status === 412 || status === 400) return false;
+    throw error;
+  }
+}
+
+export async function fsListServerRecords<T>(collectionPath: string, pageSize = 1000): Promise<T[]> {
+  const docs = await listCollectionDocs(collectionPath, Math.max(1, Math.min(1000, pageSize)));
+  return docs.map(doc => decodeFirestoreSafeRecord<T>(doc)).filter((value): value is T => value !== null);
 }
 
 export async function fsUpsertExportJob(job: ExportJobRecord): Promise<void> {
