@@ -2323,10 +2323,13 @@ test('project audio clip and bus contracts preserve scene synchronization and ga
     busId: 'music', gainDb: -3, pan: 0.2, playbackRate: 0.9,
     syncSceneId: project.scenes[1].id, syncOffsetMs: 250,
   }];
+  project.ttsConfig = { provider: 'elevenlabs', model: 'multilingual-v2', voiceId: 'narrator-en', language: 'en', outputFormat: 'mp3', speakingRate: 1.05 };
   const parsed = MotionProjectSchema.safeParse(project);
   assert.equal(parsed.success, true, parsed.success ? '' : parsed.error.message);
   if (parsed.success) {
     assert.equal(parsed.data.audioClips?.[0].syncSceneId, project.scenes[1].id);
     assert.equal(parsed.data.audioBuses?.find(bus => bus.id === 'music')?.gainDb, -6);
+    assert.equal(parsed.data.ttsConfig?.provider, 'elevenlabs');
+    assert.equal(parsed.data.ttsConfig?.voiceId, 'narrator-en');
   }
 });
