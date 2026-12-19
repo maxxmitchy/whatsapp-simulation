@@ -21,6 +21,7 @@ import {
   type MotionParticleStyle,
   type MotionProject,
   type MotionScene,
+  type MotionSceneContinuity,
   type MotionSceneSoundCue,
   type MotionThreeAnimationBehavior,
   type MotionThreePrimitive,
@@ -4113,7 +4114,7 @@ export function compileStoryboardToMotionProject(
       heroObjectId: plan.heroObjectId || previous.heroObjectId,
       worldState: plan.worldState || previous.worldState,
       continuity: plan.continuity?.preserveFromPreviousScene
-        ? {
+        ? ({
             ...previous.continuity,
             ...plan.continuity,
             characterStates: [
@@ -4128,8 +4129,8 @@ export function compileStoryboardToMotionProject(
             ],
             worldStateId: plan.continuity.worldStateId || previous.continuity?.worldStateId,
             preserveFromPreviousScene: true,
-          }
-        : plan.continuity,
+          } as MotionSceneContinuity)
+        : plan.continuity as MotionSceneContinuity | undefined,
     };
   });
 
