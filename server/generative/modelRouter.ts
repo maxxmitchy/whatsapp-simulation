@@ -24,11 +24,11 @@ export class GenerativeModelRouter {
   private readonly cooldownUntilMs = new Map<string, number>();
 
   constructor(adapters?: GenerativeMediaAdapter[]) {
+    // Gemini is the default generative provider. Optional adapters are registered only
+    // after an administrator enables that provider; no secondary key is required at startup.
     const initial = adapters ?? [
       new GeminiGenerativeImageAdapter(),
       new GeminiGenerativeVideoAdapter(),
-      new OpenAiImageAdapter(),
-      new RunwayVideoAdapter(),
     ];
     for (const adapter of initial) {
       this.registerAdapter(adapter);
@@ -37,6 +37,15 @@ export class GenerativeModelRouter {
 
   registerAdapter(adapter: GenerativeMediaAdapter): void {
     this.adapters.set(adapter.id, adapter);
+  }
+
+  /** Register optional integrations only after an explicit user selection. */
+  enableProvider(providerId: string): void {
+    if (this.adapters.has(providerId)) return;
+    if (providerId === 'openai-image') this.registerAdapter(new OpenAiImageAdapter());
+    else if (providerId === 'runway-video') this.registerAdapter(new RunwayVideoAdapter());
+    else if (providerId === 'gemini-image') this.registerAdapter(new GeminiGenerativeImageAdapter());
+    else if (providerId === 'gemini-video') this.registerAdapter(new GeminiGenerativeVideoAdapter());
   }
 
   listProviders(): Array<GenerativeProviderCapabilities & { configured: boolean; coolingDown: boolean }> {
