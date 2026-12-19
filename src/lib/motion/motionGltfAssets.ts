@@ -8,7 +8,12 @@ import {
 import type { AnimationClip, Group, Object3D } from 'three';
 
 import type { MotionGltfManifestEntry, MotionGltfUnit } from './motionGltfManifest';
-import { getMotionGltfResourceFingerprint, resolveMotionGltfSourceUrl, validateMotionGltfManifestEntry } from './motionGltfManifest';
+import {
+  getMotionGltfResourceFingerprint,
+  MOTION_GLTF_MAX_TRIANGLES,
+  resolveMotionGltfSourceUrl,
+  validateMotionGltfManifestEntry,
+} from './motionGltfManifest';
 import {
   canLocalReviewPreviewPendingGltf,
   type MotionLocalReviewPreviewRuntimeCheck,
@@ -33,370 +38,200 @@ export interface MotionGltfLoadResult {
   scene: Group;
   animations: AnimationClip[];
   animationNames: string[];
-  bounds: THREE.Box3;
-  estimatedMemoryBytes: number;
-}
-export { getMotionGltfResourceFingerprint, resolveMotionGltfSourceUrl, validateMotionGltfManifestEntry };
-export type { MotionGltfManifestEntry, MotionGltfUnit } from './motionGltfManifest';
+  bounds: THREE.ÕÈZ®Ëkºwµçkz»§Â+a…æş
+Ş§ûZŠWè­û¥–‹­¦ë[œİ^\™\ÈH™]ÈÙ]‘QK•^\™OŠ
+NÂˆÛÛœİY™™\œÈH™]ÈÙ]\œ˜^PY™™\“ZÙOŠ
+NÂˆ]]\ÈHÂˆÛÛœİYY™™\]\ÈH
+\œ˜^Nˆ\œ˜^PY™™\•šY]È[™Yš[™Y
+HOˆÂˆYˆ
+X\œ˜^HY™™\œËš\Ê\œ˜^K˜Y™™\ŠJH™]\›ÂˆY™™\œË˜Y
+\œ˜^K˜Y™™\ŠNÂˆ]\È
+ÏH\œ˜^K˜Y™™\‹˜]S[™İÂˆNÂ‚ˆ›Ûİ˜]™\œÙJØš™XİOˆÂˆÛÛœİY\ÚHØš™Xİ\È‘QK“Y\ÚÂˆYˆ
+[Y\Úš\ÓY\Ú
+H™]\›ÂˆYˆ
+Y\Ú™Ù[ÛY]H	‰ˆYÙ[ÛY]šY\Ëš\ÊY\Ú™Ù[ÛY]JJHÂˆÙ[ÛY]šY\Ë˜Y
+Y\Ú™Ù[ÛY]JNÂˆ›Üˆ
+ÛÛœİ]šX]HÙˆØš™Xİ˜[Y\ÊY\Ú™Ù[ÛY]K˜]šX]\ÊJHÂˆÛÛœİY™™\]šX]HH]šX]H\È‘QKY™™\]šX]H	ˆÈ]OÎˆ‘QK’[\›X]™YY™™\ˆNÂˆYY™™\]\ÊY™™\]šX]K˜\œ˜^HÏÈY™™\]šX]K™]OË˜\œ˜^JNÂˆBˆYˆ
+Y\Ú™Ù[ÛY]Kš[™^
+HYY™™\]\ÊY\Ú™Ù[ÛY]Kš[™^˜\œ˜^JNÂˆBˆÛÛœİ\İH\œ˜^Kš\Ğ\œ˜^JY\Ú›X]\šX[
+HÈY\Ú›X]\šX[ˆY\Ú›X]\šX[ÈÛY\Ú›X]\šX[Hˆ×NÂˆ›Üˆ
+ÛÛœİX]\šX[Ùˆ\İ
+HÂˆYˆ
+X]\šX[Ëš\ÊX]\šX[
+JHÛÛ[YNÂˆX]\šX[Ë˜Y
+X]\šX[
+NÂˆ›Üˆ
+ÛÛœİ˜[YHÙˆØš™Xİ˜[Y\ÊX]\šX[
+JHÂˆYˆ
+˜[YH	‰ˆ\[Ùˆ˜[YHOOH	ÛØš™Xİ	È	‰ˆ
+˜[YH\È‘QK•^\™JKš\Õ^\™JHÂˆÛÛœİ^\™HH˜[YH\È‘QK•^\™NÂˆYˆ
+]^\™\Ëš\Ê^\™JJHÂˆ^\™\Ë˜Y
+^\™JNÂˆ]\È
+ÏH\İ[X]U^\™P]\Ê^\™JNÂˆBˆBˆBˆBˆJNÂˆ™]\›ˆ]\ÎÂŸB‚™^Ü[˜İ[Ûˆ˜[Y]S[İ[Û‘Û›İ[™ÊˆXİX[ˆ‘QK›ŞËˆ^XİYÎˆ[İ[Û‘Û“X[šY™\İ[VÉÙ^XİY›İ[™É×KŠNˆİš[™Ö×HÂˆYˆ
+Y^XİY
+H™]\›ˆ×NÂˆÛÛœİXİX[Z[ˆHØXİX[›Z[‹XİX[›Z[‹KXİX[›Z[‹—NÂˆÛÛœİXİX[X^HØXİX[›X^XİX[›X^KXİX[›X^—NÂˆÛÛœİ\ÜİY\Îˆİš[™Ö×HH×NÂˆ›Üˆ
+]^\ÈHÈ^\ÈÎÈ^\È
+ÏHJHÂˆÛÛœİ^XİYÚ^™HH^XİY›X^Ø^\×HH^XİY›Z[–Ø^\×NÂˆÛÛœİÛ\˜[˜ÙHHX]›X^
+ŒK^XİYÚ^™H
+ˆŒJNÂˆYˆ
+XİX[Z[–Ø^\×H^XİY›Z[–Ø^\×HHÛ\˜[˜ÙHˆXİX[X^Ø^\×Hˆ^XİY›X^Ø^\×H
+ÈÛ\˜[˜ÙJHÂˆ\ÜİY\Ëœ\Ú
+ØYY[Ù[›İ[™È^ÙYYHXÛ\™YX[šY™\İ›İ[™ÈÛˆ^\È	Ø^\ßK˜
+NÂˆBˆBˆ™]\›ˆ\ÜİY\ÎÂŸB‚™^Ü[˜İ[ÛˆÙ][İ[Û‘Û‘Y™™Xİ]™U[š]ØØ[J[NˆXÚÏ[İ[Û‘Û“X[šY™\İ[K	İ[š]ÉÈ	İ[š]ØØ[IÏŠNˆ[X™\ˆÂˆÛÛœİY]\œÔ\•[š]ˆ™XÛÜ™[İ[Û‘Û•[š][X™\ˆHÈNˆKÛNˆŒK[NˆŒHNÂˆ™]\›ˆY]\œÔ\•[š]Ù[K[š]×H
+ˆ[K[š]ØØ[NÂŸB‚™^Ü[˜İ[ÛˆÜ™X]S[İ[Û‘Û“›Ü›X[^™Y›Ûİ
+ˆÛİ\˜ÙTØÙ[™NˆÜ›İ\ˆ[NˆXÚÏ[İ[Û‘Û“X[šY™\İ[K	ÚY	È	İ[š]ÉÈ	İ[š]ØØ[IÈ	Ü]›İ	Ï‹ŠNˆÜ›İ\ÂˆÛÛœİY™™Xİ]™TØØ[HHÙ][İ[Û‘Û‘Y™™Xİ]™U[š]ØØ[J[JNÂˆÛÛœİ›Ü›X[^™Y›ÛİH™]È‘QK‘Ü›İ\
 
-const MIN_MODEL_BUDGET_BYTES = 1024 * 1024;
+NÂˆ›Ü›X[^™Y›Ûİ›˜[YHH	Ù[KšYK[›Ü›X[^™Y\›ÛİÂˆ›Ü›X[^™Y›ÛİœÜÚ][Û‹œÙ]
+ˆY[Kœ]›İÌH
+ˆY™™Xİ]™TØØ[KˆY[Kœ]›İÌWH
+ˆY™™Xİ]™TØØ[KˆY[Kœ]›İÌ—H
+ˆY™™Xİ]™TØØ[Kˆ
+NÂˆ›Ü›X[^™Y›ÛİœØØ[KœÙ]ØØ[\ŠY™™Xİ]™TØØ[JNÂˆ›Ü›X[^™Y›Ûİ˜Y
+Ûİ\˜ÙTØÙ[™JNÂˆ›Ü›X[^™Y›Ûİ\]SX]š^ÛÜ›
+YJNÂˆ™]\›ˆ›Ü›X[^™Y›ÛİÂŸB‚™^Ü[˜İ[Ûˆ›Ü›X[^™S[İ[Û‘Û”ØÙ[™Jˆ›ÛİˆÜ›İ\ˆ[NˆXÚÏ[İ[Û‘Û“X[šY™\İ[K	İ[š]ÉÈ	İ[š]ØØ[IÈ	Ü]›İ	Ï‹ŠNˆÈ›İ[™Îˆ‘QK›ŞÎÈÙ[\ˆ‘QK•™XİÜŒÎÈÚ^™Nˆ‘QK•™XİÜŒÈHÂˆÛÛœİY™™Xİ]™TØØ[HHÙ][İ[Û‘Û‘Y™™Xİ]™U[š]ØØ[J[JNÂˆ›ÛİœÜÚ][Û‹œÙ]
+ˆY[Kœ]›İÌH
+ˆY™™Xİ]™TØØ[KˆY[Kœ]›İÌWH
+ˆY™™Xİ]™TØØ[KˆY[Kœ]›İÌ—H
+ˆY™™Xİ]™TØØ[Kˆ
+NÂˆ›ÛİœØØ[KœÙ]ØØ[\ŠY™™Xİ]™TØØ[JNÂˆ›Ûİ\]SX]š^ÛÜ›
+YJNÂˆÛÛœİ›İ[™ÈH™]È‘QK›ŞÊ
+KœÙ]œ›ÛSØš™Xİ
+›Ûİ
+NÂˆÛÛœİÙ[\ˆH›İ[™Ë™Ù]Ù[\Š™]È‘QK•™XİÜŒÊ
+JNÂˆÛÛœİÚ^™HH›İ[™Ë™Ù]Ú^™J™]È‘QK•™XİÜŒÊ
+JNÂˆ™]\›ˆÈ›İ[™ËÙ[\‹Ú^™HNÂŸB‚™^Ü[˜İ[Ûˆ\ÜÜÙS[İ[Û‘Û”ØÙ[™J›ÛİˆØš™XİÑ
+Nˆ›ÚYÂˆÛÛœİÙ[ÛY]šY\ÈH™]ÈÙ]‘QKY™™\‘Ù[ÛY]OŠ
+NÂˆÛÛœİX]\šX[ÈH™]ÈÙ]‘QK“X]\šX[Š
+NÂˆÛÛœİ^\™\ÈH™]ÈÙ]‘QK•^\™OŠ
+NÂˆÛÛœİÚÙ[]ÛœÈH™]ÈÙ]‘QK”ÚÙ[]ÛŠ
+NÂˆ›Ûİ˜]™\œÙJØš™XİOˆÂˆÛÛœİY\ÚHØš™Xİ\È‘QK“Y\ÚÂˆYˆ
+[Y\Úš\ÓY\Ú
+H™]\›ÂˆYˆ
 
-function estimateTextureBytes(texture: THREE.Texture): number {
-  const image = texture.image as { width?: number; height?: number; data?: ArrayBufferView } | undefined;
-  if (!image) return 0;
-  if (image.data && ArrayBuffer.isView(image.data)) {
-    return texture.generateMipmaps ? Math.ceil(image.data.byteLength * 4 / 3) : image.data.byteLength;
-  }
-  const width = Number(image.width ?? 0);
-  const height = Number(image.height ?? 0);
-  if (width <= 0 || height <= 0) return 0;
-  const bytes = width * height * 4;
-  return texture.generateMipmaps ? Math.ceil(bytes * 4 / 3) : bytes;
-}
+Y\Ú\È‘QK”ÚÚ[›™YY\Ú
+Kš\ÔÚÚ[›™YY\Ú
+HÚÙ[]ÛœË˜Y
 
-export function estimateMotionGltfMemoryBytes(root: Object3D): number {
-  const geometries = new Set<THREE.BufferGeometry>();
-  const materials = new Set<THREE.Material>();
-  const textures = new Set<THREE.Texture>();
-  const buffers = new Set<ArrayBufferLike>();
-  let bytes = 0;
-  const addBufferBytes = (array: ArrayBufferView | undefined) => {
-    if (!array || buffers.has(array.buffer)) return;
-    buffers.add(array.buffer);
-    bytes += array.buffer.byteLength;
-  };
+Y\Ú\È‘QK”ÚÚ[›™YY\Ú
+KœÚÙ[]ÛŠNÂˆYˆ
+Y\Ú™Ù[ÛY]JHÙ[ÛY]šY\Ë˜Y
+Y\Ú™Ù[ÛY]JNÂˆÛÛœİ\İH\œ˜^Kš\Ğ\œ˜^JY\Ú›X]\šX[
+HÈY\Ú›X]\šX[ˆY\Ú›X]\šX[ÈÛY\Ú›X]\šX[Hˆ×NÂˆ›Üˆ
+ÛÛœİX]\šX[Ùˆ\İ
+HÂˆX]\šX[Ë˜Y
+X]\šX[
+NÂˆ›Üˆ
+ÛÛœİ˜[YHÙˆØš™Xİ˜[Y\ÊX]\šX[
+JHÂˆYˆ
+˜[YH	‰ˆ\[Ùˆ˜[YHOOH	ÛØš™Xİ	È	‰ˆ
+˜[YH\È‘QK•^\™JKš\Õ^\™JHÂˆ^\™\Ë˜Y
+˜[YH\È‘QK•^\™JNÂˆBˆBˆBˆJNÂˆÚÙ[]ÛœË™›Ü‘XXÚ
+ÚÙ[]ÛˆOˆÚÙ[]Û‹™\ÜÜÙJ
+JNÂˆ^\™\Ë™›Ü‘XXÚ
+^\™HOˆ^\™K™\ÜÜÙJ
+JNÂˆX]\šX[Ë™›Ü‘XXÚ
+X]\šX[OˆX]\šX[™\ÜÜÙJ
+JNÂˆÙ[ÛY]šY\Ë™›Ü‘XXÚ
+Ù[ÛY]HOˆÙ[ÛY]K™\ÜÜÙJ
+JNÂˆ›Ûİ˜ÛX\Š
+NÂŸB‚™^Ü[˜İ[Ûˆ\ÜÙ\[İ[Û‘Û“X[šY™\İ\ØX›Jˆ[Nˆ[İ[Û‘Û“X[šY™\İ[KˆÜ[ÛœÎˆXÚÏ[İ[Û‘Û“ØYÜ[ÛœË	ÛØØ[™]šY]Ô™]šY]ÉÈ	Ü[[YSİ™\œšYIÏˆHßKŠNˆ	Ø\›İ™Y	È	ÛØØ[\™]šY]Ë\™]šY]ÉÈÂˆYˆ
+Y[H\[Ùˆ[HOOH	ÛØš™Xİ	ÊHÂˆ›İÈ™]È\œ›ÜŠ	Ò[˜[YÑ\ÜÙ]X[šY™\İˆX[šY™\İ[H]\İ™H[ˆØš™Xİ‰ÊNÂˆBˆÛÛœİ\Ğ\›İ™YH[Kœ™]šY]Ôİ]\ÈOOH	Ø\›İ™Y	ÎÂˆÛÛœİ\ÓØØ[™]šY]Ô™]šY]ÈBˆ[Kœ™]šY]Ôİ]\ÈOOH	Ü[™[™ÉÈ	‰‚ˆØ[“ØØ[™]šY]Ô™]šY]Ô[™[™ÑÛŠÜ[ÛœË›ØØ[™]šY]Ô™]šY]Ë[KÜ[ÛœËœ[[YSİ™\œšYJNÂ‚ˆYˆ
+Z\Ğ\›İ™Y	‰ˆZ\ÓØØ[™]šY]Ô™]šY]ÊHÂˆ›İÈ™]È\œ›ÜŠÑ\ÜÙ]‰Ù[KšYHˆ\È›İ\›İ™Y›Üˆ\ÙH
+™]šY]Èİ]\Îˆ	Ù[Kœ™]šY]Ôİ]\ßJK˜
+NÂˆBˆÛÛœİ\ÜİY\ÈH˜[Y]S[İ[Û‘Û“X[šY™\İ[J[JNÂˆYˆ
+\ÜİY\Ë›[™İ
+H›İÈ™]È\œ›ÜŠ[˜[YÑ\ÜÙ]X[šY™\İˆ	Ú\ÜİY\Ëš›Ú[Š	È	Ê_X
+NÂˆÛÛœİšYÚÒ\ÜİY\ÈH\Ğ\›İ™YˆÈ˜[Y]S[İ[Û\ÜÙ]ÛÛ[Y\˜ÚX[šYÚÊ[JBˆˆ˜[Y]S[İ[Û\ÜÙ]XÙ[œÙT›İ™[˜[˜ÙJ[JNÂˆYˆ
+šYÚÒ\ÜİY\Ë›[™İ
+H›İÈ™]È\œ›ÜŠÑ\ÜÙ]šYÚÈ™]šY]È˜Z[Yˆ	ÜšYÚÒ\ÜİY\Ëš›Ú[Š	È	Ê_X
+NÂˆ™]\›ˆ\Ğ\›İ™YÈ	Ø\›İ™Y	Èˆ	ÛØØ[\™]šY]Ë\™]šY]ÉÎÂŸB‚™^Ü\Ş[˜È[˜İ[ÛˆØY[İ[Û‘Û\ÜÙ]
+ˆ[Nˆ[İ[Û‘Û“X[šY™\İ[KˆÜ[ÛœÎˆ[İ[Û‘Û“ØYÜ[ÛœËŠNˆ›ÛZ\ÙO[İ[Û‘Û“ØY™\İ[ˆÂˆ\ÜÙ\[İ[Û‘Û“X[šY™\İ\ØX›J[KÜ[ÛœÊNÂˆÛÛœİÛİ\˜ÙU\›H™\ÛÛ™S[İ[Û‘Û”Ûİ\˜ÙU\›
+[KœÛİ\˜ÙKÜ[ÛœË˜\ÜšYÚ[ŠNÂˆÛÛœİX[˜YÙ\ˆH™]È‘QK“ØY[™ÓX[˜YÙ\Š
+NÂˆÛÛœİ\[™[˜ŞP˜\ÙHH™]ÈT“
+	Ë‰ËÛİ\˜ÙU\›
+Kš™YÂˆX[˜YÙ\‹œÙ]T“[ÙYšY\Š\›OˆÂˆYˆ
+\›œİ\ÕÚ]
+	Ù]N‰ÊJH™]\›ˆ\›Âˆ™]\›ˆ™\ÛÛ™S[İ[Û‘Û”Ûİ\˜ÙU\›
+\›\[™[˜ŞP˜\ÙJNÂˆJNÂˆÛÛœİØY\ˆH™]ÈÓ“ØY\ŠX[˜YÙ\ŠNÂˆØY\‹œÙ]Y\ÚÜXÛÙ\ŠY\ÚÜXÛÙ\ŠNÂˆÛÛœİÛˆH]ØZ]ØY\‹›ØY\Ş[˜ÊÛİ\˜ÙU\›
+NÂˆËÈÙY\[š]Ü]›İ›Ü›X[^˜][ÛˆÛˆHÜ˜\\ˆÛÈ[š[X][Ûˆ˜XÚÜÈ\™Ù][™ÈBˆËÈ]]Ü™YÓˆØÙ[™H›ÛİØ[››İİ™\Üš]HHX[šY™\İ˜[œÙ›Ü›K‚ˆÛÛœİØÙ[™HHÜ™X]S[İ[Û‘Û“›Ü›X[^™Y›Ûİ
+Û‹œØÙ[™K[JNÂˆÛÛœİ\İ[X]YY[[ÜP]\ÈH\İ[X]S[İ[Û‘Û“Y[[ÜP]\ÊØÙ[™JNÂˆÛÛœİšX[™ÛPÛİ[HÛİ[[İ[Û‘Û•šX[™Û\ÊØÙ[™JNÂˆÛÛœİ›İ[™ÈH™]È‘QK›ŞÊ
+KœÙ]œ›ÛSØš™Xİ
+ØÙ[™JNÂˆÛÛœİX^šX[™Û\ÈHX]›Z[Š[K›X^šX[™Û\ÈÏÈSÕSÓ—ÑÓ—ÓPVÕ’PS‘ÓTËSÕSÓ—ÑÓ—ÓPVÕ’PS‘ÓTÊNÂˆYˆ
+šX[™ÛPÛİ[ˆX^šX[™Û\ÊHÂˆ\ÜÜÙS[İ[Û‘Û”ØÙ[™JØÙ[™JNÂˆ›İÈ™]È\œ›ÜŠÑ\ÜÙ]‰Ù[KšYHˆ^ÙYYÈ]ÈšX[™ÛH[Z]
+	İšX[™ÛPÛİ[Hˆ	ÛX^šX[™Û\ßJK˜
+NÂˆBˆÛÛœİ›İ[™Ò\ÜİY\ÈH˜[Y]S[İ[Û‘Û›İ[™Ê›İ[™Ë[K™^XİY›İ[™ÊNÂˆYˆ
+›İ[™Ò\ÜİY\Ë›[™İ
+HÂˆ\ÜÜÙS[İ[Û‘Û”ØÙ[™JØÙ[™JNÂˆ›İÈ™]È\œ›ÜŠÑ\ÜÙ]‰Ù[KšYHˆ˜Z[Y›İ[™È˜[Y][Ûˆ	Ø›İ[™Ò\ÜİY\Ëš›Ú[Š	È	Ê_X
+NÂˆBˆYˆ
+\İ[X]YY[[ÜP]\Èˆ[K›Y[[ÜPYÙ]]\ÊHÂˆ\ÜÜÙS[İ[Û‘Û”ØÙ[™JØÙ[™JNÂˆ›İÈ™]È\œ›ÜŠˆÑ\ÜÙ]‰Ù[KšYHˆ^ÙYYÈ]ÈY[[ÜHYÙ]
+	Ù\İ[X]YY[[ÜP]\ßHˆ	Ù[K›Y[[ÜPYÙ]]\ßH]\ÊK˜ˆ
+NÂˆBˆÛÛœİ[š[X][Û“˜[Y\ÈHÛ‹˜[š[X][ÛœË›X\
+[š[X][ÛˆOˆ[š[X][Û‹›˜[YJK™š[\Š›ÛÛX[ŠNÂˆYˆ
+[K˜[š[X][Û“˜[Y\ÏË›[™İ
+HÂˆÛÛœİZ\ÜÚ[™ÈH[K˜[š[X][Û“˜[Y\Ë™š[\Š˜[YHOˆX[š[X][Û“˜[Y\Ëš[˜ÛY\Ê˜[YJJNÂˆYˆ
+Z\ÜÚ[™Ë›[™İ
+HÂˆ\ÜÜÙS[İ[Û‘Û”ØÙ[™JØÙ[™JNÂˆ›İÈ™]È\œ›ÜŠÑ\ÜÙ]‰Ù[KšYHˆ\ÈZ\ÜÚ[™ÈXÛ\™Y[š[X][ÛˆÛ\Îˆ	ÛZ\ÜÚ[™Ëš›Ú[Š	Ë	Ê_K˜
+NÂˆBˆBˆ™]\›ˆÂˆ\ÜÙ]Yˆ[KšYˆ™\œÚ[Ûˆ[K™\œÚ[Û‹ˆØÙ[™Kˆ[š[X][ÛœÎˆÛ‹˜[š[X][ÛœËˆ[š[X][Û“˜[Y\Ëˆ›İ[™Ëˆ\İ[X]YY[[ÜP]\ËˆšX[™ÛPÛİ[ˆNÂŸB‚‚™^Ü[\™˜XÙH[İ[Û‘Û\ÜÙ]ØXÚSX\ÙHÂˆ\ÜÙ]ˆ[İ[Û‘Û“ØY™\İ[Âˆ™[X\ÙNˆ
 
-  root.traverse(object => {
-    const mesh = object as THREE.Mesh;
-    if (!mesh.isMesh) return;
-    if (mesh.geometry && !geometries.has(mesh.geometry)) {
-      geometries.add(mesh.geometry);
-      for (const attribute of Object.values(mesh.geometry.attributes)) {
-        const bufferAttribute = attribute as THREE.BufferAttribute & { data?: THREE.InterleavedBuffer };
-        addBufferBytes(bufferAttribute.array ?? bufferAttribute.data?.array);
-      }
-      if (mesh.geometry.index) addBufferBytes(mesh.geometry.index.array);
-    }
-    const list = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
-    for (const material of list) {
-      if (materials.has(material)) continue;
-      materials.add(material);
-      for (const value of Object.values(material)) {
-        if (value && typeof value === 'object' && (value as THREE.Texture).isTexture) {
-          const texture = value as THREE.Texture;
-          if (!textures.has(texture)) {
-            textures.add(texture);
-            bytes += estimateTextureBytes(texture);
-          }
-        }
-      }
-    }
-  });
-  return bytes;
-}
+HOˆ›ÚYÂŸB‚š[\™˜XÙH[İ[Û‘Û\ÜÙ]ØXÚQ[HÂˆÙ^Nˆİš[™ÎÂˆ™\Ûİ\˜ÙQš[™Ù\œš[ˆİš[™ÎÂˆ›ÛZ\ÙNˆ›ÛZ\ÙO[İ[Û‘Û“ØY™\İ[Âˆ™\İ[Îˆ[İ[Û‘Û“ØY™\İ[Âˆ™YÛİ[ˆ[X™\Âˆ\İXØÙ\ÜÎˆ[X™\ÂŸB‚™^Ü\H[İ[Û‘Û\ÜÙ]ØY\ˆH
+ˆ[Nˆ[İ[Û‘Û“X[šY™\İ[KˆÜ[ÛœÎˆ[İ[Û‘Û“ØYÜ[ÛœËŠHOˆ›ÛZ\ÙO[İ[Û‘Û“ØY™\İ[Â‚™^ÜÛ\ÜÈ[İ[Û‘Û\ÜÙ]ØXÚHÂˆš]˜]H™XYÛ›H[šY\ÈH™]ÈX\İš[™Ë[İ[Û‘Û\ÜÙ]ØXÚQ[OŠ
+NÂˆš]˜]H\ÙY]\ÈHÂˆš]˜]HXØÙ\ÜÔÙ\]Y[˜ÙHHÂˆš]˜]H\ÜÜÙYH˜[ÙNÂ‚ˆÛÛœİXİÜŠˆš]˜]H™XYÛ›HX^]\ÈHMˆ
+ˆL
+ˆLˆš]˜]H™XYÛ›HØY\ˆ[İ[Û‘Û\ÜÙ]ØY\ˆHØY[İ[Û‘Û\ÜÙ]ˆ
+HÂˆYˆ
+S[X™\‹š\Ò[YÙ\ŠX^]\ÊHX^]\ÈRS—ÓSÑSĞ•QÑUĞ–UTÊHÂˆ›İÈ™]È\œ›ÜŠ	ÌÑ\ÜÙ]ØXÚHØ\XÚ]H]\İ™H]X\İHZP‹‰ÊNÂˆBˆB‚ˆš]˜]HXZÙRÙ^J[Nˆ[İ[Û‘Û“X[šY™\İ[K[ÙNˆ	Ø\›İ™Y	È	ÛØØ[\™]šY]Ë\™]šY]ÉÈH	Ø\›İ™Y	ÊNˆİš[™ÈÂˆ™]\›ˆ[ÙHOOH	ÛØØ[\™]šY]Ë\™]šY]ÉÂˆÈ	Ù[KšYP	Ù[K™\œÚ[ÛŸN›ØØ[\™]šY]Ë\™]šY]Øˆˆ	Ù[KšYP	Ù[K™\œÚ[ÛŸXÂˆB‚ˆš]˜]H]šXİ›ÜŠ[˜ÛÛZ[™Ğ]\Îˆ[X™\‹›İXİYÙ^Nˆİš[™ÊNˆ›ÛÛX[ˆÂˆYˆ
+[˜ÛÛZ[™Ğ]\Èˆ\Ë›X^]\ÊH™]\›ˆ˜[ÙNÂˆÛÛœİØ[™Y]\ÈHË‹‹\Ë™[šY\Ë˜[Y\Ê
+WBˆ™š[\Š][HOˆ][KšÙ^HOOH›İXİYÙ^H	‰ˆ][Kœ™\İ[	‰ˆ][Kœ™YÛİ[OOH
+BˆœÛÜ
 
-export function validateMotionGltfBounds(
-  actual: THREE.Box3,
-  expected?: MotionGltfManifestEntry['expectedBounds'],
-): string[] {
-  if (!expected) return [];
-  const actualMin = [actual.min.x, actual.min.y, actual.min.z];
-  const actualMax = [actual.max.x, actual.max.y, actual.max.z];
-  const issues: string[] = [];
-  for (let axis = 0; axis < 3; axis += 1) {
-    const expectedSize = expected.max[axis] - expected.min[axis];
-    const tolerance = Math.max(0.01, expectedSize * 0.05);
-    if (actualMin[axis] < expected.min[axis] - tolerance ||
-        actualMax[axis] > expected.max[axis] + tolerance) {
-      issues.push(`Loaded model bounds exceed the declared manifest bounds on axis ${axis}.`);
-    }
-  }
-  return issues;
-}
+KŠHOˆK›\İXØÙ\ÜÈH‹›\İXØÙ\ÜÊNÂˆ›Üˆ
+ÛÛœİØ[™Y]HÙˆØ[™Y]\ÊHÂˆYˆ
+\Ë\ÙY]\È
+È[˜ÛÛZ[™Ğ]\ÈH\Ë›X^]\ÊHœ™XZÎÂˆYˆ
+Ø[™Y]Kœ™\İ[
+HÂˆ\ÜÜÙS[İ[Û‘Û”ØÙ[™JØ[™Y]Kœ™\İ[œØÙ[™JNÂˆ\Ë\ÙY]\ÈOHØ[™Y]Kœ™\İ[™\İ[X]YY[[ÜP]\ÎÂˆBˆ\Ë™[šY\Ë™[]JØ[™Y]KšÙ^JNÂˆBˆ™]\›ˆ\Ë\ÙY]\È
+È[˜ÛÛZ[™Ğ]\ÈH\Ë›X^]\ÎÂˆB‚ˆ\Ş[˜ÈXÜ]Z\™Jˆ[Nˆ[İ[Û‘Û“X[šY™\İ[KˆÜ[ÛœÎˆ[İ[Û‘Û“ØYÜ[ÛœËˆ
+Nˆ›ÛZ\ÙO[İ[Û‘Û\ÜÙ]ØXÚSX\ÙOˆÂˆYˆ
+\Ë™\ÜÜÙY
+H›İÈ™]È\œ›ÜŠ	ÌÑ\ÜÙ]ØXÚH\È™Y[ˆ\ÜÜÙY‰ÊNÂˆÛÛœİ[ÙHH\ÜÙ\[İ[Û‘Û“X[šY™\İ\ØX›J[KÜ[ÛœÊNÂˆÛÛœİÙ^HH\Ë›XZÙRÙ^J[K[ÙJNÂˆÛÛœİ™\Ûİ\˜ÙQš[™Ù\œš[HÙ][İ[Û‘Û”™\Ûİ\˜ÙQš[™Ù\œš[
+[JNÂˆ]ØXÚYH\Ë™[šY\Ë™Ù]
+Ù^JNÂˆYˆ
+ØXÚY	‰ˆØXÚYœ™\Ûİ\˜ÙQš[™Ù\œš[OOH™\Ûİ\˜ÙQš[™Ù\œš[
+HÂˆ›İÈ™]È\œ›ÜŠÑ\ÜÙ]Y[]HÛÛ™›Xİˆ	ÚÙ^_HØ\È[™XYH™YÚ\İ\™YÚ]Y™™\™[X[šY™\İÛÛ[ˆ[˜Ü™[Y[H\ÜÙ]™\œÚ[ÛˆÚ[ˆÚ[™Ú[™È]ÈÛİ\˜ÙHÜˆ›Ü›X[^˜][ÛˆÙ][™ÜË˜
+NÂˆBˆYˆ
+XØXÚY
+HÂˆÛÛœİØXÚQ[Nˆ[İ[Û‘Û\ÜÙ]ØXÚQ[HHÂˆÙ^Kˆ™\Ûİ\˜ÙQš[™Ù\œš[ˆ›ÛZ\ÙNˆ›ÛZ\ÙKœ™\ÛÛ™J[\È[šÛ›İÛˆ\È[İ[Û‘Û“ØY™\İ[
+Kˆ™YÛİ[ˆˆ\İXØÙ\ÜÎˆ
+Êİ\Ë˜XØÙ\ÜÔÙ\]Y[˜ÙKˆNÂˆØXÚQ[Kœ›ÛZ\ÙHH\Ë›ØY\Š[KÜ[ÛœÊK[Š™\İ[OˆÂˆYˆ
+\Ë™\ÜÜÙY]\Ë™[šY\Ëš\ÊÙ^JJHÂˆ\ÜÜÙS[İ[Û‘Û”ØÙ[™J™\İ[œØÙ[™JNÂˆ›İÈ™]È\œ›ÜŠ	ÌÑ\ÜÙ]ØXÚHØ\È\ÜÜÙYÚ[HH[Ù[Ø\ÈØY[™Ë‰ÊNÂˆBˆYˆ
+]\Ë™]šXİ›ÜŠ™\İ[™\İ[X]YY[[ÜP]\ËÙ^JJHÂˆ\ÜÜÙS[İ[Û‘Û”ØÙ[™J™\İ[œØÙ[™JNÂˆ›İÈ™]È\œ›ÜŠ	ÌÑ\ÜÙ]ØXÚH\È[È™[X\ÙH[›İ\ˆ[Ù[™Y›Ü™HØY[™È\È\ÜÙ]‰ÊNÂˆBˆØXÚQ[Kœ™\İ[H™\İ[Âˆ\Ë\ÙY]\È
+ÏH™\İ[™\İ[X]YY[[ÜP]\ÎÂˆ™]\›ˆ™\İ[ÂˆJK˜Ø]Ú
+\œ›ÜˆOˆÂˆ\Ë™[šY\Ë™[]JÙ^JNÂˆ›İÈ\œ›ÜÂˆJNÂˆØXÚYHØXÚQ[NÂˆ\Ë™[šY\ËœÙ]
+Ù^KØXÚY
+NÂˆB‚ˆØXÚYœ™YÛİ[
+ÏHNÂˆØXÚY›\İXØÙ\ÜÈH
+Êİ\Ë˜XØÙ\ÜÔÙ\]Y[˜ÙNÂˆ]\ÜÙ]ˆ[İ[Û‘Û“ØY™\İ[ÂˆHÂˆ\ÜÙ]H]ØZ]ØXÚYœ›ÛZ\ÙNÂˆHØ]Ú
+\œ›ÜŠHÂˆØXÚYœ™YÛİ[HX]›X^
+ØXÚYœ™YÛİ[HJNÂˆ›İÈ\œ›ÜÂˆBˆYˆ
+\Ë™\ÜÜÙY\Ë™[šY\Ë™Ù]
+Ù^JHOOHØXÚY
+HÂˆØXÚYœ™YÛİ[HX]›X^
+ØXÚYœ™YÛİ[HJNÂˆ›İÈ™]È\œ›ÜŠ	ÌÑ\ÜÙ]ØXÚHØ\È\ÜÜÙY™Y›Ü™HH[Ù[X\ÙHÛİ[™H\ÜİYY‰ÊNÂˆB‚ˆ]™[X\ÙYH˜[ÙNÂˆ™]\›ˆÂˆ\ÜÙ]ˆ™[X\ÙNˆ
 
-export function getMotionGltfEffectiveUnitScale(entry: Pick<MotionGltfManifestEntry, 'units' | 'unitScale'>): number {
-  const metersPerUnit: Record<MotionGltfUnit, number> = { m: 1, cm: 0.01, mm: 0.001 };
-  return metersPerUnit[entry.units] * entry.unitScale;
-}
-
-export function createMotionGltfNormalizedRoot(
-  sourceScene: Group,
-  entry: Pick<MotionGltfManifestEntry, 'id' | 'units' | 'unitScale' | 'pivot'>,
-): Group {
-  const effectiveScale = getMotionGltfEffectiveUnitScale(entry);
-  const normalizedRoot = new THREE.Group();
-  normalizedRoot.name = `${entry.id}-normalized-root`;
-  normalizedRoot.position.set(
-    -entry.pivot[0] * effectiveScale,
-    -entry.pivot[1] * effectiveScale,
-    -entry.pivot[2] * effectiveScale,
-  );
-  normalizedRoot.scale.setScalar(effectiveScale);
-  normalizedRoot.add(sourceScene);
-  normalizedRoot.updateMatrixWorld(true);
-  return normalizedRoot;
-}
-
-export function normalizeMotionGltfScene(
-  root: Group,
-  entry: Pick<MotionGltfManifestEntry, 'units' | 'unitScale' | 'pivot'>,
-): { bounds: THREE.Box3; center: THREE.Vector3; size: THREE.Vector3 } {
-  const effectiveScale = getMotionGltfEffectiveUnitScale(entry);
-  root.position.set(
-    -entry.pivot[0] * effectiveScale,
-    -entry.pivot[1] * effectiveScale,
-    -entry.pivot[2] * effectiveScale,
-  );
-  root.scale.setScalar(effectiveScale);
-  root.updateMatrixWorld(true);
-  const bounds = new THREE.Box3().setFromObject(root);
-  const center = bounds.getCenter(new THREE.Vector3());
-  const size = bounds.getSize(new THREE.Vector3());
-  return { bounds, center, size };
-}
-
-export function disposeMotionGltfScene(root: Object3D): void {
-  const geometries = new Set<THREE.BufferGeometry>();
-  const materials = new Set<THREE.Material>();
-  const textures = new Set<THREE.Texture>();
-  const skeletons = new Set<THREE.Skeleton>();
-  root.traverse(object => {
-    const mesh = object as THREE.Mesh;
-    if (!mesh.isMesh) return;
-    if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) skeletons.add((mesh as THREE.SkinnedMesh).skeleton);
-    if (mesh.geometry) geometries.add(mesh.geometry);
-    const list = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
-    for (const material of list) {
-      materials.add(material);
-      for (const value of Object.values(material)) {
-        if (value && typeof value === 'object' && (value as THREE.Texture).isTexture) {
-          textures.add(value as THREE.Texture);
-        }
-      }
-    }
-  });
-  skeletons.forEach(skeleton => skeleton.dispose());
-  textures.forEach(texture => texture.dispose());
-  materials.forEach(material => material.dispose());
-  geometries.forEach(geometry => geometry.dispose());
-  root.clear();
-}
-
-export function assertMotionGltfManifestUsable(
-  entry: MotionGltfManifestEntry,
-  options: Pick<MotionGltfLoadOptions, 'localReviewPreview' | 'runtimeOverride'> = {},
-): 'approved' | 'local-review-preview' {
-  if (!entry || typeof entry !== 'object') {
-    throw new Error('Invalid 3D asset manifest: Manifest entry must be an object.');
-  }
-  const isApproved = entry.reviewStatus === 'approved';
-  const isLocalReviewPreview =
-    entry.reviewStatus === 'pending' &&
-    canLocalReviewPreviewPendingGltf(options.localReviewPreview, entry, options.runtimeOverride);
-
-  if (!isApproved && !isLocalReviewPreview) {
-    throw new Error(`3D asset "${entry.id}" is not approved for use (review status: ${entry.reviewStatus}).`);
-  }
-  const issues = validateMotionGltfManifestEntry(entry);
-  if (issues.length) throw new Error(`Invalid 3D asset manifest: ${issues.join(' ')}`);
-  const rightsIssues = isApproved
-    ? validateMotionAssetCommercialRights(entry)
-    : validateMotionAssetLicenseProvenance(entry);
-  if (rightsIssues.length) throw new Error(`3D asset rights review failed: ${rightsIssues.join(' ')}`);
-  return isApproved ? 'approved' : 'local-review-preview';
-}
-
-export async function loadMotionGltfAsset(
-  entry: MotionGltfManifestEntry,
-  options: MotionGltfLoadOptions,
-): Promise<MotionGltfLoadResult> {
-  assertMotionGltfManifestUsable(entry, options);
-  const sourceUrl = resolveMotionGltfSourceUrl(entry.source, options.appOrigin);
-  const manager = new THREE.LoadingManager();
-  const dependencyBase = new URL('.', sourceUrl).href;
-  manager.setURLModifier(url => {
-    if (url.startsWith('data:')) return url;
-    return resolveMotionGltfSourceUrl(url, dependencyBase);
-  });
-  const loader = new GLTFLoader(manager);
-  loader.setMeshoptDecoder(MeshoptDecoder);
-  const gltf = await loader.loadAsync(sourceUrl);
-  // Keep unit/pivot normalization on a wrapper so animation tracks targeting the
-  // authored GLTF scene root cannot overwrite the manifest transform.
-  const scene = createMotionGltfNormalizedRoot(gltf.scene, entry);
-  const estimatedMemoryBytes = estimateMotionGltfMemoryBytes(scene);
-  const bounds = new THREE.Box3().setFromObject(scene);
-  const boundsIssues = validateMotionGltfBounds(bounds, entry.expectedBounds);
-  if (boundsIssues.length) {
-    disposeMotionGltfScene(scene);
-    throw new Error(`3D asset "${entry.id}" failed bounds validation: ${boundsIssues.join(' ')}`);
-  }
-  if (estimatedMemoryBytes > entry.memoryBudgetBytes) {
-    disposeMotionGltfScene(scene);
-    throw new Error(
-      `3D asset "${entry.id}" exceeds its memory budget (${estimatedMemoryBytes} > ${entry.memoryBudgetBytes} bytes).`,
-    );
-  }
-  const animationNames = gltf.animations.map(animation => animation.name).filter(Boolean);
-  if (entry.animationNames?.length) {
-    const missing = entry.animationNames.filter(name => !animationNames.includes(name));
-    if (missing.length) {
-      disposeMotionGltfScene(scene);
-      throw new Error(`3D asset "${entry.id}" is missing declared animation clips: ${missing.join(', ')}.`);
-    }
-  }
-  return {
-    assetId: entry.id,
-    version: entry.version,
-    scene,
-    animations: gltf.animations,
-    animationNames,
-    bounds,
-    estimatedMemoryBytes,
-  };
-}
-
-
-export interface MotionGltfAssetCacheLease {
-  asset: MotionGltfLoadResult;
-  release: () => void;
-}
-
-interface MotionGltfAssetCacheEntry {
-  key: string;
-  resourceFingerprint: string;
-  promise: Promise<MotionGltfLoadResult>;
-  result?: MotionGltfLoadResult;
-  refCount: number;
-  lastAccess: number;
-}
-
-export type MotionGltfAssetLoader = (
-  entry: MotionGltfManifestEntry,
-  options: MotionGltfLoadOptions,
-) => Promise<MotionGltfLoadResult>;
-
-export class MotionGltfAssetCache {
-  private readonly entries = new Map<string, MotionGltfAssetCacheEntry>();
-  private usedBytes = 0;
-  private accessSequence = 0;
-  private disposed = false;
-
-  constructor(
-    private readonly maxBytes = 256 * 1024 * 1024,
-    private readonly loader: MotionGltfAssetLoader = loadMotionGltfAsset,
-  ) {
-    if (!Number.isInteger(maxBytes) || maxBytes < MIN_MODEL_BUDGET_BYTES) {
-      throw new Error('3D asset cache capacity must be at least 1 MiB.');
-    }
-  }
-
-  private makeKey(entry: MotionGltfManifestEntry, mode: 'approved' | 'local-review-preview' = 'approved'): string {
-    return mode === 'local-review-preview'
-      ? `${entry.id}@${entry.version}:local-review-preview`
-      : `${entry.id}@${entry.version}`;
-  }
-
-  private evictFor(incomingBytes: number, protectedKey: string): boolean {
-    if (incomingBytes > this.maxBytes) return false;
-    const candidates = [...this.entries.values()]
-      .filter(item => item.key !== protectedKey && item.result && item.refCount === 0)
-      .sort((a, b) => a.lastAccess - b.lastAccess);
-    for (const candidate of candidates) {
-      if (this.usedBytes + incomingBytes <= this.maxBytes) break;
-      if (candidate.result) {
-        disposeMotionGltfScene(candidate.result.scene);
-        this.usedBytes -= candidate.result.estimatedMemoryBytes;
-      }
-      this.entries.delete(candidate.key);
-    }
-    return this.usedBytes + incomingBytes <= this.maxBytes;
-  }
-
-  async acquire(
-    entry: MotionGltfManifestEntry,
-    options: MotionGltfLoadOptions,
-  ): Promise<MotionGltfAssetCacheLease> {
-    if (this.disposed) throw new Error('3D asset cache has been disposed.');
-    const mode = assertMotionGltfManifestUsable(entry, options);
-    const key = this.makeKey(entry, mode);
-    const resourceFingerprint = getMotionGltfResourceFingerprint(entry);
-    let cached = this.entries.get(key);
-    if (cached && cached.resourceFingerprint !== resourceFingerprint) {
-      throw new Error(`3D asset identity conflict: ${key} was already registered with different manifest content. Increment the asset version when changing its source or normalization settings.`);
-    }
-    if (!cached) {
-      const cacheEntry: MotionGltfAssetCacheEntry = {
-        key,
-        resourceFingerprint,
-        promise: Promise.resolve(null as unknown as MotionGltfLoadResult),
-        refCount: 0,
-        lastAccess: ++this.accessSequence,
-      };
-      cacheEntry.promise = this.loader(entry, options).then(result => {
-        if (this.disposed || !this.entries.has(key)) {
-          disposeMotionGltfScene(result.scene);
-          throw new Error('3D asset cache was disposed while the model was loading.');
-        }
-        if (!this.evictFor(result.estimatedMemoryBytes, key)) {
-          disposeMotionGltfScene(result.scene);
-          throw new Error('3D asset cache is full; release another model before loading this asset.');
-        }
-        cacheEntry.result = result;
-        this.usedBytes += result.estimatedMemoryBytes;
-        return result;
-      }).catch(error => {
-        this.entries.delete(key);
-        throw error;
-      });
-      cached = cacheEntry;
-      this.entries.set(key, cached);
-    }
-
-    cached.refCount += 1;
-    cached.lastAccess = ++this.accessSequence;
-    let asset: MotionGltfLoadResult;
-    try {
-      asset = await cached.promise;
-    } catch (error) {
-      cached.refCount = Math.max(0, cached.refCount - 1);
-      throw error;
-    }
-    if (this.disposed || this.entries.get(key) !== cached) {
-      cached.refCount = Math.max(0, cached.refCount - 1);
-      throw new Error('3D asset cache was disposed before the model lease could be issued.');
-    }
-
-    let released = false;
-    return {
-      asset,
-      release: () => {
-        if (released) return;
-        released = true;
-        const current = this.entries.get(key);
-        if (current) {
-          current.refCount = Math.max(0, current.refCount - 1);
-          current.lastAccess = ++this.accessSequence;
-        }
-      },
-    };
-  }
-
-  getStats(): { entryCount: number; usedBytes: number; maxBytes: number; leasedEntries: number } {
-    return {
-      entryCount: this.entries.size,
-      usedBytes: this.usedBytes,
-      maxBytes: this.maxBytes,
-      leasedEntries: [...this.entries.values()].filter(item => item.refCount > 0).length,
-    };
-  }
-
-  dispose(): void {
-    this.disposed = true;
-    for (const item of this.entries.values()) {
-      if (item.result) disposeMotionGltfScene(item.result.scene);
-    }
-    this.entries.clear();
-    this.usedBytes = 0;
-  }
-}
+HOˆÂˆYˆ
+™[X\ÙY
+H™]\›Âˆ™[X\ÙYHYNÂˆÛÛœİİ\œ™[H\Ë™[šY\Ë™Ù]
+Ù^JNÂˆYˆ
+İ\œ™[
+HÂˆİ\œ™[œ™YÛİ[HX]›X^
+İ\œ™[œ™YÛİ[HJNÂˆİ\œ™[›\İXØÙ\ÜÈH
+Êİ\Ë˜XØÙ\ÜÔÙ\]Y[˜ÙNÂˆBˆKˆNÂˆB‚ˆÙ]İ]Ê
+NˆÈ[PÛİ[ˆ[X™\È\ÙY]\Îˆ[X™\ÈX^]\Îˆ[X™\ÈX\ÙY[šY\Îˆ[X™\ˆHÂˆ™]\›ˆÂˆ[PÛİ[ˆ\Ë™[šY\ËœÚ^™Kˆ\ÙY]\Îˆ\Ë\ÙY]\ËˆX^]\Îˆ\Ë›X^]\ËˆX\ÙY[šY\ÎˆË‹‹\Ë™[šY\Ë˜[Y\Ê
+WK™š[\Š][HOˆ][Kœ™YÛİ[ˆ
+K›[™İˆNÂˆB‚ˆ\ÜÜÙJ
+Nˆ›ÚYÂˆ\Ë™\ÜÜÙYHYNÂˆ›Üˆ
+ÛÛœİ][HÙˆ\Ë™[šY\Ë˜[Y\Ê
+JHÂˆYˆ
+][Kœ™\İ[
+H\ÜÜÙS[İ[Û‘Û”ØÙ[™J][Kœ™\İ[œØÙ[™JNÂˆBˆ\Ë™[šY\Ë˜ÛX\Š
+NÂˆ\Ë\ÙY]\ÈHÂˆBŸB

@@ -2,7 +2,7 @@ import { normalizeMotionCanvasTextureDimensions } from './motionThreeTextures';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { drawMotionThreePrimitiveFallback, drawOverEarHeadphonesFallback } from './motionNativePrimitives';
+import { drawMotionThreePrimitiveFallback, drawOverEarHeadphonesFallback, drawEnvironmentLayer, resolveMotionEnvironmentDepthProfile } from './motionNativePrimitives';
 import { MOTION_3D_ASSET_REGISTRY } from './assetRegistry';
 import { createBlankMotionProject } from './motionTemplates';
 import { MotionProjectSchema } from './motionTypes';
@@ -28,489 +28,198 @@ import {
 } from './motionThreeRenderer';
 import { evaluateMotionThreeTurntable, resolveMotionThreeCameraPose } from './motionThreeTurntable';
 
-test('Three.js offscreen output remains at exact project pixel dimensions independent of device DPR', () => {
-  assert.equal(MOTION_THREE_RENDER_PIXEL_RATIO, 1);
-  assert.deepEqual(normalizeMotionThreeRenderTargetSize(1280, 720), { width: 1280, height: 720 });
-  assert.deepEqual(normalizeMotionThreeRenderTargetSize(1920, 1080), { width: 1920, height: 1080 });
-});
+test('environment depth profiles use distinct parallax, contrast and bounded atmosphere policies', () => {
+  const far = resolveMotionEnvironmentDepthProfÕÈZ®Ëkºwµçkz»§Â+a…æş
+Ş§ûZŠWè­û¥–‹­¦ë\\]X[
+š\œİœÜÚ][Û‹Ì‹—JNÂˆ\ÜÙ\›ÚÊX]˜XœÊ]X\\‹œÜÚ][Û–ÌKMŠOYKNH	‰ˆX]˜XœÊ]X\\‹œÜÚ][Û–Ì—JOYKNJNÂˆÛÛœİÜ˜Z]\™\ÛÛ™S[İ[Û•™YPØ[Y\˜TÜÙJÙœ˜[Z[™Ô™\Ù]‰ÜÜ˜Z]	ßKKÌM‹˜\ÙK\™Ù]ÍŠNÂˆÛÛœİÚYO\™\ÛÛ™S[İ[Û•™YPØ[Y\˜TÜÙJÙœ˜[Z[™Ô™\Ù]‰İÚYIßKM‹ÎK˜\ÙK\™Ù]ÍŠNÂˆ\ÜÙ\›ÚÊX]š\İ
+‹‹œÜ˜Z]œÜÚ][ÛŠO“X]š\İ
+‹‹˜˜\ÙJJNÂˆ\ÜÙ\›ÚÊX]š\İ
+‹‹ÚYKœÜÚ][ÛŠO“X]š\İ
+‹‹˜˜\ÙJJNÂˆ\ÜÙ\™\]X[
+Ü˜Z]™›İ‹JNÂŸJNÂ\İ
+	İ[šÛ›İÛˆ[™™]\™YÑš[Z]]™HY[YšY\œÈ™\ÛÛ™HÈH™YÚ\İ\™Y›ØÙY\˜[˜[˜XÚÉË
 
-test('Three.js render target dimensions are rounded, bounded and safe for invalid inputs', () => {
-  assert.deepEqual(normalizeMotionThreeRenderTargetSize(719.6, 1279.4), { width: 720, height: 1279 });
-  assert.deepEqual(normalizeMotionThreeRenderTargetSize(12, 24), { width: 64, height: 64 });
-  assert.deepEqual(normalizeMotionThreeRenderTargetSize(Number.NaN, Number.POSITIVE_INFINITY), { width: 64, height: 64 });
-  assert.deepEqual(normalizeMotionThreeRenderTargetSize(9000, 9000), { width: 8192, height: 8192 });
-});
+HOˆÂˆ\ÜÙ\™\]X[
+™\ÛÛ™S[İ[Û•™YTš[Z]]™RY
+	Ü›ÙXİ\Û™IÊK	Ü›ÙXİ\Û™IÊNÂˆ\ÜÙ\™\]X[
+™\ÛÛ™S[İ[Û•™YTš[Z]]™RY
+	Ü™]\™Y\š[Z]]™IÊK	ÜÚ[XÛÛ‹]ØY™\‰ÊNÂˆ\ÜÙ\™\]X[
+™\ÛÛ™S[İ[Û•™YTš[Z]]™RY
+[™Yš[™Y
+K	ÜÚ[XÛÛ‹]ØY™\‰ÊNÂŸJNÂ‚\İ
+	Ó[İ[Ûˆ›Ú™XİØÚ[XH™\Ù\™\ÈYØXŞH[šÛ›İÛˆÑš[Z]]™H[™YÚ[™ÈY[YšY\œÈ›Üˆ^XÚ]™[™\™\ˆ˜[˜XÚÉË
 
-test('Three.js quality profiles expose predictable geometry and environment budgets', () => {
-  const capabilities = {
-    softwareRenderer: false,
-    maxTextureSize: 8192,
-    maxRenderbufferSize: 8192,
-    maxSamples: 4,
-  };
-  assert.deepEqual(resolveMotionThreeQualityProfile('performance', capabilities), {
-    id: 'performance',
-    terrainSegments: 32,
-    sphereWidthSegments: 24,
-    sphereHeightSegments: 16,
-    environmentMap: false,
-  });
-  assert.deepEqual(resolveMotionThreeQualityProfile('balanced', capabilities), {
-    id: 'balanced',
-    terrainSegments: 48,
-    sphereWidthSegments: 32,
-    sphereHeightSegments: 24,
-    environmentMap: true,
-  });
-  assert.deepEqual(resolveMotionThreeQualityProfile('high', capabilities), {
-    id: 'high',
-    terrainSegments: 72,
-    sphereWidthSegments: 48,
-    sphereHeightSegments: 32,
-    environmentMap: true,
-  });
-  assert.deepEqual(resolveMotionThreeQualityProfile('production', capabilities), {
-    id: 'production',
-    terrainSegments: 96,
-    sphereWidthSegments: 64,
-    sphereHeightSegments: 48,
-    environmentMap: true,
-  });
-});
+HOˆÂˆÛÛœİ›Ú™XİHÜ™X]P›[šÓ[İ[Û”›Ú™Xİ
+	ÛYØXŞK]™YKXÛÛ™šYË\ØÚ[XIÊNÂˆÛÛœİ^Y\ˆH›Ú™XİœØÙ[™\ÖÌK›^Y\œÖÌNÂˆ^Y\‹šÚ[™H	ÛØš™XİLÙ	ÎÂˆ^Y\‹™YPÛÛ™šYÈHÂˆš[Z]]™Nˆ	Ü™]\™Y\š[Z]]™IÈ\È™]™\‹ˆYÚ[™Ô™\Ù]ˆ	Ü™]\™Y[YÚ[™Ë\šYÉÈ\È™]™\‹ˆNÂˆ\ÜÙ\™\]X[
+[İ[Û”›Ú™XİØÚ[XKœØY™T\œÙJ›Ú™Xİ
+KœİXØÙ\ÜËYJNÂŸJNÂ‚\İ
+	Ó[İ[Ûˆ›Ú™XİØÚ[XH˜[Y]\ÈÓˆ›İ™[˜[˜ÙK[š]ËY[[ÜHYÙ][™˜[˜XÚÈY]Y]IË
 
-test('automatic Three.js quality selection uses WebGL capabilities and software-renderer detection', () => {
-  assert.equal(resolveMotionThreeQualityProfile('auto', {
-    softwareRenderer: true, maxTextureSize: 16384, maxRenderbufferSize: 16384, maxSamples: 8,
-  }).id, 'performance');
-  assert.equal(resolveMotionThreeQualityProfile('auto', {
-    softwareRenderer: false, maxTextureSize: 2048, maxRenderbufferSize: 8192, maxSamples: 8,
-  }).id, 'performance');
-  assert.equal(resolveMotionThreeQualityProfile('auto', {
-    softwareRenderer: false, maxTextureSize: 4096, maxRenderbufferSize: 4096, maxSamples: 4,
-  }).id, 'balanced');
-  assert.equal(resolveMotionThreeQualityProfile('auto', {
-    softwareRenderer: false, maxTextureSize: 8192, maxRenderbufferSize: 8192, maxSamples: 4,
-  }).id, 'high');
-});
+HOˆÂˆÛÛœİ›Ú™XİHÜ™X]P›[šÓ[İ[Û”›Ú™Xİ
+	ÙÛ‹[^Y\‹\ØÚ[XIÊNÂˆÛÛœİ^Y\ˆH›Ú™XİœØÙ[™\ÖÌK›^Y\œÖÌNÂˆ^Y\‹šÚ[™H	ÛØš™XİLÙ	ÎÂˆ^Y\‹™YPÛÛ™šYÈHÂˆš[Z]]™Nˆ	ÜÚ[XÛÛ‹]ØY™\‰ËˆÛ\ÜÙ]ˆÂˆYˆ	ÜØ[\K[[Ù[	Ëˆ™\œÚ[Ûˆ	ÌKŒŒ	Ëˆ]Nˆ	ÔØ[\H[Ù[	Ëˆ™]šY]Ôİ]\Îˆ	Ü[™[™ÉËˆÛİ\˜ÙNˆ	ÚÎ‹ËØÙ‹™^[\K˜ÛÛKÜØ[\K™Û‰ËˆXÙ[œÙNˆÈ˜[YNˆ	ĞĞÈ–HŒ	Ë]šX][Û”™\]Z\™YˆYK]šX][Û•^ˆ	Ğ\\İ]šX][Û‰ÈKˆ[š]Îˆ	ØÛIËˆ[š]ØØ[NˆKˆ]›İˆÌKˆY[[ÜPYÙ]]\ÎˆMˆ
+ˆL
+ˆLˆ˜[˜XÚÔš[Z]]™Nˆ	Ø\˜Ú]Xİ\˜[[[Û[Y[	Ëˆ[š[X][Û“˜[Y\ÎˆÉÒYI×KˆKˆÛ[š[X][Û“˜[YNˆ	ÒYIËˆNÂˆ\ÜÙ\™\]X[
+[İ[Û”›Ú™XİØÚ[XKœØY™T\œÙJ›Ú™Xİ
+KœİXØÙ\ÜËYJNÂˆ^Y\‹™YPÛÛ™šYË™Û\ÜÙ]›XÙ[œÙK˜]šX][Û•^H	ÉÎÂˆ\ÜÙ\™\]X[
+[İ[Û”›Ú™XİØÚ[XKœØY™T\œÙJ›Ú™Xİ
+KœİXØÙ\ÜË˜[ÙJNÂŸJNÂ‚\İ
+	ÌÑ[™HY[]HÚ[™Ù\ÈÚ[ˆHÓˆ\ÜÙ]™\œÚ[ÛˆÜˆÙ[XİY[š[X][ÛˆÚ[™Ù\ÉË
 
-test('explicit Three.js quality selection is stable even on constrained hardware', () => {
-  const constrained = {
-    softwareRenderer: true,
-    maxTextureSize: 1024,
-    maxRenderbufferSize: 1024,
-    maxSamples: 0,
-  };
-  assert.equal(resolveMotionThreeQualityProfile('production', constrained).id, 'production');
-  assert.equal(resolveMotionThreeQualityProfile('high', constrained).id, 'high');
-});
+HOˆÂˆÛÛœİ›Ú™XİHÜ™X]P›[šÓ[İ[Û”›Ú™Xİ
+	ÙÛ‹X[™KZÙ^IÊNÂˆÛÛœİ^Y\ˆH›Ú™XİœØÙ[™\ÖÌK›^Y\œÖÌNÂˆ^Y\‹šÚ[™H	ÛØš™XİLÙ	ÎÂˆ^Y\‹™YPÛÛ™šYÈHÂˆš[Z]]™Nˆ	ÜÚ[XÛÛ‹]ØY™\‰ËˆÛ\ÜÙ]ˆÂˆYˆ	ÜØ[\K[[Ù[	Ëˆ™\œÚ[Ûˆ	ÌKŒŒ	Ëˆ]Nˆ	ÔØ[\H[Ù[	Ëˆ™]šY]Ôİ]\Îˆ	Ü[™[™ÉËˆÛİ\˜ÙNˆ	ÚÎ‹ËØÙ‹™^[\K˜ÛÛKÜØ[\K™Û‰ËˆXÙ[œÙNˆÈ˜[YNˆ	ĞĞÌ	Ë]šX][Û”™\]Z\™Yˆ˜[ÙHKˆ[š]Îˆ	ÛIËˆ[š]ØØ[NˆKˆ]›İˆÌKˆY[[ÜPYÙ]]\ÎˆMˆ
+ˆL
+ˆLˆ˜[˜XÚÔš[Z]]™Nˆ	ÜÚ[XÛÛ‹]ØY™\‰ËˆKˆÛ[š[X][Û“˜[YNˆ	ÒYIËˆNÂˆÛÛœİš\œİHÛÛ\]U™YP[™RÙ^J^Y\ŠNÂˆ^Y\‹™YPÛÛ™šYË\›X›HHÈ^\Îˆ	Ş	ËÜYYˆKNÂˆ\ÜÙ\››İ\]X[
+ÛÛ\]U™YP[™RÙ^J^Y\ŠKš\œİ	İ\›X›HÙ][™ÜÈ]\İ[˜[Y]HHØXÚYØÙ[™H[™IÊNÂˆ^Y\‹™YPÛÛ™šYË\›X›HH[™Yš[™YÂˆ^Y\‹™YPÛÛ™šYË™Û\ÜÙ]™\œÚ[ÛˆH	ÌKŒKŒ	ÎÂˆ\ÜÙ\››İ\]X[
+ÛÛ\]U™YP[™RÙ^J^Y\ŠKš\œİ
+NÂˆ^Y\‹™YPÛÛ™šYË™Û\ÜÙ]™\œÚ[ÛˆH	ÌKŒŒ	ÎÂˆ^Y\‹™YPÛÛ™šYË™Û[š[X][Û“˜[YHH	ÕØ[ÉÎÂˆ\ÜÙ\››İ\]X[
+ÛÛ\]U™YP[™RÙ^J^Y\ŠKš\œİ
+NÂŸJNÂ‚\İ
+	Õ™YKšœÈÔHY[[ÜH\İ[X][ÛˆÛİ[È[\›X]™Y™\^Y™™\œÈÛ›HÛ˜ÙIË
 
-test('automatic preview quality degrades only after sustained slow rendering', () => {
-  assert.equal(getAdaptiveMotionThreeQualityProfile('high', 28, 29), 'high');
-  assert.equal(getAdaptiveMotionThreeQualityProfile('high', 28, 30), 'balanced');
-  assert.equal(getAdaptiveMotionThreeQualityProfile('balanced', 31, 30), 'performance');
-  assert.equal(getAdaptiveMotionThreeQualityProfile('performance', 40, 90), 'performance');
-});
+HOˆÂˆÛÛœİØÙ[™HH™]È‘QK”ØÙ[™J
+NÂˆÛÛœİÙ[ÛY]HH™]È‘QKY™™\‘Ù[ÛY]J
+NÂˆÛÛœİ[\›X]™YH™]È‘QK’[\›X]™YY™™\Š™]È›Ø]Ì\œ˜^J
+KŠNÂˆÙ[ÛY]KœÙ]]šX]J	ÜÜÚ][Û‰Ë™]È‘QK’[\›X]™YY™™\]šX]J[\›X]™YË
+JNÂˆÙ[ÛY]KœÙ]]šX]J	Û›Ü›X[	Ë™]È‘QK’[\›X]™YY™™\]šX]J[\›X]™YËÊJNÂˆØÙ[™K˜Y
+™]È‘QK“Y\Ú
+Ù[ÛY]K™]È‘QK“Y\Úİ[™\™X]\šX[
 
-test('automatic preview quality recovers only after sustained fast rendering and never auto-selects production', () => {
-  assert.equal(getAdaptiveMotionThreeQualityProfile('balanced', 10, 119), 'balanced');
-  assert.equal(getAdaptiveMotionThreeQualityProfile('balanced', 10, 120), 'high');
-  assert.equal(getAdaptiveMotionThreeQualityProfile('high', 9, 120), 'high');
-  assert.equal(getAdaptiveMotionThreeQualityProfile('high', Number.NaN, 200), 'high');
-  assert.equal(getAdaptiveMotionThreeQualityProfile('high', 10, 0), 'high');
-});
+JJNÂˆ\ÜÙ\™\]X[
+\İ[X]S[İ[Û•™YTØÙ[™QÜP]\ÊØÙ[™JK[\›X]™Y˜\œ˜^K˜]S[™İ
+NÂˆÙ[ÛY]K™\ÜÜÙJ
+NÂŸJNÂ‚\İ
+	ÜÙ[Xİ]™HÜİ\›ØÙ\ÜÚ[™È™\ÛÛ™\È›ÛÛKÛÛİ\ˆÜ˜YH[™šYÛ™]HÚ]İ][˜X›[™ÈY™™XİÈHY˜][	Ë
 
-test('shared material factory replaces non-finite physical values with safe defaults', () => {
-  const material = createMotionStandardMaterial({
-    roughness: Number.NaN,
-    metalness: Number.POSITIVE_INFINITY,
-    envMapIntensity: Number.NaN,
-    emissiveIntensity: Number.NaN,
-  });
-  assert.equal(material.roughness, 0.5);
-  assert.equal(material.metalness, 0);
-  assert.equal(material.envMapIntensity, 1);
-  assert.equal(material.emissiveIntensity, 1);
-  material.dispose();
-});
+HOˆÂˆÛÛœİ›Ú™XİHÜ™X]P›[šÓ[İ[Û”›Ú™Xİ
+	ÜÜİ\›ØÙ\ÜÚ[™Ë\Ù][™ÜÉÊNÂˆÛÛœİ^Y\ˆH›Ú™XİœØÙ[™\ÖÌK›^Y\œÖÌNÂˆ^Y\‹šÚ[™H	ÛØš™XİLÙ	ÎÂˆ^Y\‹™YPÛÛ™šYÈHÈš[Z]]™Nˆ	ÜÚ[XÛÛ‹]ØY™\‰ÈNÂˆ\ÜÙ\™\]X[
+™\ÛÛ™S[İ[Û•™YTÜİ›ØÙ\ÜÚ[™ÔÙ][™ÜÊ^Y\ŠK™[˜X›Y˜[ÙJNÂ‚ˆ^Y\‹™YPÛÛ™šYËœÜİ›ØÙ\ÜÚ[™ÈHÂˆÛÛÜ‘Ü˜YNˆÈÛÛ˜\İˆKŒ‹Ø]\˜][ÛˆØ\›]ˆŒËšYÛ™]NˆKˆNÂˆÛÛœİÜ˜YHH™\ÛÛ™S[İ[Û•™YTÜİ›ØÙ\ÜÚ[™ÔÙ][™ÜÊ^Y\ŠNÂˆ\ÜÙ\™\]X[
+Ü˜YK™[˜X›YYJNÂˆ\ÜÙ\™\]X[
+Ü˜YK˜›ÛÛK[
+NÂˆ\ÜÙ\™\]X[
+Ü˜YK˜ÛÛ˜\İKŒŠNÂˆ\ÜÙ\™\]X[
+Ü˜YKœØ]\˜][Û‹
+NÂˆ\ÜÙ\™\]X[
+Ü˜YKØ\›]ŒÊNÂˆ\ÜÙ\™\]X[
+Ü˜YKšYÛ™]K
+NÂˆ\ÜÙ\™\]X[
+[İ[Û”›Ú™XİØÚ[XKœØY™T\œÙJ›Ú™Xİ
+KœİXØÙ\ÜËYJNÂˆ^Y\‹™YPÛÛ™šYËœÜİ›ØÙ\ÜÚ[™Ë˜ÛÛÜ‘Ü˜YK˜ÛÛ˜\İHÂˆ\ÜÙ\™\]X[
+[İ[Û”›Ú™XİØÚ[XKœØY™T\œÙJ›Ú™Xİ
+KœİXØÙ\ÜË˜[ÙJNÂˆ^Y\‹™YPÛÛ™šYËœÜİ›ØÙ\ÜÚ[™Ë˜ÛÛÜ‘Ü˜YK˜ÛÛ˜\İHKŒÂ‚ˆ^Y\‹™YPÛÛ™šYËœÜİ›ØÙ\ÜÚ[™Ë˜›ÛÛHHÈ[˜X›YˆYKİ™[™İˆË˜Y]\ÎˆŒK™\ÚÛˆHNÂˆÛÛœİÛÛXš[™YH™\ÛÛ™S[İ[Û•™YTÜİ›ØÙ\ÜÚ[™ÔÙ][™ÜÊ^Y\ŠNÂˆ\ÜÙ\™\]X[
+ÛÛXš[™Y™[˜X›YYJNÂˆ\ÜÙ\™\]X[
+ÛÛXš[™Y˜›ÛÛOËœİ™[™İÊNÂŸJNÂ‚\İ
+	ØÛÛİ\ˆÜ˜Y[™ÈÛÛ›ÛÈÛ[\[˜[Y[™›Û‹Yš[š]H˜[Y\ÈÈØY™H™[™\™\ˆ˜[™Ù\ÉË
 
-test('reusable Three.js lighting registry contains all documented scene families', () => {
-  assert.deepEqual(Object.keys(MOTION_THREE_LIGHTING_PRESETS).sort(), [
-    'architectural-daylight',
-    'cool-tech',
-    'dramatic-noir',
-    'editorial-warm',
-    'industrial-hard',
-    'night-radar',
-    'scientific-clinical',
-    'soft-product',
-    'studio',
-    'sunset-nature',
-    'underwater-caustics',
-  ]);
-  for (const preset of Object.values(MOTION_THREE_LIGHTING_PRESETS)) {
-    assert.ok(preset.keyIntensity > 0);
-    assert.ok(preset.fillIntensity >= 0);
-    assert.ok(preset.rimIntensity >= 0);
-    assert.equal(preset.keyPosition.length, 3);
-    assert.equal(preset.rimPosition.length, 3);
-  }
-});
+HOˆÂˆÛÛœİ›Ú™XİHÜ™X]P›[šÓ[İ[Û”›Ú™Xİ
+	ÜÜİ\›ØÙ\ÜÚ[™ËXÛ[\	ÊNÂˆÛÛœİ^Y\ˆH›Ú™XİœØÙ[™\ÖÌK›^Y\œÖÌNÂˆ^Y\‹šÚ[™H	ÛØš™XİLÙ	ÎÂˆ^Y\‹™YPÛÛ™šYÈHÂˆš[Z]]™Nˆ	ÜÚ[XÛÛ‹]ØY™\‰ËˆÜİ›ØÙ\ÜÚ[™ÎˆÈÛÛÜ‘Ü˜YNˆÈÛÛ˜\İˆ[X™\‹“˜S‹Ø]\˜][ÛˆØ\›]ˆMšYÛ™]NˆÈHKˆNÂˆÛÛœİÙ][™ÜÈH™\ÛÛ™S[İ[Û•™YTÜİ›ØÙ\ÜÚ[™ÔÙ][™ÜÊ^Y\ŠNÂˆ\ÜÙ\™\]X[
+Ù][™ÜË˜ÛÛ˜\İJNÂˆ\ÜÙ\™\]X[
+Ù][™ÜËœØ]\˜][Û‹ŠNÂˆ\ÜÙ\™\]X[
+Ù][™ÜËØ\›]LJNÂˆ\ÜÙ\™\]X[
+Ù][™ÜËšYÛ™]KJNÂŸJNÂ‚\İ
+	ÜÚ\™Y™YKšœÈ™[™\‹]\™Ù]\İ[X]\È[˜ÛYHÛÛİ\ˆ[™Ü[Û˜[\Y™™\œÉË
 
-test('shared standard material factory clamps physical parameters to valid ranges', () => {
-  const material = createMotionStandardMaterial({
-    roughness: 1.5,
-    metalness: -0.5,
-    envMapIntensity: -2,
-    emissiveIntensity: 12,
-  });
-  assert.equal(material.roughness, 1);
-  assert.equal(material.metalness, 0);
-  assert.equal(material.envMapIntensity, 0);
-  assert.equal(material.emissiveIntensity, 8);
-  material.dispose();
-});
+HOˆÂˆ\ÜÙ\™\]X[
+\İ[X]S[İ[Û•™YT™[™\•\™Ù]ÜP]\ÊL
+KL
+ˆ
+ˆ
+NÂˆ\ÜÙ\™\]X[
+\İ[X]S[İ[Û•™YT™[™\•\™Ù]ÜP]\ÊLYJKL
+ˆ
+ˆLŠNÂˆ\ÜÙ\™\]X[
+\İ[X]S[İ[Û•™YT™[™\•\™Ù]ÜP]\Ê[X™\‹“˜S‹
+K
+NÂŸJNÂ‚‚\İ
+	Ü›ØÙY\˜[Ø[˜\Õ^\™H[Y[œÚ[ÛœÈ\™H›İ[™Y›İ[™Y[™]\›Z[š\İXÉË
 
-test('bloom post-processing is opt-in for 3D object layers and clamps unsafe settings', () => {
-  const project = createBlankMotionProject('bloom-layer-fixture');
-  const layer = project.scenes[0].layers[0];
-  layer.kind = 'object-3d';
-  layer.threeConfig = {
-    primitive: 'product-box',
-    postProcessing: { bloom: { enabled: true, strength: 4, radius: -1, threshold: 1.5 } },
-  };
-  assert.deepEqual(resolveMotionThreeBloomSettings(layer), {
-    strength: 2,
-    radius: 0,
-    threshold: 1,
-  });
+HOˆÂˆ\ÜÙ\™Y\\]X[
+›Ü›X[^™S[İ[ÛØ[˜\Õ^\™Q[Y[œÚ[ÛœÊLLLŠKÈÚYˆLZYÚˆLLˆJNÂˆ\ÜÙ\™Y\\]X[
+›Ü›X[^™S[İ[ÛØ[˜\Õ^\™Q[Y[œÚ[ÛœÊLLK‹MK
+KÈÚYˆLL‹ZYÚˆMHJNÂˆ\ÜÙ\™Y\\]X[
+›Ü›X[^™S[İ[ÛØ[˜\Õ^\™Q[Y[œÚ[ÛœÊLJKÈÚYˆM‹ZYÚˆMˆJNÂˆ\ÜÙ\™Y\\]X[
+›Ü›X[^™S[İ[ÛØ[˜\Õ^\™Q[Y[œÚ[ÛœÊL[X™\‹“˜SŠKÈÚYˆM‹ZYÚˆLLˆJNÂŸJNÂ‚‚\İ
+	Ûİ™\‹YX\ˆXYÛ™\È\™HHYXØ]Y›ØÙY\˜[›ÙXİ\ÜÙ]]™[XZ[ˆØ]Yœ›ÛHRH[[˜[˜XÚÈ\š]H^\İÉË
 
-  layer.threeConfig.postProcessing.bloom.enabled = false;
-  assert.equal(resolveMotionThreeBloomSettings(layer), null);
+HOˆÂˆÛÛœİ\ÜÙ]HÙ][İ[Û\ÜÙ]RY
+	Ü›ÙXİZXYÛ™\Ë[İ™\‹YX\‰ÊNÂˆ\ÜÙ\›ÚÊ\ÜÙ]
+NÂˆ\ÜÙ\™\]X[
+\ÜÙ]™ÛXZ[‹	ÌÙ	ÊNÂˆ\ÜÙ\™\]X[
+\ÜÙ]œ™[™\”İ˜]YŞK	İ™YKYYXØ]Y	ÊNÂˆ\ÜÙ\™\]X[
+\ÜÙ]œ™[™\™\Ø\Xš[]Y\Ë˜œ›İÜÙ\•™YK	Û˜]]™IÊNÂˆ\ÜÙ\™\]X[
+\ÜÙ]œ™[™\™\Ø\Xš[]Y\Ë˜œ›İÜÙ\•ÙX›Q^Ü	Û˜]]™IÊNÂˆ\ÜÙ\™\]X[
+\ÜÙ]œ™[™\™\Ø\Xš[]Y\Ë˜Ú›ÛZ][Q^Ü	Û˜]]™IÊNÂˆ\ÜÙ\™\]X[
+\ÜÙ]œ™[™\™\Ø\Xš[]Y\Ë˜œ›İÜÙ\•ÙX™Û˜[˜XÚË	Ø\›Ş[X][Û‰ÊNÂˆ\ÜÙ\™\]X[
+\ÜÙ]˜ZTÙ[XİX›K˜[ÙJNÂˆ\ÜÙ\™\]X[
+™\ÛÛ™S[İ[Û•™YTš[Z]]™RY
+	Ü›ÙXİZXYÛ™\Ë[İ™\‹YX\‰ÊK	Ü›ÙXİZXYÛ™\Ë[İ™\‹YX\‰ÊNÂ‚ˆÛÛœİ›Ú™XİHÜ™X]P›[šÓ[İ[Û”›Ú™Xİ
+	ÚXYÛ™\Ë\›ÙXİX\ÜÙ]	ÊNÂˆÛÛœİ^Y\ˆH›Ú™XİœØÙ[™\ÖÌK›^Y\œÖÌNÂˆ^Y\‹šÚ[™H	ÛØš™XİLÙ	ÎÂˆ^Y\‹™YPÛÛ™šYÈHÈš[Z]]™Nˆ	Ü›ÙXİZXYÛ™\Ë[İ™\‹YX\‰ÈNÂˆ\ÜÙ\™\]X[
+[İ[Û”›Ú™XİØÚ[XKœØY™T\œÙJ›Ú™Xİ
+KœİXØÙ\ÜËYJNÂŸJNÂ‚\İ
+	ØØ[Y\˜Hœ˜[Z[™È™[XZ[œÈİX›HXÜ›ÜÜÈ™\X]Y]˜[X][ÛœÈ\Ú[™ÈHš^YØ[Y\˜H˜\Ù[[™IË
 
-  layer.kind = 'map-3d';
-  layer.threeConfig.postProcessing.bloom.enabled = true;
-  assert.equal(resolveMotionThreeBloomSettings(layer), null);
-});
+OOÂˆÛÛœİ˜\ÙN–Û[X™\‹[X™\‹[X™\—OVÌ‹—K\™Ù]–Û[X™\‹[X™\‹[X™\—OVÌNÂˆÛÛœİš\œİ\™\ÛÛ™S[İ[Û•™YPØ[Y\˜TÜÙJÙœ˜[Z[™Ô™\Ù]‰İÚYIßKLM‹ÎK˜\ÙK\™Ù]ÍŠNÂˆÛÛœİÙXÛÛ™\™\ÛÛ™S[İ[Û•™YPØ[Y\˜TÜÙJÙœ˜[Z[™Ô™\Ù]‰İÚYIßKMLM‹ÎK˜\ÙK\™Ù]ÍŠNÂˆ\ÜÙ\™Y\\]X[
+ÙXÛÛ™œÜÚ][Û‹š\œİœÜÚ][ÛŠNÂˆ\ÜÙ\™\]X[
+ÙXÛÛ™™›İ‹š\œİ™›İŠNÂŸJNÂ‚‚\İ
+	ÚXYÛ™H\›X›Hœ˜[Z[™È]›ÚYÈH\XØ]Y™\XØ[Ø[Y\˜H\™Ù]Ù™œÙ]	Ë
 
-test('Three.js GPU memory estimation deduplicates shared geometry, materials and textures', () => {
-  const scene = new THREE.Scene();
-  const geometry = new THREE.BoxGeometry(1, 1, 1);
-  const texture = new THREE.DataTexture(new Uint8Array(16), 2, 2);
-  const material = new THREE.MeshStandardMaterial({ map: texture });
-  scene.add(new THREE.Mesh(geometry, material));
-  scene.add(new THREE.Mesh(geometry, material));
-  const geometryBytes = Object.values(geometry.attributes).reduce((sum, attribute) => sum + attribute.array.byteLength, 0) +
-    (geometry.index?.array.byteLength ?? 0);
-  assert.equal(estimateMotionThreeSceneGpuBytes(scene), geometryBytes + 16);
-  geometry.dispose();
-  texture.dispose();
-  material.dispose();
-});
+HOˆÂˆÛÛœİ˜\ÙNˆÛ[X™\‹[X™\‹[X™\—HHÌ‹Œ‹‹Œ—NÂˆÛÛœİ\™Ù]ˆÛ[X™\‹[X™\‹[X™\—HHÌL‹NÂˆÛÛœİÜÙHH™\ÛÛ™S[İ[Û•™YPØ[Y\˜TÜÙJÂˆÜ˜š][˜X›YˆYKˆÜ˜š]ÜYYˆŒˆ˜Y]\Îˆ‹Œ‹ˆ[]˜][Ûˆ‹Œ‹ˆ\™Ù]SÙ™œÙ]ˆˆœ˜[Z[™Ô™\Ù]ˆ	Û[™ØØ\IËˆKLLMˆÈK˜\ÙK\™Ù]
+NÂˆ\ÜÙ\™\]X[
+ÜÙK\™Ù]ÌWKL‹	ÚXYÛ™H\™Ù]]\İ\ÙHH™[™\™\ˆ˜\ÙH\™Ù]Û›HÛ˜ÙIÊNÂˆ\ÜÙ\›ÚÊX]š\İ
+ÜÙKœÜÚ][Û–ÌHHÜÙK\™Ù]ÌKÜÙKœÜÚ][Û–Ì—HHÜÙK\™Ù]Ì—JHˆKˆ	Û[™ØØ\Hœ˜[Z[™È]\İ™]Z[ˆ[›İYÚØ[Y\˜H\İ[˜ÙH›ÜˆH[›İ][™Èİ\ÉÊNÂŸJNÂ‚\İ
+	Ò’H™\Ù]™\ÛÛ][ÛˆX\ÈÛÙ\›ÙXİ[™ØÚY[YšXËXÛ[šXØ[]\›Z[š\İXØ[HÈ™\šYšYYİY[È’\ÉË
 
-test('Three.js frame timing diagnostics report average and p95 from finite samples', () => {
-  assert.deepEqual(summarizeMotionThreeFrameTimings([10, 20, 30, 40, 50]), {
-    sampleCount: 5,
-    averageMs: 30,
-    p95Ms: 50,
-  });
-  assert.deepEqual(summarizeMotionThreeFrameTimings([Number.NaN, -1, Number.POSITIVE_INFINITY]), {
-    sampleCount: 0,
-    averageMs: 0,
-    p95Ms: 0,
-  });
-});
+HOˆÂˆ\ÜÙ\™\]X[
+SÕSÓ—Õ‘QWÒ’WÔÓQ×Ğ–WÓQÒS‘×Ô‘TÑUœİY[Ë[™Yš[™Yˆ	ÙY˜][İY[ÈYÚ[™È]\İ\ÙHH›ØÙY\˜[›ÛÛQ[š\›Û›Y[Ú[H^\›˜[’\È]ØZ][X[ˆ\›İ˜[	ÊNÂˆ\ÜÙ\™\]X[
+SÕSÓ—Õ‘QWÒ’WÔÓQ×Ğ–WÓQÒS‘×Ô‘TÑUÉÜÛÙ\›ÙXİ	×K	ÜİY[×ÜÛX[ÌIÊNÂˆ\ÜÙ\™\]X[
+SÕSÓ—Õ‘QWÒ’WÔÓQ×Ğ–WÓQÒS‘×Ô‘TÑUÉÜØÚY[YšXËXÛ[šXØ[	×K	ÜİY[×ÜÛX[Ì	ÊNÂˆ\ÜÙ\™\]X[
+Ù][İ[Û•™YRšTÛYÑ›Ü“YÚ[™Ô™\Ù]
+	ÜİY[ÉÊK[
+NÂˆ\ÜÙ\™\]X[
+Ù][İ[Û•™YRšTÛYÑ›Ü“YÚ[™Ô™\Ù]
+	ÜÛÙ\›ÙXİ	ÊK	ÜİY[×ÜÛX[ÌIÊNÂˆ\ÜÙ\™\]X[
+Ù][İ[Û•™YRšTÛYÑ›Ü“YÚ[™Ô™\Ù]
+	ÜØÚY[YšXËXÛ[šXØ[	ÊK	ÜİY[×ÜÛX[Ì	ÊNÂˆ\ÜÙ\™\]X[
+Ù][İ[Û•™YRšTÛYÑ›Ü“YÚ[™Ô™\Ù]
+	İ[šÛ›İÛ‹\™\Ù]	È\È™]™\ŠK[
+NÂˆ\ÜÙ\™\]X[
+™\ÛÛ™S[İ[Û•™YRšU\›
+	ÜİY[×ÜÛX[ÌIÊK	ËØ\ÜÙ]ËÛ[İ[Û‹ÚšKÜİY[×ÜÛX[ÌKš‰ÊNÂˆ\ÜÙ\™\]X[
+™\ÛÛ™S[İ[Û•™YRšU\›
+	ÜİY[×ÜÛX[ÌIË	Ú‹ËÌLËŒŒŒNŒÌ	ÊK	Ú‹ËÌLËŒŒŒNŒÌØ\ÜÙ]ËÛ[İ[Û‹ÚšKÜİY[×ÜÛX[ÌKš‰ÊNÂŸJNÂ‚\İ
+	ÚXYÛ™H”ˆX]\šX[›Ùš[\È™\Ù\™H\İ[˜İ\ÚXØ[›İYÚ™\ÜÈ[™Y][™\ÜÈÙ\\˜][ÛˆXÜ›ÜÜÈY][X]\‹˜XœšXË[™Û[Y\‰Ë
 
-test('Motion project schema accepts bounded 3D behavior and post-processing settings', () => {
-  const project = createBlankMotionProject('three-config-schema');
-  const layer = project.scenes[0].layers[0];
-  layer.kind = 'object-3d';
-  layer.threeConfig = {
-    primitive: 'product-box',
-    lightingPreset: 'scientific-clinical',
-    turntable: { axis: 'z', speed: 1.2, easing: 'ease-in-out', durationMs: 4000, pauseAtMs: 1500, pauseDurationMs: 500, holdAtEnd: true },
-    camera: { orbitEnabled: true, orbitSpeed: 0.4, radius: 6, elevation: 1.8, targetYOffset: 0.2, framingPreset: 'portrait' },
-    postProcessing: { bloom: { enabled: true, strength: 1.2, radius: 0.4, threshold: 0.8 } },
-    animationBehaviors: [
-      { type: 'orbit', axis: 'y', radius: 1, speed: 0.5, phase: 0 },
-      { type: 'entrance', durationMs: 700, fromScale: 0.72 },
-      { type: 'explode', distance: 0.4, speed: 1, phase: 0 },
-    ],
-  };
-  const valid = MotionProjectSchema.safeParse(project);
-  assert.equal(valid.success, true, valid.success ? undefined : valid.error.issues.map(issue => issue.path.join('.')).join(', '));
+HOˆÂˆÛÛœİRYH™]ÈX\
+SÕSÓ—ÒPQÓ‘WÓPUT’PSÔ“Ñ’STË›X\
+›Ùš[HOˆÜ›Ùš[KšY›Ùš[WJJNÂˆÛÛœİY][HRY™Ù]
+	Ø[›Ù^™Y[Y][	ÊNÂˆÛÛœİX]\ˆHRY™Ù]
+	ÜX˜›Y[X]\‰ÊNÂˆÛÛœİ˜XœšXÈHRY™Ù]
+	İÛİ™[‹Y˜XœšXÉÊNÂˆÛÛœİÛ[Y\ˆHRY™Ù]
+	ÛX]K\Û[Y\‰ÊNÂˆ\ÜÙ\›ÚÊY][	‰ˆX]\ˆ	‰ˆ˜XœšXÈ	‰ˆÛ[Y\ŠNÂˆ\ÜÙ\›ÚÊY][›Y][™\ÜÈH	‰ˆY][œ›İYÚ™\ÜÈHŒÍK	Ø[›Ù^™YY][]\İ™HYÚ[Y][™\ÜÈÜXİ[\‰ÊNÂˆ\ÜÙ\›ÚÊX]\‹›Y][™\ÜÈHŒH	‰ˆX]\‹œ›İYÚ™\ÜÈHH	‰ˆX]\‹œ›İYÚ™\ÜÈH	ÜX˜›YX]\ˆ]\İÚ][ˆØ][‹\ÚY[ˆ˜[™ÙIÊNÂˆ\ÜÙ\›ÚÊ˜XœšXË›Y][™\ÜÈHŒH	‰ˆ˜XœšXËœ›İYÚ™\ÜÈHK	İÛİ™[ˆXÛİ\İXÈ˜XœšXÈ]\İ™[XZ[ˆX]HY™\ÙIÊNÂˆ\ÜÙ\›ÚÊÛ[Y\‹›Y][™\ÜÈHŒÈ	‰ˆÛ[Y\‹œ›İYÚ™\ÜÈHŒÍH	‰ˆÛ[Y\‹œ›İYÚ™\ÜÈHMK	ØXÛİ\İXÈÛ[Y\ˆ]\İÚ][ˆØ][‹[X]HY[XİšXÈ˜[™ÙIÊNÂˆ\ÜÙ\›ÚÊY][›Y][™\ÜÈˆÛ[Y\‹›Y][™\ÜÈ	‰ˆÛ[Y\‹œ›İYÚ™\ÜÈX]\‹œ›İYÚ™\ÜÈ	‰ˆX]\‹œ›İYÚ™\ÜÈ˜XœšXËœ›İYÚ™\ÜË	Ù›İ\ˆXYÛ™HX]\šX[È]\İXZ[Z[ˆ\İ[˜İ”ˆ™\ÜÛœÙHÜ™\š[™ÉÊNÂŸJNÂ‚‚\İ
+	Ø[RK\Ù[XİX›H›ØÙY\˜[Ñ\ÜÙ]ÈXÛ\™H[™˜]ÈH]\›Z[š\İXÈ‘ÙX‘Ó\›Ş[X][Û‰Ë
 
-  layer.threeConfig.animationBehaviors = [
-    { type: 'pulse', amplitude: 2, speed: 1, phase: 0 },
-  ];
-  assert.equal(MotionProjectSchema.safeParse(project).success, false);
-});
+HOˆÂˆÛÛœİİ\ÜYHÂˆ	ÜÚ[XÛÛ‹]ØY™\‰Ë	Ù]K]İÙ\œÉË	Ü›ÙXİ\Û™IË	ÛYYXØ[[[ÛXİ[IËˆ	ÛÜ˜š][\Ø][]IË	Ø\˜Ú]Xİ\˜[[[Û[Y[	Ë	Ú[™\İšX[]\˜š[™IËˆNÂˆÛÛœİØ[Îˆİš[™Ö×HH×NÂˆÛÛœİÜ˜YY[HÈYÛÛÜ”İÜˆ
+‹‹—Ø\™ÜÎˆ[šÛ›İÛ–×JHOˆÈØ[Ëœ\Ú
+	ÙÜ˜YY[\İÜ	ÊNÈHNÂˆÛÛœİİH™]È›ŞJßKÂˆÙ]
+İ\™Ù]›Ü\JHÂˆYˆ
+›Ü\HOOH	ØÜ™X]S[™X\‘Ü˜YY[	È›Ü\HOOH	ØÜ™X]T˜YX[Ü˜YY[	ÊH™]\›ˆ
 
-test('turntable axis, easing, pause, resume and hold are deterministic at project timestamps',()=>{
-  assert.deepEqual(evaluateMotionThreeTurntable({axis:'x',speed:2},1000),[2,0,0]);
-  assert.deepEqual(evaluateMotionThreeTurntable({axis:'y',speed:2},1000),[0,2,0]);
-  assert.deepEqual(evaluateMotionThreeTurntable({axis:'z',speed:2},1000),[0,0,2]);
-  assert.equal(evaluateMotionThreeTurntable({axis:'y',speed:2,durationMs:2000,easing:'ease-in'},1000)[1],1);
-  assert.equal(evaluateMotionThreeTurntable({axis:'y',speed:2,pauseAtMs:1000,pauseDurationMs:500},1250)[1],2);
-  assert.equal(evaluateMotionThreeTurntable({axis:'y',speed:2,pauseAtMs:1000,pauseDurationMs:500},2000)[1],3);
-  assert.equal(evaluateMotionThreeTurntable({axis:'y',speed:2,durationMs:1000,holdAtEnd:true},5000)[1],2);
-  assert.equal(evaluateMotionThreeTurntable({axis:'y',speed:2,paused:true},5000)[1],0);
-});
-test('camera orbit and framing presets resolve deterministically from project time and aspect',()=>{
-  const base:[number,number,number]=[0,2,6], target:[number,number,number]=[0,0,0];
-  const first=resolveMotionThreeCameraPose({orbitEnabled:true,orbitSpeed:Math.PI/2,radius:6,elevation:2},0,16/9,base,target,36);
-  const quarter=resolveMotionThreeCameraPose({orbitEnabled:true,orbitSpeed:Math.PI/2,radius:6,elevation:2},1000,16/9,base,target,36);
-  assert.deepEqual(first.position,[0,2,6]);
-  assert.ok(Math.abs(quarter.position[0]-6)<1e-9 && Math.abs(quarter.position[2])<1e-9);
-  const portrait=resolveMotionThreeCameraPose({framingPreset:'portrait'},0,9/16,base,target,36);
-  const wide=resolveMotionThreeCameraPose({framingPreset:'wide'},0,16/9,base,target,36);
-  assert.ok(Math.hypot(...portrait.position)>Math.hypot(...base));
-  assert.ok(Math.hypot(...wide.position)>Math.hypot(...base));
-  assert.equal(portrait.fov,41);
-});
-test('unknown and retired 3D primitive identifiers resolve to the registered procedural fallback', () => {
-  assert.equal(resolveMotionThreePrimitiveId('product-phone'), 'product-phone');
-  assert.equal(resolveMotionThreePrimitiveId('retired-primitive'), 'silicon-wafer');
-  assert.equal(resolveMotionThreePrimitiveId(undefined), 'silicon-wafer');
-});
-
-test('Motion project schema preserves legacy unknown 3D primitive and lighting identifiers for explicit renderer fallback', () => {
-  const project = createBlankMotionProject('legacy-three-config-schema');
-  const layer = project.scenes[0].layers[0];
-  layer.kind = 'object-3d';
-  layer.threeConfig = {
-    primitive: 'retired-primitive' as never,
-    lightingPreset: 'retired-lighting-rig' as never,
-  };
-  assert.equal(MotionProjectSchema.safeParse(project).success, true);
-});
-
-test('Motion project schema validates GLTF provenance, units, memory budget and fallback metadata', () => {
-  const project = createBlankMotionProject('gltf-layer-schema');
-  const layer = project.scenes[0].layers[0];
-  layer.kind = 'object-3d';
-  layer.threeConfig = {
-    primitive: 'silicon-wafer',
-    gltfAsset: {
-      id: 'sample-model',
-      version: '1.0.0',
-      title: 'Sample Model',
-      reviewStatus: 'pending',
-      source: 'https://cdn.example.com/sample.glb',
-      license: { name: 'CC BY 4.0', attributionRequired: true, attributionText: 'Artist attribution' },
-      units: 'cm',
-      unitScale: 1,
-      pivot: [0, 0, 0],
-      memoryBudgetBytes: 16 * 1024 * 1024,
-      fallbackPrimitive: 'architectural-monument',
-      animationNames: ['Idle'],
-    },
-    gltfAnimationName: 'Idle',
-  };
-  assert.equal(MotionProjectSchema.safeParse(project).success, true);
-  layer.threeConfig.gltfAsset.license.attributionText = '';
-  assert.equal(MotionProjectSchema.safeParse(project).success, false);
-});
-
-test('3D bundle identity changes when the GLTF asset version or selected animation changes', () => {
-  const project = createBlankMotionProject('gltf-bundle-key');
-  const layer = project.scenes[0].layers[0];
-  layer.kind = 'object-3d';
-  layer.threeConfig = {
-    primitive: 'silicon-wafer',
-    gltfAsset: {
-      id: 'sample-model',
-      version: '1.0.0',
-      title: 'Sample Model',
-      reviewStatus: 'pending',
-      source: 'https://cdn.example.com/sample.glb',
-      license: { name: 'CC0', attributionRequired: false },
-      units: 'm',
-      unitScale: 1,
-      pivot: [0, 0, 0],
-      memoryBudgetBytes: 16 * 1024 * 1024,
-      fallbackPrimitive: 'silicon-wafer',
-    },
-    gltfAnimationName: 'Idle',
-  };
-  const first = computeThreeBundleKey(layer);
-  layer.threeConfig.turntable = { axis: 'x', speed: 1.4 };
-  assert.notEqual(computeThreeBundleKey(layer), first, 'turntable settings must invalidate the cached scene bundle');
-  layer.threeConfig.turntable = undefined;
-  layer.threeConfig.gltfAsset.version = '1.1.0';
-  assert.notEqual(computeThreeBundleKey(layer), first);
-  layer.threeConfig.gltfAsset.version = '1.0.0';
-  layer.threeConfig.gltfAnimationName = 'Walk';
-  assert.notEqual(computeThreeBundleKey(layer), first);
-});
-
-test('Three.js GPU memory estimation counts interleaved vertex buffers only once', () => {
-  const scene = new THREE.Scene();
-  const geometry = new THREE.BufferGeometry();
-  const interleaved = new THREE.InterleavedBuffer(new Float32Array(24), 6);
-  geometry.setAttribute('position', new THREE.InterleavedBufferAttribute(interleaved, 3, 0));
-  geometry.setAttribute('normal', new THREE.InterleavedBufferAttribute(interleaved, 3, 3));
-  scene.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial()));
-  assert.equal(estimateMotionThreeSceneGpuBytes(scene), interleaved.array.byteLength);
-  geometry.dispose();
-});
-
-test('selective post-processing resolves bloom, colour grade and vignette without enabling effects by default', () => {
-  const project = createBlankMotionProject('post-processing-settings');
-  const layer = project.scenes[0].layers[0];
-  layer.kind = 'object-3d';
-  layer.threeConfig = { primitive: 'silicon-wafer' };
-  assert.equal(resolveMotionThreePostProcessingSettings(layer).enabled, false);
-
-  layer.threeConfig.postProcessing = {
-    colorGrade: { contrast: 1.2, saturation: 0.8, warmth: 0.3, vignette: 0.4 },
-  };
-  const grade = resolveMotionThreePostProcessingSettings(layer);
-  assert.equal(grade.enabled, true);
-  assert.equal(grade.bloom, null);
-  assert.equal(grade.contrast, 1.2);
-  assert.equal(grade.saturation, 0.8);
-  assert.equal(grade.warmth, 0.3);
-  assert.equal(grade.vignette, 0.4);
-  assert.equal(MotionProjectSchema.safeParse(project).success, true);
-  layer.threeConfig.postProcessing.colorGrade.contrast = 2;
-  assert.equal(MotionProjectSchema.safeParse(project).success, false);
-  layer.threeConfig.postProcessing.colorGrade.contrast = 1.2;
-
-  layer.threeConfig.postProcessing.bloom = { enabled: true, strength: 0.7, radius: 0.25, threshold: 0.9 };
-  const combined = resolveMotionThreePostProcessingSettings(layer);
-  assert.equal(combined.enabled, true);
-  assert.equal(combined.bloom?.strength, 0.7);
-});
-
-test('colour grading controls clamp invalid and non-finite values to safe renderer ranges', () => {
-  const project = createBlankMotionProject('post-processing-clamp');
-  const layer = project.scenes[0].layers[0];
-  layer.kind = 'object-3d';
-  layer.threeConfig = {
-    primitive: 'silicon-wafer',
-    postProcessing: { colorGrade: { contrast: Number.NaN, saturation: 4, warmth: -4, vignette: 3 } },
-  };
-  const settings = resolveMotionThreePostProcessingSettings(layer);
-  assert.equal(settings.contrast, 1);
-  assert.equal(settings.saturation, 2);
-  assert.equal(settings.warmth, -1);
-  assert.equal(settings.vignette, 1);
-});
-
-test('shared Three.js render-target estimates include colour and optional depth buffers', () => {
-  assert.equal(estimateMotionThreeRenderTargetGpuBytes(128, 64, 8), 128 * 64 * 8);
-  assert.equal(estimateMotionThreeRenderTargetGpuBytes(128, 64, 8, true), 128 * 64 * 12);
-  assert.equal(estimateMotionThreeRenderTargetGpuBytes(Number.NaN, 64), 0);
-});
-
-
-test('procedural CanvasTexture dimensions are rounded, bounded and deterministic', () => {
-  assert.deepEqual(normalizeMotionCanvasTextureDimensions(1024, 512), { width: 1024, height: 512 });
-  assert.deepEqual(normalizeMotionCanvasTextureDimensions(511.6, 255.4), { width: 512, height: 255 });
-  assert.deepEqual(normalizeMotionCanvasTextureDimensions(0, -1), { width: 16, height: 16 });
-  assert.deepEqual(normalizeMotionCanvasTextureDimensions(9000, Number.NaN), { width: 4096, height: 512 });
-});
-
-
-test('over-ear headphones are a dedicated procedural product asset but remain gated from AI until fallback parity exists', () => {
-  const asset = getMotionAssetById('product-headphones-over-ear');
-  assert.ok(asset);
-  assert.equal(asset.domain, '3d');
-  assert.equal(asset.renderStrategy, 'three-dedicated');
-  assert.equal(asset.rendererCapabilities.browserThree, 'native');
-  assert.equal(asset.rendererCapabilities.browserWebmExport, 'native');
-  assert.equal(asset.rendererCapabilities.chromiumExport, 'native');
-  assert.equal(asset.rendererCapabilities.browserWebglFallback, 'approximation');
-  assert.equal(asset.aiSelectable, false);
-  assert.equal(resolveMotionThreePrimitiveId('product-headphones-over-ear'), 'product-headphones-over-ear');
-
-  const project = createBlankMotionProject('headphones-product-asset');
-  const layer = project.scenes[0].layers[0];
-  layer.kind = 'object-3d';
-  layer.threeConfig = { primitive: 'product-headphones-over-ear' };
-  assert.equal(MotionProjectSchema.safeParse(project).success, true);
-});
-
-test('camera framing remains stable across repeated evaluations using a fixed camera baseline',()=>{
-  const base:[number,number,number]=[0,2,6], target:[number,number,number]=[0,0,0];
-  const first=resolveMotionThreeCameraPose({framingPreset:'wide'},500,16/9,base,target,36);
-  const second=resolveMotionThreeCameraPose({framingPreset:'wide'},1500,16/9,base,target,36);
-  assert.deepEqual(second.position,first.position);
-  assert.equal(second.fov,first.fov);
-});
-
-
-test('headphone turntable framing avoids the duplicated vertical camera target offset', () => {
-  const base: [number, number, number] = [0, 2.2, 6.2];
-  const target: [number, number, number] = [0, 0.92, 0];
-  const pose = resolveMotionThreeCameraPose({
-    orbitEnabled: true,
-    orbitSpeed: 0.08,
-    radius: 6.2,
-    elevation: 2.2,
-    targetYOffset: 0,
-    framingPreset: 'landscape',
-  }, 5100, 16 / 9, base, target, 40);
-  assert.equal(pose.target[1], 0.92, 'headphone target must use the renderer base target only once');
-  assert.ok(Math.hypot(pose.position[0] - pose.target[0], pose.position[2] - pose.target[2]) > 5.8,
-    'landscape framing must retain enough camera distance for the full rotating cups');
-});
-
-test('HDRI preset resolution maps soft-product and scientific-clinical deterministically to verified studio HDRIs', () => {
-  assert.equal(MOTION_THREE_HDRI_SLUG_BY_LIGHTING_PRESET.studio, undefined,
-    'default studio lighting must use the procedural RoomEnvironment while external HDRIs await human approval');
-  assert.equal(MOTION_THREE_HDRI_SLUG_BY_LIGHTING_PRESET['soft-product'], 'studio_small_09');
-  assert.equal(MOTION_THREE_HDRI_SLUG_BY_LIGHTING_PRESET['scientific-clinical'], 'studio_small_08');
-  assert.equal(getMotionThreeHdriSlugForLightingPreset('studio'), null);
-  assert.equal(getMotionThreeHdriSlugForLightingPreset('soft-product'), 'studio_small_09');
-  assert.equal(getMotionThreeHdriSlugForLightingPreset('scientific-clinical'), 'studio_small_08');
-  assert.equal(getMotionThreeHdriSlugForLightingPreset('unknown-preset' as never), null);
-  assert.equal(resolveMotionThreeHdriUrl('studio_small_09'), '/assets/motion/hdri/studio_small_09.hdr');
-  assert.equal(resolveMotionThreeHdriUrl('studio_small_09', 'http://127.0.0.1:3000'), 'http://127.0.0.1:3000/assets/motion/hdri/studio_small_09.hdr');
-});
-
-test('headphone PBR material profiles preserve distinct physical roughness and metalness separation across metal, leather, fabric, and polymer', () => {
-  const byId = new Map(MOTION_HEADPHONE_MATERIAL_PROFILES.map(profile => [profile.id, profile]));
-  const metal = byId.get('anodized-metal');
-  const leather = byId.get('pebbled-leather');
-  const fabric = byId.get('woven-fabric');
-  const polymer = byId.get('matte-polymer');
-  assert.ok(metal && leather && fabric && polymer);
-  assert.ok(metal.metalness >= 0.8 && metal.roughness <= 0.35, 'anodized metal must be high-metalness specular');
-  assert.ok(leather.metalness <= 0.1 && leather.roughness >= 0.45 && leather.roughness <= 0.8, 'pebbled leather must sit in satin-sheen range');
-  assert.ok(fabric.metalness <= 0.05 && fabric.roughness >= 0.85, 'woven acoustic fabric must remain matte diffuse');
-  assert.ok(polymer.metalness <= 0.3 && polymer.roughness >= 0.35 && polymer.roughness <= 0.55, 'acoustic polymer must sit in satin-matte dielectric range');
-  assert.ok(metal.metalness > polymer.metalness && polymer.roughness < leather.roughness && leather.roughness < fabric.roughness, 'four headphone materials must maintain distinct PBR response ordering');
-});
-
-
-test('all AI-selectable procedural 3D assets declare and draw a deterministic 2D WebGL approximation', () => {
-  const supported = [
-    'silicon-wafer', 'data-towers', 'product-phone', 'medical-molecule',
-    'orbital-satellite', 'architectural-monument', 'industrial-turbine',
-  ];
-  const calls: string[] = [];
-  const gradient = { addColorStop: (..._args: unknown[]) => { calls.push('gradient-stop'); } };
-  const ctx = new Proxy({}, {
-    get(_target, property) {
-      if (property === 'createLinearGradient' || property === 'createRadialGradient') return () => gradient;
-      if (typeof property === 'string') return (..._args: unknown[]) => { calls.push(property); };
-      return undefined;
-    },
-    set(_target, property) { calls.push('set:' + String(property)); return true; },
-  }) as unknown as CanvasRenderingContext2D;
-
-  for (const primitive of supported) {
-    const descriptor = MOTION_3D_ASSET_REGISTRY.find(asset => asset.id === primitive);
-    assert.equal(descriptor?.aiSelectable, true, primitive + ' remains AI-selectable');
-    assert.equal(descriptor?.rendererCapabilities.browserWebglFallback, 'approximation');
-    assert.equal(drawMotionThreePrimitiveFallback(ctx, 420, 320, primitive), true);
-  }
-  assert.equal(drawMotionThreePrimitiveFallback(ctx, 420, 320, 'nih3d-kidney-glomerulus-ftu'), false);
-  assert.equal(drawMotionThreePrimitiveFallback(ctx, 0, 320, 'product-phone'), false);
-  const headphones = getMotionAssetById('product-headphones-over-ear');
-  assert.equal(headphones?.rendererCapabilities.browserWebglFallback, 'approximation');
-  assert.equal(headphones?.aiSelectable, false, 'headphones stay gated until full rotation and orientation review');
-  drawOverEarHeadphonesFallback(ctx, 420, 320);
-  assert.ok(calls.length > 0, 'procedural 3D approximations and the headphone fallback must issue actual Canvas drawing operations');
-});
+HOˆÜ˜YY[ÂˆYˆ
+\[Ùˆ›Ü\HOOH	Üİš[™ÉÊH™]\›ˆ
+‹‹—Ø\™ÜÎˆ[šÛ›İÛ–×JHOˆÈØ[Ëœ\Ú
+›Ü\JNÈNÂˆ™]\›ˆ[™Yš[™YÂˆKˆÙ]
+İ\™Ù]›Ü\JHÈØ[Ëœ\Ú
+	ÜÙ]‰È
+Èİš[™Ê›Ü\JJNÈ™]\›ˆYNÈKˆJH\È[šÛ›İÛˆ\ÈØ[˜\Ô™[™\š[™ĞÛÛ^‘Â‚ˆ›Üˆ
+ÛÛœİš[Z]]™HÙˆİ\ÜY
+HÂˆÛÛœİ\ØÜš\ÜˆHSÕSÓ—ÌÑĞTÔÑUÔ‘QÒTÕ–K™š[™
+\ÜÙ]Oˆ\ÜÙ]šYOOHš[Z]]™JNÂˆ\ÜÙ\™\]X[
+\ØÜš\ÜË˜ZTÙ[XİX›KYKš[Z]]™H
+È	È™[XZ[œÈRK\Ù[XİX›IÊNÂˆ\ÜÙ\™\]X[
+\ØÜš\ÜËœ™[™\™\Ø\Xš[]Y\Ë˜œ›İÜÙ\•ÙX™Û˜[˜XÚË	Ø\›Ş[X][Û‰ÊNÂˆ\ÜÙ\™\]X[
+˜]Ó[İ[Û•™YTš[Z]]™Q˜[˜XÚÊİŒÌŒš[Z]]™JKYJNÂˆBˆ\ÜÙ\™\]X[
+˜]Ó[İ[Û•™YTš[Z]]™Q˜[˜XÚÊİŒÌŒ	ÛšZÙZÚY™^KYÛÛY\[\ËYIÊK˜[ÙJNÂˆ\ÜÙ\™\]X[
+˜]Ó[İ[Û•™YTš[Z]]™Q˜[˜XÚÊİÌŒ	Ü›ÙXİ\Û™IÊK˜[ÙJNÂˆÛÛœİXYÛ™\ÈHÙ][İ[Û\ÜÙ]RY
+	Ü›ÙXİZXYÛ™\Ë[İ™\‹YX\‰ÊNÂˆ\ÜÙ\™\]X[
+XYÛ™\ÏËœ™[™\™\Ø\Xš[]Y\Ë˜œ›İÜÙ\•ÙX™Û˜[˜XÚË	Ø\›Ş[X][Û‰ÊNÂˆ\ÜÙ\™\]X[
+XYÛ™\ÏË˜ZTÙ[XİX›K˜[ÙK	ÚXYÛ™\Èİ^HØ]Y[[[›İ][Ûˆ[™ÜšY[][Ûˆ™]šY]ÉÊNÂˆ˜]Óİ™\‘X\’XYÛ™\Ñ˜[˜XÚÊİŒÌŒ
+NÂˆ\ÜÙ\›ÚÊØ[Ë›[™İˆ	Ü›ØÙY\˜[Ñ\›Ş[X][ÛœÈ[™HXYÛ™H˜[˜XÚÈ]\İ\ÜİYHXİX[Ø[˜\È˜]Ú[™ÈÜ\˜][ÛœÉÊNÂŸJNÂ

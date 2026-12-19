@@ -7,6 +7,7 @@ import {
   disposeMotionGltfScene,
   createMotionGltfNormalizedRoot,
   estimateMotionGltfMemoryBytes,
+  countMotionGltfTriangles,
   getMotionGltfEffectiveUnitScale,
   normalizeMotionGltfScene,
   MotionGltfAssetCache,
@@ -41,439 +42,245 @@ const validEntry = (): MotionGltfManifestEntry => ({
   fallbackPrimitive: 'architectural-monument',
   reviewStatus: 'approved',
   reviewedBy: 'Test Reviewer',
-  reviewedAt: '2026-12-15T00:00:00Z',
-});
+  reviewedAt: ÕÈZ®Ëkºwµçkz»§Â+a…æş
+Ş§ûZŠWè­û¥–‹­¦ë[ˆËLKLKLWH\ÈÛ[X™\‹[X™\‹[X™\—KX^ˆÌKKWH\ÈÛ[X™\‹[X™\‹[X™\—HNÂˆ\ÜÙ\›ÚÊ˜[Y]S[İ[Û‘Û›İ[™ÊXİX[^XİY
+KœÛÛYJ\ÜİYHOˆ\ÜİYKš[˜ÛY\Ê	Ø^\È	ÊJJNÂˆ\ÜÙ\™Y\\]X[
+˜[Y]S[İ[Û‘Û›İ[™ÊXİX[[™Yš[™Y
+K×JNÂŸJNÂ‚\İ
+	ÑÓˆÛİ\˜ÙH[š]ÈÛÛ™\ÈY]™\È™Y›Ü™H\Z[™ÈX[šY™\İØØ[IË
 
-test('GLTF manifest validation requires stable identity, semver, provenance and bounded resource metadata', () => {
-  assert.deepEqual(validateMotionGltfManifestEntry(validEntry()), []);
-  const invalid = validEntry();
-  invalid.id = 'Unstable ID';
-  invalid.version = 'latest';
-  invalid.license.attributionText = '';
-  invalid.unitScale = 0;
-  invalid.memoryBudgetBytes = 32;
-  assert.equal(validateMotionGltfManifestEntry(invalid).length, 5);
-});
+HOˆÂˆ\ÜÙ\™\]X[
+Ù][İ[Û‘Û‘Y™™Xİ]™U[š]ØØ[JÈ[š]Îˆ	ÛIË[š]ØØ[NˆHJKJNÂˆ\ÜÙ\™\]X[
+Ù][İ[Û‘Û‘Y™™Xİ]™U[š]ØØ[JÈ[š]Îˆ	ØÛIË[š]ØØ[NˆHJKŒJNÂˆ\ÜÙ\™\]X[
+Ù][İ[Û‘Û‘Y™™Xİ]™U[š]ØØ[JÈ[š]Îˆ	Û[IË[š]ØØ[NˆˆJKŒŠNÂŸJNÂ‚\İ
+	ÑÓˆØXÚH›ØÚÜÈ\›İ™Y\ÜÙ]ÈÚ]›Û‹XÛÛ[Y\˜ÚX[›ËY\š]˜]]™\ÈÜˆÚ\™KX[ZÙH\›\ÉË\Ş[˜È
 
-test('GLTF provenance metadata validates exact license, immutable source revision and retrieval timestamp', () => {
-  const invalid = validEntry();
-  invalid.license.spdxId = 'not a valid SPDX id';
-  invalid.license.sourceUrl = 'http://example.com/model';
-  invalid.license.sourceRevision = 'main';
-  invalid.license.retrievedAt = 'yesterday';
-  invalid.license.author = '   ';
-  const issues = validateMotionGltfManifestEntry(invalid);
-  assert.equal(issues.length, 5);
-  assert.ok(issues.some(issue => issue.includes('SPDX')));
-  assert.ok(issues.some(issue => issue.includes('source URL')));
-  assert.ok(issues.some(issue => issue.includes('revision')));
-  assert.ok(issues.some(issue => issue.includes('UTC timestamp')));
-  assert.ok(issues.some(issue => issue.includes('author/rights holder')));
-});
+HOˆÂˆÛÛœİØXÚHH™]È[İ[Û‘Û\ÜÙ]ØXÚJMˆ
+ˆL
+ˆL
+NÂˆ›Üˆ
+ÛÛœİÜYÙˆÉĞĞËP–KSËMŒ	Ë	ĞĞËP–KS‘MŒ	Ë	ĞĞËP–KTĞKMŒ	×JHÂˆÛÛœİ[HH˜[Y[J
+NÂˆ[K›XÙ[œÙKœÜYHÜYÂˆ]ØZ]\ÜÙ\œ™Z™XİÊØXÚK˜XÜ]Z\™J[KÈ\ÜšYÚ[ˆ	ÚÎ‹ËØ\™^[\K˜ÛÛIÈJKÜšYÚÈ™]šY]È˜Z[YÊNÂˆBˆØXÚK™\ÜÜÙJ
+NÂŸJNÂ‚\İ
+	ÑÓˆØXÚH™Y\Ù\È[™[™ÈÜˆ™Z™XİY\ÜÙ]È™Y›Ü™H[›ÚÚ[™ÈHØY\‰Ë\Ş[˜È
 
-test('GLTF manifests require reviewer identity and timestamp before approval', () => {
-  const pending = validEntry();
-  pending.reviewStatus = 'pending';
-  delete pending.reviewedBy;
-  delete pending.reviewedAt;
-  assert.deepEqual(validateMotionGltfManifestEntry(pending), []);
+HOˆÂˆ]ØYÛİ[HÂˆÛÛœİØXÚHH™]È[İ[Û‘Û\ÜÙ]ØXÚJL
+ˆL\Ş[˜È[HOˆÂˆØYÛİ[
+ÏHNÂˆ™]\›ˆÈ\ÜÙ]Yˆ[KšY™\œÚ[Ûˆ[K™\œÚ[Û‹ØÙ[™Nˆ™]È‘QK‘Ü›İ\
 
-  const unreviewed = validEntry();
-  delete unreviewed.reviewedBy;
-  delete unreviewed.reviewedAt;
-  assert.ok(validateMotionGltfManifestEntry(unreviewed).some(issue => issue.includes('reviewer')));
-  assert.ok(validateMotionGltfManifestEntry(unreviewed).some(issue => issue.includes('review timestamp')));
-});
+K[š[X][ÛœÎˆ×Kˆ[š[X][Û“˜[Y\Îˆ×K›İ[™Îˆ™]È‘QK›ŞÊ
+K\İ[X]YY[[ÜP]\ÎˆLšX[™ÛPÛİ[ˆNÂˆJNÂˆÛÛœİ[™[™ÈH˜[Y[J
+NÂˆ[™[™Ëœ™]šY]Ôİ]\ÈH	Ü[™[™ÉÎÂˆ]ØZ]\ÜÙ\œ™Z™XİÊØXÚK˜XÜ]Z\™J[™[™ËÈ\ÜšYÚ[ˆ	ÚÎ‹ËØ\™^[\K˜ÛÛIÈJKÛ›İ\›İ™Y›Üˆ\ÙKÊNÂˆÛÛœİ™Z™XİYH˜[Y[J
+NÂˆ™Z™XİYœ™]šY]Ôİ]\ÈH	Ü™Z™XİY	ÎÂˆ]ØZ]\ÜÙ\œ™Z™XİÊØXÚK˜XÜ]Z\™J™Z™XİYÈ\ÜšYÚ[ˆ	ÚÎ‹ËØ\™^[\K˜ÛÛIÈJKÛ›İ\›İ™Y›Üˆ\ÙKÊNÂˆ\ÜÙ\™\]X[
+ØYÛİ[
+NÂˆØXÚK™\ÜÜÙJ
+NÂŸJNÂ‚\İ
+	ÑÓˆØXÚH[š]X[^™\ÈÚ]]ÈY˜][Ø\XÚ]H[™™Z™XİÈØ\XÚ]Y\È™[İÈHZP‰Ë
 
-test('approved GLTF assets require complete SPDX and immutable source provenance', () => {
-  const incomplete = validEntry();
-  delete incomplete.license.spdxId;
-  delete incomplete.license.sourceUrl;
-  delete incomplete.license.sourceRevision;
-  delete incomplete.license.retrievedAt;
-  delete incomplete.license.author;
-  const issues = validateMotionGltfManifestEntry(incomplete);
-  assert.ok(issues.some(issue => issue.includes('SPDX identifier')));
-  assert.ok(issues.some(issue => issue.includes('original model source URL')));
-  assert.ok(issues.some(issue => issue.includes('immutable source revision')));
-  assert.ok(issues.some(issue => issue.includes('binary retrieval timestamp')));
-  assert.ok(issues.some(issue => issue.includes('creator or rights holder')));
-});
+HOˆÂˆÛÛœİØXÚHH™]È[İ[Û‘Û\ÜÙ]ØXÚJ
+NÂˆ\ÜÙ\™\]X[
+ØXÚK™Ù]İ]Ê
+K›X^]\ËMˆ
+ˆL
+ˆL
+NÂˆØXÚK™\ÜÜÙJ
+NÂˆ\ÜÙ\›İÜÊ
 
-test('GLTF provenance rejects impossible UTC calendar dates', () => {
-  const invalid = validEntry();
-  invalid.license.retrievedAt = '2026-02-30T00:00:00Z';
-  assert.ok(validateMotionGltfManifestEntry(invalid).some(issue => issue.includes('UTC timestamp')));
-});
-test('GLTF source URLs allow HTTPS and same-origin HTTP but reject unsafe protocols and credentials', () => {
-  assert.equal(
-    resolveMotionGltfSourceUrl('/assets/model.glb', 'http://localhost:5173'),
-    'http://localhost:5173/assets/model.glb',
-  );
-  assert.equal(
-    resolveMotionGltfSourceUrl('https://cdn.example.com/model.glb', 'https://app.example.com'),
-    'https://cdn.example.com/model.glb',
-  );
-  assert.throws(
-    () => resolveMotionGltfSourceUrl('http://cdn.example.com/model.glb', 'https://app.example.com'),
-    /HTTPS or the application origin/,
-  );
-  assert.throws(
-    () => resolveMotionGltfSourceUrl('https://user:pass@cdn.example.com/model.glb', 'https://app.example.com'),
-    /embedded credentials/,
-  );
-});
+HOˆ™]È[İ[Û‘Û\ÜÙ]ØXÚJL
+ˆLHJKØ]X\İHZP‹ÊNÂŸJNÂ‚\İ
+	ÑÓˆØXÚH]šXİÈX\İ\™XÙ[K]\ÙY[›X\ÙY[Ù[ÈÚ][ˆ]ÈY[[ÜHYÙ]	Ë\Ş[˜È
 
-test('GLTF normalization wrapper preserves manifest pivot when animation tracks modify the authored root', () => {
-  const entry = validEntry();
-  entry.units = 'cm';
-  entry.unitScale = 2;
-  entry.pivot = [1, 2, 3];
-  const authoredRoot = new THREE.Group();
-  const normalizedRoot = createMotionGltfNormalizedRoot(authoredRoot, entry);
-  assert.equal(normalizedRoot.children[0], authoredRoot);
-  assert.deepEqual(normalizedRoot.position.toArray(), [-0.02, -0.04, -0.06]);
-  assert.deepEqual(normalizedRoot.scale.toArray(), [0.02, 0.02, 0.02]);
+HOˆÂˆ]ØYÈHÂˆÛÛœİØXÚHH™]È[İ[Û‘Û\ÜÙ]ØXÚJL
+ˆL\Ş[˜È[HOˆÂˆØYÈ
+ÏHNÂˆ™]\›ˆÂˆ\ÜÙ]Yˆ[KšYˆ™\œÚ[Ûˆ[K™\œÚ[Û‹ˆØÙ[™Nˆ™]È‘QK‘Ü›İ\
 
-  authoredRoot.position.set(8, 4, 2);
-  assert.deepEqual(normalizedRoot.position.toArray(), [-0.02, -0.04, -0.06]);
-  disposeMotionGltfScene(normalizedRoot);
-});
+Kˆ[š[X][ÛœÎˆ×Kˆ[š[X][Û“˜[Y\Îˆ×Kˆ›İ[™Îˆ™]È‘QK›ŞÊ
+Kˆ\İ[X]YY[[ÜP]\ÎˆÌ
+ˆLšX[™ÛPÛİ[ˆˆNÂˆJNÂˆÛÛœİš\œİH˜[Y[J
+NÂˆÛÛœİš\œİX\ÙHH]ØZ]ØXÚK˜XÜ]Z\™Jš\œİÈ\ÜšYÚ[ˆ	ÚÎ‹ËØ\™^[\K˜ÛÛIÈJNÂˆš\œİX\ÙKœ™[X\ÙJ
+NÂˆÛÛœİÙXÛÛ™HÈ‹‹˜[Y[J
+KYˆ	ÜÙXÛÛ™XÚ]K[[Ù[	ÈNÂˆÛÛœİÙXÛÛ™X\ÙHH]ØZ]ØXÚK˜XÜ]Z\™JÙXÛÛ™È\ÜšYÚ[ˆ	ÚÎ‹ËØ\™^[\K˜ÛÛIÈJNÂˆ\ÜÙ\™\]X[
+ØYËŠNÂˆ\ÜÙ\™Y\\]X[
+ØXÚK™Ù]İ]Ê
+KÂˆ[PÛİ[ˆKˆ\ÙY]\ÎˆÌ
+ˆLˆX^]\ÎˆL
+ˆLˆX\ÙY[šY\ÎˆKˆJNÂˆÙXÛÛ™X\ÙKœ™[X\ÙJ
+NÂˆØXÚK™\ÜÜÙJ
+NÂˆ\ÜÙ\™\]X[
+ØXÚK™Ù]İ]Ê
+K\ÙY]\Ë
+NÂŸJNÂ‚\İ
+	ÑÓˆØXÚH™Y\Ù\ÈÈ]šXİX\ÙY[Ù[È[™™[X\Ù\ÈX\Ù\ÈY[\İ[IË\Ş[˜È
 
-test('GLTF scene normalization applies unit scale and pivot before measuring bounds', () => {
-  const root = new THREE.Group();
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshStandardMaterial());
-  root.add(mesh);
-  const result = normalizeMotionGltfScene(root, { units: 'm', unitScale: 0.5, pivot: [1, 0, 0] });
-  assert.deepEqual(result.size.toArray().map(value => Number(value.toFixed(4))), [1, 1, 1]);
-  assert.deepEqual(result.bounds.min.toArray().map(value => Number(value.toFixed(4))), [-1, -0.5, -0.5]);
-  disposeMotionGltfScene(root);
-});
+HOˆÂˆÛÛœİØXÚHH™]È[İ[Û‘Û\ÜÙ]ØXÚJL
+ˆL\Ş[˜È[HOˆ
+Âˆ\ÜÙ]Yˆ[KšYˆ™\œÚ[Ûˆ[K™\œÚ[Û‹ˆØÙ[™Nˆ™]È‘QK‘Ü›İ\
 
-test('GLTF memory estimation accounts for unique geometry buffers and disposal clears scene resources', () => {
-  const root = new THREE.Group();
-  const geometry = new THREE.BoxGeometry(1, 1, 1);
-  const material = new THREE.MeshStandardMaterial();
-  root.add(new THREE.Mesh(geometry, material));
-  root.add(new THREE.Mesh(geometry, material));
-  assert.ok(estimateMotionGltfMemoryBytes(root) > 0);
-  disposeMotionGltfScene(root);
-  assert.equal(root.children.length, 0);
-});
+Kˆ[š[X][ÛœÎˆ×Kˆ[š[X][Û“˜[Y\Îˆ×Kˆ›İ[™Îˆ™]È‘QK›ŞÊ
+Kˆ\İ[X]YY[[ÜP]\ÎˆÌ
+ˆLšX[™ÛPÛİ[ˆˆJJNÂˆÛÛœİX\ÙHH]ØZ]ØXÚK˜XÜ]Z\™J˜[Y[J
+KÈ\ÜšYÚ[ˆ	ÚÎ‹ËØ\™^[\K˜ÛÛIÈJNÂˆ]ØZ]\ÜÙ\œ™Z™XİÊˆ
 
-test('GLTF bounds validation rejects models that exceed their declared manifest envelope', () => {
-  const actual = new THREE.Box3(new THREE.Vector3(-1.2, -0.5, -0.5), new THREE.Vector3(1.2, 0.5, 0.5));
-  const expected = { min: [-1, -1, -1] as [number, number, number], max: [1, 1, 1] as [number, number, number] };
-  assert.ok(validateMotionGltfBounds(actual, expected).some(issue => issue.includes('axis 0')));
-  assert.deepEqual(validateMotionGltfBounds(actual, undefined), []);
-});
+HOˆØXÚK˜XÜ]Z\™JÈ‹‹˜[Y[J
+KYˆ	ÜÙXÛÛ™XÚ]K[[Ù[	ÈKÈ\ÜšYÚ[ˆ	ÚÎ‹ËØ\™^[\K˜ÛÛIÈJKˆØØXÚH\È[Ëˆ
+NÂˆX\ÙKœ™[X\ÙJ
+NÂˆX\ÙKœ™[X\ÙJ
+NÂˆ\ÜÙ\™\]X[
+ØXÚK™Ù]İ]Ê
+K›X\ÙY[šY\Ë
+NÂˆØXÚK™\ÜÜÙJ
+NÂŸJNÂ‚\İ
+	ØÛÛ˜İ\œ™[ÓˆXÜ]Z\™\ÈÚ\™HÛ™HØY]™XÙZ]™H[™\[™[™[X\ØX›HX\Ù\ÉË\Ş[˜È
 
-test('GLTF source units convert to metres before applying manifest scale', () => {
-  assert.equal(getMotionGltfEffectiveUnitScale({ units: 'm', unitScale: 1 }), 1);
-  assert.equal(getMotionGltfEffectiveUnitScale({ units: 'cm', unitScale: 1 }), 0.01);
-  assert.equal(getMotionGltfEffectiveUnitScale({ units: 'mm', unitScale: 2 }), 0.002);
-});
+HOˆÂˆ]ØYÛİ[HÂˆ]™\ÛÛ™SØYˆ
 
-test('GLTF cache blocks approved assets with non-commercial, no-derivatives or share-alike terms', async () => {
-  const cache = new MotionGltfAssetCache(16 * 1024 * 1024);
-  for (const spdxId of ['CC-BY-NC-4.0', 'CC-BY-ND-4.0', 'CC-BY-SA-4.0']) {
-    const entry = validEntry();
-    entry.license.spdxId = spdxId;
-    await assert.rejects(cache.acquire(entry, { appOrigin: 'https://app.example.com' }), /rights review failed/);
-  }
-  cache.dispose();
-});
+˜[YNˆ[İ[Û‘Û“ØY™\İ[
+HOˆ›ÚY
+H[™Yš[™YÂˆÛÛœİØXÚHH™]È[İ[Û‘Û\ÜÙ]ØXÚJL
+ˆL
 
-test('GLTF cache refuses pending or rejected assets before invoking the loader', async () => {
-  let loadCount = 0;
-  const cache = new MotionGltfAssetCache(1024 * 1024, async entry => {
-    loadCount += 1;
-    return { assetId: entry.id, version: entry.version, scene: new THREE.Group(), animations: [],
-      animationNames: [], bounds: new THREE.Box3(), estimatedMemoryBytes: 128 };
-  });
-  const pending = validEntry();
-  pending.reviewStatus = 'pending';
-  await assert.rejects(cache.acquire(pending, { appOrigin: 'https://app.example.com' }), /not approved for use/);
-  const rejected = validEntry();
-  rejected.reviewStatus = 'rejected';
-  await assert.rejects(cache.acquire(rejected, { appOrigin: 'https://app.example.com' }), /not approved for use/);
-  assert.equal(loadCount, 0);
-  cache.dispose();
-});
+HOˆÂˆØYÛİ[
+ÏHNÂˆ™]\›ˆ™]È›ÛZ\ÙO[İ[Û‘Û“ØY™\İ[Š™\ÛÛ™HOˆÂˆ™\ÛÛ™SØYH™\ÛÛ™NÂˆJNÂˆJNÂˆÛÛœİ[HH˜[Y[J
+NÂˆÛÛœİš\œİ[™[™ÈHØXÚK˜XÜ]Z\™J[KÈ\ÜšYÚ[ˆ	ÚÎ‹ËØ\™^[\K˜ÛÛIÈJNÂˆÛÛœİÙXÛÛ™[™[™ÈHØXÚK˜XÜ]Z\™J[KÈ\ÜšYÚ[ˆ	ÚÎ‹ËØ\™^[\K˜ÛÛIÈJNÂˆ\ÜÙ\™\]X[
+ØYÛİ[JNÂˆ™\ÛÛ™SØYËŠÂˆ\ÜÙ]Yˆ[KšYˆ™\œÚ[Ûˆ[K™\œÚ[Û‹ˆØÙ[™Nˆ™]È‘QK‘Ü›İ\
 
-test('GLTF cache initializes with its default capacity and rejects capacities below 1 MiB', () => {
-  const cache = new MotionGltfAssetCache();
-  assert.equal(cache.getStats().maxBytes, 256 * 1024 * 1024);
-  cache.dispose();
-  assert.throws(() => new MotionGltfAssetCache(1024 * 1024 - 1), /at least 1 MiB/);
-});
+Kˆ[š[X][ÛœÎˆ×Kˆ[š[X][Û“˜[Y\Îˆ×Kˆ›İ[™Îˆ™]È‘QK›ŞÊ
+Kˆ\İ[X]YY[[ÜP]\ÎˆLL‹šX[™ÛPÛİ[ˆˆJNÂˆÛÛœİÙš\œİÙXÛÛ™HH]ØZ]›ÛZ\ÙK˜[
+Ùš\œİ[™[™ËÙXÛÛ™[™[™×JNÂˆ\ÜÙ\™\]X[
+š\œİ˜\ÜÙ]ÙXÛÛ™˜\ÜÙ]
+NÂˆ\ÜÙ\™\]X[
+ØXÚK™Ù]İ]Ê
+K›X\ÙY[šY\ËJNÂˆš\œİœ™[X\ÙJ
+NÂˆ\ÜÙ\™\]X[
+ØXÚK™Ù]İ]Ê
+K›X\ÙY[šY\ËJNÂˆÙXÛÛ™œ™[X\ÙJ
+NÂˆ\ÜÙ\™\]X[
+ØXÚK™Ù]İ]Ê
+K›X\ÙY[šY\Ë
+NÂˆØXÚK™\ÜÜÙJ
+NÂŸJNÂ‚\İ
+	ÑÓˆØXÚH\ÜÜÙ\È]H[Ù[™\İ[ÈÚ[ˆX\™İÛˆ\[œÈ\š[™ÈØY[™ÉË\Ş[˜È
 
-test('GLTF cache evicts least-recently-used unleased models within its memory budget', async () => {
-  let loads = 0;
-  const cache = new MotionGltfAssetCache(1024 * 1024, async entry => {
-    loads += 1;
-    return {
-      assetId: entry.id,
-      version: entry.version,
-      scene: new THREE.Group(),
-      animations: [],
-      animationNames: [],
-      bounds: new THREE.Box3(),
-      estimatedMemoryBytes: 700 * 1024,
-    };
-  });
-  const first = validEntry();
-  const firstLease = await cache.acquire(first, { appOrigin: 'https://app.example.com' });
-  firstLease.release();
-  const second = { ...validEntry(), id: 'second-city-model' };
-  const secondLease = await cache.acquire(second, { appOrigin: 'https://app.example.com' });
-  assert.equal(loads, 2);
-  assert.deepEqual(cache.getStats(), {
-    entryCount: 1,
-    usedBytes: 700 * 1024,
-    maxBytes: 1024 * 1024,
-    leasedEntries: 1,
-  });
-  secondLease.release();
-  cache.dispose();
-  assert.equal(cache.getStats().usedBytes, 0);
-});
+HOˆÂˆ]™\ÛÛ™SØYˆ
 
-test('GLTF cache refuses to evict leased models and releases leases idempotently', async () => {
-  const cache = new MotionGltfAssetCache(1024 * 1024, async entry => ({
-    assetId: entry.id,
-    version: entry.version,
-    scene: new THREE.Group(),
-    animations: [],
-    animationNames: [],
-    bounds: new THREE.Box3(),
-    estimatedMemoryBytes: 700 * 1024,
-  }));
-  const lease = await cache.acquire(validEntry(), { appOrigin: 'https://app.example.com' });
-  await assert.rejects(
-    () => cache.acquire({ ...validEntry(), id: 'second-city-model' }, { appOrigin: 'https://app.example.com' }),
-    /cache is full/,
-  );
-  lease.release();
-  lease.release();
-  assert.equal(cache.getStats().leasedEntries, 0);
-  cache.dispose();
-});
+˜[YNˆ[İ[Û‘Û“ØY™\İ[
+HOˆ›ÚY
+H[™Yš[™YÂˆÛÛœİØXÚHH™]È[İ[Û‘Û\ÜÙ]ØXÚJL
+ˆL
 
-test('concurrent GLTF acquires share one load but receive independent releasable leases', async () => {
-  let loadCount = 0;
-  let resolveLoad: ((value: MotionGltfLoadResult) => void) | undefined;
-  const cache = new MotionGltfAssetCache(1024 * 1024, () => {
-    loadCount += 1;
-    return new Promise<MotionGltfLoadResult>(resolve => {
-      resolveLoad = resolve;
-    });
-  });
-  const entry = validEntry();
-  const firstPending = cache.acquire(entry, { appOrigin: 'https://app.example.com' });
-  const secondPending = cache.acquire(entry, { appOrigin: 'https://app.example.com' });
-  assert.equal(loadCount, 1);
-  resolveLoad?.({
-    assetId: entry.id,
-    version: entry.version,
-    scene: new THREE.Group(),
-    animations: [],
-    animationNames: [],
-    bounds: new THREE.Box3(),
-    estimatedMemoryBytes: 512,
-  });
-  const [first, second] = await Promise.all([firstPending, secondPending]);
-  assert.equal(first.asset, second.asset);
-  assert.equal(cache.getStats().leasedEntries, 1);
-  first.release();
-  assert.equal(cache.getStats().leasedEntries, 1);
-  second.release();
-  assert.equal(cache.getStats().leasedEntries, 0);
-  cache.dispose();
-});
+HOˆ™]È›ÛZ\ÙO[İ[Û‘Û“ØY™\İ[Š™\ÛÛ™HOˆÂˆ™\ÛÛ™SØYH™\ÛÛ™NÂˆJJNÂˆÛÛœİ[™[™ÈHØXÚK˜XÜ]Z\™J˜[Y[J
+KÈ\ÜšYÚ[ˆ	ÚÎ‹ËØ\™^[\K˜ÛÛIÈJNÂˆØXÚK™\ÜÜÙJ
+NÂˆ™\ÛÛ™SØYËŠÂˆ\ÜÙ]Yˆ	ÙY]ÜšX[XÚ]K[[Ù[	Ëˆ™\œÚ[Ûˆ	ÌKŒŒ	ËˆØÙ[™Nˆ™]È‘QK‘Ü›İ\
 
-test('GLTF cache disposes late model results when teardown happens during loading', async () => {
-  let resolveLoad: ((value: MotionGltfLoadResult) => void) | undefined;
-  const cache = new MotionGltfAssetCache(1024 * 1024, () => new Promise<MotionGltfLoadResult>(resolve => {
-    resolveLoad = resolve;
-  }));
-  const pending = cache.acquire(validEntry(), { appOrigin: 'https://app.example.com' });
-  cache.dispose();
-  resolveLoad?.({
-    assetId: 'editorial-city-model',
-    version: '1.0.0',
-    scene: new THREE.Group(),
-    animations: [],
-    animationNames: [],
-    bounds: new THREE.Box3(),
-    estimatedMemoryBytes: 512 * 1024,
-  });
-  await assert.rejects(pending, /disposed while the model was loading/);
-  assert.equal(cache.getStats().usedBytes, 0);
-});
+Kˆ[š[X][ÛœÎˆ×Kˆ[š[X][Û“˜[Y\Îˆ×Kˆ›İ[™Îˆ™]È‘QK›ŞÊ
+Kˆ\İ[X]YY[[ÜP]\ÎˆLLˆ
+ˆLšX[™ÛPÛİ[ˆˆJNÂˆ]ØZ]\ÜÙ\œ™Z™XİÊ[™[™ËÙ\ÜÜÙYÚ[HH[Ù[Ø\ÈØY[™ËÊNÂˆ\ÜÙ\™\]X[
+ØXÚK™Ù]İ]Ê
+K\ÙY]\Ë
+NÂŸJNÂ‚\İ
+	ÑÓˆØXÚH\›Z]È^Y\‹\ÜXÚYšXÈ]šX][Ûˆ[™˜[˜XÚÈY]Y]H›ÜˆHØ[YH[Ù[™\œÚ[Û‰Ë\Ş[˜È
 
-test('GLTF cache permits layer-specific attribution and fallback metadata for the same model version', async () => {
-  let loadCount = 0;
-  const cache = new MotionGltfAssetCache(1024 * 1024, async entry => {
-    loadCount += 1;
-    return {
-      assetId: entry.id,
-      version: entry.version,
-      scene: new THREE.Group(),
-      animations: [],
-      animationNames: [],
-      bounds: new THREE.Box3(),
-      estimatedMemoryBytes: 128,
-    };
-  });
-  const entry = validEntry();
-  const first = await cache.acquire(entry, { appOrigin: 'https://app.example.com' });
-  const layerVariant = {
-    ...entry,
-    title: 'Alternate display title',
-    license: { ...entry.license, name: 'Commercial license', attributionRequired: false },
-    fallbackPrimitive: 'product-phone' as const,
-  };
-  const second = await cache.acquire(layerVariant, { appOrigin: 'https://app.example.com' });
-  assert.equal(loadCount, 1);
-  assert.equal(first.asset, second.asset);
-  first.release();
-  second.release();
-  cache.dispose();
-});
+HOˆÂˆ]ØYÛİ[HÂˆÛÛœİØXÚHH™]È[İ[Û‘Û\ÜÙ]ØXÚJL
+ˆL\Ş[˜È[HOˆÂˆØYÛİ[
+ÏHNÂˆ™]\›ˆÂˆ\ÜÙ]Yˆ[KšYˆ™\œÚ[Ûˆ[K™\œÚ[Û‹ˆØÙ[™Nˆ™]È‘QK‘Ü›İ\
 
-test('GLTF cache rejects different manifests that reuse the same stable asset ID and version', async () => {
-  const cache = new MotionGltfAssetCache(1024 * 1024, async entry => ({
-    assetId: entry.id,
-    version: entry.version,
-    scene: new THREE.Group(),
-    animations: [],
-    animationNames: [],
-    bounds: new THREE.Box3(),
-    estimatedMemoryBytes: 128,
-  }));
-  const entry = validEntry();
-  const lease = await cache.acquire(entry, { appOrigin: 'https://app.example.com' });
-  await assert.rejects(
-    cache.acquire({ ...entry, source: 'https://cdn.example.com/models/other.glb' }, { appOrigin: 'https://app.example.com' }),
-    /identity conflict/,
-  );
-  await assert.rejects(
-    cache.acquire({
-      ...entry,
-      license: { ...entry.license, sourceRevision: 'b1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0' },
-    }, { appOrigin: 'https://app.example.com' }),
-    /identity conflict/,
-    'the same version cannot silently change the immutable source revision',
-  );
-  await assert.rejects(
-    cache.acquire({ ...entry, reviewedBy: 'Different Reviewer' }, { appOrigin: 'https://app.example.com' }),
-    /identity conflict/,
-    'review provenance is immutable for a published asset version',
-  );
-  lease.release();
-  cache.dispose();
-});
+Kˆ[š[X][ÛœÎˆ×Kˆ[š[X][Û“˜[Y\Îˆ×Kˆ›İ[™Îˆ™]È‘QK›ŞÊ
+Kˆ\İ[X]YY[[ÜP]\ÎˆLˆNÂˆJNÂˆÛÛœİ[HH˜[Y[J
+NÂˆÛÛœİš\œİH]ØZ]ØXÚK˜XÜ]Z\™J[KÈ\ÜšYÚ[ˆ	ÚÎ‹ËØ\™^[\K˜ÛÛIÈJNÂˆÛÛœİ^Y\•˜\šX[HÂˆ‹‹™[Kˆ]Nˆ	Ğ[\›˜]H\Ü^H]IËˆXÙ[œÙNˆÈ‹‹™[K›XÙ[œÙK˜[YNˆ	ĞÛÛ[Y\˜ÚX[XÙ[œÙIË]šX][Û”™\]Z\™Yˆ˜[ÙHKˆ˜[˜XÚÔš[Z]]™Nˆ	Ü›ÙXİ\Û™IÈ\ÈÛÛœİˆNÂˆÛÛœİÙXÛÛ™H]ØZ]ØXÚK˜XÜ]Z\™J^Y\•˜\šX[È\ÜšYÚ[ˆ	ÚÎ‹ËØ\™^[\K˜ÛÛIÈJNÂˆ\ÜÙ\™\]X[
+ØYÛİ[JNÂˆ\ÜÙ\™\]X[
+š\œİ˜\ÜÙ]ÙXÛÛ™˜\ÜÙ]
+NÂˆš\œİœ™[X\ÙJ
+NÂˆÙXÛÛ™œ™[X\ÙJ
+NÂˆØXÚK™\ÜÜÙJ
+NÂŸJNÂ‚\İ
+	ÑÓˆØXÚH™Z™XİÈY™™\™[X[šY™\İÈ]™]\ÙHHØ[YHİX›H\ÜÙ]Q[™™\œÚ[Û‰Ë\Ş[˜È
 
-test('GLTF inspector timestamp helpers preserve local wall time and handle malformed legacy values safely', () => {
-  const utc = '2026-12-15T12:34:00.000Z';
-  const formatted = formatMotionGltfTimestampForInput(utc);
-  assert.equal(formatted, (() => {
-    const date = new Date(utc);
-    const pad = (part: number) => String(part).padStart(2, '0');
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-  })());
-  assert.equal(parseMotionGltfTimestampFromInput(formatted), new Date(formatted).toISOString());
-  assert.equal(formatMotionGltfTimestampForInput('not-a-date'), '');
-  assert.equal(parseMotionGltfTimestampFromInput('not-a-date'), 'not-a-date');
-});
+HOˆÂˆÛÛœİØXÚHH™]È[İ[Û‘Û\ÜÙ]ØXÚJL
+ˆL\Ş[˜È[HOˆ
+Âˆ\ÜÙ]Yˆ[KšYˆ™\œÚ[Ûˆ[K™\œÚ[Û‹ˆØÙ[™Nˆ™]È‘QK‘Ü›İ\
 
-test('GLTF manifest validation reports malformed imported JSON instead of throwing', () => {
-  const malformed = validEntry() as unknown as Record<string, unknown>;
-  malformed.title = null;
-  malformed.source = 42;
-  malformed.pivot = [0, Number.NaN];
-  malformed.animationNames = [null, 'walk'];
-  malformed.expectedBounds = { min: [0], max: null };
-  const issues = validateMotionGltfManifestEntry(malformed as unknown as MotionGltfManifestEntry);
-  assert.ok(issues.some(issue => issue.includes('Asset title')));
-  assert.ok(issues.some(issue => issue.includes('Asset source URL')));
-  assert.ok(issues.some(issue => issue.includes('Pivot coordinates')));
-  assert.ok(issues.some(issue => issue.includes('Animation names')));
-  assert.ok(issues.some(issue => issue.includes('Expected model bounds')));
-});
+Kˆ[š[X][ÛœÎˆ×Kˆ[š[X][Û“˜[Y\Îˆ×Kˆ›İ[™Îˆ™]È‘QK›ŞÊ
+Kˆ\İ[X]YY[[ÜP]\ÎˆLˆJJNÂˆÛÛœİ[HH˜[Y[J
+NÂˆÛÛœİX\ÙHH]ØZ]ØXÚK˜XÜ]Z\™J[KÈ\ÜšYÚ[ˆ	ÚÎ‹ËØ\™^[\K˜ÛÛIÈJNÂˆ]ØZ]\ÜÙ\œ™Z™XİÊˆØXÚK˜XÜ]Z\™JÈ‹‹™[KÛİ\˜ÙNˆ	ÚÎ‹ËØÙ‹™^[\K˜ÛÛKÛ[Ù[ËÛİ\‹™Û‰ÈKÈ\ÜšYÚ[ˆ	ÚÎ‹ËØ\™^[\K˜ÛÛIÈJKˆÚY[]HÛÛ™›XİËˆ
+NÂˆ]ØZ]\ÜÙ\œ™Z™XİÊˆØXÚK˜XÜ]Z\™JÂˆ‹‹™[KˆXÙ[œÙNˆÈ‹‹™[K›XÙ[œÙKÛİ\˜ÙT™]š\Ú[Ûˆ	ØŒXŒ˜ÌÙMY˜MØÎYLYŒ˜LØÍY™MÙNXŒ	ÈKˆKÈ\ÜšYÚ[ˆ	ÚÎ‹ËØ\™^[\K˜ÛÛIÈJKˆÚY[]HÛÛ™›XİËˆ	İHØ[YH™\œÚ[ÛˆØ[››İÚ[[HÚ[™ÙHH[[]]X›HÛİ\˜ÙH™]š\Ú[Û‰Ëˆ
+NÂˆ]ØZ]\ÜÙ\œ™Z™XİÊˆØXÚK˜XÜ]Z\™JÈ‹‹™[K™]šY]ÙYNˆ	ÑY™™\™[™]šY]Ù\‰ÈKÈ\ÜšYÚ[ˆ	ÚÎ‹ËØ\™^[\K˜ÛÛIÈJKˆÚY[]HÛÛ™›XİËˆ	Ü™]šY]È›İ™[˜[˜ÙH\È[[]]X›H›ÜˆHX›\ÚY\ÜÙ]™\œÚ[Û‰Ëˆ
+NÂˆX\ÙKœ™[X\ÙJ
+NÂˆØXÚK™\ÜÜÙJ
+NÂŸJNÂ‚\İ
+	ÑÓˆ[œÜXİÜˆ[Y\İ[\[\œÈ™\Ù\™HØØ[Ø[[YH[™[™HX[›Ü›YYYØXŞH˜[Y\ÈØY™[IË
 
-test('GLTF manifest fallback policy can explicitly forbid misleading procedural substitutes', () => {
-  const entry = validEntry();
-  entry.fallbackPolicy = 'none';
-  assert.deepEqual(validateMotionGltfManifestEntry(entry), []);
-  entry.fallbackPolicy = 'invented-fallback' as MotionGltfManifestEntry['fallbackPolicy'];
-  assert.ok(validateMotionGltfManifestEntry(entry).some(issue => issue.includes('Fallback policy')));
-});
-
-test('GLTF manifest validation handles absent and malformed license metadata', () => {
-  const missing = validEntry() as unknown as Record<string, unknown>;
-  missing.license = null;
-  assert.ok(validateMotionGltfManifestEntry(missing as unknown as MotionGltfManifestEntry)
-    .some(issue => issue.includes('License metadata')));
-  const malformed = validEntry() as unknown as Record<string, unknown>;
-  malformed.license = { name: 12, attributionRequired: true, attributionText: 42 };
-  const issues = validateMotionGltfManifestEntry(malformed as unknown as MotionGltfManifestEntry);
-  assert.ok(issues.some(issue => issue.includes('License name')));
-  assert.ok(issues.some(issue => issue.includes('attribution text')));
-});
-
-test('GLTF manifest rejects non-string provenance fields without throwing', () => {
-  const malformed = validEntry() as unknown as Record<string, any>;
-  malformed.license.spdxId = 123;
-  malformed.license.url = false;
-  malformed.license.sourceUrl = {};
-  malformed.license.sourceRevision = 123;
-  malformed.license.retrievedAt = 1700000000;
-  malformed.reviewedAt = 1700000000;
-  const issues = validateMotionGltfManifestEntry(malformed as MotionGltfManifestEntry);
-  assert.ok(issues.some(issue => issue.includes('SPDX')));
-  assert.ok(issues.some(issue => issue.includes('License URL')));
-  assert.ok(issues.some(issue => issue.includes('source URL')));
-  assert.ok(issues.some(issue => issue.includes('revision')));
-  assert.ok(issues.some(issue => issue.includes('retrieval time')));
-  assert.ok(issues.some(issue => issue.includes('Review timestamp')));
-});
+HOˆÂˆÛÛœİ]ÈH	ÌŒ‹LL‹LMULŒÍŒŒ‰ÎÂˆÛÛœİ›Ü›X]YH›Ü›X][İ[Û‘Û•[Y\İ[\›Ü’[œ]
+]ÊNÂˆ\ÜÙ\™\]X[
+›Ü›X]Y
 
 
-test('GLTF manifest rejects malformed attribution requirement flags', () => {
-  const malformed = validEntry() as unknown as Record<string, any>;
-  malformed.license.attributionRequired = 'yes';
-  const issues = validateMotionGltfManifestEntry(malformed as MotionGltfManifestEntry);
-  assert.ok(issues.some(issue => issue.includes('attribution requirement')));
-});
+HOˆÂˆÛÛœİ]HH™]È]J]ÊNÂˆÛÛœİYH
+\ˆ[X™\ŠHOˆİš[™Ê\
+KœYİ\
+‹	Ì	ÊNÂˆ™]\›ˆ	Ù]K™Ù][YX\Š
+_KIÜY
+]K™Ù][Û
 
+H
+ÈJ_KIÜY
+]K™Ù]]J
+J_U	ÜY
+]K™Ù]İ\œÊ
+J_N‰ÜY
+]K™Ù]Z[]\Ê
+J_XÂˆJJ
+JNÂˆ\ÜÙ\™\]X[
+\œÙS[İ[Û‘Û•[Y\İ[\œ›ÛR[œ]
+›Ü›X]Y
+K™]È]J›Ü›X]Y
+KÒTÓÔİš[™Ê
+JNÂˆ\ÜÙ\™\]X[
+›Ü›X][İ[Û‘Û•[Y\İ[\›Ü’[œ]
+	Û›İXKY]IÊK	ÉÊNÂˆ\ÜÙ\™\]X[
+\œÙS[İ[Û‘Û•[Y\İ[\œ›ÛR[œ]
+	Û›İXKY]IÊK	Û›İXKY]IÊNÂŸJNÂ‚\İ
+	ÑÓˆX[šY™\İ˜[Y][Ûˆ™\ÜÈX[›Ü›YY[\ÜY”ÓÓˆ[œİXYÙˆ›İÚ[™ÉË
 
-test('GLTF cache validates approved manifests before computing resource fingerprints', async () => {
-  let loadCount = 0;
-  const cache = new MotionGltfAssetCache(1024 * 1024, async entry => {
-    loadCount += 1;
-    return { assetId: entry.id, version: entry.version, scene: new THREE.Group(), animations: [],
-      animationNames: [], bounds: new THREE.Box3(), estimatedMemoryBytes: 128 };
-  });
-  const malformed = validEntry() as unknown as Record<string, any>;
-  malformed.license = null;
-  await assert.rejects(
-    cache.acquire(malformed as MotionGltfManifestEntry, { appOrigin: 'https://app.example.com' }),
-    /Invalid 3D asset manifest: License metadata must be an object/,
-  );
-  assert.equal(loadCount, 0, 'invalid imported metadata must never reach the loader');
-  assert.equal(cache.getStats().entryCount, 0, 'invalid metadata must not poison the cache');
-  cache.dispose();
-});
+HOˆÂˆÛÛœİX[›Ü›YYH˜[Y[J
+H\È[šÛ›İÛˆ\È™XÛÜ™İš[™Ë[šÛ›İÛÂˆX[›Ü›YY]HH[ÂˆX[›Ü›YYœÛİ\˜ÙHHÂˆX[›Ü›YYœ]›İHÌ[X™\‹“˜S—NÂˆX[›Ü›YY˜[š[X][Û“˜[Y\ÈHÛ[	İØ[É×NÂˆX[›Ü›YY™^XİY›İ[™ÈHÈZ[ˆÌKX^ˆ[NÂˆÛÛœİ\ÜİY\ÈH˜[Y]S[İ[Û‘Û“X[šY™\İ[JX[›Ü›YY\È[šÛ›İÛˆ\È[İ[Û‘Û“X[šY™\İ[JNÂˆ\ÜÙ\›ÚÊ\ÜİY\ËœÛÛYJ\ÜİYHOˆ\ÜİYKš[˜ÛY\Ê	Ğ\ÜÙ]]IÊJJNÂˆ\ÜÙ\›ÚÊ\ÜİY\ËœÛÛYJ\ÜİYHOˆ\ÜİYKš[˜ÛY\Ê	Ğ\ÜÙ]Ûİ\˜ÙHT“	ÊJJNÂˆ\ÜÙ\›ÚÊ\ÜİY\ËœÛÛYJ\ÜİYHOˆ\ÜİYKš[˜ÛY\Ê	Ô]›İÛÛÜ™[˜]\ÉÊJJNÂˆ\ÜÙ\›ÚÊ\ÜİY\ËœÛÛYJ\ÜİYHOˆ\ÜİYKš[˜ÛY\Ê	Ğ[š[X][Ûˆ˜[Y\ÉÊJJNÂˆ\ÜÙ\›ÚÊ\ÜİY\ËœÛÛYJ\ÜİYHOˆ\ÜİYKš[˜ÛY\Ê	Ñ^XİY[Ù[›İ[™ÉÊJJNÂŸJNÂ‚\İ
+	ÑÓˆX[šY™\İ˜[˜XÚÈÛXŞHØ[ˆ^XÚ]H›Ü˜šYZ\ÛXY[™È›ØÙY\˜[İXœİ]]\ÉË
 
-test('GLTF manifest gate fails closed with a descriptive error for null and primitive payloads', () => {
-  assert.throws(
-    () => assertMotionGltfManifestUsable(null as never),
-    /Invalid 3D asset manifest: Manifest entry must be an object/ ,
-  );
-  assert.throws(
-    () => assertMotionGltfManifestUsable('approved' as never),
-    /Invalid 3D asset manifest: Manifest entry must be an object/ ,
-  );
-});
+HOˆÂˆÛÛœİ[HH˜[Y[J
+NÂˆ[K™˜[˜XÚÔÛXŞHH	Û›Û™IÎÂˆ\ÜÙ\™Y\\]X[
+˜[Y]S[İ[Û‘Û“X[šY™\İ[J[JK×JNÂˆ[K™˜[˜XÚÔÛXŞHH	Ú[™[YY˜[˜XÚÉÈ\È[İ[Û‘Û“X[šY™\İ[VÉÙ˜[˜XÚÔÛXŞI×NÂˆ\ÜÙ\›ÚÊ˜[Y]S[İ[Û‘Û“X[šY™\İ[J[JKœÛÛYJ\ÜİYHOˆ\ÜİYKš[˜ÛY\Ê	Ñ˜[˜XÚÈÛXŞIÊJJNÂŸJNÂ‚\İ
+	ÑÓˆX[šY™\İ˜[Y][Ûˆ[™\ÈXœÙ[[™X[›Ü›YYXÙ[œÙHY]Y]IË
+
+HOˆÂˆÛÛœİZ\ÜÚ[™ÈH˜[Y[J
+H\È[šÛ›İÛˆ\È™XÛÜ™İš[™Ë[šÛ›İÛÂˆZ\ÜÚ[™Ë›XÙ[œÙHH[Âˆ\ÜÙ\›ÚÊ˜[Y]S[İ[Û‘Û“X[šY™\İ[JZ\ÜÚ[™È\È[šÛ›İÛˆ\È[İ[Û‘Û“X[šY™\İ[JBˆœÛÛYJ\ÜİYHOˆ\ÜİYKš[˜ÛY\Ê	ÓXÙ[œÙHY]Y]IÊJJNÂˆÛÛœİX[›Ü›YYH˜[Y[J
+H\È[šÛ›İÛˆ\È™XÛÜ™İš[™Ë[šÛ›İÛÂˆX[›Ü›YY›XÙ[œÙHHÈ˜[YNˆL‹]šX][Û”™\]Z\™YˆYK]šX][Û•^ˆˆNÂˆÛÛœİ\ÜİY\ÈH˜[Y]S[İ[Û‘Û“X[šY™\İ[JX[›Ü›YY\È[šÛ›İÛˆ\È[İ[Û‘Û“X[šY™\İ[JNÂˆ\ÜÙ\›ÚÊ\ÜİY\ËœÛÛYJ\ÜİYHOˆ\ÜİYKš[˜ÛY\Ê	ÓXÙ[œÙH˜[YIÊJJNÂˆ\ÜÙ\›ÚÊ\ÜİY\ËœÛÛYJ\ÜİYHOˆ\ÜİYKš[˜ÛY\Ê	Ø]šX][Ûˆ^	ÊJJNÂŸJNÂ‚\İ
+	ÑÓˆX[šY™\İ™Z™XİÈ›Û‹\İš[™È›İ™[˜[˜ÙHšY[ÈÚ]İ]›İÚ[™ÉË
+
+HOˆÂˆÛÛœİX[›Ü›YYH˜[Y[J
+H\È[šÛ›İÛˆ\È™XÛÜ™İš[™Ë[OÂˆX[›Ü›YY›XÙ[œÙKœÜYHLŒÎÂˆX[›Ü›YY›XÙ[œÙK\›H˜[ÙNÂˆX[›Ü›YY›XÙ[œÙKœÛİ\˜ÙU\›HßNÂˆX[›Ü›YY›XÙ[œÙKœÛİ\˜ÙT™]š\Ú[ÛˆHLŒÎÂˆX[›Ü›YY›XÙ[œÙKœ™]šY]™Y]HMÌÂˆX[›Ü›YYœ™]šY]ÙY]HMÌÂˆÛÛœİ\ÜİY\ÈH˜[Y]S[İ[Û‘Û“X[šY™\İ[JX[›Ü›YY\È[İ[Û‘Û“X[šY™\İ[JNÂˆ\ÜÙ\›ÚÊ\ÜİY\ËœÛÛYJ\ÜİYHOˆ\ÜİYKš[˜ÛY\Ê	ÔÔ	ÊJJNÂˆ\ÜÙ\›ÚÊ\ÜİY\ËœÛÛYJ\ÜİYHOˆ\ÜİYKš[˜ÛY\Ê	ÓXÙ[œÙHT“	ÊJJNÂˆ\ÜÙ\›ÚÊ\ÜİY\ËœÛÛYJ\ÜİYHOˆ\ÜİYKš[˜ÛY\Ê	ÜÛİ\˜ÙHT“	ÊJJNÂˆ\ÜÙ\›ÚÊ\ÜİY\ËœÛÛYJ\ÜİYHOˆ\ÜİYKš[˜ÛY\Ê	Ü™]š\Ú[Û‰ÊJJNÂˆ\ÜÙ\›ÚÊ\ÜİY\ËœÛÛYJ\ÜİYHOˆ\ÜİYKš[˜ÛY\Ê	Ü™]šY]˜[[YIÊJJNÂˆ\ÜÙ\›ÚÊ\ÜİY\ËœÛÛYJ\ÜİYHOˆ\ÜİYKš[˜ÛY\Ê	Ô™]šY]È[Y\İ[\	ÊJJNÂŸJNÂ‚‚\İ
+	ÑÓˆX[šY™\İ™Z™XİÈX[›Ü›YY]šX][Ûˆ™\]Z\™[Y[›YÜÉË
+
+HOˆÂˆÛÛœİX[›Ü›YYH˜[Y[J
+H\È[šÛ›İÛˆ\È™XÛÜ™İš[™Ë[OÂˆX[›Ü›YY›XÙ[œÙK˜]šX][Û”™\]Z\™YH	ŞY\ÉÎÂˆÛÛœİ\ÜİY\ÈH˜[Y]S[İ[Û‘Û“X[šY™\İ[JX[›Ü›YY\È[İ[Û‘Û“X[šY™\İ[JNÂˆ\ÜÙ\›ÚÊ\ÜİY\ËœÛÛYJ\ÜİYHOˆ\ÜİYKš[˜ÛY\Ê	Ø]šX][Ûˆ™\]Z\™[Y[	ÊJJNÂŸJNÂ‚‚\İ
+	ÑÓˆØXÚH˜[Y]\È\›İ™YX[šY™\İÈ™Y›Ü™HÛÛ\][™È™\Ûİ\˜ÙHš[™Ù\œš[ÉË\Ş[˜È
+
+HOˆÂˆ]ØYÛİ[HÂˆÛÛœİØXÚHH™]È[İ[Û‘Û\ÜÙ]ØXÚJL
+ˆL\Ş[˜È[HOˆÂˆØYÛİ[
+ÏHNÂˆ™]\›ˆÈ\ÜÙ]Yˆ[KšY™\œÚ[Ûˆ[K™\œÚ[Û‹ØÙ[™Nˆ™]È‘QK‘Ü›İ\
+
+K[š[X][ÛœÎˆ×Kˆ[š[X][Û“˜[Y\Îˆ×K›İ[™Îˆ™]È‘QK›ŞÊ
+K\İ[X]YY[[ÜP]\ÎˆLšX[™ÛPÛİ[ˆNÂˆJNÂˆÛÛœİX[›Ü›YYH˜[Y[J
+H\È[šÛ›İÛˆ\È™XÛÜ™İš[™Ë[OÂˆX[›Ü›YY›XÙ[œÙHH[Âˆ]ØZ]\ÜÙ\œ™Z™XİÊˆØXÚK˜XÜ]Z\™JX[›Ü›YY\È[İ[Û‘Û“X[šY™\İ[KÈ\ÜšYÚ[ˆ	ÚÎ‹ËØ\™^[\K˜ÛÛIÈJKˆÒ[˜[YÑ\ÜÙ]X[šY™\İˆXÙ[œÙHY]Y]H]\İ™H[ˆØš™XİËˆ
+NÂˆ\ÜÙ\™\]X[
+ØYÛİ[	Ú[˜[Y[\ÜYY]Y]H]\İ™]™\ˆ™XXÚHØY\‰ÊNÂˆ\ÜÙ\™\]X[
+ØXÚK™Ù]İ]Ê
+K™[PÛİ[	Ú[˜[YY]Y]H]\İ›İÚ\ÛÛˆHØXÚIÊNÂˆØXÚK™\ÜÜÙJ
+NÂŸJNÂ‚\İ
+	ÑÓˆX[šY™\İØ]H˜Z[ÈÛÜÙYÚ]H\ØÜš\]™H\œ›Üˆ›Üˆ[[™š[Z]]™H^[ØYÉË
+
+HOˆÂˆ\ÜÙ\›İÜÊˆ
+
+HOˆ\ÜÙ\[İ[Û‘Û“X[šY™\İ\ØX›J[\È™]™\ŠKˆÒ[˜[YÑ\ÜÙ]X[šY™\İˆX[šY™\İ[H]\İ™H[ˆØš™XİÈˆ
+NÂˆ\ÜÙ\›İÜÊˆ
+
+HOˆ\ÜÙ\[İ[Û‘Û“X[šY™\İ\ØX›J	Ø\›İ™Y	È\È™]™\ŠKˆÒ[˜[YÑ\ÜÙ]X[šY™\İˆX[šY™\İ[H]\İ™H[ˆØš™XİÈˆ
+NÂŸJNÂ
