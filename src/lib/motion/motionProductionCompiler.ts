@@ -321,12 +321,18 @@ function buildBeatCameraTracks(
   const yTrack: AnimationTrack = { id: uid(`s${sceneIdx}-cam-y`, 3), property: 'camY', keyframes: [] };
   const posXTrack: AnimationTrack = { id: uid(`s${sceneIdx}-cam-px`, 4), property: 'camPosX', keyframes: [] };
   const posZTrack: AnimationTrack = { id: uid(`s${sceneIdx}-cam-pz`, 5), property: 'camPosZ', keyframes: [] };
+  const hasLensDirection = beats.some(beat => beat.lensMm !== undefined);
+  const hasHeightDirection = beats.some(beat => beat.cameraHeight !== undefined || beat.cameraAngle !== undefined);
+  const fovTrack: AnimationTrack = { id: uid(`s${sceneIdx}-cam-fov`, 6), property: 'camFov', keyframes: [] };
+  const posYTrack: AnimationTrack = { id: uid(`s${sceneIdx}-cam-py`, 7), property: 'camPosY', keyframes: [] };
 
   let curZoom = sceneIdx % 2 === 0 ? 1.0 : 1.04;
   let curX = 0;
   let curY = 0;
   let curPosX = 0;
   let curPosZ = 8;
+  let curPosY = 4.5;
+  let curFov = 42;
 
   beats.forEach((beat, idx) => {
     const t = beat.startOffsetMs;
@@ -381,11 +387,26 @@ function buildBeatCameraTracks(
       curX = Math.max(-maxPanX, Math.min(maxPanX, curX + (sceneIdx % 2 === 0 ? 8 : -8)));
     }
 
+    if (beat.cameraHeight || beat.cameraAngle) {
+      const heightByDirection: Record<string, number> = {
+        ground: 2.8, low: 3.2, waist: 3.8, eye: 4.5, 'eye-level': 4.5,
+        elevated: 5.8, high: 6.2, aerial: 7.2, overhead: 8,
+      };
+      const heightKey = beat.cameraHeight || beat.cameraAngle;
+      if (heightKey && heightByDirection[heightKey] !== undefined) curPosY = heightByDirection[heightKey];
+    }
+    if (beat.lensMm !== undefined) {
+      const radians = 2 * Math.atan(36 / (2 * beat.lensMm));
+      curFov = Math.max(15, Math.min(120, radians * (180 / Math.PI)));
+    }
+
     zoomTrack.keyframes.push({ id: uid(`kf-z-${sceneIdx}`, idx), timeMs: t, value: Number(curZoom.toFixed(3)), easing });
     xTrack.keyframes.push({ id: uid(`kf-x-${sceneIdx}`, idx), timeMs: t, value: Math.round(curX), easing });
     yTrack.keyframes.push({ id: uid(`kf-y-${sceneIdx}`, idx), timeMs: t, value: Math.round(curY), easing });
     posXTrack.keyframes.push({ id: uid(`kf-px-${sceneIdx}`, idx), timeMs: t, value: Number(curPosX.toFixed(2)), easing });
     posZTrack.keyframes.push({ id: uid(`kf-pz-${sceneIdx}`, idx), timeMs: t, value: Number(curPosZ.toFixed(2)), easing });
+    if (hasHeightDirection) posYTrack.keyframes.push({ id: uid(`kf-py-${sceneIdx}`, idx), timeMs: t, value: Number(curPosY.toFixed(2)), easing });
+    if (hasLensDirection) fovTrack.keyframes.push({ id: uid(`kf-fov-${sceneIdx}`, idx), timeMs: t, value: Number(curFov.toFixed(2)), easing });
   });
 
   // Smooth closing landing keyframe
@@ -395,8 +416,10 @@ function buildBeatCameraTracks(
   yTrack.keyframes.push({ id: uid(`kf-y-${sceneIdx}`, endIdx), timeMs: durationMs, value: Math.round(curY * 0.65), easing: 'ease-out' });
   posXTrack.keyframes.push({ id: uid(`kf-px-${sceneIdx}`, endIdx), timeMs: durationMs, value: Number((curPosX * 0.7).toFixed(2)), easing: 'ease-out' });
   posZTrack.keyframes.push({ id: uid(`kf-pz-${sceneIdx}`, endIdx), timeMs: durationMs, value: Number(Math.max(5.8, curPosZ - 0.35).toFixed(2)), easing: 'ease-out' });
+  if (hasHeightDirection) posYTrack.keyframes.push({ id: uid(`kf-py-${sceneIdx}`, endIdx), timeMs: durationMs, value: Number(curPosY.toFixed(2)), easing: 'ease-out' });
+  if (hasLensDirection) fovTrack.keyframes.push({ id: uid(`kf-fov-${sceneIdx}`, endIdx), timeMs: durationMs, value: Number(curFov.toFixed(2)), easing: 'ease-out' });
 
-  return [zoomTrack, xTrack, yTrack, posXTrack, posZTrack];
+  return [zoomTrack, xTrack, yTrack, posXTrack, posZTrack, ...(hasHeightDirection ? [posYTrack] : []), ...(hasLensDirection ? [fovTrack] : [])];
 }
 
 function inferEnvironmentPreset(
