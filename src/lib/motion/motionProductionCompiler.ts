@@ -4111,6 +4111,25 @@ export function compileStoryboardToMotionProject(
       lightingPreset: plan.lightingPreset || previous.lightingPreset,
       particleSignature: plan.particleSignature || previous.particleSignature,
       heroObjectId: plan.heroObjectId || previous.heroObjectId,
+      worldState: plan.worldState || previous.worldState,
+      continuity: plan.continuity?.preserveFromPreviousScene
+        ? {
+            ...previous.continuity,
+            ...plan.continuity,
+            characterStates: [
+              ...(previous.continuity?.characterStates ?? []).filter(oldState =>
+                !(plan.continuity?.characterStates ?? []).some(nextState => nextState.characterId === oldState.characterId)),
+              ...(plan.continuity.characterStates ?? []),
+            ],
+            objectStates: [
+              ...(previous.continuity?.objectStates ?? []).filter(oldState =>
+                !(plan.continuity?.objectStates ?? []).some(nextState => nextState.objectId === oldState.objectId)),
+              ...(plan.continuity.objectStates ?? []),
+            ],
+            worldStateId: plan.continuity.worldStateId || previous.continuity?.worldStateId,
+            preserveFromPreviousScene: true,
+          }
+        : plan.continuity,
     };
   });
 
