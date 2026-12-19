@@ -1,0 +1,51 @@
+name: Apply staged Phase 5–6 implementation
+
+on:
+  push:
+    branches:
+      - chore/phase-5-6-completion
+    paths:
+      - .tmp/phase56.patch
+      - .github/workflows/apply-phase56-patch.yml
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  apply:
+    if: github.ref == 'refs/heads/chore/phase-5-6-completion'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout staged branch
+        uses: actions/checkout@v6
+        with:
+          ref: chore/phase-5-6-completion
+          fetch-depth: 0
+
+      - name: Apply tested source patch atomically
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s .tmp/phase56.patch
+          git apply --check .tmp/phase56.patch
+          git apply .tmp/phase56.patch
+          rm .tmp/phase56.patch
+          rm .github/workflows/apply-phase56-patch.yml
+          git status --short
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "feat: complete Motion Studio Phase 5 and 6 foundation"
+          git push origin HEAD:chore/phase-5-6-completion
+
+      - name: Trigger full CI on the implementation commit
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl --fail --silent --show-error -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            https://api.github.com/repos/maxxmitchy/whatsapp-simulation/actions/workflows/ci.yml/dispatches \
+            -d '{"ref":"chore/phase-5-6-completion"}'
