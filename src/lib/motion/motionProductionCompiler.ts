@@ -4416,6 +4416,12 @@ export function compileStoryboardToMotionProject(
     scenes,
     assets: [],
     audioTracks: [],
+    worldStates: Array.from(new Map(
+      scenes.flatMap(scene => {
+        const worldState = scene.productionDirection?.worldState;
+        return worldState ? [[worldState.id, worldState] as const] : [];
+      }),
+    ).values()),
     templateId: storyboard.sourceStoryId ? `story-${storyboard.sourceStoryId}` : 'ai-generated',
     aiMeta: {
       prompt: options.prompt,
