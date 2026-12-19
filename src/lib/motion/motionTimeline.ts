@@ -904,7 +904,10 @@ export function computeAudioTrackGainWithDucking(
       globalTimeMs >= other.startMs &&
       globalTimeMs <= other.startMs + other.durationMs,
   );
-  return voiceActive ? baseGain * Math.max(0.1, Math.min(1, duckMultiplier)) : baseGain;
+  const resolvedDuckMultiplier = track.duckingDb !== undefined
+    ? Math.pow(10, Math.max(-36, Math.min(0, track.duckingDb)) / 20)
+    : duckMultiplier;
+  return voiceActive ? baseGain * Math.max(0.0158, Math.min(1, resolvedDuckMultiplier)) : baseGain;
 }
 
 /**
