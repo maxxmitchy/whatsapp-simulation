@@ -134,6 +134,7 @@ const MotionEnvironmentPresetEnum = z.enum([
   'rural-landscape',
   'underwater-depth',
   'abstract-field',
+  'isometric-world',
 ]);
 
 export const MotionIllustrationPresetEnum = z.enum([

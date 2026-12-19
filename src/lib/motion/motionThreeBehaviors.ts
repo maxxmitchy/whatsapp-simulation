@@ -110,6 +110,12 @@ export function evaluateMotionThreeBehaviors(
       const speed = clamp(behavior.speed, -20, 20);
       const progress = 0.5 - 0.5 * Math.cos(seconds * speed + phase);
       result.explosionDistance += distance * progress;
+    } else if (behavior.type === 'hinge') {
+      result.rotation[axisIndex(behavior.axis)] += Math.sin(seconds * clamp(behavior.speed, -20, 20) + phase) * clamp(behavior.amplitude, -Math.PI, Math.PI);
+    } else if (behavior.type === 'slider') {
+      result.position[axisIndex(behavior.axis)] += Math.sin(seconds * clamp(behavior.speed, -20, 20) + phase) * clamp(behavior.distance, -100, 100);
+    } else if (behavior.type === 'gear') {
+      result.rotation[axisIndex(behavior.axis)] += seconds * clamp(behavior.speed, -20, 20) * clamp(behavior.ratio ?? 1, -20, 20) + phase;
     }
   });
 
