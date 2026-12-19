@@ -867,7 +867,7 @@ To eliminate random cluttered scattering and guarantee geographical continuity:
    - `Tier 3 — Landmarks & Buildings` (market hall, cottages snapped to graded pads facing nearest road segment with `>= 2.0 u` setback)
    - `Tier 4 — Agricultural Terraces & Props` (wheat plots, fences, firewood ricks aligned to cottage walls, market stalls aligned around square)
    - `Tier 5 — Vegetation & Rocks` (Poisson-disc seeded placement rejecting any point inside River Mask `+ 1.5 u`, Road Buffer `+ 1.2 u`, or Building Footprint `+ 1.8 u`, rendered via `THREE.InstancedMesh`)
-2. **Automated Layout Validation:** Before rendering, a deterministic validator checks `0` building-road intersections, `0` tree-in-water overlaps, `0` entity-building interpenetrations, and enforces instance/triangle budgets (`<= 45,000` total triangles across entire miniature world for smooth 30 fps WebGL + SwiftShader CI rendering!).
+2. **Automated Layout Validation:** Before rendering, a deterministic validator checks `0` building-road intersections, `0` tree-in-water overlaps, `0` entity-building interpenetrations, and enforces instance/triangle budgets (`<= 75,000` total triangles across entire miniature world for smooth 30 fps WebGL + SwiftShader CI rendering!).
 
 #### D. Navigation Paths & Environmental Interactions (`Proposed`)
 - **Boats & Vehicles:** Traverse named `CatmullRomCurve3` splines (`R-01` river spline, `R-Road-Main`, `R-Road-Farm`) evaluated purely as a deterministic function of timeline time `t` (zero non-deterministic physics stepping).
@@ -1059,7 +1059,7 @@ export interface MotionThreeJointSpec /* [Proposed] */ {
 - **Dependencies:** Requires `THREE.OrthographicCamera` support and persistent shared `MotionThreeWorldSession` in `motionThreeRenderer.ts`, `MotionWorldState` in `motionTypes.ts`, and `isometric-miniature-diorama` style profile in `motionStyles.ts`.
 - **Provenance & Licensing:** 100% first-party procedural Three.js meshes and GLSL shaders (repo-native, zero external asset copyright/attribution encumbrance).
 - **Performance / Polygon / Memory Budget:**
-  - Entire Alderbrook Valley (`48 × 48` world units): `<= 75,000` triangles total, `<= 36` draw calls via heavy instancing of cottages, trees, rocks, crops, and ambient villagers.
+  - Entire Alderbrook Valley (`120 × 120` world units): `<= 75,000` triangles total, `<= 36` draw calls via heavy instancing of cottages, trees, rocks, crops, and ambient villagers.
   - Shared `512×512` stylized palette/roughness lookup texture (`< 1 MB` VRAM) + `<= 1024×1024` orthographic shadow map (`PCFSoftShadowMap`), `< 55 MB` total GPU footprint, `<= 22 ms/frame` on SwiftShader CPU-WebGL at `720×1280`.
   - Dynamic import chunk: `< 110 KB` minified JS.
 - **Visual Acceptance Criteria:**
@@ -1105,7 +1105,7 @@ All `8` external assets tracked in `public/assets/motion/attribution-ledger.json
 | **Storyboard → Audio & Narration** | `motionProductionCompiler.ts:4141` emits metadata-only `soundCues`; line `4195` hardcodes `audioTracks: []`. `motionTypes.ts` caps `audioTracks` at `16`. | One-prompt videos compile silent! `16` tracks is insufficient for 120–164 s multi-scene productions with voiceover + music + ambience + SFX without bus/clip consolidation. | **P0** |
 | **Asset Selection → Rendering** | `assetRegistry.ts` has `68` assets (`52` 2D, `16` 3D; only `7/16` 3D `aiSelectable`). `motionThreeRenderer.ts` creates an isolated `PerspectiveCamera` scene per 3D layer. | Zero `THREE.OrthographicCamera` support (blocks Isometric), zero shared multi-entity persistent 3D world graph, zero articulated hierarchical joints/cutaways/3D→2D callout anchors, and `6` 3D primitives still lack 2D fallbacks. | **P0 / P1** |
 | **Browser Preview → Server Export** | `motionServerRenderer.ts` routes 3D/character/environment/cutaway projects to `motionChromiumRenderer.ts`; `server/motionLimits.ts` supports up to `300 s` / `9,000` frames / `7.46B` pixels. | No scene-hash frame caching (editing 1 scene re-renders all 4,500 frames), no progressive proxy/contact-sheet export endpoint, and `MotionAiJobManager` stores jobs only in ephemeral RAM (`server/motionAiDirector.ts:1456`). | **P1 / P2** |
-| **Snapshot Code Integrity (`Risk`)** | `server/motionAiDirector.ts:21` imports `../src/lib/motion/motionDiversityScorer`. | File `src/lib/motion/motionDiversityScorer.ts` is **missing from this workspace snapshot** (`ERR_MODULE_NOT_FOUND` on direct execution). Must be restored or stubbed by engineering before running AI Director tests. | **P0 (Blocker)** |
+| **Snapshot Code Integrity** | `server/motionAiDirector.ts:21` imports `../src/lib/motion/motionDiversityScorer`. | The imported module and its unit tests exist on the audited `main` branch; the earlier missing-file report came from an incomplete workspace snapshot. No restoration or stub is required. | **Verified / No blocker** |
 
 ---
 
@@ -1142,7 +1142,7 @@ All `8` external assets tracked in `public/assets/motion/attribution-ledger.json
 - **Backward-Compatibility Impact:** Fully additive; existing 17 poses, 11 expressions, 7 props, and 20 environments render identically.
 - **Performance Considerations:** Cache static background environment layers when camera parallax & weather state are static within a shot; `< 2.5 ms/frame` per full illustrated scene.
 - **Automated Tests Required:** Unit tests asserting valid non-NaN hand/prop anchor coordinates across all pose × prop combinations; visual QA test verifying zero `CHARACTER_INTERACTION_INVALID` or `CHARACTER_IDENTITY_DRIFT` across Blueprint 1 scenes 1–10.
-- **Rendered Evidence Required:** Side-by-side frame renders of Nurse Amina across all 6 shot recipes (Establishing, Medium Interaction, Over-the-Shoulder, Macro Insert, Split Comparison, Closing Horizon) verifying identity continuity.
+- **Rendered Evidence Required:** Side-by-side frame renders of Nurse Amara across all 6 shot recipes (Establishing, Medium Interaction, Over-the-Shoulder, Macro Insert, Split Comparison, Closing Horizon) verifying identity continuity.
 
 #### 4. `src/lib/motion/motionThreeRenderer.ts`
 - **Current Behavior (`Existing`):** Instantiates an isolated `CachedSceneBundle` with a `THREE.PerspectiveCamera` per `object-3d` / `map-3d` layer (`lines 33, 1068, 1581, 1759, 1908, 2046, 2064`), supporting `15` native primitives, GLTF loading (`motionGltfManifest.ts`), HDRI/PMREM lighting (`11` presets), contact shadows, and `8` `MotionThreeAnimationBehavior` types.
@@ -1250,7 +1250,7 @@ All `8` external assets tracked in `public/assets/motion/attribution-ledger.json
 - **Rendered Evidence Required:** QA JSON reports attached alongside every golden fixture render showing `0` blocking errors.
 
 #### 12. `server/motionAiDirector.ts`
-- **Current Behavior (`Existing`):** Orchestrates multi-stage AI brief → storyboard → compiled project generation via `MotionAiJobManager`, which currently keeps job state in an ephemeral in-memory `Map` (`line 1456`). Imports `../src/lib/motion/motionDiversityScorer` at `line 21` (currently **missing in this snapshot**!).
+- **Current Behavior (`Existing`):** Orchestrates multi-stage AI brief → storyboard → compiled project generation via `MotionAiJobManager`, which currently keeps job state in an ephemeral in-memory `Map` (`line 1456`). Imports the existing `../src/lib/motion/motionDiversityScorer` module at `line 21`; its unit tests are included in `npm test`.
 - **What Is Missing / Insufficient:**
   1. Missing `src/lib/motion/motionDiversityScorer.ts` breaks direct module execution in this snapshot.
   2. Ephemeral RAM job `Map` loses all progress on server restart and cannot resume a 150 s generation or re-run only one failing scene.
@@ -1308,11 +1308,10 @@ All `8` external assets tracked in `public/assets/motion/attribution-ledger.json
 
 | Priority | Backlog Item | Target Files | Styles Unlocked | Master Roadmap Alignment |
 | :--- | :--- | :--- | :--- | :--- |
-| **P0-1 (Blocker)** | Restore missing `motionDiversityScorer.ts` & verify clean AI Director test execution | `src/lib/motion/motionDiversityScorer.ts`, `server/motionAiDirector.ts` | All 3 | Stabilization / CI Hygiene |
-| **P0-2** | Additive schema extensions (`shots[]`, `projection`/`orthoHalfHeight`, `worldStates`, `joints`, `worldAnchor`, audio clips/ducking ramps) | `motionTypes.ts`, `motionAiTypes.ts`, `motionTimeline.ts` | All 3 | Phase P1–P2 (Schema & Storyboard) |
-| **P0-3** | Wire ignored continuity fields (`continuesLocationFromPrev`, `heroObjectId`, `lightingPreset`, `compositionLayout`, `particleSignature`) + shot-level framing into compiler | `motionProductionCompiler.ts` | All 3 | Phase P2–P3 (Compiler & Continuity) |
-| **P0-4** | End-to-end Audio Pipeline: TTS narration + word timings + deterministic procedural SFX + smooth ducked music bed + FFmpeg audio muxing (eliminate hardcoded `audioTracks: []`) | `motionProductionCompiler.ts`, `motionTimeline.ts`, `server/motionAiDirector.ts`, `server/motionServerRenderer.ts` | All 3 | Phase P4 (Audio & Sync) |
-| **P0-5** | Registry-grounded AI Director with durable job checkpoints (`MotionJobStore`) & bounded (`<= 2`) scene-only QA repair loop | `server/motionAiDirector.ts`, `motionVisualQa.ts`, `assetRegistry.ts` | All 3 | Phase P3–P5 (Director & QA) |
+| **P0-1** | Additive schema extensions (`shots[]`, `projection`/`orthoHalfHeight`, `worldStates`, `joints`, `worldAnchor`, audio clips/ducking ramps) | `motionTypes.ts`, `motionAiTypes.ts`, `motionTimeline.ts` | All 3 | Phase P1–P2 (Schema & Storyboard) |
+| **P0-2** | Wire ignored continuity fields (`continuesLocationFromPrev`, `heroObjectId`, `lightingPreset`, `compositionLayout`, `particleSignature`) + shot-level framing into compiler | `motionProductionCompiler.ts` | All 3 | Phase P2–P3 (Compiler & Continuity) |
+| **P0-3** | End-to-end Audio Pipeline: TTS narration + word timings + deterministic procedural SFX + smooth ducked music bed + FFmpeg audio muxing (eliminate hardcoded `audioTracks: []`) | `motionProductionCompiler.ts`, `motionTimeline.ts`, `server/motionAiDirector.ts`, `server/motionServerRenderer.ts` | All 3 | Phase P4 (Audio & Sync) |
+| **P0-4** | Registry-grounded AI Director with durable job checkpoints (`MotionJobStore`) & bounded (`<= 2`) scene-only QA repair loop | `server/motionAiDirector.ts`, `motionVisualQa.ts`, `assetRegistry.ts` | All 3 | Phase P3–P5 (Director & QA) |
 | **P1-1** | `MotionThreeRenderer` upgrade: `THREE.OrthographicCamera`, persistent shared `MotionThreeWorldSession`, hierarchical `MotionThreeJointSpec`, local cutaway clipping planes, & `projectAnchorNodes` (3D→2D callouts) | `motionThreeRenderer.ts`, `motionCanvasEngine.ts`, `motionThreeBehaviors.ts` | Styles 2 & 3 | Phase P5–P6 (3D & Isometric Core) |
 | **P1-2** | Family A Illustrated Explainer kit (6 cold-chain/energy props, 2 environments, extensible character prop sockets, `wardrobeOverlay`, SDD cutaway) | `motionCutoutLibrary.ts`, `motionNativePrimitives.ts`, `assetRegistry.ts` | Style 1 | Phase P5 (2D/2.5D Asset Expansion) |
 | **P1-3** | Family B Low-Poly 3D Technical kit (E-400 locomotive cutaway, wheelset/motor/inverter/transformer/pantograph, viaduct, substation, energy conduits) + `low-poly-technical-sim` style | `motionThreeStarterCollection.ts`, `motionStyles.ts`, `assetRegistry.ts` | Style 2 | Phase P6 (3D Technical Assets) |
@@ -1334,11 +1333,11 @@ All `8` external assets tracked in `public/assets/motion/attribution-ledger.json
           │
      ┌────┴────────────────────────────┬──────────────────────────────┐
      ▼                                 ▼                              ▼
-[P0-3 Compiler Continuity & Shots] [P0-4 Audio/TTS/SFX + FFmpeg] [P1-1 ThreeRenderer Ortho/World/Joints/Callouts]
+[P0-2 Compiler Continuity & Shots] [P0-3 Audio/TTS/SFX + FFmpeg] [P1-1 ThreeRenderer Ortho/World/Joints/Callouts]
      │                                 │                              │
      └──────────────┬──────────────────┘                              │
                     ▼                                                 ├──► [P1-3 Family B: Tech 3D Kit]
-     [P0-5 Durable Director + Scene Repair Loop]                      ├──► [P1-4 Family C: Isometric World Kit]
+     [P0-4 Durable Director + Scene Repair Loop]                      ├──► [P1-4 Family C: Isometric World Kit]
                     │                                                 │
                     ├──► [P1-2 Family A: Illustrated Explainer Kit] ──┤
                     │                                                 │
@@ -1368,7 +1367,7 @@ All `8` external assets tracked in `public/assets/motion/attribution-ledger.json
 5. **Dual Aspect Ratio Policy:** Should single-prompt generation default to `9:16` (`720×1280`) with automatic responsive re-framing to `16:9` (`1280×720`), or require an explicit aspect ratio selection in the brief?
 
 #### B. Capabilities That Cannot Yet Be Verified (`Unverified`)
-- **`server/motionAiDirector.ts` runtime execution:** Blocked in this snapshot because `../src/lib/motion/motionDiversityScorer` (imported at `server/motionAiDirector.ts:21`) does not exist on disk.
+- **`server/motionAiDirector.ts` runtime execution:** The `motionDiversityScorer` import resolves on current `main`; its unit tests are part of `npm test`. The earlier missing-file observation was specific to an incomplete workspace snapshot.
 - **120–164 s (3,600–4,920 frame) Chromium MP4 export wall-clock time & peak RSS:** Not yet benchmarked on CI SwiftShader hardware; pixel budget math (`4.15B / 7.46B` at `720×1280 @ 30 fps`) is verified, but actual memory stability over 4,500 Three.js frames remains **Unverified** until P1-1 and P2-1 are built and profiled.
 - **Uploaded visual reference videos:** The three user-referenced video styles (illustrated explainer, low-poly 3D technical simulation, isometric miniature world) are specified from domain craft principles and Motion Studio's live codebase; no external `.mp4` reference binaries were present inside this repository workspace for frame-level inspection.
 - **TTS word-timestamp synchronization accuracy (`<= 40 ms`):** Cannot be measured until the P0-4 TTS/FFmpeg audio pipeline replaces `audioTracks: []`.
@@ -1410,7 +1409,7 @@ All `8` external assets tracked in `public/assets/motion/attribution-ledger.json
 ### 6.2 Style 1 — Illustrated Storytelling & Animated Explainer Acceptance Criteria
 
 #### Gate A — Automated Engineering Checks
-- **Character Identity Continuity:** Zero `CHARACTER_IDENTITY_DRIFT` violations across all scenes (Nurse Amina's skin tone, hair silhouette, coat/badge tokens, and baseline head-to-body ratio remain locked even when `wardrobeOverlay: 'rain-cloak'` is active).
+- **Character Identity Continuity:** Zero `CHARACTER_IDENTITY_DRIFT` violations across all scenes (Nurse Amara's skin tone, hair silhouette, coat/badge tokens, and baseline head-to-body ratio remain locked even when `wardrobeOverlay: 'rain-cloak'` is active).
 - **Character-Prop Socket Accuracy:** Zero `CHARACTER_INTERACTION_INVALID` violations across all `6` shot recipes; prop grip anchors remain within `<= 3 px` of active hand/table sockets at `720×1280`.
 - **Shot Variety & Framing Cadence:** Every scene of `>= 10 s` contains `>= 2` distinct shot framings (never `3` consecutive identical medium-wide static pans); parallax depth separation verified across `4` planes (`0.2 / 0.55 / 1.0 / 1.15`).
 - **Diagram & Quantitative Truthfulness:** Zero `UNSUPPORTED_QUANTITATIVE_GRAPHIC` alerts; cutaway temperature band (`+2°C to +8°C`), VVM stage transition (`1 → 4`), and representative holdover figures match storyboard metadata verbatim.
@@ -1419,7 +1418,7 @@ All `8` external assets tracked in `public/assets/motion/attribution-ledger.json
 #### Gate B — Human Creative Sign-Off Checklist (Required Before Release)
 - [ ] **Emotional & Narrative Arc:** Opening stakes (power failure threatening rural vaccines), technical turning point (solar ice-bank mechanism), and closing relief read clearly even on muted playback with subtitles alone.
 - [ ] **Editorial Craft (Anti-AI-Slop):** Palette feels warm, tactile, and cohesive (`editorial-gouache` paper grain & crisp ink contours); zero glossy neon gradients, zero muddy contrast, zero mismatched clip-art styles.
-- [ ] **Acting & Staging Readability:** Nurse Amina's poses, gaze direction, and prop interactions feel intentional and grounded—never stiff sliding stickers or floating objects.
+- [ ] **Acting & Staging Readability:** Nurse Amara's poses, gaze direction, and prop interactions feel intentional and grounded—never stiff sliding stickers or floating objects.
 - [ ] **Cutaway Clarity:** Non-technical viewers immediately grasp why storing energy as *ice* beats storing energy in *lead-acid batteries* within the cutaway sequence without pausing.
 
 ---
@@ -1450,7 +1449,7 @@ All `8` external assets tracked in `public/assets/motion/attribution-ledger.json
 - **Persistent Spatial World Continuity:** Zero `WORLD_ENTITY_TELEPORT` errors: all `5` hero landmarks (`bld-watermill`, `bld-stone-bridge`, `bld-market-hall`, `zone-timber-wharf`, `zone-terraced-fields`) preserve exact `(x, y, z, rotY)` coordinates across every scene (`centroidDrift === 0.000 u`).
 - **4-Tier Collision-Free Placement:** Automated spatial validator confirms `0` building-in-river intersections, `0` tree-through-roof or tree-on-road intersections, and `0` floating structures (`foundationPenetration >= 0.15 u` into terrain skirt).
 - **Navigation & Seasonal State Continuity:** Barge (`veh-barge-alder1`), oxcart (`veh-oxcart-01`), and named villagers (`vil-mira`, `vil-tomas`, `vil-harlan`) remain strictly on their river/road splines; seasonal `MotionWorldEnvironmentState` parameters (`seasonBlend`, `snowCover`, `iceFreezePct`, `windowWarmGlow`) transition monotonically without frame pops.
-- **World Performance & Memory Budget:** Full valley (`48 × 48 u`) stays `<= 75,000` triangles, `<= 36` draw calls via `THREE.InstancedMesh`, `< 55 MB` GPU memory, `p95 <= 22 ms/frame` on SwiftShader, and `webglFallbackTriggered === false`.
+- **World Performance & Memory Budget:** Full valley (`120 × 120 u`) stays `<= 75,000` triangles, `<= 36` draw calls via `THREE.InstancedMesh`, `< 55 MB` GPU memory, `p95 <= 22 ms/frame` on SwiftShader, and `webglFallbackTriggered === false`.
 
 #### Gate B — Human Creative Sign-Off Checklist (Required Before Release)
 - [ ] **Tactile Miniature Illusion:** Lighting, matte wood/plaster roughness (`0.78–0.92`), beveled diorama plinth, soft cloud gobos, and subtle chimney smoke create a genuinely cozy, handcrafted miniature world—not a flat CAD grid.
