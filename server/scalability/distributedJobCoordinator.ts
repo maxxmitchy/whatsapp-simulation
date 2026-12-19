@@ -227,65 +227,65 @@ export class DistributedProductionCoordinator {
     idempotencyKey: string;
     maxAttemptsPerScene?: number;
   }): Promise<{ job: DistributedParentJob; tasks: SceneWorkerTask[]; deduplicated: boolean }> {
-    const existing = await this.store.findParentByIdempotencyKey(params.userId, params.idempotencyKey);
+    if (!params.userId.trim() || !params.idempotencyKey.trim()) throw new Error('PRODUCTION_JOB_IDENTITY_REQUIRED');
+    if (params.ir.scenes.length === 0 || params.ir.scenes.length > 25) throw new Error('PRODUCTION_SCENE_COUNT_INVALID');
+
+    const jobId = `djob-${createHash('sha256').update(`${params.userId}:${params.idempotencyKey}`).digest('hex').slice(0, 24)}`;
+    // A deterministic parent document is created first, so concurrent retries cannot
+    // publish competing task sets. The idempotency lookup is an optimization only;
+    // the create-only parent CAS is the authoritative deduplication gate.
+    const existing = await this.store.getParentJob(jobId);
     if (existing) {
-      const existingTasks = await this.store.listTasksByParent(existing.jobId);
-      return { job: existing, tasks: existingTasks, deduplicated: true };
+      if (existing.userId !== params.userId || existing.idempotencyKey !== params.idempotencyKey) {
+        throw new Error('PRODUCTION_JOB_IDEMPOTENCY_CONFLICT');
+      }
+      return { job: existing, tasks: await this.store.listTasksByParent(jobId), deduplicated: true };
     }
 
     const now = this.clock();
-    const jobId = `djob-${createHash('sha256').update(`${params.userId}:${params.idempotencyKey}`).digest('hex').slice(0, 24)}`;
     const maxAttempts = Math.max(1, Math.min(5, params.maxAttemptsPerScene ?? 3));
-    const tasks: SceneWorkerTask[] = [];
-    const taskIds: string[] = [];
+    const taskIds = params.ir.scenes.map((scene, index) => `${jobId}-sc-${index}-${scene.id}`);
+    const parent: DistributedParentJob = {
+      jobId, userId: params.userId, projectId: params.ir.projectId,
+      idempotencyKey: params.idempotencyKey, status: 'queued',
+      sceneIds: params.ir.scenes.map(scene => scene.id), taskIds,
+      cancelRequestedAtMs: null, createdAtMs: now, updatedAtMs: now, version: 0,
+    };
 
-    for (let i = 0; i < params.ir.scenes.length; i += 1) {
-      const scene = params.ir.scenes[i];
-      const taskId = `${jobId}-sc-${i}-${scene.id}`;
-      taskIds.push(taskId);
-      const task: SceneWorkerTask = {
-        taskId,
-        parentJobId: jobId,
-        userId: params.userId,
-        projectId: params.ir.projectId,
-        sceneId: scene.id,
-        sceneIndex: i,
-        status: 'queued',
-        workerId: null,
-        leaseExpiresAtMs: null,
-        attempt: 0,
-        maxAttempts,
-        progressPercent: 0,
-        version: 0,
-        createdAtMs: now,
-        updatedAtMs: now,
-      };
-      await this.store.saveTask(task, null);
-      tasks.push((await this.store.getTask(taskId))!);
+    const parentSaved = await this.store.saveParentJob(parent, null);
+    if (!parentSaved) {
+      const winner = await this.store.getParentJob(jobId);
+      if (!winner || winner.userId !== params.userId || winner.idempotencyKey !== params.idempotencyKey) {
+        throw new Error('PRODUCTION_JOB_IDEMPOTENCY_CONFLICT');
+      }
+      return { job: winner, tasks: await this.store.listTasksByParent(jobId), deduplicated: true };
     }
 
-    const parent: DistributedParentJob = {
-      jobId,
-      userId: params.userId,
-      projectId: params.ir.projectId,
-      idempotencyKey: params.idempotencyKey,
-      status: 'queued',
-      sceneIds: params.ir.scenes.map(s => s.id),
-      taskIds,
-      cancelRequestedAtMs: null,
-      createdAtMs: now,
-      updatedAtMs: now,
-      version: 0,
-    };
-    const parentSaved = await this.store.saveParentJob(parent, null);
-    const persistedParent = await this.store.getParentJob(jobId);
-    if (!persistedParent) throw new Error('PRODUCTION_PARENT_JOB_PERSIST_FAILED');
-
-    return {
-      job: persistedParent,
-      tasks,
-      deduplicated: !parentSaved,
-    };
+    const tasks: SceneWorkerTask[] = [];
+    try {
+      for (let i = 0; i < params.ir.scenes.length; i += 1) {
+        const scene = params.ir.scenes[i];
+        const task: SceneWorkerTask = {
+          taskId: taskIds[i], parentJobId: jobId, userId: params.userId,
+          projectId: params.ir.projectId, sceneId: scene.id, sceneIndex: i,
+          status: 'queued', workerId: null, leaseExpiresAtMs: null,
+          attempt: 0, maxAttempts, progressPercent: 0, version: 0,
+          createdAtMs: now, updatedAtMs: now,
+        };
+        const saved = await this.store.saveTask(task, null);
+        if (!saved) throw new Error('PRODUCTION_TASK_CREATE_CONFLICT');
+        const persisted = await this.store.getTask(task.taskId);
+        if (!persisted) throw new Error('PRODUCTION_TASK_PERSIST_FAILED');
+        tasks.push(persisted);
+      }
+      return { job: (await this.store.getParentJob(jobId))!, tasks, deduplicated: false };
+    } catch (error) {
+      const failedParent = await this.store.getParentJob(jobId);
+      if (failedParent) await this.store.saveParentJob({
+        ...failedParent, status: 'failed', updatedAtMs: this.clock(),
+      }, failedParent.version);
+      throw error;
+    }
   }
 
   /**
