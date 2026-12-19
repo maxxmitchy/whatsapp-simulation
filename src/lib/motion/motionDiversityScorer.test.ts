@@ -98,14 +98,15 @@ test('explicitly justified holds are not rewritten by the diversity pass', () =>
 
 test('cross-video similarity and repetition penalty are bounded and metadata-only', () => {
   const source = storyboard();
-  const archetypes = ['process-flow', 'hero-reveal', 'timeline', 'cutaway', 'comparison', 'evidence'];
+  const archetypes = ['process-flow', 'hero-hook', 'cutaway-cross-section', 'comparison-split', 'data-telemetry', 'map-corridor'] as const;
   const cameras = ['camera-push-in', 'camera-pan', 'camera-pull-out', 'camera-orbit', 'camera-pan', 'camera-push-in'] as const;
+  const beatCameras = ['push-in', 'pan-left', 'pull-out', 'reframe-up', 'pan-right', 'settle'] as const;
   source.scenes = source.scenes.map((scene, index) => ({
     ...scene,
     archetype: archetypes[index],
     cameraMove: cameras[index],
-    transition: ['crossfade', 'wipe-left', 'zoom-cut', 'slide-up', 'match-dissolve', 'iris-wipe'][index],
-    beats: scene.beats?.map(beat => ({ ...beat, cameraAction: cameras[index].replace('camera-', '') })),
+    transition: (['crossfade', 'wipe-left', 'zoom-cut', 'slide-up', 'match-dissolve', 'iris-wipe'] as const)[index],
+    beats: scene.beats?.map(beat => ({ ...beat, cameraAction: beatCameras[index] })),
   }));
   const summary = fingerprintMotionStoryboard(source);
   const baseline = scoreMotionStoryboardDiversity(source);
