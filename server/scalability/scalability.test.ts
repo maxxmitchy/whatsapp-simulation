@@ -55,7 +55,7 @@ test('Distributed coordinator enforces idempotency, atomic multi-worker claims, 
     const task = claimed[i];
     const ok = await coordinator.completeTask(task.taskId, task.workerId!, {
       artifactUri: `r2://renders/${task.sceneIndex}-${task.sceneId}.mp4`,
-      sha256: `sha-${task.sceneIndex}`,
+      sha256: 'a'.repeat(64),
     });
     assert.equal(ok, true);
   }
@@ -71,14 +71,14 @@ test('Distributed coordinator enforces idempotency, atomic multi-worker claims, 
   // Old crashed worker can NO LONGER complete task 0
   const staleComplete = await coordinator.completeTask(claimed[0].taskId, claimed[0].workerId!, {
     artifactUri: 'r2://renders/stale.mp4',
-    sha256: 'stale',
+    sha256: 'c'.repeat(64),
   });
   assert.equal(staleComplete, false);
 
   // Recovery worker completes task 0 -> parent reconciles STRICTLY in sceneIndex order [0..N-1]
   const recoveredComplete = await coordinator.completeTask(reclaimed.taskId, 'worker-recovery', {
     artifactUri: `r2://renders/${reclaimed.sceneIndex}-${reclaimed.sceneId}.mp4`,
-    sha256: `sha-${reclaimed.sceneIndex}`,
+    sha256: 'b'.repeat(64),
   });
   assert.equal(recoveredComplete, true);
 
@@ -227,8 +227,8 @@ test('Distributed coordinator rejects stale/expired completions, invalid artifac
 
   const claimed = await coordinator.claimNextTask('worker-terminal', 1_000);
   assert.ok(claimed);
-  assert.throws(
-    () => coordinator.completeTask(claimed.taskId, 'worker-terminal', {
+  await assert.rejects(
+    coordinator.completeTask(claimed.taskId, 'worker-terminal', {
       artifactUri: 'r2://renders/invalid.mp4',
       sha256: 'not-a-sha256',
     }),
