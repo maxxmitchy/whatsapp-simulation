@@ -32,6 +32,7 @@ export interface EvaluatedCamera {
   targetY: number;
   targetZ: number;
   fov: number;
+  projection?: import('./motionTypes').MotionCameraProjection;
 }
 
 export interface EvaluatedParticle {
@@ -402,6 +403,7 @@ export function evaluateCameraAtTime(camera: MotionCameraState, localTimeMs: num
     targetY: evaluateNumericTrack(camera.tracks, 'camTargetY', localTimeMs, camera.targetY),
     targetZ: evaluateNumericTrack(camera.tracks, 'camTargetZ', localTimeMs, camera.targetZ),
     fov: clamp(evaluateNumericTrack(camera.tracks, 'camFov', localTimeMs, camera.fov), 18, 100),
+    ...(camera.projection ? { projection: camera.projection } : {}),
   };
 }
 
