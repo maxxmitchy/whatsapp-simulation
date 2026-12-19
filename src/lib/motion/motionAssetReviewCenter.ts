@@ -198,6 +198,12 @@ export const MOTION_INGESTED_MODEL_SNAPSHOTS: readonly MotionIngestedModelManife
       unitScale: 1,
       pivot: [0, 0, 0],
       memoryBudgetBytes: 134_217_728,
+      binarySource: '/assets/motion/models/Camera_01/Camera_01.bin',
+      binarySizeBytes: 845028,
+      triangleCount: 26987,
+      binarySha256: 'd3d2c78458a4823bc9821c2ba3994c95d15b044c7a1444ba089b163f74c3fcf2',
+      textureCount: 9,
+      maxTextureDimension: 2048,
       fallbackPrimitive: 'camera-lens',
       reviewStatus: 'pending',
     },
@@ -242,6 +248,12 @@ export const MOTION_INGESTED_MODEL_SNAPSHOTS: readonly MotionIngestedModelManife
       unitScale: 1,
       pivot: [0, 0, 0],
       memoryBudgetBytes: 134_217_728,
+      binarySource: '/assets/motion/models/industrial_microscope/industrial_microscope.bin',
+      binarySizeBytes: 602404,
+      triangleCount: 16598,
+      binarySha256: 'a99e95a04673b96f7d6eb8cd68e204a76abde77c7dad3bcaea79e55219aeea40',
+      textureCount: 3,
+      maxTextureDimension: 2048,
       fallbackPrimitive: 'medical-molecule',
       reviewStatus: 'pending',
     },
@@ -290,6 +302,14 @@ const CANONICAL_ENVIRONMENT_PRESETS: readonly EnvironmentPresetMetadata[] = [
   { id: 'chamber-hall', title: 'Chamber Hall', summary: 'Structured civic chamber backdrop for policy, legal, and institutional explainers.', accentColor: '#94a3b8', secondaryColor: '#1e293b', genres: ['civic', 'news', 'history'], tags: ['civic', 'legal', 'architecture'] },
   { id: 'historical-town', title: 'Historical Town', summary: 'Layered historical streetscape silhouette for period documentaries.', accentColor: '#b45309', secondaryColor: '#1c1917', genres: ['history', 'documentary', 'education'], tags: ['historical', 'heritage', 'town'] },
   { id: 'orbital-space', title: 'Orbital Space', summary: 'Deep-space orbital horizon for aerospace, satellite, and astronomy visualizations.', accentColor: '#38bdf8', secondaryColor: '#020617', genres: ['science', 'technology', 'documentary'], tags: ['space', 'orbit', 'satellite'] },
+  { id: 'home-interior', title: 'Home Interior', summary: 'Warm lived-in domestic room with windows, seating, tables and practical props for everyday-life stories.', accentColor: '#d6a77a', secondaryColor: '#3f342c', genres: ['lifestyle', 'education', 'documentary'], tags: ['home', 'living-room', 'domestic'] },
+  { id: 'office-interior', title: 'Office Interior', summary: 'Contemporary workplace with desk stations, monitors and glass daylight for business and technology explainers.', accentColor: '#60a5fa', secondaryColor: '#1e293b', genres: ['business', 'technology', 'documentary'], tags: ['office', 'workplace', 'business'] },
+  { id: 'classroom', title: 'Classroom', summary: 'Readable learning environment with board, desks and projector cues for education stories.', accentColor: '#22c55e', secondaryColor: '#14532d', genres: ['education', 'science', 'documentary'], tags: ['classroom', 'school', 'learning'] },
+  { id: 'hospital-room', title: 'Hospital Room', summary: 'Calm clinical patient-room setting with bed, privacy curtain and bedside monitor for healthcare narratives.', accentColor: '#38bdf8', secondaryColor: '#0f172a', genres: ['medical', 'healthcare', 'documentary'], tags: ['hospital', 'patient', 'clinical'] },
+  { id: 'factory-floor', title: 'Factory Floor', summary: 'Industrial production floor with machinery silhouettes, overhead beams and service lines.', accentColor: '#f59e0b', secondaryColor: '#292524', genres: ['engineering', 'business', 'documentary'], tags: ['factory', 'manufacturing', 'industrial'] },
+  { id: 'rural-landscape', title: 'Rural Landscape', summary: 'Open agricultural terrain with rolling fields, tree lines and distant hills for rural and ecology stories.', accentColor: '#84cc16', secondaryColor: '#365314', genres: ['nature', 'agriculture', 'documentary'], tags: ['rural', 'farm', 'fields'] },
+  { id: 'underwater-depth', title: 'Underwater Depth', summary: 'Layered underwater light, drifting particles and coral silhouettes for ocean and marine-science narratives.', accentColor: '#22d3ee', secondaryColor: '#082f49', genres: ['nature', 'science', 'documentary'], tags: ['underwater', 'ocean', 'marine'] },
+  { id: 'abstract-field', title: 'Abstract Field', summary: 'Restrained geometric space for conceptual, mathematical and non-literal visual explanations.', accentColor: '#a78bfa', secondaryColor: '#1e1b4b', genres: ['education', 'technology', 'abstract'], tags: ['abstract', 'geometry', 'concept'] },
 ];
 
 function mapDescriptorToDiscoveryCategory(descriptor: MotionAssetDescriptor): MotionDiscoveryCategory | null {
@@ -717,7 +737,7 @@ export function buildMotionAssetReviewCatalog(
     });
   }
 
-  // 4. Canonical Scene Environments (12 presets + 3D lighting rigs)
+  // 4. Canonical Scene Environments (20 presets + 3D lighting rigs)
   for (const env of CANONICAL_ENVIRONMENT_PRESETS) {
     upsert({
       canonicalKey: `env-${env.id}@1.0.0`,

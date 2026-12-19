@@ -1,9 +1,15 @@
 {
   "id": "polyhaven-camera-01",
   "version": "1.0.0",
-  "title": "Camera_01",
+  "title": "Camera 01",
+  "description": "Free vintage rangefinder camera model with ornate wear, leather strap and detailed lens - high-res prop for retro scenes, stills, animations, and product shots.",
   "source": "/assets/motion/models/Camera_01/Camera_01.gltf",
   "sourceUrl": "https://polyhaven.com/a/Camera_01",
+  "sourceRevision": "6db4d73f8b708eb87597df841c1f6e9beea70778",
+  "creator": [
+    "Rajil Jose Macatangay"
+  ],
+  "organization": "Poly Haven",
   "license": {
     "spdxId": "CC0-1.0",
     "name": "Creative Commons Zero v1.0 Universal",
@@ -11,7 +17,7 @@
     "attributionRequired": false,
     "sourceUrl": "https://polyhaven.com/a/Camera_01",
     "sourceRevision": "6db4d73f8b708eb87597df841c1f6e9beea70778",
-    "retrievedAt": "2026-12-18T18:26:01.792Z",
+    "retrievedAt": "2026-12-19T01:06:50.312Z",
     "author": "Rajil Jose Macatangay"
   },
   "units": "m",
@@ -103,16 +109,12 @@
     }
   ],
   "reviewStatus": "pending",
-  "retrievedAt": "2026-12-18T18:26:01.792Z",
+  "retrievedAt": "2026-12-19T01:06:50.312Z",
   "approvalRequirements": [
-    "verify asset-specific license and creator",
+    "verify asset-specific CC0-1.0 license and creator record",
     "inspect model hierarchy, bounds, pivot and triangle count",
     "measure decoded texture and GPU memory",
     "render close-up and wide visual QA",
     "review commercial suitability"
-  ],
-  "creator": [
-    "Rajil Jose Macatangay"
-  ],
-  "sourceRevision": "6db4d73f8b708eb87597df841c1f6e9beea70778"
+  ]
 }

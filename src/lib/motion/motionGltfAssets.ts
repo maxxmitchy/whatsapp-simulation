@@ -54,6 +54,98 @@ function estimateTextureBytes(texture: THREE.Texture): number {
   return texture.generateMipmaps ? Math.ceil(bytes * 4 / 3) : bytes;
 }
 
+export function estimateMotionGltfTriangleCount(root: Object3D): number {
+  let triangles = 0;
+  root.traverse(object => {
+    const mesh = object as THREE.Mesh & { isInstancedMesh?: boolean; count?: number };
+    if (!mesh.isMesh || !mesh.geometry) return;
+    const geometry = mesh.geometry;
+    const elementCount = geometry.index?.count ?? geometry.attributes.position?.count ?? 0;
+    const drawCount = Number.isFinite(geometry.drawRange.count)
+      ? Math.min(elementCount, Math.max(0, geometry.drawRange.count))
+      : elementCount;
+    const groupedCount = geometry.groups.length
+      ? geometry.groups.reduce((sum, group) => sum + Math.min(group.count, drawCount), 0)
+      : drawCount;
+    const instanceCount = mesh.isInstancedMesh ? Math.max(1, mesh.count ?? 1) : 1;
+    triangles += Math.floor(groupedCount / 3) * instanceCount;
+  });
+  return triangles;
+}
+
+export function inspectMotionGltfTextureBudget(root: Object3D): { textureCount: number; maxTextureDimension: number } {
+  const textures = new Set<THREE.Texture>();
+  let maxTextureDimension = 0;
+  root.traverse(object => {
+    const mesh = object as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const materials = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+    for (const material of materials) {
+      for (const value of Object.values(material)) {
+        if (!value || typeof value !== 'object' || !(value as THREE.Texture).isTexture) continue;
+        const texture = value as THREE.Texture;
+        if (textures.has(texture)) continue;
+        textures.add(texture);
+        const image = texture.image as { width?: number; height?: number; videoWidth?: number; videoHeight?: number } | undefined;
+        maxTextureDimension = Math.max(maxTextureDimension, Number(image?.width ?? image?.videoWidth ?? 0), Number(image?.height ?? image?.videoHeight ?? 0));
+      }
+    }
+  });
+  return { textureCount: textures.size, maxTextureDimension };
+}
+
+export async function verifyApprovedMotionGltfBinary(
+  entry: MotionGltfManifestEntry,
+  appOrigin: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  if (!entry.binarySource || !entry.binarySizeBytes || !entry.binarySha256) {
+    throw new Error(`Approved 3D asset "${entry.id}" is missing its binary integrity manifest.`);
+  }
+  const url = resolveMotionGltfSourceUrl(entry.binarySource, appOrigin);
+  const response = await fetchImpl(url, { cache: 'force-cache' });
+  if (!response.ok) throw new Error(`3D asset "${entry.id}" binary verification failed (${response.status}).`);
+  const contentLength = Number(response.headers.get('content-length') ?? 0);
+  if (contentLength > 2 * 1024 * 1024) throw new Error(`3D asset "${entry.id}" binary exceeds the 2 MiB production limit.`);
+  const reader = response.body?.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  if (reader) {
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > 2 * 1024 * 1024) {
+          await reader.cancel();
+          throw new Error(`3D asset "${entry.id}" binary exceeds the 2 MiB production limit.`);
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  } else {
+    const payload = new Uint8Array(await response.arrayBuffer());
+    totalBytes = payload.byteLength;
+    if (totalBytes > 2 * 1024 * 1024) throw new Error(`3D asset "${entry.id}" binary exceeds the 2 MiB production limit.`);
+    chunks.push(payload);
+  }
+  if (totalBytes !== entry.binarySizeBytes) {
+    throw new Error(`3D asset "${entry.id}" binary size does not match its approved manifest.`);
+  }
+  if (!globalThis.crypto?.subtle) throw new Error(`3D asset "${entry.id}" cannot be verified because Web Crypto is unavailable.`);
+  const payload = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) { payload.set(chunk, offset); offset += chunk.byteLength; }
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', payload);
+  const actualHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  if (actualHash.toLowerCase() !== entry.binarySha256.toLowerCase()) {
+    throw new Error(`3D asset "${entry.id}" binary SHA-256 does not match its approved manifest.`);
+  }
+}
+
+
 export function estimateMotionGltfMemoryBytes(root: Object3D): number {
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
@@ -211,6 +303,7 @@ export async function loadMotionGltfAsset(
   options: MotionGltfLoadOptions,
 ): Promise<MotionGltfLoadResult> {
   assertMotionGltfManifestUsable(entry, options);
+  if (entry.reviewStatus === 'approved') await verifyApprovedMotionGltfBinary(entry, options.appOrigin);
   const sourceUrl = resolveMotionGltfSourceUrl(entry.source, options.appOrigin);
   const manager = new THREE.LoadingManager();
   const dependencyBase = new URL('.', sourceUrl).href;
@@ -225,6 +318,18 @@ export async function loadMotionGltfAsset(
   // authored GLTF scene root cannot overwrite the manifest transform.
   const scene = createMotionGltfNormalizedRoot(gltf.scene, entry);
   const estimatedMemoryBytes = estimateMotionGltfMemoryBytes(scene);
+  if (entry.reviewStatus === 'approved') {
+    const actualTriangles = estimateMotionGltfTriangleCount(scene);
+    const textureBudget = inspectMotionGltfTextureBudget(scene);
+    if (actualTriangles !== entry.triangleCount || actualTriangles > 30_000) {
+      disposeMotionGltfScene(scene);
+      throw new Error(`3D asset "${entry.id}" triangle count differs from its approved manifest or exceeds 30,000 (${actualTriangles}).`);
+    }
+    if (textureBudget.textureCount !== entry.textureCount || textureBudget.textureCount > 16 || textureBudget.maxTextureDimension !== entry.maxTextureDimension || textureBudget.maxTextureDimension > 4096) {
+      disposeMotionGltfScene(scene);
+      throw new Error(`3D asset "${entry.id}" texture inventory differs from its approved manifest or exceeds production limits.`);
+    }
+  }
   const bounds = new THREE.Box3().setFromObject(scene);
   const boundsIssues = validateMotionGltfBounds(bounds, entry.expectedBounds);
   if (boundsIssues.length) {

@@ -54,6 +54,8 @@ export const MotionAiBriefSchema = z.object({
   sourceAccuracyNote: z.string().max(1000).optional(),
   referenceNotes: z.string().max(1000).optional(),
   referenceImageDataUrl: z.string().max(1_500_000).optional(),
+  visualVariationSeed: z.number().int().min(0).max(2_147_483_647).optional(),
+  recentVisualFingerprints: z.array(z.object({ dimensions: z.array(z.string().max(120)).length(14) })).max(5).optional(),
 });
 
 export type MotionAiBrief = z.infer<typeof MotionAiBriefSchema>;
@@ -110,6 +112,14 @@ const MotionEnvironmentPresetEnum = z.enum([
   'historical-town',
   'microscopic-field',
   'orbital-space',
+  'home-interior',
+  'office-interior',
+  'classroom',
+  'hospital-room',
+  'factory-floor',
+  'rural-landscape',
+  'underwater-depth',
+  'abstract-field',
 ]);
 
 export const MotionIllustrationPresetEnum = z.enum([
@@ -288,6 +298,11 @@ export const MotionAiScenePlanSchema = z.object({
     illustrationPreset: MotionIllustrationPresetEnum.optional(),
   })).max(3).optional(),
   titlePlacement: z.enum(['editorial-top', 'lower-third-accent', 'integrated-left', 'kinetic-center', 'minimal-whisper']).optional(),
+  lightingPreset: z.string().max(80).optional(),
+  compositionLayout: z.string().max(80).optional(),
+  particleSignature: z.string().max(80).optional(),
+  continuesLocationFromPrev: z.boolean().optional(),
+  heroObjectId: z.string().max(80).optional(),
 });
 
 export type MotionAiScenePlan = z.infer<typeof MotionAiScenePlanSchema>;
@@ -300,6 +315,7 @@ export const MotionAiCreativeVisionSchema = z.object({
   retentionArc: z.string().max(280).optional(),
   typographyDirection: z.string().max(200).optional(),
   soundscapeDirection: z.string().max(220).optional(),
+  genre: z.string().max(80).optional(),
 });
 
 export type MotionAiCreativeVision = z.infer<typeof MotionAiCreativeVisionSchema>;
@@ -329,7 +345,9 @@ export const MotionAiStoryboardSchema = z.object({
     soundDesign: z.string().max(240),
     characters: z.array(MotionAiCharacterSheetSchema).max(6),
   }),
-  scenes: z.array(MotionAiScenePlanSchema).min(5).max(10),
+  scenes: z.array(MotionAiScenePlanSchema).min(5).max(24),
+  visualDiversityScore: z.number().min(0).max(100).optional(),
+  visualFingerprint: z.array(z.string().max(120)).length(14).optional(),
   usageEstimate: z.object({
     model: z.string(),
     estimatedCalls: z.number().int(),

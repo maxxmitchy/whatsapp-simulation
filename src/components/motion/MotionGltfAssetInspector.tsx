@@ -48,6 +48,12 @@ export function MotionGltfAssetInspector({
   const [pivotY, setPivotY] = useState(existing?.pivot[1] ?? 0);
   const [pivotZ, setPivotZ] = useState(existing?.pivot[2] ?? 0);
   const [memoryBudgetMiB, setMemoryBudgetMiB] = useState((existing?.memoryBudgetBytes ?? 64 * 1024 * 1024) / (1024 * 1024));
+  const [binarySource, setBinarySource] = useState(existing?.binarySource ?? '');
+  const [binarySizeBytes, setBinarySizeBytes] = useState<number | undefined>(existing?.binarySizeBytes);
+  const [triangleCount, setTriangleCount] = useState<number | undefined>(existing?.triangleCount);
+  const [binarySha256, setBinarySha256] = useState(existing?.binarySha256 ?? '');
+  const [textureCount, setTextureCount] = useState<number | undefined>(existing?.textureCount);
+  const [maxTextureDimension, setMaxTextureDimension] = useState<number | undefined>(existing?.maxTextureDimension);
   const [fallbackPrimitive, setFallbackPrimitive] = useState<MotionThreePrimitive>(
     existing?.fallbackPrimitive ?? layer.threeConfig?.primitive ?? 'silicon-wafer',
   );
@@ -72,9 +78,15 @@ export function MotionGltfAssetInspector({
     setPivotY(existing?.pivot[1] ?? 0);
     setPivotZ(existing?.pivot[2] ?? 0);
     setMemoryBudgetMiB((existing?.memoryBudgetBytes ?? 64 * 1024 * 1024) / (1024 * 1024));
+    setBinarySource(existing?.binarySource ?? '');
+    setBinarySizeBytes(existing?.binarySizeBytes);
+    setTriangleCount(existing?.triangleCount);
+    setBinarySha256(existing?.binarySha256 ?? '');
+    setTextureCount(existing?.textureCount);
+    setMaxTextureDimension(existing?.maxTextureDimension);
     setFallbackPrimitive(existing?.fallbackPrimitive ?? layer.threeConfig?.primitive ?? 'silicon-wafer');
     setValidationError('');
-  }, [layer.id, existing?.id, existing?.version, existing?.source, existing?.license.name, existing?.license.attributionRequired, existing?.license.attributionText, existing?.license.spdxId, existing?.license.sourceUrl, existing?.license.sourceRevision, existing?.license.retrievedAt, existing?.license.author, existing?.units, existing?.unitScale, existing?.pivot[0], existing?.pivot[1], existing?.pivot[2], existing?.memoryBudgetBytes, existing?.fallbackPrimitive, existing?.reviewStatus, existing?.reviewedBy, existing?.reviewedAt, layer.threeConfig?.primitive]);
+  }, [layer.id, existing?.id, existing?.version, existing?.source, existing?.license.name, existing?.license.attributionRequired, existing?.license.attributionText, existing?.license.spdxId, existing?.license.sourceUrl, existing?.license.sourceRevision, existing?.license.retrievedAt, existing?.license.author, existing?.units, existing?.unitScale, existing?.pivot[0], existing?.pivot[1], existing?.pivot[2], existing?.memoryBudgetBytes, existing?.binarySource, existing?.binarySizeBytes, existing?.triangleCount, existing?.binarySha256, existing?.textureCount, existing?.maxTextureDimension, existing?.fallbackPrimitive, existing?.reviewStatus, existing?.reviewedBy, existing?.reviewedAt, layer.threeConfig?.primitive]);
 
   const manifest = useMemo<MotionGltfManifestEntry>(() => ({
     id: existing?.id ?? `model-${layer.id.toLowerCase().replace(/[^a-z0-9._-]/g, '-').slice(0, 64)}`,
@@ -97,12 +109,18 @@ export function MotionGltfAssetInspector({
     pivot: [pivotX, pivotY, pivotZ],
     ...(existing?.expectedBounds ? { expectedBounds: existing.expectedBounds } : {}),
     memoryBudgetBytes: Math.round(memoryBudgetMiB * 1024 * 1024),
+    ...(binarySource.trim() ? { binarySource: binarySource.trim() } : {}),
+    ...(binarySizeBytes !== undefined ? { binarySizeBytes } : {}),
+    ...(triangleCount !== undefined ? { triangleCount } : {}),
+    ...(binarySha256.trim() ? { binarySha256: binarySha256.trim() } : {}),
+    ...(textureCount !== undefined ? { textureCount } : {}),
+    ...(maxTextureDimension !== undefined ? { maxTextureDimension } : {}),
     fallbackPrimitive,
     ...(existing?.animationNames ? { animationNames: existing.animationNames } : {}),
     reviewStatus,
     ...(reviewedBy.trim() ? { reviewedBy: reviewedBy.trim() } : {}),
     ...(reviewedAt.trim() ? { reviewedAt: parseMotionGltfTimestampFromInput(reviewedAt) } : {}),
-  }), [existing, layer.id, layer.name, source, licenseName, attributionRequired, attributionText, spdxId, sourceUrl, sourceRevision, retrievedAt, author, units, unitScale, memoryBudgetMiB, fallbackPrimitive, pivotX, pivotY, pivotZ, reviewStatus, reviewedBy, reviewedAt]);
+  }), [existing, layer.id, layer.name, source, licenseName, attributionRequired, attributionText, spdxId, sourceUrl, sourceRevision, retrievedAt, author, units, unitScale, memoryBudgetMiB, binarySource, binarySizeBytes, triangleCount, binarySha256, textureCount, maxTextureDimension, fallbackPrimitive, pivotX, pivotY, pivotZ, reviewStatus, reviewedBy, reviewedAt]);
 
   const issues = useMemo(() => validateMotionGltfManifestEntry(manifest), [manifest]);
   const canApply = issues.length === 0 && Boolean(source.trim());
@@ -216,6 +234,34 @@ export function MotionGltfAssetInspector({
           <div className="motion-field">
             <label htmlFor={`gltf-reviewed-at-${layer.id}`}>Reviewed At (local time; stored as UTC)</label>
             <input id={`gltf-reviewed-at-${layer.id}`} type="datetime-local" value={formatMotionGltfTimestampForInput(reviewedAt)} onChange={event => setReviewedAt(parseMotionGltfTimestampFromInput(event.target.value))} />
+          </div>
+        </div>
+        <div className="motion-field">
+          <label htmlFor={`gltf-binary-source-${layer.id}`}>Binary Payload URL</label>
+          <input id={`gltf-binary-source-${layer.id}`} value={binarySource} onChange={event => setBinarySource(event.target.value)} placeholder="/assets/models/model.bin" />
+        </div>
+        <div className="motion-field-grid">
+          <div className="motion-field">
+            <label htmlFor={`gltf-binary-size-${layer.id}`}>Compressed Binary Size (bytes)</label>
+            <input id={`gltf-binary-size-${layer.id}`} type="number" min={1} max={2 * 1024 * 1024} value={binarySizeBytes ?? ''} onChange={event => setBinarySizeBytes(event.target.value ? Number(event.target.value) : undefined)} />
+          </div>
+          <div className="motion-field">
+            <label htmlFor={`gltf-triangle-count-${layer.id}`}>Expanded Triangle Count</label>
+            <input id={`gltf-triangle-count-${layer.id}`} type="number" min={1} max={30000} value={triangleCount ?? ''} onChange={event => setTriangleCount(event.target.value ? Number(event.target.value) : undefined)} />
+          </div>
+        </div>
+        <div className="motion-field">
+          <label htmlFor={`gltf-binary-sha256-${layer.id}`}>Primary Binary SHA-256</label>
+          <input id={`gltf-binary-sha256-${layer.id}`} value={binarySha256} onChange={event => setBinarySha256(event.target.value)} placeholder="64-character SHA-256 digest" />
+        </div>
+        <div className="motion-field-grid">
+          <div className="motion-field">
+            <label htmlFor={`gltf-texture-count-${layer.id}`}>Unique Texture Count</label>
+            <input id={`gltf-texture-count-${layer.id}`} type="number" min={0} max={16} value={textureCount ?? ''} onChange={event => setTextureCount(event.target.value ? Number(event.target.value) : undefined)} />
+          </div>
+          <div className="motion-field">
+            <label htmlFor={`gltf-texture-dimension-${layer.id}`}>Maximum Texture Edge (px)</label>
+            <input id={`gltf-texture-dimension-${layer.id}`} type="number" min={1} max={4096} value={maxTextureDimension ?? ''} onChange={event => setMaxTextureDimension(event.target.value ? Number(event.target.value) : undefined)} />
           </div>
         </div>
         <div className="motion-field-grid">

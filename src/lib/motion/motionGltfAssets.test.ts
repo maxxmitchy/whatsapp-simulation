@@ -7,6 +7,9 @@ import {
   disposeMotionGltfScene,
   createMotionGltfNormalizedRoot,
   estimateMotionGltfMemoryBytes,
+  estimateMotionGltfTriangleCount,
+  inspectMotionGltfTextureBudget,
+  verifyApprovedMotionGltfBinary,
   getMotionGltfEffectiveUnitScale,
   normalizeMotionGltfScene,
   MotionGltfAssetCache,
@@ -38,10 +41,51 @@ const validEntry = (): MotionGltfManifestEntry => ({
   pivot: [0, 0, 0],
   expectedBounds: { min: [-1, -1, -1], max: [1, 1, 1] },
   memoryBudgetBytes: 32 * 1024 * 1024,
+  binarySource: 'https://cdn.example.com/models/city.bin',
+  binarySizeBytes: 1024 * 1024,
+  triangleCount: 12000,
+  binarySha256: 'a'.repeat(64),
+  textureCount: 4,
+  maxTextureDimension: 2048,
   fallbackPrimitive: 'architectural-monument',
   reviewStatus: 'approved',
   reviewedBy: 'Test Reviewer',
   reviewedAt: '2026-12-15T00:00:00Z',
+});
+
+test('approved GLTF binary is streamed, size-bounded and checked against its exact SHA-256', async () => {
+  const payload = new Uint8Array([1, 2, 3, 4, 5, 6]);
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', payload);
+  const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  const entry = { ...validEntry(), binarySource: '/assets/model.bin', binarySizeBytes: payload.byteLength, binarySha256: hash };
+  await verifyApprovedMotionGltfBinary(entry, 'https://app.example.com', async () => new Response(payload, {
+    status: 200,
+    headers: { 'content-length': String(payload.byteLength) },
+  }));
+  await assert.rejects(
+    verifyApprovedMotionGltfBinary({ ...entry, binarySha256: '0'.repeat(64) }, 'https://app.example.com', async () => new Response(payload)),
+    /SHA-256/,
+  );
+  await assert.rejects(
+    verifyApprovedMotionGltfBinary({ ...entry, binarySizeBytes: payload.byteLength + 1 }, 'https://app.example.com', async () => new Response(payload)),
+    /size does not match/,
+  );
+});
+
+test('GLTF polygon budgets count repeated and InstancedMesh draw instances, while texture inventory is deduplicated', () => {
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const material = new THREE.MeshStandardMaterial();
+  const instanced = new THREE.InstancedMesh(geometry, material, 3);
+  const group = new THREE.Group();
+  group.add(instanced);
+  assert.equal(estimateMotionGltfTriangleCount(group), 36);
+  const textureData = new Uint8Array(64 * 32 * 4);
+  const texture = new THREE.DataTexture(textureData, 64, 32);
+  material.map = texture;
+  material.needsUpdate = true;
+  const inventory = inspectMotionGltfTextureBudget(group);
+  assert.deepEqual(inventory, { textureCount: 1, maxTextureDimension: 64 });
+  texture.dispose(); material.dispose(); geometry.dispose();
 });
 
 test('GLTF manifest validation requires stable identity, semver, provenance and bounded resource metadata', () => {
@@ -53,6 +97,37 @@ test('GLTF manifest validation requires stable identity, semver, provenance and 
   invalid.unitScale = 0;
   invalid.memoryBudgetBytes = 32;
   assert.equal(validateMotionGltfManifestEntry(invalid).length, 5);
+});
+
+
+test('approved GLTF manifests require bounded binary size, expanded triangle count and exact SHA-256', () => {
+  const missing = validEntry();
+  delete missing.binarySource;
+  delete missing.binarySizeBytes;
+  delete missing.triangleCount;
+  delete missing.binarySha256;
+  delete missing.textureCount;
+  delete missing.maxTextureDimension;
+  const missingIssues = validateMotionGltfManifestEntry(missing);
+  assert.ok(missingIssues.some(issue => issue.includes('binary source URL')));
+  assert.ok(missingIssues.some(issue => issue.includes('compressed model binary size')));
+  assert.ok(missingIssues.some(issue => issue.includes('expanded triangle count')));
+  assert.ok(missingIssues.some(issue => issue.includes('binary SHA-256')));
+  assert.ok(missingIssues.some(issue => issue.includes('texture count')));
+  assert.ok(missingIssues.some(issue => issue.includes('maximum decoded texture')));
+
+  const oversized = validEntry();
+  oversized.binarySizeBytes = 2 * 1024 * 1024 + 1;
+  oversized.triangleCount = 30_001;
+  oversized.binarySha256 = 'not-a-digest';
+  oversized.textureCount = 17;
+  oversized.maxTextureDimension = 8192;
+  const issues = validateMotionGltfManifestEntry(oversized);
+  assert.ok(issues.some(issue => issue.includes('2 MiB')));
+  assert.ok(issues.some(issue => issue.includes('30,000')));
+  assert.ok(issues.some(issue => issue.includes('SHA-256')));
+  assert.ok(issues.some(issue => issue.includes('texture count')));
+  assert.ok(issues.some(issue => issue.includes('texture dimension')));
 });
 
 test('GLTF provenance metadata validates exact license, immutable source revision and retrieval timestamp', () => {

@@ -329,7 +329,15 @@ export type MotionEnvironmentPreset =
   | 'studio-cyclorama'
   | 'historical-town'
   | 'microscopic-field'
-  | 'orbital-space';
+  | 'orbital-space'
+  | 'home-interior'
+  | 'office-interior'
+  | 'classroom'
+  | 'hospital-room'
+  | 'factory-floor'
+  | 'rural-landscape'
+  | 'underwater-depth'
+  | 'abstract-field';
 
 export interface MotionEnvironmentConfig {
   preset: MotionEnvironmentPreset;
@@ -345,6 +353,8 @@ export interface MotionEnvironmentConfig {
   depthPlane?: 'full' | 'far' | 'mid' | 'fore';
   showGrid?: boolean;
   atmosphereDensity?: number; // 0..1
+  /** Normalized vertical stage/floor contact line used by grounded props and subjects. */
+  stageBaselineY?: number; // 0.5..0.98
 }
 
 export interface MotionTimelineEvent {
@@ -915,6 +925,12 @@ const MotionGltfManifestSchema = z.object({
     max: z.tuple([z.number(), z.number(), z.number()]),
   }).optional(),
   memoryBudgetBytes: z.number().int().min(1024 * 1024).max(256 * 1024 * 1024),
+  binarySource: z.string().trim().min(1).max(2048).optional(),
+  binarySizeBytes: z.number().int().min(1).max(2 * 1024 * 1024).optional(),
+  triangleCount: z.number().int().min(1).max(30_000).optional(),
+  binarySha256: z.string().regex(/^[a-f0-9]{64}$/i).optional(),
+  textureCount: z.number().int().min(0).max(16).optional(),
+  maxTextureDimension: z.number().int().min(1).max(4096).optional(),
   fallbackPrimitive: z.enum([
     'terrain-map', 'globe', 'silicon-wafer', 'prism', 'orbital-node', 'product-phone',
     'product-box', 'data-towers', 'cube-cluster', 'camera-lens', 'medical-molecule',
@@ -922,6 +938,11 @@ const MotionGltfManifestSchema = z.object({
   ]),
   animationNames: z.array(z.string().min(1).max(120)).max(32).optional(),
 }).passthrough().superRefine((entry, context) => {
+  if (entry.reviewStatus === 'approved') {
+    if (!entry.binarySource || entry.binarySizeBytes === undefined || entry.triangleCount === undefined || !entry.binarySha256 || entry.textureCount === undefined || entry.maxTextureDimension === undefined) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['binarySizeBytes'], message: 'Approved imported models require verified binary size, triangle count, SHA-256, texture count and maximum texture dimension metadata.' });
+    }
+  }
   if (entry.license.attributionRequired && !entry.license.attributionText?.trim()) {
     context.addIssue({
       code: z.ZodIssueCode.custom,
@@ -942,6 +963,28 @@ const MotionGltfManifestSchema = z.object({
     }
   }
 });
+
+const MotionEnvironmentConfigSchema = z.object({
+  preset: z.enum([
+    'archival-desk', 'city-skyline', 'coastal-horizon', 'clinical-lab', 'chamber-hall',
+    'industrial-grid', 'mountain-valley', 'night-storm', 'studio-cyclorama',
+    'historical-town', 'microscopic-field', 'orbital-space', 'home-interior', 'office-interior',
+    'classroom', 'hospital-room', 'factory-floor', 'rural-landscape', 'underwater-depth', 'abstract-field',
+  ]),
+  timeOfDay: z.enum(['day', 'dusk', 'night', 'archival', 'clinical']).optional(),
+  horizonRatio: z.number().min(0.3).max(0.85).optional(),
+  skyColor: z.string().max(64).optional(),
+  midColor: z.string().max(64).optional(),
+  groundColor: z.string().max(64).optional(),
+  accentColor: z.string().max(64).optional(),
+  lightShafts: z.boolean().optional(),
+  foregroundFraming: z.boolean().optional(),
+  ambientMotion: z.number().min(0).max(1).optional(),
+  depthPlane: z.enum(['full', 'far', 'mid', 'fore']).optional(),
+  showGrid: z.boolean().optional(),
+  atmosphereDensity: z.number().min(0).max(1).optional(),
+  stageBaselineY: z.number().min(0.5).max(0.98).optional(),
+}).passthrough();
 
 const MotionThreeConfigSchema = z.object({
   primitive: z.string().min(1).max(80).optional(),
@@ -1026,6 +1069,7 @@ export const MotionLayerSchema = z.object({
   endMs: z.number().min(0),
   tracks: z.array(AnimationTrackSchema).max(32),
   threeConfig: MotionThreeConfigSchema.optional(),
+  environmentConfig: MotionEnvironmentConfigSchema.optional(),
   parallaxDepth: z.number().min(0).max(2.5).optional(),
   groupId: z.string().max(80).optional(),
   secondaryMotion: z.object({

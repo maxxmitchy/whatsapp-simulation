@@ -382,13 +382,21 @@ function inferEnvironmentPreset(
 ): MotionEnvironmentPreset {
   if (plan.environmentPreset) return plan.environmentPreset;
   const t = contextText.toLowerCase();
+  if (/underwater|coral reef|hydrothermal vent|deep sea|marine life|submerged/.test(t)) return 'underwater-depth';
+  if (/farm|farmland|agricultur|rural|harvest|pasture|village|crop field/.test(t)) return 'rural-landscape';
+  if (/living room|home interior|kitchen|domestic|family home|sofa|household/.test(t)) return 'home-interior';
+  if (/office|workplace|meeting room|boardroom|cowork|desk station/.test(t)) return 'office-interior';
+  if (/classroom|school|teacher|students|lesson|lecture hall/.test(t)) return 'classroom';
+  if (/hospital ward|patient room|bedside|hospital bed|inpatient/.test(t)) return 'hospital-room';
+  if (/factory floor|manufactur|assembly line|production plant|industrial workshop/.test(t)) return 'factory-floor';
+  if (/abstract|geometry|mathematical concept|conceptual field|pure mathematics/.test(t)) return 'abstract-field';
   if (/alpine|mountain|tunnel|peak|valley|glacier|railway|ridge/.test(t)) return 'mountain-valley';
   if (/subsea|ocean|sea|coast|port|harbor|harbour|cable|ship|maritime|island|water|flood|rain/.test(t)) return 'coastal-horizon';
   if (/cell|mrna|molecul|receptor|immune|microscop|virus|enzyme|protein|neuron|brain|synapse/.test(t)) return 'microscopic-field';
   if (/pharmac|medic|clinic|hospital|lab|diagnos|prescription|dosage|health|patient|batch/.test(t)) return 'clinical-lab';
   if (/orbit|gps|satellit|space|telemetry|rocket|atmosphere/.test(t)) return 'orbital-space';
   if (/parliament|senate|court|constitution|election|civic|judge|law|govern|politic|treaty/.test(t)) return 'chamber-hall';
-  if (/electric|grid|power|turbine|solar|factory|barcode|retail|warehouse|energy|biogas|tank|server/.test(t)) return 'industrial-grid';
+  if (/electric|grid|power|turbine|solar|barcode|retail|warehouse|energy|biogas|tank|server/.test(t)) return 'industrial-grid';
   if (/storm|lightning|hijack|black box|crash|night|noir|phish|cyber|hack|alert|warning/.test(t)) return 'night-storm';
   if (/archive|dossier|19\d\d|18\d\d|history|expedition|newspaper|case file|evidence|investigat/.test(t)) return 'archival-desk';
   if (/street|traffic|city|urban|downtown|storefront|commute|highway/.test(t)) return 'city-skyline';
@@ -2028,6 +2036,9 @@ function buildSceneLayers(
     'historical-town',
     'city-skyline',
     'night-storm',
+    'factory-floor',
+    'underwater-depth',
+    'abstract-field',
   ]);
   const envTimeOfDay: 'day' | 'dusk' | 'night' | 'archival' | 'clinical' =
     plan.timeOfDay ||

@@ -12,3 +12,6 @@ npm-audit-*.json
 *.log
 .env*
 !.env.example
+
+# Downloaded large pending external model payload; rehydrated by the governed asset-ingestion prebuild.
+public/assets/motion/models/nih3d-glomerulus/glomerulus-nih3d.glb
