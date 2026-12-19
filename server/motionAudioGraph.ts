@@ -524,7 +524,7 @@ export function buildMotionFfmpegAudioArgs(params: {
     if (Math.abs(pan) > 0.001) {
       const left = pan > 0 ? 1 - pan : 1;
       const right = pan < 0 ? 1 + pan : 1;
-      chain.push(`pan=stereo|c0=c0*${left.toFixed(4)}|c1=c1*${right.toFixed(4)}`);
+      chain.push(`pan=stereo|c0=${left.toFixed(4)}*c0|c1=${right.toFixed(4)}*c1`);
     }
     if (fadeInSec > 0.02) chain.push(`afade=t=in:st=0:d=${fadeInSec.toFixed(3)}`);
     if (fadeOutSec > 0.02) chain.push(`afade=t=out:st=${Math.max(0, trackDurSec - fadeOutSec).toFixed(3)}:d=${fadeOutSec.toFixed(3)}`);
