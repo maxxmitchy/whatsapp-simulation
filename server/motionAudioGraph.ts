@@ -322,8 +322,10 @@ export async function resolveMotionMediaBundle(params: {
   const audioBuses = project.audioBuses ?? [];
   const hasSoloBus = audioBuses.some(bus => bus.solo && !bus.muted);
   const busById = new Map(audioBuses.map(bus => [bus.id, bus]));
+  const masterBus = audioBuses.find(bus => bus.role === 'master');
+  const masterGain = masterBus?.muted ? 0 : Math.pow(10, (masterBus?.gainDb ?? 0) / 20);
   const isTrackAudible = (track: MotionAudioTrack) => {
-    if (track.muted || track.volume <= 0.001) return false;
+    if (track.muted || track.volume <= 0.001 || masterGain <= 0) return false;
     const bus = track.busId ? busById.get(track.busId) : undefined;
     if (bus?.muted || (hasSoloBus && !bus?.solo)) return false;
     return true;
@@ -357,6 +359,10 @@ export async function resolveMotionMediaBundle(params: {
     const assetId = clip.assetId || sourceTrack?.assetId;
     if (!assetId && !sourceTrack?.objectKey && !sourceTrack?.src) continue;
     const bus = clip.busId ? busById.get(clip.busId) : sourceTrack?.busId ? busById.get(sourceTrack.busId) : undefined;
+    const syncSceneIndex = clip.syncSceneId ? project.scenes.findIndex(scene => scene.id === clip.syncSceneId) : -1;
+    const clipStartMs = syncSceneIndex >= 0
+      ? (sceneRanges[syncSceneIndex]?.startMs ?? clip.startMs) + (clip.syncOffsetMs ?? 0)
+      : clip.startMs;
     const track: MotionAudioTrack = {
       ...(sourceTrack ?? {
         id: clip.id,
@@ -369,7 +375,7 @@ export async function resolveMotionMediaBundle(params: {
       id: `clip:${clip.id}`,
       name: sourceTrack?.name ?? clip.id,
       assetId,
-      startMs: clip.startMs,
+      startMs: clipStartMs,
       durationMs: clip.durationMs,
       trimStartMs: clip.trimStartMs ?? sourceTrack?.trimStartMs,
       trimEndMs: clip.trimEndMs ?? sourceTrack?.trimEndMs,
@@ -382,6 +388,7 @@ export async function resolveMotionMediaBundle(params: {
     };
     if (bus?.muted || (hasSoloBus && !bus?.solo)) continue;
     if (bus?.gainDb) track.volume *= Math.pow(10, bus.gainDb / 20);
+    track.volume *= masterGain;
     await resolveTrack(track, track.name);
   }
 
@@ -390,6 +397,7 @@ export async function resolveMotionMediaBundle(params: {
     if (input.track.id.startsWith('clip:')) continue;
     const bus = input.track.busId ? busById.get(input.track.busId) : undefined;
     if (bus?.gainDb) input.track.volume *= Math.pow(10, bus.gainDb / 20);
+    input.track.volume *= masterGain;
   }
 
   return {
@@ -460,6 +468,8 @@ export function buildMotionFfmpegAudioArgs(params: {
     const trimStartSec = Math.max(0, (track.trimStartMs ?? 0) / 1000);
     const trimEndSec = track.trimEndMs && track.trimEndMs > (track.trimStartMs ?? 0) ? track.trimEndMs / 1000 : null;
     const trackDurSec = Math.max(0.1, track.durationMs / 1000);
+    const playbackRate = Math.max(0.25, Math.min(4, track.playbackRate ?? 1));
+    const sourceDurNeeded = trackDurSec * playbackRate;
     const delayMs = Math.max(0, Math.round(track.startMs));
     const vol = Math.max(0, Math.min(1.5, track.volume));
     const fadeInSec = Math.max(0, Math.min(trackDurSec * 0.5, (track.fadeInMs ?? 0) / 1000));
@@ -478,13 +488,16 @@ export function buildMotionFfmpegAudioArgs(params: {
       chain.push(`atrim=start=${trimStartSec.toFixed(3)}:end=${trimEndSec.toFixed(3)}`);
       chain.push('asetpts=PTS-STARTPTS');
       chain.push(`aloop=loop=-1:size=${segSamples}`);
-      chain.push(`atrim=duration=${trackDurSec.toFixed(3)}`);
+      chain.push(`atrim=duration=${sourceDurNeeded.toFixed(3)}`);
     } else if (trimEndSec && !shouldLoop) {
       const effectiveDur = Math.min(trackDurSec, Math.max(0.05, trimEndSec - trimStartSec));
-      chain.push(`atrim=start=${trimStartSec.toFixed(3)}:duration=${effectiveDur.toFixed(3)}`);
+      chain.push(`atrim=start=${trimStartSec.toFixed(3)}:duration=${Math.min(sourceDurNeeded, effectiveDur).toFixed(3)}`);
     } else {
-      chain.push(`atrim=start=${trimStartSec.toFixed(3)}:duration=${trackDurSec.toFixed(3)}`);
+      chain.push(`atrim=start=${trimStartSec.toFixed(3)}:duration=${sourceDurNeeded.toFixed(3)}`);
     }
+    chain.push('asetpts=PTS-STARTPTS');
+    chain.push(...buildAtempoFilters(playbackRate));
+    chain.push(`atrim=duration=${trackDurSec.toFixed(3)}`);
     chain.push('asetpts=PTS-STARTPTS');
     const duckDb = track.duckingDb;
     const voiceIntervals = duckDb !== undefined && track.role === 'music'
