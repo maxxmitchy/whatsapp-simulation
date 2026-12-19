@@ -4351,7 +4351,7 @@ export function compileStoryboardToMotionProject(
         ...(plan.lightingPreset ? { lightingPreset: plan.lightingPreset } : {}),
         ...(plan.compositionLayout ? { compositionLayout: plan.compositionLayout } : {}),
         ...(plan.particleSignature ? { particleSignature: plan.particleSignature } : {}),
-        ...(plan.continuity ? { continuity: plan.continuity } : {}),
+        ...(plan.continuity ? { continuity: plan.continuity as unknown as MotionSceneContinuity } : {}),
         ...(plan.worldState ? { worldState: plan.worldState } : {}),
         shots: beats.map((beat, beatIndex) => ({
           id: beat.id || `scene-${idx + 1}-shot-${beatIndex + 1}`,
