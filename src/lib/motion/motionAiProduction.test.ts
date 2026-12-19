@@ -2307,7 +2307,7 @@ test('FFmpeg audio graph applies clip timing, speed, pan and music ducking aroun
   const filterGraph = built.filterAndMapArgs[built.filterAndMapArgs.indexOf('-filter_complex') + 1];
   assert.match(filterGraph, /volume='if\(gt\(/);
   assert.match(filterGraph, /between\(t\+0\.000\\,3\.000\\,7\.000\)/);
-  assert.match(filterGraph, /pan=stereo\|c0=c0\*1\.0000\|c1=c1\*0\.7500/);
+  assert.match(filterGraph, /pan=stereo\\|c0=1\\.0000\\*c0\\|c1=0\\.7500\\*c1/);
   assert.match(filterGraph, /atempo=1\.250/);
   assert.match(filterGraph, /adelay=3000\|3000/);
 });
