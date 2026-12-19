@@ -688,7 +688,9 @@ export function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: 
                   : `Visual progression beat ${bIdx + 1}`,
               subjectFocus: typeof beat.subjectFocus === 'string' ? trimWordSafe(beat.subjectFocus, 110) : undefined,
               lensMm: typeof beat.lensMm === 'number' && Number.isFinite(beat.lensMm) ? Math.max(8, Math.min(400, beat.lensMm)) : undefined,
-              cameraAngle: ['eye-level', 'low', 'high', 'overhead', 'dutch'].includes(String(beat.cameraAngle)) ? beat.cameraAngle as MotionAiScenePlan['beats'] extends Array<infer B> ? B extends { cameraAngle?: infer A } ? A : never : never : undefined,
+              cameraAngle: ['eye-level', 'low', 'high', 'overhead', 'dutch'].includes(String(beat.cameraAngle))
+                ? beat.cameraAngle as 'eye-level' | 'low' | 'high' | 'overhead' | 'dutch'
+                : undefined,
               cameraHeight: ['ground', 'waist', 'eye', 'elevated', 'aerial'].includes(String(beat.cameraHeight)) ? beat.cameraHeight as 'ground' | 'waist' | 'eye' | 'elevated' | 'aerial' : undefined,
               movementSpeed: ['slow', 'moderate', 'fast'].includes(String(beat.movementSpeed)) ? beat.movementSpeed as 'slow' | 'moderate' | 'fast' : undefined,
               focusTarget: typeof beat.focusTarget === 'string' ? trimWordSafe(beat.focusTarget, 118) : undefined,
