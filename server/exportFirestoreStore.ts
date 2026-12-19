@@ -218,7 +218,7 @@ export async function fsSaveServerRecordCAS(
     return true;
   } catch (error) {
     const status = (error as { status?: number }).status;
-    if (status === 409 || status === 412 || status === 400) return false;
+    if (status === 409 || status === 412) return false;
     throw error;
   }
 }
