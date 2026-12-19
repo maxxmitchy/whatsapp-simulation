@@ -2200,3 +2200,50 @@ test('Maximum supported 10-scene cinematic storyboards compile cleanly', () => {
 
 
 
+
+
+test('production contracts accept additive continuity, orthographic camera, audio clips and world states', () => {
+  const project = buildCuratedStoryProject('story-01-same-medicine-different-prices');
+  project.scenes[0].camera.projection = { type: 'orthographic', orthographicScale: 18, near: 0.1, far: 500 };
+  project.scenes[0].productionDirection = {
+    locationId: 'pharmacy',
+    continuity: {
+      preserveFromPreviousScene: true,
+      characterStates: [{ characterId: 'presenter', pose: 'present', expression: 'focused', position: [0, 0, 0] }],
+      objectStates: [{ objectId: 'medicine-pack', assetId: 'asset-pack', visibility: 'visible', position: [1, 0, 0] }],
+      worldStateId: 'pharmacy-day',
+    },
+    worldState: { id: 'pharmacy-day', locationId: 'pharmacy', timeOfDay: 'day', persistentDetails: ['counter', 'shelf'] },
+    shots: [{
+      id: 'shot-1', startMs: 0, durationMs: 2000, framing: 'medium',
+      projection: 'orthographic', orthographicScale: 18,
+      assetInstructions: [{ assetId: 'asset-pack', purpose: 'hero prop', required: true }],
+    }],
+  };
+  project.audioBuses = [{ id: 'music', name: 'Music', role: 'music', gainDb: -6 }];
+  project.audioClips = [{
+    id: 'clip-1', startMs: 1000, durationMs: 5000, busId: 'music',
+    gainDb: -3, pan: 0, playbackRate: 1, syncSceneId: project.scenes[0].id,
+  }];
+  project.worldStates = [{ id: 'pharmacy-day', locationId: 'pharmacy', timeOfDay: 'day' }];
+
+  const parsed = MotionProjectSchema.safeParse(project);
+  assert.equal(parsed.success, true, parsed.success ? '' : parsed.error.message);
+  if (parsed.success) {
+    assert.equal(parsed.data.scenes[0].camera.projection?.type, 'orthographic');
+    assert.equal(parsed.data.audioClips?.[0].busId, 'music');
+    assert.equal(parsed.data.worldStates?.[0].id, 'pharmacy-day');
+  }
+});
+
+test('AI visual beat contract accepts actionable asset and projection instructions', () => {
+  const beat = MotionAiVisualBeatSchema.parse({
+    id: 'hero-shot', startOffsetMs: 0, durationMs: 2400, purpose: 'establish',
+    visualEvent: 'Establish the hero product on the counter',
+    cameraProjection: 'orthographic', orthographicScale: 20,
+    continuityCharacterIds: ['presenter'], continuityObjectIds: ['medicine-pack'],
+    assetInstructions: [{ assetId: 'medicine-pack', purpose: 'foreground hero object' }],
+  });
+  assert.equal(beat.cameraProjection, 'orthographic');
+  assert.equal(beat.assetInstructions?.[0].assetId, 'medicine-pack');
+});
