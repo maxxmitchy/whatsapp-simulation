@@ -136,7 +136,7 @@ jobs:
           VITE_FIREBASE_PROJECT_ID: demo-conversation-studio
           VITE_FIREBASE_AUTH_EMULATOR_URL: http://127.0.0.1:9099
           VITE_FIRESTORE_EMULATOR_URL: http://127.0.0.1:8085
-        run: npx --yes firebase-tools emulators:exec --project demo-conversation-studio --only auth,firestore 'RUN_BILLING_FIRESTORE_EMULATOR_TEST=true RUN_RATE_LIMIT_FIRESTORE_EMULATOR_TEST=true node --import tsx --test server/billingStore.emulator.test.ts server/rateLimitStore.emulator.test.ts'
+        run: npx --yes firebase-tools emulators:exec --project demo-conversation-studio --only auth,firestore 'RUN_BILLING_FIRESTORE_EMULATOR_TEST=true RUN_RATE_LIMIT_FIRESTORE_EMULATOR_TEST=true RUN_FIRESTORE_EMULATOR_INTEGRATION=true node --import tsx --test server/billingStore.emulator.test.ts server/rateLimitStore.emulator.test.ts server/firestore.emulator.test.ts'
       - name: Blocking Motion export parity tests (preview, WebM, server MP4)
         env:
           PLAYWRIGHT_FIREBASE_EMULATOR: 'true'

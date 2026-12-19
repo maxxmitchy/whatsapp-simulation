@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
 function createMinimalGltfFixture(): string {
@@ -27,10 +28,20 @@ function createMinimalGltfFixture(): string {
 }
 
 test('Three.js renderer restores an imported GLTF model after a real WebGL context loss', async ({ page }) => {
-  await page.route('**/motion-recovery-fixture.gltf', route => route.fulfill({
+  const fixtureSource = '/motion-recovery-fixture.gltf';
+  const fixturePayload = createMinimalGltfFixture();
+  const fixtureIntegrity = {
+    binarySource: fixtureSource,
+    binarySizeBytes: Buffer.byteLength(fixturePayload),
+    binarySha256: createHash('sha256').update(fixturePayload).digest('hex'),
+    triangleCount: 1,
+    textureCount: 0,
+    maxTextureDimension: 0,
+  };
+  await page.route(`**${fixtureSource}`, route => route.fulfill({
     status: 200,
     contentType: 'model/gltf+json',
-    body: createMinimalGltfFixture(),
+    body: fixturePayload,
   }));
   await page.goto('/');
 
@@ -163,7 +174,7 @@ test('Three.js renderer restores an imported GLTF model after a real WebGL conte
       name: 'Project-owned synthetic test fixture',
       attributionRequired: false,
       spdxId: 'LicenseRef-Project-Owned-Test',
-      sourceUrl: 'https://example.test/motion-headless-fixture.gltf',
+      sourceUrl: 'https://example.test/motion-recovery-fixture.gltf',
       sourceRevision: '0123456789abcdef0123456789abcdef01234567',
       retrievedAt: '2026-12-18T00:00:00Z',
       author: 'Conversation Studio synthetic test fixture',
@@ -176,6 +187,7 @@ test('Three.js renderer restores an imported GLTF model after a real WebGL conte
     reviewStatus: 'approved',
     reviewedBy: 'Automated test fixture approval',
     reviewedAt: '2026-12-18T00:00:00Z',
+    ...fixtureIntegrity,
   });
 
   test.skip(!result.supported, result.unsupportedReason ?? 'This browser/runtime does not expose WebGL context recovery.');
@@ -191,10 +203,20 @@ test('Three.js renderer restores an imported GLTF model after a real WebGL conte
 });
 
 test('headless Motion export loads imported GLTF assets through the same Three.js renderer', async ({ page }) => {
-  await page.route('**/motion-headless-fixture.gltf', route => route.fulfill({
+  const fixtureSource = '/motion-headless-fixture.gltf';
+  const fixturePayload = createMinimalGltfFixture();
+  const fixtureIntegrity = {
+    binarySource: fixtureSource,
+    binarySizeBytes: Buffer.byteLength(fixturePayload),
+    binarySha256: createHash('sha256').update(fixturePayload).digest('hex'),
+    triangleCount: 1,
+    textureCount: 0,
+    maxTextureDimension: 0,
+  };
+  await page.route(`**${fixtureSource}`, route => route.fulfill({
     status: 200,
     contentType: 'model/gltf+json',
-    body: createMinimalGltfFixture(),
+    body: fixturePayload,
   }));
   await page.goto('/?view=motion-render');
   await page.waitForFunction(() => (window as Window & { __MOTION_RENDER_READY__?: boolean }).__MOTION_RENDER_READY__ === true);
@@ -255,12 +277,21 @@ test('headless Motion export loads imported GLTF assets through the same Three.j
     license: {
       name: 'Project-owned synthetic test fixture',
       attributionRequired: false,
+      spdxId: 'LicenseRef-Project-Owned-Test',
+      sourceUrl: 'https://example.test/motion-headless-fixture.gltf',
+      sourceRevision: '0123456789abcdef0123456789abcdef01234567',
+      retrievedAt: '2026-12-18T00:00:00Z',
+      author: 'Conversation Studio synthetic test fixture',
     },
     units: 'm',
     unitScale: 1,
     pivot: [0, 0, 0],
     memoryBudgetBytes: 1024 * 1024,
     fallbackPrimitive: 'product-box',
+    reviewStatus: 'approved',
+    reviewedBy: 'Automated test fixture approval',
+    reviewedAt: '2026-12-18T00:00:00Z',
+    ...fixtureIntegrity,
   });
 
   test.skip(!result.webglAvailable, 'This browser/runtime does not expose a usable WebGL renderer.');

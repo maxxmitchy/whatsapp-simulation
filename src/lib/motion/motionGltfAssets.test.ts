@@ -72,6 +72,12 @@ test('approved GLTF binary is streamed, size-bounded and checked against its exa
   );
 });
 
+test('approved GLTF manifests support texture-free models with a zero decoded texture dimension', () => {
+  const entry = { ...validEntry(), textureCount: 0, maxTextureDimension: 0 };
+  assert.deepEqual(validateMotionGltfManifestEntry(entry), []);
+  assert.ok(validateMotionGltfManifestEntry({ ...entry, maxTextureDimension: -1 }).length > 0);
+});
+
 test('GLTF polygon budgets count repeated and InstancedMesh draw instances, while texture inventory is deduplicated', () => {
   const geometry = new THREE.BoxGeometry(1, 1, 1);
   const material = new THREE.MeshStandardMaterial();

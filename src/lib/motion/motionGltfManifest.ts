@@ -229,8 +229,9 @@ export function validateMotionGltfManifestEntry(entry: MotionGltfManifestEntry):
   if (entry.textureCount !== undefined && (!Number.isInteger(entry.textureCount) || entry.textureCount < 0 || entry.textureCount > 16)) {
     issues.push('Approved model texture count must be between 0 and 16.');
   }
-  if (entry.maxTextureDimension !== undefined && (!Number.isInteger(entry.maxTextureDimension) || entry.maxTextureDimension < 1 || entry.maxTextureDimension > 4096)) {
-    issues.push('Maximum decoded texture dimension must be between 1 and 4096 pixels.');
+  const minimumTextureDimension = entry.textureCount === 0 ? 0 : 1;
+  if (entry.maxTextureDimension !== undefined && (!Number.isInteger(entry.maxTextureDimension) || entry.maxTextureDimension < minimumTextureDimension || entry.maxTextureDimension > 4096)) {
+    issues.push(`Maximum decoded texture dimension must be between ${minimumTextureDimension} and 4096 pixels.`);
   }
   if (entry.reviewStatus === 'approved') {
     if (entry.binarySource === undefined) issues.push('Approved assets must declare the exact model binary source URL.');
