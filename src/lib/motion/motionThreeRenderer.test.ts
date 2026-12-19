@@ -25,6 +25,7 @@ import {
   getMotionThreeHdriSlugForLightingPreset,
   resolveMotionThreeHdriUrl,
   MOTION_HEADPHONE_MATERIAL_PROFILES,
+  resolveMotionThreeContactShadowState,
 } from './motionThreeRenderer';
 import { evaluateMotionThreeTurntable, resolveMotionThreeCameraPose } from './motionThreeTurntable';
 
@@ -513,4 +514,25 @@ test('all AI-selectable procedural 3D assets declare and draw a deterministic 2D
   assert.equal(headphones?.aiSelectable, false, 'headphones stay gated until full rotation and orientation review');
   drawOverEarHeadphonesFallback(ctx, 420, 320);
   assert.ok(calls.length > 0, 'procedural 3D approximations and the headphone fallback must issue actual Canvas drawing operations');
+});
+
+
+test('generic 3D contact shadows stay grounded, soften with elevation and remain numerically bounded', () => {
+  const grounded = resolveMotionThreeContactShadowState(1, 1, 0);
+  assert.deepEqual(grounded, { scale: 1, opacity: 0.42, visible: true });
+
+  const elevated = resolveMotionThreeContactShadowState(1, 1, 2);
+  assert.ok(elevated.opacity < grounded.opacity, 'a raised object must cast a softer contact shadow');
+  assert.ok(elevated.scale > grounded.scale, 'a raised object must cast a broader contact shadow');
+  assert.equal(elevated.visible, true);
+
+  const hidden = resolveMotionThreeContactShadowState(1, 0, 0);
+  assert.equal(hidden.opacity, 0);
+  assert.equal(hidden.visible, false);
+
+  const malformed = resolveMotionThreeContactShadowState(Number.NaN, Number.POSITIVE_INFINITY, Number.NaN);
+  assert.ok(Number.isFinite(malformed.scale));
+  assert.ok(Number.isFinite(malformed.opacity));
+  assert.ok(malformed.scale >= 0.55 && malformed.scale <= 4);
+  assert.ok(malformed.opacity >= 0 && malformed.opacity <= 0.42);
 });
