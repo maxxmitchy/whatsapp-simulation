@@ -796,6 +796,17 @@ export interface MotionAudioTrack {
   role?: 'music' | 'voiceover' | 'sfx';
 }
 
+export interface MotionNarrationSegment {
+  /** Stable scene identity used to keep narration aligned after scene edits. */
+  sceneId: string;
+  /** Absolute project timeline position in milliseconds. */
+  startMs: number;
+  /** Intended voiceover window; actual spoken duration may differ after synthesis. */
+  durationMs: number;
+  text: string;
+  language?: string;
+}
+
 export interface MotionProjectAiMeta {
   prompt?: string;
   primaryStyleId?: string;
@@ -805,6 +816,8 @@ export interface MotionProjectAiMeta {
   styleName?: string;
   language?: string;
   narrationScript?: string;
+  /** Provider-neutral timed voiceover source segments; no audio asset is implied. */
+  narrationSegments?: MotionNarrationSegment[];
   sourceStoryId?: string;
   sourceAccuracyNote?: string;
   modelUsed?: string;
@@ -1223,6 +1236,13 @@ export const MotionProjectAiMetaSchema = z.object({
   styleName: z.string().max(160).optional(),
   language: z.string().max(40).optional(),
   narrationScript: z.string().max(25_000).optional(),
+  narrationSegments: z.array(z.object({
+    sceneId: z.string().min(1).max(80),
+    startMs: z.number().min(0).max(600_000),
+    durationMs: z.number().min(100).max(120_000),
+    text: z.string().trim().min(1).max(1200),
+    language: z.string().max(40).optional(),
+  })).max(40).optional(),
   sourceStoryId: z.string().max(80).optional(),
   sourceAccuracyNote: z.string().max(1000).optional(),
   modelUsed: z.string().max(80).optional(),
