@@ -871,7 +871,8 @@ export function computeAudioTrackGainAtTime(
   if (fadeOut > 0 && localMs > track.durationMs - fadeOut) {
     env = Math.min(env, Math.max(0, (track.durationMs - localMs) / fadeOut));
   }
-  return Math.max(0, Math.min(1.5, track.volume * env));
+  const gain = track.volume * Math.pow(10, Math.max(-60, Math.min(12, track.gainDb ?? 0)) / 20);
+  return Math.max(0, Math.min(1.5, gain * env));
 }
 
 /**
