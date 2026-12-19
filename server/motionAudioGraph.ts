@@ -319,8 +319,17 @@ export async function resolveMotionMediaBundle(params: {
     }
   }
 
-  for (const track of project.audioTracks) {
-    if (track.muted || track.volume <= 0.01) continue;
+  const audioBuses = project.audioBuses ?? [];
+  const hasSoloBus = audioBuses.some(bus => bus.solo && !bus.muted);
+  const busById = new Map(audioBuses.map(bus => [bus.id, bus]));
+  const isTrackAudible = (track: MotionAudioTrack) => {
+    if (track.muted || track.volume <= 0.001) return false;
+    const bus = track.busId ? busById.get(track.busId) : undefined;
+    if (bus?.muted || (hasSoloBus && !bus?.solo)) return false;
+    return true;
+  };
+  const resolveTrack = async (track: MotionAudioTrack, label: string) => {
+    if (!isTrackAudible(track)) return;
     const linked = track.assetId ? assetById.get(track.assetId) : undefined;
     const objectKey = track.objectKey || linked?.objectKey;
     const dataUrl =
@@ -329,15 +338,58 @@ export async function resolveMotionMediaBundle(params: {
         : linked?.dataUrl?.startsWith('data:')
           ? linked.dataUrl
           : undefined;
-
     const file = await ensureDownloaded({
-      label: track.name,
+      label,
       objectKey,
       dataUrl,
       fallbackMime: linked?.mimeType || 'audio/wav',
       lookupKeys: [objectKey, track.assetId, track.id],
     });
     audioTrackInputs.push({ track, filePath: file.filePath });
+  };
+
+  for (const track of project.audioTracks) await resolveTrack(track, track.name);
+
+  // Clips are non-destructive timeline instances. A clip can reuse a track's source
+  // or address an asset directly, without duplicating the underlying media file.
+  for (const clip of project.audioClips ?? []) {
+    const sourceTrack = clip.trackId ? project.audioTracks.find(track => track.id === clip.trackId) : undefined;
+    const assetId = clip.assetId || sourceTrack?.assetId;
+    if (!assetId && !sourceTrack?.objectKey && !sourceTrack?.src) continue;
+    const bus = clip.busId ? busById.get(clip.busId) : sourceTrack?.busId ? busById.get(sourceTrack.busId) : undefined;
+    const track: MotionAudioTrack = {
+      ...(sourceTrack ?? {
+        id: clip.id,
+        name: clip.id,
+        startMs: clip.startMs,
+        durationMs: clip.durationMs,
+        volume: 1,
+        muted: false,
+      }),
+      id: `clip:${clip.id}`,
+      name: sourceTrack?.name ?? clip.id,
+      assetId,
+      startMs: clip.startMs,
+      durationMs: clip.durationMs,
+      trimStartMs: clip.trimStartMs ?? sourceTrack?.trimStartMs,
+      trimEndMs: clip.trimEndMs ?? sourceTrack?.trimEndMs,
+      volume: (sourceTrack?.volume ?? 1) * Math.pow(10, (clip.gainDb ?? 0) / 20),
+      gainDb: clip.gainDb ?? sourceTrack?.gainDb,
+      pan: clip.pan ?? sourceTrack?.pan,
+      playbackRate: clip.playbackRate ?? sourceTrack?.playbackRate,
+      busId: clip.busId ?? sourceTrack?.busId,
+      muted: sourceTrack?.muted ?? false,
+    };
+    if (bus?.muted || (hasSoloBus && !bus?.solo)) continue;
+    if (bus?.gainDb) track.volume *= Math.pow(10, bus.gainDb / 20);
+    await resolveTrack(track, track.name);
+  }
+
+  // Apply bus gain to legacy tracks too; clips already receive it above.
+  for (const input of audioTrackInputs) {
+    if (input.track.id.startsWith('clip:')) continue;
+    const bus = input.track.busId ? busById.get(input.track.busId) : undefined;
+    if (bus?.gainDb) input.track.volume *= Math.pow(10, bus.gainDb / 20);
   }
 
   return {
@@ -434,7 +486,27 @@ export function buildMotionFfmpegAudioArgs(params: {
       chain.push(`atrim=start=${trimStartSec.toFixed(3)}:duration=${trackDurSec.toFixed(3)}`);
     }
     chain.push('asetpts=PTS-STARTPTS');
-    chain.push(`volume=${vol.toFixed(3)}`);
+    const duckDb = track.duckingDb;
+    const voiceIntervals = duckDb !== undefined && track.role === 'music'
+      ? audioTrackInputs
+          .filter(input => input.track.role === 'voiceover' && !input.track.muted && input.track.id !== track.id)
+          .map(input => [input.track.startMs / 1000, (input.track.startMs + input.track.durationMs) / 1000] as const)
+      : [];
+    if (voiceIntervals.length) {
+      const duckMultiplier = Math.pow(10, Math.max(-36, Math.min(0, duckDb ?? -12)) / 20);
+      const activeExpr = voiceIntervals
+        .map(([start, end]) => `between(t+${(track.startMs / 1000).toFixed(3)}\\,${start.toFixed(3)}\\,${end.toFixed(3)})`)
+        .join('+');
+      chain.push(`volume='if(gt(${activeExpr}\\,0)\\,${(vol * duckMultiplier).toFixed(5)}\\,${vol.toFixed(5)})':eval=frame`);
+    } else {
+      chain.push(`volume=${vol.toFixed(3)}`);
+    }
+    const pan = Math.max(-1, Math.min(1, track.pan ?? 0));
+    if (Math.abs(pan) > 0.001) {
+      const left = pan > 0 ? 1 - pan : 1;
+      const right = pan < 0 ? 1 + pan : 1;
+      chain.push(`pan=stereo|c0=c0*${left.toFixed(4)}|c1=c1*${right.toFixed(4)}`);
+    }
     if (fadeInSec > 0.02) chain.push(`afade=t=in:st=0:d=${fadeInSec.toFixed(3)}`);
     if (fadeOutSec > 0.02) chain.push(`afade=t=out:st=${Math.max(0, trackDurSec - fadeOutSec).toFixed(3)}:d=${fadeOutSec.toFixed(3)}`);
     if (delayMs > 0) chain.push(`adelay=${delayMs}|${delayMs}`);
