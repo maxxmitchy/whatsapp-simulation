@@ -198,6 +198,16 @@ test('compiled AI scenes preserve bounded shot and continuity direction for down
     compiledLayers.some(layer => layer.kind === 'object-3d' && layer.threeConfig?.lightingPreset === 'industrial-hard'),
     'The AI lighting preset must reach the generated 3D object configuration',
   );
+  const cameraTracks = compiled.project.scenes[0].camera.tracks;
+  const lensTrack = cameraTracks.find(track => track.property === 'camFov');
+  const heightTrack = cameraTracks.find(track => track.property === 'camPosY');
+  assert.ok(lensTrack, 'AI lens focal length must compile into a real camera FOV track');
+  assert.ok(heightTrack, 'AI camera height must compile into a real camera position track');
+  assert.ok(
+    Number(lensTrack.keyframes[0].value) < 30,
+    'An 85mm lens must produce a narrower field of view than the default camera',
+  );
+  assert.equal(Number(heightTrack.keyframes[0].value), 3.8, 'Waist-height direction must position the camera at the waist-level preset');
   assert.ok(MotionProjectSchema.safeParse(compiled.project).success);
 });
 
