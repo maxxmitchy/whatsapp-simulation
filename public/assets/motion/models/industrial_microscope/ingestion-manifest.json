@@ -1,9 +1,15 @@
 {
   "id": "polyhaven-industrial-microscope",
   "version": "1.0.0",
-  "title": "industrial_microscope",
+  "title": "Industrial Microscope",
+  "description": "Free 4K model of a vintage industrial microscope with binocular head, triple objective turret, textured cast-metal body, worn paint, and detailed knobs.",
   "source": "/assets/motion/models/industrial_microscope/industrial_microscope.gltf",
   "sourceUrl": "https://polyhaven.com/a/industrial_microscope",
+  "sourceRevision": "dd681bbd040ed4564ded02e6f4b6521d1080d005",
+  "creator": [
+    "Lukas Walzer"
+  ],
+  "organization": "Poly Haven",
   "license": {
     "spdxId": "CC0-1.0",
     "name": "Creative Commons Zero v1.0 Universal",
@@ -11,7 +17,7 @@
     "attributionRequired": false,
     "sourceUrl": "https://polyhaven.com/a/industrial_microscope",
     "sourceRevision": "dd681bbd040ed4564ded02e6f4b6521d1080d005",
-    "retrievedAt": "2026-12-18T18:26:02.423Z",
+    "retrievedAt": "2026-12-19T01:06:50.974Z",
     "author": "Lukas Walzer"
   },
   "units": "m",
@@ -61,16 +67,12 @@
     }
   ],
   "reviewStatus": "pending",
-  "retrievedAt": "2026-12-18T18:26:02.423Z",
+  "retrievedAt": "2026-12-19T01:06:50.974Z",
   "approvalRequirements": [
-    "verify asset-specific license and creator",
+    "verify asset-specific CC0-1.0 license and creator record",
     "inspect model hierarchy, bounds, pivot and triangle count",
     "measure decoded texture and GPU memory",
     "render close-up and wide visual QA",
     "review commercial suitability"
-  ],
-  "creator": [
-    "Lukas Walzer"
-  ],
-  "sourceRevision": "dd681bbd040ed4564ded02e6f4b6521d1080d005"
+  ]
 }

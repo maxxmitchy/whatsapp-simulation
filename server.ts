@@ -2,9 +2,9 @@ import 'dotenv/config';
 import { createServer as createViteServer } from 'vite';
 
 // This entry point is the Vite-backed development server, including hosted
-// app-preview containers. Set the environment before importing the app so
-// backend selection and production-only middleware use development settings.
-process.env.NODE_ENV = 'development';
+// app-preview containers. Preserve explicit test mode for emulator-backed E2E
+// runs; otherwise select development behavior before importing the API app.
+if (process.env.NODE_ENV !== 'test') process.env.NODE_ENV = 'development';
 
 export function parseListenOptions(
   argv: string[],

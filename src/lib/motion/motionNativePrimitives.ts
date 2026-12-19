@@ -28,12 +28,16 @@ export function sanitizeSvgMarkup(rawMarkup: string): string {
   svg = svg.slice(svgStart, svgEnd + 6);
 
   // Strip dangerous elements completely
-  svg = svg.replace(/<(script|foreignObject|iframe|object|embed|audio|video|style)[\s\S]*?<\/\1>/gi, '');
+  svg = svg.replace(/<(script|foreignObject|iframe|object|embed|audio|video|style|animate|animateMotion|animateTransform|set)[\s\S]*?<\/\1>/gi, '');
+  svg = svg.replace(/<(?:image|script|foreignObject|iframe|object|embed|link|meta|animate|animateMotion|animateTransform|set)\b[^>]*\/?\s*>/gi, '');
   svg = svg.replace(/<(script|foreignObject|iframe|object|embed|link|meta)[^>]*\/?>/gi, '');
   // Strip inline event handlers (onload, onclick, etc.)
   svg = svg.replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-  // Strip javascript: / data:text/html / external http(s) hrefs
-  svg = svg.replace(/\s(?:xlink:)?href\s*=\s*(?:"(?:javascript:|https?:|\/\/|data:text\/html)[^"]*"|'(?:javascript:|https?:|\/\/|data:text\/html)[^']*')/gi, '');
+  // Keep only local fragment references. Generated vectors must never fetch external images, fonts, CSS or media.
+  svg = svg.replace(/\s(?:xlink:)?href\s*=\s*(?:"(?!#)[^"]*"|'(?!#)[^']*'|(?!["'])[^\s>]+)/gi, '');
+  svg = svg.replace(/\s(?:src|xml:base|style)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  svg = svg.replace(/url\(\s*(['"]?)(?!#)[^)]*\)/gi, 'none');
+  svg = svg.replace(/@import[^;]*;?/gi, '');
   // Ensure xmlns is present for standalone Blob/Image rendering
   if (!/xmlns=/.test(svg)) {
     svg = svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
@@ -1433,28 +1437,34 @@ export function drawEnvironmentLayer(
   const accent = cfg.accentColor || '#f59e0b';
   const motion = cfg.ambientMotion ?? 0.5;
   const drift = Math.sin(sec * 0.45) * 14 * motion;
+  const plane = cfg.depthPlane ?? 'full';
+  const drawsBackdrop = plane === 'full' || plane === 'far';
+  const drawsSet = plane === 'full' || plane === 'mid';
+  const drawsForeground = plane === 'full' || plane === 'fore';
 
   ctx.save();
 
-  // 1. Atmospheric Sky / Backdrop Gradient
-  const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
-  skyGrad.addColorStop(0, sky);
-  skyGrad.addColorStop(Math.min(0.88, Math.max(0.25, cfg.horizonRatio ?? 0.62)), mid);
-  skyGrad.addColorStop(1, ground);
-  ctx.fillStyle = skyGrad;
-  ctx.fillRect(0, 0, width, height);
+  // Far plane: atmosphere and ambient light only. Mid/foreground passes remain
+  // transparent so the compositor can parallax each plane independently.
+  if (drawsBackdrop) {
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+    skyGrad.addColorStop(0, sky);
+    skyGrad.addColorStop(Math.min(0.88, Math.max(0.25, cfg.horizonRatio ?? 0.62)), mid);
+    skyGrad.addColorStop(1, ground);
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, width, height);
 
-  // Subtle ambient sun / practical ceiling light pool
-  const glowX = width * (0.28 + Math.sin(sec * 0.18) * 0.04 * motion);
-  const glowY = height * 0.24;
-  const sunGlow = ctx.createRadialGradient(glowX, glowY, 10, glowX, glowY, Math.max(width, height) * 0.58);
-  sunGlow.addColorStop(0, cfg.timeOfDay === 'night' ? 'rgba(56, 189, 248, 0.22)' : 'rgba(251, 191, 36, 0.22)');
-  sunGlow.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = sunGlow;
-  ctx.fillRect(0, 0, width, height);
+    const glowX = width * (0.28 + Math.sin(sec * 0.18) * 0.04 * motion);
+    const glowY = height * 0.24;
+    const sunGlow = ctx.createRadialGradient(glowX, glowY, 10, glowX, glowY, Math.max(width, height) * 0.58);
+    sunGlow.addColorStop(0, cfg.timeOfDay === 'night' ? 'rgba(56, 189, 248, 0.22)' : 'rgba(251, 191, 36, 0.22)');
+    sunGlow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sunGlow;
+    ctx.fillRect(0, 0, width, height);
+  }
 
-  // 2. Preset-Specific Multi-Plane World Architecture
-  switch (cfg.preset) {
+  // Mid plane: preset architecture, set geometry and contextual surfaces.
+  if (drawsSet) switch (cfg.preset) {
     case 'archival-desk': {
       // Warm corkboard/linen texture + subtle architectural rules + desk surface
       ctx.strokeStyle = 'rgba(120, 95, 65, 0.14)';
@@ -1666,6 +1676,102 @@ export function drawEnvironmentLayer(
       break;
     }
 
+    case 'home-interior': {
+      ctx.fillStyle = 'rgba(120, 82, 55, 0.18)';
+      ctx.fillRect(width * 0.04, height * 0.08, width * 0.92, height * 0.7);
+      // Window and soft daylight.
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.24)';
+      ctx.fillRect(width * 0.68, height * 0.14, width * 0.22, height * 0.34);
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = Math.max(2, width * 0.003);
+      ctx.strokeRect(width * 0.68, height * 0.14, width * 0.22, height * 0.34);
+      ctx.beginPath(); ctx.moveTo(width * 0.79, height * 0.14); ctx.lineTo(width * 0.79, height * 0.48); ctx.stroke();
+      // Sofa, cushions and low table establish a recognizable domestic scale.
+      ctx.fillStyle = 'rgba(71, 55, 49, 0.86)';
+      ctx.beginPath(); ctx.roundRect(width * 0.14, height * 0.52, width * 0.4, height * 0.2, 18); ctx.fill();
+      ctx.fillStyle = 'rgba(214, 167, 122, 0.72)';
+      ctx.beginPath(); ctx.roundRect(width * 0.18, height * 0.49, width * 0.15, height * 0.12, 12); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(width * 0.35, height * 0.49, width * 0.15, height * 0.12, 12); ctx.fill();
+      ctx.fillStyle = 'rgba(41, 37, 36, 0.8)';
+      ctx.fillRect(width * 0.26, height * 0.75, width * 0.26, height * 0.035);
+      ctx.fillRect(width * 0.28, height * 0.785, width * 0.018, height * 0.09);
+      ctx.fillRect(width * 0.48, height * 0.785, width * 0.018, height * 0.09);
+      // Plant silhouette.
+      ctx.strokeStyle = 'rgba(22, 101, 52, 0.72)'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(width * 0.88, height * 0.78); ctx.lineTo(width * 0.88, height * 0.5); ctx.stroke();
+      for (let i = 0; i < 4; i += 1) { ctx.beginPath(); ctx.ellipse(width * (0.84 + (i % 2) * 0.08), height * (0.53 + Math.floor(i / 2) * 0.1), width * 0.025, height * 0.065, i % 2 ? 0.7 : -0.7, 0, Math.PI * 2); ctx.fillStyle = 'rgba(34, 139, 84, 0.62)'; ctx.fill(); }
+      break;
+    }
+    case 'office-interior': {
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.12)';
+      for (let i = 0; i < 4; i += 1) ctx.fillRect(width * (0.08 + i * 0.22), height * 0.12, width * 0.17, height * 0.36);
+      ctx.strokeStyle = 'rgba(191, 219, 254, 0.3)'; ctx.lineWidth = 2;
+      for (let i = 0; i < 5; i += 1) { const x = width * (0.06 + i * 0.22); ctx.beginPath(); ctx.moveTo(x, height * 0.1); ctx.lineTo(x, height * 0.53); ctx.stroke(); }
+      for (let i = 0; i < 3; i += 1) {
+        const x = width * (0.12 + i * 0.3);
+        ctx.fillStyle = 'rgba(30, 41, 59, 0.88)'; ctx.fillRect(x, height * 0.62, width * 0.2, height * 0.045);
+        ctx.fillRect(x + width * 0.025, height * 0.665, width * 0.012, height * 0.17);
+        ctx.fillRect(x + width * 0.16, height * 0.665, width * 0.012, height * 0.17);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.9)'; ctx.beginPath(); ctx.roundRect(x + width * 0.055, height * 0.42, width * 0.09, height * 0.13, 5); ctx.fill();
+        ctx.fillStyle = 'rgba(96, 165, 250, 0.5)'; ctx.fillRect(x + width * 0.062, height * 0.43, width * 0.076, height * 0.09);
+      }
+      break;
+    }
+    case 'classroom': {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+      ctx.beginPath(); ctx.roundRect(width * 0.18, height * 0.14, width * 0.64, height * 0.34, 8); ctx.fill();
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)'; ctx.lineWidth = 4; ctx.strokeRect(width * 0.18, height * 0.14, width * 0.64, height * 0.34);
+      ctx.strokeStyle = 'rgba(134, 239, 172, 0.65)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(width * 0.27, height * 0.3); ctx.lineTo(width * 0.48, height * 0.23); ctx.lineTo(width * 0.6, height * 0.36); ctx.stroke();
+      for (let row = 0; row < 2; row += 1) for (let col = 0; col < 4; col += 1) {
+        const x = width * (0.1 + col * 0.21 + row * 0.04); const y = height * (0.62 + row * 0.17);
+        ctx.fillStyle = 'rgba(120, 82, 55, 0.78)'; ctx.fillRect(x, y, width * 0.15, height * 0.035);
+        ctx.fillRect(x + width * 0.012, y + height * 0.035, width * 0.012, height * 0.1);
+        ctx.fillRect(x + width * 0.125, y + height * 0.035, width * 0.012, height * 0.1);
+      }
+      break;
+    }
+    case 'hospital-room': {
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.34)'; ctx.fillRect(width * 0.12, height * 0.18, width * 0.76, height * 0.52);
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.9)'; ctx.beginPath(); ctx.roundRect(width * 0.16, height * 0.54, width * 0.5, height * 0.16, 12); ctx.fill();
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.72)'; ctx.fillRect(width * 0.18, height * 0.7, width * 0.025, height * 0.13); ctx.fillRect(width * 0.62, height * 0.7, width * 0.025, height * 0.13);
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.3)'; ctx.fillRect(width * 0.2, height * 0.55, width * 0.13, height * 0.08);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.86)'; ctx.beginPath(); ctx.roundRect(width * 0.72, height * 0.28, width * 0.12, height * 0.2, 8); ctx.fill();
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(width * 0.74, height * 0.38); ctx.lineTo(width * 0.77, height * 0.38); ctx.lineTo(width * 0.79, height * 0.33); ctx.lineTo(width * 0.81, height * 0.42); ctx.lineTo(width * 0.83, height * 0.38); ctx.stroke();
+      break;
+    }
+    case 'factory-floor': {
+      ctx.fillStyle = 'rgba(71, 85, 105, 0.34)'; ctx.fillRect(0, height * 0.12, width, height * 0.06);
+      ctx.fillRect(width * 0.08, height * 0.08, width * 0.025, height * 0.7); ctx.fillRect(width * 0.88, height * 0.08, width * 0.025, height * 0.7);
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.45)'; ctx.lineWidth = Math.max(3, width * 0.004);
+      ctx.beginPath(); ctx.moveTo(0, height * 0.23); ctx.lineTo(width, height * 0.23); ctx.moveTo(0, height * 0.3); ctx.lineTo(width, height * 0.3); ctx.stroke();
+      for (let i = 0; i < 3; i += 1) { const x = width * (0.16 + i * 0.29); ctx.fillStyle = 'rgba(30, 41, 59, 0.86)'; ctx.beginPath(); ctx.roundRect(x, height * 0.48, width * 0.18, height * 0.28, 8); ctx.fill(); ctx.fillStyle = 'rgba(148, 163, 184, 0.42)'; ctx.fillRect(x + width * 0.025, height * 0.52, width * 0.13, height * 0.07); ctx.fillRect(x + width * 0.04, height * 0.76, width * 0.02, height * 0.09); ctx.fillRect(x + width * 0.14, height * 0.76, width * 0.02, height * 0.09); }
+      break;
+    }
+    case 'rural-landscape': {
+      for (let i = 0; i < 3; i += 1) { ctx.fillStyle = ['rgba(132, 204, 22, 0.18)', 'rgba(77, 124, 15, 0.28)', 'rgba(54, 83, 20, 0.42)'][i]; ctx.beginPath(); ctx.moveTo(0, height); const base = height * (0.58 + i * 0.11); ctx.lineTo(0, base); for (let j = 0; j <= 8; j += 1) ctx.lineTo(width * j / 8, base - Math.abs(Math.sin(j * 1.1 + i) * height * (0.08 - i * 0.012))); ctx.lineTo(width, height); ctx.closePath(); ctx.fill(); }
+      ctx.strokeStyle = 'rgba(54, 83, 20, 0.75)'; ctx.lineWidth = 5;
+      for (let i = 0; i < 5; i += 1) { const x = width * (0.1 + i * 0.2); ctx.beginPath(); ctx.moveTo(x, height * 0.78); ctx.lineTo(x, height * 0.52); ctx.stroke(); ctx.beginPath(); ctx.arc(x, height * 0.49, height * 0.07, 0, Math.PI * 2); ctx.fillStyle = 'rgba(77, 124, 15, 0.62)'; ctx.fill(); }
+      break;
+    }
+    case 'underwater-depth': {
+      const water = ctx.createLinearGradient(0, 0, 0, height); water.addColorStop(0, 'rgba(34, 211, 238, 0.12)'); water.addColorStop(1, 'rgba(8, 47, 73, 0.62)'); ctx.fillStyle = water; ctx.fillRect(0, 0, width, height);
+      ctx.globalCompositeOperation = 'screen';
+      for (let i = 0; i < 5; i += 1) { const x = width * (0.08 + i * 0.21); const ray = ctx.createLinearGradient(x, 0, x + width * 0.1, height * 0.82); ray.addColorStop(0, 'rgba(165, 243, 252, 0.16)'); ray.addColorStop(1, 'rgba(165, 243, 252, 0)'); ctx.fillStyle = ray; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + width * 0.035, 0); ctx.lineTo(x + width * 0.18, height * 0.82); ctx.lineTo(x + width * 0.1, height * 0.82); ctx.closePath(); ctx.fill(); }
+      ctx.globalCompositeOperation = 'source-over';
+      for (let i = 0; i < 18; i += 1) { const x = ((i * 173) % 100) / 100 * width; const y = ((i * 97 + sec * 18 * motion) % 100) / 100 * height; ctx.beginPath(); ctx.arc(x, y, 2 + (i % 3), 0, Math.PI * 2); ctx.fillStyle = 'rgba(207, 250, 254, 0.3)'; ctx.fill(); }
+      for (let i = 0; i < 4; i += 1) { const x = width * (0.08 + i * 0.27); ctx.strokeStyle = ['#0e7490', '#0f766e', '#155e75', '#0e7490'][i]; ctx.lineWidth = Math.max(5, width * 0.012); ctx.beginPath(); ctx.moveTo(x, height); ctx.bezierCurveTo(x - width * 0.06, height * 0.84, x + width * 0.06, height * 0.72, x, height * 0.58); ctx.stroke(); }
+      break;
+    }
+    case 'abstract-field': {
+      ctx.globalCompositeOperation = 'screen';
+      for (let i = 0; i < 7; i += 1) { const x = width * (0.12 + ((i * 37) % 76) / 100); const y = height * (0.16 + ((i * 29) % 68) / 100); const r = Math.min(width, height) * (0.05 + (i % 3) * 0.035); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = ['rgba(167,139,250,0.13)', 'rgba(56,189,248,0.12)', 'rgba(244,114,182,0.1)'][i % 3]; ctx.fill(); }
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.16)'; ctx.lineWidth = 2;
+      for (let i = 0; i < 5; i += 1) { ctx.beginPath(); ctx.moveTo(width * (0.08 + i * 0.2), height * 0.1); ctx.lineTo(width * (0.2 + i * 0.16), height * 0.9); ctx.stroke(); }
+      break;
+    }
+
     case 'industrial-grid':
     case 'historical-town':
     case 'studio-cyclorama':
@@ -1719,8 +1825,33 @@ export function drawEnvironmentLayer(
     }
   }
 
+  // Bounded atmospheric haze is applied after set geometry so distant planes
+  // recede without washing out the subject layer.
+  const haze = Math.max(0, Math.min(1, cfg.atmosphereDensity ?? 0));
+  if (haze > 0 && plane !== 'fore') {
+    const hazeY = height * (cfg.horizonRatio ?? 0.62);
+    const hazeGradient = ctx.createLinearGradient(0, hazeY - height * 0.12, 0, height);
+    hazeGradient.addColorStop(0, `rgba(226, 232, 240, ${haze * 0.16})`);
+    hazeGradient.addColorStop(1, `rgba(226, 232, 240, ${haze * 0.025})`);
+    ctx.fillStyle = hazeGradient;
+    ctx.fillRect(0, hazeY - height * 0.12, width, height - hazeY + height * 0.12);
+  }
+
+  // Optional stage baseline: a quiet grounded floor cue shared by character
+  // and prop layers. It is opt-in to preserve legacy environment compositions.
+  if (drawsForeground && typeof cfg.stageBaselineY === 'number') {
+    const baseline = Math.max(0.5, Math.min(0.98, cfg.stageBaselineY)) * height;
+    const floor = ctx.createLinearGradient(0, baseline - height * 0.035, 0, height);
+    floor.addColorStop(0, 'rgba(15, 23, 42, 0)');
+    floor.addColorStop(1, 'rgba(15, 23, 42, 0.18)');
+    ctx.fillStyle = floor;
+    ctx.fillRect(0, baseline - height * 0.035, width, height - baseline + height * 0.035);
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.18)';
+    ctx.fillRect(0, baseline, width, Math.max(1, height * 0.002));
+  }
+
   // 3. Optional Volumetric Light Shafts
-  if (cfg.lightShafts) {
+  if (cfg.lightShafts && plane !== 'fore') {
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
     for (let i = 0; i < 3; i += 1) {
@@ -1741,7 +1872,7 @@ export function drawEnvironmentLayer(
   }
 
   // 4. Optional Subtle Foreground Framing Vignette Bars / Depth Corners
-  if (cfg.foregroundFraming) {
+  if (cfg.foregroundFraming && drawsForeground) {
     const edgeGrad = ctx.createRadialGradient(
       width * 0.5,
       height * 0.48,

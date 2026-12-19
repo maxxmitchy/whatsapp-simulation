@@ -18,6 +18,7 @@ import { compileStoryboardToMotionProject, validateAndNormalizeMotionProject } f
 import { MOTION_STYLE_LIBRARY, resolveMotionStyleSpec } from '../src/lib/motion/motionStyles';
 import { MotionThreeAnimationBehaviorSchema, type MotionProject, type MotionScene } from '../src/lib/motion/motionTypes';
 import { MOTION_2D_ASSET_REGISTRY, MOTION_3D_ASSET_REGISTRY } from '../src/lib/motion/assetRegistry';
+import { scoreMotionStoryboardDiversity, varyRepeatedCameraMoves } from '../src/lib/motion/motionDiversityScorer';
 
 /**
  * Configurable server-side Gemini reasoning model for Motion Studio creative direction.
@@ -124,7 +125,8 @@ function extractInlineImagePart(dataUrl?: string): { inlineData: { mimeType: str
 const VALID_ENVIRONMENTS = new Set([
   'archival-desk', 'city-skyline', 'coastal-horizon', 'clinical-lab', 'chamber-hall',
   'industrial-grid', 'mountain-valley', 'night-storm', 'studio-cyclorama',
-  'historical-town', 'microscopic-field', 'orbital-space',
+  'historical-town', 'microscopic-field', 'orbital-space', 'home-interior', 'office-interior',
+  'classroom', 'hospital-room', 'factory-floor', 'rural-landscape', 'underwater-depth', 'abstract-field',
 ]);
 export const VALID_ILLUSTRATIONS = new Set(
   MOTION_2D_ASSET_REGISTRY
@@ -795,6 +797,11 @@ export function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: 
           typeof s.titlePlacement === 'string' && VALID_TITLE_PLACEMENTS.has(s.titlePlacement)
             ? (s.titlePlacement as MotionAiScenePlan['titlePlacement'])
             : undefined,
+        lightingPreset: typeof s.lightingPreset === 'string' ? s.lightingPreset.slice(0, 80) : undefined,
+        compositionLayout: typeof s.compositionLayout === 'string' ? s.compositionLayout.slice(0, 80) : undefined,
+        particleSignature: typeof s.particleSignature === 'string' ? s.particleSignature.slice(0, 80) : undefined,
+        continuesLocationFromPrev: s.continuesLocationFromPrev === true,
+        heroObjectId: typeof s.heroObjectId === 'string' ? s.heroObjectId.slice(0, 80) : undefined,
       };
     },
   );
@@ -879,6 +886,7 @@ export function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: 
           retentionArc: typeof rawVision.retentionArc === 'string' ? rawVision.retentionArc.slice(0, 270) : undefined,
           typographyDirection: typeof rawVision.typographyDirection === 'string' ? rawVision.typographyDirection.slice(0, 190) : undefined,
           soundscapeDirection: typeof rawVision.soundscapeDirection === 'string' ? rawVision.soundscapeDirection.slice(0, 210) : undefined,
+          genre: typeof rawVision.genre === 'string' ? rawVision.genre.slice(0, 80) : undefined,
         }
       : {
           narrativeConcept: brief.prompt.slice(0, 240),
@@ -904,7 +912,17 @@ export function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: 
     },
   };
 
-  return MotionAiStoryboardSchema.parse(candidate);
+  const normalizedStoryboard = MotionAiStoryboardSchema.parse(candidate);
+  const variedStoryboard = {
+    ...normalizedStoryboard,
+    scenes: varyRepeatedCameraMoves(normalizedStoryboard.scenes, brief.visualVariationSeed ?? 0),
+  };
+  const diversity = scoreMotionStoryboardDiversity(variedStoryboard, brief.recentVisualFingerprints ?? []);
+  return MotionAiStoryboardSchema.parse({
+    ...variedStoryboard,
+    visualDiversityScore: diversity.score,
+    visualFingerprint: diversity.fingerprint,
+  });
 }
 
 /**
@@ -941,21 +959,23 @@ export async function generateMotionStoryboardWithGemini(
     `- Native Format: ${brief.aspectRatio} (${isWidescreen ? 'Widescreen cinematic rule-of-thirds staging, horizontal timelines, left/right focal asymmetry' : 'Vertical mobile-native depth planes, upper-middle hero focal subject, clean lower-safe subtitles'})`,
     `- Pacing Profile: ${brief.pacingProfile} | Language: ${brief.language} | Tone: ${brief.narrationTone}`,
     `- Visual Style Direction: ${style.name} (${style.summary})`,
+    `- Visual variation seed: ${brief.visualVariationSeed}. Keep story facts, recurring characters, hero objects and continuous locations fixed; vary only motivated cinematography.`,
+    brief.recentVisualFingerprints?.length ? `- Recent visual fingerprints (enum IDs only; avoid repeating their composition/camera grammar when relevance permits): ${JSON.stringify(brief.recentVisualFingerprints.slice(0, 5))}` : '',
     brief.customStylePrompt ? `- Custom Style Instructions: ${brief.customStylePrompt}` : '',
     brief.referenceNotes ? `- User Reference Notes: ${brief.referenceNotes}` : '',
     brief.sourceAccuracyNote ? `- Mandatory Factual / Domain Accuracy Constraints: ${brief.sourceAccuracyNote}` : '',
     `RETURN ONLY JSON with exact top-level keys:`,
     `- title, hook, logline`,
-    `- creativeVision { narrativeConcept, targetAudience, visualApproach, pacingProfile, retentionArc, typographyDirection, soundscapeDirection }`,
+    `- creativeVision { narrativeConcept, targetAudience, visualApproach, pacingProfile, retentionArc, typographyDirection, soundscapeDirection, genre? }`,
     `- productionBible { palette: ["#hex1","#hex2","#hex3","#hex4"], lighting, cameraMotif, soundDesign, characters: [{ id, name, role, style, primaryColor, secondaryColor, accentColor, prop, hairStyle, bodyType, wardrobe, identitySeed }] }`,
     `- scenes[] where EACH scene has:`,
     `  - id, title (2-6 punchy words), kicker, durationMs, archetype (EXACTLY ONE OF: hero-hook | character-explainer | cutaway-cross-section | comparison-split | process-flow | data-telemetry | map-corridor | cinematic-finale), narration, captionText (10-18 words), visualDirection, animationDirection`,
     `  - cameraMove (camera-push-in|camera-pan|camera-pull-out|camera-orbit), transition (none|fade|wipe-left|slide-up|zoom-cut|page-turn|flash-flare|iris-wipe|whip-pan|grid-zoom|match-dissolve)`,
     `  - visualModality? (photography|video-footage|realistic-3d|scientific-visualization|illustration|data-visualization|typography|procedural). Choose the modality that best serves the actual scene; never label a generic primitive as realistic 3D or use data graphics without evidence.`,
-    `  - environmentPreset? (archival-desk|city-skyline|coastal-horizon|clinical-lab|chamber-hall|industrial-grid|mountain-valley|night-storm|studio-cyclorama|historical-town|microscopic-field|orbital-space), timeOfDay? (day|dusk|night|archival|clinical), illustrationPreset? (${[...VALID_ILLUSTRATIONS].join('|')}), use3DVisual? (${[...VALID_3D_VISUALS].join('|')})`,
+    `  - environmentPreset? (archival-desk|city-skyline|coastal-horizon|clinical-lab|chamber-hall|industrial-grid|mountain-valley|night-storm|studio-cyclorama|historical-town|microscopic-field|orbital-space|home-interior|office-interior|classroom|hospital-room|factory-floor|rural-landscape|underwater-depth|abstract-field), timeOfDay? (day|dusk|night|archival|clinical), illustrationPreset? (${[...VALID_ILLUSTRATIONS].join('|')}), use3DVisual? (${[...VALID_3D_VISUALS].join('|')})`,
     `  - mapRegion? (world|africa|west-africa|europe|americas|middle-east|south-asia|pacific-corridor|north-america-pnw), mapHighlights?: [{ code: "US", label: "United States", fill?: "#..." }], mapPins?: [{ lon, lat, label, sublabel? }], mapRoutes?: [{ fromLon, fromLat, toLon, toLat, label?, color? }]`,
     `  - cutawayStrata?: [{ label, sublabel?, color: "#...", ratio: 0.25, pattern?: "solid"|"rock"|"water"|"circuit"|"grid"|"organic" }], fluidLevel? (0.0 to 1.0), caliperMeasurement?, caliperLabel?`,
-    `  - evidenceCards?: [{ title, subtitle, illustrationPreset? }], comparisonCards?: [{ title, detail, badge?, color? }], chartData?: [{ label, value: number, color? }], checklistItems?: [{ text, status: "done"|"fail"|"pending" }], timelineEvents?: [{ date, label, highlight? }], metricLabel?, metricFrom?, metricTo?, metricUnit?, stampText?, useLightCone? (none|flashlight|vertical-shaft|radial-glow), titlePlacement? (editorial-top|lower-third-accent|integrated-left|kinetic-center|minimal-whisper)`,
+    `  - evidenceCards?: [{ title, subtitle, illustrationPreset? }], comparisonCards?: [{ title, detail, badge?, color? }], chartData?: [{ label, value: number, color? }], checklistItems?: [{ text, status: "done"|"fail"|"pending" }], timelineEvents?: [{ date, label, highlight? }], metricLabel?, metricFrom?, metricTo?, metricUnit?, stampText?, useLightCone? (none|flashlight|vertical-shaft|radial-glow), titlePlacement? (editorial-top|lower-third-accent|integrated-left|kinetic-center|minimal-whisper), lightingPreset?, compositionLayout?, particleSignature?, continuesLocationFromPrev?, heroObjectId?`, 
     `  - beats[] (3 to 5 timed visual beats per scene with id, startOffsetMs, durationMs, purpose: establish|escalate|reveal|action|detail|contrast|payoff|transition, shotType: wide|medium|close-up|insert|overhead|split, cameraAction: push-in|pull-out|pan-left|pan-right|reframe-up|reframe-down|punch-in|settle, visualEvent, subjectFocus, onScreenText?, captionChunk?, characterPose?: idle|walk|run|sit|point|present|inspect|alert|carry|collaborate|react|celebrate|worry|relieved|determined|hand-over|interact, characterExpression?: neutral|curious|happy|concerned|surprised|focused|confused|confident|sad|relieved|determined, sfxCue?: whoosh|stamp-thud|typewriter|radar-ping|paper-flip|bass-hit|chime|ambient-swell, holdJustification?, threeAnimationBehaviors?: [{ type: orbit|float|rotate|pulse|path-follow|entrance|exit|explode, bounded type-specific parameters, optional startOffsetMs relative to this beat }]). Use 3D behaviors only when the scene has a meaningful 3D focal object; prefer one or two subtle behaviors over stacking effects.`,
   ]
     .filter(Boolean)

@@ -86,6 +86,10 @@ async function probeVideo(path: string) {
 
 test('paired-character golden fixtures preserve preview, browser WebM and server MP4 export parity @motion-export-parity', async ({ page, request }) => {
   test.skip(process.env.PLAYWRIGHT_FIREBASE_EMULATOR !== 'true', 'Requires the Firebase Auth and Firestore emulators.');
+  test.skip(
+    process.env.R2_S3_ENDPOINT === 'https://test-account.r2.cloudflarestorage.com',
+    'The full E2E suite uses a placeholder R2 endpoint; blocking parity runs separately against local export storage.',
+  );
   test.setTimeout(600_000);
 
   await page.goto('/');

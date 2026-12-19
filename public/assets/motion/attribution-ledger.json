@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-18T18:26:04.459Z",
+  "generatedAt": "2026-12-19T01:06:52.139Z",
   "entries": [
     {
       "id": "nih3d-kidney-glomerulus-ftu",
@@ -19,7 +19,7 @@
         "attributionText": "Heidi Schlehlein / Human Reference Atlas. Kidney, Glomerulus Functional Tissue Unit (FTU), 3D. NIH 3D entry 3DPX-023604, version 2. Licensed under CC BY 4.0. https://3d.nih.gov/entries/3DPX-023604?version=2",
         "sourceUrl": "https://3d.nih.gov/entries/3DPX-023604?version=2",
         "sourceRevision": "bdfd36602bc072ef54bc3c9822a5eb834bd9a2f8",
-        "retrievedAt": "2026-12-18T18:26:03.650Z",
+        "retrievedAt": "2026-12-19T01:06:51.718Z",
         "author": "Heidi Schlehlein"
       },
       "files": [

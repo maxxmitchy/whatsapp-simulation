@@ -100,25 +100,41 @@ test('Human production review validation enforces checklist completion, genuine 
   assert.ok(invalidProposal.blockingIssues.some(i => /genuine human reviewer/i.test(i)));
   assert.ok(invalidProposal.blockingIssues.some(i => /approval requirements must be verified/i.test(i)));
 
-  // Complete human proposal validates and outputs an exportable manifest patch WITHOUT mutating runtime state
-  const validProposal = validateHumanProductionReviewProposal(glomerulus, {
+  // The oversized NIH model must remain non-promotable even with a complete human checklist.
+  const completeGlomerulusProposal = validateHumanProductionReviewProposal(glomerulus, {
     assetId: glomerulus.id,
     assetVersion: glomerulus.version,
     decision: 'approved',
     reviewer: 'Dr. Elena Vance',
     timestamp: '2026-12-18T18:00:00.000Z',
-    note: 'Verified capillary tuft anatomy, GPU footprint, and CC BY 4.0 credit line.',
+    note: 'Anatomy reviewed; resource limits still require optimization.',
     checkedRequirements: [...glomerulus.approvalRequirements],
   });
-  assert.equal(validProposal.valid, true);
+  assert.equal(completeGlomerulusProposal.valid, false);
+  assert.ok(completeGlomerulusProposal.blockingIssues.some(issue => /2 MiB|30,000|binary source|triangle count/i.test(issue)));
+
+  // A model that satisfies all machine-verifiable caps can produce a signed review patch
+  // after a genuine human reviewer checks every asset-specific requirement.
+  const camera = items.find(i => i.id === 'polyhaven-camera-01')!;
+  const validProposal = validateHumanProductionReviewProposal(camera, {
+    assetId: camera.id,
+    assetVersion: camera.version,
+    decision: 'approved',
+    reviewer: 'Dr. Elena Vance',
+    timestamp: '2026-12-18T18:00:00.000Z',
+    note: 'Verified model bounds, 26,987 triangles, texture inventory, and CC0 provenance.',
+    checkedRequirements: [...camera.approvalRequirements],
+  });
+  assert.equal(validProposal.valid, true, validProposal.blockingIssues.join(' '));
   assert.deepEqual(validProposal.blockingIssues, []);
   assert.equal(validProposal.manifestPatch?.reviewStatus, 'approved');
   assert.equal(validProposal.manifestPatch?.reviewedBy, 'Dr. Elena Vance');
 
-  // Verify the live manifest was NEVER mutated
+  // Verify the live manifests were NEVER mutated
   assert.equal(JSON.stringify(NIH3D_GLOMERULUS_MANIFEST_PENDING), beforeSnapshot);
   assert.equal(glomerulus.reviewStatus, 'pending');
   assert.equal(glomerulus.productionEligible, false);
+  assert.equal(camera.reviewStatus, 'pending');
 
   // Rejection requires a meaningful rationale
   const badReject = validateHumanProductionReviewProposal(glomerulus, {

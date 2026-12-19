@@ -225,6 +225,14 @@ test('sanitizeSvgMarkup strips scripts, event handlers, foreignObject, and javas
   assert.ok(clean.includes('<rect'));
 });
 
+test('generated SVG sanitization blocks external resources, CSS URLs, embedded images and animated active content', () => {
+  const malicious = `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" xml:base="https://attacker.example/"><style>@import url(https://attacker.example/a.css);</style><image href="data:image/png;base64,AAAA"/><rect width="80" height="80" style="fill:url(https://attacker.example/paint.svg#x)" fill="url(https://attacker.example/gradient.svg)"/><use href="#safe-symbol"/><animate attributeName="x" from="0" to="100"/></svg>`;
+  const clean = sanitizeSvgMarkup(malicious);
+  assert.ok(clean.includes('<rect'));
+  assert.ok(clean.includes('href="#safe-symbol"'));
+  assert.ok(!/https?:\/\/attacker\.example|data:image|url\(|@import|<image|<animate|xml:base|style=/i.test(clean));
+});
+
 // ============================================================================
 // 3. Timeline Extensions: Stepped Easing, Narration Duration, Audio Ducking
 // ============================================================================
@@ -535,6 +543,36 @@ function createMockGeminiDirectorClient(mockTitle: string, sceneCount = 6) {
     },
   };
 }
+
+test('Gemini storyboard schema accepts up to 24 normalized narrative scenes', async () => {
+  const brief = {
+    prompt: 'A long-form documentary with distinct narrative developments.',
+    primaryStyleId: 'technical-3d-cutaway',
+    durationSec: 180,
+    aspectRatio: '16:9' as const,
+    fps: 30 as const,
+    language: 'English',
+    narrationTone: 'documentary' as const,
+  };
+  const client = createMockGeminiDirectorClient('Twenty-Four Scene Story', 15) as unknown as NonNullable<
+    Parameters<typeof generateMotionStoryboardWithGemini>[1]
+  >['client'];
+  const { storyboard } = await generateMotionStoryboardWithGemini(brief, {
+    client,
+    model: 'gemini-4-hydrogen',
+    bypassCache: true,
+  });
+  const extended = {
+    ...storyboard,
+    scenes: [
+      ...storyboard.scenes,
+      ...storyboard.scenes.slice(0, 9).map((scene, index) => ({ ...scene, id: `extended-${index + 1}` })),
+    ],
+  };
+  assert.equal(MotionAiStoryboardSchema.parse(extended).scenes.length, 24);
+  assert.equal(storyboard.visualFingerprint?.length, 14);
+  assert.ok(typeof storyboard.visualDiversityScore === 'number');
+});
 
 test('Gemini storyboard generation rejects fewer scenes than the requested narrative scene count', async () => {
   const brief = {

@@ -31,6 +31,18 @@ export interface MotionGltfManifestEntry {
     max: [number, number, number];
   };
   memoryBudgetBytes: number;
+  /** Same-origin/HTTPS URL of the exact compressed .bin or .glb payload. */
+  binarySource?: string;
+  /** Exact compressed GLTF/GLB binary payload size; approved assets must stay <= 2 MiB. */
+  binarySizeBytes?: number;
+  /** Triangle count after node/instance expansion; approved assets must stay <= 30,000. */
+  triangleCount?: number;
+  /** SHA-256 of the exact primary GLTF/GLB payload. */
+  binarySha256?: string;
+  /** Number of unique source textures referenced by the model. */
+  textureCount?: number;
+  /** Largest decoded texture edge in pixels. */
+  maxTextureDimension?: number;
   fallbackPrimitive: MotionThreePrimitive;
   /** Use no visual stand-in when a primitive would misrepresent the imported asset. */
   fallbackPolicy?: 'declared-primitive' | 'none';
@@ -88,6 +100,12 @@ export function getMotionGltfResourceFingerprint(entry: MotionGltfManifestEntry)
     pivot: entry.pivot,
     expectedBounds: entry.expectedBounds ?? null,
     memoryBudgetBytes: entry.memoryBudgetBytes,
+    binarySource: entry.binarySource ?? null,
+    binarySizeBytes: entry.binarySizeBytes ?? null,
+    triangleCount: entry.triangleCount ?? null,
+    binarySha256: entry.binarySha256 ?? null,
+    textureCount: entry.textureCount ?? null,
+    maxTextureDimension: entry.maxTextureDimension ?? null,
     animationNames: entry.animationNames ?? [],
     // Only binary-level rights provenance belongs in the resource identity.
     // Display attribution (license name/URL/text) and fallback primitives are
@@ -188,6 +206,40 @@ export function validateMotionGltfManifestEntry(entry: MotionGltfManifestEntry):
       entry.memoryBudgetBytes < MIN_MODEL_BUDGET_BYTES ||
       entry.memoryBudgetBytes > MAX_MODEL_BUDGET_BYTES) {
     issues.push('Memory budget must be between 1 MiB and 256 MiB.');
+  }
+  if (entry.binarySource !== undefined) {
+    try {
+      const binaryUrl = new URL(entry.binarySource, 'https://motion.invalid');
+      if ((binaryUrl.protocol !== 'https:' && binaryUrl.origin !== 'https://motion.invalid') || binaryUrl.username || binaryUrl.password) {
+        issues.push('Binary payload source must use HTTPS or a same-origin path without credentials.');
+      }
+    } catch {
+      issues.push('Binary payload source must be a valid HTTPS URL or same-origin path.');
+    }
+  }
+  if (entry.binarySizeBytes !== undefined && (!Number.isInteger(entry.binarySizeBytes) || entry.binarySizeBytes < 1 || entry.binarySizeBytes > 2 * 1024 * 1024)) {
+    issues.push('Compressed model binary must be between 1 byte and 2 MiB.');
+  }
+  if (entry.triangleCount !== undefined && (!Number.isInteger(entry.triangleCount) || entry.triangleCount < 1 || entry.triangleCount > 30_000)) {
+    issues.push('Expanded model triangle count must be between 1 and 30,000.');
+  }
+  if (entry.binarySha256 !== undefined && (typeof entry.binarySha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(entry.binarySha256))) {
+    issues.push('Primary model binary SHA-256 must be a 64-character hexadecimal digest.');
+  }
+  if (entry.textureCount !== undefined && (!Number.isInteger(entry.textureCount) || entry.textureCount < 0 || entry.textureCount > 16)) {
+    issues.push('Approved model texture count must be between 0 and 16.');
+  }
+  const minimumTextureDimension = entry.textureCount === 0 ? 0 : 1;
+  if (entry.maxTextureDimension !== undefined && (!Number.isInteger(entry.maxTextureDimension) || entry.maxTextureDimension < minimumTextureDimension || entry.maxTextureDimension > 4096)) {
+    issues.push(`Maximum decoded texture dimension must be between ${minimumTextureDimension} and 4096 pixels.`);
+  }
+  if (entry.reviewStatus === 'approved') {
+    if (entry.binarySource === undefined) issues.push('Approved assets must declare the exact model binary source URL.');
+    if (entry.binarySizeBytes === undefined) issues.push('Approved assets must declare the exact compressed model binary size.')
+    if (entry.triangleCount === undefined) issues.push('Approved assets must declare the expanded triangle count.');
+    if (entry.binarySha256 === undefined) issues.push('Approved assets must declare the primary model binary SHA-256.');
+    if (entry.textureCount === undefined) issues.push('Approved assets must declare the unique source texture count.');
+    if (entry.maxTextureDimension === undefined) issues.push('Approved assets must declare the maximum decoded texture dimension.');
   }
   if (entry.expectedBounds && Array.isArray(entry.expectedBounds.min) && Array.isArray(entry.expectedBounds.max) && entry.expectedBounds.min.length === 3 && entry.expectedBounds.max.length === 3) {
     for (let axis = 0; axis < 3; axis += 1) {
