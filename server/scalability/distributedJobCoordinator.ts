@@ -189,6 +189,19 @@ export interface ReconciledJobProgress {
 }
 
 /**
+ * Select durable Firestore state by default in deployed environments. The in-memory
+ * implementation is deliberately restricted to tests and explicit local development;
+ * a production process must never acknowledge a job that would disappear on restart.
+ */
+export function createDefaultCasStore(): CasBackingStore {
+  if (shouldUseFirestoreExportStore()) return new FirestoreCasStore();
+  if (process.env.NODE_ENV === 'test' || process.env.PRODUCTION_COORDINATOR_BACKEND === 'memory') {
+    return new FirestoreCompatibleCasStore();
+  }
+  throw new Error('FIRESTORE_PRODUCTION_COORDINATOR_REQUIRED');
+}
+
+/**
  * Distributed scene-partitioning job coordinator built on Firestore-authority CAS leases:
  * - Idempotent parent submission
  * - Scene-level partitioning into parallel worker tasks
@@ -199,9 +212,7 @@ export interface ReconciledJobProgress {
  */
 export class DistributedProductionCoordinator {
   constructor(
-    private readonly store: CasBackingStore = shouldUseFirestoreExportStore()
-      ? new FirestoreCasStore()
-      : new FirestoreCompatibleCasStore(),
+    private readonly store: CasBackingStore = createDefaultCasStore(),
     private readonly clock: () => number = () => Date.now(),
   ) {}
 
