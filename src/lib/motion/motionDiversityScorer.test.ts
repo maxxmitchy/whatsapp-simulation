@@ -98,11 +98,22 @@ test('explicitly justified holds are not rewritten by the diversity pass', () =>
 
 test('cross-video similarity and repetition penalty are bounded and metadata-only', () => {
   const source = storyboard();
+  const archetypes = ['process-flow', 'hero-reveal', 'timeline', 'cutaway', 'comparison', 'evidence'];
+  const cameras = ['camera-push-in', 'camera-pan', 'camera-pull-out', 'camera-orbit', 'camera-pan', 'camera-push-in'] as const;
+  source.scenes = source.scenes.map((scene, index) => ({
+    ...scene,
+    archetype: archetypes[index],
+    cameraMove: cameras[index],
+    transition: ['crossfade', 'wipe-left', 'zoom-cut', 'slide-up', 'match-dissolve', 'iris-wipe'][index],
+    beats: scene.beats?.map(beat => ({ ...beat, cameraAction: cameras[index].replace('camera-', '') })),
+  }));
   const summary = fingerprintMotionStoryboard(source);
+  const baseline = scoreMotionStoryboardDiversity(source);
   const diagnostics = scoreMotionStoryboardDiversity(source, [summary, summary, summary]);
   assert.equal(diagnostics.recentSimilarity, 1);
   assert.ok(diagnostics.crossVideoPenalty > 0);
   assert.ok(diagnostics.crossVideoPenalty <= 0.06);
+  assert.ok(diagnostics.score < baseline.score, 'recently repeated visual grammar must reduce the diversity score');
   assert.equal(source.scenes[0].characterId, 'doctor-1');
   assert.equal(source.scenes[0].heroObjectId, 'case-file-1');
 });

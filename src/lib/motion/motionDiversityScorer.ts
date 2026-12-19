@@ -116,12 +116,16 @@ export function scoreMotionStoryboardDiversity(
   const structuralPenalty = Math.min(0.35, archetypePenalty + cameraPenalty + transitionPenalty);
   const uniqueSceneFingerprints = new Set(sceneFingerprints.map(item => item.join('¦'))).size;
   const distinctiveness = uniqueSceneFingerprints / Math.max(1, sceneFingerprints.length);
-  const score = Math.round(Math.max(0, Math.min(100, (sceneDimensionDiversity * 0.62 + distinctiveness * 0.38 - structuralPenalty) * 100)));
   const fingerprint = fingerprintMotionStoryboard(storyboard).dimensions;
   const recentSimilarity = recent.length
     ? Math.max(...recent.slice(0, 5).map(item => motionFingerprintCosineSimilarity(fingerprint, item.dimensions)))
     : 0;
   const crossVideoPenalty = Math.min(0.06, Math.max(0, recentSimilarity - 0.45) * 0.1);
+  // Apply recent-output similarity to the returned score, not just diagnostics;
+  // continuity-locked identity dimensions remain excluded from within-story penalties.
+  const score = Math.round(Math.max(0, Math.min(100,
+    (sceneDimensionDiversity * 0.62 + distinctiveness * 0.38 - structuralPenalty - crossVideoPenalty) * 100,
+  )));
   return {
     score,
     maxConsecutiveArchetypeRun: archetypeRun,
