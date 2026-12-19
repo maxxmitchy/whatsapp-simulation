@@ -120,7 +120,17 @@ test('compiled AI scenes preserve bounded shot and continuity direction for down
       cameraHeight: 'waist',
       movementSpeed: 'slow',
       focusTarget: 'turbine control housing',
+      cameraProjection: 'orthographic',
+      orthographicScale: 18,
+      assetInstructions: [{ assetId: 'industrial-turbine', purpose: 'hero mechanical subject', required: true }],
     }],
+    worldState: { id: 'workshop-day', locationId: 'workshop-east', environmentPreset: 'industrial-grid', timeOfDay: 'day', persistentDetails: ['steel workbench', 'overhead gantry'] },
+    continuity: {
+      preserveFromPreviousScene: true,
+      characterStates: [{ characterId: 'engineer', pose: 'inspect', expression: 'focused', position: [0, 0, 0] }],
+      objectStates: [{ objectId: 'turbine-main', assetId: 'industrial-turbine', position: [1, 0, 0], visibility: 'visible' }],
+      worldStateId: 'workshop-day',
+    },
   };
   const storyboard: MotionAiStoryboard = {
     title: 'Workshop Continuity',
@@ -177,11 +187,19 @@ test('compiled AI scenes preserve bounded shot and continuity direction for down
   assert.equal(direction?.lightingPreset, 'industrial-hard');
   assert.equal(direction?.compositionLayout, 'rule-of-thirds-left', 'The production contract preserves the authored composition layout independently of title placement presets');
   assert.equal(direction?.particleSignature, 'sparks', 'The first scene preserves its authored particle signature');
+  assert.equal(compiled.project.scenes[0].camera.projection?.type, 'orthographic', 'The selected camera projection must reach the compiled camera');
+  assert.equal(compiled.project.scenes[0].camera.projection?.orthographicScale, 18);
+  assert.equal(direction?.worldState?.id, 'workshop-day');
+  assert.equal(direction?.continuity?.characterStates?.[0]?.characterId, 'engineer');
+  assert.equal(direction?.shots?.[0]?.assetInstructions?.[0]?.assetId, 'industrial-turbine');
   const continuedDirection = compiled.project.scenes[1].productionDirection;
   assert.equal(continuedDirection?.locationId, 'workshop-east', 'A continuing scene must inherit the previous location identity');
   assert.equal(continuedDirection?.heroObjectId, 'turbine-main', 'A continuing scene must retain the hero-object identity');
   assert.equal(continuedDirection?.lightingPreset, 'industrial-hard', 'A continuing scene must inherit lighting when it is not overridden');
   assert.equal(continuedDirection?.particleSignature, 'sparks', 'A continuing scene must inherit its environmental particle signature');
+  assert.equal(continuedDirection?.worldState?.id, 'workshop-day', 'A continuing scene must retain its world-state identity');
+  assert.equal(continuedDirection?.continuity?.characterStates?.[0]?.characterId, 'engineer', 'A continuing scene must retain character identity and state');
+  assert.equal(continuedDirection?.continuity?.objectStates?.[0]?.objectId, 'turbine-main', 'A continuing scene must retain object identity and state');
   assert.deepEqual(direction?.shots?.[0], {
     id: 'turbine-insert',
     startMs: 0,
