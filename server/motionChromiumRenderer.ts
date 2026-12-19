@@ -51,9 +51,95 @@ export interface ChromiumMotionRenderOptions {
   r2Configured: boolean;
   isCancelled: () => boolean;
   onSpawnChild?: (child: ChildProcess | null) => void;
-  onProgress?: (progress: ChromiumM
-…[1 chars truncated — re-run with head/grep/tail for full output]…
- (existsSync(candidate)) return candidate;
+  onProgress?: (progress: ChromiumMotionRenderProgress) => void;
+  /** Optional callback receiving the headless renderer load diagnostics (WebGL, GLTF, HDRI). */
+  onLoadResult?: (result: ChromiumMotionLoadDiagnostics) => void;
+  /** Optional explicit dist directory override for serving the built SPA locally */
+  distDir?: string;
+  /**
+   * Non-production QA-only origin URL (e.g. local Vite dev server) used for controlled
+   * local review-preview rendering tests. Rejected with 403 when NODE_ENV === 'production'.
+   */
+  devRenderOriginUrl?: string;
+  /**
+   * Non-production QA-only local review preview scope for pending assets.
+   * Rejected with 403 when NODE_ENV === 'production' and unavailable in compiled production builds.
+   */
+  localReviewPreview?: MotionLocalReviewPreviewConfig;
+}
+
+const STATIC_MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.ttf': 'font/ttf',
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
+  '.hdr': 'application/octet-stream',
+};
+
+const CHROMIUM_FALLBACK_PATHS = [
+  '/ms-playwright/chrome-headless-shell-linux64/chrome-headless-shell',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+  '/usr/bin/google-chrome',
+];
+
+async function loadPlaywrightChromium(): Promise<typeof import('@playwright/test').chromium | null> {
+  try {
+    const mod = await import('@playwright/test');
+    return mod.chromium;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves a usable headless Chromium executable on the local host, or `null` if unavailable
+ * (or explicitly disabled via `DISABLE_CHROMIUM_RENDERER=true`).
+ */
+export async function resolveChromiumExecutablePath(): Promise<string | null> {
+  if (process.env.DISABLE_CHROMIUM_RENDERER === 'true') return null;
+
+  const envPath = process.env.CHROMIUM_EXECUTABLE_PATH?.trim() || process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?.trim();
+  if (envPath && existsSync(envPath)) return envPath;
+
+  const chromium = await loadPlaywrightChromium();
+  if (chromium) {
+    try {
+      const pwPath = chromium.executablePath();
+      if (pwPath && existsSync(pwPath)) return pwPath;
+    } catch {
+      // Fall through to well-known locations
+    }
+  }
+
+  const browserRoots = [
+    process.env.PLAYWRIGHT_BROWSERS_PATH?.trim(),
+    '/ms-playwright',
+    '/root/.cache/ms-playwright',
+  ].filter((p): p is string => Boolean(p && existsSync(p)));
+
+  for (const root of browserRoots) {
+    try {
+      const entries = readdirSync(root).sort().reverse();
+      for (const entry of entries) {
+        if (entry.startsWith('chromium_headless_shell-')) {
+          const candidates = [
+            join(root, entry, 'chrome-headless-shell-linux64', 'chrome-headless-shell'),
+            join(root, entry, 'chrome-linux', 'headless_shell'),
+          ];
+          for (const candidate of candidates) {
+            if (existsSync(candidate)) return candidate;
           }
         } else if (entry.startsWith('chromium-')) {
           const candidates = [
