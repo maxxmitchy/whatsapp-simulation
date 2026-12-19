@@ -873,6 +873,7 @@ export interface MotionAudioTrack {
   gainDb?: number;
   pan?: number;
   playbackRate?: number;
+  duckingDb?: number;
 }
 
 export interface MotionNarrationSegment {
@@ -1355,6 +1356,7 @@ export const MotionAudioTrackSchema = z.object({
   gainDb: z.number().min(-60).max(12).optional(),
   pan: z.number().min(-1).max(1).optional(),
   playbackRate: z.number().min(0.25).max(4).optional(),
+  duckingDb: z.number().min(-36).max(0).optional(),
 });
 
 export const MotionProjectAiMetaSchema = z.object({
