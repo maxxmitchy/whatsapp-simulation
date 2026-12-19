@@ -4081,7 +4081,24 @@ export function compileStoryboardToMotionProject(
   const isVertical = H > W;
   const pacingProfile = storyboard.pacingProfile || storyboard.creativeVision?.pacingProfile || 'auto';
 
-  const scenes: MotionScene[] = storyboard.scenes.map((plan, idx) => {
+  // Resolve explicit same-location continuity before scene construction. Only inherit
+  // world identity and environmental direction when the storyboard explicitly requests
+  // a continuation; a new location must remain free to establish a different world.
+  const resolvedScenePlans: MotionAiScenePlan[] = storyboard.scenes.map((plan, idx, plans) => {
+    if (!plan.continuesLocationFromPrev || idx === 0) return plan;
+    const previous = plans[idx - 1];
+    return {
+      ...plan,
+      locationId: plan.locationId || previous.locationId,
+      environmentPreset: plan.environmentPreset || previous.environmentPreset,
+      timeOfDay: plan.timeOfDay || previous.timeOfDay,
+      lightingPreset: plan.lightingPreset || previous.lightingPreset,
+      particleSignature: plan.particleSignature || previous.particleSignature,
+      heroObjectId: plan.heroObjectId || previous.heroObjectId,
+    };
+  });
+
+  const scenes: MotionScene[] = resolvedScenePlans.map((plan, idx) => {
     const rawTransition =
       idx === 0
         ? 'none'
