@@ -2409,3 +2409,248 @@ Start by reading this document, especially the latest dated continuation checkpo
 - **Verification:** CI run #2719 was queued for `d805f4e` at this checkpoint. No test pass is claimed until its relevant steps complete. Earlier run #2718 passed the QR compiled-story test and the rendering/export gates but remained stuck at Firebase-backed browser E2E; that stage is not being used as a gate for continuing implementation.
 - **Phase status:** Phase 4 remains OPEN for visual acceptance. Phases 5 and 6 remain IN PROGRESS. External GLTF/HDRI assets remain pending human review; no approval status is being inferred from successful ingestion or CI.
 - **Next engineering focus:** Continue Phase 5 reusable native-3D/product asset quality and Phase 6 governed media intake. Preserve the fail-closed approval gate and do not promote unreviewed imported assets to AI-selectable.
+
+
+## Single-prompt production capability — 19 December 2026
+
+### Product decision
+
+Motion Studio's target experience is **one natural-language prompt to a complete, editable, multi-scene video**. This is a product-level orchestration capability, not a promise that one model call can directly produce a finished, high-quality video. The prompt starts a staged production workflow; the user should not have to manually author every shot, object, animation, or timeline event.
+
+The three supplied vertical references establish three distinct acceptance tracks:
+
+1. **Illustrated explainer:** stylised 2D/2.5D scene sequences, recurring character identity, expressive poses, readable large-format text, scene-specific compositions, narration and cinematic transitions.
+2. **3D technical simulation:** coherent low-poly/native/imported 3D assets, mechanical or scientific object motion, spatially legible camera angles, lighting/shadows, timed labels and explanatory choreography.
+3. **Isometric miniature world:** a persistent world coordinate system, terrain and modular set dressing, villages/buildings, vegetation, rivers/water, boats/vehicles, people, overhead/isometric camera continuity, and environment/season transformations.
+
+The three uploaded references are 720×1280, 30 fps. Their approximate durations are 164, 128 and 123 seconds. They must be treated as long-form scene-sequence acceptance fixtures, not as single-shot demos. Keep their original files as reference material; do not claim a reproduction passes without rendering and inspecting comparable full-length outputs.
+
+### Required user experience
+
+A user supplies a single prompt describing (where known) the subject, purpose, audience, style, duration, aspect ratio, language, and any constraints. Missing nonessential details receive sensible defaults. Motion Studio then:
+
+1. Creates a versioned production brief and extracts explicit constraints.
+2. Chooses or asks for a visual modality only when ambiguity materially changes the result; otherwise infer a suitable style and explain the choice in the project.
+3. Produces a complete story outline, scene/shot list, timing plan, narration/subtitle draft and audio direction.
+4. Creates a visual bible: style rules, palette, typography, character/object identity, environment rules, asset references and continuity constraints.
+5. Compiles each scene into a validated, renderer-neutral scene specification.
+6. Resolves assets and capabilities against the canonical registry; imports or procedurally constructs missing supported assets through governed pipelines.
+7. Generates deterministic animation, camera, environment and transition tracks.
+8. Builds a frame-accurate timeline for narration, music, sound effects, captions and visual events.
+9. Renders preview proxies and representative contact sheets before full-resolution export.
+10. Runs automated structural, semantic, visual, temporal, audio and export QA.
+11. Repairs only failing scenes where possible, then renders the final output and preserves an editable project with provenance and diagnostics.
+
+The production plan and all generated scene specifications must be persisted. Each stage must be resumable and idempotent; a failed scene must not require regenerating the whole video. Users must be able to revise the brief, one scene, one shot, an asset, or a timeline segment without losing unrelated approved work.
+
+### Target orchestration architecture
+
+```text
+One natural-language prompt
+        |
+        v
+Prompt parser + constraints + project defaults
+        |
+        v
+Creative director / genre / modality selector
+        |
+        v
+Story outline + scene / shot / beat planner
+        |
+        v
+Visual bible + character / object / world continuity
+        |
+        v
+Typed scene graph + renderer-neutral scene specification
+        |
+        v
+Asset resolver + procedural world builder + governed media intake
+        |
+        v
+Animation / camera / environment / effects choreography
+        |
+        v
+Audio + narration + subtitle + timeline compiler
+        |
+        v
+Scene proxy rendering + contact sheets + QA
+        |
+        +---- failing scene repair loop ----+
+        |                                   |
+        +-----------------------------------+
+        |
+        v
+Full preview / WebM / server MP4 + editable project
+```
+
+Use the existing AI director, production compiler, canonical asset registry, native Three.js, Canvas/2D fallback, GLTF governance, server renderer and export pipeline. Extend these systems rather than creating parallel registries, competing scene formats or a second renderer.
+
+### Core implementation workstreams
+
+#### A. Prompt-to-production orchestration
+
+- Define a versioned `MotionProductionBrief` with prompt, target duration, aspect ratio, frame rate, audience, language, tone, genre, visual modality, content constraints, audio requirements and quality target.
+- Define a staged job state machine: brief → story → visual bible → storyboard → scene specs → assets → animation → audio/timeline → preview QA → final render → complete/failed.
+- Every stage records inputs, outputs, model/provider/version, seed, diagnostics, timestamps and retry state.
+- Support partial regeneration and scene-level overrides. Never silently overwrite user edits.
+- Use bounded model output schemas, strict validation, schema versions, token/scene budgets, timeouts, retries and explicit fallback behavior.
+- Distinguish an incomplete draft, preview-ready project and production-ready export in both UI and API.
+- Do not claim a single prompt guarantees perfect output; it should produce a complete first draft and an inspectable repair workflow.
+
+#### B. Storyboard, shot grammar and continuity
+
+- Model a video as sequences → scenes → shots → visual beats, not as one visual object per scene.
+- Each shot needs purpose, subject, staging, shot size, camera, composition, duration, transition, narration range, subtitle range, visual events and acceptance criteria.
+- Support establishing shots, wide/medium/close-up/insert/macro, overhead/isometric, tracking, orbit, reveal, cutaway, split-screen, match cuts and deliberate static holds.
+- Maintain canonical identity records for recurring characters, objects, vehicles and locations. Define appearance, proportions, palette, wardrobe, props, scale, orientation and allowed changes.
+- Validate continuity across cuts: identity, location, object ownership, world coordinates, lighting/time, weather, season, motion direction and spatial relationships.
+- Build deterministic shot/scene transitions with explicit timing and no arbitrary visual resets.
+
+#### C. Scene graph and world-building engine
+
+- Introduce or formalize a typed, serializable scene graph for entities, transforms, materials, geometry, lights, cameras, environment, animation tracks, audio cues and semantic roles.
+- Support parent-child transforms, attachment points, constraints, instancing, reusable prefabs, object interaction and stable entity IDs.
+- Build a modular environment/set-dressing system: terrain, roads/paths, buildings, vegetation, rocks, water, props, vehicles, people, background layers, sky and atmosphere.
+- Add world-layout constraints: scale, grid/snap, collision/overlap checks, navigation corridors, camera bounds, occlusion and density budgets.
+- Use deterministic seeds and semantic placement rules. Avoid random scattering that creates visual clutter or breaks geography.
+- Support persistent world state across shots, with intentional camera changes and environment transformations rather than rebuilding the world every scene.
+
+#### D. Isometric miniature-world capability
+
+- Implement a consistent isometric camera/projection profile with stable world axes, elevation, focal length/orthographic scale and camera-safe framing.
+- Add modular terrain tiles/height fields, biomes, rivers/shorelines, bridges, roads, paths, village/building kits, tree/plant families, rocks, fences, boats, vehicles, people and environmental props.
+- Implement water surfaces and flow direction, shoreline transitions, boat movement, vegetation sway, walking paths and simple crowd schedules.
+- Support time-of-day, weather and seasonal state transitions: snow coverage, foliage changes, ground tint, water/ice state where physically plausible, lighting and atmospheric changes.
+- Ensure persistent entity IDs and world transforms so the same village remains recognisable across a sequence.
+- Add camera path and parallax rules that preserve the isometric read; prevent accidental perspective drift.
+- Acceptance scenes: village establishing shot, river/boat journey, people moving through the village, forest/river transition, and summer-to-winter transformation.
+
+#### E. 3D technical simulation capability
+
+- Extend reusable native 3D asset families for machinery, vehicles, scientific models, products, industrial environments, tools and explanatory props.
+- Support model assembly, pivots, hinges, joints, path-following, rotation, translation, deformation only where safe, cutaways, exploded views, flow/particle paths and labelled callouts.
+- Define physically-inspired motion primitives with deterministic timing; do not imply a validated physics engine where only authored kinematics exist.
+- Add scene lighting presets, contact shadows, ambient occlusion strategy, reflections and material quality tiers with explicit performance budgets.
+- Add camera shot recipes for close inspection, overhead technical layouts, orbit, tracking and cutaway.
+- Use imported GLTF only after sanitization, manifest verification, provenance/license checks, resource limits and required human approval. Pending assets remain unavailable to production selection.
+- Acceptance scenes: moving train/industrial environment, machinery process explanation, close-up technical insert and multi-angle object demonstration.
+
+#### F. Illustrated explainer capability
+
+- Expand reusable 2D/2.5D character rigs, poses, expressions, hand/prop attachment, mouth/gesture beats and group staging.
+- Support layered backgrounds, foreground/midground/background parallax, scene-specific illustration families, vector diagrams and animated typography.
+- Preserve character design, wardrobe and palette across scenes. Avoid repetitive cutout composition when a diagram, environment or object-led visual is more appropriate.
+- Add readable title cards, large emphasis text, labels and lower-thirds with safe-area and contrast validation.
+- Support scene changes that follow story beats: location changes, visual metaphors, comparisons, reveals and explanatory diagrams.
+- Acceptance scenes: recurring presenter/character, character holding or interacting with an object, text-card beat, location change and a coherent closing scene.
+
+#### G. Animation, simulation and environmental behaviour
+
+- Create reusable, composable tracks for transform, pose, camera, material, lighting, environment, particles and effects.
+- Define action contracts with start/end state, duration, easing, coordinate space, interruption and dependency rules.
+- Support walk cycles/path following, object pickup/placement, vehicles on paths, trains on rails, rotating machinery, flowing water, wind, rain, snow, smoke, steam, foliage movement and seasonal morphs.
+- Add optional collision/constraint support where implemented; otherwise expose authored path/kinematic movement honestly.
+- Use fixed-step or frame-indexed deterministic evaluation for export. Avoid wall-clock animation drift.
+- Provide motion blur only where stable and parity-safe; protect text and fine details from blur.
+
+#### H. Audio, narration and temporal editing
+
+- Build an audio timeline with narration, dialogue, music, ambience and sound-effect tracks.
+- Align scene and shot durations to narration segments and semantic beat markers; handle silence and intentional pauses.
+- Support subtitle generation/editing, word/phrase timing where available, line breaks, reading speed, safe zones and speaker labels.
+- Add ducking/mixing rules, gain envelopes, fades, crossfades and clipping/loudness checks.
+- Preserve user-supplied audio and script unless explicitly asked to change them.
+- Make preview and export use the same timeline clock and frame/audio mapping.
+
+#### I. Visual QA and repair loop
+
+- Produce contact sheets and representative frames for every scene and shot before full export.
+- Detect empty frames, missing assets, unresolved fallbacks, clipping, off-screen subjects, overlap, unreadable text, unsafe margins, lighting discontinuity, camera jumps, broken attachments, character identity drift, world-layout changes, z-fighting, flicker and frame-to-frame instability.
+- Evaluate semantic relevance: the rendered scene must depict the requested subject/action, not merely contain a generic object from the same broad category.
+- Evaluate style consistency and meaningful diversity across scenes and recent videos. Use the existing 14-dimension diversity fingerprint as a diagnostic, not a goal that overrides story relevance.
+- Add temporal checks for continuity, motion smoothness, animation completion, subtitle timing and transition overlap.
+- Add audio checks for missing tracks, silence, clipping, desynchronisation and subtitle/narration mismatch.
+- Repair at scene/shot scope, retain before/after evidence, cap automatic repair attempts and surface unresolved issues to the user.
+- Human review remains required for subjective creative quality and governed imported assets; automated scores are not proof of artistic quality.
+
+#### J. Performance, recovery and export
+
+- Use proxy quality for interactive preview and progressively refine to target quality.
+- Budget polygons, draw calls, texture memory, shadows, particles, audio buffers and render time per scene.
+- Cache reusable assets and unchanged scene renders by content hash and renderer version.
+- Add cancellation, pause/resume, checkpointing, retry and cleanup for long productions.
+- Test WebGL context loss/restoration, renderer disposal, resource leases, GPU limits and fallback behavior.
+- Verify preview → browser WebM → server MP4 parity at intended aspect ratios, frame rates and representative scene complexity.
+- Keep the existing DPR 1, 1.5 and 2 checks and add mobile/low-memory profiles.
+- Never silently reduce visual quality; report any selected quality tier and why.
+
+### Delivery phases and acceptance gates
+
+The following are implementation targets. A phase is complete only when code, automated tests and actual rendered evidence agree.
+
+| Phase | Deliverable | Minimum acceptance evidence |
+|---|---|---|
+| P0 — Contract | Versioned prompt/production brief, job state machine, resumable stage outputs | Schema tests, idempotency/retry tests, backward-compatible saved-project fixtures |
+| P1 — Storyboard | Story → sequence/scene/shot/beat planner and visual bible | Three complete storyboards matching the three reference styles; narration/shot timing validation |
+| P2 — Scene graph | Typed renderer-neutral scene specification and stable entity IDs | Round-trip serialization, resolver coverage, deterministic scene fixtures |
+| P3 — World engine | Modular environment, set dressing, persistent world state and isometric camera | Village/forest/river world with stable entities across multiple shots |
+| P4 — Modality pipelines | Illustrated, technical 3D and isometric pipelines end-to-end | At least one multi-scene representative video per style, preview and export |
+| P5 — Motion | Character/object actions, camera choreography, water/weather/seasonal state changes | Frame-indexed deterministic animation tests and inspected motion contact sheets |
+| P6 — Audio/timeline | Narration, subtitles, music/SFX and scene synchronisation | Long-form timeline fixtures, drift and clipping checks |
+| P7 — QA/repair | Scene contact sheets, semantic/visual/temporal checks and bounded repair | Injected-defect tests prove detection and scene-scoped correction |
+| P8 — Production hardening | Performance budgets, caching, recovery, parity and editable project persistence | Long-form 9:16 and 16:9 renders, DPR/device matrix, context recovery and full export evidence |
+
+Phases may proceed in parallel when contracts are stable, but no downstream stage may claim completion while its required inputs or acceptance evidence are missing.
+
+### End-to-end acceptance suite
+
+Create three durable golden production briefs based on the uploaded references. Do not merely compare dimensions or a few attractive frames.
+
+- **Illustrated explainer fixture:** multi-scene story, recurring character, several camera/composition treatments, text cards, narration and timed subtitles.
+- **Technical simulation fixture:** persistent industrial setting, moving train/machinery, multiple camera angles, labels/callouts, lighting and timed motion.
+- **Isometric world fixture:** persistent village/forest/river, people and boats, camera travel, weather/season transformation and consistent world layout.
+
+For each fixture:
+- Generate from one prompt with no manual scene authoring.
+- Save the prompt, production brief, storyboard, visual bible, scene graph, asset manifest, timeline and diagnostics.
+- Render the complete target duration at 720×1280, 30 fps, plus a landscape variant where the composition supports it.
+- Inspect full-video contact sheets and representative motion intervals, not only the first frame.
+- Check character/object/world continuity, semantic accuracy, readability, motion, audio sync and transitions.
+- Compare preview, WebM and server MP4 for frame and audio parity.
+- Re-run with the same seed and verify deterministic output within documented tolerances.
+- Make one scene-level edit and prove only affected outputs are regenerated.
+- Record objective test results separately from human creative acceptance.
+
+**Single-prompt acceptance criterion:** a new user can submit one natural-language prompt, receive a coherent editable multi-scene project, preview it, make a local correction, and export the result without manually building the storyboard, scene graph, animation tracks or timeline. A prompt that only generates a rough draft, a single scene, or a generic montage does not pass.
+
+### Gemini implementation assignment
+
+Gemini should work as a bounded parallel contributor, not create a competing architecture. Ask Gemini to:
+
+1. Inspect the current `main` branch and this roadmap before proposing changes.
+2. Focus on creative/technical design deliverables for the scene grammar, visual bibles, character/world continuity, isometric world composition, technical simulation shot recipes and the three golden production briefs.
+3. Return concrete JSON/TypeScript schema proposals, example scene specifications, acceptance fixtures and visual QA checklists.
+4. Identify existing components that can be reused and list exact repository paths; do not duplicate the registry, renderer or compiler.
+5. Do not edit production code, merge branches, change the canonical asset registry, approve pending assets, or rewrite story catalog content unless separately assigned.
+6. Mark every proposal as existing, proposed, experimental or unverified. Do not claim a capability is implemented without tracing schema → compiler → resolver → renderer → export.
+7. Prioritise the three reference styles and provide scene-by-scene production plans with shot durations, camera, composition, assets, animation, audio/subtitle beats and continuity rules.
+
+ChatGPT remains responsible for integrating approved proposals into the existing codebase, testing, export evidence and updating this roadmap.
+
+### Main-branch and pull-request policy
+
+- The project owner has directed that development remains on `main`; do not create new feature branches or open PRs for routine implementation.
+- Before merging any already-open PR, inspect its base/head relationship, changed files, age/activity, CI status and overlap with current `main`.
+- Merge only if it is current (not stale), contains changes not already present on `main`, and has acceptable verification evidence. Do not merge stale, duplicate, superseded or unverified work merely to clear the PR list.
+- After a merge, verify the resulting `main` head and rerun or inspect the relevant workflow. Record merged PR number, strategy, merge SHA and any caveats.
+- PR #35, **Complete Motion Studio Phase 5–6 foundation**, was merged into `main` on 19 December 2026 using squash merge. Merge commit: `816ee39f8c8e15bb7c7cf2f8816b8ec2b9a73acb`. Before merging, comparison showed its head was 8 commits ahead of `main`, 0 commits behind, with 28 changed files; the changes were not already on `main`.
+- PR #35 adds eight environment families, deterministic 14-dimension diversity scoring, continuity-aware/cross-video diagnostics, seeded camera variation, stricter GLTF manifest/runtime verification, review UI and SVG sanitization. The NIH glomerulus remains pending size/triangle optimization and independent scientific review.
+- PR #35's description reports lint/build/bundle checks, 491 passing tests, 5 emulator-dependent skips in its non-emulator run, 5/5 realism rendering fixtures and DPR 1/1.5/2 passing. Its description also states full browser E2E is informational (`continue-on-error: true`), not a blocking acceptance gate. Preserve that distinction in all status reports.
+- The merged PR is not evidence that all P0–P8 single-prompt production work above is complete. The three long-form golden video fixtures and one-prompt end-to-end acceptance remain outstanding until actually implemented and inspected.
+
+### Execution checkpoint — 19 December 2026 (single-prompt production scope)
+
+- Added the complete single-prompt production target and implementation workstreams A–J above, covering prompt orchestration, storyboard/shot grammar, scene graph, persistent world building, the three modality pipelines, animation/simulation, audio/timeline, QA/repair, performance and export.
+- Added P0–P8 delivery phases and three reference-derived golden acceptance fixtures. These are planned acceptance requirements, not claims of implementation.
+- Merged current, non-stale PR #35 after confirming its changes were not already on `main`; squash merge SHA `816ee39f8c8e15bb7c7cf2f8816b8ec2b9a73acb`.
+- Remaining product gap: no evidence yet that one prompt automatically produces and exports a coherent long-form video across all three reference styles. Treat that as the central product acceptance goal.
