@@ -195,10 +195,12 @@ export interface ReconciledJobProgress {
  */
 export function createDefaultCasStore(): CasBackingStore {
   if (shouldUseFirestoreExportStore()) return new FirestoreCasStore();
-  if (process.env.NODE_ENV === 'test' || process.env.PRODUCTION_COORDINATOR_BACKEND === 'memory') {
-    return new FirestoreCompatibleCasStore();
+  if (process.env.NODE_ENV === 'production' || process.env.PRODUCTION_COORDINATOR_BACKEND === 'firestore') {
+    throw new Error('FIRESTORE_PRODUCTION_COORDINATOR_REQUIRED');
   }
-  throw new Error('FIRESTORE_PRODUCTION_COORDINATOR_REQUIRED');
+  // Local/test runtimes may use the deterministic in-memory CAS adapter.
+  // Production always requires Firestore regardless of the memory override.
+  return new FirestoreCompatibleCasStore();
 }
 
 /**
