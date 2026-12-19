@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { MotionLayer, MotionThreePrimitive } from '../../lib/motion/motionTypes';
 import {
   formatMotionGltfTimestampForInput,
-  getMotionGltfResourceFingerprint,
+  resolveMotionGltfInspectorEdit,
   parseMotionGltfTimestampFromInput,
   resolveMotionGltfSourceUrl,
   validateMotionGltfManifestEntry,
@@ -15,11 +15,6 @@ interface MotionGltfAssetInspectorProps {
   animationNames: string[];
   onChange: (updater: (layer: MotionLayer) => MotionLayer) => void;
   onRetry: () => void;
-}
-
-function incrementPatchVersion(version: string): string {
-  const [major, minor, patch] = version.split('.').map(Number);
-  return `${major}.${minor}.${patch + 1}`;
 }
 
 export function MotionGltfAssetInspector({
@@ -132,24 +127,25 @@ export function MotionGltfAssetInspector({
         setValidationError(issues.join(' '));
         return;
       }
-      // Keep the cache key/version aligned with the exact immutable resource
-      // fingerprint. Provenance or reviewer changes must advance the version,
-      // while display-only attribution and fallback changes must not.
-      const requiresReload = !existing ||
-        getMotionGltfResourceFingerprint(manifest) !== getMotionGltfResourceFingerprint(existing);
-      const nextManifest = {
-        ...manifest,
-        version: existing && requiresReload ? incrementPatchVersion(existing.version) : manifest.version,
-      };
+      // Inspector edits may update an approved asset, but they cannot create
+      // approval. Any immutable resource/provenance change invalidates the old
+      // sign-off and returns the new version to pending review.
+      const edit = resolveMotionGltfInspectorEdit(existing, manifest);
+      if (edit.error || !edit.manifest) {
+        setValidationError(edit.error ?? 'The model manifest could not be prepared for saving.');
+        return;
+      }
       onChange(current => ({
         ...current,
         threeConfig: {
           ...(current.threeConfig ?? { primitive: fallbackPrimitive }),
           primitive: fallbackPrimitive,
-          gltfAsset: nextManifest,
+          gltfAsset: edit.manifest!,
         },
       }));
-      setValidationError('');
+      setValidationError(edit.approvalInvalidated
+        ? 'The asset resource or provenance changed. Its previous approval was invalidated; complete human review again before production use.'
+        : '');
     } catch (error) {
       setValidationError(error instanceof Error ? error.message : 'Invalid 3D model source URL.');
     }
