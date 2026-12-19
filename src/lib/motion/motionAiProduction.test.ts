@@ -215,6 +215,9 @@ test('compiled AI scenes preserve bounded shot and continuity direction for down
     movement: 'push-in',
     movementSpeed: 'slow',
     focusTarget: 'turbine control housing',
+    projection: 'orthographic',
+    orthographicScale: 18,
+    assetInstructions: [{ assetId: 'industrial-turbine', purpose: 'hero mechanical subject', required: true }],
   });
   const compiledLayers = compiled.project.scenes[0].layers;
   assert.ok(
@@ -2250,6 +2253,7 @@ test('production contracts accept additive continuity, orthographic camera, audi
     }],
   };
   project.audioBuses = [{ id: 'music', name: 'Music', role: 'music', gainDb: -6 }];
+  project.ttsConfig = { provider: 'elevenlabs', model: 'multilingual-v2', voiceId: 'narrator-en', language: 'en', outputFormat: 'mp3', speakingRate: 1.05 };
   project.audioClips = [{
     id: 'clip-1', startMs: 1000, durationMs: 5000, busId: 'music',
     gainDb: -3, pan: 0, playbackRate: 1, syncSceneId: project.scenes[0].id,
