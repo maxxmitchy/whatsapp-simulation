@@ -1,4 +1,5 @@
 import { sanitizeSvgMarkup } from './motionNativePrimitives';
+import { getMotionAssetById } from './assetRegistry';
 import { resolveMotionStyleSpec, type MotionStyleSpec } from './motionStyles';
 import { applyMotionPresetToLayer, evaluateLayerAtTime } from './motionTimeline';
 import {
@@ -2068,8 +2069,19 @@ function buildSceneLayers(
   const contextText = `${storyboard.title} ${storyboard.hook} ${plan.title} ${plan.visualDirection} ${plan.narration}`;
   const isQrOrBarcodeScene = /\bqr\b|\bqr[- ]code\b|\bbarcode\b|finder pattern|data modules/i.test(contextText);
   const envPreset = inferEnvironmentPreset(plan, style, contextText);
-  const illPreset = inferIllustrationPreset(plan, contextText);
-  const threeVisual = infer3DVisual(plan, contextText, sceneIdx);
+  const requestedAssetIds = beats.flatMap(beat => (beat.assetInstructions ?? []).filter(item => item.required).map(item => item.assetId));
+  const requestedAssets = requestedAssetIds.map(getMotionAssetById);
+  const unresolvedRequiredAsset = requestedAssetIds.find((id, index) => {
+    const asset = requestedAssets[index];
+    return !asset || asset.status !== 'available' || !asset.aiSelectable;
+  });
+  if (unresolvedRequiredAsset) {
+    throw new Error(`MOTION_ASSET_UNRESOLVED: Required AI-directed asset "${unresolvedRequiredAsset}" is not available for production rendering.`);
+  }
+  const explicitIllustration = requestedAssets.find(asset => asset?.domain === '2d')?.id as MotionIllustrationPreset | undefined;
+  const explicitThreeAsset = requestedAssets.find(asset => asset?.domain === '3d')?.id as MotionThreePrimitive | undefined;
+  const illPreset = explicitIllustration || inferIllustrationPreset(plan, contextText);
+  const threeVisual = explicitThreeAsset || infer3DVisual(plan, contextText, sceneIdx);
   const titlePlacement = resolveTitlePlacement(
     plan.titlePlacement || (['editorial-top', 'lower-third-accent', 'integrated-left', 'kinetic-center', 'minimal-whisper'].includes(plan.compositionLayout || '')
       ? plan.compositionLayout as NonNullable<MotionAiScenePlan['titlePlacement']>
@@ -2970,7 +2982,7 @@ function buildSceneLayers(
                   pinColor: idx === evCount - 1 ? style.palette.danger : style.palette.accent,
                   tapeAngle: idx % 2 === 0 ? 12 : -14,
                   showRedCircle: idx === evCount - 1,
-                  illustrationPreset: isQrOrBarcodeScene ? 'radar-beacon' : ev.illustrationPreset || illPreset,
+                  illustrationPreset: isQrOrBarcodeScene ? 'radar-beacon' : ev.illustrationPreset || explicitIllustration || illPreset,
                 },
               }),
               'pop',
