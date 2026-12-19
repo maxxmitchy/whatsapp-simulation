@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const isMotionParityOnlyRun = process.argv.some(argument => argument.includes('motion-export-parity.spec.ts'));
+const isMotionParityOnlyRun = process.env.MOTION_EXPORT_PARITY_ONLY === 'true';
 if (process.env.PLAYWRIGHT_FIREBASE_EMULATOR === 'true' && !isMotionParityOnlyRun) {
   process.env.R2_S3_ENDPOINT ??= 'https://test-account.r2.cloudflarestorage.com';
 }

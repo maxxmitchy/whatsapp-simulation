@@ -139,6 +139,7 @@ jobs:
         run: npx --yes firebase-tools emulators:exec --project demo-conversation-studio --only auth,firestore 'RUN_BILLING_FIRESTORE_EMULATOR_TEST=true RUN_RATE_LIMIT_FIRESTORE_EMULATOR_TEST=true RUN_FIRESTORE_EMULATOR_INTEGRATION=true node --import tsx --test server/billingStore.emulator.test.ts server/rateLimitStore.emulator.test.ts server/firestore.emulator.test.ts'
       - name: Blocking Motion export parity tests (preview, WebM, server MP4)
         env:
+          MOTION_EXPORT_PARITY_ONLY: 'true'
           PLAYWRIGHT_FIREBASE_EMULATOR: 'true'
           NODE_ENV: test
           FIRESTORE_EMULATOR_TRANSACTION_FALLBACK: 'true'
