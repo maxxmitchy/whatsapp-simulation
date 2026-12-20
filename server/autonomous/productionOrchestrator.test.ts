@@ -107,6 +107,10 @@ test('integrated production run persists IR, checkpoints and QA per scene, recon
   const status = await orchestrator.getJobStatus(result.job.jobId, 'user-1');
   assert.equal(status?.run.finalDownloadUrl, 'https://r2.example/final.mp4');
   assert.equal(status?.run.stage, 'awaiting-approval');
+  assert.ok((status?.run.recentHistory.length ?? 0) > 0, 'status includes a bounded, readable recovery/audit timeline');
+  const listed = await orchestrator.listJobStatuses('user-1', 10);
+  assert.equal(listed.some(item => item.job.jobId === result.job.jobId), true);
+  assert.equal((await orchestrator.listJobStatuses('another-user')).length, 0, 'job history is owner-scoped');
 });
 
 test('scene worker retries failed independent QA and never marks a failed render complete', async () => {

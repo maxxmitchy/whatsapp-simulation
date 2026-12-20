@@ -2,6 +2,7 @@ import { computeIrSnapshotHash } from './boundedAutoCorrector';
 import { ProductionIrSchema, type ProductionIr } from '../../src/lib/motion/engine/productionIr';
 import type { QaReviewReport } from './independentQaReviewer';
 import { fsGetServerRecord, fsListServerRecords, fsSaveServerRecordCAS } from '../exportFirestoreStore';
+import { sanitizeProductionFailureMessage } from './productionObservability';
 import { inspectR2Object, readR2Object, uploadR2Object } from '../r2';
 import { isR2Configured } from '../exportJobs';
 
@@ -284,7 +285,7 @@ export class ProductionCheckpointStore {
     if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
     if (run.cancelled) throw new Error('RUN_CANCELLED');
     run.stage = 'failed';
-    run.errorMessage = message.slice(0, 500);
+    run.errorMessage = sanitizeProductionFailureMessage(message);
     this.appendHistory(run, actor, 'run-failed', run.errorMessage);
     return this.getRun(runId)!;
   }
@@ -534,7 +535,7 @@ export class FirestoreProductionCheckpointStore {
     return this.mutate(runId, run => {
       if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
       if (run.cancelled) throw new Error('RUN_CANCELLED');
-      run.stage = 'failed'; run.errorMessage = message.slice(0, 500);
+      run.stage = 'failed'; run.errorMessage = sanitizeProductionFailureMessage(message);
       return this.audit(run, actor, 'run-failed', run.errorMessage);
     });
   }

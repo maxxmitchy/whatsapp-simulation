@@ -27,3 +27,8 @@
 
 4. **Shared Concurrency Limits (`server/ffmpegConcurrency.ts`)**:
    - `MAX_CONCURRENT_FFMPEG_JOBS` (default `1`) coordinates FFmpeg concurrency across synchronous `/api/exports/mp4` (WhatsApp, Gmail, Chrome) and background Motion Studio workers to prevent container OOM.
+
+
+## Motion Studio scene-worker runtime caveat
+
+The Cloud Tasks integration described above currently dispatches final export jobs only. Durable Motion Studio scene orchestration still uses `startProductionWorkerLoop()` in the application process. Do not assume the export Cloud Tasks queue also dispatches scene tasks. Until a dedicated scene-task dispatcher is added, keep CPU allocated outside requests and at least one instance warm for production scene jobs; a scale-to-zero/request-throttled web service is not a reliable scene worker. See [Motion Studio Production Readiness](MOTION_STUDIO_PRODUCTION_READINESS.md).

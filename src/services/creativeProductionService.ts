@@ -66,10 +66,52 @@ export async function submitCreativeProductionJob(
   }));
 }
 
-export async function getCreativeProductionJob(
-  jobId: string,
-  token: string,
-): Promise<{ job: DistributedProductionJob; progress: { status: string; totalScenes: number; completedScenes: number; failedScenes: number; cancelledScenes: number; overallProgressPercent: number; orderedOutputUris: string[] } }> {
+export interface CreativeProductionAttempt {
+  attempt: number;
+  workerId: string;
+  status: 'running' | 'completed' | 'failed' | 'lease-expired' | 'cancelled';
+  startedAtMs: number;
+  finishedAtMs?: number;
+  progressPercent: number;
+  errorMessage?: string;
+}
+
+export interface CreativeProductionTask {
+  taskId: string;
+  sceneId: string;
+  sceneIndex: number;
+  status: 'queued' | 'leased' | 'completed' | 'failed' | 'cancelled';
+  attempt: number;
+  maxAttempts: number;
+  progressPercent: number;
+  errorMessage?: string;
+  attemptHistory?: CreativeProductionAttempt[];
+}
+
+export interface CreativeProductionJobStatus {
+  job: DistributedProductionJob & { errorMessage?: string };
+  progress: { status: string; totalScenes: number; completedScenes: number; failedScenes: number; cancelledScenes: number; overallProgressPercent: number; orderedOutputUris: string[] };
+  tasks: CreativeProductionTask[];
+  run: {
+    stage: string;
+    errorMessage?: string;
+    historyCount: number;
+    recentHistory: Array<{ seq: number; timestamp: string; actor: string; event: string; stage: string; notes?: string }>;
+    exportJobId?: string;
+    finalDownloadUrl?: string | null;
+    finalArtifact?: { exportId: string; sha256: string; durationSec: number; width: number; height: number };
+    approved?: boolean;
+  };
+  exportJob: { jobId: string; status: string; exportId: string | null; errorCode?: string | null; errorMessage?: string | null } | null;
+}
+
+export async function listCreativeProductionJobs(token: string, limit = 10): Promise<{ jobs: CreativeProductionJobStatus[] }> {
+  return parse(await fetch(apiUrl(`/api/creative/production/jobs?limit=${Math.max(1, Math.min(20, Math.floor(limit)))}`), {
+    headers: authHeaders(token),
+  }));
+}
+
+export async function getCreativeProductionJob(jobId: string, token: string): Promise<CreativeProductionJobStatus> {
   return parse(await fetch(apiUrl(`/api/creative/production/jobs/${encodeURIComponent(jobId)}`), {
     headers: authHeaders(token),
   }));
@@ -78,5 +120,12 @@ export async function getCreativeProductionJob(
 export async function cancelCreativeProductionJob(jobId: string, token: string): Promise<{ job: DistributedProductionJob }> {
   return parse(await fetch(apiUrl(`/api/creative/production/jobs/${encodeURIComponent(jobId)}/cancel`), {
     method: 'POST', headers: authHeaders(token),
+  }));
+}
+
+
+export async function approveCreativeProductionJob(jobId: string, token: string, notes?: string): Promise<{ run: { runId: string; stage: string; approved: boolean; approvedBy?: string; approvedAt?: string } }> {
+  return parse(await fetch(apiUrl(`/api/creative/production/jobs/${encodeURIComponent(jobId)}/approve`), {
+    method: 'POST', headers: authHeaders(token), body: JSON.stringify({ notes }),
   }));
 }

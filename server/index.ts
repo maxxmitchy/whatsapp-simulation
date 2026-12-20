@@ -68,6 +68,7 @@ import { persistCreativeMedia } from './creativeMediaStore';
 import { ProductionIrSchema } from '../src/lib/motion/engine/productionIr';
 import { DistributedProductionCoordinator } from './scalability/distributedJobCoordinator';
 import { createProductionOrchestrator, startProductionWorkerLoop, type ProductionOrchestrator } from './autonomous/productionOrchestrator';
+import { sanitizeProductionFailureMessage } from './autonomous/productionObservability';
 
 type AuthenticatedRequest = Request & { userId?: string; email?: string };
 type FirebaseCerts = { keys: Record<string, string>; expiresAt: number };
@@ -430,7 +431,22 @@ app.post('/api/creative/production/jobs', requireFirebaseUser, express.json({ li
   } catch (error) {
     const err = error as Error & { code?: string };
     const invalid = /INVALID_PRODUCTION_IR|PRODUCTION_IR_QA_FAILED|PRODUCTION_IDEMPOTENCY_CONTENT_CONFLICT/.test(err.message);
-    res.status(invalid ? 422 : 503).json({ error: err.code ?? 'PRODUCTION_SUBMISSION_FAILED', message: err.message });
+    res.status(invalid ? 422 : 503).json({ error: err.code ?? 'PRODUCTION_SUBMISSION_FAILED', message: sanitizeProductionFailureMessage(err.message) });
+  }
+});
+
+app.get('/api/creative/production/jobs', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try {
+    const orchestrator = getProductionOrchestrator();
+    if (!orchestrator) { res.status(503).json({ error: 'PRODUCTION_ORCHESTRATOR_NOT_CONFIGURED' }); return; }
+    const requestedLimit = Number(req.query.limit ?? 10);
+    const limit = Number.isFinite(requestedLimit) ? Math.max(1, Math.min(20, Math.floor(requestedLimit))) : 10;
+    const jobs = await orchestrator.listJobStatuses(req.userId!, limit);
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({ jobs });
+  } catch (error) {
+    const err = error as Error;
+    res.status(503).json({ error: 'PRODUCTION_JOB_HISTORY_LOOKUP_FAILED', message: sanitizeProductionFailureMessage(err.message) });
   }
 });
 
@@ -444,7 +460,7 @@ app.get('/api/creative/production/jobs/:jobId', requireFirebaseUser, async (req:
     res.status(200).json(result);
   } catch (error) {
     const err = error as Error;
-    res.status(503).json({ error: 'PRODUCTION_JOB_LOOKUP_FAILED', message: err.message });
+    res.status(503).json({ error: 'PRODUCTION_JOB_LOOKUP_FAILED', message: sanitizeProductionFailureMessage(err.message) });
   }
 });
 
@@ -457,7 +473,7 @@ app.post('/api/creative/production/jobs/:jobId/cancel', requireFirebaseUser, asy
     res.status(200).json({ job });
   } catch (error) {
     const err = error as Error;
-    res.status(409).json({ error: 'PRODUCTION_JOB_CANCEL_FAILED', message: err.message });
+    res.status(409).json({ error: 'PRODUCTION_JOB_CANCEL_FAILED', message: sanitizeProductionFailureMessage(err.message) });
   }
 });
 
@@ -471,7 +487,7 @@ app.post('/api/creative/production/jobs/:jobId/approve', requireFirebaseUser, ex
   } catch (error) {
     const err = error as Error;
     const status = err.message === 'PRODUCTION_JOB_NOT_FOUND' ? 404 : 409;
-    res.status(status).json({ error: 'PRODUCTION_APPROVAL_FAILED', message: err.message });
+    res.status(status).json({ error: 'PRODUCTION_APPROVAL_FAILED', message: sanitizeProductionFailureMessage(err.message) });
   }
 });
 

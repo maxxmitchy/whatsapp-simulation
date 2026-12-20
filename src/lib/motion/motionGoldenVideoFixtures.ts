@@ -13,6 +13,37 @@ export interface MotionGoldenVideoFixture {
   action: 'hand-over' | 'collaborate' | 'group-collaboration' | 'product-turntable';
 }
 
+
+let parityToneDataUrl: string | null = null;
+
+/** A tiny loopable PCM tone keeps the parity fixtures audio-bearing without external media dependencies. */
+function getParityToneDataUrl(): string {
+  if (parityToneDataUrl) return parityToneDataUrl;
+  const sampleRate = 8000;
+  const sampleCount = 2000; // 250 ms; the track loops across the complete 7.2 s fixture.
+  const bytes = new Uint8Array(44 + sampleCount * 2);
+  const view = new DataView(bytes.buffer);
+  const writeAscii = (offset: number, value: string) => {
+    for (let i = 0; i < value.length; i += 1) bytes[offset + i] = value.charCodeAt(i);
+  };
+  writeAscii(0, 'RIFF'); view.setUint32(4, bytes.length - 8, true); writeAscii(8, 'WAVE');
+  writeAscii(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true); view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true); view.setUint16(34, 16, true); writeAscii(36, 'data');
+  view.setUint32(40, sampleCount * 2, true);
+  for (let i = 0; i < sampleCount; i += 1) {
+    const envelope = Math.min(1, i / 80, (sampleCount - i) / 80);
+    const sample = Math.round(Math.sin((2 * Math.PI * 440 * i) / sampleRate) * 1800 * envelope);
+    view.setInt16(44 + i * 2, sample, true);
+  }
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  parityToneDataUrl = `data:audio/wav;base64,${btoa(binary)}`;
+  return parityToneDataUrl;
+}
+
 export const MOTION_GOLDEN_VIDEO_FIXTURES: readonly MotionGoldenVideoFixture[] = [
   { id: 'character-interactions-landscape', title: 'Character interactions · Landscape', aspectRatio: '16:9', width: 1280, height: 720, fps: 30, durationMs: 7200, sampleTimeMs: [0, 900, 2700, 5100], action: 'hand-over' },
   { id: 'character-interactions-portrait', title: 'Character interactions · Portrait', aspectRatio: '9:16', width: 720, height: 1280, fps: 30, durationMs: 7200, sampleTimeMs: [0, 900, 2700, 5100], action: 'collaborate' },
@@ -71,12 +102,18 @@ export function createMotionGoldenVideoProject(fixture: MotionGoldenVideoFixture
         targetYOffset: 0,
         framingPreset: fixture.aspectRatio === '9:16' ? 'portrait' : 'landscape',
       },
+      // Keep the product visible on frame zero; an opacity-zero entrance made
+      // the first 850 ms of this golden fixture visually empty while parity still passed.
       animationBehaviors: [
-        { type: 'entrance', durationMs: 850, fromScale: 0.84 },
         { type: 'float', axis: 'y', amplitude: 0.035, speed: 0.8, phase: 0.4 },
       ],
     };
     project.scenes[0].layers = [layer];
+    project.audioTracks = [{
+      id: 'golden-parity-audio', name: 'Golden parity audio bed', src: getParityToneDataUrl(),
+      startMs: 0, durationMs: fixture.durationMs, volume: 0.18, muted: false,
+      loop: true, fadeInMs: 120, fadeOutMs: 160, role: 'music', bus: 'music',
+    }];
     return project;
   }
   if (fixture.action === 'group-collaboration') {

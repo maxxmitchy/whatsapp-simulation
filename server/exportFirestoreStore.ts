@@ -176,6 +176,12 @@ async function getDocument(docPath: string): Promise<FirestoreDoc | null> {
   }
 }
 
+function normalizeFirestoreCollectionPath(collectionPath: string): string {
+  const trimmed = collectionPath.trim();
+  if (!trimmed || trimmed === '/') throw new Error('FIRESTORE_COLLECTION_PATH_INVALID');
+  return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+}
+
 async function listCollectionDocs(collectionPath: string, pageSize = 200): Promise<FirestoreDoc[]> {
   const documents: FirestoreDoc[] = [];
   let pageToken: string | undefined;
@@ -196,15 +202,16 @@ async function listCollectionDocs(collectionPath: string, pageSize = 200): Promi
 
 /** Server-only generic record access for production pipeline metadata. */
 export async function fsGetServerRecord<T>(collectionPath: string, docId: string): Promise<{ value: T; updateTime: string } | null> {
-  const doc = await getDocument(`${collectionPath}/${encodeURIComponent(docId)}`);
+  const normalizedCollectionPath = normalizeFirestoreCollectionPath(collectionPath);
+  const doc = await getDocument(`${normalizedCollectionPath}/${encodeURIComponent(docId)}`);
   const value = decodeFirestoreSafeRecord<T>(doc);
   return value && doc?.updateTime ? { value, updateTime: doc.updateTime } : null;
 }
 
-/** Firestore compare-and-swap using the Write precondition in a commit request.
- * Keeping the precondition in the Write body avoids REST PATCH query parsing
- * differences in the Firestore emulator and production API.
- * expectedUpdateTime=null means create-only.
+/** Firestore compare-and-swap using a read-write transaction and an atomic commit.
+ * The transactional read validates the exact document version before the write;
+ * expectedUpdateTime=null means create-only. Collection paths are normalized here
+ * so callers cannot accidentally concatenate the document name without a slash.
  */
 export async function fsSaveServerRecordCAS(
   collectionPath: string,
@@ -213,7 +220,8 @@ export async function fsSaveServerRecordCAS(
   expectedUpdateTime: string | null,
 ): Promise<boolean> {
   const encoded = encodeJsonRecord(record);
-  const docPath = `${collectionPath}/${encodeURIComponent(docId)}`;
+  const normalizedCollectionPath = normalizeFirestoreCollectionPath(collectionPath);
+  const docPath = `${normalizedCollectionPath}/${encodeURIComponent(docId)}`;
   const databasePath = `projects/${encodeURIComponent(getProjectId())}/databases/(default)`;
   let transaction: string | undefined;
   try {
@@ -229,7 +237,7 @@ export async function fsSaveServerRecordCAS(
     // Read through runQuery inside the transaction. Firestore's emulator
     // can leave document GET requests carrying a transaction token pending;
     // runQuery is the supported transactional read path for both runtimes.
-    const collectionSegments = collectionPath.split('/').filter(Boolean);
+    const collectionSegments = normalizedCollectionPath.split('/').filter(Boolean);
     const collectionId = collectionSegments.at(-1);
     if (!collectionId) throw new Error('FIRESTORE_COLLECTION_PATH_INVALID');
     const parentPath = collectionSegments.length > 1
@@ -291,7 +299,7 @@ export async function fsSaveServerRecordCAS(
 }
 
 export async function fsListServerRecords<T>(collectionPath: string, pageSize = 1000): Promise<T[]> {
-  const docs = await listCollectionDocs(collectionPath, Math.max(1, Math.min(1000, pageSize)));
+  const docs = await listCollectionDocs(normalizeFirestoreCollectionPath(collectionPath), Math.max(1, Math.min(1000, pageSize)));
   return docs.map(doc => decodeFirestoreSafeRecord<T>(doc)).filter((value): value is T => value !== null);
 }
 

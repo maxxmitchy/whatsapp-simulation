@@ -65,15 +65,16 @@ async function compareImageSsim(referencePath: string, candidatePath: string): P
 async function probeVideo(path: string) {
   const { stdout } = await run('ffprobe', [
     '-v', 'error',
-    '-show_entries', 'stream=codec_name,codec_type,width,height,pix_fmt:format=duration',
+    '-show_entries', 'stream=codec_name,codec_type,width,height,pix_fmt,duration,start_time:format=duration',
     '-of', 'json',
     path,
   ]);
   const parsed = JSON.parse(stdout) as {
-    streams?: Array<{ codec_name?: string; codec_type?: string; width?: number; height?: number; pix_fmt?: string }>;
+    streams?: Array<{ codec_name?: string; codec_type?: string; width?: number; height?: number; pix_fmt?: string; duration?: string; start_time?: string }>;
     format?: { duration?: string };
   };
   const video = parsed.streams?.find(stream => stream.codec_type === 'video');
+  const audio = parsed.streams?.find(stream => stream.codec_type === 'audio');
   if (!video?.width || !video.height) throw new Error(`No video stream found in ${path}`);
   return {
     codec: video.codec_name,
@@ -81,10 +82,13 @@ async function probeVideo(path: string) {
     height: video.height,
     durationSec: Number(parsed.format?.duration),
     pixelFormat: video.pix_fmt,
+    audioCodec: audio?.codec_name ?? null,
+    audioDurationSec: audio?.duration ? Number(audio.duration) : null,
+    audioStartTimeSec: audio?.start_time ? Number(audio.start_time) : null,
   };
 }
 
-test('paired-character golden fixtures preserve preview, browser WebM and server MP4 export parity @motion-export-parity', async ({ page, request }) => {
+test('Motion golden fixtures preserve preview, browser WebM and server MP4 export parity with visible first frames and synchronized audio @motion-export-parity', async ({ page, request }) => {
   test.skip(process.env.PLAYWRIGHT_FIREBASE_EMULATOR !== 'true', 'Requires the Firebase Auth and Firestore emulators.');
   test.skip(
     process.env.R2_S3_ENDPOINT === 'https://test-account.r2.cloudflarestorage.com',
@@ -109,7 +113,8 @@ test('paired-character golden fixtures preserve preview, browser WebM and server
   const outputDir = resolve('test-results/motion-export-parity');
   await mkdir(outputDir, { recursive: true });
 
-  const fixtures = await page.evaluate(async () => {
+  const fixtureFilter = process.env.MOTION_EXPORT_PARITY_FIXTURE?.trim() || null;
+  const fixtures = await page.evaluate(async (fixtureFilter) => {
     const importAppModule = (path: string) => import(/* @vite-ignore */ path);
     const [{ MOTION_GOLDEN_VIDEO_FIXTURES, createMotionGoldenVideoProject, getGoldenVideoFrameTime }, { renderMotionFrameToCanvas }, { recordMotionProjectToWebm }, { MotionThreeRenderer }] = await Promise.all([
       importAppModule('/src/lib/motion/motionGoldenVideoFixtures.ts'),
@@ -118,8 +123,12 @@ test('paired-character golden fixtures preserve preview, browser WebM and server
       importAppModule('/src/lib/motion/motionThreeRenderer.ts'),
     ]);
     const results: Array<{ fixture: MotionGoldenVideoFixture; project: MotionProject; webmBase64: string; previewFrames: Array<{ timeMs: number; base64: string }> }> = [];
+    const selectedFixtures = fixtureFilter
+      ? MOTION_GOLDEN_VIDEO_FIXTURES.filter(fixture => fixture.id === fixtureFilter)
+      : MOTION_GOLDEN_VIDEO_FIXTURES;
+    if (fixtureFilter && selectedFixtures.length === 0) throw new Error(`Unknown MOTION_EXPORT_PARITY_FIXTURE: ${fixtureFilter}`);
 
-    for (const fixture of MOTION_GOLDEN_VIDEO_FIXTURES) {
+    for (const fixture of selectedFixtures) {
       const project = createMotionGoldenVideoProject(fixture);
       const canvas = document.createElement('canvas');
       canvas.width = fixture.width;
@@ -141,6 +150,14 @@ test('paired-character golden fixtures preserve preview, browser WebM and server
             threeRenderer: previewThreeRenderer,
             showSelectionOverlay: false,
           });
+          if (fixture.action === 'product-turntable' && requestedTimeMs === 0) {
+            const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+            let brightProductPixels = 0;
+            for (let i = 0; i < pixels.length; i += 4) {
+              if (pixels[i] > 155 && pixels[i + 1] > 155 && pixels[i + 2] > 155) brightProductPixels += 1;
+            }
+            if (brightProductPixels < 500) throw new Error(`Product turntable must be visible on its opening frame (${fixture.id}); found ${brightProductPixels} bright pixels.`);
+          }
           previewFrames.push({ timeMs, base64: canvas.toDataURL('image/png').split(',')[1] });
         }
       } finally {
@@ -160,7 +177,7 @@ test('paired-character golden fixtures preserve preview, browser WebM and server
       });
     }
     return results;
-  });
+  }, fixtureFilter);
 
   for (const result of fixtures) {
     const fixture = result.fixture;
@@ -212,6 +229,14 @@ test('paired-character golden fixtures preserve preview, browser WebM and server
     expect(mp4Info.pixelFormat).toBe('yuv420p');
     expect(webmInfo.durationSec).toBeGreaterThanOrEqual(fixture.durationMs / 1000 - 0.2);
     expect(mp4Info.durationSec).toBeGreaterThanOrEqual(fixture.durationMs / 1000 - 0.2);
+    if (fixture.action === 'product-turntable') {
+      expect(['opus', 'vorbis']).toContain(webmInfo.audioCodec);
+      expect(mp4Info.audioCodec).toBe('aac');
+      expect(Math.abs(webmInfo.audioStartTimeSec ?? 0)).toBeLessThanOrEqual(0.1);
+      expect(Math.abs(mp4Info.audioStartTimeSec ?? 0)).toBeLessThanOrEqual(0.1);
+      expect(webmInfo.audioDurationSec ?? webmInfo.durationSec).toBeGreaterThanOrEqual(fixture.durationMs / 1000 - 0.25);
+      expect(mp4Info.audioDurationSec ?? mp4Info.durationSec).toBeGreaterThanOrEqual(fixture.durationMs / 1000 - 0.25);
+    }
 
     const comparison = await run('node', [
       'scripts/compare-video-fidelity.mjs',

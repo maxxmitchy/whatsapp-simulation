@@ -100,8 +100,8 @@ Create or select a Google Cloud project and billing account. Enable Cloud Run an
 1. Create a Secret Manager secret for GEMINI_API_KEY and another for R2_SECRET_ACCESS_KEY. Store R2_ACCESS_KEY_ID as a secret too.
 2. Build the container from the repository Dockerfile; the image build runs typecheck, schema tests and the Vite production build.
 3. Create a dedicated Cloud Run runtime service account and grant it `roles/datastore.user` on the Firebase/Google Cloud project. The API uses Application Default Credentials for trusted asset-registry mutations; end-user Firebase ID tokens are still verified independently before any user-scoped operation.
-4. Deploy the container to Cloud Run with minimum instances set to zero.
-5. Set PORT=8080, FIREBASE_PROJECT_ID, FIREBASE_WEB_API_KEY, R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_S3_ENDPOINT, R2_USER_STORAGE_QUOTA_BYTES, GEMINI_MODEL and ALLOWED_ORIGINS.
+4. Decide whether this deployment will execute durable Motion Studio production jobs. The scene worker is currently an in-process polling loop; it requires CPU outside request handling and at least one warm instance. Do not use minimum instances zero/request-based CPU throttling for production scene jobs.
+5. Set PORT=8080, FIREBASE_PROJECT_ID, FIREBASE_WEB_API_KEY, R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_S3_ENDPOINT, R2_USER_STORAGE_QUOTA_BYTES, GEMINI_MODEL, ALLOWED_ORIGINS, EXPORT_STORE_BACKEND=firestore, PRODUCTION_CHECKPOINT_BACKEND=firestore, PRODUCTION_WORKER_POLL_MS=3000 and PRODUCTION_SCENE_WORKER_CONCURRENCY=2.
 6. Bind Gemini and R2 credentials from Secret Manager. Do not place secrets in build arguments or frontend VITE variables.
 7. Set ALLOWED_ORIGINS to the exact production application origin.
 8. Configure request/concurrency limits, budget alerts and billing notifications; review actual billing and usage before making the service public.
@@ -132,7 +132,7 @@ gcloud run deploy conversation-studio \
   --platform managed \
   --allow-unauthenticated \
   --service-account "conversation-studio-runtime@$PROJECT_ID.iam.gserviceaccount.com" \
-  --min 0 --max 3 --concurrency 40 \
+  --min 1 --max 3 --concurrency 40 --no-cpu-throttling \
   --cpu 1 --memory 512Mi --timeout 300 \
   --set-env-vars "FIREBASE_PROJECT_ID=$FIREBASE_PROJECT_ID,FIREBASE_WEB_API_KEY=$FIREBASE_WEB_API_KEY,GEMINI_MODEL=gemini-4-hydrogen,R2_ACCOUNT_ID=$R2_ACCOUNT_ID,R2_BUCKET_NAME=$R2_BUCKET_NAME,R2_USER_STORAGE_QUOTA_BYTES=262144000,ALLOWED_ORIGINS=$PRODUCTION_ORIGIN" \
   --set-secrets "GEMINI_API_KEY=gemini-api-key:latest,R2_ACCESS_KEY_ID=r2-access-key-id:latest,R2_SECRET_ACCESS_KEY=r2-secret-access-key:latest"
@@ -155,6 +155,7 @@ If Firebase and Cloud Run are in different Google Cloud projects, grant `roles/d
 - [ ] Browser CORS works only for the approved origins.
 - [ ] Local copy survives cloud errors.
 - [ ] Typecheck, schema tests, production build, browser/mobile and export checks pass.
-- [ ] Cloud Run minimum instances are zero; billing alerts and usage limits are reviewed.
+- [ ] If durable Motion Studio production is enabled, Cloud Run has CPU allocated outside requests and at least one minimum instance (or a separately verified always-on scene-worker dispatcher); the ongoing cost is approved.
+- [ ] The Render free web service is not treated as a guaranteed always-on production worker.
 
 Do not mark a checklist item complete until it has been exercised against the actual configured project.

@@ -67,6 +67,8 @@ test('Distributed coordinator enforces idempotency, atomic multi-worker claims, 
   assert.equal(reclaimed.taskId, claimed[0].taskId);
   assert.equal(reclaimed.attempt, 2);
   assert.equal(reclaimed.workerId, 'worker-recovery');
+  assert.deepEqual(reclaimed.attemptHistory?.map(entry => entry.status), ['lease-expired', 'running']);
+  assert.equal(reclaimed.attemptHistory?.[0]?.workerId, claimed[0].workerId);
 
   // Old crashed worker can NO LONGER complete task 0
   const staleComplete = await coordinator.completeTask(claimed[0].taskId, claimed[0].workerId!, {
@@ -81,6 +83,8 @@ test('Distributed coordinator enforces idempotency, atomic multi-worker claims, 
     sha256: 'b'.repeat(64),
   });
   assert.equal(recoveredComplete, true);
+  const recoveredTask = await coordinator.getTasksForParent(first.job.jobId).then(tasks => tasks.find(task => task.taskId === reclaimed.taskId));
+  assert.deepEqual(recoveredTask?.attemptHistory?.map(entry => entry.status), ['lease-expired', 'completed']);
 
   const reconciled = await coordinator.reconcileParentJob(first.job.jobId);
   assert.equal(reconciled.status, 'completed');
@@ -101,6 +105,8 @@ test('Distributed coordinator enforces idempotency, atomic multi-worker claims, 
   await coordinator.cancelParentJob(sub2.job.jobId);
   const renewAfterCancel = await coordinator.renewTaskLease(activeTask.taskId, 'worker-c', 15_000, 50);
   assert.equal(renewAfterCancel, false);
+  const cancelledTask = (await coordinator.getTasksForParent(sub2.job.jobId)).find(task => task.taskId === activeTask.taskId);
+  assert.equal(cancelledTask?.attemptHistory?.at(-1)?.status, 'cancelled');
   const cancelledRec = await coordinator.reconcileParentJob(sub2.job.jobId);
   assert.equal(cancelledRec.status, 'cancelled');
   assert.equal(cancelledRec.cancelledScenes, sceneCount);
@@ -250,6 +256,10 @@ test('Distributed coordinator rejects stale/expired completions, invalid artifac
   const parentAfterExhaustion = await coordinator.reconcileParentJob(submitted.job.jobId);
   assert.equal(parentAfterExhaustion.status, 'failed');
   assert.ok(parentAfterExhaustion.failedScenes >= 1);
+  assert.match((await coordinator.getAuthorizedParentJob(submitted.job.jobId, submitted.job.userId))?.errorMessage ?? '', /Exceeded maxAttempts/);
+  const terminalTask = (await coordinator.getTasksForParent(submitted.job.jobId)).find(task => task.status === 'failed');
+  assert.equal(terminalTask?.attemptHistory?.[0]?.status, 'lease-expired');
+  assert.match(terminalTask?.errorMessage ?? '', /Exceeded maxAttempts/);
 
   // No further queued child can be claimed under a terminal parent.
   assert.equal(await coordinator.claimNextTask('worker-terminal-3', 1_000), null);

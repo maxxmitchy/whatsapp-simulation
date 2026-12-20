@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { ProductionIr } from '../../src/lib/motion/engine/productionIr';
+import { sanitizeProductionFailureMessage } from '../autonomous/productionObservability';
 import {
   decodeFirestoreSafeRecord,
   encodeFirestoreSafeRecord,
@@ -15,6 +16,16 @@ export type DistributedTaskStatus =
   | 'completed'
   | 'failed'
   | 'cancelled';
+
+export interface SceneWorkerAttempt {
+  attempt: number;
+  workerId: string;
+  status: 'running' | 'completed' | 'failed' | 'lease-expired' | 'cancelled';
+  startedAtMs: number;
+  finishedAtMs?: number;
+  progressPercent: number;
+  errorMessage?: string;
+}
 
 export interface SceneWorkerTask {
   taskId: string;
@@ -32,6 +43,7 @@ export interface SceneWorkerTask {
   outputArtifactUri?: string;
   outputSha256?: string;
   errorMessage?: string;
+  attemptHistory?: SceneWorkerAttempt[];
   version: number;
   createdAtMs: number;
   updatedAtMs: number;
@@ -49,6 +61,7 @@ export interface DistributedParentJob {
   createdAtMs: number;
   updatedAtMs: number;
   reconciledOutputUris?: string[];
+  errorMessage?: string;
   version: number;
 }
 
@@ -59,6 +72,7 @@ export interface CasBackingStore {
   getTask(taskId: string): Promise<SceneWorkerTask | null>;
   listTasksByParent(parentJobId: string): Promise<SceneWorkerTask[]>;
   listAllTasks(): Promise<SceneWorkerTask[]>;
+  listParentJobsForUser(userId: string, limit?: number): Promise<DistributedParentJob[]>;
   saveTask(task: SceneWorkerTask, expectedVersion: number | null): Promise<boolean>;
 }
 
@@ -88,6 +102,15 @@ export class FirestoreCompatibleCasStore implements CasBackingStore {
       }
     }
     return null;
+  }
+
+  async listParentJobsForUser(userId: string, limit = 25): Promise<DistributedParentJob[]> {
+    const jobs: DistributedParentJob[] = [];
+    for (const jobId of this.parentDocs.keys()) {
+      const job = await this.getParentJob(jobId);
+      if (job?.userId === userId) jobs.push(job);
+    }
+    return jobs.sort((a, b) => b.updatedAtMs - a.updatedAtMs).slice(0, Math.max(1, Math.min(100, limit)));
   }
 
   async saveParentJob(job: DistributedParentJob, expectedVersion: number | null): Promise<boolean> {
@@ -146,8 +169,8 @@ export class FirestoreCompatibleCasStore implements CasBackingStore {
 
 /** Production Firestore CAS store. Parent/task documents are server-only collections. */
 export class FirestoreCasStore implements CasBackingStore {
-  private readonly parents = 'serverProductionJobs';
-  private readonly tasks = 'serverProductionTasks';
+  private readonly parents = '/serverProductionJobs';
+  private readonly tasks = '/serverProductionTasks';
 
   async getParentJob(jobId: string): Promise<DistributedParentJob | null> {
     return (await fsGetServerRecord<DistributedParentJob>(this.parents, jobId))?.value ?? null;
@@ -161,6 +184,13 @@ export class FirestoreCasStore implements CasBackingStore {
     if (expectedVersion === null ? Boolean(existing) : !existing || existing.value.version !== expectedVersion) return false;
     return fsSaveServerRecordCAS(this.parents, job.jobId, { ...job, version: (expectedVersion ?? 0) + 1 }, existing?.updateTime ?? null);
   }
+  async listParentJobsForUser(userId: string, limit = 25): Promise<DistributedParentJob[]> {
+    const rows = await fsListServerRecords<DistributedParentJob>(this.parents, 1000);
+    return rows.filter(job => job.userId === userId)
+      .sort((a, b) => b.updatedAtMs - a.updatedAtMs)
+      .slice(0, Math.max(1, Math.min(100, limit)));
+  }
+
   async getTask(taskId: string): Promise<SceneWorkerTask | null> {
     return (await fsGetServerRecord<SceneWorkerTask>(this.tasks, taskId))?.value ?? null;
   }
@@ -222,6 +252,12 @@ export class DistributedProductionCoordinator {
     const job = await this.store.getParentJob(jobId);
     return job && job.userId === userId ? job : null;
   }
+
+  async listAuthorizedParentJobs(userId: string, limit = 25): Promise<DistributedParentJob[]> {
+    if (!userId.trim()) return [];
+    return this.store.listParentJobsForUser(userId, limit);
+  }
+
 
   async submitProductionJob(params: {
     userId: string;
@@ -329,13 +365,20 @@ export class DistributedProductionCoordinator {
       }
 
       if (candidate.attempt >= candidate.maxAttempts) {
+        const message = `Exceeded maxAttempts (${candidate.maxAttempts}) after stale worker lease expirations.`;
+        const attemptHistory = [...(candidate.attemptHistory ?? [])];
+        const latestAttempt = attemptHistory.at(-1);
+        if (isStaleLease && latestAttempt?.attempt === candidate.attempt && latestAttempt.status === 'running') {
+          attemptHistory[attemptHistory.length - 1] = { ...latestAttempt, status: 'lease-expired', finishedAtMs: now, errorMessage: 'Worker lease expired before completion.' };
+        }
         const failed = await this.store.saveTask(
           {
             ...candidate,
             status: 'failed',
             workerId: null,
             leaseExpiresAtMs: null,
-            errorMessage: `Exceeded maxAttempts (${candidate.maxAttempts}) after stale worker lease expirations.`,
+            errorMessage: message,
+            attemptHistory: attemptHistory.slice(-20),
             updatedAtMs: now,
           },
           candidate.version,
@@ -344,12 +387,19 @@ export class DistributedProductionCoordinator {
         continue;
       }
 
+      const attemptHistory = [...(candidate.attemptHistory ?? [])];
+      const previousAttempt = attemptHistory.at(-1);
+      if (isStaleLease && previousAttempt?.attempt === candidate.attempt && previousAttempt.status === 'running') {
+        attemptHistory[attemptHistory.length - 1] = { ...previousAttempt, status: 'lease-expired', finishedAtMs: now, errorMessage: 'Worker lease expired before completion.' };
+      }
+      const nextAttempt = candidate.attempt + 1;
       const claimed: SceneWorkerTask = {
         ...candidate,
         status: 'leased',
         workerId,
         leaseExpiresAtMs: now + Math.max(1000, leaseDurationMs),
-        attempt: candidate.attempt + 1,
+        attempt: nextAttempt,
+        attemptHistory: [...attemptHistory, { attempt: nextAttempt, workerId, status: 'running' as const, startedAtMs: now, progressPercent: 0 }].slice(-20),
         updatedAtMs: now,
       };
       const won = await this.store.saveTask(claimed, candidate.version);
@@ -360,7 +410,7 @@ export class DistributedProductionCoordinator {
         if (materialized.length !== parent.taskIds.length) {
           await this.store.saveTask({
             ...claimed, status: 'queued', workerId: null, leaseExpiresAtMs: null,
-            attempt: Math.max(0, claimed.attempt - 1), updatedAtMs: this.clock(),
+            attempt: Math.max(0, claimed.attempt - 1), attemptHistory: candidate.attemptHistory, updatedAtMs: this.clock(),
           }, claimed.version);
           continue;
         }
@@ -386,13 +436,20 @@ export class DistributedProductionCoordinator {
     if (!parent || parent.status === 'cancelled' || parent.cancelRequestedAtMs !== null) return false;
     const now = this.clock();
     const terminal = task.attempt >= task.maxAttempts;
+    const safeError = sanitizeProductionFailureMessage(errorMessage);
+    const attemptHistory = [...(task.attemptHistory ?? [])];
+    const latestAttempt = attemptHistory.at(-1);
+    if (latestAttempt?.attempt === task.attempt && latestAttempt.workerId === workerId && latestAttempt.status === 'running') {
+      attemptHistory[attemptHistory.length - 1] = { ...latestAttempt, status: 'failed', finishedAtMs: now, progressPercent: task.progressPercent, errorMessage: safeError };
+    }
     const saved = await this.store.saveTask({
       ...task,
       status: terminal ? 'failed' : 'queued',
       workerId: null,
       leaseExpiresAtMs: null,
       progressPercent: terminal ? task.progressPercent : 0,
-      errorMessage: errorMessage.slice(0, 500),
+      errorMessage: safeError,
+      attemptHistory: attemptHistory.slice(-20),
       updatedAtMs: now,
     }, task.version);
     if (saved && terminal) await this.reconcileParentJob(task.parentJobId);
@@ -412,6 +469,9 @@ export class DistributedProductionCoordinator {
         ...task,
         leaseExpiresAtMs: now + Math.max(1000, leaseDurationMs),
         progressPercent: typeof progressPercent === 'number' ? Math.max(0, Math.min(99, progressPercent)) : task.progressPercent,
+        attemptHistory: (task.attemptHistory ?? []).map((entry, index, all) => index === all.length - 1 && entry.status === 'running'
+          ? { ...entry, progressPercent: typeof progressPercent === 'number' ? Math.max(0, Math.min(99, progressPercent)) : entry.progressPercent }
+          : entry),
         updatedAtMs: now,
       },
       task.version,
@@ -442,6 +502,9 @@ export class DistributedProductionCoordinator {
         leaseExpiresAtMs: null,
         outputArtifactUri: output.artifactUri,
         outputSha256: output.sha256,
+        attemptHistory: (task.attemptHistory ?? []).map((entry, index, all) => index === all.length - 1 && entry.status === 'running'
+          ? { ...entry, status: 'completed', finishedAtMs: now, progressPercent: 100 }
+          : entry),
         updatedAtMs: now,
       },
       task.version,
@@ -457,12 +520,17 @@ export class DistributedProductionCoordinator {
     if (!parent || parent.status === 'cancelled' || parent.cancelRequestedAtMs !== null) return parent;
     if (parent.status === 'failed') return parent;
     const now = this.clock();
-    const saved = await this.store.saveParentJob({ ...parent, status: 'failed', updatedAtMs: now }, parent.version);
+    const saved = await this.store.saveParentJob({ ...parent, status: 'failed', errorMessage: sanitizeProductionFailureMessage(errorMessage), updatedAtMs: now }, parent.version);
     if (!saved) return await this.store.getParentJob(jobId);
     const tasks = await this.store.listTasksByParent(jobId);
     for (const task of tasks) {
       if (task.status === 'queued' || task.status === 'leased') {
-        await this.store.saveTask({ ...task, status: 'failed', workerId: null, leaseExpiresAtMs: null, errorMessage: errorMessage.slice(0, 500), updatedAtMs: now }, task.version);
+        const attemptHistory = [...(task.attemptHistory ?? [])];
+        const latestAttempt = attemptHistory.at(-1);
+        if (task.status === 'leased' && latestAttempt?.attempt === task.attempt && latestAttempt.status === 'running') {
+          attemptHistory[attemptHistory.length - 1] = { ...latestAttempt, status: 'failed', finishedAtMs: now, errorMessage: sanitizeProductionFailureMessage(errorMessage) };
+        }
+        await this.store.saveTask({ ...task, status: 'failed', workerId: null, leaseExpiresAtMs: null, errorMessage: sanitizeProductionFailureMessage(errorMessage), attemptHistory: attemptHistory.slice(-20), updatedAtMs: now }, task.version);
       }
     }
     return await this.store.getParentJob(jobId);
@@ -482,8 +550,13 @@ export class DistributedProductionCoordinator {
     const tasks = await this.store.listTasksByParent(jobId);
     for (const task of tasks) {
       if (task.status === 'queued' || task.status === 'leased') {
+        const attemptHistory = [...(task.attemptHistory ?? [])];
+        const latestAttempt = attemptHistory.at(-1);
+        if (task.status === 'leased' && latestAttempt?.attempt === task.attempt && latestAttempt.status === 'running') {
+          attemptHistory[attemptHistory.length - 1] = { ...latestAttempt, status: 'cancelled', finishedAtMs: now, errorMessage: 'Production run cancelled by its owner.' };
+        }
         await this.store.saveTask(
-          { ...task, status: 'cancelled', workerId: null, leaseExpiresAtMs: null, updatedAtMs: now },
+          { ...task, status: 'cancelled', workerId: null, leaseExpiresAtMs: null, attemptHistory: attemptHistory.slice(-20), updatedAtMs: now },
           task.version,
         );
       }
@@ -521,11 +594,13 @@ export class DistributedProductionCoordinator {
       nextStatus = 'running';
     }
 
-    if (nextStatus !== parent.status || nextStatus === 'completed') {
+    if (nextStatus !== parent.status || nextStatus === 'completed' || (nextStatus === 'failed' && !parent.errorMessage)) {
+      const failureReason = failed.find(task => task.errorMessage)?.errorMessage;
       await this.store.saveParentJob(
         {
           ...parent,
           status: nextStatus,
+          ...(nextStatus === 'failed' && failureReason ? { errorMessage: failureReason } : {}),
           reconciledOutputUris: nextStatus === 'completed' ? orderedOutputUris : parent.reconciledOutputUris,
           updatedAtMs: this.clock(),
         },

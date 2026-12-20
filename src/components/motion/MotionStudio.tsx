@@ -1,4 +1,5 @@
 import {
+  Activity,
   ArrowDown,
   ArrowLeft,
   ArrowUp,
@@ -100,6 +101,7 @@ import MotionAiModal from './MotionAiModal';
 import MotionTemplateLibraryModal from './MotionTemplateLibraryModal';
 import { MotionGltfAssetInspector } from './MotionGltfAssetInspector';
 import MotionAiReviseDrawer from './MotionAiReviseDrawer';
+import MotionProductionRunPanel from './MotionProductionRunPanel';
 import './motionStudio.css';
 
 const MotionAssetReviewCenterModal = lazy(() => import('./MotionAssetReviewCenterModal'));
@@ -415,6 +417,7 @@ export default function MotionStudio({
   const [templateLibraryOpen, setTemplateLibraryOpen] = useState(false);
   const [assetReviewOpen, setAssetReviewOpen] = useState(false);
   const [reviseDrawerOpen, setReviseDrawerOpen] = useState(false);
+  const [productionPanelOpen, setProductionPanelOpen] = useState(false);
 
   // Undo / Redo history stacks
   const [undoStack, setUndoStack] = useState<MotionProject[]>([]);
@@ -1814,6 +1817,14 @@ export default function MotionStudio({
             <option value={20}>20 Mbps</option>
             <option value={30}>30 Mbps</option>
           </select>
+          <button
+            type="button"
+            className="motion-btn"
+            onClick={() => setProductionPanelOpen(true)}
+            title="Inspect durable production runs, retries and recovery history"
+          >
+            <Activity size={13} /> Production
+          </button>
           <button
             type="button"
             className="motion-btn"
@@ -3788,6 +3799,14 @@ export default function MotionStudio({
         onCommitRevision={nextProject => {
           commitChange(() => ({ ...nextProject, id: project.id, updatedAt: new Date().toISOString() }));
         }}
+      />
+
+      <MotionProductionRunPanel
+        open={productionPanelOpen}
+        onClose={() => setProductionPanelOpen(false)}
+        project={project}
+        session={session}
+        onRequireSignIn={onRequireSignIn}
       />
 
       <MotionAiModal

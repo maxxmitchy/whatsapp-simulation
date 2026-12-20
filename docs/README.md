@@ -29,6 +29,7 @@ The authoritative Gemini/ChatGPT duty split for Motion Studio is in [MOTION_STUD
 - [Browser Scene Render Contract](browser-scene-render-contract.md) — browser simulation rendering contract.
 - [Cloud Run Exports](cloud-run-exports.md) and [Render Deployment](render-deployment.md) — export and deployment details.
 - [Deployment](DEPLOYMENT.md) — deployment procedure.
+- [Motion Studio Production Readiness](MOTION_STUDIO_PRODUCTION_READINESS.md) — durable orchestration, worker recovery, observability, acceptance and release gates.
 - [Local Emulator Testing](LOCAL_EMULATOR_TESTING.md) — local Firebase emulator workflow.
 - [R2 CORS Policy](R2_CORS_POLICY.json) — machine-readable CORS policy.
 - [Billing Setup](billing-setup.md) — TransactPay configuration and security contract.

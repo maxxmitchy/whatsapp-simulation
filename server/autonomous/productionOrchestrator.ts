@@ -15,6 +15,7 @@ import {
   createProductionCheckpointStore,
   type ProductionRunRecord,
   type ProductionFinalArtifact,
+  type CheckpointAuditEntry,
 } from './productionCheckpointStore';
 import { DistributedProductionCoordinator, type DistributedParentJob, type SceneWorkerTask } from '../scalability/distributedJobCoordinator';
 import type { Mp4BitrateMbps } from '../videoExport';
@@ -268,21 +269,31 @@ export class ProductionOrchestrator {
     };
   }
 
+  async listJobStatuses(userId: string, limit = 25): Promise<NonNullable<Awaited<ReturnType<ProductionOrchestrator['getJobStatus']>>>[]> {
+    const jobs = await this.coordinator.listAuthorizedParentJobs(userId, limit);
+    const statuses = await Promise.all(jobs.map(job => this.getJobStatus(job.jobId, userId)));
+    return statuses.filter((status): status is NonNullable<typeof status> => status !== null);
+  }
+
   async getJobStatus(jobId: string, userId: string): Promise<{
     job: DistributedParentJob;
     progress: Awaited<ReturnType<DistributedProductionCoordinator['reconcileParentJob']>>;
     tasks: SceneWorkerTask[];
-    run: Omit<ProductionRunRecord, 'ir' | 'history'> & { historyCount: number; finalDownloadUrl?: string | null };
+    run: Omit<ProductionRunRecord, 'ir' | 'history'> & { historyCount: number; recentHistory: CheckpointAuditEntry[]; finalDownloadUrl?: string | null };
     exportJob: ExportJobView | null;
   } | null> {
-    const job = await this.coordinator.getAuthorizedParentJob(jobId, userId);
-    if (!job) return null;
+    const authorized = await this.coordinator.getAuthorizedParentJob(jobId, userId);
+    if (!authorized) return null;
     const [progress, tasks, run] = await Promise.all([
       this.coordinator.reconcileParentJob(jobId),
       this.coordinator.getTasksForParent(jobId),
       this.checkpoints.getRun(jobId),
     ]);
     if (!run || (run.ownerUserId && run.ownerUserId !== userId)) return null;
+    // Reconciliation may have advanced the parent to completed/failed/cancelled.
+    // Re-read it so the API never returns a stale parent status beside fresh progress.
+    const job = await this.coordinator.getAuthorizedParentJob(jobId, userId);
+    if (!job) return null;
     const exportJob = run.exportJobId ? await (this.dependencies.getExportJob ?? getAuthorizedJobAsync)(userId, run.exportJobId) as ExportJobView | null : null;
     let finalDownloadUrl: string | null | undefined;
     if (run.finalArtifact) {
@@ -290,7 +301,7 @@ export class ProductionOrchestrator {
       finalDownloadUrl = resolved?.downloadUrl ?? null;
     }
     const { ir: _ir, history, ...safeRun } = run;
-    return { job, progress, tasks, run: { ...safeRun, historyCount: history.length, finalDownloadUrl }, exportJob };
+    return { job, progress, tasks, run: { ...safeRun, historyCount: history.length, recentHistory: history.slice(-100), finalDownloadUrl }, exportJob };
   }
 
   async approveProductionJob(jobId: string, userId: string, notes?: string): Promise<Pick<ProductionRunRecord, 'runId' | 'stage' | 'approved' | 'approvedBy' | 'approvedAt' | 'finalArtifact'>> {

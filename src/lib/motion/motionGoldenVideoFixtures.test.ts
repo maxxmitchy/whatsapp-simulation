@@ -154,8 +154,8 @@ test('headphone product turntable fixtures configure the registered 3D asset in 
     assert.equal(layer.threeConfig?.lightingPreset, 'soft-product');
     assert.deepEqual(
       layer.threeConfig?.animationBehaviors?.map(behavior => behavior.type),
-      ['entrance', 'float'],
-      'the entrance and float beats remain authored as generic behaviours; rotation is owned by the dedicated turntable contract',
+      ['float'],
+      'the product is visible on frame zero; rotation is owned by the dedicated turntable contract',
     );
     assert.deepEqual(layer.threeConfig?.turntable, {
       axis: 'y',
@@ -167,6 +167,8 @@ test('headphone product turntable fixtures configure the registered 3D asset in 
     assert.equal(layer.threeConfig?.camera?.orbitEnabled, true);
     assert.equal(layer.threeConfig?.camera?.framingPreset, fixture.aspectRatio === '9:16' ? 'portrait' : 'landscape');
     assert.equal(layer.startMs, 0);
+    assert.equal(project.audioTracks.length, 1, 'product parity fixtures must carry a real audio bed');
+    assert.match(project.audioTracks[0].src ?? '', /^data:audio\/wav;base64,/);
     assert.equal(layer.endMs, fixture.durationMs);
     assert.equal(fixture.width / fixture.height, fixture.aspectRatio === '16:9' ? 16 / 9 : 9 / 16);
     assert.ok(layer.x - layer.width / 2 >= 0, `${fixture.id} must keep the product inside the horizontal frame`);
