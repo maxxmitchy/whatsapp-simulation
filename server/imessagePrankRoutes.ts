@@ -16,7 +16,7 @@ import { isWebmPayload, MAX_WEBM_EXPORT_BYTES, normalizeMp4Bitrate, transcodeWeb
 type AuthenticatedRequest = Request & { userId?: string; email?: string };
 type AuthMiddleware = (req: AuthenticatedRequest, res: Response, next: NextFunction) => Promise<void> | void;
 
-type PrankGenerationProgress = { generationId: string; ownerId: string; status: 'running' | 'complete' | 'failed'; stage: string; label: string; percent: number; startedAt: number; updatedAt: number; completedPhotos?: number; totalPhotos?: number; error?: string };
+type PrankGenerationProgress = { generationId: string; ownerId: string; status: 'running' | 'complete' | 'failed'; stage: string; label: string; percent: number; startedAt: number; updatedAt: number; completedPhotos?: number; totalPhotos?: number; error?: string; project?: Awaited<ReturnType<typeof generatePrankReelProjectWithGemini>> };
 const prankGenerationJobs = new Map<string, PrankGenerationProgress>();
 const PRANK_PROGRESS_TTL_MS = 15 * 60_000;
 function updatePrankProgress(generationId: string, patch: Partial<PrankGenerationProgress>): void {
@@ -102,7 +102,7 @@ export function registerImessagePrankRoutes(app: Express, requireFirebaseUser: A
     const job = prankGenerationJobs.get(generationId);
     if (!job || job.ownerId !== (req.userId ?? `anon:${req.ip}`)) { res.status(404).json({ error: 'GENERATION_NOT_FOUND' }); return; }
     res.setHeader('Cache-Control', 'no-store');
-    res.status(200).json({ generationId: job.generationId, status: job.status, stage: job.stage, label: job.label, percent: job.percent, startedAt: job.startedAt, updatedAt: job.updatedAt, completedPhotos: job.completedPhotos, totalPhotos: job.totalPhotos, error: job.error });
+    res.status(200).json({ generationId: job.generationId, status: job.status, stage: job.stage, label: job.label, percent: job.percent, startedAt: job.startedAt, updatedAt: job.updatedAt, completedPhotos: job.completedPhotos, totalPhotos: job.totalPhotos, error: job.error, project: job.status === 'complete' ? job.project : undefined });
   });
 
   app.get('/api/imessage-prank/capabilities', (_req: Request, res: Response): void => {
@@ -145,16 +145,18 @@ export function registerImessagePrankRoutes(app: Express, requireFirebaseUser: A
       prankGenerationJobs.set(generationId, { generationId, ownerId, status: 'running', stage: 'starting', label: 'Starting Gemini generation…', percent: 5, startedAt: now, updatedAt: now });
       const cleanupTimer = setTimeout(() => prankGenerationJobs.delete(generationId), PRANK_PROGRESS_TTL_MS);
       cleanupTimer.unref?.();
-      try {
-        updatePrankProgress(generationId, { stage: 'script', label: 'Sending your prank idea to Gemini…', percent: 10 });
-        const project = await generatePrankReelProjectWithGemini(parsed.data, undefined, { onProgress: progress => updatePrankProgress(generationId, progress) });
-        updatePrankProgress(generationId, { status: 'complete', stage: 'complete', label: 'Your complete prank reel is ready.', percent: 100 });
-        res.status(200).json({ project, generationId });
-      } catch (error) {
-        const mapped = mapPrankAiError(error);
-        updatePrankProgress(generationId, { status: 'failed', stage: 'failed', label: mapped.message, error: mapped.code });
-        res.status(mapped.status).json({ error: mapped.code, message: mapped.message, generationId });
-      }
+      updatePrankProgress(generationId, { stage: 'script', label: 'Sending your prank idea to Gemini…', percent: 10 });
+      // Run generation outside the HTTP request so platform request timeouts do not kill long Gemini jobs.
+      void (async () => {
+        try {
+          const project = await generatePrankReelProjectWithGemini(parsed.data, undefined, { onProgress: progress => updatePrankProgress(generationId, progress) });
+          updatePrankProgress(generationId, { status: 'complete', stage: 'complete', label: 'Your complete prank reel is ready.', percent: 100, project });
+        } catch (error) {
+          const mapped = mapPrankAiError(error);
+          updatePrankProgress(generationId, { status: 'failed', stage: 'failed', label: mapped.message, error: mapped.code });
+        }
+      })();
+      res.status(202).json({ generationId, status: 'running' });
     },
   );
 
