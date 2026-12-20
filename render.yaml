@@ -33,7 +33,7 @@ services:
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL
-        value: gemini-4-hydrogen
+        value: gemini-4-neon
       - key: ALLOWED_ORIGINS
         sync: false
       - key: APP_PUBLIC_URL
