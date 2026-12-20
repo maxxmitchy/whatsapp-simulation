@@ -226,14 +226,37 @@ export async function fsSaveServerRecordCAS(
     });
     transaction = begun.transaction;
 
-    let current: FirestoreDoc | null = null;
-    try {
-      const query = new URLSearchParams({ transaction });
-      current = await fsRequest<FirestoreDoc>(`${docPath}?${query.toString()}`);
-    } catch (error) {
-      if ((error as { status?: number }).status !== 404) throw error;
-    }
-
+    // Read through runQuery inside the transaction. Firestore's emulator
+    // can leave document GET requests carrying a transaction token pending;
+    // runQuery is the supported transactional read path for both runtimes.
+    const collectionSegments = collectionPath.split('/').filter(Boolean);
+    const collectionId = collectionSegments.at(-1);
+    if (!collectionId) throw new Error('FIRESTORE_COLLECTION_PATH_INVALID');
+    const parentPath = collectionSegments.length > 1
+      ? `/${collectionSegments.slice(0, -1).join('/')}`
+      : '';
+    const documentName = `${databasePath}/documents${docPath}`;
+    const queryResult = await fsRequest<Array<{ document?: FirestoreDoc }>>(
+      `${parentPath}:runQuery`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          structuredQuery: {
+            from: [{ collectionId }],
+            where: {
+              fieldFilter: {
+                field: { fieldPath: '__name__' },
+                op: 'EQUAL',
+                value: { referenceValue: documentName },
+              },
+            },
+            limit: 1,
+          },
+          transaction,
+        }),
+      },
+    );
+    const current = queryResult.find(item => item.document)?.document ?? null;
     const actualUpdateTime = current?.updateTime ?? null;
     if (actualUpdateTime !== expectedUpdateTime) {
       await fsRequest(':rollback', {
