@@ -16,7 +16,6 @@ const stories: Story[] = [
       {from:'me',text:'what? jay, we were together yesterday.'},
       {from:'them',text:'please. just dont tell anyone what happened.'},
       {from:'me',text:'you cant say that and disappear. what are you hiding?'},
-      {from:'them',text:'Read 11:54 PM',pause:900},
       {from:'me',text:'jay? answer me.'},
       {from:'them',text:'Unknown number: Hi. My name is Maya. I think we need to talk about Jay.',photo:0},
       {from:'me',text:'who are you? how do you know my boyfriend?'},
