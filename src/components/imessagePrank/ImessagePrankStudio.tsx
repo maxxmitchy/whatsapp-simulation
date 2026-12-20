@@ -55,6 +55,7 @@ import {
   type PrankSoundPreset,
   type PrankTypingSpeed,
 } from '../../lib/imessagePrank/prankTypes';
+import { createViralStarterProjects, VIRAL_STARTER_CATALOG } from '../../lib/imessagePrank/viralStarterProjects';
 import {
   exportPrankReelVideo,
   type PrankExportProgress,
@@ -125,7 +126,7 @@ export default function ImessagePrankStudio({
 
   // Prompt-to-Video AI controls
   const [promptInput, setPromptInput] = useState<string>(
-    'Pranking my landlord that I adopted an emotional support giraffe that keeps sticking its head into the upstairs neighbor balcony',
+    'A suspenseful chat mystery: my boyfriend sent one message, then disappeared. An unknown number says he is not who I think he is. His best friend says there are photos proving there are two of him. Build a gripping story with a final twist.',
   );
   const [targetFormat, setTargetFormat] = useState<PrankReelFormat>('ios-keyboard');
   const [targetMood, setTargetMood] = useState<PrankMusicMood>('dramatic-strings');
@@ -441,26 +442,24 @@ export default function ImessagePrankStudio({
     }
   };
 
-  const handleLoadStarter = (kind: 'painter' | 'oil') => {
+  const handleLoadStarter = (kind: 'painter' | 'oil' | string) => {
     stopPlayback();
-    const fresh =
-      kind === 'painter'
-        ? createPainterPrankStarter(`prank-painter-${Date.now()}`)
-        : createOilTrenchPrankStarter(`prank-oil-${Date.now()}`);
+    const viral = createViralStarterProjects().find(project => project.id === kind);
+    const fresh = viral
+      ? { ...viral, id: viral.id + '-' + Date.now(), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
+      : kind === 'painter'
+        ? createPainterPrankStarter('prank-painter-' + Date.now())
+        : createOilTrenchPrankStarter('prank-oil-' + Date.now());
     setProjects(prev => {
-      const existing = prev.find(p =>
-        kind === 'painter' ? p.id === 'prank-painter-starter' : p.id === 'prank-oil-starter',
-      );
-      if (existing) {
-        setActiveProjectId(existing.id);
-        return prev;
-      }
+      const existing = prev.find(p => p.id === kind || p.id.startsWith(kind + '-'));
+      if (existing) { setActiveProjectId(existing.id); return prev; }
       setActiveProjectId(fresh.id);
-      return [fresh, ...prev];
+      return [fresh, ...prev.slice(0, 18)];
     });
-    setTargetFormat(kind === 'painter' ? 'ios-keyboard' : 'overlay-bg');
+    setTargetFormat(fresh.format);
     setCurrentTimeMs(0);
     setAiError('');
+    setLeftTab('script');
   };
 
   const handleUploadPhoto = async (photoId: string, file: File | null) => {
@@ -992,29 +991,18 @@ export default function ImessagePrankStudio({
                 <div className="prank-block-head">
                   <span>REFERENCE STARTER REELS</span>
                 </div>
+                <p className="prank-muted-hint">Ten ready-to-edit stories. Scene images are placeholders for now — replace each one in the Photos tab when your visuals are ready.</p>
                 <div className="prank-starter-grid">
-                  <button
-                    type="button"
-                    className={`prank-starter-card ${activeProject.format === 'ios-keyboard' ? 'active' : ''}`}
-                    onClick={() => handleLoadStarter('painter')}
-                  >
-                    <img src="/assets/prank-studio/painter-step4.jpg" alt="Painter prank preview" />
-                    <div>
-                      <strong>Dad &amp; The Painter</strong>
-                      <span>Format A · Keyboard + Recents</span>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    className={`prank-starter-card ${activeProject.format === 'overlay-bg' ? 'active' : ''}`}
-                    onClick={() => handleLoadStarter('oil')}
-                  >
-                    <img src="/assets/prank-studio/oil-step3.jpg" alt="Oil trench prank preview" />
-                    <div>
-                      <strong>Boss Oil Trench</strong>
-                      <span>Format B · Scene Overlay</span>
-                    </div>
-                  </button>
+                  {VIRAL_STARTER_CATALOG.map((starter, index) => (
+                    <button key={starter.id} type="button" className={"prank-starter-card " + (activeProject.id.startsWith(starter.id) ? "active" : "")} onClick={() => handleLoadStarter(starter.id)}>
+                      <img src="/assets/prank-studio/starter-visual-placeholder.svg" alt="" />
+                      <div>
+                        <strong>{String(index + 1).padStart(2, "0")}. {starter.title}</strong>
+                        <span>{starter.format === "ios-keyboard" ? "Format A · Keyboard + Recents" : "Format B · Scene Overlay"}</span>
+                        <small>{starter.hook}</small>
+                      </div>
+                    </button>
+                  ))}
                 </div>
               </div>
 
