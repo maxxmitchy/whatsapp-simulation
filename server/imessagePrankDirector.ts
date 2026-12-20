@@ -338,8 +338,10 @@ export async function generatePrankSceneArtworkWithGemini(
 export async function generatePrankReelProjectWithGemini(
   req: PrankGenerateRequest,
   clientOverride?: GoogleGenAI,
-  options: { model?: string; retryBaseDelayMs?: number } = {},
+  options: { model?: string; retryBaseDelayMs?: number; onProgress?: (progress: { stage: string; label: string; percent: number; completedPhotos?: number; totalPhotos?: number }) => void } = {},
 ): Promise<PrankReelProject> {
+  const report = options.onProgress ?? (() => undefined);
+  report({ stage: 'script', label: 'Writing the prank script with Gemini…', percent: 12 });
   const client = clientOverride ?? createPrankGeminiClient();
   const modelChain = buildGeminiModelFallbackChain(options.model ?? getPrankGeminiModel());
 
@@ -443,6 +445,7 @@ export async function generatePrankReelProjectWithGemini(
     { baseDelayMs: options.retryBaseDelayMs },
   );
 
+  report({ stage: 'script_validation', label: 'Gemini returned the script. Checking the conversation and scene plan…', percent: 48 });
   const rawText = extractInteractionText(scriptInteraction as InteractionResponseLike);
   if (!rawText) {
     throw new Error('EMPTY_AI_RESPONSE');
@@ -461,11 +464,13 @@ export async function generatePrankReelProjectWithGemini(
   }
 
   const script = parsed.data;
+  report({ stage: 'photos', label: `Preparing scene visuals (0 of ${script.photos.length})…`, percent: 56, completedPhotos: 0, totalPhotos: script.photos.length });
   const bundledPack = matchBundledPhotoPack(req.prompt);
   const targetRatio: '3:4' | '9:16' = req.format === 'overlay-bg' ? '9:16' : '3:4';
 
   // Assign bundled photorealistic packs when relevant, or render rich Gemini-directed candid scene SVGs immediately
   const photos: PrankPhotoAsset[] = script.photos.map((photoPlan, idx) => {
+    report({ stage: 'photos', label: `Preparing scene ${idx + 1} of ${script.photos.length}: ${photoPlan.label}`, percent: 56 + Math.round(((idx + 0.5) / script.photos.length) * 25), completedPhotos: idx, totalPhotos: script.photos.length });
     if (bundledPack && bundledPack.photos[idx]) {
       return {
         id: photoPlan.id,
@@ -491,6 +496,7 @@ export async function generatePrankReelProjectWithGemini(
       Math.min(5, idx + 1),
       targetRatio,
     );
+    report({ stage: 'photos', label: `Scene ${idx + 1} of ${script.photos.length} ready`, percent: 56 + Math.round(((idx + 1) / script.photos.length) * 25), completedPhotos: idx + 1, totalPhotos: script.photos.length });
     return {
       id: photoPlan.id,
       label: photoPlan.label,
@@ -501,6 +507,7 @@ export async function generatePrankReelProjectWithGemini(
     };
   });
 
+  report({ stage: 'timeline', label: 'Building the iMessage conversation timeline and sound cues…', percent: 86, completedPhotos: photos.length, totalPhotos: photos.length });
   const photoIdSet = new Set(photos.map(p => p.id));
   const normalizedBeats: PrankBeat[] = script.beats.map((b, idx) => ({
     id: `beat-${idx + 1}`,
@@ -560,5 +567,7 @@ export async function generatePrankReelProjectWithGemini(
     typingSpeed: 'natural',
   };
 
-  return PrankReelProjectSchema.parse(project);
+  const validatedProject = PrankReelProjectSchema.parse(project);
+  report({ stage: 'complete', label: 'Your prank reel is ready.', percent: 100, completedPhotos: photos.length, totalPhotos: photos.length });
+  return validatedProject;
 }
