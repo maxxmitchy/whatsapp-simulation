@@ -242,7 +242,7 @@ export async function fsSaveServerRecordCAS(
   } catch (error) {
     const status = (error as { status?: number }).status;
     const code = (error as { code?: string }).code;
-    if (status === 409 || status === 412 || code === 'FAILED_PRECONDITION' || code === 'ABORTED') return false;
+    if (status === 409 || status === 412 || code === 'ABORTED') return false;
     throw error;
   }
 }
