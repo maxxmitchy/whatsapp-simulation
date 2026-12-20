@@ -9,29 +9,36 @@ type Story = {
 
 const stories: Story[] = [
   {
-    id:'last-message', title:'The Last Message', hook:'my boyfriend sent ONE message… then disappeared 😳', prompt:'A suspenseful chat mystery: a boyfriend says they broke up weeks ago and warns her not to reveal the truth. An unknown number sends a warning, a friend mentions photos, and the final voice-note transcript exposes an identical twin and two women who unknowingly compared notes.', contact:'Jay', mood:'tension-riser',
-    photoLabels:['The message screenshot','The unknown man','The two identical faces','The final evidence'], photoPrompts:['A close-up of a phone showing an ominous unread message, cinematic realistic photo','A mysterious young man seen from behind outside an apartment at night, realistic cinematic photography','Two nearly identical young adult men standing side by side in a candid photo, realistic','Two young women looking at the same phone in disbelief, realistic cinematic photo'],
+    id:'last-message', title:'The Last Message', hook:'I found out my boyfriend has an IDENTICAL TWIN… and both of them were dating us 😳', prompt:'A clear relationship mystery told through a chat. Jay sends his girlfriend a strange message asking her to pretend they broke up. An unknown woman named Maya contacts her and explains she has also been dating Jay for six months. They compare dates and photos, discover Jay has an identical twin named Jordan, and realise the brothers have been switching places and lying to both women. The women arrange a confrontation with both brothers. Make every relationship and reveal explicit to the viewer.', contact:'Jay', mood:'tension-riser',
+    photoLabels:['Jay’s suspicious message','The identical brothers','The two women compare proof','Both brothers are exposed'], photoPrompts:['A young Black woman with long neat braids, gold hoop earrings and a pink sweatshirt sitting in a warm bedroom, shocked while reading a message on her smartphone, cinematic realistic photography','Two nearly identical young Black twin brothers in their mid twenties standing side by side outdoors, one in a black hoodie and one in a cream polo, clearly recognizable as twins, cinematic realistic photography','Two young Black women sitting close together comparing evidence on one smartphone, one with long braids wearing a pink sweatshirt, the other with voluminous natural curls wearing a black top, both visibly shocked, cinematic realistic photography','Two young Black women confronting two nearly identical Black twin brothers in a living room, the braided woman in pink points angrily while the curly-haired woman in black looks furious, both brothers visibly caught and uncomfortable, cinematic realistic photography'],
     messages:[
-      {from:'them',text:'if anyone asks, we broke up three weeks ago. please dont tell them the truth.'},
-      {from:'me',text:'what truth, jay?'},
-      {from:'them',text:'just promise me. please.'},
-      {from:'me',text:'you cant send that and disappear 😭'},
-      {from:'them',text:'Read 11:54 PM',pause:1100},
-      {from:'me',text:'jay answer me'},
-      {from:'them',text:'Unknown number: Stop asking him questions. He is not who you think he is.',photo:1},
-      {from:'me',text:'who is this??'},
-      {from:'them',text:'his best friend: please tell me you havent opened the photos.'},
-      {from:'me',text:'WHAT PHOTOS'},
-      {from:'them',text:'the ones that prove there are two of him.',photo:2,sfx:'vine-boom'},
-      {from:'me',text:'two of WHO??'},
-      {from:'them',text:'Jay: dont listen to him. im coming over.'},
-      {from:'me',text:'then explain why this picture has your face twice.',photo:3,sfx:'vine-boom'},
-      {from:'them',text:'Unknown number: because one of us has been dating you. the other has been dating her.'},
-      {from:'me',text:'HER WHO?'},
-      {from:'them',text:'Best friend: she just sent me your screenshots. you two have been comparing notes for weeks.'},
-      {from:'me',text:'wait… if youre his girlfriend, who have I been dating?',sfx:'dramatic-hit'},
+      {from:'them',text:'we need to talk. if anyone asks, we broke up three weeks ago.'},
+      {from:'me',text:'what? jay, we were together yesterday.'},
+      {from:'them',text:'please. just dont tell anyone what happened.'},
+      {from:'me',text:'you cant say that and disappear. what are you hiding?'},
+      {from:'them',text:'Read 11:54 PM',pause:900},
+      {from:'me',text:'jay? answer me.'},
+      {from:'them',text:'Unknown number: Hi. My name is Maya. I think we need to talk about Jay.',photo:0},
+      {from:'me',text:'who are you? how do you know my boyfriend?'},
+      {from:'them',text:'Maya: because Jay has been my boyfriend for six months too.'},
+      {from:'me',text:'THAT IS NOT POSSIBLE.'},
+      {from:'them',text:'Maya: he told me he was single. I have photos and dates.'},
+      {from:'me',text:'send them. now.'},
+      {from:'them',text:'Maya: look at this picture. tell me who you see.',photo:1,sfx:'vine-boom'},
+      {from:'me',text:'thats jay. obviously.'},
+      {from:'them',text:'Maya: look at the man on the RIGHT. thats his twin brother, Jordan.'},
+      {from:'me',text:'he has a TWIN?'},
+      {from:'them',text:'Maya: Jay said Jordan was away. Jordan told me he was Jay.'},
+      {from:'me',text:'so they were switching places and dating us both?'},
+      {from:'them',text:'Maya: compare our photos. same dates. same places. different brothers.',photo:2,sfx:'dramatic-hit'},
+      {from:'me',text:'they planned this together. im calling them both.'},
+      {from:'them',text:'Maya: im already outside. lets hear them explain it to our faces.'},
+      {from:'me',text:'both of you. living room. NOW.',photo:3,sfx:'vine-boom'},
+      {from:'them',text:'Jay: please let me explain.'},
+      {from:'me',text:'which one of you am i supposed to believe?'},
+      {from:'them',text:'Jordan: …'},
+      {from:'me',text:'that silence just answered everything.',sfx:'dramatic-hit'},
     ]
-  },
   {
     id:'boss-side-hustle',title:'My Boss Found My Side Hustle',hook:'my boss asked what i do after work… i panicked 💀',prompt:'An employee accidentally reveals a side hustle to a boss; the boss misunderstands the business, asks for a quote, and the final twist is the entire office has already become a customer.',contact:'Manager',mood:'sneaky-comedy',
     photoLabels:['The after-hours setup','The suspicious order','The office delivery','The boss reveal'],photoPrompts:['A small neat home side business packing online orders on a table','A huge unexpected stack of labeled parcels at a doorway','Office coworkers gathered around a comically large delivery pile','A stern manager holding a tiny handmade product and trying not to smile'],
@@ -268,7 +275,7 @@ export function createViralStarterProjects(): PrankReelProject[] {
         beats.push(beat(`beat-${index + 1}`, message.from, message.text, pause, message.sfx ?? 'none'));
       }
     });
-    const format = story.id === 'last-message' || story.id === 'suspicious-neighbour' || story.id === 'spare-room' ? 'overlay-bg' : 'ios-keyboard';
+    const format = story.id === 'suspicious-neighbour' || story.id === 'spare-room' ? 'overlay-bg' : 'ios-keyboard';
     return {
       id:`prank-viral-${story.id}`, title:story.title, prompt:story.prompt, format, createdAt:now, updatedAt:now,
       hook:{ enabled:true, caption:story.hook, photoIds:photos.map(photo=>photo.id), clipDurationMs:820 },
