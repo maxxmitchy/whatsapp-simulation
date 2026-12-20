@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
+import { buildGeminiModelFallbackChain, withGeminiModelFallback } from './gemini';
 import { sanitizeSvg } from './svgSanitizer';
 import {
   DEFAULT_DECOY_CAMERA_ROLL,
@@ -15,7 +16,14 @@ import {
   type PrankReelProject,
 } from '../src/lib/imessagePrank/prankTypes';
 
-export const PRANK_GEMINI_MODEL = 'gemini-4-hydrogen';
+export const PRANK_GEMINI_MODEL = 'gemini-helium';
+
+export function getPrankGeminiModel(
+  configuredModel = process.env.GEMINI_PRANK_MODEL ?? process.env.GEMINI_MODEL,
+): string {
+  const trimmed = configuredModel?.trim();
+  return trimmed ? trimmed : PRANK_GEMINI_MODEL;
+}
 
 export const PrankGenerateRequestSchema = z.object({
   prompt: z.string().trim().min(5, 'Describe the prank idea in at least 5 characters.').max(1000),
@@ -276,8 +284,10 @@ function renderRichCandidSceneSvg(
 export async function generatePrankSceneArtworkWithGemini(
   req: PrankRegenerateVisualRequest,
   clientOverride?: GoogleGenAI,
+  options: { model?: string; retryBaseDelayMs?: number } = {},
 ): Promise<string> {
   const client = clientOverride ?? createPrankGeminiClient();
+  const modelChain = buildGeminiModelFallbackChain(options.model ?? getPrankGeminiModel());
 
   const artSchema = {
     type: 'object',
@@ -295,16 +305,21 @@ export async function generatePrankSceneArtworkWithGemini(
     },
   };
 
-  const callPromise = client.interactions.create({
-    model: PRANK_GEMINI_MODEL,
-    system_instruction: 'Return ONLY JSON describing the visual colors, setting, expressive emojis, and 3-5 word candid photo caption for this funny prank snapshot.',
-    input: `Label: ${req.label}\nStage: ${req.escalationStage}/4\nScene: ${req.prompt}`,
-    response_format: artSchema,
-    generation_config: {
-      thinking_level: 'low',
-    },
-    store: false,
-  });
+  const callPromise = withGeminiModelFallback(
+    modelChain,
+    async (model) =>
+      client.interactions.create({
+        model,
+        system_instruction: 'Return ONLY JSON describing the visual colors, setting, expressive emojis, and 3-5 word candid photo caption for this funny prank snapshot.',
+        input: `Label: ${req.label}\nStage: ${req.escalationStage}/4\nScene: ${req.prompt}`,
+        response_format: artSchema,
+        generation_config: {
+          thinking_level: 'low',
+        },
+        store: false,
+      }),
+    { baseDelayMs: options.retryBaseDelayMs },
+  ).then(({ result }) => result);
 
   const timeoutPromise = new Promise<never>((_resolve, reject) => {
     setTimeout(() => reject(new Error('SVG_GENERATION_TIMEOUT')), 35_000);
@@ -323,8 +338,10 @@ export async function generatePrankSceneArtworkWithGemini(
 export async function generatePrankReelProjectWithGemini(
   req: PrankGenerateRequest,
   clientOverride?: GoogleGenAI,
+  options: { model?: string; retryBaseDelayMs?: number } = {},
 ): Promise<PrankReelProject> {
   const client = clientOverride ?? createPrankGeminiClient();
+  const modelChain = buildGeminiModelFallbackChain(options.model ?? getPrankGeminiModel());
 
   const scriptSystemInstruction = [
     'You are the showrunner and comedy writer for viral 9:16 iMessage prank Reels & TikTok videos.',
@@ -410,16 +427,21 @@ export async function generatePrankReelProjectWithGemini(
     },
   };
 
-  const scriptInteraction = await client.interactions.create({
-    model: PRANK_GEMINI_MODEL,
-    system_instruction: scriptSystemInstruction,
-    input: `User Prank Prompt:\n${req.prompt}\n\nTarget Format: ${req.format}\nPreferred Music Mood: ${req.musicMood ?? 'choose best comedic match'}`,
-    response_format: jsonSchema,
-    generation_config: {
-      thinking_level: 'low',
-    },
-    store: false,
-  });
+  const { result: scriptInteraction } = await withGeminiModelFallback(
+    modelChain,
+    async (model) =>
+      client.interactions.create({
+        model,
+        system_instruction: scriptSystemInstruction,
+        input: `User Prank Prompt:\n${req.prompt}\n\nTarget Format: ${req.format}\nPreferred Music Mood: ${req.musicMood ?? 'choose best comedic match'}`,
+        response_format: jsonSchema,
+        generation_config: {
+          thinking_level: 'low',
+        },
+        store: false,
+      }),
+    { baseDelayMs: options.retryBaseDelayMs },
+  );
 
   const rawText = extractInteractionText(scriptInteraction as InteractionResponseLike);
   if (!rawText) {

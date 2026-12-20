@@ -1946,15 +1946,24 @@ app.post('/api/ai/conversations/generate', requireFirebaseUser, async (req: Auth
     if (message === 'INVALID_AI_PROJECT') {
       res.status(502).json({ error: 'INVALID_AI_PROJECT', message: 'The generated draft did not meet the project requirements.' }); return;
     }
-    const status = /INSUFFICIENT_CREDITS/.test(message) ? 402 : /429|RESOURCE_EXHAUSTED|quota|rate limit/i.test(message) ? 429 : /BILLING|FIRESTORE/.test(message) ? 503 : 502;
+    const isHighDemand = /\b503\b|UNAVAILABLE|high demand|overloaded/i.test(message);
+    const status = /INSUFFICIENT_CREDITS/.test(message)
+      ? 402
+      : /429|RESOURCE_EXHAUSTED|quota|rate limit/i.test(message)
+        ? 429
+        : isHighDemand || /BILLING|FIRESTORE/.test(message)
+          ? 503
+          : 502;
     const isAuthOrKeyError = /PERMISSION_DENIED|API_KEY_INVALID|API key not valid/i.test(message);
     res.status(status).json({
-      error: status === 429 ? 'PROVIDER_RATE_LIMITED' : 'AI_PROVIDER_ERROR',
+      error: status === 429 ? 'PROVIDER_RATE_LIMITED' : isHighDemand ? 'PROVIDER_TEMPORARILY_UNAVAILABLE' : 'AI_PROVIDER_ERROR',
       message: status === 429
         ? 'The AI service is busy. Try again shortly.'
-        : isAuthOrKeyError
-          ? 'The Gemini API key could not be authorized. Check GEMINI_API_KEY in Settings > Secrets.'
-          : 'The AI service could not complete this request.',
+        : isHighDemand
+          ? 'Gemini is temporarily experiencing high demand. Please try again in a few seconds.'
+          : isAuthOrKeyError
+            ? 'The Gemini API key could not be authorized. Check GEMINI_API_KEY in Settings > Secrets.'
+            : 'The AI service could not complete this request.',
     });
     return;
   }

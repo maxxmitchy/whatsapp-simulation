@@ -3,10 +3,11 @@ import type { Express, NextFunction, Request, Response } from 'express';
 import { createReadStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { tryAcquireFfmpegSlot } from './ffmpegConcurrency';
+import { buildGeminiModelFallbackChain, isTransientGeminiCapacityError } from './gemini';
 import {
   generatePrankReelProjectWithGemini,
   generatePrankSceneArtworkWithGemini,
-  PRANK_GEMINI_MODEL,
+  getPrankGeminiModel,
   PrankGenerateRequestSchema,
   PrankRegenerateVisualRequestSchema,
 } from './imessagePrankDirector';
@@ -62,6 +63,13 @@ function mapPrankAiError(error: unknown): { status: number; code: string; messag
       message: 'Gemini is temporarily rate-limited. Please wait a moment and try again.',
     };
   }
+  if (isTransientGeminiCapacityError(error)) {
+    return {
+      status: 503,
+      code: 'GEMINI_TEMPORARILY_UNAVAILABLE',
+      message: 'Gemini is temporarily experiencing high demand across all fallback models. Please try again in a few seconds.',
+    };
+  }
   if (message.includes('EMPTY_AI_RESPONSE') || message.includes('INVALID_AI_JSON') || message.includes('INVALID_AI_SCRIPT')) {
     return {
       status: 502,
@@ -80,10 +88,12 @@ export function registerImessagePrankRoutes(app: Express, requireFirebaseUser: A
   const requirePrankAccess = createPrankAccessGuard(requireFirebaseUser);
 
   app.get('/api/imessage-prank/capabilities', (_req: Request, res: Response): void => {
+    const activeModel = getPrankGeminiModel();
     res.setHeader('Cache-Control', 'no-store');
     res.status(200).json({
       available: Boolean(process.env.GEMINI_API_KEY?.trim()),
-      model: PRANK_GEMINI_MODEL,
+      model: activeModel,
+      fallbackModels: buildGeminiModelFallbackChain(activeModel),
     });
   });
 
