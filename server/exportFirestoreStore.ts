@@ -214,32 +214,53 @@ export async function fsSaveServerRecordCAS(
 ): Promise<boolean> {
   const encoded = encodeJsonRecord(record);
   const docPath = `${collectionPath}/${encodeURIComponent(docId)}`;
+  const databasePath = `projects/${encodeURIComponent(getProjectId())}/databases/(default)`;
+  let transaction: string | undefined;
   try {
-    if (expectedUpdateTime) {
-      // The documents.patch REST endpoint natively supports an updateTime
-      // precondition. Use it for existing records: the emulator's :commit
-      // endpoint currently interprets the REST timestamp as version zero,
-      // causing every legitimate update to fail with FAILED_PRECONDITION.
-      const query = new URLSearchParams({ 'currentDocument.updateTime': expectedUpdateTime });
-      await fsRequest(`${docPath}?${query.toString()}`, {
-        method: 'PATCH',
-        body: JSON.stringify(encoded),
-      });
-    } else {
-      // Create-only remains an atomic Commit write with exists=false.
-      const documentName = `projects/${encodeURIComponent(getProjectId())}/databases/(default)/documents${docPath}`;
-      await fsRequest(':commit', {
-        method: 'POST',
-        body: JSON.stringify({
-          writes: [{
-            update: { name: documentName, fields: encoded.fields },
-            currentDocument: { exists: false },
-          }],
-        }),
-      });
+    // Use a real Firestore read-write transaction rather than a standalone
+    // REST precondition. This gives the emulator and production the same
+    // atomic read-version check, including create-only writes.
+    const begun = await fsRequest<{ transaction: string }>(':beginTransaction', {
+      method: 'POST',
+      body: JSON.stringify({ options: { readWrite: {} } }),
+    });
+    transaction = begun.transaction;
+
+    let current: FirestoreDoc | null = null;
+    try {
+      const query = new URLSearchParams({ transaction });
+      current = await fsRequest<FirestoreDoc>(`${docPath}?${query.toString()}`);
+    } catch (error) {
+      if ((error as { status?: number }).status !== 404) throw error;
     }
+
+    const actualUpdateTime = current?.updateTime ?? null;
+    if (actualUpdateTime !== expectedUpdateTime) {
+      await fsRequest(':rollback', {
+        method: 'POST',
+        body: JSON.stringify({ transaction }),
+      }).catch(() => undefined);
+      transaction = undefined;
+      return false;
+    }
+
+    const documentName = `${databasePath}/documents${docPath}`;
+    await fsRequest(':commit', {
+      method: 'POST',
+      body: JSON.stringify({
+        transaction,
+        writes: [{ update: { name: documentName, fields: encoded.fields } }],
+      }),
+    });
+    transaction = undefined;
     return true;
   } catch (error) {
+    if (transaction) {
+      await fsRequest(':rollback', {
+        method: 'POST',
+        body: JSON.stringify({ transaction }),
+      }).catch(() => undefined);
+    }
     const status = (error as { status?: number }).status;
     const code = (error as { code?: string }).code;
     if (status === 409 || status === 412 || code === 'ABORTED') return false;
