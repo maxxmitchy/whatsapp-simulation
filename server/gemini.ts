@@ -2,7 +2,7 @@ import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { ChatStateSchema } from '../src/lib/projectSchema';
 import type { ChatState } from '../src/types';
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
+export const DEFAULT_GEMINI_MODEL = 'gemini-4-neon';
 export const FALLBACK_GEMINI_MODELS = ['gemini-helium', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite'] as const;
 
 export const CONVERSATION_DRAFT_SYSTEM_INSTRUCTION = [
