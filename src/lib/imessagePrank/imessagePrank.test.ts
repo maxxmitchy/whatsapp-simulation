@@ -34,6 +34,20 @@ test('ten viral starter stories are complete, schema-valid, and ready for manual
   assert.equal(starters.length, 10);
   assert.equal(VIRAL_STARTER_CATALOG.length, 10);
   assert.equal(starters[0].title, 'The Last Message');
+  const lastMessage = starters[0];
+  assert.equal(lastMessage.format, 'ios-keyboard', 'the central chat must remain the visual priority');
+  assert.match(lastMessage.hook.caption, /identical twin/i);
+  for (const requiredContext of ['Maya', 'six months', 'Jordan', 'switching places', 'both brothers']) {
+    assert.ok(lastMessage.prompt.toLowerCase().includes(requiredContext.toLowerCase()) ||
+      lastMessage.beats.some(beat => (beat.text ?? '').toLowerCase().includes(requiredContext.toLowerCase())),
+    `The Last Message must explain ${requiredContext} explicitly`);
+  }
+  assert.deepEqual(lastMessage.photos.map(photo => photo.label), [
+    'Jay’s suspicious message',
+    'The identical brothers',
+    'The two women compare proof',
+    'Both brothers are exposed',
+  ]);
   for (const starter of starters) {
     const parsed = PrankReelProjectSchema.parse(starter);
     assert.ok(parsed.beats.length >= 10, `${parsed.title} needs a full conversation`);
