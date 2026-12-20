@@ -11,10 +11,10 @@ import {
 } from './gemini';
 import { generatePrankReelProjectWithGemini } from './imessagePrankDirector';
 
-test('defaults Gemini model to gemini-4-hydrogen when unset or blank', () => {
-  assert.equal(DEFAULT_GEMINI_MODEL, 'gemini-4-hydrogen');
-  assert.equal(getGeminiModel(undefined), 'gemini-4-hydrogen');
-  assert.equal(getGeminiModel('   '), 'gemini-4-hydrogen');
+test('defaults Gemini model to gemini-4-neon when unset or blank', () => {
+  assert.equal(DEFAULT_GEMINI_MODEL, 'gemini-4-neon');
+  assert.equal(getGeminiModel(undefined), 'gemini-4-neon');
+  assert.equal(getGeminiModel('   '), 'gemini-4-neon');
   assert.equal(getGeminiModel('gemini-4-neon'), 'gemini-4-neon');
 });
 
@@ -81,7 +81,7 @@ test('generates and validates a structured conversation draft without deprecated
   });
 
   assert.equal(draft.messages.length, 6);
-  assert.equal(capturedRequest?.model, 'gemini-4-hydrogen');
+  assert.equal(capturedRequest?.model, 'gemini-4-neon');
   const config = capturedRequest?.config as Record<string, unknown>;
   assert.equal(config.responseMimeType, 'application/json');
   assert.equal('temperature' in config, false);
@@ -225,7 +225,7 @@ test('does not retry permanent API key errors across fallback models', async () 
       }),
     /API_KEY_INVALID/,
   );
-  assert.deepEqual(attemptedModels, ['gemini-4-hydrogen']);
+  assert.deepEqual(attemptedModels, ['gemini-4-neon']);
 });
 
 test('rejects invalid JSON and invalid conversation payloads from the model', async () => {
