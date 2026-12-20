@@ -133,6 +133,8 @@ export default function ImessagePrankStudio({
   const [aiBusy, setAiBusy] = useState<boolean>(false);
   const [aiError, setAiError] = useState<string>('');
   const [aiStatus, setAiStatus] = useState<string>('');
+  const [aiProgress, setAiProgress] = useState<{ status: 'running' | 'complete' | 'failed'; stage: string; label: string; percent: number; startedAt: number; updatedAt: number; completedPhotos?: number; totalPhotos?: number } | null>(null);
+  const [aiElapsedSeconds, setAiElapsedSeconds] = useState<number>(0);
   const [regeneratingPhotoId, setRegeneratingPhotoId] = useState<string | null>(null);
   const [soundBanner, setSoundBanner] = useState<string>('');
 
@@ -185,6 +187,12 @@ export default function ImessagePrankStudio({
   useEffect(() => {
     savePrankReelProjects(projects);
   }, [projects]);
+
+  useEffect(() => {
+    if (!aiBusy) return;
+    const timer = window.setInterval(() => setAiElapsedSeconds(seconds => seconds + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [aiBusy]);
 
   // Cleanup audio & object URLs on unmount
   useEffect(() => {
@@ -358,7 +366,26 @@ export default function ImessagePrankStudio({
     stopPlayback();
     setAiBusy(true);
     setAiError('');
-    setAiStatus('Writing viral prank script & generating escalating scenes with Gemini…');
+    setAiElapsedSeconds(0);
+    setAiProgress({ status: 'running', stage: 'starting', label: 'Starting Gemini generation…', percent: 5, startedAt: Date.now(), updatedAt: Date.now() });
+    setAiStatus('Starting Gemini generation…');
+    const generationId = crypto.randomUUID();
+    let keepPolling = true;
+    const pollProgress = async (): Promise<void> => {
+      while (keepPolling) {
+        try {
+          const progressResponse = await fetch(apiUrl(`/api/imessage-prank/generate/${generationId}/progress`), { headers: session?.idToken ? { Authorization: `Bearer ${session.idToken}` } : undefined, cache: 'no-store' });
+          if (progressResponse.ok) {
+            const progress = await progressResponse.json();
+            setAiProgress(progress);
+            setAiStatus(progress.label || 'Generating your prank reel…');
+            if (progress.status === 'complete' || progress.status === 'failed') return;
+          }
+        } catch { /* The generation POST remains authoritative; retry transient polling failures. */ }
+        await new Promise(resolve => window.setTimeout(resolve, 1000));
+      }
+    };
+    void pollProgress();
 
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -373,6 +400,7 @@ export default function ImessagePrankStudio({
           format: targetFormat,
           includeNotification,
           musicMood: targetMood,
+          generationId,
         }),
       });
 
@@ -393,15 +421,20 @@ export default function ImessagePrankStudio({
         throw new Error(payload.message || 'Unable to generate prank reel right now.');
       }
 
+      keepPolling = false;
+      setAiProgress(prev => prev ? { ...prev, status: 'complete', stage: 'complete', label: 'Your complete prank reel is ready.', percent: 100 } : prev);
       const generated = payload.project;
       setProjects(prev => [generated, ...prev.slice(0, 18)]);
       setActiveProjectId(generated.id);
       setCurrentTimeMs(0);
       setAiStatus('Reel ready! Press Play or export directly to 9:16 MP4.');
     } catch (err) {
+      keepPolling = false;
+      setAiProgress(prev => prev ? { ...prev, status: 'failed', stage: 'failed', label: 'Generation failed.', percent: prev.percent } : prev);
       setAiError(err instanceof Error ? err.message : 'Unable to generate prank reel.');
       setAiStatus('');
     } finally {
+      keepPolling = false;
       setAiBusy(false);
     }
   };
@@ -937,7 +970,15 @@ export default function ImessagePrankStudio({
                   )}
                 </button>
 
-                {aiStatus && <div className="prank-status-box">{aiStatus}</div>}
+                {aiBusy && aiProgress && (
+                  <div className="prank-generation-progress" role="status" aria-live="polite">
+                    <div className="prank-generation-progress-head"><strong>{aiProgress.label}</strong><span>{aiProgress.percent}%</span></div>
+                    <div className="prank-generation-progress-track"><div style={{ width: `${aiProgress.percent}%` }} /></div>
+                    <div className="prank-generation-progress-meta"><span>{aiProgress.completedPhotos !== undefined && aiProgress.totalPhotos !== undefined ? `Scenes: ${aiProgress.completedPhotos} of ${aiProgress.totalPhotos}` : 'Gemini is processing your request'}</span><span>Elapsed {Math.floor(aiElapsedSeconds / 60)}:{String(aiElapsedSeconds % 60).padStart(2, '0')}</span></div>
+                    {Date.now() - aiProgress.updatedAt > 30000 && <p className="prank-generation-stale">No progress update for a while. The request is still running; waiting for Gemini or a fallback model.</p>}
+                  </div>
+                )}
+                {!aiBusy && aiStatus && <div className="prank-status-box">{aiStatus}</div>}
                 {aiError && (
                   <div className="prank-error-box" role="alert">
                     {aiError}
