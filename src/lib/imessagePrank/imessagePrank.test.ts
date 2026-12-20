@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createViralStarterProjects, VIRAL_STARTER_CATALOG } from './viralStarterProjects';
 import {
   createManualBlankPrankProject,
   createOilTrenchPrankStarter,
@@ -26,6 +27,22 @@ test('starter templates validate cleanly against PrankReelProjectSchema', () => 
   assert.ok(oil.photos.length >= 3);
   assert.ok(painter.beats.length >= 10);
   assert.ok(oil.beats.length >= 10);
+});
+
+test('ten viral starter stories are complete, schema-valid, and ready for manual visual replacement', () => {
+  const starters = createViralStarterProjects();
+  assert.equal(starters.length, 10);
+  assert.equal(VIRAL_STARTER_CATALOG.length, 10);
+  assert.equal(starters[0].title, 'The Last Message');
+  for (const starter of starters) {
+    const parsed = PrankReelProjectSchema.parse(starter);
+    assert.ok(parsed.beats.length >= 10, `${parsed.title} needs a full conversation`);
+    assert.equal(parsed.photos.length, 4);
+    assert.equal(parsed.hook.photoIds.length, 4);
+    assert.ok(parsed.beats.some(beat => beat.kind === 'photo'));
+    assert.ok(parsed.beats.some(beat => beat.sfx === 'dramatic-hit' || beat.sfx === 'vine-boom'));
+    assert.ok(parsed.photos.every(photo => photo.imageUrl.includes('starter-visual-placeholder.svg')));
+  }
 });
 
 test('manual blank project factories produce valid Format A and Format B projects with zero AI dependency', () => {
