@@ -370,22 +370,25 @@ export default function ImessagePrankStudio({
     setAiProgress({ status: 'running', stage: 'starting', label: 'Starting Gemini generation…', percent: 5, startedAt: Date.now(), updatedAt: Date.now() });
     setAiStatus('Starting Gemini generation…');
     const generationId = crypto.randomUUID();
-    let keepPolling = true;
-    const pollProgress = async (): Promise<void> => {
-      while (keepPolling) {
+    const pollProgress = async (): Promise<PrankReelProject> => {
+      const deadline = Date.now() + 10 * 60_000;
+      while (Date.now() < deadline) {
         try {
           const progressResponse = await fetch(apiUrl(`/api/imessage-prank/generate/${generationId}/progress`), { headers: session?.idToken ? { Authorization: `Bearer ${session.idToken}` } : undefined, cache: 'no-store' });
           if (progressResponse.ok) {
             const progress = await progressResponse.json();
             setAiProgress(progress);
             setAiStatus(progress.label || 'Generating your prank reel…');
-            if (progress.status === 'complete' || progress.status === 'failed') return;
+            if (progress.status === 'complete' && progress.project) return progress.project as PrankReelProject;
+            if (progress.status === 'failed') throw new Error(progress.label || 'Prank reel generation failed.');
           }
-        } catch { /* The generation POST remains authoritative; retry transient polling failures. */ }
+        } catch (error) {
+          if (error instanceof Error && !/fetch|network/i.test(error.message)) throw error;
+        }
         await new Promise(resolve => window.setTimeout(resolve, 1000));
       }
+      throw new Error('Generation is taking longer than expected. The job may still be running; please retry the status check before starting another generation.');
     };
-    void pollProgress();
 
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -406,6 +409,8 @@ export default function ImessagePrankStudio({
 
       const payload = (await response.json().catch(() => ({}))) as {
         project?: PrankReelProject;
+        generationId?: string;
+        status?: string;
         error?: string;
         message?: string;
       };
@@ -417,24 +422,21 @@ export default function ImessagePrankStudio({
         return;
       }
 
-      if (!response.ok || !payload.project) {
-        throw new Error(payload.message || 'Unable to generate prank reel right now.');
+      if (!response.ok || !payload.generationId) {
+        throw new Error(payload.message || 'Unable to start prank reel generation.');
       }
 
-      keepPolling = false;
+      const generated = await pollProgress();
       setAiProgress(prev => prev ? { ...prev, status: 'complete', stage: 'complete', label: 'Your complete prank reel is ready.', percent: 100 } : prev);
-      const generated = payload.project;
       setProjects(prev => [generated, ...prev.slice(0, 18)]);
       setActiveProjectId(generated.id);
       setCurrentTimeMs(0);
       setAiStatus('Reel ready! Press Play or export directly to 9:16 MP4.');
     } catch (err) {
-      keepPolling = false;
       setAiProgress(prev => prev ? { ...prev, status: 'failed', stage: 'failed', label: 'Generation failed.', percent: prev.percent } : prev);
       setAiError(err instanceof Error ? err.message : 'Unable to generate prank reel.');
       setAiStatus('');
     } finally {
-      keepPolling = false;
       setAiBusy(false);
     }
   };
