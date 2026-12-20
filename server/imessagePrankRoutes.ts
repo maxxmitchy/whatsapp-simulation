@@ -21,7 +21,7 @@ const prankGenerationJobs = new Map<string, PrankGenerationProgress>();
 const PRANK_PROGRESS_TTL_MS = 15 * 60_000;
 function updatePrankProgress(generationId: string, patch: Partial<PrankGenerationProgress>): void {
   const current = prankGenerationJobs.get(generationId);
-  if (!current) return;
+  if (!current || current.status !== 'running') return;
   prankGenerationJobs.set(generationId, { ...current, ...patch, updatedAt: Date.now() });
 }
 
@@ -58,6 +58,9 @@ function createPrankAccessGuard(requireFirebaseUser: AuthMiddleware): AuthMiddle
 
 function mapPrankAiError(error: unknown): { status: number; code: string; message: string } {
   const message = error instanceof Error ? error.message : 'Unable to generate prank reel right now.';
+  if (message.includes('PRANK_GENERATION_TIMEOUT')) {
+    return { status: 504, code: 'PRANK_GENERATION_TIMEOUT', message: 'Gemini did not finish within 3 minutes. Please try again; no incomplete reel was saved.' };
+  }
   if (message.includes('AI_NOT_CONFIGURED')) {
     return {
       status: 503,
@@ -149,8 +152,19 @@ export function registerImessagePrankRoutes(app: Express, requireFirebaseUser: A
       // Run generation outside the HTTP request so platform request timeouts do not kill long Gemini jobs.
       void (async () => {
         try {
-          const project = await generatePrankReelProjectWithGemini(parsed.data, undefined, { onProgress: progress => updatePrankProgress(generationId, progress) });
-          updatePrankProgress(generationId, { status: 'complete', stage: 'complete', label: 'Your complete prank reel is ready.', percent: 100, project });
+          let timeout: ReturnType<typeof setTimeout> | undefined;
+          try {
+            const timeoutPromise = new Promise<never>((_resolve, reject) => {
+              timeout = setTimeout(() => reject(new Error('PRANK_GENERATION_TIMEOUT')), 180_000);
+            });
+            const project = await Promise.race([
+              generatePrankReelProjectWithGemini(parsed.data, undefined, { onProgress: progress => updatePrankProgress(generationId, progress) }),
+              timeoutPromise,
+            ]);
+            updatePrankProgress(generationId, { status: 'complete', stage: 'complete', label: 'Your complete prank reel is ready.', percent: 100, project });
+          } finally {
+            if (timeout) clearTimeout(timeout);
+          }
         } catch (error) {
           const mapped = mapPrankAiError(error);
           updatePrankProgress(generationId, { status: 'failed', stage: 'failed', label: mapped.message, error: mapped.code });
