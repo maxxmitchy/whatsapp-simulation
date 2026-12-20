@@ -39,6 +39,7 @@ const stories: Story[] = [
       {from:'them',text:'Jordan: …'},
       {from:'me',text:'that silence just answered everything.',sfx:'dramatic-hit'},
     ]
+  },
   {
     id:'boss-side-hustle',title:'My Boss Found My Side Hustle',hook:'my boss asked what i do after work… i panicked 💀',prompt:'An employee accidentally reveals a side hustle to a boss; the boss misunderstands the business, asks for a quote, and the final twist is the entire office has already become a customer.',contact:'Manager',mood:'sneaky-comedy',
     photoLabels:['The after-hours setup','The suspicious order','The office delivery','The boss reveal'],photoPrompts:['A small neat home side business packing online orders on a table','A huge unexpected stack of labeled parcels at a doorway','Office coworkers gathered around a comically large delivery pile','A stern manager holding a tiny handmade product and trying not to smile'],
