@@ -29,7 +29,11 @@ export function loadPrankReelProjects(): PrankReelProject[] {
       .map(item => PrankReelProjectSchema.safeParse(item))
       .filter((r): r is { success: true; data: PrankReelProject } => r.success)
       .map(r => r.data);
-    return valid.length > 0 ? valid : createStarterPrankProjects();
+    if (valid.length === 0) return createStarterPrankProjects();
+    // Add newly shipped starter projects to existing local libraries without replacing user edits.
+    const existingIds = new Set(valid.map(project => project.id));
+    const missingStarters = createStarterPrankProjects().filter(project => !existingIds.has(project.id));
+    return [...missingStarters, ...valid].slice(0, 24);
   } catch {
     return createStarterPrankProjects();
   }
