@@ -4,11 +4,13 @@ import {
   PrankReelProjectSchema,
   type PrankReelProject,
 } from './prankTypes';
+import { createViralStarterProjects } from './viralStarterProjects';
 
 export const PRANK_REEL_STORAGE_KEY = 'conversation_studio_prank_reels_v1';
 
 export function createStarterPrankProjects(): PrankReelProject[] {
   return [
+    ...createViralStarterProjects(),
     createPainterPrankStarter('prank-painter-starter'),
     createOilTrenchPrankStarter('prank-oil-starter'),
   ];
