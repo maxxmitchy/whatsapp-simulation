@@ -16,7 +16,7 @@ import {
   type PrankReelProject,
 } from '../src/lib/imessagePrank/prankTypes';
 
-export const PRANK_GEMINI_MODEL = 'gemini-helium';
+export const PRANK_GEMINI_MODEL = 'gemini-4-neon';
 
 export function getPrankGeminiModel(
   configuredModel = process.env.GEMINI_PRANK_MODEL ?? process.env.GEMINI_MODEL,
