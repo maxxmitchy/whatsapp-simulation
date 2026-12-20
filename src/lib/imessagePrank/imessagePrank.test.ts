@@ -42,6 +42,7 @@ test('ten viral starter stories are complete, schema-valid, and ready for manual
       lastMessage.beats.some(beat => (beat.text ?? '').toLowerCase().includes(requiredContext.toLowerCase())),
     `The Last Message must explain ${requiredContext} explicitly`);
   }
+  assert.ok(!lastMessage.beats.some(beat => /^Read \\d{1,2}:\\d{2}$/i.test(beat.text ?? '')), 'read receipts must be rendered as message metadata, never chat bubbles');
   assert.deepEqual(lastMessage.photos.map(photo => photo.label), [
     'Jay’s suspicious message',
     'The identical brothers',
