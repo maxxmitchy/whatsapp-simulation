@@ -1199,49 +1199,96 @@ function drawHookMontageFrame(
   ctx: CanvasRenderingContext2D,
   state: EvaluatedPrankFrameState,
   images: LoadedPrankImageMap,
+  project: PrankReelProject,
 ): void {
   const img = state.hookPhotoId ? images.get(state.hookPhotoId) : undefined;
-  const zoom = 1.02 + state.hookClipProgress * 0.08;
+  const zoom = 1.015 + state.hookClipProgress * 0.075;
+  const photoIndex = Math.max(0, project.hook.photoIds.indexOf(state.hookPhotoId ?? ''));
+  const photo = project.photos.find(item => item.id === state.hookPhotoId);
+  const clipCount = Math.max(1, project.hook.photoIds.length);
+  const edgeFade = Math.min(1, state.hookClipProgress * 7, (1 - state.hookClipProgress) * 7);
 
   ctx.save();
-  drawImageCover(ctx, img, 0, 0, PRANK_CANVAS_WIDTH, PRANK_CANVAS_HEIGHT, zoom, 'Hook');
+  ctx.globalAlpha = 0.72 + edgeFade * 0.28;
+  drawImageCover(ctx, img, 0, 0, PRANK_CANVAS_WIDTH, PRANK_CANVAS_HEIGHT, zoom, 'Scene visual');
 
-  // Subtle cinematic top/bottom vignette for caption readability
+  // Keep the photo cinematic while reserving a calm, high-contrast reading area.
   const vig = ctx.createLinearGradient(0, 0, 0, PRANK_CANVAS_HEIGHT);
-  vig.addColorStop(0, 'rgba(0,0,0,0.34)');
-  vig.addColorStop(0.35, 'rgba(0,0,0,0.08)');
-  vig.addColorStop(0.65, 'rgba(0,0,0,0.14)');
-  vig.addColorStop(1, 'rgba(0,0,0,0.44)');
+  vig.addColorStop(0, 'rgba(0,0,0,0.48)');
+  vig.addColorStop(0.32, 'rgba(0,0,0,0.04)');
+  vig.addColorStop(0.56, 'rgba(0,0,0,0.10)');
+  vig.addColorStop(1, 'rgba(0,0,0,0.78)');
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, PRANK_CANVAS_WIDTH, PRANK_CANVAS_HEIGHT);
 
-  // TikTok / Instagram Reels bold white black-stroked centered hook caption
+  // Small story marker makes each hook image understandable as a distinct beat.
+  const kicker = `THE STORY SO FAR  ·  ${String(photoIndex + 1).padStart(2, '0')} / ${String(clipCount).padStart(2, '0')}`;
+  ctx.font = `700 25px ${FONT_STACK}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  const kickerW = ctx.measureText(kicker).width + 42;
+  ctx.fillStyle = 'rgba(0,0,0,0.58)';
+  drawRoundedRectPath(ctx, 54, 104, kickerW, 54, 27);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  ctx.fillText(kicker, 76, 131);
+
+  // Caption card is anchored in the lower third, away from faces and platform UI.
   if (state.hookCaption.trim()) {
-    ctx.font = `800 68px ${FONT_STACK}`;
-    ctx.textAlign = 'center';
+    const caption = state.hookCaption.trim();
+    ctx.font = `800 62px ${FONT_STACK}`;
+    ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     ctx.miterLimit = 2;
+    const lines = wrapTextLines(ctx, caption, PRANK_CANVAS_WIDTH * 0.82).slice(0, 4);
+    const lineH = 78;
+    const cardX = 46;
+    const cardY = 1190;
+    const cardW = PRANK_CANVAS_WIDTH - 92;
+    const cardH = 112 + lines.length * lineH;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.38)';
+    ctx.shadowBlur = 28;
+    ctx.shadowOffsetY = 10;
+    ctx.fillStyle = 'rgba(8,10,14,0.78)';
+    drawRoundedRectPath(ctx, cardX, cardY, cardW, cardH, 30);
+    ctx.fill();
+    ctx.restore();
 
-    const lines = wrapTextLines(ctx, state.hookCaption.trim(), PRANK_CANVAS_WIDTH * 0.80);
-    const lineH = 88;
-    const totalH = lines.length * lineH;
-    const startY = 860 - totalH / 2 + lineH / 2;
-
+    ctx.fillStyle = '#FFFFFF';
     lines.forEach((line, idx) => {
-      const ly = startY + idx * lineH;
-      ctx.save();
-      ctx.shadowColor = 'rgba(0,0,0,0.65)';
-      ctx.shadowBlur = 18;
-      ctx.shadowOffsetY = 6;
-      ctx.strokeStyle = '#000000';
-      ctx.lineWidth = 16;
-      ctx.strokeText(line, PRANK_CANVAS_WIDTH / 2, ly);
-      ctx.restore();
-
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillText(line, PRANK_CANVAS_WIDTH / 2, ly);
+      ctx.fillText(line, cardX + 34, cardY + 58 + idx * lineH);
     });
+
+    if (photo?.label) {
+      ctx.font = `600 25px ${FONT_STACK}`;
+      ctx.fillStyle = 'rgba(219,228,242,0.9)';
+      ctx.textAlign = 'left';
+      ctx.fillText(photo.label.toUpperCase(), cardX + 34, cardY + cardH - 27);
+    }
+  }
+
+  // Progress segments communicate that this is a short, deliberate opening montage.
+  const trackX = 54;
+  const trackY = PRANK_CANVAS_HEIGHT - 74;
+  const trackW = PRANK_CANVAS_WIDTH - 108;
+  const gap = 9;
+  const segmentW = (trackW - gap * (clipCount - 1)) / clipCount;
+  for (let index = 0; index < clipCount; index += 1) {
+    const x = trackX + index * (segmentW + gap);
+    ctx.fillStyle = index < photoIndex
+      ? '#FFFFFF'
+      : index === photoIndex
+        ? 'rgba(255,255,255,0.96)'
+        : 'rgba(255,255,255,0.38)';
+    drawRoundedRectPath(ctx, x, trackY, segmentW, 8, 4);
+    ctx.fill();
+    if (index === photoIndex) {
+      ctx.fillStyle = '#0A84FF';
+      drawRoundedRectPath(ctx, x, trackY, segmentW * state.hookClipProgress, 8, 4);
+      ctx.fill();
+    }
   }
 
   ctx.restore();
@@ -1262,7 +1309,7 @@ export function renderPrankFrame(
   ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
 
   if (state.phase === 'hook') {
-    drawHookMontageFrame(ctx, state, images);
+    drawHookMontageFrame(ctx, state, images, project);
     ctx.restore();
     return state;
   }
