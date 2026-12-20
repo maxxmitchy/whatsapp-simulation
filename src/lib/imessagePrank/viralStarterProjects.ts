@@ -259,13 +259,11 @@ export function createViralStarterProjects(): PrankReelProject[] {
       imageUrl: PLACEHOLDER, aspectRatio: '3:4' as const, isHookClip: true,
     }));
     const beats: PrankBeat[] = [];
-    let photoIndex = 0;
     story.messages.forEach((message, index) => {
       const pause = message.pause ?? (message.photo !== undefined ? 1050 : 720 + (index % 3) * 120);
       if (message.photo !== undefined) {
         const photo = photos[message.photo];
         beats.push({ id:`beat-${index + 1}`, sender:message.from, kind:'photo', photoId:photo.id, typingMs:message.from === 'them' ? 850 : undefined, pauseAfterMs:pause, sfx:message.sfx ?? 'none', reaction:message.sfx === 'vine-boom' ? 'exclamation' : 'none', clockDeltaMin:0 });
-        photoIndex += 1;
       } else {
         beats.push(beat(`beat-${index + 1}`, message.from, message.text, pause, message.sfx ?? 'none'));
       }
