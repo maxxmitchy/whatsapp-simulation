@@ -16,6 +16,15 @@ import { isWebmPayload, MAX_WEBM_EXPORT_BYTES, normalizeMp4Bitrate, transcodeWeb
 type AuthenticatedRequest = Request & { userId?: string; email?: string };
 type AuthMiddleware = (req: AuthenticatedRequest, res: Response, next: NextFunction) => Promise<void> | void;
 
+type PrankGenerationProgress = { generationId: string; ownerId: string; status: 'running' | 'complete' | 'failed'; stage: string; label: string; percent: number; startedAt: number; updatedAt: number; completedPhotos?: number; totalPhotos?: number; error?: string };
+const prankGenerationJobs = new Map<string, PrankGenerationProgress>();
+const PRANK_PROGRESS_TTL_MS = 15 * 60_000;
+function updatePrankProgress(generationId: string, patch: Partial<PrankGenerationProgress>): void {
+  const current = prankGenerationJobs.get(generationId);
+  if (!current) return;
+  prankGenerationJobs.set(generationId, { ...current, ...patch, updatedAt: Date.now() });
+}
+
 const localRateLimitBuckets = new Map<string, number[]>();
 
 function checkPrankRateLimit(actorKey: string, maxRequests: number, windowMs: number): boolean {
@@ -87,6 +96,15 @@ function mapPrankAiError(error: unknown): { status: number; code: string; messag
 export function registerImessagePrankRoutes(app: Express, requireFirebaseUser: AuthMiddleware): void {
   const requirePrankAccess = createPrankAccessGuard(requireFirebaseUser);
 
+  app.get('/api/imessage-prank/generate/:generationId/progress', requirePrankAccess, (req: AuthenticatedRequest, res: Response): void => {
+    const generationId = req.params.generationId;
+    if (!/^[a-f0-9-]{36}$/i.test(generationId)) { res.status(400).json({ error: 'INVALID_GENERATION_ID' }); return; }
+    const job = prankGenerationJobs.get(generationId);
+    if (!job || job.ownerId !== (req.userId ?? `anon:${req.ip}`)) { res.status(404).json({ error: 'GENERATION_NOT_FOUND' }); return; }
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({ generationId: job.generationId, status: job.status, stage: job.stage, label: job.label, percent: job.percent, startedAt: job.startedAt, updatedAt: job.updatedAt, completedPhotos: job.completedPhotos, totalPhotos: job.totalPhotos, error: job.error });
+  });
+
   app.get('/api/imessage-prank/capabilities', (_req: Request, res: Response): void => {
     const activeModel = getPrankGeminiModel();
     res.setHeader('Cache-Control', 'no-store');
@@ -120,12 +138,22 @@ export function registerImessagePrankRoutes(app: Express, requireFirebaseUser: A
         return;
       }
 
+      const generationId = typeof req.body?.generationId === 'string' && /^[a-f0-9-]{36}$/i.test(req.body.generationId) ? req.body.generationId : '';
+      if (!generationId) { res.status(400).json({ error: 'INVALID_GENERATION_ID', message: 'A valid generation ID is required.' }); return; }
+      const ownerId = req.userId ?? `anon:${req.ip}`;
+      const now = Date.now();
+      prankGenerationJobs.set(generationId, { generationId, ownerId, status: 'running', stage: 'starting', label: 'Starting Gemini generation…', percent: 5, startedAt: now, updatedAt: now });
+      const cleanupTimer = setTimeout(() => prankGenerationJobs.delete(generationId), PRANK_PROGRESS_TTL_MS);
+      cleanupTimer.unref?.();
       try {
-        const project = await generatePrankReelProjectWithGemini(parsed.data);
-        res.status(200).json({ project });
+        updatePrankProgress(generationId, { stage: 'script', label: 'Sending your prank idea to Gemini…', percent: 10 });
+        const project = await generatePrankReelProjectWithGemini(parsed.data, undefined, { onProgress: progress => updatePrankProgress(generationId, progress) });
+        updatePrankProgress(generationId, { status: 'complete', stage: 'complete', label: 'Your complete prank reel is ready.', percent: 100 });
+        res.status(200).json({ project, generationId });
       } catch (error) {
         const mapped = mapPrankAiError(error);
-        res.status(mapped.status).json({ error: mapped.code, message: mapped.message });
+        updatePrankProgress(generationId, { status: 'failed', stage: 'failed', label: mapped.message, error: mapped.code });
+        res.status(mapped.status).json({ error: mapped.code, message: mapped.message, generationId });
       }
     },
   );
