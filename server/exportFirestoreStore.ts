@@ -267,7 +267,6 @@ export async function fsSaveServerRecordCAS(
       return false;
     }
 
-    const documentName = `${databasePath}/documents${docPath}`;
     await fsRequest(':commit', {
       method: 'POST',
       body: JSON.stringify({
