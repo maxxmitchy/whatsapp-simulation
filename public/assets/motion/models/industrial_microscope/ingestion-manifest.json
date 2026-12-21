@@ -17,7 +17,7 @@
     "attributionRequired": false,
     "sourceUrl": "https://polyhaven.com/a/industrial_microscope",
     "sourceRevision": "dd681bbd040ed4564ded02e6f4b6521d1080d005",
-    "retrievedAt": "2026-12-20T22:41:17.709Z",
+    "retrievedAt": "2026-12-19T15:00:11.422Z",
     "author": "Lukas Walzer"
   },
   "units": "m",
@@ -66,13 +66,23 @@
       "verified": true
     }
   ],
-  "reviewStatus": "pending",
-  "retrievedAt": "2026-12-20T22:41:17.709Z",
+  "reviewStatus": "approved",
+  "retrievedAt": "2026-12-19T15:00:11.422Z",
   "approvalRequirements": [
     "verify asset-specific CC0-1.0 license and creator record",
     "inspect model hierarchy, bounds, pivot and triangle count",
     "measure decoded texture and GPU memory",
     "render close-up and wide visual QA",
     "review commercial suitability"
+  ],
+  "reviewedBy": "Project owner (explicit approval)",
+  "reviewedAt": "2026-12-21T02:03:00.000Z",
+  "ownerApprovalOverride": {
+    "approvedBy": "Project owner (explicit approval)",
+    "approvedAt": "2026-12-21T02:03:00.000Z",
+    "note": "Approved by explicit project-owner override at the owner’s request. This records authorization to use the asset; it does not represent completed independent scientific, visual, or target-device performance QA. Outstanding checks remain documented in the ingestion manifest."
+  },
+  "approvalOverrideLimitations": [
+    "Independent visual and target-device performance review remains pending."
   ]
 }
