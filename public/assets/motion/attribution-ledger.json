@@ -29,8 +29,15 @@
           "sha256": "e25bd36dea3db29fa0341971b4c2ed1da88f82fa7d036709b9e16604196430ae"
         }
       ],
-      "reviewStatus": "pending",
-      "creditLine": "Heidi Schlehlein / Human Reference Atlas. Kidney, Glomerulus Functional Tissue Unit (FTU), 3D. NIH 3D entry 3DPX-023604, version 2. Licensed under CC BY 4.0. https://3d.nih.gov/entries/3DPX-023604?version=2"
+      "reviewStatus": "approved",
+      "creditLine": "Heidi Schlehlein / Human Reference Atlas. Kidney, Glomerulus Functional Tissue Unit (FTU), 3D. NIH 3D entry 3DPX-023604, version 2. Licensed under CC BY 4.0. https://3d.nih.gov/entries/3DPX-023604?version=2",
+      "reviewedBy": "Project owner (explicit approval)",
+      "reviewedAt": "2026-12-21T02:03:00.000Z",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-21T02:03:00.000Z",
+        "note": "Approved by explicit project-owner override at the owner’s request. This records authorization to use the asset; it does not represent completed independent scientific, visual, or target-device performance QA. Outstanding checks remain documented in the ingestion manifest."
+      }
     },
     {
       "id": "polyhaven-camera-01",
@@ -125,8 +132,15 @@
           "verified": true
         }
       ],
-      "reviewStatus": "pending",
-      "creditLine": "Rajil Jose Macatangay / Poly Haven — Camera 01 (CC0 1.0; attribution appreciated, not required). https://polyhaven.com/a/Camera_01"
+      "reviewStatus": "approved",
+      "creditLine": "Rajil Jose Macatangay / Poly Haven — Camera 01 (CC0 1.0; attribution appreciated, not required). https://polyhaven.com/a/Camera_01",
+      "reviewedBy": "Project owner (explicit approval)",
+      "reviewedAt": "2026-12-21T02:03:00.000Z",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-21T02:03:00.000Z",
+        "note": "Approved by explicit project-owner override at the owner’s request. This records authorization to use the asset; it does not represent completed independent scientific, visual, or target-device performance QA. Outstanding checks remain documented in the ingestion manifest."
+      }
     },
     {
       "id": "polyhaven-industrial-microscope",
@@ -179,8 +193,15 @@
           "verified": true
         }
       ],
-      "reviewStatus": "pending",
-      "creditLine": "Lukas Walzer / Poly Haven — Industrial Microscope (CC0 1.0; attribution appreciated, not required). https://polyhaven.com/a/industrial_microscope"
+      "reviewStatus": "approved",
+      "creditLine": "Lukas Walzer / Poly Haven — Industrial Microscope (CC0 1.0; attribution appreciated, not required). https://polyhaven.com/a/industrial_microscope",
+      "reviewedBy": "Project owner (explicit approval)",
+      "reviewedAt": "2026-12-21T02:03:00.000Z",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-21T02:03:00.000Z",
+        "note": "Approved by explicit project-owner override at the owner’s request. This records authorization to use the asset; it does not represent completed independent scientific, visual, or target-device performance QA. Outstanding checks remain documented in the ingestion manifest."
+      }
     },
     {
       "id": "polyhaven-industrial-workshop-foundry-hdri",
@@ -205,8 +226,15 @@
           "sha256": "3ee689931f2b1a661e1c8d101539cdd82a8546655813c1fdcd26ab6f248aa54f"
         }
       ],
-      "reviewStatus": "pending",
-      "creditLine": "Dimitrios Savva, Jarod Guest / Poly Haven — Industrial Workshop Foundry (CC0 1.0; attribution appreciated, not required). https://polyhaven.com/a/industrial_workshop_foundry"
+      "reviewStatus": "approved",
+      "creditLine": "Dimitrios Savva, Jarod Guest / Poly Haven — Industrial Workshop Foundry (CC0 1.0; attribution appreciated, not required). https://polyhaven.com/a/industrial_workshop_foundry",
+      "reviewedBy": "Project owner (explicit approval)",
+      "reviewedAt": "2026-12-21T02:03:00.000Z",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-21T02:03:00.000Z",
+        "note": "Approved by explicit project-owner override at the owner’s request. This records authorization to use the asset; it does not represent completed independent scientific, visual, or target-device performance QA. Outstanding checks remain documented in the ingestion manifest."
+      }
     },
     {
       "id": "polyhaven-kloppenheim-06-hdri",
@@ -230,8 +258,15 @@
           "sha256": "e3f27189b1e8fdeeaa7aa1f4dc4aad54a4c4294870dc89ad23479d563e3a0f70"
         }
       ],
-      "reviewStatus": "pending",
-      "creditLine": "Greg Zaal / Poly Haven — Kloppenheim 06 (CC0 1.0; attribution appreciated, not required). https://polyhaven.com/a/kloppenheim_06"
+      "reviewStatus": "approved",
+      "creditLine": "Greg Zaal / Poly Haven — Kloppenheim 06 (CC0 1.0; attribution appreciated, not required). https://polyhaven.com/a/kloppenheim_06",
+      "reviewedBy": "Project owner (explicit approval)",
+      "reviewedAt": "2026-12-21T02:03:00.000Z",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-21T02:03:00.000Z",
+        "note": "Approved by explicit project-owner override at the owner’s request. This records authorization to use the asset; it does not represent completed independent scientific, visual, or target-device performance QA. Outstanding checks remain documented in the ingestion manifest."
+      }
     },
     {
       "id": "polyhaven-photo-studio-loft-hall-hdri",
@@ -255,8 +290,15 @@
           "sha256": "2243ac7b3418e0f4ade3a39ebf29856e6c581134ce8e557d9e6464ff15459513"
         }
       ],
-      "reviewStatus": "pending",
-      "creditLine": "Sergej Majboroda / Poly Haven — Photo Studio Loft Hall (CC0 1.0; attribution appreciated, not required). https://polyhaven.com/a/photo_studio_loft_hall"
+      "reviewStatus": "approved",
+      "creditLine": "Sergej Majboroda / Poly Haven — Photo Studio Loft Hall (CC0 1.0; attribution appreciated, not required). https://polyhaven.com/a/photo_studio_loft_hall",
+      "reviewedBy": "Project owner (explicit approval)",
+      "reviewedAt": "2026-12-21T02:03:00.000Z",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-21T02:03:00.000Z",
+        "note": "Approved by explicit project-owner override at the owner’s request. This records authorization to use the asset; it does not represent completed independent scientific, visual, or target-device performance QA. Outstanding checks remain documented in the ingestion manifest."
+      }
     },
     {
       "id": "polyhaven-studio-small-08-hdri",
@@ -280,8 +322,15 @@
           "sha256": "f6a989f89432eb4eee3191364a9c1ceed195c4ec3544173a3c04fd96cb91d0ba"
         }
       ],
-      "reviewStatus": "pending",
-      "creditLine": "Sergej Majboroda / Poly Haven — Studio Small 08 (CC0 1.0; attribution appreciated, not required). https://polyhaven.com/a/studio_small_08"
+      "reviewStatus": "approved",
+      "creditLine": "Sergej Majboroda / Poly Haven — Studio Small 08 (CC0 1.0; attribution appreciated, not required). https://polyhaven.com/a/studio_small_08",
+      "reviewedBy": "Project owner (explicit approval)",
+      "reviewedAt": "2026-12-21T02:03:00.000Z",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-21T02:03:00.000Z",
+        "note": "Approved by explicit project-owner override at the owner’s request. This records authorization to use the asset; it does not represent completed independent scientific, visual, or target-device performance QA. Outstanding checks remain documented in the ingestion manifest."
+      }
     },
     {
       "id": "polyhaven-studio-small-09-hdri",
@@ -305,8 +354,15 @@
           "sha256": "e7cfda5f4e98e623db12b8bfd0184e048488e4855d9c83e2751fb44a32e80c45"
         }
       ],
-      "reviewStatus": "pending",
-      "creditLine": "Sergej Majboroda / Poly Haven — Studio Small 09 (CC0 1.0; attribution appreciated, not required). https://polyhaven.com/a/studio_small_09"
+      "reviewStatus": "approved",
+      "creditLine": "Sergej Majboroda / Poly Haven — Studio Small 09 (CC0 1.0; attribution appreciated, not required). https://polyhaven.com/a/studio_small_09",
+      "reviewedBy": "Project owner (explicit approval)",
+      "reviewedAt": "2026-12-21T02:03:00.000Z",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-21T02:03:00.000Z",
+        "note": "Approved by explicit project-owner override at the owner’s request. This records authorization to use the asset; it does not represent completed independent scientific, visual, or target-device performance QA. Outstanding checks remain documented in the ingestion manifest."
+      }
     }
   ]
 }
