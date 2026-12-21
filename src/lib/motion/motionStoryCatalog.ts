@@ -3557,9 +3557,6 @@ const RAW_CURATED_STORIES: MotionCuratedStory[] = [
         environmentPreset: 'clinical-lab',
         timeOfDay: 'clinical',
         illustrationPreset: 'person-doctor',
-        characterId: 'researcher',
-        characterPose: 'inspect',
-        characterExpression: 'surprised',
         titlePlacement: 'editorial-top',
         continuesLocationFromPrev: true
       },
