@@ -4093,15 +4093,19 @@ function enrichCuratedStory(story: MotionCuratedStory): MotionCuratedStory {
   const enrichedScenes: MotionAiScenePlan[] = story.scenes.map(scene => {
     const sceneDir = dirSpec?.scenes[scene.id];
     const naturalDurationMs = computeNaturalSceneDurationMs(scene.narration, scene.archetype);
+    // Curated scene durations are authored production decisions. Preserve them so narration,
+    // scene pacing, shot offsets and compiled export duration stay aligned. Natural pacing is
+    // retained as a fallback for older or incomplete catalogue entries.
+    const resolvedDurationMs = scene.durationMs > 0 ? scene.durationMs : naturalDurationMs;
     const enriched: MotionAiScenePlan = {
       ...scene,
-      durationMs: naturalDurationMs,
+      durationMs: resolvedDurationMs,
       environmentPreset: scene.environmentPreset ?? sceneDir?.environmentPreset ?? dirSpec?.defaultEnvironment ?? 'studio-cyclorama',
       timeOfDay: scene.timeOfDay ?? sceneDir?.timeOfDay ?? dirSpec?.defaultTimeOfDay ?? 'day',
       illustrationPreset: scene.illustrationPreset ?? sceneDir?.illustrationPreset,
       use3DVisual: scene.use3DVisual ?? sceneDir?.use3DVisual,
     };
-    enriched.beats = buildCuratedSceneBeats(enriched, naturalDurationMs);
+    enriched.beats = buildCuratedSceneBeats(enriched, resolvedDurationMs);
     return enriched;
   });
 
