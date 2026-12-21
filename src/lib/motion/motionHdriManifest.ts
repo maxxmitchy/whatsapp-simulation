@@ -39,6 +39,7 @@ export interface MotionHdriManifestEntry {
   reviewStatus: 'pending' | 'approved' | 'rejected';
   reviewedBy?: string;
   reviewedAt?: string;
+  ownerApprovalOverride?: { approvedBy: string; approvedAt: string; note: string };
   note?: string;
 }
 
@@ -96,8 +97,11 @@ export const MOTION_HDRI_INGESTION_MANIFEST: readonly Readonly<MotionHdriManifes
       retrievedAt: '2026-12-18T16:53:15.140Z',
       author: 'Sergej Majboroda',
     }),
-    reviewStatus: 'pending',
-    note: 'Pending human verification of exact creator attribution, source revision, image dimensions, renderer appearance and production approval.',
+    reviewStatus: 'approved',
+    reviewedBy: 'Project owner (explicit approval)',
+    reviewedAt: '2026-12-21T02:03:00.000Z',
+    ownerApprovalOverride: { approvedBy: 'Project owner (explicit approval)', approvedAt: '2026-12-21T02:03:00.000Z', note: 'Owner-authorized production use. Independent visual and target-device performance review remains outstanding; this override does not claim those checks passed.' },
+    note: 'Owner-approved override; provenance is recorded. Independent visual and target-device performance review remains outstanding.',
   }),
   Object.freeze({
     id: 'polyhaven-studio-small-08-hdri',
@@ -123,8 +127,11 @@ export const MOTION_HDRI_INGESTION_MANIFEST: readonly Readonly<MotionHdriManifes
       retrievedAt: '2026-12-18T16:53:15.252Z',
       author: 'Sergej Majboroda',
     }),
-    reviewStatus: 'pending',
-    note: 'Pending human verification of exact creator attribution, source revision, image dimensions, renderer appearance and production approval.',
+    reviewStatus: 'approved',
+    reviewedBy: 'Project owner (explicit approval)',
+    reviewedAt: '2026-12-21T02:03:00.000Z',
+    ownerApprovalOverride: { approvedBy: 'Project owner (explicit approval)', approvedAt: '2026-12-21T02:03:00.000Z', note: 'Owner-authorized production use. Independent visual and target-device performance review remains outstanding; this override does not claim those checks passed.' },
+    note: 'Owner-approved override; provenance is recorded. Independent visual and target-device performance review remains outstanding.',
   }),
   Object.freeze({
     id: 'polyhaven-industrial-workshop-foundry-hdri',
@@ -150,8 +157,11 @@ export const MOTION_HDRI_INGESTION_MANIFEST: readonly Readonly<MotionHdriManifes
       retrievedAt: '2026-12-18T16:53:15.357Z',
       author: 'Dimitrios Savva, Jarod Guest',
     }),
-    reviewStatus: 'pending',
-    note: 'Pending human verification of exact creator attribution, source revision, image dimensions, renderer appearance and production approval.',
+    reviewStatus: 'approved',
+    reviewedBy: 'Project owner (explicit approval)',
+    reviewedAt: '2026-12-21T02:03:00.000Z',
+    ownerApprovalOverride: { approvedBy: 'Project owner (explicit approval)', approvedAt: '2026-12-21T02:03:00.000Z', note: 'Owner-authorized production use. Independent visual and target-device performance review remains outstanding; this override does not claim those checks passed.' },
+    note: 'Owner-approved override; provenance is recorded. Independent visual and target-device performance review remains outstanding.',
   }),
   Object.freeze({
     id: 'polyhaven-kloppenheim-06-hdri',
@@ -177,8 +187,11 @@ export const MOTION_HDRI_INGESTION_MANIFEST: readonly Readonly<MotionHdriManifes
       retrievedAt: '2026-12-18T16:53:15.446Z',
       author: 'Greg Zaal',
     }),
-    reviewStatus: 'pending',
-    note: 'Pending human verification of exact creator attribution, source revision, image dimensions, renderer appearance and production approval.',
+    reviewStatus: 'approved',
+    reviewedBy: 'Project owner (explicit approval)',
+    reviewedAt: '2026-12-21T02:03:00.000Z',
+    ownerApprovalOverride: { approvedBy: 'Project owner (explicit approval)', approvedAt: '2026-12-21T02:03:00.000Z', note: 'Owner-authorized production use. Independent visual and target-device performance review remains outstanding; this override does not claim those checks passed.' },
+    note: 'Owner-approved override; provenance is recorded. Independent visual and target-device performance review remains outstanding.',
   }),
   Object.freeze({
     id: 'polyhaven-photo-studio-loft-hall-hdri',
@@ -204,8 +217,11 @@ export const MOTION_HDRI_INGESTION_MANIFEST: readonly Readonly<MotionHdriManifes
       retrievedAt: '2026-12-18T16:53:15.538Z',
       author: 'Sergej Majboroda',
     }),
-    reviewStatus: 'pending',
-    note: 'Pending human verification of exact creator attribution, source revision, image dimensions, renderer appearance and production approval.',
+    reviewStatus: 'approved',
+    reviewedBy: 'Project owner (explicit approval)',
+    reviewedAt: '2026-12-21T02:03:00.000Z',
+    ownerApprovalOverride: { approvedBy: 'Project owner (explicit approval)', approvedAt: '2026-12-21T02:03:00.000Z', note: 'Owner-authorized production use. Independent visual and target-device performance review remains outstanding; this override does not claim those checks passed.' },
+    note: 'Owner-approved override; provenance is recorded. Independent visual and target-device performance review remains outstanding.',
   }),
 ]);
 
