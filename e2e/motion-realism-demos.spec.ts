@@ -260,7 +260,7 @@ async function runServerMp4AndVerifyParity(options: {
 test.describe.serial('Motion Studio Realism Demonstrations (Tracks A & B — Full Export Matrix)', () => {
   test.setTimeout(240_000);
 
-  test('Production Fail-Closed Gate: Rejects pending GLTF AND pending HDRIs without primitive substitution and verifies cleanup diagnostics', async ({ page }) => {
+  test('Production Asset Gate: Rejects pending GLTF while loading explicitly approved HDRIs and verifies cleanup diagnostics', async ({ page }) => {
     await page.goto('/?view=motion-render');
     await page.waitForFunction(() => window.__MOTION_RENDER_READY__ === true);
 
@@ -274,7 +274,7 @@ test.describe.serial('Motion Studio Realism Demonstrations (Tracks A & B — Ful
 
       const manifestBefore = JSON.stringify(createKidneyGlomerulusGltfManifest());
 
-      // 1. Production load on Kidney Glomerulus: both NIH GLB and studio_small_08 HDRI are pending
+      // 1. Production load on Kidney Glomerulus: NIH GLB remains pending; studio_small_08 has an explicit owner-approved override
       const kidneyProject = createKidneyGlomerulusRealismProject({ aspectRatio: '16:9' });
       const kidneyLoaded = await window.__MOTION_RENDER_LOAD__!(kidneyProject, {});
       const kidneyScene1Pending = await window.__MOTION_RENDER_FRAME__!(2400, 'png');
@@ -283,7 +283,7 @@ test.describe.serial('Motion Studio Realism Demonstrations (Tracks A & B — Ful
       window.__MOTION_RENDER_DISPOSE__?.();
       const kidneyDiagAfterDispose = window.__MOTION_RENDER_DIAGNOSTICS__?.() ?? null;
 
-      // 2. Production load on Premium Headphones: studio_small_09 HDRI is pending and must fall back with explicit warning
+      // 2. Production load on Premium Headphones: studio_small_09 has an explicit owner-approved override and must load
       const headphoneProject = createPremiumHeadphoneRealismProject({ aspectRatio: '16:9' });
       const headphoneLoaded = await window.__MOTION_RENDER_LOAD__!(headphoneProject, {});
       const headphonePendingFrame = await window.__MOTION_RENDER_FRAME__!(2500, 'png');
@@ -314,9 +314,9 @@ test.describe.serial('Motion Studio Realism Demonstrations (Tracks A & B — Ful
     expect(result.kidneyLoaded.width).toBe(1280);
     expect(result.kidneyLoaded.height).toBe(720);
     expect(result.kidneyLoaded.gltfWarnings.some(w => /pending/i.test(w) && /nih3d-kidney-glomerulus-ftu/i.test(w))).toBe(true);
-    expect(result.kidneyLoaded.hdriWarnings.some(w => /studio_small_08/i.test(w) && /not approved/i.test(w))).toBe(true);
-    expect(result.kidneyLoaded.hdriFallbackUsed).toBe(true);
-    expect(result.kidneyLoaded.loadedHdriSlugs).not.toContain('studio_small_08');
+    expect(result.kidneyLoaded.hdriWarnings).toEqual([]);
+    expect(result.kidneyLoaded.hdriFallbackUsed).toBe(false);
+    expect(result.kidneyLoaded.loadedHdriSlugs).toContain('studio_small_08');
     expect(result.kidneyScene1Pending.length).toBeGreaterThan(10_000);
     expect(result.kidneyScene4Schematic.length).toBeGreaterThan(10_000);
     expect(result.kidneyDiagBeforeDispose?.cachedBundles ?? 0).toBeGreaterThan(0);
@@ -324,9 +324,9 @@ test.describe.serial('Motion Studio Realism Demonstrations (Tracks A & B — Ful
 
     expect(result.headphoneLoaded.mode).toBe('production');
     expect(result.headphoneLoaded.gltfWarnings).toEqual([]);
-    expect(result.headphoneLoaded.hdriWarnings.some(w => /studio_small_09/i.test(w) && /not approved/i.test(w))).toBe(true);
-    expect(result.headphoneLoaded.hdriFallbackUsed).toBe(true);
-    expect(result.headphoneLoaded.loadedHdriSlugs).not.toContain('studio_small_09');
+    expect(result.headphoneLoaded.hdriWarnings).toEqual([]);
+    expect(result.headphoneLoaded.hdriFallbackUsed).toBe(false);
+    expect(result.headphoneLoaded.loadedHdriSlugs).toContain('studio_small_09');
     expect(result.headphoneDiagBeforeDispose?.cachedBundles ?? 0).toBeGreaterThan(0);
     expect(result.headphoneDiagAfterDispose).toBeNull();
 
