@@ -729,7 +729,7 @@ function buildBlackBoxScenesForDimensions(width: number, height: number): Motion
   };
 
   // ==========================================================================
-  // ACT 5 (15.0s) — The 30-Day Deep-Sea Beacon (ULB)
+  // ACT 5 (15.0s) — Underwater Locator Beacon (ULB)
   // ==========================================================================
   const s5Dur = 15000;
   const scene5: MotionScene = {
@@ -901,9 +901,9 @@ function buildBlackBoxScenesForDimensions(width: number, height: number): Motion
         'bb-s5',
         [
           { startMs: 250, endMs: 3700, text: 'If a plane goes down at sea, surviving the impact is only half the mission.' },
-          { startMs: 3800, endMs: 7400, text: 'Bolted to the front of every recorder is a silver Underwater Locator Beacon.' },
+          { startMs: 3800, endMs: 7400, text: 'A water-activated Underwater Locator Beacon is mounted on or beside the crash-protected recorder.' },
           { startMs: 7500, endMs: 11100, text: 'Immersion in fresh or salt water activates the beacon, which transmits a 37.5-kilohertz acoustic signal.' },
-          { startMs: 11200, endMs: 14800, text: 'Even 6,000 meters deep, towed hydrophones can track that signal for 30 days.' },
+          { startMs: 11200, endMs: 14800, text: 'At depths approaching 20,000 feet (6,096 metres), specialised underwater receivers can detect the beacon; operating duration varies by beacon standard and model.' },
         ],
         grid,
       ),
@@ -1231,7 +1231,7 @@ function buildBlackBoxScenesForDimensions(width: number, height: number): Motion
         'bb-s7',
         [
           { startMs: 250, endMs: 3900, text: 'A black box does not survive by luck—it survives by layered physics.' },
-          { startMs: 4000, endMs: 7800, text: 'Tail placement, titanium armor, dry silica insulation, and deep-sea sonar work as one.' },
+          { startMs: 4000, endMs: 7800, text: 'Aft recorder placement, CSMU protection, and the underwater locator beacon all help preserve evidence.' },
           { startMs: 7900, endMs: 11800, text: 'Each recovered chip turns the rarest failure into safer skies for millions.' },
         ],
         grid,
