@@ -52,10 +52,10 @@ export function getMotionAiCapabilities(): MotionAiCapabilities {
       'dual-format-9x16-and-16x9-cinematography',
     ],
     styleCount: MOTION_STYLE_LIBRARY.length,
-    curatedStoryCount: 20,
+    curatedStoryCount: 21,
     note: available
       ? `Gemini creative director active (${model}). Videos are directed with shot-level visual beats and rendered 100% natively inside Motion Studio with zero external video-generation APIs.`
-      : 'Configure GEMINI_API_KEY on the server to enable live Gemini storyboarding and revisions. All 20 curated templates work offline at $0.',
+      : 'Configure GEMINI_API_KEY on the server to enable live Gemini storyboarding and revisions. All 21 curated templates work offline at $0.',
   };
 }
 
