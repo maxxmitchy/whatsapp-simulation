@@ -64,6 +64,28 @@ test('ten viral starter stories are complete, schema-valid, and ready for manual
   }
 });
 
+test('multi-chat transitions show a short chat-list interstitial and preserve each thread identity', () => {
+  const project = createViralStarterProjects()[0];
+  const compiled = compilePrankTimeline(project);
+  const mayaBeat = compiled.segments.find(segment => segment.beat.chatId === 'maya');
+  assert.ok(mayaBeat);
+  const enteringMaya = evaluatePrankFrameState(compiled, mayaBeat.startMs + 120);
+  assert.equal(enteringMaya.activeChatId, 'maya');
+  assert.equal(enteringMaya.activeContact.name, 'Maya');
+  assert.equal(enteringMaya.showChatList, true);
+  const mayaThread = evaluatePrankFrameState(compiled, mayaBeat.startMs + 600);
+  assert.equal(mayaThread.showChatList, false);
+  assert.equal(mayaThread.activeChatId, 'maya');
+
+  const returnBeat = compiled.segments.find(segment => segment.beat.chatId === 'primary' && segment.index > mayaBeat.index);
+  assert.ok(returnBeat);
+  const returningToJay = evaluatePrankFrameState(compiled, returnBeat.startMs + 120);
+  assert.equal(returningToJay.activeChatId, 'primary');
+  assert.equal(returningToJay.activeContact.name, 'Jay');
+  assert.equal(returningToJay.showChatList, true);
+  assert.ok(returningToJay.messages.every(message => message.id !== 'beat-6'), 'Maya messages must not leak into Jay’s thread');
+});
+
 test('manual blank project factories produce valid Format A and Format B projects with zero AI dependency', () => {
   const blankA = PrankReelProjectSchema.parse(createManualBlankPrankProject('ios-keyboard', 'manual-a'));
   const blankB = PrankReelProjectSchema.parse(createManualBlankPrankProject('overlay-bg', 'manual-b'));
