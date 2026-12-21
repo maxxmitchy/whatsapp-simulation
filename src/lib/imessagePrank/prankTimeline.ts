@@ -130,6 +130,8 @@ export type EvaluatedPrankFrameState = {
   receiptText: string | null;
   /** Text currently typed in the outgoing iMessage input bar */
   composerText: string;
+  /** Whether the iOS keyboard is currently visible while composing an outgoing message. */
+  keyboardVisible: boolean;
   /** Active keyboard mode, suggestions & pressed key for Format A */
   keyboardMode: KeyboardMode;
   keyboardSuggestions: [string, string, string];
@@ -535,6 +537,7 @@ export function evaluatePrankFrameState(
       incomingTyping: false,
       receiptText: null,
       composerText: '',
+      keyboardVisible: false,
       keyboardMode: 'abc',
       keyboardSuggestions: ['yeah', 'wait', 'bro'],
       activeKey: null,
@@ -749,6 +752,7 @@ export function evaluatePrankFrameState(
     incomingTyping,
     receiptText,
     composerText,
+    keyboardVisible: project.format === 'ios-keyboard' && Boolean(composerTargetText) && timeMs < (compiled.segments.find(seg => seg.beat.sender === 'me' && seg.beat.kind === 'text' && timeMs >= seg.startMs && timeMs < seg.deliveredMs)?.deliveredMs ?? 0),
     keyboardMode,
     keyboardSuggestions: buildKeyboardSuggestions(keyboardMode, composerText, composerTargetText),
     activeKey,
