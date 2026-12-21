@@ -136,6 +136,7 @@ export default function MotionAiModal({
   const [pacingProfile, setPacingProfile] = useState<MotionPacingProfile>('auto');
   const [skipStoryboardReview, setSkipStoryboardReview] = useState(false);
   const [enrichSvgWithGemini, setEnrichSvgWithGemini] = useState(true);
+  const [flagshipEditorialMode, setFlagshipEditorialMode] = useState(true);
   const [referenceNotes, setReferenceNotes] = useState('');
   const [referenceImageDataUrl, setReferenceImageDataUrl] = useState<string | undefined>(undefined);
   const [referenceImageName, setReferenceImageName] = useState<string | null>(null);
@@ -216,12 +217,12 @@ export default function MotionAiModal({
   const storyboardQaPreview = useMemo(() => {
     if (!storyboard) return null;
     try {
-      const compiled = compileStoryboardToMotionProject(storyboard, { styleIntensity });
+      const compiled = compileStoryboardToMotionProject(storyboard, { styleIntensity, flagshipEditorialMode });
       return analyzeMotionProjectVisualQa(compiled.project);
     } catch {
       return null;
     }
-  }, [storyboard, styleIntensity]);
+  }, [storyboard, styleIntensity, flagshipEditorialMode]);
 
   if (!open) return null;
 
@@ -238,6 +239,7 @@ export default function MotionAiModal({
     language: language.trim() || 'English',
     narrationTone,
     skipStoryboardReview,
+    flagshipEditorialMode,
     ...(sourceStoryId ? { sourceStoryId } : {}),
     ...(sourceAccuracyNote ? { sourceAccuracyNote } : {}),
     ...(referenceNotes.trim() ? { referenceNotes: referenceNotes.trim() } : {}),
@@ -372,6 +374,7 @@ export default function MotionAiModal({
       prompt: prompt.trim(),
       modelUsed: storyboard.usageEstimate.model,
       styleIntensity,
+      flagshipEditorialMode,
     });
     onApplyProject(compiled.project);
     onClose();
@@ -691,6 +694,14 @@ export default function MotionAiModal({
                   <label className="ms-ai-toggle" style={{ marginTop: 8 }}>
                     <input
                       type="checkbox"
+                      checked={flagshipEditorialMode}
+                      onChange={e => setFlagshipEditorialMode(e.target.checked)}
+                    />
+                    <span>Flagship Editorial Documentary layout (Vox / Apple Keynote grade)</span>
+                  </label>
+                  <label className="ms-ai-toggle">
+                    <input
+                      type="checkbox"
                       checked={enrichSvgWithGemini}
                       onChange={e => setEnrichSvgWithGemini(e.target.checked)}
                     />
@@ -705,7 +716,7 @@ export default function MotionAiModal({
                     <span>Skip storyboard review and produce immediately</span>
                   </label>
                   <p className="ms-ai-cost-notice">
-                    Uses server-side Gemini reasoning ({capabilities?.planningModel ?? 'gemini-4-hydrogen'}) to direct native Motion Studio scenes. No external video-generation APIs are billed.
+                    Uses server-side Gemini reasoning ({capabilities?.planningModel ?? 'gemini-helium'}) to direct native Motion Studio scenes. No external video-generation APIs are billed.
                   </p>
                 </div>
               </div>

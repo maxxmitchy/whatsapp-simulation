@@ -81,11 +81,24 @@ export function isTransientGeminiCapacityError(error: unknown): boolean {
   );
 }
 
-function isModelAccessFallbackError(error: unknown): boolean {
+const PAID_ONLY_GEMINI_MODELS = new Set([
+  'gemini-4-neon',
+  'gemini-4-carbon',
+  'gemini-4-argon',
+]);
+
+function isModelAccessFallbackError(error: unknown, model?: string): boolean {
   const status = getErrorStatusCode(error);
   const message = getErrorMessage(error);
   if (/API_KEY_INVALID|API key not valid/i.test(message)) {
     return false;
+  }
+  if (
+    model &&
+    PAID_ONLY_GEMINI_MODELS.has(model) &&
+    (status === 429 || status === 403 || /\b429\b|\b403\b|RESOURCE_EXHAUSTED|PERMISSION_DENIED|quota|rate limit/i.test(message))
+  ) {
+    return true;
   }
   return status === 404 || /\b404\b|NOT_FOUND|model.*not found|not supported for/i.test(message);
 }
@@ -119,7 +132,7 @@ export async function withGeminiModelFallback<T>(
         return { result, modelUsed: model };
       } catch (error) {
         lastError = error;
-        if (hasNextModel && isModelAccessFallbackError(error)) {
+        if (hasNextModel && isModelAccessFallbackError(error, model)) {
           break;
         }
         if (!isTransientGeminiCapacityError(error)) {
@@ -152,7 +165,7 @@ export function createGeminiClient(apiKey = process.env.GEMINI_API_KEY): GoogleG
   });
 }
 
-export type GeminiClientLike = Pick<GoogleGenAI, 'models'>;
+export type GeminiClientLike = Pick<GoogleGenAI, 'models'> & Partial<Pick<GoogleGenAI, 'interactions'>>;
 
 export async function generateConversationDraftFromPrompt(
   prompt: string,

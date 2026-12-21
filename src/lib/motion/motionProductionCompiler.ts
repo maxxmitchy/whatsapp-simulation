@@ -41,7 +41,14 @@ import {
   createPremiumHeadphoneRealismProject,
 } from './motionRealismDemoStories';
 import { getFlagshipShowcaseDirector } from './flagshipShowcaseDirector';
+import { compileStoryboardToFlagshipEditorialProject } from './flagshipUniversalDirector';
+import './story06QuizareDirector';
+import './story11TrafficDirector';
+import './story12PowerGridDirector';
+import './story17PhishingDirector';
+import './story18BarcodeDirector';
 import './story21AccidentalDiscoveryDirector';
+import './storyBlackBoxDirector';
 
 const MOTION_THREE_LIGHTING_PRESETS = new Set<MotionThreeLightingPreset>([
   'studio', 'editorial-warm', 'night-radar', 'dramatic-noir', 'cool-tech',
@@ -4641,6 +4648,7 @@ export function compileStoryboardToMotionProject(
     prompt?: string;
     modelUsed?: string;
     styleIntensity?: number;
+    flagshipEditorialMode?: boolean;
   } = {},
 ): { project: MotionProject; warnings: string[] } {
   if (storyboard.sourceStoryId === 'kidney-glomerulus-realism-v1') {
@@ -4687,6 +4695,16 @@ export function compileStoryboardToMotionProject(
       fps: storyboard.fps,
     });
     return validateAndNormalizeMotionProject(rawFlagship);
+  }
+
+  if (options.flagshipEditorialMode || storyboard.flagshipEditorialMode) {
+    const rawUniversalFlagship = compileStoryboardToFlagshipEditorialProject(storyboard, {
+      projectId: options.projectId,
+      prompt: options.prompt,
+      modelUsed: options.modelUsed,
+      styleIntensity: options.styleIntensity,
+    });
+    return validateAndNormalizeMotionProject(rawUniversalFlagship);
   }
 
   const now = new Date().toISOString();

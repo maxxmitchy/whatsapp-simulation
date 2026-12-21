@@ -55,6 +55,7 @@ export const MotionAiBriefSchema = z.object({
   language: z.string().trim().min(2).max(40).default('English'),
   narrationTone: z.enum(['documentary', 'friendly', 'technical', 'dramatic', 'editorial']).default('documentary'),
   skipStoryboardReview: z.boolean().optional(),
+  flagshipEditorialMode: z.boolean().optional(),
   sourceStoryId: z.string().max(80).optional(),
   sourceAccuracyNote: z.string().max(1000).optional(),
   referenceNotes: z.string().max(1000).optional(),
@@ -392,6 +393,7 @@ export const MotionAiStoryboardSchema = z.object({
   language: z.string().max(40),
   sourceStoryId: z.string().max(80).optional(),
   sourceAccuracyNote: z.string().max(1000).optional(),
+  flagshipEditorialMode: z.boolean().optional(),
   creativeVision: MotionAiCreativeVisionSchema.optional(),
   productionBible: z.object({
     palette: z.array(z.string().max(32)).min(2).max(8),

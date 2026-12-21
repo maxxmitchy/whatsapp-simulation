@@ -3267,6 +3267,1562 @@ export class MotionThreeRenderer {
       glowPool.rotation.x = -Math.PI / 2;
       glowPool.position.y = -0.955;
       root.add(glowPool);
+    } else if (cfg.primitive === 'security-hardware-key') {
+      // Composite FIDO2 / MFA Hardware Security Key: bead-blasted matte obsidian body
+      // with keyring aperture, brushed warm-gold capacitive touch disc, emerald LED
+      // verification ring, stainless USB-C tongue with gold contact pins, and basalt plinth.
+      const accentCol = new THREE.Color(cfg.accentColor || '#10b981');
+      const bodyShape = new THREE.Shape();
+      bodyShape.moveTo(-0.55, -0.56);
+      bodyShape.lineTo(0.86, -0.56);
+      bodyShape.quadraticCurveTo(1.16, -0.56, 1.16, -0.26);
+      bodyShape.lineTo(1.16, 0.26);
+      bodyShape.quadraticCurveTo(1.16, 0.56, 0.86, 0.56);
+      bodyShape.lineTo(-0.55, 0.56);
+      bodyShape.quadraticCurveTo(-0.82, 0.56, -0.82, 0.30);
+      bodyShape.lineTo(-0.82, -0.30);
+      bodyShape.quadraticCurveTo(-0.82, -0.56, -0.55, -0.56);
+
+      // Precision machined keyring slot aperture
+      const slotHole = new THREE.Path();
+      slotHole.absellipse(0.86, 0, 0.11, 0.26, 0, Math.PI * 2, true, 0);
+      bodyShape.holes.push(slotHole);
+
+      const bodyGeo = track(new THREE.ExtrudeGeometry(bodyShape, {
+        depth: 0.20,
+        bevelEnabled: true,
+        bevelSegments: 6,
+        steps: 1,
+        bevelSize: 0.055,
+        bevelThickness: 0.05,
+        curveSegments: 28,
+      }));
+      bodyGeo.center();
+
+      const keyGroup = new THREE.Group();
+      const obsidianMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#141923'),
+        metalness: 0.24,
+        roughness: 0.62,
+        clearcoat: 0.22,
+        clearcoatRoughness: 0.48,
+      }));
+      const bodyMesh = new THREE.Mesh(bodyGeo, obsidianMat);
+      keyGroup.add(bodyMesh);
+
+      // Concentric brushed-gold capacitive sensor texture
+      const goldTex = track(createMotionCanvasTexture(256, 256, ctx => {
+        ctx.fillStyle = '#d4af5f';
+        ctx.fillRect(0, 0, 256, 256);
+        for (let r = 8; r < 126; r += 3) {
+          ctx.strokeStyle = r % 6 === 0 ? 'rgba(255,244,214,0.34)' : 'rgba(110,78,24,0.28)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(128, 128, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }, { colorSpace: THREE.SRGBColorSpace, anisotropy: 4 }));
+
+      const goldMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#e2be72'),
+        map: goldTex,
+        metalness: 0.92,
+        roughness: 0.22,
+        clearcoat: 0.45,
+        clearcoatRoughness: 0.22,
+      }));
+
+      // Capacitive gold ring + dark matte sensor core
+      const touchRing = new THREE.Mesh(track(new THREE.TorusGeometry(0.32, 0.068, 20, 64)), goldMat);
+      touchRing.position.set(0.08, 0, 0.145);
+      keyGroup.add(touchRing);
+
+      const sensorCore = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.245, 0.245, 0.05, 48)),
+        track(new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color('#0c1118'),
+          metalness: 0.12,
+          roughness: 0.72,
+        })),
+      );
+      sensorCore.rotation.x = Math.PI / 2;
+      sensorCore.position.set(0.08, 0, 0.135);
+      keyGroup.add(sensorCore);
+
+      // Verification LED halo inset
+      const ledRing = new THREE.Mesh(
+        track(new THREE.TorusGeometry(0.415, 0.014, 14, 64)),
+        track(createMotionStandardMaterial({
+          color: accentCol.getHex(),
+          emissive: accentCol.getHex(),
+          emissiveIntensity: 1.35,
+          metalness: 0.2,
+          roughness: 0.18,
+        })),
+      );
+      ledRing.position.set(0.08, 0, 0.155);
+      keyGroup.add(ledRing);
+
+      // Brushed stainless steel USB-C connector tongue + inner gold pins
+      const steelMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#cbd5e1'),
+        metalness: 0.94,
+        roughness: 0.18,
+        clearcoat: 0.35,
+      }));
+      const connectorShell = new THREE.Mesh(track(new THREE.BoxGeometry(0.62, 0.48, 0.15)), steelMat);
+      connectorShell.position.set(-1.14, 0, 0);
+      keyGroup.add(connectorShell);
+
+      const connectorCollar = new THREE.Mesh(track(new THREE.BoxGeometry(0.10, 0.54, 0.19)), steelMat);
+      connectorCollar.position.set(-0.84, 0, 0);
+      keyGroup.add(connectorCollar);
+
+      for (let i = -2; i <= 2; i += 1) {
+        const pin = new THREE.Mesh(track(new THREE.BoxGeometry(0.32, 0.042, 0.024)), goldMat);
+        pin.position.set(-1.24, i * 0.082, 0.074);
+        keyGroup.add(pin);
+      }
+
+      keyGroup.rotation.set(-0.34, 0.36, 0.14);
+      keyGroup.position.set(0.12, 0.14, 0);
+      root.add(keyGroup);
+
+      // Grounded dark basalt plinth + accent reflection ring
+      const plinth = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(1.72, 1.84, 0.14, 64)),
+        track(new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color('#070b12'),
+          metalness: 0.2,
+          roughness: 0.28,
+          clearcoat: 0.55,
+          clearcoatRoughness: 0.3,
+        })),
+      );
+      plinth.position.y = -1.04;
+      root.add(plinth);
+
+      const plinthRim = new THREE.Mesh(
+        track(new THREE.TorusGeometry(1.72, 0.014, 14, 72)),
+        track(createMotionStandardMaterial({
+          color: accentCol.getHex(),
+          emissive: accentCol.getHex(),
+          emissiveIntensity: 0.9,
+          metalness: 0.4,
+          roughness: 0.2,
+        })),
+      );
+      plinthRim.rotation.x = Math.PI / 2;
+      plinthRim.position.y = -0.96;
+      root.add(plinthRim);
+    } else if (cfg.primitive === 'credential-vault-lock') {
+      // Sculptural architectural brushed-titanium cryptographic padlock with matte-obsidian
+      // recessed faceplate, hardened chrome U-shackle, optical glass core, and plinth.
+      const accentCol = new THREE.Color(cfg.accentColor || '#ef4444');
+
+      // Brushed titanium linear grain bump texture
+      const brushedTex = track(createMotionCanvasTexture(256, 256, ctx => {
+        ctx.fillStyle = '#808080';
+        ctx.fillRect(0, 0, 256, 256);
+        let seed = 91823;
+        for (let y = 0; y < 256; y += 1) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          const v = 112 + ((seed >>> 24) % 32);
+          ctx.fillStyle = `rgb(${v},${v},${v})`;
+          ctx.fillRect(0, y, 256, 1);
+        }
+      }, { colorSpace: THREE.NoColorSpace, anisotropy: 4 }));
+
+      const titaniumMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#64748b'),
+        metalness: 0.88,
+        roughness: 0.28,
+        bumpMap: brushedTex,
+        bumpScale: 0.012,
+        clearcoat: 0.28,
+        clearcoatRoughness: 0.32,
+      }));
+      const matteObsidianMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#0c111a'),
+        metalness: 0.16,
+        roughness: 0.72,
+      }));
+      const chromeMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#e2e8f0'),
+        metalness: 0.96,
+        roughness: 0.12,
+        clearcoat: 0.6,
+      }));
+      const accentGlowMat = track(createMotionStandardMaterial({
+        color: accentCol.getHex(),
+        emissive: accentCol.getHex(),
+        emissiveIntensity: 1.25,
+        metalness: 0.3,
+        roughness: 0.2,
+      }));
+
+      const lockGroup = new THREE.Group();
+
+      // Main chamfered architectural body
+      const lockShape = new THREE.Shape();
+      lockShape.moveTo(-0.76, -0.78);
+      lockShape.lineTo(0.76, -0.78);
+      lockShape.quadraticCurveTo(0.92, -0.78, 0.92, -0.60);
+      lockShape.lineTo(0.92, 0.42);
+      lockShape.quadraticCurveTo(0.92, 0.58, 0.76, 0.58);
+      lockShape.lineTo(-0.76, 0.58);
+      lockShape.quadraticCurveTo(-0.92, 0.58, -0.92, 0.42);
+      lockShape.lineTo(-0.92, -0.60);
+      lockShape.quadraticCurveTo(-0.92, -0.78, -0.76, -0.78);
+
+      const lockBodyGeo = track(new THREE.ExtrudeGeometry(lockShape, {
+        depth: 0.48,
+        bevelEnabled: true,
+        bevelSegments: 6,
+        steps: 1,
+        bevelSize: 0.07,
+        bevelThickness: 0.07,
+        curveSegments: 24,
+      }));
+      lockBodyGeo.center();
+      const lockBody = new THREE.Mesh(lockBodyGeo, titaniumMat);
+      lockBody.position.y = -0.22;
+      lockGroup.add(lockBody);
+
+      // Matte obsidian recessed front plate (high roughness contrast against titanium)
+      const facePlate = new THREE.Mesh(track(new THREE.BoxGeometry(1.42, 0.98, 0.06)), matteObsidianMat);
+      facePlate.position.set(0, -0.22, 0.30);
+      lockGroup.add(facePlate);
+
+      // Recessed cryptographic optical core & crystal glass window
+      const coreHalo = new THREE.Mesh(track(new THREE.TorusGeometry(0.28, 0.036, 18, 48)), accentGlowMat);
+      coreHalo.position.set(0, -0.18, 0.34);
+      lockGroup.add(coreHalo);
+
+      const keyholeStem = new THREE.Mesh(track(new THREE.BoxGeometry(0.08, 0.24, 0.04)), accentGlowMat);
+      keyholeStem.position.set(0, -0.32, 0.335);
+      lockGroup.add(keyholeStem);
+
+      const glassLens = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.35, 0.35, 0.04, 48)),
+        track(new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color('#dbeafe'),
+          metalness: 0.05,
+          roughness: 0.06,
+          transparent: true,
+          opacity: 0.32,
+          clearcoat: 1.0,
+          depthWrite: false,
+        })),
+      );
+      glassLens.rotation.x = Math.PI / 2;
+      glassLens.position.set(0, -0.22, 0.36);
+      lockGroup.add(glassLens);
+
+      // Hardened chrome U-shackle + machined entry collars
+      const shacklePath = new THREE.CurvePath<THREE.Vector3>();
+      shacklePath.add(new THREE.LineCurve3(new THREE.Vector3(-0.48, 0.40, 0), new THREE.Vector3(-0.48, 0.92, 0)));
+      const archCurve = new THREE.CubicBezierCurve3(
+        new THREE.Vector3(-0.48, 0.92, 0),
+        new THREE.Vector3(-0.48, 1.54, 0),
+        new THREE.Vector3(0.48, 1.54, 0),
+        new THREE.Vector3(0.48, 0.92, 0),
+      );
+      shacklePath.add(archCurve);
+      shacklePath.add(new THREE.LineCurve3(new THREE.Vector3(0.48, 0.92, 0), new THREE.Vector3(0.48, 0.40, 0)));
+      const shackleGeo = track(new THREE.TubeGeometry(shacklePath, 48, 0.115, 20, false));
+      lockGroup.add(new THREE.Mesh(shackleGeo, chromeMat));
+
+      for (const sx of [-0.48, 0.48]) {
+        const collar = new THREE.Mesh(track(new THREE.CylinderGeometry(0.165, 0.18, 0.11, 32)), matteObsidianMat);
+        collar.position.set(sx, 0.48, 0);
+        lockGroup.add(collar);
+      }
+
+      // Subtle orbiting verification telemetry ring
+      const orbitRing = new THREE.Mesh(
+        track(new THREE.TorusGeometry(1.38, 0.012, 12, 72)),
+        track(createMotionStandardMaterial({
+          color: accentCol.getHex(),
+          emissive: accentCol.getHex(),
+          emissiveIntensity: 0.75,
+          transparent: true,
+          opacity: 0.65,
+          metalness: 0.4,
+          roughness: 0.2,
+        })),
+      );
+      orbitRing.rotation.set(Math.PI * 0.44, 0.25, 0);
+      orbitRing.position.y = -0.14;
+      lockGroup.add(orbitRing);
+
+      lockGroup.rotation.set(0.08, -0.26, 0);
+      root.add(lockGroup);
+
+      // Grounded obsidian studio plinth
+      const plinth = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(1.68, 1.82, 0.14, 64)),
+        track(new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color('#070b12'),
+          metalness: 0.22,
+          roughness: 0.26,
+          clearcoat: 0.6,
+          clearcoatRoughness: 0.28,
+        })),
+      );
+      plinth.position.y = -1.12;
+      root.add(plinth);
+    } else if (cfg.primitive === 'optical-barcode-scanner') {
+      // Precision industrial-design optical barcode scanner with chamfered obsidian housing,
+      // brushed titanium optical collar, ruby diode emitter, volumetric scan fan, and matte GTIN target slab.
+      const accentCol = new THREE.Color(cfg.accentColor || '#f43f5e');
+
+      const brushedTex = track(createMotionCanvasTexture(256, 256, ctx => {
+        ctx.fillStyle = '#808080';
+        ctx.fillRect(0, 0, 256, 256);
+        let seed = 41207;
+        for (let y = 0; y < 256; y += 1) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          const v = 114 + ((seed >>> 24) % 30);
+          ctx.fillStyle = `rgb(${v},${v},${v})`;
+          ctx.fillRect(0, y, 256, 1);
+        }
+      }, { colorSpace: THREE.NoColorSpace, anisotropy: 4 }));
+
+      const barcodeTex = track(createMotionCanvasTexture(512, 256, ctx => {
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(0, 0, 512, 256);
+        // Quiet zones + crisp GTIN-style bar widths
+        const bars = [
+          4, 2, 4, 6, 2, 4, 2, 8, 4, 2, 6, 2, 4, 4, 2, 2, 4, 2, 4, 2,
+          6, 4, 2, 4, 2, 8, 2, 4, 6, 2, 4, 2, 4, 4, 2, 6, 4, 2, 4,
+        ];
+        let x = 44;
+        ctx.fillStyle = '#090d16';
+        for (let i = 0; i < bars.length; i += 1) {
+          const w = bars[i] * 2.55;
+          if (i % 2 === 0) {
+            ctx.fillRect(x, 34, w, 188);
+          }
+          x += w;
+        }
+        // Subtle ruby laser line across the bars
+        ctx.fillStyle = 'rgba(244, 63, 94, 0.78)';
+        ctx.fillRect(28, 124, 456, 5);
+      }, { anisotropy: 4 }));
+
+      const matteObsidianMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#0f172a'),
+        metalness: 0.22,
+        roughness: 0.52,
+        clearcoat: 0.22,
+      }));
+      const titaniumMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#94a3b8'),
+        metalness: 0.9,
+        roughness: 0.24,
+        bumpMap: brushedTex,
+        bumpScale: 0.01,
+        clearcoat: 0.35,
+      }));
+      const glassMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#111827'),
+        metalness: 0.08,
+        roughness: 0.08,
+        transmission: 0.55,
+        ior: 1.5,
+        clearcoat: 1.0,
+      }));
+      const laserEmissiveMat = track(createMotionStandardMaterial({
+        color: accentCol.getHex(),
+        emissive: accentCol.getHex(),
+        emissiveIntensity: 1.85,
+        metalness: 0.1,
+        roughness: 0.15,
+      }));
+
+      const scannerGroup = new THREE.Group();
+
+      // Main chamfered architectural scanner block on the left
+      const bodyShape = new THREE.Shape();
+      bodyShape.moveTo(-0.56, -0.52);
+      bodyShape.lineTo(0.46, -0.52);
+      bodyShape.quadraticCurveTo(0.62, -0.52, 0.62, -0.36);
+      bodyShape.lineTo(0.62, 0.36);
+      bodyShape.quadraticCurveTo(0.62, 0.52, 0.46, 0.52);
+      bodyShape.lineTo(-0.56, 0.52);
+      bodyShape.quadraticCurveTo(-0.72, 0.52, -0.72, 0.36);
+      bodyShape.lineTo(-0.72, -0.36);
+      bodyShape.quadraticCurveTo(-0.72, -0.52, -0.56, -0.52);
+      const bodyGeo = track(new THREE.ExtrudeGeometry(bodyShape, {
+        depth: 0.92,
+        bevelEnabled: true,
+        bevelSegments: 5,
+        bevelSize: 0.06,
+        bevelThickness: 0.06,
+        curveSegments: 20,
+      }));
+      bodyGeo.center();
+      const bodyMesh = new THREE.Mesh(bodyGeo, matteObsidianMat);
+      bodyMesh.position.set(-0.82, -0.18, 0);
+      scannerGroup.add(bodyMesh);
+
+      // Brushed titanium optical collar on front face (+X)
+      const collar = new THREE.Mesh(track(new THREE.BoxGeometry(0.16, 0.84, 0.82)), titaniumMat);
+      collar.position.set(-0.18, -0.18, 0);
+      scannerGroup.add(collar);
+
+      // Recessed optical glass window & ruby laser diode emitter
+      const apertureGlass = new THREE.Mesh(track(new THREE.BoxGeometry(0.06, 0.56, 0.56)), glassMat);
+      apertureGlass.position.set(-0.08, -0.18, 0);
+      scannerGroup.add(apertureGlass);
+
+      const diodeCore = new THREE.Mesh(track(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 28)), laserEmissiveMat);
+      diodeCore.rotation.z = Math.PI / 2;
+      diodeCore.position.set(-0.10, -0.18, 0);
+      scannerGroup.add(diodeCore);
+
+      // Thin horizontal ruby scan fan plane extending from emitter to barcode card
+      const fanShape = new THREE.Shape();
+      fanShape.moveTo(0, 0);
+      fanShape.lineTo(1.22, -0.44);
+      fanShape.lineTo(1.22, 0.44);
+      fanShape.closePath();
+      const fanGeo = track(new THREE.ShapeGeometry(fanShape));
+      const fanMat = track(new THREE.MeshBasicMaterial({
+        color: accentCol.getHex(),
+        transparent: true,
+        opacity: 0.34,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }));
+      const fanMesh = new THREE.Mesh(fanGeo, fanMat);
+      fanMesh.rotation.x = Math.PI / 2;
+      fanMesh.position.set(-0.06, -0.18, 0);
+      scannerGroup.add(fanMesh);
+
+      // Crisp laser beam core line
+      const laserBeam = new THREE.Mesh(track(new THREE.CylinderGeometry(0.014, 0.014, 1.24, 12)), laserEmissiveMat);
+      laserBeam.rotation.z = Math.PI / 2;
+      laserBeam.position.set(0.56, -0.18, 0);
+      scannerGroup.add(laserBeam);
+
+      // Matte architectural retail product monolith on the right displaying crisp GTIN barcode texture
+      const boxMesh = new THREE.Mesh(track(new THREE.BoxGeometry(0.46, 1.24, 1.06)), matteObsidianMat);
+      boxMesh.position.set(1.38, -0.06, 0);
+      scannerGroup.add(boxMesh);
+
+      const labelMat = track(createMotionStandardMaterial({
+        map: barcodeTex,
+        metalness: 0.04,
+        roughness: 0.55,
+      }));
+      const barcodeLabel = new THREE.Mesh(track(new THREE.PlaneGeometry(0.92, 0.46)), labelMat);
+      barcodeLabel.rotation.y = -Math.PI / 2;
+      barcodeLabel.position.set(1.145, -0.18, 0);
+      scannerGroup.add(barcodeLabel);
+
+      scannerGroup.rotation.set(0.12, -0.34, 0);
+      root.add(scannerGroup);
+
+      // Grounded basalt studio plinth
+      const plinth = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(1.92, 2.04, 0.14, 64)),
+        track(new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color('#070b12'),
+          metalness: 0.22,
+          roughness: 0.26,
+          clearcoat: 0.58,
+        })),
+      );
+      plinth.position.y = -0.96;
+      root.add(plinth);
+    } else if (cfg.primitive === 'retail-pos-terminal') {
+      // Sleek brushed-aluminum countertop POS terminal with obsidian telemetry screen
+      // and integrated thermal receipt module emerging cleanly from a basalt plinth.
+      const accentCol = new THREE.Color(cfg.accentColor || '#10b981');
+
+      const screenTex = track(createMotionCanvasTexture(512, 320, ctx => {
+        ctx.fillStyle = '#07111e';
+        ctx.fillRect(0, 0, 512, 320);
+        // Clean Apple-grade abstract POS ledger lines (minimal geometric telemetry)
+        ctx.fillStyle = '#0f2238';
+        ctx.fillRect(24, 24, 464, 42);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(40, 39, 132, 12);
+        ctx.fillStyle = '#10b981';
+        ctx.beginPath(); ctx.arc(462, 45, 8, 0, Math.PI * 2); ctx.fill();
+        // Line items
+        for (let r = 0; r < 3; r += 1) {
+          const y = 92 + r * 46;
+          ctx.fillStyle = '#14263b';
+          ctx.fillRect(24, y, 464, 34);
+          ctx.fillStyle = r === 0 ? '#38bdf8' : '#64748b';
+          ctx.fillRect(40, y + 12, 180 - r * 24, 10);
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillRect(390, y + 12, 78, 10);
+        }
+        // Confirmed total strip
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+        ctx.fillRect(24, 244, 464, 52);
+        ctx.fillStyle = '#34d399';
+        ctx.fillRect(40, 264, 148, 14);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(356, 262, 112, 18);
+      }, { anisotropy: 4 }));
+
+      const aluminumMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#cbd5e1'),
+        metalness: 0.92,
+        roughness: 0.22,
+        clearcoat: 0.38,
+      }));
+      const obsidianMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#0c1220'),
+        metalness: 0.2,
+        roughness: 0.35,
+        clearcoat: 0.65,
+      }));
+      const paperMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#f8fafc'),
+        metalness: 0.0,
+        roughness: 0.85,
+      }));
+      const accentGlowMat = track(createMotionStandardMaterial({
+        color: accentCol.getHex(),
+        emissive: accentCol.getHex(),
+        emissiveIntensity: 1.35,
+        metalness: 0.2,
+        roughness: 0.2,
+      }));
+
+      const posGroup = new THREE.Group();
+
+      // Machined base deck
+      const baseDeck = new THREE.Mesh(track(new THREE.BoxGeometry(1.86, 0.22, 1.34)), aluminumMat);
+      baseDeck.position.set(0, -0.78, 0);
+      posGroup.add(baseDeck);
+
+      // Angled machined aluminum pedestal neck
+      const neck = new THREE.Mesh(track(new THREE.BoxGeometry(0.42, 0.88, 0.26)), aluminumMat);
+      neck.rotation.x = -0.32;
+      neck.position.set(-0.18, -0.26, -0.14);
+      posGroup.add(neck);
+
+      // Angled obsidian display enclosure
+      const displayGroup = new THREE.Group();
+      const displayHousing = new THREE.Mesh(track(new THREE.BoxGeometry(1.68, 1.06, 0.12)), obsidianMat);
+      displayGroup.add(displayHousing);
+
+      const bezelFrame = new THREE.Mesh(track(new THREE.BoxGeometry(1.72, 1.10, 0.08)), aluminumMat);
+      bezelFrame.position.z = -0.025;
+      displayGroup.add(bezelFrame);
+
+      const screenPlane = new THREE.Mesh(
+        track(new THREE.PlaneGeometry(1.52, 0.92)),
+        track(createMotionStandardMaterial({
+          map: screenTex,
+          emissiveMap: screenTex,
+          emissive: 0xffffff,
+          emissiveIntensity: 0.42,
+          roughness: 0.14,
+          metalness: 0.06,
+        })),
+      );
+      screenPlane.position.z = 0.064;
+      displayGroup.add(screenPlane);
+
+      displayGroup.position.set(-0.16, 0.26, 0.08);
+      displayGroup.rotation.x = -0.28;
+      posGroup.add(displayGroup);
+
+      // Thermal receipt printer block on right side of base
+      const printerBody = new THREE.Mesh(track(new THREE.BoxGeometry(0.54, 0.46, 0.72)), obsidianMat);
+      printerBody.position.set(0.84, -0.46, 0.12);
+      posGroup.add(printerBody);
+
+      const statusBar = new THREE.Mesh(track(new THREE.BoxGeometry(0.36, 0.035, 0.04)), accentGlowMat);
+      statusBar.position.set(0.84, -0.28, 0.49);
+      posGroup.add(statusBar);
+
+      // Crisp curved matte receipt ribbon emerging upward
+      const receiptRibbon = new THREE.Mesh(track(new THREE.BoxGeometry(0.36, 0.56, 0.015)), paperMat);
+      receiptRibbon.position.set(0.84, 0.02, 0.04);
+      receiptRibbon.rotation.x = 0.18;
+      posGroup.add(receiptRibbon);
+
+      posGroup.rotation.set(0.1, -0.32, 0);
+      root.add(posGroup);
+
+      // Grounded basalt studio plinth
+      const plinth = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(1.88, 2.02, 0.14, 64)),
+        track(new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color('#070b12'),
+          metalness: 0.22,
+          roughness: 0.26,
+          clearcoat: 0.58,
+        })),
+      );
+      plinth.position.y = -0.96;
+      root.add(plinth);
+    } else if (cfg.primitive === 'flight-data-recorder') {
+      // Composite 10-part PBR International-Orange Aviation Flight Data Recorder (Black Box)
+      // with retro-reflective white safety stripes, bolted brushed-titanium CSMU cylinder,
+      // stainless extraction handles, avionics cannon connectors, and front-mounted ULB cradle.
+      const orangeChassisCol = new THREE.Color('#ea580c');
+      const accentCol = new THREE.Color(cfg.accentColor || '#f97316');
+
+      const brushedMetalTex = track(createMotionCanvasTexture(256, 256, ctx => {
+        ctx.fillStyle = '#808080';
+        ctx.fillRect(0, 0, 256, 256);
+        let seed = 88317;
+        for (let y = 0; y < 256; y += 1) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          const v = 112 + ((seed >>> 24) % 34);
+          ctx.fillStyle = `rgb(${v},${v},${v})`;
+          ctx.fillRect(0, y, 256, 1);
+        }
+      }, { colorSpace: THREE.NoColorSpace, anisotropy: 4 }));
+
+      const safetyOrangeMat = track(new THREE.MeshPhysicalMaterial({
+        color: orangeChassisCol,
+        metalness: 0.18,
+        roughness: 0.34,
+        clearcoat: 0.72,
+        clearcoatRoughness: 0.22,
+      }));
+      const reflectiveStripeMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#f8fafc'),
+        emissive: new THREE.Color('#e2e8f0'),
+        emissiveIntensity: 0.18,
+        metalness: 0.12,
+        roughness: 0.24,
+        clearcoat: 0.85,
+      }));
+      const titaniumMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#94a3b8'),
+        metalness: 0.92,
+        roughness: 0.22,
+        bumpMap: brushedMetalTex,
+        bumpScale: 0.012,
+        clearcoat: 0.3,
+      }));
+      const darkSteelMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#1e293b'),
+        metalness: 0.78,
+        roughness: 0.38,
+      }));
+      const accentRingMat = track(createMotionStandardMaterial({
+        color: accentCol.getHex(),
+        emissive: accentCol.getHex(),
+        emissiveIntensity: 0.95,
+        metalness: 0.2,
+        roughness: 0.25,
+      }));
+
+      const fdrGroup = new THREE.Group();
+
+      // 1. Primary ruggedized cast-aluminum chassis (International Orange)
+      const chassis = new THREE.Mesh(track(new THREE.BoxGeometry(1.48, 0.96, 1.06)), safetyOrangeMat);
+      chassis.position.set(-0.34, -0.02, 0);
+      fdrGroup.add(chassis);
+
+      // 2. Retro-reflective white vertical safety tape bands wrapping chassis
+      for (const bx of [-0.82, 0.08]) {
+        const stripe = new THREE.Mesh(track(new THREE.BoxGeometry(0.16, 0.98, 1.08)), reflectiveStripeMat);
+        stripe.position.set(bx, -0.02, 0);
+        fdrGroup.add(stripe);
+      }
+
+      // 3. Heavy bolted titanium bulkhead flange plate on the +X end
+      const bulkhead = new THREE.Mesh(track(new THREE.BoxGeometry(0.12, 0.98, 1.08)), darkSteelMat);
+      bulkhead.position.set(0.42, -0.02, 0);
+      fdrGroup.add(bulkhead);
+
+      // 4. Cylindrical titanium Crash-Survivable Memory Unit (CSMU) mounted in reinforced cradle
+      const csmuCylinder = new THREE.Mesh(track(new THREE.CylinderGeometry(0.40, 0.40, 0.92, 40)), titaniumMat);
+      csmuCylinder.rotation.z = Math.PI / 2;
+      csmuCylinder.position.set(0.92, 0.08, 0);
+      fdrGroup.add(csmuCylinder);
+
+      // Orange thermal band around CSMU center + machined end cap
+      const csmuBand = new THREE.Mesh(track(new THREE.CylinderGeometry(0.408, 0.408, 0.16, 40)), safetyOrangeMat);
+      csmuBand.rotation.z = Math.PI / 2;
+      csmuBand.position.set(0.92, 0.08, 0);
+      fdrGroup.add(csmuBand);
+
+      // Twin titanium cradle arms & top steel crash bar protecting the CSMU
+      for (const cz of [-0.36, 0.36]) {
+        const arm = new THREE.Mesh(track(new THREE.BoxGeometry(0.92, 0.20, 0.12)), titaniumMat);
+        arm.position.set(0.88, -0.34, cz);
+        fdrGroup.add(arm);
+      }
+      const lowerDeck = new THREE.Mesh(track(new THREE.BoxGeometry(0.94, 0.24, 1.02)), safetyOrangeMat);
+      lowerDeck.position.set(0.92, -0.38, 0);
+      fdrGroup.add(lowerDeck);
+
+      // 5. Recessed avionics multi-pin circular cannon connectors on front deck
+      for (const cx of [0.68, 0.96, 1.22]) {
+        const conn = new THREE.Mesh(track(new THREE.CylinderGeometry(0.085, 0.085, 0.12, 20)), titaniumMat);
+        conn.rotation.x = Math.PI / 2;
+        conn.position.set(cx, -0.38, 0.54);
+        fdrGroup.add(conn);
+        const pinCore = new THREE.Mesh(track(new THREE.CylinderGeometry(0.055, 0.055, 0.14, 16)), darkSteelMat);
+        pinCore.rotation.x = Math.PI / 2;
+        pinCore.position.set(cx, -0.38, 0.54);
+        fdrGroup.add(pinCore);
+      }
+
+      // 6. Front-mounted machined silver Underwater Locator Beacon (ULB) in twin clamp brackets
+      const ulbTube = new THREE.Mesh(track(new THREE.CylinderGeometry(0.14, 0.14, 0.62, 28)), titaniumMat);
+      ulbTube.rotation.z = Math.PI / 2;
+      ulbTube.position.set(-0.36, -0.06, 0.64);
+      fdrGroup.add(ulbTube);
+      for (const clx of [-0.52, -0.20]) {
+        const clamp = new THREE.Mesh(track(new THREE.BoxGeometry(0.09, 0.34, 0.26)), darkSteelMat);
+        clamp.position.set(clx, -0.06, 0.58);
+        fdrGroup.add(clamp);
+      }
+      const ulbTip = new THREE.Mesh(track(new THREE.CylinderGeometry(0.10, 0.14, 0.09, 24)), accentRingMat);
+      ulbTip.rotation.z = Math.PI / 2;
+      ulbTip.position.set(-0.02, -0.06, 0.64);
+      fdrGroup.add(ulbTip);
+
+      // 7. Rear stainless extraction grab handle
+      const handleBar = new THREE.Mesh(track(new THREE.CylinderGeometry(0.036, 0.036, 0.68, 16)), titaniumMat);
+      handleBar.position.set(-1.22, -0.02, 0);
+      fdrGroup.add(handleBar);
+      for (const hy of [-0.32, 0.28]) {
+        const post = new THREE.Mesh(track(new THREE.CylinderGeometry(0.032, 0.032, 0.18, 12)), titaniumMat);
+        post.rotation.z = Math.PI / 2;
+        post.position.set(-1.14, hy, 0);
+        fdrGroup.add(post);
+      }
+
+      // 8. Hex flange bolts along upper edge
+      for (let i = 0; i < 6; i += 1) {
+        const bolt = new THREE.Mesh(track(new THREE.CylinderGeometry(0.035, 0.035, 0.05, 6)), titaniumMat);
+        bolt.position.set(-0.92 + i * 0.26, 0.48, 0.42);
+        fdrGroup.add(bolt);
+      }
+
+      fdrGroup.rotation.set(0.14, -0.44, 0);
+      root.add(fdrGroup);
+
+      // Grounded obsidian laboratory plinth
+      const plinth = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(1.98, 2.12, 0.14, 64)),
+        track(new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color('#070b12'),
+          metalness: 0.24,
+          roughness: 0.26,
+          clearcoat: 0.55,
+        })),
+      );
+      plinth.position.y = -0.96;
+      root.add(plinth);
+    } else if (cfg.primitive === 'underwater-locator-beacon') {
+      // Composite 8-part PBR Aerospace Underwater Locator Beacon (37.5 kHz ULB Pinger)
+      // with machined aluminum pressure barrel, piezoelectric transducer cap, saltwater
+      // activation sensor pin, heavy stainless mounting clamp, and glowing cyan sonar rings.
+      const sonarCol = new THREE.Color(cfg.accentColor || '#22d3ee');
+
+      const aluminumMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#cbd5e1'),
+        metalness: 0.92,
+        roughness: 0.2,
+        clearcoat: 0.35,
+      }));
+      const titaniumCapMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#64748b'),
+        metalness: 0.88,
+        roughness: 0.26,
+      }));
+      const brassPinMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#f59e0b'),
+        metalness: 0.94,
+        roughness: 0.18,
+      }));
+      const orangeBandMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#ea580c'),
+        metalness: 0.16,
+        roughness: 0.34,
+        clearcoat: 0.68,
+      }));
+      const sonarGlowMat = track(new THREE.MeshBasicMaterial({
+        color: sonarCol.getHex(),
+        transparent: true,
+        opacity: 0.56,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }));
+
+      const ulbGroup = new THREE.Group();
+
+      // 1. Machined pressure-rated aluminum cylindrical body (6,000m rated)
+      const barrel = new THREE.Mesh(track(new THREE.CylinderGeometry(0.44, 0.44, 1.96, 48)), aluminumMat);
+      barrel.rotation.z = Math.PI / 2;
+      barrel.position.set(0, -0.06, 0);
+      ulbGroup.add(barrel);
+
+      // 2. High-visibility International Orange identification band
+      const idBand = new THREE.Mesh(track(new THREE.CylinderGeometry(0.452, 0.452, 0.24, 48)), orangeBandMat);
+      idBand.rotation.z = Math.PI / 2;
+      idBand.position.set(-0.22, -0.06, 0);
+      ulbGroup.add(idBand);
+
+      // 3. Stainless mounting saddle clamp & heavy retention bracket
+      const clampRing = new THREE.Mesh(track(new THREE.TorusGeometry(0.48, 0.065, 16, 40)), titaniumCapMat);
+      clampRing.rotation.y = Math.PI / 2;
+      clampRing.position.set(0.24, -0.06, 0);
+      ulbGroup.add(clampRing);
+
+      const saddleBase = new THREE.Mesh(track(new THREE.BoxGeometry(0.42, 0.32, 0.92)), titaniumCapMat);
+      saddleBase.position.set(0.24, -0.58, 0);
+      ulbGroup.add(saddleBase);
+
+      // 4. Tapered piezoelectric acoustic transducer emitter nose (+X end)
+      const noseCone = new THREE.Mesh(track(new THREE.CylinderGeometry(0.28, 0.44, 0.28, 40)), titaniumCapMat);
+      noseCone.rotation.z = -Math.PI / 2;
+      noseCone.position.set(1.12, -0.06, 0);
+      ulbGroup.add(noseCone);
+
+      // 5. Saltwater conductivity switch pin (-X end)
+      const switchBoss = new THREE.Mesh(track(new THREE.CylinderGeometry(0.24, 0.34, 0.18, 32)), titaniumCapMat);
+      switchBoss.rotation.z = Math.PI / 2;
+      switchBoss.position.set(-1.06, -0.06, 0);
+      ulbGroup.add(switchBoss);
+      const waterPin = new THREE.Mesh(track(new THREE.CylinderGeometry(0.065, 0.065, 0.22, 20)), brassPinMat);
+      waterPin.rotation.z = Math.PI / 2;
+      waterPin.position.set(-1.24, -0.06, 0);
+      ulbGroup.add(waterPin);
+
+      // 6. Concentric translucent 37.5 kHz acoustic sonar wavefront rings radiating from emitter
+      for (const [idx, radius] of [0.58, 0.88, 1.18].entries()) {
+        const ring = new THREE.Mesh(track(new THREE.TorusGeometry(radius, 0.018, 12, 56)), sonarGlowMat);
+        ring.rotation.y = Math.PI / 2;
+        ring.position.set(1.24 + idx * 0.22, -0.06, 0);
+        ulbGroup.add(ring);
+      }
+
+      ulbGroup.rotation.set(0.14, -0.38, 0.04);
+      root.add(ulbGroup);
+
+      // Grounded abyssal slate plinth
+      const plinth = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(1.94, 2.08, 0.14, 64)),
+        track(new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color('#06101c'),
+          metalness: 0.22,
+          roughness: 0.28,
+          clearcoat: 0.5,
+        })),
+      );
+      plinth.position.y = -0.96;
+      root.add(plinth);
+    } else if (cfg.primitive === 'highway-sedan-brake') {
+      // Composite 10-part PBR Studio Highway Sedan with metallic car paint clearcoat,
+      // tinted glass cabin canopy, matte rubber tires, alloy rims, warm LED headlamps,
+      // and vivid crimson illuminated brake-light bar on a dark asphalt plinth.
+      const brakeAccent = new THREE.Color(cfg.accentColor || '#ef4444');
+
+      const bodyPaintMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#334155'),
+        metalness: 0.82,
+        roughness: 0.24,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.08,
+      }));
+      const glassMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#0f172a'),
+        metalness: 0.2,
+        roughness: 0.06,
+        clearcoat: 1.0,
+      }));
+      const tireMat = track(new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#111827'),
+        metalness: 0.06,
+        roughness: 0.86,
+      }));
+      const alloyMat = track(new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#cbd5e1'),
+        metalness: 0.92,
+        roughness: 0.18,
+      }));
+      const brakeGlowMat = track(new THREE.MeshStandardMaterial({
+        color: brakeAccent,
+        emissive: brakeAccent,
+        emissiveIntensity: 1.85,
+        roughness: 0.18,
+        metalness: 0.1,
+      }));
+      const headlampMat = track(new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#f8fafc'),
+        emissive: new THREE.Color('#fef3c7'),
+        emissiveIntensity: 1.4,
+        roughness: 0.12,
+      }));
+
+      const carGroup = new THREE.Group();
+
+      // 1. Sculpted lower sedan chassis body
+      const lowerBody = new THREE.Mesh(track(new THREE.BoxGeometry(2.74, 0.52, 1.24)), bodyPaintMat);
+      lowerBody.position.set(0, -0.26, 0);
+      carGroup.add(lowerBody);
+
+      // 2. Tapered hood front deck (+X) and fastback rear deck (-X)
+      const hoodSlope = new THREE.Mesh(track(new THREE.BoxGeometry(0.92, 0.16, 1.18)), bodyPaintMat);
+      hoodSlope.position.set(0.84, 0.02, 0);
+      hoodSlope.rotation.z = -0.14;
+      carGroup.add(hoodSlope);
+
+      // 3. Tinted aerodynamic cabin greenhouse
+      const cabin = new THREE.Mesh(track(new THREE.BoxGeometry(1.36, 0.42, 1.04)), glassMat);
+      cabin.position.set(-0.14, 0.18, 0);
+      carGroup.add(cabin);
+
+      // 4. Metallic roof cap
+      const roofCap = new THREE.Mesh(track(new THREE.BoxGeometry(1.12, 0.06, 1.0)), bodyPaintMat);
+      roofCap.position.set(-0.16, 0.4, 0);
+      carGroup.add(roofCap);
+
+      // 5. Four wheels with matte rubber tires and brushed alloy rims
+      const wheelPositions: Array<[number, number]> = [
+        [0.84, 0.62],
+        [0.84, -0.62],
+        [-0.84, 0.62],
+        [-0.84, -0.62],
+      ];
+      for (const [wx, wz] of wheelPositions) {
+        const tire = new THREE.Mesh(track(new THREE.CylinderGeometry(0.28, 0.28, 0.22, 28)), tireMat);
+        tire.rotation.x = Math.PI / 2;
+        tire.position.set(wx, -0.52, wz);
+        carGroup.add(tire);
+        const rim = new THREE.Mesh(track(new THREE.CylinderGeometry(0.17, 0.17, 0.235, 20)), alloyMat);
+        rim.rotation.x = Math.PI / 2;
+        rim.position.set(wx, -0.52, wz);
+        carGroup.add(rim);
+      }
+
+      // 6. Front LED headlamp bar (+X)
+      const frontLight = new THREE.Mesh(track(new THREE.BoxGeometry(0.06, 0.11, 1.12)), headlampMat);
+      frontLight.position.set(1.37, -0.18, 0);
+      carGroup.add(frontLight);
+
+      // 7. Rear full-width crimson LED brake-light bar (-X) + center high-mount stop lamp
+      const rearBrakeBar = new THREE.Mesh(track(new THREE.BoxGeometry(0.07, 0.14, 1.16)), brakeGlowMat);
+      rearBrakeBar.position.set(-1.37, -0.14, 0);
+      carGroup.add(rearBrakeBar);
+
+      const thirdBrake = new THREE.Mesh(track(new THREE.BoxGeometry(0.06, 0.05, 0.48)), brakeGlowMat);
+      thirdBrake.position.set(-0.82, 0.34, 0);
+      carGroup.add(thirdBrake);
+
+      // 8. Soft crimson asphalt reflection halo behind rear bumper
+      const brakeGlowHalo = new THREE.Mesh(
+        track(new THREE.CircleGeometry(0.76, 36)),
+        track(new THREE.MeshBasicMaterial({
+          color: brakeAccent.getHex(),
+          transparent: true,
+          opacity: 0.28,
+          depthWrite: false,
+        })),
+      );
+      brakeGlowHalo.rotation.x = -Math.PI / 2;
+      brakeGlowHalo.position.set(-1.68, -0.78, 0);
+      carGroup.add(brakeGlowHalo);
+
+      carGroup.rotation.set(0.08, -0.62, 0);
+      root.add(carGroup);
+
+      // Grounded dark highway asphalt plinth with dashed lane center accent
+      const plinth = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(2.02, 2.16, 0.14, 64)),
+        track(new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color('#090e18'),
+          metalness: 0.18,
+          roughness: 0.42,
+          clearcoat: 0.32,
+        })),
+      );
+      plinth.position.y = -0.88;
+      root.add(plinth);
+    } else if (cfg.primitive === 'traffic-wave-ring') {
+      // Composite PBR Sugiyama Ring-Road Traffic Shockwave Model:
+      // circular asphalt track, 12 sculpted metallic sedans (4 compressed in a glowing
+      // crimson braking cluster + 8 flowing smoothly), and an elevated backward wave arc.
+      const waveCol = new THREE.Color(cfg.accentColor || '#ef4444');
+
+      const trackMat = track(new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#111827'),
+        metalness: 0.15,
+        roughness: 0.72,
+      }));
+      const laneStripeMat = track(new THREE.MeshBasicMaterial({
+        color: 0x94a3b8,
+        transparent: true,
+        opacity: 0.52,
+      }));
+      const carSilverMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#cbd5e1'),
+        metalness: 0.84,
+        roughness: 0.22,
+        clearcoat: 0.9,
+      }));
+      const carDarkMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#475569'),
+        metalness: 0.78,
+        roughness: 0.26,
+        clearcoat: 0.85,
+      }));
+      const brakeRedMat = track(new THREE.MeshStandardMaterial({
+        color: waveCol,
+        emissive: waveCol,
+        emissiveIntensity: 1.9,
+        roughness: 0.18,
+      }));
+      const headWhiteMat = track(new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#f8fafc'),
+        emissive: new THREE.Color('#bae6fd'),
+        emissiveIntensity: 1.1,
+      }));
+
+      const ringGroup = new THREE.Group();
+
+      // 1. Elevated circular asphalt highway deck (outer/inner beveled ring)
+      const deckRing = new THREE.Mesh(track(new THREE.TorusGeometry(1.42, 0.34, 16, 72)), trackMat);
+      deckRing.rotation.x = Math.PI / 2;
+      deckRing.scale.set(1, 1, 0.24);
+      deckRing.position.y = -0.42;
+      ringGroup.add(deckRing);
+
+      // 2. Center lane ring stripe
+      const centerLine = new THREE.Mesh(track(new THREE.TorusGeometry(1.42, 0.014, 8, 72)), laneStripeMat);
+      centerLine.rotation.x = Math.PI / 2;
+      centerLine.position.y = -0.33;
+      ringGroup.add(centerLine);
+
+      // 3. 12 miniature vehicles: 4 compressed in crimson braking jam + 8 evenly cruising
+      const carAngles: Array<{ angle: number; braking: boolean }> = [
+        { angle: 0.12, braking: true },
+        { angle: 0.34, braking: true },
+        { angle: 0.56, braking: true },
+        { angle: 0.78, braking: true },
+        { angle: 1.18, braking: false },
+        { angle: 1.66, braking: false },
+        { angle: 2.18, braking: false },
+        { angle: 2.74, braking: false },
+        { angle: 3.34, braking: false },
+        { angle: 3.96, braking: false },
+        { angle: 4.58, braking: false },
+        { angle: 5.26, braking: false },
+      ];
+      for (const [idx, spec] of carAngles.entries()) {
+        const carNode = new THREE.Group();
+        const hull = new THREE.Mesh(
+          track(new THREE.BoxGeometry(0.18, 0.11, 0.32)),
+          idx % 2 === 0 ? carSilverMat : carDarkMat,
+        );
+        carNode.add(hull);
+        const roof = new THREE.Mesh(track(new THREE.BoxGeometry(0.14, 0.07, 0.18)), carDarkMat);
+        roof.position.set(0, 0.075, -0.02);
+        carNode.add(roof);
+        const lamp = new THREE.Mesh(
+          track(new THREE.BoxGeometry(0.16, 0.055, 0.03)),
+          spec.braking ? brakeRedMat : headWhiteMat,
+        );
+        lamp.position.set(0, 0.01, spec.braking ? -0.165 : 0.165);
+        carNode.add(lamp);
+
+        const r = 1.42;
+        carNode.position.set(Math.cos(spec.angle) * r, -0.25, Math.sin(spec.angle) * r);
+        carNode.rotation.y = -spec.angle;
+        ringGroup.add(carNode);
+      }
+
+      // 4. Elevated glowing crimson backward shockwave arc above the jam cluster
+      const shockArc = new THREE.Mesh(
+        track(new THREE.TorusGeometry(1.42, 0.032, 12, 48, 1.05)),
+        track(new THREE.MeshBasicMaterial({
+          color: waveCol.getHex(),
+          transparent: true,
+          opacity: 0.85,
+        })),
+      );
+      shockArc.rotation.x = Math.PI / 2;
+      shockArc.rotation.z = -0.05;
+      shockArc.position.y = 0.08;
+      ringGroup.add(shockArc);
+
+      ringGroup.rotation.set(0.56, -0.45, 0.04);
+      root.add(ringGroup);
+
+      // Grounded obsidian architectural pedestal
+      const plinth = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(2.04, 2.18, 0.14, 64)),
+        track(new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color('#070b14'),
+          metalness: 0.24,
+          roughness: 0.32,
+          clearcoat: 0.45,
+        })),
+      );
+      plinth.position.y = -1.04;
+      root.add(plinth);
+    } else if (cfg.primitive === 'editorial-dossier-desk') {
+      // Composite PBR Authoring Dossier & Reference Folio:
+      // indigo linen-bound folio cover, fanned cream archival question cards, brushed aluminum
+      // citation clip, milled brass stylus pen, and luminous indigo reference index bar.
+      const accentCol = new THREE.Color(cfg.accentColor || '#6366f1');
+
+      const folioLinenMat = track(new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#1e2648'),
+        metalness: 0.08,
+        roughness: 0.82,
+      }));
+      const spineAccentMat = track(new THREE.MeshPhysicalMaterial({
+        color: accentCol,
+        metalness: 0.25,
+        roughness: 0.36,
+        clearcoat: 0.45,
+      }));
+      const paperCardMat = track(new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#f1f5f9'),
+        metalness: 0.02,
+        roughness: 0.68,
+      }));
+      const citationTabMat = track(new THREE.MeshStandardMaterial({
+        color: accentCol,
+        emissive: accentCol,
+        emissiveIntensity: 0.65,
+        roughness: 0.28,
+      }));
+      const brushedBrassMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#d4af37'),
+        metalness: 0.92,
+        roughness: 0.22,
+        clearcoat: 0.55,
+      }));
+      const anodizedAlumMat = track(new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#cbd5e1'),
+        metalness: 0.88,
+        roughness: 0.24,
+      }));
+      const walnutTrayMat = track(new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#3b281c'),
+        metalness: 0.06,
+        roughness: 0.58,
+      }));
+
+      const dossierGroup = new THREE.Group();
+
+      // 1. Dark walnut architectural desk tray
+      const tray = new THREE.Mesh(track(new THREE.BoxGeometry(2.65, 0.14, 1.95)), walnutTrayMat);
+      tray.position.y = -0.58;
+      dossierGroup.add(tray);
+
+      // 2. Indigo linen-bound question folio base + reinforced spine
+      const folioBase = new THREE.Mesh(track(new THREE.BoxGeometry(1.72, 0.14, 1.46)), folioLinenMat);
+      folioBase.position.set(-0.24, -0.43, 0.02);
+      dossierGroup.add(folioBase);
+
+      const spine = new THREE.Mesh(track(new THREE.BoxGeometry(0.14, 0.17, 1.48)), spineAccentMat);
+      spine.position.set(-1.12, -0.42, 0.02);
+      dossierGroup.add(spine);
+
+      // 3. Three slightly fanned archival question cards with citation index strips
+      const cardOffsets = [
+        { y: -0.32, rotY: -0.04, z: 0.04 },
+        { y: -0.27, rotY: 0.03, z: -0.02 },
+        { y: -0.22, rotY: -0.015, z: 0.01 },
+      ];
+      for (const [idx, c] of cardOffsets.entries()) {
+        const card = new THREE.Mesh(track(new THREE.BoxGeometry(1.48, 0.032, 1.24)), paperCardMat);
+        card.position.set(-0.22, c.y, c.z);
+        card.rotation.y = c.rotY;
+        dossierGroup.add(card);
+
+        // Indigo citation bookmark tab on right margin of each card
+        const tab = new THREE.Mesh(track(new THREE.BoxGeometry(0.18, 0.022, 0.22)), idx === 2 ? citationTabMat : spineAccentMat);
+        tab.position.set(0.56, c.y + 0.004, -0.34 + idx * 0.32);
+        dossierGroup.add(tab);
+      }
+
+      // 4. Brushed aluminum citation binder clip at top of card stack
+      const clipBar = new THREE.Mesh(track(new THREE.BoxGeometry(0.52, 0.075, 0.14)), anodizedAlumMat);
+      clipBar.position.set(-0.22, -0.17, -0.54);
+      dossierGroup.add(clipBar);
+
+      // 5. Milled brass authoring stylus resting beside folio
+      const penBody = new THREE.Mesh(track(new THREE.CylinderGeometry(0.055, 0.055, 1.32, 24)), brushedBrassMat);
+      penBody.rotation.x = Math.PI / 2;
+      penBody.rotation.z = -0.14;
+      penBody.position.set(0.86, -0.44, 0.06);
+      dossierGroup.add(penBody);
+
+      const penTip = new THREE.Mesh(track(new THREE.ConeGeometry(0.055, 0.22, 24)), anodizedAlumMat);
+      penTip.rotation.x = Math.PI / 2;
+      penTip.rotation.z = -0.14;
+      penTip.position.set(0.75, -0.44, 0.82);
+      dossierGroup.add(penTip);
+
+      // 6. Subtle illuminated indigo status reference rail along front bevel
+      const statusRail = new THREE.Mesh(track(new THREE.BoxGeometry(2.3, 0.03, 0.04)), citationTabMat);
+      statusRail.position.set(0, -0.52, 0.96);
+      dossierGroup.add(statusRail);
+
+      dossierGroup.rotation.set(0.32, -0.44, 0.03);
+      root.add(dossierGroup);
+
+      // Grounded obsidian pedestal
+      const plinth = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(1.98, 2.12, 0.14, 64)),
+        track(new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color('#070b14'),
+          metalness: 0.24,
+          roughness: 0.34,
+          clearcoat: 0.42,
+        })),
+      );
+      plinth.position.y = -0.96;
+      root.add(plinth);
+    } else if (cfg.primitive === 'verification-seal-loupe') {
+      // Composite PBR Independent Reviewer Optical Loupe & Brass Verification Seal:
+      // machined titanium magnifying loupe housing with recessed optical glass lens,
+      // milled brushed-brass approval stamp cylinder, and luminous emerald verification ring.
+      const sealCol = new THREE.Color(cfg.accentColor || '#14b8a6');
+
+      const titaniumMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#334155'),
+        metalness: 0.86,
+        roughness: 0.24,
+        clearcoat: 0.4,
+      }));
+      const tealAnodizedMat = track(new THREE.MeshPhysicalMaterial({
+        color: sealCol,
+        metalness: 0.72,
+        roughness: 0.26,
+        clearcoat: 0.55,
+      }));
+      const opticalGlassMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#cceef5'),
+        metalness: 0.05,
+        roughness: 0.06,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.04,
+        transparent: true,
+        opacity: 0.78,
+      }));
+      const milledBrassMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#e2b94c'),
+        metalness: 0.94,
+        roughness: 0.2,
+        clearcoat: 0.6,
+      }));
+      const slatePlateMat = track(new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#131c2b'),
+        metalness: 0.14,
+        roughness: 0.72,
+      }));
+      const verifyRingMat = track(new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#10b981'),
+        emissive: new THREE.Color('#10b981'),
+        emissiveIntensity: 1.25,
+        roughness: 0.2,
+      }));
+
+      const reviewGroup = new THREE.Group();
+
+      // 1. Matte obsidian slate inspection slab
+      const slab = new THREE.Mesh(track(new THREE.BoxGeometry(2.55, 0.14, 1.82)), slatePlateMat);
+      slab.position.y = -0.58;
+      reviewGroup.add(slab);
+
+      // 2. Machined titanium optical inspection loupe (left-center)
+      const loupeGroup = new THREE.Group();
+      const loupeBase = new THREE.Mesh(track(new THREE.CylinderGeometry(0.56, 0.62, 0.24, 40)), titaniumMat);
+      loupeBase.position.y = -0.39;
+      loupeGroup.add(loupeBase);
+
+      const knurledCollar = new THREE.Mesh(track(new THREE.TorusGeometry(0.57, 0.055, 16, 48)), tealAnodizedMat);
+      knurledCollar.rotation.x = Math.PI / 2;
+      knurledCollar.position.y = -0.25;
+      loupeGroup.add(knurledCollar);
+
+      const upperBarrel = new THREE.Mesh(track(new THREE.CylinderGeometry(0.49, 0.54, 0.34, 40)), titaniumMat);
+      upperBarrel.position.y = -0.1;
+      loupeGroup.add(upperBarrel);
+
+      // Convex optical glass element
+      const lens = new THREE.Mesh(track(new THREE.SphereGeometry(0.46, 32, 24)), opticalGlassMat);
+      lens.scale.set(1, 0.28, 1);
+      lens.position.y = 0.06;
+      loupeGroup.add(lens);
+
+      loupeGroup.position.set(-0.52, 0, 0.08);
+      reviewGroup.add(loupeGroup);
+
+      // 3. Solid brushed-brass verification seal stamp (right-center)
+      const sealGroup = new THREE.Group();
+      const sealDie = new THREE.Mesh(track(new THREE.CylinderGeometry(0.44, 0.46, 0.16, 40)), milledBrassMat);
+      sealDie.position.y = -0.42;
+      sealGroup.add(sealDie);
+
+      const sealNeck = new THREE.Mesh(track(new THREE.CylinderGeometry(0.24, 0.36, 0.34, 36)), milledBrassMat);
+      sealNeck.position.y = -0.18;
+      sealGroup.add(sealNeck);
+
+      const sealCrown = new THREE.Mesh(track(new THREE.CylinderGeometry(0.32, 0.26, 0.26, 36)), milledBrassMat);
+      sealCrown.position.y = 0.11;
+      sealGroup.add(sealCrown);
+
+      // Luminous emerald verification halo ring seated cleanly around seal base
+      const verifyRing = new THREE.Mesh(track(new THREE.TorusGeometry(0.51, 0.026, 12, 48)), verifyRingMat);
+      verifyRing.rotation.x = Math.PI / 2;
+      verifyRing.position.y = -0.49;
+      sealGroup.add(verifyRing);
+
+      sealGroup.position.set(0.66, 0, -0.06);
+      reviewGroup.add(sealGroup);
+
+      reviewGroup.rotation.set(0.28, -0.38, 0.02);
+      root.add(reviewGroup);
+
+      // Grounded obsidian pedestal
+      const plinth = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(1.98, 2.12, 0.14, 64)),
+        track(new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color('#070b14'),
+          metalness: 0.24,
+          roughness: 0.34,
+          clearcoat: 0.42,
+        })),
+      );
+      plinth.position.y = -0.96;
+      root.add(plinth);
+    } else if (cfg.primitive === 'grid-power-transformer') {
+      // Composite PBR High-Voltage Substation Step-Down Transformer:
+      // charcoal steel yoke frame, 3 wound-copper electromagnetic coils, side radiator
+      // cooling fin bank, 3 ribbed white glazed ceramic bushings, overhead copper busbars,
+      // and warm amber voltage bus glow on a grounded obsidian plinth.
+      const energyCol = new THREE.Color(cfg.accentColor || '#facc15');
+
+      const steelFrameMat = track(new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#1e293b'),
+        metalness: 0.72,
+        roughness: 0.42,
+      }));
+      const radiatorFinMat = track(new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#334155'),
+        metalness: 0.78,
+        roughness: 0.34,
+      }));
+      const woundCopperMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#d97736'),
+        metalness: 0.94,
+        roughness: 0.22,
+        clearcoat: 0.55,
+      }));
+      const busbarCopperMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#f59e0b'),
+        metalness: 0.92,
+        roughness: 0.18,
+        clearcoat: 0.6,
+      }));
+      const ceramicMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#e2e8f0'),
+        metalness: 0.04,
+        roughness: 0.14,
+        clearcoat: 0.92,
+        clearcoatRoughness: 0.08,
+      }));
+      const energyGlowMat = track(new THREE.MeshStandardMaterial({
+        color: energyCol,
+        emissive: energyCol,
+        emissiveIntensity: 1.5,
+        roughness: 0.2,
+      }));
+
+      const txGroup = new THREE.Group();
+
+      // 1. Lower & upper laminated steel core yokes
+      const lowerYoke = new THREE.Mesh(track(new THREE.BoxGeometry(2.1, 0.24, 1.15)), steelFrameMat);
+      lowerYoke.position.y = -0.58;
+      txGroup.add(lowerYoke);
+
+      const upperYoke = new THREE.Mesh(track(new THREE.BoxGeometry(2.1, 0.22, 1.15)), steelFrameMat);
+      upperYoke.position.y = 0.22;
+      txGroup.add(upperYoke);
+
+      // 2. Three cylindrical wound-copper transformer coils
+      for (const cx of [-0.66, 0, 0.66]) {
+        const coil = new THREE.Mesh(track(new THREE.CylinderGeometry(0.28, 0.28, 0.68, 32)), woundCopperMat);
+        coil.position.set(cx, -0.18, 0);
+        txGroup.add(coil);
+
+        // Luminous copper winding accent collar
+        const ring = new THREE.Mesh(track(new THREE.TorusGeometry(0.295, 0.02, 10, 32)), energyGlowMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.set(cx, -0.18, 0);
+        txGroup.add(ring);
+      }
+
+      // 3. Lateral cooling radiator fin array (left flank)
+      for (let i = 0; i < 6; i++) {
+        const fin = new THREE.Mesh(track(new THREE.BoxGeometry(0.06, 0.72, 0.88)), radiatorFinMat);
+        fin.position.set(-1.18 - i * 0.085, -0.18, 0);
+        txGroup.add(fin);
+      }
+
+      // 4. Three ribbed glazed-porcelain high-voltage bushings rising from top yoke
+      for (const bx of [-0.64, 0, 0.64]) {
+        const stem = new THREE.Mesh(track(new THREE.CylinderGeometry(0.065, 0.1, 0.76, 20)), ceramicMat);
+        stem.position.set(bx, 0.68, -0.1);
+        stem.rotation.z = -0.12;
+        txGroup.add(stem);
+
+        for (let r = 0; r < 4; r++) {
+          const shed = new THREE.Mesh(track(new THREE.TorusGeometry(0.115 - r * 0.008, 0.028, 10, 24)), ceramicMat);
+          shed.rotation.x = Math.PI / 2;
+          shed.position.set(bx + r * 0.016, 0.44 + r * 0.14, -0.1);
+          txGroup.add(shed);
+        }
+
+        const cap = new THREE.Mesh(track(new THREE.CylinderGeometry(0.045, 0.055, 0.12, 16)), busbarCopperMat);
+        cap.position.set(bx + 0.05, 1.08, -0.1);
+        txGroup.add(cap);
+      }
+
+      // 5. Overhead horizontal copper busbar bridging the terminals
+      const busbar = new THREE.Mesh(track(new THREE.BoxGeometry(1.62, 0.055, 0.075)), busbarCopperMat);
+      busbar.position.set(0.04, 1.12, -0.1);
+      txGroup.add(busbar);
+
+      txGroup.rotation.set(0.18, -0.46, 0.02);
+      root.add(txGroup);
+
+      const plinth = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(2.04, 2.18, 0.14, 64)),
+        track(new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color('#070b14'),
+          metalness: 0.24,
+          roughness: 0.32,
+          clearcoat: 0.45,
+        })),
+      );
+      plinth.position.y = -0.96;
+      root.add(plinth);
+    } else if (cfg.primitive === 'domestic-breaker-socket') {
+      // Composite PBR Architectural Breaker Panel & Wall Socket Assembly:
+      // matte anodized charcoal housing, brushed steel faceplate, 4 sculpted MCB circuit
+      // breaker toggles with emerald active indicator strip, plus recessed brass-trimmed
+      // wall outlet glowing warmly on a grounded obsidian plinth.
+      const accentCol = new THREE.Color(cfg.accentColor || '#facc15');
+
+      const enclosureMat = track(new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#18212f'),
+        metalness: 0.45,
+        roughness: 0.56,
+      }));
+      const faceplateMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#334155'),
+        metalness: 0.82,
+        roughness: 0.24,
+        clearcoat: 0.45,
+      }));
+      const brassToggleMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#e2b94c'),
+        metalness: 0.94,
+        roughness: 0.2,
+        clearcoat: 0.6,
+      }));
+      const darkRecessMat = track(new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#090d16'),
+        metalness: 0.15,
+        roughness: 0.82,
+      }));
+      const liveGlowMat = track(new THREE.MeshStandardMaterial({
+        color: accentCol,
+        emissive: accentCol,
+        emissiveIntensity: 1.55,
+        roughness: 0.2,
+      }));
+      const safeLedMat = track(new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#10b981'),
+        emissive: new THREE.Color('#10b981'),
+        emissiveIntensity: 1.4,
+        roughness: 0.2,
+      }));
+
+      const panelGroup = new THREE.Group();
+
+      // 1. Main matte charcoal breaker box chassis
+      const chassis = new THREE.Mesh(track(new THREE.BoxGeometry(2.25, 1.45, 0.48)), enclosureMat);
+      chassis.position.y = -0.02;
+      panelGroup.add(chassis);
+
+      // 2. Left side: 4-pole circuit breaker DIN bank with brass toggles
+      const breakerFrame = new THREE.Mesh(track(new THREE.BoxGeometry(1.1, 1.06, 0.08)), darkRecessMat);
+      breakerFrame.position.set(-0.46, 0.02, 0.24);
+      panelGroup.add(breakerFrame);
+
+      for (let i = 0; i < 4; i++) {
+        const bx = -0.82 + i * 0.24;
+        const pole = new THREE.Mesh(track(new THREE.BoxGeometry(0.19, 0.86, 0.1)), faceplateMat);
+        pole.position.set(bx, 0.02, 0.28);
+        panelGroup.add(pole);
+
+        const toggle = new THREE.Mesh(track(new THREE.BoxGeometry(0.13, 0.24, 0.16)), brassToggleMat);
+        toggle.position.set(bx, 0.08, 0.36);
+        toggle.rotation.x = -0.32;
+        panelGroup.add(toggle);
+
+        const led = new THREE.Mesh(track(new THREE.BoxGeometry(0.11, 0.05, 0.04)), safeLedMat);
+        led.position.set(bx, 0.32, 0.34);
+        panelGroup.add(led);
+      }
+
+      // 3. Right side: Architectural recessed wall socket faceplate + glowing live ring
+      const outletPlate = new THREE.Mesh(track(new THREE.BoxGeometry(0.84, 1.06, 0.09)), faceplateMat);
+      outletPlate.position.set(0.58, 0.02, 0.26);
+      panelGroup.add(outletPlate);
+
+      const socketWell = new THREE.Mesh(track(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 36)), darkRecessMat);
+      socketWell.rotation.x = Math.PI / 2;
+      socketWell.position.set(0.58, 0.02, 0.3);
+      panelGroup.add(socketWell);
+
+      const socketGlowRing = new THREE.Mesh(track(new THREE.TorusGeometry(0.3, 0.022, 12, 40)), liveGlowMat);
+      socketGlowRing.position.set(0.58, 0.02, 0.32);
+      panelGroup.add(socketGlowRing);
+
+      // Brass contact pins inside recessed well
+      for (const [px, py] of [[0.49, 0.02], [0.67, 0.02], [0.58, 0.14]]) {
+        const pin = new THREE.Mesh(track(new THREE.BoxGeometry(0.05, 0.08, 0.05)), brassToggleMat);
+        pin.position.set(px, py, 0.34);
+        panelGroup.add(pin);
+      }
+
+      // Copper grounding bar along bottom rail
+      const groundRail = new THREE.Mesh(track(new THREE.BoxGeometry(2.04, 0.05, 0.06)), brassToggleMat);
+      groundRail.position.set(0, -0.62, 0.26);
+      panelGroup.add(groundRail);
+
+      panelGroup.rotation.set(0.12, -0.38, 0.02);
+      root.add(panelGroup);
+
+      const plinth = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(1.98, 2.12, 0.14, 64)),
+        track(new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color('#070b14'),
+          metalness: 0.24,
+          roughness: 0.34,
+          clearcoat: 0.42,
+        })),
+      );
+      plinth.position.y = -0.96;
+      root.add(plinth);
     } else if (cfg.primitive === 'orbital-satellite') {
       // Composite orbital satellite (gold foil bus + photovoltaic solar grid + parabolic dish + signal beam)
       const busMat = track(createMotionStandardMaterial({ color: 0xf59e0b, metalness: 0.88, roughness: 0.22 }));

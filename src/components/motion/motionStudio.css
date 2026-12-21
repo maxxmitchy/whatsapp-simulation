@@ -1731,6 +1731,43 @@
   line-height: 1.3;
 }
 
+.ms-btn-delete-icon {
+  margin-left: auto;
+  color: #94a3b8;
+  border-color: rgba(148, 163, 184, 0.22);
+  padding: 6px 9px;
+}
+
+.ms-btn-delete-icon:hover {
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(127, 29, 29, 0.24);
+}
+
+.ms-delete-confirm-group {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ms-btn-danger {
+  background: #dc2626;
+  color: #ffffff;
+  border: 1px solid #ef4444;
+}
+
+.ms-btn-danger:hover {
+  background: #b91c1c;
+}
+
+.ms-restore-deleted-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: #cbd5e1;
+  font-size: 11.5px;
+}
+
 .ms-showcase-qa-gate {
   margin-top: 4px;
   padding: 8px 10px;

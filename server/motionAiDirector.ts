@@ -1,6 +1,11 @@
 import { ThinkingLevel } from '@google/genai';
 import crypto from 'node:crypto';
-import { createGeminiClient, DEFAULT_GEMINI_MODEL, type GeminiClientLike } from './gemini';
+import {
+  buildGeminiModelFallbackChain,
+  createGeminiClient,
+  withGeminiModelFallback,
+  type GeminiClientLike,
+} from './gemini';
 import {
   computeSafeExportDimensionsClient,
   MotionAiBriefSchema,
@@ -23,12 +28,89 @@ import { scoreMotionStoryboardDiversity, varyRepeatedCameraMoves } from '../src/
 import { claimDurableMotionAiJob, createDurableMotionAiJob, getDurableMotionAiJob, updateDurableMotionAiJob, type StoredMotionAiJob } from './motionAiJobStore';
 
 /**
- * Configurable server-side Gemini reasoning model for Motion Studio creative direction.
+ * Default free-tier compatible Gemini 4 Flash model for Motion Studio creative direction.
  * Strictly reasoning/orchestration ONLY — NO Veo, NO Gemini video generation, NO external video APIs.
  */
+export const DEFAULT_MOTION_AI_MODEL = 'gemini-helium';
+
 export function getMotionAiModel(): string {
   const configured = process.env.GEMINI_MOTION_MODEL?.trim() || process.env.GEMINI_MODEL?.trim();
-  return configured || DEFAULT_GEMINI_MODEL;
+  return configured || DEFAULT_MOTION_AI_MODEL;
+}
+
+function stripJsonCodeFences(raw: string): string {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return fenced ? fenced[1].trim() : trimmed;
+}
+
+async function callMotionGeminiJson(options: {
+  client: GeminiClientLike;
+  primaryModel: string;
+  parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }>;
+  systemInstruction?: string;
+  thinkingLevel: 'low' | 'medium';
+  retryBaseDelayMs?: number;
+}): Promise<{ text: string; modelUsed: string }> {
+  const modelChain = buildGeminiModelFallbackChain(options.primaryModel);
+  const { result: text, modelUsed } = await withGeminiModelFallback(
+    modelChain,
+    async (model) => {
+      const supportsThinkingLevel =
+        model === 'gemini-helium' || model.startsWith('gemini-4');
+
+      // Prefer the modern Interactions API on live GoogleGenAI SDK clients
+      if (typeof options.client.interactions?.create === 'function') {
+        const input =
+          options.parts.length === 1 && 'text' in options.parts[0]
+            ? options.parts[0].text
+            : options.parts.map(part =>
+                'text' in part
+                  ? { type: 'text' as const, text: part.text }
+                  : {
+                      type: 'image' as const,
+                      mime_type: part.inlineData.mimeType,
+                      data: part.inlineData.data,
+                    },
+              );
+        const interaction = await options.client.interactions.create({
+          model,
+          input,
+          store: false,
+          ...(options.systemInstruction ? { system_instruction: options.systemInstruction } : {}),
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+          },
+          ...(supportsThinkingLevel
+            ? { generation_config: { thinking_level: options.thinkingLevel } }
+            : {}),
+        });
+        return stripJsonCodeFences(interaction.output_text ?? '');
+      }
+
+      // Compatibility path for unit tests providing a lightweight models.generateContent mock
+      const response = await options.client.models.generateContent({
+        model,
+        contents: [{ role: 'user', parts: options.parts }],
+        config: {
+          ...(options.systemInstruction ? { systemInstruction: options.systemInstruction } : {}),
+          responseMimeType: 'application/json',
+          ...(supportsThinkingLevel
+            ? {
+                thinkingConfig: {
+                  thinkingLevel: options.thinkingLevel === 'medium' ? ThinkingLevel.MEDIUM : ThinkingLevel.LOW,
+                },
+              }
+            : {}),
+        },
+      });
+      return stripJsonCodeFences(response.text ?? '');
+    },
+    { baseDelayMs: options.retryBaseDelayMs },
+  );
+
+  return { text, modelUsed };
 }
 
 export function getMotionAiCapabilities(): MotionAiCapabilities {
@@ -79,6 +161,7 @@ function hashBrief(brief: MotionAiBrief): string {
         language: brief.language,
         narrationTone: brief.narrationTone,
         styleIntensity: brief.styleIntensity,
+        flagshipEditorialMode: brief.flagshipEditorialMode,
         sourceStoryId: brief.sourceStoryId,
         sourceAccuracyNote: brief.sourceAccuracyNote,
         referenceNotes: brief.referenceNotes,
@@ -970,7 +1053,72 @@ export function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: 
               ...(Array.isArray((s.worldState as any).persistentDetails) ? { persistentDetails: (s.worldState as any).persistentDetails.filter((v: unknown): v is string => typeof v === 'string').slice(0, 24).map((v: string) => v.slice(0, 160)) } : {}),
             }
           : undefined,
-        continuity: s.continuity && typeof s.continuity === 'object' ? s.continuity : undefined,
+        continuity: (() => {
+          if (!s.continuity || typeof s.continuity !== 'object' || Array.isArray(s.continuity)) return undefined;
+          const rawCont = s.continuity as Record<string, unknown>;
+          const toVec3 = (val: unknown): [number, number, number] | undefined => {
+            if (!Array.isArray(val) || val.length !== 3) return undefined;
+            const nums = val.map(Number);
+            return nums.every(Number.isFinite) ? [nums[0], nums[1], nums[2]] : undefined;
+          };
+          const rawCharStates = Array.isArray(rawCont.characterStates)
+            ? rawCont.characterStates
+            : rawCont.characterStates && typeof rawCont.characterStates === 'object'
+              ? Object.entries(rawCont.characterStates as Record<string, unknown>).map(([k, v]) =>
+                  v && typeof v === 'object' ? { characterId: k, ...(v as Record<string, unknown>) } : { characterId: k },
+                )
+              : [];
+          const characterStates = rawCharStates
+            .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+            .slice(0, 12)
+            .map((entry, idx2) => ({
+              characterId: typeof entry.characterId === 'string' && entry.characterId.trim()
+                ? entry.characterId.trim().slice(0, 80)
+                : `char-${idx2 + 1}`,
+              ...(mapCharacterPose(entry.pose) ? { pose: mapCharacterPose(entry.pose) } : {}),
+              ...(mapCharacterExpression(entry.expression) ? { expression: mapCharacterExpression(entry.expression) } : {}),
+              ...(typeof entry.wardrobe === 'string' && ['casual', 'professional', 'workwear', 'lab-coat', 'uniform', 'traditional'].includes(entry.wardrobe)
+                ? { wardrobe: entry.wardrobe as 'casual' | 'professional' | 'workwear' | 'lab-coat' | 'uniform' | 'traditional' }
+                : {}),
+              ...(typeof entry.identitySeed === 'number' && Number.isInteger(entry.identitySeed) && entry.identitySeed >= 0
+                ? { identitySeed: Math.min(2_147_483_647, entry.identitySeed) }
+                : {}),
+              ...(toVec3(entry.position) ? { position: toVec3(entry.position) } : {}),
+              ...(entry.facing === 'left' || entry.facing === 'right' ? { facing: entry.facing as 'left' | 'right' } : {}),
+            }));
+
+          const rawObjStates = Array.isArray(rawCont.objectStates)
+            ? rawCont.objectStates
+            : rawCont.objectStates && typeof rawCont.objectStates === 'object'
+              ? Object.entries(rawCont.objectStates as Record<string, unknown>).map(([k, v]) =>
+                  v && typeof v === 'object' ? { objectId: k, ...(v as Record<string, unknown>) } : { objectId: k },
+                )
+              : [];
+          const objectStates = rawObjStates
+            .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+            .slice(0, 24)
+            .map((entry, idx2) => ({
+              objectId: typeof entry.objectId === 'string' && entry.objectId.trim()
+                ? entry.objectId.trim().slice(0, 80)
+                : `obj-${idx2 + 1}`,
+              ...(typeof entry.assetId === 'string' && entry.assetId.trim() ? { assetId: entry.assetId.trim().slice(0, 80) } : {}),
+              ...(toVec3(entry.position) ? { position: toVec3(entry.position) } : {}),
+              ...(toVec3(entry.rotation) ? { rotation: toVec3(entry.rotation) } : {}),
+              ...(toVec3(entry.scale) ? { scale: toVec3(entry.scale) } : {}),
+              ...(entry.visibility === 'visible' || entry.visibility === 'hidden' || entry.visibility === 'offscreen'
+                ? { visibility: entry.visibility as 'visible' | 'hidden' | 'offscreen' }
+                : {}),
+              ...(typeof entry.condition === 'string' && entry.condition.trim() ? { condition: entry.condition.trim().slice(0, 160) } : {}),
+            }));
+
+          const normalized: NonNullable<MotionAiScenePlan['continuity']> = {
+            ...(characterStates.length ? { characterStates } : {}),
+            ...(objectStates.length ? { objectStates } : {}),
+            ...(typeof rawCont.worldStateId === 'string' && rawCont.worldStateId.trim() ? { worldStateId: rawCont.worldStateId.trim().slice(0, 80) } : {}),
+            ...(typeof rawCont.preserveFromPreviousScene === 'boolean' ? { preserveFromPreviousScene: rawCont.preserveFromPreviousScene } : {}),
+          };
+          return Object.keys(normalized).length ? normalized : undefined;
+        })(),
         ...(normalizedRequiredSubjects.length ? { requiredSubjects: normalizedRequiredSubjects } : {}),
         ...(normalizedEnvSpec ? { environmentSpec: normalizedEnvSpec } : {}),
         ...(normalizedVisualAcceptance ? { visualAcceptance: normalizedVisualAcceptance } : {}),
@@ -1049,6 +1197,7 @@ export function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: 
     language: brief.language,
     sourceStoryId: brief.sourceStoryId,
     sourceAccuracyNote: brief.sourceAccuracyNote,
+    ...(brief.flagshipEditorialMode ? { flagshipEditorialMode: true } : {}),
     creativeVision: rawVision
       ? {
           narrativeConcept: typeof rawVision.narrativeConcept === 'string' ? rawVision.narrativeConcept.slice(0, 310) : brief.prompt.slice(0, 200),
@@ -1171,18 +1320,14 @@ export async function generateMotionStoryboardWithGemini(
     parts.push(imagePart);
   }
 
-  const supportsThinking = model.startsWith('gemini-3') || model.startsWith('gemini-4');
-  const response = await client.models.generateContent({
-    model,
-    contents: [{ role: 'user', parts }],
-    config: {
-      systemInstruction: buildStoryboardSystemInstruction(),
-      responseMimeType: 'application/json',
-      ...(supportsThinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM } } : {}),
-    },
+  const { text: rawText, modelUsed } = await callMotionGeminiJson({
+    client,
+    primaryModel: model,
+    parts,
+    systemInstruction: buildStoryboardSystemInstruction(),
+    thinkingLevel: 'medium',
   });
 
-  const rawText = response.text?.trim();
   if (!rawText || rawText.length > 260_000) {
     throw new Error('EMPTY_OR_OVERSIZED_AI_RESPONSE');
   }
@@ -1226,7 +1371,7 @@ export async function generateMotionStoryboardWithGemini(
     }
   }
 
-  const storyboard = normalizeStoryboardPayload(parsedJson, brief, model);
+  const storyboard = normalizeStoryboardPayload(parsedJson, brief, modelUsed);
   STORYBOARD_CACHE.delete(cacheKey);
   STORYBOARD_CACHE.set(cacheKey, { storyboard, createdAt: Date.now() });
   while (STORYBOARD_CACHE.size > 60) {
@@ -1269,17 +1414,12 @@ async function generateSceneProceduralSvg(
     `Strict Security Rules: Use ONLY clean SVG elements (<rect>, <circle>, <ellipse>, <path>, <polygon>, <polyline>, <line>, <g>, <text>, <defs>, <linearGradient>, <radialGradient>, <stop>). NO <script>, NO <style>, NO external images, NO <foreignObject>. Keep SVG under 5500 characters. Return ONLY JSON: {"svg":"<svg ...>...</svg>"}.`,
   ].join('\n');
 
-  const supportsThinking = options.model.startsWith('gemini-3') || options.model.startsWith('gemini-4');
-  const response = await options.client.models.generateContent({
-    model: options.model,
-    contents: [{ role: 'user', parts: [{ text: prompt }] }],
-    config: {
-      responseMimeType: 'application/json',
-      ...(supportsThinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
-    },
+  const { text } = await callMotionGeminiJson({
+    client: options.client,
+    primaryModel: options.model,
+    parts: [{ text: prompt }],
+    thinkingLevel: 'low',
   });
-
-  const text = response.text?.trim();
   if (!text) return undefined;
   try {
     const parsed = JSON.parse(text) as { svg?: string };
@@ -1345,17 +1485,13 @@ export async function reviseMotionProjectWithGemini(
     `Modify ONLY what the user asked for. Do not delete unrelated layers.`,
   ].join('\n\n');
 
-  const supportsThinking = model.startsWith('gemini-3') || model.startsWith('gemini-4');
-  const response = await client.models.generateContent({
-    model,
-    contents: [{ role: 'user', parts: [{ text: revisionPrompt }] }],
-    config: {
-      responseMimeType: 'application/json',
-      ...(supportsThinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
-    },
+  const { text } = await callMotionGeminiJson({
+    client,
+    primaryModel: model,
+    parts: [{ text: revisionPrompt }],
+    thinkingLevel: 'low',
   });
 
-  const text = response.text?.trim();
   if (!text || text.length > 180_000) {
     throw new Error('EMPTY_OR_OVERSIZED_AI_RESPONSE');
   }
@@ -1746,6 +1882,7 @@ class MotionAiJobManager {
         prompt: item.brief.prompt,
         modelUsed: model,
         styleIntensity: item.brief.styleIntensity,
+        flagshipEditorialMode: item.brief.flagshipEditorialMode,
       });
       item.snapshot.project = compiled.project;
       item.snapshot.warnings = compiled.warnings;
@@ -1854,6 +1991,7 @@ class MotionAiJobManager {
         prompt: item.brief.prompt,
         modelUsed: model,
         styleIntensity: item.brief.styleIntensity,
+        flagshipEditorialMode: item.brief.flagshipEditorialMode,
       });
 
       if (item.cancelled) return;

@@ -639,31 +639,46 @@ app.post(
       // Graceful fallback in local dev when Firestore rate limit store is unavailable.
     }
 
-    const job = await motionAiJobManager.createJob(
-      userId,
-      parsed.data.brief,
-      parsed.data.storyboard,
-      { enrichSvgWithGemini: parsed.data.enrichSvgWithGemini },
-    );
-    res.status(202).json({ job });
+    try {
+      const job = await motionAiJobManager.createJob(
+        userId,
+        parsed.data.brief,
+        parsed.data.storyboard,
+        { enrichSvgWithGemini: parsed.data.enrichSvgWithGemini },
+      );
+      res.status(202).json({ job });
+    } catch (error) {
+      const mapped = formatMotionAiError(error);
+      res.status(mapped.status).json({ error: mapped.code, message: mapped.message });
+    }
   },
 );
 
 app.get('/api/ai/motion/jobs/:jobId', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const userId = req.userId;
   if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
-  const job = await motionAiJobManager.getJob(userId, String(req.params.jobId ?? ''));
-  if (!job) { res.status(404).json({ error: 'JOB_NOT_FOUND', message: 'Motion AI job not found.' }); return; }
-  res.setHeader('Cache-Control', 'no-store');
-  res.status(200).json({ job });
+  try {
+    const job = await motionAiJobManager.getJob(userId, String(req.params.jobId ?? ''));
+    if (!job) { res.status(404).json({ error: 'JOB_NOT_FOUND', message: 'Motion AI job not found.' }); return; }
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({ job });
+  } catch (error) {
+    const mapped = formatMotionAiError(error);
+    res.status(mapped.status).json({ error: mapped.code, message: mapped.message });
+  }
 });
 
 app.post('/api/ai/motion/jobs/:jobId/cancel', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const userId = req.userId;
   if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
-  const job = await motionAiJobManager.cancelJob(userId, String(req.params.jobId ?? ''));
-  if (!job) { res.status(404).json({ error: 'JOB_NOT_FOUND', message: 'Motion AI job not found.' }); return; }
-  res.status(200).json({ job });
+  try {
+    const job = await motionAiJobManager.cancelJob(userId, String(req.params.jobId ?? ''));
+    if (!job) { res.status(404).json({ error: 'JOB_NOT_FOUND', message: 'Motion AI job not found.' }); return; }
+    res.status(200).json({ job });
+  } catch (error) {
+    const mapped = formatMotionAiError(error);
+    res.status(mapped.status).json({ error: mapped.code, message: mapped.message });
+  }
 });
 
 app.post(
@@ -678,9 +693,14 @@ app.post(
       res.status(400).json({ error: 'INVALID_SCENE_INDEX', message: 'Provide a valid sceneIndex.' });
       return;
     }
-    const job = await motionAiJobManager.retryScene(userId, String(req.params.jobId ?? ''), parsed.data.sceneIndex);
-    if (!job) { res.status(404).json({ error: 'JOB_NOT_FOUND', message: 'Motion AI job or scene not found.' }); return; }
-    res.status(200).json({ job });
+    try {
+      const job = await motionAiJobManager.retryScene(userId, String(req.params.jobId ?? ''), parsed.data.sceneIndex);
+      if (!job) { res.status(404).json({ error: 'JOB_NOT_FOUND', message: 'Motion AI job or scene not found.' }); return; }
+      res.status(200).json({ job });
+    } catch (error) {
+      const mapped = formatMotionAiError(error);
+      res.status(mapped.status).json({ error: mapped.code, message: mapped.message });
+    }
   },
 );
 

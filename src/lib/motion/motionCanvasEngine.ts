@@ -1146,6 +1146,12 @@ function drawLayerContent(
         const hasPrimitiveFallback = typeof primitiveId === 'string' && [
           'silicon-wafer', 'data-towers', 'product-phone', 'medical-molecule',
           'pharma-amber-vial', 'blue-diamond-tablet',
+          'security-hardware-key', 'credential-vault-lock',
+          'optical-barcode-scanner', 'retail-pos-terminal',
+          'flight-data-recorder', 'underwater-locator-beacon',
+          'highway-sedan-brake', 'traffic-wave-ring',
+          'editorial-dossier-desk', 'verification-seal-loupe',
+          'grid-power-transformer', 'domestic-breaker-socket',
           'orbital-satellite', 'architectural-monument', 'industrial-turbine',
         ].includes(primitiveId);
         const outcome = layer.kind === 'map-3d' || isHeadphonesFallback || hasPrimitiveFallback ? 'approximation' : 'unavailable';

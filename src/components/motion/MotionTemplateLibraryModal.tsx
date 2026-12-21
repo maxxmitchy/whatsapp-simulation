@@ -1,4 +1,4 @@
-import { BookOpen, Film, Play, Search, ShieldAlert, Sparkles, X } from 'lucide-react';
+import { BookOpen, Film, Play, RotateCcw, Search, ShieldAlert, Sparkles, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MotionIllustrationPreset, MotionProject } from '../../lib/motion/motionTypes';
 import { renderMotionFrameToCanvas } from '../../lib/motion/motionCanvasEngine';
@@ -25,12 +25,41 @@ import {
   createPremiumHeadphoneRealismProject,
 } from '../../lib/motion/motionRealismDemoStories';
 import { hasFlagshipShowcaseDirector } from '../../lib/motion/flagshipShowcaseDirector';
+import { STORY_06_FLAGSHIP_DIRECTOR } from '../../lib/motion/story06QuizareDirector';
+import { STORY_11_FLAGSHIP_DIRECTOR } from '../../lib/motion/story11TrafficDirector';
+import { STORY_12_FLAGSHIP_DIRECTOR } from '../../lib/motion/story12PowerGridDirector';
+import { STORY_17_FLAGSHIP_DIRECTOR } from '../../lib/motion/story17PhishingDirector';
+import { STORY_18_FLAGSHIP_DIRECTOR } from '../../lib/motion/story18BarcodeDirector';
 import { STORY_21_FLAGSHIP_DIRECTOR } from '../../lib/motion/story21AccidentalDiscoveryDirector';
+import { STORY_BLACK_BOX_FLAGSHIP_DIRECTOR } from '../../lib/motion/storyBlackBoxDirector';
 import {
   createMotionLocalReviewPreviewSession,
   isMotionLocalReviewPreviewAvailable,
   type MotionLocalReviewPreviewSession,
 } from '../../lib/motion/motionReviewPreview';
+
+const DELETED_LIBRARY_ITEMS_STORAGE_KEY = 'motion-studio-deleted-library-items-v1';
+
+function loadDeletedLibraryItemIds(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(DELETED_LIBRARY_ITEMS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveDeletedLibraryItemIds(ids: string[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(DELETED_LIBRARY_ITEMS_STORAGE_KEY, JSON.stringify(ids));
+  } catch {
+    // Ignore storage quota errors in restricted sandboxes
+  }
+}
 
 function formatDurationSeconds(durationMs: number): string {
   const seconds = durationMs / 1000;
@@ -288,6 +317,90 @@ const SHOWCASE_ENTRIES: ShowcaseEntry[] = [
       STORY_21_FLAGSHIP_DIRECTOR.buildProject({ projectId: id, aspectRatio }),
   },
   {
+    id: STORY_17_FLAGSHIP_DIRECTOR.meta.showcaseId,
+    eyebrow: STORY_17_FLAGSHIP_DIRECTOR.meta.eyebrow,
+    title: STORY_17_FLAGSHIP_DIRECTOR.meta.title,
+    summary: STORY_17_FLAGSHIP_DIRECTOR.meta.summary,
+    visualStyle: STORY_17_FLAGSHIP_DIRECTOR.meta.visualStyle,
+    formatLabel: STORY_17_FLAGSHIP_DIRECTOR.meta.formatLabel,
+    capabilities: STORY_17_FLAGSHIP_DIRECTOR.meta.capabilities,
+    previewTimeMs: STORY_17_FLAGSHIP_DIRECTOR.meta.previewTimeMs,
+    thumbnailUrl: STORY_17_FLAGSHIP_DIRECTOR.meta.thumbnailUrl,
+    supportsPortraitVariant: true,
+    build: (id, aspectRatio = '16:9') =>
+      STORY_17_FLAGSHIP_DIRECTOR.buildProject({ projectId: id, aspectRatio }),
+  },
+  {
+    id: STORY_18_FLAGSHIP_DIRECTOR.meta.showcaseId,
+    eyebrow: STORY_18_FLAGSHIP_DIRECTOR.meta.eyebrow,
+    title: STORY_18_FLAGSHIP_DIRECTOR.meta.title,
+    summary: STORY_18_FLAGSHIP_DIRECTOR.meta.summary,
+    visualStyle: STORY_18_FLAGSHIP_DIRECTOR.meta.visualStyle,
+    formatLabel: STORY_18_FLAGSHIP_DIRECTOR.meta.formatLabel,
+    capabilities: STORY_18_FLAGSHIP_DIRECTOR.meta.capabilities,
+    previewTimeMs: STORY_18_FLAGSHIP_DIRECTOR.meta.previewTimeMs,
+    thumbnailUrl: STORY_18_FLAGSHIP_DIRECTOR.meta.thumbnailUrl,
+    supportsPortraitVariant: true,
+    build: (id, aspectRatio = '16:9') =>
+      STORY_18_FLAGSHIP_DIRECTOR.buildProject({ projectId: id, aspectRatio }),
+  },
+  {
+    id: STORY_BLACK_BOX_FLAGSHIP_DIRECTOR.meta.showcaseId,
+    eyebrow: STORY_BLACK_BOX_FLAGSHIP_DIRECTOR.meta.eyebrow,
+    title: STORY_BLACK_BOX_FLAGSHIP_DIRECTOR.meta.title,
+    summary: STORY_BLACK_BOX_FLAGSHIP_DIRECTOR.meta.summary,
+    visualStyle: STORY_BLACK_BOX_FLAGSHIP_DIRECTOR.meta.visualStyle,
+    formatLabel: STORY_BLACK_BOX_FLAGSHIP_DIRECTOR.meta.formatLabel,
+    capabilities: STORY_BLACK_BOX_FLAGSHIP_DIRECTOR.meta.capabilities,
+    previewTimeMs: STORY_BLACK_BOX_FLAGSHIP_DIRECTOR.meta.previewTimeMs,
+    thumbnailUrl: STORY_BLACK_BOX_FLAGSHIP_DIRECTOR.meta.thumbnailUrl,
+    supportsPortraitVariant: true,
+    build: (id, aspectRatio = '16:9') =>
+      STORY_BLACK_BOX_FLAGSHIP_DIRECTOR.buildProject({ projectId: id, aspectRatio }),
+  },
+  {
+    id: STORY_11_FLAGSHIP_DIRECTOR.meta.showcaseId,
+    eyebrow: STORY_11_FLAGSHIP_DIRECTOR.meta.eyebrow,
+    title: STORY_11_FLAGSHIP_DIRECTOR.meta.title,
+    summary: STORY_11_FLAGSHIP_DIRECTOR.meta.summary,
+    visualStyle: STORY_11_FLAGSHIP_DIRECTOR.meta.visualStyle,
+    formatLabel: STORY_11_FLAGSHIP_DIRECTOR.meta.formatLabel,
+    capabilities: STORY_11_FLAGSHIP_DIRECTOR.meta.capabilities,
+    previewTimeMs: STORY_11_FLAGSHIP_DIRECTOR.meta.previewTimeMs,
+    thumbnailUrl: STORY_11_FLAGSHIP_DIRECTOR.meta.thumbnailUrl,
+    supportsPortraitVariant: true,
+    build: (id, aspectRatio = '16:9') =>
+      STORY_11_FLAGSHIP_DIRECTOR.buildProject({ projectId: id, aspectRatio }),
+  },
+  {
+    id: STORY_06_FLAGSHIP_DIRECTOR.meta.showcaseId,
+    eyebrow: STORY_06_FLAGSHIP_DIRECTOR.meta.eyebrow,
+    title: STORY_06_FLAGSHIP_DIRECTOR.meta.title,
+    summary: STORY_06_FLAGSHIP_DIRECTOR.meta.summary,
+    visualStyle: STORY_06_FLAGSHIP_DIRECTOR.meta.visualStyle,
+    formatLabel: STORY_06_FLAGSHIP_DIRECTOR.meta.formatLabel,
+    capabilities: STORY_06_FLAGSHIP_DIRECTOR.meta.capabilities,
+    previewTimeMs: STORY_06_FLAGSHIP_DIRECTOR.meta.previewTimeMs,
+    thumbnailUrl: STORY_06_FLAGSHIP_DIRECTOR.meta.thumbnailUrl,
+    supportsPortraitVariant: true,
+    build: (id, aspectRatio = '16:9') =>
+      STORY_06_FLAGSHIP_DIRECTOR.buildProject({ projectId: id, aspectRatio }),
+  },
+  {
+    id: STORY_12_FLAGSHIP_DIRECTOR.meta.showcaseId,
+    eyebrow: STORY_12_FLAGSHIP_DIRECTOR.meta.eyebrow,
+    title: STORY_12_FLAGSHIP_DIRECTOR.meta.title,
+    summary: STORY_12_FLAGSHIP_DIRECTOR.meta.summary,
+    visualStyle: STORY_12_FLAGSHIP_DIRECTOR.meta.visualStyle,
+    formatLabel: STORY_12_FLAGSHIP_DIRECTOR.meta.formatLabel,
+    capabilities: STORY_12_FLAGSHIP_DIRECTOR.meta.capabilities,
+    previewTimeMs: STORY_12_FLAGSHIP_DIRECTOR.meta.previewTimeMs,
+    thumbnailUrl: STORY_12_FLAGSHIP_DIRECTOR.meta.thumbnailUrl,
+    supportsPortraitVariant: true,
+    build: (id, aspectRatio = '16:9') =>
+      STORY_12_FLAGSHIP_DIRECTOR.buildProject({ projectId: id, aspectRatio }),
+  },
+  {
     id: 'showcase-2d-assets',
     eyebrow: 'ILLUSTRATED 2D LIBRARY · PRODUCTION READY',
     title: 'Balanced 2D Asset Showcase',
@@ -417,6 +530,26 @@ export default function MotionTemplateLibraryModal({
   const [query, setQuery] = useState('');
   const [styleOverrideId, setStyleOverrideId] = useState<string>('default');
   const [storyAspectRatio, setStoryAspectRatio] = useState<'9:16' | '16:9'>('9:16');
+  const [deletedIds, setDeletedIds] = useState<string[]>(() => loadDeletedLibraryItemIds());
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const deletedIdSet = useMemo(() => new Set(deletedIds), [deletedIds]);
+
+  const handleDeleteItem = (itemId: string) => {
+    setDeletedIds(prev => {
+      if (prev.includes(itemId)) return prev;
+      const next = [...prev, itemId];
+      saveDeletedLibraryItemIds(next);
+      return next;
+    });
+    setConfirmDeleteId(null);
+  };
+
+  const handleRestoreAllDeleted = () => {
+    setDeletedIds([]);
+    setConfirmDeleteId(null);
+    saveDeletedLibraryItemIds([]);
+  };
 
   const localReviewPreviewAvailable = useMemo(() => isMotionLocalReviewPreviewAvailable(), []);
 
@@ -443,33 +576,46 @@ export default function MotionTemplateLibraryModal({
     return map;
   }, [open]);
 
+  const visibleShowcases = useMemo(
+    () => SHOWCASE_ENTRIES.filter(item => !deletedIdSet.has(item.id)),
+    [deletedIdSet],
+  );
+  const visibleSecondaryStarters = useMemo(
+    () => SECONDARY_STARTERS.filter(item => !deletedIdSet.has(item.id)),
+    [deletedIdSet],
+  );
+  const visibleStories = useMemo(
+    () => MOTION_CURATED_STORIES.filter(story => !deletedIdSet.has(story.id)),
+    [deletedIdSet],
+  );
+
   const normalizedQuery = query.trim().toLowerCase();
 
   const filteredShowcase = useMemo(() => {
     if (category !== 'showcase' && category !== 'all') return [];
-    if (!normalizedQuery) return SHOWCASE_ENTRIES;
-    return SHOWCASE_ENTRIES.filter(
+    if (!normalizedQuery) return visibleShowcases;
+    return visibleShowcases.filter(
       item =>
         item.title.toLowerCase().includes(normalizedQuery) ||
         item.summary.toLowerCase().includes(normalizedQuery) ||
         item.visualStyle.toLowerCase().includes(normalizedQuery) ||
         item.capabilities.some(cap => cap.toLowerCase().includes(normalizedQuery)),
     );
-  }, [category, normalizedQuery]);
+  }, [category, normalizedQuery, visibleShowcases]);
 
   const filteredSecondaryStarters = useMemo(() => {
     if (category !== 'all' && category !== 'starter') return [];
-    if (!normalizedQuery) return SECONDARY_STARTERS;
-    return SECONDARY_STARTERS.filter(
+    if (!normalizedQuery) return visibleSecondaryStarters;
+    return visibleSecondaryStarters.filter(
       item =>
         item.title.toLowerCase().includes(normalizedQuery) ||
         item.subtitle.toLowerCase().includes(normalizedQuery),
     );
-  }, [category, normalizedQuery]);
+  }, [category, normalizedQuery, visibleSecondaryStarters]);
 
   const filteredStories = useMemo(() => {
     if (category === 'showcase' || category === 'starter') return [];
-    return MOTION_CURATED_STORIES.filter(story => {
+    return visibleStories.filter(story => {
       if (category !== 'all' && story.category !== category) return false;
       if (!normalizedQuery) return true;
       return (
@@ -479,10 +625,14 @@ export default function MotionTemplateLibraryModal({
         story.number.includes(normalizedQuery)
       );
     });
-  }, [category, normalizedQuery]);
+  }, [category, normalizedQuery, visibleStories]);
 
   const featuredShowcase = filteredShowcase.find(entry => entry.featured) ?? null;
   const galleryShowcase = filteredShowcase.filter(entry => !entry.featured);
+
+  const carefluxCount = visibleStories.filter(s => s.category === 'careflux').length;
+  const quizareCount = visibleStories.filter(s => s.category === 'quizare').length;
+  const generalCount = visibleStories.filter(s => s.category === 'general').length;
 
   const handleOpenShowcaseEntry = (entry: ShowcaseEntry, aspectRatio: '16:9' | '9:16' = '16:9') => {
     const project = entry.build(currentProjectId, aspectRatio);
@@ -522,12 +672,12 @@ export default function MotionTemplateLibraryModal({
           <div className="ms-library-tabs" role="tablist" aria-label="Library categories">
             {(
               [
-                ['showcase', `Showcase (${SHOWCASE_ENTRIES.length})`],
-                ['all', `All (${SHOWCASE_ENTRIES.length + SECONDARY_STARTERS.length + MOTION_CURATED_STORIES.length})`],
-                ['careflux', 'Careflux (5)'],
-                ['quizare', 'QUIZARE (3)'],
-                ['general', 'General (13)'],
-                ['starter', `Starter & Blank (${SECONDARY_STARTERS.length})`],
+                ['showcase', `Showcase (${visibleShowcases.length})`],
+                ['all', `All (${visibleShowcases.length + visibleSecondaryStarters.length + visibleStories.length})`],
+                ['careflux', `Careflux (${carefluxCount})`],
+                ['quizare', `QUIZARE (${quizareCount})`],
+                ['general', `General (${generalCount})`],
+                ['starter', `Starter & Blank (${visibleSecondaryStarters.length})`],
               ] as Array<[CategoryFilter, string]>
             ).map(([key, label]) => (
               <button
@@ -544,6 +694,17 @@ export default function MotionTemplateLibraryModal({
           </div>
 
           <div className="ms-library-controls">
+            {deletedIds.length > 0 && (
+              <button
+                type="button"
+                className="ms-btn ms-btn-ghost ms-restore-deleted-btn"
+                data-testid="showcase-restore-deleted"
+                onClick={handleRestoreAllDeleted}
+                title="Restore all deleted showcases and stories"
+              >
+                <RotateCcw size={12} /> Restore deleted ({deletedIds.length})
+              </button>
+            )}
             <div className="ms-search-wrap">
               <Search size={13} />
               <input
@@ -644,6 +805,36 @@ export default function MotionTemplateLibraryModal({
                     >
                       Open 9:16 Vertical
                     </button>
+                    {confirmDeleteId === featuredShowcase.id ? (
+                      <div className="ms-delete-confirm-group">
+                        <button
+                          type="button"
+                          className="ms-btn ms-btn-danger"
+                          data-testid={`showcase-confirm-delete-${featuredShowcase.id}`}
+                          onClick={() => handleDeleteItem(featuredShowcase.id)}
+                        >
+                          Confirm Delete
+                        </button>
+                        <button
+                          type="button"
+                          className="ms-btn ms-btn-ghost"
+                          onClick={() => setConfirmDeleteId(null)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="ms-btn ms-btn-ghost ms-btn-delete-icon"
+                        data-testid={`showcase-delete-${featuredShowcase.id}`}
+                        aria-label={`Delete ${featuredShowcase.title}`}
+                        title="Delete showcase"
+                        onClick={() => setConfirmDeleteId(featuredShowcase.id)}
+                      >
+                        <Trash2 size={13} /> Delete
+                      </button>
+                    )}
                   </div>
                 </div>
               </section>
@@ -733,6 +924,36 @@ export default function MotionTemplateLibraryModal({
                               onClick={() => handleOpenShowcaseEntry(entry, '9:16')}
                             >
                               {entry.qaGated ? '9:16 Review Preview' : 'Open 9:16'}
+                            </button>
+                          )}
+                          {confirmDeleteId === entry.id ? (
+                            <div className="ms-delete-confirm-group">
+                              <button
+                                type="button"
+                                className="ms-btn ms-btn-danger"
+                                data-testid={`showcase-confirm-delete-${entry.id}`}
+                                onClick={() => handleDeleteItem(entry.id)}
+                              >
+                                Delete
+                              </button>
+                              <button
+                                type="button"
+                                className="ms-btn ms-btn-ghost"
+                                onClick={() => setConfirmDeleteId(null)}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              className="ms-btn ms-btn-ghost ms-btn-delete-icon"
+                              data-testid={`showcase-delete-${entry.id}`}
+                              aria-label={`Delete ${entry.title}`}
+                              title="Delete showcase"
+                              onClick={() => setConfirmDeleteId(entry.id)}
+                            >
+                              <Trash2 size={13} />
                             </button>
                           )}
                         </div>
@@ -852,6 +1073,36 @@ export default function MotionTemplateLibraryModal({
                         >
                           <Sparkles size={12} /> Restyle with AI
                         </button>
+                        {confirmDeleteId === story.id ? (
+                          <div className="ms-delete-confirm-group">
+                            <button
+                              type="button"
+                              className="ms-btn ms-btn-danger"
+                              data-testid={`story-confirm-delete-${story.id}`}
+                              onClick={() => handleDeleteItem(story.id)}
+                            >
+                              Delete
+                            </button>
+                            <button
+                              type="button"
+                              className="ms-btn ms-btn-ghost"
+                              onClick={() => setConfirmDeleteId(null)}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className="ms-btn ms-btn-ghost ms-btn-delete-icon"
+                            data-testid={`story-delete-${story.id}`}
+                            aria-label={`Delete ${story.title}`}
+                            title="Delete story"
+                            onClick={() => setConfirmDeleteId(story.id)}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        )}
                       </div>
                     </article>
                   );

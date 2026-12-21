@@ -2234,6 +2234,12 @@ export function drawMotionThreePrimitiveFallback(
   const supported = new Set([
     'silicon-wafer', 'data-towers', 'product-phone', 'medical-molecule',
     'pharma-amber-vial', 'blue-diamond-tablet',
+    'security-hardware-key', 'credential-vault-lock',
+    'optical-barcode-scanner', 'retail-pos-terminal',
+    'flight-data-recorder', 'underwater-locator-beacon',
+    'highway-sedan-brake', 'traffic-wave-ring',
+    'editorial-dossier-desk', 'verification-seal-loupe',
+    'grid-power-transformer', 'domestic-breaker-socket',
     'orbital-satellite', 'architectural-monument', 'industrial-turbine',
   ]);
   if (!supported.has(primitive) || width <= 0 || height <= 0) return false;
@@ -2382,6 +2388,283 @@ export function drawMotionThreePrimitiveFallback(
       ctx.closePath();
       ctx.fill();
       stroke('rgba(191, 219, 254, 0.78)', 3); ctx.stroke();
+      break;
+    }
+    case 'security-hardware-key': {
+      // Matte obsidian FIDO2 hardware security key with gold capacitive ring & USB-C tongue
+      fill('#080d16'); ctx.beginPath(); ctx.ellipse(0, 96, 138, 22, 0, 0, Math.PI * 2); ctx.fill();
+      stroke(accentColor, 2.2); ctx.stroke();
+      // Stainless USB-C tongue
+      const steelGrad = ctx.createLinearGradient(-158, -32, -88, 32);
+      steelGrad.addColorStop(0, '#94a3b8'); steelGrad.addColorStop(0.5, '#f1f5f9'); steelGrad.addColorStop(1, '#64748b');
+      fill(steelGrad); ctx.beginPath(); ctx.roundRect(-156, -34, 72, 68, 8); ctx.fill();
+      stroke('#e2e8f0', 2); ctx.stroke();
+      // Gold pins
+      for (let i = -1; i <= 1; i += 1) {
+        fill('#e2be72'); ctx.fillRect(-144, i * 16 - 4, 34, 8);
+      }
+      // Obsidian body
+      const bodyGrad = ctx.createLinearGradient(-86, -64, 146, 64);
+      bodyGrad.addColorStop(0, '#1e293b'); bodyGrad.addColorStop(0.5, '#0f172a'); bodyGrad.addColorStop(1, '#090d16');
+      fill(bodyGrad); ctx.beginPath(); ctx.roundRect(-86, -64, 224, 128, 28); ctx.fill();
+      stroke('rgba(148, 163, 184, 0.45)', 2.5); ctx.stroke();
+      // Keyring aperture
+      fill('#020617'); ctx.beginPath(); ctx.roundRect(96, -28, 22, 56, 11); ctx.fill();
+      stroke('rgba(148, 163, 184, 0.5)', 2); ctx.stroke();
+      // Gold capacitive ring + emerald LED halo
+      stroke(accentColor, 3); ctx.beginPath(); ctx.arc(12, 0, 44, 0, Math.PI * 2); ctx.stroke();
+      stroke('#e2be72', 11); ctx.beginPath(); ctx.arc(12, 0, 31, 0, Math.PI * 2); ctx.stroke();
+      fill('#0b111c'); ctx.beginPath(); ctx.arc(12, 0, 22, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+    case 'credential-vault-lock': {
+      // Architectural brushed-titanium padlock with optical core & hardened chrome shackle
+      fill('#080d16'); ctx.beginPath(); ctx.ellipse(0, 118, 124, 22, 0, 0, Math.PI * 2); ctx.fill();
+      // Hardened chrome U-shackle
+      stroke('#cbd5e1', 22);
+      ctx.beginPath();
+      ctx.moveTo(-48, -32);
+      ctx.lineTo(-48, -82);
+      ctx.arc(0, -82, 48, Math.PI, 0, false);
+      ctx.lineTo(48, -32);
+      ctx.stroke();
+      stroke('#f8fafc', 6); ctx.stroke();
+      // Brushed titanium lock body
+      const lockGrad = ctx.createLinearGradient(-96, -34, 96, 102);
+      lockGrad.addColorStop(0, '#94a3b8'); lockGrad.addColorStop(0.45, '#475569'); lockGrad.addColorStop(1, '#1e293b');
+      fill(lockGrad); ctx.beginPath(); ctx.roundRect(-92, -34, 184, 134, 20); ctx.fill();
+      stroke('#cbd5e1', 2.5); ctx.stroke();
+      // Recessed matte obsidian faceplate
+      fill('#0b111c'); ctx.beginPath(); ctx.roundRect(-72, -16, 144, 98, 12); ctx.fill();
+      // Glowing optical cryptographic core
+      stroke(accentColor, 6); ctx.beginPath(); ctx.arc(0, 24, 26, 0, Math.PI * 2); ctx.stroke();
+      fill(accentColor); ctx.beginPath(); ctx.roundRect(-5, 36, 10, 28, 4); ctx.fill();
+      break;
+    }
+    case 'optical-barcode-scanner': {
+      // Industrial obsidian optical scanner emitting a ruby scan fan onto a crisp barcode monolith
+      fill('#080d16'); ctx.beginPath(); ctx.ellipse(0, 114, 152, 22, 0, 0, Math.PI * 2); ctx.fill();
+      // Matte obsidian scanner housing
+      fill('#111827'); ctx.beginPath(); ctx.roundRect(-156, -54, 112, 108, 16); ctx.fill();
+      stroke('#475569', 3); ctx.stroke();
+      // Brushed titanium optical collar
+      fill('#94a3b8'); ctx.beginPath(); ctx.roundRect(-52, -40, 20, 80, 6); ctx.fill();
+      // Ruby scan fan beam
+      const beamGrad = ctx.createLinearGradient(-32, 0, 74, 0);
+      beamGrad.addColorStop(0, 'rgba(244, 63, 94, 0.78)');
+      beamGrad.addColorStop(1, 'rgba(244, 63, 94, 0.12)');
+      fill(beamGrad);
+      ctx.beginPath(); ctx.moveTo(-32, 0); ctx.lineTo(74, -42); ctx.lineTo(74, 42); ctx.closePath(); ctx.fill();
+      stroke(accentColor, 4); ctx.beginPath(); ctx.moveTo(-32, 0); ctx.lineTo(76, 0); ctx.stroke();
+      // Retail product monolith with GTIN barcode bars
+      fill('#0f172a'); ctx.beginPath(); ctx.roundRect(74, -76, 86, 152, 12); ctx.fill();
+      stroke('#334155', 3); ctx.stroke();
+      fill('#f8fafc'); ctx.beginPath(); ctx.roundRect(86, -42, 62, 84, 5); ctx.fill();
+      fill('#090d16');
+      for (let i = 0; i < 8; i += 1) {
+        const bw = i % 3 === 0 ? 5 : 2.5;
+        ctx.fillRect(93 + i * 6.5, -32, bw, 64);
+      }
+      stroke(accentColor, 2.5); ctx.beginPath(); ctx.moveTo(82, 0); ctx.lineTo(152, 0); ctx.stroke();
+      break;
+    }
+    case 'retail-pos-terminal': {
+      // Sleek brushed-aluminum POS display + thermal receipt printer module
+      fill('#080d16'); ctx.beginPath(); ctx.ellipse(0, 114, 152, 22, 0, 0, Math.PI * 2); ctx.fill();
+      // Brushed aluminum base deck
+      fill('#94a3b8'); ctx.beginPath(); ctx.roundRect(-132, 62, 264, 24, 8); ctx.fill();
+      // Pedestal neck
+      fill('#64748b'); ctx.fillRect(-48, 12, 34, 54);
+      // Obsidian display housing + screen
+      fill('#0f172a'); ctx.beginPath(); ctx.roundRect(-136, -92, 198, 118, 14); ctx.fill();
+      stroke('#cbd5e1', 3); ctx.stroke();
+      fill('#071322'); ctx.beginPath(); ctx.roundRect(-124, -80, 174, 94, 8); ctx.fill();
+      fill(primaryColor); ctx.fillRect(-110, -64, 72, 10);
+      fill('#334155'); ctx.fillRect(-110, -42, 144, 10); ctx.fillRect(-110, -24, 122, 10);
+      fill(accentColor); ctx.fillRect(-110, -2, 144, 10);
+      // Thermal receipt printer & paper ribbon
+      fill('#1e293b'); ctx.beginPath(); ctx.roundRect(76, -8, 66, 72, 10); ctx.fill();
+      fill('#f8fafc'); ctx.beginPath(); ctx.roundRect(88, -68, 42, 64, 4); ctx.fill();
+      fill('#64748b'); ctx.fillRect(96, -54, 26, 4); ctx.fillRect(96, -42, 22, 4); ctx.fillRect(96, -30, 26, 4);
+      fill(accentColor); ctx.fillRect(88, 12, 42, 6);
+      break;
+    }
+    case 'flight-data-recorder': {
+      // International Orange aviation Flight Data Recorder + titanium CSMU cylinder + silver ULB
+      fill('#080d16'); ctx.beginPath(); ctx.ellipse(0, 114, 158, 22, 0, 0, Math.PI * 2); ctx.fill();
+      // Ruggedized International Orange housing
+      fill('#ea580c'); ctx.beginPath(); ctx.roundRect(-146, -68, 178, 134, 12); ctx.fill();
+      stroke('#fb923c', 3); ctx.stroke();
+      // White retro-reflective safety stripes
+      fill('#f8fafc'); ctx.fillRect(-114, -68, 20, 134); ctx.fillRect(-26, -68, 20, 134);
+      // Brushed titanium CSMU armored cylinder on right
+      const tiGrad = ctx.createLinearGradient(36, -54, 36, 44);
+      tiGrad.addColorStop(0, '#cbd5e1'); tiGrad.addColorStop(0.5, '#94a3b8'); tiGrad.addColorStop(1, '#475569');
+      fill(tiGrad); ctx.beginPath(); ctx.roundRect(32, -52, 118, 92, 22); ctx.fill();
+      stroke('#e2e8f0', 2.5); ctx.stroke();
+      fill('#ea580c'); ctx.fillRect(80, -52, 18, 92);
+      // Lower orange avionics connector deck
+      fill('#c2410c'); ctx.beginPath(); ctx.roundRect(32, 36, 118, 30, 6); ctx.fill();
+      for (const cx of [56, 90, 124]) {
+        fill('#94a3b8'); ctx.beginPath(); ctx.arc(cx, 51, 8, 0, Math.PI * 2); ctx.fill();
+        fill('#0f172a'); ctx.beginPath(); ctx.arc(cx, 51, 4.5, 0, Math.PI * 2); ctx.fill();
+      }
+      // Front-mounted silver Underwater Locator Beacon
+      fill('#cbd5e1'); ctx.beginPath(); ctx.roundRect(-102, 4, 86, 30, 14); ctx.fill();
+      fill('#334155'); ctx.fillRect(-88, -2, 12, 42); ctx.fillRect(-46, -2, 12, 42);
+      break;
+    }
+    case 'underwater-locator-beacon': {
+      // Machined aerospace aluminum 37.5 kHz ULB pinger with concentric cyan sonar rings
+      fill('#06101c'); ctx.beginPath(); ctx.ellipse(0, 114, 152, 22, 0, 0, Math.PI * 2); ctx.fill();
+      // Concentric acoustic sonar rings
+      for (const [idx, r] of [42, 68, 96].entries()) {
+        stroke(accentColor, 3 - idx * 0.6);
+        ctx.globalAlpha = 0.72 - idx * 0.18;
+        ctx.beginPath(); ctx.arc(82, -6, r, -Math.PI * 0.42, Math.PI * 0.42); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      // Aluminum cylindrical pressure housing
+      const aluGrad = ctx.createLinearGradient(0, -48, 0, 36);
+      aluGrad.addColorStop(0, '#e2e8f0'); aluGrad.addColorStop(0.5, '#94a3b8'); aluGrad.addColorStop(1, '#475569');
+      fill(aluGrad); ctx.beginPath(); ctx.roundRect(-124, -44, 186, 76, 18); ctx.fill();
+      stroke('#f1f5f9', 2.5); ctx.stroke();
+      // International Orange ID stripe
+      fill('#ea580c'); ctx.fillRect(-68, -44, 24, 76);
+      // Stainless mounting clamp & base
+      fill('#334155'); ctx.beginPath(); ctx.roundRect(-12, -50, 32, 108, 6); ctx.fill();
+      // Saltwater activation pin on left + transducer cap on right
+      fill('#f59e0b'); ctx.beginPath(); ctx.roundRect(-146, -12, 22, 12, 4); ctx.fill();
+      fill('#64748b'); ctx.beginPath(); ctx.roundRect(60, -32, 24, 52, 8); ctx.fill();
+      break;
+    }
+    case 'highway-sedan-brake': {
+      // Sculpted obsidian twilight highway sedan with glowing crimson rear brake bar
+      fill('#090e18'); ctx.beginPath(); ctx.ellipse(0, 108, 162, 24, 0, 0, Math.PI * 2); ctx.fill();
+      // Crimson brake light glow reflection behind rear bumper
+      const glow = ctx.createRadialGradient(-122, 62, 8, -122, 62, 74);
+      glow.addColorStop(0, 'rgba(239, 68, 68, 0.55)'); glow.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      fill(glow); ctx.beginPath(); ctx.arc(-122, 62, 74, 0, Math.PI * 2); ctx.fill();
+      // Sedan lower body silhouette
+      const bodyGrad = ctx.createLinearGradient(0, -14, 0, 62);
+      bodyGrad.addColorStop(0, '#475569'); bodyGrad.addColorStop(1, '#1e293b');
+      fill(bodyGrad); ctx.beginPath(); ctx.roundRect(-132, -8, 264, 62, 18); ctx.fill();
+      stroke('#94a3b8', 2.2); ctx.stroke();
+      // Aerodynamic tinted glass canopy
+      fill('#0f172a');
+      ctx.beginPath(); ctx.moveTo(-78, -8); ctx.lineTo(-44, -54); ctx.lineTo(42, -54); ctx.lineTo(86, -8); ctx.closePath(); ctx.fill();
+      stroke('#64748b', 2); ctx.stroke();
+      // Glowing crimson rear brake strip + warm front LED headlamp
+      fill(accentColor || '#ef4444'); ctx.beginPath(); ctx.roundRect(-136, 4, 16, 20, 4); ctx.fill();
+      fill('#fef3c7'); ctx.beginPath(); ctx.roundRect(120, 8, 16, 16, 4); ctx.fill();
+      // Wheels with alloy rims
+      for (const wx of [-78, 78]) {
+        fill('#0f172a'); ctx.beginPath(); ctx.arc(wx, 56, 26, 0, Math.PI * 2); ctx.fill();
+        fill('#cbd5e1'); ctx.beginPath(); ctx.arc(wx, 56, 13, 0, Math.PI * 2); ctx.fill();
+      }
+      break;
+    }
+    case 'traffic-wave-ring': {
+      // Architectural ring-road traffic shockwave diorama
+      fill('#070b14'); ctx.beginPath(); ctx.ellipse(0, 110, 158, 24, 0, 0, Math.PI * 2); ctx.fill();
+      // Tilted circular asphalt track ellipse
+      stroke('#1e293b', 34); ctx.beginPath(); ctx.ellipse(0, 6, 118, 66, 0, 0, Math.PI * 2); ctx.stroke();
+      stroke('#64748b', 2); ctx.setLineDash([8, 8]); ctx.beginPath(); ctx.ellipse(0, 6, 118, 66, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      // Vehicles around the ring (crimson cluster at top-right arc, silver flow elsewhere)
+      const angles = [0.1, 0.34, 0.58, 0.82, 1.35, 2.0, 2.75, 3.55, 4.35, 5.15];
+      for (let i = 0; i < angles.length; i++) {
+        const a = angles[i];
+        const cx = Math.cos(a) * 118;
+        const cy = 6 + Math.sin(a) * 66;
+        const braking = i < 4;
+        fill(braking ? '#ef4444' : '#e2e8f0');
+        ctx.beginPath(); ctx.arc(cx, cy, braking ? 8 : 6.5, 0, Math.PI * 2); ctx.fill();
+      }
+      // Elevated backward shockwave arc
+      stroke(accentColor || '#ef4444', 4);
+      ctx.beginPath(); ctx.ellipse(0, -14, 122, 68, 0, 0.05, 0.95); ctx.stroke();
+      break;
+    }
+    case 'editorial-dossier-desk': {
+      // Sculpted authoring dossier folio with fanned question cards & brass stylus
+      fill('#090e18'); ctx.beginPath(); ctx.ellipse(0, 108, 158, 24, 0, 0, Math.PI * 2); ctx.fill();
+      // Walnut tray base
+      fill('#3b281c'); ctx.beginPath(); ctx.roundRect(-142, 46, 284, 32, 10); ctx.fill();
+      stroke('#64748b', 1.8); ctx.stroke();
+      // Indigo linen folio & spine
+      fill('#1e2648'); ctx.beginPath(); ctx.roundRect(-116, -34, 186, 86, 10); ctx.fill();
+      fill(accentColor || '#6366f1'); ctx.beginPath(); ctx.roundRect(-116, -34, 22, 86, 6); ctx.fill();
+      // Layered archival question cards
+      fill('#f1f5f9'); ctx.beginPath(); ctx.roundRect(-84, -52, 146, 88, 6); ctx.fill();
+      stroke('#94a3b8', 1.8); ctx.stroke();
+      // Citation lines & indigo tab
+      fill(accentColor || '#6366f1'); ctx.beginPath(); ctx.roundRect(56, -34, 16, 22, 4); ctx.fill();
+      stroke('#64748b', 3);
+      ctx.beginPath(); ctx.moveTo(-64, -26); ctx.lineTo(32, -26); ctx.moveTo(-64, -8); ctx.lineTo(18, -8); ctx.moveTo(-64, 10); ctx.lineTo(28, 10); ctx.stroke();
+      // Brushed brass stylus
+      fill('#d4af37'); ctx.beginPath(); ctx.roundRect(88, -32, 18, 92, 6); ctx.fill();
+      break;
+    }
+    case 'verification-seal-loupe': {
+      // Machined titanium optical inspection loupe + brushed brass verification seal
+      fill('#090e18'); ctx.beginPath(); ctx.ellipse(0, 108, 158, 24, 0, 0, Math.PI * 2); ctx.fill();
+      // Matte slate inspection base
+      fill('#131c2b'); ctx.beginPath(); ctx.roundRect(-140, 48, 280, 28, 10); ctx.fill();
+      // Optical loupe (left)
+      fill('#334155'); ctx.beginPath(); ctx.roundRect(-108, -18, 96, 72, 16); ctx.fill();
+      stroke(accentColor || '#14b8a6', 4); ctx.beginPath(); ctx.ellipse(-60, -18, 48, 18, 0, 0, Math.PI * 2); ctx.stroke();
+      const lensGrad = ctx.createRadialGradient(-68, -22, 6, -60, -18, 44);
+      lensGrad.addColorStop(0, '#e0f2fe'); lensGrad.addColorStop(1, '#0e7490');
+      fill(lensGrad); ctx.beginPath(); ctx.ellipse(-60, -18, 38, 13, 0, 0, Math.PI * 2); ctx.fill();
+      // Milled brass verification seal (right)
+      fill('#e2b94c'); ctx.beginPath(); ctx.roundRect(38, 22, 74, 30, 8); ctx.fill();
+      fill('#d4af37'); ctx.beginPath(); ctx.roundRect(54, -24, 42, 48, 10); ctx.fill();
+      fill('#f5d061'); ctx.beginPath(); ctx.roundRect(46, -48, 58, 28, 10); ctx.fill();
+      // Emerald verification halo ring
+      stroke('#10b981', 3.5); ctx.beginPath(); ctx.ellipse(75, 52, 48, 12, 0, 0, Math.PI * 2); ctx.stroke();
+      break;
+    }
+    case 'grid-power-transformer': {
+      // High-voltage substation transformer with wound copper coils & ceramic bushings
+      fill('#090e18'); ctx.beginPath(); ctx.ellipse(0, 108, 162, 24, 0, 0, Math.PI * 2); ctx.fill();
+      // Steel frame & cooling fins
+      fill('#1e293b'); ctx.beginPath(); ctx.roundRect(-124, -18, 248, 104, 10); ctx.fill();
+      stroke('#64748b', 2); ctx.stroke();
+      for (let i = 0; i < 4; i++) {
+        fill('#334155'); ctx.fillRect(-146 + i * 7, -6, 4, 80);
+      }
+      // Three wound copper coils
+      for (const cx of [-68, 0, 68]) {
+        const coilGrad = ctx.createLinearGradient(cx - 24, 0, cx + 24, 0);
+        coilGrad.addColorStop(0, '#9a3412'); coilGrad.addColorStop(0.5, '#f59e0b'); coilGrad.addColorStop(1, '#9a3412');
+        fill(coilGrad); ctx.beginPath(); ctx.roundRect(cx - 24, -4, 48, 74, 8); ctx.fill();
+        // Ribbed white ceramic bushings rising above
+        fill('#e2e8f0'); ctx.beginPath(); ctx.roundRect(cx - 10, -86, 20, 68, 6); ctx.fill();
+        stroke('#94a3b8', 2);
+        for (let r = -76; r <= -32; r += 14) { ctx.beginPath(); ctx.moveTo(cx - 14, r); ctx.lineTo(cx + 14, r); ctx.stroke(); }
+      }
+      // Overhead copper busbar
+      fill(accentColor || '#facc15'); ctx.beginPath(); ctx.roundRect(-92, -96, 184, 10, 4); ctx.fill();
+      break;
+    }
+    case 'domestic-breaker-socket': {
+      // Architectural breaker panel & brass-trimmed wall outlet
+      fill('#090e18'); ctx.beginPath(); ctx.ellipse(0, 108, 158, 24, 0, 0, Math.PI * 2); ctx.fill();
+      fill('#18212f'); ctx.beginPath(); ctx.roundRect(-132, -64, 264, 150, 14); ctx.fill();
+      stroke('#475569', 2.2); ctx.stroke();
+      // 4 breaker toggles (left)
+      for (let i = 0; i < 4; i++) {
+        const bx = -106 + i * 28;
+        fill('#334155'); ctx.beginPath(); ctx.roundRect(bx, -40, 22, 100, 4); ctx.fill();
+        fill('#10b981'); ctx.fillRect(bx + 5, -30, 12, 8);
+        fill('#e2b94c'); ctx.beginPath(); ctx.roundRect(bx + 4, -6, 14, 28, 3); ctx.fill();
+      }
+      // Wall socket faceplate & glowing amber ring (right)
+      fill('#334155'); ctx.beginPath(); ctx.roundRect(24, -44, 92, 108, 10); ctx.fill();
+      fill('#090d16'); ctx.beginPath(); ctx.arc(70, 10, 30, 0, Math.PI * 2); ctx.fill();
+      stroke(accentColor || '#facc15', 3.5); ctx.beginPath(); ctx.arc(70, 10, 32, 0, Math.PI * 2); ctx.stroke();
+      fill('#e2b94c'); ctx.fillRect(56, 4, 8, 12); ctx.fillRect(76, 4, 8, 12);
       break;
     }
     case 'orbital-satellite': {

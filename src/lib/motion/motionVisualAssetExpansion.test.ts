@@ -373,6 +373,12 @@ test('motion 3D registry covers the complete typed primitive inventory', () => {
     'terrain-map', 'globe', 'silicon-wafer', 'prism', 'orbital-node', 'product-phone',
     'product-headphones-over-ear', 'product-box', 'data-towers', 'cube-cluster', 'camera-lens', 'medical-molecule',
     'pharma-amber-vial', 'blue-diamond-tablet',
+    'security-hardware-key', 'credential-vault-lock',
+    'optical-barcode-scanner', 'retail-pos-terminal',
+    'flight-data-recorder', 'underwater-locator-beacon',
+    'highway-sedan-brake', 'traffic-wave-ring',
+    'editorial-dossier-desk', 'verification-seal-loupe',
+    'grid-power-transformer', 'domestic-breaker-socket',
     'orbital-satellite', 'architectural-monument', 'industrial-turbine',
   ];
   assert.deepEqual(MOTION_3D_ASSET_REGISTRY.filter(asset => asset.renderStrategy !== 'three-gltf').map(asset => asset.id).sort(), expected.sort());
@@ -397,7 +403,7 @@ test('renderer capability matrix declares native browser and Chromium export pat
     assert.deepEqual(asset.rendererCapabilities, {
       browserCanvas: 'unsupported',
       browserThree: 'native',
-      browserWebglFallback: asset.id === 'terrain-map' || asset.id === 'globe' || asset.id === 'product-headphones-over-ear' || asset.id === 'pharma-amber-vial' || asset.id === 'blue-diamond-tablet' || ['silicon-wafer', 'data-towers', 'product-phone', 'medical-molecule', 'orbital-satellite', 'architectural-monument', 'industrial-turbine'].includes(asset.id) ? 'approximation' : 'unavailable',
+      browserWebglFallback: asset.id === 'terrain-map' || asset.id === 'globe' || asset.id === 'product-headphones-over-ear' || asset.id === 'pharma-amber-vial' || asset.id === 'blue-diamond-tablet' || asset.id === 'security-hardware-key' || asset.id === 'credential-vault-lock' || asset.id === 'optical-barcode-scanner' || asset.id === 'retail-pos-terminal' || asset.id === 'flight-data-recorder' || asset.id === 'underwater-locator-beacon' || asset.id === 'highway-sedan-brake' || asset.id === 'traffic-wave-ring' || asset.id === 'editorial-dossier-desk' || asset.id === 'verification-seal-loupe' || asset.id === 'grid-power-transformer' || asset.id === 'domestic-breaker-socket' || ['silicon-wafer', 'data-towers', 'product-phone', 'medical-molecule', 'orbital-satellite', 'architectural-monument', 'industrial-turbine'].includes(asset.id) ? 'approximation' : 'unavailable',
       browserWebmExport: 'native',
       chromiumExport: 'native',
       svgFallback: 'unsupported',
@@ -627,6 +633,12 @@ test('WebGL fallback runtime behavior matches the canonical capability matrix', 
   const approximatedProceduralIds = [
     'silicon-wafer', 'data-towers', 'product-phone', 'medical-molecule',
     'pharma-amber-vial', 'blue-diamond-tablet',
+    'security-hardware-key', 'credential-vault-lock',
+    'optical-barcode-scanner', 'retail-pos-terminal',
+    'flight-data-recorder', 'underwater-locator-beacon',
+    'highway-sedan-brake', 'traffic-wave-ring',
+    'editorial-dossier-desk', 'verification-seal-loupe',
+    'grid-power-transformer', 'domestic-breaker-socket',
     'orbital-satellite', 'architectural-monument', 'industrial-turbine',
   ];
   assert.ok(
