@@ -308,6 +308,7 @@ export function createManualBlankPrankProject(
       startTime: '11:53',
       threadTimestamp: 'Today 11:53 PM',
     },
+    chatContacts: [],
     backgroundPhotoId: isOverlay ? 'step-2' : undefined,
     photos: [
       {
@@ -385,6 +386,7 @@ export function createPainterPrankStarter(id = 'prank-painter-starter'): PrankRe
       startTime: '11:53',
       threadTimestamp: 'Today 11:53 PM',
     },
+    chatContacts: [],
     photos: [
       {
         id: 'paint-1',
@@ -473,6 +475,7 @@ export function createOilTrenchPrankStarter(id = 'prank-oil-starter'): PrankReel
       startTime: '2:14',
       threadTimestamp: 'Today 2:14 PM',
     },
+    chatContacts: [],
     backgroundPhotoId: 'oil-2',
     photos: [
       {
