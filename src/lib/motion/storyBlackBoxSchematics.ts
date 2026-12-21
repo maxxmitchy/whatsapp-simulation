@@ -141,7 +141,7 @@ export function buildBlackBoxAct2CsmuArmorSvg(layout: BlackBoxSchematicLayout): 
 
   return sanitizeSvgMarkup(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
     <rect x="6" y="6" width="${w - 12}" height="${h - 12}" rx="16" fill="#070e1a" fill-opacity="0.96" stroke="#1e293b" stroke-width="1.4"/>
-    <text x="28" y="34" font-family="IBM Plex Mono, monospace" font-size="11.5" font-weight="700" fill="#fb923c" letter-spacing="1.6">CRASH-SURVIVABLE MEMORY UNIT (CSMU) · CONCENTRIC ARMOR BLUEPRINT</text>
+    <text x="28" y="34" font-family="IBM Plex Mono, monospace" font-size="11.5" font-weight="700" fill="#fb923c" letter-spacing="1.6">CRASH-SURVIVABLE MEMORY UNIT (CSMU) · THREE PROTECTIVE BARRIERS</text>
     <text x="${w - 28}" y="34" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="11" font-weight="600" fill="#94a3b8">ONLY THE CYLINDER CORE MUST SURVIVE</text>
     <line x1="28" y1="46" x2="${w - 28}" y2="46" stroke="#1e293b" stroke-width="1"/>
 
