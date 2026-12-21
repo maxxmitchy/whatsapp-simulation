@@ -77,7 +77,7 @@ test('all seven flagship showcases produce valid server-rendered MP4 samples in 
           userId: 'showcase-render-acceptance',
           tempDir,
           outputPath,
-          bitrateMbps: 6,
+          bitrateMbps: 8,
           r2Configured: false,
           isCancelled: () => false,
           onProgress: update => progress.push(update.percent),
