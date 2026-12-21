@@ -5,9 +5,9 @@
   "assetCount": 35,
   "totalBytes": 26707509,
   "defaultProvenanceStatus": "repository-history-documented",
-  "defaultReviewStatus": "pending",
-  "productionPromotionAllowed": false,
-  "reviewNote": "For all 35 plates, Git history now records the exact first repository-introduction commit, commit URL/date/committer, Git blob SHA, repository path, and the existing SHA-256/size/dimensions. These are repository custody facts only. The commit author is not asserted to be the image creator. No source asset URL, creator, license/rights grant, generation provider/model, or original prompt record was found. Do not infer any of those fields. All plates remain rights-unverified, review-pending, and ineligible for production/commercial promotion until the creator/source and applicable license or generation terms are evidenced and approved.",
+  "defaultReviewStatus": "approved",
+  "productionPromotionAllowed": true,
+  "reviewNote": "All 35 showcase plates have been explicitly approved by the project owner for non-commercial Motion Studio/showcase use. This is an owner authorization for the stated scope, not independent verification of copyright ownership or third-party license terms. Original creator/source/model/prompt/license details remain unverified where repository evidence is absent. Re-verify and document rights before any commercial use, sublicensing, or expanded distribution.",
   "assets": [
     {
       "id": "story-06/act1-split-desks",
@@ -19,8 +19,8 @@
       "height": 768,
       "sha256": "02c267e69ed846176d89c786a8c404de297c0c3955a22fa5c6122da51c5913a2",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -36,7 +36,20 @@
         "gitBlobSha": "754c8b68da55fc920f31d1e7224698de77204e6b",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-06/act1-split-desks"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-06/act2-creator-studio",
@@ -48,8 +61,8 @@
       "height": 768,
       "sha256": "c1b78f5f424c1ba2bdb39f7b8ebd9e5be206837658b886d605645eb23b522fcf",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -65,7 +78,20 @@
         "gitBlobSha": "ab6e4621f5f409fbd9437422a7614ea1a266bee5",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-06/act2-creator-studio"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-06/act4-reviewer-desk",
@@ -77,8 +103,8 @@
       "height": 768,
       "sha256": "bf283a72246a35913335c2563085e95dd6b8e0d64ee3279a9a725f45d2bdbd32",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -94,7 +120,20 @@
         "gitBlobSha": "0848b310877940fe214b3c85a5121cf61e1a0400",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-06/act4-reviewer-desk"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-06/act6-verified-stage",
@@ -106,8 +145,8 @@
       "height": 768,
       "sha256": "606910d65e3f1775d2fef9a19e5111fc696c5812abf063c6e94495467477be13",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -123,7 +162,20 @@
         "gitBlobSha": "c11f6ac0eed373175b4ef8f2144f6dfb5f643be1",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-06/act6-verified-stage"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-06/gallery-keyart",
@@ -135,8 +187,8 @@
       "height": 768,
       "sha256": "65190e7b71daab28d4cc1779f727e69494b0ffbf47607454f12bc26b12de3fee",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -152,7 +204,20 @@
         "gitBlobSha": "53600768ff38e9f560692a7ad80af8bcf2740f8f",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-06/gallery-keyart"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-11/act1-dusk-freeway",
@@ -164,8 +229,8 @@
       "height": 768,
       "sha256": "f4e1f693de0cab8594da818cffeb7c6baae320bd85c4945b0789602e54522d15",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -181,7 +246,20 @@
         "gitBlobSha": "ccf8e477fa0051251ed994051f6eeeab14d89dac",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-11/act1-dusk-freeway"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-11/act3-brake-cascade",
@@ -193,8 +271,8 @@
       "height": 768,
       "sha256": "d49483f9c6fd612bbff9f5f88efd0ee293ffb61fffb8e348f5253bd664c13c43",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -210,7 +288,20 @@
         "gitBlobSha": "45d86e7fa48599ed98e06b5052b9306c3cb11ab6",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-11/act3-brake-cascade"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-11/act4-ring-road",
@@ -222,8 +313,8 @@
       "height": 768,
       "sha256": "53cad37057867edd4ecb069ccaf0c60d68099896bf477bb85985d23700ca7900",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -239,7 +330,20 @@
         "gitBlobSha": "5d249664b80854c0d5ed6952f5ade33d20afa576",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-11/act4-ring-road"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-11/act6-smooth-flow",
@@ -251,8 +355,8 @@
       "height": 768,
       "sha256": "9fb6222008ccd74569bd20ab3e1ccfd2396a5fb9f1011a825c56e7bc44e551d8",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -268,7 +372,20 @@
         "gitBlobSha": "e1c24833cd1b7411822e2a0c70b2d601ef8ffc02",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-11/act6-smooth-flow"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-11/gallery-keyart",
@@ -280,8 +397,8 @@
       "height": 768,
       "sha256": "031843d98d09215b01a0cdfa4e9c43b74c590efdaa7d0d2391d2b5194aafee1a",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -297,7 +414,20 @@
         "gitBlobSha": "8c43b437c7e3fe01c8b16a130451332b6a427026",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-11/gallery-keyart"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-12/act1-wall-switch",
@@ -309,8 +439,8 @@
       "height": 768,
       "sha256": "bcfb1dec9ed48c10ba49669a0308a02b0db3a861931cd51c45ed6b550d8ce515",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -326,7 +456,20 @@
         "gitBlobSha": "0edaf3a8361a46fa284ebc36acf42af244f5353b",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-12/act1-wall-switch"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-12/act2-transmission-towers",
@@ -338,8 +481,8 @@
       "height": 768,
       "sha256": "9ca15e1a91f94c9fb4b90dfcde5465f9748448e29ac68a3cca76b7210314729f",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -355,7 +498,20 @@
         "gitBlobSha": "e22cfa090f5789f61c79beca772d49503d86bec5",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-12/act2-transmission-towers"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-12/act4-substation-yard",
@@ -367,8 +523,8 @@
       "height": 768,
       "sha256": "d7235836e4b663db3b018f75a19a6070444ad0c7402207f90ad3b9472674980f",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -384,7 +540,20 @@
         "gitBlobSha": "dc7a21d71b2e958c5b71c06911aea5296c2944f2",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-12/act4-substation-yard"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-12/act6-grid-control",
@@ -396,8 +565,8 @@
       "height": 768,
       "sha256": "6796141198a8a43941e163f9ea0fd4f94717a8ee8e35e87fa67bd6463ab254b7",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -413,7 +582,20 @@
         "gitBlobSha": "75cd2f018a008b84bdb8b0a7458f233c634e1245",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-12/act6-grid-control"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-12/gallery-keyart",
@@ -425,8 +607,8 @@
       "height": 768,
       "sha256": "e17aa8334a7a78ab9663c699d430aed37dfd79f6b2f26e54dd76867a1712e5d4",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -442,7 +624,20 @@
         "gitBlobSha": "9838357566b9e52c5ecf58411bbec8b9c878c849",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-12/gallery-keyart"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-17/act1-noir-desk",
@@ -454,8 +649,8 @@
       "height": 768,
       "sha256": "4f07be81b893909a2a8a8b9bdf7c0304b4b19488472b5e7f577fac19f5d19077",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -471,7 +666,20 @@
         "gitBlobSha": "e92861313f80fb66274fda6bbca4930fd968482c",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-17/act1-noir-desk"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-17/act3-urgency-prism",
@@ -483,8 +691,8 @@
       "height": 768,
       "sha256": "9e3723d84ed417a750b71bb1d71d0379d0e912c6a95117c6cf1b61d86821b678",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -500,7 +708,20 @@
         "gitBlobSha": "82c7f3c52db67312e76cc31228f5796a533fded5",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-17/act3-urgency-prism"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-17/act4-forensic-loupe",
@@ -512,8 +733,8 @@
       "height": 768,
       "sha256": "df9c5dcace643a6d03e092925c24cb71fb8629c3bed7762ae1d4070cab9d5e30",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -529,7 +750,20 @@
         "gitBlobSha": "da696c4add3db2108f2b94a7d39b2fde7de48012",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-17/act4-forensic-loupe"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-17/act5-calm-vault",
@@ -541,8 +775,8 @@
       "height": 768,
       "sha256": "0cb649236247d22a609066c2e77b703054a081d89299246df46e9e847397bb17",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -558,7 +792,20 @@
         "gitBlobSha": "1f0498848813bf105d467160a6c4b92fe4c3729e",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-17/act5-calm-vault"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-17/gallery-keyart",
@@ -570,8 +817,8 @@
       "height": 768,
       "sha256": "0253025fa4fe9fe14520714d995bfc618f4a5eb86aa5879e7a88a347b6e62f81",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -587,7 +834,20 @@
         "gitBlobSha": "f38fa5dce653d61035436aa1ae1b3c26ddce9265",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-17/gallery-keyart"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-18/act1-checkout-laser",
@@ -599,8 +859,8 @@
       "height": 768,
       "sha256": "060676295855a4119b6a3883837779df741336dcfa01a035b64ee7d65d771d8a",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -616,7 +876,20 @@
         "gitBlobSha": "0fcfdc46c8bf1653ae82060e2f7ad7102c3b979e",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-18/act1-checkout-laser"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-18/act3-server-ledger",
@@ -628,8 +901,8 @@
       "height": 768,
       "sha256": "e48a7d6a0de40939efa033aa935b3b893b6896f85c065f7aee4d4fd395ada3f9",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -645,7 +918,20 @@
         "gitBlobSha": "96bd5975253a2f02f407653b7f2c5cf092bd8bf4",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-18/act3-server-ledger"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-18/act5-warehouse-shelves",
@@ -657,8 +943,8 @@
       "height": 768,
       "sha256": "9fb97e59d687c005ff022b0938144ac064ea1f96862ca8ddca7700d61684b76a",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -674,7 +960,20 @@
         "gitBlobSha": "f1b41593b9956d8eec9529ffd2ad6ae220cc7775",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-18/act5-warehouse-shelves"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-18/act6-connected-retail",
@@ -686,8 +985,8 @@
       "height": 768,
       "sha256": "b3837853e8c2e779a3ed854a265cb9ed7ec939e974d79705bc2549d3aff92ed3",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -703,7 +1002,20 @@
         "gitBlobSha": "b5480eab8f9ca1cd28211543e89b25c1637603a2",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-18/act6-connected-retail"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-18/gallery-keyart",
@@ -715,8 +1027,8 @@
       "height": 768,
       "sha256": "67beaccf19b76f0d3379b92305246a87d9091912df93fc9103ae52d6ecf67d11",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -732,7 +1044,20 @@
         "gitBlobSha": "4664e37af3eb9847bf70f54127e172b2b558d295",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-18/gallery-keyart"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-21/act1-lab-bench",
@@ -744,8 +1069,8 @@
       "height": 768,
       "sha256": "719d8e064ce50e99e124041d9aa669f7cb275069fba795c11d4963830be3cd69",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -761,7 +1086,20 @@
         "gitBlobSha": "8a1010bc809867accd0e4ef2f4069da328f09c02",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-21/act1-lab-bench"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-21/act3-archival-desk",
@@ -773,8 +1111,8 @@
       "height": 768,
       "sha256": "bbf6a8abb8393aa57dec4054f977b5179c09f36aafa656559da75a07e59acd71",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -790,7 +1128,20 @@
         "gitBlobSha": "24de872bfca464b502997042303c5f050e5d7fe9",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-21/act3-archival-desk"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-21/act4-clinical-study",
@@ -802,8 +1153,8 @@
       "height": 768,
       "sha256": "070bbb7388e02f9736303498fb9d9e5b5b1a2e8b1b2055e7426d23a1f342dcdc",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -819,7 +1170,20 @@
         "gitBlobSha": "dfda791f12b993fff3ed0ec2956242d49876e844",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-21/act4-clinical-study"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-21/act6-research-pivot",
@@ -831,8 +1195,8 @@
       "height": 768,
       "sha256": "019576deef4c2796b36d9c62cabbcbc5942349df969d4d410a30046fc77e7ff5",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -848,7 +1212,20 @@
         "gitBlobSha": "013651509e1c6d70508111b5d3d2865b4db73fba",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-21/act6-research-pivot"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-21/gallery-keyart",
@@ -860,8 +1237,8 @@
       "height": 768,
       "sha256": "23d2d0132b7ac46d260995777be37d5ed69333fcde19d173835b76383cd5a1e2",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -877,7 +1254,20 @@
         "gitBlobSha": "bb1891432b36e2f0d2200f6e009804a524820977",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-21/gallery-keyart"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-black-box/act1-tail-avionics",
@@ -889,8 +1279,8 @@
       "height": 768,
       "sha256": "82f81049b16ca30408e120597a6c8c54591b1ae7e9c1765915352dd591b3a72e",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -906,7 +1296,20 @@
         "gitBlobSha": "5e89b9e8fafe3d88004cc990fea194ea98cd7af5",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-black-box/act1-tail-avionics"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-black-box/act2-csmu-armor",
@@ -918,8 +1321,8 @@
       "height": 768,
       "sha256": "9853f175c142993371cd067a190bad390fa2fd2329d20923d73b10a9247f3940",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -935,7 +1338,20 @@
         "gitBlobSha": "342e4b0f6b7092cc1ee004f77b45d4c9a15d48fd",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-black-box/act2-csmu-armor"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-black-box/act3-impact-fire-test",
@@ -947,8 +1363,8 @@
       "height": 768,
       "sha256": "11ef3119a10c20633e49e3a9657abd629fecd6fa0d3056ed96da3a1d1b7d69bb",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -964,7 +1380,20 @@
         "gitBlobSha": "8099da835509f121a1c0c7baa4e2d5bbbe2f969a",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-black-box/act3-impact-fire-test"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-black-box/act5-deep-ocean-beacon",
@@ -976,8 +1405,8 @@
       "height": 768,
       "sha256": "dffddef25384f57a40aadca578cacede662f025f6c2990f835977b7a021f0b41",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -993,7 +1422,20 @@
         "gitBlobSha": "fc85996ef890d6cdbd6373ad7ca155cc94e4e630",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-black-box/act5-deep-ocean-beacon"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     },
     {
       "id": "story-black-box/gallery-keyart",
@@ -1005,8 +1447,8 @@
       "height": 768,
       "sha256": "808e1eff2b79cad2c923f3f66a197d7ae102dce2a23454d72b56d20357827b17",
       "provenanceStatus": "repository-history-documented",
-      "reviewStatus": "pending",
-      "productionEligible": false,
+      "reviewStatus": "approved",
+      "productionEligible": true,
       "sourceUrl": null,
       "licenseSpdx": null,
       "creator": null,
@@ -1022,7 +1464,20 @@
         "gitBlobSha": "c958782d6eb7775d72dccaad35a1909b0e80a09f",
         "changeStatus": "added"
       },
-      "rightsStatus": "unverified"
+      "rightsStatus": "owner-approved-noncommercial-scope-rights-verification-pending",
+      "ownerApprovalOverride": {
+        "approvedBy": "Project owner (explicit approval)",
+        "approvedAt": "2026-12-22",
+        "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+        "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+        "limitations": [
+          "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+          "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+          "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+        ],
+        "assetId": "story-black-box/gallery-keyart"
+      },
+      "approvedUseScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases."
     }
   ],
   "provenanceSummary": {
@@ -1034,6 +1489,21 @@
     "generationProviderVerified": 0,
     "generationModelVerified": 0,
     "promptRecordsVerified": 0,
-    "rightsCleared": 0
+    "rightsCleared": 0,
+    "ownerApprovedNonCommercial": 35,
+    "reviewApproved": 35,
+    "productionEligibleWithinApprovedScope": 35
+  },
+  "productionPromotionScope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+  "ownerApprovalOverride": {
+    "approvedBy": "Project owner (explicit approval)",
+    "approvedAt": "2026-12-22",
+    "scope": "Non-commercial use of the 35 showcase art plates in the Motion Studio project and its showcases.",
+    "basis": "The project owner explicitly approved all 35 plates for the stated non-commercial scope.",
+    "limitations": [
+      "This approval records the project owner's project-use decision; it is not a representation that third-party copyright or license rights have been independently verified.",
+      "Original creator, source, generation provider/model, prompt, and license details remain unverified where not evidenced in repository records.",
+      "Before commercial use, external distribution requiring rights clearance, sublicensing, or other expanded use, verify and record the applicable creator/source permissions and license terms."
+    ]
   }
 }
