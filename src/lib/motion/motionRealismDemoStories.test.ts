@@ -59,6 +59,10 @@ test('sildenafil discovery documentary is a native seven-scene curated story wit
   assert.match(storyboard.title, /Accidental Discovery/);
   assert.equal(storyboard.scenes[0].environmentPreset, 'clinical-lab');
   assert.equal(storyboard.scenes[4].use3DVisual, 'medical-molecule');
+  assert.equal(storyboard.scenes.reduce((sum, scene) => sum + scene.durationMs, 0), 90_000, 'documentary timing must remain a 90-second master');
+  assert.equal(storyboard.scenes.reduce((sum, scene) => sum + (scene.beats?.length ?? 0), 0), 28, 'all seven scenes must retain their authored shot-by-shot visual plan');
+  assert.ok(storyboard.scenes[1].beats?.some(beat => beat.threeAnimationBehaviors?.some(behavior => behavior.type === 'rotate')), 'the compound molecular insert must animate natively');
+  assert.ok(storyboard.scenes[4].beats?.some(beat => beat.threeAnimationBehaviors?.some(behavior => behavior.type === 'rotate')), 'the PDE5/cGMP molecular visualisation must animate natively');
   assert.match(storyboard.scenes[3].visualDirection, /no comedy|non-sexual/i);
   assert.match(storyboard.scenes[6].narration, /27 March 1998/);
 
