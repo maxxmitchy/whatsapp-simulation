@@ -12,9 +12,92 @@ const stories: Story[] = [
   {
     id:'last-message', title:'The Last Message', hook:'I found out my boyfriend has an IDENTICAL TWIN… and both of them were dating us 😳', prompt:'A clear relationship mystery told through a chat. Jay sends his girlfriend a strange message asking her to pretend they broke up. An unknown woman named Maya contacts her and explains she has also been dating Jay for six months. They compare dates and photos, discover Jay has an identical twin named Jordan, and realise the brothers have been switching places and lying to both women. The women arrange a confrontation with both brothers. Make every relationship and reveal explicit to the viewer.', contact:'Jay', mood:'tension-riser',
     chats:[{id:'maya',contact:{name:'Maya',subtitle:'iMessage',avatarInitials:'M',avatarColor:'#A45BC7',startTime:'11:57',threadTimestamp:'Today 11:57 PM'}}],
-    photoLabels:['Jay’s suspicious message','The identical brothers','The two women compare proof','Both brothers are exposed'], photoPrompts:['A young Black woman with long neat braids, gold hoop earrings and a pink sweatshirt sitting in a warm bedroom, shocked while reading a message on her smartphone, cinematic realistic photography','Two nearly identical young Black twin brothers in their mid twenties standing side by side outdoors, one in a black hoodie and one in a cream polo, clearly recognizable as twins, cinematic realistic photography','Two young Black women sitting close together comparing evid
-…[1 chars truncated — re-run with head/grep/tail for full output]…
-them',text:'uncle has apparently bought matching shirts for the surprise.'},
+    photoLabels:['Jay’s suspicious message','The identical brothers','The two women compare proof','Both brothers are exposed'], photoPrompts:['A young Black woman with long neat braids, gold hoop earrings and a pink sweatshirt sitting in a warm bedroom, shocked while reading a message on her smartphone, cinematic realistic photography','Two nearly identical young Black twin brothers in their mid twenties standing side by side outdoors, one in a black hoodie and one in a cream polo, clearly recognizable as twins, cinematic realistic photography','Two young Black women sitting close together comparing evidence on one smartphone, one with long braids wearing a pink sweatshirt, the other with voluminous natural curls wearing a black top, both visibly shocked, cinematic realistic photography','Two young Black women confronting two nearly identical Black twin brothers in a living room, the braided woman in pink points angrily while the curly-haired woman in black looks furious, both brothers visibly caught and uncomfortable, cinematic realistic photography'],
+    messages:[
+      {from:'them',text:'we need to talk. if anyone asks, we broke up three weeks ago.'},
+      {from:'me',text:'what? jay, we were together yesterday.'},
+      {from:'them',text:'please. just dont tell anyone what happened.'},
+      {from:'me',text:'you cant say that and disappear. what are you hiding?'},
+      {from:'me',text:'jay? answer me.'},
+      {from:'them',text:'Hi. My name is Maya. I think we need to talk about Jay.',photo:0,chatId:'maya'},
+      {from:'me',text:'who are you? how do you know my boyfriend?',chatId:'maya'},
+      {from:'them',text:'because Jay has been my boyfriend for six months too.',chatId:'maya'},
+      {from:'me',text:'THAT IS NOT POSSIBLE.',chatId:'maya'},
+      {from:'them',text:'he told me he was single. I have photos and dates.',chatId:'maya'},
+      {from:'me',text:'send them. now.',chatId:'maya'},
+      {from:'them',text:'look at this picture. tell me who you see.',photo:1,sfx:'vine-boom',chatId:'maya'},
+      {from:'me',text:'thats jay. obviously.',chatId:'maya'},
+      {from:'them',text:'look at the man on the RIGHT. thats his twin brother, Jordan.',chatId:'maya'},
+      {from:'me',text:'he has a TWIN?',chatId:'maya'},
+      {from:'them',text:'Jay said Jordan was away. Jordan told me he was Jay.',chatId:'maya'},
+      {from:'me',text:'so they were switching places and dating us both?',chatId:'maya'},
+      {from:'them',text:'compare our photos. same dates. same places. different brothers.',photo:2,sfx:'dramatic-hit',chatId:'maya'},
+      {from:'me',text:'im calling Jay—or Jordan. i dont even know who will answer.',chatId:'maya'},
+      {from:'them',text:'im already outside. lets hear them explain it to our faces.',chatId:'maya'},
+      {from:'me',text:'both of you. living room. NOW.',photo:3,sfx:'vine-boom',chatId:'primary'},
+      {from:'them',text:'please let me explain.',chatId:'primary'},
+      {from:'me',text:'which one of you am i supposed to believe?',chatId:'primary'},
+      {from:'them',text:'…',chatId:'primary'},
+      {from:'me',text:'that silence just answered everything.',sfx:'dramatic-hit',chatId:'primary'},
+    ]
+  },
+  {
+    id:'boss-side-hustle',title:'My Boss Found My Side Hustle',hook:'my boss asked what i do after work… i panicked 💀',prompt:'An employee accidentally reveals a side hustle to a boss; the boss misunderstands the business, asks for a quote, and the final twist is the entire office has already become a customer.',contact:'Manager',mood:'sneaky-comedy',
+    photoLabels:['The midnight packing shift','The mystery order','The office delivery','The manager’s proposal'],photoPrompts:['A believable candid smartphone photo of a young Black employee packing neat snack boxes at a small home dining table late at night, tape, labels and biscuits visible, warm apartment lighting, no readable text','A close-up phone photo of fourteen identical premium snack boxes stacked beside an office reception desk, one box addressed with a simple blank label, realistic workplace lighting, no legible writing','A candid office photo of coworkers gathered around an open snack survival box containing biscuits, mints and earplugs, amused expressions, believable modern office, no logos or readable text','A natural candid photo of a manager in a modern office holding one sample snack box and smiling despite trying to look serious, employee partly visible, realistic smartphone photography'],
+    messages:[
+      {from:'them',text:'what were you doing after work yesterday?'},
+      {from:'me',text:'nothing much. just my little side thing'},
+      {from:'them',text:'side thing?'},
+      {from:'me',text:'i make little meeting survival boxes. snacks, mints, earplugs. nothing serious.'},
+      {from:'them',text:'you sell WHAT'},
+      {from:'me',text:'meeting survival boxes. discreet delivery.',photo:0},
+      {from:'them',text:'is that why there are 14 packages downstairs?'},
+      {from:'me',text:'those are the premium corporate orders 😭',photo:1},
+      {from:'them',text:'one has my name on it.'},
+      {from:'me',text:'please dont open that one'},
+      {from:'them',text:'it says "quarterly review emergency kit".',photo:2,sfx:'vine-boom'},
+      {from:'me',text:'its mostly biscuits and noise cancelling earplugs'},
+      {from:'them',text:'the entire team has already ordered one.'},
+      {from:'me',text:'how did the entire team find out?'},
+      {from:'them',text:'and i want to discuss your pricing. monday. 9am.'},
+      {from:'me',text:'am i in trouble'},
+      {from:'them',text:'no. procurement wants a vendor number. also bring me the spicy one.',sfx:'dramatic-hit'},
+    ]
+  },
+  {
+    id:'suspicious-neighbour',title:'The Suspicious Neighbour',hook:'my neighbour said nobody came to my house… so who delivered THIS?',prompt:'A neighbour becomes convinced a mysterious delivery is evidence of a crime. The group chat investigates increasingly harmless clues until the final reveal exposes the neighbour’s own secret.',contact:'Tunde',mood:'suspense-pizzicato',
+    photoLabels:['The unclaimed parcel','The hallway footprints','The midnight visitor','The birthday surprise'],photoPrompts:['A realistic phone snapshot of a large plain cardboard parcel outside a modern apartment door, only the flat number visible and no readable shipping labels','A realistic apartment corridor photo showing a few small muddy footprints leading from the lift toward one doorway, natural overhead lighting, no people','A slightly grainy but believable security-camera-style still of an older Black woman carrying a potted houseplant down an apartment corridor at night, timestamp indistinct and no text','A candid photo of a neighbour hiding behind an apartment doorway with a birthday cake, looking sheepish and amused, realistic indoor lighting'],
+    messages:[
+      {from:'them',text:'did you order something strange today?'},
+      {from:'me',text:'define strange'},
+      {from:'them',text:'a box arrived with no name. just your apartment number.',photo:0},
+      {from:'me',text:'not mine. dont touch it'},
+      {from:'them',text:'there are footprints. tiny ones.'},
+      {from:'me',text:'tunde please 😭'},
+      {from:'them',text:'i checked the hallway camera. look at these footprints.',photo:1},
+      {from:'me',text:'why are you investigating my doorstep'},
+      {from:'them',text:'the camera caught someone returning late with a houseplant.',photo:2,sfx:'vine-boom'},
+      {from:'me',text:'thats my auntie. she waters my plants when im away.'},
+      {from:'them',text:'your auntie is involved?'},
+      {from:'me',text:'she waters my plants when im away'},
+      {from:'them',text:'then why did the parcel shift across the hallway overnight?'},
+      {from:'me',text:'because the box is empty. the planter inside has wheels.'},
+      {from:'them',text:'…'},
+      {from:'me',text:'tunde why are you hiding behind my door'},
+      {from:'them',text:'i ordered your surprise birthday cake and the delivery guy left it at the wrong flat.',photo:3,sfx:'dramatic-hit'},
+    ]
+  },
+  {
+    id:'family-whatsapp',title:'The Family WhatsApp Disaster',hook:'i sent ONE message to the family group. big mistake.',prompt:'A harmless message intended for one relative lands in the family group and triggers a chain of misunderstandings, competing explanations and an unexpected family confession.',contact:'Mum',mood:'chaotic-orchestra',
+    photoLabels:['The accidental group message','The family starts investigating','Grandma’s anniversary clue','The real surprise'],photoPrompts:['A close-up candid photo of a smartphone in someone’s hand showing a generic family group chat with one awkwardly sent message, screen content softly out of focus and unreadable, no brand marks','A lively multigenerational Black Nigerian family gathered in a living room, several relatives looking down at their phones with curious expressions, candid realistic photography','A family dining table with an old wedding photograph, a simple anniversary invitation and snacks arranged together, warm home lighting, no readable text','A joyful older Black woman at a family gathering holding hands with her husband beside a small anniversary cake, relatives smiling in the background, heartfelt candid photo'],
+    messages:[
+      {from:'me',text:'dont tell mum about saturday. she will make it a whole thing'},
+      {from:'them',text:'it went to the family group. everyone has seen it.'},
+      {from:'me',text:'NO NO NO'},
+      {from:'them',text:'mum says everyone is asking what is happening on saturday.'},
+      {from:'them',text:'now mum wants to know why saturday is a secret.'},
+      {from:'me',text:'nothing. absolutely nothing.'},
+      {from:'them',text:'uncle has apparently bought matching shirts for the surprise.'},
       {from:'me',text:'WHAT SURPRISE'},
       {from:'them',text:'aunty says she has already invited the pastor.',photo:1},
       {from:'me',text:'please cancel the pastor 😭'},
@@ -188,6 +271,11 @@ export function createViralStarterProjects(): PrankReelProject[] {
     story.messages.forEach((message, index) => {
       const pause = message.pause ?? (message.photo !== undefined ? 1050 : 720 + (index % 3) * 120);
       if (message.photo !== undefined) {
+        // A photo beat has no text payload. Preserve any accompanying message
+        // as its own chat beat so the conversation is not silently truncated.
+        if (message.text.trim()) {
+          beats.push(beat(`beat-${index + 1}-text`, message.from, message.text, Math.min(900, pause), 'none', message.chatId));
+        }
         const photo = photos[message.photo];
         beats.push({ id:`beat-${index + 1}`, sender:message.from, kind:'photo', photoId:photo.id, typingMs:message.from === 'them' ? 850 : undefined, pauseAfterMs:pause, sfx:message.sfx ?? 'none', ...(message.chatId ? {chatId:message.chatId} : {}), reaction:message.sfx === 'vine-boom' ? 'exclamation' : 'none', clockDeltaMin:0 });
       } else {
