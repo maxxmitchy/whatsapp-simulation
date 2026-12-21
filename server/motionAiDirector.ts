@@ -1920,7 +1920,21 @@ class MotionAiJobManager {
     item.leaseExpiresAt = lease.leaseExpiresAt;
     item.cancelled = false;
     item.sceneRetryCounts[retryKey] = retryCount + 1;
+    let retryHeartbeat: NodeJS.Timeout | null = null;
     try {
+      if (await this.refreshCancellation(item)) return null;
+      retryHeartbeat = setInterval(() => {
+        item.leaseExpiresAt = new Date(Date.now() + 90_000).toISOString();
+        void this.persist(item).catch(error => {
+          const message = error instanceof Error ? error.message : '';
+          if (/MOTION_AI_JOB_(?:LEASE_LOST|CANCELLED)/.test(message)) {
+            item.cancelled = true;
+            if (retryHeartbeat) clearInterval(retryHeartbeat);
+          } else {
+            console.error('Motion AI scene-retry heartbeat failed:', message);
+          }
+        });
+      }, 25_000);
       const client = createGeminiClient();
       const model = getMotionAiModel();
       const svg = await generateSceneProceduralSvg(sb.scenes[sceneIndex], sb, { client, model });
@@ -1950,6 +1964,7 @@ class MotionAiJobManager {
       console.warn('Motion AI retryScene error:', message);
       return { ...item.snapshot };
     } finally {
+      if (retryHeartbeat) clearInterval(retryHeartbeat);
       if (!item.cancelled) await releaseDurableMotionAiJobLease(userId, jobId, retryWorkerId).catch(() => undefined);
     }
   }
