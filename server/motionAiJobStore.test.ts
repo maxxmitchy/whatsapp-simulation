@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import type { MotionAiBrief, MotionAiJobSnapshot } from '../src/lib/motion/motionAiTypes';
@@ -62,7 +62,25 @@ test('Firestore Motion AI jobs persist, enforce ownership, and atomically lease 
     assert.ok(winner?.leaseExpiresAt);
     assert.equal(await store.claimDurableMotionAiJob('intruder', id, 'worker-c', 60_000), null);
 
-    await store.updateDurableMotionAiJob({ ...winner!, cancelRequestedAt: now, snapshot: { ...winner!.snapshot, status: 'cancelled', stepLabel: 'Cancelled by user', updatedAt: now } });
+    // Simulate lease expiry and a new owner claiming the checkpoint. The stale worker
+    // must not be able to overwrite the new owner's progress.
+    const docPath = `/serverMotionAiJobs/${id}`;
+    const doc = docs.get(docPath)!;
+    const previous = JSON.parse(gunzipSync(Buffer.from(doc.fields.payload.stringValue!, 'base64')).toString('utf8')) as typeof winner;
+    previous!.leaseExpiresAt = new Date(Date.now() - 1_000).toISOString();
+    doc.fields.payload.stringValue = gzipSync(Buffer.from(JSON.stringify(previous))).toString('base64');
+    doc.updateTime = String(++version);
+    const replacement = await store.claimDurableMotionAiJob('owner-1', id, 'worker-new', 60_000);
+    assert.ok(replacement, 'A new worker should claim an expired lease');
+    await assert.rejects(
+      store.updateDurableMotionAiJob({ ...winner!, snapshot: { ...winner!.snapshot, progress: 55, updatedAt: new Date().toISOString() } }),
+      /MOTION_AI_JOB_LEASE_LOST/,
+      'A stale worker must not overwrite a newer worker checkpoint',
+    );
+
+    const cancelled = await store.requestCancelDurableMotionAiJob('owner-1', id);
+    assert.equal(cancelled?.snapshot.status, 'cancelled');
+    assert.equal(cancelled?.workerId, null, 'Cancellation immediately revokes the worker lease');
     assert.equal(await store.claimDurableMotionAiJob('owner-1', id, 'worker-d', 60_000), null, 'Cancelled jobs cannot be reclaimed');
     assert.equal((await store.getDurableMotionAiJob('owner-1', id))?.snapshot.status, 'cancelled');
   } finally {
@@ -110,7 +128,9 @@ test('Development preview Motion AI jobs use local SQLite with strict ownership,
     assert.ok(winner?.leaseExpiresAt);
     assert.equal(await store.claimDurableMotionAiJob('intruder', id, 'worker-c', 60_000), null);
 
-    await store.updateDurableMotionAiJob({ ...winner!, cancelRequestedAt: now, snapshot: { ...winner!.snapshot, status: 'cancelled', stepLabel: 'Cancelled by user', updatedAt: now } });
+    const cancelled = await store.requestCancelDurableMotionAiJob('owner-dev', id);
+    assert.equal(cancelled?.snapshot.status, 'cancelled');
+    assert.equal(cancelled?.workerId, null);
     assert.equal(await store.claimDurableMotionAiJob('owner-dev', id, 'worker-d', 60_000), null);
     assert.equal((await store.getDurableMotionAiJob('owner-dev', id))?.snapshot.status, 'cancelled');
 
