@@ -863,7 +863,7 @@ test('reviseMotionProjectWithGemini applies scoped scene edits without mutating 
 // 7. Visual Stagnation Detection, Dual-Format 9:16 vs 16:9, & New Native Primitives
 // ============================================================================
 
-test('analyzeMotionProjectVisualQa passes all 40 beat-directed story variants (9:16 + 16:9) and reliably catches artificially stagnant slides', () => {
+test('analyzeMotionProjectVisualQa passes all 42 beat-directed story variants (9:16 + 16:9) and reliably catches artificially stagnant slides', () => {
   // All 21 curated stories in BOTH native 9:16 and 16:9 (42 productions) must pass visual QA with zero errors
   for (const story of MOTION_CURATED_STORIES) {
     for (const aspectRatio of ['9:16', '16:9'] as const) {
