@@ -247,6 +247,48 @@ export async function releaseDurableMotionAiJobLease(userId: string, id: string,
   await request(userPath(userId, id), { method: 'PATCH', body: JSON.stringify(encode(released)) }).catch(() => undefined);
 }
 
+export async function listRecoverableDurableMotionAiJobs(limit = 20): Promise<StoredMotionAiJob[]> {
+  const now = Date.now();
+  const boundedLimit = Math.max(1, Math.min(100, Math.floor(limit)));
+  const isRecoverable = (job: StoredMotionAiJob) =>
+    !job.cancelRequestedAt &&
+    !['completed', 'failed', 'cancelled'].includes(job.snapshot.status) &&
+    job.retryCount < job.maxRetries &&
+    (!job.leaseExpiresAt || Date.parse(job.leaseExpiresAt) <= now);
+
+  if (!shouldUseFirestoreMotionAiJobStore()) {
+    const db = getLocalDb();
+    const rows = db.prepare(`
+      SELECT id, user_id, payload, payload_encoding, version
+      FROM motion_ai_jobs
+      WHERE lease_expires_at = '' OR lease_expires_at <= ?
+      ORDER BY updated_at ASC
+      LIMIT ?
+    `).all(new Date(now).toISOString(), boundedLimit) as LocalJobRow[];
+    return rows
+      .map(row => decodeCompressedPayload(row.payload, row.payload_encoding))
+      .filter((job): job is StoredMotionAiJob => Boolean(job && isRecoverable(job)));
+  }
+
+  const jobs: StoredMotionAiJob[] = [];
+  let pageToken: string | undefined;
+  for (let page = 0; page < 3 && jobs.length < boundedLimit; page += 1) {
+    const query = new URLSearchParams({ pageSize: '100' });
+    if (pageToken) query.set('pageToken', pageToken);
+    const result = await request<{ documents?: FirestoreDoc[]; nextPageToken?: string }>(`/serverMotionAiJobs?${query.toString()}`);
+    for (const doc of result.documents ?? []) {
+      const decoded = decode(doc)?.job;
+      if (decoded && isRecoverable(decoded)) jobs.push(decoded);
+      if (jobs.length >= boundedLimit) break;
+    }
+    pageToken = result.nextPageToken;
+    if (!pageToken) break;
+  }
+  return jobs
+    .sort((a, b) => a.snapshot.updatedAt.localeCompare(b.snapshot.updatedAt))
+    .slice(0, boundedLimit);
+}
+
 export async function claimDurableMotionAiJob(userId: string, id: string, workerId: string, leaseMs: number): Promise<StoredMotionAiJob | null> {
   if (!shouldUseFirestoreMotionAiJobStore()) {
     const db = getLocalDb();
