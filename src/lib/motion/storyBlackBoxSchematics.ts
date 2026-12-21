@@ -87,7 +87,7 @@ export function buildBlackBoxAct1TailPlacementSvg(layout: BlackBoxSchematicLayou
 }
 
 /**
- * ACT 2 — Four Concentric Layers of the Crash-Survivable Memory Unit (CSMU)
+ * ACT 2 — Three Protective Barriers Around the Crash-Survivable Memory Unit (CSMU)
  */
 export function buildBlackBoxAct2CsmuArmorSvg(layout: BlackBoxSchematicLayout): string {
   const isPortrait = layout === 'portrait';
@@ -96,14 +96,13 @@ export function buildBlackBoxAct2CsmuArmorSvg(layout: BlackBoxSchematicLayout): 
 
   if (isPortrait) {
     const layers = [
-      { code: 'LAYER 01', title: 'Titanium / Stainless Outer Shell', spec: '6.5 mm machined alloy resists 227 kg steel pin & 3,400 G impact', color: '#94a3b8' },
-      { code: 'LAYER 02', title: 'High-Temperature Dry Silica Insulation', spec: '25 mm thermal barrier slows 1,100 °C kerosene furnace heat', color: '#f8fafc' },
-      { code: 'LAYER 03', title: 'Inner Stainless Thermal Shield', spec: 'Hermetic moisture seal blocks jet fuel, smoke & abyssal seawater', color: '#fb923c' },
-      { code: 'LAYER 04', title: 'Solid-State Flash Memory Stack', spec: 'Shock-potted silicon chips preserve 25+ hrs flight telemetry', color: '#34d399' },
+      { code: 'BARRIER 01', title: 'Stainless-Steel or Titanium Outer Shell', spec: 'Structural outer enclosure protects the crash-survivable memory module', color: '#94a3b8' },
+      { code: 'BARRIER 02', title: 'High-Temperature Dry Silica Insulation', spec: 'About 25 mm in this representative CSMU construction; designs vary', color: '#f8fafc' },
+      { code: 'BARRIER 03', title: 'Aluminium Memory Housing', spec: 'Encloses the solid-state memory boards and recorded data', color: '#34d399' },
     ];
     return sanitizeSvgMarkup(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
       <rect x="6" y="6" width="${w - 12}" height="${h - 12}" rx="16" fill="#070e1a" fill-opacity="0.96" stroke="#1e293b" stroke-width="1.4"/>
-      <text x="26" y="34" font-family="IBM Plex Mono, monospace" font-size="11" font-weight="700" fill="#fb923c" letter-spacing="1.5">CSMU ARMOR CROSS-SECTION · 4-LAYER VAULT</text>
+      <text x="26" y="34" font-family="IBM Plex Mono, monospace" font-size="11" font-weight="700" fill="#fb923c" letter-spacing="1.5">CSMU CROSS-SECTION · THREE PROTECTIVE BARRIERS</text>
       <line x1="26" y1="46" x2="${w - 26}" y2="46" stroke="#1e293b" stroke-width="1"/>
 
       <!-- Concentric cutaway diagram -->
@@ -117,7 +116,7 @@ export function buildBlackBoxAct2CsmuArmorSvg(layout: BlackBoxSchematicLayout): 
         <text x="0" y="96" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" font-weight="700" fill="#cbd5e1" letter-spacing="1.1">CRASH-SURVIVABLE MEMORY UNIT (CSMU)</text>
       </g>
 
-      <!-- Four stacked layer callout rows -->
+      <!-- Three protective-barrier callout rows -->
       ${layers
         .map((layer, idx) => {
           const y = 264 + idx * 64;
@@ -135,10 +134,9 @@ export function buildBlackBoxAct2CsmuArmorSvg(layout: BlackBoxSchematicLayout): 
 
   // Landscape 1120x298
   const layers = [
-    { code: '01 · OUTER TITANIUM SHELL', title: '6.5 mm Machined Alloy Armor', spec: 'Deflects 227 kg steel pin drop & 3,400 G deceleration', color: '#94a3b8', cy: 96 },
-    { code: '02 · DRY SILICA INSULATION', title: '25 mm High-Temp Thermal Ring', spec: 'Absorbs 1,100 °C jet-fuel furnace heat for 60 minutes', color: '#f8fafc', cy: 146 },
-    { code: '03 · STAINLESS HEAT SHIELD', title: 'Hermetic Secondary Enclosure', spec: 'Blocks corrosive smoke, hydraulic fluid & 6,000 m seawater', color: '#fb923c', cy: 196 },
-    { code: '04 · SOLID-STATE MEMORY STACK', title: 'Shock-Potted Flash Silicon', spec: 'No moving parts; retains 25+ hrs telemetry after chassis destruction', color: '#34d399', cy: 246 },
+    { code: '01 · OUTER SHELL', title: 'Stainless-Steel or Titanium Enclosure', spec: 'Outer structural barrier around the crash-protected memory module', color: '#94a3b8', cy: 104 },
+    { code: '02 · DRY SILICA INSULATION', title: 'High-Temperature Thermal Barrier', spec: 'About 25 mm in a representative design; construction varies', color: '#f8fafc', cy: 166 },
+    { code: '03 · ALUMINIUM MEMORY HOUSING', title: 'Solid-State Memory Board Enclosure', spec: 'Holds the memory boards that preserve recorded flight data', color: '#34d399', cy: 228 },
   ];
 
   return sanitizeSvgMarkup(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
@@ -172,7 +170,7 @@ export function buildBlackBoxAct2CsmuArmorSvg(layout: BlackBoxSchematicLayout): 
       <polyline points="30,34 148,72 186,72" fill="none" stroke="#34d399" stroke-width="1.3" stroke-opacity="0.8"/>
     </g>
 
-    <!-- Right side: Four engineering layer cards -->
+    <!-- Right side: Three protective-barrier cards -->
     ${layers
       .map(layer => {
         const y = layer.cy - 22;
@@ -197,11 +195,11 @@ export function buildBlackBoxAct3CertificationMatrixSvg(layout: BlackBoxSchemati
   const h = isPortrait ? 356 : 352;
 
   const tests = [
-    { code: 'IMPACT SHOCK', metric: '3,400 G', detail: 'Air-cannon launch into concrete wall (6.5 ms)', barPct: 100, color: '#f97316' },
-    { code: 'PIN PENETRATION', metric: '227 kg', detail: 'Hardened steel pin dropped from 3 meters', barPct: 84, color: '#fbbf24' },
-    { code: 'STATIC CRUSH', metric: '2,268 kg', detail: '5,000 lb hydraulic crush on every axis for 5 min', barPct: 90, color: '#fb923c' },
-    { code: 'KEROSENE FIRE', metric: '1,100 °C', detail: 'Direct jet-fuel furnace engulfment for 60 minutes', barPct: 96, color: '#ef4444' },
-    { code: 'DEEP OCEAN', metric: '6,000 m', detail: 'Abyssal seawater pressure immersion for 30 days', barPct: 88, color: '#22d3ee' },
+    { code: 'IMPACT SHOCK', metric: '3,400 G', detail: 'Impact shock applied for 6.5 milliseconds', barPct: 100, color: '#f97316' },
+    { code: 'PIN PENETRATION', metric: '500 lb', detail: 'Steel pin dropped from 10 ft (about 3 metres)', barPct: 84, color: '#fbbf24' },
+    { code: 'STATIC CRUSH', metric: '5,000 lb', detail: 'Static crush load applied across each axis for 5 minutes', barPct: 90, color: '#fb923c' },
+    { code: 'HIGH-TEMP FIRE', metric: '1,100 °C', detail: 'High-temperature fire exposure for 60 minutes', barPct: 96, color: '#ef4444' },
+    { code: 'DEEP-SEA PRESSURE', metric: '20,000 ft', detail: 'Pressure survivability; separate 30-day seawater immersion', barPct: 88, color: '#22d3ee' },
   ];
 
   const rowH = 50;
