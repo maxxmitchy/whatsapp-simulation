@@ -47,3 +47,35 @@ test('GLTF manifest inspector preserves lazy Three.js loading boundaries', () =>
   assert.match(source, /motionGltfManifest/);
   assert.doesNotMatch(source, /motionGltfAssets/);
 });
+
+
+test('sildenafil discovery documentary preserves its authored 90-second scene timing after catalogue enrichment', async () => {
+  const { getCuratedStoryById, getCuratedStoryDurationSec } = await import('./motionStoryCatalog');
+  const story = getCuratedStoryById('story-21-the-accidental-discovery');
+  assert.ok(story);
+  assert.deepEqual(
+    story.scenes.map(scene => scene.durationMs),
+    [12000, 12000, 9000, 13000, 14000, 9000, 21000],
+  );
+  assert.equal(story.scenes.reduce((total, scene) => total + scene.durationMs, 0), 90000);
+  assert.equal(getCuratedStoryDurationSec(story), 90);
+});
+
+test('sildenafil documentary compiles to 90 seconds in both aspect ratios', async () => {
+  const { buildCuratedStoryProject } = await import('./motionStoryCatalog');
+  for (const aspectRatio of ['9:16', '16:9'] as const) {
+    const project = buildCuratedStoryProject(
+      'story-21-the-accidental-discovery',
+      `sildenafil-timing-${aspectRatio.replace(':', 'x')}`,
+      undefined,
+      aspectRatio,
+    );
+    assert.equal(project.scenes.length, 7);
+    assert.equal(project.scenes.reduce((total, scene) => total + scene.durationMs, 0), 90000, aspectRatio);
+    assert.deepEqual(
+      project.scenes.map(scene => scene.durationMs),
+      [12000, 12000, 9000, 13000, 14000, 9000, 21000],
+      aspectRatio,
+    );
+  }
+});
