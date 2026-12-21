@@ -1336,7 +1336,8 @@ export function renderPrankFrame(
   }
 
   // Thread area
-  const composerTopY = 1172;
+  const keyboardVisible = !isOverlayMode && state.keyboardVisible;
+  const composerTopY = isOverlayMode ? 1172 : (keyboardVisible ? 1172 : 1740);
   const keyboardTopY = 1286;
   const threadTopY = isOverlayMode ? 310 : 288;
   const threadBottomY = isOverlayMode ? PRANK_CANVAS_HEIGHT - 120 : composerTopY - 6;
@@ -1349,14 +1350,16 @@ export function renderPrankFrame(
 
   if (!isOverlayMode) {
     drawComposerBar(ctx, state, images, composerTopY);
-    drawIosDarkKeyboard(
-      ctx,
-      state.keyboardMode,
-      state.keyboardSuggestions,
-      state.activeKey,
-      state.activeKeyPop,
-      keyboardTopY,
-    );
+    if (keyboardVisible) {
+      drawIosDarkKeyboard(
+        ctx,
+        state.keyboardMode,
+        state.keyboardSuggestions,
+        state.activeKey,
+        state.activeKeyPop,
+        keyboardTopY,
+      );
+    }
     if (state.photoPicker) {
       drawRecentsPhotoPicker(ctx, state.photoPicker, images, keyboardTopY);
     }
