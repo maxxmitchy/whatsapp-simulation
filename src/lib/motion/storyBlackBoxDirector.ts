@@ -242,12 +242,12 @@ function buildBlackBoxScenesForDimensions(width: number, height: number): Motion
   };
 
   // ==========================================================================
-  // ACT 2 (14.0s) — Four Layers of Aerospace Armor (CSMU Cutaway)
+  // ACT 2 (14.0s) — Three Protective Barriers Around the CSMU
   // ==========================================================================
   const s2Dur = 14000;
   const scene2: MotionScene = {
     id: 's2',
-    name: '2. Four Layers of Aerospace Armor',
+    name: '2. Three Protective Barriers Around the Memory',
     durationMs: s2Dur,
     background: { kind: 'studio-backdrop', color: '#070d18', secondaryColor: '#121b2b', grain: 0.025 },
     effects: { vignette: 0.32, colorGrade: 'cinematic' },
@@ -255,7 +255,7 @@ function buildBlackBoxScenesForDimensions(width: number, height: number): Motion
     transitionDurationMs: 550,
     camera: makeDriftCamera('bb-s2-cam', s2Dur, { fromZoom: 1.0, toZoom: 1.03 }),
     notes:
-      'The outer orange box is actually expendable. The real fortress is the cylindrical Crash-Survivable Memory Unit bolted inside—wrapping solid-state memory chips in titanium, dry silica insulation, and stainless steel.',
+      'The orange recorder chassis may be damaged in a crash. Inside, the Crash-Survivable Memory Unit protects the recorded data with an aluminium memory housing, high-temperature dry-silica insulation, and an outer stainless-steel or titanium shell.',
     soundCues: [
       { timeMs: 0, label: 'Metallic blueprint drafting resonance', kind: 'ambience' },
       { timeMs: 3800, label: 'Concentric armor layer lock click', kind: 'click' },
@@ -282,7 +282,7 @@ function buildBlackBoxScenesForDimensions(width: number, height: number): Motion
       ...buildBorderlessActHeader({
         scenePrefix: 'bb-s2',
         kicker: '02 / THE INNER FORTRESS',
-        title: 'Four Layers Around Solid-State Silicon',
+        title: 'Three Protective Barriers Around the Memory',
         accentColor: PALETTE.orangeSoft,
         grid,
         durationMs: s2Dur,
@@ -362,7 +362,7 @@ function buildBlackBoxScenesForDimensions(width: number, height: number): Motion
         startMs: 8400,
         endMs: s2Dur,
         textConfig: {
-          content: 'TITANIUM SHELL → DRY SILICA → HEAT SHIELD → SOLID-STATE FLASH',
+          content: 'OUTER STEEL / TITANIUM SHELL → DRY SILICA → ALUMINIUM MEMORY HOUSING',
           fontFamily: '"IBM Plex Mono", monospace',
           fontSize: fs(16),
           fontWeight: 700,
@@ -378,7 +378,7 @@ function buildBlackBoxScenesForDimensions(width: number, height: number): Motion
         [
           { startMs: 250, endMs: 3500, text: 'The orange rectangular box itself can tear apart—it is only the outer housing.' },
           { startMs: 3600, endMs: 7000, text: 'The true vault is the cylindrical Crash-Survivable Memory Unit bolted inside.' },
-          { startMs: 7100, endMs: 10500, text: 'Machined titanium and an inch of dry silica insulation wrap an inner steel shield.' },
+          { startMs: 7100, endMs: 10500, text: 'An outer steel or titanium shell surrounds dry-silica insulation and an aluminium housing for the memory boards.' },
           { startMs: 10600, endMs: 13800, text: 'Inside sit solid-state memory chips with no fragile magnetic tape to snap or melt.' },
         ],
         grid,
@@ -387,12 +387,12 @@ function buildBlackBoxScenesForDimensions(width: number, height: number): Motion
   };
 
   // ==========================================================================
-  // ACT 3 (14.0s) — Built for 3,400 G and 1,100 °C Fire
+  // ACT 3 (14.0s) — Crash-Survivability Certification Tests
   // ==========================================================================
   const s3Dur = 14000;
   const scene3: MotionScene = {
     id: 's3',
-    name: '3. Built for 3,400 G and 1,100 °C Fire',
+    name: '3. Crash-Survivability Certification Tests',
     durationMs: s3Dur,
     background: { kind: 'noir-stage', color: '#0c090a', secondaryColor: '#23100a', grain: 0.025 },
     effects: { vignette: 0.36, colorGrade: 'cinematic' },
@@ -400,7 +400,7 @@ function buildBlackBoxScenesForDimensions(width: number, height: number): Motion
     transitionDurationMs: 500,
     camera: makeDriftCamera('bb-s3-cam', s3Dur, { fromZoom: 1.0, toZoom: 1.04 }),
     notes:
-      'Before a single recorder can fly, regulators put it through an extreme gauntlet: a 3,400-G air-cannon impact, a 227-kilogram steel spike drop, 2,268 kilograms of crushing force, and an hour in an 1,100-degree Celsius kerosene fire.',
+      'For ED-112A-class crash-protected recorders, certification includes a 3,400-g impact shock over 6.5 milliseconds, a 227-kilogram pin drop from 3 metres, a 5,000-pound static crush test, and a high-temperature fire test at 1,100 degrees Celsius for 60 minutes.',
     soundCues: [
       { timeMs: 0, label: 'Low furnace rumble ambience', kind: 'ambience' },
       { timeMs: 2800, label: 'Air-cannon impact thud', kind: 'impact' },
@@ -549,9 +549,9 @@ function buildBlackBoxScenesForDimensions(width: number, height: number): Motion
       ...buildCinematicSubtitleLayers(
         'bb-s3',
         [
-          { startMs: 250, endMs: 3400, text: 'Before certification, engineers fire the recorder from an air cannon at 3,400 Gs.' },
+          { startMs: 250, endMs: 3400, text: 'Impact testing subjects the crash-protected memory unit to 3,400 g for 6.5 milliseconds.' },
           { startMs: 3500, endMs: 6900, text: 'Next comes a 227-kilogram steel spike drop and 5,000 pounds of crushing load.' },
-          { startMs: 7000, endMs: 10400, text: 'Then it sits inside an 1,100-degree Celsius kerosene furnace for a full hour.' },
+          { startMs: 7000, endMs: 10400, text: 'A separate high-temperature fire test reaches 1,100 degrees Celsius for 60 minutes.' },
           { startMs: 10500, endMs: 13800, text: 'Only when every byte reads back cleanly does the design earn approval to fly.' },
         ],
         grid,
@@ -742,7 +742,7 @@ function buildBlackBoxScenesForDimensions(width: number, height: number): Motion
     transitionDurationMs: 550,
     camera: makeDriftCamera('bb-s5-cam', s5Dur, { fromZoom: 1.0, toZoom: 1.038 }),
     notes:
-      'What if the crash happens over open ocean? Bolted to the front of every recorder is an Underwater Locator Beacon. The moment saltwater touches its sensor, it emits a 37.5-kilohertz sonar ping once per second for at least 30 days.',
+      'What if a crash happens over open water? An Underwater Locator Beacon is mounted on or beside the crash-protected recorder. Immersion in fresh or salt water activates it, and its 37.5-kilohertz acoustic signal helps underwater search teams locate the recorder.',
     soundCues: [
       { timeMs: 0, label: 'Deep ocean abyssal ambience', kind: 'ambience' },
       { timeMs: 2200, label: '37.5 kHz sonar ping pulse', kind: 'ping' },
@@ -771,7 +771,7 @@ function buildBlackBoxScenesForDimensions(width: number, height: number): Motion
         scenePrefix: 'bb-s5',
         kicker: '05 / DEEP-SEA RECOVERY',
         title: 'A 30-Day Pulse on the Ocean Floor',
-        subtitle: 'Saltwater triggers an ultrasonic 37.5 kHz beacon audible to towed hydrophones miles away.',
+        subtitle: 'Fresh or salt water activates the 37.5 kHz beacon, which can be detected by specialised underwater receivers.',
         accentColor: PALETTE.cyan,
         grid,
         durationMs: s5Dur,
@@ -886,7 +886,7 @@ function buildBlackBoxScenesForDimensions(width: number, height: number): Motion
         startMs: 9200,
         endMs: s5Dur,
         textConfig: {
-          content: '6,000 m RATED · 37.5 kHz SONAR · SALTWATER ACTIVATED',
+          content: '20,000 FT / 6,096 M PRESSURE · 37.5 kHz ULB',
           fontFamily: '"IBM Plex Mono", monospace',
           fontSize: fs(15.5),
           fontWeight: 700,
@@ -902,7 +902,7 @@ function buildBlackBoxScenesForDimensions(width: number, height: number): Motion
         [
           { startMs: 250, endMs: 3700, text: 'If a plane goes down at sea, surviving the impact is only half the mission.' },
           { startMs: 3800, endMs: 7400, text: 'Bolted to the front of every recorder is a silver Underwater Locator Beacon.' },
-          { startMs: 7500, endMs: 11100, text: 'The instant saltwater hits its switch, it pulses at 37.5 kilohertz once a second.' },
+          { startMs: 7500, endMs: 11100, text: 'Immersion in fresh or salt water activates the beacon, which transmits a 37.5-kilohertz acoustic signal.' },
           { startMs: 11200, endMs: 14800, text: 'Even 6,000 meters deep, towed hydrophones can track that signal for 30 days.' },
         ],
         grid,
@@ -1066,7 +1066,7 @@ function buildBlackBoxScenesForDimensions(width: number, height: number): Motion
     transitionDurationMs: 600,
     camera: makeDriftCamera('bb-s7-cam', s7Dur, { fromZoom: 1.03, toZoom: 1.0 }),
     notes:
-      'An airplane black box does not survive by magic. It survives through tail placement, layered titanium and silica armor, solid-state silicon, and a deep-sea sonar beacon—built so aviation never stops learning.',
+      'An airplane black box does not survive by magic. It relies on aft placement, a steel or titanium shell, dry-silica insulation, solid-state memory, and an underwater locator beacon—built so aviation can keep learning.',
     soundCues: [
       { timeMs: 0, label: 'Warm obsidian finale chord', kind: 'ambience' },
       { timeMs: 6200, label: 'Closing thesis reveal chime', kind: 'ping' },
@@ -1128,7 +1128,7 @@ function buildBlackBoxScenesForDimensions(width: number, height: number): Motion
         startMs: 800,
         endMs: phaseASplit - 100,
         textConfig: {
-          content: 'TAIL GEOMETRY  ·  TITANIUM + SILICA ARMOR  ·  37.5 kHz BEACON',
+          content: 'AFT PLACEMENT  ·  CSMU PROTECTION  ·  37.5 kHz BEACON',
           fontFamily: '"IBM Plex Mono", monospace',
           fontSize: fs(19),
           fontWeight: 700,
@@ -1307,7 +1307,7 @@ export function createBlackBoxFlagshipProject(options: FlagshipShowcaseBuildOpti
       narrationScript: narrationSegments.map(segment => segment.text).join(' '),
       narrationSegments,
       sourceAccuracyNote:
-        'Based on FAA TSO-C124c / EUROCAE ED-112A crash-survivable flight recorder certification standards (3,400 G impact, 1,100 °C kerosene fire, 6,000 m ocean pressure, and 37.5 kHz ULB recovery).',
+        'Based on FAA TSO-C124c and EUROCAE ED-112A crash-survivability requirements. ED-112A references a 3,400 g impact shock over 6.5 ms, a 1,100 °C high-temperature fire for 60 minutes, a 5,000 lb static crush test, a 500 lb pin-penetration test, deep-sea pressure and seawater-immersion tests, and a 37.5 kHz underwater locator beacon. Exact test conditions and installation requirements depend on the applicable recorder standard and aircraft certification.',
       productionBible: {
         palette: ['#070b14', '#0f172a', '#f97316', '#fbbf24', '#22d3ee', '#10b981', '#f8fafc'],
         lighting: 'Obsidian aerospace studio lighting shifting from aft-tail International Orange through furnace amber and abyssal sonar cyan to cleanroom emerald.',
@@ -1326,7 +1326,7 @@ export const STORY_BLACK_BOX_FLAGSHIP_DIRECTOR: FlagshipShowcaseDirector = {
     eyebrow: 'AEROSPACE ENGINEERING DOCUMENTARY · FLAGSHIP EDITION',
     title: 'How Does an Airplane Black Box Survive a Crash?',
     summary:
-      'Seven-act prestige aerospace documentary dissecting aft-tail placement, four-layer titanium and dry-silica CSMU armor, FAA / ED-112A 3,400 G and 1,100 °C fire testing, dual FDR/CVR telemetry, and the 37.5 kHz deep-sea sonar beacon.',
+      'Seven-act prestige aerospace documentary explaining aft recorder placement, the CSMU's aluminium memory housing, dry-silica insulation and steel/titanium outer shell, ED-112A crash-survivability tests, dual FDR/CVR telemetry, and the 37.5 kHz underwater locator beacon.',
     visualStyle: 'Prestige Aerospace Editorial · 3D PBR + Cutaway Schematics',
     formatLabel: '16:9 / 9:16',
     capabilities: [
