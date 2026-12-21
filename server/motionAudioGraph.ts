@@ -242,7 +242,7 @@ export async function resolveMotionMediaBundle(params: {
       } catch {
         throw new MotionExportValidationError('MOTION_MEDIA_ASSET_UNAVAILABLE', `Media asset "${opts.label}" has an invalid local path.`, 422);
       }
-      if (!decodedLocalPath.startsWith('/assets/motion/showcases/') || decodedLocalPath.includes('\\') || decodedLocalPath.includes('\\0') || decodedLocalPath.split('/').includes('..')) {
+      if (!decodedLocalPath.startsWith('/assets/motion/showcases/') || decodedLocalPath.includes('\\') || decodedLocalPath.includes('\0') || decodedLocalPath.split('/').includes('..')) {
         throw new MotionExportValidationError(
           'MOTION_MEDIA_ASSET_UNAVAILABLE',
           `Media asset "${opts.label}" is not an approved bundled showcase asset.`,
