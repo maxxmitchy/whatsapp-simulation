@@ -1145,6 +1145,7 @@ function drawLayerContent(
         const isHeadphonesFallback = primitiveId === 'product-headphones-over-ear';
         const hasPrimitiveFallback = typeof primitiveId === 'string' && [
           'silicon-wafer', 'data-towers', 'product-phone', 'medical-molecule',
+          'pharma-amber-vial', 'blue-diamond-tablet',
           'orbital-satellite', 'architectural-monument', 'industrial-turbine',
         ].includes(primitiveId);
         const outcome = layer.kind === 'map-3d' || isHeadphonesFallback || hasPrimitiveFallback ? 'approximation' : 'unavailable';

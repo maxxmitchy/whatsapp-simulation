@@ -326,6 +326,8 @@ export type MotionThreePrimitive =
   | 'cube-cluster'
   | 'camera-lens'
   | 'medical-molecule'
+  | 'pharma-amber-vial'
+  | 'blue-diamond-tablet'
   | 'orbital-satellite'
   | 'architectural-monument'
   | 'industrial-turbine';

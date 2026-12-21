@@ -283,6 +283,8 @@ const THREE_PRIMITIVE_METADATA: Array<{
   { id: 'cube-cluster', name: 'Cube Cluster', category: 'abstract', strategy: 'three-dedicated', tags: ['geometry', 'modular', 'abstract'], genres: ['abstract', 'science', 'education'] },
   { id: 'camera-lens', name: 'Camera Lens', category: 'products', strategy: 'three-dedicated', tags: ['camera', 'optics', 'product'], genres: ['commercial', 'technology', 'tutorial'] },
   { id: 'medical-molecule', name: 'Medical Molecule', category: 'medicine', strategy: 'three-dedicated', tags: ['molecule', 'medicine', 'biology'], genres: ['medical', 'science', 'education'] },
+  { id: 'pharma-amber-vial', name: 'Amber Research Vial', category: 'medicine', strategy: 'three-dedicated', tags: ['vial', 'glass', 'laboratory', 'medicine', 'compound', 'clinical'], genres: ['medical', 'science', 'documentary'] },
+  { id: 'blue-diamond-tablet', name: 'Faceted Blue Tablet', category: 'medicine', strategy: 'three-dedicated', tags: ['tablet', 'medicine', 'pharmaceutical', 'studio', 'product'], genres: ['medical', 'science', 'documentary'] },
   { id: 'orbital-satellite', name: 'Orbital Satellite', category: 'science', strategy: 'three-dedicated', tags: ['space', 'satellite', 'engineering'], genres: ['science', 'technology', 'documentary'] },
   { id: 'architectural-monument', name: 'Architectural Monument', category: 'architecture', strategy: 'three-dedicated', tags: ['architecture', 'landmark', 'building'], genres: ['history', 'travel', 'documentary'] },
   { id: 'industrial-turbine', name: 'Industrial Turbine', category: 'science', strategy: 'three-dedicated', tags: ['engineering', 'machinery', 'industry'], genres: ['engineering', 'business', 'education'] },
@@ -330,7 +332,7 @@ export const MOTION_3D_ASSET_REGISTRY: readonly MotionAssetDescriptor[] = [
     rendererCapabilities: {
       browserCanvas: 'unsupported',
       browserThree: 'native',
-      browserWebglFallback: item.id === 'terrain-map' || item.id === 'globe' || item.id === 'product-headphones-over-ear' || AI_SUPPORTED_THREE_PRIMITIVES.has(item.id) ? 'approximation' : 'unavailable',
+      browserWebglFallback: item.id === 'terrain-map' || item.id === 'globe' || item.id === 'product-headphones-over-ear' || item.id === 'pharma-amber-vial' || item.id === 'blue-diamond-tablet' || AI_SUPPORTED_THREE_PRIMITIVES.has(item.id) ? 'approximation' : 'unavailable',
       browserWebmExport: 'native',
       chromiumExport: 'native',
       svgFallback: 'unsupported',

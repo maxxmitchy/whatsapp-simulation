@@ -40,6 +40,8 @@ import {
   createKidneyGlomerulusRealismProject,
   createPremiumHeadphoneRealismProject,
 } from './motionRealismDemoStories';
+import { getFlagshipShowcaseDirector } from './flagshipShowcaseDirector';
+import './story21AccidentalDiscoveryDirector';
 
 const MOTION_THREE_LIGHTING_PRESETS = new Set<MotionThreeLightingPreset>([
   'studio', 'editorial-warm', 'night-radar', 'dramatic-noir', 'cool-tech',
@@ -4670,6 +4672,21 @@ export function compileStoryboardToMotionProject(
       fps: storyboard.fps,
     });
     return validateAndNormalizeMotionProject(rawDemo);
+  }
+
+  const flagshipDirector = storyboard.sourceStoryId
+    ? getFlagshipShowcaseDirector(storyboard.sourceStoryId)
+    : undefined;
+  if (flagshipDirector) {
+    const aspectRatio = storyboard.aspectRatio === '9:16' || storyboard.height > storyboard.width ? '9:16' : '16:9';
+    const rawFlagship = flagshipDirector.buildProject({
+      projectId: options.projectId,
+      aspectRatio,
+      width: storyboard.width,
+      height: storyboard.height,
+      fps: storyboard.fps,
+    });
+    return validateAndNormalizeMotionProject(rawFlagship);
   }
 
   const now = new Date().toISOString();

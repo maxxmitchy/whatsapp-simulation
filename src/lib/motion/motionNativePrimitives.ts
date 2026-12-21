@@ -2233,6 +2233,7 @@ export function drawMotionThreePrimitiveFallback(
 ): boolean {
   const supported = new Set([
     'silicon-wafer', 'data-towers', 'product-phone', 'medical-molecule',
+    'pharma-amber-vial', 'blue-diamond-tablet',
     'orbital-satellite', 'architectural-monument', 'industrial-turbine',
   ]);
   if (!supported.has(primitive) || width <= 0 || height <= 0) return false;
@@ -2288,15 +2289,99 @@ export function drawMotionThreePrimitiveFallback(
       break;
     }
     case 'medical-molecule': {
-      const nodes: Array<[number, number]> = [[0,-105],[-92,-40],[92,-40],[-64,76],[64,76],[0,125]];
-      stroke('#94a3b8', 15);
-      [[0,1],[0,2],[1,3],[2,4],[3,5],[4,5],[1,2],[3,4]].forEach(([a,b]) => {
+      // Sculptural multi-ring molecular fallback with translucent core & orbital guides
+      stroke('rgba(56, 189, 248, 0.45)', 2.5);
+      ctx.beginPath(); ctx.ellipse(0, 0, 146, 76, -0.45, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(0, 0, 134, 68, 0.55, 0, Math.PI * 2); ctx.stroke();
+      const nodes: Array<[number, number, number]> = [[0, 0, 34], [0, -102, 22], [-96, -34, 21], [98, -32, 24], [-68, 78, 19], [72, 76, 22]];
+      stroke('#cbd5e1', 9);
+      [[0, 1], [0, 2], [0, 3], [0, 4], [0, 5], [2, 4], [3, 5]].forEach(([a, b]) => {
         ctx.beginPath(); ctx.moveTo(nodes[a][0], nodes[a][1]); ctx.lineTo(nodes[b][0], nodes[b][1]); ctx.stroke();
       });
-      nodes.forEach(([x,y],i) => {
-        fill(i===0||i===5?accentColor:primaryColor); ctx.beginPath(); ctx.arc(x,y,i===0||i===5?25:20,0,Math.PI*2); ctx.fill();
-        stroke('#f8fafc', 4); ctx.stroke();
+      nodes.forEach(([x, y, r], i) => {
+        const grad = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.12, x, y, r);
+        grad.addColorStop(0, '#f8fafc');
+        grad.addColorStop(0.35, i % 2 === 1 ? accentColor : primaryColor);
+        grad.addColorStop(1, '#0c1c33');
+        fill(grad);
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        stroke('rgba(248, 250, 252, 0.72)', 2.2); ctx.stroke();
       });
+      break;
+    }
+    case 'pharma-amber-vial': {
+      // Studio borosilicate amber research vial fallback (UK-92,480)
+      const glow = ctx.createRadialGradient(0, 124, 8, 0, 124, 120);
+      glow.addColorStop(0, 'rgba(217, 119, 6, 0.35)');
+      glow.addColorStop(1, 'rgba(217, 119, 6, 0)');
+      fill(glow); ctx.beginPath(); ctx.ellipse(0, 124, 115, 22, 0, 0, Math.PI * 2); ctx.fill();
+      // Glass body
+      const bodyGrad = ctx.createLinearGradient(-64, 0, 64, 0);
+      bodyGrad.addColorStop(0, '#451a03');
+      bodyGrad.addColorStop(0.24, '#b45309');
+      bodyGrad.addColorStop(0.5, '#78350f');
+      bodyGrad.addColorStop(0.82, '#d97706');
+      bodyGrad.addColorStop(1, '#3b1504');
+      fill(bodyGrad);
+      ctx.beginPath();
+      ctx.roundRect(-62, -56, 124, 174, [24, 24, 14, 14]);
+      ctx.fill();
+      stroke('rgba(253, 186, 116, 0.55)', 2.5); ctx.stroke();
+      // Neck
+      fill(bodyGrad);
+      ctx.beginPath(); ctx.roundRect(-36, -94, 72, 42, 8); ctx.fill();
+      // Brushed aluminum crimp cap
+      const capGrad = ctx.createLinearGradient(-46, 0, 46, 0);
+      capGrad.addColorStop(0, '#64748b');
+      capGrad.addColorStop(0.32, '#f1f5f9');
+      capGrad.addColorStop(0.68, '#94a3b8');
+      capGrad.addColorStop(1, '#475569');
+      fill(capGrad);
+      ctx.beginPath(); ctx.roundRect(-45, -134, 90, 44, [10, 10, 4, 4]); ctx.fill();
+      stroke('rgba(248, 250, 252, 0.65)', 2); ctx.stroke();
+      // Archival ivory label band
+      fill('#f2ece1');
+      ctx.fillRect(-62, -16, 124, 84);
+      fill('#0f2238');
+      ctx.fillRect(-62, -16, 124, 5);
+      fill('#b46924');
+      ctx.fillRect(-62, 64, 124, 4);
+      fill('#0b1829');
+      ctx.font = '800 18px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('UK-92,480', 0, 22);
+      fill('#475569');
+      ctx.font = '700 9px "IBM Plex Mono", monospace';
+      ctx.fillText('RESEARCH COMPOUND', 0, 46);
+      break;
+    }
+    case 'blue-diamond-tablet': {
+      // Unbranded sculpted sapphire-blue diamond tablet on obsidian plinth
+      const pool = ctx.createRadialGradient(0, 74, 10, 0, 74, 148);
+      pool.addColorStop(0, 'rgba(37, 99, 235, 0.42)');
+      pool.addColorStop(1, 'rgba(37, 99, 235, 0)');
+      fill(pool); ctx.beginPath(); ctx.ellipse(0, 74, 146, 36, 0, 0, Math.PI * 2); ctx.fill();
+      fill('#081020');
+      ctx.beginPath(); ctx.ellipse(0, 82, 134, 28, 0, 0, Math.PI * 2); ctx.fill();
+      stroke('rgba(59, 130, 246, 0.72)', 2.2); ctx.stroke();
+      // Rounded diamond tablet body
+      const tabGrad = ctx.createLinearGradient(-88, -72, 92, 68);
+      tabGrad.addColorStop(0, '#60a5fa');
+      tabGrad.addColorStop(0.42, '#2563eb');
+      tabGrad.addColorStop(1, '#1e3a8a');
+      fill(tabGrad);
+      ctx.beginPath();
+      ctx.moveTo(0, -76);
+      ctx.quadraticCurveTo(38, -70, 94, -10);
+      ctx.quadraticCurveTo(106, 8, 86, 26);
+      ctx.quadraticCurveTo(34, 68, 0, 74);
+      ctx.quadraticCurveTo(-34, 68, -86, 26);
+      ctx.quadraticCurveTo(-106, 8, -94, -10);
+      ctx.quadraticCurveTo(-38, -70, 0, -76);
+      ctx.closePath();
+      ctx.fill();
+      stroke('rgba(191, 219, 254, 0.78)', 3); ctx.stroke();
       break;
     }
     case 'orbital-satellite': {

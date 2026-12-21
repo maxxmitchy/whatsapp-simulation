@@ -2898,65 +2898,375 @@ export class MotionThreeRenderer {
       glass.position.z = 0.45;
       root.add(glass);
     } else if (cfg.primitive === 'medical-molecule') {
-      // Composite molecular structure (central receptor core + bonded atoms + glowing orbital ring)
-      const atomMatA = track(createMotionStandardMaterial({
-        color: primaryColor,
+      // Sculptural multi-layered PDE5 / cGMP studio molecular assembly:
+      // translucent glass-ceramic receptor cavity + brushed titanium covalent lattice
+      // + luminous cGMP messenger nodes + precision dual orbital calibration rings.
+      const receptorMat = track(new THREE.MeshPhysicalMaterial({
+        color: primaryColor.clone().lerp(new THREE.Color('#0f2847'), 0.25),
         emissive: primaryColor,
-        emissiveIntensity: 0.28,
-        metalness: 0.25,
-        roughness: 0.2,
+        emissiveIntensity: 0.22,
+        metalness: 0.14,
+        roughness: 0.16,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.12,
+        transmission: 0.35,
+        ior: 1.46,
+        thickness: 0.9,
+        transparent: true,
+        opacity: 0.92,
       }));
-      const atomMatB = track(createMotionStandardMaterial({
+      const messengerMat = track(new THREE.MeshPhysicalMaterial({
         color: accentColor,
         emissive: accentColor,
-        emissiveIntensity: 0.35,
-        metalness: 0.3,
-        roughness: 0.22,
+        emissiveIntensity: 0.42,
+        metalness: 0.22,
+        roughness: 0.14,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.08,
       }));
-      const bondMat = track(createMotionStandardMaterial({
-        color: 0xe2e8f0,
-        metalness: 0.65,
-        roughness: 0.25,
+      const inhibitorMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#60a5fa'),
+        emissive: new THREE.Color('#2563eb'),
+        emissiveIntensity: 0.36,
+        metalness: 0.32,
+        roughness: 0.18,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.12,
       }));
-      const core = new THREE.Mesh(track(new THREE.SphereGeometry(0.62, 28, 22)), atomMatA);
-      root.add(core);
+      const bondMat = track(new THREE.MeshPhysicalMaterial({
+        color: 0xdbeafe,
+        metalness: 0.86,
+        roughness: 0.18,
+        clearcoat: 0.4,
+      }));
 
-      const offsets: Array<[number, number, number, number]> = [
-        [1.35, 0.55, 0.2, 0.38],
-        [-1.3, 0.65, -0.35, 0.36],
-        [0.45, -1.25, 0.55, 0.34],
-        [-0.55, -1.1, -0.75, 0.32],
-        [0.15, 1.38, -0.45, 0.34],
+      // Central catalytic core cluster (organic receptor pocket motif)
+      const core = new THREE.Mesh(track(new THREE.IcosahedronGeometry(0.56, 3)), receptorMat);
+      root.add(core);
+      const collar = new THREE.Mesh(track(new THREE.TorusGeometry(0.74, 0.085, 20, 64)), receptorMat);
+      collar.rotation.set(Math.PI * 0.42, 0.35, 0.15);
+      root.add(collar);
+
+      // Multi-tier molecular nodes with double-bond struts & capped collars
+      const atomSpecs: Array<{ pos: [number, number, number]; rad: number; mat: THREE.Material }> = [
+        { pos: [1.34, 0.56, 0.24], rad: 0.34, mat: messengerMat },
+        { pos: [-1.28, 0.64, -0.34], rad: 0.32, mat: inhibitorMat },
+        { pos: [0.54, -1.22, 0.52], rad: 0.30, mat: messengerMat },
+        { pos: [-0.62, -1.06, -0.72], rad: 0.28, mat: receptorMat },
+        { pos: [0.16, 1.38, -0.42], rad: 0.31, mat: inhibitorMat },
+        { pos: [0.92, -0.32, -1.08], rad: 0.22, mat: messengerMat },
+        { pos: [-0.96, -0.26, 0.94], rad: 0.23, mat: inhibitorMat },
+        { pos: [1.94, 0.96, 0.46], rad: 0.17, mat: inhibitorMat },
+        { pos: [-1.86, 1.02, -0.58], rad: 0.16, mat: messengerMat },
       ];
-      const sphereGeo = track(new THREE.SphereGeometry(1, 22, 18));
-      offsets.forEach(([ox, oy, oz, rad], idx) => {
-        const atom = new THREE.Mesh(sphereGeo, idx % 2 === 0 ? atomMatB : atomMatA);
-        atom.scale.setScalar(rad);
+      const sphereGeo = track(new THREE.SphereGeometry(1, 28, 22));
+      const collarGeo = track(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 16));
+      atomSpecs.forEach((spec, idx) => {
+        const [ox, oy, oz] = spec.pos;
+        const atom = new THREE.Mesh(sphereGeo, spec.mat);
+        atom.scale.setScalar(spec.rad);
         atom.position.set(ox, oy, oz);
         root.add(atom);
 
-        const dir = new THREE.Vector3(ox, oy, oz);
-        const len = dir.length();
-        const bond = new THREE.Mesh(track(new THREE.CylinderGeometry(0.08, 0.08, len, 12)), bondMat);
-        bond.position.copy(dir.clone().multiplyScalar(0.5));
-        bond.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+        const anchor = idx >= 7 ? new THREE.Vector3(...atomSpecs[idx - 7].pos) : new THREE.Vector3(0, 0, 0);
+        const end = new THREE.Vector3(ox, oy, oz);
+        const delta = end.clone().sub(anchor);
+        const len = delta.length();
+        const dir = delta.clone().normalize();
+        const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+
+        const bond = new THREE.Mesh(track(new THREE.CylinderGeometry(0.055, 0.055, len, 14)), bondMat);
+        bond.position.copy(anchor).addScaledVector(delta, 0.5);
+        bond.quaternion.copy(quat);
         root.add(bond);
+
+        // Precision machined connector collar midway along primary bonds
+        if (idx < 5) {
+          const midCollar = new THREE.Mesh(collarGeo, bondMat);
+          midCollar.position.copy(anchor).addScaledVector(delta, 0.52);
+          midCollar.quaternion.copy(quat);
+          root.add(midCollar);
+        }
       });
 
-      // Twin glowing orbital electron rings for scientific studio depth
-      const ringMat = track(createMotionStandardMaterial({
+      // Twin precision optical orbital rings with small orbiting signal beads
+      const ringMatA = track(createMotionStandardMaterial({
         color: accentColor,
         emissive: accentColor,
-        emissiveIntensity: 1.0,
-        metalness: 0.5,
+        emissiveIntensity: 0.85,
+        metalness: 0.65,
+        roughness: 0.18,
+      }));
+      const ringMatB = track(createMotionStandardMaterial({
+        color: 0x93c5fd,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.62,
+        metalness: 0.65,
         roughness: 0.2,
       }));
-      const orbitA = new THREE.Mesh(track(new THREE.TorusGeometry(1.72, 0.025, 12, 64)), ringMat);
-      orbitA.rotation.set(Math.PI * 0.34, 0.4, 0);
+      const orbitA = new THREE.Mesh(track(new THREE.TorusGeometry(1.78, 0.018, 14, 84)), ringMatA);
+      orbitA.rotation.set(Math.PI * 0.34, 0.42, 0);
       root.add(orbitA);
-      const orbitB = new THREE.Mesh(track(new THREE.TorusGeometry(1.52, 0.022, 12, 64)), ringMat);
-      orbitB.rotation.set(-Math.PI * 0.28, -0.5, 0.3);
+      const orbitB = new THREE.Mesh(track(new THREE.TorusGeometry(1.56, 0.015, 14, 84)), ringMatB);
+      orbitB.rotation.set(-Math.PI * 0.28, -0.52, 0.34);
       root.add(orbitB);
+    } else if (cfg.primitive === 'pharma-amber-vial') {
+      // Lathe-turned borosilicate amber laboratory research vial (UK-92,480):
+      // physical amber glass shell, internal refractive liquid column + meniscus,
+      // brushed anodized aluminum crimp seal, procedural archival paper band, and studio plinth.
+      const vialProfile = [
+        new THREE.Vector2(0.0, -1.28),
+        new THREE.Vector2(0.68, -1.28),
+        new THREE.Vector2(0.76, -1.20),
+        new THREE.Vector2(0.76, 0.42),
+        new THREE.Vector2(0.70, 0.62),
+        new THREE.Vector2(0.46, 0.78),
+        new THREE.Vector2(0.46, 1.06),
+        new THREE.Vector2(0.54, 1.12),
+        new THREE.Vector2(0.54, 1.24),
+        new THREE.Vector2(0.40, 1.24),
+      ];
+      const glassMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#9a480d'),
+        emissive: new THREE.Color('#4d1f03'),
+        emissiveIntensity: 0.26,
+        metalness: 0.06,
+        roughness: 0.07,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.05,
+        transmission: 0.48,
+        ior: 1.51,
+        thickness: 0.65,
+        transparent: true,
+        opacity: 0.94,
+      }));
+      const vialBody = new THREE.Mesh(track(new THREE.LatheGeometry(vialProfile, 56)), glassMat);
+      root.add(vialBody);
+
+      // Internal golden-amber reagent liquid volume + glossy meniscus cap
+      const liquidMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#d97706'),
+        emissive: new THREE.Color('#92400e'),
+        emissiveIntensity: 0.38,
+        metalness: 0.02,
+        roughness: 0.09,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.06,
+      }));
+      const liquidCol = new THREE.Mesh(track(new THREE.CylinderGeometry(0.66, 0.66, 1.26, 48)), liquidMat);
+      liquidCol.position.y = -0.52;
+      root.add(liquidCol);
+      const meniscus = new THREE.Mesh(
+        track(new THREE.TorusGeometry(0.62, 0.04, 16, 48)),
+        track(new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color('#fbbf24'),
+          emissive: new THREE.Color('#d97706'),
+          emissiveIntensity: 0.45,
+          roughness: 0.1,
+          metalness: 0.1,
+        })),
+      );
+      meniscus.rotation.x = Math.PI / 2;
+      meniscus.position.y = 0.11;
+      root.add(meniscus);
+
+      // Heavy borosilicate base glass ring for caustic optical depth
+      const baseGlass = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.73, 0.70, 0.16, 48)),
+        track(new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color('#78350f'),
+          emissive: new THREE.Color('#451a03'),
+          emissiveIntensity: 0.25,
+          metalness: 0.1,
+          roughness: 0.08,
+          clearcoat: 1.0,
+        })),
+      );
+      baseGlass.position.y = -1.21;
+      root.add(baseGlass);
+
+      // Crisp procedural archival ivory paper laboratory label: UK-92,480
+      const labelTex = track(createMotionCanvasTexture(1024, 384, ctx => {
+        ctx.fillStyle = '#f2ece1';
+        ctx.fillRect(0, 0, 1024, 384);
+        // Subtle archival linen paper rules
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.04)';
+        for (let y = 0; y < 384; y += 6) ctx.fillRect(0, y, 1024, 1);
+        // Top & bottom calibrated hairline borders
+        ctx.fillStyle = '#0f2238';
+        ctx.fillRect(0, 22, 1024, 8);
+        ctx.fillStyle = '#b46924';
+        ctx.fillRect(0, 354, 1024, 6);
+        // Center front panel (wraps cleanly around +Z)
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#64748b';
+        ctx.font = '700 26px "IBM Plex Mono", monospace';
+        ctx.fillText('DEVELOPMENT COMPOUND · ILLUSTRATIVE', 512, 86);
+        ctx.fillStyle = '#0b1829';
+        ctx.font = '800 84px "IBM Plex Mono", monospace';
+        ctx.fillText('UK-92,480', 512, 188);
+        ctx.fillStyle = '#334155';
+        ctx.font = '700 28px "Plus Jakarta Sans", system-ui, sans-serif';
+        ctx.fillText('CARDIOVASCULAR RESEARCH PROGRAMME', 512, 276);
+        // Subtle vertical calibration ticks flanking the label
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+        for (let i = 0; i < 6; i += 1) {
+          ctx.fillRect(140, 110 + i * 32, i % 2 === 0 ? 44 : 26, 3);
+          ctx.fillRect(840 + (i % 2 === 0 ? 0 : 18), 110 + i * 32, i % 2 === 0 ? 44 : 26, 3);
+        }
+      }, { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }));
+      const labelMat = track(new THREE.MeshStandardMaterial({
+        map: labelTex,
+        roughness: 0.86,
+        metalness: 0.02,
+      }));
+      // Partial wrap around vial waist so amber glass remains visible at top, bottom & rear
+      const labelBand = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.774, 0.774, 1.02, 56, 1, true, -Math.PI * 0.48, Math.PI * 0.96)),
+        labelMat,
+      );
+      labelBand.position.y = -0.34;
+      labelBand.rotation.y = Math.PI * 0.5;
+      root.add(labelBand);
+
+      // Brushed anodized aluminum crimp cap with fine knurled grip collar
+      const aluMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#cbd5e1'),
+        metalness: 0.92,
+        roughness: 0.24,
+        clearcoat: 0.35,
+        clearcoatRoughness: 0.2,
+      }));
+      const capMain = new THREE.Mesh(track(new THREE.CylinderGeometry(0.57, 0.58, 0.42, 48)), aluMat);
+      capMain.position.y = 1.24;
+      root.add(capMain);
+      const capCrown = new THREE.Mesh(track(new THREE.CylinderGeometry(0.50, 0.57, 0.09, 48)), aluMat);
+      capCrown.position.y = 1.49;
+      root.add(capCrown);
+      const capSealLip = new THREE.Mesh(track(new THREE.TorusGeometry(0.57, 0.035, 14, 48)), aluMat);
+      capSealLip.rotation.x = Math.PI / 2;
+      capSealLip.position.y = 1.04;
+      root.add(capSealLip);
+      // Fine knurled vertical grip flutes around upper cap ring
+      const fluteGeo = track(new THREE.BoxGeometry(0.024, 0.22, 0.04));
+      for (let i = 0; i < 28; i += 1) {
+        const ang = (i / 28) * Math.PI * 2;
+        const flute = new THREE.Mesh(fluteGeo, aluMat);
+        flute.position.set(Math.cos(ang) * 0.575, 1.30, Math.sin(ang) * 0.575);
+        flute.rotation.y = -ang;
+        root.add(flute);
+      }
+      // Subtle amber rim-glow disc beneath vial on dark stage
+      const glowHalo = new THREE.Mesh(
+        track(new THREE.CircleGeometry(1.18, 48)),
+        track(new THREE.MeshBasicMaterial({
+          color: 0xd97706,
+          transparent: true,
+          opacity: 0.14,
+          depthWrite: false,
+        })),
+      );
+      glowHalo.rotation.x = -Math.PI / 2;
+      glowHalo.position.y = -1.32;
+      root.add(glowHalo);
+      root.rotation.set(0.08, -0.25, 0);
+    } else if (cfg.primitive === 'blue-diamond-tablet') {
+      // Sculpted bevelled rounded-rhombus sapphire-blue tablet (strictly unbranded:
+      // zero logo, zero text imprint, zero packaging) resting over a satin obsidian plinth.
+      const diamondShape = new THREE.Shape();
+      diamondShape.moveTo(0, 1.18);
+      diamondShape.quadraticCurveTo(0.32, 1.12, 0.98, 0.36);
+      diamondShape.quadraticCurveTo(1.22, 0, 0.98, -0.36);
+      diamondShape.quadraticCurveTo(0.32, -1.12, 0, -1.18);
+      diamondShape.quadraticCurveTo(-0.32, -1.12, -0.98, -0.36);
+      diamondShape.quadraticCurveTo(-1.22, 0, -0.98, 0.36);
+      diamondShape.quadraticCurveTo(-0.32, 1.12, 0, 1.18);
+
+      const tabletGeo = track(new THREE.ExtrudeGeometry(diamondShape, {
+        depth: 0.34,
+        bevelEnabled: true,
+        bevelSegments: 10,
+        steps: 1,
+        bevelSize: 0.16,
+        bevelThickness: 0.15,
+        curveSegments: 36,
+      }));
+      tabletGeo.center();
+
+      // Micro-grain satin pharmaceutical film coating bump map
+      const coatBump = track(createMotionCanvasTexture(256, 256, ctx => {
+        ctx.fillStyle = '#808080';
+        ctx.fillRect(0, 0, 256, 256);
+        let seed = 31337;
+        for (let i = 0; i < 3600; i += 1) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          const x = (seed >>> 16) % 256;
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          const y = (seed >>> 16) % 256;
+          const shade = 114 + ((seed >>> 24) % 28);
+          ctx.fillStyle = `rgb(${shade},${shade},${shade})`;
+          ctx.fillRect(x, y, 2, 2);
+        }
+      }, { colorSpace: THREE.NoColorSpace, anisotropy: 4 }));
+      coatBump.wrapS = THREE.RepeatWrapping;
+      coatBump.wrapT = THREE.RepeatWrapping;
+      coatBump.repeat.set(3, 3);
+
+      const tabletMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#2574d8'),
+        emissive: new THREE.Color('#0c2d64'),
+        emissiveIntensity: 0.28,
+        metalness: 0.08,
+        roughness: 0.28,
+        clearcoat: 0.72,
+        clearcoatRoughness: 0.22,
+        bumpMap: coatBump,
+        bumpScale: 0.008,
+      }));
+      const tabletMesh = new THREE.Mesh(tabletGeo, tabletMat);
+      tabletMesh.rotation.set(-Math.PI * 0.36, 0.28, 0.22);
+      tabletMesh.position.y = 0.08;
+      root.add(tabletMesh);
+
+      // Dark obsidian satin studio reflection plinth with subtle sapphire rim reflection
+      const plinthMat = track(new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#070d19'),
+        metalness: 0.22,
+        roughness: 0.24,
+        clearcoat: 0.65,
+        clearcoatRoughness: 0.28,
+      }));
+      const plinth = new THREE.Mesh(track(new THREE.CylinderGeometry(1.75, 1.88, 0.14, 64)), plinthMat);
+      plinth.position.y = -1.04;
+      root.add(plinth);
+
+      const rimRing = new THREE.Mesh(
+        track(new THREE.TorusGeometry(1.75, 0.014, 14, 72)),
+        track(createMotionStandardMaterial({
+          color: 0x3b82f6,
+          emissive: 0x2563eb,
+          emissiveIntensity: 0.95,
+          metalness: 0.5,
+          roughness: 0.2,
+        })),
+      );
+      rimRing.rotation.x = Math.PI / 2;
+      rimRing.position.y = -0.96;
+      root.add(rimRing);
+
+      const glowPool = new THREE.Mesh(
+        track(new THREE.CircleGeometry(1.38, 48)),
+        track(new THREE.MeshBasicMaterial({
+          color: 0x2563eb,
+          transparent: true,
+          opacity: 0.18,
+          depthWrite: false,
+        })),
+      );
+      glowPool.rotation.x = -Math.PI / 2;
+      glowPool.position.y = -0.955;
+      root.add(glowPool);
     } else if (cfg.primitive === 'orbital-satellite') {
       // Composite orbital satellite (gold foil bus + photovoltaic solar grid + parabolic dish + signal beam)
       const busMat = track(createMotionStandardMaterial({ color: 0xf59e0b, metalness: 0.88, roughness: 0.22 }));

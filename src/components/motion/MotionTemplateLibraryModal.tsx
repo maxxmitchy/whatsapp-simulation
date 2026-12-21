@@ -24,6 +24,8 @@ import {
   createKidneyGlomerulusRealismProject,
   createPremiumHeadphoneRealismProject,
 } from '../../lib/motion/motionRealismDemoStories';
+import { hasFlagshipShowcaseDirector } from '../../lib/motion/flagshipShowcaseDirector';
+import { STORY_21_FLAGSHIP_DIRECTOR } from '../../lib/motion/story21AccidentalDiscoveryDirector';
 import {
   createMotionLocalReviewPreviewSession,
   isMotionLocalReviewPreviewAvailable,
@@ -227,6 +229,7 @@ interface ShowcaseEntry {
   formatLabel: string;
   capabilities: string[];
   previewTimeMs: number;
+  thumbnailUrl?: string;
   supportsPortraitVariant?: boolean;
   qaGated?: {
     label: string;
@@ -269,6 +272,20 @@ const SHOWCASE_ENTRIES: ShowcaseEntry[] = [
     previewTimeMs: 7400,
     supportsPortraitVariant: true,
     build: (id, aspectRatio = '16:9') => createPremiumHeadphoneRealismProject({ projectId: id, aspectRatio }),
+  },
+  {
+    id: 'showcase-accidental-discovery',
+    eyebrow: STORY_21_FLAGSHIP_DIRECTOR.meta.eyebrow,
+    title: STORY_21_FLAGSHIP_DIRECTOR.meta.title,
+    summary: STORY_21_FLAGSHIP_DIRECTOR.meta.summary,
+    visualStyle: STORY_21_FLAGSHIP_DIRECTOR.meta.visualStyle,
+    formatLabel: STORY_21_FLAGSHIP_DIRECTOR.meta.formatLabel,
+    capabilities: STORY_21_FLAGSHIP_DIRECTOR.meta.capabilities,
+    previewTimeMs: STORY_21_FLAGSHIP_DIRECTOR.meta.previewTimeMs,
+    thumbnailUrl: STORY_21_FLAGSHIP_DIRECTOR.meta.thumbnailUrl,
+    supportsPortraitVariant: true,
+    build: (id, aspectRatio = '16:9') =>
+      STORY_21_FLAGSHIP_DIRECTOR.buildProject({ projectId: id, aspectRatio }),
   },
   {
     id: 'showcase-2d-assets',
@@ -649,14 +666,23 @@ export default function MotionTemplateLibraryModal({
                       data-testid={`showcase-card-${entry.id}`}
                     >
                       <div className="ms-showcase-thumb">
-                        {meta && (
-                          <ShowcaseFramePreview
-                            project={meta.project}
-                            previewTimeMs={entry.previewTimeMs}
-                            width={480}
-                            height={270}
-                            label={`${entry.title} rendered frame preview`}
+                        {entry.thumbnailUrl ? (
+                          <img
+                            src={entry.thumbnailUrl}
+                            alt={`${entry.title} production key art`}
+                            className="ms-showcase-canvas ms-showcase-thumb-img"
+                            loading="lazy"
                           />
+                        ) : (
+                          meta && (
+                            <ShowcaseFramePreview
+                              project={meta.project}
+                              previewTimeMs={entry.previewTimeMs}
+                              width={480}
+                              height={270}
+                              label={`${entry.title} rendered frame preview`}
+                            />
+                          )
                         )}
                       </div>
 
@@ -764,7 +790,7 @@ export default function MotionTemplateLibraryModal({
               <div className="ms-ai-section-head">
                 <span>
                   <BookOpen size={13} style={{ verticalAlign: '-2px', marginRight: 6 }} />
-                  20-Story Curated Collection (Native 9:16 &amp; 16:9 · 30fps)
+                  {MOTION_CURATED_STORIES.length}-Story Curated Collection (Native 9:16 &amp; 16:9 · 30fps)
                 </span>
                 <span className="ms-ai-muted">Natural narration pacing · independent vertical &amp; widescreen layouts</span>
               </div>
@@ -773,11 +799,12 @@ export default function MotionTemplateLibraryModal({
                   const chosenStyleId = styleOverrideId === 'default' ? story.recommendedStyleId : styleOverrideId;
                   const styleSpec = getMotionStyleById(chosenStyleId);
                   const naturalDurationSec = getCuratedStoryDurationSec(story);
+                  const isFlagship = hasFlagshipShowcaseDirector(story.id);
                   return (
                     <article key={story.id} className="ms-template-card">
                       <div className="ms-template-card-top">
                         <span className="ms-showcase-eyebrow">
-                          {story.number} · {story.subCategory}
+                          {story.number} · {story.subCategory}{isFlagship ? ' · FLAGSHIP' : ''}
                         </span>
                         <span className="ms-showcase-meta-compact">
                           {story.scenes.length} scenes · {naturalDurationSec}s · {storyAspectRatio}

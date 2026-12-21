@@ -372,6 +372,7 @@ test('motion 3D registry covers the complete typed primitive inventory', () => {
   const expected: MotionThreePrimitive[] = [
     'terrain-map', 'globe', 'silicon-wafer', 'prism', 'orbital-node', 'product-phone',
     'product-headphones-over-ear', 'product-box', 'data-towers', 'cube-cluster', 'camera-lens', 'medical-molecule',
+    'pharma-amber-vial', 'blue-diamond-tablet',
     'orbital-satellite', 'architectural-monument', 'industrial-turbine',
   ];
   assert.deepEqual(MOTION_3D_ASSET_REGISTRY.filter(asset => asset.renderStrategy !== 'three-gltf').map(asset => asset.id).sort(), expected.sort());
@@ -396,7 +397,7 @@ test('renderer capability matrix declares native browser and Chromium export pat
     assert.deepEqual(asset.rendererCapabilities, {
       browserCanvas: 'unsupported',
       browserThree: 'native',
-      browserWebglFallback: asset.id === 'terrain-map' || asset.id === 'globe' || asset.id === 'product-headphones-over-ear' || ['silicon-wafer', 'data-towers', 'product-phone', 'medical-molecule', 'orbital-satellite', 'architectural-monument', 'industrial-turbine'].includes(asset.id) ? 'approximation' : 'unavailable',
+      browserWebglFallback: asset.id === 'terrain-map' || asset.id === 'globe' || asset.id === 'product-headphones-over-ear' || asset.id === 'pharma-amber-vial' || asset.id === 'blue-diamond-tablet' || ['silicon-wafer', 'data-towers', 'product-phone', 'medical-molecule', 'orbital-satellite', 'architectural-monument', 'industrial-turbine'].includes(asset.id) ? 'approximation' : 'unavailable',
       browserWebmExport: 'native',
       chromiumExport: 'native',
       svgFallback: 'unsupported',
@@ -625,6 +626,7 @@ test('WebGL fallback runtime behavior matches the canonical capability matrix', 
   assert.equal(getMotionAssetById('product-headphones-over-ear')?.rendererCapabilities.browserWebglFallback, 'approximation');
   const approximatedProceduralIds = [
     'silicon-wafer', 'data-towers', 'product-phone', 'medical-molecule',
+    'pharma-amber-vial', 'blue-diamond-tablet',
     'orbital-satellite', 'architectural-monument', 'industrial-turbine',
   ];
   assert.ok(
