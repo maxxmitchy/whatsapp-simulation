@@ -86,6 +86,11 @@ test('Firestore Motion AI jobs persist, enforce ownership, and atomically lease 
       'A stale worker must not overwrite a newer worker checkpoint',
     );
 
+    await Promise.all([
+      store.updateDurableMotionAiJob({ ...replacement!, snapshot: { ...replacement!.snapshot, progress: 60, updatedAt: new Date().toISOString() } }),
+      store.updateDurableMotionAiJob({ ...replacement!, snapshot: { ...replacement!.snapshot, progress: 65, updatedAt: new Date().toISOString() } }),
+    ]);
+
     const cancelled = await store.requestCancelDurableMotionAiJob('owner-1', id);
     assert.equal(cancelled?.snapshot.status, 'cancelled');
     assert.equal(cancelled?.workerId, null, 'Cancellation immediately revokes the worker lease');
