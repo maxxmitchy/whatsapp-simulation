@@ -117,8 +117,1278 @@ export type MotionSceneBackgroundKind =
   | 'paper'
   | 'editorial-red'
   | 'dark-atlas'
-…[1 chars truncated — re-run with head/grep/tail for full output]…
-near', 'ease-in', 'ease-out', 'ease-in-out']).optional(),
+  | 'mesh-gradient'
+  | 'studio-backdrop'
+  | 'blueprint-grid'
+  | 'newsroom'
+  | 'chalkboard'
+  | 'underwater'
+  | 'dusk-city'
+  | 'cross-section'
+  | 'clean-white'
+  | 'noir-stage';
+
+export type MotionTextRevealMode =
+  | 'none'
+  | 'typewriter'
+  | 'word'
+  | 'karaoke'
+  | 'selection-box'
+  | 'neon-beat'
+  | 'cutout-ransom'
+  | 'redacted-scramble';
+
+export type MotionColorGrade =
+  | 'none'
+  | 'cinematic'
+  | 'archival'
+  | 'noir'
+  | 'vibrant'
+  | 'editorial';
+
+export type MotionTextureOverlay =
+  | 'none'
+  | 'halftone'
+  | 'crt-scanlines'
+  | 'risograph'
+  | 'film-dust';
+
+export type MotionShapeType =
+  | 'rect'
+  | 'pill'
+  | 'circle'
+  | 'ellipse'
+  | 'star'
+  | 'triangle'
+  | 'callout-box'
+  | 'lower-third'
+  | 'badge'
+  | 'progress-bar'
+  | 'divider'
+  | 'line'
+  | 'arrow'
+  | 'dashed-circle'
+  | 'torn-banner'
+  | 'hand-circle';
+
+export type MotionParticleStyle =
+  | 'rain'
+  | 'cash-bills'
+  | 'dust'
+  | 'data-nodes'
+  | 'parachutes'
+  | 'snow'
+  | 'dust-motes'
+  | 'bubbles'
+  | 'sparks'
+  | 'water-caustics'
+  | 'sonar-rings'
+  | 'smoke-plume'
+  | 'film-dust';
+
+export type MotionCharacterStyle =
+  | 'playful-cartoon'
+  | 'minimal-editorial'
+  | 'documentary-silhouette'
+  | 'presenter-avatar';
+
+export type MotionCharacterPose =
+  | 'idle'
+  | 'walk'
+  | 'point'
+  | 'present'
+  | 'inspect'
+  | 'alert'
+  | 'sit'
+  | 'run'
+  | 'carry'
+  | 'collaborate'
+  | 'react'
+  | 'celebrate'
+  | 'worry'
+  | 'relieved'
+  | 'determined'
+  | 'hand-over'
+  | 'interact';
+
+export type MotionCharacterExpression =
+  | 'neutral'
+  | 'curious'
+  | 'happy'
+  | 'concerned'
+  | 'surprised'
+  | 'focused'
+  | 'confused'
+  | 'confident'
+  | 'sad'
+  | 'relieved'
+  | 'determined';
+
+export type MotionEnvironmentPreset =
+  | 'archival-desk'
+  | 'city-skyline'
+  | 'coastal-horizon'
+  | 'clinical-lab'
+  | 'chamber-hall'
+  | 'industrial-grid'
+  | 'mountain-valley'
+  | 'night-storm'
+  | 'studio-cyclorama'
+  | 'historical-town'
+  | 'microscopic-field'
+  | 'orbital-space'
+  | 'home-interior'
+  | 'office-interior'
+  | 'classroom'
+  | 'hospital-room'
+  | 'factory-floor'
+  | 'rural-landscape'
+  | 'underwater-depth'
+  | 'abstract-field'
+  | 'isometric-world';
+
+export type MotionIllustrationPreset =
+  | 'jet-727'
+  | 'control-tower'
+  | 'briefcase'
+  | 'cash-stack'
+  | 'parachute'
+  | 'storm-cloud'
+  | 'wafer-chip'
+  | 'cargo-ship'
+  | 'radar-beacon'
+  | 'pushpin'
+  | 'masking-tape'
+  | 'newspaper-clip'
+  | 'document-dossier'
+  | 'medical-capsule'
+  | 'microscope'
+  | 'parliament-dome'
+  | 'radio-tower'
+  | 'archive-photo'
+  | 'vessel-silhouette'
+  | 'satellite-orbit'
+  | 'gavel-scales'
+  | 'neural-network'
+  | 'person-presenter'
+  | 'person-worker'
+  | 'person-student'
+  | 'person-doctor'
+  | 'person-farmer'
+  | 'person-journalist'
+  | 'animal-bird'
+  | 'animal-elephant'
+  | 'animal-fish'
+  | 'vehicle-car'
+  | 'vehicle-train'
+  | 'architecture-house'
+  | 'architecture-factory'
+  | 'nature-tree'
+  | 'nature-mountain'
+  | 'nature-wave'
+  | 'food-apple'
+  | 'food-bowl'
+  | 'everyday-book'
+  | 'everyday-lamp'
+  | 'editorial-megaphone'
+  | 'business-storefront'
+  | 'business-shopping-bag'
+  | 'person-nurse'
+  | 'person-child'
+  | 'animal-dog'
+  | 'animal-lion'
+  | 'animal-butterfly'
+  | 'science-dna'
+  | 'technology-server';
+
+export type MotionMapRegion =
+  | 'pacific-corridor'
+  | 'north-america-pnw'
+  | 'taiwan-strait'
+  | 'world'
+  | 'africa'
+  | 'west-africa'
+  | 'europe'
+  | 'americas'
+  | 'middle-east'
+  | 'south-asia';
+
+export type MotionThreePrimitive =
+  | 'terrain-map'
+  | 'globe'
+  | 'silicon-wafer'
+  | 'prism'
+  | 'orbital-node'
+  | 'product-phone'
+  | 'product-headphones-over-ear'
+  | 'product-box'
+  | 'data-towers'
+  | 'cube-cluster'
+  | 'camera-lens'
+  | 'medical-molecule'
+  | 'orbital-satellite'
+  | 'architectural-monument'
+  | 'industrial-turbine';
+
+export type MotionThreeLightingPreset =
+  | 'studio'
+  | 'editorial-warm'
+  | 'night-radar'
+  | 'dramatic-noir'
+  | 'cool-tech'
+  | 'architectural-daylight'
+  | 'scientific-clinical'
+  | 'soft-product'
+  | 'underwater-caustics'
+  | 'sunset-nature'
+  | 'industrial-hard';
+
+export type MotionThreeFramingPreset = 'auto' | 'portrait' | 'landscape' | 'close-up' | 'wide';
+
+export interface MotionThreeTurntableConfig {
+  axis: 'x' | 'y' | 'z';
+  speed: number;
+  easing?: 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out';
+  startOffsetMs?: number;
+  durationMs?: number;
+  pauseAtMs?: number;
+  pauseDurationMs?: number;
+  paused?: boolean;
+  holdAtEnd?: boolean;
+}
+
+export interface MotionThreeCameraConfig {
+  orbitEnabled?: boolean;
+  orbitSpeed?: number;
+  radius?: number;
+  elevation?: number;
+  targetYOffset?: number;
+  framingPreset?: MotionThreeFramingPreset;
+}
+
+export type MotionThreeBehaviorAxis = 'x' | 'y' | 'z';
+
+export type MotionThreeAnimationBehavior =
+  | {
+      type: 'orbit';
+      axis: MotionThreeBehaviorAxis;
+      radius: number;
+      speed: number;
+      phase?: number;
+      startOffsetMs?: number;
+      seed?: number;
+    }
+  | {
+      type: 'float';
+      axis: MotionThreeBehaviorAxis;
+      amplitude: number;
+      speed: number;
+      phase?: number;
+      startOffsetMs?: number;
+      seed?: number;
+    }
+  | {
+      type: 'rotate';
+      axis: MotionThreeBehaviorAxis;
+      speed: number;
+      phase?: number;
+      startOffsetMs?: number;
+      seed?: number;
+    }
+  | {
+      type: 'pulse';
+      amplitude: number;
+      speed: number;
+      phase?: number;
+      startOffsetMs?: number;
+      seed?: number;
+    }
+  | {
+      type: 'path-follow';
+      points: [number, number, number][];
+      durationMs: number;
+      loop?: boolean;
+      startOffsetMs?: number;
+      seed?: number;
+    }
+  | {
+      type: 'entrance';
+      startMs?: number;
+      durationMs: number;
+      fromScale?: number;
+      startOffsetMs?: number;
+      seed?: number;
+    }
+  | {
+      type: 'exit';
+      startMs: number;
+      durationMs: number;
+      toScale?: number;
+      startOffsetMs?: number;
+      seed?: number;
+    }
+  | {
+      type: 'explode';
+      distance: number;
+      speed: number;
+      phase?: number;
+      startOffsetMs?: number;
+      seed?: number;
+    }
+  | {
+      type: 'hinge';
+      axis: MotionThreeBehaviorAxis;
+      amplitude: number;
+      speed: number;
+      phase?: number;
+      startOffsetMs?: number;
+      seed?: number;
+    }
+  | {
+      type: 'slider';
+      axis: MotionThreeBehaviorAxis;
+      distance: number;
+      speed: number;
+      phase?: number;
+      startOffsetMs?: number;
+      seed?: number;
+    }
+  | {
+      type: 'gear';
+      axis: MotionThreeBehaviorAxis;
+      speed: number;
+      ratio?: number;
+      phase?: number;
+      startOffsetMs?: number;
+      seed?: number;
+    };
+
+export interface MotionPathPoint {
+  x: number;
+  y: number;
+  cx?: number;
+  cy?: number;
+}
+
+export interface MotionMapPin {
+  id: string;
+  label: string;
+  sublabel?: string;
+  lon: number;
+  lat: number;
+  color: string;
+  pulse?: boolean;
+  badgeStyle?: 'dot' | 'beacon' | 'flag' | 'pill' | 'editorial' | string;
+}
+
+export interface MotionMapRoute {
+  id: string;
+  fromLon: number;
+  fromLat: number;
+  toLon: number;
+  toLat: number;
+  color: string;
+  label?: string;
+  dashed?: boolean;
+  showPlane?: boolean;
+  arcHeight?: number;
+  glow?: boolean;
+  width?: number;
+}
+
+export interface LayerShadow {
+  enabled: boolean;
+  color: string;
+  blur: number;
+  offsetX: number;
+  offsetY: number;
+}
+
+export interface MotionKeyframe {
+  id: string;
+  timeMs: number;
+  value: number | string | boolean;
+  easing: MotionEasingType;
+  bezier?: [number, number, number, number];
+}
+
+export interface AnimationTrack {
+  id: string;
+  property: MotionTrackProperty;
+  keyframes: MotionKeyframe[];
+}
+
+export interface MotionCameraProjection {
+  type: 'perspective' | 'orthographic';
+  orthographicScale?: number;
+  near?: number;
+  far?: number;
+}
+
+export interface MotionCameraState {
+  x: number;
+  y: number;
+  zoom: number;
+  rotation: number;
+  posX: number;
+  posY: number;
+  posZ: number;
+  targetX: number;
+  targetY: number;
+  targetZ: number;
+  fov: number;
+  projection?: 'perspective' | 'orthographic' | MotionCameraProjection;
+  orthoScale?: number;
+  tracks: AnimationTrack[];
+}
+
+export interface MotionCharacterConfig {
+  style: MotionCharacterStyle;
+  pose: MotionCharacterPose;
+  expression: MotionCharacterExpression;
+  name?: string;
+  badgeLabel?: string;
+  characterId?: string;
+  identitySeed?: number;
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor?: string;
+  skinColor?: string;
+  hairColor?: string;
+  hairStyle?: 'short' | 'curly' | 'long' | 'headwrap' | 'bald';
+  bodyType?: 'slim' | 'average' | 'broad';
+  wardrobe?: 'casual' | 'professional' | 'workwear' | 'lab-coat' | 'uniform' | 'traditional';
+  facing?: 'left' | 'right';
+  prop?: 'none' | 'clipboard' | 'flashlight' | 'phone' | 'magnifier' | 'parcel' | 'stethoscope';
+  cutoutBorder?: boolean;
+  interactionGroupId?: string;
+  interactionRole?: 'giver' | 'receiver';
+  pairedInteraction?: {
+    role: 'giver' | 'receiver';
+    partnerId?: string;
+    prop?: 'parcel' | 'clipboard' | 'phone' | 'magnifier';
+    handoverProgress?: number;
+  };
+  label?: string;
+}
+
+export interface MotionCutawayConfig {
+  title?: string;
+  subtitle?: string;
+  frameStyle?: 'blueprint' | 'editorial' | 'scientific' | 'archival' | 'industrial' | 'vessel-hull' | 'device-shell' | 'terrain-slice';
+  revealAxis?: 'horizontal' | 'vertical' | 'radial' | 'top-to-bottom' | 'left-to-right';
+  orientation?: 'horizontal' | 'vertical';
+  fluidLevel?: number;
+  fluidColor?: string;
+  highlightIndex?: number;
+  callouts?: Array<{
+    label: string;
+    detail?: string;
+    value?: string;
+    yRatio?: number;
+    side?: 'left' | 'right';
+    x?: number;
+    y?: number;
+    color?: string;
+  }>;
+  strata: Array<{
+    label: string;
+    sublabel?: string;
+    color: string;
+    ratio: number;
+    pattern?: 'solid' | 'rock' | 'water' | 'circuit' | 'grid' | 'organic';
+  }>;
+}
+
+export interface MotionGaugeConfig {
+  variant?: 'arc' | 'bar' | 'radial' | 'thermometer' | 'resource-bar' | 'flip-calendar' | 'dial' | 'depth-ruler' | 'checklist';
+  label?: string;
+  unit?: string;
+  min?: number;
+  max?: number;
+  fromValue?: number;
+  toValue?: number;
+  accentColor?: string;
+  dangerColor?: string;
+  trackColor?: string;
+  checklistItems?: Array<{
+    text: string;
+    status: 'done' | 'fail' | 'pending';
+  }>;
+}
+
+export interface MotionCaliperConfig {
+  measurement: string;
+  label?: string;
+  orientation?: 'horizontal' | 'vertical';
+  color?: string;
+  tickCount?: number;
+}
+
+export interface MotionLightConeConfig {
+  variant?: 'flashlight' | 'vertical-shaft' | 'radial-glow';
+  color?: string;
+  intensity?: number;
+  flicker?: boolean;
+  spreadDeg?: number;
+}
+
+export interface MotionEnvironmentConfig {
+  preset: MotionEnvironmentPreset;
+  timeOfDay?: 'day' | 'dusk' | 'night' | 'archival' | 'clinical';
+  horizonRatio?: number;
+  skyColor?: string;
+  midColor?: string;
+  groundColor?: string;
+  accentColor?: string;
+  lightShafts?: boolean;
+  foregroundFraming?: boolean;
+  ambientMotion?: number;
+  depthPlane?: 'full' | 'far' | 'mid' | 'fore';
+  showGrid?: boolean;
+  atmosphereDensity?: number;
+  stageBaselineY?: number;
+  roadCorridor?: boolean;
+  laneCount?: number;
+}
+
+export interface MotionTimelineRibbonConfig {
+  orientation?: 'horizontal' | 'vertical';
+  accentColor?: string;
+  textColor?: string;
+  events: Array<{
+    year?: string;
+    date?: string;
+    label: string;
+    detail?: string;
+    active?: boolean;
+    highlight?: boolean;
+  }>;
+}
+
+export interface MotionLayer {
+  id: string;
+  name: string;
+  kind: MotionLayerKind;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  scaleX: number;
+  scaleY: number;
+  rotation: number;
+  opacity: number;
+  anchorX: number;
+  anchorY: number;
+  zIndex: number;
+  color: string;
+  backgroundColor: string;
+  borderColor: string;
+  borderWidth: number;
+  borderRadius: number;
+  shadow: LayerShadow;
+  blur: number;
+  mask: MotionMaskType;
+  blendMode?: MotionBlendMode;
+  clipOverflow: boolean;
+  visible: boolean;
+  locked: boolean;
+  startMs: number;
+  endMs: number;
+  tracks: AnimationTrack[];
+  parallaxDepth?: number;
+  groupId?: string;
+  subjectId?: string;
+  secondaryMotion?: {
+    type: 'breathe' | 'float' | 'pulse' | 'flicker' | 'sway';
+    amplitude: number;
+    speed: number;
+  };
+  textConfig?: {
+    content: string;
+    fontFamily: string;
+    fontSize: number;
+    fontWeight: number;
+    align: 'left' | 'center' | 'right';
+    letterSpacing: number;
+    lineHeight: number;
+    revealMode: MotionTextRevealMode;
+    highlightColor?: string;
+    highlightTextColor?: string;
+    highlightPadding?: number;
+    activeWordColor?: string;
+    activeBoxColor?: string;
+    strokeColor?: string;
+    strokeWidth?: number;
+    italic?: boolean;
+    uppercase?: boolean;
+    backgroundPadding?: number;
+  };
+  shapeConfig?: {
+    shapeType: MotionShapeType;
+    accentColor?: string;
+    label?: string;
+    sublabel?: string;
+    progress?: number;
+    progressValue?: number;
+    strokeDash?: number[];
+    arrowHead?: boolean;
+  };
+  mediaConfig?: {
+    assetId?: string;
+    objectKey?: string;
+    src?: string;
+    fit?: 'cover' | 'contain' | 'fill';
+    trimStartMs?: number;
+    trimEndMs?: number;
+    playbackRate?: number;
+    volume?: number;
+    muted?: boolean;
+    loop?: boolean;
+    cutoutBorder?: boolean;
+    caption?: string;
+  };
+  svgConfig?: {
+    assetId?: string;
+    svgMarkup?: string;
+    fit?: 'contain' | 'cover';
+  };
+  iconConfig?: {
+    iconName: string;
+    strokeWidth?: number;
+    filled?: boolean;
+  };
+  mapConfig?: {
+    region: MotionMapRegion;
+    centerLon?: number;
+    centerLat?: number;
+    zoom?: number;
+    style: 'editorial' | 'editorial-flat' | 'satellite-dark' | 'satellite-relief' | 'dark-radar' | 'blueprint' | 'vintage-atlas' | 'terrain' | 'globe-3d';
+    showGrid?: boolean;
+    highlightCountries?: Array<{ code: string; label?: string; fill: string; stroke?: string; showComparison?: string }>;
+    pins?: MotionMapPin[];
+    routes?: MotionMapRoute[];
+    elevation?: number;
+  };
+  threeConfig?: {
+    primitive?: MotionThreePrimitive;
+    wireframe?: boolean;
+    metalness?: number;
+    roughness?: number;
+    emissiveColor?: string;
+    emissiveIntensity?: number;
+    depth?: number;
+    spinSpeed?: number;
+    turntable?: MotionThreeTurntableConfig;
+    camera?: MotionThreeCameraConfig;
+    lightingPreset?: MotionThreeLightingPreset;
+    postProcessing?: {
+      bloom?: {
+        enabled: boolean;
+        strength?: number;
+        radius?: number;
+        threshold?: number;
+      };
+      colorGrade?: {
+        contrast?: number;
+        saturation?: number;
+        warmth?: number;
+        vignette?: number;
+      };
+    };
+    animationBehaviors?: MotionThreeAnimationBehavior[];
+    animationSeed?: number;
+    gltfAsset?: MotionGltfManifestEntry;
+    gltfAnimationName?: string;
+    accentColor?: string;
+    label?: string;
+  };
+  pathConfig?: {
+    points: MotionPathPoint[];
+    strokeColor: string;
+    strokeWidth: number;
+    dashed?: boolean;
+    glow?: boolean;
+    arrowHead?: boolean;
+  };
+  chartConfig?: {
+    chartType: 'bar' | 'line' | 'pie' | 'donut' | 'area' | 'comparison';
+    title?: string;
+    subtitle?: string;
+    data: Array<{ label: string; value: number; color?: string }>;
+    unit?: string;
+    showValues?: boolean;
+  };
+  counterConfig?: {
+    from: number;
+    to: number;
+    prefix?: string;
+    suffix?: string;
+    decimals?: number;
+    fontFamily?: string;
+    fontSize?: number;
+    subtitle?: string;
+    dashedRing?: boolean;
+    ringColor?: string;
+  };
+  illustrationConfig?: {
+    preset: MotionIllustrationPreset;
+    accentColor?: string;
+    secondaryColor?: string;
+    cutoutBorder?: boolean;
+    label?: string;
+    subtitle?: string;
+    motionPath?: MotionPathPoint[];
+    orientToPath?: boolean;
+    visualState?: 'default' | 'cruising' | 'braking' | 'stopped' | 'accelerating';
+    brakeLightAtMs?: number;
+    brakeLightEndMs?: number;
+    groundShadow?: boolean;
+    facing?: 'left' | 'right';
+  };
+  particlesConfig?: {
+    style: MotionParticleStyle;
+    count: number;
+    speed: number;
+    size?: number;
+    color: string;
+    secondaryColor?: string;
+    direction?: number;
+    seed?: number;
+  };
+  evidenceConfig?: {
+    title: string;
+    subtitle?: string;
+    dateStamp?: string;
+    assetSrc?: string;
+    illustrationPreset?: MotionIllustrationPreset;
+    showRedCircle?: boolean;
+    tapeAngle?: number;
+    pinColor?: string;
+    inkColor?: string;
+  };
+  stampConfig?: {
+    text: string;
+    subtext?: string;
+    inkColor?: string;
+    distressed?: boolean;
+  };
+  characterConfig?: MotionCharacterConfig;
+  cutawayConfig?: MotionCutawayConfig;
+  gaugeConfig?: MotionGaugeConfig;
+  caliperConfig?: MotionCaliperConfig;
+  lightConeConfig?: MotionLightConeConfig;
+  environmentConfig?: MotionEnvironmentConfig;
+  timelineConfig?: MotionTimelineRibbonConfig;
+}
+
+export interface MotionSceneEffects {
+  colorGrade?: MotionColorGrade;
+  vignette?: number;
+  letterbox?: boolean;
+  textureOverlay?: MotionTextureOverlay;
+}
+
+export interface MotionSceneSoundCue {
+  timeMs: number;
+  label: string;
+  kind: 'riser' | 'impact' | 'whoosh' | 'click' | 'stamp' | 'ambience' | 'ping';
+}
+
+export interface MotionSceneContinuity {
+  characterStates?: Array<{
+    characterId: string;
+    identitySeed?: number;
+    pose?: MotionCharacterPose;
+    expression?: MotionCharacterExpression;
+    wardrobe?: 'casual' | 'professional' | 'workwear' | 'lab-coat' | 'uniform' | 'traditional';
+    position?: [number, number, number];
+    facing?: 'left' | 'right';
+  }>;
+  objectStates?: Array<{
+    objectId: string;
+    assetId?: string;
+    position?: [number, number, number];
+    rotation?: [number, number, number];
+    scale?: [number, number, number];
+    visibility?: 'visible' | 'hidden' | 'offscreen';
+    condition?: string;
+  }>;
+  worldStateId?: string;
+  preserveFromPreviousScene?: boolean;
+}
+
+export type MotionRequiredSubjectBehavior =
+  | 'static'
+  | 'move-forward'
+  | 'braking-wave'
+  | 'convoy-flow'
+  | 'smooth-flow'
+  | 'orbit'
+  | 'interact'
+  | 'reveal';
+
+export interface MotionRequiredSubjectSpec {
+  id: string;
+  label: string;
+  role: 'primary' | 'supporting' | 'environment';
+  semanticConcept: string;
+  preferredAssetId?: string;
+  continuityEntityId?: string;
+  mustAnimate?: boolean;
+  behavior?: MotionRequiredSubjectBehavior;
+  count?: number;
+  minAreaRatio?: number;
+}
+
+export interface MotionEnvironmentSpec {
+  setting: string;
+  groundPlane?: 'none' | 'road' | 'ground' | 'desk' | 'water' | 'space';
+  roadCorridor?: boolean;
+  laneCount?: number;
+  required?: boolean;
+}
+
+export interface MotionVisualAcceptanceSpec {
+  requireAllPrimarySubjects?: boolean;
+  requireSubjectMotion?: boolean;
+  forbiddenAssetIds?: string[];
+}
+
+export interface MotionSceneProductionDirection {
+  locationId?: string;
+  continuesLocationFromPrev?: boolean;
+  heroObjectId?: string;
+  lightingPreset?: string;
+  compositionLayout?: string;
+  particleSignature?: string;
+  requiredSubjects?: MotionRequiredSubjectSpec[];
+  environmentSpec?: MotionEnvironmentSpec;
+  visualAcceptance?: MotionVisualAcceptanceSpec;
+  shots?: Array<{
+    id: string;
+    startMs: number;
+    durationMs: number;
+    framing: 'wide' | 'medium' | 'close-up' | 'insert' | 'overhead' | 'split';
+    lensMm?: number;
+    cameraAngle?: 'eye-level' | 'low' | 'high' | 'overhead' | 'dutch';
+    cameraHeight?: 'ground' | 'waist' | 'eye' | 'elevated' | 'aerial';
+    movement?: 'static' | 'push-in' | 'pull-out' | 'pan-left' | 'pan-right' | 'tilt-up' | 'tilt-down' | 'orbit' | 'tracking';
+    movementSpeed?: 'slow' | 'moderate' | 'fast';
+    focusTarget?: string;
+    projection?: 'perspective' | 'orthographic';
+    orthographicScale?: number;
+    assetInstructions?: Array<{
+      assetId: string;
+      purpose: string;
+      required: boolean;
+    }>;
+  }>;
+  continuity?: MotionSceneContinuity;
+  worldState?: MotionWorldState;
+}
+
+export interface MotionScene {
+  id: string;
+  name: string;
+  durationMs: number;
+  background: {
+    kind: MotionSceneBackgroundKind;
+    color: string;
+    secondaryColor?: string;
+    grain?: number;
+  };
+  effects?: MotionSceneEffects;
+  transition: MotionTransitionType;
+  transitionDurationMs: number;
+  camera: MotionCameraState;
+  layers: MotionLayer[];
+  notes?: string;
+  soundCues?: MotionSceneSoundCue[];
+  productionDirection?: MotionSceneProductionDirection;
+}
+
+export interface MotionAsset {
+  id: string;
+  name: string;
+  kind: 'image' | 'svg' | 'video' | 'audio';
+  mimeType: string;
+  size: number;
+  objectKey?: string;
+  localUrl?: string;
+  dataUrl?: string;
+  svgMarkup?: string;
+  width?: number;
+  height?: number;
+  durationSec?: number;
+  createdAt: string;
+}
+
+export interface MotionAudioTrack {
+  id: string;
+  name: string;
+  assetId?: string;
+  src?: string;
+  objectKey?: string;
+  startMs: number;
+  durationMs: number;
+  trimStartMs?: number;
+  trimEndMs?: number;
+  volume: number;
+  pan?: number;
+  playbackRate?: number;
+  fadeInMs?: number;
+  fadeOutMs?: number;
+  muted: boolean;
+  loop?: boolean;
+  role?: 'music' | 'voiceover' | 'sfx' | 'ambience';
+  bus?: 'master' | 'voiceover' | 'music' | 'sfx' | 'ambience';
+  busId?: string;
+  gainDb?: number;
+  ducking?: {
+    enabled: boolean;
+    targetGain?: number;
+    attackMs?: number;
+    releaseMs?: number;
+  };
+  duckingDb?: number;
+}
+
+export interface MotionAudioClip {
+  id: string;
+  trackId?: string;
+  assetId?: string;
+  startMs: number;
+  durationMs: number;
+  trimStartMs?: number;
+  trimEndMs?: number;
+  gainDb?: number;
+  pan?: number;
+  playbackRate?: number;
+  busId?: string;
+  syncSceneId?: string;
+  syncOffsetMs?: number;
+}
+
+export interface MotionAudioBus {
+  id: string;
+  name: string;
+  role: 'master' | 'music' | 'voiceover' | 'sfx' | 'ambience';
+  gainDb?: number;
+  muted?: boolean;
+  solo?: boolean;
+}
+
+export interface MotionTtsConfig {
+  provider: 'none' | 'openai' | 'google' | 'elevenlabs' | 'custom';
+  model?: string;
+  voiceId?: string;
+  language?: string;
+  outputFormat?: 'mp3' | 'wav' | 'aac' | 'opus';
+  speakingRate?: number;
+  instructions?: string;
+}
+
+export interface MotionWorldState {
+  id: string;
+  locationId?: string;
+  environmentPreset?: MotionEnvironmentPreset;
+  timeOfDay?: 'day' | 'dusk' | 'night' | 'archival' | 'clinical';
+  weather?: string;
+  atmosphere?: string;
+  persistentDetails?: string[];
+}
+
+export interface MotionAspectVariant {
+  width: number;
+  height: number;
+  scenes: MotionScene[];
+}
+
+export interface MotionProjectAiMeta {
+  prompt?: string;
+  primaryStyleId?: string;
+  secondaryStyleId?: string;
+  blendWeight?: number;
+  customStylePrompt?: string;
+  styleName?: string;
+  language?: string;
+  narrationScript?: string;
+  narrationSegments?: Array<{
+    sceneId: string;
+    startMs: number;
+    durationMs: number;
+    text: string;
+    language?: string;
+  }>;
+  sourceStoryId?: string;
+  sourceAccuracyNote?: string;
+  modelUsed?: string;
+  generatedAt?: string;
+  productionBible?: unknown;
+  revisionHistory?: Array<{
+    at: string;
+    scope: 'project' | 'scene' | 'layers';
+    instruction: string;
+    summary: string;
+  }>;
+  [key: string]: unknown;
+}
+
+export interface MotionProject {
+  id: string;
+  title: string;
+  schemaVersion: 1;
+  createdAt: string;
+  updatedAt: string;
+  revision: number;
+  aspectRatio: MotionAspectRatio;
+  width: number;
+  height: number;
+  fps: MotionFps;
+  scenes: MotionScene[];
+  assets: MotionAsset[];
+  audioTracks: MotionAudioTrack[];
+  audioClips?: MotionAudioClip[];
+  audioBuses?: MotionAudioBus[];
+  worldStates?: MotionWorldState[];
+  templateId?: string;
+  thumbnailDataUrl?: string;
+  aiMeta?: MotionProjectAiMeta;
+  ttsConfig?: MotionTtsConfig;
+  aspectVariants?: {
+    '9:16'?: MotionAspectVariant;
+    '16:9'?: MotionAspectVariant;
+    '1:1'?: MotionAspectVariant;
+    '4:5'?: MotionAspectVariant;
+    '21:9'?: MotionAspectVariant;
+  };
+}
+
+export interface MotionResolutionPreset {
+  id: string;
+  label: string;
+  aspectRatio: MotionAspectRatio;
+  width: number;
+  height: number;
+}
+
+export const MOTION_RESOLUTION_PRESETS: readonly MotionResolutionPreset[] = [
+  { id: '1080p-16-9', label: '16:9 · 1920×1080 (Full HD)', aspectRatio: '16:9', width: 1920, height: 1080 },
+  { id: '720p-16-9', label: '16:9 · 1280×720 (HD)', aspectRatio: '16:9', width: 1280, height: 720 },
+  { id: '1080p-9-16', label: '9:16 · 1080×1920 (Reels / Shorts)', aspectRatio: '9:16', width: 1080, height: 1920 },
+  { id: '720p-9-16', label: '9:16 · 720×1280 (Portrait HD)', aspectRatio: '9:16', width: 720, height: 1280 },
+  { id: '1080p-1-1', label: '1:1 · 1080×1080 (Square)', aspectRatio: '1:1', width: 1080, height: 1080 },
+  { id: '1080p-4-5', label: '4:5 · 1080×1350 (Feed Portrait)', aspectRatio: '4:5', width: 1080, height: 1350 },
+  { id: 'cinema-21-9', label: '21:9 · 2560×1080 (CinemaScope)', aspectRatio: '21:9', width: 2560, height: 1080 },
+];
+
+const LayerShadowSchema = z.object({
+  enabled: z.boolean(),
+  color: z.string().max(64),
+  blur: z.number().min(0).max(120),
+  offsetX: z.number().min(-200).max(200),
+  offsetY: z.number().min(-200).max(200),
+});
+
+const MotionKeyframeSchema = z.object({
+  id: z.string().min(1).max(80),
+  timeMs: z.number().min(0),
+  value: z.union([z.number(), z.string().max(64), z.boolean()]),
+  easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out', 'cubic-bezier', 'spring', 'stepped']),
+  bezier: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional(),
+});
+
+const AnimationTrackSchema = z.object({
+  id: z.string().min(1).max(80),
+  property: z.enum([
+    'x', 'y', 'width', 'height', 'scaleX', 'scaleY', 'rotation', 'opacity', 'blur',
+    'pathProgress', 'revealProgress', 'color', 'visible',
+    'camX', 'camY', 'camZoom', 'camPosX', 'camPosY', 'camPosZ',
+    'camTargetX', 'camTargetY', 'camTargetZ', 'camFov', 'camOrthoScale',
+  ]),
+  keyframes: z.array(MotionKeyframeSchema).max(120),
+});
+
+const ThreeAxisSchema = z.enum(['x', 'y', 'z']);
+
+export const MotionThreeAnimationBehaviorSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('orbit'),
+    axis: ThreeAxisSchema,
+    radius: z.number().min(0).max(1000),
+    speed: z.number().min(-20).max(20),
+    phase: z.number().optional(),
+    startOffsetMs: z.number().min(0).max(120_000).optional(),
+    seed: z.number().int().optional(),
+  }),
+  z.object({
+    type: z.literal('float'),
+    axis: ThreeAxisSchema,
+    amplitude: z.number().min(-100).max(100),
+    speed: z.number().min(-20).max(20),
+    phase: z.number().optional(),
+    startOffsetMs: z.number().min(0).max(120_000).optional(),
+    seed: z.number().int().optional(),
+  }),
+  z.object({
+    type: z.literal('rotate'),
+    axis: ThreeAxisSchema,
+    speed: z.number().min(-20).max(20),
+    phase: z.number().optional(),
+    startOffsetMs: z.number().min(0).max(120_000).optional(),
+    seed: z.number().int().optional(),
+  }),
+  z.object({
+    type: z.literal('pulse'),
+    amplitude: z.number().min(0).max(0.8),
+    speed: z.number().min(-20).max(20),
+    phase: z.number().optional(),
+    startOffsetMs: z.number().min(0).max(120_000).optional(),
+    seed: z.number().int().optional(),
+  }),
+  z.object({
+    type: z.literal('path-follow'),
+    points: z.array(z.tuple([z.number(), z.number(), z.number()])).min(2).max(32),
+    durationMs: z.number().int().min(1).max(120_000),
+    loop: z.boolean().optional(),
+    startOffsetMs: z.number().min(0).max(120_000).optional(),
+    seed: z.number().int().optional(),
+  }),
+  z.object({
+    type: z.literal('entrance'),
+    startMs: z.number().min(0).max(120_000).optional(),
+    durationMs: z.number().int().min(1).max(120_000),
+    fromScale: z.number().min(0.05).max(2).optional(),
+    startOffsetMs: z.number().min(0).max(120_000).optional(),
+    seed: z.number().int().optional(),
+  }),
+  z.object({
+    type: z.literal('exit'),
+    startMs: z.number().min(0).max(120_000),
+    durationMs: z.number().int().min(1).max(120_000),
+    toScale: z.number().min(0.05).max(2).optional(),
+    startOffsetMs: z.number().min(0).max(120_000).optional(),
+    seed: z.number().int().optional(),
+  }),
+  z.object({
+    type: z.literal('explode'),
+    distance: z.number().min(0).max(100),
+    speed: z.number().min(-20).max(20),
+    phase: z.number().optional(),
+    startOffsetMs: z.number().min(0).max(120_000).optional(),
+    seed: z.number().int().optional(),
+  }),
+  z.object({
+    type: z.literal('hinge'),
+    axis: ThreeAxisSchema,
+    amplitude: z.number().min(-Math.PI).max(Math.PI),
+    speed: z.number().min(-20).max(20),
+    phase: z.number().optional(),
+    startOffsetMs: z.number().min(0).max(120_000).optional(),
+    seed: z.number().int().optional(),
+  }),
+  z.object({
+    type: z.literal('slider'),
+    axis: ThreeAxisSchema,
+    distance: z.number().min(-100).max(100),
+    speed: z.number().min(-20).max(20),
+    phase: z.number().optional(),
+    startOffsetMs: z.number().min(0).max(120_000).optional(),
+    seed: z.number().int().optional(),
+  }),
+  z.object({
+    type: z.literal('gear'),
+    axis: ThreeAxisSchema,
+    speed: z.number().min(-20).max(20),
+    ratio: z.number().min(-20).max(20).optional(),
+    phase: z.number().optional(),
+    startOffsetMs: z.number().min(0).max(120_000).optional(),
+    seed: z.number().int().optional(),
+  }),
+]);
+
+const MotionGltfManifestSchema = z.object({
+  id: z.string().min(1).max(80),
+  version: z.string().min(1).max(32),
+  title: z.string().min(1).max(120),
+  source: z.string().min(1).max(2048),
+  license: z.object({
+    name: z.string().min(1).max(120),
+    url: z.string().max(1024).optional(),
+    attributionRequired: z.boolean(),
+    attributionText: z.string().max(500).optional(),
+    spdxId: z.string().max(80).optional(),
+    sourceUrl: z.string().max(1024).optional(),
+    sourceRevision: z.string().max(80).optional(),
+    retrievedAt: z.string().max(64).optional(),
+    author: z.string().max(160).optional(),
+  }).refine(
+    license => !license.attributionRequired || Boolean(license.attributionText && license.attributionText.trim().length > 0),
+    { message: 'Attribution text is required when license requires attribution.' },
+  ),
+  units: z.enum(['m', 'cm', 'mm']),
+  unitScale: z.number().positive().max(1000),
+  pivot: z.tuple([z.number(), z.number(), z.number()]),
+  expectedBounds: z.object({
+    min: z.tuple([z.number(), z.number(), z.number()]),
+    max: z.tuple([z.number(), z.number(), z.number()]),
+  }).optional(),
+  memoryBudgetBytes: z.number().int().min(1024 * 1024).max(256 * 1024 * 1024),
+  binarySource: z.string().max(2048).optional(),
+  binarySizeBytes: z.number().int().positive().optional(),
+  triangleCount: z.number().int().positive().optional(),
+  binarySha256: z.string().max(64).optional(),
+  textureCount: z.number().int().min(0).max(16).optional(),
+  maxTextureDimension: z.number().int().min(0).max(4096).optional(),
+  fallbackPrimitive: z.string().min(1).max(80),
+  fallbackPolicy: z.enum(['declared-primitive', 'none']).optional(),
+  animationNames: z.array(z.string().max(120)).max(32).optional(),
+  reviewStatus: z.enum(['pending', 'approved', 'rejected']),
+  reviewedBy: z.string().max(120).optional(),
+  reviewedAt: z.string().max(64).optional(),
+  ownerApprovalOverride: z.object({
+    approvedBy: z.string().min(1).max(120),
+    approvedAt: z.string().min(1).max(64),
+    note: z.string().min(1).max(1000),
+    outstandingChecks: z.array(z.string().max(240)).max(24).optional(),
+  }).optional(),
+}).passthrough();
+
+const MotionEnvironmentConfigSchema = z.object({
+  preset: z.enum([
+    'archival-desk', 'city-skyline', 'coastal-horizon', 'clinical-lab', 'chamber-hall',
+    'industrial-grid', 'mountain-valley', 'night-storm', 'studio-cyclorama',
+    'historical-town', 'microscopic-field', 'orbital-space', 'home-interior', 'office-interior', 'isometric-world',
+    'classroom', 'hospital-room', 'factory-floor', 'rural-landscape', 'underwater-depth', 'abstract-field',
+  ]),
+  timeOfDay: z.enum(['day', 'dusk', 'night', 'archival', 'clinical']).optional(),
+  horizonRatio: z.number().min(0.3).max(0.85).optional(),
+  skyColor: z.string().max(64).optional(),
+  midColor: z.string().max(64).optional(),
+  groundColor: z.string().max(64).optional(),
+  accentColor: z.string().max(64).optional(),
+  lightShafts: z.boolean().optional(),
+  foregroundFraming: z.boolean().optional(),
+  ambientMotion: z.number().min(0).max(1).optional(),
+  depthPlane: z.enum(['full', 'far', 'mid', 'fore']).optional(),
+  showGrid: z.boolean().optional(),
+  atmosphereDensity: z.number().min(0).max(1).optional(),
+  stageBaselineY: z.number().min(0.5).max(0.98).optional(),
+}).passthrough();
+
+const MotionThreeConfigSchema = z.object({
+  primitive: z.string().min(1).max(80).optional(),
+  wireframe: z.boolean().optional(),
+  metalness: z.number().optional(),
+  roughness: z.number().optional(),
+  emissiveColor: z.string().max(64).optional(),
+  emissiveIntensity: z.number().optional(),
+  depth: z.number().min(0).max(100).optional(),
+  spinSpeed: z.number().min(-20).max(20).optional(),
+  turntable: z.object({
+    axis: z.enum(['x', 'y', 'z']), speed: z.number().min(-20).max(20),
+    easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']).optional(),
     startOffsetMs: z.number().int().min(0).max(120000).optional(),
     durationMs: z.number().int().min(1).max(120000).optional(),
     pauseAtMs: z.number().int().min(0).max(120000).optional(),
