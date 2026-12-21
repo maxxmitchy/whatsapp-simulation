@@ -233,7 +233,7 @@ function buildBlackBoxScenesForDimensions(width: number, height: number): Motion
         [
           { startMs: 250, endMs: 3200, text: 'First surprise: an airplane black box is not black at all.' },
           { startMs: 3300, endMs: 6500, text: 'It is coated in vivid International Orange so search teams spot it in wreckage.' },
-          { startMs: 6600, endMs: 9700, text: 'Flight recorders are generally installed as far aft as practicable, subject to the aircraft's design and certification.' },
+          { startMs: 6600, endMs: 9700, text: 'Flight recorders are generally installed as far aft as practicable, subject to aircraft design and certification.' },
           { startMs: 9800, endMs: 12800, text: 'Aft placement can improve survivability, but the protected memory unit is designed to preserve the recorded data.' },
         ],
         grid,
@@ -1326,7 +1326,7 @@ export const STORY_BLACK_BOX_FLAGSHIP_DIRECTOR: FlagshipShowcaseDirector = {
     eyebrow: 'AEROSPACE ENGINEERING DOCUMENTARY · FLAGSHIP EDITION',
     title: 'How Does an Airplane Black Box Survive a Crash?',
     summary:
-      'Seven-act prestige aerospace documentary explaining aft recorder placement, the CSMU's aluminium memory housing, dry-silica insulation and steel/titanium outer shell, ED-112A crash-survivability tests, dual FDR/CVR telemetry, and the 37.5 kHz underwater locator beacon.',
+      'Seven-act prestige aerospace documentary explaining aft recorder placement, the CSMU aluminium memory housing, dry-silica insulation and steel/titanium outer shell, ED-112A crash-survivability tests, dual FDR/CVR telemetry, and the 37.5 kHz underwater locator beacon.',
     visualStyle: 'Prestige Aerospace Editorial · 3D PBR + Cutaway Schematics',
     formatLabel: '16:9 / 9:16',
     capabilities: [
