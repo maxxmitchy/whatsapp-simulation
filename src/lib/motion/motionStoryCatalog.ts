@@ -3482,6 +3482,12 @@ const RAW_CURATED_STORIES: MotionCuratedStory[] = [
         archetype: 'hero-hook',
         narration: 'In the late 1980s, researchers at Pfizer were investigating a new way to treat angina: the chest pain that can happen when the heart does not receive enough oxygen-rich blood.',
         captionText: 'The research began with angina—not erectile dysfunction.',
+        beats: [
+          { id: 'angina-wide', startOffsetMs: 0, durationMs: 3000, purpose: 'establish', shotType: 'wide', cameraAction: 'push-in', visualEvent: 'Reveal the early research laboratory and establish its warm archival light.', captionChunk: 'The research began with angina.', lensMm: 35, movementSpeed: 'slow', focusTarget: 'research bench', sfxCue: 'ambient-swell' },
+          { id: 'heart-medium', startOffsetMs: 3000, durationMs: 3000, purpose: 'detail', shotType: 'medium', cameraAction: 'pan-right', visualEvent: 'Move toward a clear heart and blood-vessel research diagram.', captionChunk: 'A cardiovascular research question.', lensMm: 50, movementSpeed: 'slow', focusTarget: 'heart diagram' },
+          { id: 'lab-insert', startOffsetMs: 6000, durationMs: 3000, purpose: 'detail', shotType: 'insert', cameraAction: 'push-in', visualEvent: 'Show glassware and an open research notebook as tangible laboratory evidence.', captionChunk: 'A search for a better treatment.', lensMm: 85, cameraAngle: 'high', movementSpeed: 'slow', focusTarget: 'notebook and glassware', sfxCue: 'paper-flip' },
+          { id: 'lab-settle', startOffsetMs: 9000, durationMs: 3000, purpose: 'transition', shotType: 'close-up', cameraAction: 'settle', visualEvent: 'Settle on the research notes before transitioning to the compound.', captionChunk: 'The original target was the heart.', lensMm: 85, movementSpeed: 'slow', focusTarget: 'research notes' }
+        ],
         visualDirection: 'Illustrative early-1990s research laboratory at dawn. A clinical diagram of the heart and blood vessels sits beside glassware and a research notebook. Reveal the room from darkness with a narrow warm practical light; build a sense of serious scientific intent.',
         visualModality: 'illustration',
         animationDirection: 'Slow camera push-in; a thin light sweep reveals the heart diagram and laboratory instruments.',
@@ -3503,6 +3509,12 @@ const RAW_CURATED_STORIES: MotionCuratedStory[] = [
         archetype: 'cutaway-cross-section',
         narration: 'Their compound, known during development as UK-92,480, was designed to affect an enzyme involved in the chemistry of blood vessels. The hope was a better cardiovascular treatment.',
         captionText: 'UK-92,480: developed for a cardiovascular purpose.',
+        beats: [
+          { id: 'compound-vial', startOffsetMs: 0, durationMs: 3000, purpose: 'establish', shotType: 'wide', cameraAction: 'push-in', visualEvent: 'Introduce one amber research vial against a precise clinical background.', captionChunk: 'A compound takes shape.', lensMm: 50, movementSpeed: 'slow', focusTarget: 'amber vial' },
+          { id: 'vial-detail', startOffsetMs: 3000, durationMs: 3000, purpose: 'detail', shotType: 'insert', cameraAction: 'punch-in', visualEvent: 'Move close to the vial label and reveal the development code UK-92,480.', captionChunk: 'UK-92,480.', lensMm: 100, movementSpeed: 'slow', focusTarget: 'vial label', sfxCue: 'typewriter' },
+          { id: 'molecule-reveal', startOffsetMs: 6000, durationMs: 3000, purpose: 'reveal', shotType: 'close-up', cameraAction: 'pan-left', visualEvent: 'Transition into an abstract molecular model without inventing a chemical structure.', captionChunk: 'A target in blood-vessel signalling.', lensMm: 85, movementSpeed: 'slow', focusTarget: 'molecular model', threeAnimationBehaviors: [{ type: 'rotate', axis: 'y', speed: 0.24 }] },
+          { id: 'compound-settle', startOffsetMs: 9000, durationMs: 3000, purpose: 'payoff', shotType: 'medium', cameraAction: 'settle', visualEvent: 'Hold the vial and molecular visual together to connect the compound to its intended cardiovascular purpose.', captionChunk: 'The hope was a cardiovascular treatment.', lensMm: 50, movementSpeed: 'slow', focusTarget: 'vial and molecule' }
+        ],
         visualDirection: 'Macro illustrative study of an amber research vial and an elegant molecular model. Move from the vial into a clean scientific cutaway that suggests an enzyme target in blood-vessel signalling without inventing a chemical structure.',
         visualModality: 'realistic-3d',
         animationDirection: 'Slow macro orbit around the vial, then match-cut into a measured molecular rotation.',
@@ -3524,6 +3536,11 @@ const RAW_CURATED_STORIES: MotionCuratedStory[] = [
         archetype: 'data-telemetry',
         narration: 'But the results did not deliver the breakthrough the programme had been built to find.',
         captionText: 'The cardiovascular programme was not delivering as hoped.',
+        beats: [
+          { id: 'results-desk', startOffsetMs: 0, durationMs: 3000, purpose: 'establish', shotType: 'overhead', cameraAction: 'pan-right', visualEvent: 'Return to the archival research desk with a clinical folder and unmarked chart.', captionChunk: 'The expected breakthrough did not arrive.', lensMm: 35, cameraAngle: 'overhead', movementSpeed: 'slow', focusTarget: 'research folder' },
+          { id: 'paper-detail', startOffsetMs: 3000, durationMs: 3000, purpose: 'detail', shotType: 'insert', cameraAction: 'push-in', visualEvent: 'Track across paper evidence without fabricated data, values or patient records.', captionChunk: 'The programme was not delivering as hoped.', lensMm: 85, cameraAngle: 'overhead', movementSpeed: 'slow', focusTarget: 'blank chart and notes', sfxCue: 'paper-flip' },
+          { id: 'vial-pause', startOffsetMs: 6000, durationMs: 3000, purpose: 'transition', shotType: 'close-up', cameraAction: 'settle', visualEvent: 'Let the light fall away and leave the compound vial as the unresolved question.', captionChunk: 'The research question remained open.', lensMm: 85, movementSpeed: 'slow', focusTarget: 'amber vial' }
+        ],
         visualDirection: 'Return to the research table. A chart and clinical folder sit under a cooler pool of light; the camera tracks across the papers and comes to rest on the compound vial. Do not fabricate data, numbers, patient records or headlines.',
         visualModality: 'illustration',
         animationDirection: 'Slow lateral pan; the light falls away as the camera settles on the vial.',
@@ -3548,6 +3565,12 @@ const RAW_CURATED_STORIES: MotionCuratedStory[] = [
         archetype: 'character-explainer',
         narration: 'Then, during early clinical studies, volunteers reported an unexpected effect: erections. It was not a joke, and it was not a ready-made medicine. It was a signal worth investigating.',
         captionText: 'An unexpected clinical observation changed the question.',
+        beats: [
+          { id: 'clipboard-establish', startOffsetMs: 0, durationMs: 3200, purpose: 'establish', shotType: 'medium', cameraAction: 'push-in', visualEvent: 'Show an anonymous clinical-study clipboard in a quiet, respectful research setting.', captionChunk: 'An unexpected observation.', lensMm: 50, movementSpeed: 'slow', focusTarget: 'clipboard' },
+          { id: 'observation-insert', startOffsetMs: 3200, durationMs: 3300, purpose: 'detail', shotType: 'insert', cameraAction: 'punch-in', visualEvent: 'Focus on a neutral, non-identifying study note; do not depict invented records or dialogue.', captionChunk: 'A result researchers had not set out to find.', lensMm: 85, cameraAngle: 'high', movementSpeed: 'slow', focusTarget: 'study note', sfxCue: 'paper-flip' },
+          { id: 'researcher-silhouette', startOffsetMs: 6500, durationMs: 3300, purpose: 'reveal', shotType: 'close-up', cameraAction: 'reframe-up', visualEvent: 'Rack focus from the clipboard to a fully clothed researcher considering the observation.', captionChunk: 'A signal worth investigating.', lensMm: 85, movementSpeed: 'slow', focusTarget: 'researcher silhouette' },
+          { id: 'question-shift', startOffsetMs: 9800, durationMs: 3200, purpose: 'transition', shotType: 'wide', cameraAction: 'settle', visualEvent: 'Widen to show the research team returning to the evidence, not staging a eureka moment.', captionChunk: 'The question began to change.', lensMm: 35, movementSpeed: 'slow', focusTarget: 'research workspace' }
+        ],
         visualDirection: 'Respectful, non-sexual illustrative reconstruction: a clinical trial clipboard, a researcher pausing to review an observation, and a quiet shift in attention. Keep all people anonymous and fully clothed. No comedy, nudity, sexualised imagery, invented dialogue or fabricated patient records.',
         visualModality: 'illustration',
         animationDirection: 'Measured push-in on the clipboard, then a gentle rack-focus to the researcher’s thoughtful silhouette.',
@@ -3568,6 +3591,12 @@ const RAW_CURATED_STORIES: MotionCuratedStory[] = [
         archetype: 'cutaway-cross-section',
         narration: 'The biology offered a plausible explanation. By inhibiting PDE5, sildenafil helps preserve cyclic GMP, a signalling molecule involved in smooth-muscle relaxation and increased blood flow.',
         captionText: 'PDE5 inhibition helps preserve the cGMP signal.',
+        beats: [
+          { id: 'pathway-establish', startOffsetMs: 0, durationMs: 3500, purpose: 'establish', shotType: 'wide', cameraAction: 'push-in', visualEvent: 'Establish a clean molecular signalling pathway with nitric oxide and cGMP labels.', captionChunk: 'Follow the biology.', lensMm: 35, movementSpeed: 'slow', focusTarget: 'signalling pathway' },
+          { id: 'cgmp-detail', startOffsetMs: 3500, durationMs: 3500, purpose: 'detail', shotType: 'close-up', cameraAction: 'pan-right', visualEvent: 'Show cGMP signalling molecules moving along the pathway.', captionChunk: 'cGMP carries a signalling message.', lensMm: 85, movementSpeed: 'slow', focusTarget: 'cGMP molecules', threeAnimationBehaviors: [{ type: 'rotate', axis: 'y', speed: 0.2 }] },
+          { id: 'pde5-mechanism', startOffsetMs: 7000, durationMs: 3500, purpose: 'contrast', shotType: 'insert', cameraAction: 'punch-in', visualEvent: 'Show PDE5 breaking down cGMP, then make that breakdown route visibly recede when inhibited.', captionChunk: 'PDE5 normally breaks cGMP down.', lensMm: 100, movementSpeed: 'slow', focusTarget: 'PDE5 enzyme', sfxCue: 'radar-ping' },
+          { id: 'signal-preserved', startOffsetMs: 10500, durationMs: 3500, purpose: 'payoff', shotType: 'medium', cameraAction: 'settle', visualEvent: 'Show sildenafil inhibiting PDE5 so the cGMP signal persists longer.', captionChunk: 'Sildenafil helps preserve the signal.', lensMm: 50, movementSpeed: 'slow', focusTarget: 'persistent cGMP signal', sfxCue: 'ambient-swell' }
+        ],
         visualDirection: 'Clear scientific visualisation: nitric-oxide signalling increases cGMP; PDE5 normally breaks cGMP down; sildenafil inhibits PDE5, allowing the signal to persist longer. Show the pathway as a simple elegant animated molecular system, not a literal anatomical claim.',
         visualModality: 'realistic-3d',
         animationDirection: 'Molecules move along a clean pathway; the PDE5 breakdown route dims while the cGMP signal remains visible.',
@@ -3589,6 +3618,11 @@ const RAW_CURATED_STORIES: MotionCuratedStory[] = [
         archetype: 'process-flow',
         narration: 'The research direction changed. A compound developed in a cardiovascular programme was now being studied for erectile dysfunction.',
         captionText: 'The same compound. A new clinical question.',
+        beats: [
+          { id: 'research-pivot', startOffsetMs: 0, durationMs: 3000, purpose: 'establish', shotType: 'overhead', cameraAction: 'pan-right', visualEvent: 'Show the original cardiovascular research dossier and its familiar amber vial.', captionChunk: 'The research direction changed.', lensMm: 35, cameraAngle: 'overhead', movementSpeed: 'slow', focusTarget: 'original dossier' },
+          { id: 'new-question', startOffsetMs: 3000, durationMs: 3000, purpose: 'contrast', shotType: 'insert', cameraAction: 'push-in', visualEvent: 'Introduce a second clinical research folder beside the same vial, making the new research question clear.', captionChunk: 'A new clinical question.', lensMm: 85, cameraAngle: 'overhead', movementSpeed: 'slow', focusTarget: 'new dossier', sfxCue: 'paper-flip' },
+          { id: 'same-compound', startOffsetMs: 6000, durationMs: 3000, purpose: 'payoff', shotType: 'medium', cameraAction: 'settle', visualEvent: 'Frame both dossiers around the unchanged vial to make continuity unmistakable.', captionChunk: 'The compound remained the same.', lensMm: 50, movementSpeed: 'slow', focusTarget: 'amber vial' }
+        ],
         visualDirection: 'A clean editorial transition from cardiovascular research notes to a new clinical research pathway. Keep the same vial and visual language so the audience understands this is a change in research direction, not a different compound.',
         visualModality: 'illustration',
         animationDirection: 'Camera glides from the original cardiovascular diagram to the new clinical dossier; a restrained blue accent enters.',
@@ -3609,6 +3643,14 @@ const RAW_CURATED_STORIES: MotionCuratedStory[] = [
         archetype: 'cinematic-finale',
         narration: 'After further clinical testing, the United States approved sildenafil on 27 March 1998. The little blue tablet would become known around the world as Viagra. Its origin is a lesson in discovery: sometimes progress begins when researchers pay attention to a result they were not looking for.',
         captionText: '27 March 1998 · FDA approval of Viagra.',
+        beats: [
+          { id: 'evidence-pages', startOffsetMs: 0, durationMs: 3500, purpose: 'establish', shotType: 'overhead', cameraAction: 'pan-right', visualEvent: 'Reveal regulatory review pages and a restrained date card; do not invent document text.', captionChunk: 'After further clinical testing.', lensMm: 35, cameraAngle: 'overhead', movementSpeed: 'slow', focusTarget: 'regulatory pages' },
+          { id: 'approval-date', startOffsetMs: 3500, durationMs: 3500, purpose: 'reveal', shotType: 'close-up', cameraAction: 'push-in', visualEvent: 'Bring the date 27 March 1998 into sharp focus as the FDA approval milestone.', captionChunk: '27 March 1998.', lensMm: 85, movementSpeed: 'slow', focusTarget: 'approval date', sfxCue: 'stamp-thud' },
+          { id: 'blue-tablet-reveal', startOffsetMs: 7000, durationMs: 3500, purpose: 'reveal', shotType: 'insert', cameraAction: 'pan-left', visualEvent: 'Only now reveal one small blue tablet on a dark reflective stage, without brand packaging or logo.', captionChunk: 'Sildenafil became known as Viagra.', lensMm: 100, movementSpeed: 'slow', focusTarget: 'single blue tablet' },
+          { id: 'tablet-orbit', startOffsetMs: 10500, durationMs: 3500, purpose: 'detail', shotType: 'close-up', cameraAction: 'push-in', visualEvent: 'Make one controlled orbit around the tablet with restrained blue rim light.', captionChunk: 'A different medical purpose.', lensMm: 85, movementSpeed: 'slow', focusTarget: 'tablet edge' },
+          { id: 'lesson-wide', startOffsetMs: 14000, durationMs: 3500, purpose: 'payoff', shotType: 'wide', cameraAction: 'pull-out', visualEvent: 'Pull back to connect the tablet, dossier and research notes in one composed historical tableau.', captionChunk: 'Progress can begin with an unexpected result.', lensMm: 50, movementSpeed: 'slow', focusTarget: 'complete tableau' },
+          { id: 'final-hold', startOffsetMs: 17500, durationMs: 3500, purpose: 'transition', shotType: 'wide', cameraAction: 'settle', visualEvent: 'Resolve to a quiet final title frame with generous negative space and a subtle blue glow.', captionChunk: 'Pay attention to what the evidence reveals.', lensMm: 50, movementSpeed: 'slow', focusTarget: 'final title space', sfxCue: 'ambient-swell' }
+        ],
         visualDirection: 'Evidence-led finale: journal pages and a restrained date card resolve into one iconic blue tablet on a dark reflective stage. The tablet appears only in the final act. End with generous negative space for the title. Do not generate a brand logo or packaging.',
         visualModality: 'illustration',
         animationDirection: 'Slow orbit around the single blue tablet; settle into a still final frame with a subtle blue rim light.',
