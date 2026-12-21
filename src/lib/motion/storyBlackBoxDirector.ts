@@ -1326,7 +1326,7 @@ export const STORY_BLACK_BOX_FLAGSHIP_DIRECTOR: FlagshipShowcaseDirector = {
     eyebrow: 'AEROSPACE ENGINEERING DOCUMENTARY · FLAGSHIP EDITION',
     title: 'How Does an Airplane Black Box Survive a Crash?',
     summary:
-      'Seven-act prestige aerospace documentary explaining aft recorder placement, the CSMU aluminium memory housing, dry-silica insulation and steel/titanium outer shell, ED-112A crash-survivability tests, dual FDR/CVR telemetry, and the 37.5 kHz underwater locator beacon.',
+      'Seven-act prestige aerospace documentary explaining aft recorder placement, three protective barriers around the CSMU (aluminium memory housing, dry-silica insulation and steel/titanium outer shell), ED-112A crash-survivability tests, dual FDR/CVR telemetry, and the 37.5 kHz underwater locator beacon.',
     visualStyle: 'Prestige Aerospace Editorial · 3D PBR + Cutaway Schematics',
     formatLabel: '16:9 / 9:16',
     capabilities: [
