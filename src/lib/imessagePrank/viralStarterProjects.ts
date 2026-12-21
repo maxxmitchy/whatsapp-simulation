@@ -12,6 +12,7 @@ const stories: Story[] = [
   {
     id:'last-message', title:'The Last Message', hook:'I found out my boyfriend has an IDENTICAL TWIN… and both of them were dating us 😳', prompt:'A clear relationship mystery told through a chat. Jay sends his girlfriend a strange message asking her to pretend they broke up. An unknown woman named Maya contacts her and explains she has also been dating Jay for six months. They compare dates and photos, discover Jay has an identical twin named Jordan, and realise the brothers have been switching places and lying to both women. The women arrange a confrontation with both brothers. Make every relationship and reveal explicit to the viewer.', contact:'Jay', mood:'tension-riser',
     chats:[{id:'maya',contact:{name:'Maya',subtitle:'iMessage',avatarInitials:'M',avatarColor:'#A45BC7',startTime:'11:57',threadTimestamp:'Today 11:57 PM'}}],
+    chats:[{id:'maya',contact:{name:'Maya',subtitle:'iMessage',avatarInitials:'M',avatarColor:'#A45BC7',startTime:'11:57',threadTimestamp:'Today 11:57 PM'}}],
     photoLabels:['Jay’s suspicious message','The identical brothers','The two women compare proof','Both brothers are exposed'], photoPrompts:['A young Black woman with long neat braids, gold hoop earrings and a pink sweatshirt sitting in a warm bedroom, shocked while reading a message on her smartphone, cinematic realistic photography','Two nearly identical young Black twin brothers in their mid twenties standing side by side outdoors, one in a black hoodie and one in a cream polo, clearly recognizable as twins, cinematic realistic photography','Two young Black women sitting close together comparing evidence on one smartphone, one with long braids wearing a pink sweatshirt, the other with voluminous natural curls wearing a black top, both visibly shocked, cinematic realistic photography','Two young Black women confronting two nearly identical Black twin brothers in a living room, the braided woman in pink points angrily while the curly-haired woman in black looks furious, both brothers visibly caught and uncomfortable, cinematic realistic photography'],
     messages:[
       {from:'them',text:'we need to talk. if anyone asks, we broke up three weeks ago.'},
@@ -34,11 +35,11 @@ const stories: Story[] = [
       {from:'them',text:'compare our photos. same dates. same places. different brothers.',photo:2,sfx:'dramatic-hit',chatId:'maya'},
       {from:'me',text:'they planned this together. im calling them both.',chatId:'maya'},
       {from:'them',text:'im already outside. lets hear them explain it to our faces.',chatId:'maya'},
-      {from:'me',text:'both of you. living room. NOW.',photo:3,sfx:'vine-boom'},
-      {from:'them',text:'Jay: please let me explain.'},
-      {from:'me',text:'which one of you am i supposed to believe?'},
-      {from:'them',text:'Jordan: …'},
-      {from:'me',text:'that silence just answered everything.',sfx:'dramatic-hit'},
+      {from:'me',text:'both of you. living room. NOW.',photo:3,sfx:'vine-boom',chatId:'primary'},
+      {from:'them',text:'please let me explain.',chatId:'primary'},
+      {from:'me',text:'which one of you am i supposed to believe?',chatId:'primary'},
+      {from:'them',text:'…',chatId:'primary'},
+      {from:'me',text:'that silence just answered everything.',sfx:'dramatic-hit',chatId:'primary'},
     ]
   },
   {
@@ -272,7 +273,7 @@ export function createViralStarterProjects(): PrankReelProject[] {
       const pause = message.pause ?? (message.photo !== undefined ? 1050 : 720 + (index % 3) * 120);
       if (message.photo !== undefined) {
         const photo = photos[message.photo];
-        beats.push({ id:`beat-${index + 1}`, sender:message.from, kind:'photo', photoId:photo.id, typingMs:message.from === 'them' ? 850 : undefined, pauseAfterMs:pause, sfx:message.sfx ?? 'none', reaction:message.sfx === 'vine-boom' ? 'exclamation' : 'none', clockDeltaMin:0 });
+        beats.push({ id:`beat-${index + 1}`, sender:message.from, kind:'photo', photoId:photo.id, typingMs:message.from === 'them' ? 850 : undefined, pauseAfterMs:pause, sfx:message.sfx ?? 'none', ...(message.chatId ? {chatId:message.chatId} : {}), reaction:message.sfx === 'vine-boom' ? 'exclamation' : 'none', clockDeltaMin:0 });
       } else {
         beats.push(beat(`beat-${index + 1}`, message.from, message.text, pause, message.sfx ?? 'none'));
       }
@@ -282,6 +283,7 @@ export function createViralStarterProjects(): PrankReelProject[] {
       id:`prank-viral-${story.id}`, title:story.title, prompt:story.prompt, format, createdAt:now, updatedAt:now,
       hook:{ enabled:true, caption:story.hook, photoIds:photos.map(photo=>photo.id), clipDurationMs:820 },
       contact:{ name:story.contact, avatarInitials:story.contact.slice(0,1).toUpperCase(), avatarColor:'#5865A8', startTime:'9:41', threadTimestamp:'Today 9:41 PM' },
+      chatContacts: (story.chats ?? []).map(chat => ({id:chat.id,contact:chat.contact})),
       backgroundPhotoId:format === 'overlay-bg' ? photos[0].id : undefined,
       photos, decoyPhotos:[], beats,
       audio:{ musicMood:story.mood, musicVolume:0.42, sfxEnabled:true, sfxVolume:0.9, keyboardSfxEnabled:true },
