@@ -41,6 +41,13 @@ test('Airplane Black Box Flagship Showcase compiles 16:9 and 9:16 with bespoke a
     const project = createBlackBoxFlagshipProject({ aspectRatio });
     assert.equal(project.scenes.length, 7, `${aspectRatio} project must contain 7 narrative acts`);
     assert.equal(project.templateId, STORY_BLACK_BOX_ID);
+    const csmuSvg = project.scenes[1].layers
+      .filter(layer => layer.kind === 'svg')
+      .map(layer => layer.svgConfig?.svgMarkup ?? '')
+      .join(' ');
+    assert.match(csmuSvg, /THREE PROTECTIVE BARRIERS/i);
+    assert.doesNotMatch(csmuSvg, /4-LAYER|KEROSENE/i);
+    assert.doesNotMatch(project.scenes.map(scene => scene.notes ?? '').join(' '), /four layers|kerosene furnace|front of every recorder/i);
     assert.equal(project.aspectRatio, aspectRatio);
     assert.match(project.aiMeta?.sourceAccuracyNote ?? '', /3,400 g impact shock over 6\.5 ms/i);
     assert.match(project.aiMeta?.sourceAccuracyNote ?? '', /1,100 °C high-temperature fire for 60 minutes/i);
@@ -117,7 +124,7 @@ test('Universal AI Director compiles custom Black Box prompts with flight-data-r
         narration: 'Flight data recorders are painted International Orange and bolted in the rear tail section to reduce crash forces.',
         visualDirection: 'Airliner tail avionics bay with bright orange flight recorder.',
         use3DVisual: 'industrial-turbine', // Even if an LLM suggests turbine, compiler must override to flight-data-recorder!
-        captionText: 'Mounted in the tail where crash forces are lowest.',
+        captionText: 'Often mounted as far aft as practicable; installation varies by aircraft.',
         cameraMove: 'camera-push-in',
         transition: 'fade',
         requiredAssets: [],
