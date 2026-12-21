@@ -257,8 +257,8 @@ const stories: Story[] = [
 
 const PLACEHOLDER = '/assets/prank-studio/starter-visual-placeholder.svg';
 
-function beat(id: string, sender: 'me'|'them', text: string, pauseAfterMs: number, sfx: PrankBeat['sfx'] = 'none'): PrankBeat {
-  return { id, sender, kind:'text', text, typingMs: Math.min(2400, Math.max(450, text.length * 48)), pauseAfterMs, sfx, reaction:'none', clockDeltaMin:0 };
+function beat(id: string, sender: 'me'|'them', text: string, pauseAfterMs: number, sfx: PrankBeat['sfx'] = 'none', chatId?: string): PrankBeat {
+  return { id, sender, kind:'text', text, ...(chatId ? {chatId} : {}), typingMs: Math.min(2400, Math.max(450, text.length * 48)), pauseAfterMs, sfx, reaction:'none', clockDeltaMin:0 };
 }
 
 export function createViralStarterProjects(): PrankReelProject[] {
@@ -275,7 +275,7 @@ export function createViralStarterProjects(): PrankReelProject[] {
         const photo = photos[message.photo];
         beats.push({ id:`beat-${index + 1}`, sender:message.from, kind:'photo', photoId:photo.id, typingMs:message.from === 'them' ? 850 : undefined, pauseAfterMs:pause, sfx:message.sfx ?? 'none', ...(message.chatId ? {chatId:message.chatId} : {}), reaction:message.sfx === 'vine-boom' ? 'exclamation' : 'none', clockDeltaMin:0 });
       } else {
-        beats.push(beat(`beat-${index + 1}`, message.from, message.text, pause, message.sfx ?? 'none'));
+        beats.push(beat(`beat-${index + 1}`, message.from, message.text, pause, message.sfx ?? 'none', message.chatId));
       }
     });
     const format = story.id === 'suspicious-neighbour' || story.id === 'spare-room' ? 'overlay-bg' : 'ios-keyboard';
