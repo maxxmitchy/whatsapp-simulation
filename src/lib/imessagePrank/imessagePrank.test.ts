@@ -37,6 +37,10 @@ test('ten viral starter stories are complete, schema-valid, and ready for manual
   const lastMessage = starters[0];
   assert.equal(lastMessage.format, 'ios-keyboard', 'the central chat must remain the visual priority');
   assert.match(lastMessage.hook.caption, /identical twin/i);
+  assert.deepEqual(lastMessage.chatContacts.map(item => item.id), ['maya'], 'Maya must have her own contact thread');
+  assert.ok(lastMessage.beats.some(beat => beat.chatId === 'maya'), 'Maya dialogue must be assigned to her own conversation');
+  assert.ok(lastMessage.beats.some(beat => beat.chatId === 'primary' && beat.text?.includes('living room')), 'the confrontation must switch back to Jay’s chat');
+  assert.ok(!lastMessage.beats.some(beat => /^(Maya|Jay|Jordan):/.test(beat.text ?? '')), 'contact names belong in the chat header, not message text');
   for (const requiredContext of ['Maya', 'six months', 'Jordan', 'switching places', 'both brothers']) {
     assert.ok(lastMessage.prompt.toLowerCase().includes(requiredContext.toLowerCase()) ||
       lastMessage.beats.some(beat => (beat.text ?? '').toLowerCase().includes(requiredContext.toLowerCase())),
