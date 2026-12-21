@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import test from 'node:test';
 import type { MotionProject } from '../src/lib/motion/motionTypes';
 import { resolveMotionMediaBundle } from './motionAudioGraph';
@@ -66,6 +66,79 @@ test('server media resolver copies bundled showcase plates into the renderer med
     const copied = await readFile(resolved.filePath);
     assert.deepEqual(copied, source, 'the renderer receives the exact committed showcase plate');
     assert.equal((await stat(resolved.filePath)).size, source.length);
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('every committed showcase art plate is available to the server renderer within the asset budget', async () => {
+  const showcaseRoot = join(process.cwd(), 'public', 'assets', 'motion', 'showcases');
+  const groups = await readdir(showcaseRoot, { withFileTypes: true });
+  const sourcePaths: string[] = [];
+  for (const group of groups.filter(entry => entry.isDirectory())) {
+    const files = await readdir(join(showcaseRoot, group.name), { withFileTypes: true });
+    for (const file of files.filter(entry => entry.isFile() && /\\.jpe?g$/i.test(entry.name))) {
+      sourcePaths.push(join(showcaseRoot, group.name, file.name));
+    }
+  }
+  sourcePaths.sort();
+  assert.equal(sourcePaths.length, 35, 'update the showcase media acceptance inventory when art plates are added or removed');
+
+  const urls = sourcePaths.map(path => `/${relative(join(process.cwd(), 'public'), path).replace(/\\\\/g, '/')}`);
+  const assets = urls.map((localUrl, index) => ({
+    id: `showcase-plate-${index}`,
+    name: localUrl.split('/').pop() ?? `Showcase plate ${index}`,
+    kind: 'image' as const,
+    mimeType: 'image/jpeg',
+    size: 1,
+    localUrl,
+    width: 1376,
+    height: 768,
+    createdAt: '2026-12-21T00:00:00.000Z',
+  }));
+  const layers = urls.map((src, index) => ({
+    id: `showcase-layer-${index}`,
+    name: src.split('/').pop() ?? `Showcase plate ${index}`,
+    kind: 'image' as const,
+    visible: true,
+    startMs: 0,
+    endMs: 1000,
+    mediaConfig: { assetId: assets[index].id, src },
+  }));
+  const project = {
+    id: 'all-showcase-static-media-test',
+    name: 'All showcase static media test',
+    width: 1280,
+    height: 720,
+    fps: 30,
+    assets,
+    scenes: [{ id: 'scene-1', name: 'All plates', durationMs: 1000, layers }],
+    audioTracks: [],
+    audioClips: [],
+    audioBuses: [],
+  } as unknown as MotionProject;
+
+  const tempDir = await mkdtemp(join(tmpdir(), 'motion-showcase-media-all-'));
+  try {
+    const bundle = await resolveMotionMediaBundle({
+      project,
+      userId: 'showcase-smoke',
+      tempDir,
+      r2Configured: false,
+    });
+    assert.equal(bundle.mediaFilesById.size, sourcePaths.length);
+    let totalBytes = 0;
+    for (let index = 0; index < urls.length; index += 1) {
+      const resolved = bundle.mediaFilesByKey.get(urls[index]);
+      assert.ok(resolved, `Missing renderer media for ${urls[index]}`);
+      assert.equal(resolved.mimeType, 'image/jpeg');
+      const sourceStat = await stat(sourcePaths[index]);
+      const resolvedStat = await stat(resolved.filePath);
+      assert.equal(resolvedStat.size, sourceStat.size, `Size mismatch for ${urls[index]}`);
+      assert.ok(sourceStat.size < 2 * 1024 * 1024, `Unexpectedly large art plate: ${urls[index]}`);
+      totalBytes += sourceStat.size;
+    }
+    assert.ok(totalBytes < 30 * 1024 * 1024, `Showcase image payload exceeds 30 MB: ${totalBytes}`);
   } finally {
     await rm(tempDir, { recursive: true, force: true });
   }
