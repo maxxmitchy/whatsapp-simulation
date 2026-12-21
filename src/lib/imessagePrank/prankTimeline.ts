@@ -1,6 +1,7 @@
 import {
   DEFAULT_PRANK_REALISM,
   type PrankBeat,
+  type PrankContact,
   type PrankReaction,
   type PrankReelProject,
   type PrankSfxCue,
