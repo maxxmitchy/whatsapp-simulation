@@ -25,7 +25,7 @@ import { MotionThreeAnimationBehaviorSchema, type MotionProject, type MotionScen
 import { MOTION_2D_ASSET_REGISTRY, MOTION_3D_ASSET_REGISTRY } from '../src/lib/motion/assetRegistry';
 import { resolveSemanticMotionAsset } from '../src/lib/motion/assetResolver';
 import { scoreMotionStoryboardDiversity, varyRepeatedCameraMoves } from '../src/lib/motion/motionDiversityScorer';
-import { claimDurableMotionAiJob, createDurableMotionAiJob, getDurableMotionAiJob, updateDurableMotionAiJob, type StoredMotionAiJob } from './motionAiJobStore';
+import { claimDurableMotionAiJob, createDurableMotionAiJob, getDurableMotionAiJob, releaseDurableMotionAiJobLease, requestCancelDurableMotionAiJob, updateDurableMotionAiJob, type StoredMotionAiJob } from './motionAiJobStore';
 
 /**
  * Default free-tier compatible Gemini 4 Flash model for Motion Studio creative direction.
@@ -1783,9 +1783,21 @@ interface InternalAiJob {
 
 class MotionAiJobManager {
   private jobs = new Map<string, InternalAiJob>();
-  private readonly workerId = `${process.env.HOSTNAME || 'motion-ai'}-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
+  private activeJobs = new Set<string>();
+  private readonly workerId = `${process.env.HOSTNAME || 'motion-ai'}-${process.pid}`;
+  private newWorkerId(): string { return `${this.workerId}-${crypto.randomBytes(8).toString('hex')}`; }
   private toStored(item: InternalAiJob): StoredMotionAiJob { return { userId: item.userId, brief: item.brief, snapshot: item.snapshot, workerId: item.workerId, leaseExpiresAt: item.leaseExpiresAt, heartbeatAt: item.heartbeatAt, retryCount: item.retryCount, maxRetries: item.maxRetries, checkpointSceneIndex: item.checkpointSceneIndex, sceneRetryCounts: item.sceneRetryCounts, cancelRequestedAt: item.cancelRequestedAt }; }
   private async persist(item: InternalAiJob): Promise<void> { item.heartbeatAt = new Date().toISOString(); await updateDurableMotionAiJob(this.toStored(item)); }
+  private async refreshCancellation(item: InternalAiJob): Promise<boolean> {
+    const durable = await getDurableMotionAiJob(item.userId, item.snapshot.id);
+    if (!durable || durable.cancelRequestedAt || durable.snapshot.status === 'cancelled') {
+      item.cancelled = true;
+      if (durable) { item.cancelRequestedAt = durable.cancelRequestedAt; item.snapshot = { ...durable.snapshot }; }
+      return true;
+    }
+    if (durable.workerId !== item.workerId) { item.cancelled = true; return true; }
+    return false;
+  }
 
   async createJob(
     userId: string,
@@ -1808,11 +1820,8 @@ class MotionAiJobManager {
       createdAt: now,
       updatedAt: now,
     };
-    const internal: InternalAiJob = { userId, snapshot, brief, cancelled: false, workerId: this.workerId, leaseExpiresAt: null, heartbeatAt: now, retryCount: 0, maxRetries: 3, checkpointSceneIndex: 0, sceneRetryCounts: {}, cancelRequestedAt: null };
+    const internal: InternalAiJob = { userId, snapshot, brief, cancelled: false, workerId: this.newWorkerId(), leaseExpiresAt: null, heartbeatAt: now, retryCount: 0, maxRetries: 3, checkpointSceneIndex: 0, sceneRetryCounts: {}, cancelRequestedAt: null };
     await createDurableMotionAiJob(this.toStored(internal));
-    const claimed = await claimDurableMotionAiJob(userId, id, this.workerId, 90_000);
-    if (!claimed) throw new Error('MOTION_AI_JOB_CLAIM_FAILED');
-    internal.leaseExpiresAt = claimed.leaseExpiresAt;
     this.jobs.set(id, internal);
     this.pruneOldJobs();
     void this.runJob(internal, options);
@@ -1835,26 +1844,27 @@ class MotionAiJobManager {
     }
     if (!['completed', 'failed', 'cancelled'].includes(durable.snapshot.status) && (!durable.leaseExpiresAt || Date.parse(durable.leaseExpiresAt) <= Date.now()) && durable.retryCount < durable.maxRetries) {
       const resumed = await this.loadLocalJob(userId, jobId);
-      if (resumed) {
-        const lease = await claimDurableMotionAiJob(userId, jobId, this.workerId, 90_000);
-        if (lease) { resumed.workerId = this.workerId; resumed.leaseExpiresAt = lease.leaseExpiresAt; resumed.retryCount += 1; void this.runJob(resumed, {}); }
+      if (resumed && !this.activeJobs.has(jobId)) {
+        resumed.workerId = this.newWorkerId();
+        resumed.leaseExpiresAt = null;
+        resumed.retryCount += 1;
+        void this.runJob(resumed, {});
       }
     }
     return { ...durable.snapshot };
   }
 
   async cancelJob(userId: string, jobId: string): Promise<MotionAiJobSnapshot | null> {
-    const item = this.jobs.get(jobId) ?? await this.loadLocalJob(userId, jobId);
-    if (!item || item.userId !== userId) return null;
-    item.cancelled = true;
-    item.cancelRequestedAt = new Date().toISOString();
-    if (!['completed', 'failed', 'cancelled'].includes(item.snapshot.status)) {
-      item.snapshot.status = 'cancelled';
-      item.snapshot.stepLabel = 'Cancelled by user';
-      item.snapshot.updatedAt = new Date().toISOString();
+    const cancelled = await requestCancelDurableMotionAiJob(userId, jobId);
+    if (!cancelled) return null;
+    const item = this.jobs.get(jobId);
+    if (item?.userId === userId) {
+      item.cancelled = Boolean(cancelled.cancelRequestedAt);
+      item.cancelRequestedAt = cancelled.cancelRequestedAt;
+      item.leaseExpiresAt = null;
+      item.snapshot = { ...cancelled.snapshot };
     }
-    await this.persist(item);
-    return { ...item.snapshot };
+    return { ...cancelled.snapshot };
   }
 
   private async loadLocalJob(userId: string, jobId: string): Promise<InternalAiJob | null> {
@@ -1865,17 +1875,25 @@ class MotionAiJobManager {
   async retryScene(userId: string, jobId: string, sceneIndex: number): Promise<MotionAiJobSnapshot | null> {
     const item = this.jobs.get(jobId) ?? await this.loadLocalJob(userId, jobId);
     if (!item || item.userId !== userId || !item.snapshot.storyboard) return null;
+    if (!['completed', 'failed'].includes(item.snapshot.status)) throw new Error('MOTION_AI_JOB_NOT_RETRYABLE');
     const sb = item.snapshot.storyboard;
     if (sceneIndex < 0 || sceneIndex >= sb.scenes.length) return null;
     const retryKey = String(sceneIndex);
     const retryCount = item.sceneRetryCounts[retryKey] ?? 0;
-    if (retryCount >= 2) { item.snapshot.warnings.push(`Scene ${sceneIndex + 1} reached its two-attempt correction limit.`); await this.persist(item); return { ...item.snapshot }; }
-    item.sceneRetryCounts[retryKey] = retryCount + 1;
+    if (retryCount >= 2) return { ...item.snapshot };
 
+    const retryWorkerId = this.newWorkerId();
+    const lease = await claimDurableMotionAiJob(userId, jobId, retryWorkerId, 90_000);
+    if (!lease) throw new Error('MOTION_AI_JOB_BUSY');
+    item.workerId = retryWorkerId;
+    item.leaseExpiresAt = lease.leaseExpiresAt;
+    item.cancelled = false;
+    item.sceneRetryCounts[retryKey] = retryCount + 1;
     try {
       const client = createGeminiClient();
       const model = getMotionAiModel();
       const svg = await generateSceneProceduralSvg(sb.scenes[sceneIndex], sb, { client, model });
+      if (await this.refreshCancellation(item)) return null;
       if (svg) sb.scenes[sceneIndex].customSvgMarkup = svg;
       item.snapshot.failedSceneIndices = item.snapshot.failedSceneIndices.filter(i => i !== sceneIndex);
       const compiled = compileStoryboardToMotionProject(sb, {
@@ -1891,39 +1909,60 @@ class MotionAiJobManager {
       item.snapshot.stepLabel = `Retried scene ${sceneIndex + 1} successfully`;
       item.snapshot.updatedAt = new Date().toISOString();
       await this.persist(item);
+      return { ...item.snapshot };
     } catch (err) {
+      const message = err instanceof Error ? err.message : '';
+      if (/MOTION_AI_JOB_(?:LEASE_LOST|CANCELLED)/.test(message)) { item.cancelled = true; return null; }
       item.snapshot.warnings.push(`Retry for scene ${sceneIndex + 1} fell back to native vector composition.`);
       item.snapshot.updatedAt = new Date().toISOString();
       await this.persist(item);
-      console.warn('Motion AI retryScene error:', err instanceof Error ? err.message : err);
+      console.warn('Motion AI retryScene error:', message);
+      return { ...item.snapshot };
+    } finally {
+      if (!item.cancelled) await releaseDurableMotionAiJobLease(userId, jobId, retryWorkerId).catch(() => undefined);
     }
-    return { ...item.snapshot };
   }
 
   private async runJob(
     item: InternalAiJob,
     options: { enrichSvgWithGemini?: boolean; client?: GeminiClientLike; model?: string },
   ): Promise<void> {
+    const jobId = item.snapshot.id;
+    if (this.activeJobs.has(jobId)) return;
+    this.activeJobs.add(jobId);
     let heartbeat: NodeJS.Timeout | null = null;
     const touch = (patch: Partial<MotionAiJobSnapshot>) => {
       item.snapshot = { ...item.snapshot, ...patch, updatedAt: new Date().toISOString() };
-
     };
 
     try {
-      const lease = await claimDurableMotionAiJob(item.userId, item.snapshot.id, this.workerId, 90_000);
-      if (!lease) return;
+      const lease = await claimDurableMotionAiJob(item.userId, jobId, item.workerId, 90_000);
+      if (!lease) { item.cancelled = true; return; }
       item.leaseExpiresAt = lease.leaseExpiresAt;
-      heartbeat = setInterval(() => { item.leaseExpiresAt = new Date(Date.now() + 90_000).toISOString(); void this.persist(item).catch(error => console.error('Motion AI heartbeat failed:', error)); }, 25_000);
+      await this.persist(item);
+      heartbeat = setInterval(() => {
+        item.leaseExpiresAt = new Date(Date.now() + 90_000).toISOString();
+        void this.persist(item).catch(error => {
+          const message = error instanceof Error ? error.message : '';
+          if (/MOTION_AI_JOB_(?:LEASE_LOST|CANCELLED)/.test(message)) {
+            item.cancelled = true;
+            if (heartbeat) clearInterval(heartbeat);
+          } else {
+            console.error('Motion AI heartbeat failed:', message);
+          }
+        });
+      }, 25_000);
+
       const model = options.model ?? getMotionAiModel();
       const client = options.client ?? createGeminiClient();
       let storyboard = item.snapshot.storyboard;
 
       if (!storyboard) {
+        if (await this.refreshCancellation(item)) return;
         touch({ status: 'planning', progress: 15, stepLabel: 'Gemini Creative Director is drafting storyboard & production bible…' });
         await this.persist(item);
         const planned = await generateMotionStoryboardWithGemini(item.brief, { client, model });
-        if (item.cancelled) return;
+        if (await this.refreshCancellation(item)) return;
         storyboard = planned.storyboard;
         touch({
           storyboard,
@@ -1932,9 +1971,9 @@ class MotionAiJobManager {
           stepLabel: `Storyboard ready (${storyboard.scenes.length} scenes). Generating native visuals…`,
         });
         await this.persist(item);
-        if (item.cancelled) return;
       }
 
+      if (await this.refreshCancellation(item)) return;
       touch({
         status: 'generating-scenes',
         totalScenes: storyboard.scenes.length,
@@ -1946,24 +1985,21 @@ class MotionAiJobManager {
       const enrichSvgs = options.enrichSvgWithGemini !== false;
       const clonedScenes = storyboard.scenes.map(s => ({ ...s }));
       const failedIndices: number[] = [...item.snapshot.failedSceneIndices];
-
-      // Bounded concurrency (2 scenes at a time) with graceful fallback & cancellation check
       const concurrency = 2;
       for (let i = Math.min(item.checkpointSceneIndex, clonedScenes.length); i < clonedScenes.length; i += concurrency) {
-        if (item.cancelled) return;
+        if (await this.refreshCancellation(item)) return;
         const batch = clonedScenes.slice(i, i + concurrency);
-        await Promise.all(
-          batch.map(async (scene, offset) => {
-            const idx = i + offset;
-            if (!enrichSvgs) return;
-            try {
-              const svg = await generateSceneProceduralSvg(scene, storyboard!, { client, model });
-              if (svg) clonedScenes[idx].customSvgMarkup = svg;
-            } catch {
-              failedIndices.push(idx);
-            }
-          }),
-        );
+        await Promise.all(batch.map(async (scene, offset) => {
+          const idx = i + offset;
+          if (!enrichSvgs) return;
+          try {
+            const svg = await generateSceneProceduralSvg(scene, storyboard!, { client, model });
+            if (svg) clonedScenes[idx].customSvgMarkup = svg;
+          } catch {
+            failedIndices.push(idx);
+          }
+        }));
+        if (await this.refreshCancellation(item)) return;
         const done = Math.min(clonedScenes.length, i + batch.length);
         item.checkpointSceneIndex = done;
         touch({
@@ -1974,10 +2010,9 @@ class MotionAiJobManager {
           stepLabel: `Prepared scene ${done} of ${clonedScenes.length}…`,
         });
         await this.persist(item);
-        if (item.cancelled) return;
       }
 
-      if (item.cancelled) return;
+      if (await this.refreshCancellation(item)) return;
       const enrichedStoryboard: MotionAiStoryboard = { ...storyboard, scenes: clonedScenes };
       touch({
         status: 'compiling',
@@ -1994,7 +2029,7 @@ class MotionAiJobManager {
         flagshipEditorialMode: item.brief.flagshipEditorialMode,
       });
 
-      if (item.cancelled) return;
+      if (await this.refreshCancellation(item)) return;
       touch({
         status: 'completed',
         progress: 100,
@@ -2009,15 +2044,30 @@ class MotionAiJobManager {
       });
       await this.persist(item);
     } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      if (/MOTION_AI_JOB_(?:LEASE_LOST|CANCELLED)/.test(message)) {
+        item.cancelled = true;
+        return;
+      }
       if (item.cancelled) return;
       touch({
         status: 'failed',
         stepLabel: 'AI production failed',
-        error: error instanceof Error ? error.message : 'Unable to complete AI production.',
+        error: message || 'Unable to complete AI production.',
       });
     } finally {
       if (heartbeat) clearInterval(heartbeat);
-      await this.persist(item).catch(error => console.error('Motion AI final checkpoint persistence failed:', error));
+      if (!item.cancelled) {
+        try {
+          await this.persist(item);
+          await releaseDurableMotionAiJobLease(item.userId, jobId, item.workerId);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : '';
+          if (/MOTION_AI_JOB_(?:LEASE_LOST|CANCELLED)/.test(message)) item.cancelled = true;
+          else console.error('Motion AI final checkpoint persistence failed:', message);
+        }
+      }
+      this.activeJobs.delete(jobId);
     }
   }
 
