@@ -25,6 +25,8 @@ test('Airplane Black Box Flagship Showcase is registered with verified aerospace
   assert.ok(director, 'STORY_BLACK_BOX_ID must be registered in the flagship showcase registry');
   assert.equal(director.meta.showcaseId, 'showcase-airplane-black-box');
   assert.equal(director.meta.thumbnailUrl, BLACK_BOX_PLATE_URLS.gallery);
+  assert.match(director.meta.summary, /three protective barriers/i);
+  assert.doesNotMatch(director.meta.summary, /four-layer|kerosene/i);
 
   for (const relPath of REQUIRED_ART_PLATES) {
     const fullPath = path.resolve(process.cwd(), relPath);
@@ -40,6 +42,9 @@ test('Airplane Black Box Flagship Showcase compiles 16:9 and 9:16 with bespoke a
     assert.equal(project.scenes.length, 7, `${aspectRatio} project must contain 7 narrative acts`);
     assert.equal(project.templateId, STORY_BLACK_BOX_ID);
     assert.equal(project.aspectRatio, aspectRatio);
+    assert.match(project.aiMeta?.sourceAccuracyNote ?? '', /3,400 g impact shock over 6\.5 ms/i);
+    assert.match(project.aiMeta?.sourceAccuracyNote ?? '', /1,100 °C high-temperature fire for 60 minutes/i);
+    assert.doesNotMatch(project.aiMeta?.sourceAccuracyNote ?? '', /kerosene|four-layer/i);
     assert.ok(project.assets.length >= 4, `${aspectRatio} project must attach static image art plate assets`);
 
     const scenePrimitives = project.scenes.map(scene =>
@@ -119,26 +124,26 @@ test('Universal AI Director compiles custom Black Box prompts with flight-data-r
       },
       {
         id: 's2',
-        title: 'Four-Layer Titanium and Dry Silica Armor',
+        title: 'Three Protective Barriers Around the CSMU',
         kicker: 'CSMU CUTAWAY',
         archetype: 'cutaway-cross-section',
         durationMs: 13000,
-        narration: 'The Crash-Survivable Memory Unit shields solid-state silicon chips inside titanium and dry silica insulation.',
+        narration: 'The Crash-Survivable Memory Unit protects its solid-state memory with an aluminium housing, dry-silica insulation, and an outer steel or titanium shell.',
         visualDirection: 'Cross-section of the armored titanium memory cylinder.',
-        captionText: 'Titanium shell + dry silica insulation + solid-state silicon.',
+        captionText: 'Outer shell + dry-silica insulation + aluminium memory housing.',
         cameraMove: 'camera-pan',
         transition: 'fade',
         requiredAssets: [],
       },
       {
         id: 's3',
-        title: '3,400 G Impact and 1,100 °C Kerosene Fire Test',
+        title: '3,400 G Impact and 1,100 °C High-Temperature Fire Test',
         kicker: 'CERTIFICATION GAUNTLET',
         archetype: 'data-telemetry',
         durationMs: 13000,
-        narration: 'Every recorder must survive a 3,400 G air cannon impact and an hour inside an 1,100 degree kerosene furnace.',
+        narration: 'ED-112A-class crash-protected memory units are tested for a 3,400 g impact over 6.5 milliseconds and a 1,100 degree Celsius high-temperature fire for 60 minutes.',
         visualDirection: 'Flight recorder surviving extreme fire and crush certification.',
-        captionText: 'Certified for 3,400 G impact and 1,100 °C flames.',
+        captionText: '3,400 g impact shock · 1,100 °C fire test · 60 minutes.',
         cameraMove: 'camera-push-in',
         transition: 'fade',
         requiredAssets: [],
@@ -149,9 +154,9 @@ test('Universal AI Director compiles custom Black Box prompts with flight-data-r
         kicker: 'OCEAN RECOVERY',
         archetype: 'process-flow',
         durationMs: 13000,
-        narration: 'Saltwater triggers the Underwater Locator Beacon to emit a 37.5 kilohertz sonar ping for 30 days on the seabed.',
+        narration: 'Immersion in fresh or salt water activates the Underwater Locator Beacon, which transmits a 37.5 kilohertz acoustic signal to help locate the recorder.',
         visualDirection: 'Deep ocean floor sonar waves radiating from underwater locator beacon.',
-        captionText: '37.5 kHz acoustic ping detectable from 6,000 meters down.',
+        captionText: '37.5 kHz beacon · designed for deep-sea recovery.',
         cameraMove: 'camera-pan',
         transition: 'fade',
         requiredAssets: [],
