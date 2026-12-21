@@ -7,7 +7,7 @@ import {
   validateHumanProductionReviewProposal,
   type MotionDiscoveryCategory,
 } from './motionAssetReviewCenter';
-import { NIH3D_GLOMERULUS_MANIFEST_PENDING } from './motionRealismDemoStories';
+import { NIH3D_GLOMERULUS_MANIFEST_OWNER_APPROVED } from './motionRealismDemoStories';
 import { MOTION_HDRI_INGESTION_MANIFEST } from './motionHdriManifest';
 
 test('Asset Review and Discovery Center reuses canonical registries, covers all 6 categories, and deduplicates shared asset IDs', () => {
@@ -33,12 +33,12 @@ test('Asset Review and Discovery Center reuses canonical registries, covers all 
     assert.ok(matches.length > 0, `Category "${category}" must contain real assets`);
   }
 
-  // Verify NIH 3D glomerulus and all 5 Poly Haven HDRIs remain strictly pending and not production-eligible
+  // Verify owner-approved external assets retain explicit provenance and outstanding QA metadata
   const glomerulus = result.items.find(i => i.id === 'nih3d-kidney-glomerulus-ftu');
   assert.ok(glomerulus);
-  assert.equal(glomerulus.reviewStatus, 'pending');
+  assert.equal(glomerulus.reviewStatus, 'approved');
+  assert.equal(glomerulus.reviewedBy, 'Project owner (explicit approval)');
   assert.equal(glomerulus.productionEligible, false);
-  assert.equal(glomerulus.reviewedBy, undefined);
   assert.equal(glomerulus.provenance.licenseSpdxId, 'CC-BY-4.0');
   assert.equal(glomerulus.provenance.creator, 'Heidi Schlehlein');
   assert.equal(glomerulus.metrics.fileSizeBytes, 19_120_700);
@@ -48,8 +48,8 @@ test('Asset Review and Discovery Center reuses canonical registries, covers all 
   const hdris = filterMotionReviewCenterAssets(result.items, { category: 'hdris' });
   assert.equal(hdris.length, MOTION_HDRI_INGESTION_MANIFEST.length);
   for (const hdri of hdris) {
-    assert.equal(hdri.reviewStatus, 'pending', `${hdri.id} must remain pending`);
-    assert.equal(hdri.productionEligible, false);
+    assert.equal(hdri.reviewStatus, 'approved', `${hdri.id} must reflect the owner approval`);
+    assert.equal(hdri.productionEligible, true);
     assert.ok(hdri.metrics.fileSizeBytes > 1_000_000);
     assert.ok(hdri.provenance.sourceRevision && hdri.provenance.sourceRevision.length >= 8);
   }
@@ -62,8 +62,10 @@ test('Asset Review and Discovery Center search and filter narrows accurately acr
     reviewStatus: 'pending',
     origin: 'ingested-external',
   });
-  // 3 ingested 3D models (NIH glomerulus, Camera_01, industrial_microscope) + 5 ingested HDRIs = 8 pending external assets
-  assert.equal(pendingExternal.length, 8);
+  // All 8 imported external assets now carry the explicit owner-approved status.
+  assert.equal(pendingExternal.length, 0);
+  const approvedExternal = filterMotionReviewCenterAssets(items, { reviewStatus: 'approved', origin: 'ingested-external' });
+  assert.equal(approvedExternal.length, 8);
 
   const cameraSearch = filterMotionReviewCenterAssets(items, {
     category: 'products',
@@ -84,7 +86,7 @@ test('Asset Review and Discovery Center search and filter narrows accurately acr
 test('Human production review validation enforces checklist completion, genuine reviewer identity, and never mutates manifests', () => {
   const { items } = buildMotionAssetReviewCatalog();
   const glomerulus = items.find(i => i.id === 'nih3d-kidney-glomerulus-ftu')!;
-  const beforeSnapshot = JSON.stringify(NIH3D_GLOMERULUS_MANIFEST_PENDING);
+  const beforeSnapshot = JSON.stringify(NIH3D_GLOMERULUS_MANIFEST_OWNER_APPROVED);
 
   // Incomplete checklist and automated reviewer identity must fail closed
   const invalidProposal = validateHumanProductionReviewProposal(glomerulus, {
@@ -131,10 +133,10 @@ test('Human production review validation enforces checklist completion, genuine 
   assert.equal(validProposal.manifestPatch?.reviewedBy, 'Dr. Elena Vance');
 
   // Verify the live manifests were NEVER mutated
-  assert.equal(JSON.stringify(NIH3D_GLOMERULUS_MANIFEST_PENDING), beforeSnapshot);
-  assert.equal(glomerulus.reviewStatus, 'pending');
+  assert.equal(JSON.stringify(NIH3D_GLOMERULUS_MANIFEST_OWNER_APPROVED), beforeSnapshot);
+  assert.equal(glomerulus.reviewStatus, 'approved');
   assert.equal(glomerulus.productionEligible, false);
-  assert.equal(camera.reviewStatus, 'pending');
+  assert.equal(camera.reviewStatus, 'approved');
 
   // Rejection requires a meaningful rationale
   const badReject = validateHumanProductionReviewProposal(glomerulus, {
