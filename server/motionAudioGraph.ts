@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, realpathSync, statSync } from 'node:fs';
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
 import { getSceneTimeRanges } from '../src/lib/motion/motionTimeline';
@@ -259,7 +259,15 @@ export async function resolveMotionMediaBundle(params: {
           422,
         );
       }
-      const size = statSync(sourcePath).size;
+      const resolvedSourcePath = realpathSync(sourcePath);
+      if (!resolvedSourcePath.startsWith(`${showcaseRoot}${sep}`)) {
+        throw new MotionExportValidationError(
+          'MOTION_MEDIA_ASSET_UNAVAILABLE',
+          `Bundled showcase asset "${opts.label}" resolves outside the approved asset directory.`,
+          422,
+        );
+      }
+      const size = statSync(resolvedSourcePath).size;
       if (size <= 0 || size > MAX_ASSET_BYTES) {
         throw new MotionExportValidationError(
           'MOTION_INVALID_INLINE_ASSET',
@@ -269,7 +277,7 @@ export async function resolveMotionMediaBundle(params: {
       }
       const mimeType = guessMimeFromExt(sourcePath, opts.fallbackMime);
       const destPath = join(mediaDir, `${fileId}.${extname(sourcePath).slice(1) || extForMime(mimeType)}`);
-      await copyFile(sourcePath, destPath);
+      await copyFile(resolvedSourcePath, destPath);
       const resolved: ResolvedMediaFile = { filePath: destPath, mimeType };
       downloadedBySourceId.set(sourceKey, { fileId, file: resolved });
       mediaFilesById.set(fileId, resolved);
