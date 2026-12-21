@@ -1784,10 +1784,24 @@ interface InternalAiJob {
 class MotionAiJobManager {
   private jobs = new Map<string, InternalAiJob>();
   private activeJobs = new Set<string>();
+  private persistQueues = new Map<string, Promise<void>>();
   private readonly workerId = `${process.env.HOSTNAME || 'motion-ai'}-${process.pid}`;
   private newWorkerId(): string { return `${this.workerId}-${crypto.randomBytes(8).toString('hex')}`; }
   private toStored(item: InternalAiJob): StoredMotionAiJob { return { userId: item.userId, brief: item.brief, snapshot: item.snapshot, workerId: item.workerId, leaseExpiresAt: item.leaseExpiresAt, heartbeatAt: item.heartbeatAt, retryCount: item.retryCount, maxRetries: item.maxRetries, checkpointSceneIndex: item.checkpointSceneIndex, sceneRetryCounts: item.sceneRetryCounts, cancelRequestedAt: item.cancelRequestedAt }; }
-  private async persist(item: InternalAiJob): Promise<void> { item.heartbeatAt = new Date().toISOString(); await updateDurableMotionAiJob(this.toStored(item)); }
+  private async persist(item: InternalAiJob): Promise<void> {
+    const jobId = item.snapshot.id;
+    const previous = this.persistQueues.get(jobId) ?? Promise.resolve();
+    const pending = previous.catch(() => undefined).then(async () => {
+      item.heartbeatAt = new Date().toISOString();
+      await updateDurableMotionAiJob(this.toStored(item));
+    });
+    this.persistQueues.set(jobId, pending);
+    try {
+      await pending;
+    } finally {
+      if (this.persistQueues.get(jobId) === pending) this.persistQueues.delete(jobId);
+    }
+  }
   private async refreshCancellation(item: InternalAiJob): Promise<boolean> {
     const durable = await getDurableMotionAiJob(item.userId, item.snapshot.id);
     if (!durable || durable.cancelRequestedAt || durable.snapshot.status === 'cancelled') {
