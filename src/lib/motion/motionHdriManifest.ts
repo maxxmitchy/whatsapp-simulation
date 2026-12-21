@@ -69,8 +69,8 @@ export function extractMotionHdriSlugFromSource(source: string): string | null {
 
 /**
  * Canonical HDRI manifest mirror of `public/assets/motion/hdri/ingestion-manifest.json`.
- * All ingested Poly Haven HDRIs remain `reviewStatus: 'pending'` until human review
- * verifies creator attribution, revision provenance, visual appearance, and signs off.
+ * Production eligibility is explicit per entry. Owner-approved overrides record provenance
+ * and authorization without claiming that independent visual or target-device QA is complete.
  */
 export const MOTION_HDRI_INGESTION_MANIFEST: readonly Readonly<MotionHdriManifestEntry>[] = Object.freeze([
   Object.freeze({
