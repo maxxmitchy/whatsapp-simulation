@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { existsSync, statSync } from 'node:fs';
+import { copyFile, mkdir, writeFile } from 'node:fs/promises';
+import { extname, join, resolve, sep } from 'node:path';
 import { getSceneTimeRanges } from '../src/lib/motion/motionTimeline';
 import type { MotionAudioTrack, MotionLayer, MotionProject } from '../src/lib/motion/motionTypes';
 import { MotionExportValidationError } from './motionLimits';
@@ -171,10 +172,17 @@ export async function resolveMotionMediaBundle(params: {
     label: string;
     objectKey?: string;
     dataUrl?: string;
+    localPath?: string;
     fallbackMime: string;
     lookupKeys: Array<string | undefined>;
   }): Promise<ResolvedMediaFile> => {
-    const sourceKey = opts.objectKey ? `r2:${opts.objectKey}` : opts.dataUrl ? `data:${opts.dataUrl.slice(0, 64)}:${opts.dataUrl.length}` : '';
+    const sourceKey = opts.objectKey
+      ? `r2:${opts.objectKey}`
+      : opts.dataUrl
+        ? `data:${opts.dataUrl.slice(0, 64)}:${opts.dataUrl.length}`
+        : opts.localPath
+          ? `public:${opts.localPath}`
+          : '';
     if (sourceKey && downloadedBySourceId.has(sourceKey)) {
       const cached = downloadedBySourceId.get(sourceKey)!;
       for (const k of opts.lookupKeys) {
@@ -214,6 +222,52 @@ export async function resolveMotionMediaBundle(params: {
           422,
         );
       }
+      const resolved: ResolvedMediaFile = { filePath: destPath, mimeType };
+      downloadedBySourceId.set(sourceKey, { fileId, file: resolved });
+      mediaFilesById.set(fileId, resolved);
+      for (const k of opts.lookupKeys) {
+        if (k) {
+          mediaFilesByKey.set(k, resolved);
+          keyToFileId.set(k, fileId);
+        }
+      }
+      return resolved;
+    }
+
+    if (opts.localPath) {
+      const localPath = opts.localPath;
+      if (!localPath.startsWith('/assets/motion/showcases/') || localPath.includes('\\') || localPath.split('/').includes('..')) {
+        throw new MotionExportValidationError(
+          'MOTION_MEDIA_ASSET_UNAVAILABLE',
+          `Media asset "${opts.label}" is not an approved bundled showcase asset.`,
+          422,
+        );
+      }
+      let sourcePath: string;
+      try {
+        sourcePath = resolve(process.cwd(), 'public', `.${decodeURIComponent(localPath)}`);
+      } catch {
+        throw new MotionExportValidationError('MOTION_MEDIA_ASSET_UNAVAILABLE', `Media asset "${opts.label}" has an invalid local path.`, 422);
+      }
+      const publicRoot = resolve(process.cwd(), 'public');
+      if (!sourcePath.startsWith(`${publicRoot}${sep}`) || !existsSync(sourcePath) || !statSync(sourcePath).isFile()) {
+        throw new MotionExportValidationError(
+          'MOTION_MEDIA_ASSET_UNAVAILABLE',
+          `Bundled showcase asset "${opts.label}" could not be found.`,
+          422,
+        );
+      }
+      const size = statSync(sourcePath).size;
+      if (size <= 0 || size > MAX_ASSET_BYTES) {
+        throw new MotionExportValidationError(
+          'MOTION_INVALID_INLINE_ASSET',
+          `Bundled showcase asset "${opts.label}" is empty or exceeds the 25 MB limit.`,
+          422,
+        );
+      }
+      const mimeType = guessMimeFromExt(sourcePath, opts.fallbackMime);
+      const destPath = join(mediaDir, `${fileId}.${extname(sourcePath).slice(1) || extForMime(mimeType)}`);
+      await copyFile(sourcePath, destPath);
       const resolved: ResolvedMediaFile = { filePath: destPath, mimeType };
       downloadedBySourceId.set(sourceKey, { fileId, file: resolved });
       mediaFilesById.set(fileId, resolved);
@@ -276,13 +330,18 @@ export async function resolveMotionMediaBundle(params: {
               : inlineSvg
                 ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(inlineSvg)}`
                 : undefined;
+        const candidateLocalPath = layer.mediaConfig?.src || linked?.localUrl;
+        const localPath = layer.kind === 'image' && candidateLocalPath?.startsWith('/assets/motion/showcases/')
+          ? candidateLocalPath
+          : undefined;
 
         await ensureDownloaded({
           label: layer.name,
           objectKey,
           dataUrl,
+          localPath,
           fallbackMime: layer.kind === 'svg' ? 'image/svg+xml' : 'image/png',
-          lookupKeys: [objectKey, layer.mediaConfig?.assetId, layer.id, layer.mediaConfig?.src],
+          lookupKeys: [objectKey, layer.mediaConfig?.assetId, layer.id, layer.mediaConfig?.src, localPath],
         });
       } else if (layer.kind === 'video') {
         const linked = layer.mediaConfig?.assetId ? assetById.get(layer.mediaConfig.assetId) : undefined;
