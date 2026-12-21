@@ -1,11 +1,12 @@
 import { evaluateSceneAtTime } from './motionTimeline';
 import { getMotionAssetById, MOTION_LEGACY_ASSET_DEFAULTS } from './assetRegistry';
+import { resolveSemanticMotionAsset } from './assetResolver';
 import { MOTION_STYLE_LIBRARY } from './motionStyles';
 import { resolveMotionCharacterProfile } from './motionCharacterProfiles';
 import type { MotionLayer, MotionProject, MotionScene } from './motionTypes';
 
 export interface MotionVisualQaIssue {
-  severity: 'error' | 'warning';
+  severity: 'error' | 'warning' | 'info';
   code:
     | 'VISUAL_STAGNATION'
     | 'LOW_SCENE_VARIETY'
@@ -30,7 +31,12 @@ export interface MotionVisualQaIssue {
     | 'CHARACTER_INTERACTION_INVALID'
     | 'ASSET_RESOLUTION_FAILURE'
     | 'STYLE_METADATA_UNRESOLVED'
-    | 'LEGACY_ASSET_DEFAULT_APPLIED';
+    | 'LEGACY_ASSET_DEFAULT_APPLIED'
+    | 'REQUIRED_SUBJECT_MISSING'
+    | 'SUBJECT_VISIBILITY_FAILURE'
+    | 'REQUIRED_SUBJECT_STATIC'
+    | 'SEMANTIC_ASSET_MISMATCH'
+    | 'VISUAL_ADVISORY';
   sceneId?: string;
   sceneIndex?: number;
   intervalMs?: [number, number];
@@ -1063,6 +1069,240 @@ export function analyzeMotionProjectVisualQa(
       }
     }
 
+    // 3c. Required-Subject Presence, Visibility/Scale/Clipping/Occlusion, Animation, and Semantic Mismatch QA
+    const pd = scene.productionDirection;
+    const requiredSubjects = pd?.requiredSubjects ?? [];
+    const forbiddenAssetIds = new Set(pd?.visualAcceptance?.forbiddenAssetIds ?? []);
+    const sceneCorpus = `${scene.name} ${scene.notes ?? ''} ${pd?.environmentSpec?.setting ?? ''}`.toLowerCase();
+    const isGroundTrafficScene =
+      Boolean(pd?.environmentSpec?.roadCorridor || pd?.environmentSpec?.groundPlane === 'road') ||
+      (/\b(highway|freeway|motorway|roadway|car|cars|vehicle|vehicles|phantom\s*jam|braking\s*wave|traffic\s+(?:jam|wave|congestion|slowdown))\b/i.test(sceneCorpus) &&
+        !/\b(internet|network|data|packet|fiber|subsea|submarine|undersea|cable|mesh|server|airplane|aircraft|boeing|727|flight\s*\d+|airport|runway|satellite|orbit|gps|maritime|shipping)\b/i.test(sceneCorpus));
+
+    // Check explicit forbiddenAssetIds and glaring cross-domain semantic mismatches
+    for (const layer of scene.layers) {
+      if (!layer.visible || layer.opacity < 0.15) continue;
+      const layerAssetId =
+        layer.illustrationConfig?.preset ||
+        layer.threeConfig?.primitive ||
+        layer.evidenceConfig?.illustrationPreset;
+      if (layerAssetId && forbiddenAssetIds.has(layerAssetId)) {
+        scenePassed = false;
+        issues.push({
+          severity: 'error',
+          code: 'SEMANTIC_ASSET_MISMATCH',
+          sceneId: scene.id,
+          sceneIndex,
+          layerIds: [layer.id],
+          message: `Layer "${layer.name}" in "${scene.name}" uses forbidden off-domain asset "${layerAssetId}".`,
+        });
+      } else if (isGroundTrafficScene) {
+        const isWorldMapMismatch = layer.kind === 'map-2d' && layer.mapConfig?.region === 'world';
+        const isAerospaceMismatch =
+          layerAssetId === 'orbital-satellite' ||
+          layerAssetId === 'jet-727' ||
+          layerAssetId === 'control-tower';
+        if (isWorldMapMismatch || isAerospaceMismatch) {
+          scenePassed = false;
+          issues.push({
+            severity: 'error',
+            code: 'SEMANTIC_ASSET_MISMATCH',
+            sceneId: scene.id,
+            sceneIndex,
+            layerIds: [layer.id],
+            message: `Ground traffic scene "${scene.name}" contains mismatched aerospace/world-map visual "${layerAssetId || layer.kind}" (${layer.name}).`,
+          });
+        }
+      }
+    }
+
+    if (pd?.environmentSpec?.roadCorridor) {
+      const hasRoadEnv = scene.layers.some(
+        l => l.visible && l.kind === 'environment' && l.environmentConfig?.roadCorridor,
+      );
+      if (!hasRoadEnv) {
+        issues.push({
+          severity: 'info',
+          code: 'VISUAL_ADVISORY',
+          sceneId: scene.id,
+          sceneIndex,
+          message: `Scene "${scene.name}" declares environmentSpec.roadCorridor but has no active roadCorridor environment layer.`,
+        });
+      }
+    }
+
+    const viewportArea = Math.max(1, project.width * project.height);
+    for (const subject of requiredSubjects) {
+      if (subject.role === 'environment') continue;
+      const sem = resolveSemanticMotionAsset(subject.preferredAssetId || subject.semanticConcept);
+      const expectedAssetId = subject.preferredAssetId || sem.resolvedId;
+      const matchingLayers = scene.layers.filter(layer => {
+        if (!layer.visible) return false;
+        if (layer.subjectId === subject.id) return true;
+        if (expectedAssetId) {
+          if (layer.illustrationConfig?.preset === expectedAssetId) return true;
+          if (layer.threeConfig?.primitive === expectedAssetId) return true;
+          if (layer.threeConfig?.gltfAsset?.id === expectedAssetId) return true;
+          if (layer.evidenceConfig?.illustrationPreset === expectedAssetId) return true;
+        }
+        if (layer.kind === 'character' && /person|doctor|nurse|student|farmer|worker|presenter|character|driver/i.test(subject.semanticConcept)) {
+          return true;
+        }
+        return false;
+      });
+
+      if (matchingLayers.length === 0) {
+        if (subject.role === 'primary' || pd?.visualAcceptance?.requireAllPrimarySubjects !== false) {
+          scenePassed = false;
+          issues.push({
+            severity: 'error',
+            code: 'REQUIRED_SUBJECT_MISSING',
+            sceneId: scene.id,
+            sceneIndex,
+            message: `Required subject "${subject.label}" (${expectedAssetId || subject.semanticConcept}) is missing from scene "${scene.name}".`,
+          });
+        }
+        continue;
+      }
+
+      // Visibility, scale, clipping & occlusion check across sampled timestamps
+      const minAreaRatio = subject.minAreaRatio ?? 0.008;
+      const subjectCheckTimes = [
+        Math.round(dur * 0.15),
+        Math.round(dur * 0.45),
+        Math.round(dur * 0.75),
+      ];
+      let visibleInFrameSamples = 0;
+      let validScaleSamples = 0;
+      let nonOccludedSamples = 0;
+
+      for (const tMs of subjectCheckTimes) {
+        const evalFrame = evaluateSceneAtTime(baseScene, sceneIndex, Math.min(dur, Math.max(0, tMs)));
+        let sampleHasVisible = false;
+        let sampleHasScale = false;
+        let sampleHasNonOccluded = false;
+
+        for (const mLayer of matchingLayers) {
+          const ev = evalFrame.layers.find(el => el.layer.id === mLayer.id);
+          if (!ev || !ev.visible || ev.opacity < 0.2) continue;
+          const b = rotatedBounds(mLayer, ev);
+          const bLeft = b.x - b.w / 2;
+          const bTop = b.y - b.h / 2;
+          const bRight = b.x + b.w / 2;
+          const bBottom = b.y + b.h / 2;
+          const bx1 = Math.max(0, bLeft);
+          const by1 = Math.max(0, bTop);
+          const bx2 = Math.min(project.width, bRight);
+          const by2 = Math.min(project.height, bBottom);
+          const clippedW = Math.max(0, bx2 - bx1);
+          const clippedH = Math.max(0, by2 - by1);
+          const rawArea = Math.max(1, b.w * b.h);
+          const visibleArea = clippedW * clippedH;
+          const visibleFrac = visibleArea / rawArea;
+          if (visibleFrac >= 0.65) {
+            sampleHasVisible = true;
+          }
+          if (visibleArea / viewportArea >= minAreaRatio) {
+            sampleHasScale = true;
+          }
+          // Occlusion check against higher-z opaque non-text/non-background layers
+          const occluded = evalFrame.layers.some(other => {
+            if (other.layer.id === mLayer.id || !other.visible || other.opacity < 0.85) return false;
+            if (other.layer.zIndex <= mLayer.zIndex) return false;
+            if (COLLISION_EXEMPT_KINDS.has(other.layer.kind) || other.layer.kind === 'path' || other.layer.kind === 'text') return false;
+            if (isFullFrameBackdrop(other.layer, other, project)) return false;
+            const ob = rotatedBounds(other.layer, other);
+            const ix1 = Math.max(bLeft, ob.x - ob.w / 2);
+            const iy1 = Math.max(bTop, ob.y - ob.h / 2);
+            const ix2 = Math.min(bRight, ob.x + ob.w / 2);
+            const iy2 = Math.min(bBottom, ob.y + ob.h / 2);
+            const interArea = Math.max(0, ix2 - ix1) * Math.max(0, iy2 - iy1);
+            return interArea / rawArea > 0.75;
+          });
+          if (!occluded) {
+            sampleHasNonOccluded = true;
+          }
+        }
+        if (sampleHasVisible) visibleInFrameSamples += 1;
+        if (sampleHasScale) validScaleSamples += 1;
+        if (sampleHasNonOccluded) nonOccludedSamples += 1;
+      }
+
+      if (visibleInFrameSamples === 0 || validScaleSamples === 0 || nonOccludedSamples === 0) {
+        scenePassed = false;
+        const reason =
+          visibleInFrameSamples === 0
+            ? 'off-screen, invisible, or clipped >35%'
+            : validScaleSamples === 0
+              ? `smaller than minimum legible area (${(minAreaRatio * 100).toFixed(1)}% of frame)`
+              : 'occluded >75% by an overlapping foreground layer';
+        issues.push({
+          severity: 'error',
+          code: 'SUBJECT_VISIBILITY_FAILURE',
+          sceneId: scene.id,
+          sceneIndex,
+          layerIds: matchingLayers.map(l => l.id),
+          message: `Required subject "${subject.label}" in "${scene.name}" failed visibility check (${reason}).`,
+        });
+      }
+
+      // Subject animation check when mustAnimate or visualAcceptance.requireSubjectMotion is true
+      const mustAnimate = Boolean(subject.mustAnimate || pd?.visualAcceptance?.requireSubjectMotion);
+      if (mustAnimate && dur >= 2500) {
+        const motionTimes = [
+          Math.round(dur * 0.1),
+          Math.round(dur * 0.35),
+          Math.round(dur * 0.65),
+          Math.round(dur * 0.9),
+        ];
+        let anyLayerAnimated = false;
+        for (const mLayer of matchingLayers) {
+          if (typeof mLayer.illustrationConfig?.brakeLightAtMs === 'number') {
+            anyLayerAnimated = true;
+            break;
+          }
+          if (mLayer.kind === 'object-3d' && ((mLayer.threeConfig?.spinSpeed ?? 0) > 0 || (mLayer.threeConfig?.animationBehaviors?.length ?? 0) > 0 || mLayer.threeConfig?.turntable?.enabled)) {
+            anyLayerAnimated = true;
+            break;
+          }
+          const snaps = motionTimes.map(tMs => {
+            const ef = evaluateSceneAtTime(baseScene, sceneIndex, Math.min(dur, Math.max(0, tMs)));
+            return ef.layers.find(el => el.layer.id === mLayer.id);
+          }).filter(Boolean);
+          if (snaps.length >= 2) {
+            const first = snaps[0]!;
+            for (let k = 1; k < snaps.length; k += 1) {
+              const cur = snaps[k]!;
+              const posDelta = Math.hypot(cur.x - first.x, cur.y - first.y);
+              const scaleDelta = Math.abs(cur.scaleX - first.scaleX) + Math.abs(cur.scaleY - first.scaleY);
+              const rotDelta = Math.abs(cur.rotation - first.rotation);
+              const hasPathAnim = layerHasSubstantivePathAnimation(mLayer);
+              const hasRevealAnim = layerHasSubstantiveRevealAnimation(mLayer, cur.localTimeMs);
+              const progDelta =
+                (hasPathAnim ? Math.abs(cur.pathProgress - first.pathProgress) : 0) +
+                (hasRevealAnim ? Math.abs(cur.revealProgress - first.revealProgress) : 0);
+              if (posDelta >= 10 || scaleDelta >= 0.04 || rotDelta >= 2 || progDelta >= 0.1) {
+                anyLayerAnimated = true;
+                break;
+              }
+            }
+          }
+          if (anyLayerAnimated) break;
+        }
+        if (!anyLayerAnimated) {
+          scenePassed = false;
+          issues.push({
+            severity: 'error',
+            code: 'REQUIRED_SUBJECT_STATIC',
+            sceneId: scene.id,
+            sceneIndex,
+            layerIds: matchingLayers.map(l => l.id),
+            message: `Required subject "${subject.label}" in "${scene.name}" is marked mustAnimate but shows no meaningful position, scale, rotation, or state animation across the scene.`,
+          });
+        }
+      }
+    }
+
     // 4. Quantitative graphics must explain what is measured and where the value comes from.
     for (const item of quantitativeGraphicIssues(scene)) {
       issues.push({
@@ -1328,4 +1568,76 @@ export function computePixelBufferDelta(rgbaA: Uint8Array, rgbaB: Uint8Array, ch
     }
   }
   return changed / Math.max(1, pixelCount);
+}
+
+export interface RenderedFrameIntegrity {
+  isBlank: boolean;
+  uniqueBucketCount: number;
+  meanLuminance: number;
+  luminanceStdDev: number;
+  nonBackgroundRatio: number;
+}
+
+/**
+ * Inspects an RGBA pixel buffer (or sub-region bounding box) from a real rendered frame
+ * to detect blank/uniform frames or empty subject boxes during automated raster QA.
+ */
+export function inspectRenderedFrameContent(
+  rgba: Uint8Array,
+  width: number,
+  height: number,
+  box?: { x: number; y: number; w: number; h: number },
+): RenderedFrameIntegrity {
+  const x0 = Math.max(0, Math.floor(box?.x ?? 0));
+  const y0 = Math.max(0, Math.floor(box?.y ?? 0));
+  const x1 = Math.min(width, Math.ceil((box?.x ?? 0) + (box?.w ?? width)));
+  const y1 = Math.min(height, Math.ceil((box?.y ?? 0) + (box?.h ?? height)));
+  const stepX = Math.max(1, Math.floor((x1 - x0) / 160));
+  const stepY = Math.max(1, Math.floor((y1 - y0) / 120));
+
+  const buckets = new Set<number>();
+  let count = 0;
+  let lumSum = 0;
+  let lumSqSum = 0;
+
+  // Sample border reference color from top-left of region
+  const refIdx = (y0 * width + x0) * 4;
+  const refR = rgba[refIdx] ?? 0;
+  const refG = rgba[refIdx + 1] ?? 0;
+  const refB = rgba[refIdx + 2] ?? 0;
+  let nonBgCount = 0;
+
+  for (let y = y0; y < y1; y += stepY) {
+    for (let x = x0; x < x1; x += stepX) {
+      const idx = (y * width + x) * 4;
+      if (idx + 3 >= rgba.length) continue;
+      const r = rgba[idx];
+      const g = rgba[idx + 1];
+      const b = rgba[idx + 2];
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      lumSum += lum;
+      lumSqSum += lum * lum;
+      buckets.add(((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4));
+      if (Math.abs(r - refR) + Math.abs(g - refG) + Math.abs(b - refB) > 28) {
+        nonBgCount += 1;
+      }
+      count += 1;
+    }
+  }
+
+  if (count === 0) {
+    return { isBlank: true, uniqueBucketCount: 0, meanLuminance: 0, luminanceStdDev: 0, nonBackgroundRatio: 0 };
+  }
+  const meanLuminance = lumSum / count;
+  const variance = Math.max(0, lumSqSum / count - meanLuminance * meanLuminance);
+  const luminanceStdDev = Math.sqrt(variance);
+  const nonBackgroundRatio = nonBgCount / count;
+  const isBlank = buckets.size <= 3 || luminanceStdDev < 2.5;
+  return {
+    isBlank,
+    uniqueBucketCount: buckets.size,
+    meanLuminance: Number(meanLuminance.toFixed(2)),
+    luminanceStdDev: Number(luminanceStdDev.toFixed(2)),
+    nonBackgroundRatio: Number(nonBackgroundRatio.toFixed(4)),
+  };
 }

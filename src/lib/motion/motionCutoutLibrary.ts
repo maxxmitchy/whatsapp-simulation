@@ -127,6 +127,10 @@ export function drawIllustrationPreset(
     cutoutBorder?: boolean;
     label?: string;
     timeMs?: number;
+    visualState?: 'default' | 'cruising' | 'braking' | 'stopped' | 'accelerating';
+    groundShadow?: boolean;
+    facing?: 'left' | 'right';
+    brakeActive?: boolean;
   } = {},
 ): void {
   if (!ILLUSTRATION_CATALOG.some(item => item.id === preset)) {
@@ -1214,9 +1218,193 @@ export function drawIllustrationPreset(
       const fishFin=()=>{ctx.beginPath();ctx.moveTo(cx,height*.34);ctx.lineTo(width*.57,height*.18);ctx.lineTo(width*.65,height*.37);ctx.closePath();};applyStickerOutline(fishFin,4);fishFin();ctx.fillStyle=secondary;ctx.fill();ctx.fillStyle='#0f172a';ctx.beginPath();ctx.arc(width*.72,height*.46,4,0,Math.PI*2);ctx.fill();break;
     }
     case 'vehicle-car': {
-      const body=()=>{ctx.beginPath();ctx.moveTo(width*.12,height*.62);ctx.lineTo(width*.2,height*.47);ctx.lineTo(width*.38,height*.43);ctx.lineTo(width*.52,height*.25);ctx.lineTo(width*.76,height*.27);ctx.lineTo(width*.88,height*.48);ctx.lineTo(width*.94,height*.55);ctx.lineTo(width*.94,height*.7);ctx.lineTo(width*.1,height*.7);ctx.closePath();};
-      applyStickerOutline(body,5);body();ctx.fillStyle=accent;ctx.fill();ctx.strokeStyle='#1e293b';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle=secondary;ctx.beginPath();ctx.moveTo(width*.42,height*.44);ctx.lineTo(width*.54,height*.3);ctx.lineTo(width*.72,height*.31);ctx.lineTo(width*.81,height*.47);ctx.closePath();ctx.fill();
-      const carWheels=()=>{ctx.beginPath();for(const x of [width*.28,width*.74])ctx.arc(x,height*.7,width*.09,0,Math.PI*2);};applyStickerOutline(carWheels,5);carWheels();ctx.fillStyle='#0f172a';ctx.fill();for(const x of [width*.28,width*.74]){ctx.fillStyle='#cbd5e1';ctx.beginPath();ctx.arc(x,height*.7,width*.04,0,Math.PI*2);ctx.fill();}break;
+      const isBraking =
+        Boolean(options.brakeActive) ||
+        options.visualState === 'braking' ||
+        options.visualState === 'stopped';
+      const isStopped = options.visualState === 'stopped';
+      const wheelSpin = isStopped ? 0 : ((options.timeMs ?? 0) / 1000) * (isBraking ? 2.2 : 6.2);
+
+      ctx.save();
+      if (options.facing === 'left') {
+        ctx.translate(width, 0);
+        ctx.scale(-1, 1);
+      }
+
+      // Ground contact shadow beneath chassis & tires for spatial grounding
+      if (options.groundShadow !== false) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(width * 0.52, height * 0.81, width * 0.43, height * 0.085, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Active crimson brake-light glow aura (behind rear tail light)
+      if (isBraking) {
+        ctx.save();
+        const glowX = width * 0.09;
+        const glowY = height * 0.56;
+        const glowR = Math.max(width * 0.24, height * 0.34);
+        const brakeGlow = ctx.createRadialGradient?.(glowX, glowY, 2, glowX, glowY, glowR);
+        if (brakeGlow?.addColorStop) {
+          brakeGlow.addColorStop(0, 'rgba(239, 68, 68, 0.92)');
+          brakeGlow.addColorStop(0.38, 'rgba(220, 38, 38, 0.48)');
+          brakeGlow.addColorStop(1, 'rgba(220, 38, 38, 0)');
+          ctx.fillStyle = brakeGlow;
+        } else {
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.55)';
+        }
+        ctx.beginPath();
+        ctx.arc(glowX, glowY, glowR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Subtle warm headlight cone ahead of front nose
+      ctx.save();
+      const headCone = ctx.createLinearGradient?.(width * 0.91, height * 0.57, width * 1.04, height * 0.62);
+      if (headCone?.addColorStop) {
+        headCone.addColorStop(0, 'rgba(254, 240, 138, 0.45)');
+        headCone.addColorStop(1, 'rgba(254, 240, 138, 0)');
+        ctx.fillStyle = headCone;
+      } else {
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.22)';
+      }
+      ctx.beginPath();
+      ctx.moveTo(width * 0.91, height * 0.54);
+      ctx.lineTo(width * 1.03, height * 0.47);
+      ctx.lineTo(width * 1.03, height * 0.70);
+      ctx.lineTo(width * 0.91, height * 0.63);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Main sculpted car silhouette (facing right: rear on left, hood/headlight on right)
+      const body = () => {
+        ctx.beginPath();
+        ctx.moveTo(width * 0.09, height * 0.67);
+        ctx.lineTo(width * 0.10, height * 0.50);
+        ctx.quadraticCurveTo(width * 0.13, height * 0.44, width * 0.21, height * 0.43);
+        ctx.lineTo(width * 0.33, height * 0.24);
+        ctx.quadraticCurveTo(width * 0.48, height * 0.19, width * 0.62, height * 0.24);
+        ctx.lineTo(width * 0.76, height * 0.43);
+        ctx.quadraticCurveTo(width * 0.90, height * 0.45, width * 0.93, height * 0.54);
+        ctx.lineTo(width * 0.93, height * 0.69);
+        ctx.quadraticCurveTo(width * 0.93, height * 0.73, width * 0.87, height * 0.73);
+        ctx.lineTo(width * 0.14, height * 0.73);
+        ctx.quadraticCurveTo(width * 0.09, height * 0.73, width * 0.09, height * 0.67);
+        ctx.closePath();
+      };
+      applyStickerOutline(body, 5);
+      body();
+      const bodyGrad = ctx.createLinearGradient?.(0, height * 0.22, 0, height * 0.74);
+      if (bodyGrad?.addColorStop) {
+        bodyGrad.addColorStop(0, accent);
+        bodyGrad.addColorStop(0.65, accent);
+        bodyGrad.addColorStop(1, '#0f172a');
+        ctx.fillStyle = bodyGrad;
+      } else {
+        ctx.fillStyle = accent;
+      }
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = Math.max(1.8, width * 0.014);
+      ctx.stroke();
+
+      // Top metallic roof sheen highlight
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.beginPath();
+      ctx.roundRect(width * 0.18, height * 0.47, width * 0.68, height * 0.055, 4);
+      ctx.fill();
+
+      // Greenhouse windows (front & rear separated by B-pillar)
+      const winGrad = ctx.createLinearGradient?.(0, height * 0.25, 0, height * 0.46);
+      if (winGrad?.addColorStop) {
+        winGrad.addColorStop(0, '#bae6fd');
+        winGrad.addColorStop(1, '#334155');
+        ctx.fillStyle = winGrad;
+      } else {
+        ctx.fillStyle = '#bae6fd';
+      }
+      ctx.beginPath();
+      ctx.moveTo(width * 0.25, height * 0.43);
+      ctx.lineTo(width * 0.35, height * 0.28);
+      ctx.lineTo(width * 0.50, height * 0.27);
+      ctx.lineTo(width * 0.50, height * 0.44);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(width * 0.54, height * 0.27);
+      ctx.lineTo(width * 0.61, height * 0.28);
+      ctx.lineTo(width * 0.72, height * 0.44);
+      ctx.lineTo(width * 0.54, height * 0.44);
+      ctx.closePath();
+      ctx.fill();
+
+      // Door handle & side character line
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
+      ctx.lineWidth = Math.max(1.2, width * 0.008);
+      ctx.beginPath();
+      ctx.moveTo(width * 0.16, height * 0.58);
+      ctx.lineTo(width * 0.85, height * 0.58);
+      ctx.stroke();
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(width * 0.45, height * 0.51, width * 0.065, height * 0.028);
+
+      // Front headlight lamp (right)
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.roundRect(width * 0.86, height * 0.51, width * 0.065, height * 0.095, 3);
+      ctx.fill();
+
+      // Rear taillight / glowing crimson brake bar (left)
+      ctx.fillStyle = isBraking ? '#ff2d2d' : '#991b1b';
+      ctx.beginPath();
+      ctx.roundRect(width * 0.088, height * 0.50, width * 0.055, height * 0.115, 3);
+      ctx.fill();
+      if (isBraking) {
+        ctx.fillStyle = '#fecaca';
+        ctx.fillRect(width * 0.094, height * 0.525, width * 0.032, height * 0.06);
+      }
+
+      // Wheels with sticker outline pass, rubber tire, alloy rim & rotating spokes
+      const wheelR = Math.min(width * 0.095, height * 0.16);
+      const wheelPositions = [width * 0.26, width * 0.74];
+      const carWheels = () => {
+        ctx.beginPath();
+        for (const wx of wheelPositions) {
+          ctx.moveTo(wx + wheelR, height * 0.72);
+          ctx.arc(wx, height * 0.72, wheelR, 0, Math.PI * 2);
+        }
+      };
+      applyStickerOutline(carWheels, 5);
+      carWheels();
+      ctx.fillStyle = '#0f172a';
+      ctx.fill();
+      for (const wx of wheelPositions) {
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath();
+        ctx.arc(wx, height * 0.72, wheelR * 0.52, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = Math.max(1.2, wheelR * 0.14);
+        for (let s = 0; s < 3; s += 1) {
+          const ang = wheelSpin + (s * Math.PI) / 3;
+          ctx.beginPath();
+          ctx.moveTo(wx - Math.cos(ang) * wheelR * 0.44, height * 0.72 - Math.sin(ang) * wheelR * 0.44);
+          ctx.lineTo(wx + Math.cos(ang) * wheelR * 0.44, height * 0.72 + Math.sin(ang) * wheelR * 0.44);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.arc(wx, height * 0.72, wheelR * 0.18, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+      break;
     }
     case 'vehicle-train': {
       const x=width*.13,y=height*.25,w=width*.74,h=height*.53;

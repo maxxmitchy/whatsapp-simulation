@@ -18,6 +18,7 @@ import { compileStoryboardToMotionProject, validateAndNormalizeMotionProject } f
 import { MOTION_STYLE_LIBRARY, resolveMotionStyleSpec } from '../src/lib/motion/motionStyles';
 import { MotionThreeAnimationBehaviorSchema, type MotionProject, type MotionScene } from '../src/lib/motion/motionTypes';
 import { MOTION_2D_ASSET_REGISTRY, MOTION_3D_ASSET_REGISTRY } from '../src/lib/motion/assetRegistry';
+import { resolveSemanticMotionAsset } from '../src/lib/motion/assetResolver';
 import { scoreMotionStoryboardDiversity, varyRepeatedCameraMoves } from '../src/lib/motion/motionDiversityScorer';
 import { claimDurableMotionAiJob, createDurableMotionAiJob, getDurableMotionAiJob, updateDurableMotionAiJob, type StoredMotionAiJob } from './motionAiJobStore';
 
@@ -109,6 +110,7 @@ function buildStoryboardSystemInstruction(): string {
     '',
     '9. Human Stories & Respectful Representation: When the narrative concerns civilians, families, displacement, diplomacy, workers, patients, communities, conflict or other lived human consequences, show people as meaningful visual subjects when the story supports it. Prefer expressive recurring characters, small groups, contextual actions, clothing, props and lived-in environments over generic silhouettes or decorative icons. Use the supported character rig and vary pose/expression/action across beats. Do not invent photorealistic likenesses of real people or imply an illustrative character is a documented individual; use clearly illustrative/symbolic representations unless approved reference material is supplied. Do not force people into geography-only, evidence-only or object-detail beats where they would distract from the story.',
     '10. Overlay Hierarchy & Mobile Legibility: Give each frame one clear primary visual and one dominant information layer. Do not stack a headline, lower-third, caption, timeline, status HUD and multiple callouts in the same region. Keep captions in the lower safe zone, headlines in a distinct upper or side zone, and avoid placing labels over faces, map routes, key objects or other text. Use a timeline/status panel only when it advances the beat; suppress or reposition lower-priority overlays when space is constrained. For maps, reveal routes, pins and labels progressively rather than displaying every label at once. Keep essential text readable at 720p and at the requested aspect ratio; never solve density by shrinking text below legible sizes.',
+    '11. SUBJECT-FIRST VISUAL CONTRACTS (NON-NEGOTIABLE): Every scene MUST visibly depict the concrete physical subjects described in its narration and `visualDirection`. Always declare `requiredSubjects[]` listing the primary subjects, their `semanticConcept`, `preferredAssetId`, `mustAnimate`, `behavior` (e.g. `braking-wave`, `convoy-flow`, `smooth-flow`, `move-forward`, `interact`, `orbit`, `reveal`), and `count` (e.g. multiple `vehicle-car` subjects on a highway for traffic stories). Always declare `environmentSpec` when a ground plane or road corridor is needed (`groundPlane: "road"`, `roadCorridor: true`). NEVER substitute unrelated props (like airplanes, control towers, generic dossiers, world maps, or orbital satellites) when the narration is about everyday physical subjects like cars, people, villages, or processes.',
     'DOMAIN GUARDRAILS (strictly obey whenever Careflux, Wellivox, or QUIZARE are mentioned):',
     '- Careflux Consumer is the customer discovery/ordering marketplace; Wellivox is the authoritative Android pharmacy operations system for POS, dispensing, branch inventory, and batch tracking.',
     '- Clinical consultation stories MUST depict a qualified human pharmacist; NEVER depict autonomous AI diagnosis, autonomous prescribing, or unsupported medical/regulatory claims.',
@@ -134,7 +136,8 @@ const VALID_ENVIRONMENTS = new Set([
   'archival-desk', 'city-skyline', 'coastal-horizon', 'clinical-lab', 'chamber-hall',
   'industrial-grid', 'mountain-valley', 'night-storm', 'studio-cyclorama',
   'historical-town', 'microscopic-field', 'orbital-space', 'home-interior', 'office-interior',
-  'classroom', 'hospital-room', 'factory-floor', 'rural-landscape', 'underwater-depth', 'abstract-field',
+  'classroom', 'hospital-room', 'factory-floor', 'rural-landscape', 'underwater-depth',
+  'abstract-field', 'isometric-world',
 ]);
 export const VALID_ILLUSTRATIONS = new Set(
   MOTION_2D_ASSET_REGISTRY
@@ -737,6 +740,142 @@ export function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: 
               ? 'none'
               : undefined;
 
+      const sceneTextCorpus = `${typeof s.title === 'string' ? s.title : ''} ${typeof s.narration === 'string' ? s.narration : ''} ${typeof s.visualDirection === 'string' ? s.visualDirection : ''} ${Array.isArray(s.requiredAssets) ? s.requiredAssets.join(' ') : ''}`;
+      const isTrafficRoadContext =
+        validArchetype !== 'map-corridor' &&
+        /\b(highway|freeway|motorway|roadway|car|cars|vehicle|vehicles|driver|drivers|braking|brake\s*lights?|tailgat\w*|phantom\s*jam|lane\s*merge|traffic\s+(?:jam|wave|congestion|slowdown|science|queue))\b/i.test(sceneTextCorpus) &&
+        !/\b(internet|network|data|packet|fiber|subsea|submarine|undersea|cable|mesh|server|bandwidth|airplane|aircraft|boeing|727|flight\s*\d+|runway|airport|maritime|shipping|cargo\s*ship|train|railway)\b/i.test(sceneTextCorpus);
+
+      const resolvedIllustrationPreset: MotionAiScenePlan['illustrationPreset'] | undefined = (() => {
+        if (typeof s.illustrationPreset === 'string' && VALID_ILLUSTRATIONS.has(s.illustrationPreset)) {
+          return s.illustrationPreset as MotionAiScenePlan['illustrationPreset'];
+        }
+        if (typeof s.illustrationPreset === 'string' && s.illustrationPreset.trim()) {
+          const sem = resolveSemanticMotionAsset(s.illustrationPreset, { domain: '2d' });
+          if (sem.resolvedId && VALID_ILLUSTRATIONS.has(sem.resolvedId)) {
+            return sem.resolvedId as MotionAiScenePlan['illustrationPreset'];
+          }
+        }
+        if (Array.isArray(s.requiredAssets)) {
+          for (const req of s.requiredAssets) {
+            if (typeof req !== 'string' || !req.trim()) continue;
+            const sem = resolveSemanticMotionAsset(req, { domain: '2d' });
+            if (sem.resolvedId && VALID_ILLUSTRATIONS.has(sem.resolvedId)) {
+              return sem.resolvedId as MotionAiScenePlan['illustrationPreset'];
+            }
+          }
+        }
+        return undefined;
+      })();
+
+      const VALID_BEHAVIORS = new Set(['static', 'move-forward', 'braking-wave', 'convoy-flow', 'smooth-flow', 'orbit', 'interact', 'reveal']);
+      const rawRequiredSubjects = Array.isArray(s.requiredSubjects) ? s.requiredSubjects : [];
+      const normalizedRequiredSubjects: NonNullable<MotionAiScenePlan['requiredSubjects']> = rawRequiredSubjects
+        .slice(0, 8)
+        .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+        .map((entry, sIdx) => {
+          const concept = trimWordSafe(String(entry.semanticConcept ?? entry.label ?? entry.preferredAssetId ?? `subject-${sIdx + 1}`), 116);
+          const rawPref = typeof entry.preferredAssetId === 'string' ? entry.preferredAssetId.trim() : '';
+          const sem = rawPref
+            ? resolveSemanticMotionAsset(rawPref)
+            : resolveSemanticMotionAsset(concept);
+          return {
+            id: typeof entry.id === 'string' && entry.id.trim() ? entry.id.trim().slice(0, 76) : `subject-${idx + 1}-${sIdx + 1}`,
+            label: trimWordSafe(String(entry.label ?? concept), 116),
+            role: (entry.role === 'supporting' || entry.role === 'environment' ? entry.role : 'primary') as 'primary' | 'supporting' | 'environment',
+            semanticConcept: concept,
+            ...(sem.resolvedId ? { preferredAssetId: sem.resolvedId } : rawPref ? { preferredAssetId: rawPref.slice(0, 76) } : {}),
+            ...(typeof entry.continuityEntityId === 'string' && entry.continuityEntityId.trim() ? { continuityEntityId: entry.continuityEntityId.trim().slice(0, 76) } : {}),
+            ...(typeof entry.mustAnimate === 'boolean' ? { mustAnimate: entry.mustAnimate } : {}),
+            ...(typeof entry.behavior === 'string' && VALID_BEHAVIORS.has(entry.behavior)
+              ? { behavior: entry.behavior as NonNullable<NonNullable<MotionAiScenePlan['requiredSubjects']>[number]['behavior']> }
+              : {}),
+            ...(typeof entry.count === 'number' && Number.isInteger(entry.count) ? { count: Math.max(1, Math.min(12, entry.count)) } : {}),
+            ...(typeof entry.minAreaRatio === 'number' && Number.isFinite(entry.minAreaRatio) ? { minAreaRatio: Math.max(0.001, Math.min(0.8, entry.minAreaRatio)) } : {}),
+          };
+        });
+
+      if (normalizedRequiredSubjects.length === 0) {
+        if (isTrafficRoadContext) {
+          const isBackwardWave = /\b(backward|backwards|ripple|shockwave|brake|braking|chain|slowdown|amplif)\b/i.test(sceneTextCorpus);
+          const isSmoothFlow = /\b(smooth|steady|absorb|leaving\s+space|cushion|settle|even\s+spac)\b/i.test(sceneTextCorpus);
+          normalizedRequiredSubjects.push({
+            id: `vehicles-${idx + 1}`,
+            label: 'Highway vehicles',
+            role: 'primary',
+            semanticConcept: 'cars on highway road',
+            preferredAssetId: 'vehicle-car',
+            mustAnimate: true,
+            behavior: isBackwardWave ? 'braking-wave' : isSmoothFlow ? 'smooth-flow' : 'convoy-flow',
+            count: isBackwardWave ? 5 : 4,
+            minAreaRatio: 0.012,
+          });
+        } else if (resolvedIllustrationPreset) {
+          normalizedRequiredSubjects.push({
+            id: `subject-${idx + 1}-1`,
+            label: resolvedIllustrationPreset.replace(/-/g, ' '),
+            role: 'primary',
+            semanticConcept: resolvedIllustrationPreset,
+            preferredAssetId: resolvedIllustrationPreset,
+            mustAnimate: true,
+            behavior: 'reveal',
+          });
+        }
+      }
+
+      const rawEnvSpec = s.environmentSpec && typeof s.environmentSpec === 'object'
+        ? (s.environmentSpec as Record<string, unknown>)
+        : null;
+      const normalizedEnvSpec: MotionAiScenePlan['environmentSpec'] | undefined = rawEnvSpec && typeof rawEnvSpec.setting === 'string' && rawEnvSpec.setting.trim()
+        ? {
+            setting: trimWordSafe(rawEnvSpec.setting, 156),
+            ...(['none', 'road', 'ground', 'desk', 'water', 'space'].includes(String(rawEnvSpec.groundPlane))
+              ? { groundPlane: rawEnvSpec.groundPlane as NonNullable<MotionAiScenePlan['environmentSpec']>['groundPlane'] }
+              : {}),
+            ...(typeof rawEnvSpec.roadCorridor === 'boolean' ? { roadCorridor: rawEnvSpec.roadCorridor } : {}),
+            ...(typeof rawEnvSpec.laneCount === 'number' && Number.isInteger(rawEnvSpec.laneCount)
+              ? { laneCount: Math.max(1, Math.min(4, rawEnvSpec.laneCount)) }
+              : {}),
+            ...(typeof rawEnvSpec.required === 'boolean' ? { required: rawEnvSpec.required } : {}),
+          }
+        : isTrafficRoadContext
+          ? {
+              setting: 'multi-lane highway corridor',
+              groundPlane: 'road',
+              roadCorridor: true,
+              laneCount: 2,
+              required: true,
+            }
+          : undefined;
+
+      const rawVisualAcceptance = s.visualAcceptance && typeof s.visualAcceptance === 'object'
+        ? (s.visualAcceptance as Record<string, unknown>)
+        : null;
+      const normalizedVisualAcceptance: MotionAiScenePlan['visualAcceptance'] | undefined = rawVisualAcceptance
+        ? {
+            ...(typeof rawVisualAcceptance.requireAllPrimarySubjects === 'boolean'
+              ? { requireAllPrimarySubjects: rawVisualAcceptance.requireAllPrimarySubjects }
+              : {}),
+            ...(typeof rawVisualAcceptance.requireSubjectMotion === 'boolean'
+              ? { requireSubjectMotion: rawVisualAcceptance.requireSubjectMotion }
+              : {}),
+            ...(Array.isArray(rawVisualAcceptance.forbiddenAssetIds)
+              ? {
+                  forbiddenAssetIds: rawVisualAcceptance.forbiddenAssetIds
+                    .filter((x): x is string => typeof x === 'string' && Boolean(x.trim()))
+                    .slice(0, 16)
+                    .map(x => x.trim().slice(0, 76)),
+                }
+              : {}),
+          }
+        : isTrafficRoadContext
+          ? {
+              requireAllPrimarySubjects: true,
+              requireSubjectMotion: true,
+              forbiddenAssetIds: ['orbital-satellite', 'jet-727', 'control-tower'],
+            }
+          : undefined;
+
       return {
         id: typeof s.id === 'string' && s.id.trim() ? s.id.trim().slice(0, 36) : `beat-${idx + 1}`,
         title: typeof s.title === 'string' && s.title.trim() ? trimWordSafe(s.title, 88) : `Scene ${idx + 1}`,
@@ -796,10 +935,7 @@ export function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: 
             : s.timeOfDay === 'dawn'
               ? 'dusk'
               : undefined,
-        illustrationPreset:
-          typeof s.illustrationPreset === 'string' && VALID_ILLUSTRATIONS.has(s.illustrationPreset)
-            ? (s.illustrationPreset as MotionAiScenePlan['illustrationPreset'])
-            : undefined,
+        illustrationPreset: resolvedIllustrationPreset,
         use3DVisual:
           typeof s.use3DVisual === 'string' && VALID_3D_VISUALS.has(s.use3DVisual)
             ? (s.use3DVisual as MotionAiScenePlan['use3DVisual'])
@@ -835,6 +971,9 @@ export function normalizeStoryboardPayload(raw: Record<string, unknown>, brief: 
             }
           : undefined,
         continuity: s.continuity && typeof s.continuity === 'object' ? s.continuity : undefined,
+        ...(normalizedRequiredSubjects.length ? { requiredSubjects: normalizedRequiredSubjects } : {}),
+        ...(normalizedEnvSpec ? { environmentSpec: normalizedEnvSpec } : {}),
+        ...(normalizedVisualAcceptance ? { visualAcceptance: normalizedVisualAcceptance } : {}),
       };
     },
   );
@@ -1013,7 +1152,10 @@ export async function generateMotionStoryboardWithGemini(
     `  - id, title (2-6 punchy words), kicker, durationMs, archetype (EXACTLY ONE OF: hero-hook | character-explainer | cutaway-cross-section | comparison-split | process-flow | data-telemetry | map-corridor | cinematic-finale), narration, captionText (10-18 words), visualDirection, animationDirection`,
     `  - cameraMove (camera-push-in|camera-pan|camera-pull-out|camera-orbit), transition (none|fade|wipe-left|slide-up|zoom-cut|page-turn|flash-flare|iris-wipe|whip-pan|grid-zoom|match-dissolve)`,
     `  - visualModality? (photography|video-footage|realistic-3d|scientific-visualization|illustration|data-visualization|typography|procedural). Choose the modality that best serves the actual scene; never label a generic primitive as realistic 3D or use data graphics without evidence.`,
-    `  - environmentPreset? (archival-desk|city-skyline|coastal-horizon|clinical-lab|chamber-hall|industrial-grid|mountain-valley|night-storm|studio-cyclorama|historical-town|microscopic-field|orbital-space|home-interior|office-interior|classroom|hospital-room|factory-floor|rural-landscape|underwater-depth|abstract-field), timeOfDay? (day|dusk|night|archival|clinical), illustrationPreset? (${[...VALID_ILLUSTRATIONS].join('|')}), use3DVisual? (${[...VALID_3D_VISUALS].join('|')})`,
+    `  - environmentPreset? (archival-desk|city-skyline|coastal-horizon|clinical-lab|chamber-hall|industrial-grid|mountain-valley|night-storm|studio-cyclorama|historical-town|microscopic-field|orbital-space|home-interior|office-interior|classroom|hospital-room|factory-floor|rural-landscape|underwater-depth|abstract-field|isometric-world), timeOfDay? (day|dusk|night|archival|clinical), illustrationPreset? (${[...VALID_ILLUSTRATIONS].join('|')}), use3DVisual? (${[...VALID_3D_VISUALS].join('|')})`,
+    `  - requiredSubjects?: [{ id, label, role: "primary"|"supporting"|"environment", semanticConcept, preferredAssetId?, mustAnimate?, behavior?: "static"|"move-forward"|"braking-wave"|"convoy-flow"|"smooth-flow"|"orbit"|"interact"|"reveal", count?, minAreaRatio? }]`,
+    `  - environmentSpec?: { setting, groundPlane?: "none"|"road"|"ground"|"desk"|"water"|"space", roadCorridor?: boolean, laneCount?: 1..4, required?: boolean }`,
+    `  - visualAcceptance?: { requireAllPrimarySubjects?: boolean, requireSubjectMotion?: boolean, forbiddenAssetIds?: string[] }`,
     `  - mapRegion? (world|africa|west-africa|europe|americas|middle-east|south-asia|pacific-corridor|north-america-pnw), mapHighlights?: [{ code: "US", label: "United States", fill?: "#..." }], mapPins?: [{ lon, lat, label, sublabel? }], mapRoutes?: [{ fromLon, fromLat, toLon, toLat, label?, color? }]`,
     `  - cutawayStrata?: [{ label, sublabel?, color: "#...", ratio: 0.25, pattern?: "solid"|"rock"|"water"|"circuit"|"grid"|"organic" }], fluidLevel? (0.0 to 1.0), caliperMeasurement?, caliperLabel?`,
     `  - evidenceCards?: [{ title, subtitle, illustrationPreset? }], comparisonCards?: [{ title, detail, badge?, color? }], chartData?: [{ label, value: number, color? }], checklistItems?: [{ text, status: "done"|"fail"|"pending" }], timelineEvents?: [{ date, label, highlight? }], metricLabel?, metricFrom?, metricTo?, metricUnit?, stampText?, useLightCone? (none|flashlight|vertical-shaft|radial-glow), titlePlacement? (editorial-top|lower-third-accent|integrated-left|kinetic-center|minimal-whisper), lightingPreset?, compositionLayout?, particleSignature?, continuesLocationFromPrev?, heroObjectId?, worldState?: { id, locationId?, environmentPreset?, timeOfDay?, weather?, atmosphere?, persistentDetails? }, continuity?: { characterStates?, objectStates?, worldStateId?, preserveFromPreviousScene? }`, 

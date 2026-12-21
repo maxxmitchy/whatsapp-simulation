@@ -266,6 +266,14 @@ export function drawParametricCharacter(
     const hipY = height * 0.62 + breathe * 0.5;
     const footY = height * 0.88;
 
+    // Grounded contact shadow ellipse under character feet
+    ctx.save();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(cx, footY + height * 0.022, width * 0.26, height * 0.032, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.strokeStyle = primary;
@@ -1882,10 +1890,63 @@ export function drawEnvironmentLayer(
     ctx.fillRect(0, hazeY - height * 0.12, width, height - hazeY + height * 0.12);
   }
 
-  // Optional stage baseline: a quiet grounded floor cue shared by character
-  // and prop layers. It is opt-in to preserve legacy environment compositions.
-  if (drawsForeground && typeof cfg.stageBaselineY === 'number') {
-    const baseline = Math.max(0.5, Math.min(0.98, cfg.stageBaselineY)) * height;
+  // Optional grounded multi-lane highway / road deck for vehicle & corridor simulations
+  if (drawsForeground && cfg.roadCorridor) {
+    const rawBaseline = typeof cfg.stageBaselineY === 'number' ? cfg.stageBaselineY : 0.62;
+    const normalizedBase = rawBaseline > 1 ? rawBaseline / Math.max(1, height) : rawBaseline;
+    const roadCenterY = Math.max(0.38, Math.min(0.84, normalizedBase)) * height;
+    const laneCount = Math.max(1, Math.min(4, cfg.laneCount ?? 2));
+    const roadH = Math.round(height * (laneCount >= 2 ? 0.21 : 0.145));
+    const roadTop = Math.round(roadCenterY - roadH / 2);
+    const shoulderH = Math.max(8, Math.round(roadH * 0.12));
+
+    // Upper & lower road verge / concrete shoulders
+    ctx.fillStyle = 'rgba(71, 85, 105, 0.72)';
+    ctx.fillRect(0, roadTop - shoulderH, width, shoulderH);
+    ctx.fillRect(0, roadTop + roadH, width, shoulderH);
+
+    // Subtle metallic highway guardrail along top shoulder
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.45)';
+    ctx.lineWidth = Math.max(2, height * 0.003);
+    ctx.beginPath();
+    ctx.moveTo(0, roadTop - shoulderH * 0.55);
+    ctx.lineTo(width, roadTop - shoulderH * 0.55);
+    ctx.stroke();
+
+    // Rich dark asphalt road deck gradient
+    const roadGrad = ctx.createLinearGradient?.(0, roadTop, 0, roadTop + roadH);
+    if (roadGrad?.addColorStop) {
+      roadGrad.addColorStop(0, '#1e293b');
+      roadGrad.addColorStop(0.5, '#273449');
+      roadGrad.addColorStop(1, '#172033');
+      ctx.fillStyle = roadGrad;
+    } else {
+      ctx.fillStyle = '#273449';
+    }
+    ctx.fillRect(0, roadTop, width, roadH);
+
+    // Solid white outer lane edge markings
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.84)';
+    const edgeThick = Math.max(2.5, height * 0.0038);
+    ctx.fillRect(0, roadTop + edgeThick * 1.4, width, edgeThick);
+    ctx.fillRect(0, roadTop + roadH - edgeThick * 2.4, width, edgeThick);
+
+    // Scrolling dashed lane dividers (conveys real forward motion context)
+    const dashLen = Math.max(26, Math.round(width * 0.038));
+    const dashGap = Math.max(22, Math.round(width * 0.032));
+    const dashStep = dashLen + dashGap;
+    const scrollOffset = ((sec * 42 * motion) % dashStep);
+    ctx.fillStyle = laneCount >= 2 ? 'rgba(250, 204, 21, 0.85)' : 'rgba(248, 250, 252, 0.62)';
+    const dividerCount = Math.max(1, laneCount - 1);
+    for (let d = 1; d <= dividerCount; d += 1) {
+      const divY = roadTop + (roadH * d) / (dividerCount + 1);
+      for (let x = -dashStep; x < width + dashStep; x += dashStep) {
+        ctx.fillRect(x - scrollOffset, divY - edgeThick * 0.5, dashLen, edgeThick);
+      }
+    }
+  } else if (drawsForeground && typeof cfg.stageBaselineY === 'number') {
+    const normalizedBase = cfg.stageBaselineY > 1 ? cfg.stageBaselineY / Math.max(1, height) : cfg.stageBaselineY;
+    const baseline = Math.max(0.5, Math.min(0.98, normalizedBase)) * height;
     const floor = ctx.createLinearGradient(0, baseline - height * 0.035, 0, height);
     floor.addColorStop(0, 'rgba(15, 23, 42, 0)');
     floor.addColorStop(1, 'rgba(15, 23, 42, 0.18)');

@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { MotionThreeAnimationBehaviorSchema } from './motionTypes';
+import {
+  MotionEnvironmentSpecSchema,
+  MotionRequiredSubjectSpecSchema,
+  MotionThreeAnimationBehaviorSchema,
+  MotionVisualAcceptanceSpecSchema,
+} from './motionTypes';
 import type {
   MotionAspectRatio,
   MotionCharacterExpression,
@@ -350,6 +355,9 @@ export const MotionAiScenePlanSchema = z.object({
     worldStateId: z.string().max(80).optional(),
     preserveFromPreviousScene: z.boolean().optional(),
   }).optional(),
+  requiredSubjects: z.array(MotionRequiredSubjectSpecSchema).max(12).optional(),
+  environmentSpec: MotionEnvironmentSpecSchema.optional(),
+  visualAcceptance: MotionVisualAcceptanceSpecSchema.optional(),
 });
 
 export type MotionAiScenePlan = z.infer<typeof MotionAiScenePlanSchema>;

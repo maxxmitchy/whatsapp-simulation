@@ -648,6 +648,8 @@ export interface MotionEnvironmentConfig {
   showGrid?: boolean;
   atmosphereDensity?: number;
   stageBaselineY?: number;
+  roadCorridor?: boolean;
+  laneCount?: number;
 }
 
 export interface MotionTimelineRibbonConfig {
@@ -696,6 +698,7 @@ export interface MotionLayer {
   tracks: AnimationTrack[];
   parallaxDepth?: number;
   groupId?: string;
+  subjectId?: string;
   secondaryMotion?: {
     type: 'breathe' | 'float' | 'pulse' | 'flicker' | 'sway';
     amplitude: number;
@@ -837,6 +840,11 @@ export interface MotionLayer {
     subtitle?: string;
     motionPath?: MotionPathPoint[];
     orientToPath?: boolean;
+    visualState?: 'default' | 'cruising' | 'braking' | 'stopped' | 'accelerating';
+    brakeLightAtMs?: number;
+    brakeLightEndMs?: number;
+    groundShadow?: boolean;
+    facing?: 'left' | 'right';
   };
   particlesConfig?: {
     style: MotionParticleStyle;
@@ -910,6 +918,43 @@ export interface MotionSceneContinuity {
   preserveFromPreviousScene?: boolean;
 }
 
+export type MotionRequiredSubjectBehavior =
+  | 'static'
+  | 'move-forward'
+  | 'braking-wave'
+  | 'convoy-flow'
+  | 'smooth-flow'
+  | 'orbit'
+  | 'interact'
+  | 'reveal';
+
+export interface MotionRequiredSubjectSpec {
+  id: string;
+  label: string;
+  role: 'primary' | 'supporting' | 'environment';
+  semanticConcept: string;
+  preferredAssetId?: string;
+  continuityEntityId?: string;
+  mustAnimate?: boolean;
+  behavior?: MotionRequiredSubjectBehavior;
+  count?: number;
+  minAreaRatio?: number;
+}
+
+export interface MotionEnvironmentSpec {
+  setting: string;
+  groundPlane?: 'none' | 'road' | 'ground' | 'desk' | 'water' | 'space';
+  roadCorridor?: boolean;
+  laneCount?: number;
+  required?: boolean;
+}
+
+export interface MotionVisualAcceptanceSpec {
+  requireAllPrimarySubjects?: boolean;
+  requireSubjectMotion?: boolean;
+  forbiddenAssetIds?: string[];
+}
+
 export interface MotionSceneProductionDirection {
   locationId?: string;
   continuesLocationFromPrev?: boolean;
@@ -917,6 +962,9 @@ export interface MotionSceneProductionDirection {
   lightingPreset?: string;
   compositionLayout?: string;
   particleSignature?: string;
+  requiredSubjects?: MotionRequiredSubjectSpec[];
+  environmentSpec?: MotionEnvironmentSpec;
+  visualAcceptance?: MotionVisualAcceptanceSpec;
   shots?: Array<{
     id: string;
     startMs: number;
@@ -1474,6 +1522,42 @@ const MotionShotDirectionSchema = z.object({
   })).max(8).optional(),
 });
 
+export const MotionRequiredSubjectSpecSchema = z.object({
+  id: z.string().min(1).max(80),
+  label: z.string().min(1).max(120),
+  role: z.enum(['primary', 'supporting', 'environment']).default('primary'),
+  semanticConcept: z.string().min(1).max(120),
+  preferredAssetId: z.string().max(80).optional(),
+  continuityEntityId: z.string().max(80).optional(),
+  mustAnimate: z.boolean().optional(),
+  behavior: z.enum([
+    'static',
+    'move-forward',
+    'braking-wave',
+    'convoy-flow',
+    'smooth-flow',
+    'orbit',
+    'interact',
+    'reveal',
+  ]).optional(),
+  count: z.number().int().min(1).max(12).optional(),
+  minAreaRatio: z.number().min(0.001).max(0.8).optional(),
+});
+
+export const MotionEnvironmentSpecSchema = z.object({
+  setting: z.string().min(1).max(160),
+  groundPlane: z.enum(['none', 'road', 'ground', 'desk', 'water', 'space']).optional(),
+  roadCorridor: z.boolean().optional(),
+  laneCount: z.number().int().min(1).max(4).optional(),
+  required: z.boolean().optional(),
+});
+
+export const MotionVisualAcceptanceSpecSchema = z.object({
+  requireAllPrimarySubjects: z.boolean().optional(),
+  requireSubjectMotion: z.boolean().optional(),
+  forbiddenAssetIds: z.array(z.string().max(80)).max(16).optional(),
+});
+
 export const MotionSceneProductionDirectionSchema = z.object({
   locationId: z.string().max(80).optional(),
   continuesLocationFromPrev: z.boolean().optional(),
@@ -1481,6 +1565,9 @@ export const MotionSceneProductionDirectionSchema = z.object({
   lightingPreset: z.string().max(80).optional(),
   compositionLayout: z.string().max(80).optional(),
   particleSignature: z.string().max(80).optional(),
+  requiredSubjects: z.array(MotionRequiredSubjectSpecSchema).max(12).optional(),
+  environmentSpec: MotionEnvironmentSpecSchema.optional(),
+  visualAcceptance: MotionVisualAcceptanceSpecSchema.optional(),
   shots: z.array(MotionShotDirectionSchema).max(24).optional(),
   continuity: z.object({
     characterStates: z.array(z.object({

@@ -1,5 +1,6 @@
 import { sanitizeSvgMarkup } from './motionNativePrimitives';
 import { getMotionAssetById } from './assetRegistry';
+import { resolveSemanticMotionAsset } from './assetResolver';
 import { resolveMotionStyleSpec, type MotionStyleSpec } from './motionStyles';
 import { applyMotionPresetToLayer, evaluateLayerAtTime } from './motionTimeline';
 import {
@@ -457,29 +458,73 @@ function inferEnvironmentPreset(
 
 function inferIllustrationPreset(plan: MotionAiScenePlan, contextText: string): MotionIllustrationPreset {
   const t = contextText.toLowerCase();
+  const forbidden = new Set(plan.visualAcceptance?.forbiddenAssetIds ?? []);
+
   // QR codes and barcodes are optical/data patterns, never semiconductor dies.
   // Apply this domain guard before authored or inferred generic chip keywords so
   // narration such as "modules" or "code" cannot leak a wafer illustration in.
   if (/\bqr\b|\bqr[- ]code\b|\bbarcode\b|finder pattern|data modules/.test(t)) {
     return 'radar-beacon';
   }
-  if (plan.illustrationPreset) return plan.illustrationPreset;
+
+  // 1. Honor explicit requiredSubjects first so declared visual subjects always win.
+  for (const subject of plan.requiredSubjects ?? []) {
+    if (subject.role === 'environment') continue;
+    const candidate = subject.preferredAssetId || subject.semanticConcept;
+    const resolved = resolveSemanticMotionAsset(candidate, { domain: '2d', excludeIds: [...forbidden] });
+    if (resolved.resolvedId) {
+      return resolved.resolvedId as MotionIllustrationPreset;
+    }
+  }
+
+  // 2. Honor explicit authored illustrationPreset unless explicitly forbidden.
+  if (plan.illustrationPreset && !forbidden.has(plan.illustrationPreset)) {
+    return plan.illustrationPreset;
+  }
+
+  // 3. Resolve plan.requiredAssets via semantic resolver before falling back to keywords.
+  for (const req of plan.requiredAssets ?? []) {
+    const resolved = resolveSemanticMotionAsset(req, { domain: '2d', excludeIds: [...forbidden] });
+    if (resolved.resolvedId) {
+      return resolved.resolvedId as MotionIllustrationPreset;
+    }
+  }
+
+  // 4. Concrete domain & everyday subject heuristics (vehicles, transit, people, animals, nature, science)
+  if (
+    /\b(car|cars|vehicle|vehicles|traffic|highway|freeway|motorway|commuter|braking|brake\s*lights?|tailgat\w*|phantom\s*jam|lane\s*merge)\b/.test(t) &&
+    !/\b(plane|aircraft|flight\s*\d+|boeing|727|airport|runway)\b/.test(t) &&
+    !forbidden.has('vehicle-car')
+  ) {
+    return 'vehicle-car';
+  }
+  if (/\b(train|trains|rail|railway|locomotive|subway|metro)\b/.test(t) && !forbidden.has('vehicle-train')) return 'vehicle-train';
   if (/pharmac|medic|capsule|tablet|dose|mrna|drug|prescription/.test(t)) return 'medical-capsule';
   if (/lab|microscop|cell|immune|diagnos|test|sample/.test(t)) return 'microscope';
+  if (/\b(dna|genome|genetic|chromosome)\b/.test(t)) return 'science-dna';
   if (/brain|face|neural|memory|pattern|network|packet|encrypt/.test(t)) return 'neural-network';
-  if (/gps|satellit|orbit|signal|space/.test(t)) return 'satellite-orbit';
+  if (/\b(gps|satellit\w*|orbit\w*|outer\s+space|spacecraft|space\s+station)\b/.test(t) && !forbidden.has('satellite-orbit')) return 'satellite-orbit';
   if (/ship|subsea|cable|cargo|ocean|maritime|port|vessel/.test(t)) return 'vessel-silhouette';
   // QR/barcode scenes are optical scanning and document/data patterns,
   // not semiconductor dies. Keep that distinction ahead of chip heuristics.
   if (/qr|barcode|finder pattern|data modules|scan(?:ner|ning)?/.test(t)) return 'radar-beacon';
   if (/chip|silicon|wafer|semiconductor|circuit/.test(t)) return 'wafer-chip';
-  if (/plane|aircraft|flight|jet|wing|aerodynam|runway/.test(t)) return 'jet-727';
-  if (/tower|airport|radar|beacon|broadcast|radio|wifi/.test(t)) return 'radio-tower';
+  if (/\b(plane|aircraft|flight|jet|wing|aerodynam|runway|boeing|727)\b/.test(t) && !forbidden.has('jet-727')) return 'jet-727';
+  if (/\b(doctor|physician|clinician|surgeon)\b/.test(t)) return 'person-doctor';
+  if (/\b(nurse|caregiver|paramedic)\b/.test(t)) return 'person-nurse';
+  if (/\b(student|pupil|school|classroom)\b/.test(t)) return 'person-student';
+  if (/\b(farmer|agricultur\w*|harvest|crop)\b/.test(t)) return 'person-farmer';
+  if (/\b(tree|forest|woods|canopy)\b/.test(t)) return 'nature-tree';
+  if (/\b(mountain|alpine|glacier|peak|ridge)\b/.test(t)) return 'nature-mountain';
+  if (/\b(house|home|village|cottage|neighborhood)\b/.test(t)) return 'architecture-house';
+  if (/\b(factory|manufactur\w*|assembly\s*line|plant)\b/.test(t)) return 'architecture-factory';
+  if (/\b(server|datacenter|data\s*center|cloud\s*rack)\b/.test(t)) return 'technology-server';
+  if (/tower|airport|radar|beacon|broadcast|radio|wifi/.test(t) && !forbidden.has('radio-tower')) return 'radio-tower';
   if (/parliament|capitol|congress|govern|civic|state|ministry/.test(t)) return 'parliament-dome';
   if (/fair|rule|review|audit|judge|court|law|integrity|verify/.test(t)) return 'gavel-scales';
   if (/cash|price|cost|money|bank|market|econom/.test(t)) return 'cash-stack';
   if (/storm|rain|flood|weather|cloud|wind/.test(t)) return 'storm-cloud';
-  if (/archive|history|19\d\d|tunnel|railway|dossier|evidence|case/.test(t)) return 'document-dossier';
+  if (/archive|history|19\d\d|tunnel|dossier|evidence|case/.test(t)) return 'document-dossier';
   return 'archive-photo';
 }
 
@@ -488,22 +533,40 @@ function infer3DVisual(
   contextText: string,
   sceneIdx: number,
 ): MotionThreePrimitive | 'globe-3d' | null {
+  const forbidden = new Set(plan.visualAcceptance?.forbiddenAssetIds ?? []);
   // Explicit modality wins over keyword heuristics: never decorate scientific,
   // data-led, photographic, illustrative or typographic scenes with an unrelated 3D primitive.
   if (plan.visualModality && ['photography', 'video-footage', 'scientific-visualization', 'illustration', 'data-visualization', 'typography'].includes(plan.visualModality)) return null;
   if (plan.use3DVisual === 'none') return null;
-  if (plan.use3DVisual) return plan.use3DVisual;
+  if (plan.use3DVisual) {
+    return forbidden.has(plan.use3DVisual) ? null : plan.use3DVisual;
+  }
+  // If scene declares concrete 2D primary subjects (e.g. cars on a highway) or a road corridor,
+  // do NOT let keyword heuristics hijack the scene with an unrelated 3D primitive.
+  const hasExplicit2dSubject = (plan.requiredSubjects ?? []).some(subject => {
+    if (subject.role !== 'primary') return false;
+    const res = resolveSemanticMotionAsset(subject.preferredAssetId || subject.semanticConcept);
+    return res.asset?.domain === '2d';
+  });
+  if (hasExplicit2dSubject || plan.environmentSpec?.roadCorridor || plan.environmentSpec?.groundPlane === 'road') {
+    return null;
+  }
+
   const t = contextText.toLowerCase();
   if (plan.archetype === 'map-corridor' && (/global|world|continent|subsea|transatlantic|ocean|corridor|trade/.test(t) || sceneIdx % 2 === 1)) {
     return 'globe-3d';
   }
-  if (/\b(mrna|molecul\w*|protein|immune|cell|medicine|biolog\w*|chemical|receptor)\b/.test(t)) return 'medical-molecule';
-  if (/\b(satellit\w*|gps|orbit\w*|space|beacon|telemetry)\b/.test(t)) return 'orbital-satellite';
-  if (/\b(turbine|power|electric\w*|grid|solar|energy|engine|jet|aero\w*|biogas)\b/.test(t)) return 'industrial-turbine';
-  if (/\b(parliament|monument|bridge|tunnel|railway|history|19\d\d|archive|civic)\b/.test(t)) return 'architectural-monument';
-  if (/\b(chip|silicon|wafer|processor|qr|barcode)\b/.test(t)) return 'silicon-wafer';
-  if (/\b(phone|app|apps|tap|message|send|android|mobile|quiz|checkout)\b/.test(t)) return 'product-phone';
-  if (/\b(data|server|cloud|network|market|price|rank|leaderboard)\b/.test(t)) return 'data-towers';
+  const pickIfAllowed = (candidate: MotionThreePrimitive): MotionThreePrimitive | null =>
+    forbidden.has(candidate) ? null : candidate;
+
+  if (/\b(mrna|molecul\w*|protein|immune|cell|medicine|biolog\w*|chemical|receptor)\b/.test(t)) return pickIfAllowed('medical-molecule');
+  // Require outer-space / orbital context — never trigger orbital-satellite on generic words like "leaving space"
+  if (/\b(satellit\w*|gps|orbit\w*|outer\s+space|spacecraft|space\s+station|constellation)\b/.test(t)) return pickIfAllowed('orbital-satellite');
+  if (/\b(turbine|power|electric\w*|grid|solar|energy|engine|jet|aero\w*|biogas)\b/.test(t)) return pickIfAllowed('industrial-turbine');
+  if (/\b(parliament|monument|bridge|tunnel|railway|history|19\d\d|archive|civic)\b/.test(t)) return pickIfAllowed('architectural-monument');
+  if (/\b(chip|silicon|wafer|processor|qr|barcode)\b/.test(t)) return pickIfAllowed('silicon-wafer');
+  if (/\b(phone|app|apps|tap|message|send|android|mobile|quiz|checkout)\b/.test(t)) return pickIfAllowed('product-phone');
+  if (/\b(data|server|cloud|network|market|price|rank|leaderboard)\b/.test(t)) return pickIfAllowed('data-towers');
   return null;
 }
 
@@ -1088,10 +1151,14 @@ function inferDepthParticleStyle(
 function pickSecondaryDepthProp(
   primaryPreset: MotionIllustrationPreset,
   contextText: string,
+  forbiddenIds: readonly string[] = [],
 ): MotionIllustrationPreset {
   const lower = contextText.toLowerCase();
+  const forbidden = new Set(forbiddenIds);
   const candidates: MotionIllustrationPreset[] = [];
-  if (/\b(pharmacy|medicine|batch|clinical|pharmacist|wellivox|careflux|health)\b/.test(lower)) {
+  if (/\b(traffic|highway|freeway|motorway|car|cars|vehicle|vehicles|commuter|braking|tailgat\w*|phantom\s*jam)\b/.test(lower)) {
+    candidates.push('vehicle-car', 'nature-tree', 'architecture-house');
+  } else if (/\b(pharmacy|medicine|batch|clinical|pharmacist|wellivox|careflux|health)\b/.test(lower)) {
     candidates.push('medical-capsule', 'microscope', 'document-dossier');
   } else if (/\b(quiz|question|fairplay|reviewer|challenge|score|leaderboard)\b/.test(lower)) {
     candidates.push('radar-beacon', 'document-dossier', 'wafer-chip');
@@ -1099,12 +1166,15 @@ function pickSecondaryDepthProp(
     candidates.push('radar-beacon', 'wafer-chip', 'radio-tower');
   } else if (/\b(power|electric|solar|grid|battery|energy|biogas|food)\b/.test(lower)) {
     candidates.push('radio-tower', 'wafer-chip', 'microscope');
-  } else if (/\b(plane|aircraft|flight|traffic|rain|city)\b/.test(lower)) {
+  } else if (/\b(plane|aircraft|flight|jet|boeing|727|runway)\b/.test(lower)) {
     candidates.push('radar-beacon', 'jet-727', 'document-dossier');
+  } else if (/\b(rain|storm|city|urban)\b/.test(lower)) {
+    candidates.push('storm-cloud', 'architecture-house', 'nature-tree');
   } else {
     candidates.push('wafer-chip', 'radar-beacon', 'microscope', 'document-dossier');
   }
-  return candidates.find(c => c !== primaryPreset) ?? 'radar-beacon';
+  const allowed = candidates.filter(c => !forbidden.has(c));
+  return allowed.find(c => c !== primaryPreset) ?? allowed[0] ?? 'archive-photo';
 }
 
 /**
@@ -1210,7 +1280,7 @@ function pushVisualDepthLayers(
     l => l.kind === 'illustration' || l.kind === 'object-3d' || l.kind === 'evidence-card' || l.kind === 'svg',
   ).length;
   if (visualObjectCount < 2 && dur >= 5500) {
-    const propPreset = pickSecondaryDepthProp(primaryIllPreset, contextText);
+    const propPreset = pickSecondaryDepthProp(primaryIllPreset, contextText, plan.visualAcceptance?.forbiddenAssetIds);
     const propSize = isVertical ? Math.round(W * 0.19) : Math.round(H * 0.18);
     const propCandidates: Array<{ x: number; y: number }> = isVertical
       ? [
@@ -2095,11 +2165,21 @@ function buildSceneLayers(
   const productionLightingPreset = resolveProductionLightingPreset(plan.lightingPreset);
   const productionParticleStyle = resolveProductionParticleStyle(plan.particleSignature);
 
+  const wantsRoadCorridor = Boolean(
+    plan.environmentSpec?.roadCorridor ||
+    plan.environmentSpec?.groundPlane === 'road' ||
+    (plan.requiredSubjects ?? []).some(
+      s => s.preferredAssetId === 'vehicle-car' || s.behavior === 'braking-wave' || s.behavior === 'convoy-flow' || s.behavior === 'smooth-flow',
+    ),
+  );
+  const requiresEnvironment = Boolean(plan.environmentSpec?.required || wantsRoadCorridor);
+
   const skipEnvironment =
-    plan.archetype === 'map-corridor' ||
-    (plan.archetype === 'comparison-split' && (style.backgroundKind === 'paper' || style.id === 'minimal-object-studio')) ||
-    (plan.archetype === 'data-telemetry' && (style.backgroundKind === 'editorial-red' || style.backgroundKind === 'cross-section')) ||
-    (styleLightBg && (style.backgroundKind === 'clean-white' || style.backgroundKind === 'paper'));
+    !requiresEnvironment &&
+    (plan.archetype === 'map-corridor' ||
+      (plan.archetype === 'comparison-split' && (style.backgroundKind === 'paper' || style.id === 'minimal-object-studio')) ||
+      (plan.archetype === 'data-telemetry' && (style.backgroundKind === 'editorial-red' || style.backgroundKind === 'cross-section')) ||
+      (styleLightBg && (style.backgroundKind === 'clean-white' || style.backgroundKind === 'paper')));
 
   const DARK_ENV_PRESETS = new Set<MotionEnvironmentPreset>([
     'mountain-valley',
@@ -2160,6 +2240,13 @@ function buildSceneLayers(
   const stageCenterY = isVertical ? Math.round(H * 0.46) : Math.round(H * 0.47);
   const maxContentW = Math.round(W * (isVertical ? 0.88 : 0.88));
   const titleFont = isVertical ? Math.round(W * 0.054) : Math.round(H * 0.052);
+  const roadStageBaselineY = isVertical
+    ? plan.archetype === 'data-telemetry' || plan.archetype === 'comparison-split' || Boolean(plan.checklistItems?.length)
+      ? Math.round(H * 0.67)
+      : Math.round(H * 0.54)
+    : plan.archetype === 'data-telemetry' || plan.archetype === 'comparison-split' || Boolean(plan.checklistItems?.length)
+      ? Math.round(H * 0.68)
+      : Math.round(H * 0.59);
 
   // 1. Multi-Plane Procedural Environment World (gives every scenic frame real depth & grounded place!)
   if (!skipEnvironment) {
@@ -2173,17 +2260,24 @@ function buildSceneLayers(
         width: Math.round(W * 1.12),
         height: Math.round(H * 1.12),
         zIndex: 1,
-        opacity: plan.archetype === 'data-telemetry' || plan.archetype === 'cutaway-cross-section' ? 0.58 : 0.94,
+        opacity: wantsRoadCorridor ? 0.98 : plan.archetype === 'data-telemetry' || plan.archetype === 'cutaway-cross-section' ? 0.58 : 0.94,
         endMs: dur,
-        parallaxDepth: 0.28,
+        parallaxDepth: wantsRoadCorridor ? 0.14 : 0.28,
         environmentConfig: {
           preset: envPreset,
           skyColor: style.palette.bgPrimary,
           midColor: style.palette.bgSecondary,
           accentColor: style.palette.accent,
-          groundColor: lightBg ? '#cbd5e1' : '#080e1c',
+          groundColor: wantsRoadCorridor ? '#1e293b' : lightBg ? '#cbd5e1' : '#080e1c',
           timeOfDay: envTimeOfDay,
           atmosphereDensity: style.id === 'atmospheric-documentary' ? 0.65 : 0.42,
+          ...(wantsRoadCorridor
+            ? {
+                roadCorridor: true,
+                laneCount: plan.environmentSpec?.laneCount ?? 2,
+                stageBaselineY: Number((roadStageBaselineY / Math.max(1, H)).toFixed(3)),
+              }
+            : {}),
         },
       }),
     );
@@ -3617,7 +3711,19 @@ function buildSceneLayers(
         : W * 0.5;
       const heroY = isWide ? Math.round(H * 0.51) : Math.round(H * 0.44);
 
-      if (style.id === 'paper-cutout-documentary' || style.id === 'archival-aerial-doc') {
+      const hasCorridorPrimarySubject = (plan.requiredSubjects ?? []).some(
+        subject =>
+          subject.role === 'primary' &&
+          (subject.behavior === 'braking-wave' ||
+            subject.behavior === 'convoy-flow' ||
+            subject.behavior === 'smooth-flow' ||
+            subject.behavior === 'move-forward'),
+      );
+
+      if (hasCorridorPrimarySubject) {
+        // Corridor primary subjects are staged cleanly on the grounded road deck below in Step 5c,
+        // avoiding generic documentary dossier cards that hide the real moving vehicles.
+      } else if (style.id === 'paper-cutout-documentary' || style.id === 'archival-aerial-doc') {
         // Framed archival evidence card + animated cutout prop entering on Beat 1
         layers.push(
           applyMotionPresetToLayer(
@@ -3873,6 +3979,451 @@ function buildSceneLayers(
         });
       }
       break;
+    }
+  }
+
+  // 5c. Grounded Multi-Subject Corridor Simulation & Required-Subject Enforcement
+  const corridorSubject = (plan.requiredSubjects ?? []).find(
+    subject =>
+      subject.role === 'primary' &&
+      (subject.behavior === 'braking-wave' ||
+        subject.behavior === 'convoy-flow' ||
+        subject.behavior === 'smooth-flow' ||
+        subject.behavior === 'move-forward'),
+  );
+  if (corridorSubject) {
+    const semRes = resolveSemanticMotionAsset(corridorSubject.preferredAssetId || corridorSubject.semanticConcept, {
+      domain: '2d',
+      excludeIds: plan.visualAcceptance?.forbiddenAssetIds,
+    });
+    const corridorPreset = (semRes.resolvedId || 'vehicle-car') as MotionIllustrationPreset;
+    const isCompactBand =
+      plan.archetype === 'data-telemetry' ||
+      plan.archetype === 'comparison-split' ||
+      Boolean(plan.checklistItems?.length);
+    const carCount = Math.max(
+      3,
+      Math.min(isVertical ? 4 : 5, corridorSubject.count ?? (isVertical ? 4 : 5)),
+    );
+
+    // Clear competing abstract evidence cards, redundant single static illustrations, and generic dossiers
+    for (let li = layers.length - 1; li >= 0; li -= 1) {
+      const candidate = layers[li];
+      const isCompetingVisual =
+        (candidate.kind === 'evidence-card' && !plan.comparisonCards?.length) ||
+        (candidate.kind === 'illustration' && candidate.subjectId !== corridorSubject.id) ||
+        (candidate.kind === 'timeline-ribbon' && !plan.timelineEvents?.length);
+      if (isCompetingVisual) {
+        layers.splice(li, 1);
+      }
+    }
+
+    const carW = isVertical
+      ? Math.round(W * (isCompactBand ? 0.21 : 0.24))
+      : Math.round(W * (isCompactBand ? 0.13 : 0.155));
+    const carH = Math.round(carW * 0.62);
+
+    // Helper to safely move any layer (and all its y keyframes!) cleanly into the upper band above the road corridor
+    const shiftLayerY = (layer: MotionLayer, targetY: number, maxH?: number) => {
+      const deltaY = targetY - layer.y;
+      layer.y = targetY;
+      if (maxH !== undefined) {
+        layer.height = Math.min(layer.height, maxH);
+      }
+      for (const track of layer.tracks) {
+        if (track.property === 'y') {
+          for (const kf of track.keyframes) {
+            kf.value = Math.round(kf.value + deltaY);
+          }
+        }
+      }
+    };
+
+    // Reposition upper-stage checklists/comparison/charts/evidence cards cleanly above the grounded road corridor
+    const roadTopClearanceY = Math.round(roadStageBaselineY - carH * (isCompactBand ? 1.05 : 1.18));
+    for (const layer of layers) {
+      if (
+        layer.kind === 'gauge' ||
+        layer.kind === 'chart' ||
+        layer.kind === 'counter' ||
+        layer.kind === 'evidence-card' ||
+        (layer.kind === 'shape' && layer.shapeConfig?.shapeType === 'callout')
+      ) {
+        const maxPanelH = isVertical ? Math.round(H * 0.21) : Math.round(H * 0.235);
+        const clampedH = Math.min(layer.height, maxPanelH);
+        const minTopSafeY = Math.round(H * (isVertical ? 0.24 : 0.225)) + Math.round(clampedH / 2);
+        const maxBottomSafeY = roadTopClearanceY - Math.round(clampedH / 2) - 14;
+        const targetCenterY = Math.max(minTopSafeY, Math.min(layer.y, maxBottomSafeY));
+        if (layer.y + clampedH / 2 > roadTopClearanceY - 10 || layer.y - clampedH / 2 < Math.round(H * (isVertical ? 0.23 : 0.215))) {
+          shiftLayerY(layer, targetCenterY, maxPanelH);
+        }
+      } else if (layer.kind === 'shape' && layer.shapeConfig?.shapeType === 'lower-third') {
+        if (isVertical) {
+          shiftLayerY(layer, Math.round(H * 0.775));
+        } else {
+          // Keep widescreen lower-third cards cleanly above the road deck & completely clear of the 16:9 subtitle band (y >= 0.77*H)
+          const otherLayers = layers.filter(other => other.id !== layer.id);
+          const upperRightY = Math.round(H * 0.16);
+          const aboveRoadY = Math.max(Math.round(H * 0.24), roadTopClearanceY - Math.round(layer.height / 2) - 18);
+          const candidates = [
+            { x: Math.round(W * 0.79), y: upperRightY },
+            { x: Math.round(W * 0.77), y: aboveRoadY },
+            { x: Math.round(W * 0.23), y: aboveRoadY },
+            { x: Math.round(W * 0.5), y: aboveRoadY },
+          ];
+          const chosen = pickCollisionFreeSlot(otherLayers, candidates, layer.width, layer.height, layer.startMs, layer.endMs, 0.08, {
+            viewportWidth: W,
+            viewportHeight: Math.round(H * 0.74),
+            safeMargin: 18,
+          });
+          if (chosen) {
+            const dx = chosen.x - layer.x;
+            layer.x = chosen.x;
+            for (const track of layer.tracks) {
+              if (track.property === 'x') {
+                for (const kf of track.keyframes) kf.value = Math.round(kf.value + dx);
+              }
+            }
+            shiftLayerY(layer, chosen.y);
+          } else {
+            // If upper stage is already densely occupied by a counter + chart, keep the callout cleanly in top-right compact band
+            const targetX = Math.round(W * 0.79);
+            const dx = targetX - layer.x;
+            layer.x = targetX;
+            for (const track of layer.tracks) {
+              if (track.property === 'x') {
+                for (const kf of track.keyframes) kf.value = Math.round(kf.value + dx);
+              }
+            }
+            shiftLayerY(layer, upperRightY, 64);
+          }
+        }
+      }
+    }
+
+    const laneUpperY = Math.round(roadStageBaselineY - carH * (isCompactBand ? 0.26 : 0.38));
+    const laneLowerY = Math.round(roadStageBaselineY + carH * (isCompactBand ? 0.30 : 0.40));
+    const singleLaneY = Math.round(roadStageBaselineY + carH * 0.04);
+    const useTwoLanes = (plan.environmentSpec?.laneCount ?? 2) >= 2 && !isCompactBand;
+
+    const fleetColors = ['#2f6f8f', '#d97706', '#0f766e', '#6366f1', '#b45309'];
+    const fleetAccents = ['#1e3a5f', '#78350f', '#134e4a', '#312e81', '#7c2d12'];
+    const isBrakingWave = corridorSubject.behavior === 'braking-wave';
+    const isSmoothFlow = corridorSubject.behavior === 'smooth-flow';
+    const isTightMerge =
+      corridorSubject.behavior === 'convoy-flow' &&
+      /\b(merge|tailgat|closely|trigger|overlap)\b/i.test(contextText);
+
+    // Position fleet from rear (left, index = carCount-1) to lead (right, index = 0)
+    const spanLeft = Math.round(W * (isVertical ? 0.14 : 0.14));
+    const spanRight = Math.round(W * (isVertical ? 0.84 : 0.84));
+    const baseGap = (spanRight - spanLeft) / Math.max(1, carCount - 1);
+
+    for (let cIdx = 0; cIdx < carCount; cIdx += 1) {
+      // cIdx 0 is the lead vehicle on the right; higher cIdx are trailing cars to the left
+      const spacingFactor = isTightMerge ? 0.72 : isSmoothFlow ? 1.0 : 0.88;
+      const startX = Math.round(
+        Math.max(
+          carW * 0.56,
+          Math.min(
+            W - carW * 0.56,
+            spanRight - cIdx * baseGap * spacingFactor - Math.round(W * 0.08),
+          ),
+        ),
+      );
+      const laneY = useTwoLanes
+        ? isBrakingWave
+          ? laneLowerY
+          : cIdx % 2 === 0
+            ? laneLowerY
+            : laneUpperY
+        : singleLaneY;
+
+      const forwardDrift = Math.round(W * (isSmoothFlow ? 0.16 : isBrakingWave ? 0.13 : 0.14));
+      const brakeStartMs = isBrakingWave
+        ? Math.round(dur * (0.16 + cIdx * 0.13))
+        : isTightMerge
+          ? Math.round(dur * (0.24 + cIdx * 0.11))
+          : isSmoothFlow && cIdx === 0
+            ? Math.round(dur * 0.24)
+            : undefined;
+      const brakeEndMs =
+        brakeStartMs !== undefined
+          ? Math.min(dur - 400, brakeStartMs + Math.round(dur * (isSmoothFlow ? 0.12 : 0.26)))
+          : undefined;
+
+      // Forward-moving trajectory: every vehicle drives left -> right, while braking cars pause/compress
+      // sequentially right-to-left (producing a visibly backward-travelling red compression wave!)
+      const xKeyframes: MotionKeyframe[] = [];
+      if (isBrakingWave && brakeStartMs !== undefined && brakeEndMs !== undefined) {
+        const preX = Math.min(W - carW * 0.55, startX + Math.round(forwardDrift * 0.35));
+        // Trailing cars compress more sharply (amplified reaction delay!)
+        const holdDrift = Math.round(forwardDrift * Math.max(0.04, 0.16 - cIdx * 0.03));
+        const brakeX = Math.min(W - carW * 0.52, preX + holdDrift);
+        // Lead car accelerates away again while rear cars are still nearly stopped!
+        const finalBonus = cIdx === 0 ? Math.round(forwardDrift * 0.85) : Math.round(forwardDrift * Math.max(0.18, 0.62 - cIdx * 0.12));
+        const endX = Math.min(W - carW * 0.50, brakeX + finalBonus);
+        xKeyframes.push(
+          mkKf(0, startX, 'linear'),
+          mkKf(brakeStartMs, preX, 'ease-out'),
+          mkKf(brakeEndMs, brakeX, 'ease-in-out'),
+          mkKf(dur, endX, 'ease-out'),
+        );
+      } else {
+        const midX = Math.min(W - carW * 0.54, startX + Math.round(forwardDrift * 0.52));
+        const endX = Math.min(W - carW * 0.50, startX + forwardDrift);
+        xKeyframes.push(
+          mkKf(0, startX, 'linear'),
+          mkKf(Math.round(dur * 0.5), midX, 'ease-in-out'),
+          mkKf(dur, endX, 'linear'),
+        );
+      }
+
+      const tracks: AnimationTrack[] = [mkTrack('x', xKeyframes)];
+      // In tight-merge trigger scenes, car #1 executes an abrupt lane change from upper lane into lower lane!
+      if (isTightMerge && cIdx === 1) {
+        const mergeFromY = Math.round(laneY - carH * 0.72);
+        tracks.push(
+          mkTrack('y', [
+            mkKf(0, mergeFromY, 'ease-out'),
+            mkKf(Math.round(dur * 0.28), mergeFromY, 'ease-in-out'),
+            mkKf(Math.round(dur * 0.48), laneY, 'ease-in-out'),
+            mkKf(dur, laneY, 'linear'),
+          ]),
+        );
+      }
+
+      layers.push(
+        makeBaseLayer({
+          id: uid(`s${sceneIdx}-subject-car-${cIdx}`, 220 + cIdx),
+          name: `${corridorSubject.label} #${cIdx + 1}`,
+          kind: 'illustration',
+          subjectId: corridorSubject.id,
+          x: startX,
+          y: isTightMerge && cIdx === 1 ? Math.round(laneY - carH * 0.72) : laneY,
+          width: carW,
+          height: carH,
+          zIndex: 18 + (useTwoLanes && laneY === laneLowerY ? 2 : 0) + cIdx * 0.1,
+          opacity: 1,
+          startMs: 0,
+          endMs: dur,
+          parallaxDepth: 1.0,
+          tracks,
+          illustrationConfig: {
+            preset: corridorPreset,
+            accentColor: fleetColors[cIdx % fleetColors.length],
+            secondaryColor: fleetAccents[cIdx % fleetAccents.length],
+            cutoutBorder: style.cutoutBorders,
+            groundShadow: true,
+            facing: 'right',
+            visualState: isSmoothFlow ? 'cruising' : isBrakingWave && cIdx === 0 ? 'accelerating' : 'cruising',
+            ...(brakeStartMs !== undefined ? { brakeLightAtMs: brakeStartMs } : {}),
+            ...(brakeEndMs !== undefined ? { brakeLightEndMs: brakeEndMs } : {}),
+          },
+        }),
+      );
+    }
+
+    // Add an unmistakable, crisp directional cue for braking-wave scenes:
+    // Forward vehicle flow arrow (left -> right) + Backward crimson brake-wave propagation arrow (right -> left)
+    // NOTE: Path layers use absolute composition coordinates directly in motionCanvasEngine!
+    if (isBrakingWave) {
+      const waveY = Math.round(roadStageBaselineY - carH * (useTwoLanes ? 1.05 : 0.88));
+      const arrowW = Math.round(W * (isVertical ? 0.74 : 0.62));
+      const arrowH = Math.round(H * 0.042);
+      const waveLeftX = Math.round((W - arrowW) / 2);
+      const waveRightX = waveLeftX + arrowW;
+      const waveAmp = Math.max(10, Math.round(arrowH * 0.42));
+      layers.push(
+        makeBaseLayer({
+          id: uid(`s${sceneIdx}-backward-wave-arrow`, 241),
+          name: 'Backward Brake Shockwave Vector',
+          kind: 'path',
+          x: W / 2,
+          y: waveY,
+          width: arrowW,
+          height: arrowH,
+          zIndex: 23,
+          startMs: Math.round(dur * 0.14),
+          endMs: dur,
+          opacity: 0.96,
+          parallaxDepth: 1.0,
+          tracks: [
+            mkTrack('pathProgress', [
+              mkKf(Math.round(dur * 0.14), 0, 'ease-out'),
+              mkKf(Math.round(dur * 0.76), 1, 'ease-in-out'),
+              mkKf(dur, 1, 'linear'),
+            ]),
+          ],
+          pathConfig: {
+            // Draws RIGHT -> LEFT right above the highway lane so the shockwave visibly travels BACKWARDS!
+            points: [
+              { x: waveRightX, y: waveY },
+              { x: Math.round(waveLeftX + arrowW * 0.67), y: waveY - waveAmp },
+              { x: Math.round(waveLeftX + arrowW * 0.33), y: waveY + waveAmp },
+              { x: waveLeftX, y: waveY },
+            ],
+            strokeColor: '#ef4444',
+            strokeWidth: isVertical ? 6 : 7,
+            dashed: false,
+            arrowHead: true,
+            glow: true,
+          },
+        }),
+      );
+
+      // Crisp forward flow indicator directly beneath the road deck (LEFT -> RIGHT)
+      const fwdY = Math.round(roadStageBaselineY + carH * (useTwoLanes ? 1.02 : 0.76));
+      const fwdW = Math.round(arrowW * 0.76);
+      const fwdLeftX = Math.round((W - fwdW) / 2);
+      const fwdRightX = fwdLeftX + fwdW;
+      layers.push(
+        makeBaseLayer({
+          id: uid(`s${sceneIdx}-forward-flow-arrow`, 242),
+          name: 'Forward Vehicle Flow Vector',
+          kind: 'path',
+          x: W / 2,
+          y: fwdY,
+          width: fwdW,
+          height: Math.round(arrowH * 0.6),
+          zIndex: 22,
+          startMs: 150,
+          endMs: dur,
+          opacity: 0.9,
+          parallaxDepth: 1.0,
+          tracks: [
+            mkTrack('pathProgress', [
+              mkKf(150, 0, 'ease-out'),
+              mkKf(Math.round(dur * 0.45), 1, 'ease-out'),
+            ]),
+          ],
+          pathConfig: {
+            points: [
+              { x: fwdLeftX, y: fwdY },
+              { x: fwdRightX, y: fwdY },
+            ],
+            strokeColor: '#38bdf8',
+            strokeWidth: isVertical ? 4 : 5,
+            dashed: true,
+            arrowHead: true,
+            glow: false,
+          },
+        }),
+      );
+    }
+  }
+
+  // 5d. Universal Required-Subject Enforcement & Forbidden-Asset Guard (all genres)
+  const forbiddenAssets = new Set(plan.visualAcceptance?.forbiddenAssetIds ?? []);
+  if (forbiddenAssets.size > 0) {
+    for (let li = layers.length - 1; li >= 0; li -= 1) {
+      const layer = layers[li];
+      const layerAssetId =
+        layer.illustrationConfig?.preset ||
+        layer.threeConfig?.primitive ||
+        layer.evidenceConfig?.illustrationPreset;
+      if (layerAssetId && forbiddenAssets.has(layerAssetId)) {
+        if (layer.kind === 'evidence-card' && layer.evidenceConfig) {
+          layer.evidenceConfig = {
+            ...layer.evidenceConfig,
+            illustrationPreset: illPreset,
+          };
+        } else {
+          layers.splice(li, 1);
+        }
+      }
+    }
+  }
+
+  for (let sIdx = 0; sIdx < (plan.requiredSubjects ?? []).length; sIdx += 1) {
+    const reqSubject = plan.requiredSubjects![sIdx];
+    if (reqSubject.role === 'environment') continue;
+    const semRes = resolveSemanticMotionAsset(reqSubject.preferredAssetId || reqSubject.semanticConcept, {
+      excludeIds: [...forbiddenAssets],
+    });
+    const resolvedId = semRes.resolvedId || reqSubject.preferredAssetId;
+    const matchingLayers = layers.filter(l => {
+      if (!l.visible || l.opacity < 0.2) return false;
+      if (l.subjectId === reqSubject.id) return true;
+      if (resolvedId && (l.illustrationConfig?.preset === resolvedId || l.threeConfig?.primitive === resolvedId || l.evidenceConfig?.illustrationPreset === resolvedId)) {
+        return true;
+      }
+      if (l.kind === 'character' && /person|doctor|nurse|student|farmer|worker|presenter|character|driver/i.test(reqSubject.semanticConcept)) {
+        return true;
+      }
+      return false;
+    });
+
+    if (matchingLayers.length > 0) {
+      for (const m of matchingLayers) {
+        if (!m.subjectId) m.subjectId = reqSubject.id;
+      }
+      continue;
+    }
+
+    // Subject missing from compiled layers — inject a visible, animated, collision-free primary visual!
+    if (semRes.asset?.domain === '2d' && semRes.resolvedId) {
+      const subjW = Math.round(W * (isVertical ? 0.34 : 0.22));
+      const subjH = Math.round(subjW * 0.72);
+      const slot =
+        pickCollisionFreeSlot(
+          layers,
+          isVertical
+            ? [
+                { x: Math.round(W * 0.5), y: Math.round(H * 0.52) },
+                { x: Math.round(W * 0.5), y: Math.round(H * 0.64) },
+                { x: Math.round(W * 0.74), y: Math.round(H * 0.58) },
+              ]
+            : [
+                { x: Math.round(W * 0.5), y: Math.round(H * 0.56) },
+                { x: Math.round(W * 0.74), y: Math.round(H * 0.56) },
+                { x: Math.round(W * 0.26), y: Math.round(H * 0.56) },
+              ],
+          subjW,
+          subjH,
+          0,
+          dur,
+          0,
+          { viewportWidth: W, viewportHeight: H, safeMargin: 24 },
+        ) ?? { x: Math.round(W * 0.5), y: Math.round(H * 0.56) };
+
+      layers.push(
+        applyMotionPresetToLayer(
+          makeBaseLayer({
+            id: uid(`s${sceneIdx}-req-subj-${sIdx}`, 250 + sIdx),
+            name: `Required Subject · ${reqSubject.label}`,
+            kind: 'illustration',
+            subjectId: reqSubject.id,
+            x: slot.x,
+            y: slot.y,
+            width: subjW,
+            height: subjH,
+            zIndex: 21,
+            startMs: 0,
+            endMs: dur,
+            opacity: 1,
+            parallaxDepth: 1.06,
+            shadow: createDefaultShadow(true),
+            tracks: reqSubject.mustAnimate
+              ? [
+                  mkTrack('x', [
+                    mkKf(0, Math.max(subjW * 0.55, slot.x - Math.round(W * 0.04)), 'ease-out'),
+                    mkKf(dur, Math.min(W - subjW * 0.55, slot.x + Math.round(W * 0.04)), 'ease-in-out'),
+                  ]),
+                ]
+              : [],
+            illustrationConfig: {
+              preset: semRes.resolvedId as MotionIllustrationPreset,
+              accentColor: style.palette.accent,
+              secondaryColor: style.palette.accentSecondary,
+              cutoutBorder: style.cutoutBorders,
+              groundShadow: true,
+              facing: 'right',
+            },
+          }),
+          'pop',
+        ),
+      );
     }
   }
 
@@ -4351,6 +4902,9 @@ export function compileStoryboardToMotionProject(
         ...(plan.lightingPreset ? { lightingPreset: plan.lightingPreset } : {}),
         ...(plan.compositionLayout ? { compositionLayout: plan.compositionLayout } : {}),
         ...(plan.particleSignature ? { particleSignature: plan.particleSignature } : {}),
+        ...(plan.requiredSubjects?.length ? { requiredSubjects: plan.requiredSubjects } : {}),
+        ...(plan.environmentSpec ? { environmentSpec: plan.environmentSpec } : {}),
+        ...(plan.visualAcceptance ? { visualAcceptance: plan.visualAcceptance } : {}),
         ...(plan.continuity ? { continuity: plan.continuity as unknown as MotionSceneContinuity } : {}),
         ...(plan.worldState ? { worldState: plan.worldState } : {}),
         shots: beats.map((beat, beatIndex) => ({

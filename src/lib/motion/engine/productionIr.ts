@@ -1,9 +1,13 @@
 import { z } from 'zod';
 import {
   MotionAudioTrackSchema,
+  MotionEnvironmentSpecSchema,
   MotionLayerSchema,
   MotionProjectSchema,
+  MotionRequiredSubjectSpecSchema,
+  MotionSceneProductionDirectionSchema,
   MotionSceneSchema,
+  MotionVisualAcceptanceSpecSchema,
   type MotionAudioTrack,
   type MotionCameraState,
   type MotionLayer,
@@ -195,6 +199,10 @@ export const ProductionSceneIrSchema = z.object({
   }).default({ type: 'crossfade', durationMs: 350 }),
   soundCues: MotionSceneSchema.shape.soundCues,
   notes: z.string().optional(),
+  requiredSubjects: z.array(MotionRequiredSubjectSpecSchema).max(12).optional(),
+  environmentSpec: MotionEnvironmentSpecSchema.optional(),
+  visualAcceptance: MotionVisualAcceptanceSpecSchema.optional(),
+  productionDirection: MotionSceneProductionDirectionSchema.optional(),
 });
 export type ProductionSceneIr = z.infer<typeof ProductionSceneIrSchema>;
 
@@ -354,6 +362,10 @@ export function motionProjectToProductionIr(
       },
       soundCues: scene.soundCues,
       notes: scene.notes,
+      ...(scene.productionDirection?.requiredSubjects ? { requiredSubjects: scene.productionDirection.requiredSubjects } : {}),
+      ...(scene.productionDirection?.environmentSpec ? { environmentSpec: scene.productionDirection.environmentSpec } : {}),
+      ...(scene.productionDirection?.visualAcceptance ? { visualAcceptance: scene.productionDirection.visualAcceptance } : {}),
+      ...(scene.productionDirection ? { productionDirection: scene.productionDirection } : {}),
     };
   });
 
@@ -427,6 +439,16 @@ export function productionIrToMotionProject(ir: ProductionIr): MotionProject {
     transitionDurationMs: scene.transition.durationMs,
     soundCues: scene.soundCues,
     notes: scene.notes,
+    ...(scene.productionDirection || scene.requiredSubjects || scene.environmentSpec || scene.visualAcceptance
+      ? {
+          productionDirection: {
+            ...(scene.productionDirection ?? {}),
+            ...(scene.requiredSubjects ? { requiredSubjects: scene.requiredSubjects } : {}),
+            ...(scene.environmentSpec ? { environmentSpec: scene.environmentSpec } : {}),
+            ...(scene.visualAcceptance ? { visualAcceptance: scene.visualAcceptance } : {}),
+          },
+        }
+      : {}),
   }));
 
   const project: MotionProject = {

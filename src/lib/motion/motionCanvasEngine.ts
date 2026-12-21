@@ -1317,12 +1317,22 @@ function drawLayerContent(
         preset: layer.illustrationConfig?.preset ?? MOTION_LEGACY_ASSET_DEFAULTS[layer.kind],
         cutoutBorder: layer.illustrationConfig?.cutoutBorder ?? true,
       };
+      const brakeActive =
+        cfg.visualState === 'braking' ||
+        cfg.visualState === 'stopped' ||
+        (typeof cfg.brakeLightAtMs === 'number' &&
+          evalLayer.localTimeMs >= cfg.brakeLightAtMs &&
+          evalLayer.localTimeMs <= (cfg.brakeLightEndMs ?? Number.POSITIVE_INFINITY));
       drawIllustrationPreset(ctx, cfg.preset, w, h, {
         accentColor: cfg.accentColor || evalLayer.color,
         secondaryColor: cfg.secondaryColor,
         cutoutBorder: cfg.cutoutBorder,
         label: cfg.label,
         timeMs: evalLayer.localTimeMs,
+        visualState: cfg.visualState,
+        groundShadow: cfg.groundShadow,
+        facing: cfg.facing,
+        brakeActive,
       });
       break;
     }
@@ -1409,10 +1419,16 @@ function drawLayerContent(
       ctx.fillStyle = '#e7e0d2';
       ctx.fillRect(inset, inset + 8, w - inset * 2, photoH);
       if (cfg.illustrationPreset) {
+        const slotW = w - inset * 2 - 28;
+        const slotH = photoH - 20;
+        const drawW = Math.min(slotW, slotH * 1.68);
+        const drawH = slotH;
+        const offsetX = inset + 14 + (slotW - drawW) / 2;
         ctx.save();
-        ctx.translate(inset + 14, inset + 18);
-        drawIllustrationPreset(ctx, cfg.illustrationPreset, w - inset * 2 - 28, photoH - 20, {
+        ctx.translate(offsetX, inset + 18);
+        drawIllustrationPreset(ctx, cfg.illustrationPreset, drawW, drawH, {
           cutoutBorder: true,
+          groundShadow: true,
           timeMs: evalLayer.localTimeMs,
         });
         ctx.restore();
