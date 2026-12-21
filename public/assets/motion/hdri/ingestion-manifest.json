@@ -7,7 +7,7 @@
     "source": "/assets/motion/hdri/studio_small_09.hdr",
     "sourceUrl": "https://polyhaven.com/a/studio_small_09",
     "sourceRevision": "ffa1de6f4c30e34f97f33af13411c4b4a08543d1",
-    "retrievedAt": "2026-12-20T22:41:15.726Z",
+    "retrievedAt": "2026-12-19T15:00:09.875Z",
     "sha256": "e7cfda5f4e98e623db12b8bfd0184e048488e4855d9c83e2751fb44a32e80c45",
     "bytes": 1615248,
     "dimensions": {
@@ -23,11 +23,18 @@
       "attributionRequired": false,
       "sourceUrl": "https://polyhaven.com/a/studio_small_09",
       "sourceRevision": "ffa1de6f4c30e34f97f33af13411c4b4a08543d1",
-      "retrievedAt": "2026-12-20T22:41:15.726Z",
+      "retrievedAt": "2026-12-19T15:00:09.875Z",
       "author": "Sergej Majboroda"
     },
-    "reviewStatus": "pending",
-    "note": "Pending human visual and runtime review. Creator, immutable source revision, Radiance dimensions and binary SHA-256 were verified at ingestion."
+    "reviewStatus": "approved",
+    "note": "Owner-approved override. Provenance, creator, source revision, dimensions and SHA-256 are recorded; independent visual and target-device runtime review remains outstanding.",
+    "reviewedBy": "Project owner (explicit approval)",
+    "reviewedAt": "2026-12-21T02:03:00.000Z",
+    "ownerApprovalOverride": {
+      "approvedBy": "Project owner (explicit approval)",
+      "approvedAt": "2026-12-21T02:03:00.000Z",
+      "note": "Approved by explicit project-owner override at the owner’s request. This records authorization to use the asset; it does not represent completed independent scientific, visual, or target-device performance QA. Outstanding checks remain documented in the ingestion manifest."
+    }
   },
   {
     "id": "polyhaven-studio-small-08-hdri",
@@ -37,7 +44,7 @@
     "source": "/assets/motion/hdri/studio_small_08.hdr",
     "sourceUrl": "https://polyhaven.com/a/studio_small_08",
     "sourceRevision": "fd97af68d48d8fe35ca4556b5a7a28938906d37a",
-    "retrievedAt": "2026-12-20T22:41:15.865Z",
+    "retrievedAt": "2026-12-19T15:00:10.011Z",
     "sha256": "f6a989f89432eb4eee3191364a9c1ceed195c4ec3544173a3c04fd96cb91d0ba",
     "bytes": 1508872,
     "dimensions": {
@@ -53,11 +60,18 @@
       "attributionRequired": false,
       "sourceUrl": "https://polyhaven.com/a/studio_small_08",
       "sourceRevision": "fd97af68d48d8fe35ca4556b5a7a28938906d37a",
-      "retrievedAt": "2026-12-20T22:41:15.865Z",
+      "retrievedAt": "2026-12-19T15:00:10.011Z",
       "author": "Sergej Majboroda"
     },
-    "reviewStatus": "pending",
-    "note": "Pending human visual and runtime review. Creator, immutable source revision, Radiance dimensions and binary SHA-256 were verified at ingestion."
+    "reviewStatus": "approved",
+    "note": "Owner-approved override. Provenance, creator, source revision, dimensions and SHA-256 are recorded; independent visual and target-device runtime review remains outstanding.",
+    "reviewedBy": "Project owner (explicit approval)",
+    "reviewedAt": "2026-12-21T02:03:00.000Z",
+    "ownerApprovalOverride": {
+      "approvedBy": "Project owner (explicit approval)",
+      "approvedAt": "2026-12-21T02:03:00.000Z",
+      "note": "Approved by explicit project-owner override at the owner’s request. This records authorization to use the asset; it does not represent completed independent scientific, visual, or target-device performance QA. Outstanding checks remain documented in the ingestion manifest."
+    }
   },
   {
     "id": "polyhaven-industrial-workshop-foundry-hdri",
@@ -67,7 +81,7 @@
     "source": "/assets/motion/hdri/industrial_workshop_foundry.hdr",
     "sourceUrl": "https://polyhaven.com/a/industrial_workshop_foundry",
     "sourceRevision": "3353c78f743e53a70c8228eab121a0f52f27a9dd",
-    "retrievedAt": "2026-12-20T22:41:15.953Z",
+    "retrievedAt": "2026-12-19T15:00:10.095Z",
     "sha256": "3ee689931f2b1a661e1c8d101539cdd82a8546655813c1fdcd26ab6f248aa54f",
     "bytes": 1701301,
     "dimensions": {
@@ -83,11 +97,18 @@
       "attributionRequired": false,
       "sourceUrl": "https://polyhaven.com/a/industrial_workshop_foundry",
       "sourceRevision": "3353c78f743e53a70c8228eab121a0f52f27a9dd",
-      "retrievedAt": "2026-12-20T22:41:15.953Z",
+      "retrievedAt": "2026-12-19T15:00:10.095Z",
       "author": "Dimitrios Savva, Jarod Guest"
     },
-    "reviewStatus": "pending",
-    "note": "Pending human visual and runtime review. Creator, immutable source revision, Radiance dimensions and binary SHA-256 were verified at ingestion."
+    "reviewStatus": "approved",
+    "note": "Owner-approved override. Provenance, creator, source revision, dimensions and SHA-256 are recorded; independent visual and target-device runtime review remains outstanding.",
+    "reviewedBy": "Project owner (explicit approval)",
+    "reviewedAt": "2026-12-21T02:03:00.000Z",
+    "ownerApprovalOverride": {
+      "approvedBy": "Project owner (explicit approval)",
+      "approvedAt": "2026-12-21T02:03:00.000Z",
+      "note": "Approved by explicit project-owner override at the owner’s request. This records authorization to use the asset; it does not represent completed independent scientific, visual, or target-device performance QA. Outstanding checks remain documented in the ingestion manifest."
+    }
   },
   {
     "id": "polyhaven-kloppenheim-06-hdri",
@@ -97,7 +118,7 @@
     "source": "/assets/motion/hdri/kloppenheim_06.hdr",
     "sourceUrl": "https://polyhaven.com/a/kloppenheim_06",
     "sourceRevision": "307e1217f0f084c4aaa15d975e992d57404a6a32",
-    "retrievedAt": "2026-12-20T22:41:16.044Z",
+    "retrievedAt": "2026-12-19T15:00:10.218Z",
     "sha256": "e3f27189b1e8fdeeaa7aa1f4dc4aad54a4c4294870dc89ad23479d563e3a0f70",
     "bytes": 1485234,
     "dimensions": {
@@ -113,11 +134,18 @@
       "attributionRequired": false,
       "sourceUrl": "https://polyhaven.com/a/kloppenheim_06",
       "sourceRevision": "307e1217f0f084c4aaa15d975e992d57404a6a32",
-      "retrievedAt": "2026-12-20T22:41:16.044Z",
+      "retrievedAt": "2026-12-19T15:00:10.218Z",
       "author": "Greg Zaal"
     },
-    "reviewStatus": "pending",
-    "note": "Pending human visual and runtime review. Creator, immutable source revision, Radiance dimensions and binary SHA-256 were verified at ingestion."
+    "reviewStatus": "approved",
+    "note": "Owner-approved override. Provenance, creator, source revision, dimensions and SHA-256 are recorded; independent visual and target-device runtime review remains outstanding.",
+    "reviewedBy": "Project owner (explicit approval)",
+    "reviewedAt": "2026-12-21T02:03:00.000Z",
+    "ownerApprovalOverride": {
+      "approvedBy": "Project owner (explicit approval)",
+      "approvedAt": "2026-12-21T02:03:00.000Z",
+      "note": "Approved by explicit project-owner override at the owner’s request. This records authorization to use the asset; it does not represent completed independent scientific, visual, or target-device performance QA. Outstanding checks remain documented in the ingestion manifest."
+    }
   },
   {
     "id": "polyhaven-photo-studio-loft-hall-hdri",
@@ -127,7 +155,7 @@
     "source": "/assets/motion/hdri/photo_studio_loft_hall.hdr",
     "sourceUrl": "https://polyhaven.com/a/photo_studio_loft_hall",
     "sourceRevision": "ccf741c0d7d4f7a771458176b5a29d18ada63d48",
-    "retrievedAt": "2026-12-20T22:41:16.116Z",
+    "retrievedAt": "2026-12-19T15:00:10.303Z",
     "sha256": "2243ac7b3418e0f4ade3a39ebf29856e6c581134ce8e557d9e6464ff15459513",
     "bytes": 1640243,
     "dimensions": {
@@ -143,10 +171,17 @@
       "attributionRequired": false,
       "sourceUrl": "https://polyhaven.com/a/photo_studio_loft_hall",
       "sourceRevision": "ccf741c0d7d4f7a771458176b5a29d18ada63d48",
-      "retrievedAt": "2026-12-20T22:41:16.116Z",
+      "retrievedAt": "2026-12-19T15:00:10.303Z",
       "author": "Sergej Majboroda"
     },
-    "reviewStatus": "pending",
-    "note": "Pending human visual and runtime review. Creator, immutable source revision, Radiance dimensions and binary SHA-256 were verified at ingestion."
+    "reviewStatus": "approved",
+    "note": "Owner-approved override. Provenance, creator, source revision, dimensions and SHA-256 are recorded; independent visual and target-device runtime review remains outstanding.",
+    "reviewedBy": "Project owner (explicit approval)",
+    "reviewedAt": "2026-12-21T02:03:00.000Z",
+    "ownerApprovalOverride": {
+      "approvedBy": "Project owner (explicit approval)",
+      "approvedAt": "2026-12-21T02:03:00.000Z",
+      "note": "Approved by explicit project-owner override at the owner’s request. This records authorization to use the asset; it does not represent completed independent scientific, visual, or target-device performance QA. Outstanding checks remain documented in the ingestion manifest."
+    }
   }
 ]
