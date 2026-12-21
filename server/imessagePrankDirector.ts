@@ -552,6 +552,7 @@ export async function generatePrankReelProjectWithGemini(
       startTime: script.startTime,
       threadTimestamp: script.threadTimestamp,
     },
+    chatContacts: [],
     backgroundPhotoId: req.format === 'overlay-bg' ? (photos[1]?.id ?? photos[0]?.id) : undefined,
     photos,
     decoyPhotos: DEFAULT_DECOY_CAMERA_ROLL,
