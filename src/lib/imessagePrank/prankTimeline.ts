@@ -126,6 +126,8 @@ export type EvaluatedPrankFrameState = {
   /** Contact whose conversation is currently open in the shared phone interface. */
   activeContact: PrankContact;
   activeChatId: string;
+  /** Brief WhatsApp-style chat-list interstitial when moving between conversations. */
+  showChatList: boolean;
   /** Visible messages in current thread/batch */
   messages: VisibleThreadMessage[];
   /** True when the other contact is actively typing ("•••") */
@@ -539,6 +541,7 @@ export function evaluatePrankFrameState(
       clockText: project.contact.startTime,
       activeContact: project.contact,
       activeChatId: 'primary',
+      showChatList: false,
       messages: [],
       incomingTyping: false,
       receiptText: null,
@@ -561,6 +564,8 @@ export function evaluatePrankFrameState(
   // 2. Determine current batch index, clock offset, visible messages, typing, picker, and notification
   let currentBatchIndex = 0;
   let activeChatId = 'primary';
+  let previousChatId = 'primary';
+  let latestChatSwitchStartMs = -Infinity;
   let clockOffset = 0;
   let incomingTyping = false;
   let composerText = '';
@@ -580,7 +585,11 @@ export function evaluatePrankFrameState(
       if (seg.beat.kind === 'clear-screen') {
         currentBatchIndex = seg.batchIndex;
       }
-      if (seg.beat.chatId) activeChatId = seg.beat.chatId;
+      if (seg.beat.chatId && seg.beat.chatId !== previousChatId) {
+        previousChatId = seg.beat.chatId;
+        activeChatId = seg.beat.chatId;
+        latestChatSwitchStartMs = seg.startMs;
+      }
     }
     if (seg.beat.kind === 'photo' && seg.beat.photoId && timeMs >= seg.deliveredMs) {
       latestSentPhotoId = seg.beat.photoId;
@@ -759,6 +768,7 @@ export function evaluatePrankFrameState(
     clockText,
     activeContact,
     activeChatId,
+    showChatList: Number.isFinite(latestChatSwitchStartMs) && timeMs >= latestChatSwitchStartMs && timeMs < latestChatSwitchStartMs + 460,
     messages,
     incomingTyping,
     receiptText,
