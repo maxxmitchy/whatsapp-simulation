@@ -71,6 +71,14 @@ test('sildenafil discovery documentary is a native seven-scene curated story wit
     assert.equal(MotionProjectSchema.safeParse(project).success, true, `${aspectRatio} must satisfy MotionProjectSchema`);
     assert.equal(project.templateId, storyId);
     assert.equal(project.scenes.length, 7);
+    for (const sceneIndex of [1, 4]) {
+      const molecularLayer = project.scenes[sceneIndex].layers.find(layer => layer.kind === 'object-3d');
+      assert.ok(molecularLayer, `${aspectRatio} / ${project.scenes[sceneIndex].name} must compile a real 3D molecular layer`);
+      assert.ok(
+        molecularLayer?.threeConfig?.animationBehaviors?.some(behavior => behavior.type === 'rotate'),
+        `${aspectRatio} / ${project.scenes[sceneIndex].name} must carry the authored molecular rotation into the renderer`,
+      );
+    }
     assert.ok(project.aspectVariants?.['16:9']);
     assert.ok(project.aspectVariants?.['9:16']);
     for (const scene of project.scenes) {
