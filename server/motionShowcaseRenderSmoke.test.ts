@@ -48,12 +48,15 @@ function createRenderSample(project: MotionProject, width: number, height: numbe
   };
 }
 
-test('all seven flagship showcases produce valid server-rendered MP4 samples in landscape and portrait', async () => {
-  assert.equal(
-    await isMotionChromiumAvailable(),
-    true,
-    'Headless Chromium and the production dist bundle must be available for showcase render acceptance',
-  );
+test('all seven flagship showcases produce valid server-rendered MP4 samples in landscape and portrait', async t => {
+  const rendererAvailable = await isMotionChromiumAvailable();
+  if (!rendererAvailable) {
+    if (process.env.CI === 'true') {
+      assert.fail('Headless Chromium and the production dist bundle must be available for showcase render acceptance in CI');
+    }
+    t.skip('Headless Chromium or the production dist bundle is unavailable in this local environment');
+    return;
+  }
 
   const workDir = await mkdtemp(join(tmpdir(), 'motion-showcase-render-'));
   try {
