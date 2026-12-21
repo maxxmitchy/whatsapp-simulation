@@ -51,6 +51,7 @@ export interface MotionGltfManifestEntry {
   reviewStatus: 'pending' | 'approved' | 'rejected';
   reviewedBy?: string;
   reviewedAt?: string;
+  ownerApprovalOverride?: { approvedBy: string; approvedAt: string; note: string; outstandingChecks: string[] };
 }
 
 
