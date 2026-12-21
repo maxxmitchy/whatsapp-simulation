@@ -255,11 +255,19 @@ export async function releaseDurableMotionAiJobLease(userId: string, id: string,
     }).immediate();
     return;
   }
-  const current = await get(serverPath(id));
-  if (!current || current.job.userId !== userId || current.job.workerId !== workerId) return;
-  const released = { ...current.job, workerId: null, leaseExpiresAt: null, heartbeatAt: new Date().toISOString() };
-  await write(serverPath(id), released, current.updateTime);
-  await request(userPath(userId, id), { method: 'PATCH', body: JSON.stringify(encode(released)) }).catch(() => undefined);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const current = await get(serverPath(id));
+    if (!current || current.job.userId !== userId || current.job.workerId !== workerId) return;
+    const released = { ...current.job, workerId: null, leaseExpiresAt: null, heartbeatAt: new Date().toISOString() };
+    try {
+      await write(serverPath(id), released, current.updateTime);
+      await request(userPath(userId, id), { method: 'PATCH', body: JSON.stringify(encode(released)) }).catch(() => undefined);
+      return;
+    } catch (error) {
+      if ((error as { status?: number }).status === 412 && attempt < 2) continue;
+      throw error;
+    }
+  }
 }
 
 export async function listRecoverableDurableMotionAiJobs(limit = 20): Promise<StoredMotionAiJob[]> {
