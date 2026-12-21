@@ -152,6 +152,12 @@ export async function getDurableMotionAiJob(userId: string, id: string): Promise
   const found = await get(serverPath(id)); return found?.job.userId === userId ? found.job : null;
 }
 
+function assertActiveLease(existing: StoredMotionAiJob, job: StoredMotionAiJob): void {
+  if (!job.workerId || existing.workerId !== job.workerId) throw new Error('MOTION_AI_JOB_LEASE_LOST');
+  if (!existing.leaseExpiresAt || Date.parse(existing.leaseExpiresAt) <= Date.now()) throw new Error('MOTION_AI_JOB_LEASE_LOST');
+  if (existing.cancelRequestedAt && job.cancelRequestedAt !== existing.cancelRequestedAt) throw new Error('MOTION_AI_JOB_CANCELLED');
+}
+
 export async function updateDurableMotionAiJob(job: StoredMotionAiJob): Promise<void> {
   if (!shouldUseFirestoreMotionAiJobStore()) {
     const db = getLocalDb();
@@ -160,23 +166,90 @@ export async function updateDurableMotionAiJob(job: StoredMotionAiJob): Promise<
       if (!row || row.user_id !== job.userId) throw new Error('MOTION_AI_JOB_NOT_FOUND');
       const existing = decodeCompressedPayload(row.payload, row.payload_encoding);
       if (!existing || existing.userId !== job.userId) throw new Error('MOTION_AI_JOB_NOT_FOUND');
-      const safeUpdate = existing.cancelRequestedAt
-        ? { ...job, cancelRequestedAt: existing.cancelRequestedAt, snapshot: { ...job.snapshot, status: 'cancelled' as const, stepLabel: 'Cancelled by user', updatedAt: new Date().toISOString() } }
-        : job;
-      const payload = encodeCompressedPayload(safeUpdate);
-      db.prepare(`
+      assertActiveLease(existing, job);
+      const payload = encodeCompressedPayload(job);
+      const result = db.prepare(`
         UPDATE motion_ai_jobs
         SET status = ?, payload = ?, payload_encoding = 'gzip-base64', updated_at = ?, lease_expires_at = ?, version = version + 1
         WHERE id = ? AND version = ?
-      `).run(safeUpdate.snapshot.status, payload, safeUpdate.snapshot.updatedAt, safeUpdate.leaseExpiresAt || '', job.snapshot.id, row.version);
+      `).run(job.snapshot.status, payload, job.snapshot.updatedAt, job.leaseExpiresAt || '', job.snapshot.id, row.version);
+      if (result.changes !== 1) throw new Error('MOTION_AI_JOB_CHECKPOINT_CONFLICT');
     });
     runUpdate();
     return;
   }
-  const found = await get(serverPath(job.snapshot.id)); if (!found || found.job.userId !== job.userId) throw new Error('MOTION_AI_JOB_NOT_FOUND');
-  const safeUpdate = found.job.cancelRequestedAt ? { ...job, cancelRequestedAt: found.job.cancelRequestedAt, snapshot: { ...job.snapshot, status: 'cancelled' as const, stepLabel: 'Cancelled by user', updatedAt: new Date().toISOString() } } : job;
-  await write(serverPath(job.snapshot.id), safeUpdate, found.updateTime);
-  await request(userPath(job.userId, job.snapshot.id), { method: 'PATCH', body: JSON.stringify(encode(safeUpdate)) }).catch(() => undefined);
+  const found = await get(serverPath(job.snapshot.id));
+  if (!found || found.job.userId !== job.userId) throw new Error('MOTION_AI_JOB_NOT_FOUND');
+  assertActiveLease(found.job, job);
+  await write(serverPath(job.snapshot.id), job, found.updateTime);
+  await request(userPath(job.userId, job.snapshot.id), { method: 'PATCH', body: JSON.stringify(encode(job)) }).catch(() => undefined);
+}
+
+/** User cancellation is a separate compare-and-set operation that immediately revokes the worker lease. */
+export async function requestCancelDurableMotionAiJob(userId: string, id: string): Promise<StoredMotionAiJob | null> {
+  const now = new Date().toISOString();
+  const isTerminal = (status: MotionAiJobSnapshot['status']) => ['completed', 'failed', 'cancelled'].includes(status);
+  if (!shouldUseFirestoreMotionAiJobStore()) {
+    const db = getLocalDb();
+    return db.transaction((): StoredMotionAiJob | null => {
+      const row = db.prepare('SELECT id, user_id, payload, payload_encoding, version FROM motion_ai_jobs WHERE id = ?').get(id) as LocalJobRow | undefined;
+      if (!row || row.user_id !== userId) return null;
+      const existing = decodeCompressedPayload(row.payload, row.payload_encoding);
+      if (!existing || existing.userId !== userId) return null;
+      if (isTerminal(existing.snapshot.status)) return existing;
+      const cancelled: StoredMotionAiJob = {
+        ...existing, cancelRequestedAt: now, workerId: null, leaseExpiresAt: null,
+        snapshot: { ...existing.snapshot, status: 'cancelled', stepLabel: 'Cancelled by user', updatedAt: now },
+      };
+      const result = db.prepare(`
+        UPDATE motion_ai_jobs SET status = ?, payload = ?, payload_encoding = 'gzip-base64', updated_at = ?, lease_expires_at = '', version = version + 1
+        WHERE id = ? AND version = ?
+      `).run(cancelled.snapshot.status, encodeCompressedPayload(cancelled), now, id, row.version);
+      return result.changes === 1 ? cancelled : null;
+    }).immediate();
+  }
+  const found = await get(serverPath(id));
+  if (!found || found.job.userId !== userId) return null;
+  if (isTerminal(found.job.snapshot.status)) return found.job;
+  const cancelled: StoredMotionAiJob = {
+    ...found.job, cancelRequestedAt: now, workerId: null, leaseExpiresAt: null,
+    snapshot: { ...found.job.snapshot, status: 'cancelled', stepLabel: 'Cancelled by user', updatedAt: now },
+  };
+  try {
+    await write(serverPath(id), cancelled, found.updateTime);
+  } catch (error) {
+    if ([400, 409, 412].includes((error as { status?: number }).status || 0)) return null;
+    throw error;
+  }
+  await request(userPath(userId, id), { method: 'PATCH', body: JSON.stringify(encode(cancelled)) }).catch(() => undefined);
+  return cancelled;
+}
+
+/** Release a completed worker's lease without changing its terminal snapshot. */
+export async function releaseDurableMotionAiJobLease(userId: string, id: string, workerId: string): Promise<void> {
+  const found = await getDurableMotionAiJobWithVersion(userId, id);
+  if (!found || found.job.workerId !== workerId) return;
+  const released = { ...found.job, workerId: null, leaseExpiresAt: null, heartbeatAt: new Date().toISOString() };
+  if (!shouldUseFirestoreMotionAiJobStore()) {
+    const db = getLocalDb();
+    const payload = encodeCompressedPayload(released);
+    db.prepare(`UPDATE motion_ai_jobs SET payload = ?, payload_encoding = 'gzip-base64', lease_expires_at = '', version = version + 1 WHERE id = ? AND user_id = ?`)
+      .run(payload, id, userId);
+    return;
+  }
+  const current = await get(serverPath(id));
+  if (!current || current.job.userId !== userId || current.job.workerId !== workerId) return;
+  await write(serverPath(id), released, current.updateTime);
+  await request(userPath(userId, id), { method: 'PATCH', body: JSON.stringify(encode(released)) }).catch(() => undefined);
+}
+
+async function getDurableMotionAiJobWithVersion(userId: string, id: string): Promise<{ job: StoredMotionAiJob } | null> {
+  if (!shouldUseFirestoreMotionAiJobStore()) {
+    const job = await getDurableMotionAiJob(userId, id);
+    return job ? { job } : null;
+  }
+  const found = await get(serverPath(id));
+  return found?.job.userId === userId ? { job: found.job } : null;
 }
 
 export async function claimDurableMotionAiJob(userId: string, id: string, workerId: string, leaseMs: number): Promise<StoredMotionAiJob | null> {
