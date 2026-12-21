@@ -340,6 +340,13 @@ function formatMotionAiError(error: unknown): { status: number; code: string; me
       message: 'GEMINI_API_KEY is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets to use live Gemini direction.',
     };
   }
+  if (/MOTION_AI_JOB_(?:BUSY|NOT_RETRYABLE|LEASE_LOST|CANCELLED)/.test(message)) {
+    return {
+      status: 409,
+      code: 'MOTION_AI_JOB_CONFLICT',
+      message: 'This production job is being processed, was cancelled, or is not in a retryable state.',
+    };
+  }
   if (/429|RESOURCE_EXHAUSTED|quota|rate limit/i.test(message)) {
     return {
       status: 429,
