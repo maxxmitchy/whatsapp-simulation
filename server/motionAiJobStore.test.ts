@@ -26,6 +26,12 @@ test('Firestore Motion AI jobs persist, enforce ownership, and atomically lease 
       const doc = { name: id, updateTime: String(++version), fields: value.fields }; docs.set(id, doc);
       return new Response(JSON.stringify(doc), { status: 200 });
     }
+    if (method === 'GET' && path === '/serverMotionAiJobs') {
+      const documents = [...docs.entries()]
+        .filter(([key]) => key.startsWith('/serverMotionAiJobs/'))
+        .map(([, value]) => value);
+      return new Response(JSON.stringify({ documents }), { status: 200 });
+    }
     if (method === 'GET') return existing ? new Response(JSON.stringify(existing), { status: 200 }) : new Response('{}', { status: 404 });
     if (method === 'PATCH') {
       if (!existing) return new Response('{}', { status: 404 });
@@ -52,6 +58,7 @@ test('Firestore Motion AI jobs persist, enforce ownership, and atomically lease 
     assert.equal(JSON.parse(gunzipSync(Buffer.from(storedPayload, 'base64')).toString('utf8')).snapshot.id, id);
     assert.equal(await store.getDurableMotionAiJob('intruder', id), null);
     assert.equal((await store.getDurableMotionAiJob('owner-1', id))?.snapshot.status, 'queued');
+    assert.ok((await store.listRecoverableDurableMotionAiJobs(10)).some(candidate => candidate.snapshot.id === id));
 
     const [a, b] = await Promise.all([
       store.claimDurableMotionAiJob('owner-1', id, 'worker-a', 60_000),
@@ -61,6 +68,7 @@ test('Firestore Motion AI jobs persist, enforce ownership, and atomically lease 
     const winner = a || b;
     assert.ok(winner?.leaseExpiresAt);
     assert.equal(await store.claimDurableMotionAiJob('intruder', id, 'worker-c', 60_000), null);
+    assert.ok(!(await store.listRecoverableDurableMotionAiJobs(10)).some(candidate => candidate.snapshot.id === id));
 
     // Simulate lease expiry and a new owner claiming the checkpoint. The stale worker
     // must not be able to overwrite the new owner's progress.
