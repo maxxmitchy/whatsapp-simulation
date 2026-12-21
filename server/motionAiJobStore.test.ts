@@ -118,6 +118,7 @@ test('Development preview Motion AI jobs use local SQLite with strict ownership,
     await store.createDurableMotionAiJob(job);
     assert.equal(await store.getDurableMotionAiJob('intruder', id), null);
     assert.equal((await store.getDurableMotionAiJob('owner-dev', id))?.snapshot.status, 'queued');
+    assert.ok((await store.listRecoverableDurableMotionAiJobs(10)).some(candidate => candidate.snapshot.id === id), 'Queued jobs without a lease must be recoverable');
 
     const [a, b] = await Promise.all([
       store.claimDurableMotionAiJob('owner-dev', id, 'worker-a', 60_000),
@@ -127,6 +128,7 @@ test('Development preview Motion AI jobs use local SQLite with strict ownership,
     const winner = a || b;
     assert.ok(winner?.leaseExpiresAt);
     assert.equal(await store.claimDurableMotionAiJob('intruder', id, 'worker-c', 60_000), null);
+    assert.ok(!(await store.listRecoverableDurableMotionAiJobs(10)).some(candidate => candidate.snapshot.id === id), 'A live worker lease must keep the job out of the recovery queue');
 
     const cancelled = await store.requestCancelDurableMotionAiJob('owner-dev', id);
     assert.equal(cancelled?.snapshot.status, 'cancelled');
