@@ -862,7 +862,10 @@ export default function MotionTemplateLibraryModal({
                             src={entry.thumbnailUrl}
                             alt={`${entry.title} production key art`}
                             className="ms-showcase-canvas ms-showcase-thumb-img"
+                            width={480}
+                            height={270}
                             loading="lazy"
+                            decoding="async"
                           />
                         ) : (
                           meta && (
