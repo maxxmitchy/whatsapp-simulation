@@ -322,7 +322,7 @@ export function buildBlackBoxAct5BeaconRecoverySvg(layout: BlackBoxSchematicLayo
     <!-- Tow cable & hydrophone sled -->
     <path d="M 176 90 Q 222 132, 268 156" fill="none" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="4 3"/>
     <rect x="264" y="150" width="28" height="11" rx="4" fill="#fbbf24" stroke="#fef3c7" stroke-width="1"/>
-    <text x="302" y="159" font-family="IBM Plex Mono, monospace" font-size="9.5" font-weight="700" fill="#fde68a">HYDROPHONE SLED (2–4 km RANGE)</text>
+    <text x="302" y="159" font-family="IBM Plex Mono, monospace" font-size="9.5" font-weight="700" fill="#fde68a">TOWED HYDROPHONE RECEIVER</text>
 
     <!-- Seabed contour -->
     <path d="M 24 238 Q 140 226, 260 236 T ${w - 24} 230 L ${w - 24} 262 L 24 262 Z" fill="#0f172a" stroke="#334155" stroke-width="1"/>
