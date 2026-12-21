@@ -76,7 +76,7 @@ const stories: Story[] = [
       {from:'me',text:'tunde please 😭'},
       {from:'them',text:'i checked the hallway camera.',photo:1},
       {from:'me',text:'why are you investigating my doorstep'},
-      {from:'them',text:'someone came back at 2am carrying a plant.',photo:2,sfx:'vine-boom'},
+      {from:'them',text:'the camera caught someone returning late with a houseplant.',photo:2,sfx:'vine-boom'},
       {from:'me',text:'that is literally my auntie'},
       {from:'them',text:'your auntie is involved?'},
       {from:'me',text:'she waters my plants when im away'},
@@ -189,7 +189,7 @@ const stories: Story[] = [
       {from:'them',text:'good. keep it under budget'},
       {from:'me',text:'we found a small issue behind the wall',photo:0},
       {from:'them',text:'how small'},
-      {from:'me',text:'the wall was apparently load-bearing for the old shelf'},
+      {from:'me',text:'apparently the old shelf was fixed to a section that needed proper repair.'},
       {from:'them',text:'what does that mean'},
       {from:'me',text:'we had to remove the shelf. and the wall.'},
       {from:'them',text:'YOU REMOVED A WALL?'},
@@ -201,7 +201,7 @@ const stories: Story[] = [
       {from:'them',text:'i am coming over'},
       {from:'me',text:'great. we named it the executive waterfall'},
       {from:'them',text:'this is not funny'},
-      {from:'me',text:'the landlord just called it the new reception area. he wants to rent it to another company.',photo:3,sfx:'dramatic-hit'},
+      {from:'me',text:'the landlord just saw the new layout. he wants to turn that corner into a shared reception and rent it to the neighbouring company.',photo:3,sfx:'dramatic-hit'},
     ]
   },
   {
