@@ -115,6 +115,11 @@ test('Format A compiles cold-open hook, keystroke typing, Recents photo picker, 
   assert.equal(typingFrame.activeKey, midKey.displayKey);
   assert.equal(typingFrame.sendButtonActive, true);
   assert.equal(typingFrame.keyboardSuggestions.length, 3);
+  assert.equal(typingFrame.keyboardVisible, true, 'keyboard should appear while the phone owner is composing');
+  const beforeTypingFrame = evaluatePrankFrameState(compiled, firstMyText.startMs - 40);
+  assert.equal(beforeTypingFrame.keyboardVisible, false, 'keyboard should remain hidden while reading');
+  const afterSendFrame = evaluatePrankFrameState(compiled, firstMyText.deliveredMs + 180);
+  assert.equal(afterSendFrame.keyboardVisible, false, 'keyboard should hide after the message is sent');
 
   // Photo beat should open iOS Recents photo picker and select the target photo before sending
   const photoSeg = compiled.segments.find(s => s.beat.kind === 'photo' && s.pickerWindow);
