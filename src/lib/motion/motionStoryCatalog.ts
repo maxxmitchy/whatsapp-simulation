@@ -3444,7 +3444,7 @@ const RAW_CURATED_STORIES: MotionCuratedStory[] = [
         requiredAssets: ['circular-finale'],
       },
     ],
-  },,
+  },
 
   {
     number: '21',
