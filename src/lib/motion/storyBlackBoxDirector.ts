@@ -903,7 +903,7 @@ function buildBlackBoxScenesForDimensions(width: number, height: number): Motion
           { startMs: 250, endMs: 3700, text: 'If a plane goes down at sea, surviving the impact is only half the mission.' },
           { startMs: 3800, endMs: 7400, text: 'A water-activated Underwater Locator Beacon is mounted on or beside the crash-protected recorder.' },
           { startMs: 7500, endMs: 11100, text: 'Immersion in fresh or salt water activates the beacon, which transmits a 37.5-kilohertz acoustic signal.' },
-          { startMs: 11200, endMs: 14800, text: 'At depths approaching 20,000 feet (6,096 metres), specialised underwater receivers can detect the beacon; operating duration varies by beacon standard and model.' },
+          { startMs: 11200, endMs: 14800, text: 'Underwater receivers can detect the 37.5 kHz beacon at depths near 20,000 feet.' },
         ],
         grid,
       ),
