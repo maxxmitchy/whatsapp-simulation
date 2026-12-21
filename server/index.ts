@@ -27,6 +27,7 @@ import {
   getMotionAiCapabilities,
   motionAiJobManager,
   reviseMotionProjectWithGemini,
+  startMotionAiJobRecoveryLoop,
 } from './motionAiDirector';
 import { isWebmPayload, MAX_WEBM_EXPORT_BYTES, normalizeMp4Bitrate, transcodeWebmToMp4 } from './videoExport';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -2055,6 +2056,7 @@ export function attachStaticRoutes(): void {
 export function startServer(port = Number(process.env.PORT ?? 8080)) {
   attachStaticRoutes();
   startExportWorkerLoop();
+  startMotionAiJobRecoveryLoop();
   const orchestrator = getProductionOrchestrator();
   if (orchestrator && !productionWorkerStarted) {
     startProductionWorkerLoop(orchestrator);
