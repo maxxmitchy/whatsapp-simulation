@@ -77,14 +77,14 @@ test('every committed showcase art plate is available to the server renderer wit
   const sourcePaths: string[] = [];
   for (const group of groups.filter(entry => entry.isDirectory())) {
     const files = await readdir(join(showcaseRoot, group.name), { withFileTypes: true });
-    for (const file of files.filter(entry => entry.isFile() && /\\.jpe?g$/i.test(entry.name))) {
+    for (const file of files.filter(entry => entry.isFile() && /\.jpe?g$/i.test(entry.name))) {
       sourcePaths.push(join(showcaseRoot, group.name, file.name));
     }
   }
   sourcePaths.sort();
   assert.equal(sourcePaths.length, 35, 'update the showcase media acceptance inventory when art plates are added or removed');
 
-  const urls = sourcePaths.map(path => `/${relative(join(process.cwd(), 'public'), path).replace(/\\\\/g, '/')}`);
+  const urls = sourcePaths.map(path => `/${relative(join(process.cwd(), 'public'), path).replace(/\\/g, '/')}`);
   const assets = urls.map((localUrl, index) => ({
     id: `showcase-plate-${index}`,
     name: localUrl.split('/').pop() ?? `Showcase plate ${index}`,
