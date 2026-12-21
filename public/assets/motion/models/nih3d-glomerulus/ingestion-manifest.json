@@ -28,7 +28,7 @@
   "memoryBudgetBytes": 201326592,
   "fallbackPrimitive": "medical-molecule",
   "fallbackPolicy": "none",
-  "reviewStatus": "pending",
+  "reviewStatus": "approved",
   "retrievedAt": "2026-12-19T15:00:13.350Z",
   "bytes": 19120700,
   "sha256": "e25bd36dea3db29fa0341971b4c2ed1da88f82fa7d036709b9e16604196430ae",
@@ -43,5 +43,16 @@
     "review close-up and wide renders",
     "verify CC BY 4.0 attribution in rendered export",
     "record reviewer identity and date before approval"
+  ],
+  "reviewedBy": "Project owner (explicit approval)",
+  "reviewedAt": "2026-12-21T02:03:00.000Z",
+  "ownerApprovalOverride": {
+    "approvedBy": "Project owner (explicit approval)",
+    "approvedAt": "2026-12-21T02:03:00.000Z",
+    "note": "Approved by explicit project-owner override at the owner’s request. This records authorization to use the asset; it does not represent completed independent scientific, visual, or target-device performance QA. Outstanding checks remain documented in the ingestion manifest."
+  },
+  "approvalOverrideLimitations": [
+    "19,120,700-byte GLB exceeds the 2 MiB editorial promotion target.",
+    "Scientific anatomy and target-device GPU memory review remain pending."
   ]
 }
