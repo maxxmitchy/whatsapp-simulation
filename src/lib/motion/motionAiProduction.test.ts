@@ -480,17 +480,17 @@ test('computeSafeMotionExportConfig keeps 120s 9:16 30fps well under 85% pixel b
 });
 
 // ============================================================================
-// 5. All 20 Curated PDF Stories: Schema, Duration, Grounding & Style Override
+// 5. All 21 Curated Stories: Schema, Duration, Grounding & Style Override
 // ============================================================================
 
-test('All 20 curated PDF stories compile natively to valid dual-aspect (9:16 + 16:9) MotionProjects with natural pacing & strict grounding', () => {
-  assert.equal(MOTION_CURATED_STORIES.length, 20);
+test('All 21 curated stories compile natively to valid dual-aspect (9:16 + 16:9) MotionProjects with natural pacing & strict grounding', () => {
+  assert.equal(MOTION_CURATED_STORIES.length, 21);
   const carefluxStories = MOTION_CURATED_STORIES.filter(s => s.category === 'careflux');
   const quizareStories = MOTION_CURATED_STORIES.filter(s => s.category === 'quizare');
   const generalStories = MOTION_CURATED_STORIES.filter(s => s.category === 'general');
   assert.equal(carefluxStories.length, 5);
   assert.equal(quizareStories.length, 3);
-  assert.equal(generalStories.length, 12);
+  assert.equal(generalStories.length, 13);
 
   for (const story of MOTION_CURATED_STORIES) {
     // Structural pacing & anti-repetition checks on story blueprint
@@ -864,7 +864,7 @@ test('reviseMotionProjectWithGemini applies scoped scene edits without mutating 
 // ============================================================================
 
 test('analyzeMotionProjectVisualQa passes all 40 beat-directed story variants (9:16 + 16:9) and reliably catches artificially stagnant slides', () => {
-  // All 20 curated stories in BOTH native 9:16 and 16:9 (40 productions) must pass visual QA with zero errors
+  // All 21 curated stories in BOTH native 9:16 and 16:9 (42 productions) must pass visual QA with zero errors
   for (const story of MOTION_CURATED_STORIES) {
     for (const aspectRatio of ['9:16', '16:9'] as const) {
       const project = buildCuratedStoryProject(story.id, undefined, undefined, aspectRatio);
@@ -2045,7 +2045,7 @@ test('buildMotionFfmpegAudioArgs appends alimiter=limit=0.95 after amix to preve
   assert.match(filterGraph, /amix=inputs=3:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0\.95:attack=5:release=50\[aout\]/);
 });
 
-test('Zero repeated or overlapping subtitles within any scene across all 20 curated stories (9:16 + 16:9) and subdivided long beats', () => {
+test('Zero repeated or overlapping subtitles within any scene across all 21 curated stories (9:16 + 16:9) and subdivided long beats', () => {
   const norm = (s: string) =>
     s
       .toLowerCase()
