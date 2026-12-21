@@ -39,9 +39,135 @@ test('semantic asset resolver maps domain concepts accurately while preserving s
 
   // Exclusions prevent forbidden assets from being returned
   const excludedRes = resolveSemanticMotionAsset('orbital satellite space station', {
-    excludeIds: ['orbital-satelli
-…[1 chars truncated — re-run with head/grep/tail for full output]…
-ust render >= 3 visible cars, found ${cars.length}`);
+    excludeIds: ['orbital-satellite'],
+  });
+  assert.notEqual(excludedRes.resolvedId, 'orbital-satellite');
+});
+
+test('AI Director normalizer auto-infers subject-first visual contracts from natural-language scenes', () => {
+  const storyboard = normalizeStoryboardPayload(
+    {
+      title: 'Why Phantom Traffic Jams Happen',
+      hook: 'One brake tap ripples backwards across a crowded highway.',
+      narrativeArc: 'Open on highway traffic, explain reaction delay, show backward brake wave.',
+      visualDirection: 'Editorial daylight highway explainer with animated vehicles.',
+      aspectRatio: '16:9',
+      scenes: [
+        {
+          id: 's1',
+          name: 'Highway Braking Wave',
+          durationMs: 7000,
+          archetype: 'process-flow',
+          title: 'One Brake Tap Triggers a Wave',
+          narration: 'When one car taps its brakes on a busy highway, trailing drivers brake harder and the wave moves backwards.',
+          captionText: 'One brake tap ripples backwards through traffic.',
+          environmentPreset: 'city-skyline',
+          beats: [
+            { id: 'b1', startOffsetMs: 0, durationMs: 3500, captionChunk: 'Cars move forward in a steady line.', subjectFocus: 'highway cars' },
+            { id: 'b2', startOffsetMs: 3500, durationMs: 3500, captionChunk: 'Brake lights cascade backwards.', subjectFocus: 'backward brake wave' },
+          ],
+        },
+        {
+          id: 's2',
+          name: 'Reaction Delay Amplification',
+          durationMs: 6500,
+          archetype: 'data-telemetry',
+          title: 'Reaction Delay Amplifies Every Tap',
+          narration: 'Each driver needs nearly a second to react, so braking intensifies down the highway.',
+          captionText: 'Delayed reaction forces each trailing car to brake harder.',
+          environmentPreset: 'city-skyline',
+          beats: [
+            { id: 'b3', startOffsetMs: 0, durationMs: 3250, captionChunk: 'Human reaction takes roughly one second.', subjectFocus: 'highway drivers' },
+            { id: 'b4', startOffsetMs: 3250, durationMs: 3250, captionChunk: 'Each car slows more than the car ahead.', subjectFocus: 'traffic wave' },
+          ],
+        },
+        {
+          id: 's3',
+          name: 'Backward Wave Propagation',
+          durationMs: 6500,
+          archetype: 'process-flow',
+          title: 'The Wave Moves Backwards',
+          narration: 'Even as cars move forward, the zone of red brake lights travels backwards down the lane.',
+          captionText: 'Brake waves propagate backwards while cars drive forward.',
+          environmentPreset: 'city-skyline',
+          beats: [
+            { id: 'b5', startOffsetMs: 0, durationMs: 3250, captionChunk: 'Cars still creep forward.', subjectFocus: 'highway cars' },
+            { id: 'b6', startOffsetMs: 3250, durationMs: 3250, captionChunk: 'The red braking zone moves backward.', subjectFocus: 'backward brake wave' },
+          ],
+        },
+        {
+          id: 's4',
+          name: 'Tight Merging Trigger',
+          durationMs: 6500,
+          archetype: 'comparison-split',
+          title: 'Tight Merges Leave Zero Margin',
+          narration: 'When traffic is tightly packed, one abrupt merge forces cars behind to brake.',
+          captionText: 'Tight following distance turns small merges into jams.',
+          environmentPreset: 'city-skyline',
+          beats: [
+            { id: 'b7', startOffsetMs: 0, durationMs: 3250, captionChunk: 'Dense lanes leave no buffer.', subjectFocus: 'merging car' },
+            { id: 'b8', startOffsetMs: 3250, durationMs: 3250, captionChunk: 'One merge starts a chain reaction.', subjectFocus: 'traffic wave' },
+          ],
+        },
+        {
+          id: 's5',
+          name: 'Steady Spacing Clears Jams',
+          durationMs: 6500,
+          archetype: 'cinematic-finale',
+          title: 'Smooth Spacing Absorbs Shockwaves',
+          narration: 'Leaving a generous buffer space lets cars glide past minor slowdowns without stopping.',
+          captionText: 'Steady spacing dissolves phantom traffic waves.',
+          environmentPreset: 'city-skyline',
+          beats: [
+            { id: 'b9', startOffsetMs: 0, durationMs: 3250, captionChunk: 'Extra buffer absorbs sudden taps.', subjectFocus: 'smooth traffic flow' },
+            { id: 'b10', startOffsetMs: 3250, durationMs: 3250, captionChunk: 'Highway flow stays smooth.', subjectFocus: 'highway cars' },
+          ],
+        },
+      ],
+    },
+    {
+      prompt: 'Explain why traffic can stop without an accident',
+      aspectRatio: '16:9',
+      durationSec: 34,
+      primaryStyleId: 'stylised-technical-process',
+      language: 'en',
+      qualityMode: 'balanced',
+    } as any,
+    'test-model',
+  );
+
+  assert.equal(storyboard.scenes.length, 5);
+  const scene = storyboard.scenes[0];
+  assert.ok((scene.requiredSubjects?.length ?? 0) >= 1, 'normalizer must infer requiredSubjects for highway traffic');
+  assert.equal(scene.requiredSubjects?.[0]?.preferredAssetId, 'vehicle-car');
+  assert.equal(scene.requiredSubjects?.[0]?.mustAnimate, true);
+  assert.equal(scene.environmentSpec?.roadCorridor, true);
+  assert.ok(scene.visualAcceptance?.forbiddenAssetIds?.includes('orbital-satellite'));
+});
+
+test('Traffic Without an Accident showcase compiles cleanly in both 16:9 and 9:16 with animated cars, road deck, and backward brake waves', () => {
+  for (const aspectRatio of ['16:9', '9:16'] as const) {
+    const project = buildCuratedStoryProject('story-11-traffic-without-accident', undefined, undefined, aspectRatio);
+    assert.equal(project.aspectRatio, aspectRatio);
+    assert.equal(project.scenes.length, 7);
+
+    const qa = analyzeMotionProjectVisualQa(project);
+    const errors = qa.issues.filter(i => i.severity === 'error');
+    const warnings = qa.issues.filter(i => i.severity === 'warning');
+    assert.equal(qa.passed, true, `Traffic ${aspectRatio} must pass Visual QA: ${qa.summary}`);
+    assert.equal(errors.length, 0, `Traffic ${aspectRatio} must have zero QA errors: ${JSON.stringify(errors)}`);
+    assert.equal(warnings.length, 0, `Traffic ${aspectRatio} must have zero QA warnings: ${JSON.stringify(warnings)}`);
+    assert.ok(qa.score >= 95, `Traffic ${aspectRatio} expected score >= 95, got ${qa.score}`);
+
+    const forbiddenAssets = new Set(['orbital-satellite', 'jet-727', 'control-tower', 'radar-beacon']);
+    for (const scene of project.scenes) {
+      // Every scene has a grounded road corridor environment
+      const roadEnv = scene.layers.find(l => l.kind === 'environment' && l.environmentConfig?.roadCorridor);
+      assert.ok(roadEnv, `Traffic ${aspectRatio} scene "${scene.name}" must include a grounded roadCorridor environment`);
+
+      // Every scene has >= 3 animated vehicle-car layers
+      const cars = scene.layers.filter(l => l.kind === 'illustration' && l.illustrationConfig?.preset === 'vehicle-car');
+      assert.ok(cars.length >= 3, `Traffic ${aspectRatio} scene "${scene.name}" must render >= 3 visible cars, found ${cars.length}`);
       assert.ok(
         cars.every(car => car.tracks.some(t => t.property === 'x' && t.keyframes.length >= 2)),
         `Traffic ${aspectRatio} scene "${scene.name}" cars must have animated forward x motion`,
