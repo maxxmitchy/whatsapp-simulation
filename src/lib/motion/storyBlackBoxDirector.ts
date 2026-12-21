@@ -233,8 +233,8 @@ function buildBlackBoxScenesForDimensions(width: number, height: number): Motion
         [
           { startMs: 250, endMs: 3200, text: 'First surprise: an airplane black box is not black at all.' },
           { startMs: 3300, endMs: 6500, text: 'It is coated in vivid International Orange so search teams spot it in wreckage.' },
-          { startMs: 6600, endMs: 9700, text: 'Engineers bolt it inside the rear tail, behind the entire fuselage crumple zone.' },
-          { startMs: 9800, endMs: 12800, text: 'Even before its armor works, geometry shields it from the worst of the impact.' },
+          { startMs: 6600, endMs: 9700, text: 'Flight recorders are generally installed as far aft as practicable, subject to the aircraft's design and certification.' },
+          { startMs: 9800, endMs: 12800, text: 'Aft placement can improve survivability, but the protected memory unit is designed to preserve the recorded data.' },
         ],
         grid,
       ),
@@ -734,7 +734,7 @@ function buildBlackBoxScenesForDimensions(width: number, height: number): Motion
   const s5Dur = 15000;
   const scene5: MotionScene = {
     id: 's5',
-    name: '5. The 30-Day Deep-Sea Beacon',
+    name: '5. The Underwater Locator Beacon',
     durationMs: s5Dur,
     background: { kind: 'noir-stage', color: '#030b16', secondaryColor: '#062033', grain: 0.025 },
     effects: { vignette: 0.36, colorGrade: 'cinematic' },
@@ -770,7 +770,7 @@ function buildBlackBoxScenesForDimensions(width: number, height: number): Motion
       ...buildBorderlessActHeader({
         scenePrefix: 'bb-s5',
         kicker: '05 / DEEP-SEA RECOVERY',
-        title: 'A 30-Day Pulse on the Ocean Floor',
+        title: 'A Signal Beneath the Surface',
         subtitle: 'Fresh or salt water activates the 37.5 kHz beacon, which can be detected by specialised underwater receivers.',
         accentColor: PALETTE.cyan,
         grid,
