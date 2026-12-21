@@ -227,29 +227,24 @@ export async function requestCancelDurableMotionAiJob(userId: string, id: string
 
 /** Release a completed worker's lease without changing its terminal snapshot. */
 export async function releaseDurableMotionAiJobLease(userId: string, id: string, workerId: string): Promise<void> {
-  const found = await getDurableMotionAiJobWithVersion(userId, id);
-  if (!found || found.job.workerId !== workerId) return;
-  const released = { ...found.job, workerId: null, leaseExpiresAt: null, heartbeatAt: new Date().toISOString() };
   if (!shouldUseFirestoreMotionAiJobStore()) {
     const db = getLocalDb();
-    const payload = encodeCompressedPayload(released);
-    db.prepare(`UPDATE motion_ai_jobs SET payload = ?, payload_encoding = 'gzip-base64', lease_expires_at = '', version = version + 1 WHERE id = ? AND user_id = ?`)
-      .run(payload, id, userId);
+    db.transaction(() => {
+      const row = db.prepare('SELECT id, user_id, payload, payload_encoding, version FROM motion_ai_jobs WHERE id = ?').get(id) as LocalJobRow | undefined;
+      if (!row || row.user_id !== userId) return;
+      const existing = decodeCompressedPayload(row.payload, row.payload_encoding);
+      if (!existing || existing.userId !== userId || existing.workerId !== workerId) return;
+      const released = { ...existing, workerId: null, leaseExpiresAt: null, heartbeatAt: new Date().toISOString() };
+      db.prepare(`UPDATE motion_ai_jobs SET payload = ?, payload_encoding = 'gzip-base64', lease_expires_at = '', version = version + 1 WHERE id = ? AND user_id = ? AND version = ?`)
+        .run(encodeCompressedPayload(released), id, userId, row.version);
+    }).immediate();
     return;
   }
   const current = await get(serverPath(id));
   if (!current || current.job.userId !== userId || current.job.workerId !== workerId) return;
+  const released = { ...current.job, workerId: null, leaseExpiresAt: null, heartbeatAt: new Date().toISOString() };
   await write(serverPath(id), released, current.updateTime);
   await request(userPath(userId, id), { method: 'PATCH', body: JSON.stringify(encode(released)) }).catch(() => undefined);
-}
-
-async function getDurableMotionAiJobWithVersion(userId: string, id: string): Promise<{ job: StoredMotionAiJob } | null> {
-  if (!shouldUseFirestoreMotionAiJobStore()) {
-    const job = await getDurableMotionAiJob(userId, id);
-    return job ? { job } : null;
-  }
-  const found = await get(serverPath(id));
-  return found?.job.userId === userId ? { job: found.job } : null;
 }
 
 export async function claimDurableMotionAiJob(userId: string, id: string, workerId: string, leaseMs: number): Promise<StoredMotionAiJob | null> {
