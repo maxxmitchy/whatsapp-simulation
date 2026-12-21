@@ -48,7 +48,36 @@ import {
   MOTION_HEADPHONE_MATERIAL_PROFILES,
 } from './motionThreeRenderer';
 import { MotionProjectSchema } from './motionTypes';
-import { buildCuratedStoryStoryboard } from './motionStoryCatalog';
+import { buildCuratedStoryProject, buildCuratedStoryStoryboard } from './motionStoryCatalog';
+
+
+test('sildenafil discovery documentary is a native seven-scene curated story with valid 16:9 and 9:16 projects', () => {
+  const storyId = 'story-21-the-accidental-discovery';
+  const storyboard = buildCuratedStoryStoryboard(storyId, 'cinematic-illustrated-realism', '16:9');
+  assert.equal(storyboard.sourceStoryId, storyId);
+  assert.equal(storyboard.scenes.length, 7);
+  assert.match(storyboard.title, /Accidental Discovery/);
+  assert.equal(storyboard.scenes[0].environmentPreset, 'clinical-lab');
+  assert.equal(storyboard.scenes[4].use3DVisual, 'medical-molecule');
+  assert.match(storyboard.scenes[3].visualDirection, /no comedy|non-sexual/i);
+  assert.match(storyboard.scenes[6].narration, /27 March 1998/);
+
+  for (const aspectRatio of ['16:9', '9:16'] as const) {
+    const project = buildCuratedStoryProject(storyId, `sildenafil-discovery-${aspectRatio.replace(':', 'x')}`, 'cinematic-illustrated-realism', aspectRatio);
+    assert.equal(MotionProjectSchema.safeParse(project).success, true, `${aspectRatio} must satisfy MotionProjectSchema`);
+    assert.equal(project.templateId, storyId);
+    assert.equal(project.scenes.length, 7);
+    assert.ok(project.aspectVariants?.['16:9']);
+    assert.ok(project.aspectVariants?.['9:16']);
+    for (const scene of project.scenes) {
+      assert.ok(scene.layers.length >= 2, `${aspectRatio} / ${scene.name} must contain composed visual layers`);
+      assert.ok((scene.soundCues?.length ?? 0) >= 1, `${aspectRatio} / ${scene.name} must retain sound cues`);
+    }
+    const qa = analyzeMotionProjectVisualQa(project);
+    assert.equal(qa.passed, true, `${aspectRatio} failed Visual QA: ${qa.issues.map(issue => issue.message).join(' | ')}`);
+    assert.ok(qa.score >= 95, `${aspectRatio} expected QA score >= 95, got ${qa.score}`);
+  }
+});
 
 test('QR literacy story never assigns semiconductor visuals to QR-code scenes', () => {
   const source = readFileSync(resolve('src/lib/motion/motionStoryCatalog.ts'), 'utf8');
