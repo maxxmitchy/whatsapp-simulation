@@ -1920,8 +1920,17 @@ class MotionAiJobManager {
     item.leaseExpiresAt = lease.leaseExpiresAt;
     item.cancelled = false;
     item.sceneRetryCounts[retryKey] = retryCount + 1;
+    item.checkpointSceneIndex = sceneIndex;
+    item.snapshot = {
+      ...item.snapshot,
+      status: 'generating-scenes',
+      progress: Math.max(45, Math.min(90, item.snapshot.progress)),
+      stepLabel: `Retrying scene ${sceneIndex + 1} of ${sb.scenes.length}…`,
+      updatedAt: new Date().toISOString(),
+    };
     let retryHeartbeat: NodeJS.Timeout | null = null;
     try {
+      await this.persist(item);
       if (await this.refreshCancellation(item)) return null;
       retryHeartbeat = setInterval(() => {
         item.leaseExpiresAt = new Date(Date.now() + 90_000).toISOString();
@@ -1949,6 +1958,7 @@ class MotionAiJobManager {
       });
       item.snapshot.project = compiled.project;
       item.snapshot.warnings = compiled.warnings;
+      item.checkpointSceneIndex = sb.scenes.length;
       item.snapshot.status = 'completed';
       item.snapshot.progress = 100;
       item.snapshot.stepLabel = `Retried scene ${sceneIndex + 1} successfully`;
@@ -1958,7 +1968,9 @@ class MotionAiJobManager {
     } catch (err) {
       const message = err instanceof Error ? err.message : '';
       if (/MOTION_AI_JOB_(?:LEASE_LOST|CANCELLED)/.test(message)) { item.cancelled = true; return null; }
-      item.snapshot.warnings.push(`Retry for scene ${sceneIndex + 1} fell back to native vector composition.`);
+      item.snapshot.warnings.push(`Retry for scene ${sceneIndex + 1} failed; the previous project remains available.`);
+      item.snapshot.status = 'failed';
+      item.snapshot.stepLabel = `Scene ${sceneIndex + 1} retry failed`;
       item.snapshot.updatedAt = new Date().toISOString();
       await this.persist(item);
       console.warn('Motion AI retryScene error:', message);
