@@ -122,6 +122,9 @@ export type EvaluatedPrankFrameState = {
   hookCaption: string;
   /** Status bar clock string (e.g. "11:54") */
   clockText: string;
+  /** Contact whose conversation is currently open in the shared phone interface. */
+  activeContact: PrankContact;
+  activeChatId: string;
   /** Visible messages in current thread/batch */
   messages: VisibleThreadMessage[];
   /** True when the other contact is actively typing ("•••") */
@@ -533,6 +536,8 @@ export function evaluatePrankFrameState(
       hookPhotoId: compiled.hookPhotoIds[clipIndex] ?? null,
       hookCaption: project.hook.caption,
       clockText: project.contact.startTime,
+      activeContact: project.contact,
+      activeChatId: 'primary',
       messages: [],
       incomingTyping: false,
       receiptText: null,
@@ -554,6 +559,7 @@ export function evaluatePrankFrameState(
 
   // 2. Determine current batch index, clock offset, visible messages, typing, picker, and notification
   let currentBatchIndex = 0;
+  let activeChatId = 'primary';
   let clockOffset = 0;
   let incomingTyping = false;
   let composerText = '';
@@ -573,6 +579,7 @@ export function evaluatePrankFrameState(
       if (seg.beat.kind === 'clear-screen') {
         currentBatchIndex = seg.batchIndex;
       }
+      if (seg.beat.chatId) activeChatId = seg.beat.chatId;
     }
     if (seg.beat.kind === 'photo' && seg.beat.photoId && timeMs >= seg.deliveredMs) {
       latestSentPhotoId = seg.beat.photoId;
@@ -604,7 +611,7 @@ export function evaluatePrankFrameState(
   }> = [];
 
   for (const seg of compiled.segments) {
-    if (seg.beat.kind === 'clear-screen' || seg.beat.kind === 'notification' || seg.beat.sender === 'notification') {
+    if ((seg.beat.chatId ?? 'primary') !== activeChatId || seg.beat.kind === 'clear-screen' || seg.beat.kind === 'notification' || seg.beat.sender === 'notification') {
       continue;
     }
 
@@ -704,7 +711,8 @@ export function evaluatePrankFrameState(
     return { ...msg, hasTail };
   });
 
-  const clockText = incrementClock(project.contact.startTime, clockOffset);
+  const activeContact = project.chatContacts.find(item => item.id === activeChatId)?.contact ?? project.contact;
+  const clockText = incrementClock(activeContact.startTime, clockOffset);
   const lastVisible = messages[messages.length - 1];
   let receiptText: string | null = null;
   if (realism.showReadReceipts && lastVisible && lastVisible.sender === 'me') {
@@ -748,6 +756,8 @@ export function evaluatePrankFrameState(
     hookPhotoId: null,
     hookCaption: project.hook.caption,
     clockText,
+    activeContact,
+    activeChatId,
     messages,
     incomingTyping,
     receiptText,
