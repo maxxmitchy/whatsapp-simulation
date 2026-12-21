@@ -12,7 +12,7 @@
     {
       "id": "story-06/act1-split-desks",
       "group": "story-06",
-      "path": "assets/motion/showcases/story-06/act1-split-desks.jpg",
+      "path": "/assets/motion/showcases/story-06/act1-split-desks.jpg",
       "mimeType": "image/jpeg",
       "bytes": 699974,
       "width": 1376,
@@ -31,7 +31,7 @@
     {
       "id": "story-06/act2-creator-studio",
       "group": "story-06",
-      "path": "assets/motion/showcases/story-06/act2-creator-studio.jpg",
+      "path": "/assets/motion/showcases/story-06/act2-creator-studio.jpg",
       "mimeType": "image/jpeg",
       "bytes": 639205,
       "width": 1376,
@@ -50,7 +50,7 @@
     {
       "id": "story-06/act4-reviewer-desk",
       "group": "story-06",
-      "path": "assets/motion/showcases/story-06/act4-reviewer-desk.jpg",
+      "path": "/assets/motion/showcases/story-06/act4-reviewer-desk.jpg",
       "mimeType": "image/jpeg",
       "bytes": 744749,
       "width": 1376,
@@ -69,7 +69,7 @@
     {
       "id": "story-06/act6-verified-stage",
       "group": "story-06",
-      "path": "assets/motion/showcases/story-06/act6-verified-stage.jpg",
+      "path": "/assets/motion/showcases/story-06/act6-verified-stage.jpg",
       "mimeType": "image/jpeg",
       "bytes": 761678,
       "width": 1376,
@@ -88,7 +88,7 @@
     {
       "id": "story-06/gallery-keyart",
       "group": "story-06",
-      "path": "assets/motion/showcases/story-06/gallery-keyart.jpg",
+      "path": "/assets/motion/showcases/story-06/gallery-keyart.jpg",
       "mimeType": "image/jpeg",
       "bytes": 707274,
       "width": 1376,
@@ -107,7 +107,7 @@
     {
       "id": "story-11/act1-dusk-freeway",
       "group": "story-11",
-      "path": "assets/motion/showcases/story-11/act1-dusk-freeway.jpg",
+      "path": "/assets/motion/showcases/story-11/act1-dusk-freeway.jpg",
       "mimeType": "image/jpeg",
       "bytes": 1046200,
       "width": 1376,
@@ -126,7 +126,7 @@
     {
       "id": "story-11/act3-brake-cascade",
       "group": "story-11",
-      "path": "assets/motion/showcases/story-11/act3-brake-cascade.jpg",
+      "path": "/assets/motion/showcases/story-11/act3-brake-cascade.jpg",
       "mimeType": "image/jpeg",
       "bytes": 821741,
       "width": 1376,
@@ -145,7 +145,7 @@
     {
       "id": "story-11/act4-ring-road",
       "group": "story-11",
-      "path": "assets/motion/showcases/story-11/act4-ring-road.jpg",
+      "path": "/assets/motion/showcases/story-11/act4-ring-road.jpg",
       "mimeType": "image/jpeg",
       "bytes": 1070494,
       "width": 1376,
@@ -164,7 +164,7 @@
     {
       "id": "story-11/act6-smooth-flow",
       "group": "story-11",
-      "path": "assets/motion/showcases/story-11/act6-smooth-flow.jpg",
+      "path": "/assets/motion/showcases/story-11/act6-smooth-flow.jpg",
       "mimeType": "image/jpeg",
       "bytes": 890079,
       "width": 1376,
@@ -183,7 +183,7 @@
     {
       "id": "story-11/gallery-keyart",
       "group": "story-11",
-      "path": "assets/motion/showcases/story-11/gallery-keyart.jpg",
+      "path": "/assets/motion/showcases/story-11/gallery-keyart.jpg",
       "mimeType": "image/jpeg",
       "bytes": 861199,
       "width": 1376,
@@ -202,7 +202,7 @@
     {
       "id": "story-12/act1-wall-switch",
       "group": "story-12",
-      "path": "assets/motion/showcases/story-12/act1-wall-switch.jpg",
+      "path": "/assets/motion/showcases/story-12/act1-wall-switch.jpg",
       "mimeType": "image/jpeg",
       "bytes": 755816,
       "width": 1376,
@@ -221,7 +221,7 @@
     {
       "id": "story-12/act2-transmission-towers",
       "group": "story-12",
-      "path": "assets/motion/showcases/story-12/act2-transmission-towers.jpg",
+      "path": "/assets/motion/showcases/story-12/act2-transmission-towers.jpg",
       "mimeType": "image/jpeg",
       "bytes": 795777,
       "width": 1376,
@@ -240,7 +240,7 @@
     {
       "id": "story-12/act4-substation-yard",
       "group": "story-12",
-      "path": "assets/motion/showcases/story-12/act4-substation-yard.jpg",
+      "path": "/assets/motion/showcases/story-12/act4-substation-yard.jpg",
       "mimeType": "image/jpeg",
       "bytes": 1018169,
       "width": 1376,
@@ -259,7 +259,7 @@
     {
       "id": "story-12/act6-grid-control",
       "group": "story-12",
-      "path": "assets/motion/showcases/story-12/act6-grid-control.jpg",
+      "path": "/assets/motion/showcases/story-12/act6-grid-control.jpg",
       "mimeType": "image/jpeg",
       "bytes": 1161779,
       "width": 1376,
@@ -278,7 +278,7 @@
     {
       "id": "story-12/gallery-keyart",
       "group": "story-12",
-      "path": "assets/motion/showcases/story-12/gallery-keyart.jpg",
+      "path": "/assets/motion/showcases/story-12/gallery-keyart.jpg",
       "mimeType": "image/jpeg",
       "bytes": 709054,
       "width": 1376,
@@ -297,7 +297,7 @@
     {
       "id": "story-17/act1-noir-desk",
       "group": "story-17",
-      "path": "assets/motion/showcases/story-17/act1-noir-desk.jpg",
+      "path": "/assets/motion/showcases/story-17/act1-noir-desk.jpg",
       "mimeType": "image/jpeg",
       "bytes": 616810,
       "width": 1376,
@@ -316,7 +316,7 @@
     {
       "id": "story-17/act3-urgency-prism",
       "group": "story-17",
-      "path": "assets/motion/showcases/story-17/act3-urgency-prism.jpg",
+      "path": "/assets/motion/showcases/story-17/act3-urgency-prism.jpg",
       "mimeType": "image/jpeg",
       "bytes": 720071,
       "width": 1376,
@@ -335,7 +335,7 @@
     {
       "id": "story-17/act4-forensic-loupe",
       "group": "story-17",
-      "path": "assets/motion/showcases/story-17/act4-forensic-loupe.jpg",
+      "path": "/assets/motion/showcases/story-17/act4-forensic-loupe.jpg",
       "mimeType": "image/jpeg",
       "bytes": 812500,
       "width": 1376,
@@ -354,7 +354,7 @@
     {
       "id": "story-17/act5-calm-vault",
       "group": "story-17",
-      "path": "assets/motion/showcases/story-17/act5-calm-vault.jpg",
+      "path": "/assets/motion/showcases/story-17/act5-calm-vault.jpg",
       "mimeType": "image/jpeg",
       "bytes": 673591,
       "width": 1376,
@@ -373,7 +373,7 @@
     {
       "id": "story-17/gallery-keyart",
       "group": "story-17",
-      "path": "assets/motion/showcases/story-17/gallery-keyart.jpg",
+      "path": "/assets/motion/showcases/story-17/gallery-keyart.jpg",
       "mimeType": "image/jpeg",
       "bytes": 600011,
       "width": 1376,
@@ -392,7 +392,7 @@
     {
       "id": "story-18/act1-checkout-laser",
       "group": "story-18",
-      "path": "assets/motion/showcases/story-18/act1-checkout-laser.jpg",
+      "path": "/assets/motion/showcases/story-18/act1-checkout-laser.jpg",
       "mimeType": "image/jpeg",
       "bytes": 669075,
       "width": 1376,
@@ -411,7 +411,7 @@
     {
       "id": "story-18/act3-server-ledger",
       "group": "story-18",
-      "path": "assets/motion/showcases/story-18/act3-server-ledger.jpg",
+      "path": "/assets/motion/showcases/story-18/act3-server-ledger.jpg",
       "mimeType": "image/jpeg",
       "bytes": 647424,
       "width": 1376,
@@ -430,7 +430,7 @@
     {
       "id": "story-18/act5-warehouse-shelves",
       "group": "story-18",
-      "path": "assets/motion/showcases/story-18/act5-warehouse-shelves.jpg",
+      "path": "/assets/motion/showcases/story-18/act5-warehouse-shelves.jpg",
       "mimeType": "image/jpeg",
       "bytes": 734560,
       "width": 1376,
@@ -449,7 +449,7 @@
     {
       "id": "story-18/act6-connected-retail",
       "group": "story-18",
-      "path": "assets/motion/showcases/story-18/act6-connected-retail.jpg",
+      "path": "/assets/motion/showcases/story-18/act6-connected-retail.jpg",
       "mimeType": "image/jpeg",
       "bytes": 656464,
       "width": 1376,
@@ -468,7 +468,7 @@
     {
       "id": "story-18/gallery-keyart",
       "group": "story-18",
-      "path": "assets/motion/showcases/story-18/gallery-keyart.jpg",
+      "path": "/assets/motion/showcases/story-18/gallery-keyart.jpg",
       "mimeType": "image/jpeg",
       "bytes": 600494,
       "width": 1376,
@@ -487,7 +487,7 @@
     {
       "id": "story-21/act1-lab-bench",
       "group": "story-21",
-      "path": "assets/motion/showcases/story-21/act1-lab-bench.jpg",
+      "path": "/assets/motion/showcases/story-21/act1-lab-bench.jpg",
       "mimeType": "image/jpeg",
       "bytes": 651787,
       "width": 1376,
@@ -506,7 +506,7 @@
     {
       "id": "story-21/act3-archival-desk",
       "group": "story-21",
-      "path": "assets/motion/showcases/story-21/act3-archival-desk.jpg",
+      "path": "/assets/motion/showcases/story-21/act3-archival-desk.jpg",
       "mimeType": "image/jpeg",
       "bytes": 751601,
       "width": 1376,
@@ -525,7 +525,7 @@
     {
       "id": "story-21/act4-clinical-study",
       "group": "story-21",
-      "path": "assets/motion/showcases/story-21/act4-clinical-study.jpg",
+      "path": "/assets/motion/showcases/story-21/act4-clinical-study.jpg",
       "mimeType": "image/jpeg",
       "bytes": 735056,
       "width": 1376,
@@ -544,7 +544,7 @@
     {
       "id": "story-21/act6-research-pivot",
       "group": "story-21",
-      "path": "assets/motion/showcases/story-21/act6-research-pivot.jpg",
+      "path": "/assets/motion/showcases/story-21/act6-research-pivot.jpg",
       "mimeType": "image/jpeg",
       "bytes": 676204,
       "width": 1376,
@@ -563,7 +563,7 @@
     {
       "id": "story-21/gallery-keyart",
       "group": "story-21",
-      "path": "assets/motion/showcases/story-21/gallery-keyart.jpg",
+      "path": "/assets/motion/showcases/story-21/gallery-keyart.jpg",
       "mimeType": "image/jpeg",
       "bytes": 482279,
       "width": 1376,
@@ -582,7 +582,7 @@
     {
       "id": "story-black-box/act1-tail-avionics",
       "group": "story-black-box",
-      "path": "assets/motion/showcases/story-black-box/act1-tail-avionics.jpg",
+      "path": "/assets/motion/showcases/story-black-box/act1-tail-avionics.jpg",
       "mimeType": "image/jpeg",
       "bytes": 694943,
       "width": 1376,
@@ -601,7 +601,7 @@
     {
       "id": "story-black-box/act2-csmu-armor",
       "group": "story-black-box",
-      "path": "assets/motion/showcases/story-black-box/act2-csmu-armor.jpg",
+      "path": "/assets/motion/showcases/story-black-box/act2-csmu-armor.jpg",
       "mimeType": "image/jpeg",
       "bytes": 826989,
       "width": 1376,
@@ -620,7 +620,7 @@
     {
       "id": "story-black-box/act3-impact-fire-test",
       "group": "story-black-box",
-      "path": "assets/motion/showcases/story-black-box/act3-impact-fire-test.jpg",
+      "path": "/assets/motion/showcases/story-black-box/act3-impact-fire-test.jpg",
       "mimeType": "image/jpeg",
       "bytes": 909415,
       "width": 1376,
@@ -639,7 +639,7 @@
     {
       "id": "story-black-box/act5-deep-ocean-beacon",
       "group": "story-black-box",
-      "path": "assets/motion/showcases/story-black-box/act5-deep-ocean-beacon.jpg",
+      "path": "/assets/motion/showcases/story-black-box/act5-deep-ocean-beacon.jpg",
       "mimeType": "image/jpeg",
       "bytes": 852144,
       "width": 1376,
@@ -658,7 +658,7 @@
     {
       "id": "story-black-box/gallery-keyart",
       "group": "story-black-box",
-      "path": "assets/motion/showcases/story-black-box/gallery-keyart.jpg",
+      "path": "/assets/motion/showcases/story-black-box/gallery-keyart.jpg",
       "mimeType": "image/jpeg",
       "bytes": 712903,
       "width": 1376,
