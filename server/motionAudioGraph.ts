@@ -236,21 +236,23 @@ export async function resolveMotionMediaBundle(params: {
 
     if (opts.localPath) {
       const localPath = opts.localPath;
-      if (!localPath.startsWith('/assets/motion/showcases/') || localPath.includes('\\') || localPath.split('/').includes('..')) {
+      let decodedLocalPath: string;
+      try {
+        decodedLocalPath = decodeURIComponent(localPath);
+      } catch {
+        throw new MotionExportValidationError('MOTION_MEDIA_ASSET_UNAVAILABLE', `Media asset "${opts.label}" has an invalid local path.`, 422);
+      }
+      if (!decodedLocalPath.startsWith('/assets/motion/showcases/') || decodedLocalPath.includes('\\') || decodedLocalPath.split('/').includes('..')) {
         throw new MotionExportValidationError(
           'MOTION_MEDIA_ASSET_UNAVAILABLE',
           `Media asset "${opts.label}" is not an approved bundled showcase asset.`,
           422,
         );
       }
-      let sourcePath: string;
-      try {
-        sourcePath = resolve(process.cwd(), 'public', `.${decodeURIComponent(localPath)}`);
-      } catch {
-        throw new MotionExportValidationError('MOTION_MEDIA_ASSET_UNAVAILABLE', `Media asset "${opts.label}" has an invalid local path.`, 422);
-      }
       const publicRoot = resolve(process.cwd(), 'public');
-      if (!sourcePath.startsWith(`${publicRoot}${sep}`) || !existsSync(sourcePath) || !statSync(sourcePath).isFile()) {
+      const showcaseRoot = resolve(publicRoot, 'assets/motion/showcases');
+      const sourcePath = resolve(publicRoot, `.${decodedLocalPath}`);
+      if (!sourcePath.startsWith(`${showcaseRoot}${sep}`) || !existsSync(sourcePath) || !statSync(sourcePath).isFile()) {
         throw new MotionExportValidationError(
           'MOTION_MEDIA_ASSET_UNAVAILABLE',
           `Bundled showcase asset "${opts.label}" could not be found.`,
