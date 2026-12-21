@@ -28,7 +28,7 @@
   "memoryBudgetBytes": 201326592,
   "fallbackPrimitive": "medical-molecule",
   "fallbackPolicy": "none",
-  "reviewStatus": "approved",
+  "reviewStatus": "pending",
   "retrievedAt": "2026-12-19T15:00:13.350Z",
   "bytes": 19120700,
   "sha256": "e25bd36dea3db29fa0341971b4c2ed1da88f82fa7d036709b9e16604196430ae",
@@ -44,15 +44,19 @@
     "verify CC BY 4.0 attribution in rendered export",
     "record reviewer identity and date before approval"
   ],
-  "reviewedBy": "Project owner (explicit approval)",
-  "reviewedAt": "2026-12-21T02:03:00.000Z",
   "ownerApprovalOverride": {
     "approvedBy": "Project owner (explicit approval)",
     "approvedAt": "2026-12-21T02:03:00.000Z",
-    "note": "Approved by explicit project-owner override at the owner’s request. This records authorization to use the asset; it does not represent completed independent scientific, visual, or target-device performance QA. Outstanding checks remain documented in the ingestion manifest."
+    "note": "Owner authorization recorded at the project owner's request. Because the 19,120,700-byte GLB exceeds the 2 MiB production limit and lacks verified runtime metadata, production reviewStatus remains pending and fail-closed; view via approved local review preview.",
+    "outstandingChecks": [
+      "19,120,700-byte GLB exceeds the 2 MiB production limit.",
+      "Runtime metadata (binarySource, binarySizeBytes, triangleCount, binarySha256, textureCount, maxTextureDimension) is incomplete for production approval.",
+      "Independent scientific anatomy, visual, and target-device GPU memory review remain pending."
+    ]
   },
   "approvalOverrideLimitations": [
     "19,120,700-byte GLB exceeds the 2 MiB editorial promotion target.",
+    "Required production runtime metadata is not yet recorded.",
     "Scientific anatomy and target-device GPU memory review remain pending."
   ]
 }

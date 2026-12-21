@@ -1993,7 +1993,7 @@ export default function App() {
     setMotionProjectMenuId(null);
     navigate('motion-editor', project.id);
   };
-  const createAndOpenMotionProject = async (preset: 'geo' | 'doc' | 'blank' | 'ai' = 'geo') => {
+  const createAndOpenMotionProject = async (preset: 'aurelia' | 'geo' | 'doc' | 'blank' | 'ai' = 'aurelia') => {
     const { createMotionProjectByPreset, saveLocalMotionProjects } = await import('./lib/motion/motionProjectStorage');
     const created = createMotionProjectByPreset(preset === 'ai' ? 'blank' : preset);
     setMotionProjects(current => {

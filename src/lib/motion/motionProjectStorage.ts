@@ -3,6 +3,7 @@ import {
   createGeographicExplainerTemplate,
   createPaperCutoutDocumentaryTemplate,
 } from './motionTemplates';
+import { createPremiumHeadphoneRealismProject } from './motionRealismDemoStories';
 
 export const MOTION_LOCAL_STORAGE_KEY = 'conversation-studio:motion-projects:v1';
 
@@ -31,8 +32,9 @@ export function loadLocalMotionProjects(uid?: string): MotionProject[] {
   const key = uid ? accountMotionProjectsKey(uid) : MOTION_LOCAL_STORAGE_KEY;
   const stored = parseMotionProjects(window.localStorage.getItem(key));
   if (stored.length > 0) return stored;
-  // Seed both editable reference starter templates on first visit
+  // Seed curated showcase productions on first visit
   const defaults = [
+    createPremiumHeadphoneRealismProject({ aspectRatio: '16:9' }),
     createGeographicExplainerTemplate(),
     createPaperCutoutDocumentaryTemplate(),
   ];
@@ -73,7 +75,8 @@ export function mergeMotionProjects(local: MotionProject[], cloud: MotionProject
   return [...byId.values()].sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
 }
 
-export function createMotionProjectByPreset(preset: 'geo' | 'doc' | 'blank' = 'geo'): MotionProject {
+export function createMotionProjectByPreset(preset: 'aurelia' | 'geo' | 'doc' | 'blank' = 'aurelia'): MotionProject {
+  if (preset === 'aurelia') return createPremiumHeadphoneRealismProject({ aspectRatio: '16:9' });
   if (preset === 'doc') return createPaperCutoutDocumentaryTemplate();
   if (preset === 'blank') {
     const base = createGeographicExplainerTemplate();

@@ -19,6 +19,7 @@ import {
   Plus,
   Redo2,
   RotateCcw,
+  ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -43,10 +44,12 @@ import {
 import { ILLUSTRATION_CATALOG, type IllustrationPresetId } from '../../lib/motion/motionCutoutLibrary';
 import {
   createBlankMotionProject,
+  createBalanced2DAssetShowcaseTemplate,
   createGeographicExplainerTemplate,
   createPaperCutoutDocumentaryTemplate,
   createBalanced2DAssetShowcaseVariant,
 } from '../../lib/motion/motionTemplates';
+import { createPremiumHeadphoneRealismProject } from '../../lib/motion/motionRealismDemoStories';
 import { createPressSendExplainerTemplate } from '../../lib/motion/motionStoryTemplates';
 import { buildCuratedStoryStoryboard, getCuratedStoryById } from '../../lib/motion/motionStoryCatalog';
 import { compileStoryboardToMotionProject } from '../../lib/motion/motionProductionCompiler';
@@ -1559,15 +1562,20 @@ export default function MotionStudio({
     setCurrentTimeMs(t => Math.min(totalDurationMs, Math.max(0, Math.round(t + dir * stepMs))));
   };
 
-  const handleLoadStarterTemplate = (template: 'geo' | 'cutout' | 'blank' | 'press-send') => {
+  const handleLoadStarterTemplate = (template: 'aurelia' | 'balanced-2d' | 'geo' | 'cutout' | 'blank' | 'press-send') => {
     const next =
-      template === 'press-send'
-        ? createPressSendExplainerTemplate(project.id)
-        : template === 'geo'
-          ? createGeographicExplainerTemplate(project.id)
-          : template === 'cutout'
-            ? createPaperCutoutDocumentaryTemplate(project.id)
-            : createBlankMotionProject(project.id);
+      template === 'aurelia'
+        ? createPremiumHeadphoneRealismProject({ projectId: project.id, aspectRatio: '16:9' })
+        : template === 'balanced-2d'
+          ? createBalanced2DAssetShowcaseTemplate(project.id)
+          : template === 'press-send'
+            ? createPressSendExplainerTemplate(project.id)
+            : template === 'geo'
+              ? createGeographicExplainerTemplate(project.id)
+              : template === 'cutout'
+                ? createPaperCutoutDocumentaryTemplate(project.id)
+                : createBlankMotionProject(project.id);
+    setLocalReviewPreviewSession(null);
     commitChange(() => next);
     setCurrentTimeMs(0);
     setSelectedLayerId(next.scenes[0]?.layers[0]?.id ?? null);
@@ -1697,19 +1705,29 @@ export default function MotionStudio({
             <Redo2 size={14} />
           </button>
           <select
-            aria-label="Load starter template"
+            aria-label="Load showcase or starter project"
             className="motion-select"
             value=""
             onChange={e => {
-              if (e.target.value === 'geo' || e.target.value === 'cutout' || e.target.value === 'blank' || e.target.value === 'press-send') {
-                handleLoadStarterTemplate(e.target.value);
+              const value = e.target.value;
+              if (
+                value === 'aurelia' ||
+                value === 'balanced-2d' ||
+                value === 'geo' ||
+                value === 'cutout' ||
+                value === 'blank' ||
+                value === 'press-send'
+              ) {
+                handleLoadStarterTemplate(value);
               }
             }}
           >
-            <option value="">Templates…</option>
-            <option value="press-send">What Happens When You Press Send? · 2 min vertical pilot</option>
-            <option value="geo">Geographic Explainer (3D + Maps)</option>
-            <option value="cutout">Documentary Paper-Cutout</option>
+            <option value="">Quick Load…</option>
+            <option value="aurelia">Aurelia One — Studio Headphones (3D Commercial)</option>
+            <option value="balanced-2d">Balanced 2D Asset Showcase</option>
+            <option value="geo">Geographic Corridor Explainer (3D + Maps)</option>
+            <option value="cutout">Documentary Cutout · Flight 305</option>
+            <option value="press-send">What Happens When You Press Send? · Pilot</option>
             <option value="blank">Blank Composition</option>
           </select>
           <button
@@ -1729,7 +1747,7 @@ export default function MotionStudio({
             data-testid="motion-templates-library-btn"
             onClick={() => setTemplateLibraryOpen(true)}
           >
-            <BookOpen size={13} /> Stories (20+)
+            <BookOpen size={13} /> Showcase &amp; Library
           </button>
           <button
             type="button"
@@ -2370,6 +2388,42 @@ export default function MotionStudio({
               <ul>
                 {formatMotionAssetCredits(exportAssetCredits).map((credit, index) => <li key={`${index}-${credit}`}>{credit}</li>)}
               </ul>
+            </div>
+          )}
+          {localReviewPreviewSession && (
+            <div
+              className="motion-review-preview-banner"
+              role="status"
+              data-testid="motion-local-review-preview-banner"
+            >
+              <div className="motion-review-preview-banner-text">
+                <ShieldAlert size={15} aria-hidden="true" />
+                <span>
+                  <strong>QA-Gated · Local Review Preview</strong>{' '}
+                  Allowlisted pending asset(s):{' '}
+                  {[
+                    ...localReviewPreviewSession.allowPendingGltfIds,
+                    ...localReviewPreviewSession.allowPendingHdriSlugs,
+                  ].join(', ') || 'none'}
+                  . Production rendering and export remain fail-closed until full QA approval.
+                </span>
+              </div>
+              <div className="motion-review-preview-banner-actions">
+                <button
+                  type="button"
+                  className="motion-btn"
+                  onClick={() => setAssetReviewOpen(true)}
+                >
+                  Inspect Asset QA
+                </button>
+                <button
+                  type="button"
+                  className="motion-btn"
+                  onClick={() => setLocalReviewPreviewSession(null)}
+                >
+                  Exit Local Preview
+                </button>
+              </div>
             </div>
           )}
           <div className="motion-canvas-shell">

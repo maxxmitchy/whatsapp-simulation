@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Fail the asset build if any downloaded GLTF manifest is incomplete or pre-approved. */
+/** Fail the asset build if any downloaded GLTF manifest violates governance, budgets, or runtime parity. */
 import { createHash } from 'node:crypto';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -108,6 +108,7 @@ async function verifyPayloadFile(directory, relativePath, expected) {
     throw new Error(`${relativePath} has no verifiable checksum.`);
   }
 }
+
 for (const slug of await readdir(root)) {
   const directory = path.join(root, slug);
   if (!(await stat(directory)).isDirectory()) continue;
@@ -115,9 +116,15 @@ for (const slug of await readdir(root)) {
   let entry;
   try { entry = JSON.parse(await readFile(manifestPath, 'utf8')); } catch { continue; }
   if (!entry.source || !entry.id) continue;
+
   const issues = validateMotionGltfManifestEntry(entry);
   if (issues.length) throw new Error(`${slug} has an invalid Motion GLTF manifest: ${issues.join(' ')}`);
-  if (entry.reviewStatus !== 'pending') throw new Error(`${slug} must remain pending until a human reviewer records approval.`);
+  if (!['pending', 'approved'].includes(entry.reviewStatus)) {
+    throw new Error(`${slug} has unsupported reviewStatus "${entry.reviewStatus}".`);
+  }
+  if (entry.reviewStatus === 'pending' && (entry.reviewedBy !== undefined || entry.reviewedAt !== undefined)) {
+    throw new Error(`${slug} is pending and must not declare top-level reviewedBy/reviewedAt (use ownerApprovalOverride for authorization records).`);
+  }
 
   const provenance = entry.license;
   if (typeof provenance.spdxId !== 'string' || !provenance.spdxId.trim()) throw new Error(`${slug} is missing its exact SPDX license identifier.`);
@@ -159,10 +166,26 @@ for (const slug of await readdir(root)) {
   const triangles = countVisibleTriangles(gltf);
   if (binaryBytes === 0 && sourcePath.toLowerCase().endsWith('.glb')) binaryBytes = sourceBytes.byteLength;
 
+  if (binaryBytes > MAX_BINARY_BYTES && entry.reviewStatus === 'approved') {
+    throw new Error(`${slug} approved binary payload exceeds the 2 MiB production limit (${binaryBytes} bytes).`);
+  }
+  if (binaryBytes > MAX_BINARY_BYTES) {
+    console.warn(`${slug}: pending-only binary payload is ${binaryBytes} bytes (> 2 MiB); it remains non-promotable until reduced and re-reviewed.`);
+  }
+  if (triangles <= 0 || (triangles > MAX_TRIANGLES && entry.reviewStatus === 'approved')) {
+    throw new Error(`${slug} approved triangle budget must be 1–${MAX_TRIANGLES}; found ${triangles}.`);
+  }
+  if (triangles > MAX_TRIANGLES) {
+    console.warn(`${slug}: pending-only model has ${triangles} triangles (> ${MAX_TRIANGLES}); it remains non-promotable until reduced and re-reviewed.`);
+  }
+
   const registered = MOTION_INGESTED_MODEL_SNAPSHOTS.find(snapshot => snapshot.manifest.id === entry.id)?.manifest;
   if (registered) {
     const registryIssues = validateMotionGltfManifestEntry(registered);
     if (registryIssues.length) throw new Error(`${slug} runtime review manifest is invalid: ${registryIssues.join(' ')}`);
+    if (registered.reviewStatus !== entry.reviewStatus) {
+      throw new Error(`${slug} runtime reviewStatus (${registered.reviewStatus}) does not match disk ingestion-manifest.json (${entry.reviewStatus}).`);
+    }
     if (registered.triangleCount !== undefined && registered.triangleCount !== triangles) {
       throw new Error(`${slug} runtime triangle count mismatch: registry=${registered.triangleCount}, source=${triangles}.`);
     }
@@ -182,21 +205,19 @@ for (const slug of await readdir(root)) {
       }
     }
   }
-  if (binaryBytes > MAX_BINARY_BYTES && entry.reviewStatus === 'approved') {
-    throw new Error(`${slug} approved binary payload exceeds the 2 MiB production limit (${binaryBytes} bytes).`);
-  }
-  if (binaryBytes > MAX_BINARY_BYTES) {
-    console.warn(`${slug}: pending-only binary payload is ${binaryBytes} bytes (> 2 MiB); it remains non-promotable until reduced and re-reviewed.`);
-  }
-  if (triangles <= 0 || (triangles > MAX_TRIANGLES && entry.reviewStatus === 'approved')) {
-    throw new Error(`${slug} approved triangle budget must be 1–${MAX_TRIANGLES}; found ${triangles}.`);
-  }
-  if (triangles > MAX_TRIANGLES) {
-    console.warn(`${slug}: pending-only model has ${triangles} triangles (> ${MAX_TRIANGLES}); it remains non-promotable until reduced and re-reviewed.`);
+
+  if (entry.id === 'nih3d-kidney-glomerulus-ftu') {
+    if (entry.reviewStatus !== 'pending') {
+      throw new Error('NIH 3D glomerulus mesh must remain pending while exceeding the 2 MiB budget and lacking runtime metadata.');
+    }
+    if (!entry.ownerApprovalOverride?.approvedBy || !entry.ownerApprovalOverride?.approvedAt) {
+      throw new Error('NIH 3D glomerulus manifest must preserve its ownerApprovalOverride authorization record.');
+    }
   }
 
   verified += 1;
-  console.log(`${entry.id}@${entry.version}: valid, ${triangles} visible triangles, ${binaryBytes} binary bytes, rights metadata complete, review=pending`);
+  console.log(`${entry.id}@${entry.version}: valid, ${triangles} visible triangles, ${binaryBytes} binary bytes, rights metadata complete, review=${entry.reviewStatus}`);
 }
+
 if (verified < 3) throw new Error(`Expected at least three curated GLTF manifests; found ${verified}.`);
-console.log(`Verified ${verified} pending GLTF manifest(s).`);
+console.log(`Verified ${verified} GLTF manifest(s).`);

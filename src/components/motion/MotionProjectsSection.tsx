@@ -7,7 +7,7 @@ interface MotionProjectsSectionProps {
   menuProjectId: string | null;
   onToggleMenu: (projectId: string | null) => void;
   onOpen: (project: MotionProject) => void;
-  onCreate: (preset: 'geo' | 'doc' | 'blank' | 'ai') => void;
+  onCreate: (preset: 'aurelia' | 'geo' | 'doc' | 'blank' | 'ai') => void;
   onDuplicate: (project: MotionProject) => void;
   onDelete: (project: MotionProject) => void;
   dateLabel: (date: string) => string;
@@ -32,16 +32,19 @@ export default function MotionProjectsSection({
           <span>
             {loading
               ? <span className="skeleton skeleton-inline skeleton-w-lg" aria-hidden="true" />
-              : `${projects.length} motion graphic${projects.length === 1 ? '' : 's'} · Gemini prompt-to-video, 20-story library & validated MP4 export`}
+              : `${projects.length} motion graphic${projects.length === 1 ? '' : 's'} · 3D PBR showcase, curated production gallery & validated MP4 export`}
           </span>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button className="btn primary" onClick={() => onCreate('ai')}>
+          <button className="btn primary" onClick={() => onCreate('aurelia')}>
+            <Video size={13} /> Aurelia One 3D Showcase
+          </button>
+          <button className="btn" onClick={() => onCreate('ai')}>
             <Sparkles size={13} /> Create with AI
           </button>
           <button className="btn" onClick={() => onCreate('doc')}>Documentary Cutout</button>
           <button className="btn" onClick={() => onCreate('geo')}>
-            New Geographic Explainer <ArrowUp size={13} />
+            Geographic Explainer <ArrowUp size={13} />
           </button>
         </div>
       </div>

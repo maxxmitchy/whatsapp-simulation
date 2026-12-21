@@ -20,7 +20,7 @@
     "test:motion-export-parity": "playwright test e2e/motion-export-parity.spec.ts --project=chromium",
     "test:motion-realism-demos": "REQUIRE_WEBGL=true playwright test e2e/motion-realism-demos.spec.ts --project=chromium",
     "test:motion:fast": "node --test-concurrency=4 --import tsx --test src/lib/motion/motionTimeline.test.ts src/lib/motion/motionVisualQa.test.ts src/lib/motion/motionCharacterChoreography.test.ts src/lib/motion/motionGoldenVideoFixtures.test.ts src/lib/motion/motionThreeBehaviors.test.ts src/lib/motion/motionThreeVisualQa.test.ts",
-    "assets:ingest:polyhaven": "node scripts/ingest-polyhaven-hdri.mjs studio_small_09 studio_small_08 industrial_workshop_foundry kloppenheim_06 photo_studio_loft_hall && node scripts/ingest-polyhaven-model.mjs Camera_01 2k && node scripts/ingest-polyhaven-model.mjs industrial_microscope 2k && node scripts/ingest-nih3d-glomerulus.mjs && node scripts/build-motion-attribution-ledger.mjs && node scripts/verify-motion-hdri-manifests.mjs && node --import tsx scripts/verify-motion-gltf-manifests.mjs",
+    "assets:ingest:polyhaven": "node scripts/ingest-polyhaven-hdri.mjs studio_small_09 studio_small_08 industrial_workshop_foundry kloppenheim_06 photo_studio_loft_hall && node scripts/ingest-polyhaven-model.mjs Camera_01 2k && node scripts/ingest-polyhaven-model.mjs industrial_microscope 2k && node scripts/ingest-nih3d-glomerulus.mjs && node scripts/build-motion-attribution-ledger.mjs && node --import tsx scripts/verify-motion-hdri-manifests.mjs && node --import tsx scripts/verify-motion-gltf-manifests.mjs",
     "prebuild": "npm run assets:ingest:polyhaven",
     "test:motion-dpr": "REQUIRE_WEBGL=true playwright test e2e/motion-three-dpr.spec.ts --project=chromium"
   },

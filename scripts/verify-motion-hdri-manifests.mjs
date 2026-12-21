@@ -1,8 +1,12 @@
 #!/usr/bin/env node
-/** Verify every ingested Poly Haven HDRI's provenance, dimensions and exact binary checksum. */
+/** Verify every ingested Poly Haven HDRI's provenance, dimensions, review governance, and runtime mirror parity. */
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import {
+  MOTION_HDRI_INGESTION_MANIFEST,
+  validateMotionHdriManifestEntry,
+} from '../src/lib/motion/motionHdriManifest.ts';
 
 const root = path.resolve('public/assets/motion/hdri');
 const manifestPath = path.join(root, 'ingestion-manifest.json');
@@ -18,18 +22,33 @@ for (const entry of entries) {
     throw new Error(`HDRI slug is invalid or duplicated: ${String(entry.slug)}`);
   }
   seen.add(entry.slug);
-  if (entry.reviewStatus !== 'pending') throw new Error(`${entry.slug} must remain pending until human approval.`);
+  const issues = validateMotionHdriManifestEntry(entry);
+  if (issues.length > 0) {
+    throw new Error(`${entry.slug} failed HDRI manifest validation: ${issues.join(' ')}`);
+  }
+  if (!['pending', 'approved'].includes(entry.reviewStatus)) {
+    throw new Error(`${entry.slug} has unsupported HDRI reviewStatus "${entry.reviewStatus}".`);
+  }
   if (!/^[a-f0-9]{7,64}$/i.test(entry.sourceRevision ?? '')) throw new Error(`${entry.slug} is missing an immutable upstream revision.`);
   if (!/^[a-f0-9]{64}$/i.test(entry.sha256 ?? '')) throw new Error(`${entry.slug} is missing a SHA-256 checksum.`);
   if (!Number.isSafeInteger(entry.bytes) || entry.bytes < 1024) throw new Error(`${entry.slug} has an invalid byte count.`);
   if (!entry.author || typeof entry.author !== 'string' || !entry.author.trim()) throw new Error(`${entry.slug} is missing its creator record.`);
-  if (entry.license?.spdxId !== 'CC0-1.0' || entry.license?.sourceRevision !== entry.sourceRevision ||
-      entry.license?.sourceUrl !== entry.sourceUrl || entry.license?.author !== entry.author ||
-      entry.license?.retrievedAt !== entry.retrievedAt) {
+  if (
+    entry.license?.spdxId !== 'CC0-1.0' ||
+    entry.license?.sourceRevision !== entry.sourceRevision ||
+    entry.license?.sourceUrl !== entry.sourceUrl ||
+    entry.license?.author !== entry.author ||
+    entry.license?.retrievedAt !== entry.retrievedAt
+  ) {
     throw new Error(`${entry.slug} has incomplete or inconsistent CC0 provenance metadata.`);
   }
-  if (!entry.dimensions || !Number.isSafeInteger(entry.dimensions.width) || !Number.isSafeInteger(entry.dimensions.height) ||
-      entry.dimensions.width < 16 || entry.dimensions.height < 8) {
+  if (
+    !entry.dimensions ||
+    !Number.isSafeInteger(entry.dimensions.width) ||
+    !Number.isSafeInteger(entry.dimensions.height) ||
+    entry.dimensions.width < 16 ||
+    entry.dimensions.height < 8
+  ) {
     throw new Error(`${entry.slug} has invalid Radiance dimensions.`);
   }
   const expectedSource = `/assets/motion/hdri/${entry.slug}.hdr`;
@@ -49,6 +68,20 @@ for (const entry of entries) {
   if (actualWidth !== entry.dimensions.width || actualHeight !== entry.dimensions.height) {
     throw new Error(`${entry.slug} declared dimensions do not match its Radiance header.`);
   }
-  console.log(`${entry.id}@${entry.version}: provenance and binary verified; ${actualWidth}x${actualHeight}; review=pending`);
+
+  const runtimeMirror = MOTION_HDRI_INGESTION_MANIFEST.find(item => item.slug === entry.slug);
+  if (!runtimeMirror) {
+    throw new Error(`${entry.slug} is missing from runtime MOTION_HDRI_INGESTION_MANIFEST.`);
+  }
+  if (
+    runtimeMirror.sha256 !== entry.sha256 ||
+    runtimeMirror.bytes !== entry.bytes ||
+    runtimeMirror.sourceRevision !== entry.sourceRevision ||
+    runtimeMirror.reviewStatus !== entry.reviewStatus
+  ) {
+    throw new Error(`${entry.slug} runtime HDRI manifest mirror does not match disk ingestion-manifest.json.`);
+  }
+
+  console.log(`${entry.id}@${entry.version}: provenance and binary verified; ${actualWidth}x${actualHeight}; review=${entry.reviewStatus}`);
 }
-console.log(`Verified ${entries.length} pending Poly Haven HDRI(s).`);
+console.log(`Verified ${entries.length} Poly Haven HDRI(s).`);

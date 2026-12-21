@@ -81,6 +81,10 @@ export function createGeographicExplainerTemplate(id: string = crypto.randomUUID
         },
       ],
     },
+    soundCues: [
+      { timeMs: 0, label: 'Deep atlas ocean swell', kind: 'ambience' },
+      { timeMs: 650, label: 'Headline kinetic reveal', kind: 'whoosh' },
+    ],
     layers: [
       makeLayer({
         id: 'geo-s1-3dmap',
@@ -169,7 +173,7 @@ export function createGeographicExplainerTemplate(id: string = crypto.randomUUID
         name: 'Hero Headline',
         kind: 'text',
         x: 640,
-        y: 590,
+        y: 572,
         width: 1020,
         height: 110,
         zIndex: 5,
@@ -194,8 +198,8 @@ export function createGeographicExplainerTemplate(id: string = crypto.randomUUID
             id: 'gs1-t-y',
             property: 'y',
             keyframes: [
-              { id: 'gs1ty0', timeMs: 650, value: 645, easing: 'ease-out' },
-              { id: 'gs1ty1', timeMs: 1400, value: 590, easing: 'ease-out' },
+              { id: 'gs1ty0', timeMs: 650, value: 604, easing: 'ease-out' },
+              { id: 'gs1ty1', timeMs: 1400, value: 572, easing: 'ease-out' },
             ],
           },
           {
@@ -232,16 +236,24 @@ export function createGeographicExplainerTemplate(id: string = crypto.randomUUID
         },
       ],
     },
+    soundCues: [
+      { timeMs: 0, label: 'Map wipe transition', kind: 'whoosh' },
+      { timeMs: 350, label: 'Scale comparison callout', kind: 'ping' },
+    ],
     layers: [
       makeLayer({
         id: 'geo-s2-flatmap',
         name: 'Editorial Vector Map',
         kind: 'map-2d',
-        x: 640,
+        x: 880,
         y: 360,
-        width: 1280,
-        height: 720,
+        width: 680,
+        height: 580,
         zIndex: 1,
+        borderColor: 'rgba(15, 23, 42, 0.22)',
+        borderWidth: 2,
+        borderRadius: 14,
+        shadow: createDefaultShadow(true),
         endMs: 4000,
         mapConfig: {
           region: 'taiwan-strait',
@@ -274,13 +286,13 @@ export function createGeographicExplainerTemplate(id: string = crypto.randomUUID
         id: 'geo-s2-card',
         name: 'Scale Callout Box',
         kind: 'text',
-        x: 265,
-        y: 165,
-        width: 430,
-        height: 150,
+        x: 292,
+        y: 300,
+        width: 410,
+        height: 175,
         zIndex: 5,
         color: '#0f172a',
-        backgroundColor: 'rgba(255, 255, 255, 0.94)',
+        backgroundColor: 'rgba(255, 255, 255, 0.96)',
         borderColor: '#0f172a',
         borderWidth: 2,
         borderRadius: 10,
@@ -302,8 +314,8 @@ export function createGeographicExplainerTemplate(id: string = crypto.randomUUID
             id: 'gs2-card-x',
             property: 'x',
             keyframes: [
-              { id: 'gs2cx0', timeMs: 350, value: 180, easing: 'ease-out' },
-              { id: 'gs2cx1', timeMs: 1050, value: 265, easing: 'ease-out' },
+              { id: 'gs2cx0', timeMs: 350, value: 278, easing: 'ease-out' },
+              { id: 'gs2cx1', timeMs: 1050, value: 292, easing: 'ease-out' },
             ],
           },
           {
@@ -327,6 +339,11 @@ export function createGeographicExplainerTemplate(id: string = crypto.randomUUID
     transition: 'slide-up',
     transitionDurationMs: 450,
     camera: createDefaultCamera(),
+    soundCues: [
+      { timeMs: 0, label: 'Data breakdown slide-up', kind: 'whoosh' },
+      { timeMs: 250, label: '92% counter tick', kind: 'click' },
+      { timeMs: 500, label: 'Foundry share chart reveal', kind: 'ping' },
+    ],
     layers: [
       makeLayer({
         id: 'geo-s3-wafer',
@@ -438,6 +455,29 @@ export function createGeographicExplainerTemplate(id: string = crypto.randomUUID
           },
         ],
       }),
+      makeLayer({
+        id: 'geo-s3-source',
+        name: 'Methodology Source Note',
+        kind: 'text',
+        x: 865,
+        y: 650,
+        width: 640,
+        height: 36,
+        zIndex: 6,
+        color: '#cbd5e1',
+        startMs: 500,
+        endMs: 3500,
+        textConfig: {
+          content: 'Source: Industry semiconductor foundry capacity estimate (illustrative comparison)',
+          fontFamily: 'IBM Plex Mono, monospace',
+          fontSize: 16,
+          fontWeight: 500,
+          align: 'center',
+          letterSpacing: 0.2,
+          lineHeight: 1.2,
+          revealMode: 'none',
+        },
+      }),
     ],
   };
 
@@ -465,6 +505,10 @@ export function createGeographicExplainerTemplate(id: string = crypto.randomUUID
         },
       ],
     },
+    soundCues: [
+      { timeMs: 0, label: 'Pacific corridor fade-in', kind: 'riser' },
+      { timeMs: 650, label: '$10T global impact counter', kind: 'impact' },
+    ],
     layers: [
       makeLayer({
         id: 'geo-s4-globe',
@@ -549,6 +593,29 @@ export function createGeographicExplainerTemplate(id: string = crypto.randomUUID
           },
         ],
       }),
+      makeLayer({
+        id: 'geo-s4-source',
+        name: 'Economic Estimate Source Note',
+        kind: 'text',
+        x: 640,
+        y: 652,
+        width: 780,
+        height: 36,
+        zIndex: 6,
+        color: '#cbd5e1',
+        startMs: 650,
+        endMs: 4000,
+        textConfig: {
+          content: 'Source: Bloomberg Economics global semiconductor disruption estimate (illustrative)',
+          fontFamily: 'IBM Plex Mono, monospace',
+          fontSize: 16,
+          fontWeight: 500,
+          align: 'center',
+          letterSpacing: 0.2,
+          lineHeight: 1.2,
+          revealMode: 'none',
+        },
+      }),
     ],
   };
 
@@ -587,7 +654,24 @@ export function createPaperCutoutDocumentaryTemplate(id: string = crypto.randomU
     background: { kind: 'paper', color: '#e9e1d2', secondaryColor: '#d5cab6', grain: 0.35 },
     transition: 'none',
     transitionDurationMs: 0,
-    camera: createDefaultCamera(),
+    camera: {
+      ...createDefaultCamera(),
+      zoom: 1,
+      tracks: [
+        {
+          id: 'doc-s1-cam-z',
+          property: 'camZoom',
+          keyframes: [
+            { id: 'ds1cz0', timeMs: 0, value: 1.0, easing: 'ease-out' },
+            { id: 'ds1cz1', timeMs: 4000, value: 1.04, easing: 'ease-out' },
+          ],
+        },
+      ],
+    },
+    soundCues: [
+      { timeMs: 0, label: 'Archival paper grain ambience', kind: 'ambience' },
+      { timeMs: 550, label: 'Flight 305 departure', kind: 'whoosh' },
+    ],
     layers: [
       makeLayer({
         id: 'doc-s1-tag',
@@ -684,10 +768,10 @@ export function createPaperCutoutDocumentaryTemplate(id: string = crypto.randomU
         id: 'doc-s1-tower',
         name: 'Control Tower Cutout',
         kind: 'illustration',
-        x: 190,
-        y: 530,
-        width: 170,
-        height: 230,
+        x: 165,
+        y: 535,
+        width: 165,
+        height: 220,
         zIndex: 3,
         endMs: 4000,
         illustrationConfig: {
@@ -701,8 +785,8 @@ export function createPaperCutoutDocumentaryTemplate(id: string = crypto.randomU
             id: 'ds1-tw-y',
             property: 'y',
             keyframes: [
-              { id: 'ds1tw0', timeMs: 0, value: 650, easing: 'ease-out' },
-              { id: 'ds1tw1', timeMs: 750, value: 530, easing: 'ease-out' },
+              { id: 'ds1tw0', timeMs: 0, value: 645, easing: 'ease-out' },
+              { id: 'ds1tw1', timeMs: 750, value: 535, easing: 'ease-out' },
             ],
           },
         ],
@@ -719,10 +803,10 @@ export function createPaperCutoutDocumentaryTemplate(id: string = crypto.randomU
         endMs: 4000,
         pathConfig: {
           points: [
-            { x: 250, y: 565 },
-            { x: 520, y: 490 },
-            { x: 820, y: 410 },
-            { x: 1120, y: 350 },
+            { x: 420, y: 510 },
+            { x: 660, y: 448 },
+            { x: 900, y: 392 },
+            { x: 1125, y: 342 },
           ],
           strokeColor: '#b91c1c',
           strokeWidth: 4,
@@ -744,8 +828,8 @@ export function createPaperCutoutDocumentaryTemplate(id: string = crypto.randomU
         id: 'doc-s1-jet',
         name: 'Flight 305 Tri-Jet',
         kind: 'illustration',
-        x: 250,
-        y: 565,
+        x: 420,
+        y: 510,
         width: 240,
         height: 145,
         zIndex: 6,
@@ -757,10 +841,10 @@ export function createPaperCutoutDocumentaryTemplate(id: string = crypto.randomU
           accentColor: '#dc2626',
           secondaryColor: '#f8fafc',
           motionPath: [
-            { x: 250, y: 565 },
-            { x: 520, y: 490 },
-            { x: 820, y: 410 },
-            { x: 1120, y: 350 },
+            { x: 420, y: 510 },
+            { x: 660, y: 448 },
+            { x: 900, y: 392 },
+            { x: 1125, y: 342 },
           ],
           orientToPath: true,
         },
@@ -785,7 +869,24 @@ export function createPaperCutoutDocumentaryTemplate(id: string = crypto.randomU
     background: { kind: 'paper', color: '#ded6c5', secondaryColor: '#c9bea7', grain: 0.38 },
     transition: 'page-turn',
     transitionDurationMs: 550,
-    camera: createDefaultCamera(),
+    camera: {
+      ...createDefaultCamera(),
+      zoom: 1,
+      tracks: [
+        {
+          id: 'doc-s2-cam-z',
+          property: 'camZoom',
+          keyframes: [
+            { id: 'ds2cz0', timeMs: 0, value: 1.0, easing: 'ease-out' },
+            { id: 'ds2cz1', timeMs: 4000, value: 1.04, easing: 'ease-out' },
+          ],
+        },
+      ],
+    },
+    soundCues: [
+      { timeMs: 0, label: 'Paper page turn', kind: 'whoosh' },
+      { timeMs: 250, label: 'Ransom amount tick', kind: 'click' },
+    ],
     layers: [
       makeLayer({
         id: 'doc-s2-bills',
@@ -939,6 +1040,29 @@ export function createPaperCutoutDocumentaryTemplate(id: string = crypto.randomU
           },
         ],
       }),
+      makeLayer({
+        id: 'doc-s2-source',
+        name: 'Archival Case Source Note',
+        kind: 'text',
+        x: 640,
+        y: 650,
+        width: 720,
+        height: 36,
+        zIndex: 6,
+        color: '#292524',
+        startMs: 300,
+        endMs: 4000,
+        textConfig: {
+          content: 'Source: FBI NORJAK Archival Case Summary · November 24, 1971',
+          fontFamily: 'IBM Plex Mono, monospace',
+          fontSize: 16,
+          fontWeight: 600,
+          align: 'center',
+          letterSpacing: 0.3,
+          lineHeight: 1.2,
+          revealMode: 'none',
+        },
+      }),
     ],
   };
 
@@ -949,7 +1073,24 @@ export function createPaperCutoutDocumentaryTemplate(id: string = crypto.randomU
     background: { kind: 'gradient', color: '#1e293b', secondaryColor: '#0f172a', grain: 0.2 },
     transition: 'fade',
     transitionDurationMs: 450,
-    camera: createDefaultCamera(),
+    camera: {
+      ...createDefaultCamera(),
+      zoom: 1,
+      tracks: [
+        {
+          id: 'doc-s3-cam-z',
+          property: 'camZoom',
+          keyframes: [
+            { id: 'ds3cz0', timeMs: 0, value: 1.0, easing: 'ease-in-out' },
+            { id: 'ds3cz1', timeMs: 4000, value: 1.05, easing: 'ease-in-out' },
+          ],
+        },
+      ],
+    },
+    soundCues: [
+      { timeMs: 0, label: 'Night storm rain bed', kind: 'ambience' },
+      { timeMs: 450, label: 'Teletype altitude log', kind: 'click' },
+    ],
     layers: [
       makeLayer({
         id: 'doc-s3-rain',
@@ -1126,7 +1267,24 @@ export function createPaperCutoutDocumentaryTemplate(id: string = crypto.randomU
     background: { kind: 'paper', color: '#c8b496', secondaryColor: '#b09978', grain: 0.42 },
     transition: 'wipe-left',
     transitionDurationMs: 500,
-    camera: createDefaultCamera(),
+    camera: {
+      ...createDefaultCamera(),
+      zoom: 1,
+      tracks: [
+        {
+          id: 'doc-s4-cam-z',
+          property: 'camZoom',
+          keyframes: [
+            { id: 'ds4cz0', timeMs: 0, value: 1.02, easing: 'ease-out' },
+            { id: 'ds4cz1', timeMs: 4000, value: 1.0, easing: 'ease-out' },
+          ],
+        },
+      ],
+    },
+    soundCues: [
+      { timeMs: 0, label: 'Evidence board reveal', kind: 'whoosh' },
+      { timeMs: 1900, label: 'MISSING ink stamp thud', kind: 'stamp' },
+    ],
     layers: [
       makeLayer({
         id: 'doc-s4-yarn1',
@@ -1451,7 +1609,24 @@ export function createBalanced2DAssetShowcaseTemplate(id: string = crypto.random
     background: { kind: 'dark-atlas', ...background, grain: 0.035 },
     transition: 'crossfade',
     transitionDurationMs: 420,
-    camera: createDefaultCamera(),
+    camera: {
+      ...createDefaultCamera(),
+      zoom: 1,
+      tracks: [
+        {
+          id: `${sceneId}-cam-z`,
+          property: 'camZoom',
+          keyframes: [
+            { id: `${sceneId}-cz0`, timeMs: 0, value: 1.0, easing: 'ease-in-out' },
+            { id: `${sceneId}-cz1`, timeMs: 5200, value: 1.04, easing: 'ease-in-out' },
+          ],
+        },
+      ],
+    },
+    soundCues: [
+      { timeMs: 0, label: `${name} chapter entrance`, kind: 'whoosh' },
+      { timeMs: 420, label: 'Illustration triad reveal', kind: 'ping' },
+    ],
     layers: [
       makeLayer({
         id: `${sceneId}-title`,
@@ -1474,49 +1649,99 @@ export function createBalanced2DAssetShowcaseTemplate(id: string = crypto.random
           lineHeight: 1.1,
           revealMode: 'word',
         },
+        tracks: [
+          {
+            id: `${sceneId}-title-rev`,
+            property: 'revealProgress',
+            keyframes: [
+              { id: `${sceneId}-tr0`, timeMs: 0, value: 0, easing: 'ease-out' },
+              { id: `${sceneId}-tr1`, timeMs: 700, value: 1, easing: 'ease-out' },
+            ],
+          },
+        ],
       }),
-      ...presets.flatMap(item => [
-        makeLayer({
-          id: `${sceneId}-${item.id}`,
-          name: item.name,
-          kind: 'illustration',
-          x: item.x,
-          y: 380,
-          width: 230,
-          height: 225,
-          zIndex: 2,
-          endMs: 5200,
-          shadow: createDefaultShadow(true),
-          illustrationConfig: {
-            preset: item.preset,
-            cutoutBorder: true,
-            accentColor: item.accent,
-            secondaryColor: item.secondary,
-          },
-        }),
-        makeLayer({
-          id: `${sceneId}-${item.id}-label`,
-          name: `${item.name} Label`,
-          kind: 'text',
-          x: item.x,
-          y: 565,
-          width: 280,
-          height: 48,
-          zIndex: 4,
-          endMs: 5200,
-          color: '#f8fafc',
-          textConfig: {
-            content: item.name.toUpperCase(),
-            fontFamily: 'Plus Jakarta Sans, system-ui, sans-serif',
-            fontSize: 34,
-            fontWeight: 800,
-            align: 'center',
-            letterSpacing: 1.2,
-            lineHeight: 1.1,
-            revealMode: 'word',
-          },
-        }),
-      ]),
+      ...presets.flatMap((item, itemIndex) => {
+        const enterStart = 180 + itemIndex * 220;
+        const enterEnd = enterStart + 520;
+        return [
+          makeLayer({
+            id: `${sceneId}-${item.id}`,
+            name: item.name,
+            kind: 'illustration',
+            x: item.x,
+            y: 380,
+            width: 230,
+            height: 225,
+            zIndex: 2,
+            endMs: 5200,
+            shadow: createDefaultShadow(true),
+            illustrationConfig: {
+              preset: item.preset,
+              cutoutBorder: true,
+              accentColor: item.accent,
+              secondaryColor: item.secondary,
+            },
+            tracks: [
+              {
+                id: `${sceneId}-${item.id}-op`,
+                property: 'opacity',
+                keyframes: [
+                  { id: `${sceneId}-${item.id}-op0`, timeMs: enterStart, value: 0, easing: 'ease-out' },
+                  { id: `${sceneId}-${item.id}-op1`, timeMs: enterEnd, value: 1, easing: 'ease-out' },
+                ],
+              },
+              {
+                id: `${sceneId}-${item.id}-sx`,
+                property: 'scaleX',
+                keyframes: [
+                  { id: `${sceneId}-${item.id}-sx0`, timeMs: enterStart, value: 0.9, easing: 'ease-out' },
+                  { id: `${sceneId}-${item.id}-sx1`, timeMs: enterEnd, value: 1, easing: 'ease-out' },
+                ],
+              },
+              {
+                id: `${sceneId}-${item.id}-sy`,
+                property: 'scaleY',
+                keyframes: [
+                  { id: `${sceneId}-${item.id}-sy0`, timeMs: enterStart, value: 0.9, easing: 'ease-out' },
+                  { id: `${sceneId}-${item.id}-sy1`, timeMs: enterEnd, value: 1, easing: 'ease-out' },
+                ],
+              },
+            ],
+          }),
+          makeLayer({
+            id: `${sceneId}-${item.id}-label`,
+            name: `${item.name} Label`,
+            kind: 'text',
+            x: item.x,
+            y: 565,
+            width: 280,
+            height: 48,
+            zIndex: 4,
+            endMs: 5200,
+            color: '#f8fafc',
+            textConfig: {
+              content: item.name.toUpperCase(),
+              fontFamily: 'Plus Jakarta Sans, system-ui, sans-serif',
+              fontSize: 34,
+              fontWeight: 800,
+              align: 'center',
+              letterSpacing: 1.2,
+              lineHeight: 1.1,
+              revealMode: 'word',
+            },
+            tracks: [
+              {
+                id: `${sceneId}-${item.id}-lbl-op`,
+                property: 'opacity',
+                keyframes: [
+                  { id: `${sceneId}-${item.id}-lo0`, timeMs: enterStart + 140, value: 0, easing: 'ease-out' },
+                  { id: `${sceneId}-${item.id}-lo1`, timeMs: enterEnd + 140, value: 1, easing: 'ease-out' },
+                ],
+              },
+            ],
+          }),
+        ];
+      }),
     ],
   });
 

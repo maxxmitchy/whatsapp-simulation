@@ -17,6 +17,11 @@ import {
   PREMIUM_HEADPHONE_REALISM_BRIEF,
   PREMIUM_HEADPHONE_REALISM_STORY,
 } from './motionRealismDemoStories';
+import {
+  createBalanced2DAssetShowcaseTemplate,
+  createGeographicExplainerTemplate,
+  createPaperCutoutDocumentaryTemplate,
+} from './motionTemplates';
 import { analyzeMotionProjectVisualQa } from './motionVisualQa';
 import {
   collectMotionProjectAssetCredits,
@@ -48,9 +53,20 @@ import { buildCuratedStoryStoryboard } from './motionStoryCatalog';
 test('QR literacy story never assigns semiconductor visuals to QR-code scenes', () => {
   const source = readFileSync(resolve('src/lib/motion/motionStoryCatalog.ts'), 'utf8');
   const start = source.indexOf("'story-13-what-is-inside-a-qr-code': {");
-  assert.notEqual(start,
-…[1 chars truncated — re-run with head/grep/tail for full output]…
-ength, 6);
+  assert.notEqual(start, -1, 'story-13-what-is-inside-a-qr-code must exist in motionStoryCatalog.ts');
+  const storyboard = buildCuratedStoryStoryboard('story-13-what-is-inside-a-qr-code');
+  assert.ok(storyboard, 'QR story storyboard should build');
+  for (const scene of storyboard.scenes) {
+    assert.notEqual(scene.use3DVisual, 'silicon-wafer', 'QR code scenes must never assign silicon-wafer visuals');
+    assert.notEqual(scene.illustrationPreset, 'wafer-chip', 'QR code scenes must never assign wafer-chip illustrations');
+  }
+});
+
+test('kidney glomerulus storyboard compiles with pending NIH 3D manifest, fallbackPolicy none, and no premature credits', () => {
+  const compiled = compileStoryboardToMotionProject(KIDNEY_GLOMERULUS_REALISM_STORY, {
+    projectId: 'kidney-compiled-landscape',
+  });
+  assert.equal(compiled.project.scenes.length, 6);
   assert.ok(compiled.warnings.some(warning => /pending/i.test(warning) && /fallbackPolicy/i.test(warning)));
 
   // Every 3D layer MUST point to the real NIH 3D glomerulus asset with reviewStatus='pending' and fallbackPolicy='none'
@@ -58,13 +74,16 @@ ength, 6);
   assert.equal(threeLayers.length, 5, 'Scenes 1, 2, 3, 5, and 6 reference the NIH 3D model; Scene 4 is purely explanatory schematic');
   for (const layer of threeLayers) {
     assert.equal(layer.threeConfig?.gltfAsset?.id, 'nih3d-kidney-glomerulus-ftu');
-    assert.equal(layer.threeConfig?.gltfAsset?.reviewStatus, 'approved');
+    assert.equal(layer.threeConfig?.gltfAsset?.reviewStatus, 'pending');
+    assert.equal(layer.threeConfig?.gltfAsset?.reviewedBy, undefined);
+    assert.equal(layer.threeConfig?.gltfAsset?.reviewedAt, undefined);
+    assert.ok(layer.threeConfig?.gltfAsset?.ownerApprovalOverride, 'owner-authorization record must be preserved');
     assert.equal(layer.threeConfig?.gltfAsset?.fallbackPolicy, 'none');
     assert.equal(layer.threeConfig?.lightingPreset, 'scientific-clinical');
   }
 
-  // Pending asset must NOT be credited as rendered content until approved
-  assert.ok(collectMotionProjectAssetCredits(compiled.project).some(credit => credit.assetId === 'nih3d-kidney-glomerulus-ftu'));
+  // Pending asset must NOT be credited as rendered production content until approved
+  assert.equal(collectMotionProjectAssetCredits(compiled.project).length, 0);
 });
 
 test('kidney glomerulus demo strictly separates NIH 3D gross geometry from explanatory schematics for filtration barrier, podocytes, selective filtration, and filtrate path', () => {
@@ -212,7 +231,9 @@ test('production paths strictly reject pending or rejected GLTF and HDRI assets 
   assert.equal(pendingManifest.reviewStatus, 'pending');
   assert.equal(pendingManifest.reviewedBy, undefined);
   assert.equal(pendingManifest.reviewedAt, undefined);
-  assert.equal(NIH3D_GLOMERULUS_MANIFEST_OWNER_APPROVED.reviewStatus, 'approved');
+  assert.equal(NIH3D_GLOMERULUS_MANIFEST_OWNER_APPROVED.reviewStatus, 'pending');
+  assert.equal(NIH3D_GLOMERULUS_MANIFEST_OWNER_APPROVED.reviewedBy, undefined);
+  assert.equal(NIH3D_GLOMERULUS_MANIFEST_OWNER_APPROVED.reviewedAt, undefined);
   assert.ok(NIH3D_GLOMERULUS_MANIFEST_OWNER_APPROVED.ownerApprovalOverride);
   assert.deepEqual(validateMotionAssetCommercialRights(pendingManifest), [
     `Asset ${pendingManifest.id} is not approved.`,
@@ -229,7 +250,8 @@ test('production paths strictly reject pending or rejected GLTF and HDRI assets 
   );
   cache.dispose();
 
-  // Production HDRI enforcement: all ingested HDRIs remain pending and are blocked without local review preview
+  // Production HDRI enforcement: approved Poly Haven HDRIs mirror disk manifests cleanly,
+  // while pending or rejected HDRIs stay strictly fail-closed without a valid local review preview.
   const diskHdriManifest = JSON.parse(
     readFileSync(resolve('public/assets/motion/hdri/ingestion-manifest.json'), 'utf8'),
   ) as Array<{ id: string; sha256: string; bytes: number; reviewStatus: string; source: string }>;
@@ -246,26 +268,34 @@ test('production paths strictly reject pending or rejected GLTF and HDRI assets 
 
   const studio09 = findMotionHdriManifestBySlug('studio_small_09');
   assert.ok(studio09);
+  assert.equal(assertMotionHdriManifestUsable(studio09, 'studio_small_09').mode, 'approved');
+
+  const pendingStudio09 = {
+    ...studio09,
+    reviewStatus: 'pending' as const,
+    reviewedBy: undefined,
+    reviewedAt: undefined,
+  };
   assert.throws(
-    () => assertMotionHdriManifestUsable(studio09, 'studio_small_09'),
+    () => assertMotionHdriManifestUsable(pendingStudio09, 'studio_small_09'),
     /not approved for production use \(review status: pending\)/i,
   );
   assert.throws(
-    () => assertMotionHdriManifestUsable(studio09, 'studio_small_09', { localReviewPreview: forgedSession }),
+    () => assertMotionHdriManifestUsable(pendingStudio09, 'studio_small_09', { localReviewPreview: forgedSession }),
     /not approved for production use/i,
   );
   assert.throws(
-    () => assertMotionHdriManifestUsable(studio09, 'studio_small_09', { localReviewPreview: devSession, runtimeOverride: { isProdBuild: true } }),
+    () => assertMotionHdriManifestUsable(pendingStudio09, 'studio_small_09', { localReviewPreview: devSession, runtimeOverride: { isProdBuild: true } }),
     /not approved for production use/i,
   );
   assert.throws(
     () => assertMotionHdriManifestUsable({ ...studio09, reviewStatus: 'rejected' }, 'studio_small_09', { localReviewPreview: devSession }),
     /rejected and cannot be loaded/i,
   );
-  const hdriSnapshotBefore = JSON.stringify(studio09);
-  const hdriDecision = assertMotionHdriManifestUsable(studio09, 'studio_small_09', { localReviewPreview: devSession });
+  const hdriSnapshotBefore = JSON.stringify(pendingStudio09);
+  const hdriDecision = assertMotionHdriManifestUsable(pendingStudio09, 'studio_small_09', { localReviewPreview: devSession });
   assert.equal(hdriDecision.mode, 'local-review-preview');
-  assert.equal(JSON.stringify(studio09), hdriSnapshotBefore, 'HDRI local review preview must never mutate manifest');
+  assert.equal(JSON.stringify(pendingStudio09), hdriSnapshotBefore, 'HDRI local review preview must never mutate manifest');
 
   // Pending assets are never credited as rendered production content until human-approved
   const kidneyProject = createKidneyGlomerulusRealismProject({ aspectRatio: '16:9' });
@@ -354,7 +384,7 @@ test('generic imported GLTF review project previews the exact pending asset in b
     assert.equal(model.kind, 'object-3d');
     assert.equal(model.threeConfig?.gltfAsset?.id, manifest.id);
     assert.equal(model.threeConfig?.gltfAsset?.version, manifest.version);
-    assert.equal(model.threeConfig?.gltfAsset?.reviewStatus, 'approved');
+    assert.equal(model.threeConfig?.gltfAsset?.reviewStatus, 'pending');
     assert.equal(model.threeConfig?.gltfAsset?.fallbackPolicy, 'none');
     assert.equal(project.aspectRatio, aspectRatio);
   }
@@ -378,3 +408,66 @@ test('generic HDRI review projects exercise each curated pending environment wit
   }
   assert.throws(() => createMotionHdriAssetReviewProject('unknown_hdri', 'Unknown HDRI'), /No approved HDRI review lighting mapping/);
 });
+
+test('all five production showcase projects are complete, animated, cue-synced, and pass Visual QA', () => {
+  const showcaseProjects = [
+    createPremiumHeadphoneRealismProject({ projectId: 'showcase-aurelia-16-9', aspectRatio: '16:9' }),
+    createPremiumHeadphoneRealismProject({ projectId: 'showcase-aurelia-9-16', aspectRatio: '9:16' }),
+    createBalanced2DAssetShowcaseTemplate('showcase-2d-16-9'),
+    createGeographicExplainerTemplate('showcase-geo-16-9'),
+    createPaperCutoutDocumentaryTemplate('showcase-doc-16-9'),
+    createKidneyGlomerulusRealismProject({ projectId: 'showcase-kidney-16-9', aspectRatio: '16:9' }),
+    createKidneyGlomerulusRealismProject({ projectId: 'showcase-kidney-9-16', aspectRatio: '9:16' }),
+  ];
+
+  for (const project of showcaseProjects) {
+    assert.equal(MotionProjectSchema.safeParse(project).success, true, `${project.title} must satisfy MotionProjectSchema`);
+    assert.ok(project.scenes.length >= 4, `${project.title} must have a coherent multi-scene arc`);
+    for (const scene of project.scenes) {
+      assert.ok(scene.layers.length >= 2, `${project.title} / ${scene.name} must not be empty`);
+      assert.ok((scene.soundCues?.length ?? 0) >= 1, `${project.title} / ${scene.name} must include audio cues`);
+    }
+    const animatedLayers = project.scenes.reduce((sum, scene) => sum + scene.layers.filter(layer => layer.tracks.length > 0).length, 0);
+    assert.ok(animatedLayers >= 4, `${project.title} must include animated layers`);
+    const qa = analyzeMotionProjectVisualQa(project);
+    assert.equal(qa.passed, true, `${project.title} failed Visual QA: ${qa.issues.map(i => i.message).join(' | ')}`);
+    assert.ok(qa.score >= 95, `${project.title} expected QA score >= 95, got ${qa.score}`);
+  }
+});
+
+test('disk NIH 3D glomerulus manifest and attribution ledger preserve owner authorization without marking oversized mesh approved', () => {
+  const nihDiskManifest = JSON.parse(
+    readFileSync(resolve(process.cwd(), 'public/assets/motion/models/nih3d-glomerulus/ingestion-manifest.json'), 'utf8'),
+  ) as {
+    id: string;
+    bytes: number;
+    reviewStatus: string;
+    reviewedBy?: string;
+    reviewedAt?: string;
+    fallbackPolicy?: string;
+    ownerApprovalOverride?: { approvedBy?: string; approvedAt?: string; note?: string };
+  };
+
+  assert.equal(nihDiskManifest.id, 'nih3d-kidney-glomerulus-ftu');
+  assert.ok(nihDiskManifest.bytes > 2 * 1024 * 1024, 'NIH mesh exceeds the 2 MiB production budget');
+  assert.equal(nihDiskManifest.reviewStatus, 'pending', 'Oversized NIH mesh must never be marked production-approved');
+  assert.equal(nihDiskManifest.reviewedBy, undefined);
+  assert.equal(nihDiskManifest.reviewedAt, undefined);
+  assert.equal(nihDiskManifest.fallbackPolicy, 'none');
+  assert.ok(nihDiskManifest.ownerApprovalOverride?.approvedBy, 'Owner authorization record must be preserved');
+  assert.ok(nihDiskManifest.ownerApprovalOverride?.approvedAt, 'Owner authorization timestamp must be preserved');
+
+  const ledger = JSON.parse(
+    readFileSync(resolve(process.cwd(), 'public/assets/motion/attribution-ledger.json'), 'utf8'),
+  ) as { entries: Array<{ id: string; reviewStatus: string; ownerApprovalOverride?: { approvedBy?: string } }> };
+
+  const nihLedger = ledger.entries.find(entry => entry.id === 'nih3d-kidney-glomerulus-ftu');
+  assert.ok(nihLedger, 'NIH glomerulus must appear in attribution ledger');
+  assert.equal(nihLedger.reviewStatus, 'pending');
+  assert.ok(nihLedger.ownerApprovalOverride?.approvedBy);
+
+  const hdriLedger = ledger.entries.find(entry => entry.id === 'polyhaven-studio-small-09-hdri');
+  assert.ok(hdriLedger, 'studio_small_09 HDRI must appear in attribution ledger');
+  assert.equal(hdriLedger.reviewStatus, 'approved');
+});
+

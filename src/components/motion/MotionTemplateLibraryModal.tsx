@@ -1,7 +1,9 @@
-import { BookOpen, Search, Sparkles, X } from 'lucide-react';
+import { BookOpen, Film, Play, Search, ShieldAlert, Sparkles, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MotionIllustrationPreset, MotionProject } from '../../lib/motion/motionTypes';
+import { renderMotionFrameToCanvas } from '../../lib/motion/motionCanvasEngine';
 import { drawIllustrationPreset, ILLUSTRATION_CATALOG } from '../../lib/motion/motionCutoutLibrary';
+import { getProjectDurationMs } from '../../lib/motion/motionTimeline';
 import type { MotionAiBrief } from '../../lib/motion/motionAiTypes';
 import {
   buildCuratedStoryBrief,
@@ -22,6 +24,70 @@ import {
   createKidneyGlomerulusRealismProject,
   createPremiumHeadphoneRealismProject,
 } from '../../lib/motion/motionRealismDemoStories';
+import {
+  createMotionLocalReviewPreviewSession,
+  isMotionLocalReviewPreviewAvailable,
+  type MotionLocalReviewPreviewSession,
+} from '../../lib/motion/motionReviewPreview';
+
+function formatDurationSeconds(durationMs: number): string {
+  const seconds = durationMs / 1000;
+  return Number.isInteger(seconds) ? `${seconds}s` : `${seconds.toFixed(1)}s`;
+}
+
+function ShowcaseFramePreview({
+  project,
+  previewTimeMs,
+  width = 480,
+  height = 270,
+  label,
+  className = '',
+}: {
+  project: MotionProject;
+  previewTimeMs: number;
+  width?: number;
+  height?: number;
+  label: string;
+  className?: string;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const target = canvasRef.current;
+    const targetCtx = target?.getContext('2d');
+    if (!target || !targetCtx) return;
+
+    const offscreen = document.createElement('canvas');
+    offscreen.width = project.width;
+    offscreen.height = project.height;
+    const offscreenCtx = offscreen.getContext('2d');
+    if (!offscreenCtx) return;
+
+    try {
+      renderMotionFrameToCanvas(offscreenCtx, project, previewTimeMs, {
+        showSelectionOverlay: false,
+      });
+      targetCtx.clearRect(0, 0, target.width, target.height);
+      targetCtx.imageSmoothingEnabled = true;
+      targetCtx.imageSmoothingQuality = 'high';
+      targetCtx.drawImage(offscreen, 0, 0, target.width, target.height);
+    } catch {
+      targetCtx.fillStyle = '#0f172a';
+      targetCtx.fillRect(0, 0, target.width, target.height);
+    }
+  }, [project, previewTimeMs]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={width}
+      height={height}
+      role="img"
+      aria-label={label}
+      className={`ms-showcase-canvas ${className}`.trim()}
+    />
+  );
+}
 
 const ASSET_PREVIEW_IDS: MotionIllustrationPreset[] = [
   'person-doctor', 'person-farmer', 'person-student', 'person-nurse',
@@ -101,11 +167,12 @@ function MotionAssetAtlas() {
         aria-expanded={expanded}
         onClick={() => setExpanded(value => !value)}
       >
-        {expanded ? 'Hide full asset atlas' : 'Review all 52 assets · portrait + landscape'}
+        {expanded ? 'Hide 52-asset atlas' : 'Inspect all 52 2D assets'}
       </button>
       {expanded && (
         <div className="ms-asset-atlas-content">
-          <p className="ms-ai-muted">Every registered 2D illustration, rendered by the production Canvas renderer in both orientations.</p>
+          <p className="ms-ai-muted">Featured 20-asset retina strip and complete 52-illustration atlas rendered live by the Canvas compositor.</p>
+          <MotionAssetPreviewStrip />
           <div className="ms-asset-atlas-grid" aria-label="All 52 procedural illustrations in portrait and landscape">
             {ILLUSTRATION_CATALOG.map((preset, index) => (
               <article
@@ -144,76 +211,180 @@ interface MotionTemplateLibraryModalProps {
   open: boolean;
   onClose: () => void;
   currentProjectId: string;
-  onLoadProject: (project: MotionProject) => void;
+  onLoadProject: (project: MotionProject, reviewSession?: MotionLocalReviewPreviewSession | null) => void;
   onRestyleWithAi: (brief: MotionAiBrief) => void;
 }
 
-type CategoryFilter = 'all' | 'starter' | CuratedStoryCategory;
+type CategoryFilter = 'showcase' | 'all' | 'starter' | CuratedStoryCategory;
 
-interface StarterItem {
+interface ShowcaseEntry {
+  id: string;
+  featured?: boolean;
+  eyebrow: string;
+  title: string;
+  summary: string;
+  visualStyle: string;
+  formatLabel: string;
+  capabilities: string[];
+  previewTimeMs: number;
+  supportsPortraitVariant?: boolean;
+  qaGated?: {
+    label: string;
+    note: string;
+    allowPendingGltfIds: string[];
+    allowPendingHdriSlugs: string[];
+  };
+  build: (projectId: string, aspectRatio?: '16:9' | '9:16') => MotionProject;
+}
+
+interface SecondaryStarterItem {
   id: string;
   title: string;
   subtitle: string;
-  badge: string;
-  durationLabel: string;
+  formatLabel: string;
+  visualStyle: string;
+  capabilities: string[];
+  previewTimeMs: number;
   build: (projectId: string) => MotionProject;
 }
 
-const STARTER_ITEMS: StarterItem[] = [
+const SHOWCASE_ENTRIES: ShowcaseEntry[] = [
   {
-    id: 'realism-premium-headphones',
-    title: 'Aurelia One — Premium Headphones Ad',
-    subtitle: 'Five-scene soft-product HDRI commercial with 4 PBR materials, 360° studio turntable, macro close-ups, and 16:9 / 9:16 variants.',
-    badge: 'REALISM DEMO · SOFT-PRODUCT HDRI',
-    durationLabel: '25s',
-    build: id => createPremiumHeadphoneRealismProject({ projectId: id, aspectRatio: '16:9' }),
+    id: 'showcase-aurelia-one',
+    featured: true,
+    eyebrow: 'FEATURED 3D COMMERCIAL · PRODUCTION READY',
+    title: 'Aurelia One — Studio Headphones',
+    summary:
+      'Complete five-scene studio product commercial featuring the over-ear headphone mesh, four calibrated PBR materials (anodized aluminum, pebbled leather, acoustic mesh, matte polymer), studio_small_09 HDRI lighting, exact 360° turntable, macro detail pass, and final packshot.',
+    visualStyle: 'Realistic 3D Studio PBR',
+    formatLabel: '16:9 / 9:16',
+    capabilities: [
+      'Over-ear 3D mesh',
+      'studio_small_09 HDRI',
+      '4 PBR materials',
+      '360° turntable',
+      'Macro close-up',
+      'Packshot & audio cues',
+    ],
+    previewTimeMs: 7400,
+    supportsPortraitVariant: true,
+    build: (id, aspectRatio = '16:9') => createPremiumHeadphoneRealismProject({ projectId: id, aspectRatio }),
   },
   {
-    id: 'realism-kidney-glomerulus',
-    title: 'Kidney Glomerulus — Scientific Visualization',
-    subtitle: 'Six-scene NIH 3D glomerulus demonstration (pending asset review gate preserved) with separate filtration-barrier, podocyte, and selective-filtration schematics.',
-    badge: 'REALISM DEMO · NIH 3D PENDING REVIEW',
-    durationLabel: '31s',
-    build: id => createKidneyGlomerulusRealismProject({ projectId: id, aspectRatio: '16:9' }),
-  },
-  {
-    id: 'starter-2d-assets',
+    id: 'showcase-2d-assets',
+    eyebrow: 'ILLUSTRATED 2D LIBRARY · PRODUCTION READY',
     title: 'Balanced 2D Asset Showcase',
-    subtitle: 'Four sample scenes covering people, wildlife, nature, everyday objects, commerce, science, technology, and transport.',
-    badge: 'ASSET LIBRARY · 16:9',
-    durationLabel: '21s',
-    build: id => createBalanced2DAssetShowcaseTemplate(id),
+    summary:
+      'Four animated chapters highlighting Motion Studio’s 52-asset 2D illustration library across people, wildlife, everyday commerce, and science with camera drift, staggered motion, transitions, and sound cues.',
+    visualStyle: 'Vector Cutout 2D',
+    formatLabel: '16:9 / 9:16',
+    capabilities: [
+      '52-asset 2D library',
+      'Camera drift',
+      'Staggered entrances',
+      'Multi-aspect layouts',
+      'Audio cues',
+    ],
+    previewTimeMs: 2400,
+    supportsPortraitVariant: true,
+    build: (id, aspectRatio = '16:9') => {
+      const base = createBalanced2DAssetShowcaseTemplate(id);
+      if (aspectRatio === '9:16' && base.aspectVariants?.['9:16']) {
+        const variant = base.aspectVariants['9:16'];
+        return {
+          ...base,
+          aspectRatio: '9:16',
+          width: variant.width,
+          height: variant.height,
+          scenes: variant.scenes,
+        };
+      }
+      return base;
+    },
   },
   {
-    id: 'starter-geo',
+    id: 'showcase-geo-explainer',
+    eyebrow: 'EDITORIAL CARTOGRAPHY · PRODUCTION READY',
     title: 'Geographic Corridor Explainer',
-    subtitle: 'Animated 2D/3D map routes, vector callouts, and documentary lower thirds.',
-    badge: 'STARTER · 16:9',
-    durationLabel: '24s',
+    summary:
+      'Four-scene geopolitical and economic explainer combining 3D strait terrain relief, animated vector routes, scale comparisons, silicon wafer graphics, live stat counters, and a 3D Pacific globe.',
+    visualStyle: 'Editorial Cartography & 3D',
+    formatLabel: '16:9',
+    capabilities: [
+      '3D terrain & globe',
+      'Animated map routes',
+      'Scale comparisons',
+      'Data charts & counters',
+      'Audio cues',
+    ],
+    previewTimeMs: 6200,
     build: id => createGeographicExplainerTemplate(id),
   },
   {
-    id: 'starter-cutout',
-    title: 'Documentary Cutout (Flight 305)',
-    subtitle: 'Layered tactile paper-cutout documentary with stepped camera pans and cutout silhouettes.',
-    badge: 'STARTER · 9:16',
-    durationLabel: '30s',
+    id: 'showcase-doc-cutout',
+    eyebrow: 'ARCHIVAL DOCUMENTARY · PRODUCTION READY',
+    title: 'Documentary Cutout · Flight 305',
+    summary:
+      'Tactile paper-cutout documentary tracing November 24, 1971 across torn chapter banners, drifting banknotes, storm-rain particles, and a pinned Polaroid evidence board with red yarn and ink stamp.',
+    visualStyle: 'Archival Paper Cutout',
+    formatLabel: '16:9',
+    capabilities: [
+      'Paper grain & torn banners',
+      'Cutout silhouettes',
+      'Storm rain & banknote particles',
+      'Evidence board & stamp',
+      'Audio cues',
+    ],
+    previewTimeMs: 14500,
     build: id => createPaperCutoutDocumentaryTemplate(id),
   },
   {
+    id: 'showcase-kidney-glomerulus',
+    eyebrow: 'SCIENTIFIC VISUALIZATION · QA-GATED',
+    title: 'Kidney Glomerulus — Scientific Visualization',
+    summary:
+      'Six-scene scientific study pairing the NIH 3D Glomerulus FTU mesh with dedicated 2D explanatory schematics for capillary loops, filtration barrier layers, podocyte foot processes, and CC BY 4.0 credit.',
+    visualStyle: 'Scientific 3D & Schematics',
+    formatLabel: '16:9 / 9:16',
+    capabilities: [
+      'NIH 3D FTU mesh (QA-gated)',
+      'Filtration barrier schematic',
+      'Bowman’s space diagram',
+      'CC BY 4.0 credit scene',
+      'Audio cues',
+    ],
+    // Preview Scene 4 explanatory schematic so the gallery card renders crisply without bypassing pending 3D GLTF gating.
+    previewTimeMs: 18500,
+    supportsPortraitVariant: true,
+    qaGated: {
+      label: 'QA-Gated · Local Review Preview',
+      note: '19.1 MB NIH 3D mesh remains pending (exceeds 2 MiB budget & awaits runtime metadata; owner authorization preserved). Production rendering stays fail-closed.',
+      allowPendingGltfIds: ['nih3d-kidney-glomerulus-ftu'],
+      allowPendingHdriSlugs: ['studio_small_08'],
+    },
+    build: (id, aspectRatio = '16:9') => createKidneyGlomerulusRealismProject({ projectId: id, aspectRatio }),
+  },
+];
+
+const SECONDARY_STARTERS: SecondaryStarterItem[] = [
+  {
     id: 'starter-press-send',
     title: 'Press Send Pilot (Dedicated Layout)',
-    subtitle: 'Original hand-tuned pilot template tracing a phone message across encrypted relays.',
-    badge: 'PILOT · 9:16',
-    durationLabel: '120s',
+    subtitle: 'Hand-tuned vertical explainer tracing a phone message across encrypted relays and network hops.',
+    formatLabel: '9:16',
+    visualStyle: 'Technical Explainer',
+    capabilities: ['Dedicated vertical choreography', 'Multi-hop network diagrams', 'Typed kinetic copy'],
+    previewTimeMs: 3200,
     build: id => createPressSendExplainerTemplate(id),
   },
   {
     id: 'starter-blank',
     title: 'Blank Motion Canvas',
-    subtitle: 'Clean empty Motion Studio workspace ready for custom scenes and uploaded assets.',
-    badge: 'STARTER · 16:9',
-    durationLabel: '8s',
+    subtitle: 'Clean Motion Studio workspace with starter typography ready for custom scenes and uploaded assets.',
+    formatLabel: '16:9',
+    visualStyle: 'Custom Canvas',
+    capabilities: ['Clean timeline', 'Custom layers & keyframes', '2D + 3D ready'],
+    previewTimeMs: 1500,
     build: id => createBlankMotionProject(id),
   },
 ];
@@ -225,17 +396,54 @@ export default function MotionTemplateLibraryModal({
   onLoadProject,
   onRestyleWithAi,
 }: MotionTemplateLibraryModalProps) {
-  const [category, setCategory] = useState<CategoryFilter>('all');
+  const [category, setCategory] = useState<CategoryFilter>('showcase');
   const [query, setQuery] = useState('');
   const [styleOverrideId, setStyleOverrideId] = useState<string>('default');
   const [storyAspectRatio, setStoryAspectRatio] = useState<'9:16' | '16:9'>('9:16');
 
+  const localReviewPreviewAvailable = useMemo(() => isMotionLocalReviewPreviewAvailable(), []);
+
+  // Build deterministic preview projects once when the modal opens so counts, durations, and canvas frames are exact.
+  const showcasePreviews = useMemo(() => {
+    if (!open) return new Map<string, { project: MotionProject; sceneCount: number; durationMs: number }>();
+    const map = new Map<string, { project: MotionProject; sceneCount: number; durationMs: number }>();
+    for (const entry of SHOWCASE_ENTRIES) {
+      const previewProject = entry.build(`preview-${entry.id}`, '16:9');
+      map.set(entry.id, {
+        project: previewProject,
+        sceneCount: previewProject.scenes.length,
+        durationMs: getProjectDurationMs(previewProject),
+      });
+    }
+    for (const item of SECONDARY_STARTERS) {
+      const previewProject = item.build(`preview-${item.id}`);
+      map.set(item.id, {
+        project: previewProject,
+        sceneCount: previewProject.scenes.length,
+        durationMs: getProjectDurationMs(previewProject),
+      });
+    }
+    return map;
+  }, [open]);
+
   const normalizedQuery = query.trim().toLowerCase();
 
-  const filteredStarters = useMemo(() => {
+  const filteredShowcase = useMemo(() => {
+    if (category !== 'showcase' && category !== 'all') return [];
+    if (!normalizedQuery) return SHOWCASE_ENTRIES;
+    return SHOWCASE_ENTRIES.filter(
+      item =>
+        item.title.toLowerCase().includes(normalizedQuery) ||
+        item.summary.toLowerCase().includes(normalizedQuery) ||
+        item.visualStyle.toLowerCase().includes(normalizedQuery) ||
+        item.capabilities.some(cap => cap.toLowerCase().includes(normalizedQuery)),
+    );
+  }, [category, normalizedQuery]);
+
+  const filteredSecondaryStarters = useMemo(() => {
     if (category !== 'all' && category !== 'starter') return [];
-    if (!normalizedQuery) return STARTER_ITEMS;
-    return STARTER_ITEMS.filter(
+    if (!normalizedQuery) return SECONDARY_STARTERS;
+    return SECONDARY_STARTERS.filter(
       item =>
         item.title.toLowerCase().includes(normalizedQuery) ||
         item.subtitle.toLowerCase().includes(normalizedQuery),
@@ -243,7 +451,7 @@ export default function MotionTemplateLibraryModal({
   }, [category, normalizedQuery]);
 
   const filteredStories = useMemo(() => {
-    if (category === 'starter') return [];
+    if (category === 'showcase' || category === 'starter') return [];
     return MOTION_CURATED_STORIES.filter(story => {
       if (category !== 'all' && story.category !== category) return false;
       if (!normalizedQuery) return true;
@@ -256,40 +464,60 @@ export default function MotionTemplateLibraryModal({
     });
   }, [category, normalizedQuery]);
 
+  const featuredShowcase = filteredShowcase.find(entry => entry.featured) ?? null;
+  const galleryShowcase = filteredShowcase.filter(entry => !entry.featured);
+
+  const handleOpenShowcaseEntry = (entry: ShowcaseEntry, aspectRatio: '16:9' | '9:16' = '16:9') => {
+    const project = entry.build(currentProjectId, aspectRatio);
+    let reviewSession: MotionLocalReviewPreviewSession | null = null;
+    if (entry.qaGated && localReviewPreviewAvailable) {
+      reviewSession = createMotionLocalReviewPreviewSession({
+        purpose: `Production Showcase QA review preview: ${entry.title}`,
+        allowPendingGltfIds: entry.qaGated.allowPendingGltfIds,
+        allowPendingHdriSlugs: entry.qaGated.allowPendingHdriSlugs,
+      });
+    }
+    onLoadProject(project, reviewSession);
+    onClose();
+  };
+
   if (!open) return null;
 
   return (
-    <div className="ms-modal-backdrop" role="dialog" aria-modal="true" aria-label="Motion Studio Template & Story Library">
+    <div className="ms-modal-backdrop" role="dialog" aria-modal="true" aria-label="Motion Studio Production Showcase and Story Library">
       <div className="ms-modal-shell ms-modal-shell--wide">
         <div className="ms-modal-header">
           <div className="ms-modal-title-group">
-            <BookOpen size={16} className="ms-accent-icon" />
+            <Film size={16} className="ms-accent-icon" />
             <div>
-              <h3>Templates & 20-Story Production Library</h3>
+              <h3>Production Showcase &amp; Story Library</h3>
               <p>
-                Open any template instantly ($0 native compile) in its recommended or custom visual style, or restyle it with Gemini AI
+                Open any curated production directly as an editable Motion Studio project with composed scenes, motion, transitions, and audio cues.
               </p>
             </div>
           </div>
-          <button type="button" className="ms-icon-btn" onClick={onClose} aria-label="Close template library">
+          <button type="button" className="ms-icon-btn" onClick={onClose} aria-label="Close production showcase">
             <X size={16} />
           </button>
         </div>
 
         <div className="ms-library-toolbar">
-          <div className="ms-library-tabs">
+          <div className="ms-library-tabs" role="tablist" aria-label="Library categories">
             {(
               [
-                ['all', `All (${STARTER_ITEMS.length + MOTION_CURATED_STORIES.length})`],
-                ['starter', `Starter (${STARTER_ITEMS.length})`],
+                ['showcase', `Showcase (${SHOWCASE_ENTRIES.length})`],
+                ['all', `All (${SHOWCASE_ENTRIES.length + SECONDARY_STARTERS.length + MOTION_CURATED_STORIES.length})`],
                 ['careflux', 'Careflux (5)'],
                 ['quizare', 'QUIZARE (3)'],
                 ['general', 'General (12)'],
+                ['starter', `Starter & Blank (${SECONDARY_STARTERS.length})`],
               ] as Array<[CategoryFilter, string]>
             ).map(([key, label]) => (
               <button
                 key={key}
                 type="button"
+                role="tab"
+                aria-selected={category === key}
                 className={`ms-tab-pill ${category === key ? 'active' : ''}`}
                 onClick={() => setCategory(key)}
               >
@@ -305,67 +533,228 @@ export default function MotionTemplateLibraryModal({
                 className="ms-input"
                 value={query}
                 onChange={e => setQuery(e.target.value)}
-                placeholder="Search stories or topics…"
+                placeholder="Search productions or styles…"
               />
             </div>
-            <select
-              className="ms-input ms-library-aspect-select"
-              value={storyAspectRatio}
-              onChange={e => setStoryAspectRatio(e.target.value as '9:16' | '16:9')}
-              aria-label="Target aspect ratio for curated stories"
-              title="Open curated stories in independent native 9:16 vertical or 16:9 widescreen layouts"
-            >
-              <option value="9:16">Format: 9:16 Vertical</option>
-              <option value="16:9">Format: 16:9 Widescreen</option>
-            </select>
-            <select
-              className="ms-input ms-library-style-select"
-              value={styleOverrideId}
-              onChange={e => setStyleOverrideId(e.target.value)}
-              title="Compile curated stories using their recommended style or override with any of the 11 visual styles"
-            >
-              <option value="default">Style: Story Recommended</option>
-              {MOTION_STYLE_LIBRARY.map(style => (
-                <option key={style.id} value={style.id}>
-                  Override: {style.name}
-                </option>
-              ))}
-            </select>
+            {(category !== 'showcase' && category !== 'starter') && (
+              <>
+                <select
+                  className="ms-input ms-library-aspect-select"
+                  value={storyAspectRatio}
+                  onChange={e => setStoryAspectRatio(e.target.value as '9:16' | '16:9')}
+                  aria-label="Target aspect ratio for curated stories"
+                >
+                  <option value="9:16">Format: 9:16 Vertical</option>
+                  <option value="16:9">Format: 16:9 Widescreen</option>
+                </select>
+                <select
+                  className="ms-input ms-library-style-select"
+                  value={styleOverrideId}
+                  onChange={e => setStyleOverrideId(e.target.value)}
+                  aria-label="Visual style override for curated stories"
+                >
+                  <option value="default">Style: Story Recommended</option>
+                  {MOTION_STYLE_LIBRARY.map(style => (
+                    <option key={style.id} value={style.id}>
+                      Override: {style.name}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
           </div>
         </div>
 
         <div className="ms-modal-body">
-          {filteredStarters.length > 0 && (
+          {featuredShowcase && (() => {
+            const meta = showcasePreviews.get(featuredShowcase.id);
+            return (
+              <section className="ms-showcase-hero" aria-label="Featured 3D production showcase">
+                <div className="ms-showcase-hero-media">
+                  {meta && (
+                    <ShowcaseFramePreview
+                      project={meta.project}
+                      previewTimeMs={featuredShowcase.previewTimeMs}
+                      width={640}
+                      height={360}
+                      label={`${featuredShowcase.title} rendered studio preview`}
+                      className="ms-showcase-canvas--hero"
+                    />
+                  )}
+                  {meta && (
+                    <div className="ms-showcase-scene-strip" aria-label="Scene progression">
+                      {meta.project.scenes.map((scene, index) => (
+                        <span key={scene.id}>
+                          {String(index + 1).padStart(2, '0')} {scene.name.replace(/^\d+\.\s*/, '')}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="ms-showcase-hero-body">
+                  <div className="ms-showcase-eyebrow">{featuredShowcase.eyebrow}</div>
+                  <h4>{featuredShowcase.title}</h4>
+                  {meta && (
+                    <div className="ms-showcase-meta-line">
+                      <span>{meta.sceneCount} scenes</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{formatDurationSeconds(meta.durationMs)}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{featuredShowcase.formatLabel}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{featuredShowcase.visualStyle}</span>
+                    </div>
+                  )}
+                  <p className="ms-showcase-summary">{featuredShowcase.summary}</p>
+                  <div className="ms-showcase-capabilities">
+                    {featuredShowcase.capabilities.join(' · ')}
+                  </div>
+                  <div className="ms-template-card-actions">
+                    <button
+                      type="button"
+                      className="ms-btn ms-btn-primary"
+                      data-testid="showcase-open-aurelia-16-9"
+                      onClick={() => handleOpenShowcaseEntry(featuredShowcase, '16:9')}
+                    >
+                      <Play size={13} /> Open 16:9 Project
+                    </button>
+                    <button
+                      type="button"
+                      className="ms-btn ms-btn-ghost"
+                      data-testid="showcase-open-aurelia-9-16"
+                      onClick={() => handleOpenShowcaseEntry(featuredShowcase, '9:16')}
+                    >
+                      Open 9:16 Vertical
+                    </button>
+                  </div>
+                </div>
+              </section>
+            );
+          })()}
+
+          {galleryShowcase.length > 0 && (
+            <section className="ms-library-group" aria-label="Curated production gallery">
+              <div className="ms-ai-section-head">
+                <span>Curated Production Gallery</span>
+                <span className="ms-ai-muted">2D illustration, cartographic 3D, archival documentary, and scientific visualization</span>
+              </div>
+              <div className="ms-showcase-grid">
+                {galleryShowcase.map(entry => {
+                  const meta = showcasePreviews.get(entry.id);
+                  return (
+                    <article
+                      key={entry.id}
+                      className={`ms-showcase-card ${entry.qaGated ? 'ms-showcase-card--gated' : ''}`}
+                      data-testid={`showcase-card-${entry.id}`}
+                    >
+                      <div className="ms-showcase-thumb">
+                        {meta && (
+                          <ShowcaseFramePreview
+                            project={meta.project}
+                            previewTimeMs={entry.previewTimeMs}
+                            width={480}
+                            height={270}
+                            label={`${entry.title} rendered frame preview`}
+                          />
+                        )}
+                      </div>
+
+                      <div className="ms-showcase-card-body">
+                        <div className="ms-showcase-card-head">
+                          <span className={`ms-showcase-eyebrow ${entry.qaGated ? 'ms-showcase-eyebrow--warn' : ''}`}>
+                            {entry.eyebrow}
+                          </span>
+                          {meta && (
+                            <span className="ms-showcase-meta-compact">
+                              {meta.sceneCount} scenes · {formatDurationSeconds(meta.durationMs)} · {entry.formatLabel}
+                            </span>
+                          )}
+                        </div>
+
+                        <h4>{entry.title}</h4>
+                        <div className="ms-showcase-style-line">{entry.visualStyle}</div>
+                        <p className="ms-showcase-summary">{entry.summary}</p>
+                        <div className="ms-showcase-capabilities">{entry.capabilities.join(' · ')}</div>
+
+                        {entry.qaGated && (
+                          <div className="ms-showcase-qa-gate" role="note" aria-label="QA governance status">
+                            <div className="ms-showcase-qa-gate-head">
+                              <ShieldAlert size={13} aria-hidden="true" />
+                              <span>{entry.qaGated.label}</span>
+                            </div>
+                            <p>{entry.qaGated.note}</p>
+                          </div>
+                        )}
+
+                        {entry.id === 'showcase-2d-assets' && <MotionAssetAtlas />}
+
+                        <div className="ms-template-card-actions">
+                          <button
+                            type="button"
+                            className={`ms-btn ${entry.qaGated ? 'ms-btn-warn' : 'ms-btn-primary'}`}
+                            data-testid={`showcase-open-${entry.id}`}
+                            onClick={() => handleOpenShowcaseEntry(entry, '16:9')}
+                          >
+                            {entry.qaGated
+                              ? (localReviewPreviewAvailable ? 'Open Local Review Preview' : 'Open Fail-Closed Project')
+                              : 'Open 16:9 Project'}
+                          </button>
+                          {entry.supportsPortraitVariant && (
+                            <button
+                              type="button"
+                              className="ms-btn ms-btn-ghost"
+                              onClick={() => handleOpenShowcaseEntry(entry, '9:16')}
+                            >
+                              {entry.qaGated ? '9:16 Review Preview' : 'Open 9:16'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {filteredSecondaryStarters.length > 0 && (
             <div className="ms-library-group">
               <div className="ms-ai-section-head">
-                <span>Built-In Starter Templates</span>
-                <span className="ms-ai-muted">Preserved original Motion Studio templates</span>
+                <span>Pilot &amp; Blank Workspaces</span>
+                <span className="ms-ai-muted">Additional Motion Studio starting points</span>
               </div>
               <div className="ms-template-grid">
-                {filteredStarters.map(item => (
-                  <article key={item.id} className="ms-template-card">
-                    <div className="ms-template-card-top">
-                      <span className="ms-template-badge">{item.badge}</span>
-                      <span className="ms-ai-muted">{item.durationLabel}</span>
-                    </div>
-                    {item.id === 'starter-2d-assets' && <MotionAssetPreviewStrip />}
-                    {item.id === 'starter-2d-assets' && <MotionAssetAtlas />}
-                    <h4>{item.title}</h4>
-                    <p>{item.subtitle}</p>
-                    <div className="ms-template-card-actions">
-                      <button
-                        type="button"
-                        className="ms-btn ms-btn-primary"
-                        onClick={() => {
-                          onLoadProject(item.build(currentProjectId));
-                          onClose();
-                        }}
-                      >
-                        Open Template ($0)
-                      </button>
-                    </div>
-                  </article>
-                ))}
+                {filteredSecondaryStarters.map(item => {
+                  const meta = showcasePreviews.get(item.id);
+                  return (
+                    <article key={item.id} className="ms-template-card">
+                      <div className="ms-template-card-top">
+                        <span className="ms-showcase-eyebrow">{item.visualStyle}</span>
+                        {meta && (
+                          <span className="ms-showcase-meta-compact">
+                            {meta.sceneCount} scenes · {formatDurationSeconds(meta.durationMs)} · {item.formatLabel}
+                          </span>
+                        )}
+                      </div>
+                      <h4>{item.title}</h4>
+                      <p>{item.subtitle}</p>
+                      <div className="ms-showcase-capabilities">{item.capabilities.join(' · ')}</div>
+                      <div className="ms-template-card-actions">
+                        <button
+                          type="button"
+                          className="ms-btn ms-btn-primary"
+                          onClick={() => {
+                            onLoadProject(item.build(currentProjectId), null);
+                            onClose();
+                          }}
+                        >
+                          Open Workspace
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -373,7 +762,10 @@ export default function MotionTemplateLibraryModal({
           {filteredStories.length > 0 && (
             <div className="ms-library-group">
               <div className="ms-ai-section-head">
-                <span>20-Story Curated Collection (Native 9:16 &amp; 16:9 · 30fps)</span>
+                <span>
+                  <BookOpen size={13} style={{ verticalAlign: '-2px', marginRight: 6 }} />
+                  20-Story Curated Collection (Native 9:16 &amp; 16:9 · 30fps)
+                </span>
                 <span className="ms-ai-muted">Natural narration pacing · independent vertical &amp; widescreen layouts</span>
               </div>
               <div className="ms-template-grid">
@@ -384,10 +776,10 @@ export default function MotionTemplateLibraryModal({
                   return (
                     <article key={story.id} className="ms-template-card">
                       <div className="ms-template-card-top">
-                        <span className="ms-template-badge">
+                        <span className="ms-showcase-eyebrow">
                           {story.number} · {story.subCategory}
                         </span>
-                        <span className="ms-ai-muted">
+                        <span className="ms-showcase-meta-compact">
                           {story.scenes.length} scenes · {naturalDurationSec}s · {storyAspectRatio}
                         </span>
                       </div>
@@ -412,11 +804,11 @@ export default function MotionTemplateLibraryModal({
                               styleOverrideId === 'default' ? undefined : styleOverrideId,
                               storyAspectRatio,
                             );
-                            onLoadProject(proj);
+                            onLoadProject(proj, null);
                             onClose();
                           }}
                         >
-                          Open {storyAspectRatio} ($0)
+                          Open {storyAspectRatio}
                         </button>
                         <button
                           type="button"
@@ -441,8 +833,8 @@ export default function MotionTemplateLibraryModal({
             </div>
           )}
 
-          {filteredStarters.length === 0 && filteredStories.length === 0 && (
-            <div className="ms-ai-empty">No templates match “{query}”.</div>
+          {filteredShowcase.length === 0 && filteredSecondaryStarters.length === 0 && filteredStories.length === 0 && (
+            <div className="ms-ai-empty">No productions match “{query}”.</div>
           )}
         </div>
       </div>
