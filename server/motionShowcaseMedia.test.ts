@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
@@ -84,6 +85,22 @@ test('every committed showcase art plate is available to the server renderer wit
   sourcePaths.sort();
   assert.equal(sourcePaths.length, 35, 'update the showcase media acceptance inventory when art plates are added or removed');
 
+  const manifestPath = join(process.cwd(), 'docs', 'asset-provenance', 'showcase-art-manifest.json');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as {
+    assetCount: number;
+    totalBytes: number;
+    productionPromotionAllowed: boolean;
+    assets: Array<{
+      path: string; bytes: number; sha256: string;
+      provenanceStatus: string; reviewStatus: string; productionEligible: boolean;
+      sourceUrl: string | null; licenseSpdx: string | null; creator: string | null;
+      generationProvider: string | null; generationModel: string | null; promptRef: string | null;
+    }>;
+  };
+  assert.equal(manifest.assetCount, sourcePaths.length);
+  assert.equal(manifest.assets.length, sourcePaths.length);
+  assert.equal(manifest.productionPromotionAllowed, false, 'unverified art plates must not be represented as cleared for production promotion');
+
   const urls = sourcePaths.map(path => `/${relative(join(process.cwd(), 'public'), path).replace(/\\/g, '/')}`);
   const assets = urls.map((localUrl, index) => ({
     id: `showcase-plate-${index}`,
@@ -134,10 +151,25 @@ test('every committed showcase art plate is available to the server renderer wit
       assert.equal(resolved.mimeType, 'image/jpeg');
       const sourceStat = await stat(sourcePaths[index]);
       const resolvedStat = await stat(resolved.filePath);
+      const sourceBytes = await readFile(sourcePaths[index]);
+      const manifestEntry = manifest.assets[index];
+      assert.equal(manifestEntry.path, urls[index], `Manifest order/path mismatch for ${urls[index]}`);
+      assert.equal(manifestEntry.bytes, sourceStat.size, `Manifest size mismatch for ${urls[index]}`);
+      assert.equal(manifestEntry.sha256, createHash('sha256').update(sourceBytes).digest('hex'), `Manifest hash mismatch for ${urls[index]}`);
+      assert.equal(manifestEntry.provenanceStatus, 'unverified');
+      assert.equal(manifestEntry.reviewStatus, 'pending');
+      assert.equal(manifestEntry.productionEligible, false);
+      assert.equal(manifestEntry.sourceUrl, null);
+      assert.equal(manifestEntry.licenseSpdx, null);
+      assert.equal(manifestEntry.creator, null);
+      assert.equal(manifestEntry.generationProvider, null);
+      assert.equal(manifestEntry.generationModel, null);
+      assert.equal(manifestEntry.promptRef, null);
       assert.equal(resolvedStat.size, sourceStat.size, `Size mismatch for ${urls[index]}`);
       assert.ok(sourceStat.size < 2 * 1024 * 1024, `Unexpectedly large art plate: ${urls[index]}`);
       totalBytes += sourceStat.size;
     }
+    assert.equal(manifest.totalBytes, totalBytes, 'The provenance manifest must track the exact committed art payload');
     assert.ok(totalBytes < 30 * 1024 * 1024, `Showcase image payload exceeds 30 MB: ${totalBytes}`);
   } finally {
     await rm(tempDir, { recursive: true, force: true });
