@@ -443,10 +443,27 @@ export function productionIrToMotionProject(ir: ProductionIr): MotionProject {
       ? {
           productionDirection: {
             ...(scene.productionDirection ?? {}),
+            ...(scene.productionDirection?.continuity
+              ? {
+                  continuity: {
+                    ...scene.productionDirection.continuity,
+                    ...(scene.productionDirection.continuity.characterStates
+                      ? {
+                          characterStates: scene.productionDirection.continuity.characterStates.map(state => {
+                            const position: [number, number, number] | undefined = state.position
+                              ? [state.position[0] ?? 0, state.position[1] ?? 0, state.position[2] ?? 0]
+                              : undefined;
+                            return { ...state, position };
+                          }),
+                        }
+                      : {}),
+                  },
+                }
+              : {}),
             ...(scene.requiredSubjects ? { requiredSubjects: scene.requiredSubjects } : {}),
             ...(scene.environmentSpec ? { environmentSpec: scene.environmentSpec } : {}),
             ...(scene.visualAcceptance ? { visualAcceptance: scene.visualAcceptance } : {}),
-          },
+          } as MotionScene['productionDirection'],
         }
       : {}),
   }));
