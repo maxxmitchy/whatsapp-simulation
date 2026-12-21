@@ -308,7 +308,7 @@ export function buildBlackBoxAct5BeaconRecoverySvg(layout: BlackBoxSchematicLayo
 
     <rect x="6" y="6" width="${w - 12}" height="${h - 12}" rx="16" fill="#070e1a" fill-opacity="0.96" stroke="#1e293b" stroke-width="1.4"/>
     <text x="26" y="34" font-family="IBM Plex Mono, monospace" font-size="11" font-weight="700" fill="#22d3ee" letter-spacing="1.5">UNDERWATER LOCATOR BEACON (ULB) · 37.5 kHz SONAR</text>
-    <text x="${w - 26}" y="34" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="10.5" font-weight="600" fill="#94a3b8">30-DAY BATTERY</text>
+    <text x="${w - 26}" y="34" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="10.5" font-weight="600" fill="#94a3b8">BATTERY-POWERED ULB</text>
     <line x1="26" y1="46" x2="${w - 26}" y2="46" stroke="#1e293b" stroke-width="1"/>
 
     <!-- Ocean cross-section frame -->
@@ -343,13 +343,13 @@ export function buildBlackBoxAct5BeaconRecoverySvg(layout: BlackBoxSchematicLayo
     <line x1="42" y1="78" x2="42" y2="244" stroke="#38bdf8" stroke-width="1.2" stroke-opacity="0.7"/>
     <text x="50" y="88" font-family="IBM Plex Mono, monospace" font-size="9.5" fill="#7dd3fc">0 m</text>
     <text x="50" y="164" font-family="IBM Plex Mono, monospace" font-size="9.5" fill="#7dd3fc">3,000 m</text>
-    <text x="50" y="242" font-family="IBM Plex Mono, monospace" font-size="9.5" fill="#7dd3fc">6,000 m</text>
+    <text x="50" y="242" font-family="IBM Plex Mono, monospace" font-size="9.5" fill="#7dd3fc">6,096 m</text>
 
     <!-- Bottom telemetry strip -->
     <g transform="translate(24, 274)">
       <rect x="0" y="0" width="${Math.floor((w - 64) / 3)}" height="54" rx="9" fill="#0d1726" stroke="#22d3ee" stroke-opacity="0.5" stroke-width="1.1"/>
       <text x="12" y="20" font-family="IBM Plex Mono, monospace" font-size="9.5" font-weight="700" fill="#22d3ee">ACTIVATION</text>
-      <text x="12" y="40" font-family="Plus Jakarta Sans, sans-serif" font-size="12.5" font-weight="700" fill="#f8fafc">Saltwater Switch</text>
+      <text x="12" y="40" font-family="Plus Jakarta Sans, sans-serif" font-size="12.5" font-weight="700" fill="#f8fafc">Fresh / Salt Water Activation</text>
 
       <rect x="${Math.floor((w - 64) / 3) + 8}" y="0" width="${Math.floor((w - 64) / 3)}" height="54" rx="9" fill="#0d1726" stroke="#38bdf8" stroke-opacity="0.5" stroke-width="1.1"/>
       <text x="${Math.floor((w - 64) / 3) + 20}" y="20" font-family="IBM Plex Mono, monospace" font-size="9.5" font-weight="700" fill="#38bdf8">ACOUSTIC PULSE</text>
@@ -357,7 +357,7 @@ export function buildBlackBoxAct5BeaconRecoverySvg(layout: BlackBoxSchematicLayo
 
       <rect x="${Math.floor((w - 64) / 3) * 2 + 16}" y="0" width="${Math.floor((w - 64) / 3)}" height="54" rx="9" fill="#0d1726" stroke="#34d399" stroke-opacity="0.5" stroke-width="1.1"/>
       <text x="${Math.floor((w - 64) / 3) * 2 + 28}" y="20" font-family="IBM Plex Mono, monospace" font-size="9.5" font-weight="700" fill="#34d399">ENDURANCE</text>
-      <text x="${Math.floor((w - 64) / 3) * 2 + 28}" y="40" font-family="Plus Jakarta Sans, sans-serif" font-size="12.5" font-weight="700" fill="#f8fafc">30+ Days Live</text>
+      <text x="${Math.floor((w - 64) / 3) * 2 + 28}" y="40" font-family="Plus Jakarta Sans, sans-serif" font-size="12.5" font-weight="700" fill="#f8fafc">Duration Varies</text>
     </g>
   </svg>`);
 }
@@ -375,14 +375,14 @@ export function buildBlackBoxAct6ReconstructionSvg(layout: BlackBoxSchematicLayo
       step: '01',
       label: 'STABILIZE & CLEAN',
       title: 'Ultrasonic Bath & Drying',
-      detail: 'Saltwater boxes stay submerged in freshwater until cleanroom drying prevents corrosion.',
+      detail: 'Recovered recorders may be held in fresh water while specialists plan controlled cleaning and drying.',
       color: '#38bdf8',
     },
     {
       step: '02',
       label: 'EXTRACT MEMORY',
       title: 'Direct Board Readout',
-      detail: 'Even if the orange outer housing melts, cleanroom technicians read the intact flash chips.',
+      detail: 'Even if the recorder chassis is damaged, specialists may recover the protected memory unit and read its data.',
       color: '#fb923c',
     },
     {
