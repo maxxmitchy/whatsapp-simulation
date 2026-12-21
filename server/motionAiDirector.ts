@@ -1840,7 +1840,21 @@ class MotionAiJobManager {
     }
     if (!['completed', 'failed', 'cancelled'].includes(durable.snapshot.status) && (!durable.leaseExpiresAt || Date.parse(durable.leaseExpiresAt) <= Date.now()) && durable.retryCount >= durable.maxRetries) {
       const exhausted = await this.loadLocalJob(userId, jobId);
-      if (exhausted) { exhausted.snapshot.status = 'failed'; exhausted.snapshot.stepLabel = 'Production worker retries exhausted'; exhausted.snapshot.error = 'WORKER_STALLED: production could not resume after the configured retry limit.'; exhausted.snapshot.updatedAt = new Date().toISOString(); await this.persist(exhausted); return { ...exhausted.snapshot }; }
+      if (exhausted) {
+        const failureWorkerId = this.newWorkerId();
+        const failureLease = await claimDurableMotionAiJob(userId, jobId, failureWorkerId, 90_000);
+        if (failureLease) {
+          exhausted.workerId = failureWorkerId;
+          exhausted.leaseExpiresAt = failureLease.leaseExpiresAt;
+          exhausted.snapshot.status = 'failed';
+          exhausted.snapshot.stepLabel = 'Production worker retries exhausted';
+          exhausted.snapshot.error = 'WORKER_STALLED: production could not resume after the configured retry limit.';
+          exhausted.snapshot.updatedAt = new Date().toISOString();
+          await this.persist(exhausted);
+          await releaseDurableMotionAiJobLease(userId, jobId, failureWorkerId);
+          return { ...exhausted.snapshot };
+        }
+      }
     }
     if (!['completed', 'failed', 'cancelled'].includes(durable.snapshot.status) && (!durable.leaseExpiresAt || Date.parse(durable.leaseExpiresAt) <= Date.now()) && durable.retryCount < durable.maxRetries) {
       const resumed = await this.loadLocalJob(userId, jobId);
