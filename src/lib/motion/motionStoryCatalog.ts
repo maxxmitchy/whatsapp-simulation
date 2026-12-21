@@ -3533,15 +3533,15 @@ const RAW_CURATED_STORIES: MotionCuratedStory[] = [
         title: 'The Expected Breakthrough Did Not Arrive',
         kicker: '03 · THE SETBACK',
         durationMs: 9000,
-        archetype: 'data-telemetry',
+        archetype: 'process-flow',
         narration: 'But the results did not deliver the breakthrough the programme had been built to find.',
         captionText: 'The cardiovascular programme was not delivering as hoped.',
         beats: [
           { id: 'results-desk', startOffsetMs: 0, durationMs: 3000, purpose: 'establish', shotType: 'overhead', cameraAction: 'pan-right', visualEvent: 'Return to the archival research desk with a clinical folder and unmarked chart.', captionChunk: 'The expected breakthrough did not arrive.', lensMm: 35, cameraAngle: 'overhead', movementSpeed: 'slow', focusTarget: 'research folder' },
-          { id: 'paper-detail', startOffsetMs: 3000, durationMs: 3000, purpose: 'detail', shotType: 'insert', cameraAction: 'push-in', visualEvent: 'Track across paper evidence without fabricated data, values or patient records.', captionChunk: 'The programme was not delivering as hoped.', lensMm: 85, cameraAngle: 'overhead', movementSpeed: 'slow', focusTarget: 'blank chart and notes', sfxCue: 'paper-flip' },
+          { id: 'paper-detail', startOffsetMs: 3000, durationMs: 3000, purpose: 'detail', shotType: 'insert', cameraAction: 'push-in', visualEvent: 'Track across paper evidence without fabricated data, values or clinical records.', captionChunk: 'The programme was not delivering as hoped.', lensMm: 85, cameraAngle: 'overhead', movementSpeed: 'slow', focusTarget: 'blank chart and notes', sfxCue: 'paper-flip' },
           { id: 'vial-pause', startOffsetMs: 6000, durationMs: 3000, purpose: 'transition', shotType: 'close-up', cameraAction: 'settle', visualEvent: 'Let the light fall away and leave the compound vial as the unresolved question.', captionChunk: 'The research question remained open.', lensMm: 85, movementSpeed: 'slow', focusTarget: 'amber vial' }
         ],
-        visualDirection: 'Return to the research table. A chart and clinical folder sit under a cooler pool of light; the camera tracks across the papers and comes to rest on the compound vial. Do not fabricate data, numbers, patient records or headlines.',
+        visualDirection: 'Return to the research table. A chart and clinical folder sit under a cooler pool of light; the camera tracks across the papers and comes to rest on the compound vial. Do not fabricate data, numbers, clinical records or headlines.',
         visualModality: 'illustration',
         animationDirection: 'Slow lateral pan; the light falls away as the camera settles on the vial.',
         cameraMove: 'camera-pan',
@@ -3571,7 +3571,7 @@ const RAW_CURATED_STORIES: MotionCuratedStory[] = [
           { id: 'researcher-silhouette', startOffsetMs: 6500, durationMs: 3300, purpose: 'reveal', shotType: 'close-up', cameraAction: 'reframe-up', visualEvent: 'Rack focus from the clipboard to a fully clothed researcher considering the observation.', captionChunk: 'A signal worth investigating.', lensMm: 85, movementSpeed: 'slow', focusTarget: 'researcher silhouette' },
           { id: 'question-shift', startOffsetMs: 9800, durationMs: 3200, purpose: 'transition', shotType: 'wide', cameraAction: 'settle', visualEvent: 'Widen to show the research team returning to the evidence, not staging a eureka moment.', captionChunk: 'The question began to change.', lensMm: 35, movementSpeed: 'slow', focusTarget: 'research workspace' }
         ],
-        visualDirection: 'Respectful, non-sexual illustrative reconstruction: a clinical trial clipboard, a researcher pausing to review an observation, and a quiet shift in attention. Keep all people anonymous and fully clothed. No comedy, nudity, sexualised imagery, invented dialogue or fabricated patient records.',
+        visualDirection: 'Respectful, non-sexual illustrative reconstruction: a clinical trial clipboard, a researcher pausing to review an observation, and a quiet shift in attention. Keep all people anonymous and fully clothed. No comedy, nudity, sexualised imagery, invented dialogue or fabricated clinical records.',
         visualModality: 'illustration',
         animationDirection: 'Measured push-in on the clipboard, then a gentle rack-focus to the researcher’s thoughtful silhouette.',
         cameraMove: 'camera-push-in',
@@ -4093,10 +4093,13 @@ function enrichCuratedStory(story: MotionCuratedStory): MotionCuratedStory {
   const enrichedScenes: MotionAiScenePlan[] = story.scenes.map(scene => {
     const sceneDir = dirSpec?.scenes[scene.id];
     const naturalDurationMs = computeNaturalSceneDurationMs(scene.narration, scene.archetype);
-    // Curated scene durations are authored production decisions. Preserve them so narration,
-    // scene pacing, shot offsets and compiled export duration stay aligned. Natural pacing is
-    // retained as a fallback for older or incomplete catalogue entries.
-    const resolvedDurationMs = scene.durationMs > 0 ? scene.durationMs : naturalDurationMs;
+    // The sildenafil documentary has an explicit 90-second editorial timing contract.
+    // Other catalogue entries use narration-derived pacing so legacy long scene durations
+    // cannot create subtitle collisions or overlong beats across the 21-story library.
+    const preserveAuthoredDuration = story.id === 'story-21-the-accidental-discovery';
+    const resolvedDurationMs = preserveAuthoredDuration && scene.durationMs > 0
+      ? scene.durationMs
+      : naturalDurationMs;
     const enriched: MotionAiScenePlan = {
       ...scene,
       durationMs: resolvedDurationMs,

@@ -1042,7 +1042,7 @@ export function analyzeMotionProjectVisualQa(
     }
 
     // Human-centred story beats should not be reduced to documents, dashboards or abstract symbols alone.
-    const humanStoryCue = /\b(human cost|civilian|refugee|displacement|diplomac\w*|family|community|people|population|survivor|worker|patient|student|soldier|leader|negotiat\w*|evacuat\w*|famine|hunger)\b/i;
+    const humanStoryCue = /\b(human cost|civilian|refugee|displacement|diplomac\w*|family|community|people|population|survivor|worker|patient|student|soldier|leader|researcher|doctor|volunteer|participant|negotiat\w*|evacuat\w*|famine|hunger)\b/i;
     const humanStoryText = `${scene.name} ${scene.notes ?? ''}`;
     if (humanStoryCue.test(humanStoryText)) {
       const hasHumanRepresentation = scene.layers.some(layer => {
