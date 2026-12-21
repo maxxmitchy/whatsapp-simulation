@@ -81,6 +81,8 @@ export const PrankBeatSchema = z.object({
   sfx: PrankSfxCueSchema.default('none'),
   reaction: PrankReactionSchema.default('none'),
   clockDeltaMin: z.number().int().min(0).max(15).default(0),
+  /** Contact thread shown in the shared phone UI; omitted means the primary contact. */
+  chatId: z.string().trim().min(1).max(80).optional(),
 });
 export type PrankBeat = z.infer<typeof PrankBeatSchema>;
 
@@ -122,6 +124,8 @@ export const PrankReelProjectSchema = z.object({
   updatedAt: z.string(),
   hook: PrankHookConfigSchema,
   contact: PrankContactSchema,
+  /** Additional contacts available in the same phone's chat list. */
+  chatContacts: z.array(z.object({ id: z.string().trim().min(1).max(80), contact: PrankContactSchema })).max(12).default([]),
   backgroundPhotoId: z.string().max(80).optional(),
   photos: z.array(PrankPhotoAssetSchema).min(1).max(16),
   decoyPhotos: z.array(PrankPhotoAssetSchema).max(8).default([]),
