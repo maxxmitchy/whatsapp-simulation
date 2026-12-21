@@ -25,7 +25,7 @@ import { MotionThreeAnimationBehaviorSchema, type MotionProject, type MotionScen
 import { MOTION_2D_ASSET_REGISTRY, MOTION_3D_ASSET_REGISTRY } from '../src/lib/motion/assetRegistry';
 import { resolveSemanticMotionAsset } from '../src/lib/motion/assetResolver';
 import { scoreMotionStoryboardDiversity, varyRepeatedCameraMoves } from '../src/lib/motion/motionDiversityScorer';
-import { claimDurableMotionAiJob, createDurableMotionAiJob, getDurableMotionAiJob, releaseDurableMotionAiJobLease, requestCancelDurableMotionAiJob, updateDurableMotionAiJob, type StoredMotionAiJob } from './motionAiJobStore';
+import { claimDurableMotionAiJob, createDurableMotionAiJob, getDurableMotionAiJob, listRecoverableDurableMotionAiJobs, releaseDurableMotionAiJobLease, requestCancelDurableMotionAiJob, updateDurableMotionAiJob, type StoredMotionAiJob } from './motionAiJobStore';
 
 /**
  * Default free-tier compatible Gemini 4 Flash model for Motion Studio creative direction.
@@ -1828,6 +1828,23 @@ class MotionAiJobManager {
     return { ...snapshot };
   }
 
+  async recoverExpiredJobs(): Promise<number> {
+    const candidates = await listRecoverableDurableMotionAiJobs(20);
+    let scheduled = 0;
+    for (const stored of candidates) {
+      const jobId = stored.snapshot.id;
+      if (this.activeJobs.has(jobId)) continue;
+      const item = await this.loadLocalJob(stored.userId, jobId);
+      if (!item || this.activeJobs.has(jobId)) continue;
+      item.workerId = this.newWorkerId();
+      item.leaseExpiresAt = null;
+      item.retryCount = stored.retryCount + 1;
+      void this.runJob(item, {});
+      scheduled += 1;
+    }
+    return scheduled;
+  }
+
   async getJob(userId: string, jobId: string): Promise<MotionAiJobSnapshot | null> {
     const durable = await getDurableMotionAiJob(userId, jobId);
     if (!durable) return null;
@@ -2096,3 +2113,24 @@ class MotionAiJobManager {
 }
 
 export const motionAiJobManager = new MotionAiJobManager();
+
+let motionAiRecoveryTimer: NodeJS.Timeout | null = null;
+
+/** Recover expired Firestore/SQLite checkpoints independently of client polling. */
+export function startMotionAiJobRecoveryLoop(intervalMs = 15_000): void {
+  if (motionAiRecoveryTimer) return;
+  const recover = () => {
+    void motionAiJobManager.recoverExpiredJobs().catch(error => {
+      console.error('Motion AI durable job recovery failed:', error instanceof Error ? error.message : error);
+    });
+  };
+  recover();
+  motionAiRecoveryTimer = setInterval(recover, Math.max(5_000, intervalMs));
+  motionAiRecoveryTimer.unref?.();
+}
+
+export function stopMotionAiJobRecoveryLoop(): void {
+  if (!motionAiRecoveryTimer) return;
+  clearInterval(motionAiRecoveryTimer);
+  motionAiRecoveryTimer = null;
+}
