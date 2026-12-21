@@ -65,6 +65,10 @@ jobs:
           fi
       - name: Project schema and server-render tests
         run: npm test
+      - name: Flagship showcase and bundled-media acceptance
+        run: npm run test:showcase
+      - name: Flagship showcase MP4 render acceptance
+        run: npm run test:showcase-render
       - name: Build production container
         run: docker build --tag conversation-studio:ci .
       - name: Verify non-root container startup and health
