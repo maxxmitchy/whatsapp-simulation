@@ -178,10 +178,21 @@ export async function updateDurableMotionAiJob(job: StoredMotionAiJob): Promise<
     runUpdate();
     return;
   }
-  const found = await get(serverPath(job.snapshot.id));
-  if (!found || found.job.userId !== job.userId) throw new Error('MOTION_AI_JOB_NOT_FOUND');
-  assertActiveLease(found.job, job);
-  await write(serverPath(job.snapshot.id), job, found.updateTime);
+  let saved = false;
+  for (let attempt = 0; attempt < 3 && !saved; attempt += 1) {
+    const found = await get(serverPath(job.snapshot.id));
+    if (!found || found.job.userId !== job.userId) throw new Error('MOTION_AI_JOB_NOT_FOUND');
+    assertActiveLease(found.job, job);
+    try {
+      await write(serverPath(job.snapshot.id), job, found.updateTime);
+      saved = true;
+    } catch (error) {
+      if ((error as { status?: number }).status === 412 && attempt < 2) continue;
+      if ((error as { status?: number }).status === 412) throw new Error('MOTION_AI_JOB_CHECKPOINT_CONFLICT');
+      throw error;
+    }
+  }
+  if (!saved) throw new Error('MOTION_AI_JOB_CHECKPOINT_CONFLICT');
   await request(userPath(job.userId, job.snapshot.id), { method: 'PATCH', body: JSON.stringify(encode(job)) }).catch(() => undefined);
 }
 
@@ -208,21 +219,25 @@ export async function requestCancelDurableMotionAiJob(userId: string, id: string
       return result.changes === 1 ? cancelled : null;
     }).immediate();
   }
-  const found = await get(serverPath(id));
-  if (!found || found.job.userId !== userId) return null;
-  if (isTerminal(found.job.snapshot.status)) return found.job;
-  const cancelled: StoredMotionAiJob = {
-    ...found.job, cancelRequestedAt: now, workerId: null, leaseExpiresAt: null,
-    snapshot: { ...found.job.snapshot, status: 'cancelled', stepLabel: 'Cancelled by user', updatedAt: now },
-  };
-  try {
-    await write(serverPath(id), cancelled, found.updateTime);
-  } catch (error) {
-    if ([400, 409, 412].includes((error as { status?: number }).status || 0)) return null;
-    throw error;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const found = await get(serverPath(id));
+    if (!found || found.job.userId !== userId) return null;
+    if (isTerminal(found.job.snapshot.status)) return found.job;
+    const cancelled: StoredMotionAiJob = {
+      ...found.job, cancelRequestedAt: now, workerId: null, leaseExpiresAt: null,
+      snapshot: { ...found.job.snapshot, status: 'cancelled', stepLabel: 'Cancelled by user', updatedAt: now },
+    };
+    try {
+      await write(serverPath(id), cancelled, found.updateTime);
+      await request(userPath(userId, id), { method: 'PATCH', body: JSON.stringify(encode(cancelled)) }).catch(() => undefined);
+      return cancelled;
+    } catch (error) {
+      if ([400, 409, 412].includes((error as { status?: number }).status || 0) && attempt < 2) continue;
+      if ([400, 409, 412].includes((error as { status?: number }).status || 0)) return null;
+      throw error;
+    }
   }
-  await request(userPath(userId, id), { method: 'PATCH', body: JSON.stringify(encode(cancelled)) }).catch(() => undefined);
-  return cancelled;
+  return null;
 }
 
 /** Release a completed worker's lease without changing its terminal snapshot. */
