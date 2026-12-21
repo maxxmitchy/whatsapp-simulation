@@ -35,10 +35,6 @@ function createRenderSample(project: MotionProject, width: number, height: numbe
     ...layer,
     startMs: 0,
     endMs: 1000,
-    tracks: layer.tracks?.map(track => ({
-      ...track,
-      keyframes: track.keyframes.filter(keyframe => keyframe.timeMs <= 1000),
-    })),
   }));
   return {
     ...project,
