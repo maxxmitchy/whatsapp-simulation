@@ -1685,7 +1685,7 @@ const RAW_CURATED_STORIES: MotionCuratedStory[] = [
     visualDirection:
       'Aerial city road. One driver brakes slightly; the next brakes harder. Animate a ripple travelling backwards through the queue while cars move forward.',
     recommendedStyleId: 'paper-cutout-documentary',
-    sourceAccuracyNote: GENERAL_GROUNDING,
+    sourceAccuracyNote: 'Educational simplification of stop-and-go or phantom traffic waves documented in traffic-flow research, including Sugiyama et al., New Journal of Physics (2008). A disturbance can propagate upstream while vehicles move downstream; not every traffic jam has this cause, and incidents, merges, lane changes, demand and road capacity also matter. Visuals are illustrative.',
     fullScript: [
       'You are moving through traffic. The road ahead looks clear. Then the car in front slows down. You brake. The driver behind you brakes harder. A few seconds later, the entire road is crawling.',
       'There may be no accident. No broken-down vehicle. No roadblock. So what caused the jam?',
@@ -2030,7 +2030,7 @@ const RAW_CURATED_STORIES: MotionCuratedStory[] = [
     visualDirection:
       'Trace generation to high-voltage transmission, substations, distribution transformers, local streets, meter and socket. Show energy flow as a simplified diagram.',
     recommendedStyleId: 'technical-3d-cutaway',
-    sourceAccuracyNote: GENERAL_GROUNDING,
+    sourceAccuracyNote: 'Simplified electricity-grid explainer. Generation sources, network topology, voltage levels, metering and distribution arrangements vary by country and utility. Stepping voltage up for transmission can reduce current and resistive line losses for a given power transfer; this is not electrical installation or safety guidance.',
     fullScript: [
       'You press a switch. A room lights up. It feels like electricity was waiting just behind the wall. But the journey began much earlier—and often far away.',
       'Electricity is generated at power stations using different energy sources. The generator produces electrical energy, which enters a network designed to move it across long distances.',
@@ -2967,7 +2967,7 @@ const RAW_CURATED_STORIES: MotionCuratedStory[] = [
     visualDirection:
       'Show barcode scan, code decoding, product database lookup, checkout, payment, receipt and stock update in a retail system.',
     recommendedStyleId: 'stylised-technical-process',
-    sourceAccuracyNote: GENERAL_GROUNDING,
+    sourceAccuracyNote: 'For common retail linear identifiers such as GTIN/EAN, the barcode encodes an identifier; point-of-sale software decodes it and retrieves product information from a retailer database. Pricing, tax, inventory and post-sale updates depend on each retailer’s systems and integrations; the workflow shown is illustrative, not universal.',
     fullScript: [
       'A cashier moves a product across a scanner. Beep. The item appears on the screen, the price is added, and the checkout moves on. It looks like the barcode contains the product’s entire story. Usually, it does not.',
       'A barcode is typically an identifier. The scanner reads the pattern and converts it into a number or code. The checkout system uses that identifier to look up a product record in a database.',
