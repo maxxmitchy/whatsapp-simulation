@@ -509,7 +509,7 @@ export default function MotionTemplateLibraryModal({
                 ['all', `All (${SHOWCASE_ENTRIES.length + SECONDARY_STARTERS.length + MOTION_CURATED_STORIES.length})`],
                 ['careflux', 'Careflux (5)'],
                 ['quizare', 'QUIZARE (3)'],
-                ['general', 'General (12)'],
+                ['general', 'General (13)'],
                 ['starter', `Starter & Blank (${SECONDARY_STARTERS.length})`],
               ] as Array<[CategoryFilter, string]>
             ).map(([key, label]) => (
