@@ -11,6 +11,7 @@ import {
   DEFAULT_PRANK_REALISM,
   type PrankReaction,
   type PrankRealismSettings,
+  type PrankContact,
   type PrankReelProject,
 } from './prankTypes';
 
@@ -1295,6 +1296,90 @@ function drawHookMontageFrame(
   ctx.restore();
 }
 
+function drawChatListScreen(
+  ctx: CanvasRenderingContext2D,
+  project: PrankReelProject,
+  images: LoadedPrankImageMap,
+  activeChatId: string,
+): void {
+  ctx.save();
+  ctx.fillStyle = '#08090b';
+  ctx.fillRect(0, 0, PRANK_CANVAS_WIDTH, PRANK_CANVAS_HEIGHT);
+  ctx.fillStyle = '#0A84FF';
+  ctx.font = `500 25px ${FONT_STACK}`;
+  ctx.textAlign = 'left';
+  ctx.fillText('Edit', 48, 176);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `700 58px ${FONT_STACK}`;
+  ctx.fillText('Chats', 48, 260);
+  ctx.fillStyle = '#242428';
+  drawRoundedRectPath(ctx, 48, 300, 984, 76, 22);
+  ctx.fill();
+  ctx.fillStyle = '#8E8E93';
+  ctx.font = `400 30px ${FONT_STACK}`;
+  ctx.fillText('⌕  Search', 78, 349);
+
+  const contacts: Array<{ id: string; contact: PrankContact }> = [
+    { id: 'primary', contact: project.contact },
+    ...(project.chatContacts ?? []),
+  ];
+  contacts.forEach(({ id, contact }, index) => {
+    const y = 414 + index * 154;
+    const avatarX = 112;
+    const avatarY = y + 48;
+    const avatarR = 48;
+    ctx.fillStyle = id === activeChatId ? '#17334c' : '#202126';
+    if (id === activeChatId) {
+      drawRoundedRectPath(ctx, 34, y - 12, 1012, 132, 18);
+      ctx.fill();
+    }
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(avatarX, avatarY, avatarR, 0, Math.PI * 2);
+    ctx.clip();
+    const avatar = images.get(contact.avatarUrl ? `__contact_avatar__:${contact.name}` : '__contact_avatar__');
+    if (avatar) drawImageCover(ctx, avatar, avatarX - avatarR, avatarY - avatarR, avatarR * 2, avatarR * 2);
+    else {
+      ctx.fillStyle = contact.avatarColor || '#5865A8';
+      ctx.fillRect(avatarX - avatarR, avatarY - avatarR, avatarR * 2, avatarR * 2);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `600 36px ${FONT_STACK}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(contact.avatarInitials || contact.name.slice(0, 1), avatarX, avatarY);
+    }
+    ctx.restore();
+
+    const threadMessages = project.beats.filter(beat => (beat.chatId ?? 'primary') === id && (beat.kind === 'text' || beat.kind === 'photo'));
+    const last = threadMessages[threadMessages.length - 1];
+    const preview = last?.kind === 'photo' ? 'Photo' : (last?.text ?? 'No messages yet');
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = `600 34px ${FONT_STACK}`;
+    ctx.fillText(contact.name, 192, y + 44);
+    ctx.fillStyle = '#A1A1AA';
+    ctx.font = `400 25px ${FONT_STACK}`;
+    ctx.fillText(preview.length > 48 ? preview.slice(0, 45) + '…' : preview, 192, y + 86);
+    ctx.fillStyle = '#77777D';
+    ctx.font = `400 22px ${FONT_STACK}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(contact.threadTimestamp || 'Today', 1012, y + 44);
+    ctx.strokeStyle = '#29292D';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(190, y + 120);
+    ctx.lineTo(1020, y + 120);
+    ctx.stroke();
+  });
+
+  ctx.fillStyle = '#8E8E93';
+  ctx.font = `500 22px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.fillText('Messages', PRANK_CANVAS_WIDTH / 2, PRANK_CANVAS_HEIGHT - 70);
+  ctx.restore();
+}
+
 export function renderPrankFrame(
   ctx: CanvasRenderingContext2D,
   compiled: CompiledPrankTimeline,
@@ -1369,6 +1454,11 @@ export function renderPrankFrame(
     ctx.fillStyle = 'rgba(255,255,255,0.85)';
     drawRoundedRectPath(ctx, (PRANK_CANVAS_WIDTH - 386) / 2, PRANK_CANVAS_HEIGHT - 28, 386, 11, 5.5);
     ctx.fill();
+  }
+
+  // Brief chat-list interstitial makes conversation changes legible in the same phone UI.
+  if (state.showChatList) {
+    drawChatListScreen(ctx, project, images, state.activeChatId);
   }
 
   // Optional floating iOS push notification banner
