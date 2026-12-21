@@ -229,6 +229,7 @@ function drawImessageHeader(
   project: PrankReelProject,
   images: LoadedPrankImageMap,
   isOverlayMode: boolean,
+  contact: PrankContact = project.contact,
 ): void {
   ctx.save();
 
@@ -258,8 +259,8 @@ function drawImessageHeader(
   ctx.lineTo(64, backY + 19);
   ctx.stroke();
 
-  if (project.contact.unreadBadge && project.contact.unreadBadge > 0) {
-    const badgeText = String(project.contact.unreadBadge);
+  if (contact.unreadBadge && project.contact.unreadBadge > 0) {
+    const badgeText = String(contact.unreadBadge);
     ctx.font = `600 26px ${FONT_STACK}`;
     const bw = Math.max(58, ctx.measureText(badgeText).width + 28);
     ctx.fillStyle = '#0A84FF';
@@ -275,7 +276,7 @@ function drawImessageHeader(
   const avatarR = 46;
   const avatarCx = PRANK_CANVAS_WIDTH / 2;
   const avatarCy = 152;
-  const avatarImg = images.get('__contact_avatar__');
+  const avatarImg = images.get(`__contact_avatar__:${contact.name}`) ?? images.get('__contact_avatar__');
 
   ctx.save();
   ctx.beginPath();
@@ -287,14 +288,14 @@ function drawImessageHeader(
   } else {
     const avGrad = ctx.createLinearGradient(avatarCx, avatarCy - avatarR, avatarCx, avatarCy + avatarR);
     avGrad.addColorStop(0, '#9CA3AF');
-    avGrad.addColorStop(1, project.contact.avatarColor || '#5E6472');
+    avGrad.addColorStop(1, contact.avatarColor || '#5E6472');
     ctx.fillStyle = avGrad;
     ctx.fillRect(avatarCx - avatarR, avatarCy - avatarR, avatarR * 2, avatarR * 2);
     ctx.fillStyle = '#FFFFFF';
     ctx.font = `600 40px ${FONT_STACK}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(project.contact.avatarInitials || project.contact.name.charAt(0).toUpperCase(), avatarCx, avatarCy + 2);
+    ctx.fillText(contact.avatarInitials || contact.name.charAt(0).toUpperCase(), avatarCx, avatarCy + 2);
   }
   ctx.restore();
 
@@ -303,7 +304,7 @@ function drawImessageHeader(
   ctx.font = `600 30px ${FONT_STACK}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const nameText = project.contact.name;
+  const nameText = contact.name;
   const nameWidth = ctx.measureText(nameText).width;
   ctx.fillText(nameText, avatarCx - 6, 224);
 
@@ -319,10 +320,10 @@ function drawImessageHeader(
   ctx.stroke();
 
   // Optional subtitle (e.g., "Texas 🇺🇸")
-  if (project.contact.subtitle) {
+  if (contact.subtitle) {
     ctx.fillStyle = 'rgba(235,235,245,0.68)';
     ctx.font = `500 22px ${FONT_STACK}`;
-    ctx.fillText(project.contact.subtitle, avatarCx, 256);
+    ctx.fillText(contact.subtitle, avatarCx, 256);
   }
 
   // Right FaceTime Video Icon
@@ -1345,7 +1346,7 @@ export function renderPrankFrame(
   drawMessageThread(ctx, project, state, images, threadTopY, threadBottomY);
 
   // Header & status bar on top
-  drawImessageHeader(ctx, project, images, isOverlayMode);
+  drawImessageHeader(ctx, project, images, isOverlayMode, state.activeContact);
   drawStatusBar(ctx, state.clockText, realism);
 
   if (!isOverlayMode) {
@@ -1386,8 +1387,9 @@ export async function preloadPrankProjectImages(
   if (typeof Image === 'undefined') return map;
 
   const entries: Array<[string, string]> = [];
-  if (project.contact.avatarUrl) {
-    entries.push(['__contact_avatar__', project.contact.avatarUrl]);
+  if (project.contact.avatarUrl) entries.push(['__contact_avatar__', project.contact.avatarUrl]);
+  for (const item of project.chatContacts ?? []) {
+    if (item.contact.avatarUrl) entries.push([`__contact_avatar__:${item.contact.name}`, item.contact.avatarUrl]);
   }
   for (const photo of project.photos) {
     if (photo.imageUrl) entries.push([photo.id, photo.imageUrl]);
