@@ -3,13 +3,15 @@ import { DEFAULT_PRANK_REALISM } from './prankTypes';
 
 type Story = {
   id: string; title: string; hook: string; prompt: string; contact: string; mood: PrankReelProject['audio']['musicMood'];
-  messages: Array<{ from: 'me' | 'them'; text: string; pause?: number; sfx?: PrankBeat['sfx']; photo?: number }>;
+  chats?: Array<{ id: string; contact: PrankReelProject['contact'] }>;
+  messages: Array<{ from: 'me' | 'them'; text: string; pause?: number; sfx?: PrankBeat['sfx']; photo?: number; chatId?: string }>;
   photoLabels: string[]; photoPrompts: string[];
 };
 
 const stories: Story[] = [
   {
     id:'last-message', title:'The Last Message', hook:'I found out my boyfriend has an IDENTICAL TWIN… and both of them were dating us 😳', prompt:'A clear relationship mystery told through a chat. Jay sends his girlfriend a strange message asking her to pretend they broke up. An unknown woman named Maya contacts her and explains she has also been dating Jay for six months. They compare dates and photos, discover Jay has an identical twin named Jordan, and realise the brothers have been switching places and lying to both women. The women arrange a confrontation with both brothers. Make every relationship and reveal explicit to the viewer.', contact:'Jay', mood:'tension-riser',
+    chats:[{id:'maya',contact:{name:'Maya',subtitle:'iMessage',avatarInitials:'M',avatarColor:'#A45BC7',startTime:'11:57',threadTimestamp:'Today 11:57 PM'}}],
     photoLabels:['Jay’s suspicious message','The identical brothers','The two women compare proof','Both brothers are exposed'], photoPrompts:['A young Black woman with long neat braids, gold hoop earrings and a pink sweatshirt sitting in a warm bedroom, shocked while reading a message on her smartphone, cinematic realistic photography','Two nearly identical young Black twin brothers in their mid twenties standing side by side outdoors, one in a black hoodie and one in a cream polo, clearly recognizable as twins, cinematic realistic photography','Two young Black women sitting close together comparing evidence on one smartphone, one with long braids wearing a pink sweatshirt, the other with voluminous natural curls wearing a black top, both visibly shocked, cinematic realistic photography','Two young Black women confronting two nearly identical Black twin brothers in a living room, the braided woman in pink points angrily while the curly-haired woman in black looks furious, both brothers visibly caught and uncomfortable, cinematic realistic photography'],
     messages:[
       {from:'them',text:'we need to talk. if anyone asks, we broke up three weeks ago.'},
@@ -17,21 +19,21 @@ const stories: Story[] = [
       {from:'them',text:'please. just dont tell anyone what happened.'},
       {from:'me',text:'you cant say that and disappear. what are you hiding?'},
       {from:'me',text:'jay? answer me.'},
-      {from:'them',text:'Unknown number: Hi. My name is Maya. I think we need to talk about Jay.',photo:0},
-      {from:'me',text:'who are you? how do you know my boyfriend?'},
-      {from:'them',text:'Maya: because Jay has been my boyfriend for six months too.'},
-      {from:'me',text:'THAT IS NOT POSSIBLE.'},
-      {from:'them',text:'Maya: he told me he was single. I have photos and dates.'},
-      {from:'me',text:'send them. now.'},
-      {from:'them',text:'Maya: look at this picture. tell me who you see.',photo:1,sfx:'vine-boom'},
-      {from:'me',text:'thats jay. obviously.'},
-      {from:'them',text:'Maya: look at the man on the RIGHT. thats his twin brother, Jordan.'},
-      {from:'me',text:'he has a TWIN?'},
-      {from:'them',text:'Maya: Jay said Jordan was away. Jordan told me he was Jay.'},
-      {from:'me',text:'so they were switching places and dating us both?'},
-      {from:'them',text:'Maya: compare our photos. same dates. same places. different brothers.',photo:2,sfx:'dramatic-hit'},
-      {from:'me',text:'they planned this together. im calling them both.'},
-      {from:'them',text:'Maya: im already outside. lets hear them explain it to our faces.'},
+      {from:'them',text:'Unknown number: Hi. My name is Maya. I think we need to talk about Jay.',photo:0,chatId:'maya'},
+      {from:'me',text:'who are you? how do you know my boyfriend?',chatId:'maya'},
+      {from:'them',text:'because Jay has been my boyfriend for six months too.',chatId:'maya'},
+      {from:'me',text:'THAT IS NOT POSSIBLE.',chatId:'maya'},
+      {from:'them',text:'he told me he was single. I have photos and dates.',chatId:'maya'},
+      {from:'me',text:'send them. now.',chatId:'maya'},
+      {from:'them',text:'look at this picture. tell me who you see.',photo:1,sfx:'vine-boom',chatId:'maya'},
+      {from:'me',text:'thats jay. obviously.',chatId:'maya'},
+      {from:'them',text:'look at the man on the RIGHT. thats his twin brother, Jordan.',chatId:'maya'},
+      {from:'me',text:'he has a TWIN?',chatId:'maya'},
+      {from:'them',text:'Jay said Jordan was away. Jordan told me he was Jay.',chatId:'maya'},
+      {from:'me',text:'so they were switching places and dating us both?',chatId:'maya'},
+      {from:'them',text:'compare our photos. same dates. same places. different brothers.',photo:2,sfx:'dramatic-hit',chatId:'maya'},
+      {from:'me',text:'they planned this together. im calling them both.',chatId:'maya'},
+      {from:'them',text:'im already outside. lets hear them explain it to our faces.',chatId:'maya'},
       {from:'me',text:'both of you. living room. NOW.',photo:3,sfx:'vine-boom'},
       {from:'them',text:'Jay: please let me explain.'},
       {from:'me',text:'which one of you am i supposed to believe?'},
