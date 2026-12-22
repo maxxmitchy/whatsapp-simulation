@@ -741,10 +741,15 @@ export default function App() {
   }, [view]);
   useEffect(() => {
     let cancelled = false;
-    import('./lib/motion/motionProjectStorage').then(({ loadLocalMotionProjects, mergeMotionProjects }) => {
-      if (cancelled) return;
+    void import('./lib/motion/motionProjectStorage').then(async ({ loadLocalMotionProjects, loadFeaturedMotionProjects, mergeMotionProjects }) => {
       const localProjects = loadLocalMotionProjects(firebaseSession?.uid);
-      setMotionProjects(current => current.length ? mergeMotionProjects(current, localProjects) : localProjects);
+      const featuredProjects = await loadFeaturedMotionProjects();
+      if (cancelled) return;
+      setMotionProjects(current => {
+        const merged = mergeMotionProjects(mergeMotionProjects(current, localProjects), featuredProjects);
+        if (!activeMotionId && featuredProjects.length) setActiveMotionId(featuredProjects[0].id);
+        return merged;
+      });
     });
     return () => { cancelled = true; };
   }, [firebaseSession?.uid]);
@@ -757,14 +762,17 @@ export default function App() {
     let cancelled = false;
     setMotionCloudLoaded(false);
     void (async () => {
-      const [{ listCloudMotionProjects }, { loadLocalMotionProjects, mergeMotionProjects, saveLocalMotionProjects }] = await Promise.all([
+      const [{ listCloudMotionProjects }, { loadLocalMotionProjects, loadFeaturedMotionProjects, mergeMotionProjects, saveLocalMotionProjects }] = await Promise.all([
         import('./services/motionFirebase'),
         import('./lib/motion/motionProjectStorage'),
       ]);
-      const cloud = await listCloudMotionProjects(firebaseSession);
+      const [cloud, featured] = await Promise.all([
+        listCloudMotionProjects(firebaseSession),
+        loadFeaturedMotionProjects(),
+      ]);
       if (cancelled) return;
       setMotionProjects(current => {
-        const local = mergeMotionProjects(current, loadLocalMotionProjects(firebaseSession.uid));
+        const local = mergeMotionProjects(mergeMotionProjects(current, loadLocalMotionProjects(firebaseSession.uid)), featured);
         const merged = mergeMotionProjects(local, cloud);
         saveLocalMotionProjects(merged, firebaseSession.uid);
         return merged;
