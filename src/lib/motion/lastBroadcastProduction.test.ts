@@ -26,6 +26,8 @@ test('Last Broadcast shot manifest maps 12 Motion Studio scenes to exact frame r
   assert.equal(mapped.scenes[11].id, '12_FINAL_HOME_HOLD');
   assert.equal(mapped.scenes.reduce((sum, scene) => sum + scene.durationMs, 0), 180_000);
   assert.ok(mapped.scenes.every(scene => scene.notes?.includes('[motion-studio-shot:v1]')));
+  assert.ok(mapped.scenes.every(scene => scene.notes?.includes('hostedSceneSha256')));
+  assert.ok(mapped.scenes.every(scene => scene.notes?.includes('hostedSceneByteLength')));
   assert.equal(getLastBroadcastShot('07_RADIO_INSERT')?.startFrame, 2377);
   assert.equal(LAST_BROADCAST_SHOTS.reduce((sum, shot) => sum + shot.endFrame - shot.startFrame + 1, 0), 4320);
 });

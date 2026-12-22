@@ -3,6 +3,9 @@ import type { ProductionIr } from './engine/productionIr';
 export const LAST_BROADCAST_PROJECT_TITLE = 'The Last Broadcast';
 export const LAST_BROADCAST_HOSTED_SCENE_ID = 'a2e1cf05-66d4-4c59-86ac-0b9b4444e8c5';
 export const LAST_BROADCAST_SCENE_REVISION = 10;
+export const LAST_BROADCAST_BLEND_OBJECT_KEY = 'production-sources/the-last-broadcast/revision-10/scene.blend';
+export const LAST_BROADCAST_BLEND_SHA256 = 'fcc778fd0e72d1a3f6ab3c8e471736a44623050a79200a781a5b9737d7cb8340';
+export const LAST_BROADCAST_BLEND_BYTE_LENGTH = 17066655;
 
 export interface LastBroadcastShot {
   id: string;
@@ -60,6 +63,9 @@ export function applyLastBroadcastShotManifest(ir: ProductionIr): ProductionIr {
         fps: ir.renderSettings.fps,
         hostedSceneProjectId: LAST_BROADCAST_HOSTED_SCENE_ID,
         hostedSceneRevision: LAST_BROADCAST_SCENE_REVISION,
+        hostedSceneObjectKey: LAST_BROADCAST_BLEND_OBJECT_KEY,
+        hostedSceneSha256: LAST_BROADCAST_BLEND_SHA256,
+        hostedSceneByteLength: LAST_BROADCAST_BLEND_BYTE_LENGTH,
       });
       return {
         ...scene,
