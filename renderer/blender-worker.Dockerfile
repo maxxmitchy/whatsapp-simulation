@@ -12,4 +12,5 @@ RUN npm run typecheck
 ENV NODE_ENV=production
 ENV PRODUCTION_SCENE_WORKER_CONCURRENCY=1
 ENV PRODUCTION_WORKER_ENABLED=true
+USER node
 CMD ["node", "--import", "tsx", "server/productionWorker.ts"]
