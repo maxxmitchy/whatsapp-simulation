@@ -176,16 +176,32 @@ export function validateInspectionManifest(raw: unknown): LastBroadcastBlenderIn
   if (!raw || typeof raw !== 'object') return null;
   const candidate = raw as Partial<LastBroadcastBlenderInspectionManifest>;
   if (candidate.schemaVersion !== '1.0.0') return null;
-  if (!candidate.source || candidate.source.sha256 !== LAST_BROADCAST_BLEND_SOURCE.sha256 || candidate.source.byteLength !== LAST_BROADCAST_BLEND_SOURCE.byteLength) {
-    return null;
-  }
+  if (
+    !candidate.source ||
+    candidate.source.verified !== true ||
+    candidate.source.projectId !== LAST_BROADCAST_BLEND_SOURCE.projectId ||
+    candidate.source.revision !== LAST_BROADCAST_BLEND_SOURCE.revision ||
+    candidate.source.objectKey !== LAST_BROADCAST_BLEND_SOURCE.objectKey ||
+    candidate.source.sha256 !== LAST_BROADCAST_BLEND_SOURCE.sha256 ||
+    candidate.source.byteLength !== LAST_BROADCAST_BLEND_SOURCE.byteLength
+  ) return null;
+  if (!candidate.renderSettings || candidate.renderSettings.resolutionX !== 1920 ||
+      candidate.renderSettings.resolutionY !== 1080 || candidate.renderSettings.fps !== 24 ||
+      candidate.renderSettings.frameStart !== 1 || candidate.renderSettings.frameEnd !== 4320) return null;
+  if (candidate.all12CamerasPresent !== true || candidate.all6CanonicalRigsPresent !== true) return null;
+  if (!Array.isArray(candidate.armatures) || !['ARM_NNAMDI', 'ARM_ADAEZE', 'ARM_KENE', 'ARM_NNEKA', 'ARM_CHIKA', 'ARM_MAMA_UGO']
+    .every(name => candidate.armatures!.some(rig => rig.name === name && rig.canonical === true && rig.boneCount > 0))) return null;
   if (!Array.isArray(candidate.shots) || candidate.shots.length !== LAST_BROADCAST_SHOTS.length) return null;
   for (let i = 0; i < LAST_BROADCAST_SHOTS.length; i += 1) {
     const canonical = LAST_BROADCAST_SHOTS[i];
     const shot = candidate.shots[i];
-    if (!shot || shot.shotId !== canonical.id || shot.camera !== canonical.camera || shot.startFrame !== canonical.startFrame || shot.endFrame !== canonical.endFrame) {
-      return null;
-    }
+    if (!shot || shot.shotId !== canonical.id || shot.camera !== canonical.camera ||
+        shot.cameraFound !== true || shot.startFrame !== canonical.startFrame || shot.endFrame !== canonical.endFrame ||
+        shot.frameCount !== canonical.endFrame - canonical.startFrame + 1 ||
+        !Number.isFinite(shot.focalLengthMm) || !Number.isFinite(shot.previewFrame) ||
+        !shot.previewFileName || !/^[a-f0-9]{64}$/i.test(shot.previewSha256 ?? '') ||
+        !Number.isFinite(shot.previewByteLength) || (shot.previewByteLength ?? 0) <= 512 ||
+        !shot.previewRenderEngine || !shot.previewUrl || !shot.previewR2Key) return null;
   }
   return candidate as LastBroadcastBlenderInspectionManifest;
 }
@@ -369,6 +385,10 @@ export async function inspectHostedBlenderScene(options: {
         const renderedPath = join(previewsDir, shot.previewFileName);
         if (existsSync(renderedPath)) {
           const pngBuffer = await readFile(renderedPath);
+          const previewDigest = createHash('sha256').update(pngBuffer).digest('hex');
+          if (pngBuffer.byteLength !== shot.previewByteLength || previewDigest !== shot.previewSha256) {
+            throw new Error(`BLENDER_PREVIEW_CHECKSUM_MISMATCH: ${shot.shotId}`);
+          }
           await writeFile(join(cachePreviewsDir, `${shot.shotId}.png`), pngBuffer);
           previewUrl = `/api/creative/production/last-broadcast/previews/${encodeURIComponent(shot.shotId)}`;
           if (options.uploadToR2 !== false && isR2Configured()) {
