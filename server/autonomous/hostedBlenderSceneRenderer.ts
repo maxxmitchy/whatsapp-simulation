@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ProductionIr } from '../../src/lib/motion/engine/productionIr';
 import { downloadR2ObjectToFile } from '../r2';
+import { LAST_BROADCAST_BLEND_BYTE_LENGTH, LAST_BROADCAST_BLEND_OBJECT_KEY, LAST_BROADCAST_BLEND_SHA256, LAST_BROADCAST_HOSTED_SCENE_ID, LAST_BROADCAST_SCENE_REVISION } from '../../src/lib/motion/lastBroadcastProduction';
 
-export const LAST_BROADCAST_BLEND_SOURCE = { projectId: 'a2e1cf05-66d4-4c59-86ac-0b9b4444e8c5', revision: 10, objectKey: 'production-sources/the-last-broadcast/revision-10/scene.blend', sha256: 'fcc778fd0e72d1a3f6ab3c8e471736a44623050a79200a781a5b9737d7cb8340', byteLength: 17066655 } as const;
-export interface HostedBlenderShotMetadata { version: 1; shotId: string; index: number; camera: string; startFrame: number; endFrame: number; fps: number; hostedSceneProjectId: string; hostedSceneRevision: number; }
+export const LAST_BROADCAST_BLEND_SOURCE = { projectId: LAST_BROADCAST_HOSTED_SCENE_ID, revision: LAST_BROADCAST_SCENE_REVISION, objectKey: LAST_BROADCAST_BLEND_OBJECT_KEY, sha256: LAST_BROADCAST_BLEND_SHA256, byteLength: LAST_BROADCAST_BLEND_BYTE_LENGTH } as const;
+export interface HostedBlenderShotMetadata { version: 1; shotId: string; index: number; camera: string; startFrame: number; endFrame: number; fps: number; hostedSceneProjectId: string; hostedSceneRevision: number; hostedSceneObjectKey: string; hostedSceneSha256: string; hostedSceneByteLength: number; }
 
 export function readHostedBlenderShotMetadata(notes: string | undefined): HostedBlenderShotMetadata | null {
   if (!notes) return null;
@@ -17,7 +18,7 @@ export function readHostedBlenderShotMetadata(notes: string | undefined): Hosted
   try { value = JSON.parse(match[1]); } catch { throw new Error('BLENDER_SHOT_METADATA_INVALID_JSON'); }
   if (!value || typeof value !== 'object') throw new Error('BLENDER_SHOT_METADATA_INVALID');
   const shot = value as Record<string, unknown>;
-  const valid = shot.version === 1 && typeof shot.shotId === 'string' && /^[0-9]{2}_[A-Z0-9_]+$/.test(shot.shotId) && Number.isInteger(shot.index) && Number(shot.index) >= 1 && Number(shot.index) <= 12 && typeof shot.camera === 'string' && /^CAM_[0-9]{2}_[A-Z0-9_]+$/.test(shot.camera) && Number.isInteger(shot.startFrame) && Number(shot.startFrame) >= 1 && Number.isInteger(shot.endFrame) && Number(shot.endFrame) >= Number(shot.startFrame) && shot.fps === 24 && shot.hostedSceneProjectId === LAST_BROADCAST_BLEND_SOURCE.projectId && shot.hostedSceneRevision === LAST_BROADCAST_BLEND_SOURCE.revision;
+  const valid = shot.version === 1 && typeof shot.shotId === 'string' && /^[0-9]{2}_[A-Z0-9_]+$/.test(shot.shotId) && Number.isInteger(shot.index) && Number(shot.index) >= 1 && Number(shot.index) <= 12 && typeof shot.camera === 'string' && /^CAM_[0-9]{2}_[A-Z0-9_]+$/.test(shot.camera) && Number.isInteger(shot.startFrame) && Number(shot.startFrame) >= 1 && Number.isInteger(shot.endFrame) && Number(shot.endFrame) >= Number(shot.startFrame) && shot.fps === 24 && shot.hostedSceneProjectId === LAST_BROADCAST_BLEND_SOURCE.projectId && shot.hostedSceneRevision === LAST_BROADCAST_BLEND_SOURCE.revision && shot.hostedSceneObjectKey === LAST_BROADCAST_BLEND_SOURCE.objectKey && shot.hostedSceneSha256 === LAST_BROADCAST_BLEND_SOURCE.sha256 && shot.hostedSceneByteLength === LAST_BROADCAST_BLEND_SOURCE.byteLength;
   if (!valid) throw new Error('BLENDER_SHOT_METADATA_SOURCE_MISMATCH');
   return shot as unknown as HostedBlenderShotMetadata;
 }
@@ -27,8 +28,8 @@ export async function renderHostedBlenderSceneShot(input: { ir: ProductionIr; sc
   if (!scene) throw new Error('PRODUCTION_SCENE_NOT_FOUND: ' + input.sceneId);
   const shot = readHostedBlenderShotMetadata(scene.notes);
   if (!shot) throw new Error('BLENDER_SHOT_METADATA_REQUIRED');
-  const sourceKey = process.env.LAST_BROADCAST_BLEND_R2_KEY || LAST_BROADCAST_BLEND_SOURCE.objectKey;
-  const expectedHash = process.env.LAST_BROADCAST_BLEND_SHA256 || LAST_BROADCAST_BLEND_SOURCE.sha256;
+  const sourceKey = shot.hostedSceneObjectKey;
+  const expectedHash = shot.hostedSceneSha256;
   const tempDir = await mkdtemp(join(tmpdir(), 'last-broadcast-blender-'));
   const blendPath = join(tempDir, 'source.blend');
   const outputPath = join(tempDir, shot.shotId + '.mp4');
@@ -43,7 +44,7 @@ export async function renderHostedBlenderSceneShot(input: { ir: ProductionIr; sc
     if (!downloaded) throw new Error('BLENDER_SOURCE_R2_DOWNLOAD_FAILED');
     const bytes = await readFile(blendPath);
     const digest = createHash('sha256').update(bytes).digest('hex');
-    if (digest !== expectedHash || bytes.byteLength !== LAST_BROADCAST_BLEND_SOURCE.byteLength) throw new Error('BLENDER_SOURCE_CHECKSUM_MISMATCH');
+    if (digest !== expectedHash || bytes.byteLength !== shot.hostedSceneByteLength) throw new Error('BLENDER_SOURCE_CHECKSUM_MISMATCH');
     const py = [
       'import bpy',
       'from bpy.app.handlers import persistent',
