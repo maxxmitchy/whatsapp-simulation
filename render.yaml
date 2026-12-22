@@ -14,6 +14,8 @@ services:
         value: firestore
       - key: PRODUCTION_CHECKPOINT_BACKEND
         value: firestore
+      - key: PRODUCTION_WORKER_ENABLED
+        value: "false"
       - key: PRODUCTION_WORKER_POLL_MS
         value: "3000"
       - key: PRODUCTION_SCENE_WORKER_CONCURRENCY
