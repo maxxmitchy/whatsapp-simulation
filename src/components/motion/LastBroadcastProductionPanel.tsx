@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getFreshIdToken, type FirebaseSession } from '../../services/firebaseRest';
 import type { MotionProject } from '../../lib/motion/motionTypes';
 import { motionProjectToProductionIr } from '../../lib/motion/engine/productionIr';
@@ -66,13 +66,16 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const quotaBlockedRef = useRef(false);
   const eligible = isLastBroadcastProject(project)
     && project.scenes.length === LAST_BROADCAST_SHOTS.length
     && project.fps === 24
     && project.width === 1920
     && project.height === 1080;
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (manual = false) => {
+    if (quotaBlockedRef.current && !manual) return;
+    if (manual) quotaBlockedRef.current = false;
     try {
       const result = await request<{ jobs?: ProductionJobView[] }>(session, '/api/creative/production/jobs?limit=20');
       const next = result.jobs ?? [];
@@ -82,7 +85,9 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
         : next[0]?.job?.jobId ?? '');
       setError('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load production jobs.');
+      const message = err instanceof Error ? err.message : 'Unable to load production jobs.';
+      if (/quota|resource_exhausted|rate.?limit/i.test(message)) quotaBlockedRef.current = true;
+      setError(message);
     } finally {
       setLoading(false);
     }
@@ -90,7 +95,7 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
 
   useEffect(() => {
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 5000);
+    const timer = window.setInterval(() => void refresh(), 30000);
     return () => window.clearInterval(timer);
   }, [refresh]);
 
@@ -210,7 +215,7 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
           {error && <p className="last-broadcast-production-error" role="alert">{error}</p>}
           {notice && <p className="last-broadcast-production-notice" role="status">{notice}</p>}
           <div className="last-broadcast-production-actions">
-            <button type="button" className="motion-btn" onClick={() => void refresh()} disabled={loading || busy}>Refresh status</button>
+            <button type="button" className="motion-btn" onClick={() => void refresh(true)} disabled={loading || busy}>Retry status</button>
             <button type="button" className="motion-btn primary" onClick={() => void submit('first-shot')} disabled={!eligible || busy || loading}>
               {busy ? 'Working…' : 'Run shot 01 acceptance'}
             </button>
