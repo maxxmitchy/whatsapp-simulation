@@ -183,7 +183,7 @@ export default function MotionProductionRunPanel({ open, onClose, project, sessi
                   {item.tasks.map(task => (
                     <div className="motion-production-task" key={task.taskId}>
                       <div className="motion-production-task-line">
-                        <span>{task.sceneIndex + 1}. {getLastBroadcastShot(task.sceneId) ? `${getLastBroadcastShot(task.sceneId)!.id.replace(/^\\d+_/, '').replaceAll('_', ' ')} · frames ${getLastBroadcastShot(task.sceneId)!.startFrame}–${getLastBroadcastShot(task.sceneId)!.endFrame}` : task.sceneId}</span>
+                        <span>{task.sceneIndex + 1}. {getLastBroadcastShot(task.sceneId) ? `${getLastBroadcastShot(task.sceneId)!.id.replace(/^\d+_/, '').replaceAll('_', ' ')} · frames ${getLastBroadcastShot(task.sceneId)!.startFrame}–${getLastBroadcastShot(task.sceneId)!.endFrame}` : task.sceneId}</span>
                         <b>{task.status} · attempt {task.attempt}/{task.maxAttempts}</b>
                       </div>
                       {item.run.sceneQaReports?.[task.sceneId] && <div className={`motion-production-export ${item.run.sceneQaReports[task.sceneId].passed ? '' : 'motion-production-error--inline'}`}>
