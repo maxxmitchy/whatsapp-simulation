@@ -417,6 +417,10 @@ export class ProductionOrchestrator {
         ? await this.dependencies.persistSceneArtifact({ runId: run.runId, userId: task.userId, sceneId: scene.id, revisionHash: run.revisionHash, filePath: rendered.filePath })
         : await defaultPersistSceneArtifact({ runId: run.runId, userId: task.userId, sceneId: scene.id, revisionHash: run.revisionHash, filePath: rendered.filePath });
       if (!leaseOwned) throw new Error('PRODUCTION_WORKER_LEASE_LOST');
+      if (!persisted.artifactUri?.trim() || !/^[a-f0-9]{64}$/i.test(persisted.sha256) ||
+          !Number.isSafeInteger(persisted.byteLength) || persisted.byteLength <= 0) {
+        throw new Error('PRODUCTION_SCENE_ARTIFACT_METADATA_INVALID');
+      }
       await this.checkpoints.markSceneCompleted(run.runId, scene.id, persisted.sha256, workerId, persisted.artifactUri, persisted.byteLength);
       const completed = await this.coordinator.completeTask(task.taskId, workerId, { artifactUri: persisted.artifactUri, sha256: persisted.sha256 });
       if (!completed) throw new Error('PRODUCTION_TASK_COMPLETION_LEASE_LOST');
