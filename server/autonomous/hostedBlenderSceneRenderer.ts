@@ -35,6 +35,7 @@ export async function renderHostedBlenderSceneShot(input: { ir: ProductionIr; sc
   const scriptPath = join(tempDir, 'render-shot.py');
   let child: ReturnType<typeof spawn> | null = null;
   let cancelTimer: ReturnType<typeof setInterval> | null = null;
+  let renderTimeout: ReturnType<typeof setTimeout> | null = null;
   try {
     if (input.isCancelled()) throw new Error('PRODUCTION_RUN_CANCELLED');
     const downloaded = await downloadR2ObjectToFile(sourceKey, blendPath, 64 * 1024 * 1024);
@@ -73,7 +74,13 @@ export async function renderHostedBlenderSceneShot(input: { ir: ProductionIr; sc
     let outputTail = '';
     const consume = (chunk: Buffer) => { const value = chunk.toString('utf8'); outputTail = (outputTail + value).slice(-10000); for (const line of value.split(/\r?\n/)) { const found = line.match(/MOTION_STUDIO_FRAME:(\d+)/); if (found) input.onProgress(Math.min(94, Math.round(((Number(found[1]) - shot.startFrame + 1) / (shot.endFrame - shot.startFrame + 1)) * 94))); } };
     child.stdout?.on('data', consume); child.stderr?.on('data', consume);
+    let cancellationSent = false;
+    cancelTimer = setInterval(() => { if (!input.isCancelled() || cancellationSent) return; cancellationSent = true; child?.kill('SIGTERM'); setTimeout(() => { if (child && child.exitCode === null) child.kill('SIGKILL'); }, 5000).unref?.(); }, 750);
+    cancelTimer.unref?.();
+    renderTimeout = setTimeout(() => child?.kill('SIGKILL'), 60 * 60 * 1000);
+    renderTimeout.unref?.();
     const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => { child!.once('error', reject); child!.once('close', (code, signal) => resolve({ code, signal })); });
+    if (cancellationSent || input.isCancelled()) throw new Error('PRODUCTION_RUN_CANCELLED');
     if (exit.code !== 0) throw new Error('BLENDER_RENDER_FAILED: exit=' + (exit.code ?? exit.signal) + '; ' + outputTail.slice(-1500));
     const output = await readFile(outputPath).catch(() => null);
     if (!output || output.byteLength < 1024) throw new Error('BLENDER_RENDER_OUTPUT_MISSING_OR_EMPTY');
@@ -81,5 +88,5 @@ export async function renderHostedBlenderSceneShot(input: { ir: ProductionIr; sc
     input.onProgress(95);
     return { filePath: outputPath, cleanup: () => rm(tempDir, { recursive: true, force: true }) };
   } catch (error) { child?.kill('SIGKILL'); await rm(tempDir, { recursive: true, force: true }).catch(() => undefined); throw error; }
-  finally { if (cancelTimer) clearInterval(cancelTimer); }
+  finally { if (cancelTimer) clearInterval(cancelTimer); if (renderTimeout) clearTimeout(renderTimeout); }
 }
