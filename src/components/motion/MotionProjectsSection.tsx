@@ -7,7 +7,7 @@ interface MotionProjectsSectionProps {
   menuProjectId: string | null;
   onToggleMenu: (projectId: string | null) => void;
   onOpen: (project: MotionProject) => void;
-  onCreate: (preset: 'aurelia' | 'geo' | 'doc' | 'blank' | 'ai') => void;
+  onCreate: (preset: 'aurelia' | 'geo' | 'doc' | 'blank' | 'ai' | 'last-broadcast') => void;
   onDuplicate: (project: MotionProject) => void;
   onDelete: (project: MotionProject) => void;
   dateLabel: (date: string) => string;
@@ -36,6 +36,9 @@ export default function MotionProjectsSection({
           </span>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn primary" onClick={() => onCreate('last-broadcast')}>
+            <Video size={13} /> The Last Broadcast
+          </button>
           <button className="btn primary" onClick={() => onCreate('aurelia')}>
             <Video size={13} /> Aurelia One 3D Showcase
           </button>
